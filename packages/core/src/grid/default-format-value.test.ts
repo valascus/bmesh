@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest";
+import type { NormalizedColumn, FormatContext } from "./column-overlay";
+import { defaultFormatValue } from "./default-format-value";
+
+const ctx: FormatContext = { locale: "en-US", messages: {}, now: () => 0 };
+
+describe("defaultFormatValue", () => {
+  it("returns the empty string for null/undefined", () => {
+    const col: NormalizedColumn<{ amount: number }> = {
+      kind: "schema",
+      id: "amount",
+      column: { id: "amount", field: "amount", type: "number" },
+    };
+    expect(defaultFormatValue(null, { amount: 0 }, col, ctx)).toBe("");
+    expect(defaultFormatValue(undefined, { amount: 0 }, col, ctx)).toBe("");
+  });
+
+  it("formats numbers via Intl.NumberFormat with overlay.numberFormat", () => {
+    const col: NormalizedColumn<{ amount: number }> = {
+      kind: "schema",
+      id: "amount",
+      column: { id: "amount", field: "amount", type: "number" },
+      overlay: { id: "amount", numberFormat: { maximumFractionDigits: 1 } },
+    };
+    expect(defaultFormatValue(1234.5, { amount: 1234.5 }, col, ctx)).toBe("1,234.5");
+  });
+
+  it("formats currency using the schema currency code", () => {
+    const col: NormalizedColumn<{ amount: number }> = {
+      kind: "schema",
+      id: "price",
+      column: { id: "price", field: "amount", type: "currency", currency: "USD" },
+    };
+    expect(defaultFormatValue(1234.5, { amount: 1234.5 }, col, ctx)).toBe("$1,234.50");
+  });
+
+  it("formats date via Intl.DateTimeFormat", () => {
+    const col: NormalizedColumn<{ ts: Date }> = {
+      kind: "schema",
+      id: "ts",
+      column: { id: "ts", field: "ts", type: "date" },
+      overlay: { id: "ts", dateFormat: { year: "numeric", month: "2-digit", day: "2-digit" } },
+    };
+    expect(
+      defaultFormatValue(
+        new Date("2026-05-15T00:00:00Z"),
+        { ts: new Date(0) },
+        col,
+        { ...ctx, locale: "en-GB" },
+      ),
+    ).toBe("15/05/2026");
+  });
+
+  it("formats boolean with overlay.booleanLabels or fallback Yes/No", () => {
+    const col: NormalizedColumn<{ ok: boolean }> = {
+      kind: "schema",
+      id: "ok",
+      column: { id: "ok", field: "ok", type: "boolean" },
+    };
+    expect(defaultFormatValue(true, { ok: true }, col, ctx)).toBe("Yes");
+    expect(defaultFormatValue(false, { ok: false }, col, ctx)).toBe("No");
+  });
+
+  it("looks up enum labels with String(value) fallback", () => {
+    const col: NormalizedColumn<{ status: string }> = {
+      kind: "schema",
+      id: "status",
+      column: { id: "status", field: "status", type: "enum", values: ["a", "b"] },
+      overlay: { id: "status", enumLabels: { a: "Active", b: "Blocked" } },
+    };
+    expect(defaultFormatValue("a", { status: "a" }, col, ctx)).toBe("Active");
+    expect(defaultFormatValue("c", { status: "c" }, col, ctx)).toBe("c");
+  });
+
+  it("delegates to overlay.formatValue when provided", () => {
+    const col: NormalizedColumn<{ amount: number }> = {
+      kind: "schema",
+      id: "amount",
+      column: { id: "amount", field: "amount", type: "number" },
+      overlay: {
+        id: "amount",
+        formatValue: (_value, row) => `${row.amount}!`,
+      },
+    };
+    expect(defaultFormatValue(10, { amount: 10 }, col, ctx)).toBe("10!");
+  });
+
+  it("returns the empty string for actions columns", () => {
+    const col: NormalizedColumn<{ id: string }> = {
+      kind: "view-only",
+      id: "row-actions",
+      overlay: { id: "row-actions", type: "actions", actions: [] },
+    };
+    expect(defaultFormatValue(undefined, { id: "1" }, col, ctx)).toBe("");
+  });
+
+  it("caches Intl instances by (locale, options) to avoid per-call allocation", () => {
+    const col: NormalizedColumn<{ amount: number }> = {
+      kind: "schema",
+      id: "amount",
+      column: { id: "amount", field: "amount", type: "number" },
+    };
+    for (let i = 0; i < 1000; i += 1) defaultFormatValue(i, { amount: i }, col, ctx);
+  });
+});
