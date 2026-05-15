@@ -6,7 +6,7 @@
 
 **Architecture authority:** `CONTEXT.md` (glossary) + `docs/adr/0001..0007` (load-bearing decisions). Every phase below must respect those.
 
-**Tech stack:** TypeScript (strict + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`), Bun (workspaces + package/script runner), Vitest (unit tests), tsdown (build), oxlint (lint), oxfmt (format), Playwright (browser tests), Changesets (release), GitHub Actions (CI). React 19 for the shell. BaseUI for menu/dialog primitives. ExcelJS (peer-dep) for `@bgrid/export-excel`.
+**Tech stack:** TypeScript (strict + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`), Bun (workspaces + package/script runner), Vitest (unit tests), tsdown (build), oxlint (lint), oxfmt (format), Playwright (browser tests), Changesets (release), GitHub Actions (CI). React 19 for the shell. BaseUI-backed menu/dialog primitives ship from optional `@bgrid/base-ui`, not from `@bgrid/react`. ExcelJS (peer-dep) for `@bgrid/export-excel`.
 
 ---
 
@@ -30,8 +30,9 @@
 | 1 | Core types + InMemoryAdapter | - [x] | - [ ] |
 | 2 | Core grid runtime | - [x] | - [x] |
 | 3 | React shell — base rendering | - [x] | - [x] |
-| 4 | React shell — interactions | - [ ] | - [ ] |
-| 5 | React shell — column UI | - [ ] | - [ ] |
+| 4A | Core interaction surface | - [x] | - [ ] |
+| 4B | React shell — interactions | - [x] | - [ ] |
+| 5 | Column UI + BaseUI defaults | - [x] | - [ ] |
 | 6 | Themes | - [ ] | - [ ] |
 | 7 | Filtering UI | - [ ] | - [ ] |
 | 8 | Grouping + pinned summary rows | - [ ] | - [ ] |
@@ -124,17 +125,35 @@
 
 ---
 
-## Phase 4 — React shell, interactions
+## Phase 4A — Core interaction surface
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ⌛ plan written · **Plan file:** [2026-05-16-phase-04a-core-interaction-surface.md](./2026-05-16-phase-04a-core-interaction-surface.md)
 
-**Scope.** WAI-ARIA Data Grid pattern in markup. Keyboard map: arrows / Home / End / Ctrl+Home / Ctrl+End / PageUp / PageDown / Tab / Shift+Tab / Space / Shift+Space / Ctrl+A / Ctrl+C / Shift+arrows / Esc. Focused cell management (one tab stop on the grid; arrows internal). Selection model wiring: row multi-select, range selection (click+drag, Shift+arrows extend, Ctrl+click multi-range). Copy-as-TSV on Ctrl+C respecting type-aware value formatters. `aria-live` status region for "sorted by X ascending", "12,400 rows filtered", "3 rows selected", "loading…". Confirm-prompt threshold on Ctrl+A.
+**Scope.** Clean up the interaction state model before React builds on it. Rename `CellRef.field`, `RangeSelection.anchor.field`, `RangeSelection.focus.field`, and `FocusedCell.field` to `columnId: string`; keep `GridState.version` at `1` because state persistence has not shipped. Add `rowAnchorId` to explicit selection so Shift-click row ranges do not depend on volatile React state. Replace `gridApi.focusRow(rowId, field?)` with `gridApi.focusCell(rowId, columnId?)`, defaulting to the first visible column. Derive `NormalizedColumn.copyable` so shells can distinguish field-backed columns, view-only custom columns with `valueGetter`, and non-copyable actions columns. Add semantic `gridApi.events.selectionChange` and `gridApi.events.sortChange` channels for live-region output and header ARIA. Add a pure sort-cycle helper for asc → desc → clear and shift-multi-sort behavior. Add column visibility validation so `setColumnVisibility` cannot hide the last visible column.
 
-**Packages touched.** `@bgrid/react`.
+**Packages touched.** `@bgrid/core`.
 
 **Prerequisites.** Phase 3.
 
-**Exit criteria.** Full keyboard nav verified in Playwright. Screen-reader output verified by accessibility test (`@axe-core/playwright`). Range copy/paste TSV verified across at least 3 column types (number, currency, date).
+**Exit criteria.** Core tests prove focus/range state serializes with `columnId`, `focusCell` targets schema and view-only columns, `NormalizedColumn.copyable` is derived correctly, selection/sort events fire exactly once per accepted state change, sort-cycle helper output matches the Phase 5 UX, and hiding the final visible column returns a `validation` `GridError`.
+
+**Deliverables.** Truthful core interaction primitives that address visible cells by column id rather than data field.
+
+**Relevant ADRs/Context.** ADR-0008 (column ownership), ADR-0009 (display pipeline). CONTEXT.md: Focused Cell, Range Selection, Actions Column, View-only Column.
+
+---
+
+## Phase 4B — React shell, interactions
+
+**Status:** ⌛ plan written · **Plan file:** [2026-05-16-phase-04b-react-shell-interactions.md](./2026-05-16-phase-04b-react-shell-interactions.md)
+
+**Scope.** WAI-ARIA Data Grid pattern in markup. Keyboard map: arrows / Home / End / Ctrl+Home / Ctrl+End / PageUp / PageDown / Tab / Shift+Tab / Space / Shift+Space / Ctrl+A / Ctrl+C / Shift+arrows / Esc. Focused cell management (one tab stop on the grid; arrows internal) wired through `gridApi.focusCell`. Selection model wiring: independent row multi-select and range selection; row click replaces row selection, Ctrl/Meta-click toggles rows, Shift-click extends from the row anchor, cell mousedown+drag creates a range, Shift+arrows extend the cell range, and Esc clears range before row selection. Copy-as-TSV on Ctrl/Cmd+C uses visible left-pin → main → right-pin order, skips hidden columns, emits blank fields for non-copyable columns, uses `getFormattedCellValue`, joins rows with CRLF, replaces tabs and line breaks with spaces, and blocks copy across unloaded virtual gaps with a live-region message. Add stable selectors: `data-bgrid-row-id="<rowId>"` and `data-bgrid-column-id="<columnId>"`. React owns debounced live-region message formatting from core semantic events and the existing messages map.
+
+**Packages touched.** `@bgrid/react`.
+
+**Prerequisites.** Phase 4A.
+
+**Exit criteria.** Full keyboard nav verified in Playwright. Screen-reader output verified by accessibility test (`@axe-core/playwright`). Range copy TSV verified across number, currency, date, view-only custom, actions, pinned, hidden, and unloaded-gap scenarios.
 
 **Deliverables.** Trader-grade keyboard grid.
 
@@ -142,21 +161,23 @@
 
 ---
 
-## Phase 5 — React shell, column UI
+## Phase 5 — Column UI + BaseUI defaults
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ⌛ plan written · **Plan file:** [2026-05-16-phase-05-column-ui-base-ui.md](./2026-05-16-phase-05-column-ui-base-ui.md)
 
-**Scope.** Left and right pinned columns rendered in sticky scroll containers sharing vertical scroll with main viewport. Sort indicator chevrons in column headers (single & multi-sort with sequence numbers). Column resize handles. Column reorder (drag). Column visibility toggle. Column menu opened via header button or Alt+Down: contains sort asc/desc/clear, pin left/right/unpin, hide, autosize. No filter UI yet (that's Phase 7).
+**Scope.** Keep `@bgrid/react` as the shell and create `@bgrid/base-ui` for optional BaseUI-backed default controls. `@bgrid/react` exposes the composable header surface: header render props/slots, column action helpers, resize/reorder hooks, and state mutation wiring through `GridApi`. `@bgrid/base-ui` depends on `@bgrid/react` and BaseUI, and ships the default accessible column menu and header controls. Sort indicator chevrons in column headers (single & multi-sort with sequence numbers). Sort UX: click cycles asc → desc → unsorted; Shift-click adds/advances/removes multi-sort using the core helper. Column resize handles with min 40px, max 1000px; double-click autosizes from header + first 50 visible rows with a 200ms scan budget. Column reorder by drag is constrained to the column's current pin zone; cross-zone movement happens through the menu. Column visibility toggle blocks hiding the final visible column. Column menu opened via header button or Alt+Down: sort asc/desc/clear, pin start/end/unpin, hide, autosize. No filter UI yet (that's Phase 7).
 
-**Packages touched.** `@bgrid/react`.
+**Packages touched.** `@bgrid/react`, `@bgrid/base-ui`.
 
-**Prerequisites.** Phase 3.
+**Prerequisites.** Phase 4A; Phase 4B for complete keyboard interaction tests.
 
-**Exit criteria.** All column-state mutations round-trip through `GridApi` (single source of truth), survive grid remount via `applyState`. Drag-reorder + resize work with mouse and keyboard (a11y). Pinned columns RTL-correct via CSS logical properties.
+**Exit criteria.** All column-state mutations round-trip through `GridApi` (single source of truth), survive grid remount via `applyState`, and are not held only in React refs. `@bgrid/react` has no BaseUI dependency. `@bgrid/base-ui` provides the default menu implementation and carries the BaseUI peer dependency. Drag-reorder + resize work with mouse and keyboard/a11y paths. Pinned columns are RTL-correct via CSS logical properties.
 
-**Deliverables.** Full column manipulation UX.
+**Deliverables.** Full column manipulation UX, with the shell remaining design-system-neutral and optional defaults available from `@bgrid/base-ui`.
 
 **Relevant ADRs/Context.** Q5/Q15 (pinned columns + state). CONTEXT.md: Pinned Column.
+
+**Parallelism note.** After Phase 4A lands, Phase 4B and Phase 5 can proceed in parallel. Phase 5 only needs Phase 4B for complete end-to-end keyboard/browser coverage.
 
 ---
 
@@ -254,13 +275,13 @@
 
 **Status:** ☐ not started · **Plan file:** *(to be drafted)*
 
-**Scope.** Actions column type (`type: "actions"`): renders `actions[]` per row with display=auto (inline buttons up to N, kebab beyond). `requiresConfirm` opens BaseUI confirm dialog. Context menu events: `onCellContextMenu`, `onRowContextMenu`, `onHeaderContextMenu` with anchor rects. `@bgrid/react/base-ui/context-menu` subpath export ships a default BaseUI-backed menu component (BaseUI as peer dep). `@bgrid/react/base-ui/confirm-dialog` ships the confirm dialog. Do not create a separate `@bgrid/base-ui` package unless a later non-React shell needs shared UI wrappers. `<GridToolbar>` component with declarative `bulkActions`, selection count display, clear button, `auto` button-vs-menu layout. All action handlers receive a `ctx` object (`gridApi`, `refresh`, `closeMenu`).
+**Scope.** Actions column type (`type: "actions"`): renders `actions[]` per row with display=auto (inline buttons up to N, kebab beyond). `requiresConfirm` opens a confirm dialog. Context menu events: `onCellContextMenu`, `onRowContextMenu`, `onHeaderContextMenu` with anchor rects. `@bgrid/base-ui` extends its Phase 5 defaults with BaseUI-backed context-menu and confirm-dialog components; `@bgrid/react` exposes only the neutral slots/events needed to mount them. `<GridToolbar>` component with declarative `bulkActions`, selection count display, clear button, `auto` button-vs-menu layout. All action handlers receive a `ctx` object (`gridApi`, `refresh`, `closeMenu`).
 
-**Packages touched.** `@bgrid/react`.
+**Packages touched.** `@bgrid/react`, `@bgrid/base-ui`.
 
-**Prerequisites.** Phase 4 (selection), Phase 5 (column system), Phase 6 (themes for button styling).
+**Prerequisites.** Phase 4B (selection), Phase 5 (column system), Phase 6 (themes for button styling).
 
-**Exit criteria.** Action column renders correctly. Right-click anywhere triggers correct context-menu event with right anchor. BaseUI menu and confirm dialog work in light + dark themes. Toolbar reflects selection count and clears properly.
+**Exit criteria.** Action column renders correctly. Right-click anywhere triggers correct context-menu event with right anchor. `@bgrid/base-ui` menu and confirm dialog work in light + dark themes. Toolbar reflects selection count and clears properly. `@bgrid/react` remains free of BaseUI dependencies.
 
 **Deliverables.** Full row-action / context-menu / bulk-action UX.
 

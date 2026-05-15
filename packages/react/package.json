@@ -23,13 +23,7 @@
     "@bgrid/core": "workspace:*"
   },
   "peerDependencies": {
-    "@base-ui-components/react": "^1.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
-  },
-  "peerDependenciesMeta": {
-    "@base-ui-components/react": {
-      "optional": true
-    }
   }
 }

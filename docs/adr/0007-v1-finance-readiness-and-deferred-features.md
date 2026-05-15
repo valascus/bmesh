@@ -6,6 +6,8 @@ This ADR exists to record (a) what v1 commits to, (b) what v1 deliberately defer
 
 ## In v1 (finance-ready)
 
+Phase 4-5 planning updates the initial package map: BaseUI-backed defaults live in a separate optional `@bgrid/base-ui` package introduced in Phase 5. `@bgrid/react` remains the structural React shell and must not depend on BaseUI. This changes v1 from the original 9 package skeletons to 10 named packages once Phase 5 lands.
+
 | Capability | Package |
 |---|---|
 | Pull-model adapter contract with capability negotiation | `@bgrid/core` |
@@ -15,9 +17,9 @@ This ADR exists to record (a) what v1 commits to, (b) what v1 deliberately defer
 | Bounded variable-height **Detail Rows** with `detailRenderer` / `detailExpanded` | `@bgrid/react` |
 | Row multi-select + Excel-style range selection + copy-as-TSV | `@bgrid/react` |
 | **All-Matching Selection** (select-all-across-pages, Gmail pattern) with adapter capability gate | `@bgrid/core` |
-| `<GridToolbar>` with declarative `bulkActions`, BaseUI confirm dialog | `@bgrid/react` |
+| `<GridToolbar>` with declarative `bulkActions`, confirm-dialog slot, and optional BaseUI default | `@bgrid/react` + `@bgrid/base-ui` |
 | **Actions Column** type + row-context-menu events | `@bgrid/core` + `@bgrid/react` |
-| BaseUI-backed default context-menu and confirm-dialog components | `@bgrid/react/base-ui/*` (subpath, BaseUI peer dep; no separate `@bgrid/base-ui` package in v1) |
+| BaseUI-backed default column menu, context-menu, and confirm-dialog components | `@bgrid/base-ui` (optional package introduced in Phase 5; BaseUI peer dep) |
 | `cellClassName` / `rowClassName` + `cellClassRules` / `rowClassRules` conditional formatting | `@bgrid/core` |
 | **Pinned Summary Rows** from adapter response or static config | `@bgrid/core` |
 | CSV export (loaded / filtered / selected) + adapter export for "all" scope | `@bgrid/core` |

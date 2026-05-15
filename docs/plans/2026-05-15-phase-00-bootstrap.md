@@ -55,14 +55,14 @@ Create these package skeletons:
 - `packages/adapter-devextreme` -> `@bgrid/adapter-devextreme`
 - `packages/i18n-i18next` -> `@bgrid/i18n-i18next`
 
-Do not create `@bgrid/base-ui` as a separate package. BaseUI-backed primitives are React-specific and should ship as `@bgrid/react/base-ui/*` subpath exports later. That keeps the package count honest and avoids a UI package that cannot be framework-agnostic.
+Decision update after Phase 4-5 planning: create `@bgrid/base-ui` in Phase 5, not Phase 0. `@bgrid/react` remains the structural shell; BaseUI-backed defaults live in the optional `@bgrid/base-ui` package.
 
 Create these app skeletons:
 
 - `apps/examples`
 - `apps/docs`
 
-Decision: v1 has 9 named packages. The earlier "10 v1 packages" wording was incorrect.
+Decision update: v1 has 10 named packages once Phase 5 adds `@bgrid/base-ui`. Phase 0 still bootstraps the original 9 package skeletons only.
 
 ## Repository Shape
 
@@ -115,7 +115,7 @@ Decision: v1 has 9 named packages. The earlier "10 v1 packages" wording was inco
   - `bun run changeset`
 - Unit tests use Vitest syntax (`describe`, `it`, `expect`, `vi`) and never rely on Bun test globals.
 - CI runs `bun install --frozen-lockfile`, lint, typecheck, unit tests, build, and Playwright install/check.
-- Avoid framework dependencies in Phase 0 package code. Add React and BaseUI peer dependency declarations where package metadata needs them, but do not implement components yet.
+- Avoid framework dependencies in Phase 0 package code. Add React peer dependency declarations where package metadata needs them, but do not implement components yet. BaseUI metadata belongs to `@bgrid/base-ui` when that package is added in Phase 5.
 
 ## Implementation Plan
 
@@ -338,7 +338,7 @@ If `bun run ci` is just a script wrapper around the individual commands, it must
 
 ## Risks And Mitigations
 
-- **Package count drift:** v1 has 9 named packages. Do not add `@bgrid/base-ui` or another package unless a future ADR creates it explicitly.
+- **Package count drift:** v1 now has 10 named packages after the Phase 4-5 planning decision to add `@bgrid/base-ui` in Phase 5. Do not add other packages unless a future ADR creates them explicitly.
 - **Vitest DOM environment drift:** Use Node by default and happy-dom only where needed. Core must not accidentally depend on DOM APIs.
 - **Theme package side effects:** Mark CSS side effects explicitly once CSS files exist, so bundlers do not drop theme imports.
 - **CI cost too early:** Keep Playwright configured, but do not require browser tests until Phase 3 creates a browser surface.

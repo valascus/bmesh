@@ -409,14 +409,8 @@ git commit -m "test: enable react testing library + tsx vitest include"
     "build": "tsdown src/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap && cp src/styles.css dist/styles.css"
   },
   "peerDependencies": {
-    "@base-ui-components/react": "^1.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
-  },
-  "peerDependenciesMeta": {
-    "@base-ui-components/react": {
-      "optional": true
-    }
   },
   "dependencies": {
     "@bgrid/core": "workspace:*"
