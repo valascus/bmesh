@@ -1,4 +1,4 @@
-export type GridErrorKind = "network" | "adapter" | "validation" | "aborted" | "unknown";
+export type GridErrorKind = "network" | "adapter" | "validation" | "aborted" | "unknown" | "lifecycle";
 
 export interface GridError {
   kind: GridErrorKind;

@@ -15,4 +15,11 @@ describe("gridError", () => {
       message: "failed",
     });
   });
+
+  it("supports lifecycle error kind", () => {
+    expect(gridError("lifecycle", "Grid has been destroyed.")).toEqual({
+      kind: "lifecycle",
+      message: "Grid has been destroyed.",
+    });
+  });
 });
