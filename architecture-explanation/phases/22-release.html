@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 22 · Release prep — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 22</b>
+      <span>Release prep</span>
+      <span>Upcoming · The finish line</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 22 of 22 · The thing ships</p>
+    <h1 class="article__hed"><em>0.1.0</em> — nine packages on npm, CI green, README in every package.</h1>
+    <p class="article__deck">
+      Changesets release workflow in CI. Per-package READMEs. Repository-root README with
+      the package map and a getting-started. CONTRIBUTING. The first public release
+      tag — <strong>0.1.0</strong>, not 1.0.0 — signaling iteration ahead.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — All packages (READMEs) + root</span>
+      <span><b>Prerequisites</b> — All earlier phases</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Changesets release</span>
+      <span class="tag">npm publish</span>
+      <span class="tag">9 packages</span>
+      <span class="tag tag--gold">0.1.0 (not 1.0.0)</span>
+    </div>
+
+    <p class="dropcap">
+      Changesets is wired into CI: PRs detect changesets, the bot opens a release PR,
+      a merge triggers <code>npm publish</code> with <code>NPM_TOKEN</code>. Every
+      package gets a README: purpose, install, minimal example, link to the docs site.
+      The repository root README has the package map and an honest getting-started
+      walkthrough. CONTRIBUTING describes the <code>bun install</code> →
+      <code>bun run test</code> → "add a changeset" workflow.
+    </p>
+
+    <h2><span class="num">§1</span>What ships</h2>
+    <ul>
+      <li>Changesets release workflow in CI: PR-triggered detection, release PR auto-generation, <code>npm publish</code> on merge.</li>
+      <li>A README per package — purpose, install, minimal example, link to the docs site.</li>
+      <li>Repository-root README with the package map and getting-started.</li>
+      <li>CONTRIBUTING.md.</li>
+      <li>Verified <code>@bgrid</code> npm scope availability — fallbacks: <code>@bgrid-io</code>, <code>@bgridjs</code>.</li>
+      <li>First public release tag: <strong>0.1.0</strong>. Reserve <strong>1.0.0</strong> for when the adapter contract is stable <em>and</em> all nine v1 packages are published.</li>
+    </ul>
+
+    <blockquote class="pullquote">
+      0.1.0 signals iteration. 1.0.0 is a promise we earn — when the contract has
+      survived contact with real adapters and real shops.
+      <cite>— Phase 22 · the first public tag</cite>
+    </blockquote>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li><code>bun run release</code> (or equivalent) publishes all nine v1 packages at versioned tags.</li>
+      <li>Public repo on GitHub with a green CI badge.</li>
+      <li>Hello-world install + import flow verified in a fresh sandbox.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./21-docs.html">
+      <span class="crumb__dir">← Previous · Phase 21</span>
+      <span class="crumb__ttl">Docs site + examples</span>
+    </a>
+    <a class="crumb crumb--next" href="../index.html">
+      <span class="crumb__dir">Index →</span>
+      <span class="crumb__ttl">Back to the front page</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 19 · Multi-grid — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 19</b>
+      <span>Multi-grid</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 19 of 22 · Dual-grid finance UX</p>
+    <h1 class="article__hed">Two grids, one <em>coordinator</em>, M:N matches.</h1>
+    <p class="article__deck">
+      <code>@bgrid/multi-grid</code> ships the coordinator <a href="../choices/06-multi-grid.html">ADR-0006</a>
+      designed. <code>Match</code>, <code>MatchSet</code>, <code>&lt;MultiGrid /&gt;</code>
+      component with side-by-side or stacked layouts. By-pair scroll. Partner-row highlight
+      as a CSS class. Independent filter and sort per grid.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — @bgrid/multi-grid (new)</span>
+      <span><b>Prerequisites</b> — Phases 02, 03, 04</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Coordinator</span>
+      <span class="tag">M:N MatchSet</span>
+      <span class="tag">Partner highlight</span>
+      <span class="tag">Side-by-side · stacked</span>
+      <span class="tag tag--gold">Bank stmt · ledger</span>
+    </div>
+
+    <p class="dropcap">
+      <code>createMultiGrid({ grids, matchSet, layout, scrollSync, selectionSync, highlightPaired })</code>
+      → coordinator. The coordinator wires into <code>gridApi.events</code>
+      (<code>onRowClick</code>, <code>onRowFocus</code>) and the imperative methods
+      (<code>scrollToRow</code>, <code>focusRow</code>, <code>highlight</code>) exposed in
+      Phase 2. Clicking a row on the left scrolls the right grid to its partners and applies
+      <code>.bgrid-paired-highlight</code> to them — without ever touching the right grid's
+      selection state.
+    </p>
+
+    <h2><span class="num">§1</span>What ships</h2>
+    <ul>
+      <li><code>Match</code> and <code>MatchSet</code> types with <code>leftIds: string[]</code> + <code>rightIds: string[]</code> for full M:N support.</li>
+      <li><code>MatchSet</code> API: <code>getMatchesForLeft(rowId)</code>, <code>getMatchesForRight(rowId)</code>.</li>
+      <li><code>&lt;MultiGrid /&gt;</code> React component with <code>side-by-side</code> and <code>stacked</code> layouts.</li>
+      <li>By-pair scroll (default) and <code>locked</code> mode.</li>
+      <li>Selection sync as <code>.bgrid-paired-highlight</code> — not actual selection.</li>
+      <li>Filter, sort, columns independent per grid.</li>
+      <li>Coordinator teardown on unmount leaves zero listeners.</li>
+    </ul>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li>A worked finance example: bank statement left, ledger right, synthetic 1:N matches.</li>
+      <li>Click a left row → right scrolls to all partners → all partners get the highlight.</li>
+      <li>Layout toggle works.</li>
+      <li>Coordinator unmount leaves no listeners.</li>
+    </ul>
+
+    <h2><span class="num">§3</span>Relevant decisions</h2>
+    <ul>
+      <li><a href="../choices/06-multi-grid.html">ADR-0006</a> — the design this phase delivers.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./18-finance-helpers.html">
+      <span class="crumb__dir">← Previous · Phase 18</span>
+      <span class="crumb__ttl">Finance helpers</span>
+    </a>
+    <a class="crumb crumb--next" href="./20-i18n.html">
+      <span class="crumb__dir">Next · Phase 20 →</span>
+      <span class="crumb__ttl">i18n bridge</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

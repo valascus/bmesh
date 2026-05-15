@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-0005 · Structural CSS, themes in a separate package — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>ADR — 0005</b>
+      <span>Looks vs. plumbing</span>
+      <span>Decision Record</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Decision Record · No. 5</p>
+    <h1 class="article__hed"><em>Structural</em> CSS in the shell, looks in a <em>separate</em> themes package.</h1>
+    <p class="article__deck">
+      The React shell ships only the CSS the grid needs to <em>work</em> — sticky positioning,
+      scroll containers, overflow rules. No colors. No borders. No fonts. The looks live
+      in a separate package, <code>@bgrid/themes</code>, as plain stylesheets you import alongside.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">ADOPTED</span>
+      <span><b>Status</b> — Load-bearing</span>
+      <span><b>Touches</b> — @bgrid/react, @bgrid/themes</span>
+      <span><b>See also</b> — ADR-0001</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Structural CSS only</span>
+      <span class="tag">No CSS-in-JS</span>
+      <span class="tag">--bgrid-* tokens</span>
+      <span class="tag tag--gold">Beautiful by default</span>
+    </div>
+
+    <p class="dropcap">
+      A data grid lives or dies on render performance. Every cell update — and there can be
+      ten thousand per second in a ticker feed — must paint in micro-budget. CSS-in-JS,
+      where styles are computed and emitted per render, would impose a tax on every cell.
+      So we don't use it. Visual styling is plain CSS, applied to semantic class names like
+      <code>.bgrid-row</code> and <code>.bgrid-cell</code>, parameterized by <code>--bgrid-*</code>
+      custom properties.
+    </p>
+
+    <!-- preview: two stylesheets side by side -->
+    <div class="matrix">
+      <div class="matrix__cell">
+        <h4>@bgrid/react · structural.css</h4>
+<pre style="font-family:var(--mono);font-size:12.5px;line-height:1.55;margin:0;color:var(--ink);">/* the grid must function */
+.bgrid {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  position: relative;
+  overflow: hidden;
+}
+.bgrid-viewport {
+  overflow: auto;
+  contain: strict;
+}
+.bgrid-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.bgrid-col-pinned-left {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+}
+/* NO color · NO border · NO font */</pre>
+      </div>
+      <div class="matrix__cell matrix__cell--picked">
+        <h4>@bgrid/themes · light.css</h4>
+<pre style="font-family:var(--mono);font-size:12.5px;line-height:1.55;margin:0;color:var(--paper);">/* the grid must look good */
+.bgrid {
+  --bgrid-bg:        #fbfaf7;
+  --bgrid-row-alt:   #f3eee2;
+  --bgrid-text:      #0e1a2a;
+  --bgrid-rule:      #d8d2c1;
+  --bgrid-tone-danger-bg:  #fbe5dd;
+  --bgrid-tone-success-bg: #dfeae3;
+}
+.bgrid-row    { color: var(--bgrid-text); }
+.bgrid-row:nth-child(even) {
+  background: var(--bgrid-row-alt);
+}
+.bgrid-cell   { border-right: 1px solid var(--bgrid-rule); }
+.bgrid-header { font-variant-numeric: tabular-nums; }</pre>
+      </div>
+    </div>
+
+    <h2><span class="num">§1</span>Why split looks from plumbing?</h2>
+
+    <p>
+      The split lets the same package serve two very different audiences without
+      compromise:
+    </p>
+    <ul>
+      <li>The <strong>pretty-out-of-the-box</strong> consumer imports
+        <code>@bgrid/themes/light.css</code> and gets a finished-looking grid in two lines
+        of code.</li>
+      <li>The <strong>pure-headless</strong> consumer skips the themes package entirely and
+        writes their own stylesheet against the same class names and tokens. No fight
+        with bundled defaults.</li>
+    </ul>
+    <p>
+      Both paths use the same React shell. Neither path forces a CSS-in-JS runtime
+      onto the page. Neither path requires Tailwind or a build-time transformer.
+      The pattern is what Radix and shadcn settled on by 2026.
+    </p>
+
+    <blockquote class="pullquote">
+      Any color, border, or font rule that slips into the structural stylesheet is a bug.
+      Custom themes would fight it.
+      <cite>— ADR-0005 · the discipline the split demands</cite>
+    </blockquote>
+
+    <h2><span class="num">§2</span>The token system</h2>
+
+    <p>
+      Themes don't paint cells directly. They set design tokens — <code>--bgrid-*</code>
+      custom properties — that the structural class names read. A theme is therefore
+      a vocabulary, not a rendering. You can:
+    </p>
+    <ul>
+      <li>Import a theme as-is.</li>
+      <li>Override individual tokens (<code>:root { --bgrid-tone-danger-bg: #ffd6c2; }</code>).</li>
+      <li>Write your own theme entirely.</li>
+    </ul>
+    <p>
+      Tone tokens — <code>--bgrid-tone-{danger,success,warning,info,neutral}-{bg,fg,border}</code>
+      — are the bridge to the finance cell renderers in <code>@bgrid/finance</code>. A finance
+      <em>Status Badge</em> doesn't care about red or green; it knows it has a <em>tone</em>,
+      and the theme paints the tone.
+    </p>
+
+    <h2><span class="num">§3</span>Why no CSS-in-JS</h2>
+
+    <p>
+      CSS-in-JS computes styles in JavaScript and emits them through the browser's
+      style system. That cost is usually invisible — but in a grid where a live patch
+      can re-render thousands of cells per second, it shows up as paint jank.
+    </p>
+    <p>
+      Plain CSS with custom properties has no runtime cost. The browser already optimizes
+      this path. We use it deliberately.
+    </p>
+
+    <h2><span class="num">§4</span>What we ruled out</h2>
+
+    <div class="matrix">
+      <div class="matrix__cell matrix__cell--picked">
+        <h4>What we picked</h4>
+        <p><b>Structural CSS in the shell, themes in a separate package, tokens as the contract.</b></p>
+        <p>Zero runtime cost. Beautiful by default if you want it; pure headless if you don't.</p>
+      </div>
+      <div class="matrix__cell">
+        <h4>CSS-in-JS (emotion, styled-components)</h4>
+        <p>Rejected. Runtime tax on every render — fatal in a grid where live patches re-render thousands of cells per second.</p>
+      </div>
+      <div class="matrix__cell">
+        <h4>Tailwind class names baked in</h4>
+        <p>Rejected. Couples the package to Tailwind's design tokens and forces consumers to run Tailwind or import its compiled CSS.</p>
+      </div>
+      <div class="matrix__cell">
+        <h4>Fully headless, no CSS at all</h4>
+        <p>Rejected. Doesn't deliver the "beautiful by default" differentiator. Most teams want a working grid in three lines, not a styling project.</p>
+      </div>
+    </div>
+
+    <div class="note">
+      <span class="lbl">A consequence to live with</span>
+      <p>
+        <code>@bgrid/themes</code> may end up co-versioned with <code>@bgrid/react</code> to
+        prevent class-name mismatches between releases. That's a small price for the
+        clean separation. Third-party themes can ship as their own packages.
+      </p>
+    </div>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./04-renderer-mode.html">
+      <span class="crumb__dir">← Previous · ADR-0004</span>
+      <span class="crumb__ttl">Renderer mode abstraction</span>
+    </a>
+    <a class="crumb crumb--next" href="./06-multi-grid.html">
+      <span class="crumb__dir">Next · ADR-0006 →</span>
+      <span class="crumb__ttl">Multi-grid coordination</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

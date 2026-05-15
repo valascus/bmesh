@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 01 · Core types + InMemoryAdapter — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 01</b>
+      <span>Core types + InMemoryAdapter</span>
+      <span>Planned · Implementation underway</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 01 of 22 · The contract takes shape</p>
+    <h1 class="article__hed">Write the <em>contract</em> down — and a reference implementation that obeys it.</h1>
+    <p class="article__deck">
+      Every public type from the glossary turns into TypeScript inside <code>@bgrid/core</code>:
+      <code>Adapter</code>, <code>Query</code>, <code>Range</code>, <code>FilterExpr</code>,
+      <code>Patch</code>, <code>GridState</code> — the whole vocabulary. Then we build the
+      <strong>InMemoryAdapter</strong>: a reference implementation that satisfies the entire
+      contract on a JavaScript array. Anyone can write a new adapter against these types alone.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">PLANNED</span>
+      <span><b>Status</b> — Plan written</span>
+      <span><b>Touches</b> — @bgrid/core only</span>
+      <span><b>Prerequisites</b> — Phase 00</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Adapter contract</span>
+      <span class="tag">InMemoryAdapter</span>
+      <span class="tag">TDD</span>
+      <span class="tag">&gt;90% coverage</span>
+      <span class="tag tag--gold">No DOM · No React</span>
+    </div>
+
+    <p class="dropcap">
+      An adapter author should, by the end of this phase, be able to write a complete
+      backend integration knowing only what's exported from <code>@bgrid/core</code> and
+      what the shared contract tests assert. No React, no DOM, no browser globals, no
+      CSS — none of that exists in core. Just types, a tested reference implementation,
+      and the discipline to make them lock-step.
+    </p>
+
+    <h2><span class="num">§1</span>What gets implemented and exported</h2>
+
+    <div class="preview">
+      <div class="preview__lbl">
+        <span>The public surface of @bgrid/core after Phase 01</span>
+        <span>typed · serializable · framework-free</span>
+      </div>
+<pre style="font-family:var(--mono);font-size:12.5px;line-height:1.65;margin:0;padding:18px 22px;background:var(--paper);border:1px solid var(--rule);overflow:auto;color:var(--ink);">// Adapter contract
+Adapter&lt;TRow&gt;                AdapterCapabilities
+GetRowsRequest&lt;TRow&gt;          GetRowsResponse&lt;TRow&gt;
+GetRowsResult&lt;TRow&gt;           AdapterResult&lt;T&gt;
+
+// Query shape
+Query&lt;TRow&gt;                   Range
+FilterExpr&lt;TRow&gt;              Predicate&lt;TRow&gt;          Operator
+SortClause&lt;TRow&gt;              GroupClause&lt;TRow&gt;        AggregationClause&lt;TRow&gt;
+
+// Column schema (discriminated union)
+ColumnDef&lt;TRow&gt;
+
+// Live updates
+Patch&lt;TRow&gt;                   <span style="color:var(--ink-soft);">// cell-update | row-update | row-insert | row-delete | row-move</span>
+
+// Errors and state
+GridError                     GridState&lt;TRow&gt;
+Selection&lt;TRow&gt;               RangeSelection&lt;TRow&gt;
+Action&lt;TRow&gt;
+
+// Reference implementation
+InMemoryAdapter&lt;TRow&gt;</pre>
+    </div>
+
+    <h2><span class="num">§2</span>What the InMemoryAdapter must do</h2>
+
+    <p>
+      The InMemoryAdapter is the reference implementation against which the contract is
+      tested. It operates on a pre-fetched array and supports — locally —
+      <em>everything</em> the contract says a remote adapter could do:
+    </p>
+    <ul>
+      <li>Every <strong>operator</strong> on every <strong>column type</strong>
+        (<code>eq</code>, <code>gt</code>, <code>between</code>, <code>contains</code>,
+        <code>in</code>, …).</li>
+      <li><strong>Multi-sort</strong> with explicit null handling.</li>
+      <li><strong>Server-side-style grouping</strong>, done locally — with proper aggregate
+        rollups.</li>
+      <li><strong>Offset</strong> and <strong>cursor</strong> pagination — both modes
+        round-trip correctly.</li>
+      <li><strong>Capability declaration</strong> and gating — the adapter refuses queries
+        for unsupported behavior.</li>
+      <li>Optional <code>subscribe()</code> emitting <strong>granular synthetic patches</strong>
+        when <code>setData()</code> is called — including <code>row-move</code> when sort keys change.</li>
+      <li>Optional <code>exportRows()</code> to CSV.</li>
+    </ul>
+
+    <blockquote class="pullquote">
+      The InMemoryAdapter isn't a special path. It implements the same contract as a
+      remote adapter — locally, against an array. That's how we know the contract is tight.
+      <cite>— Phase 01 · CONTEXT.md notes</cite>
+    </blockquote>
+
+    <h2><span class="num">§3</span>File layout in @bgrid/core</h2>
+
+<div class="preview">
+<pre style="font-family:var(--mono);font-size:12.5px;line-height:1.6;margin:0;padding:18px 22px;background:var(--paper);border:1px solid var(--rule);color:var(--ink);">packages/core/src/
+├── index.ts                          <span style="color:var(--ink-soft);">// public surface</span>
+├── adapter/
+│   ├── adapter.ts                    <span style="color:var(--ink-soft);">// Adapter&lt;TRow&gt;</span>
+│   ├── capabilities.ts               <span style="color:var(--ink-soft);">// AdapterCapabilities</span>
+│   ├── errors.ts                     <span style="color:var(--ink-soft);">// GridError discriminated union</span>
+│   └── query.ts                      <span style="color:var(--ink-soft);">// Query, Range, sort/group/agg</span>
+├── columns/
+│   └── column-def.ts                 <span style="color:var(--ink-soft);">// ColumnDef union</span>
+├── filtering/
+│   ├── evaluate-filter.ts            <span style="color:var(--ink-soft);">// runs FilterExpr against a row</span>
+│   └── operators.ts                  <span style="color:var(--ink-soft);">// per-type operator table</span>
+├── grouping/
+│   ├── aggregate.ts
+│   └── group-rows.ts
+└── in-memory-adapter/
+    ├── in-memory-adapter.ts
+    ├── cursor.ts                     <span style="color:var(--ink-soft);">// cursor pagination</span>
+    ├── diff-rows.ts                  <span style="color:var(--ink-soft);">// setData → patch sequence</span>
+    └── export-csv.ts</pre>
+</div>
+
+    <h2><span class="num">§4</span>Exit criteria</h2>
+    <ul>
+      <li>All adapter-contract types compile under strict mode.</li>
+      <li>Unit-test coverage for every operator × every column type combination.</li>
+      <li>Multi-sort with nulls handling, verified.</li>
+      <li>Group rollup with aggregations, verified.</li>
+      <li>Offset and cursor pagination round-trips, verified.</li>
+      <li>Capability gating: queries asking for unsupported behavior are rejected before execution.</li>
+      <li><code>subscribe()</code> emits correct patch sequences when <code>setData()</code> is called.</li>
+      <li><strong>Test coverage &gt; 90%</strong> on <code>core/src/in-memory-adapter</code>.</li>
+      <li>No DOM. No React. No CSS.</li>
+    </ul>
+
+    <div class="note">
+      <span class="lbl">A clear separation, established here</span>
+      <p>
+        <code>Match</code> and <code>MatchSet</code> — the finance vocabulary — do <em>not</em>
+        live in <code>@bgrid/core</code>. They belong to <code>@bgrid/multi-grid</code>.
+        Keeping them out of core preserves the core contract for the 95 % of consumers
+        who only ever use a single grid.
+      </p>
+    </div>
+
+    <h2><span class="num">§5</span>Relevant decisions</h2>
+    <ul>
+      <li><a href="../choices/02-pull-model-adapter.html">ADR-0002</a> — the pull-model contract this phase implements.</li>
+      <li><a href="../choices/03-live-updates.html">ADR-0003</a> — patch types and server-authoritative ordering.</li>
+      <li><a href="../choices/07-v1-scope.html">ADR-0007</a> — what's in core, what's elsewhere.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./00-bootstrap.html">
+      <span class="crumb__dir">← Previous · Phase 00</span>
+      <span class="crumb__ttl">Bootstrap</span>
+    </a>
+    <a class="crumb crumb--next" href="./02-core-runtime.html">
+      <span class="crumb__dir">Next · Phase 02 →</span>
+      <span class="crumb__ttl">Core grid runtime</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

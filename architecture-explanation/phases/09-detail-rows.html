@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 09 · Detail rows — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 09</b>
+      <span>Detail rows</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 09 of 22 · Drill into a single row</p>
+    <h1 class="article__hed">An <em>expandable</em> drill-down — variable-height, but bounded.</h1>
+    <p class="article__deck">
+      Data rows stay fixed-height. A row expanded for drill-down — to show audit history,
+      match reasoning, comments — is variable-height and measured. <code>detailRenderer</code>
+      paints the content. <code>detailExpanded</code> lives in <code>GridState</code> and
+      survives saved views.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — @bgrid/core (variable-height path) · @bgrid/react</span>
+      <span><b>Prerequisites</b> — Phase 08</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Bounded variable-height</span>
+      <span class="tag">detailRenderer</span>
+      <span class="tag">scroll-anchor</span>
+      <span class="tag tag--gold">Audit · comments · match-reason</span>
+    </div>
+
+    <p class="dropcap">
+      A bounded variable-height row variant. The data rows continue to use the
+      <code>FixedHeightDomRenderer</code> path; only the expanded detail row reaches into
+      the bounded variable-height path, where the renderer measures its content. When a
+      detail expands, the layout recomputes; scroll position is preserved via a
+      scroll-anchor technique so the user's eye doesn't lose its place.
+    </p>
+
+    <h2><span class="num">§1</span>What ships</h2>
+    <ul>
+      <li><code>detailRenderer: (row, ctx) =&gt; ReactNode</code> on the grid or a special column.</li>
+      <li><code>detailExpanded: Set&lt;string&gt;</code> in <code>GridState</code>.</li>
+      <li>Auto-injected expand chevron column, or imperative <code>gridApi.toggleDetail(rowId)</code>.</li>
+      <li>Layout reflows on expand/collapse; scroll anchored.</li>
+      <li><code>aria-expanded</code> on the data row; detail row gets <code>role="row"</code>, <code>aria-level={2}</code>.</li>
+      <li>Keyboard: <kbd>→</kbd> expands; <kbd>←</kbd> collapses (mirrors group rows).</li>
+    </ul>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li>Click expand → detail panel appears, layout reflows, scroll anchored.</li>
+      <li>Collapse symmetric.</li>
+      <li>State survives <code>applyState</code>.</li>
+      <li>Expanding 100 detail rows simultaneously stays under 200 ms.</li>
+    </ul>
+
+    <h2><span class="num">§3</span>Relevant decisions</h2>
+    <ul>
+      <li>CONTEXT.md — Detail Row, Synthetic Row.</li>
+      <li><a href="../choices/04-renderer-mode.html">ADR-0004</a> — renderer-mode abstraction makes the variable-height path possible.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./08-grouping.html">
+      <span class="crumb__dir">← Previous · Phase 08</span>
+      <span class="crumb__ttl">Grouping + pinned summary rows</span>
+    </a>
+    <a class="crumb crumb--next" href="./10-conditional-formatting.html">
+      <span class="crumb__dir">Next · Phase 10 →</span>
+      <span class="crumb__ttl">Conditional formatting</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

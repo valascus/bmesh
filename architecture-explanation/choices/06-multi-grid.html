@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-0006 · Multi-grid coordination as an external package — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>ADR — 0006</b>
+      <span>Two grids, one story</span>
+      <span>Decision Record</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Decision Record · No. 6</p>
+    <h1 class="article__hed">Account lives in <em>its own package</em> — not in the core.</h1>
+    <p class="article__deck">
+      Two grids that need to agree on what matches what — that's account, the
+      defining workflow of finance back-offices. A separate package, <code>@bgrid/multi-grid</code>,
+      pairs the grids, owns the matches, syncs scroll, and highlights partner rows —
+      without bloating the single-grid bundle for the 95 %.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">ADOPTED</span>
+      <span><b>Status</b> — Load-bearing</span>
+      <span><b>Touches</b> — @bgrid/multi-grid, @bgrid/core</span>
+      <span><b>See also</b> — ADR-0007</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Coordinator pattern</span>
+      <span class="tag">M:N matches</span>
+      <span class="tag">Partner highlight ≠ selection</span>
+      <span class="tag tag--gold">Finance-ready</span>
+    </div>
+
+    <p class="dropcap">
+      In a finance view, a bank statement sits on the left, a ledger on the right. The user
+      clicks an unmatched bank credit. The right grid should scroll to the ledger entry
+      that pairs with it — or, if the credit splits into three ledger rows, to all three.
+      Those partners should glow. None of that should require <em>selecting</em> rows on
+      the right grid, because selection is what the toolbar's bulk actions act on, and
+      cross-grid selection would corrupt that semantic.
+    </p>
+
+    <!-- Diagram: dual grids paired -->
+    <div class="diagram full-bleed">
+      <svg viewBox="0 0 1400 460" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Multi-grid coordination">
+        <!-- left grid -->
+        <g transform="translate(60,40)">
+          <rect width="540" height="380" fill="#f2ecdf" stroke="#0e1a2a" stroke-width="1.5"/>
+          <rect width="540" height="40" fill="#0e1a2a"/>
+          <text x="20" y="26" font-family="JetBrains Mono" font-size="11" letter-spacing="2" fill="#f2ecdf">BANK STATEMENT · LEFT</text>
+
+          <g font-family="JetBrains Mono" font-size="11" fill="#0e1a2a">
+            <rect x="0" y="80" width="540" height="36" fill="#fce4d6"/>
+            <text x="20" y="103" fill="#a8341b">▸ TX-22944 · UBS · 9,932.41 USD · UNMATCHED</text>
+
+            <rect x="0" y="116" width="540" height="36" fill="#e3d9c4"/>
+            <text x="20" y="139">TX-22931 · HSBC · 18,440.10 USD</text>
+
+            <rect x="0" y="152" width="540" height="36" fill="#dfeae3"/>
+            <text x="20" y="175">TX-22971 · JPM · 71,820.00 USD · 1:3</text>
+
+            <rect x="0" y="188" width="540" height="36"/>
+            <text x="20" y="211">TX-22988 · DEUTSCHE · 214,007.42 USD</text>
+
+            <rect x="0" y="224" width="540" height="36" fill="#e3d9c4"/>
+            <text x="20" y="247">TX-22999 · GOLDMAN · 1,402,318.10 USD</text>
+
+            <rect x="0" y="260" width="540" height="36"/>
+            <text x="20" y="283">TX-23001 · BNY · 402,118.00 USD</text>
+
+            <rect x="0" y="296" width="540" height="36" fill="#e3d9c4"/>
+            <text x="20" y="319">TX-23008 · SOC GEN · 55,001.99 USD</text>
+          </g>
+
+          <text x="20" y="368" font-family="JetBrains Mono" font-size="10" fill="#687385">independent sort · filter · columns</text>
+        </g>
+
+        <!-- right grid -->
+        <g transform="translate(800,40)">
+          <rect width="540" height="380" fill="#f2ecdf" stroke="#0e1a2a" stroke-width="1.5"/>
+          <rect width="540" height="40" fill="#0e1a2a"/>
+          <text x="20" y="26" font-family="JetBrains Mono" font-size="11" letter-spacing="2" fill="#f2ecdf">LEDGER · RIGHT</text>
+
+          <g font-family="JetBrains Mono" font-size="11" fill="#0e1a2a">
+            <rect x="0" y="80" width="540" height="36"/>
+            <text x="20" y="103">LEDGER-7710 · USD · 18,440.10</text>
+
+            <rect x="0" y="116" width="540" height="36" fill="#dfeae3"/>
+            <text x="20" y="139" fill="#2f5e4b">LEDGER-7714 · USD · 35,910.00 ★ PARTNER</text>
+
+            <rect x="0" y="152" width="540" height="36" fill="#dfeae3"/>
+            <text x="20" y="175" fill="#2f5e4b">LEDGER-7715 · USD · 24,710.00 ★ PARTNER</text>
+
+            <rect x="0" y="188" width="540" height="36" fill="#dfeae3"/>
+            <text x="20" y="211" fill="#2f5e4b">LEDGER-7716 · USD · 11,200.00 ★ PARTNER</text>
+
+            <rect x="0" y="224" width="540" height="36"/>
+            <text x="20" y="247">LEDGER-7717 · USD · 214,007.42</text>
+
+            <rect x="0" y="260" width="540" height="36" fill="#e3d9c4"/>
+            <text x="20" y="283">LEDGER-7720 · USD · 1,402,318.10</text>
+
+            <rect x="0" y="296" width="540" height="36"/>
+            <text x="20" y="319">LEDGER-7721 · USD · 402,118.00</text>
+          </g>
+
+          <text x="20" y="368" font-family="JetBrains Mono" font-size="10" fill="#687385">★ highlighted by partner-row class · not selected</text>
+        </g>
+
+        <!-- coordinator pill -->
+        <g transform="translate(600,200)">
+          <rect width="200" height="60" fill="#a8341b"/>
+          <text x="100" y="28" text-anchor="middle" font-family="JetBrains Mono" font-size="10" letter-spacing="2.5" fill="#f2ecdf">COORDINATOR</text>
+          <text x="100" y="46" text-anchor="middle" font-family="Fraunces" font-size="14" fill="#f2ecdf" font-style="italic">owns the matches</text>
+        </g>
+        <line x1="600" y1="230" x2="540" y2="180" stroke="#a8341b" stroke-width="2"/>
+        <line x1="800" y1="230" x2="860" y2="155" stroke="#a8341b" stroke-width="2"/>
+        <line x1="800" y1="230" x2="860" y2="190" stroke="#a8341b" stroke-width="2"/>
+        <line x1="800" y1="230" x2="860" y2="225" stroke="#a8341b" stroke-width="2"/>
+      </svg>
+    </div>
+
+    <h2><span class="num">§1</span>What the coordinator is</h2>
+
+    <p>
+      A <strong>MultiGrid Coordinator</strong> is an external object that takes two or more
+      grid instances and synchronizes the parts of them that should sync. It owns a
+      <strong>MatchSet</strong> — a collection of <strong>Match</strong> records, each with
+      <code>leftIds: string[]</code> and <code>rightIds: string[]</code> to support
+      1:1, 1:N, N:1 and N:M cardinalities. (Cash finance routinely sees 1:N: one bank credit
+      equals three internal ledger entries.)
+    </p>
+    <p>
+      The coordinator wires into a tiny observable surface that <code>@bgrid/core</code>
+      exposes on every grid: <code>onRowClick</code>, <code>onRowFocus</code>,
+      <code>onScroll</code>, plus the imperative methods <code>scrollToRow</code>,
+      <code>focusRow</code>, and <code>highlight(rowIds, className)</code>. When no
+      coordinator is attached, those channels are zero-cost. When one is attached, it
+      drives the pairing behavior.
+    </p>
+
+    <h2><span class="num">§2</span>What it does — and what it deliberately doesn't</h2>
+
+    <div class="matrix">
+      <div class="matrix__cell matrix__cell--picked">
+        <h4>Does (defaults)</h4>
+        <p><b>Scroll by-pair.</b> Clicking a left row scrolls its partner(s) into view on the right.</p>
+        <p><b>Highlight as a CSS class</b>, not selection state. <code>.bgrid-paired-highlight</code> on partner rows.</p>
+        <p><b>Side-by-side or stacked</b> layout — user's choice.</p>
+        <p><b>Filter and sort stay independent</b> per grid. They have different schemas, different sort priorities, different lifecycles.</p>
+      </div>
+      <div class="matrix__cell">
+        <h4>Doesn't (deliberately)</h4>
+        <p><b>Doesn't sync selection.</b> If clicking a row on the left also selected the partner on the right, a bulk action would silently target both grids' data. That corrupts bulk-action semantics.</p>
+        <p><b>Doesn't lock scroll.</b> The two sides have different row counts and orderings in nearly every real finance scenario; locking row 1 to row 1 is a bug.</p>
+        <p><b>Doesn't merge filters.</b> Two filter expressions, two grids — that's the point of having two grids.</p>
+      </div>
+    </div>
+
+    <blockquote class="pullquote">
+      Selection is what the toolbar's bulk actions act on.
+      "Visual partner highlight" and "is in the user's selection" must remain different
+      things, or the user starts losing money.
+      <cite>— ADR-0006 · why highlight is not selection</cite>
+    </blockquote>
+
+    <h2><span class="num">§3</span>Why a separate package</h2>
+
+    <p>
+      The dominant use case for any data grid is a <em>single</em> grid. If multi-grid
+      plumbing lived in the base bundle, the 95 % of consumers who never need it would
+      pay for it on every page load. As a separate, optional package, the coordinator
+      pattern can also evolve independently — drag-and-drop matching, N > 2 grids, custom
+      highlight strategies — without touching <code>@bgrid/core</code>.
+    </p>
+
+    <h2><span class="num">§4</span>What we ruled out</h2>
+
+    <ul class="rejected">
+      <li>
+        <span class="strike">Multi-grid as a feature of @bgrid/core</span>
+        <span>Rejected. Taxes every base bundle for a minority feature. Couples core lifecycle to a finance-shaped concept.</span>
+      </li>
+      <li>
+        <span class="strike">Coordinator built into @bgrid/react</span>
+        <span>Rejected for the same reason. The coordinator is its own concept and deserves its own package.</span>
+      </li>
+      <li>
+        <span class="strike">1:1 matches only</span>
+        <span>Rejected. Cash finance routinely has 1:N (one credit, several ledger entries).</span>
+      </li>
+      <li>
+        <span class="strike">Locked scroll (row 1 left = row 1 right)</span>
+        <span>Rejected. The two sides almost always have different counts and orderings.</span>
+      </li>
+      <li>
+        <span class="strike">Selection truly synced across grids</span>
+        <span>Rejected. Corrupts bulk-action targeting. Visual-only highlight preserves clean semantics.</span>
+      </li>
+    </ul>
+
+    <div class="note">
+      <span class="lbl">Reserved for v1.5+</span>
+      <p>
+        Drag-and-drop manual matching, N-grid coordination (N > 2), and cross-grid bulk-action
+        targeting are explicitly <em>out</em> of v1 — but every one of them is additive on top
+        of the surface this ADR establishes. The seam is real.
+      </p>
+    </div>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./05-structural-css.html">
+      <span class="crumb__dir">← Previous · ADR-0005</span>
+      <span class="crumb__ttl">Structural CSS with themes split</span>
+    </a>
+    <a class="crumb crumb--next" href="./07-v1-scope.html">
+      <span class="crumb__dir">Next · ADR-0007 →</span>
+      <span class="crumb__ttl">v1 scope and deferred features</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

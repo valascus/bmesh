@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>bgrid — The Architectural Broadside</title>
+<meta name="description" content="A reader's edition of the architecture behind bgrid, a finance-first data grid. Decisions, phases, trade-offs — written for humans.">
+<link rel="stylesheet" href="./assets/styles.css">
+</head>
+<body>
+<main class="page">
+
+  <!-- ===================== MASTHEAD ===================== -->
+  <header class="masthead">
+    <h1 class="masthead__name">The <em>bgrid</em> Broadside</h1>
+    <div class="masthead__meta">
+      <b>Vol. I · No. 1</b>
+      <span>An Architectural Edition</span>
+      <span>2026 · 05 · 15</span>
+    </div>
+  </header>
+
+  <div class="deckline">
+    <span>Established 2026</span>
+    <span>Framework-agnostic</span>
+    <span>Finance-first</span>
+    <span>Headless core · React shell</span>
+    <span>Finance ready</span>
+  </div>
+
+  <!-- ===================== LEDE ===================== -->
+  <section class="lede">
+    <div class="fade-up">
+      <p class="kicker">From the desk of the architect</p>
+      <h2 class="lede__hed">Seven decisions, <em>twenty-two phases</em>, one honest grid.</h2>
+      <p class="lede__deck dropcap">
+        bgrid is a data grid for the awkward problems finance teams actually have:
+        a million rows of accounts, a stream of ticking prices, two grids that
+        must agree on what matches what. This edition explains, in plain English, how the
+        thing is put together — what we chose to do, what we deliberately won't do,
+        and the order in which the pieces arrive.
+      </p>
+    </div>
+    <aside class="lede__side fade-up">
+      <dl>
+        <dt>The product</dt>
+        <dd>An opinionated, framework-agnostic data grid for finance
+          <small>TypeScript · React · ESM · MIT</small></dd>
+        <dt>The shape</dt>
+        <dd>Headless core + thin framework shells + installable adapters
+          <small>nine v1 packages</small></dd>
+        <dt>The target</dt>
+        <dd>Finance platforms — out of the box
+          <small>seams for OMS, blotters, risk grids</small></dd>
+        <dt>The release</dt>
+        <dd>0.1.0 after Phase 22 ships
+          <small>iteration over premature 1.0</small></dd>
+      </dl>
+    </aside>
+  </section>
+
+  <!-- ===================== STATS STRIP ===================== -->
+  <section class="stats fade-up">
+    <div class="stat">
+      <p class="stat__n">7</p>
+      <p class="stat__lbl">Load-bearing decisions</p>
+    </div>
+    <div class="stat">
+      <p class="stat__n">22</p>
+      <p class="stat__lbl">Implementation phases</p>
+    </div>
+    <div class="stat">
+      <p class="stat__n">9</p>
+      <p class="stat__lbl">Named v1 packages</p>
+    </div>
+    <div class="stat">
+      <p class="stat__n"><em>1M+</em></p>
+      <p class="stat__lbl">Row scroll target, at 60fps</p>
+    </div>
+  </section>
+
+  <!-- ===================== SECTION: ARCHITECTURAL CHOICES ===================== -->
+  <div class="section-rule">
+    <h3 class="section-rule__title">The Architectural Choices</h3>
+    <div class="section-rule__line"></div>
+    <span class="section-rule__count">Seven decisions · ADRs 0001–0007</span>
+  </div>
+
+  <p class="lede__deck" style="max-width: 80ch; margin-bottom: 36px;">
+    An ADR — Architecture Decision Record — is a short note that says: <em>here is a choice we made,
+    here is why, here is what we ruled out.</em> Each card below opens a single article. Read in any order.
+  </p>
+
+  <section class="cards">
+
+    <a href="./choices/01-headless-core.html" class="card card--lead fade-up">
+      <span class="card__num">ADR — 0001</span>
+      <span class="card__kicker">The foundation</span>
+      <h3 class="card__title">A <em>headless</em> core, with thin framework shells stitched on top.</h3>
+      <p class="card__excerpt">
+        The grid's brain — state, math, the contract for talking to backends — lives in a pure
+        TypeScript package with no opinion about React, Svelte, or anyone else. Shells are thin
+        translators. Cost: a 20 % upfront tax. Pay-off: every later decision works cleanly,
+        and we can add new framework shells without rewriting.
+      </p>
+      <div class="card__foot"><b>Open the article →</b><span>4 min read</span></div>
+    </a>
+
+    <a href="./choices/02-pull-model-adapter.html" class="card card--tall fade-up">
+      <span class="card__num">ADR — 0002</span>
+      <span class="card__kicker">How data arrives</span>
+      <h3 class="card__title">The grid <em>asks</em>; the adapter answers — and is honest about what it can do.</h3>
+      <p class="card__excerpt">
+        Pull-model contracts with capability negotiation. The grid never offers a control
+        the backend can't honor. No silently-failing filters.
+      </p>
+      <div class="card__foot"><b>Open →</b><span>3 min</span></div>
+    </a>
+
+    <a href="./choices/03-live-updates.html" class="card card--wide fade-up">
+      <span class="card__num">ADR — 0003</span>
+      <span class="card__kicker">When prices tick</span>
+      <h3 class="card__title">Live updates as <em>typed patches</em>, with the server still in charge of order.</h3>
+      <p class="card__excerpt">
+        Thousands of cells changing per second is the finance hot path. Patches arrive in batches;
+        cell-updates coalesce under load; the grid never silently re-sorts when a value flips.
+      </p>
+      <div class="card__foot"><b>Open →</b><span>3 min</span></div>
+    </a>
+
+    <a href="./choices/04-renderer-mode.html" class="card card--wide fade-up">
+      <span class="card__num">ADR — 0004</span>
+      <span class="card__kicker">The seam for tomorrow</span>
+      <h3 class="card__title">One renderer ships, but the <em>seam</em> for canvas and variable-height is already in.</h3>
+      <p class="card__excerpt">
+        v1 paints with fixed-height DOM rows. The layout math doesn't assume that. Tomorrow's
+        modes — measured DOM, canvas — slot in without surgery.
+      </p>
+      <div class="card__foot"><b>Open →</b><span>3 min</span></div>
+    </a>
+
+    <a href="./choices/05-structural-css.html" class="card fade-up">
+      <span class="card__num">ADR — 0005</span>
+      <span class="card__kicker">Looks vs. plumbing</span>
+      <h3 class="card__title"><em>Structural</em> CSS in the shell, looks in a separate themes package.</h3>
+      <p class="card__excerpt">
+        No CSS-in-JS. The shell ships skeleton CSS that does nothing visual; themes are
+        plain stylesheets you import alongside.
+      </p>
+      <div class="card__foot"><b>Open →</b><span>3 min</span></div>
+    </a>
+
+    <a href="./choices/06-multi-grid.html" class="card fade-up">
+      <span class="card__num">ADR — 0006</span>
+      <span class="card__kicker">Two grids, one story</span>
+      <h3 class="card__title">Account lives in <em>its own package</em>, not in core.</h3>
+      <p class="card__excerpt">
+        A coordinator object pairs two grids, owns the matches, syncs scroll, highlights
+        partner rows — without ever bloating the single-grid bundle.
+      </p>
+      <div class="card__foot"><b>Open →</b><span>3 min</span></div>
+    </a>
+
+    <a href="./choices/07-v1-scope.html" class="card fade-up">
+      <span class="card__num">ADR — 0007</span>
+      <span class="card__kicker">What ships, what waits</span>
+      <h3 class="card__title">v1 is <em>finance-ready</em>; the bigger finance dreams are seamed in, not in scope.</h3>
+      <p class="card__excerpt">
+        Pivot, undo/redo, fill handle, drag-to-match — each has a documented seam already
+        in v1. None ship in v1. This is the canonical "later" list.
+      </p>
+      <div class="card__foot"><b>Open →</b><span>5 min</span></div>
+    </a>
+
+  </section>
+
+
+  <!-- ===================== SECTION: ROADMAP ===================== -->
+  <div class="section-rule">
+    <h3 class="section-rule__title">The Roadmap, in Phases</h3>
+    <div class="section-rule__line"></div>
+    <span class="section-rule__count">Twenty-two phases · From bootstrap to 0.1.0</span>
+  </div>
+
+  <p class="lede__deck" style="max-width: 80ch; margin-bottom: 16px;">
+    Each phase is a chapter of the build. Phases are independent enough to review,
+    sequenced enough to depend on each other in the right order, and small enough
+    to ship green. Status: <span class="status--done" style="font-family:var(--mono);font-size:11px;letter-spacing:.2em;">●&nbsp;DONE</span> ·
+    <span class="status--going" style="font-family:var(--mono);font-size:11px;letter-spacing:.2em;">●&nbsp;PLANNED</span> ·
+    <span class="status--idle" style="font-family:var(--mono);font-size:11px;letter-spacing:.2em;">●&nbsp;UPCOMING</span>.
+  </p>
+
+  <section class="phases-grid">
+    <a href="./phases/00-bootstrap.html" class="phase-card">
+      <span class="phase-card__status status--going">Planned</span>
+      <span class="phase-card__num">Phase 00</span>
+      <h4 class="phase-card__title">Bootstrap</h4>
+      <p class="phase-card__deck">Monorepo · Bun · CI · 9 packages</p>
+    </a>
+    <a href="./phases/01-core-types.html" class="phase-card">
+      <span class="phase-card__status status--going">Planned</span>
+      <span class="phase-card__num">Phase 01</span>
+      <h4 class="phase-card__title">Core types + InMemoryAdapter</h4>
+      <p class="phase-card__deck">Adapter contract · reference impl</p>
+    </a>
+    <a href="./phases/02-core-runtime.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 02</span>
+      <h4 class="phase-card__title">Core grid runtime</h4>
+      <p class="phase-card__deck">Orchestration · cache · pub/sub</p>
+    </a>
+    <a href="./phases/03-react-base.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 03</span>
+      <h4 class="phase-card__title">React shell — base rendering</h4>
+      <p class="phase-card__deck">Virtualization · sticky header</p>
+    </a>
+    <a href="./phases/04-react-interactions.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 04</span>
+      <h4 class="phase-card__title">React shell — interactions</h4>
+      <p class="phase-card__deck">Keyboard · ARIA · range select</p>
+    </a>
+    <a href="./phases/05-react-columns.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 05</span>
+      <h4 class="phase-card__title">React shell — column UI</h4>
+      <p class="phase-card__deck">Pinning · resize · reorder · menu</p>
+    </a>
+    <a href="./phases/06-themes.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 06</span>
+      <h4 class="phase-card__title">Themes</h4>
+      <p class="phase-card__deck">Light · dark · density · print</p>
+    </a>
+    <a href="./phases/07-filtering.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 07</span>
+      <h4 class="phase-card__title">Filtering UI</h4>
+      <p class="phase-card__deck">Chips · operators · capability gate</p>
+    </a>
+    <a href="./phases/08-grouping.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 08</span>
+      <h4 class="phase-card__title">Grouping + pinned summary</h4>
+      <p class="phase-card__deck">Aggregates · grand totals</p>
+    </a>
+    <a href="./phases/09-detail-rows.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 09</span>
+      <h4 class="phase-card__title">Detail rows</h4>
+      <p class="phase-card__deck">Variable-height drill-down</p>
+    </a>
+    <a href="./phases/10-conditional-formatting.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 10</span>
+      <h4 class="phase-card__title">Conditional formatting</h4>
+      <p class="phase-card__deck">Class rules · row + cell</p>
+    </a>
+    <a href="./phases/11-actions.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 11</span>
+      <h4 class="phase-card__title">Actions, context menu, bulk toolbar</h4>
+      <p class="phase-card__deck">Row · bulk · confirm dialogs</p>
+    </a>
+    <a href="./phases/12-select-all.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 12</span>
+      <h4 class="phase-card__title">Select-all-across-pages</h4>
+      <p class="phase-card__deck">Gmail pattern · 1.2M selection</p>
+    </a>
+    <a href="./phases/13-live-updates.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 13</span>
+      <h4 class="phase-card__title">Live updates</h4>
+      <p class="phase-card__deck">Patch wiring · ticker scenario</p>
+    </a>
+    <a href="./phases/14-state-url.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 14</span>
+      <h4 class="phase-card__title">State persistence + URL sync</h4>
+      <p class="phase-card__deck">Shareable views</p>
+    </a>
+    <a href="./phases/15-export-print.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 15</span>
+      <h4 class="phase-card__title">Export + print</h4>
+      <p class="phase-card__deck">CSV · Excel · print CSS</p>
+    </a>
+    <a href="./phases/16-rest-adapter.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 16</span>
+      <h4 class="phase-card__title">REST adapter</h4>
+      <p class="phase-card__deck">First production adapter</p>
+    </a>
+    <a href="./phases/17-devextreme-adapter.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 17</span>
+      <h4 class="phase-card__title">DevExtreme adapter</h4>
+      <p class="phase-card__deck">Migration path · LoadOptions</p>
+    </a>
+    <a href="./phases/18-finance-helpers.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 18</span>
+      <h4 class="phase-card__title">Finance helpers</h4>
+      <p class="phase-card__deck">Status · confidence · delta</p>
+    </a>
+    <a href="./phases/19-multi-grid.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 19</span>
+      <h4 class="phase-card__title">Multi-grid</h4>
+      <p class="phase-card__deck">Coordinator · matches · pairing</p>
+    </a>
+    <a href="./phases/20-i18n.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 20</span>
+      <h4 class="phase-card__title">i18n bridge</h4>
+      <p class="phase-card__deck">i18next adapter · live switch</p>
+    </a>
+    <a href="./phases/21-docs.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 21</span>
+      <h4 class="phase-card__title">Docs site + examples</h4>
+      <p class="phase-card__deck">Astro · MDX · runnable demos</p>
+    </a>
+    <a href="./phases/22-release.html" class="phase-card">
+      <span class="phase-card__status status--idle">Upcoming</span>
+      <span class="phase-card__num">Phase 22</span>
+      <h4 class="phase-card__title">Release prep</h4>
+      <p class="phase-card__deck">npm · 0.1.0 · CI release</p>
+    </a>
+  </section>
+
+  <!-- ===================== A SAMPLED GRID ===================== -->
+  <div class="section-rule">
+    <h3 class="section-rule__title">A Glimpse of the Thing Itself</h3>
+    <div class="section-rule__line"></div>
+    <span class="section-rule__count">A static preview · representative, not live</span>
+  </div>
+
+  <section class="preview" style="margin-top: 12px;">
+    <div class="preview__lbl">
+      <span>Finance view · two-grid coordination · live patches</span>
+      <span>BANK STATEMENT  /  LEDGER  ·  bgrid v0.x sketch</span>
+    </div>
+    <div class="bgrid-mock">
+      <div class="bgrid-mock__bar">
+        <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        <span class="ttl">bank-stmt-2026-Q1.bgrid</span>
+        <span class="right">●&nbsp;LIVE&nbsp;·&nbsp;1,243,917 rows</span>
+      </div>
+      <div class="bgrid-mock__head">
+        <div>ID</div><div>COUNTERPARTY</div><div>VALUE&nbsp;DATE</div><div class="num">AMOUNT (USD)</div><div>STATUS</div><div>ACTIONS</div>
+      </div>
+      <div class="bgrid-mock__row"><div>00041</div><div>BARCLAYS — TX-22918</div><div>2026-04-12</div><div class="num">  124,802.55</div><div>matched</div><div>···</div></div>
+      <div class="bgrid-mock__row alt"><div>00042</div><div>HSBC — TX-22931</div><div>2026-04-12</div><div class="num">   18,440.10</div><div>matched</div><div>···</div></div>
+      <div class="bgrid-mock__row break"><div>00043</div><div>UBS — TX-22944</div><div>2026-04-13</div><div class="num">    9,932.41</div><div><span class="dot-flash"></span>break</div><div>···</div></div>
+      <div class="bgrid-mock__row alt"><div>00044</div><div>BNY MELLON — TX-22955</div><div>2026-04-13</div><div class="num">  402,118.00</div><div>matched</div><div>···</div></div>
+      <div class="bgrid-mock__row pending"><div>00045</div><div>SOC GEN — TX-22968</div><div>2026-04-14</div><div class="num">   55,001.99</div><div>pending</div><div>···</div></div>
+      <div class="bgrid-mock__row alt match"><div>00046</div><div>JPM — TX-22971</div><div>2026-04-14</div><div class="num">   71,820.00</div><div>matched 1:3</div><div>···</div></div>
+      <div class="bgrid-mock__row"><div>00047</div><div>DEUTSCHE — TX-22988</div><div>2026-04-15</div><div class="num">  214,007.42</div><div>matched</div><div>···</div></div>
+      <div class="bgrid-mock__row break"><div>00048</div><div>GOLDMAN — TX-22999</div><div>2026-04-15</div><div class="num"> 1,402,318.10</div><div><span class="dot-flash"></span>break</div><div>···</div></div>
+    </div>
+  </section>
+
+  <!-- ===================== COLOPHON ===================== -->
+  <footer class="colophon">
+    <div>
+      <h5>About this edition</h5>
+      <p>
+        Set in <b>Fraunces</b> for display and <b>JetBrains Mono</b> for technical matter.
+        Composed in the style of a financial broadside — a single, considered read,
+        designed to be passed across a desk.
+      </p>
+    </div>
+    <div>
+      <h5>Source documents</h5>
+      <ul>
+        <li>CONTEXT.md — domain glossary</li>
+        <li>docs/adr/0001…0007 — decision records</li>
+        <li>docs/plans/INDEX.md — phase roadmap</li>
+      </ul>
+    </div>
+    <div>
+      <h5>For the curious</h5>
+      <p>
+        Every article in this edition is rendered from the architectural documents in the
+        repository. The diagrams are SVG; the grid preview is plain HTML.
+        Open the dev tools and look.
+      </p>
+    </div>
+  </footer>
+
+</main>
+</body>
+</html>

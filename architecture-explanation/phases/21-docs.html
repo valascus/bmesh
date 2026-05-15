@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 21 · Docs site + examples — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 21</b>
+      <span>Docs site + examples</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 21 of 22 · The public face</p>
+    <h1 class="article__hed">An <em>Astro</em> docs site and runnable examples — the showcase.</h1>
+    <p class="article__deck">
+      <code>apps/docs</code> becomes a real Astro site backed by Markdown/MDX that's still
+      readable in the repository. <code>apps/examples</code> has been quietly growing through
+      every earlier phase; this is where it gets polished into something visitors can run.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — apps/docs · apps/examples</span>
+      <span><b>Prerequisites</b> — All earlier phases (this is the showcase)</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Astro · MDX</span>
+      <span class="tag">Interactive examples</span>
+      <span class="tag">Per-adapter demos</span>
+      <span class="tag tag--gold">GitHub Pages</span>
+    </div>
+
+    <p class="dropcap">
+      The docs site has sections for Getting Started, the Adapter Contract, the Column
+      System, Filters, Sorting, Grouping, Selection, Live updates, State persistence,
+      Themes, Finance UI, Multi-grid, i18n, and an FAQ. Each documented API has at least
+      one runnable example. The examples app holds: InMemoryAdapter, REST mock,
+      DevExtreme mock, finance dual-grid, ticker live-updates.
+    </p>
+
+    <h2><span class="num">§1</span>What ships</h2>
+    <ul>
+      <li>Astro docs site backed by Markdown/MDX.</li>
+      <li>Per-feature interactive examples embedded into the documentation.</li>
+      <li>Polished <code>apps/examples</code>: InMemory, REST mock, DevExtreme mock, finance dual-grid, ticker live updates.</li>
+      <li>Examples double as integration fixtures consumed by Playwright tests in earlier phases.</li>
+    </ul>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li>Docs site builds and deploys to GitHub Pages.</li>
+      <li>Every documented API has at least one runnable example.</li>
+      <li>Read-time of the Getting Started page is under five minutes.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./20-i18n.html">
+      <span class="crumb__dir">← Previous · Phase 20</span>
+      <span class="crumb__ttl">i18n bridge</span>
+    </a>
+    <a class="crumb crumb--next" href="./22-release.html">
+      <span class="crumb__dir">Next · Phase 22 →</span>
+      <span class="crumb__ttl">Release prep</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

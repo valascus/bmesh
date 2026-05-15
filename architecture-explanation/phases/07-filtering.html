@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 07 · Filtering UI — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 07</b>
+      <span>Filtering UI</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 07 of 22 · The capability handshake comes to life</p>
+    <h1 class="article__hed">Per-column <em>chip filters</em> — only the operators the adapter can honor.</h1>
+    <p class="article__deck">
+      A filter chip per column type: text input + operator picker for strings, range
+      pickers for numbers and dates, multi-selects for enums, toggle for booleans.
+      The capability gate hides operators the adapter doesn't support. No filter
+      chip silently fails.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — @bgrid/react</span>
+      <span><b>Prerequisites</b> — Phase 05</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Per-column chips</span>
+      <span class="tag">Capability gate</span>
+      <span class="tag">Operator picker</span>
+      <span class="tag">Debounced</span>
+      <span class="tag tag--gold">Advanced builder deferred</span>
+    </div>
+
+    <p class="dropcap">
+      Filter state merges into the <code>FilterExpr</code> tree as a single per-column
+      predicate group, ANDed with sibling columns. The operator picker for each chip
+      shows only operators that intersect (column type valid) and (adapter capability
+      valid) — so an adapter advertising only <code>eq</code> on strings simply doesn't
+      offer <code>contains</code>.
+    </p>
+
+    <h2><span class="num">§1</span>What ships</h2>
+    <ul>
+      <li>Per-column chip filter UI in column headers.</li>
+      <li>Per-type UI: text + operator picker for strings; range + <code>eq</code> + <code>in</code> for numbers; date-range picker for dates; multi-select for enums; toggle for booleans.</li>
+      <li>Filter state merges into the <code>FilterExpr</code> as a per-column predicate group ANDed with siblings.</li>
+      <li>Capability gating: only operators the adapter supports are shown.</li>
+      <li>"Clear all filters" button.</li>
+      <li>Visible active-filter chips above the grid.</li>
+      <li>Advanced filter builder — deferred to v1.5.</li>
+    </ul>
+
+    <blockquote class="pullquote">
+      A control that the adapter cannot honor is never offered. That's how the
+      capability handshake earns its keep, at the UI layer.
+      <cite>— Phase 07 · capability gating</cite>
+    </blockquote>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li>Each column type renders the correct filter UI.</li>
+      <li>Filter changes debounce and propagate to <code>Query.filter</code>.</li>
+      <li>Capability gating verified: an adapter advertising only <code>eq</code> shows only <code>eq</code>.</li>
+    </ul>
+
+    <h2><span class="num">§3</span>Relevant decisions</h2>
+    <ul>
+      <li><a href="../choices/02-pull-model-adapter.html">ADR-0002</a> — capability negotiation in action.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./06-themes.html">
+      <span class="crumb__dir">← Previous · Phase 06</span>
+      <span class="crumb__ttl">Themes</span>
+    </a>
+    <a class="crumb crumb--next" href="./08-grouping.html">
+      <span class="crumb__dir">Next · Phase 08 →</span>
+      <span class="crumb__ttl">Grouping + pinned summary rows</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

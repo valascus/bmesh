@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 12 · Select-all-across-pages — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 12</b>
+      <span>Select-all-across-pages</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 12 of 22 · 1.2 million rows, one selection</p>
+    <h1 class="article__hed">"Select all matching" — the <em>Gmail</em> pattern, with a capability gate.</h1>
+    <p class="article__deck">
+      A <strong>Selection</strong> stops being a fixed set of Row IDs and becomes a discriminated union.
+      <strong>All-Matching</strong> selection stores the current <code>Query</code> plus a small set
+      of excluded Row IDs. Bulk-action handlers can iterate IDs <em>or</em> hand the query to a
+      server bulk endpoint.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — @bgrid/core (selection model) · @bgrid/react (banner)</span>
+      <span><b>Prerequisites</b> — Phase 11</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">All-Matching selection</span>
+      <span class="tag">Capability gate</span>
+      <span class="tag">Server bulk endpoint</span>
+      <span class="tag tag--gold">"Write off 1.2M breaks"</span>
+    </div>
+
+    <p class="dropcap">
+      Picking 1.2 million rows by checking each box is not viable. The Gmail pattern is:
+      "all loaded rows are selected — also select all matching rows?" When the user accepts,
+      the selection promotes from a set of Row IDs to a stored <code>Query</code> with an
+      excluded set. Newly scrolled rows render as pre-selected. Clicking an included row
+      adds it to <code>excluded</code>. Bulk-action handlers receive the selection and
+      decide: iterate the IDs (small case) or send the query to a server endpoint (large case).
+    </p>
+
+    <h2><span class="num">§1</span>What ships</h2>
+    <ul>
+      <li>Extended <code>Selection&lt;TRow&gt;</code> with <code>{ kind: "all-matching"; query; excluded: Set&lt;string&gt; }</code>.</li>
+      <li>Adapter capability gate: <code>selectAllAcrossPages: boolean</code>.</li>
+      <li>UI: when <code>totalCount &gt; loaded.size</code>, show a banner offering promotion. Click promotes; click "clear" demotes.</li>
+      <li>Newly scrolled rows render as pre-selected.</li>
+      <li>Clicking an included row adds to the <code>excluded</code> set.</li>
+      <li>Bulk-action handlers receive the selection and dispatch accordingly.</li>
+      <li><code>&lt;GridToolbar /&gt;</code> selection count uses <code>totalCount - excluded.size</code>.</li>
+    </ul>
+
+    <blockquote class="pullquote">
+      "Write off 1.2 million breaks" — the bulk handler doesn't iterate IDs.
+      It hands the stored query to the server's bulk endpoint. Selection becomes
+      a description, not an enumeration.
+      <cite>— Phase 12 · the All-Matching shape</cite>
+    </blockquote>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li>Banner appears, promotes, demotes correctly.</li>
+      <li>Newly fetched rows render as selected in all-matching mode.</li>
+      <li>Bulk-action handler correctly reads selection kind and dispatches in a worked example.</li>
+    </ul>
+
+    <h2><span class="num">§3</span>Relevant decisions</h2>
+    <ul>
+      <li>CONTEXT.md — Selection (Explicit vs All-Matching).</li>
+      <li><a href="../choices/02-pull-model-adapter.html">ADR-0002</a> — capabilities advertise this feature, or hide it.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./11-actions.html">
+      <span class="crumb__dir">← Previous · Phase 11</span>
+      <span class="crumb__ttl">Actions, context menu, bulk toolbar</span>
+    </a>
+    <a class="crumb crumb--next" href="./13-live-updates.html">
+      <span class="crumb__dir">Next · Phase 13 →</span>
+      <span class="crumb__ttl">Live updates</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

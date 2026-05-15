@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-0003 · Live updates via mixed patches — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>ADR — 0003</b>
+      <span>When prices tick</span>
+      <span>Decision Record</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Decision Record · No. 3</p>
+    <h1 class="article__hed">Live updates as <em>typed patches</em>, with the server still in charge of order.</h1>
+    <p class="article__deck">
+      The grid receives changes from the outside world as small, typed messages — patches.
+      A single cell update, a row inserted, a row moved. Under load, intermediate cell-updates
+      collapse; structural changes never do. And the grid never silently re-sorts on the
+      adapter's behalf.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">ADOPTED</span>
+      <span><b>Status</b> — Load-bearing</span>
+      <span><b>Touches</b> — @bgrid/core, @bgrid/react</span>
+      <span><b>See also</b> — ADR-0002</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Server-authoritative</span>
+      <span class="tag">RAF-batched</span>
+      <span class="tag">Backpressure coalescing</span>
+      <span class="tag tag--gold">Ticker hot path</span>
+    </div>
+
+    <p class="dropcap">
+      An adapter can optionally implement <code>subscribe(observer)</code>. When it does, it
+      emits a small stream of typed events the grid knows how to apply: <strong>cell-update,
+      row-update, row-insert, row-delete, row-move</strong>, plus an <strong>onInvalidate</strong>
+      escape hatch for "everything you have is stale, please refetch." All five address rows
+      by stable Row ID — never by visual position — so the grid can find the right row even
+      after the user has sorted or filtered or scrolled.
+    </p>
+
+    <!-- Patch types diagram -->
+    <div class="diagram full-bleed">
+      <svg viewBox="0 0 1400 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Patch types diagram">
+        <g font-family="JetBrains Mono" font-size="11">
+          <!-- title -->
+          <text x="700" y="32" text-anchor="middle" font-family="Fraunces" font-style="italic" font-size="22" fill="#0e1a2a">Five patches, one channel</text>
+          <text x="700" y="52" text-anchor="middle" font-size="10" letter-spacing="2.5" fill="#a8341b">CELL · ROW · INSERT · DELETE · MOVE</text>
+
+          <!-- timeline -->
+          <line x1="60" y1="180" x2="1340" y2="180" stroke="#0e1a2a" stroke-width="1"/>
+
+          <!-- patches as marks -->
+          <g transform="translate(140,180)">
+            <circle r="14" fill="#a8341b"/>
+            <text y="40" text-anchor="middle" fill="#0e1a2a" font-weight="600">cell-update</text>
+            <text y="58" text-anchor="middle" fill="#687385">price 124.82 → 124.91</text>
+            <text y="-26" text-anchor="middle" font-size="10" fill="#687385">coalesces under load</text>
+          </g>
+          <g transform="translate(340,180)">
+            <circle r="14" fill="#a8341b"/>
+            <text y="40" text-anchor="middle" fill="#0e1a2a" font-weight="600">cell-update</text>
+            <text y="58" text-anchor="middle" fill="#687385">price 124.91 → 125.04</text>
+          </g>
+          <g transform="translate(540,180)">
+            <rect x="-14" y="-14" width="28" height="28" fill="#2f5e4b"/>
+            <text y="40" text-anchor="middle" fill="#0e1a2a" font-weight="600">row-insert</text>
+            <text y="58" text-anchor="middle" fill="#687385">new fill TX-23001</text>
+            <text y="-26" text-anchor="middle" font-size="10" fill="#687385">never coalesced</text>
+          </g>
+          <g transform="translate(740,180)">
+            <path d="M -14 14 L 14 14 L 0 -14 Z" fill="#a07a2d"/>
+            <text y="40" text-anchor="middle" fill="#0e1a2a" font-weight="600">row-update</text>
+            <text y="58" text-anchor="middle" fill="#687385">status pending → matched</text>
+          </g>
+          <g transform="translate(940,180)">
+            <rect x="-14" y="-14" width="28" height="28" fill="#0e1a2a"/>
+            <text y="40" text-anchor="middle" fill="#0e1a2a" font-weight="600">row-move</text>
+            <text y="58" text-anchor="middle" fill="#687385">re-sort key changed</text>
+            <text y="-26" text-anchor="middle" font-size="10" fill="#687385">server tells us so</text>
+          </g>
+          <g transform="translate(1140,180)">
+            <path d="M -14 14 L 14 14 L 0 -14 Z" fill="#7a2110" transform="rotate(180)"/>
+            <text y="40" text-anchor="middle" fill="#0e1a2a" font-weight="600">row-delete</text>
+            <text y="58" text-anchor="middle" fill="#687385">trade busted</text>
+          </g>
+
+          <text x="60" y="200" font-size="10" letter-spacing="2" fill="#687385">T₀</text>
+          <text x="1340" y="200" text-anchor="end" font-size="10" letter-spacing="2" fill="#687385">→ TIME</text>
+        </g>
+      </svg>
+    </div>
+
+    <h2><span class="num">§1</span>Why patches, not full rows</h2>
+
+    <p>
+      A ticker feed can emit thousands of cell updates per second. Re-rendering the
+      <em>entire row</em> for a one-cell price tick would mean repainting half the visible
+      grid, sixty times a second, for nothing. Cell-granularity is the finance hot path —
+      and it's the difference between a grid that scrolls smoothly while ticking and one
+      that visibly stutters.
+    </p>
+
+    <h2><span class="num">§2</span>Backpressure: graceful, not panicked</h2>
+
+    <p>
+      When patches arrive faster than the grid can paint:
+    </p>
+    <ul>
+      <li>The grid buffers them and applies the queue once per animation frame.</li>
+      <li>Intermediate <code>cell-update</code> patches for the same <code>(rowId, field)</code>
+        <em>coalesce</em> — only the latest value applied per frame. The user never sees
+        the intermediate flicker.</li>
+      <li>Structural patches — insert, delete, move — <em>never</em> coalesce. Order matters
+        for these; dropping any of them produces a wrong grid.</li>
+      <li>If the queue blows past a configured threshold, the grid signals
+        <em>overwhelmed</em>; the adapter can call <code>onInvalidate()</code> and start
+        clean.</li>
+    </ul>
+
+    <blockquote class="pullquote">
+      The grid never silently reorders rows because a cell changed.
+      That decision belongs to whoever owns the data.
+      <cite>— ADR-0003 · on server-authoritative ordering</cite>
+    </blockquote>
+
+    <h2><span class="num">§3</span>The server-authoritative rule</h2>
+
+    <p>
+      Suppose the grid is sorted by <em>amount</em>. A cell-update arrives that changes
+      <em>amount</em> from 10,000 to 1,000,000. Where should that row go now?
+    </p>
+    <p>
+      The grid does <em>nothing</em>. It applies the cell update; the row stays where it is.
+      Reordering rows is the data owner's job — the adapter must emit a <code>row-move</code>
+      patch alongside (or right after) the cell update. Why?
+    </p>
+    <p>
+      Because the grid is not the source of truth on row order. The adapter is. For a remote
+      backend, the server has rules — secondary sort keys, tie-breakers, paging windows — that
+      the grid cannot guess. Silently re-sorting in the client would make the UI drift
+      out of sync with "row 4 of result set."
+    </p>
+    <p>
+      The <strong>InMemoryAdapter</strong> follows the same contract internally: when its own
+      data changes, it computes the diff and emits the right patch sequence. Same rule.
+    </p>
+
+    <h2><span class="num">§4</span>What we ruled out</h2>
+
+    <ul class="rejected">
+      <li>
+        <span class="strike">Cell-only patches; structural changes via refetch</span>
+        <span>Rejected. A full refetch for "an order was filled" is too expensive — and
+          loses the cell-level perf win.</span>
+      </li>
+      <li>
+        <span class="strike">Row-only patches (full row each update)</span>
+        <span>Rejected. Defeats the cell-level perf optimization on wide rows. A price
+          tick should not repaint thirty columns.</span>
+      </li>
+      <li>
+        <span class="strike">Grid auto-reorders when a patched value changes the sort key</span>
+        <span>Rejected. Breaks server-authoritative ordering for any non-trivial backend.
+          The bug belongs in the adapter, not silently papered over by the grid.</span>
+      </li>
+    </ul>
+
+    <div class="note">
+      <span class="lbl">A consequence to live with</span>
+      <p>
+        Because patches address rows by Row ID, the grid <b>requires</b> a <code>getRowId(row)</code>
+        function in config whenever live updates are enabled. Implicit array indices are
+        not row IDs. The grid will refuse to start without one in this mode — and that's the right
+        failure mode.
+      </p>
+    </div>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./02-pull-model-adapter.html">
+      <span class="crumb__dir">← Previous · ADR-0002</span>
+      <span class="crumb__ttl">Pull-model adapter contract</span>
+    </a>
+    <a class="crumb crumb--next" href="./04-renderer-mode.html">
+      <span class="crumb__dir">Next · ADR-0004 →</span>
+      <span class="crumb__ttl">Renderer mode abstraction</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

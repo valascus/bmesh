@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 11 · Actions, context menu, bulk toolbar — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 11</b>
+      <span>Actions, context menu, bulk toolbar</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 11 of 22 · The grid does things</p>
+    <h1 class="article__hed">An <em>actions</em> column, a context menu, a bulk toolbar — all declarative.</h1>
+    <p class="article__deck">
+      <code>type: "actions"</code> columns render row actions inline or in a kebab menu.
+      Right-click anywhere raises a typed context-menu event. <code>&lt;GridToolbar /&gt;</code>
+      surfaces declarative <code>bulkActions</code> against the current selection. BaseUI
+      provides the menu and confirm dialog under the hood.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — @bgrid/react</span>
+      <span><b>Prerequisites</b> — Phases 04, 05, 06</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Actions column</span>
+      <span class="tag">Context menu</span>
+      <span class="tag">GridToolbar</span>
+      <span class="tag">BaseUI</span>
+      <span class="tag tag--gold">requiresConfirm</span>
+    </div>
+
+    <p class="dropcap">
+      A consistent shape: <code>{ id, label, icon?, onClick, visible?, disabled?, requiresConfirm? }</code>
+      describes both row actions and bulk actions. The same data shape, different binding
+      — one row in the actions column or context menu; the current selection in the
+      toolbar. <code>requiresConfirm</code> opens a BaseUI confirm dialog. All handlers
+      receive a <code>ctx</code> object: <code>gridApi</code>, <code>refresh</code>, <code>closeMenu</code>.
+    </p>
+
+    <h2><span class="num">§1</span>What ships</h2>
+    <ul>
+      <li><strong>Actions column</strong> (<code>type: "actions"</code>): renders <code>actions[]</code> per row with <code>display=auto</code> — inline buttons up to a threshold, kebab menu beyond.</li>
+      <li>Context-menu events: <code>onCellContextMenu</code>, <code>onRowContextMenu</code>, <code>onHeaderContextMenu</code> — all with anchor rects.</li>
+      <li><code>@bgrid/react/base-ui/context-menu</code> and <code>@bgrid/react/base-ui/confirm-dialog</code> subpath exports — BaseUI as a peer dep, no separate <code>@bgrid/base-ui</code> package.</li>
+      <li><strong><code>&lt;GridToolbar /&gt;</code></strong> component: declarative <code>bulkActions</code>, selection count display, clear button, <code>auto</code> button-vs-menu layout.</li>
+      <li>All handlers receive <code>{ gridApi, refresh, closeMenu }</code>.</li>
+    </ul>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li>Actions column renders correctly.</li>
+      <li>Right-click anywhere triggers the correct context-menu event with the right anchor.</li>
+      <li>BaseUI menu and confirm dialog work in light and dark themes.</li>
+      <li>Toolbar reflects selection count and clears properly.</li>
+    </ul>
+
+    <h2><span class="num">§3</span>Relevant decisions</h2>
+    <ul>
+      <li>CONTEXT.md — Actions Column, Action, Row Action, Bulk Action.</li>
+      <li><a href="../choices/07-v1-scope.html">ADR-0007</a> — actions are in v1; editing remains deferred.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./10-conditional-formatting.html">
+      <span class="crumb__dir">← Previous · Phase 10</span>
+      <span class="crumb__ttl">Conditional formatting</span>
+    </a>
+    <a class="crumb crumb--next" href="./12-select-all.html">
+      <span class="crumb__dir">Next · Phase 12 →</span>
+      <span class="crumb__ttl">Select-all-across-pages</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

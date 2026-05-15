@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-0007 · v1 scope — finance-ready, with seams for the rest — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>ADR — 0007</b>
+      <span>What ships, what waits</span>
+      <span>Decision Record</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Decision Record · No. 7</p>
+    <h1 class="article__hed">v1 is <em>finance-ready</em>; the bigger finance dreams are <em>seamed in</em>, not in scope.</h1>
+    <p class="article__deck">
+      A finance platform can be built on top of bgrid v1 without reinventing
+      grid-shaped infrastructure. Bigger workloads — pivot tables, regulatory blotters,
+      derivatives risk grids, OMS — will eventually want features we are deliberately
+      deferring. Each deferred feature has a documented seam already in v1, so it
+      arrives later as an additive package, not a rewrite.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">ADOPTED</span>
+      <span><b>Status</b> — Scope-defining</span>
+      <span><b>Touches</b> — Every package</span>
+      <span><b>See also</b> — ADRs 0001-0006</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Finance-ready</span>
+      <span class="tag">Documented seams</span>
+      <span class="tag">v1.5+ deferred</span>
+      <span class="tag tag--gold">Honest milestone</span>
+    </div>
+
+    <p class="dropcap">
+      "Generic finance grid" is a target you can chase forever. "AG-Grid Enterprise parity
+      in v1" is a target that takes years and ships nothing. We chose a tighter,
+      sharper milestone: <em>finance platform-ready</em>. Finance is a real, demanding
+      workflow whose needs — multi-grid, pinned summary rows, conditional formatting,
+      bulk actions, detail rows, live updates — force architectural clarity. Build the
+      thing that finance teams will actually use; document the seams the next workloads
+      will plug into.
+    </p>
+
+    <h2><span class="num">§1</span>What ships in v1</h2>
+
+    <p>The capabilities below ship in v1. Each is anchored to a specific package.</p>
+
+    <div class="preview">
+      <div class="preview__lbl">
+        <span>v1 capability inventory</span>
+        <span>nine packages · finance-ready</span>
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-family:var(--display);font-size:15px;">
+        <thead>
+          <tr style="background:var(--paper-deep);">
+            <th style="text-align:left;padding:10px 14px;border-bottom:2px solid var(--ink);font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);">Capability</th>
+            <th style="text-align:left;padding:10px 14px;border-bottom:2px solid var(--ink);font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);">Package</th>
+          </tr>
+        </thead>
+        <tbody style="font-size:14.5px;">
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Pull-model adapter contract with capability negotiation</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Tree filter expressions, multi-sort, server-side grouping &amp; aggregations</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Live updates via mixed <code>Patch</code> types</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Fixed-height DOM rendering, virtualization, sticky header, pinned columns</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/react</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Bounded variable-height Detail Rows</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/react</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Row multi-select + Excel-style range selection + copy-as-TSV</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/react</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">All-Matching Selection (select-all-across-pages)</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">GridToolbar with declarative bulk actions, BaseUI confirm dialog</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/react</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Actions column + row context menu</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core + @bgrid/react</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Conditional formatting (cellClassRules, rowClassRules)</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Pinned Summary Rows (top &amp; bottom)</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">CSV export + adapter export</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Excel export</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/export-excel</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Print stylesheet</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/themes</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Multi-grid coordinator with M:N MatchSet, partner-row highlight</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/multi-grid</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Finance cell renderers (Status Badge, Confidence, Delta)</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/finance + @bgrid/themes</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">WAI-ARIA grid pattern, keyboard map, live announcements</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/react</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><code>Intl.*</code> value formatting, flat <code>messages</code> map, RTL</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core + @bgrid/react</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Versioned JSON Grid State + <code>useUrlState</code> hook</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core + @bgrid/react</td></tr>
+          <tr><td style="padding:10px 14px;">AbortSignal-threaded queries with typed GridError</td><td style="padding:10px 14px;font-family:var(--mono);font-size:12px;">@bgrid/core</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2><span class="num">§2</span>What we deliberately defer — and where the seam already lives</h2>
+
+    <p>
+      Each deferred feature below has a documented architectural seam already present in v1.
+      That's the whole point of this list: a future engineer picking up "add pivot" or
+      "add drag-and-drop matching" should consult this table and confirm the seam is
+      ready to plug into.
+    </p>
+
+    <div class="preview">
+      <div class="preview__lbl">
+        <span>Deferred · seamed in</span>
+        <span>v1.5+ roadmap</span>
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-family:var(--display);font-size:15px;">
+        <thead>
+          <tr style="background:var(--paper-deep);">
+            <th style="text-align:left;padding:10px 14px;border-bottom:2px solid var(--ink);font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);">Deferred feature</th>
+            <th style="text-align:left;padding:10px 14px;border-bottom:2px solid var(--ink);font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);">Why deferred</th>
+            <th style="text-align:left;padding:10px 14px;border-bottom:2px solid var(--ink);font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);">Seam already in v1</th>
+          </tr>
+        </thead>
+        <tbody style="font-size:14px;">
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>Inline cell editing</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Read-only is enough for finance; editing is its own UX project</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Optional <code>writeCells</code>/<code>insertRows</code>/<code>deleteRows</code> adapter slots; <code>Patch</code> handles structural changes; renderer mode handles editingCell markup</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>Range paste (TSV → range)</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Depends on editing</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Range selection is in v1; paste handler just needs to call (future) <code>writeCells</code></td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>Undo / redo</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Depends on editing; needs a history model</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Mutations go through the adapter; a wrapper coordinator can intercept</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>Fill handle</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">UX is its own can of worms (pattern detection, series prediction)</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Range selection model is in v1; fill handle is a separate FSM on top</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>Pivot tables</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Real pivot UX takes weeks beyond grouping</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Column system allows dynamic columns from query response; aggregation slots reserved for (row-group × pivot-group) intersections</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>Aggregates over selection</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Needs adapter capability for aggregating arbitrary Row ID lists</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Selection state is exposed; capability can be added</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>Tree-data rows</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Different from group-grouping; not a finance need</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Synthetic-row support already handles arbitrary tree structure; lazy-load on expand wired for groups</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>Drag-and-drop matching</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">UX choice; not every multi-grid use case wants it</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);"><code>gridApi.events</code> exposes drag-start/drop targets; coordinator can layer DnD on top</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>N&gt;2 grid coordination</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">2-grid covers ~all finance</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Coordinator already takes a <code>grids</code> record keyed by name; widening is data, not architecture</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>Cross-grid bulk-action targeting</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">"Highlight, not selection" is the v1 default for safety</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Coordinator already knows the MatchSet; a bulk-action mode can opt in to expanding across partners</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>PDF export</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Server-side via adapter is the right path; no need to bundle pdfmake</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Adapter <code>exportRows(query, "pdf")</code> capability slot is in the contract</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>Variable-height-default rendering</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">MVP picked fixed-height for perf and predictable scroll</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Renderer Mode abstraction; <code>MeasuredHeightDomRenderer</code> is a known future mode</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>Canvas rendering</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Reserved for million-row extreme density</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Renderer Mode abstraction; <code>CanvasRenderer</code> is a known future mode</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>Multi-user collaboration / presence</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">App territory, mostly</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);"><code>subscribe()</code> Patch model can be extended with presence events</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>GraphQL adapter</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Cursor pagination is in the contract; we just don't ship the package</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Pagination contract handles cursor mode; <code>@bgrid/adapter-graphql</code> is a known future package</td></tr>
+          <tr><td style="padding:10px 14px;"><b>OData adapter</b></td><td style="padding:10px 14px;color:var(--ink-mid);">Same</td><td style="padding:10px 14px;color:var(--ink-mid);">Same. <code>@bgrid/adapter-odata</code> known.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <blockquote class="pullquote">
+      "Finance-ready" is a tighter, more honest milestone than "AG-Grid Enterprise parity."
+      And it's the one we can ship.
+      <cite>— ADR-0007 · on choosing the milestone</cite>
+    </blockquote>
+
+    <h2><span class="num">§3</span>What we ruled out as v1 scope</h2>
+
+    <ul class="rejected">
+      <li>
+        <span class="strike">"Generic finance grid, finance as a later concern"</span>
+        <span>Rejected. The finance use case forces clarity on multi-grid, pinned rows,
+          conditional formatting, bulk actions, and detail rows that would otherwise be unprincipled.</span>
+      </li>
+      <li>
+        <span class="strike">"Full AG-Grid-Enterprise parity in v1"</span>
+        <span>Rejected. Pivot, fill handle, editing, undo/redo, tree-data — each takes weeks.
+          Finance-ready is a tighter, more honest milestone.</span>
+      </li>
+      <li>
+        <span class="strike">"Finance-only library, drop the 'generic grid' framing"</span>
+        <span>Rejected. The abstractions — Adapter, Capabilities, column types —
+          are generic on purpose. <code>@bgrid/finance</code> and <code>@bgrid/multi-grid</code>
+          are add-ons, not the core identity.</span>
+      </li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./06-multi-grid.html">
+      <span class="crumb__dir">← Previous · ADR-0006</span>
+      <span class="crumb__ttl">Multi-grid coordination</span>
+    </a>
+    <a class="crumb crumb--next" href="../index.html">
+      <span class="crumb__dir">Index →</span>
+      <span class="crumb__ttl">Back to the front page</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

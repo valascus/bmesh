@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 03 · React shell, base rendering — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 03</b>
+      <span>React shell — base rendering</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 03 of 22 · The grid becomes visible</p>
+    <h1 class="article__hed">The first <em>pixels</em> — virtualized, sticky, structurally plain.</h1>
+    <p class="article__deck">
+      <code>&lt;BGrid /&gt;</code> mounts. The <strong>FixedHeightDomRenderer</strong> ships.
+      Rows and columns are both virtualized; the DOM node count stays bounded as you scroll
+      a hundred thousand rows. Only structural CSS — no colors, no fonts. The grid functions;
+      it doesn't look like much yet. That's the point.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — @bgrid/react</span>
+      <span><b>Prerequisites</b> — Phase 02</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">DOM virtualization</span>
+      <span class="tag">Row recycling</span>
+      <span class="tag">Sticky header</span>
+      <span class="tag">useSyncExternalStore</span>
+      <span class="tag tag--gold">60fps · 100k rows</span>
+    </div>
+
+    <p class="dropcap">
+      <code>@bgrid/react</code> mounts a <code>&lt;BGrid /&gt;</code> component that reads
+      from the core's snapshot via <code>useSyncExternalStore</code>. Virtualization runs
+      on both axes — rows and columns. An aggressive row pool recycles DOM nodes:
+      instead of unmounting and remounting on every scroll tick, the renderer mutates
+      the cells of a fixed pool of <code>&lt;div&gt;</code>s. Hooks bind cell DOM to the
+      core's per-cell pub/sub channels, so a live patch updates exactly the cells it
+      touches.
+    </p>
+
+    <h2><span class="num">§1</span>What ships in this phase</h2>
+    <ul>
+      <li>The <code>&lt;BGrid /&gt;</code> component.</li>
+      <li><strong>FixedHeightDomRenderer</strong>: the concrete implementation of the
+        renderer mode for fixed-height rows.</li>
+      <li>Row virtualization (vertical) and column virtualization (horizontal).</li>
+      <li>Sticky header.</li>
+      <li>An aggressive row recycle pool.</li>
+      <li>Scroll container wired to the core's viewport math.</li>
+      <li><code>useSyncExternalStore</code> hooks for cell DOM ↔ core pub/sub.</li>
+      <li><strong>Structural CSS only.</strong> No color, border, or font rules.</li>
+    </ul>
+
+    <blockquote class="pullquote">
+      The grid scrolls smoothly through 100k rows at 60 fps. Cells update via patches.
+      It looks austere on purpose — the themes arrive in Phase 6.
+      <cite>— Phase 03 exit criteria</cite>
+    </blockquote>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li>A Vite dev page renders <code>&lt;BGrid adapter={inMemory(rows)} columns={...} /&gt;</code>.</li>
+      <li>Scrolling through 100k rows stays at 60 fps.</li>
+      <li>Cells update via patches with no full re-renders of the grid.</li>
+      <li>Column virtualization keeps DOM node count bounded.</li>
+      <li>Playwright tests verify scroll behavior and virtualization correctness; Testing
+        Library asserts on component shape.</li>
+    </ul>
+
+    <h2><span class="num">§3</span>Relevant decisions</h2>
+    <ul>
+      <li><a href="../choices/01-headless-core.html">ADR-0001</a> — the React shell stitches onto the headless core.</li>
+      <li><a href="../choices/04-renderer-mode.html">ADR-0004</a> — the renderer interface this phase first implements.</li>
+      <li><a href="../choices/05-structural-css.html">ADR-0005</a> — structural CSS only (themes wait for Phase 6).</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./02-core-runtime.html">
+      <span class="crumb__dir">← Previous · Phase 02</span>
+      <span class="crumb__ttl">Core grid runtime</span>
+    </a>
+    <a class="crumb crumb--next" href="./04-react-interactions.html">
+      <span class="crumb__dir">Next · Phase 04 →</span>
+      <span class="crumb__ttl">React shell — interactions</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 18 · Finance helpers — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 18</b>
+      <span>Finance helpers</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 18 of 22 · The finance flavor pack</p>
+    <h1 class="article__hed"><em>Status badge</em>, confidence cell, delta cell — the finance vocabulary, ready.</h1>
+    <p class="article__deck">
+      <code>@bgrid/finance</code> ships three presentational helpers tuned to account
+      workflows: <strong>StatusCell</strong>, <strong>ConfidenceCell</strong>,
+      <strong>DeltaCell</strong>. Each maps configuration to a <em>tone</em> and a layout,
+      paints in the theme's tone tokens, and slots in as a <code>type: "custom"</code>
+      column.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — @bgrid/finance (new) · @bgrid/themes (small additions)</span>
+      <span><b>Prerequisites</b> — Phases 06, 10</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">StatusCell</span>
+      <span class="tag">ConfidenceCell</span>
+      <span class="tag">DeltaCell</span>
+      <span class="tag">Tone tokens</span>
+      <span class="tag tag--gold">First flavor pack</span>
+    </div>
+
+    <p class="dropcap">
+      A <strong>StatusCell</strong> takes a config like
+      <code>{ values: { matched: { label: "Matched", tone: "success" } } }</code> and renders
+      a badge. A <strong>ConfidenceCell</strong> renders a 0–1 number as a percentage with
+      an optional bar and a threshold gate. A <strong>DeltaCell</strong> renders a signed
+      delta with a directional color and arrow. All three paint through the tone tokens
+      from <code>@bgrid/themes</code> — no hard-coded colors.
+    </p>
+
+    <h2><span class="num">§1</span>What ships</h2>
+    <ul>
+      <li><strong>StatusCell</strong> with <code>{ values: Record&lt;string, { label, tone }&gt; }</code>.</li>
+      <li><strong>ConfidenceCell</strong> with <code>{ showBar?, threshold? }</code>.</li>
+      <li><strong>DeltaCell</strong> with <code>{ unit, showArrow, precision }</code>.</li>
+      <li>All three slot into the column system as <code>type: "custom"</code> + <code>subtype</code> tag.</li>
+      <li>Convention classes <code>.bgrid-row-{break,matched,pending,escalated}</code> in default themes; documented opt-in <code>rowClassName: row =&gt; `bgrid-row-${row.status}`</code>.</li>
+    </ul>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li>Each renderer has unit tests and visual regression coverage.</li>
+      <li>A worked finance example in <code>apps/examples</code>.</li>
+    </ul>
+
+    <h2><span class="num">§3</span>Relevant decisions</h2>
+    <ul>
+      <li><a href="../choices/07-v1-scope.html">ADR-0007</a> — finance-readiness is a v1 commitment.</li>
+      <li>CONTEXT.md — Tone, Finance Cell Renderer.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./17-devextreme-adapter.html">
+      <span class="crumb__dir">← Previous · Phase 17</span>
+      <span class="crumb__ttl">DevExtreme adapter</span>
+    </a>
+    <a class="crumb crumb--next" href="./19-multi-grid.html">
+      <span class="crumb__dir">Next · Phase 19 →</span>
+      <span class="crumb__ttl">Multi-grid</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

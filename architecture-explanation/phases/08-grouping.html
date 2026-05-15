@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 08 · Grouping + pinned summary rows — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 08</b>
+      <span>Grouping + pinned summary rows</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 08 of 22 · Roll-ups and grand totals</p>
+    <h1 class="article__hed">Grouping <em>through the adapter</em>; grand totals pinned to the viewport.</h1>
+    <p class="article__deck">
+      <code>GroupClause[]</code> and <code>AggregationClause[]</code> become first-class
+      parts of the <code>Query</code> round-trip. Server-side grouping. Aggregate
+      rollups in the right columns. Pinned summary rows: a sticky row at the top,
+      another at the bottom, fed from the adapter response or static config.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — @bgrid/core, @bgrid/react</span>
+      <span><b>Prerequisites</b> — Phases 01, 03</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Server-side grouping</span>
+      <span class="tag">Aggregate rollups</span>
+      <span class="tag">Pinned summary rows</span>
+      <span class="tag">aria-level / aria-expanded</span>
+    </div>
+
+    <p class="dropcap">
+      Group rows are <em>Synthetic Rows</em> — the grid inserts them, but they're not records
+      the adapter returned directly as leaves. Expanding a group row issues a child query
+      to the adapter with an extended filter scoping to the group key. The adapter returns
+      sub-groups (for deeper levels) or leaves. Aggregations roll up.
+    </p>
+
+    <h2><span class="num">§1</span>What ships</h2>
+    <ul>
+      <li><code>groupBy: GroupClause[]</code> and <code>aggregations: AggregationClause[]</code> on the <code>Query</code>.</li>
+      <li>Tree row model in core (synthetic group rows).</li>
+      <li>Expand on a group row issues a child query with extended filter; asks the adapter for sub-group aggregates or leaf rows.</li>
+      <li>Group row rendering: expand chevron, level indentation, aggregate value in the right columns.</li>
+      <li>Pinned summary rows from <code>pinnedTop</code> / <code>pinnedBottom</code> in the adapter response, or from static grid config.</li>
+      <li>Sticky containers above and below the virtualized viewport.</li>
+    </ul>
+
+    <blockquote class="pullquote">
+      Group rows aren't UI tricks. They're synthetic rows in the model, with proper
+      <code>aria-level</code> and <code>aria-expanded</code> — readable by tools, not just eyes.
+      <cite>— Phase 08 · accessibility</cite>
+    </blockquote>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li>Grouping by 1–3 levels works against <code>InMemoryAdapter</code>.</li>
+      <li>Expand/collapse state persists in <code>GridState</code>.</li>
+      <li>Pinned rows render correctly, top and bottom.</li>
+      <li>Aggregations (sum/avg/count/min/max) round-trip through the query.</li>
+      <li><code>aria-level</code> and <code>aria-expanded</code> on group rows verified.</li>
+    </ul>
+
+    <h2><span class="num">§3</span>Relevant decisions</h2>
+    <ul>
+      <li>CONTEXT.md — Group Row, Pinned Summary Row, Synthetic Row.</li>
+      <li><a href="../choices/02-pull-model-adapter.html">ADR-0002</a> — server-side grouping is part of the pull-model contract.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./07-filtering.html">
+      <span class="crumb__dir">← Previous · Phase 07</span>
+      <span class="crumb__ttl">Filtering UI</span>
+    </a>
+    <a class="crumb crumb--next" href="./09-detail-rows.html">
+      <span class="crumb__dir">Next · Phase 09 →</span>
+      <span class="crumb__ttl">Detail rows</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

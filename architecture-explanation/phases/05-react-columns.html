@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 05 · React shell, column UI — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 05</b>
+      <span>React shell — column UI</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 05 of 22 · Columns under the user's hands</p>
+    <h1 class="article__hed">Pin them, <em>reorder</em> them, resize them — and route every change through the API.</h1>
+    <p class="article__deck">
+      Left and right pinned columns. Multi-sort with sequence numbers in the header.
+      Resize handles. Drag-reorder. Visibility toggles. A column menu opened by the header
+      button or <kbd>Alt+Down</kbd>. Every mutation round-trips through <code>GridApi</code>
+      — a single source of truth that survives unmount and remount.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — @bgrid/react</span>
+      <span><b>Prerequisites</b> — Phase 03</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Pinned columns</span>
+      <span class="tag">Multi-sort chevrons</span>
+      <span class="tag">Resize · reorder</span>
+      <span class="tag">Column menu</span>
+      <span class="tag tag--gold">RTL via logical properties</span>
+    </div>
+
+    <p class="dropcap">
+      Pinned columns live in their own sticky scroll containers, sharing vertical scroll
+      with the main viewport. RTL is correct via CSS logical properties —
+      <code>inset-inline-start</code> instead of <code>left</code>. Sort chevrons in
+      column headers display single-column sort or, for multi-sort, a sequence number
+      next to each chevron. Resize handles snap to keyboard control too — accessibility
+      isn't only for screen readers.
+    </p>
+
+    <h2><span class="num">§1</span>What ships</h2>
+    <ul>
+      <li>Left and right pinned columns in sticky scroll containers.</li>
+      <li>Sort indicator chevrons in column headers, with sequence numbers for multi-sort.</li>
+      <li>Column <strong>resize</strong> handles (mouse and keyboard).</li>
+      <li>Column <strong>reorder</strong> (drag, with keyboard equivalent).</li>
+      <li>Column <strong>visibility</strong> toggles.</li>
+      <li>Column <strong>menu</strong>: opened from the header button or <kbd>Alt+Down</kbd>; contains sort asc/desc/clear, pin left/right/unpin, hide, autosize.</li>
+      <li><em>No</em> filter UI yet — that lives in Phase 7.</li>
+    </ul>
+
+    <blockquote class="pullquote">
+      Every column-state mutation round-trips through GridApi — a single source of truth
+      that survives remount via applyState.
+      <cite>— Phase 05 exit criteria</cite>
+    </blockquote>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li>Drag-reorder and resize work with both mouse and keyboard (accessibility).</li>
+      <li>All column-state mutations survive grid remount through <code>applyState</code>.</li>
+      <li>Pinned columns RTL-correct via CSS logical properties.</li>
+    </ul>
+
+    <h2><span class="num">§3</span>Relevant decisions</h2>
+    <ul>
+      <li>CONTEXT.md — Pinned Column, Grid State (columns participate).</li>
+      <li><a href="../choices/05-structural-css.html">ADR-0005</a> — structural CSS for sticky scroll containers.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./04-react-interactions.html">
+      <span class="crumb__dir">← Previous · Phase 04</span>
+      <span class="crumb__ttl">React shell — interactions</span>
+    </a>
+    <a class="crumb crumb--next" href="./06-themes.html">
+      <span class="crumb__dir">Next · Phase 06 →</span>
+      <span class="crumb__ttl">Themes</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

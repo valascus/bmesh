@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 16 · REST adapter — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 16</b>
+      <span>REST adapter</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 16 of 22 · The first real adapter</p>
+    <h1 class="article__hed">The contract meets the <em>real world</em> — over HTTP.</h1>
+    <p class="article__deck">
+      <code>@bgrid/adapter-rest</code> translates <code>Query</code> objects into HTTP
+      requests: URL parameters, JSON bodies, custom encoders if needed. <code>AbortSignal</code>
+      is threaded into <code>fetch</code>. Capabilities are declared per configuration.
+      Passes the shared adapter-contract test suite.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — @bgrid/adapter-rest (new)</span>
+      <span><b>Prerequisites</b> — Phases 01, 02</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Pluggable encoder</span>
+      <span class="tag">AbortSignal in fetch</span>
+      <span class="tag">Capability per config</span>
+      <span class="tag tag--gold">Mock-server example</span>
+    </div>
+
+    <p class="dropcap">
+      The contract from Phase 1 has been validated against the in-memory implementation;
+      now it must survive the network. The REST adapter is configurable: <code>offset</code>
+      and <code>limit</code> as query parameters; sort as <code>?sort=field:asc,field2:desc</code>;
+      filter as either a serialized expression or a user-supplied encoder. Total-count
+      precision is declared per config: <code>exact</code>, <code>approximate</code>, or
+      <code>none</code>. <code>subscribe</code> is omitted — REST is poll-only.
+    </p>
+
+    <h2><span class="num">§1</span>What ships</h2>
+    <ul>
+      <li>Configurable URL/encoding strategy.</li>
+      <li><code>AbortSignal</code> threaded into <code>fetch</code>.</li>
+      <li><code>getRows</code> plus optional <code>exportRows</code> (URL or Blob).</li>
+      <li>Capabilities declared per config: <code>randomAccess: true</code>, <code>totalCount: "exact" | "approximate" | "none"</code>.</li>
+      <li>A worked example in <code>apps/examples</code> against a mock REST server (JSON Server or Hono).</li>
+    </ul>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li>Passes the shared adapter-contract test suite.</li>
+      <li>Worked example runs against the mock server.</li>
+    </ul>
+
+    <h2><span class="num">§3</span>Relevant decisions</h2>
+    <ul>
+      <li><a href="../choices/02-pull-model-adapter.html">ADR-0002</a> — pull-model + capability negotiation are what makes this drop-in.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./15-export-print.html">
+      <span class="crumb__dir">← Previous · Phase 15</span>
+      <span class="crumb__ttl">Export + print</span>
+    </a>
+    <a class="crumb crumb--next" href="./17-devextreme-adapter.html">
+      <span class="crumb__dir">Next · Phase 17 →</span>
+      <span class="crumb__ttl">DevExtreme adapter</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

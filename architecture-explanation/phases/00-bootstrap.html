@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 00 · Bootstrap — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 00</b>
+      <span>Bootstrap</span>
+      <span>Planned · Implementation underway</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 00 of 22 · The foundation</p>
+    <h1 class="article__hed">First, build the <em>scaffolding</em> the build will stand on.</h1>
+    <p class="article__deck">
+      Phase 0 deliberately ships <strong>no</strong> grid behavior. It stands up the
+      monorepo: nine empty package skeletons, two app skeletons, strict TypeScript,
+      Vitest, tsdown, oxlint, oxfmt, Playwright, GitHub Actions CI, and a working
+      Changesets release pipeline.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">PLANNED</span>
+      <span><b>Status</b> — Plan written</span>
+      <span><b>Touches</b> — Workspace root + 9 package skeletons</span>
+      <span><b>Prerequisites</b> — None</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Bun workspaces</span>
+      <span class="tag">TypeScript strict</span>
+      <span class="tag">Vitest</span>
+      <span class="tag">tsdown</span>
+      <span class="tag">oxlint · oxfmt</span>
+      <span class="tag">Playwright</span>
+      <span class="tag">GitHub Actions</span>
+      <span class="tag">Changesets</span>
+      <span class="tag tag--gold">MIT</span>
+    </div>
+
+    <p class="dropcap">
+      A monorepo built on Bun workspaces. Strict TypeScript everywhere — including
+      <code>noUncheckedIndexedAccess</code> and <code>exactOptionalPropertyTypes</code>.
+      Vitest as the unit-test runner (Bun's test runner has matured but Vitest's coverage,
+      watch ergonomics, and React-adjacent integration are stronger). Playwright wired in
+      now, used meaningfully from Phase 3. tsdown for package builds. oxlint and oxfmt
+      for fast lint and format. Changesets for versioned releases. MIT license. The
+      first commit on <code>main</code>.
+    </p>
+
+    <h2><span class="num">§1</span>The packages that come into existence</h2>
+
+    <p>Nine named v1 packages — and two apps — get skeleton directories. Each package has
+       <code>src/index.ts</code>, <code>package.json</code>, a <code>tsconfig.json</code>,
+       and a minimal <code>README.md</code>. No grid behavior; just the boundary.</p>
+
+    <div class="preview">
+      <div class="preview__lbl">
+        <span>The repository, after Phase 0</span>
+        <span>nothing inside the packages — yet</span>
+      </div>
+<pre style="font-family:var(--mono);font-size:13px;line-height:1.6;margin:0;padding:18px 22px;background:var(--paper);border:1px solid var(--rule);overflow:auto;color:var(--ink);">.
+├── apps/
+│   ├── docs/                <span style="color:var(--ink-soft);">// Astro skeleton</span>
+│   └── examples/            <span style="color:var(--ink-soft);">// Vite skeleton</span>
+├── docs/
+│   ├── adr/                 <span style="color:var(--ink-soft);">// 0001..0007</span>
+│   └── plans/               <span style="color:var(--ink-soft);">// INDEX + phase plans</span>
+├── packages/
+│   ├── adapter-devextreme/
+│   ├── adapter-rest/
+│   ├── core/                <span style="color:var(--oxblood);">★ the brain (empty for now)</span>
+│   ├── export-excel/
+│   ├── i18n-i18next/
+│   ├── multi-grid/
+│   ├── react/               <span style="color:var(--oxblood);">★ the shell (empty for now)</span>
+│   ├── finance/
+│   └── themes/
+├── .changeset/              <span style="color:var(--ink-soft);">// release tracking</span>
+├── .github/workflows/ci.yml
+├── LICENSE                  <span style="color:var(--ink-soft);">// MIT</span>
+├── README.md
+├── package.json             <span style="color:var(--ink-soft);">// workspace root</span>
+├── playwright.config.ts
+├── tsconfig.base.json
+├── tsdown.config.ts
+└── vitest.config.ts</pre>
+    </div>
+
+    <h2><span class="num">§2</span>Exit criteria — green at every step</h2>
+
+    <ul>
+      <li><code>bun install --frozen-lockfile</code> succeeds.</li>
+      <li><code>bun run lint</code> passes against empty source.</li>
+      <li><code>bun run typecheck</code> passes under strict mode.</li>
+      <li><code>bun run test</code> runs Vitest and passes a single smoke test
+        (kept as a permanent CI sentinel that proves Vitest is wired).</li>
+      <li><code>bun run build</code> exits successfully (no-op for empty packages).</li>
+      <li>CI workflow runs the same script set on every PR.</li>
+      <li><code>bun run changeset</code> prompts successfully.</li>
+      <li><code>apps/docs</code> is Astro-ready, with docs authored as Markdown/MDX.</li>
+      <li>No grid behavior has been implemented yet — and that's the win.</li>
+    </ul>
+
+    <blockquote class="pullquote">
+      Phase 0 deliberately ships no grid behavior.
+      Its output is the stable engineering foundation for every later phase.
+      <cite>— Phase 00 plan</cite>
+    </blockquote>
+
+    <h2><span class="num">§3</span>The standards established here, kept forever</h2>
+
+    <ul>
+      <li>Every package is ESM, declares <code>sideEffects: false</code> (except
+        <code>@bgrid/themes</code>, which ships CSS).</li>
+      <li>Every package builds from <code>src/index.ts</code>; export maps point at
+        <code>dist</code>.</li>
+      <li>TypeScript strict, plus <code>noUncheckedIndexedAccess</code> and
+        <code>exactOptionalPropertyTypes</code> — no opting out, ever.</li>
+      <li>TDD discipline: every later phase opens with the failing test, then the
+        implementation, then the commit.</li>
+      <li>CI green at every commit, every phase. No plan ends mid-feature with red tests.</li>
+    </ul>
+
+    <div class="note">
+      <span class="lbl">A decision settled here, never relitigated</span>
+      <p>
+        v1 has <b>nine</b> named packages — not ten. No separate <code>@bgrid/base-ui</code>
+        package: BaseUI-backed primitives ship as <code>@bgrid/react/base-ui/*</code> subpath
+        exports later. Keeping the package count honest avoids a UI package that cannot
+        be framework-agnostic.
+      </p>
+    </div>
+
+    <h2><span class="num">§4</span>Relevant decisions</h2>
+    <ul>
+      <li><a href="../choices/01-headless-core.html">ADR-0001</a> — headless core + framework shells (drives the package split).</li>
+      <li><a href="../choices/05-structural-css.html">ADR-0005</a> — separate <code>@bgrid/themes</code> package (drives the package count).</li>
+      <li><a href="../choices/07-v1-scope.html">ADR-0007</a> — v1 finance-readiness (drives which packages exist).</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="../index.html">
+      <span class="crumb__dir">← Index</span>
+      <span class="crumb__ttl">The Broadside front page</span>
+    </a>
+    <a class="crumb crumb--next" href="./01-core-types.html">
+      <span class="crumb__dir">Next · Phase 01 →</span>
+      <span class="crumb__ttl">Core types + InMemoryAdapter</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

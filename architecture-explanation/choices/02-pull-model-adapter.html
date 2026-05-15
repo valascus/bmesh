@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-0002 · Pull-model adapter with capability negotiation — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>ADR — 0002</b>
+      <span>How data arrives</span>
+      <span>Decision Record</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Decision Record · No. 2</p>
+    <h1 class="article__hed">The grid <em>asks</em>, the adapter answers — and is <em>honest</em> about what it can do.</h1>
+    <p class="article__deck">
+      We chose a <strong>pull-model contract</strong> with <strong>capability negotiation</strong>. The
+      grid owns the user's intent. The adapter — which connects to REST, GraphQL, SQL,
+      DevExtreme, or a plain array — answers questions and declares, up front, what kinds
+      of questions it can answer well.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">ADOPTED</span>
+      <span><b>Status</b> — Load-bearing</span>
+      <span><b>Touches</b> — @bgrid/core</span>
+      <span><b>See also</b> — ADR-0003</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Pull-model</span>
+      <span class="tag">Capability negotiation</span>
+      <span class="tag">Typed errors</span>
+      <span class="tag tag--gold">Honest UX</span>
+    </div>
+
+    <p class="dropcap">
+      The grid is in charge of <em>view state</em>: which filter is active, what sort is applied,
+      which groups are expanded, which rows are selected. It expresses all of that as a single
+      object — a <strong>Query</strong> — and hands it to the adapter. The adapter returns
+      rows. That's the whole contract. The grid does not subscribe to a reactive store. The
+      adapter does not push unsolicited results into the grid. (For live updates, see
+      ADR-0003 — that's a separate channel.)
+    </p>
+
+    <h2><span class="num">§1</span>What a Query carries</h2>
+
+    <div class="preview">
+      <div class="preview__lbl">
+        <span>A Query, in shape</span>
+        <span>handed from grid → adapter</span>
+      </div>
+<pre style="font-family:var(--mono);font-size:13px;line-height:1.6;margin:0;padding:18px 22px;background:var(--paper);border:1px solid var(--rule);overflow:auto;color:var(--ink);">{
+  range:  { offset: 0, limit: 100 }              <span style="color:var(--ink-soft);">// or { cursor, direction, limit }</span>
+  filter: { and: [
+    { field: "counterparty", op: "in",   value: ["BARCLAYS","HSBC"] },
+    { field: "amount",       op: "gt",   value: 10_000 },
+    { field: "status",       op: "neq",  value: "matched" }
+  ]}
+  sort:   [ { field: "valueDate", direction: "desc" } ]
+  group:  [ { field: "currency" } ]
+  agg:    [ { field: "amount", op: "sum" } ]
+}</pre>
+    </div>
+
+    <p>
+      The grid hands that to the adapter. The adapter says: <em>here are the rows that match,
+      here's the total count if I know it, here's the next cursor if I'm cursor-paged.</em>
+      The grid renders. When the user changes anything — clicks a column header, types in a
+      filter chip — the grid composes a fresh Query and asks again. The previous in-flight
+      request is auto-aborted via <code>AbortSignal</code>.
+    </p>
+
+    <h2><span class="num">§2</span>The capability handshake</h2>
+
+    <p>
+      Different backends can do different things. A static REST endpoint might only support
+      equality filters. A SQL adapter can do <code>between</code> and <code>contains</code> and
+      <code>in</code>. A cursor-based GraphQL backend can't do offset pagination at all.
+    </p>
+
+    <p>
+      So adapters publish a <strong>Capabilities</strong> manifest: <em>here is what I can do.</em>
+      The grid takes that manifest and degrades its UI honestly — it never offers a control
+      the adapter cannot honor. No silently-failing filter chips. No "sort by this column"
+      that does nothing.
+    </p>
+
+    <div class="preview">
+      <div class="preview__lbl">
+        <span>A capability manifest, in shape</span>
+        <span>declared by the adapter</span>
+      </div>
+<pre style="font-family:var(--mono);font-size:13px;line-height:1.6;margin:0;padding:18px 22px;background:var(--paper);border:1px solid var(--rule);overflow:auto;color:var(--ink);">capabilities: {
+  pagination:        "offset" | "cursor",
+  totalCount:        "exact" | "approximate" | "none",
+  operators:         { string: ["eq","neq","contains","in"],
+                       number: ["eq","gt","lt","between","in"],
+                       date:   ["eq","between"] },
+  dottedPaths:       false,
+  grouping:          true,
+  aggregations:      ["sum","avg","min","max","count"],
+  liveUpdates:       true,
+  mutations:         { writeCells: false, insertRows: false, deleteRows: false },
+  selectAllAcrossPages: true,
+  exports:           ["csv","xlsx"],
+  pinnedRows:        true
+}</pre>
+    </div>
+
+    <blockquote class="pullquote">
+      A grid that quietly offers a filter the adapter cannot honor is not a UX bug.
+      It is a lie.
+      <cite>— ADR-0002 · on capability negotiation</cite>
+    </blockquote>
+
+    <h2><span class="num">§3</span>Why pull beats push for this job</h2>
+
+    <p>
+      Most backends — REST, GraphQL, OData, SQL, DevExtreme stores — are inherently pull.
+      You ask, they answer. Pretending they are streams ("fake a reactive store out of a
+      paginated REST endpoint") makes the adapter author's life harder, breaks
+      server-authoritative semantics, and doesn't help anything.
+    </p>
+    <p>
+      Pull also keeps the view state <em>serializable</em>. The current filter, the current
+      sort, the current group: all plain JSON. We can put that JSON in the URL — that's
+      how the <code>useUrlState</code> hook works — or save it as a named view, or share
+      it as a deep link to a colleague.
+    </p>
+
+    <h2><span class="num">§4</span>What we ruled out</h2>
+
+    <div class="matrix">
+      <div class="matrix__cell matrix__cell--picked">
+        <h4>What we picked</h4>
+        <p><b>Pull-model with capability negotiation.</b> The grid asks; the adapter answers; the adapter declares what it can do.</p>
+        <p>Matches REST, GraphQL, OData, DevExtreme, SQL. View state is serializable. UI honesty by construction.</p>
+      </div>
+      <div class="matrix__cell">
+        <h4>Push model (adapter as reactive store)</h4>
+        <p>Rejected. Turns every REST adapter into "fake a stream out of a paginated call." Breaks server-authoritative semantics. Awkward for cursor pagination.</p>
+      </div>
+      <div class="matrix__cell">
+        <h4>No capability negotiation</h4>
+        <p>Rejected. The UI would offer controls the adapter can't honor; failures would surface late, at query time, as silent or confusing errors.</p>
+      </div>
+      <div class="matrix__cell">
+        <h4>Offset-only pagination</h4>
+        <p>Rejected. Cursor APIs (Relay-style) are common in finance backends. The contract supports both, declared per adapter.</p>
+      </div>
+    </div>
+
+    <h2><span class="num">§5</span>Errors are values, not throws</h2>
+
+    <p>
+      A <code>GetRowsResult</code> is either a success — <code>{ rows, totalCount?, nextCursor? }</code>
+      — or a typed <code>GridError</code> of kind <code>"network" | "adapter" | "validation" | "aborted" | "unknown"</code>.
+      Errors flow into the grid's state machine, not through UI exception handlers. Aborted
+      queries are first-class; the grid superseding its own in-flight request is the normal
+      case, not an exception.
+    </p>
+
+    <div class="note">
+      <span class="lbl">Designer's footnote</span>
+      <p>
+        The <b>InMemoryAdapter</b> — the built-in one that operates on a JavaScript array —
+        is not a special path. It implements <em>the same contract</em> as a remote adapter.
+        Filter operators, multi-sort with null handling, grouping with aggregations,
+        offset and cursor pagination, capability declaration: all work locally exactly as
+        they would over the network. That's how we know the contract is tight.
+      </p>
+    </div>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./01-headless-core.html">
+      <span class="crumb__dir">← Previous · ADR-0001</span>
+      <span class="crumb__ttl">A headless core</span>
+    </a>
+    <a class="crumb crumb--next" href="./03-live-updates.html">
+      <span class="crumb__dir">Next · ADR-0003 →</span>
+      <span class="crumb__ttl">Live updates via mixed patches</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

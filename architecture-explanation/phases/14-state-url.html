@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 14 · State persistence + URL sync — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 14</b>
+      <span>State persistence + URL sync</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 14 of 22 · Shareable views</p>
+    <h1 class="article__hed">The whole view as <em>JSON</em> — in the URL, in a saved view, in your colleague's hands.</h1>
+    <p class="article__deck">
+      A versioned <code>GridState</code> JSON shape covering columns, sort, filter,
+      groupBy, expanded groups, expanded detail, and selection. <code>getState()</code> /
+      <code>applyState()</code>. A serializer and a deserializer with version
+      migrations. <code>useUrlState</code> hook for write-and-read against the URL hash.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — @bgrid/core (state + serializer) · @bgrid/react (hook)</span>
+      <span><b>Prerequisites</b> — Phases 04, 05, 07, 08</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Versioned JSON</span>
+      <span class="tag">useUrlState</span>
+      <span class="tag">popstate</span>
+      <span class="tag tag--gold">Saved views</span>
+    </div>
+
+    <p class="dropcap">
+      The grid's user-facing configuration is finite and serializable: column order,
+      widths, visibility, pinning; sort clauses; filter tree; groupBy; expanded groups;
+      expanded detail rows; selection. All of it goes in a <code>GridState</code> JSON
+      object with a version number. The serializer encodes as base64+JSON by default. The
+      deserializer migrates old versions forward.
+    </p>
+
+    <h2><span class="num">§1</span>What ships</h2>
+    <ul>
+      <li><code>gridApi.getState()</code> and <code>gridApi.applyState(state, { partial? })</code>.</li>
+      <li><code>serializeState(state) → string</code> and <code>deserializeState(s) → state</code>.</li>
+      <li>Version migrations.</li>
+      <li><code>useUrlState(api, opts)</code> React hook: read URL hash on mount; subscribe to state changes; debounced write back; listen to <code>popstate</code> to re-apply.</li>
+    </ul>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li>Round-trip: serialize → URL → deserialize → applyState reproduces a complex view (filter + sort + group + pinned + expanded).</li>
+      <li>Version migration tested with a mock v0 → v1 fixture.</li>
+      <li><code>popstate</code> handling tested.</li>
+    </ul>
+
+    <h2><span class="num">§3</span>Relevant decisions</h2>
+    <ul>
+      <li>CONTEXT.md — Grid State definition.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./13-live-updates.html">
+      <span class="crumb__dir">← Previous · Phase 13</span>
+      <span class="crumb__ttl">Live updates</span>
+    </a>
+    <a class="crumb crumb--next" href="./15-export-print.html">
+      <span class="crumb__dir">Next · Phase 15 →</span>
+      <span class="crumb__ttl">Export + print</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

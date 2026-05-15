@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 15 · Export + print — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 15</b>
+      <span>Export + print</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 15 of 22 · Getting data out</p>
+    <h1 class="article__hed">CSV from the grid, <em>Excel</em> from a peer-dep package, print from a stylesheet.</h1>
+    <p class="article__deck">
+      CSV streaming lives in <code>@bgrid/core</code>: row → field formatter → CSV
+      escape → Blob, with scopes <em>all / loaded / selected / filtered</em>. Excel
+      ships separately as <code>@bgrid/export-excel</code> wrapping ExcelJS (peer dep).
+      Print mode uses the stylesheet from <code>@bgrid/themes</code>.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — @bgrid/core (CSV) · @bgrid/export-excel (new) · @bgrid/themes (verify)</span>
+      <span><b>Prerequisites</b> — Phases 06, 10</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">CSV streaming</span>
+      <span class="tag">ExcelJS peer dep</span>
+      <span class="tag">Adapter exportRows</span>
+      <span class="tag tag--gold">Print preview</span>
+    </div>
+
+    <p class="dropcap">
+      Four export scopes — <code>all</code>, <code>loaded</code>, <code>selected</code>,
+      <code>filtered</code> — round-trip through the same code path. <code>all</code>
+      defers to <code>adapter.exportRows(query, format)</code> when the adapter advertises
+      it; the others are client-side. Excel export preserves conditional-formatting
+      class names into cell colors via a config function.
+    </p>
+
+    <h2><span class="num">§1</span>What ships</h2>
+    <ul>
+      <li>CSV streaming in <code>@bgrid/core</code> with the four scopes.</li>
+      <li>Adapter <code>exportRows(query, format)</code> slot used for the <code>all</code> scope.</li>
+      <li><code>@bgrid/export-excel</code> wrapping ExcelJS (peer dep); preserves class-name → cell-color via a config function.</li>
+      <li><code>gridApi.print()</code> applies print mode using the print stylesheet from <code>@bgrid/themes</code> and calls <code>window.print()</code>.</li>
+    </ul>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li>CSV export round-trips for all four scopes, respecting column order, visibility, and formatters.</li>
+      <li>Excel export produces a valid <code>.xlsx</code> openable in Excel and LibreOffice, with colored cells matching applied class rules.</li>
+      <li>Print preview screenshots verified.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./14-state-url.html">
+      <span class="crumb__dir">← Previous · Phase 14</span>
+      <span class="crumb__ttl">State persistence + URL sync</span>
+    </a>
+    <a class="crumb crumb--next" href="./16-rest-adapter.html">
+      <span class="crumb__dir">Next · Phase 16 →</span>
+      <span class="crumb__ttl">REST adapter</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

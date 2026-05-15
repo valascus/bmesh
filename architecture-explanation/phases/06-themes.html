@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 06 · Themes — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 06</b>
+      <span>Themes</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 06 of 22 · The grid acquires taste</p>
+    <h1 class="article__hed">Beautiful by default — <em>light, dark, compact, comfortable, print</em>.</h1>
+    <p class="article__deck">
+      <code>@bgrid/themes</code> becomes real. Light and dark themes set the full
+      <code>--bgrid-*</code> token vocabulary — including the tone tokens
+      <code>@bgrid/finance</code> will lean on. A print stylesheet repeats <code>&lt;thead&gt;</code>,
+      respects page breaks, and expands pinned rows. Compact and comfortable density.
+      Tabular numerics automatic on the right columns.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — @bgrid/themes (new) · @bgrid/react (audit only)</span>
+      <span><b>Prerequisites</b> — Phase 03</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Light · dark</span>
+      <span class="tag">Tone tokens</span>
+      <span class="tag">Print stylesheet</span>
+      <span class="tag">Density variants</span>
+      <span class="tag tag--gold">tabular-nums</span>
+    </div>
+
+    <p class="dropcap">
+      First an <strong>audit</strong>: confirm that <code>@bgrid/react</code> has zero
+      visual rules in its structural CSS — no color, no border, no font. Then build out
+      <code>@bgrid/themes</code> with <code>light.css</code> and <code>dark.css</code>
+      that set every <code>--bgrid-*</code> token, including the
+      <code>--bgrid-tone-{danger,success,warning,info,neutral}-{bg,fg,border}</code>
+      family the finance renderers will paint with.
+    </p>
+
+    <h2><span class="num">§1</span>What ships</h2>
+    <ul>
+      <li><code>light.css</code> and <code>dark.css</code> as standalone stylesheets you import.</li>
+      <li>The full <code>--bgrid-*</code> token vocabulary, including tone tokens.</li>
+      <li>A print stylesheet: removes virtualization, repeats <code>&lt;thead&gt;</code>, breaks pages between rows (not inside them), expands pinned summary rows, hides the actions column.</li>
+      <li><strong>Compact</strong> and <strong>comfortable</strong> density variants.</li>
+      <li>Automatic <code>font-variant-numeric: tabular-nums</code> on number, currency, percent, and date cells.</li>
+    </ul>
+
+    <blockquote class="pullquote">
+      Two paths: import a theme and get a beautiful grid in three lines.
+      Or skip the themes package and write your own CSS against the same tokens.
+      The shell is neutral about which path you take.
+      <cite>— ADR-0005, applied</cite>
+    </blockquote>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li>Visual regression suite (Playwright screenshots) for light, dark, compact, comfortable in <code>apps/examples</code>.</li>
+      <li>Print preview screenshot verified.</li>
+      <li>RTL screenshot verified.</li>
+      <li>Audit confirms zero visual rules in <code>@bgrid/react</code>'s structural CSS.</li>
+    </ul>
+
+    <h2><span class="num">§3</span>Relevant decisions</h2>
+    <ul>
+      <li><a href="../choices/05-structural-css.html">ADR-0005</a> — the split this phase makes good on.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./05-react-columns.html">
+      <span class="crumb__dir">← Previous · Phase 05</span>
+      <span class="crumb__ttl">React shell — column UI</span>
+    </a>
+    <a class="crumb crumb--next" href="./07-filtering.html">
+      <span class="crumb__dir">Next · Phase 07 →</span>
+      <span class="crumb__ttl">Filtering UI</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

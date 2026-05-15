@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 04 · React shell, interactions — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 04</b>
+      <span>React shell — interactions</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 04 of 22 · A trader-grade keyboard</p>
+    <h1 class="article__hed"><em>Keyboard</em>, ARIA, range selection — the grid you can drive without a mouse.</h1>
+    <p class="article__deck">
+      The WAI-ARIA Data Grid pattern in the markup. The full AG-Grid-shaped keyboard
+      map. Focused-cell management. Row multi-select. Excel-style range selection.
+      Copy-as-TSV. A polite <code>aria-live</code> status region. The keyboard becomes
+      the primary input device.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — @bgrid/react</span>
+      <span><b>Prerequisites</b> — Phase 03</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">WAI-ARIA Data Grid</span>
+      <span class="tag">Keyboard map</span>
+      <span class="tag">Range selection</span>
+      <span class="tag">Copy-as-TSV</span>
+      <span class="tag tag--gold">aria-live announcements</span>
+    </div>
+
+    <p class="dropcap">
+      Traders don't want a mouse. Auditors want a screen reader to actually say something.
+      The keyboard map mirrors what AG-Grid users already know: arrows, <kbd>Home</kbd>,
+      <kbd>End</kbd>, <kbd>Ctrl+Home</kbd>, <kbd>Ctrl+End</kbd>, <kbd>PgUp</kbd>,
+      <kbd>PgDn</kbd>, <kbd>Tab</kbd>, <kbd>Shift+Tab</kbd>, <kbd>Space</kbd>,
+      <kbd>Shift+Space</kbd>, <kbd>Ctrl+A</kbd>, <kbd>Ctrl+C</kbd>, <kbd>Shift+arrows</kbd>,
+      <kbd>Esc</kbd>. One tab stop on the grid; arrows do the navigation internally.
+    </p>
+
+    <h2><span class="num">§1</span>What ships</h2>
+    <ul>
+      <li>WAI-ARIA Data Grid roles, properties, and states in markup.</li>
+      <li>Full keyboard map.</li>
+      <li>Focused-cell management — distinct from selection (a cell can be focused without being selected).</li>
+      <li>Row multi-select with <kbd>Shift+click</kbd>, <kbd>Ctrl+click</kbd>, <kbd>Shift+Space</kbd>.</li>
+      <li>Excel-style <strong>range selection</strong>: click+drag, <kbd>Shift+arrows</kbd> extend, <kbd>Ctrl+click</kbd> for multi-range.</li>
+      <li><kbd>Ctrl+C</kbd> copies as TSV — respecting type-aware value formatters (currency, dates, numbers).</li>
+      <li><code>aria-live</code> region announces: "sorted by Amount descending", "12,400 rows filtered", "3 rows selected", "loading…".</li>
+      <li><kbd>Ctrl+A</kbd> with a confirm-prompt threshold when the selection would be large.</li>
+    </ul>
+
+    <blockquote class="pullquote">
+      The grid you can hand to an auditor with a screen reader, a trader with a Bloomberg
+      keyboard, or a junior on a laptop trackpad — and all three can do their work.
+      <cite>— Phase 04 · trader-grade keyboard</cite>
+    </blockquote>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li>Full keyboard navigation verified in Playwright.</li>
+      <li>Screen-reader output verified via <code>@axe-core/playwright</code> — zero violations.</li>
+      <li>Range copy/paste TSV verified across at least three column types (number, currency, date).</li>
+    </ul>
+
+    <h2><span class="num">§3</span>Relevant decisions</h2>
+    <ul>
+      <li>CONTEXT.md — Focused Cell, Range Selection, Selection variants.</li>
+      <li>Q17 (accessibility scope) — referenced in the plan index.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./03-react-base.html">
+      <span class="crumb__dir">← Previous · Phase 03</span>
+      <span class="crumb__ttl">React shell — base rendering</span>
+    </a>
+    <a class="crumb crumb--next" href="./05-react-columns.html">
+      <span class="crumb__dir">Next · Phase 05 →</span>
+      <span class="crumb__ttl">React shell — column UI</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

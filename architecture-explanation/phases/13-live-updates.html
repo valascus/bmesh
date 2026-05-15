@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 13 · Live updates — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 13</b>
+      <span>Live updates</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 13 of 22 · The ticker comes online</p>
+    <h1 class="article__hed">Patches arrive — and the grid ticks <em>without blinking</em>.</h1>
+    <p class="article__deck">
+      <code>adapter.subscribe?()</code> is wired through the runtime. Patches batch per
+      animation frame. Cell-updates coalesce above the burst threshold. Structural patches
+      preserve order. The finance ticker scenario works end-to-end.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — @bgrid/core, @bgrid/react</span>
+      <span><b>Prerequisites</b> — Phase 02, Phase 03</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">subscribe()</span>
+      <span class="tag">RAF-batched</span>
+      <span class="tag">Coalescing</span>
+      <span class="tag">Backpressure</span>
+      <span class="tag tag--gold">Ticker demo</span>
+    </div>
+
+    <p class="dropcap">
+      The decisions from <a href="../choices/03-live-updates.html">ADR-0003</a> become
+      executable. Off-screen patches still apply to the cache so that scrolling to a row
+      shows the latest value. Server-authoritative ordering is enforced — the grid never
+      silently re-sorts. <code>InMemoryAdapter</code> emits structural patches on its own
+      <code>setData()</code> changes so the same rules apply locally and remotely.
+    </p>
+
+    <h2><span class="num">§1</span>What ships</h2>
+    <ul>
+      <li><code>adapter.subscribe?(observer)</code> wired into core.</li>
+      <li>Patch types live and applying: <code>cell-update | row-update | row-insert | row-delete | row-move</code> plus <code>onInvalidate</code>.</li>
+      <li>RAF-batched apply.</li>
+      <li>Cell-update coalescing per <code>(rowId, field)</code> above threshold; structural patches never coalesce.</li>
+      <li>Off-screen patches apply to the cache.</li>
+      <li>Server-authoritative behavior: grid never silently reorders.</li>
+      <li><code>InMemoryAdapter</code> emits structural patches on <code>setData()</code> via a diff path.</li>
+      <li>Backpressure: queue-size and max-lag thresholds. "Overwhelmed" signal lets the adapter <code>onInvalidate</code> + refetch.</li>
+    </ul>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li>A simulated 10k cell-update burst lands at under <em>N</em> applied DOM mutations per frame (target: 60 fps).</li>
+      <li>Structural patches preserve order under burst.</li>
+      <li><code>setData(newRows)</code> on <code>InMemoryAdapter</code> emits a coherent patch sequence and grid state ends up correct.</li>
+      <li>A ticker demo lives in <code>apps/examples</code> and runs.</li>
+    </ul>
+
+    <h2><span class="num">§3</span>Relevant decisions</h2>
+    <ul>
+      <li><a href="../choices/03-live-updates.html">ADR-0003</a> — the rulebook this phase implements.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./12-select-all.html">
+      <span class="crumb__dir">← Previous · Phase 12</span>
+      <span class="crumb__ttl">Select-all-across-pages</span>
+    </a>
+    <a class="crumb crumb--next" href="./14-state-url.html">
+      <span class="crumb__dir">Next · Phase 14 →</span>
+      <span class="crumb__ttl">State persistence + URL sync</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

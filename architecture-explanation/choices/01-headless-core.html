@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-0001 · A headless core, with framework shells — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>ADR — 0001</b>
+      <span>The foundation</span>
+      <span>Decision Record</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Decision Record · No. 1</p>
+    <h1 class="article__hed">A <em>headless</em> core, with framework shells stitched on top.</h1>
+    <p class="article__deck">
+      The brain of the grid lives in a pure TypeScript package with no opinions about
+      React, Svelte, or anyone else. Framework integrations are thin translators on top.
+      This costs about twenty per cent upfront — and removes a class of rewrites later.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">ADOPTED</span>
+      <span><b>Status</b> — Load-bearing</span>
+      <span><b>Touches</b> — @bgrid/core, @bgrid/react</span>
+      <span><b>See also</b> — ADR-0005, ADR-0006</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Framework-agnostic</span>
+      <span class="tag">TypeScript</span>
+      <span class="tag">@bgrid/core</span>
+      <span class="tag">@bgrid/react</span>
+      <span class="tag tag--gold">Optionality</span>
+    </div>
+
+    <p class="dropcap">
+      The package is split in two pieces. <strong>@bgrid/core</strong> is a vanilla TypeScript
+      library — no React, no DOM, no Svelte. It holds the state, the layout math, the
+      contract for talking to a backend, the built-in in-memory adapter, and the
+      abstraction for "how we draw a row." It is, by design, the kind of package
+      you could call from a Node script and get answers from.
+      <strong>@bgrid/react</strong> is a thin shell of components and hooks — a translator
+      that lets a React application read from and write to the core. v1 only ships the
+      React shell, but the seam is real: another team can write <code>@bgrid/svelte</code>,
+      <code>@bgrid/solid</code>, or <code>@bgrid/vue</code> without touching anything in core.
+    </p>
+
+    <div class="diagram full-bleed">
+      <svg viewBox="0 0 1400 480" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Headless core diagram">
+        <defs>
+          <pattern id="hatch" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="6" stroke="rgba(14,26,42,0.12)" stroke-width="1"/>
+          </pattern>
+        </defs>
+
+        <!-- core -->
+        <g transform="translate(540,90)">
+          <rect x="0" y="0" width="320" height="300" fill="#0e1a2a"/>
+          <text x="160" y="40" text-anchor="middle" font-family="JetBrains Mono" font-size="12" letter-spacing="3" fill="#d2a59a">@BGRID / CORE</text>
+          <text x="160" y="92" text-anchor="middle" font-family="Fraunces" font-size="26" fill="#f2ecdf" font-style="italic">The brain</text>
+          <line x1="40" y1="120" x2="280" y2="120" stroke="#a8341b" stroke-width="1"/>
+          <text x="160" y="158" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="#f2ecdf">State · Layout math</text>
+          <text x="160" y="180" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="#f2ecdf">Adapter contract</text>
+          <text x="160" y="202" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="#f2ecdf">InMemoryAdapter</text>
+          <text x="160" y="224" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="#f2ecdf">Renderer-mode abstraction</text>
+          <text x="160" y="246" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="#f2ecdf">Patch queue</text>
+          <text x="160" y="280" text-anchor="middle" font-family="JetBrains Mono" font-size="10" letter-spacing="2" fill="rgba(242,236,223,0.6)">NO DOM · NO REACT</text>
+        </g>
+
+        <!-- shells -->
+        <g transform="translate(80,90)">
+          <rect x="0" y="0" width="200" height="120" fill="#f2ecdf" stroke="#0e1a2a" stroke-width="1.5"/>
+          <text x="100" y="32" text-anchor="middle" font-family="JetBrains Mono" font-size="10" letter-spacing="2.5" fill="#a8341b">@BGRID / REACT</text>
+          <text x="100" y="68" text-anchor="middle" font-family="Fraunces" font-size="18" fill="#0e1a2a">Shell · React</text>
+          <text x="100" y="92" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#687385">hooks · components</text>
+          <text x="100" y="106" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#687385">useSyncExternalStore</text>
+        </g>
+
+        <g transform="translate(80,260)">
+          <rect x="0" y="0" width="200" height="120" fill="url(#hatch)" stroke="#0e1a2a" stroke-width="1.5" stroke-dasharray="6 4"/>
+          <text x="100" y="32" text-anchor="middle" font-family="JetBrains Mono" font-size="10" letter-spacing="2.5" fill="#687385">@BGRID / SVELTE</text>
+          <text x="100" y="68" text-anchor="middle" font-family="Fraunces" font-size="18" fill="#0e1a2a" font-style="italic">Future shell</text>
+          <text x="100" y="92" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#687385">stores · components</text>
+          <text x="100" y="106" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#687385">enabled, not committed</text>
+        </g>
+
+        <!-- adapters -->
+        <g transform="translate(1120,90)">
+          <rect x="0" y="0" width="200" height="120" fill="#f2ecdf" stroke="#0e1a2a" stroke-width="1.5"/>
+          <text x="100" y="32" text-anchor="middle" font-family="JetBrains Mono" font-size="10" letter-spacing="2.5" fill="#a8341b">@BGRID / ADAPTER-REST</text>
+          <text x="100" y="68" text-anchor="middle" font-family="Fraunces" font-size="18" fill="#0e1a2a">Adapter</text>
+          <text x="100" y="92" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#687385">REST · GraphQL · OData</text>
+          <text x="100" y="106" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#687385">DevExtreme · SQL · custom</text>
+        </g>
+
+        <g transform="translate(1120,260)">
+          <rect x="0" y="0" width="200" height="120" fill="#f2ecdf" stroke="#0e1a2a" stroke-width="1.5"/>
+          <text x="100" y="32" text-anchor="middle" font-family="JetBrains Mono" font-size="10" letter-spacing="2.5" fill="#a8341b">@BGRID / MULTI-GRID</text>
+          <text x="100" y="68" text-anchor="middle" font-family="Fraunces" font-size="18" fill="#0e1a2a">Coordinator</text>
+          <text x="100" y="92" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#687385">finance pairing</text>
+          <text x="100" y="106" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#687385">add-on, never required</text>
+        </g>
+
+        <!-- connectors -->
+        <line x1="280" y1="150" x2="540" y2="180" stroke="#0e1a2a" stroke-width="1.5"/>
+        <line x1="280" y1="320" x2="540" y2="280" stroke="#0e1a2a" stroke-width="1.5" stroke-dasharray="4 4"/>
+        <line x1="860" y1="180" x2="1120" y2="150" stroke="#0e1a2a" stroke-width="1.5"/>
+        <line x1="860" y1="280" x2="1120" y2="320" stroke="#0e1a2a" stroke-width="1.5"/>
+
+        <text x="700" y="440" text-anchor="middle" font-family="JetBrains Mono" font-size="10" letter-spacing="3" fill="#687385">FRAMEWORK SHELLS ←→ HEADLESS CORE ←→ INSTALLABLE ADAPTERS</text>
+      </svg>
+    </div>
+
+    <h2><span class="num">§1</span>The plain-English version</h2>
+
+    <p>
+      Imagine the engine of a car. You can drop the same engine into a sedan, a wagon, a panel
+      van. The bodywork is different — different seats, different dashboard, different doors —
+      but the engine doesn't care, because it never assumed it was bolted to a particular body.
+    </p>
+    <p>
+      bgrid's core is that engine. It does the demanding work: it knows what rows the user
+      wants to see, what filter is active, where the scroll position is, how to sort
+      a million rows without locking the browser. The <em>React shell</em> is the bodywork.
+      The shell knows how to render the engine's output as DOM nodes that React can manage.
+    </p>
+
+    <blockquote class="pullquote">
+      The cost is about twenty per cent of upfront effort. The pay-off is everything we
+      don't have to undo later.
+      <cite>— ADR-0001, founding note</cite>
+    </blockquote>
+
+    <h2><span class="num">§2</span>Why this matters</h2>
+
+    <p>
+      <strong>Optionality has commercial value, even when unused.</strong>
+      Finance shops are heterogeneous: trading desks use React for ops dashboards but native
+      apps or Svelte for trader UIs. Committing to React forever closes a door we don't have
+      to close. We didn't ship a Svelte shell on day one — but we didn't make it
+      a rewrite to ship one in year two, either.
+    </p>
+    <p>
+      <strong>Retrofitting headlessness is essentially a rewrite.</strong> Every internal
+      function in a React-only grid quietly assumes hooks, refs, contexts. By the time
+      you discover you want a Svelte version, every call site is wrong.
+    </p>
+    <p>
+      <strong>It enforces a clean state boundary.</strong> Because the core can't peek at
+      React's internals, every interaction must go through an explicit, documented surface.
+      That same surface turns out to be exactly what we need for adapters, multi-grid
+      coordination, and serialized saved views.
+    </p>
+
+    <div class="note">
+      <span class="lbl">Precedent</span>
+      <p>
+        <b>AG Grid</b> is internally framework-agnostic with thin shells; <b>TanStack Table</b>
+        is headless-only; both validate the pattern. We chose between their two extremes —
+        headless engine plus a shipped React shell — to get the optionality without the
+        "bring-your-own-everything" UX tax of pure headless.
+      </p>
+    </div>
+
+    <h2><span class="num">§3</span>What we ruled out</h2>
+
+    <ul class="rejected">
+      <li>
+        <span class="strike">React-only now, extract later</span>
+        <span>The refactor would touch every file. By the time we're motivated enough
+          to start, the cost is essentially a rewrite — and the new package has no production users.</span>
+      </li>
+      <li>
+        <span class="strike">React-only forever</span>
+        <span>Finance shops are heterogeneous: React for ops, native or Svelte for trader UIs.
+          Closing the door to other shells leaves commercial value on the floor, even if a non-React shell never ships.</span>
+      </li>
+    </ul>
+
+    <h2><span class="num">§4</span>The boundary, drawn</h2>
+
+    <p>What lives in <strong>core</strong>:</p>
+    <ul>
+      <li>The <em>state</em>: what's filtered, what's sorted, what's selected, what's expanded.</li>
+      <li>The <em>contract</em> for talking to a backend (we call this the <em>Adapter</em>).</li>
+      <li>The <em>InMemoryAdapter</em> — a built-in adapter that works on a JavaScript array.</li>
+      <li>The <em>layout math</em>: which rows are visible, given scroll position and row height.</li>
+      <li>The <em>renderer-mode abstraction</em> — the seam for future canvas or measured-height rendering.</li>
+    </ul>
+
+    <p>What lives in the <strong>React shell</strong>:</p>
+    <ul>
+      <li>Components: <code>&lt;BGrid /&gt;</code>, <code>&lt;GridToolbar /&gt;</code>.</li>
+      <li>Hooks: <code>useUrlState</code>, <code>useGridApi</code>.</li>
+      <li>Mounting React's lifecycle onto the core's pub/sub model.</li>
+      <li>The first concrete <code>FixedHeightDomRenderer</code> implementation.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="../index.html">
+      <span class="crumb__dir">← Index</span>
+      <span class="crumb__ttl">The Broadside front page</span>
+    </a>
+    <a class="crumb crumb--next" href="./02-pull-model-adapter.html">
+      <span class="crumb__dir">Next · ADR-0002 →</span>
+      <span class="crumb__ttl">A pull-model adapter contract</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

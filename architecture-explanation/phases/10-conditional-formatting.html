@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 10 · Conditional formatting — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 10</b>
+      <span>Conditional formatting</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 10 of 22 · The grid speaks in colors</p>
+    <h1 class="article__hed">Red rows on breaks, yellow on alerts — <em>declarative</em> and fast.</h1>
+    <p class="article__deck">
+      Per-column <code>cellClassName</code> / <code>cellStyle</code> / <code>cellClassRules</code>;
+      grid-level <code>rowClassName</code> / <code>rowStyle</code> / <code>rowClassRules</code>.
+      Callbacks and declarative rules both supported and merged. Finance's visual signals
+      now come from plain config.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — @bgrid/core (signatures) · @bgrid/react (apply at render)</span>
+      <span><b>Prerequisites</b> — Phase 03</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">cellClassRules</span>
+      <span class="tag">rowClassRules</span>
+      <span class="tag">Callbacks + declarative</span>
+      <span class="tag tag--gold">Memoized per row</span>
+    </div>
+
+    <p class="dropcap">
+      The visual differentiation finance teams need — break rows in red, alert rows in
+      amber, suspicious cells in red — should not require writing custom renderers.
+      Two simple shapes do the work: a callback that returns a class string for a
+      given value/row/column, or a declarative rule object whose keys are class
+      names and whose values are predicates.
+    </p>
+
+    <h2><span class="num">§1</span>What ships</h2>
+    <ul>
+      <li>Per-column <code>cellClassName</code>, <code>cellStyle</code>, <code>cellClassRules</code>.</li>
+      <li>Grid-level <code>rowClassName</code>, <code>rowStyle</code>, <code>rowClassRules</code>.</li>
+      <li>Callback form: <code>(value, row, col) =&gt; string | undefined</code>.</li>
+      <li>Declarative rule form: <code>{ "is-break": (value, row) =&gt; boolean }</code>.</li>
+      <li>Application order documented: callback string + rule-matched classes accumulate, dedupe, merge with built-in <code>.bgrid-cell-*</code> classes.</li>
+      <li>Pinned summary rows participate.</li>
+      <li>Memoized per-row class derivation when row identity is stable.</li>
+    </ul>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li>"Red row when status = break" — verified.</li>
+      <li>"Red cell when amount &lt; 0" — verified.</li>
+      <li>"Yellow row when amount &gt; threshold via classRules" — verified.</li>
+      <li>Cross-effects (multiple rules matching) verified.</li>
+    </ul>
+
+    <h2><span class="num">§3</span>Relevant decisions</h2>
+    <ul>
+      <li>CONTEXT.md — Tone tokens (paired with <code>@bgrid/themes</code>).</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./09-detail-rows.html">
+      <span class="crumb__dir">← Previous · Phase 09</span>
+      <span class="crumb__ttl">Detail rows</span>
+    </a>
+    <a class="crumb crumb--next" href="./11-actions.html">
+      <span class="crumb__dir">Next · Phase 11 →</span>
+      <span class="crumb__ttl">Actions, context menu, bulk toolbar</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>

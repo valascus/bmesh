@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phase 02 · Core grid runtime — bgrid Broadside</title>
+<link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+<main class="page page--narrow">
+
+  <header class="masthead">
+    <a href="../index.html" class="backlink">Front page</a>
+    <div class="masthead__meta">
+      <b>Phase 02</b>
+      <span>Core grid runtime</span>
+      <span>Upcoming</span>
+    </div>
+  </header>
+
+  <article class="article" style="margin-top: 36px;">
+
+    <p class="kicker">Phase 02 of 22 · The brain wakes up</p>
+    <h1 class="article__hed"><em>createGrid()</em> — orchestration, cache, pub/sub, no pixels.</h1>
+    <p class="article__deck">
+      Now the core gets a runtime. <code>createGrid({ adapter, columns, … }) → GridApi</code>
+      orchestrates queries, debounces filter and sort changes, auto-aborts superseded
+      requests, caches rows, and ships a fine-grained pub/sub for cell subscribers — all
+      headless, all framework-agnostic.
+    </p>
+
+    <div class="article__byline">
+      <span class="stamp">UPCOMING</span>
+      <span><b>Touches</b> — @bgrid/core</span>
+      <span><b>Prerequisites</b> — Phase 01</span>
+    </div>
+
+    <div class="tags">
+      <span class="tag tag--accent">Query orchestration</span>
+      <span class="tag">AbortController</span>
+      <span class="tag">Row cache</span>
+      <span class="tag">RAF-batched patches</span>
+      <span class="tag tag--gold">Sub-millisecond cell updates</span>
+    </div>
+
+    <p class="dropcap">
+      The headless runtime takes shape. <code>createGrid</code> wires together the adapter
+      contract from Phase 1 with the moving parts a grid needs at runtime — but without
+      any DOM. Everything is driven through a typed <code>GridApi</code> surface and
+      observed through a <code>subscribe</code>/<code>getSnapshot</code> pair that's
+      compatible with React's <code>useSyncExternalStore</code>, Svelte stores, or plain
+      callbacks.
+    </p>
+
+    <h2><span class="num">§1</span>What the runtime owns</h2>
+    <ul>
+      <li><strong>Query orchestration.</strong> Debounce and coalesce filter and sort
+        changes; auto-abort superseded queries through <code>AbortController</code>;
+        drop stale responses by request keying.</li>
+      <li><strong>Row cache.</strong> Keyed by <code>(query-hash, range)</code>. Survives
+        scroll, drops on filter change.</li>
+      <li><strong>Typed error state machine.</strong> Network, adapter, validation, aborted,
+        unknown — each reduced into the grid's state, never thrown through UI code.</li>
+      <li><strong>Viewport math.</strong> Which rows are visible given the scroll position
+        and the renderer's row sizing strategy.</li>
+      <li><strong>Fine-grained pub/sub</strong>, keyed by <code>(rowId, field)</code> for
+        cell subscribers, plus a grid-level <code>subscribe</code>/<code>getSnapshot</code>.</li>
+      <li><strong><code>getRowId</code> validation</strong> on init — required when live
+        updates are enabled.</li>
+      <li><strong>Patch queue.</strong> RAF-batched apply. Cell-update coalescing above a
+        configured burst threshold. Structural patches never coalesce.</li>
+    </ul>
+
+    <blockquote class="pullquote">
+      A headless grid you can drive from a test: set a filter, observe
+      <code>idle → loading → success</code>, simulate an abort, observe the error.
+      No rendering required.
+      <cite>— Phase 02 exit criteria</cite>
+    </blockquote>
+
+    <h2><span class="num">§2</span>Exit criteria</h2>
+    <ul>
+      <li><code>createGrid</code> is fully driveable from a Vitest test.</li>
+      <li>Patch coalescing tested under a simulated burst — 10k cell-updates result in &lt; N applied DOM-shaped operations per frame.</li>
+      <li>Abort path verified: superseding a query mid-flight transitions cleanly back to idle/loading.</li>
+      <li>All without rendering anything to a screen.</li>
+    </ul>
+
+    <h2><span class="num">§3</span>Relevant decisions</h2>
+    <ul>
+      <li><a href="../choices/02-pull-model-adapter.html">ADR-0002</a> — the pull-model contract this phase orchestrates.</li>
+      <li><a href="../choices/03-live-updates.html">ADR-0003</a> — server-authoritative ordering, patch queue rules.</li>
+      <li><a href="../choices/04-renderer-mode.html">ADR-0004</a> — the renderer-mode surface this runtime exposes.</li>
+    </ul>
+
+  </article>
+
+  <nav class="crumbs">
+    <a class="crumb" href="./01-core-types.html">
+      <span class="crumb__dir">← Previous · Phase 01</span>
+      <span class="crumb__ttl">Core types + InMemoryAdapter</span>
+    </a>
+    <a class="crumb crumb--next" href="./03-react-base.html">
+      <span class="crumb__dir">Next · Phase 03 →</span>
+      <span class="crumb__ttl">React shell — base rendering</span>
+    </a>
+  </nav>
+
+</main>
+</body>
+</html>
