@@ -18,22 +18,27 @@ export type Patch<TRow> =
       kind: "row-insert";
       rowId: string;
       row: TRow;
+      /** Index in the adapter-authoritative materialized view, or raw adapter order before any query is active. */
       index: number;
     }
   | {
       kind: "row-delete";
       rowId: string;
       row: TRow;
+      /** Index in the adapter-authoritative materialized view, or raw adapter order before any query is active. */
       index: number;
     }
   | {
       kind: "row-move";
       rowId: string;
+      /** Previous index in the adapter-authoritative materialized view, or raw adapter order before any query is active. */
       fromIndex: number;
+      /** Next index in the adapter-authoritative materialized view, or raw adapter order before any query is active. */
       toIndex: number;
     };
 
 export interface PatchObserver<TRow> {
   onPatches?: (patches: readonly Patch<TRow>[]) => void;
+  /** Invalidations are authoritative and should be handled by refetching instead of applying patches. */
   onInvalidate?: (reason?: string) => void;
 }

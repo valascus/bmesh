@@ -3,7 +3,7 @@ import { getColumnValue, isFieldBackedColumn, type ColumnDef } from "../columns/
 import { aggregateRows, type AggregationResult } from "./aggregate";
 
 export interface GroupRow<TRow> {
-  __bgridSynthetic: "group";
+  kind: "group";
   id: string;
   level: number;
   field: keyof TRow & string;
@@ -13,7 +13,20 @@ export interface GroupRow<TRow> {
   children: readonly GroupRow<TRow>[];
 }
 
-const encodeGroupPart = (field: string, key: unknown) => `${field}:${JSON.stringify(key)}`;
+const encodeGroupKey = (key: unknown): string => {
+  if (key === undefined) {
+    return "undefined";
+  }
+  if (typeof key === "number" && Number.isNaN(key)) {
+    return "number:NaN";
+  }
+  if (key instanceof Date) {
+    return `date:${key.toISOString()}`;
+  }
+  return `${typeof key}:${JSON.stringify(key)}`;
+};
+
+const encodeGroupPart = (field: string, key: unknown) => `${field}:${encodeGroupKey(key)}`;
 
 export const groupRows = <TRow>(
   rows: readonly TRow[],
@@ -28,7 +41,9 @@ export const groupRows = <TRow>(
     return [];
   }
 
-  const column = columns.find((entry) => isFieldBackedColumn(entry) && entry.field === groupClause.field);
+  const column = columns.find(
+    (entry) => isFieldBackedColumn(entry) && entry.field === groupClause.field,
+  );
   if (!column) {
     return [];
   }
@@ -36,13 +51,18 @@ export const groupRows = <TRow>(
   const grouped = new Map<unknown, TRow[]>();
   for (const row of rows) {
     const key = getColumnValue(column, row);
-    grouped.set(key, [...(grouped.get(key) ?? []), row]);
+    const bucket = grouped.get(key);
+    if (bucket) {
+      bucket.push(row);
+    } else {
+      grouped.set(key, [row]);
+    }
   }
 
   return Array.from(grouped.entries()).map(([key, groupRowsForKey]) => {
     const parts = [...parentParts, encodeGroupPart(groupClause.field, key)];
     return {
-      __bgridSynthetic: "group",
+      kind: "group",
       id: `group:${parts.join("|")}`,
       level,
       field: groupClause.field,

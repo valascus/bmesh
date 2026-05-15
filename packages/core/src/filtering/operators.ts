@@ -21,19 +21,30 @@ export type Operator = (typeof Operator)[keyof typeof Operator];
 
 export const allOperators = Object.values(Operator);
 
-const equality = [Operator.Eq, Operator.Neq, Operator.In, Operator.NotIn, Operator.IsNull, Operator.IsNotNull] as const;
-const comparable = [...equality, Operator.Gt, Operator.Gte, Operator.Lt, Operator.Lte, Operator.Between] as const;
+const equality = [
+  Operator.Eq,
+  Operator.Neq,
+  Operator.In,
+  Operator.NotIn,
+  Operator.IsNull,
+  Operator.IsNotNull,
+] as const;
+const comparable = [
+  ...equality,
+  Operator.Gt,
+  Operator.Gte,
+  Operator.Lt,
+  Operator.Lte,
+  Operator.Between,
+] as const;
 
 export const validOperatorsByColumnType = {
   number: comparable,
   currency: comparable,
   date: comparable,
-  string: [
-    ...equality,
-    Operator.Contains,
-    Operator.StartsWith,
-    Operator.EndsWith,
-  ],
+  // Empty-string predicates intentionally match every non-null string, following JS string semantics.
+  // Nullish predicate values do not match.
+  string: [...equality, Operator.Contains, Operator.StartsWith, Operator.EndsWith],
   boolean: [Operator.Eq, Operator.Neq, Operator.IsNull, Operator.IsNotNull],
   enum: equality,
   actions: [] as readonly Operator[],
@@ -41,4 +52,4 @@ export const validOperatorsByColumnType = {
 } satisfies Record<ColumnType, readonly Operator[]>;
 
 export const isOperatorValidForColumnType = (type: ColumnType, operator: Operator): boolean =>
-  validOperatorsByColumnType[type].includes(operator);
+  (validOperatorsByColumnType[type] as readonly Operator[]).includes(operator);

@@ -6,10 +6,15 @@ const escapeCsv = (value: unknown): string => {
   }
 
   const raw = value instanceof Date ? value.toISOString() : String(value);
-  return /[",\r\n]/.test(raw) ? `"${raw.replaceAll('"', '""')}"` : raw;
+  const formulaSafe = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
+  return /[",\r\n]/.test(formulaSafe) ? `"${formulaSafe.replaceAll('"', '""')}"` : formulaSafe;
 };
 
-export const exportCsv = <TRow>(rows: readonly TRow[], columns: readonly ColumnDef<TRow>[]): string => {
+export const exportCsv = <TRow>(
+  rows: readonly TRow[],
+  columns: readonly ColumnDef<TRow>[],
+): string => {
+  // Adapter CSV export uses query-truth field values. Display/export formatting hooks belong to later export packages.
   const exportable = columns.filter((column) => column.type !== "actions");
   const header = exportable.map((column) => escapeCsv(column.header ?? column.id)).join(",");
   const body = rows.map((row) =>

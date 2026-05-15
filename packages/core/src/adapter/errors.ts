@@ -7,6 +7,7 @@ export interface GridError {
 }
 
 export const gridError = (kind: GridErrorKind, message: string, cause?: unknown): GridError => {
+  // exactOptionalPropertyTypes keeps an explicit undefined cause out of serialized errors.
   if (cause === undefined) {
     return { kind, message };
   }

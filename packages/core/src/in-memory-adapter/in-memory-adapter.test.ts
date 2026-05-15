@@ -1,49 +1,733 @@
-import { describe, expect, it } from "vitest";
-import { InMemoryAdapter } from "./in-memory-adapter";
+import { describe, expect, it, vi } from "vitest";
+import type { Adapter, ColumnDef } from "../index";
+import { InMemoryAdapter, Operator } from "../index";
 
-describe("InMemoryAdapter", () => {
-  it("constructs with rows and column definitions", () => {
-    interface TestRow {
-      id: string;
-      name: string;
-      amount: number;
-    }
+interface Row {
+  id: string;
+  status: "break" | "matched";
+  amount: number | null;
+  note: string;
+}
 
-    const rows: TestRow[] = [
-      { id: "1", name: "Alice", amount: 100 },
-      { id: "2", name: "Bob", amount: 200 },
-    ];
+const rows: Row[] = [
+  { id: "a", status: "break", amount: 20, note: "two" },
+  { id: "b", status: "matched", amount: null, note: "empty" },
+  { id: "c", status: "break", amount: 10, note: "one, quoted" },
+];
 
-    const adapter = new InMemoryAdapter({
-      rows,
-      columns: [
-        { type: "string", field: "id" },
-        { type: "string", field: "name" },
-        { type: "number", field: "amount" },
-      ],
-      getRowId: (row) => row.id,
-    });
+const columns: ColumnDef<Row>[] = [
+  { id: "status", header: "Status", field: "status", type: "enum", values: ["break", "matched"] },
+  { id: "amount", header: "Amount", field: "amount", type: "number" },
+  { id: "note", header: "Note", field: "note", type: "string" },
+  {
+    id: "actions",
+    type: "actions",
+    actions: [{ id: "open", label: "Open", scope: "row", onClick: () => undefined }],
+  },
+];
 
-    expect(adapter).toBeDefined();
-    expect(adapter.capabilities).toBeDefined();
+const createAdapter = (
+  extra: Partial<ConstructorParameters<typeof InMemoryAdapter<Row>>[0]> = {},
+) =>
+  new InMemoryAdapter<Row>({
+    rows,
+    columns,
+    getRowId: (row) => row.id,
+    ...extra,
   });
 
-  it("implements Adapter contract shape", () => {
-    interface TestRow {
+describe("InMemoryAdapter", () => {
+  it("implements the Adapter contract shape", async () => {
+    const adapter: Adapter<Row> = createAdapter();
+    const result = await adapter.getRows({ range: { kind: "offset", offset: 0, limit: 2 } });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.kind).toBe("flat");
+      if (result.value.kind !== "flat") {
+        throw new Error("expected flat rows");
+      }
+      expect(result.value.rows).toHaveLength(2);
+      expect(result.value.totalCount).toBe(3);
+    }
+  });
+
+  it("returns pinned rows and can omit totalCount by capability", async () => {
+    const pinnedTop = [{ id: "top", status: "break" as const, amount: 999, note: "top" }];
+    const pinnedBottom = [{ id: "bottom", status: "matched" as const, amount: 0, note: "bottom" }];
+    const adapter = createAdapter({
+      pinnedTop,
+      pinnedBottom,
+      capabilities: { totalCount: "none" },
+    });
+
+    pinnedTop.push({ id: "mutated-top", status: "break", amount: 1, note: "mutated" });
+    pinnedBottom.push({ id: "mutated-bottom", status: "matched", amount: 2, note: "mutated" });
+
+    const result = await adapter.getRows({ range: { kind: "offset", offset: 0, limit: 1 } });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.kind).toBe("flat");
+      expect(result.value.pinnedTop).toEqual([
+        { id: "top", status: "break", amount: 999, note: "top" },
+      ]);
+      expect(result.value.pinnedBottom).toEqual([
+        { id: "bottom", status: "matched", amount: 0, note: "bottom" },
+      ]);
+      expect(result.value.totalCount).toBeUndefined();
+    }
+  });
+
+  it("applies stable multi-sort with nulls last ascending and first descending", async () => {
+    const adapter = createAdapter();
+
+    const asc = await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      sort: [{ field: "amount", direction: "asc" }],
+    });
+    const desc = await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      sort: [{ field: "amount", direction: "desc" }],
+    });
+
+    expect(asc.ok && asc.value.kind === "flat" && asc.value.rows.map((row) => row.id)).toEqual([
+      "c",
+      "a",
+      "b",
+    ]);
+    expect(desc.ok && desc.value.kind === "flat" && desc.value.rows.map((row) => row.id)).toEqual([
+      "b",
+      "a",
+      "c",
+    ]);
+  });
+
+  it("honors the configured null sort policy", async () => {
+    const adapter = createAdapter({ nullSortPolicy: "nulls-first" });
+
+    const result = await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      sort: [{ field: "amount", direction: "asc" }],
+    });
+
+    expect(
+      result.ok && result.value.kind === "flat" && result.value.rows.map((row) => row.id),
+    ).toEqual(["b", "c", "a"]);
+  });
+
+  it("sorts date values and keeps stable order for equal values", async () => {
+    interface DateSortRow {
       id: string;
-      name: string;
+      settledAt: Date | null;
     }
 
-    const adapter = new InMemoryAdapter({
-      rows: [],
+    const adapter = new InMemoryAdapter<DateSortRow>({
+      rows: [
+        { id: "null-a", settledAt: null },
+        { id: "late", settledAt: new Date("2026-05-16T00:00:00.000Z") },
+        { id: "early", settledAt: new Date("2026-05-15T00:00:00.000Z") },
+        { id: "same", settledAt: new Date("2026-05-15T00:00:00.000Z") },
+        { id: "null-b", settledAt: null },
+      ],
+      columns: [{ id: "settledAt", field: "settledAt", type: "date" }],
+      getRowId: (row) => row.id,
+    });
+
+    const asc = await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      sort: [{ field: "settledAt", direction: "asc" }],
+    });
+    const desc = await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      sort: [{ field: "settledAt", direction: "desc" }],
+    });
+
+    expect(asc.ok && asc.value.kind === "flat" && asc.value.rows.map((row) => row.id)).toEqual([
+      "early",
+      "same",
+      "late",
+      "null-a",
+      "null-b",
+    ]);
+    expect(desc.ok && desc.value.kind === "flat" && desc.value.rows.map((row) => row.id)).toEqual([
+      "null-a",
+      "null-b",
+      "late",
+      "early",
+      "same",
+    ]);
+  });
+
+  it("validates unsupported capabilities before execution", async () => {
+    const adapter = createAdapter({ capabilities: { sorting: { enabled: false, multi: false } } });
+
+    const result = await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      sort: [{ field: "amount", direction: "asc" }],
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.kind).toBe("validation");
+    }
+  });
+
+  it("supports cursor pagination with opaque cursors", async () => {
+    const adapter = createAdapter({ pagination: "cursor" });
+    const first = await adapter.getRows({ range: { kind: "cursor", direction: "next", limit: 2 } });
+    expect(
+      first.ok && first.value.kind === "flat" && first.value.rows.map((row) => row.id),
+    ).toEqual(["a", "b"]);
+    expect(first.ok && typeof first.value.nextCursor).toBe("string");
+
+    if (!first.ok || !first.value.nextCursor) {
+      throw new Error("expected next cursor");
+    }
+
+    const next = await adapter.getRows({
+      range: { kind: "cursor", cursor: first.value.nextCursor, direction: "next", limit: 2 },
+    });
+    expect(next.ok && next.value.kind === "flat" && next.value.rows.map((row) => row.id)).toEqual([
+      "c",
+    ]);
+    expect(next.ok && next.value.nextCursor).toBeUndefined();
+
+    const prev = await adapter.getRows({
+      range: { kind: "cursor", cursor: first.value.nextCursor, direction: "prev", limit: 2 },
+    });
+    expect(prev.ok && prev.value.kind === "flat" && prev.value.rows.map((row) => row.id)).toEqual([
+      "a",
+      "b",
+    ]);
+  });
+
+  it("validates malformed cursors and mismatched pagination modes", async () => {
+    const cursorAdapter = createAdapter({ pagination: "cursor" });
+    const malformed = await cursorAdapter.getRows({
+      range: { kind: "cursor", cursor: "not-json", direction: "next", limit: 2 },
+    });
+    expect(malformed.ok).toBe(false);
+    if (!malformed.ok) {
+      expect(malformed.error.kind).toBe("adapter");
+    }
+
+    const invalidOffset = await cursorAdapter.getRows({
+      range: {
+        kind: "cursor",
+        cursor: btoa(JSON.stringify({ offset: -1 })),
+        direction: "next",
+        limit: 2,
+      },
+    });
+    expect(invalidOffset.ok).toBe(false);
+    if (!invalidOffset.ok) {
+      expect(invalidOffset.error.kind).toBe("adapter");
+    }
+
+    const offsetAdapter = createAdapter();
+    const mismatched = await offsetAdapter.getRows({
+      range: { kind: "cursor", direction: "next", limit: 2 },
+    });
+    expect(mismatched.ok).toBe(false);
+    if (!mismatched.ok) {
+      expect(mismatched.error.kind).toBe("validation");
+    }
+
+    const badLimit = await offsetAdapter.getRows({
+      range: { kind: "offset", offset: 0, limit: -1 },
+    });
+    expect(badLimit.ok).toBe(false);
+    if (!badLimit.ok) {
+      expect(badLimit.error.kind).toBe("validation");
+    }
+  });
+
+  it("validates invalid ranges and unknown query fields", async () => {
+    const adapter = createAdapter();
+
+    const badRange = await adapter.getRows({ range: { kind: "offset", offset: -1, limit: 1 } });
+    expect(badRange.ok).toBe(false);
+
+    const badSort = await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 1 },
+      sort: [{ field: "missing" as keyof Row & string, direction: "asc" }],
+    });
+    expect(badSort.ok).toBe(false);
+
+    const badGroup = await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 1 },
+      groupBy: [{ field: "missing" as keyof Row & string }],
+    });
+    expect(badGroup.ok).toBe(false);
+
+    const badFilter = await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 1 },
+      filter: {
+        kind: "predicate",
+        predicate: { field: "amount", op: Operator.Contains, value: "20" },
+      },
+    });
+    expect(badFilter.ok).toBe(false);
+  });
+
+  it("validates unsupported multi-sort, grouping depth, and aggregation clauses", async () => {
+    const singleSort = createAdapter({
+      capabilities: { sorting: { enabled: true, multi: false } },
+    });
+    const multiSort = await singleSort.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      sort: [
+        { field: "status", direction: "asc" },
+        { field: "amount", direction: "asc" },
+      ],
+    });
+    expect(multiSort.ok).toBe(false);
+
+    const shallowGrouping = createAdapter({
+      capabilities: { grouping: { enabled: true, maxDepth: 1 } },
+    });
+    const tooDeep = await shallowGrouping.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      groupBy: [{ field: "status" }, { field: "amount" }],
+    });
+    expect(tooDeep.ok).toBe(false);
+
+    const noSum = createAdapter({
+      capabilities: { aggregations: { enabled: true, functions: ["count"] } },
+    });
+    const unsupportedAggregation = await noSum.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      aggregations: [{ function: "sum", field: "amount", as: "sum" }],
+    });
+    expect(unsupportedAggregation.ok).toBe(false);
+
+    const unknownAggregationField = await createAdapter().getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      aggregations: [{ function: "sum", field: "missing" as keyof Row & string, as: "sum" }],
+    });
+    expect(unknownAggregationField.ok).toBe(false);
+  });
+
+  it("returns group rows for grouped queries", async () => {
+    const adapter = createAdapter();
+    const result = await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      groupBy: [{ field: "status" }],
+      aggregations: [{ function: "sum", field: "amount", as: "amountSum" }],
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.kind).toBe("grouped");
+      if (result.value.kind !== "grouped") {
+        throw new Error("expected grouped rows");
+      }
+      expect(result.value.groups[0]).toMatchObject({
+        kind: "group",
+        key: "break",
+        rowCount: 2,
+        aggregations: { amountSum: 30 },
+      });
+    }
+  });
+
+  it("paginates grouped responses and exposes cursors", async () => {
+    const adapter = createAdapter({ pagination: "cursor" });
+
+    const first = await adapter.getRows({
+      range: { kind: "cursor", direction: "next", limit: 1 },
+      groupBy: [{ field: "status" }],
+    });
+
+    expect(first.ok).toBe(true);
+    if (!first.ok || !first.value.nextCursor) {
+      throw new Error("expected grouped cursor page");
+    }
+    expect(first.value.kind).toBe("grouped");
+    if (first.value.kind !== "grouped") {
+      throw new Error("expected grouped response");
+    }
+    expect(first.value.groups).toHaveLength(1);
+
+    const second = await adapter.getRows({
+      range: { kind: "cursor", cursor: first.value.nextCursor, direction: "next", limit: 1 },
+      groupBy: [{ field: "status" }],
+    });
+
+    expect(second.ok).toBe(true);
+    if (second.ok) {
+      expect(second.value.kind).toBe("grouped");
+      expect(second.value.nextCursor).toBeUndefined();
+      expect(second.value.prevCursor).toBe(first.value.nextCursor);
+    }
+  });
+
+  it("omits grouped totalCount when the capability disables total counts", async () => {
+    const adapter = createAdapter({ capabilities: { totalCount: "none" } });
+
+    const result = await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      groupBy: [{ field: "status" }],
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.kind).toBe("grouped");
+      expect(result.value.totalCount).toBeUndefined();
+    }
+  });
+
+  it("emits cell, insert, delete, and move patches from setData", () => {
+    const adapter = createAdapter();
+    const onPatches = vi.fn();
+    adapter.subscribe({ onPatches });
+
+    const patches = adapter.setData([
+      { id: "c", status: "break", amount: 10, note: "one, quoted" },
+      { id: "a", status: "break", amount: 25, note: "two" },
+      { id: "d", status: "matched", amount: 5, note: "new" },
+    ]);
+
+    expect(patches).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "row-delete", rowId: "b" }),
+        expect.objectContaining({ kind: "row-move", rowId: "c" }),
+        expect.objectContaining({ kind: "cell-update", rowId: "a" }),
+        expect.objectContaining({ kind: "row-move", rowId: "a" }),
+        expect.objectContaining({ kind: "row-insert", rowId: "d" }),
+      ]),
+    );
+    expect(patches).toHaveLength(5);
+    expect(patches).toContainEqual({
+      kind: "cell-update",
+      rowId: "a",
+      field: "amount",
+      value: 25,
+      previousValue: 20,
+    });
+    expect(onPatches).toHaveBeenCalledWith(patches);
+  });
+
+  it("emits one cell patch for one changed field and no patches for unchanged stable rows", () => {
+    const adapter = createAdapter();
+
+    expect(adapter.setData(rows)).toEqual([]);
+
+    const patches = adapter.setData([{ ...rows[0]!, amount: 21 }, rows[1]!, rows[2]!]);
+
+    expect(patches).toEqual([
+      {
+        kind: "cell-update",
+        rowId: "a",
+        field: "amount",
+        value: 21,
+        previousValue: 20,
+      },
+    ]);
+  });
+
+  it("does not emit a cell patch when a Date instance is recreated with the same timestamp", () => {
+    interface DateRow {
+      id: string;
+      settledAt: Date;
+    }
+
+    const adapter = new InMemoryAdapter<DateRow>({
+      rows: [{ id: "a", settledAt: new Date("2026-05-15T00:00:00.000Z") }],
+      columns: [{ id: "settledAt", field: "settledAt", type: "date" }],
+      getRowId: (row) => row.id,
+    });
+
+    const patches = adapter.setData([{ id: "a", settledAt: new Date("2026-05-15T00:00:00.000Z") }]);
+
+    expect(patches).toEqual([]);
+  });
+
+  it("emits row-move when the active sorted view changes order", async () => {
+    const adapter = createAdapter();
+    await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      sort: [{ field: "amount", direction: "asc" }],
+    });
+
+    const patches = adapter.setData([
+      { id: "a", status: "break", amount: 1, note: "two" },
+      rows[1]!,
+      rows[2]!,
+    ]);
+
+    expect(patches).toContainEqual({ kind: "row-move", rowId: "a", fromIndex: 1, toIndex: 0 });
+  });
+
+  it("emits active-view insert and delete patches when filter membership changes", async () => {
+    const adapter = createAdapter();
+    await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      filter: {
+        kind: "predicate",
+        predicate: { field: "status", op: Operator.Eq, value: "break" },
+      },
+      sort: [{ field: "amount", direction: "asc" }],
+    });
+
+    const patches = adapter.setData([
+      { id: "a", status: "matched", amount: 20, note: "two" },
+      { id: "b", status: "break", amount: 5, note: "empty" },
+      rows[2]!,
+    ]);
+
+    expect(patches).toContainEqual({ kind: "row-delete", rowId: "a", row: rows[0], index: 1 });
+    expect(patches).toContainEqual({
+      kind: "row-insert",
+      rowId: "b",
+      row: { id: "b", status: "break", amount: 5, note: "empty" },
+      index: 0,
+    });
+    expect(patches).toContainEqual({ kind: "row-move", rowId: "c", fromIndex: 0, toIndex: 1 });
+  });
+
+  it("filters structural raw patches out of active-view patch streams", async () => {
+    const adapter = createAdapter();
+    await adapter.getRows({ range: { kind: "offset", offset: 0, limit: 10 } });
+
+    const patches = adapter.setData([rows[2]!, rows[0]!, rows[1]!]);
+
+    expect(patches).toEqual(
+      expect.arrayContaining([
+        { kind: "row-move", rowId: "c", fromIndex: 2, toIndex: 0 },
+        { kind: "row-move", rowId: "a", fromIndex: 0, toIndex: 1 },
+        { kind: "row-move", rowId: "b", fromIndex: 1, toIndex: 2 },
+      ]),
+    );
+  });
+
+  it("uses field values rather than valueGetter results for query semantics", async () => {
+    const adapter = createAdapter({
       columns: [
-        { type: "string", field: "id" },
-        { type: "string", field: "name" },
+        {
+          id: "note",
+          header: "Note",
+          field: "note",
+          type: "string",
+          valueGetter: () => "computed",
+        },
+      ],
+    });
+
+    const result = await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      filter: {
+        kind: "predicate",
+        predicate: { field: "note", op: Operator.Eq, value: "computed" },
+      },
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.kind).toBe("flat");
+      if (result.value.kind !== "flat") {
+        throw new Error("expected flat rows");
+      }
+      expect(result.value.rows).toEqual([]);
+    }
+  });
+
+  it("exports filtered and sorted CSV without actions columns", async () => {
+    const adapter = createAdapter();
+    const result = await adapter.exportRows(
+      {
+        range: { kind: "offset", offset: 0, limit: 10 },
+        filter: {
+          kind: "predicate",
+          predicate: { field: "status", op: Operator.Eq, value: "break" },
+        },
+        sort: [{ field: "amount", direction: "asc" }],
+      },
+      "csv",
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value).toBe('Status,Amount,Note\r\nbreak,10,"one, quoted"\r\nbreak,20,two');
+    }
+  });
+
+  it("exports only the requested range to CSV", async () => {
+    const adapter = createAdapter();
+    const result = await adapter.exportRows(
+      {
+        range: { kind: "offset", offset: 1, limit: 1 },
+        filter: {
+          kind: "predicate",
+          predicate: { field: "status", op: Operator.Eq, value: "break" },
+        },
+        sort: [{ field: "amount", direction: "asc" }],
+      },
+      "csv",
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value).toBe("Status,Amount,Note\r\nbreak,20,two");
+    }
+  });
+
+  it("prefixes formula-like CSV values", async () => {
+    const adapter = createAdapter({
+      rows: [{ id: "x", status: "break", amount: 1, note: "=cmd" }],
+    });
+
+    const result = await adapter.exportRows(
+      { range: { kind: "offset", offset: 0, limit: 1 } },
+      "csv",
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value).toBe("Status,Amount,Note\r\nbreak,1,'=cmd");
+    }
+  });
+
+  it("exports dates, nullish values, id headers, computed custom columns, and blank custom cells", async () => {
+    interface ExportRow {
+      id: string;
+      settledAt: Date | null;
+      note: string | null;
+    }
+
+    const adapter = new InMemoryAdapter<ExportRow>({
+      rows: [{ id: "x", settledAt: new Date("2026-05-15T00:00:00.000Z"), note: null }],
+      columns: [
+        { id: "settledAt", field: "settledAt", type: "date" },
+        { id: "note", field: "note", type: "string" },
+        { id: "computed", type: "custom", valueGetter: () => "+formula" },
+        { id: "blank", type: "custom" },
       ],
       getRowId: (row) => row.id,
     });
 
-    expect(adapter.capabilities).toBeDefined();
-    expect(typeof adapter.getRows).toBe("function");
+    const result = await adapter.exportRows(
+      { range: { kind: "offset", offset: 0, limit: 1 } },
+      "csv",
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value).toBe(
+        "settledAt,note,computed,blank\r\n2026-05-15T00:00:00.000Z,,'+formula,",
+      );
+    }
+  });
+
+  it("validates export format and aborts export through GridError", async () => {
+    const adapter = createAdapter();
+    const unsupported = await adapter.exportRows(
+      { range: { kind: "offset", offset: 0, limit: 10 } },
+      "xlsx",
+    );
+    expect(unsupported.ok).toBe(false);
+
+    const controller = new AbortController();
+    controller.abort();
+    const aborted = await adapter.exportRows(
+      { range: { kind: "offset", offset: 0, limit: 10 } },
+      "csv",
+      {
+        signal: controller.signal,
+      },
+    );
+    expect(aborted.ok).toBe(false);
+    if (!aborted.ok) {
+      expect(aborted.error.kind).toBe("aborted");
+    }
+  });
+
+  it("rejects xlsx export even if capabilities are overridden to include it", async () => {
+    const adapter = createAdapter({ capabilities: { exportFormats: ["csv", "xlsx"] } });
+
+    const result = await adapter.exportRows(
+      { range: { kind: "offset", offset: 0, limit: 10 } },
+      "xlsx",
+    );
+
+    expect(adapter.capabilities.exportFormats).toEqual(["csv"]);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.kind).toBe("validation");
+    }
+  });
+
+  it("returns validation and adapter errors from export before CSV generation", async () => {
+    const offsetAdapter = createAdapter();
+    const rangeError = await offsetAdapter.exportRows(
+      { range: { kind: "cursor", direction: "next", limit: 1 } },
+      "csv",
+    );
+    expect(rangeError.ok).toBe(false);
+
+    const queryError = await offsetAdapter.exportRows(
+      {
+        range: { kind: "offset", offset: 0, limit: 1 },
+        filter: {
+          kind: "predicate",
+          predicate: { field: "amount", op: Operator.Contains, value: "20" },
+        },
+      },
+      "csv",
+    );
+    expect(queryError.ok).toBe(false);
+
+    const cursorAdapter = createAdapter({ pagination: "cursor" });
+    const cursorError = await cursorAdapter.exportRows(
+      {
+        range: {
+          kind: "cursor",
+          cursor: btoa(JSON.stringify({ offset: -1 })),
+          direction: "next",
+          limit: 1,
+        },
+      },
+      "csv",
+    );
+    expect(cursorError.ok).toBe(false);
+  });
+
+  it("invalidates grouped subscribers on setData", async () => {
+    const adapter = createAdapter();
+    const onInvalidate = vi.fn();
+    const onPatches = vi.fn();
+    const unsubscribe = adapter.subscribe({ onInvalidate, onPatches });
+
+    await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      groupBy: [{ field: "status" }],
+    });
+    const patches = adapter.setData([{ ...rows[0]!, amount: 25 }, rows[1]!, rows[2]!]);
+    unsubscribe();
+    adapter.setData([{ ...rows[0]!, amount: 26 }, rows[1]!, rows[2]!]);
+
+    expect(onInvalidate).toHaveBeenCalledTimes(1);
+    expect(onInvalidate).toHaveBeenCalledWith("Grouped query changed.");
+    expect(onPatches).not.toHaveBeenCalled();
+    expect(patches).toEqual([]);
+  });
+
+  it("validates unsupported grouping and aggregation capabilities", async () => {
+    const noGrouping = createAdapter({ capabilities: { grouping: { enabled: false } } });
+    const grouped = await noGrouping.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      groupBy: [{ field: "status" }],
+    });
+    expect(grouped.ok).toBe(false);
+
+    const noAggregations = createAdapter({
+      capabilities: { aggregations: { enabled: false, functions: [] } },
+    });
+    const aggregated = await noAggregations.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      aggregations: [{ function: "sum", field: "amount", as: "sum" }],
+    });
+    expect(aggregated.ok).toBe(false);
   });
 });

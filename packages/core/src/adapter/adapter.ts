@@ -1,6 +1,8 @@
 import type { AdapterCapabilities, ExportFormat } from "./capabilities";
 import type { AdapterResult } from "./errors";
 import type { Query } from "./query";
+import type { ColumnDef } from "../columns/column-def";
+import type { GroupRow } from "../grouping/group-rows";
 import type { PatchObserver } from "../live/patch";
 
 export interface GetRowsRequest<TRow> {
@@ -8,8 +10,7 @@ export interface GetRowsRequest<TRow> {
   signal?: AbortSignal;
 }
 
-export interface GetRowsResponse<TRow> {
-  rows: readonly TRow[];
+export interface GetRowsResponseBase<TRow> {
   totalCount?: number;
   nextCursor?: string;
   prevCursor?: string;
@@ -17,10 +18,23 @@ export interface GetRowsResponse<TRow> {
   pinnedBottom?: readonly TRow[];
 }
 
+export interface FlatGetRowsResponse<TRow> extends GetRowsResponseBase<TRow> {
+  kind: "flat";
+  rows: readonly TRow[];
+}
+
+export interface GroupedGetRowsResponse<TRow> extends GetRowsResponseBase<TRow> {
+  kind: "grouped";
+  groups: readonly GroupRow<TRow>[];
+}
+
+export type GetRowsResponse<TRow> = FlatGetRowsResponse<TRow> | GroupedGetRowsResponse<TRow>;
+
 export type GetRowsResult<TRow> = AdapterResult<GetRowsResponse<TRow>>;
 
 export interface Adapter<TRow> {
   readonly capabilities: AdapterCapabilities;
+  readonly columns: readonly ColumnDef<TRow>[];
   getRows(query: Query<TRow>, ctx?: { signal?: AbortSignal }): Promise<GetRowsResult<TRow>>;
   subscribe?(observer: PatchObserver<TRow>): () => void;
   exportRows?(

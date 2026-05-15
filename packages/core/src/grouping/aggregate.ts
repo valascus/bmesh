@@ -4,7 +4,8 @@ import { getColumnValue, isFieldBackedColumn, type ColumnDef } from "../columns/
 export type AggregationValue = number | string | boolean | Date | null;
 export type AggregationResult = Record<string, AggregationValue>;
 
-const numeric = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
+const numeric = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
 const comparable = (value: unknown): number | string | boolean | undefined => {
   if (value instanceof Date) {
@@ -21,7 +22,9 @@ export const aggregateRows = <TRow>(
   aggregations: readonly AggregationClause<TRow>[] = [],
   columns: readonly ColumnDef<TRow>[] = [],
 ): AggregationResult => {
-  const byField = new Map(columns.filter(isFieldBackedColumn).map((column) => [column.field, column]));
+  const byField = new Map(
+    columns.filter(isFieldBackedColumn).map((column) => [column.field, column]),
+  );
   const result: AggregationResult = {};
 
   for (const aggregation of aggregations) {
@@ -36,29 +39,43 @@ export const aggregateRows = <TRow>(
       continue;
     }
 
-    const values = rows.map((row) => getColumnValue(column, row)).filter((value) => value != null);
+    const values: unknown[] = rows
+      .map((row) => getColumnValue(column, row))
+      .filter((value) => value != null);
 
     if (aggregation.function === "sum" || aggregation.function === "avg") {
       const numbers = values.map(numeric).filter((value): value is number => value !== undefined);
       const sum = numbers.reduce((acc, value) => acc + value, 0);
-      result[aggregation.as] = aggregation.function === "sum" ? sum : numbers.length === 0 ? null : sum / numbers.length;
+      result[aggregation.as] =
+        numbers.length === 0 ? null : aggregation.function === "sum" ? sum : sum / numbers.length;
       continue;
     }
 
-    const comparableValues = values
-      .map((value) => ({ original: value, comparable: comparable(value) }))
-      .filter((entry): entry is { original: unknown; comparable: number | string | boolean } => entry.comparable !== undefined);
+    let selected: { original: unknown; comparable: number | string | boolean } | undefined;
+    for (const value of values) {
+      const comparableCandidate = comparable(value);
+      if (comparableCandidate === undefined) {
+        continue;
+      }
+      if (
+        !selected ||
+        (aggregation.function === "min"
+          ? comparableCandidate < selected.comparable
+          : comparableCandidate > selected.comparable)
+      ) {
+        selected = { original: value, comparable: comparableCandidate };
+      }
+    }
 
-    if (comparableValues.length === 0) {
+    if (!selected) {
       result[aggregation.as] = null;
       continue;
     }
 
-    const sorted = comparableValues.toSorted((left, right) =>
-      left.comparable < right.comparable ? -1 : left.comparable > right.comparable ? 1 : 0,
-    );
-    const selected = aggregation.function === "min" ? sorted[0] : sorted.at(-1);
-    result[aggregation.as] = selected?.original instanceof Date ? selected.original : (selected?.original as AggregationValue);
+    result[aggregation.as] =
+      selected?.original instanceof Date
+        ? selected.original
+        : (selected?.original as AggregationValue);
   }
 
   return result;

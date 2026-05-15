@@ -1,6 +1,15 @@
 import type { Operator } from "../filtering/operators";
+import type { Selection } from "../selection/selection";
 
-export type ColumnType = "number" | "string" | "date" | "currency" | "boolean" | "enum" | "actions" | "custom";
+export type ColumnType =
+  | "number"
+  | "string"
+  | "date"
+  | "currency"
+  | "boolean"
+  | "enum"
+  | "actions"
+  | "custom";
 
 export type Field<TRow> = Extract<keyof TRow, string>;
 
@@ -46,20 +55,33 @@ export interface EnumColumnDef<TRow> extends FieldColumnBase<TRow> {
   values: readonly unknown[];
 }
 
-export interface Action<TRow> {
+export interface ActionBase {
   id: string;
   label: string;
   icon?: string;
   tone?: "danger" | "success" | "warning" | "info" | "neutral";
+  requiresConfirm?: boolean;
+}
+
+export interface RowAction<TRow> extends ActionBase {
+  scope: "row";
   visible?: (row: TRow) => boolean;
   disabled?: (row: TRow) => boolean;
-  requiresConfirm?: boolean;
   onClick: (row: TRow) => void | Promise<void>;
 }
 
+export interface BulkAction<TRow> extends ActionBase {
+  scope: "bulk";
+  visible?: (selection: Selection<TRow>) => boolean;
+  disabled?: (selection: Selection<TRow>) => boolean;
+  onClick: (selection: Selection<TRow>) => void | Promise<void>;
+}
+
+export type Action<TRow> = RowAction<TRow> | BulkAction<TRow>;
+
 export interface ActionsColumnDef<TRow> extends ColumnBase<TRow> {
   type: "actions";
-  actions: readonly Action<TRow>[];
+  actions: readonly RowAction<TRow>[];
 }
 
 export interface CustomColumnDef<TRow> extends ColumnBase<TRow> {
@@ -87,16 +109,17 @@ export type ColumnDef<TRow> =
   | ActionsColumnDef<TRow>
   | CustomColumnDef<TRow>;
 
-export const isFieldBackedColumn = <TRow>(column: ColumnDef<TRow>): column is FieldBackedColumnDef<TRow> =>
-  "field" in column && typeof column.field === "string";
+export const isFieldBackedColumn = <TRow>(
+  column: ColumnDef<TRow>,
+): column is FieldBackedColumnDef<TRow> => "field" in column && typeof column.field === "string";
 
 export const getColumnValue = <TRow>(column: ColumnDef<TRow>, row: TRow): unknown => {
-  if (column.valueGetter) {
-    return column.valueGetter(row);
-  }
-
   if (isFieldBackedColumn(column)) {
     return row[column.field];
+  }
+
+  if (column.valueGetter) {
+    return column.valueGetter(row);
   }
 
   return undefined;

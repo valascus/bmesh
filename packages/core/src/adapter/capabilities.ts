@@ -46,7 +46,9 @@ export interface AdapterCapabilities {
   selectAllAcrossPages: boolean;
 }
 
-export const defaultInMemoryCapabilities = (pagination: PaginationMode = "offset"): AdapterCapabilities => ({
+export const defaultInMemoryCapabilities = (
+  pagination: PaginationMode = "offset",
+): AdapterCapabilities => ({
   pagination,
   filtering: {
     enabled: true,
