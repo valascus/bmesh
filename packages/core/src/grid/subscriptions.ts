@@ -25,7 +25,8 @@ export const createSubscriptionsStore = <TSnapshot>(
   const cellKey = (rowId: string, columnId: string): string => `${rowId}|${columnId}`;
 
   const notifySet = (listeners: ReadonlySet<() => void>): void => {
-    for (const l of [...listeners]) l();
+    const snapshot = Array.from(listeners);
+    for (const l of snapshot) l();
   };
 
   return {

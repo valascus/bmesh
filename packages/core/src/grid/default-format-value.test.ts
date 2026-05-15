@@ -42,12 +42,10 @@ describe("defaultFormatValue", () => {
       overlay: { id: "ts", dateFormat: { year: "numeric", month: "2-digit", day: "2-digit" } },
     };
     expect(
-      defaultFormatValue(
-        new Date("2026-05-15T00:00:00Z"),
-        { ts: new Date(0) },
-        col,
-        { ...ctx, locale: "en-GB" },
-      ),
+      defaultFormatValue(new Date("2026-05-15T00:00:00Z"), { ts: new Date(0) }, col, {
+        ...ctx,
+        locale: "en-GB",
+      }),
     ).toBe("15/05/2026");
   });
 

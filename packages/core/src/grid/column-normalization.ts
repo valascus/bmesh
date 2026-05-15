@@ -57,19 +57,11 @@ export const normalizeColumns = <TRow>(
         );
       }
       if (ov.type !== undefined) {
-        return err(
-          gridError(
-            "validation",
-            `Overlay "${ov.id}" cannot override schema type.`,
-          ),
-        );
+        return err(gridError("validation", `Overlay "${ov.id}" cannot override schema type.`));
       }
       if ((ov as { filterOperators?: unknown }).filterOperators !== undefined) {
         return err(
-          gridError(
-            "validation",
-            `Overlay "${ov.id}" cannot override schema filterOperators.`,
-          ),
+          gridError("validation", `Overlay "${ov.id}" cannot override schema filterOperators.`),
         );
       }
     } else {
@@ -84,10 +76,7 @@ export const normalizeColumns = <TRow>(
       }
       if ((ov as { field?: unknown }).field !== undefined) {
         return err(
-          gridError(
-            "validation",
-            `View-only column "${ov.id}" cannot reference a field.`,
-          ),
+          gridError("validation", `View-only column "${ov.id}" cannot reference a field.`),
         );
       }
       if (ov.type === "actions" && !ov.actions) {
@@ -100,10 +89,7 @@ export const normalizeColumns = <TRow>(
       }
       if (ov.type === "custom" && !ov.valueGetter) {
         return err(
-          gridError(
-            "validation",
-            `View-only custom column "${ov.id}" must declare a valueGetter.`,
-          ),
+          gridError("validation", `View-only custom column "${ov.id}" must declare a valueGetter.`),
         );
       }
       viewOnly.push({ kind: "view-only", id: ov.id, overlay: ov });

@@ -133,11 +133,7 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
     else evictIncrementalWindow(bucket);
   };
 
-  const setEntry = (
-    viewKey: string,
-    rangeKey: string,
-    entry: RowCacheEntry<TRow>,
-  ): void => {
+  const setEntry = (viewKey: string, rangeKey: string, entry: RowCacheEntry<TRow>): void => {
     const bucket = getBucket(viewKey);
     const existing = bucket.byKey.get(rangeKey);
     touchCounter += 1;
@@ -294,7 +290,10 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
         }
         // Remove invalidated entries.
         for (const key of invalidated) bucket.byKey.delete(key);
-        return { applied: appliedAny || invalidated.length === 0, invalidatedRangeKeys: invalidated };
+        return {
+          applied: appliedAny || invalidated.length === 0,
+          invalidatedRangeKeys: invalidated,
+        };
       }
 
       if (patch.kind === "row-move") {

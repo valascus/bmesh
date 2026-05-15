@@ -147,11 +147,7 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
             if (!p) continue;
             if (isStructural(p) && p.rowId === patch.rowId) break;
             if (p.kind === "row-update" && p.rowId === patch.rowId) break;
-            if (
-              p.kind === "cell-update" &&
-              p.rowId === patch.rowId &&
-              p.field === patch.field
-            ) {
+            if (p.kind === "cell-update" && p.rowId === patch.rowId && p.field === patch.field) {
               patches.splice(i, 1);
               break;
             }

@@ -21,7 +21,8 @@ export const createChannel = <T>(): Channel<T> => {
     },
     emit(event) {
       // Iterate over a snapshot so unsubscribes inside listeners don't break iteration.
-      for (const l of [...listeners]) l(event);
+      const snapshot = Array.from(listeners);
+      for (const l of snapshot) l(event);
     },
     hasSubscribers() {
       return listeners.size > 0;
@@ -42,7 +43,8 @@ export interface RowClickEvent {
 }
 
 // TRow generic kept for future shell integrations; the payload itself only needs rowId+source today.
-export interface RowFocusEvent<TRow> {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export interface RowFocusEvent<_TRow> {
   rowId: string;
   source: "keyboard" | "mouse" | "api";
 }

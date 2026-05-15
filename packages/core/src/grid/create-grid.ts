@@ -1,7 +1,7 @@
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type { FilterExpr, GroupClause, Query, Range, SortClause } from "../adapter/query";
-import { getColumnValue, type Field } from "../columns/column-def";
+import { getColumnValue } from "../columns/column-def";
 import type { Patch, PatchObserver } from "../live/patch";
 import {
   deserializeSelection,
@@ -12,32 +12,21 @@ import {
 } from "../selection/selection";
 import { computeColumnLayout, type ColumnLayoutState } from "./column-layout";
 import { normalizeColumns } from "./column-normalization";
-import type { ColumnOverlay, FormatContext, NormalizedColumn } from "./column-overlay";
+import type { FormatContext, NormalizedColumn } from "./column-overlay";
 import { defaultFormatValue } from "./default-format-value";
 import type { GridDiagnosticEvent } from "./diagnostic";
 import {
   createChannel,
   type GridScrollEvent,
-  type KeyModifiers,
-  type Observable,
   type RowClickEvent,
   type RowFocusEvent,
 } from "./events";
 import type { CreateGridOptions, GridApi } from "./grid-api";
-import type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
-import {
-  reduceQueryState,
-  type GridQueryState,
-  type LastGoodSnapshot,
-  type StateEvent,
-} from "./grid-state-machine";
+import type { GridSnapshot } from "./grid-snapshot";
+import { reduceQueryState, type LastGoodSnapshot, type StateEvent } from "./grid-state-machine";
 import { createHighlightStore } from "./highlights";
 import { createPatchQueue } from "./patch-queue";
-import {
-  canonicalizeQuery,
-  canonicalizeRange,
-  canonicalizeViewQuery,
-} from "./query-key";
+import { canonicalizeRange, canonicalizeViewQuery } from "./query-key";
 import {
   computeTotalForScrollExtent,
   planRanges,
@@ -45,7 +34,7 @@ import {
   type PlannerMode,
 } from "./range-planner";
 import { createRowCache } from "./row-cache";
-import { createDefaultScheduler, type Scheduler } from "./scheduler";
+import { createDefaultScheduler } from "./scheduler";
 import { createSubscriptionsStore } from "./subscriptions";
 import { computeVisibleRange, type ViewportState } from "./viewport";
 
@@ -93,15 +82,6 @@ const defaultColumnsState = <TRow>(
   pinned: {},
 });
 
-const defaultGridState = <TRow>(normalized: readonly NormalizedColumn<TRow>[]): GridState<TRow> => ({
-  version: 1,
-  columns: defaultColumnsState(normalized),
-  sort: undefined,
-  expandedGroups: [],
-  expandedDetail: [],
-  selection: { kind: "explicit", rowIds: [] },
-});
-
 const findVisibleEntry = <TRow>(
   cache: ReturnType<typeof createRowCache<TRow>>,
   viewKey: string,
@@ -145,10 +125,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   // Validate Phase 2 scope on initialState.
   if (options.initialState?.groupBy && options.initialState.groupBy.length > 0) {
     throw new GridConfigError(
-      gridError(
-        "validation",
-        "Grouped rendering is not yet supported (Phase 8).",
-      ),
+      gridError("validation", "Grouped rendering is not yet supported (Phase 8)."),
     );
   }
 
@@ -185,7 +162,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     sort?: readonly SortClause<TRow>[];
     groupBy?: readonly GroupClause<TRow>[];
   } = {};
-  if (options.initialState?.filter !== undefined) currentViewQuery.filter = options.initialState.filter;
+  if (options.initialState?.filter !== undefined)
+    currentViewQuery.filter = options.initialState.filter;
   if (options.initialState?.sort !== undefined) currentViewQuery.sort = options.initialState.sort;
   // groupBy intentionally empty in Phase 2.
 
@@ -252,7 +230,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const frameCancels = new Set<() => void>();
   const timerCancels = new Set<() => void>();
   let pendingDebounceCancel: (() => void) | undefined;
-  let pendingDebounceKind: "filter" | "sort" | undefined;
   let pendingScrollEmitCancel: (() => void) | undefined;
   let pendingPlanCancel: (() => void) | undefined;
   let adapterUnsubscribe: (() => void) | undefined;
@@ -454,7 +431,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
       const controller = new AbortController();
       inFlight.set(inFlightKey, controller);
-      const startIndex = range.kind === "offset" ? range.offset : rowCache.loadedRowCount(currentViewQueryKey);
+      const startIndex =
+        range.kind === "offset" ? range.offset : rowCache.loadedRowCount(currentViewQueryKey);
       rowCache.markLoading(currentViewQueryKey, rangeKey, range, startIndex);
 
       const query: Query<TRow> = {
@@ -464,79 +442,74 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       };
 
       const requestForViewKey = currentViewQueryKey;
-      void adapter
-        .getRows(query, { signal: controller.signal })
-        .then((result) => {
-          inFlight.delete(inFlightKey);
-          if (destroyed) return;
-          if (localGen !== generation || requestForViewKey !== currentViewQueryKey) {
-            diagnosticChannel.emit({
-              kind: "query-result-dropped-stale",
-              details: { viewQueryKey: requestForViewKey, rangeKey },
-            });
-            return;
-          }
-          if (!result.ok) {
-            if (result.error.kind === "aborted") return;
-            rowCache.commitError(requestForViewKey, rangeKey, result.error);
-            dispatchQueryEvent({
-              kind: "visible-range-error",
-              viewQueryKey: requestForViewKey,
-              error: result.error,
-            });
-            return;
-          }
-          const response = result.value;
-          if (response.kind !== "flat") {
-            const validationError = gridError(
-              "validation",
-              "Grouped responses are not supported in Phase 2.",
-            );
-            rowCache.commitError(requestForViewKey, rangeKey, validationError);
-            dispatchQueryEvent({
-              kind: "visible-range-error",
-              viewQueryKey: requestForViewKey,
-              error: validationError,
-            });
-            return;
-          }
-          // Update totalCount tracking.
-          if (response.totalCount !== undefined) {
-            latestEstimatedTotalCount = response.totalCount;
-          }
-          // Detect terminal reach.
-          const terminal =
-            response.rows.length < range.limit ||
-            (range.kind === "cursor" && response.nextCursor === undefined);
-          if (terminal) {
-            const observed = startIndex + response.rows.length;
-            if (
-              latestObservedTerminalCount === undefined ||
-              observed > latestObservedTerminalCount
-            ) {
-              latestObservedTerminalCount = observed;
-            }
-          }
-          const fetchedAt = scheduler.now();
-          const successData: Parameters<typeof rowCache.commitSuccess>[2] = {
-            rows: response.rows,
-            rowIdByIndex: response.rows.map((r) => getRowId(r)),
-            fetchedAt,
-            terminal,
-          };
-          if (response.totalCount !== undefined) successData.totalCount = response.totalCount;
-          if (response.nextCursor !== undefined) successData.nextCursor = response.nextCursor;
-          if (response.prevCursor !== undefined) successData.prevCursor = response.prevCursor;
-          rowCache.commitSuccess(requestForViewKey, rangeKey, successData);
-          rowCache.protect(requestForViewKey, rangeKey);
-          refreshRowByIdFromCache();
-          dispatchQueryEvent({
-            kind: "visible-range-success",
-            viewQueryKey: requestForViewKey,
-            fetchedAt,
+      void adapter.getRows(query, { signal: controller.signal }).then((result) => {
+        inFlight.delete(inFlightKey);
+        if (destroyed) return;
+        if (localGen !== generation || requestForViewKey !== currentViewQueryKey) {
+          diagnosticChannel.emit({
+            kind: "query-result-dropped-stale",
+            details: { viewQueryKey: requestForViewKey, rangeKey },
           });
-          subscriptionsStore.update((s) => projectVisibleRange(s));
+          return;
+        }
+        if (!result.ok) {
+          if (result.error.kind === "aborted") return;
+          rowCache.commitError(requestForViewKey, rangeKey, result.error);
+          dispatchQueryEvent({
+            kind: "visible-range-error",
+            viewQueryKey: requestForViewKey,
+            error: result.error,
+          });
+          return;
+        }
+        const response = result.value;
+        if (response.kind !== "flat") {
+          const validationError = gridError(
+            "validation",
+            "Grouped responses are not supported in Phase 2.",
+          );
+          rowCache.commitError(requestForViewKey, rangeKey, validationError);
+          dispatchQueryEvent({
+            kind: "visible-range-error",
+            viewQueryKey: requestForViewKey,
+            error: validationError,
+          });
+          return;
+        }
+        // Update totalCount tracking.
+        if (response.totalCount !== undefined) {
+          latestEstimatedTotalCount = response.totalCount;
+        }
+        // Detect terminal reach.
+        const terminal =
+          response.rows.length < range.limit ||
+          (range.kind === "cursor" && response.nextCursor === undefined);
+        if (terminal) {
+          const observed = startIndex + response.rows.length;
+          if (latestObservedTerminalCount === undefined || observed > latestObservedTerminalCount) {
+            latestObservedTerminalCount = observed;
+          }
+        }
+        const fetchedAt = scheduler.now();
+        const successData: Parameters<typeof rowCache.commitSuccess>[2] = {
+          rows: response.rows,
+          rowIdByIndex: response.rows.map((r) => getRowId(r)),
+          fetchedAt,
+          terminal,
+        };
+        if (response.totalCount !== undefined) successData.totalCount = response.totalCount;
+        if (response.nextCursor !== undefined) successData.nextCursor = response.nextCursor;
+        if (response.prevCursor !== undefined) successData.prevCursor = response.prevCursor;
+        rowCache.commitSuccess(requestForViewKey, rangeKey, successData);
+        rowCache.protect(requestForViewKey, rangeKey);
+        refreshRowByIdFromCache();
+        dispatchQueryEvent({
+          kind: "visible-range-success",
+          viewQueryKey: requestForViewKey,
+          fetchedAt,
         });
+        subscriptionsStore.update((s) => projectVisibleRange(s));
+      });
     }
   };
 
@@ -711,10 +684,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     hasSort?: boolean;
   }
 
-  const setViewQuery = (
-    next: SetViewQueryInput,
-    kind: "filter" | "sort",
-  ): AdapterResult<void> => {
+  const setViewQuery = (next: SetViewQueryInput, kind: "filter" | "sort"): AdapterResult<void> => {
     const guard = ensureNotDestroyed();
     if (guard) return guard;
     const nextViewQuery: typeof currentViewQuery = { ...currentViewQuery };
@@ -754,14 +724,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
     const debounceMs = kind === "filter" ? filterDebounceMs : sortDebounceMs;
     pendingDebounceCancel?.();
-    pendingDebounceKind = kind;
     if (debounceMs === 0) {
       schedulePlanAndFetch();
     } else {
       const cancel = scheduler.scheduleAfter(debounceMs, () => {
         timerCancels.delete(cancel);
         pendingDebounceCancel = undefined;
-        pendingDebounceKind = undefined;
         schedulePlanAndFetch();
       });
       timerCancels.add(cancel);
@@ -780,12 +748,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   const validateApplyState = (state: GridState<TRow>): AdapterResult<void> => {
     if (state.groupBy && state.groupBy.length > 0) {
-      return err(
-        gridError(
-          "validation",
-          "Grouped rendering is not yet supported (Phase 8).",
-        ),
-      );
+      return err(gridError("validation", "Grouped rendering is not yet supported (Phase 8)."));
     }
     const refs = extractStateRefs(state);
     const verify = normalizeColumns<TRow>({
@@ -819,118 +782,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
       const requestForViewKey = currentViewQueryKey;
       const localGen = ++generation;
-      void adapter
-        .getRows(query, { signal: controller.signal })
-        .then((result) => {
-          inFlight.delete(inFlightKey);
-          if (destroyed) return;
-          if (localGen !== generation || requestForViewKey !== currentViewQueryKey) {
-            diagnosticChannel.emit({
-              kind: "query-result-dropped-stale",
-              details: { viewQueryKey: requestForViewKey, rangeKey: rangeKeyResult.value },
-            });
-            return;
-          }
-          if (!result.ok) {
-            if (result.error.kind === "aborted") return;
-            rowCache.commitError(requestForViewKey, rangeKeyResult.value, result.error);
-            dispatchQueryEvent({
-              kind: "visible-range-error",
-              viewQueryKey: requestForViewKey,
-              error: result.error,
-            });
-            return;
-          }
-          const response = result.value;
-          if (response.kind !== "flat") {
-            const validationError = gridError(
-              "validation",
-              "Grouped responses are not supported in Phase 2.",
-            );
-            rowCache.commitError(requestForViewKey, rangeKeyResult.value, validationError);
-            dispatchQueryEvent({
-              kind: "visible-range-error",
-              viewQueryKey: requestForViewKey,
-              error: validationError,
-            });
-            return;
-          }
-          if (response.totalCount !== undefined) {
-            latestEstimatedTotalCount = response.totalCount;
-          }
-          const terminal =
-            response.rows.length < initial.limit ||
-            (initial.kind === "cursor" && response.nextCursor === undefined);
-          if (terminal) {
-            const observed = startIndex + response.rows.length;
-            if (
-              latestObservedTerminalCount === undefined ||
-              observed > latestObservedTerminalCount
-            ) {
-              latestObservedTerminalCount = observed;
-            }
-          }
-          const fetchedAt = scheduler.now();
-          const successData: Parameters<typeof rowCache.commitSuccess>[2] = {
-            rows: response.rows,
-            rowIdByIndex: response.rows.map((r) => getRowId(r)),
-            fetchedAt,
-            terminal,
-          };
-          if (response.totalCount !== undefined) successData.totalCount = response.totalCount;
-          if (response.nextCursor !== undefined) successData.nextCursor = response.nextCursor;
-          if (response.prevCursor !== undefined) successData.prevCursor = response.prevCursor;
-          rowCache.commitSuccess(requestForViewKey, rangeKeyResult.value, successData);
-          rowCache.protect(requestForViewKey, rangeKeyResult.value);
-          refreshRowByIdFromCache();
-          dispatchQueryEvent({
-            kind: "visible-range-success",
-            viewQueryKey: requestForViewKey,
-            fetchedAt,
-          });
-          subscriptionsStore.update((s) => projectVisibleRange(s));
-        });
-      return;
-    }
-
-    // Default initialRange based on adapter pagination capability.
-    const initial: Range =
-      capabilities.pagination === "cursor"
-        ? { kind: "cursor", direction: "next", limit: maxRowsPerRequest }
-        : { kind: "offset", offset: 0, limit: maxRowsPerRequest };
-    const previousInitialRange = options.initialRange;
-    void previousInitialRange;
-    // Reuse the public branch by setting `options.initialRange` via local recursion shape — call
-    // `planAndFetch` directly, but it needs a viewport state. Simpler: synthesize an internal
-    // initial-range call by augmenting and re-entering.
-    const augmented = { ...options, initialRange: initial };
-    void augmented;
-    const inFlightKey = `${currentViewQueryKey}|${canonicalizeRange(initial).ok ? (canonicalizeRange(initial) as { ok: true; value: string }).value : "?"}`;
-    if (inFlight.has(inFlightKey)) return;
-    // Just call planAndFetch with an explicit request:
-    const rangeKeyResult = canonicalizeRange(initial);
-    if (!rangeKeyResult.ok) return;
-    const controller = new AbortController();
-    inFlight.set(`${currentViewQueryKey}|${rangeKeyResult.value}`, controller);
-    rowCache.markLoading(
-      currentViewQueryKey,
-      rangeKeyResult.value,
-      initial,
-      initial.kind === "offset" ? initial.offset : 0,
-    );
-
-    const query: Query<TRow> = {
-      range: initial,
-      ...(currentViewQuery.filter !== undefined ? { filter: currentViewQuery.filter } : {}),
-      ...(currentViewQuery.sort !== undefined ? { sort: currentViewQuery.sort } : {}),
-    };
-
-    const requestForViewKey = currentViewQueryKey;
-    const localGen = ++generation;
-    void adapter
-      .getRows(query, { signal: controller.signal })
-      .then((result) => {
-        inFlight.delete(`${currentViewQueryKey}|${rangeKeyResult.value}`);
+      void adapter.getRows(query, { signal: controller.signal }).then((result) => {
+        inFlight.delete(inFlightKey);
         if (destroyed) return;
         if (localGen !== generation || requestForViewKey !== currentViewQueryKey) {
           diagnosticChannel.emit({
@@ -970,12 +823,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           response.rows.length < initial.limit ||
           (initial.kind === "cursor" && response.nextCursor === undefined);
         if (terminal) {
-          const startIdx = initial.kind === "offset" ? initial.offset : 0;
-          const observed = startIdx + response.rows.length;
-          if (
-            latestObservedTerminalCount === undefined ||
-            observed > latestObservedTerminalCount
-          ) {
+          const observed = startIndex + response.rows.length;
+          if (latestObservedTerminalCount === undefined || observed > latestObservedTerminalCount) {
             latestObservedTerminalCount = observed;
           }
         }
@@ -999,6 +848,110 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         });
         subscriptionsStore.update((s) => projectVisibleRange(s));
       });
+      return;
+    }
+
+    // Default initialRange based on adapter pagination capability.
+    const initial: Range =
+      capabilities.pagination === "cursor"
+        ? { kind: "cursor", direction: "next", limit: maxRowsPerRequest }
+        : { kind: "offset", offset: 0, limit: maxRowsPerRequest };
+    const previousInitialRange = options.initialRange;
+    void previousInitialRange;
+    // Reuse the public branch by setting `options.initialRange` via local recursion shape — call
+    // `planAndFetch` directly, but it needs a viewport state. Simpler: synthesize an internal
+    // initial-range call by augmenting and re-entering.
+    const augmented = { ...options, initialRange: initial };
+    void augmented;
+    const inFlightKey = `${currentViewQueryKey}|${canonicalizeRange(initial).ok ? (canonicalizeRange(initial) as { ok: true; value: string }).value : "?"}`;
+    if (inFlight.has(inFlightKey)) return;
+    // Just call planAndFetch with an explicit request:
+    const rangeKeyResult = canonicalizeRange(initial);
+    if (!rangeKeyResult.ok) return;
+    const controller = new AbortController();
+    inFlight.set(`${currentViewQueryKey}|${rangeKeyResult.value}`, controller);
+    rowCache.markLoading(
+      currentViewQueryKey,
+      rangeKeyResult.value,
+      initial,
+      initial.kind === "offset" ? initial.offset : 0,
+    );
+
+    const query: Query<TRow> = {
+      range: initial,
+      ...(currentViewQuery.filter !== undefined ? { filter: currentViewQuery.filter } : {}),
+      ...(currentViewQuery.sort !== undefined ? { sort: currentViewQuery.sort } : {}),
+    };
+
+    const requestForViewKey = currentViewQueryKey;
+    const localGen = ++generation;
+    void adapter.getRows(query, { signal: controller.signal }).then((result) => {
+      inFlight.delete(`${currentViewQueryKey}|${rangeKeyResult.value}`);
+      if (destroyed) return;
+      if (localGen !== generation || requestForViewKey !== currentViewQueryKey) {
+        diagnosticChannel.emit({
+          kind: "query-result-dropped-stale",
+          details: { viewQueryKey: requestForViewKey, rangeKey: rangeKeyResult.value },
+        });
+        return;
+      }
+      if (!result.ok) {
+        if (result.error.kind === "aborted") return;
+        rowCache.commitError(requestForViewKey, rangeKeyResult.value, result.error);
+        dispatchQueryEvent({
+          kind: "visible-range-error",
+          viewQueryKey: requestForViewKey,
+          error: result.error,
+        });
+        return;
+      }
+      const response = result.value;
+      if (response.kind !== "flat") {
+        const validationError = gridError(
+          "validation",
+          "Grouped responses are not supported in Phase 2.",
+        );
+        rowCache.commitError(requestForViewKey, rangeKeyResult.value, validationError);
+        dispatchQueryEvent({
+          kind: "visible-range-error",
+          viewQueryKey: requestForViewKey,
+          error: validationError,
+        });
+        return;
+      }
+      if (response.totalCount !== undefined) {
+        latestEstimatedTotalCount = response.totalCount;
+      }
+      const terminal =
+        response.rows.length < initial.limit ||
+        (initial.kind === "cursor" && response.nextCursor === undefined);
+      if (terminal) {
+        const startIdx = initial.kind === "offset" ? initial.offset : 0;
+        const observed = startIdx + response.rows.length;
+        if (latestObservedTerminalCount === undefined || observed > latestObservedTerminalCount) {
+          latestObservedTerminalCount = observed;
+        }
+      }
+      const fetchedAt = scheduler.now();
+      const successData: Parameters<typeof rowCache.commitSuccess>[2] = {
+        rows: response.rows,
+        rowIdByIndex: response.rows.map((r) => getRowId(r)),
+        fetchedAt,
+        terminal,
+      };
+      if (response.totalCount !== undefined) successData.totalCount = response.totalCount;
+      if (response.nextCursor !== undefined) successData.nextCursor = response.nextCursor;
+      if (response.prevCursor !== undefined) successData.prevCursor = response.prevCursor;
+      rowCache.commitSuccess(requestForViewKey, rangeKeyResult.value, successData);
+      rowCache.protect(requestForViewKey, rangeKeyResult.value);
+      refreshRowByIdFromCache();
+      dispatchQueryEvent({
+        kind: "visible-range-success",
+        viewQueryKey: requestForViewKey,
+        fetchedAt,
+      });
+      subscriptionsStore.update((s) => projectVisibleRange(s));
+    });
   };
 
   const invalidate = (reason?: string): AdapterResult<void> => {
@@ -1226,7 +1179,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       pendingDebounceCancel = undefined;
       pendingScrollEmitCancel = undefined;
       pendingPlanCancel = undefined;
-      pendingDebounceKind = undefined;
       for (const cancel of frameCancels) cancel();
       frameCancels.clear();
       for (const cancel of timerCancels) cancel();
@@ -1272,7 +1224,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         const firstSchema = normalized.find((c) => c.kind === "schema");
         if (firstSchema?.kind === "schema") resolvedField = firstSchema.id;
       }
-      const request = resolvedField !== undefined ? { id, rowId, field: resolvedField } : { id, rowId };
+      const request =
+        resolvedField !== undefined ? { id, rowId, field: resolvedField } : { id, rowId };
       subscriptionsStore.update((s) => ({ ...s, pendingFocusRequest: request }));
       return ok(undefined);
     },

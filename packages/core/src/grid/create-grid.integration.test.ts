@@ -169,7 +169,9 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     expect(
       diagnostics.some(
         (d) =>
-          typeof d === "object" && d !== null && (d as { kind: string }).kind === "query-result-dropped-stale",
+          typeof d === "object" &&
+          d !== null &&
+          (d as { kind: string }).kind === "query-result-dropped-stale",
       ),
     ).toBe(true);
     grid.destroy();

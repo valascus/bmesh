@@ -34,9 +34,7 @@ describe("normalizeColumns", () => {
   });
 
   it("appends view-only actions column", () => {
-    const overlays: ColumnOverlay<Row>[] = [
-      { id: "row-actions", type: "actions", actions: [] },
-    ];
+    const overlays: ColumnOverlay<Row>[] = [{ id: "row-actions", type: "actions", actions: [] }];
     const r = normalizeColumns<Row>({ schema, overlays });
     expect(r.ok && r.value.map((c) => c.id)).toEqual(["amount", "name", "row-actions"]);
   });
@@ -72,17 +70,13 @@ describe("normalizeColumns", () => {
   });
 
   it("rejects view-only id that collides with a schema id when it carries a view-only-only field", () => {
-    const overlays: ColumnOverlay<Row>[] = [
-      { id: "amount", type: "actions", actions: [] },
-    ];
+    const overlays: ColumnOverlay<Row>[] = [{ id: "amount", type: "actions", actions: [] }];
     const r = normalizeColumns<Row>({ schema, overlays });
     expect(r.ok).toBe(false);
   });
 
   it("rejects state.sort referencing a view-only column", () => {
-    const overlays: ColumnOverlay<Row>[] = [
-      { id: "row-actions", type: "actions", actions: [] },
-    ];
+    const overlays: ColumnOverlay<Row>[] = [{ id: "row-actions", type: "actions", actions: [] }];
     const r = normalizeColumns<Row>({
       schema,
       overlays,

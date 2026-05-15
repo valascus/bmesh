@@ -64,8 +64,37 @@ export { aggregateRows } from "./grouping/aggregate";
 export type { AggregationResult, AggregationValue } from "./grouping/aggregate";
 export { groupRows } from "./grouping/group-rows";
 export type { GroupRow } from "./grouping/group-rows";
+export { computeColumnLayout } from "./grid/column-layout";
+export type { ColumnLayoutState } from "./grid/column-layout";
+export { normalizeColumns } from "./grid/column-normalization";
+export type { ColumnOverlay, FormatContext, NormalizedColumn } from "./grid/column-overlay";
+export { createGrid, GridConfigError } from "./grid/create-grid";
+export { defaultFormatValue } from "./grid/default-format-value";
+export type { GridDiagnosticEvent } from "./grid/diagnostic";
+export type {
+  GridScrollEvent,
+  KeyModifiers,
+  Observable,
+  RowClickEvent,
+  RowFocusEvent,
+} from "./grid/events";
+export type { CreateGridOptions, GridApi } from "./grid/grid-api";
+export type {
+  GridSnapshot,
+  PendingFocusRequest,
+  PendingScrollRequest,
+  ScrollToRowOptions,
+} from "./grid/grid-snapshot";
+export type { GridQueryState, LastGoodSnapshot } from "./grid/grid-state-machine";
+export {
+  canonicalizeQuery,
+  canonicalizeRange,
+  canonicalizeViewQuery,
+  validateSerializableValue,
+} from "./grid/query-key";
 export { createDefaultScheduler } from "./grid/scheduler";
 export type { Scheduler } from "./grid/scheduler";
+export type { ViewportState } from "./grid/viewport";
 export { InMemoryAdapter, aggregateInMemoryRows } from "./in-memory-adapter/in-memory-adapter";
 export type { InMemoryAdapterOptions, NullSortPolicy } from "./in-memory-adapter/in-memory-adapter";
 export type { Patch, PatchObserver } from "./live/patch";

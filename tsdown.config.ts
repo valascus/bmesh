@@ -8,9 +8,16 @@ const packageNames = readdirSync("packages", { withFileTypes: true })
   .filter((name) => existsSync(join("packages", name, "src", "index.ts")))
   .sort();
 
+const entriesFor = (name: string): string[] => {
+  const entries = [join("packages", name, "src", "index.ts")];
+  const testing = join("packages", name, "src", "testing", "index.ts");
+  if (existsSync(testing)) entries.push(testing);
+  return entries;
+};
+
 export default defineConfig(
   packageNames.map((name) => ({
-    entry: [join("packages", name, "src", "index.ts")],
+    entry: entriesFor(name),
     outDir: join("packages", name, "dist"),
     format: "esm",
     platform: "neutral",
