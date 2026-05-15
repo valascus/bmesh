@@ -102,11 +102,27 @@ describe("createGrid column mutators", () => {
       scheduler: createManualScheduler(),
       enabled: false,
     });
-    const r = grid.setColumnOverlays([
-      { id: "amount", type: "currency" } as unknown as never,
-    ]);
+    const r = grid.setColumnOverlays([{ id: "amount", type: "currency" } as unknown as never]);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error.kind).toBe("validation");
+    grid.destroy();
+  });
+
+  it("setColumnOverlays updates query validation for new view-only columns", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+    const overlays = grid.setColumnOverlays([
+      { id: "computed", type: "custom", valueGetter: (row) => row.amount * 2 },
+    ]);
+    expect(overlays.ok).toBe(true);
+
+    const sort = grid.setSort([{ field: "computed" as never, direction: "asc" }]);
+    expect(sort.ok).toBe(false);
+    if (!sort.ok) expect(sort.error.kind).toBe("validation");
     grid.destroy();
   });
 });
@@ -160,6 +176,94 @@ describe("createGrid state mutators", () => {
     grid.destroy();
   });
 
+  it("setFilter rejects view-only columns before reaching the adapter", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    let fetchCount = 0;
+    const orig = adapter.getRows.bind(adapter);
+    adapter.getRows = (q, ctx) => {
+      fetchCount += 1;
+      return orig(q, ctx);
+    };
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      filterDebounceMs: 0,
+      columns: [{ id: "computed", type: "custom", valueGetter: (row) => row.amount * 2 }],
+    });
+    await drain(scheduler);
+    const before = fetchCount;
+
+    const r = grid.setFilter({
+      kind: "predicate",
+      predicate: { field: "computed" as never, op: Operator.Eq, value: 2 },
+    });
+
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.kind).toBe("validation");
+    await drain(scheduler);
+    expect(fetchCount).toBe(before);
+    grid.destroy();
+  });
+
+  it("setFilter returns validation errors from canonical query validation", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    let fetchCount = 0;
+    const orig = adapter.getRows.bind(adapter);
+    adapter.getRows = (q, ctx) => {
+      fetchCount += 1;
+      return orig(q, ctx);
+    };
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler, filterDebounceMs: 0 });
+    await drain(scheduler);
+    const before = fetchCount;
+
+    const r = grid.setFilter({
+      kind: "predicate",
+      predicate: { field: "amount", op: Operator.Eq, value: (() => 1) as unknown },
+    });
+
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.kind).toBe("validation");
+    await drain(scheduler);
+    expect(fetchCount).toBe(before);
+    grid.destroy();
+  });
+
+  it("applyState partial merges omitted fields with existing state", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler,
+    });
+    await drain(scheduler);
+    grid.setSelection({ kind: "explicit", rowIds: new Set(["1"]) });
+
+    const r = grid.applyState(
+      {
+        version: 1,
+        columns: { order: ["name", "amount"], widths: { amount: 180 }, hidden: [], pinned: {} },
+        sort: undefined,
+        expandedGroups: [],
+        expandedDetail: [],
+        selection: { kind: "explicit", rowIds: [] },
+      },
+      { partial: true },
+    );
+
+    expect(r.ok).toBe(true);
+    expect(grid.getSnapshot().columnLayout.widths.amount).toBe(180);
+    const selection = grid.getSnapshot().selection;
+    expect(selection.kind).toBe("explicit");
+    if (selection.kind === "explicit") {
+      expect(selection.rowIds.has("1")).toBe(true);
+    }
+    grid.destroy();
+  });
+
   it("applyState rejects non-empty groupBy", () => {
     const grid = createGrid({
       adapter: makeAdapter(),
@@ -193,6 +297,55 @@ describe("createGrid state mutators", () => {
     if (state.selection.kind === "explicit") {
       expect(Array.isArray(state.selection.rowIds)).toBe(true);
     }
+    grid.destroy();
+  });
+
+  it("setSelection rejects all-matching when the adapter cannot honor it", () => {
+    const adapter = makeAdapter();
+    adapter.capabilities.selectAllAcrossPages = false;
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+
+    const r = grid.setSelection({
+      kind: "all-matching",
+      query: { range: { kind: "offset", offset: 0, limit: 1 } },
+      excludedRowIds: new Set(),
+    });
+
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.kind).toBe("validation");
+    grid.destroy();
+  });
+
+  it("applyState rejects all-matching selection when unsupported", () => {
+    const adapter = makeAdapter();
+    adapter.capabilities.selectAllAcrossPages = false;
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+
+    const r = grid.applyState({
+      version: 1,
+      columns: { order: [], widths: {}, hidden: [], pinned: {} },
+      sort: undefined,
+      expandedGroups: [],
+      expandedDetail: [],
+      selection: {
+        kind: "all-matching",
+        query: { range: { kind: "offset", offset: 0, limit: 1 } },
+        excludedRowIds: [],
+      },
+    });
+
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.kind).toBe("validation");
     grid.destroy();
   });
 });
@@ -285,6 +438,50 @@ describe("createGrid query helpers", () => {
     grid.destroy();
   });
 
+  it("getCellValue resolves loaded view-only valueGetter columns", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler,
+      columns: [{ id: "double", type: "custom", valueGetter: (row) => row.amount * 2 }],
+    });
+    await drain(scheduler);
+    const firstId = grid.getSnapshot().rowIdByIndex[0];
+    if (firstId === undefined) throw new Error("no rows");
+    expect(grid.getCellValue(firstId, "double")).toBe(0);
+    grid.destroy();
+  });
+
+  it("exposes grid, cell, row, and viewport subscriptions through GridApi", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({ adapter: makeAdapter(), getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    const gridEvents: unknown[] = [];
+    const cellEvents: unknown[] = [];
+    const rowEvents: unknown[] = [];
+    const viewportEvents: unknown[] = [];
+    const offGrid = grid.subscribe(() => gridEvents.push("grid"));
+    const firstId = grid.getSnapshot().rowIdByIndex[0];
+    if (firstId === undefined) throw new Error("no rows");
+    const offCell = grid.subscribeCell(firstId, "amount", () => cellEvents.push("cell"));
+    const offRow = grid.subscribeRow(firstId, () => rowEvents.push("row"));
+    const offViewport = grid.subscribeViewport(() => viewportEvents.push("viewport"));
+
+    grid.setColumnWidth("amount", 250);
+    grid.setViewport({ scrollLeft: 12 });
+    offGrid();
+    offCell();
+    offRow();
+    offViewport();
+
+    expect(gridEvents).toEqual(["grid", "grid"]);
+    expect(cellEvents).toEqual([]);
+    expect(rowEvents).toEqual([]);
+    expect(viewportEvents).toEqual(["viewport"]);
+    grid.destroy();
+  });
+
   it("getFormattedCellValue uses defaultFormatValue", async () => {
     const scheduler = createManualScheduler();
     const grid = createGrid({
@@ -298,6 +495,7 @@ describe("createGrid query helpers", () => {
     if (firstId === undefined) throw new Error("no rows");
     expect(grid.getFormattedCellValue(firstId, "amount")).toBe("0.00");
     expect(grid.getFormattedCellValue("9999", "amount")).toBe("");
+    expect(grid.getFormattedCellValue(firstId, "missing")).toBe("");
     grid.destroy();
   });
 });

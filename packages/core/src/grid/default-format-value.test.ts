@@ -89,7 +89,37 @@ describe("defaultFormatValue", () => {
       id: "row-actions",
       overlay: { id: "row-actions", type: "actions", actions: [] },
     };
-    expect(defaultFormatValue(undefined, { id: "1" }, col, ctx)).toBe("");
+    expect(defaultFormatValue("ignored", { id: "1" }, col, ctx)).toBe("");
+  });
+
+  it("formats view-only custom columns through overlay.formatValue", () => {
+    const col: NormalizedColumn<{ amount: number }> = {
+      kind: "view-only",
+      id: "computed",
+      overlay: {
+        id: "computed",
+        type: "custom",
+        valueGetter: (row) => row.amount * 2,
+        formatValue: (value) => `computed:${String(value)}`,
+      },
+    };
+    expect(defaultFormatValue(20, { amount: 10 }, col, ctx)).toBe("computed:20");
+  });
+
+  it("handles schema custom and actions column types", () => {
+    const custom: NormalizedColumn<{ amount: number }> = {
+      kind: "schema",
+      id: "custom",
+      column: { id: "custom", field: "amount", type: "custom" },
+      overlay: { id: "custom", formatValue: (value) => `custom:${String(value)}` },
+    };
+    const actions: NormalizedColumn<{ id: string }> = {
+      kind: "schema",
+      id: "actions",
+      column: { id: "actions", type: "actions", actions: [] },
+    };
+    expect(defaultFormatValue(10, { amount: 10 }, custom, ctx)).toBe("custom:10");
+    expect(defaultFormatValue("ignored", { id: "1" }, actions, ctx)).toBe("");
   });
 
   it("caches Intl instances by (locale, options) to avoid per-call allocation", () => {

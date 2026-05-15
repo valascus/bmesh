@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
+import type { PatchObserver } from "../live/patch";
 import { createManualScheduler } from "../testing/manual-scheduler";
 import { createGrid } from "./create-grid";
 
@@ -111,12 +112,14 @@ describe("createGrid live updates", () => {
     const adapter = makeAdapter();
     const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
     await drain(scheduler);
+    const rowListener = vi.fn();
+    grid.subscribeRow("100", rowListener);
 
     const next = [...initial, { id: "100", amount: 100, status: "open" as const }];
     adapter.setData(next);
     scheduler.tick();
     await Promise.resolve();
-    expect(true).toBe(true); // No crash; structural patches are routed.
+    expect(rowListener).toHaveBeenCalled();
     grid.destroy();
   });
 
@@ -132,6 +135,79 @@ describe("createGrid live updates", () => {
     expect(r.ok).toBe(true);
     await drain(scheduler);
     expect(grid.getSnapshot().queryState.kind).toBe("success");
+    grid.destroy();
+  });
+
+  it("diagnoses patches for unknown rows", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    let observer: PatchObserver<Row> | undefined;
+    const originalSubscribe = adapter.subscribe?.bind(adapter);
+    if (!originalSubscribe) throw new Error("expected adapter.subscribe");
+    adapter.subscribe = (nextObserver) => {
+      observer = nextObserver;
+      return originalSubscribe(nextObserver);
+    };
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    const diagnostics: unknown[] = [];
+    grid.events.diagnostic.subscribe((event) => diagnostics.push(event));
+    await drain(scheduler);
+
+    observer?.onPatches?.([
+      {
+        kind: "cell-update",
+        rowId: "missing",
+        field: "amount",
+        value: 10,
+        previousValue: 0,
+      },
+    ]);
+    scheduler.tick();
+
+    expect(
+      diagnostics.some(
+        (event) =>
+          typeof event === "object" &&
+          event !== null &&
+          (event as { kind: string }).kind === "patch-dropped-unknown-row",
+      ),
+    ).toBe(true);
+    grid.destroy();
+  });
+
+  it("diagnoses structural patches that invalidate cached ranges", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    let observer: PatchObserver<Row> | undefined;
+    const originalSubscribe = adapter.subscribe?.bind(adapter);
+    if (!originalSubscribe) throw new Error("expected adapter.subscribe");
+    adapter.subscribe = (nextObserver) => {
+      observer = nextObserver;
+      return originalSubscribe(nextObserver);
+    };
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    const diagnostics: unknown[] = [];
+    grid.events.diagnostic.subscribe((event) => diagnostics.push(event));
+    await drain(scheduler);
+
+    observer?.onPatches?.([
+      {
+        kind: "row-delete",
+        rowId: "0",
+        row: initial[0] as Row,
+        index: 0,
+      },
+    ]);
+    await drain(scheduler);
+
+    expect(
+      diagnostics.some(
+        (event) =>
+          typeof event === "object" &&
+          event !== null &&
+          (event as { kind: string }).kind === "structural-patch-invalidated-range",
+      ),
+    ).toBe(true);
     grid.destroy();
   });
 });
@@ -176,11 +252,14 @@ describe("createGrid grouped response rejection", () => {
     // Bypass the constructor's Phase-2 groupBy block by replacing getRows to return grouped.
     const orig = adapter.getRows.bind(adapter);
     adapter.getRows = (q, ctx) =>
-      orig({
-        ...q,
-        groupBy: [{ field: "status" }],
-        aggregations: [{ function: "count", as: "n" }],
-      }, ctx);
+      orig(
+        {
+          ...q,
+          groupBy: [{ field: "status" }],
+          aggregations: [{ function: "count", as: "n" }],
+        },
+        ctx,
+      );
     await drain(scheduler);
     // Grouped responses surface as a validation error.
     expect(grid.getSnapshot().queryState.kind).toBe("error");

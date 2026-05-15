@@ -1,6 +1,6 @@
 # bgrid
 
-`bgrid` is an opinionated, framework-agnostic TypeScript data-grid for large datasets and finance workflows. The repository is currently in Phase 0: engineering bootstrap only, with no grid runtime behavior implemented yet.
+`bgrid` is an opinionated, framework-agnostic TypeScript data-grid for large datasets and finance workflows. The repository has completed the Phase 2 headless core runtime and is preparing the Phase 3 React rendering shell.
 
 ## Packages
 

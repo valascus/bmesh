@@ -24,6 +24,16 @@ describe("validateSerializableValue", () => {
     class Foo {}
     expect(validateSerializableValue(new Foo()).ok).toBe(false);
   });
+
+  it("accepts nested serializable objects", () => {
+    expect(
+      validateSerializableValue({
+        a: null,
+        b: [true, false, new Date("2026-01-01T00:00:00Z")],
+        c: { d: "x" },
+      }).ok,
+    ).toBe(true);
+  });
 });
 
 describe("canonicalizeRange", () => {
@@ -82,6 +92,22 @@ describe("canonicalizeViewQuery", () => {
       ],
     });
     expect(a.ok && b.ok && a.value === b.value).toBe(true);
+  });
+
+  it("distinguishes aggregation aliases and undefined fields", () => {
+    const a = canonicalizeViewQuery({
+      aggregations: [
+        { function: "count", as: "n" },
+        { function: "sum", field: "amount", as: "total" },
+      ],
+    });
+    const b = canonicalizeViewQuery({
+      aggregations: [
+        { function: "sum", field: "amount", as: "otherTotal" },
+        { function: "count", as: "n" },
+      ],
+    });
+    expect(a.ok && b.ok && a.value !== b.value).toBe(true);
   });
 
   it("light-flattens nested same-kind and/or", () => {
@@ -165,6 +191,73 @@ describe("canonicalizeViewQuery", () => {
       },
     });
     expect(a.ok && b.ok && a.value === b.value).toBe(true);
+  });
+
+  it("encodes null, booleans, infinities, NaN, and plain objects stably", () => {
+    const a = canonicalizeViewQuery({
+      filter: {
+        kind: "predicate",
+        predicate: {
+          field: "payload",
+          op: Operator.Eq,
+          value: { b: [Infinity, -Infinity, Number.NaN], a: null, c: true },
+        },
+      },
+    });
+    const b = canonicalizeViewQuery({
+      filter: {
+        kind: "predicate",
+        predicate: {
+          field: "payload",
+          op: Operator.Eq,
+          value: { c: true, a: null, b: [Infinity, -Infinity, Number.NaN] },
+        },
+      },
+    });
+    expect(a.ok && b.ok && a.value === b.value).toBe(true);
+  });
+
+  it("encodes not and is-null predicates", () => {
+    const r = canonicalizeViewQuery({
+      filter: {
+        kind: "not",
+        child: {
+          kind: "predicate",
+          predicate: { field: "deletedAt", op: Operator.IsNull },
+        },
+      },
+    });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.value).toContain("not(");
+  });
+
+  it("rejects invalid in and between predicate values", () => {
+    expect(
+      canonicalizeViewQuery({
+        filter: {
+          kind: "predicate",
+          predicate: { field: "status", op: Operator.In, value: "open" },
+        },
+      }).ok,
+    ).toBe(false);
+    expect(
+      canonicalizeViewQuery({
+        filter: {
+          kind: "predicate",
+          predicate: { field: "amount", op: Operator.Between, value: 10 },
+        },
+      }).ok,
+    ).toBe(false);
+  });
+
+  it("rejects predicates that require a missing value", () => {
+    const r = canonicalizeViewQuery({
+      filter: {
+        kind: "predicate",
+        predicate: { field: "amount", op: Operator.Eq },
+      },
+    });
+    expect(r.ok).toBe(false);
   });
 
   it("rejects empty and/or as a validation error", () => {

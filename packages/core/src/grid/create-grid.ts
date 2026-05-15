@@ -82,22 +82,6 @@ const defaultColumnsState = <TRow>(
   pinned: {},
 });
 
-const findVisibleEntry = <TRow>(
-  cache: ReturnType<typeof createRowCache<TRow>>,
-  viewKey: string,
-  firstIndex: number,
-): { entry: ReturnType<typeof cache.get>; offset: number } | undefined => {
-  const entries = cache.entriesByStartIndex(viewKey);
-  for (const e of entries) {
-    if (e.state !== "success" || !e.rows) continue;
-    const end = e.startIndex + e.length - 1;
-    if (firstIndex >= e.startIndex && firstIndex <= end) {
-      return { entry: e, offset: firstIndex - e.startIndex };
-    }
-  }
-  return undefined;
-};
-
 const buildRowIdByIndex = <TRow>(
   rows: readonly TRow[],
   getRowId: (row: TRow) => string,
@@ -120,7 +104,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const filterDebounceMs = options.filterDebounceMs ?? 150;
   const sortDebounceMs = options.sortDebounceMs ?? 0;
   const scheduler = options.scheduler ?? createDefaultScheduler();
-  const overlaysIn = options.columns ?? [];
+  let currentOverlays = options.columns ?? [];
 
   // Validate Phase 2 scope on initialState.
   if (options.initialState?.groupBy && options.initialState.groupBy.length > 0) {
@@ -132,7 +116,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const stateRefs = extractStateRefs(options.initialState);
   const normalizeResult = normalizeColumns<TRow>({
     schema: adapter.columns,
-    overlays: overlaysIn,
+    overlays: currentOverlays,
     stateRefs,
   });
   if (!normalizeResult.ok) throw new GridConfigError(normalizeResult.error);
@@ -140,6 +124,15 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   const capabilities: AdapterCapabilities = adapter.capabilities;
   const plannerMode: PlannerMode = selectPlanner(capabilities);
+
+  if (
+    options.initialState?.selection.kind === "all-matching" &&
+    !capabilities.selectAllAcrossPages
+  ) {
+    throw new GridConfigError(
+      gridError("validation", "Adapter does not support all-matching selection across pages."),
+    );
+  }
 
   const cacheMaxLoadedRows = options.maxLoadedRows;
   const rowCache = createRowCache<TRow>(
@@ -273,60 +266,75 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     return undefined;
   };
 
+  const resetTotalTracking = (): void => {
+    latestEstimatedTotalCount = undefined;
+    latestObservedTerminalCount = undefined;
+  };
+
+  const computeScrollExtentRows = (
+    snap: GridSnapshot<TRow>,
+    opts?: { provisional?: boolean },
+  ): number => {
+    if (plannerMode !== "random-access") return rowCache.loadedRowCount(currentViewQueryKey);
+    const known = computeTotalForScrollExtent({
+      precision: capabilities.totalCount,
+      ...(latestEstimatedTotalCount !== undefined
+        ? { estimatedTotalCount: latestEstimatedTotalCount }
+        : {}),
+      ...(latestObservedTerminalCount !== undefined
+        ? { observedTerminalCount: latestObservedTerminalCount }
+        : {}),
+    });
+    if (known !== undefined) return known;
+    const loaded = rowCache.loadedRowCount(currentViewQueryKey);
+    if (!opts?.provisional) return loaded;
+    const rowsNeededForViewport =
+      Math.ceil(
+        (snap.viewport.scrollTop + snap.viewport.containerHeight) / snap.viewport.rowHeight,
+      ) + prefetchRows;
+    return Math.max(loaded, rowsNeededForViewport);
+  };
+
   const projectVisibleRange = (snap: GridSnapshot<TRow>): GridSnapshot<TRow> => {
     // Compute visible range and project from row cache.
-    const totalRows = (() => {
-      if (plannerMode === "random-access") {
-        return (
-          computeTotalForScrollExtent({
-            precision: capabilities.totalCount,
-            ...(latestEstimatedTotalCount !== undefined
-              ? { estimatedTotalCount: latestEstimatedTotalCount }
-              : {}),
-            ...(latestObservedTerminalCount !== undefined
-              ? { observedTerminalCount: latestObservedTerminalCount }
-              : {}),
-          }) ?? rowCache.loadedRowCount(currentViewQueryKey)
-        );
-      }
-      return rowCache.loadedRowCount(currentViewQueryKey);
-    })();
+    const totalRows = computeScrollExtentRows(snap);
     const visible = computeVisibleRange(snap.viewport, { totalRows, prefetchRows });
-    const visibleEntry = findVisibleEntry(rowCache, currentViewQueryKey, visible.firstIndex);
-    if (!visibleEntry?.entry || !visibleEntry.entry.rows) {
-      return {
+    const rows: TRow[] = [];
+    const rowIds: string[] = [];
+    let cursor = visible.firstIndex;
+    for (const entry of rowCache.entriesByStartIndex(currentViewQueryKey)) {
+      if (entry.state !== "success" || !entry.rows) continue;
+      const entryEnd = entry.startIndex + entry.length - 1;
+      if (entryEnd < cursor) continue;
+      if (entry.startIndex > cursor) break;
+      const offset = cursor - entry.startIndex;
+      const take = Math.min(entryEnd, visible.lastIndex) - cursor + 1;
+      if (take <= 0) continue;
+      rows.push(...entry.rows.slice(offset, offset + take));
+      const ids = buildRowIdByIndex(entry.rows, getRowId, entry.rowIdByIndex);
+      rowIds.push(...ids.slice(offset, offset + take));
+      cursor += take;
+      if (cursor > visible.lastIndex) break;
+    }
+    if (rows.length === 0) {
+      const next: GridSnapshot<TRow> = {
         ...snap,
         rows: [],
         rowsStartIndex: 0,
         rowIdByIndex: [],
-        ...(totalRows > 0 ? { totalCount: totalRows } : {}),
       };
+      if (capabilities.totalCount !== "none" && totalRows > 0) next.totalCount = totalRows;
+      else delete (next as { totalCount?: number }).totalCount;
+      return next;
     }
-    const entry = visibleEntry.entry;
-    const entryRows = entry.rows;
-    if (!entryRows) {
-      return {
-        ...snap,
-        rows: [],
-        rowsStartIndex: 0,
-        rowIdByIndex: [],
-        ...(totalRows > 0 ? { totalCount: totalRows } : {}),
-      };
-    }
-    const start = visible.firstIndex;
-    const end = Math.min(entry.startIndex + entry.length - 1, visible.lastIndex);
-    const rowsSlice = entryRows.slice(visibleEntry.offset, visibleEntry.offset + (end - start + 1));
-    const idsSlice = (() => {
-      const all = buildRowIdByIndex(entryRows, getRowId, entry.rowIdByIndex);
-      return all.slice(visibleEntry.offset, visibleEntry.offset + (end - start + 1));
-    })();
     const next: GridSnapshot<TRow> = {
       ...snap,
-      rows: rowsSlice,
-      rowsStartIndex: start,
-      rowIdByIndex: idsSlice,
+      rows,
+      rowsStartIndex: visible.firstIndex,
+      rowIdByIndex: rowIds,
     };
-    if (totalRows > 0) next.totalCount = totalRows;
+    if (capabilities.totalCount !== "none" && totalRows > 0) next.totalCount = totalRows;
+    else delete (next as { totalCount?: number }).totalCount;
     return next;
   };
 
@@ -344,23 +352,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     const localGen = ++generation;
     const snap = subscriptionsStore.getSnapshot();
 
-    // Compute total rows for scroll-extent.
-    const totalRows = (() => {
-      if (plannerMode === "random-access") {
-        return (
-          computeTotalForScrollExtent({
-            precision: capabilities.totalCount,
-            ...(latestEstimatedTotalCount !== undefined
-              ? { estimatedTotalCount: latestEstimatedTotalCount }
-              : {}),
-            ...(latestObservedTerminalCount !== undefined
-              ? { observedTerminalCount: latestObservedTerminalCount }
-              : {}),
-          }) ?? rowCache.loadedRowCount(currentViewQueryKey)
-        );
-      }
-      return rowCache.loadedRowCount(currentViewQueryKey);
-    })();
+    // Compute total rows for scroll-extent. Before a new random-access view has a count,
+    // provision enough rows to issue the first visible request.
+    const totalRows = computeScrollExtentRows(snap, { provisional: true });
 
     const visible = computeVisibleRange(snap.viewport, { totalRows, prefetchRows });
 
@@ -501,7 +495,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         if (response.nextCursor !== undefined) successData.nextCursor = response.nextCursor;
         if (response.prevCursor !== undefined) successData.prevCursor = response.prevCursor;
         rowCache.commitSuccess(requestForViewKey, rangeKey, successData);
-        rowCache.protect(requestForViewKey, rangeKey);
         refreshRowByIdFromCache();
         dispatchQueryEvent({
           kind: "visible-range-success",
@@ -697,6 +690,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       else delete nextViewQuery.sort;
     }
 
+    const validation = validateViewQueryRefs(nextViewQuery);
+    if (!validation.ok) return validation;
+
     let nextKey: string;
     try {
       nextKey = computeViewKey(nextViewQuery);
@@ -709,6 +705,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     const previousKey = currentViewQueryKey;
     currentViewQuery = nextViewQuery;
     currentViewQueryKey = nextKey;
+    resetTotalTracking();
     inFlight.forEach((controller) => controller.abort());
     inFlight.clear();
     rowById.clear();
@@ -750,10 +747,35 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     if (state.groupBy && state.groupBy.length > 0) {
       return err(gridError("validation", "Grouped rendering is not yet supported (Phase 8)."));
     }
+    if (state.selection.kind === "all-matching" && !capabilities.selectAllAcrossPages) {
+      return err(
+        gridError("validation", "Adapter does not support all-matching selection across pages."),
+      );
+    }
     const refs = extractStateRefs(state);
     const verify = normalizeColumns<TRow>({
       schema: adapter.columns,
-      overlays: overlaysIn,
+      overlays: currentOverlays,
+      stateRefs: refs,
+    });
+    if (!verify.ok) return err(verify.error);
+    return ok(undefined);
+  };
+
+  const validateViewQueryRefs = (viewQuery: typeof currentViewQuery): AdapterResult<void> => {
+    const refs = extractStateRefs({
+      version: 1,
+      columns: currentColumnsState,
+      sort: viewQuery.sort,
+      ...(viewQuery.filter !== undefined ? { filter: viewQuery.filter } : {}),
+      ...(viewQuery.groupBy !== undefined ? { groupBy: viewQuery.groupBy } : {}),
+      expandedGroups: [],
+      expandedDetail: [],
+      selection: serializeSelection(subscriptionsStore.getSnapshot().selection),
+    });
+    const verify = normalizeColumns<TRow>({
+      schema: adapter.columns,
+      overlays: currentOverlays,
       stateRefs: refs,
     });
     if (!verify.ok) return err(verify.error);
@@ -836,7 +858,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (response.nextCursor !== undefined) successData.nextCursor = response.nextCursor;
       if (response.prevCursor !== undefined) successData.prevCursor = response.prevCursor;
       rowCache.commitSuccess(requestForViewKey, rangeKey, successData);
-      rowCache.protect(requestForViewKey, rangeKey);
       refreshRowByIdFromCache();
       dispatchQueryEvent({
         kind: "visible-range-success",
@@ -844,6 +865,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         fetchedAt,
       });
       subscriptionsStore.update((s) => projectVisibleRange(s));
+      schedulePlanAndFetch();
     });
   };
 
@@ -864,6 +886,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     void reason;
     inFlight.forEach((c) => c.abort());
     inFlight.clear();
+    resetTotalTracking();
     rowCache.clear(currentViewQueryKey);
     rowById.clear();
     subscriptionsStore.update((s) => {
@@ -939,6 +962,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       });
       if (!result.ok) return err(result.error);
       normalized = result.value;
+      currentOverlays = newOverlays;
       rerenderColumnLayout();
       return ok(undefined);
     },
@@ -979,25 +1003,44 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       rerenderColumnLayout();
       return ok(undefined);
     },
-    applyState(state, _opts) {
+    applyState(state, opts) {
       const guard = ensureNotDestroyed();
       if (guard) return guard;
-      const v = validateApplyState(state);
+      const currentState = api.getState();
+      const effectiveState: GridState<TRow> = opts?.partial
+        ? {
+            ...currentState,
+            columns: {
+              order: state.columns.order,
+              widths: { ...currentState.columns.widths, ...state.columns.widths },
+              hidden: state.columns.hidden,
+              pinned: { ...currentState.columns.pinned, ...state.columns.pinned },
+            },
+            ...(state.filter !== undefined ? { filter: state.filter } : {}),
+            ...(state.sort !== undefined ? { sort: state.sort } : {}),
+            ...(state.groupBy !== undefined ? { groupBy: state.groupBy } : {}),
+          }
+        : state;
+      const v = validateApplyState(effectiveState);
       if (!v.ok) return v;
-      currentColumnsState = state.columns;
+      currentColumnsState = effectiveState.columns;
       const stateChangesViewQuery =
-        state.filter !== currentViewQuery.filter || state.sort !== currentViewQuery.sort;
+        effectiveState.filter !== currentViewQuery.filter ||
+        effectiveState.sort !== currentViewQuery.sort;
       if (stateChangesViewQuery) {
         const next: typeof currentViewQuery = {};
-        if (state.filter !== undefined) next.filter = state.filter;
-        if (state.sort !== undefined) next.sort = state.sort;
+        if (effectiveState.filter !== undefined) next.filter = effectiveState.filter;
+        if (effectiveState.sort !== undefined) next.sort = effectiveState.sort;
         currentViewQuery = next;
         currentViewQueryKey = computeViewKey(currentViewQuery);
+        resetTotalTracking();
         inFlight.forEach((c) => c.abort());
         inFlight.clear();
         rowById.clear();
       }
-      const selection = deserializeSelection(state.selection);
+      const selection = opts?.partial
+        ? subscriptionsStore.getSnapshot().selection
+        : deserializeSelection(effectiveState.selection);
       subscriptionsStore.update((s) => {
         const next = {
           ...s,
@@ -1033,6 +1076,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     setSelection(selection) {
       const guard = ensureNotDestroyed();
       if (guard) return guard;
+      if (selection.kind === "all-matching" && !capabilities.selectAllAcrossPages) {
+        return err(
+          gridError("validation", "Adapter does not support all-matching selection across pages."),
+        );
+      }
       subscriptionsStore.update((s) => ({ ...s, selection }));
       return ok(undefined);
     },
@@ -1058,6 +1106,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       // Re-fetch currently visible/loaded ranges by clearing them and replanning.
       inFlight.forEach((c) => c.abort());
       inFlight.clear();
+      resetTotalTracking();
       rowCache.clear(currentViewQueryKey);
       rowById.clear();
       subscriptionsStore.update((s) => {
@@ -1097,6 +1146,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const guard = ensureNotDestroyed();
       if (guard) return guard;
       subscriptionsStore.update((s) => ({ ...s, viewport: { ...s.viewport, ...viewport } }));
+      subscriptionsStore.notifyViewport();
       scheduleScrollEmit();
       schedulePlanAndFetch();
       return ok(undefined);

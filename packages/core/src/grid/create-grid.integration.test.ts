@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { err, gridError } from "../adapter/errors";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { Operator } from "../filtering/operators";
 import { createManualScheduler } from "../testing/manual-scheduler";
@@ -102,6 +103,90 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     if (!r.ok) expect(r.error.kind).toBe("lifecycle");
   });
 
+  it("applies initial filter and sort state before the first request", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter(20);
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      initialState: {
+        version: 1,
+        columns: { order: [], widths: {}, hidden: [], pinned: {} },
+        sort: [{ field: "amount", direction: "desc" }],
+        filter: {
+          kind: "predicate",
+          predicate: { field: "status", op: Operator.Eq, value: "open" },
+        },
+        expandedGroups: [],
+        expandedDetail: [],
+        selection: { kind: "explicit", rowIds: [] },
+      },
+    });
+
+    await drain(scheduler);
+
+    expect(grid.getSnapshot().rowIdByIndex[0]).toBe("18");
+    grid.destroy();
+  });
+
+  it("handles empty result projection without stale totals", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(0),
+      getRowId: (r) => r.id,
+      scheduler,
+    });
+
+    await drain(scheduler);
+
+    expect(grid.getSnapshot().rows).toEqual([]);
+    expect(grid.getSnapshot().rowIdByIndex).toEqual([]);
+    expect(grid.getSnapshot().totalCount).toBeUndefined();
+    grid.destroy();
+  });
+
+  it("reduces adapter failures into queryState.error", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter(20);
+    adapter.getRows = async () => err(gridError("network", "offline"));
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+    });
+
+    await drain(scheduler);
+
+    const queryState = grid.getSnapshot().queryState;
+    expect(queryState.kind).toBe("error");
+    if (queryState.kind === "error") {
+      expect(queryState.error.kind).toBe("network");
+    }
+    grid.destroy();
+  });
+
+  it("honors maxLoadedRows for incremental caches", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter(40);
+    adapter.capabilities.totalCount = "none";
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      maxRowsPerRequest: 5,
+      maxLoadedRows: 5,
+      prefetchRows: 0,
+      initialViewport: { containerHeight: 10 * 32, rowHeight: 32 },
+    });
+
+    await drain(scheduler);
+
+    expect(grid.getRow("0")).toBeUndefined();
+    expect(grid.getRow("5")?.id).toBe("5");
+    grid.destroy();
+  });
+
   it("setColumnVisibility updates columnLayout without refetching", async () => {
     const scheduler = createManualScheduler();
     const adapter = makeAdapter(50);
@@ -123,6 +208,123 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     expect(fetchCount).toBe(initialCount);
     const layout = grid.getSnapshot().columnLayout;
     expect(layout.hidden.map((c) => c.id)).toEqual(["status"]);
+    grid.destroy();
+  });
+
+  it("projects visible rows across adjacent cached ranges", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(50),
+      getRowId: (r) => r.id,
+      scheduler,
+      maxRowsPerRequest: 5,
+      prefetchRows: 0,
+      initialViewport: { containerHeight: 20 * 32, rowHeight: 32 },
+    });
+
+    await drain(scheduler);
+
+    expect(grid.getSnapshot().rowIdByIndex).toEqual(
+      Array.from({ length: 20 }, (_, i) => String(i)),
+    );
+    expect(grid.getSnapshot().rows).toHaveLength(20);
+    grid.destroy();
+  });
+
+  it("resets terminal count tracking when the view query changes", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter(100);
+    adapter.capabilities.totalCount = "approximate";
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      initialRange: { kind: "offset", offset: 0, limit: 150 },
+      filterDebounceMs: 0,
+    });
+    await drain(scheduler);
+    expect(grid.getSnapshot().totalCount).toBe(100);
+
+    const r = grid.setFilter({
+      kind: "predicate",
+      predicate: { field: "amount", op: Operator.Gt, value: 90 },
+    });
+    expect(r.ok).toBe(true);
+    await drain(scheduler);
+
+    expect(grid.getSnapshot().totalCount).toBe(9);
+    expect(grid.getSnapshot().rowIdByIndex).toEqual([
+      "91",
+      "92",
+      "93",
+      "94",
+      "95",
+      "96",
+      "97",
+      "98",
+      "99",
+    ]);
+    grid.destroy();
+  });
+
+  it("uses incremental-window planning for offset adapters without totalCount", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter(30);
+    const offsets: number[] = [];
+    const originalGetRows = adapter.getRows.bind(adapter);
+    adapter.getRows = (q, ctx) => {
+      if (q.range.kind === "offset") offsets.push(q.range.offset);
+      return originalGetRows(q, ctx);
+    };
+    adapter.capabilities.totalCount = "none";
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      maxRowsPerRequest: 5,
+      prefetchRows: 0,
+      initialViewport: { containerHeight: 10 * 32, rowHeight: 32 },
+    });
+
+    await drain(scheduler);
+
+    expect(offsets).toContain(0);
+    expect(offsets).toContain(5);
+    expect(grid.getSnapshot().totalCount).toBeUndefined();
+    grid.destroy();
+  });
+
+  it("uses forward cursor requests for cursor adapters", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = new InMemoryAdapter<Row>({
+      rows: makeRows(30),
+      columns: [
+        { id: "amount", field: "amount", type: "number" },
+        { id: "status", field: "status", type: "enum", values: ["open", "closed"] },
+      ],
+      getRowId: (r) => r.id,
+      pagination: "cursor",
+      capabilities: { totalCount: "none" },
+    });
+    const cursors: Array<string | undefined> = [];
+    const originalGetRows = adapter.getRows.bind(adapter);
+    adapter.getRows = (q, ctx) => {
+      if (q.range.kind === "cursor") cursors.push(q.range.cursor);
+      return originalGetRows(q, ctx);
+    };
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      maxRowsPerRequest: 5,
+      prefetchRows: 0,
+      initialViewport: { containerHeight: 10 * 32, rowHeight: 32 },
+    });
+
+    await drain(scheduler);
+
+    expect(cursors[0]).toBeUndefined();
+    expect(cursors.some((cursor) => cursor !== undefined)).toBe(true);
     grid.destroy();
   });
 

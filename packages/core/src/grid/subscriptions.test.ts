@@ -70,6 +70,38 @@ describe("createSubscriptionsStore", () => {
     expect(a).toHaveBeenCalledTimes(1);
   });
 
+  it("unsubscribe stops grid, row, and viewport notifications", () => {
+    const store = createSubscriptionsStore<{ value: number }>({ value: 0 });
+    const grid = vi.fn();
+    const row = vi.fn();
+    const viewport = vi.fn();
+    const offGrid = store.subscribe(grid);
+    const offRow = store.subscribeRow("r1", row);
+    const offViewport = store.subscribeViewport(viewport);
+
+    offGrid();
+    offRow();
+    offViewport();
+    store.update((s) => ({ value: s.value + 1 }));
+    store.notifyRow("r1");
+    store.notifyViewport();
+
+    expect(grid).not.toHaveBeenCalled();
+    expect(row).not.toHaveBeenCalled();
+    expect(viewport).not.toHaveBeenCalled();
+  });
+
+  it("returns no-op unsubscribers after destroy", () => {
+    const store = createSubscriptionsStore<unknown>({});
+    store.destroy();
+    expect(() => {
+      store.subscribe(() => {})();
+      store.subscribeCell("r1", "amount", () => {})();
+      store.subscribeRow("r1", () => {})();
+      store.subscribeViewport(() => {})();
+    }).not.toThrow();
+  });
+
   it("does not notify any listener after destroy", () => {
     const store = createSubscriptionsStore<{ value: number }>({ value: 0 });
     const grid = vi.fn();

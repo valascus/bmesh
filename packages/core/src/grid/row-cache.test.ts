@@ -103,12 +103,18 @@ describe("createRowCache (incremental-window)", () => {
 });
 
 describe("createRowCache.applyStructuralPatch", () => {
-  it("applies row-insert inside a cached range; trims tail to preserve window length", () => {
+  it("invalidates row-insert inside a cached range and shifts later entries", () => {
     const cache = createRowCache<Row>({ mode: "random-access", maxCachedRanges: 4 });
     cache.markLoading("v1", "r1", offsetRange(0, 5), 0);
     cache.commitSuccess("v1", "r1", {
       rows: [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }, { id: "e" }],
       rowIdByIndex: ["a", "b", "c", "d", "e"],
+      fetchedAt: 0,
+    });
+    cache.markLoading("v1", "r2", offsetRange(5, 5), 5);
+    cache.commitSuccess("v1", "r2", {
+      rows: [{ id: "f" }, { id: "g" }, { id: "h" }, { id: "i" }, { id: "j" }],
+      rowIdByIndex: ["f", "g", "h", "i", "j"],
       fetchedAt: 0,
     });
     const result = cache.applyStructuralPatch("v1", {
@@ -117,11 +123,11 @@ describe("createRowCache.applyStructuralPatch", () => {
       row: { id: "x" },
       index: 2,
     });
-    expect(result.applied).toBe(true);
-    const entry = cache.get("v1", "r1");
-    expect(entry?.length).toBe(5);
-    expect(entry?.rows?.map((r) => r.id)).toEqual(["a", "b", "x", "c", "d"]);
-    expect(entry?.rowIdByIndex).toEqual(["a", "b", "x", "c", "d"]);
+    expect(result.applied).toBe(false);
+    expect(result.invalidatedRangeKeys).toEqual(["r1"]);
+    expect(cache.get("v1", "r1")).toBeUndefined();
+    expect(cache.get("v1", "r2")?.startIndex).toBe(6);
+    expect(cache.get("v1", "r2")?.rowIdByIndex).toEqual(["f", "g", "h", "i", "j"]);
   });
 
   it("row-insert before a cached range shifts its startIndex by +1", () => {
@@ -174,20 +180,31 @@ describe("createRowCache.applyStructuralPatch", () => {
     expect(cache.get("v1", "r1")?.startIndex).toBe(9);
   });
 
-  it("invalidates touched ranges on row-move when source or destination not fully known", () => {
+  it("invalidates all row-move ranges between source and destination", () => {
     const cache = createRowCache<Row>({ mode: "random-access", maxCachedRanges: 4 });
     cache.markLoading("v1", "r1", offsetRange(0, 5), 0);
     cache.commitSuccess("v1", "r1", {
       rows: [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }, { id: "e" }],
       fetchedAt: 0,
     });
+    cache.markLoading("v1", "r2", offsetRange(5, 5), 5);
+    cache.commitSuccess("v1", "r2", {
+      rows: [{ id: "f" }, { id: "g" }, { id: "h" }, { id: "i" }, { id: "j" }],
+      fetchedAt: 0,
+    });
+    cache.markLoading("v1", "r3", offsetRange(10, 5), 10);
+    cache.commitSuccess("v1", "r3", {
+      rows: [{ id: "k" }, { id: "l" }, { id: "m" }, { id: "n" }, { id: "o" }],
+      fetchedAt: 0,
+    });
     const result = cache.applyStructuralPatch("v1", {
       kind: "row-move",
       rowId: "a",
       fromIndex: 0,
-      toIndex: 4,
+      toIndex: 12,
     });
-    expect(result.invalidatedRangeKeys).toEqual(["r1"]);
+    expect(result.invalidatedRangeKeys).toEqual(["r1", "r2", "r3"]);
+    expect(cache.entriesByStartIndex("v1")).toEqual([]);
   });
 });
 

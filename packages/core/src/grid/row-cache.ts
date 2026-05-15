@@ -237,9 +237,9 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
       const entries = [...bucket.byKey.values()];
 
       if (patch.kind === "row-insert") {
-        // Need a known boundary row. Find the entry whose [startIndex, startIndex+length-1]
-        // contains `patch.index`. If absent, all entries with startIndex >= patch.index need
-        // their startIndex bumped — but only for entries that don't span the insert point.
+        // Inserting inside a sparse cached window changes the tail boundary. Without the next row
+        // from the adapter-authoritative view, applying locally would drop one cached row and leave
+        // a gap. Invalidate containing ranges and only shift ranges that start after the insertion.
         let appliedAny = false;
         for (const e of entries) {
           const entry = e.entry;
@@ -252,23 +252,13 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
             appliedAny = true;
             continue;
           }
-          // Insertion lies within this entry's range. We can apply locally:
-          // - Splice the new row in.
-          // - Drop the tail row to preserve window length.
-          const offset = patch.index - entry.startIndex;
-          const newRows = [...entry.rows];
-          newRows.splice(offset, 0, patch.row);
-          newRows.length = entry.length;
-          (entry as { rows?: readonly TRow[] }).rows = newRows;
-          if (entry.rowIdByIndex) {
-            const ids = [...entry.rowIdByIndex];
-            ids.splice(offset, 0, patch.rowId);
-            ids.length = entry.length;
-            (entry as { rowIdByIndex?: readonly string[] }).rowIdByIndex = ids;
-          }
-          appliedAny = true;
+          invalidated.push(e.rangeKey);
         }
-        return { applied: appliedAny, invalidatedRangeKeys: invalidated };
+        for (const key of invalidated) bucket.byKey.delete(key);
+        return {
+          applied: appliedAny && invalidated.length === 0,
+          invalidatedRangeKeys: invalidated,
+        };
       }
 
       if (patch.kind === "row-delete") {
@@ -297,15 +287,16 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
       }
 
       if (patch.kind === "row-move") {
-        // Conservative: invalidate any entry whose range spans either fromIndex or toIndex.
+        // Conservative: every range between source and destination changes absolute identity.
+        const affectedStart = Math.min(patch.fromIndex, patch.toIndex);
+        const affectedEnd = Math.max(patch.fromIndex, patch.toIndex);
         for (const e of entries) {
           const entry = e.entry;
           if (entry.state !== "success") continue;
           const start = entry.startIndex;
           const end = start + entry.length - 1;
-          const spansFrom = patch.fromIndex >= start && patch.fromIndex <= end;
-          const spansTo = patch.toIndex >= start && patch.toIndex <= end;
-          if (spansFrom || spansTo) invalidated.push(e.rangeKey);
+          const overlaps = affectedStart <= end && affectedEnd >= start;
+          if (overlaps) invalidated.push(e.rangeKey);
         }
         for (const key of invalidated) bucket.byKey.delete(key);
         return { applied: invalidated.length === 0, invalidatedRangeKeys: invalidated };

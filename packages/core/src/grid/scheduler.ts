@@ -4,10 +4,9 @@ export interface Scheduler {
   now(): number;
 }
 
-const hasRaf = typeof globalThis.requestAnimationFrame === "function";
-
 export const createDefaultScheduler = (): Scheduler => ({
   scheduleFrame(task) {
+    const hasRaf = typeof globalThis.requestAnimationFrame === "function";
     if (hasRaf) {
       const id = globalThis.requestAnimationFrame(task);
       return () => {

@@ -21,6 +21,9 @@ export default defineConfig(
     outDir: join("packages", name, "dist"),
     format: "esm",
     platform: "neutral",
+    deps: {
+      neverBundle: ["vitest"],
+    },
     fixedExtension: false,
     dts: {
       build: true,

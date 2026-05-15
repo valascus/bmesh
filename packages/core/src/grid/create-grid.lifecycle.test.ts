@@ -98,6 +98,29 @@ describe("createGrid (construction + eager fetch)", () => {
     ).toThrow(GridConfigError);
   });
 
+  it("rejects all-matching initial selection when unsupported", () => {
+    const adapter = baseAdapter();
+    adapter.capabilities.selectAllAcrossPages = false;
+    expect(() =>
+      createGrid({
+        adapter,
+        getRowId: (r) => r.id,
+        initialState: {
+          version: 1,
+          columns: { order: [], widths: {}, hidden: [], pinned: {} },
+          sort: undefined,
+          expandedGroups: [],
+          expandedDetail: [],
+          selection: {
+            kind: "all-matching",
+            query: { range: { kind: "offset", offset: 0, limit: 1 } },
+            excludedRowIds: [],
+          },
+        },
+      }),
+    ).toThrow(GridConfigError);
+  });
+
   it("does not schedule fetch or subscribe when enabled: false", () => {
     const scheduler = createManualScheduler();
     let subscribeCallCount = 0;
