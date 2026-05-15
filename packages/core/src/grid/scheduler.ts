@@ -4,59 +4,31 @@ export interface Scheduler {
   now(): number;
 }
 
-export const createDefaultScheduler = (): Scheduler => {
-  const requestAnimationFrame =
-    globalThis.requestAnimationFrame ||
-    ((cb: FrameRequestCallback) => {
-      return globalThis.setTimeout(cb, 16) as unknown as number;
-    });
+const hasRaf = typeof globalThis.requestAnimationFrame === "function";
 
-  const cancelAnimationFrame =
-    globalThis.cancelAnimationFrame ||
-    ((id: number) => {
-      globalThis.clearTimeout(id);
-    });
-
-  const performanceNow = (): number => {
-    if (globalThis.performance?.now) {
+export const createDefaultScheduler = (): Scheduler => ({
+  scheduleFrame(task) {
+    if (hasRaf) {
+      const id = globalThis.requestAnimationFrame(task);
+      return () => {
+        globalThis.cancelAnimationFrame(id);
+      };
+    }
+    const id = setTimeout(task, 16);
+    return () => {
+      clearTimeout(id);
+    };
+  },
+  scheduleAfter(delayMs, task) {
+    const id = setTimeout(task, delayMs);
+    return () => {
+      clearTimeout(id);
+    };
+  },
+  now() {
+    if (typeof globalThis.performance?.now === "function") {
       return globalThis.performance.now();
     }
     return Date.now();
-  };
-
-  return {
-    scheduleFrame(task: () => void): () => void {
-      let id: number | null = requestAnimationFrame(() => {
-        if (id !== null) {
-          task();
-        }
-      });
-
-      return () => {
-        if (id !== null) {
-          cancelAnimationFrame(id);
-          id = null;
-        }
-      };
-    },
-
-    scheduleAfter(delayMs: number, task: () => void): () => void {
-      let id: number | null = globalThis.setTimeout(() => {
-        if (id !== null) {
-          task();
-        }
-      }, delayMs) as unknown as number;
-
-      return () => {
-        if (id !== null) {
-          globalThis.clearTimeout(id);
-          id = null;
-        }
-      };
-    },
-
-    now(): number {
-      return performanceNow();
-    },
-  };
-};
+  },
+});
