@@ -1,0 +1,144 @@
+import { describe, expect, it } from "vitest";
+import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
+import type { Range } from "../adapter/query";
+import { createManualScheduler } from "../testing/manual-scheduler";
+import { createGrid, GridConfigError } from "./create-grid";
+
+interface Row {
+  id: string;
+  amount: number;
+}
+
+const rows: Row[] = Array.from({ length: 200 }, (_, i) => ({ id: String(i), amount: i }));
+
+const baseAdapter = () =>
+  new InMemoryAdapter<Row>({
+    rows,
+    columns: [{ id: "amount", field: "amount", type: "number" }],
+    getRowId: (r) => r.id,
+  });
+
+describe("createGrid (construction + eager fetch)", () => {
+  it("eagerly issues the initial fetch and reaches success", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({ adapter: baseAdapter(), getRowId: (r) => r.id, scheduler });
+    expect(grid.getSnapshot().queryState.kind).toBe("loading");
+    // Initial fetch scheduled on a frame.
+    scheduler.tick();
+    // Allow adapter promise to resolve.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(grid.getSnapshot().queryState.kind).toBe("success");
+    expect(grid.getSnapshot().rows.length).toBeGreaterThan(0);
+    grid.destroy();
+  });
+
+  it("uses options.initialRange for the first request when provided", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = baseAdapter();
+    const calls: Range[] = [];
+    const originalGetRows = adapter.getRows.bind(adapter);
+    adapter.getRows = (q, ctx) => {
+      calls.push(q.range);
+      return originalGetRows(q, ctx);
+    };
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      initialRange: { kind: "offset", offset: 0, limit: 25 },
+    });
+    scheduler.tick();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(calls[0]).toEqual({ kind: "offset", offset: 0, limit: 25 });
+    grid.destroy();
+  });
+
+  it("stays idle when enabled: false and transitions on start()", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: baseAdapter(),
+      getRowId: (r) => r.id,
+      scheduler,
+      enabled: false,
+    });
+    expect(grid.getSnapshot().queryState.kind).toBe("idle");
+    grid.start();
+    expect(grid.getSnapshot().queryState.kind).toBe("loading");
+    grid.destroy();
+  });
+
+  it("throws GridConfigError on normalization failure", () => {
+    const adapter = baseAdapter();
+    expect(() =>
+      createGrid({
+        adapter,
+        getRowId: (r) => r.id,
+        columns: [{ id: "amount", type: "currency" } as unknown as never],
+      }),
+    ).toThrow(GridConfigError);
+  });
+
+  it("rejects non-empty groupBy in initialState until Phase 8", () => {
+    expect(() =>
+      createGrid({
+        adapter: baseAdapter(),
+        getRowId: (r) => r.id,
+        initialState: {
+          version: 1,
+          columns: { order: [], widths: {}, hidden: [], pinned: {} },
+          sort: undefined,
+          groupBy: [{ field: "amount" }],
+          expandedGroups: [],
+          expandedDetail: [],
+          selection: { kind: "explicit", rowIds: [] },
+        },
+      }),
+    ).toThrow(GridConfigError);
+  });
+
+  it("does not schedule fetch or subscribe when enabled: false", () => {
+    const scheduler = createManualScheduler();
+    let subscribeCallCount = 0;
+    const adapter = baseAdapter();
+    const originalSubscribe = adapter.subscribe?.bind(adapter);
+    if (originalSubscribe) {
+      adapter.subscribe = (observer) => {
+        subscribeCallCount += 1;
+        return originalSubscribe(observer);
+      };
+    }
+    createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      enabled: false,
+    });
+    expect(subscribeCallCount).toBe(0);
+    expect(scheduler.pendingFrameCount()).toBe(0);
+    expect(scheduler.pendingTimerCount()).toBe(0);
+  });
+
+  it("destroy() is idempotent and cancels pending scheduler tasks", () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({ adapter: baseAdapter(), getRowId: (r) => r.id, scheduler });
+    grid.setFilter({
+      kind: "predicate",
+      predicate: { field: "amount", op: "gt", value: 10 },
+    });
+    expect(scheduler.pendingTimerCount()).toBeGreaterThan(0);
+    grid.destroy();
+    grid.destroy();
+    expect(scheduler.pendingTimerCount()).toBe(0);
+    expect(scheduler.pendingFrameCount()).toBe(0);
+  });
+
+  it("public mutators return lifecycle error after destroy", () => {
+    const grid = createGrid({ adapter: baseAdapter(), getRowId: (r) => r.id });
+    grid.destroy();
+    const r = grid.setFilter(undefined);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.kind).toBe("lifecycle");
+  });
+});

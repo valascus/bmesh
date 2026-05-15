@@ -1,0 +1,96 @@
+import type { Adapter } from "../adapter/adapter";
+import type { AdapterResult } from "../adapter/errors";
+import type { FilterExpr, Range, SortClause } from "../adapter/query";
+import type { GridState, Selection } from "../selection/selection";
+import type { ColumnOverlay } from "./column-overlay";
+import type { GridDiagnosticEvent } from "./diagnostic";
+import type {
+  GridScrollEvent,
+  KeyModifiers,
+  Observable,
+  RowClickEvent,
+  RowFocusEvent,
+} from "./events";
+import type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
+import type { Scheduler } from "./scheduler";
+import type { ViewportState } from "./viewport";
+
+export interface CreateGridOptions<TRow> {
+  adapter: Adapter<TRow>;
+  getRowId: (row: TRow) => string;
+  columns?: readonly ColumnOverlay<TRow>[];
+  initialState?: GridState<TRow>;
+  enabled?: boolean;
+  locale?: string;
+  messages?: Record<string, string>;
+  rowHeight?: number;
+  prefetchRows?: number;
+  maxRowsPerRequest?: number;
+  maxCachedRanges?: number;
+  maxLoadedRows?: number;
+  gapPolicy?: "skeleton" | "clamp";
+  initialRange?: Range;
+  initialViewport?: Partial<ViewportState>;
+  filterDebounceMs?: number;
+  sortDebounceMs?: number;
+  scheduler?: Scheduler;
+  patchQueue?: {
+    maxQueueSize?: number;
+    maxQueueAge?: number;
+    maxStructuralPerTick?: number;
+  };
+}
+
+export interface GridApi<TRow> {
+  subscribe(listener: () => void): () => void;
+  getSnapshot(): GridSnapshot<TRow>;
+
+  subscribeCell(rowId: string, columnId: string, listener: () => void): () => void;
+  subscribeRow(rowId: string, listener: () => void): () => void;
+  subscribeViewport(listener: () => void): () => void;
+  getCellValue(rowId: string, columnId: string): unknown;
+  getRow(rowId: string): TRow | undefined;
+  getFormattedCellValue(rowId: string, columnId: string): string;
+
+  events: {
+    rowClick: Observable<RowClickEvent>;
+    rowFocus: Observable<RowFocusEvent<TRow>>;
+    scroll: Observable<GridScrollEvent>;
+    diagnostic: Observable<GridDiagnosticEvent>;
+  };
+
+  setFilter(filter?: FilterExpr<TRow>): AdapterResult<void>;
+  setSort(sort?: readonly SortClause<TRow>[]): AdapterResult<void>;
+
+  setColumnOverlays(overlays: readonly ColumnOverlay<TRow>[]): AdapterResult<void>;
+  setColumnOrder(order: readonly string[]): AdapterResult<void>;
+  setColumnWidth(columnId: string, width: number): AdapterResult<void>;
+  setColumnVisibility(columnId: string, visible: boolean): AdapterResult<void>;
+  setColumnPinning(columnId: string, pin: "start" | "end" | null): AdapterResult<void>;
+
+  applyState(state: GridState<TRow>, opts?: { partial?: boolean }): AdapterResult<void>;
+  getState(): GridState<TRow>;
+  setSelection(selection: Selection<TRow>): AdapterResult<void>;
+
+  start(): AdapterResult<void>;
+  refetch(): AdapterResult<void>;
+  invalidate(reason?: string): AdapterResult<void>;
+  destroy(): void;
+
+  setViewport(viewport: Partial<ViewportState>): AdapterResult<void>;
+
+  scrollToRow(rowId: string, opts?: ScrollToRowOptions): AdapterResult<void>;
+  focusRow(rowId: string, field?: string): AdapterResult<void>;
+  highlight(rowIds: readonly string[], className: string): void;
+  clearHighlight(className?: string): void;
+
+  /** @internal */ _notifyRowClick(rowId: string, modifiers: KeyModifiers): void;
+  /** @internal */ _notifyRowFocus(rowId: string, source: "keyboard" | "mouse" | "api"): void;
+  /** @internal */ _ackScrollRequest(id: number): void;
+  /** @internal */ _ackFocusRequest(id: number): void;
+}
+
+export type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
+export type { GridQueryState, LastGoodSnapshot } from "./grid-state-machine";
+export type { ViewportState } from "./viewport";
+export type { ColumnLayoutState } from "./column-layout";
