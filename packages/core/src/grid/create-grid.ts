@@ -760,122 +760,16 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     return ok(undefined);
   };
 
-  const issueInitialFetch = (): void => {
-    if (destroyed) return;
-    if (!started) return;
-    if (options.initialRange) {
-      const rangeKeyResult = canonicalizeRange(options.initialRange);
-      if (!rangeKeyResult.ok) return;
-      const initial = options.initialRange;
-      const inFlightKey = `${currentViewQueryKey}|${rangeKeyResult.value}`;
-      if (inFlight.has(inFlightKey)) return;
-      const controller = new AbortController();
-      inFlight.set(inFlightKey, controller);
-      const startIndex = initial.kind === "offset" ? initial.offset : 0;
-      rowCache.markLoading(currentViewQueryKey, rangeKeyResult.value, initial, startIndex);
-
-      const query: Query<TRow> = {
-        range: initial,
-        ...(currentViewQuery.filter !== undefined ? { filter: currentViewQuery.filter } : {}),
-        ...(currentViewQuery.sort !== undefined ? { sort: currentViewQuery.sort } : {}),
-      };
-
-      const requestForViewKey = currentViewQueryKey;
-      const localGen = ++generation;
-      void adapter.getRows(query, { signal: controller.signal }).then((result) => {
-        inFlight.delete(inFlightKey);
-        if (destroyed) return;
-        if (localGen !== generation || requestForViewKey !== currentViewQueryKey) {
-          diagnosticChannel.emit({
-            kind: "query-result-dropped-stale",
-            details: { viewQueryKey: requestForViewKey, rangeKey: rangeKeyResult.value },
-          });
-          return;
-        }
-        if (!result.ok) {
-          if (result.error.kind === "aborted") return;
-          rowCache.commitError(requestForViewKey, rangeKeyResult.value, result.error);
-          dispatchQueryEvent({
-            kind: "visible-range-error",
-            viewQueryKey: requestForViewKey,
-            error: result.error,
-          });
-          return;
-        }
-        const response = result.value;
-        if (response.kind !== "flat") {
-          const validationError = gridError(
-            "validation",
-            "Grouped responses are not supported in Phase 2.",
-          );
-          rowCache.commitError(requestForViewKey, rangeKeyResult.value, validationError);
-          dispatchQueryEvent({
-            kind: "visible-range-error",
-            viewQueryKey: requestForViewKey,
-            error: validationError,
-          });
-          return;
-        }
-        if (response.totalCount !== undefined) {
-          latestEstimatedTotalCount = response.totalCount;
-        }
-        const terminal =
-          response.rows.length < initial.limit ||
-          (initial.kind === "cursor" && response.nextCursor === undefined);
-        if (terminal) {
-          const observed = startIndex + response.rows.length;
-          if (latestObservedTerminalCount === undefined || observed > latestObservedTerminalCount) {
-            latestObservedTerminalCount = observed;
-          }
-        }
-        const fetchedAt = scheduler.now();
-        const successData: Parameters<typeof rowCache.commitSuccess>[2] = {
-          rows: response.rows,
-          rowIdByIndex: response.rows.map((r) => getRowId(r)),
-          fetchedAt,
-          terminal,
-        };
-        if (response.totalCount !== undefined) successData.totalCount = response.totalCount;
-        if (response.nextCursor !== undefined) successData.nextCursor = response.nextCursor;
-        if (response.prevCursor !== undefined) successData.prevCursor = response.prevCursor;
-        rowCache.commitSuccess(requestForViewKey, rangeKeyResult.value, successData);
-        rowCache.protect(requestForViewKey, rangeKeyResult.value);
-        refreshRowByIdFromCache();
-        dispatchQueryEvent({
-          kind: "visible-range-success",
-          viewQueryKey: requestForViewKey,
-          fetchedAt,
-        });
-        subscriptionsStore.update((s) => projectVisibleRange(s));
-      });
-      return;
-    }
-
-    // Default initialRange based on adapter pagination capability.
-    const initial: Range =
-      capabilities.pagination === "cursor"
-        ? { kind: "cursor", direction: "next", limit: maxRowsPerRequest }
-        : { kind: "offset", offset: 0, limit: maxRowsPerRequest };
-    const previousInitialRange = options.initialRange;
-    void previousInitialRange;
-    // Reuse the public branch by setting `options.initialRange` via local recursion shape — call
-    // `planAndFetch` directly, but it needs a viewport state. Simpler: synthesize an internal
-    // initial-range call by augmenting and re-entering.
-    const augmented = { ...options, initialRange: initial };
-    void augmented;
-    const inFlightKey = `${currentViewQueryKey}|${canonicalizeRange(initial).ok ? (canonicalizeRange(initial) as { ok: true; value: string }).value : "?"}`;
-    if (inFlight.has(inFlightKey)) return;
-    // Just call planAndFetch with an explicit request:
+  const fetchSingleRange = (initial: Range): void => {
     const rangeKeyResult = canonicalizeRange(initial);
     if (!rangeKeyResult.ok) return;
+    const rangeKey = rangeKeyResult.value;
+    const inFlightKey = `${currentViewQueryKey}|${rangeKey}`;
+    if (inFlight.has(inFlightKey)) return;
     const controller = new AbortController();
-    inFlight.set(`${currentViewQueryKey}|${rangeKeyResult.value}`, controller);
-    rowCache.markLoading(
-      currentViewQueryKey,
-      rangeKeyResult.value,
-      initial,
-      initial.kind === "offset" ? initial.offset : 0,
-    );
+    inFlight.set(inFlightKey, controller);
+    const startIndex = initial.kind === "offset" ? initial.offset : 0;
+    rowCache.markLoading(currentViewQueryKey, rangeKey, initial, startIndex);
 
     const query: Query<TRow> = {
       range: initial,
@@ -886,18 +780,18 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     const requestForViewKey = currentViewQueryKey;
     const localGen = ++generation;
     void adapter.getRows(query, { signal: controller.signal }).then((result) => {
-      inFlight.delete(`${currentViewQueryKey}|${rangeKeyResult.value}`);
+      inFlight.delete(inFlightKey);
       if (destroyed) return;
       if (localGen !== generation || requestForViewKey !== currentViewQueryKey) {
         diagnosticChannel.emit({
           kind: "query-result-dropped-stale",
-          details: { viewQueryKey: requestForViewKey, rangeKey: rangeKeyResult.value },
+          details: { viewQueryKey: requestForViewKey, rangeKey },
         });
         return;
       }
       if (!result.ok) {
         if (result.error.kind === "aborted") return;
-        rowCache.commitError(requestForViewKey, rangeKeyResult.value, result.error);
+        rowCache.commitError(requestForViewKey, rangeKey, result.error);
         dispatchQueryEvent({
           kind: "visible-range-error",
           viewQueryKey: requestForViewKey,
@@ -911,7 +805,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           "validation",
           "Grouped responses are not supported in Phase 2.",
         );
-        rowCache.commitError(requestForViewKey, rangeKeyResult.value, validationError);
+        rowCache.commitError(requestForViewKey, rangeKey, validationError);
         dispatchQueryEvent({
           kind: "visible-range-error",
           viewQueryKey: requestForViewKey,
@@ -926,8 +820,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         response.rows.length < initial.limit ||
         (initial.kind === "cursor" && response.nextCursor === undefined);
       if (terminal) {
-        const startIdx = initial.kind === "offset" ? initial.offset : 0;
-        const observed = startIdx + response.rows.length;
+        const observed = startIndex + response.rows.length;
         if (latestObservedTerminalCount === undefined || observed > latestObservedTerminalCount) {
           latestObservedTerminalCount = observed;
         }
@@ -942,8 +835,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (response.totalCount !== undefined) successData.totalCount = response.totalCount;
       if (response.nextCursor !== undefined) successData.nextCursor = response.nextCursor;
       if (response.prevCursor !== undefined) successData.prevCursor = response.prevCursor;
-      rowCache.commitSuccess(requestForViewKey, rangeKeyResult.value, successData);
-      rowCache.protect(requestForViewKey, rangeKeyResult.value);
+      rowCache.commitSuccess(requestForViewKey, rangeKey, successData);
+      rowCache.protect(requestForViewKey, rangeKey);
       refreshRowByIdFromCache();
       dispatchQueryEvent({
         kind: "visible-range-success",
@@ -952,6 +845,17 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       });
       subscriptionsStore.update((s) => projectVisibleRange(s));
     });
+  };
+
+  const issueInitialFetch = (): void => {
+    if (destroyed) return;
+    if (!started) return;
+    const initial: Range =
+      options.initialRange ??
+      (capabilities.pagination === "cursor"
+        ? { kind: "cursor", direction: "next", limit: maxRowsPerRequest }
+        : { kind: "offset", offset: 0, limit: maxRowsPerRequest });
+    fetchSingleRange(initial);
   };
 
   const invalidate = (reason?: string): AdapterResult<void> => {
