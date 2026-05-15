@@ -1,6 +1,6 @@
 # Pull-model adapter contract with capability negotiation
 
-The grid owns all view state (filter, sort, group, selection, expanded groups, columns). The adapter is invoked via `getRows(query, { signal }) → Promise<GetRowsResult<TRow>>`, where a successful result wraps `{ rows, totalCount?, nextCursor?, prevCursor? }` and a failed result wraps a typed `GridError`. Query carries a `Range` that is either `{offset, limit}` or `{cursor, direction, limit}` — pagination mode is per-adapter, declared in `capabilities.pagination`. Filters are tree-shaped `and`/`or`/`not`/`predicate` expressions; columns are type-discriminated (`number`/`string`/`date`/`currency`/`boolean`/`enum`/`custom`). Adapters declare what they support — filter operators, random access, totalCount precision, grouping, aggregations, live updates — and the UI degrades honestly, hiding controls the adapter cannot honor. Errors are typed (`network` / `adapter` / `validation` / `aborted` / `unknown`) and reduced into the grid's state machine rather than thrown through UI code.
+The grid owns all view state (filter, sort, group, selection, expanded groups, columns). The adapter is invoked via `getRows(query, { signal }) → Promise<GetRowsResult<TRow>>`, where a successful result wraps `{ rows, totalCount?, nextCursor?, prevCursor? }` and a failed result wraps a typed `GridError`. Query carries a `Range` that is either `{offset, limit}` or `{cursor, direction, limit}` — pagination mode is per-adapter, declared in `capabilities.pagination`. Filters are tree-shaped `and`/`or`/`not`/`predicate` expressions; columns are type-discriminated (`number`/`string`/`date`/`currency`/`boolean`/`enum`/`custom`). Adapters declare what they support — filter operators, random access, totalCount precision, grouping, aggregations, live updates — and the UI degrades honestly, hiding controls the adapter cannot honor. Errors are typed (`network` / `adapter` / `validation` / `aborted` / `unknown` / `lifecycle` — see Phase 2 refinements) and reduced into the grid's state machine rather than thrown through UI code.
 
 We picked this over a push model (reactive store as the source of truth) because pull matches every common backend shape (REST, GraphQL, OData, DevExtreme, SQL) and lets us keep view state serializable for saved views and URL sync. Capability negotiation is non-negotiable for finance: an adapter that can only `eq`/`neq` must not show a `between` operator. The "array passthrough" case is not a special path — it's an `InMemoryAdapter` implementing the same contract locally.
 
@@ -9,3 +9,45 @@ We picked this over a push model (reactive store as the source of truth) because
 - Push model (adapter as reactive store) — rejected; turns every REST adapter into "fake a stream out of a paginated call," and breaks server-authoritative semantics.
 - No capability negotiation, adapters reject unsupported ops at query time — rejected; UI shows controls that silently fail.
 - Offset-only pagination — rejected; locks out Relay-style cursor APIs that finance shops actually have.
+
+## Phase 2 Refinements
+
+The decisions below extend this ADR's pull-model contract with the runtime details the `createGrid` runtime (Phase 2) needs.
+
+### Range planner selection
+
+The planner is selected by the combination of pagination mode and total-count precision, not pagination alone:
+
+- `offset` + `totalCount !== "none"` → random-access planner. Scrollbar represents total extent; arbitrary jump permitted.
+- `offset` + `totalCount: "none"` → incremental-window planner. Scrollbar represents the loaded window; load-more semantics.
+- `cursor` + any → incremental-window planner.
+
+This prevents the grid from drawing a scrollbar against an extent it cannot honestly claim. An `offset`-paginated REST adapter without a count endpoint correctly falls into incremental-window mode.
+
+### Approximate total clamp-on-reveal
+
+When `totalCount: "approximate"`, the grid renders against `estimatedTotalCount` initially and clamps to `observedTerminalCount` once a query reveals fewer rows than expected. Empty-tail rendering is prohibited.
+
+### Query state machine
+
+Per-range cache entries carry their own `loading | success | error` state. Grid-level `queryState` is synthesized from the current view query and the visible range:
+
+- `idle | loading | success | refreshing | error`
+- `refreshing` covers both view-query change (with previous data still rendered) and same-view refetch after invalidate.
+- `error` and `refreshing` preserve a `lastGood` snapshot — `viewQueryKey`, the previously rendered range's rows (the last successfully fetched visible range, not the entire logical result set), optional `totalCount`, and `fetchedAt` — so subscribers see a snapshot-consistent view of "what's displayed" and "what failed."
+
+### Transparent aborts
+
+Aborts caused by query supersession are never surfaced as public state — the state machine reflects only the latest issued query. Adapter-returned `GridErrorKind: "aborted"` for the current non-superseded request is treated as cancellation and preserves prior state. The typed `aborted` error still exists at the adapter boundary; it just does not flow into public grid state.
+
+### Refetch and invalidate
+
+`gridApi.refetch()` and `gridApi.invalidate(reason?)` are first-class methods. Adapter `onInvalidate` is routed through the same internal path. When `onInvalidate` arrives in the same scheduler tick as patches, the patches are discarded; invalidate wins and the grid transitions to `refreshing` with `lastGood` preserved.
+
+### Adapter swap
+
+Construction-only in v1. Adapter identity is fixed for the lifetime of a `GridApi`; to swap adapters, destroy and recreate the grid. A future `setAdapter` may layer on top, but only after the teardown/rebuild dance (abort inflight, clear cache, unsubscribe live, revalidate state, refetch) has been formalised.
+
+### Lifecycle error kind
+
+`GridErrorKind` adds a `"lifecycle"` member for post-destroy API calls. `"aborted"` stays tied to `AbortSignal` cancellation and is not overloaded for grid teardown.

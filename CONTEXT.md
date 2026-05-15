@@ -37,17 +37,28 @@ A specific filter operation (e.g. `eq`, `gt`, `between`, `contains`, `in`). Avai
 ### Columns
 
 **Column Definition**:
-A type-discriminated schema entry: `type: "number" | "string" | "date" | "currency" | "boolean" | "enum" | "actions" | "custom"`. The type drives default rendering, filter operators, sort comparator, alignment, aggregation defaults.
+A type-discriminated schema entry: `type: "number" | "string" | "date" | "currency" | "boolean" | "enum" | "actions" | "custom"`. The type drives default rendering, filter operators, sort comparator, alignment, aggregation defaults. _Shape only_ — at runtime a Column Definition plays one of the roles below.
+
+**Schema Column**:
+A **Column Definition** declared by an **Adapter** via `adapter.columns`. Authoritative for query semantics: `field`, `type`, and the server-translatable operators it permits. Always queryable.
+_Avoid_: "data column", "adapter column".
+
+**Column Overlay**:
+A view-only configuration applied to a **Schema Column** matched by `id`. Carries presentation (label, alignment, formatter, custom renderer, width, pinning) but never schema facts. Attempts to change `type`, `field`, or the queryable operator set fail at grid construction with a `validation` **GridError**.
+_Avoid_: "column override" (implies it can change schema; it cannot).
+
+**View-only Column**:
+A **Column Definition** declared by the grid whose `id` does not match any **Schema Column**. Must be either `type: "actions"` or `type: "custom"` without a `field` — any other shape (including a `field` reference) is rejected at construction. Renders values but is never referenced in a **Query**. Saved **Grid State** that sorts, filters, groups, or aggregates by a View-only Column fails validation and the previous query state is retained.
 
 **Actions Column**:
-A built-in **Column Definition** of type `"actions"` containing a list of **Row Actions**. Renders as inline buttons or a kebab menu.
+A built-in **View-only Column** of type `"actions"` containing a list of **Row Actions**. Renders as inline buttons or a kebab menu.
 
 **Field**:
 A top-level key into the row (`keyof TRow`). Server-translatable.
 _Avoid_: "accessor" (a TanStack term that conflates field with computed value).
 
 **ValueGetter**:
-A function `(row) => unknown` for computed or nested column values. **ValueGetter** columns are client-only by default — the adapter doesn't see them in **Queries**.
+A function `(row) => unknown` for computed or nested column values. **ValueGetter** columns are client-only by default — the adapter doesn't see them in **Queries**. A ValueGetter on a **Column Overlay** is display-only; it does not replace the schema's authoritative value used for query semantics.
 
 **Dotted Path**:
 A string like `"instrument.symbol"` usable as a **Field** only when the **Adapter** advertises `capabilities.dottedPaths: true`.

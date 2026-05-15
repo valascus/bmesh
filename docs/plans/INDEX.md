@@ -28,8 +28,8 @@
 |---|---|---|---|
 | 0 | Bootstrap | - [x] | - [ ] |
 | 1 | Core types + InMemoryAdapter | - [x] | - [ ] |
-| 2 | Core grid runtime | - [ ] | - [ ] |
-| 3 | React shell — base rendering | - [ ] | - [ ] |
+| 2 | Core grid runtime | - [x] | - [ ] |
+| 3 | React shell — base rendering | - [x] | - [ ] |
 | 4 | React shell — interactions | - [ ] | - [ ] |
 | 5 | React shell — column UI | - [ ] | - [ ] |
 | 6 | Themes | - [ ] | - [ ] |
@@ -90,7 +90,7 @@
 
 ## Phase 2 — Core grid runtime
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ⌛ plan written · **Plan file:** [2026-05-15-phase-02-core-grid-runtime.md](./2026-05-15-phase-02-core-grid-runtime.md)
 
 **Scope.** `createGrid({ adapter, columns, ... }) → GridApi`. Implements: query orchestration (debounce/coalesce filter/sort changes; auto-abort superseded queries via `AbortController`), row cache keyed by `(query-hash, range)`, request keying that drops stale responses, error reduction into typed state machine, viewport math (which rows are visible given scroll position + row height), fine-grained pub/sub keyed by `(rowId, field)` for cell subscribers + grid-level subscribers via `subscribe`/`getSnapshot` (React-compatible), `getRowId` validation, patch queue + RAF-batched apply + cell-update coalescing above threshold. Framework-agnostic; no DOM.
 
@@ -108,7 +108,7 @@
 
 ## Phase 3 — React shell, base rendering
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ⌛ plan written · **Plan file:** [2026-05-15-phase-03-react-shell-base-rendering.md](./2026-05-15-phase-03-react-shell-base-rendering.md)
 
 **Scope.** `@bgrid/react` ships the `<BGrid>` component + `FixedHeightDomRenderer`. DOM virtualization on both axes (rows + columns). Sticky header. Aggressive row pool (recycled DOM nodes, mutate cells instead of unmount/mount). Scroll container wires into the core's viewport math. `useSyncExternalStore` hooks bind cell DOM to the core's per-cell pub/sub channels. *Structural* CSS only — no colors, no borders, no fonts. The grid functions but is visually plain.
 

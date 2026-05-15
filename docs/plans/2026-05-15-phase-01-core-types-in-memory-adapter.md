@@ -41,39 +41,74 @@ If the superpowers workflow is available, use `executing-plans` to implement thi
 
 Implement and export these from `@bgrid/core`:
 
-- `Adapter<TRow>`
-- `AdapterCapabilities`
+**Adapter contract**
+
+- `Adapter<TRow>` — exposes `capabilities`, `columns`, `getRows`, optional `subscribe`, optional `exportRows`
+- `AdapterCapabilities` plus the sub-types `FilteringCapabilities`, `SortingCapabilities`, `GroupingCapabilities`, `AggregationCapabilities`, `MutationCapabilities`, `PaginationMode`, `TotalCountPrecision`, `AggregationFunction`, `ExportFormat`
+- `defaultInMemoryCapabilities` factory
 - `GetRowsRequest<TRow>`
-- `GetRowsResponse<TRow>`
+- `GetRowsResponse<TRow>` — a `kind`-discriminated union of `FlatGetRowsResponse<TRow>` (rows) and `GroupedGetRowsResponse<TRow>` (groups); shared fields in `GetRowsResponseBase<TRow>`
 - `GetRowsResult<TRow>`
-- `AdapterResult<T>`
-- `Query<TRow>`
-- `Range`
-- `FilterExpr<TRow>`
-- `Predicate<TRow>`
-- `Operator`
-- `SortClause<TRow>`
-- `GroupClause<TRow>`
-- `AggregationClause<TRow>`
-- `ColumnDef<TRow>` discriminated union
-- `Patch<TRow>` discriminated union
-- `GridError`
-- `GridState<TRow>`
-- `Selection<TRow>`
-- `RangeSelection<TRow>`
-- `Action<TRow>`
-- `InMemoryAdapter<TRow>`
+- `AdapterResult<T>`, `ok`, `err`
+- `GridError`, `GridErrorKind`, `gridError` factory (omits `cause` under `exactOptionalPropertyTypes`)
 
-Also implement internal helpers where they make the contract testable:
+**Query**
 
-- filter evaluation
-- sort comparators
-- grouping and aggregation
-- offset pagination
-- cursor pagination
-- CSV export
-- patch diffing for `setData`
+- `Query<TRow>`, `Range`, `OffsetRange`, `CursorRange`
+- `FilterExpr<TRow>`, `Predicate<TRow>`
+- `SortClause<TRow>`, `GroupClause<TRow>`, `AggregationClause<TRow>`
+
+**Operators**
+
+- `Operator` (string-literal constant object)
+- `allOperators`, `validOperatorsByColumnType`, `isOperatorValidForColumnType`
+
+**Columns**
+
+- `ColumnDef<TRow>` discriminated union with `NumberColumnDef`, `StringColumnDef`, `DateColumnDef`, `CurrencyColumnDef`, `BooleanColumnDef`, `EnumColumnDef`, `ActionsColumnDef`, `CustomColumnDef`
+- `FieldBackedColumnDef<TRow>`, `Field<TRow>`, `ValueGetter<TRow>`, `ColumnType`
+- `getColumnValue` (field wins over `valueGetter` for query semantics), `isFieldBackedColumn`
+
+**Actions**
+
+- `ActionBase`, `RowAction<TRow>`, `BulkAction<TRow>`, `Action<TRow>` (union of the two, discriminated by `scope: "row" | "bulk"`). Row actions receive a row; bulk actions receive a `Selection<TRow>` so an all-matching handler can forward the stored `Query` to a server bulk endpoint.
+
+**Filtering**
+
+- `evaluateFilter`, `validateFilter`
+
+**Grouping & aggregation**
+
+- `groupRows`, `GroupRow<TRow>` (`kind: "group"` synthetic-row discriminator)
+- `aggregateRows`, `AggregationResult`, `AggregationValue`
+
+**Live updates**
+
+- `Patch<TRow>` discriminated union: `cell-update`, `row-update`, `row-insert`, `row-delete`, `row-move`
+- `PatchObserver<TRow>` with optional `onPatches` and `onInvalidate`
+
+**Selection & grid state**
+
+- `Selection<TRow>` discriminated by `kind: "explicit" | "all-matching"`
+- `RangeSelection<TRow>`, `CellRef<TRow>`, `FocusedCell<TRow>` (type alias of `CellRef`)
+- `GridState<TRow>`, `GridStateSelection<TRow>` (array-backed serializable mirror)
+- `serializeSelection`, `deserializeSelection` for round-tripping `Set`-backed and array-backed shapes
+
+**In-memory adapter**
+
+- `InMemoryAdapter<TRow>`, `InMemoryAdapterOptions<TRow>`, `NullSortPolicy`
+- `aggregateInMemoryRows` alias of `aggregateRows`
+
+Internal helpers backing the contract:
+
+- filter evaluation and validation
+- sort comparators with configurable null-sort policy
+- grouping with typed group-key encoding that disambiguates `null`, `undefined`, `NaN`, and `Date` keys
+- offset and cursor pagination (cursor opaque via base64-encoded JSON)
+- CSV export with formula-injection prefixing
+- patch diffing for `setData` with `Date`-tolerant cell equality
 - query validation against capabilities and column definitions
+- shared adapter contract suite reusable by future adapters
 
 ## File Layout
 
@@ -106,14 +141,19 @@ packages/core/src/
     └── adapter-contract.ts
 ```
 
-Tests should live beside the modules they verify:
+Tests live beside the modules they verify:
 
 ```text
-packages/core/src/in-memory-adapter/in-memory-adapter.test.ts
+packages/core/src/adapter/errors.test.ts
+packages/core/src/columns/column-def.test.ts
 packages/core/src/filtering/evaluate-filter.test.ts
 packages/core/src/grouping/aggregate.test.ts
+packages/core/src/in-memory-adapter/in-memory-adapter.test.ts
+packages/core/src/selection/selection.test.ts
 packages/core/src/testing/adapter-contract.test.ts
 ```
+
+The Phase 0 `smoke.test.ts` is removed as part of step 1.
 
 ## Type Design
 
@@ -122,9 +162,12 @@ packages/core/src/testing/adapter-contract.test.ts
 `Adapter<TRow>` must expose:
 
 - `capabilities: AdapterCapabilities`
-- `getRows(query: Query<TRow>, ctx: { signal?: AbortSignal }): Promise<GetRowsResult<TRow>>`
+- `columns: readonly ColumnDef<TRow>[]` — required so adapter-side concerns that need schema (CSV export, validation) work uniformly across local and remote adapters
+- `getRows(query: Query<TRow>, ctx?: { signal?: AbortSignal }): Promise<GetRowsResult<TRow>>`
 - optional `subscribe(observer): () => void`
-- optional `exportRows(query, format, ctx): Promise<AdapterResult<Blob | string | Uint8Array>>`
+- optional `exportRows(query, format, ctx?): Promise<AdapterResult<Blob | string | Uint8Array>>`
+
+`GetRowsResponse<TRow>` is a discriminated union: `{ kind: "flat", rows }` or `{ kind: "grouped", groups }`. Grouped queries always return groups; flat queries always return rows. This removes the per-row `__synthetic` check consumers would otherwise have to do on every iteration and lets later phases attach group-only fields (e.g. `totalGroupCount`) without polluting flat responses.
 
 Use `AbortSignal` in the type surface even though `InMemoryAdapter` will usually resolve synchronously. The contract needs to match future REST and DevExtreme adapters.
 
@@ -174,7 +217,18 @@ Do not include UI-only concepts like selected rows, focused cell, column menus, 
 - `actions`
 - `custom`
 
-Field-backed columns are server-translatable. ValueGetter columns are client-only unless a future adapter explicitly supports them. `InMemoryAdapter` may evaluate ValueGetter columns locally, but query validation must make that distinction visible for remote adapters later.
+Field-backed columns are server-translatable. ValueGetter columns are client-only unless a future adapter explicitly supports them.
+
+**Query semantics rule:** when a column declares both `field` and `valueGetter`, the field wins for filter/sort/group/aggregate. `getColumnValue` enforces this — it returns `row[column.field]` first and only consults `valueGetter` for non-field-backed columns. This keeps `InMemoryAdapter` results consistent with what a future remote adapter (which only sees `field`) will produce. The valueGetter remains for display/rendering purposes; downstream packages may introduce a separate `getColumnDisplayValue` if needed.
+
+### Actions
+
+`Action<TRow>` is a discriminated union by `scope`:
+
+- `RowAction<TRow>` — `scope: "row"`, `onClick: (row: TRow) => void | Promise<void>`. Surfaced by `ActionsColumnDef` (which only accepts `RowAction`) or a row-level context menu.
+- `BulkAction<TRow>` — `scope: "bulk"`, `onClick: (selection: Selection<TRow>) => void | Promise<void>`. Receives either kind of `Selection`; an all-matching handler reads `selection.query` and forwards it to a bulk endpoint instead of iterating row IDs.
+
+Both share `ActionBase` (`id`, `label`, `icon?`, `tone?`, `requiresConfirm?`).
 
 ### Errors
 
@@ -255,6 +309,12 @@ Operator availability must be the intersection of:
 
 Invalid operator/type combinations must produce a validation error, not a silent empty result.
 
+**Nullish-value semantics (decided in Phase 1):**
+
+- Comparison operators (`gt`/`gte`/`lt`/`lte`/`between`) match nothing when either side is null/undefined — null comparisons evaluate to false, matching SQL three-valued-logic resolution in a `WHERE` clause.
+- String operators (`contains`/`startsWith`/`endsWith`) require both sides to be non-null. A nullish predicate value does not match every row. The empty-string case (`value: ""`) still matches every non-null string, matching JS `String.prototype.includes("")` semantics; this is intentional and documented.
+- `eq` / `neq` use a normalized comparable that maps `Date` to `getTime()` so semantically equal `Date` instances compare equal across object identities.
+
 ### Sorting
 
 Support stable multi-sort with:
@@ -276,7 +336,17 @@ Support grouping over field-backed columns and aggregate functions:
 - `min`
 - `max`
 
-Group rows should be synthetic rows with stable IDs derived from group keys and levels. Avoid leaking arbitrary display formatting into group data. Formatting belongs in the shell.
+Group rows are synthetic rows discriminated by `kind: "group"` (consistent with the other tagged unions in core) and carry stable IDs derived from group keys and levels. Avoid leaking arbitrary display formatting into group data. Formatting belongs in the shell.
+
+**Group key encoding:** keys are encoded as `${typeof}:${JSON.stringify(value)}` with explicit branches for `undefined`, `NaN`, and `Date` so that semantically distinct keys (`null` vs the string `"null"`, `undefined` vs `NaN`) do not collide in the synthetic ID. Dates serialize as `date:<ISO>`.
+
+**Aggregation null handling (decided in Phase 1):**
+
+- `count` counts rows regardless of nullness in the targeted field (matches SQL `COUNT(*)` rather than `COUNT(field)`).
+- `sum` / `avg` return `null` when every contributing value is null or non-numeric. They do not silently return `0` for an all-null column — that would be a P&L footgun.
+- `min` / `max` return `null` when no comparable value exists, otherwise return the original value (preserving `Date` identity).
+
+**Group bucket performance:** the bucketer uses mutating `bucket.push(row)` rather than `[...bucket, row]` to keep grouping O(N) rather than O(N²) for skewed group distributions.
 
 ### Pagination
 
@@ -285,7 +355,9 @@ Support both range modes:
 - offset: `{ kind: "offset", offset, limit }`
 - cursor: `{ kind: "cursor", cursor?, direction, limit }`
 
-Cursors should be opaque strings. For the in-memory implementation, encode enough state to round-trip deterministically, but do not expose cursor internals as public API.
+Cursors are opaque strings. The in-memory implementation base64-encodes a JSON payload (`{ offset }`) via small `encodeBase64`/`decodeBase64` helpers so a future swap to `Buffer.from(...).toString("base64url")` (or a signed cursor) is a single-file change. Cursor internals are never asserted in tests — only navigation semantics (`next` from start, `next` past end with `nextCursor` undefined, `prev` back to start).
+
+Range validation (mode matches capability, limit ≥ 0, offset ≥ 0) runs before materialization so unsupported ranges fail fast.
 
 ### Live Updates
 
@@ -301,6 +373,14 @@ Implement `subscribe` and `setData(nextRows)` in `InMemoryAdapter`.
 
 Structural patches must preserve order. For stable row IDs, the in-memory diff should be O(rows * declared field columns) and should avoid row-wide updates when a minimal field-level patch is practical. The grid runtime will still coalesce cell updates later, but the adapter should not throw away useful cell granularity up front.
 
+**Cell equality (decided in Phase 1):** the diff uses a `Date`-tolerant comparator (`Date` → `getTime()` before `Object.is`) so re-parsed JSON rows do not produce phantom `cell-update` patches for unchanged timestamps. Plain values continue to use `Object.is`.
+
+**Active-view tracking:** `getRows` remembers the last query's filtered+sorted row-id sequence (the materialized view, not the page). `setData` re-materializes the last flat query and emits view-relative `row-insert`/`row-delete`/`row-move` patches against that sequence; raw structural diffs are filtered out. `#lastQuery` and `#lastViewIds` are updated only after pagination succeeds, so a failed cursor on `getRows` does not corrupt subsequent `setData` tracking. Grouped queries skip view-tracking entirely and emit `onInvalidate("Grouped query changed.")` plus the raw cell patches on `setData`.
+
+**Patch index space:** `row-insert.index`, `row-delete.index`, and `row-move.fromIndex`/`toIndex` refer to the adapter-authoritative materialized view (or raw adapter order before any query is active), documented inline on the `Patch` discriminants.
+
+**`onPatches` + `onInvalidate` co-emission:** when a grouped subscriber exists, `setData` may emit both signals in the same batch. Observers should treat `onInvalidate` as authoritative and discard any accompanying patches; this is a planned `PatchObserver` doc clarification in Phase 2.
+
 ### CSV Export
 
 Implement `exportRows(query, "csv")` returning a CSV string.
@@ -308,11 +388,18 @@ Implement `exportRows(query, "csv")` returning a CSV string.
 Rules:
 
 - use current query filtering and sorting
+- apply the query range (export is bounded by the query, consistent with `getRows`)
 - respect column order from the adapter's column definitions
 - skip `actions` columns
 - escape quotes, commas, CRLF, and LF correctly
 - render nullish values as empty fields
+- emit `Date` values as ISO strings
+- **prefix formula-like values** (`=`, `+`, `-`, `@`) with a single quote to prevent CSV/formula injection in Excel/LibreOffice — important for finance exports
 - keep formatting minimal; richer formatting belongs to export packages later
+
+Format gating is intentional: even if a caller overrides `capabilities.exportFormats` to advertise `"xlsx"`, the Phase 1 adapter returns a `validation` `GridError` because xlsx is not yet implemented. Phase 2+ may filter the override at construction.
+
+Validation and abort handling run before CSV generation so caller-visible failure modes are uniform with `getRows`.
 
 ## Implementation Plan
 
@@ -471,10 +558,11 @@ git commit -m "feat(core): add in-memory csv export"
 ### 12. Add Selection, Action, And GridState Types
 
 1. Implement `Selection<TRow>` with explicit and all-matching variants.
-2. Implement `RangeSelection<TRow>` and `FocusedCell` if needed by `GridState`.
-3. Implement `Action<TRow>`.
-4. Implement `GridState<TRow>` as a versioned JSON snapshot type.
-5. Add compile-focused tests to ensure examples from `CONTEXT.md` type-check, excluding `Match` and `MatchSet`, which are introduced by `@bgrid/multi-grid`.
+2. Implement `RangeSelection<TRow>` and `FocusedCell` as a `CellRef<TRow>` alias.
+3. Implement `RowAction<TRow>` / `BulkAction<TRow>` (sharing `ActionBase`) and the `Action<TRow>` union discriminated by `scope`.
+4. Implement `GridState<TRow>` as a versioned JSON snapshot type, plus `GridStateSelection<TRow>` (array-backed mirror of `Selection<TRow>`'s `Set`-backed runtime form).
+5. Implement `serializeSelection` / `deserializeSelection` so consumers do not hand-roll Set/array conversion.
+6. Add tests that exercise the `CONTEXT.md` dialogue — including a bulk action receiving an all-matching selection and reading its stored `Query`. Skip `Match` / `MatchSet` (@bgrid/multi-grid).
 7. Commit:
 
 ```sh
@@ -506,24 +594,70 @@ git commit -m "chore(core): finalize phase 1 api"
 
 ## Exit Criteria
 
-- Public core types compile under strict TypeScript settings.
-- `InMemoryAdapter` implements the same contract future remote adapters will implement.
-- Adapter contract tests pass against `InMemoryAdapter`.
-- Unit tests cover all supported filter operators.
-- Unit tests cover stable multi-sort and null behavior.
-- Unit tests cover grouping and aggregations.
-- Unit tests cover offset and cursor pagination.
-- Unit tests cover capability validation failures.
-- Unit tests cover `subscribe` and `setData` patch sequences, including cell-granular patching for stable row IDs.
-- CSV export returns valid CSV for filtered and sorted data.
-- `bun run test:coverage` reports greater than 90% coverage for `src/in-memory-adapter`.
-- No DOM or React dependency is introduced into `@bgrid/core`.
+All Phase 1 exit criteria are met:
+
+- [x] Public core types compile under strict TypeScript settings (`bun run typecheck` clean under `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`).
+- [x] `InMemoryAdapter` implements the same contract future remote adapters will implement (`columns` is part of the `Adapter<TRow>` interface).
+- [x] Adapter contract tests pass against `InMemoryAdapter` in both `offset` and `cursor` modes, including `prev` cursor navigation.
+- [x] Unit tests cover all supported filter operators, including nullish predicate semantics for string operators and date equality.
+- [x] Unit tests cover stable multi-sort, null-sort policy, and `Date` sort stability.
+- [x] Unit tests cover grouping and aggregations, including `sum`/`avg` over all-null fields and distinct encoding of `null`/`undefined`/`NaN` group keys.
+- [x] Unit tests cover offset and cursor pagination, including grouped pagination and malformed/negative-offset cursors.
+- [x] Unit tests cover capability validation failures (filtering, sorting, multi-sort, grouping, group depth, aggregation function, aggregation field, range, pagination mode, export format).
+- [x] Unit tests cover `subscribe` and `setData` patch sequences, including: one cell change → exactly one `cell-update`; identical input → zero patches; `Date` re-instantiation with same timestamp → zero patches; active-view insert/delete/move when filter membership or sort order changes; grouped subscribers receive `onInvalidate`; unsubscribe stops future emissions.
+- [x] CSV export returns valid CSV for filtered, sorted, and paginated data; escapes commas/quotes/CRLF/LF; emits `Date` as ISO; prefixes formula-like values with `'`; skips `actions` columns; supports value-getter custom columns and blanks fieldless customs.
+- [x] `bun run test:coverage` reports **97.86 % statements** / 91.75 % branches overall, with `src/in-memory-adapter` at **99.59 % statements** / 97.76 % branches — well over the 90 % target.
+- [x] Selection round-trips via `serializeSelection` / `deserializeSelection`; the CONTEXT.md "select-all-across-pages → bulk action receives Query" dialogue type-checks and runs.
+- [x] No DOM or React dependency is introduced into `@bgrid/core`.
 
 ## Risks And Mitigations
 
-- **Type surface grows too broad:** Keep UI concepts out of `Query`. Put grid UI state only in `GridState`.
-- **Remote adapters inherit in-memory assumptions:** Keep ValueGetter evaluation local-only and mark server-translatable fields clearly.
-- **Cursor behavior leaks internals:** Treat cursor strings as opaque in tests; only assert navigation semantics.
-- **Patch diffing becomes too expensive:** Require practical minimality for stable row IDs and declared field columns, but do not implement arbitrary edit-distance optimization across whole datasets.
-- **Grouping shape conflicts with later React rendering:** Keep group row data semantic and unformatted. React shell decides display.
-- **CSV export scope ambiguity:** Phase 1 adapter export applies a query and returns CSV. Grid-level export scopes are refined in Phase 15.
+- **Type surface grows too broad:** Keep UI concepts out of `Query`. Put grid UI state only in `GridState`. _Resolved: `Query<TRow>` carries only adapter-facing fields; `GridState<TRow>` is the snapshot type._
+- **Remote adapters inherit in-memory assumptions:** Keep ValueGetter evaluation local-only and mark server-translatable fields clearly. _Resolved: `getColumnValue` prefers `field` over `valueGetter`, so `InMemoryAdapter` and a future REST adapter return the same rows for the same query._
+- **Cursor behavior leaks internals:** Treat cursor strings as opaque in tests; only assert navigation semantics. _Resolved: base64-wrapped JSON via helpers; tests only assert `nextCursor`/`prevCursor` presence and round-trip._
+- **Patch diffing becomes too expensive:** Require practical minimality for stable row IDs and declared field columns, but do not implement arbitrary edit-distance optimization across whole datasets. _Resolved: diff is O(rows × declared field columns); `Date`-tolerant equality prevents phantom patches._
+- **Grouping shape conflicts with later React rendering:** Keep group row data semantic and unformatted. React shell decides display. _Resolved: `GroupRow<TRow>` carries `field`, `key`, `level`, `rowCount`, `aggregations`, `children`; no formatted strings._
+- **CSV export scope ambiguity:** Phase 1 adapter export applies a query and returns CSV. Grid-level export scopes are refined in Phase 15. _Standing: matches the plan; grid-level "export everything regardless of pagination" is deferred._
+
+## Implementation Notes
+
+The following deviations and decisions emerged during implementation. Document them here so Phase 2+ does not re-litigate.
+
+### Refinements vs the original plan
+
+- **Discriminated `GetRowsResponse`.** Original draft mixed `(TRow | GroupRow<TRow>)[]` in one array. Shipped as `FlatGetRowsResponse<TRow>` / `GroupedGetRowsResponse<TRow>` (with `GetRowsResponseBase<TRow>` shared fields) keyed by `kind`. Consumers branch once at the top of the response, not per row.
+- **`Adapter.columns` is part of the contract.** Needed by adapter-side export and uniform validation; remote adapters will populate from their schema endpoint or compile-time column defs.
+- **`Action<TRow>` split into `RowAction` + `BulkAction`.** Original `Action<TRow>` only modeled row callbacks. Bulk actions need `Selection<TRow>` (so all-matching handlers can forward `Query` to a server bulk endpoint), so the union is discriminated by `scope`. `ActionsColumnDef` only accepts `RowAction<TRow>`.
+- **Selection serialization helpers shipped.** `Selection<TRow>` uses `Set` at runtime; `GridStateSelection<TRow>` uses arrays for serialization. `serializeSelection` / `deserializeSelection` close that gap so consumers do not hand-roll the conversion.
+- **`GroupRow` discriminator is `kind: "group"`.** The original draft used `__bgridSynthetic`; switched to `kind` to align with every other tagged union in core (`Patch`, `FilterExpr`, `Range`, `Selection`).
+- **`FocusedCell<TRow>` is a type alias of `CellRef<TRow>`.** Originally drafted as an empty `interface ... extends CellRef {}`, which `oxlint` flags and which adds zero type information.
+- **`#fieldColumnsByField` cached at construction.** `InMemoryAdapter` builds the field-to-column map once; sort, validation, and aggregation share the cache.
+- **View tracking commits after pagination.** `#lastQuery` and `#lastViewIds` are assigned only after `#paginate` succeeds, so a failed cursor on `getRows` does not corrupt subsequent `setData` view-relative patches.
+
+### Semantic decisions pinned by tests
+
+- Null/undefined predicate values do not match for string operators; empty string still matches every non-null string (JS `String.includes("")` semantics, documented in `operators.ts`).
+- Comparison operators return false when either operand is null/undefined (SQL three-valued-logic behaviour in a `WHERE` clause).
+- `sum`/`avg` return `null` when no contributing value is numeric (not `0`).
+- `count` counts rows regardless of nullness — matches `COUNT(*)`.
+- `min`/`max` preserve original value identity (notably `Date`).
+- Group key encoding distinguishes `null`, `undefined`, `NaN`, and `Date` keys (no collisions).
+- CSV escapes formula-leading characters (`=+-@`) with a leading single quote.
+- `getColumnValue` prefers `field` over `valueGetter` for query semantics; downstream packages may add a separate display-value path.
+- `setData` for an active grouped query emits `onInvalidate("Grouped query changed.")` and may co-emit cell patches — observers treat `onInvalidate` as authoritative.
+
+### Test surface beyond the original enumeration
+
+- `adapter/errors.test.ts` covers the `gridError` cause-omit branch.
+- `columns/column-def.test.ts` covers `getColumnValue` for custom + valueGetter and blank custom columns.
+- `selection/selection.test.ts` covers explicit and all-matching serialization, optional-range omission, and an end-to-end CONTEXT.md dialogue assertion (bulk action receiving an all-matching selection and reading `.query`).
+- The adapter contract suite now exercises `prev`-direction cursor pagination.
+- `in-memory-adapter` tests cover: pinned rows + `totalCount: "none"`, grouped pagination, grouped `totalCount: "none"`, Date sort stability, multi-sort/grouping-depth/aggregation-function/aggregation-field validation errors, xlsx-capability-override rejection, formula prefixing, structural-raw-patch filtering on `setData`, and grouped subscriber unsubscribe.
+
+### Forward-looking hooks for Phase 2+
+
+- `PatchObserver` should document that `onInvalidate` takes precedence when co-emitted with `onPatches`.
+- `Adapter.exportRows` capability declaration is currently allowed to lie (override `exportFormats` ⇒ runtime `validation` error). Consider filtering the override at construction in Phase 2.
+- Pinned-rows arrays (`#pinnedTop` / `#pinnedBottom`) are not defensively copied in the constructor while `#rows` and `columns` are. Align in Phase 2 if pinned arrays gain mutability.
+- A `getColumnDisplayValue` companion to `getColumnValue` may be needed once the renderer lands, to keep query-truth and display-truth visibly separate.
+- `Date` `min`/`max` aggregation has a code path (preserves `Date` identity) but no dedicated test; the renderer phase should add one when display formatting is wired up.
