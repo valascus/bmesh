@@ -64,6 +64,8 @@ export { aggregateRows } from "./grouping/aggregate";
 export type { AggregationResult, AggregationValue } from "./grouping/aggregate";
 export { groupRows } from "./grouping/group-rows";
 export type { GroupRow } from "./grouping/group-rows";
+export { createDefaultScheduler } from "./grid/scheduler";
+export type { Scheduler } from "./grid/scheduler";
 export { InMemoryAdapter, aggregateInMemoryRows } from "./in-memory-adapter/in-memory-adapter";
 export type { InMemoryAdapterOptions, NullSortPolicy } from "./in-memory-adapter/in-memory-adapter";
 export type { Patch, PatchObserver } from "./live/patch";
