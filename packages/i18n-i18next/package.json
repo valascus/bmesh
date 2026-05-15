@@ -1,0 +1,22 @@
+{
+  "name": "@bgrid/i18n-i18next",
+  "version": "0.0.0",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsdown src/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap"
+  },
+  "peerDependencies": {
+    "i18next": "^25.0.0"
+  }
+}

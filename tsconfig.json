@@ -1,0 +1,38 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "./packages/adapter-devextreme"
+    },
+    {
+      "path": "./packages/adapter-rest"
+    },
+    {
+      "path": "./packages/core"
+    },
+    {
+      "path": "./packages/export-excel"
+    },
+    {
+      "path": "./packages/i18n-i18next"
+    },
+    {
+      "path": "./packages/multi-grid"
+    },
+    {
+      "path": "./packages/react"
+    },
+    {
+      "path": "./packages/finance"
+    },
+    {
+      "path": "./packages/themes"
+    },
+    {
+      "path": "./apps/docs"
+    },
+    {
+      "path": "./apps/examples"
+    }
+  ]
+}

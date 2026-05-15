@@ -1,0 +1,487 @@
+# bgrid v1 Implementation Roadmap
+
+> **For agentic workers:** This is an INDEX of phase plans, not a single executable plan. Each phase has (or will have) its own detailed plan file at `docs/plans/YYYY-MM-DD-phase-NN-<slug>.md`. Use **superpowers:writing-plans** to draft the next phase's detailed plan when ready. Use **superpowers:subagent-driven-development** or **superpowers:executing-plans** to execute a phase.
+
+**Goal:** Ship `bgrid` v1 — a finance-ready, framework-agnostic data grid with React shell, in 22 phases, ending at a first `0.1.0` public release.
+
+**Architecture authority:** `CONTEXT.md` (glossary) + `docs/adr/0001..0007` (load-bearing decisions). Every phase below must respect those.
+
+**Tech stack:** TypeScript (strict + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`), Bun (workspaces + package/script runner), Vitest (unit tests), tsdown (build), oxlint (lint), oxfmt (format), Playwright (browser tests), Changesets (release), GitHub Actions (CI). React 19 for the shell. BaseUI for menu/dialog primitives. ExcelJS (peer-dep) for `@bgrid/export-excel`.
+
+---
+
+## Conventions for phase plans
+
+- **One phase per file.** Filename: `2026-MM-DD-phase-NN-<slug>.md`.
+- **Each phase plan opens with the writing-plans header** (Goal / Architecture / Tech Stack / "REQUIRED SUB-SKILL" pointer).
+- **Tasks are bite-sized** (2–5 minutes each, TDD: test → run-fail → impl → run-pass → commit).
+- **No placeholders.** Every code step shows actual code. No "TODO: add error handling."
+- **DRY, YAGNI, TDD, frequent commits.** Each task ends with a `git commit` step.
+- **Status legend** (used in this INDEX):
+  - ☐ — not started
+  - ⌛ — plan written, implementation underway
+  - ☑ — plan written, implementation complete & merged
+
+## Status tracking
+
+| # | Phase | Plan written | Impl complete |
+|---|---|---|---|
+| 0 | Bootstrap | - [x] | - [ ] |
+| 1 | Core types + InMemoryAdapter | - [x] | - [ ] |
+| 2 | Core grid runtime | - [ ] | - [ ] |
+| 3 | React shell — base rendering | - [ ] | - [ ] |
+| 4 | React shell — interactions | - [ ] | - [ ] |
+| 5 | React shell — column UI | - [ ] | - [ ] |
+| 6 | Themes | - [ ] | - [ ] |
+| 7 | Filtering UI | - [ ] | - [ ] |
+| 8 | Grouping + pinned summary rows | - [ ] | - [ ] |
+| 9 | Detail rows | - [ ] | - [ ] |
+| 10 | Conditional formatting | - [ ] | - [ ] |
+| 11 | Actions + context menu + bulk toolbar | - [ ] | - [ ] |
+| 12 | Select-all-across-pages | - [ ] | - [ ] |
+| 13 | Live updates | - [ ] | - [ ] |
+| 14 | State persistence + URL sync | - [ ] | - [ ] |
+| 15 | Export + print | - [ ] | - [ ] |
+| 16 | REST adapter | - [ ] | - [ ] |
+| 17 | DevExtreme adapter | - [ ] | - [ ] |
+| 18 | Finance helpers | - [ ] | - [ ] |
+| 19 | Multi-grid | - [ ] | - [ ] |
+| 20 | i18n bridge | - [ ] | - [ ] |
+| 21 | Docs site + examples | - [ ] | - [ ] |
+| 22 | Release prep | - [ ] | - [ ] |
+
+---
+
+## Phase 0 — Bootstrap
+
+**Status:** ⌛ plan written · **Plan file:** [2026-05-15-phase-00-bootstrap.md](./2026-05-15-phase-00-bootstrap.md)
+
+**Scope.** Stand up the monorepo: Bun workspaces glob, root `package.json`, shared `tsconfig.base.json`, `tsdown` config skeleton, `oxlint`/`oxfmt` configs, Vitest setup with happy-dom available for future DOM tests, Playwright skeleton, GitHub Actions workflow (lint+test+build on PR), Changesets initialized, README at root, `LICENSE` (MIT), empty `packages/*` directories for the named v1 packages, `apps/docs` + `apps/examples` skeletons. No grid code.
+
+**Packages touched.** Workspace root + package skeletons (no code yet) for: `core`, `react`, `themes`, `multi-grid`, `finance`, `export-excel`, `adapter-rest`, `adapter-devextreme`, `i18n-i18next`. Plus `apps/docs`, `apps/examples`.
+
+**Prerequisites.** None.
+
+**Exit criteria.** `bun install` succeeds. `bun run lint` passes (against empty source). `bun run test` runs Vitest and passes. `bun run build` exits successfully (no-op). CI green on a trivial PR. `bun run changeset` runs and prompts.
+
+**Deliverables.** A working monorepo skeleton you can clone, install, lint, test, build, and CI. First commit on `main`.
+
+**Relevant ADRs/Context.** ADR-0001 (headless core + shells). Tooling stack decisions Q19, Q20 (license/dist).
+
+---
+
+## Phase 1 — Core types + InMemoryAdapter
+
+**Status:** ⌛ plan written · **Plan file:** [2026-05-15-phase-01-core-types-in-memory-adapter.md](./2026-05-15-phase-01-core-types-in-memory-adapter.md)
+
+**Scope.** Implement every TypeScript type from CONTEXT.md inside `@bgrid/core`: `Adapter<TRow>`, `AdapterCapabilities`, `Query<TRow>`, `Range`, `FilterExpr<TRow>`, `Predicate`, `Operator`, `SortClause<TRow>`, `GroupClause<TRow>`, `AggregationClause<TRow>`, `ColumnDef<TRow>` discriminated union, `Patch<TRow>` union, `GridError`, `GridState`, `Selection<TRow>`, `Action`. Then build `InMemoryAdapter<TRow>` against those types — a reference implementation passing every contract test (filter operators per column type, multi-sort, server-side-style grouping done locally, aggregations, pagination in both offset and cursor modes, capability declaration, totalCount precision, optional `subscribe` with granular synthetic patches when `setData` is called, optional `exportRows` to CSV string). `Match` and `MatchSet` belong to `@bgrid/multi-grid`, not core.
+
+**Packages touched.** `@bgrid/core` only.
+
+**Prerequisites.** Phase 0.
+
+**Exit criteria.** All adapter-contract types compile under strict mode. `InMemoryAdapter` has unit-test coverage for: every operator × every column type combination, multi-sort with nulls handling, group rollup with aggregations, offset and cursor pagination round-trips, capability gating, `subscribe` emits correct patch sequences on `setData`. No DOM, no React. Coverage > 90% on `core/src/in-memory-adapter`.
+
+**Deliverables.** `@bgrid/core` ships a typed `Adapter` contract + a tested `InMemoryAdapter`. Anyone else can write a new adapter against these types alone.
+
+**Relevant ADRs/Context.** ADR-0002 (pull-model adapter, capability negotiation). CONTEXT.md sections on Adapter, Capability, Query, Range, Filter Expression, Predicate, Operator, Selection.
+
+---
+
+## Phase 2 — Core grid runtime
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** `createGrid({ adapter, columns, ... }) → GridApi`. Implements: query orchestration (debounce/coalesce filter/sort changes; auto-abort superseded queries via `AbortController`), row cache keyed by `(query-hash, range)`, request keying that drops stale responses, error reduction into typed state machine, viewport math (which rows are visible given scroll position + row height), fine-grained pub/sub keyed by `(rowId, field)` for cell subscribers + grid-level subscribers via `subscribe`/`getSnapshot` (React-compatible), `getRowId` validation, patch queue + RAF-batched apply + cell-update coalescing above threshold. Framework-agnostic; no DOM.
+
+**Packages touched.** `@bgrid/core`.
+
+**Prerequisites.** Phase 1.
+
+**Exit criteria.** `createGrid` is fully driveable from a test: set filter, observe query state transition `idle → loading → success`, observe row cache populated, simulate abort, observe error in state. Patch coalescing tested under simulated burst (10k cell-updates → < N applied DOM patches per frame). All without rendering anything.
+
+**Deliverables.** A headless grid that can be programmatically driven and verified, with sub-millisecond cell-update latency for visible cells.
+
+**Relevant ADRs/Context.** ADR-0002 (pull model), ADR-0003 (live updates, server-authoritative), ADR-0004 (renderer mode abstraction surface).
+
+---
+
+## Phase 3 — React shell, base rendering
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** `@bgrid/react` ships the `<BGrid>` component + `FixedHeightDomRenderer`. DOM virtualization on both axes (rows + columns). Sticky header. Aggressive row pool (recycled DOM nodes, mutate cells instead of unmount/mount). Scroll container wires into the core's viewport math. `useSyncExternalStore` hooks bind cell DOM to the core's per-cell pub/sub channels. *Structural* CSS only — no colors, no borders, no fonts. The grid functions but is visually plain.
+
+**Packages touched.** `@bgrid/react`.
+
+**Prerequisites.** Phase 2.
+
+**Exit criteria.** Run a Vite dev page with `<BGrid adapter={inMemory(rows)} columns={...}/>`; scroll smoothly through 100k rows at 60fps; cells update via patches with no full re-renders; column virtualization keeps DOM node count bounded. Tested via Playwright for scroll behavior + virtualization correctness; unit tests with @testing-library/react for component shape.
+
+**Deliverables.** First browser-visible grid. Demo lives in `apps/examples`.
+
+**Relevant ADRs/Context.** ADR-0001 (React shell), ADR-0004 (renderer mode), ADR-0005 (structural CSS only).
+
+---
+
+## Phase 4 — React shell, interactions
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** WAI-ARIA Data Grid pattern in markup. Keyboard map: arrows / Home / End / Ctrl+Home / Ctrl+End / PageUp / PageDown / Tab / Shift+Tab / Space / Shift+Space / Ctrl+A / Ctrl+C / Shift+arrows / Esc. Focused cell management (one tab stop on the grid; arrows internal). Selection model wiring: row multi-select, range selection (click+drag, Shift+arrows extend, Ctrl+click multi-range). Copy-as-TSV on Ctrl+C respecting type-aware value formatters. `aria-live` status region for "sorted by X ascending", "12,400 rows filtered", "3 rows selected", "loading…". Confirm-prompt threshold on Ctrl+A.
+
+**Packages touched.** `@bgrid/react`.
+
+**Prerequisites.** Phase 3.
+
+**Exit criteria.** Full keyboard nav verified in Playwright. Screen-reader output verified by accessibility test (`@axe-core/playwright`). Range copy/paste TSV verified across at least 3 column types (number, currency, date).
+
+**Deliverables.** Trader-grade keyboard grid.
+
+**Relevant ADRs/Context.** Q17 (a11y scope). CONTEXT.md: Focused Cell, Range Selection.
+
+---
+
+## Phase 5 — React shell, column UI
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** Left and right pinned columns rendered in sticky scroll containers sharing vertical scroll with main viewport. Sort indicator chevrons in column headers (single & multi-sort with sequence numbers). Column resize handles. Column reorder (drag). Column visibility toggle. Column menu opened via header button or Alt+Down: contains sort asc/desc/clear, pin left/right/unpin, hide, autosize. No filter UI yet (that's Phase 7).
+
+**Packages touched.** `@bgrid/react`.
+
+**Prerequisites.** Phase 3.
+
+**Exit criteria.** All column-state mutations round-trip through `GridApi` (single source of truth), survive grid remount via `applyState`. Drag-reorder + resize work with mouse and keyboard (a11y). Pinned columns RTL-correct via CSS logical properties.
+
+**Deliverables.** Full column manipulation UX.
+
+**Relevant ADRs/Context.** Q5/Q15 (pinned columns + state). CONTEXT.md: Pinned Column.
+
+---
+
+## Phase 6 — Themes
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** Audit `@bgrid/react` structural CSS to confirm zero visual opinions (no color/border/font in structural rules). Build `@bgrid/themes` package: `light.css` and `dark.css` with full `--bgrid-*` design token set, including `--bgrid-tone-{danger,success,warning,info,neutral}-{bg,fg,border}` for downstream `@bgrid/finance`. Print stylesheet (`@media print`): removes virtualization, repeats `<thead>`, page-break-inside on rows, expands pinned rows, hides actions column. Compact + comfortable density variants. `font-variant-numeric: tabular-nums` automatic on number/currency/percent/date cells.
+
+**Packages touched.** `@bgrid/themes` (new), `@bgrid/react` (audit only).
+
+**Prerequisites.** Phase 3 (so there are class names to style).
+
+**Exit criteria.** Visual regression suite (Playwright screenshot) for light + dark + compact + comfortable in `apps/examples`. Print preview screenshot verified. RTL screenshot verified. Audit: zero visual rules in `@bgrid/react` structural CSS.
+
+**Deliverables.** Pretty-out-of-the-box grid.
+
+**Relevant ADRs/Context.** ADR-0005 (structural vs themes split). Q11/Q18 (CSS + i18n).
+
+---
+
+## Phase 7 — Filtering UI
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** Column-header chip filter UI per column type: text input with operator picker (eq/contains/startsWith/endsWith/in for strings; range/eq/in for numbers; date-range picker for dates; multi-select for enums; toggle for booleans). Filter state merges into the `FilterExpr` tree as a single per-column predicate group ANDed with siblings. Capability-driven operator hiding (only show ops the adapter supports). "Clear all filters" button. Visible active-filter chips above grid. Advanced filter builder deferred to v1.5 (note in plan).
+
+**Packages touched.** `@bgrid/react`.
+
+**Prerequisites.** Phase 5 (column menu surface).
+
+**Exit criteria.** Each column type renders the correct filter UI. Filter changes debounce + propagate to `Query.filter`. Capability gating verified: an adapter advertising only `eq` shows only `eq`.
+
+**Deliverables.** Per-column filtering works against any adapter.
+
+**Relevant ADRs/Context.** ADR-0002 (capability negotiation). CONTEXT.md: Filter Expression, Predicate, Operator.
+
+---
+
+## Phase 8 — Grouping + pinned summary rows
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** Server-side grouping in the `Query` round-trip: `groupBy: GroupClause[]` and `aggregations: AggregationClause[]`. Tree row model in core (synthetic Group Rows). Expand on a group row issues a child query with extended filter scoping to the group key, asks the adapter for sub-group aggregates or leaf rows. Group row rendering with expand chevron, level indentation, aggregate value display in their columns. Pinned summary rows: `pinnedTop` / `pinnedBottom` arrays in `GetRowsResponse` + grid config; sticky containers above/below virtualized viewport.
+
+**Packages touched.** `@bgrid/core`, `@bgrid/react`.
+
+**Prerequisites.** Phases 1, 3.
+
+**Exit criteria.** Grouping by 1–3 levels works against `InMemoryAdapter`. Expand/collapse state persists in `GridState`. Pinned rows render correctly (top + bottom). Aggregations (sum/avg/count/min/max) round-trip through query. `aria-level`/`aria-expanded` on group rows verified.
+
+**Deliverables.** Server-side rollup with pinned grand totals.
+
+**Relevant ADRs/Context.** Q6/Q6b (grouping scope), Q3 (pinned rows). CONTEXT.md: Group Row, Pinned Summary Row, Synthetic Row.
+
+---
+
+## Phase 9 — Detail rows
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** Bounded variable-height synthetic row variant: data rows stay fixed-height, expanded Detail Rows are variable-height (measured). `detailRenderer: (row, ctx) => ReactNode` on grid or special column. `detailExpanded: Set<string>` in `GridState`. Expand chevron column (auto-injected) or `gridApi.toggleDetail(rowId)`. Renderer recomputes layout when a detail expands/collapses; scroll position preserved via "scroll-anchor" technique. `aria-expanded` on the data row; detail row gets `role="row"` `aria-level={2}`. Keyboard: Right arrow expands; Left collapses (mirrors group rows).
+
+**Packages touched.** `@bgrid/core` (variable-height path), `@bgrid/react` (chevron + render).
+
+**Prerequisites.** Phase 8 (synthetic row infra).
+
+**Exit criteria.** Click expand → detail panel appears, layout reflows, scroll anchored. Collapse symmetric. State survives `applyState`. Render perf: expanding 100 detail rows simultaneously stays under 200ms.
+
+**Deliverables.** In-row detail expansion for audit/match-reason content.
+
+**Relevant ADRs/Context.** Q5 / Q (detail rows MVP decision). CONTEXT.md: Detail Row, Synthetic Row.
+
+---
+
+## Phase 10 — Conditional formatting
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** Per-column `cellClassName`, `cellStyle`, `cellClassRules`; grid-level `rowClassName`, `rowStyle`, `rowClassRules`. Both callbacks (`(value, row, col) => string | undefined`) and declarative rules (`{ "is-break": (value, row) => boolean }`) supported and merged. Application order documented: callback string + rule-matched classes accumulate, deduped, merged with built-in `.bgrid-cell-*` classes. Pinned summary rows participate. Performance: memoize per-row class derivation when row identity is stable.
+
+**Packages touched.** `@bgrid/core` (signatures, application logic), `@bgrid/react` (render application).
+
+**Prerequisites.** Phase 3.
+
+**Exit criteria.** Three example scenarios verified in tests: "red row when status=break"; "red cell when amount < 0"; "yellow row when amount > threshold via classRules"; cross-effects (multiple rules matching) verified.
+
+**Deliverables.** All finance visual differentiation works via plain config.
+
+**Relevant ADRs/Context.** Q4 (conditional formatting). CONTEXT.md: Tone.
+
+---
+
+## Phase 11 — Actions + context menu + bulk toolbar
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** Actions column type (`type: "actions"`): renders `actions[]` per row with display=auto (inline buttons up to N, kebab beyond). `requiresConfirm` opens BaseUI confirm dialog. Context menu events: `onCellContextMenu`, `onRowContextMenu`, `onHeaderContextMenu` with anchor rects. `@bgrid/react/base-ui/context-menu` subpath export ships a default BaseUI-backed menu component (BaseUI as peer dep). `@bgrid/react/base-ui/confirm-dialog` ships the confirm dialog. Do not create a separate `@bgrid/base-ui` package unless a later non-React shell needs shared UI wrappers. `<GridToolbar>` component with declarative `bulkActions`, selection count display, clear button, `auto` button-vs-menu layout. All action handlers receive a `ctx` object (`gridApi`, `refresh`, `closeMenu`).
+
+**Packages touched.** `@bgrid/react`.
+
+**Prerequisites.** Phase 4 (selection), Phase 5 (column system), Phase 6 (themes for button styling).
+
+**Exit criteria.** Action column renders correctly. Right-click anywhere triggers correct context-menu event with right anchor. BaseUI menu and confirm dialog work in light + dark themes. Toolbar reflects selection count and clears properly.
+
+**Deliverables.** Full row-action / context-menu / bulk-action UX.
+
+**Relevant ADRs/Context.** Q5/Q7 (row affordances + bulk toolbar). CONTEXT.md: Actions Column, Action, Row Action, Bulk Action.
+
+---
+
+## Phase 12 — Select-all-across-pages
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** Extend `Selection<TRow>` discriminated union with `{ kind: "all-matching"; query; excluded: Set<string> }`. Adapter capability gate (`selectAllAcrossPages: boolean`). UI: when `totalCount > loaded.size`, show banner "All N loaded rows selected. [Select all M matching rows]"; click promotes to all-matching. Newly scrolled rows render as pre-selected. Clicking an included row adds to `excluded`. Bulk-action handlers receive the selection and can either iterate rowIds (explicit) or pass the query to a server bulk endpoint (all-matching). `<GridToolbar>` selection count uses `totalCount - excluded.size`.
+
+**Packages touched.** `@bgrid/core` (selection model + UI banner state), `@bgrid/react` (banner UI, render-as-selected behavior).
+
+**Prerequisites.** Phase 11 (toolbar surface).
+
+**Exit criteria.** Banner appears, promotes, demotes correctly. Newly fetched rows render as selected when in all-matching mode. Bulk action handler reads selection kind & dispatches correctly in a worked example.
+
+**Deliverables.** Gmail-style select-all-across-pages.
+
+**Relevant ADRs/Context.** Q7 (bulk action + select-all). CONTEXT.md: Selection (Explicit / All-Matching), Virtual Selection.
+
+---
+
+## Phase 13 — Live updates
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** `adapter.subscribe?(observer)` wiring in core. Patch types: `cell-update | row-update | row-insert | row-delete | row-move` + `onInvalidate` channel. RAF-batched apply. Coalesce cell-updates above threshold per `(rowId, field)`; never coalesce structural patches. Off-screen patches apply to cache. Server-authoritative behavior: grid never silently reorders. `InMemoryAdapter` emits structural patches on internal sort/filter changes via a `setData` API. Backpressure: queue-size + max-lag thresholds with "overwhelmed" signal that allows adapter to `onInvalidate` + refetch.
+
+**Packages touched.** `@bgrid/core`, `@bgrid/react` (cell DOM patch application).
+
+**Prerequisites.** Phase 2, Phase 3.
+
+**Exit criteria.** A simulated 10k cell-update burst lands at < N applied DOM mutations per frame (target: 60fps). Structural patches (insert/delete/move) preserve order. `setData(newRows)` on `InMemoryAdapter` emits coherent patch sequences and grid state ends up correct. RTL-style ticker demo in `apps/examples`.
+
+**Deliverables.** Finance ticker scenario works end-to-end.
+
+**Relevant ADRs/Context.** ADR-0003 (live updates), Q16 (patch behaviors). CONTEXT.md: Patch, Backpressure Coalescing.
+
+---
+
+## Phase 14 — State persistence + URL sync
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** Versioned `GridState` JSON shape covering columns (order/widths/visibility/pinning), sort, filter, groupBy, expandedGroups, expandedDetail, selection. `gridApi.getState()` / `gridApi.applyState(state, { partial?: boolean })`. `serializeState(state) → string` (base64+JSON default), `deserializeState(s) → state` with version migrations. `useUrlState(api, opts)` React hook: read URL hash on mount → apply, subscribe to state changes → debounced write back, listen to `popstate` → re-apply.
+
+**Packages touched.** `@bgrid/core` (state + serializer), `@bgrid/react` (hook).
+
+**Prerequisites.** Phases 4, 5, 7, 8 (most state finalized).
+
+**Exit criteria.** Round-trip: serialize → URL → deserialize → applyState reproduces a complex view (filter + sort + group + pinned + expanded). Version migration tested (mock a v0 state, migrate to v1, verify equivalence). `popstate` handling tested.
+
+**Deliverables.** Shareable URLs, browser-back navigation correctness.
+
+**Relevant ADRs/Context.** Q15 (persistence). CONTEXT.md: Grid State.
+
+---
+
+## Phase 15 — Export + print
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** CSV in `@bgrid/core`: streaming row → field formatter → CSV escaping → Blob. Scopes `all` / `loaded` / `selected` / `filtered`. Adapter `exportRows(query, format)` slot used for `all` scope; client-side for others. `@bgrid/export-excel` separate package wrapping ExcelJS (peer dep); preserves conditional formatting class names → cell colors via a config function. `gridApi.print()` prepares print mode (uses print CSS shipped in `@bgrid/themes`) and calls `window.print()` then restores.
+
+**Packages touched.** `@bgrid/core` (CSV), `@bgrid/export-excel` (new), `@bgrid/themes` (print CSS already there from Phase 6, just verified).
+
+**Prerequisites.** Phases 6, 10.
+
+**Exit criteria.** CSV export round-trips for all four scopes; round-trip respects column order/visibility/formatters. Excel export produces a valid `.xlsx` openable in Excel/LibreOffice with colored cells matching applied class rules. Print preview snapshots verified.
+
+**Deliverables.** Compliance-grade export.
+
+**Relevant ADRs/Context.** Q6 (export + print).
+
+---
+
+## Phase 16 — REST adapter
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** `@bgrid/adapter-rest`: a configurable adapter that translates `Query` into URL query parameters + JSON body. Pluggable URL/encoding strategy (offset/limit query params, sort as `?sort=field:asc,field2:desc`, filter as serialized expression or a user-supplied encoder). `AbortSignal` threaded into `fetch`. `getRows` / optional `exportRows` (returns URL or Blob). `subscribe` omitted (REST is poll-only). Capabilities declared per configuration: `randomAccess: true`, `totalCount: "exact" | "approximate" | "none"` based on response shape.
+
+**Packages touched.** `@bgrid/adapter-rest` (new).
+
+**Prerequisites.** Phases 1, 2 (contract solid).
+
+**Exit criteria.** Passes the shared adapter-contract test suite. Worked example in `apps/examples` against a mock REST server (e.g., JSON Server or Hono mock).
+
+**Deliverables.** First real-world adapter that proves the contract scales.
+
+**Relevant ADRs/Context.** ADR-0002. CONTEXT.md: Adapter, Capability.
+
+---
+
+## Phase 17 — DevExtreme adapter
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** `@bgrid/adapter-devextreme`: translates `Query` → DevExtreme `LoadOptions` (`skip`, `take`, `sort`, `filter`, `group`, `totalSummary`, `groupSummary`). Translates response shape back to `GetRowsResponse`. Supports DevExtreme `customStore`/`CustomStore` and `ODataStore`/`OData v4` flavors via strategy. Filter operators mapped: `eq` → `=`, `gt` → `>`, etc. Grouping responses unwrapped into our `Group Row` shape.
+
+**Packages touched.** `@bgrid/adapter-devextreme` (new).
+
+**Prerequisites.** Phases 1, 8.
+
+**Exit criteria.** Adapter-contract test suite passes. Demo against a DevExtreme-compatible mock backend.
+
+**Deliverables.** Drop-in option for shops migrating from DevExtreme DataGrid.
+
+**Relevant ADRs/Context.** ADR-0002.
+
+---
+
+## Phase 18 — Finance helpers
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** `@bgrid/finance` package shipping: `StatusCell` (config: `{ values: Record<string, { label, tone }> }`), `ConfidenceCell` (config: `{ showBar?, threshold? }`, renders 0–1 as percentage + optional bar), `DeltaCell` (config: `{ unit, showArrow, precision }`, renders signed delta with directional color + arrow). All three are renderers compatible with `type: "custom"` + `subtype` tag. Theme additions to `@bgrid/themes`: tone tokens already laid down in Phase 6 are exercised; `.bgrid-row-{break,matched,pending,escalated}` convention classes provided in default themes; documented opt-in pattern: `rowClassName: row => \`bgrid-row-${row.status}\``.
+
+**Packages touched.** `@bgrid/finance` (new), `@bgrid/themes` (small additions).
+
+**Prerequisites.** Phases 6, 10.
+
+**Exit criteria.** Each renderer has unit tests + visual regression. Worked finance example in `apps/examples`.
+
+**Deliverables.** First "finance-flavored" presentational pack.
+
+**Relevant ADRs/Context.** ADR-0007 (v1 finance-readiness). CONTEXT.md: Tone, Finance Cell Renderer.
+
+---
+
+## Phase 19 — Multi-grid
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** `@bgrid/multi-grid` package: `Match`, `MatchSet`, and `createMultiGrid({ grids, matchSet, layout, scrollSync, selectionSync, highlightPaired })` → coordinator. `MatchSet` API (`getMatchesForLeft`/`getMatchesForRight`). `<MultiGrid>` React component with `side-by-side` and `stacked` layouts. By-pair scroll (default) and `locked` mode. Selection sync as `.bgrid-paired-highlight` class (not actual selection). Wires into `gridApi.events` (`onRowClick`, `onRowFocus`) and imperative methods (`scrollToRow`, `focusRow`, `highlight`). Filter/sort/columns independent per grid. Coordinator teardown on unmount.
+
+**Packages touched.** `@bgrid/multi-grid` (new). Also confirms `@bgrid/core` exposes the events + imperative methods (added in Phase 2, but verify).
+
+**Prerequisites.** Phases 2 (events), 3 (rendering), 4 (selection).
+
+**Exit criteria.** Worked finance example in `apps/examples` (bank stmt left, ledger right) with synthetic 1:N matches. Click a left row → right scrolls to all partners → all partners get highlight. Layout toggle works. Coordinator unmount leaves no listeners.
+
+**Deliverables.** Dual-grid finance UX.
+
+**Relevant ADRs/Context.** ADR-0006 (multi-grid coordination). CONTEXT.md: MultiGrid Coordinator, Match, MatchSet, Partner Row Highlight.
+
+---
+
+## Phase 20 — i18n bridge
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** `@bgrid/i18n-i18next` thin bridge: accepts a configured i18next instance + a namespace; produces a `messages` object whose values are derived from `t()` calls. `bgrid` already supports a `messages` map; this bridge keeps translations in sync when language changes via a `messages` factory that re-reads on `i18n.on("languageChanged")`. ~100 LOC.
+
+**Packages touched.** `@bgrid/i18n-i18next` (new).
+
+**Prerequisites.** Phases 3+ (messages used in the React shell).
+
+**Exit criteria.** Language switch test: changing `i18n.language` re-renders grid with translated strings without re-creating `GridApi`. Worked example using English + Portuguese.
+
+**Deliverables.** First-class i18next integration for shops with existing i18n.
+
+**Relevant ADRs/Context.** Q18 (i18n strategy).
+
+---
+
+## Phase 21 — Docs site + examples
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** `apps/docs`: Astro documentation site backed by Markdown/MDX files that remain readable directly in the repository. Sections: Getting started, Adapter contract, Column system, Filters, Sorting, Grouping, Selection, Live updates, State persistence, Themes, Finance UI, Multi-grid, i18n, FAQ. Per-feature interactive examples embedded. `apps/examples`: runnable per-adapter examples (InMemory, REST mock, DevExtreme mock, finance dual-grid, ticker live updates). The examples double as integration test fixtures consumed by Playwright tests across earlier phases — wiring already in place; this phase polishes them and adds the docs site.
+
+**Packages touched.** `apps/docs`, `apps/examples`.
+
+**Prerequisites.** All earlier phases (this is the showcase).
+
+**Exit criteria.** Docs site builds + deploys to GitHub Pages. Every documented API has at least one runnable example. Read-time of getting-started page < 5 min.
+
+**Deliverables.** Public-facing docs.
+
+**Relevant ADRs/Context.** None directly; this is presentation.
+
+---
+
+## Phase 22 — Release prep
+
+**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+
+**Scope.** Changesets release workflow in CI (PR-triggered changeset detection, release PR auto-generation, npm publish on merge with `NPM_TOKEN` secret). README per package (purpose, install, minimal example, link to docs). Repo-root README with package map and getting-started. CONTRIBUTING.md with `bun install` → `bun run test` → "add a changeset" workflow. Verify `@bgrid` npm scope availability — alternatives if taken: `@bgrid-io`, `@bgridjs` (confirm in plan). Decide on first public release tag: probably `0.1.0` not `1.0.0` (signals iteration; reserve `1.0.0` for "adapter contract is stable + all 9 v1 packages published").
+
+**Packages touched.** All packages (READMEs) + root.
+
+**Prerequisites.** All earlier phases.
+
+**Exit criteria.** `bun run release` (or equivalent script) publishes all 9 v1 packages to npm at versioned tags. Public repo on GitHub with green CI badge. Hello-world install + import flow verified in a fresh sandbox.
+
+**Deliverables.** First public release. The thing actually ships.
+
+**Relevant ADRs/Context.** Q19 (tooling), Q20 (distribution / license).
+
+---
+
+## Cross-phase concerns (handled inside phases, surfaced here for visibility)
+
+- **TDD discipline.** Every phase plan must start with the failing test, then implementation, then commit. The skill enforces this.
+- **Type coherence.** Types named in Phase 1 (e.g. `Adapter`, `Query`, `Selection`) must be referenced verbatim in later phases — no renames between plans without an explicit migration step.
+- **CI green at every commit.** Plans must respect this: no plan ends mid-feature with red tests.
+- **Performance budgets.** Phases 3, 9, 13 carry numeric perf targets (60fps scroll, < 200ms expand-100-details, <N applied DOM patches/frame under 10k-burst). The plan files must include the measurement command and the threshold.
+- **Accessibility budgets.** Phases 4, 8, 9, 11 require `@axe-core/playwright` to pass with zero violations on the worked example.
+
+## Deferred to v1.5+ (not in scope for this roadmap)
+
+Recorded in ADR-0007 as the canonical list. Quick reminder of the bigger ones: editing (inline cells, range paste, undo/redo), fill handle, pivot tables, aggregates-over-selection, tree-data rows, drag-and-drop matching, N>2 grid coordination, PDF export, variable-height-default rendering, canvas rendering, multi-user collaboration / presence, cell-level audit history UI, comments/notes/attachments, 4-eyes approval flow, GraphQL adapter, OData adapter, full custom column-type registry.
+
+Each one has a documented architectural seam already in v1; consult ADR-0007's table to find which seam.
+
+---
+
+## Next step
+
+Start implementing [Phase 0](./2026-05-15-phase-00-bootstrap.md), then update this index when implementation is complete. After Phase 0 is merged, implement [Phase 1](./2026-05-15-phase-01-core-types-in-memory-adapter.md). The checkbox table is the running status.

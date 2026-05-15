@@ -1,0 +1,34 @@
+{
+  "name": "bgrid-workspace",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "type": "module",
+  "scripts": {
+    "lint": "oxlint -c .oxlintrc.json . --deny-warnings",
+    "format": "oxfmt -c .oxfmtrc.json --check package.json tsconfig.json tsconfig.base.json tsdown.config.ts vitest.config.ts playwright.config.ts README.md '.changeset/**/*.json' 'apps/**/*' 'packages/**/*'",
+    "format:write": "oxfmt -c .oxfmtrc.json package.json tsconfig.json tsconfig.base.json tsdown.config.ts vitest.config.ts playwright.config.ts README.md '.changeset/**/*.json' 'apps/**/*' 'packages/**/*'",
+    "typecheck": "tsgo -b",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:browser": "playwright test",
+    "build": "tsdown && bun --filter './apps/*' build",
+    "ci": "bun run lint && bun run typecheck && bun run test && bun run build",
+    "changeset": "changeset"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^2.31.0",
+    "@playwright/test": "^1.60.0",
+    "@typescript/native-preview": "^7.0.0-dev.20260514.1",
+    "@vitest/coverage-v8": "^4.1.6",
+    "happy-dom": "^20.9.0",
+    "oxfmt": "^0.49.0",
+    "oxlint": "^1.64.0",
+    "tsdown": "^0.22.0",
+    "typescript": "~5.9.3",
+    "vitest": "^4.1.6"
+  }
+}
