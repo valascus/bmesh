@@ -1,0 +1,125 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { GridApi, NormalizedColumn } from "@bgrid/core";
+import { BGridProvider } from "../hooks/use-grid-api-context";
+import type { CellRendererProps } from "../types/react-column-overlay";
+import { Cell } from "./cell";
+
+interface Row {
+  id: string;
+  amount: number;
+  quantity: number;
+}
+
+const row: Row = { id: "r1", amount: 10, quantity: 2 };
+
+afterEach(() => cleanup());
+
+const makeSnapshot = () => ({
+  queryState: { kind: "success" as const, viewQueryKey: "v", fetchedAt: 1 },
+  rows: [row],
+  rowsStartIndex: 0,
+  rowIdByIndex: ["r1"],
+  totalCount: 1,
+  viewport: {
+    scrollTop: 0,
+    scrollLeft: 0,
+    containerHeight: 320,
+    containerWidth: 800,
+    rowHeight: 32,
+  },
+  columnLayout: {
+    visibleStart: [],
+    visibleMain: [],
+    visibleEnd: [],
+    hidden: [],
+    widths: { amount: 120 },
+    totalWidth: 120,
+  },
+  highlights: new Map(),
+  selection: { kind: "explicit" as const, rowIds: new Set<string>() },
+});
+
+const makeApi = (overrides: Partial<GridApi<Row>> = {}): GridApi<Row> =>
+  ({
+    subscribe: () => () => {},
+    getSnapshot: makeSnapshot,
+    subscribeCell: () => () => {},
+    subscribeRow: () => () => {},
+    subscribeViewport: () => () => {},
+    getCellValue: () => row.amount,
+    getRow: () => row,
+    getFormattedCellValue: () => "10",
+    events: {
+      rowClick: { subscribe: () => () => {} },
+      rowFocus: { subscribe: () => () => {} },
+      scroll: { subscribe: () => () => {} },
+      diagnostic: { subscribe: () => () => {} },
+    },
+    ...overrides,
+  }) as never;
+
+const schemaColumn: NormalizedColumn<Row> = {
+  kind: "schema",
+  id: "amount",
+  column: { id: "amount", field: "amount", type: "number" },
+};
+
+const renderCell = (
+  api: GridApi<Row>,
+  column: NormalizedColumn<Row>,
+  customRenderers: Record<string, (props: CellRendererProps<Row>) => React.ReactNode> = {},
+) =>
+  render(
+    <BGridProvider value={{ api, customRenderers } as never}>
+      <Cell api={api} rowId="r1" row={row} column={column} ariaColIndex={1} />
+    </BGridProvider>,
+  );
+
+describe("<Cell> render precedence", () => {
+  it("invokes overlay.renderCell before any registered renderer", () => {
+    const api = makeApi();
+    const renderCellSpy = vi.fn(({ value }) => <span data-testid="overlay">{String(value)}</span>);
+    const column: NormalizedColumn<Row> = {
+      ...schemaColumn,
+      overlay: { id: "amount", renderCell: renderCellSpy } as never,
+    };
+
+    renderCell(api, column, {
+      amount: (() => <span data-testid="registry">registry</span>) as never,
+    });
+
+    expect(screen.getByTestId("overlay").textContent).toBe("10");
+    expect(screen.queryByTestId("registry")).toBeNull();
+  });
+
+  it("falls back to customRenderers[subtype] for custom columns", () => {
+    const api = makeApi();
+    const column: NormalizedColumn<Row> = {
+      kind: "schema",
+      id: "amount",
+      column: { id: "amount", field: "amount", type: "custom", subtype: "money" },
+    };
+
+    renderCell(api, column, {
+      money: ({ value }) => <span data-testid="registry">{String(value)}</span>,
+    });
+
+    expect(screen.getByTestId("registry").textContent).toBe("10");
+  });
+
+  it("falls back to the default text cell when no overlay or registry matches", () => {
+    renderCell(makeApi(), schemaColumn);
+
+    expect(screen.getByRole("gridcell").textContent).toBe("10");
+  });
+
+  it("lets DefaultTextCell own per-cell subscriptions for default rendering", () => {
+    const subscribeRow = vi.fn(() => () => {});
+    const api = makeApi({ subscribeRow });
+
+    renderCell(api, schemaColumn);
+
+    expect(subscribeRow).not.toHaveBeenCalled();
+  });
+});

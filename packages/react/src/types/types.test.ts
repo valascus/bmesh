@@ -1,0 +1,61 @@
+import { createElement } from "react";
+import { describe, expect, it } from "vitest";
+import type { Adapter, ColumnOverlay, GridApi } from "@bgrid/core";
+import type { BGridProps, CellRendererProps, ReactColumnOverlay } from "./bgrid-props";
+
+interface Row {
+  id: string;
+  amount: number;
+}
+
+describe("ReactColumnOverlay", () => {
+  it("extends the core ColumnOverlay structurally", () => {
+    const overlay: ReactColumnOverlay<Row> = {
+      id: "amount",
+      header: "Amount",
+      renderCell: ({ value }) => createElement("span", null, String(value)),
+    };
+
+    const asCore: ColumnOverlay<Row> = overlay;
+
+    expect(asCore.id).toBe("amount");
+  });
+
+  it("CellRendererProps carries value, row, rowId, column, and ctx", () => {
+    const renderer = ({ value, rowId, ctx }: CellRendererProps<Row>): string =>
+      `${rowId}:${ctx.locale}:${String(value)}`;
+
+    expect(typeof renderer).toBe("function");
+  });
+});
+
+describe("BGridProps XOR typing", () => {
+  it("controlled mode forbids inline fields", () => {
+    /* @ts-expect-error: cannot supply adapter/getRowId when api is supplied */
+    const bad: BGridProps<Row> = {
+      api: {} as GridApi<Row>,
+      adapter: {} as Adapter<Row>,
+      getRowId: () => "",
+    };
+
+    expect(bad).toBeTruthy();
+  });
+
+  it("inline mode forbids api", () => {
+    /* @ts-expect-error: cannot supply api when adapter is supplied */
+    const bad: BGridProps<Row> = {
+      adapter: {} as Adapter<Row>,
+      getRowId: () => "",
+      api: {} as GridApi<Row>,
+    };
+
+    expect(bad).toBeTruthy();
+  });
+
+  it("inline mode requires getRowId", () => {
+    /* @ts-expect-error: getRowId is required in inline mode */
+    const bad: BGridProps<Row> = { adapter: {} as Adapter<Row> };
+
+    expect(bad).toBeTruthy();
+  });
+});

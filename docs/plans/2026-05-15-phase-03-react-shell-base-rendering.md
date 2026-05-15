@@ -2258,4 +2258,7 @@ git commit -m "chore(react): finalize phase 3 api"
 
 ## Implementation Notes
 
-> Reserved for post-implementation insertion (mirroring Phase 1's and Phase 2's pattern). Capture refinements that emerge during execution so Phase 4+ does not re-litigate.
+- React Compiler is applied in the root `tsdown.config.ts` `onSuccess` hook for `packages/react/dist/*.js`, and `@bgrid/react/styles.css` is copied into `dist/styles.css`. The emitted package output imports `react/compiler-runtime`, so consumers do not need to configure the compiler to consume `@bgrid/react`.
+- Vitest aliases `@bgrid/core` and `@bgrid/core/testing` to source files so unit and coverage runs do not depend on previously generated `dist` artifacts.
+- The examples app keeps a stable `InMemoryAdapter` and `GridApi`; the patch button mutates a currently rendered row so the live-patch path is visibly exercised in the preview while still calling only `adapter.setData(next)`.
+- The in-memory adapter skips active-view rematerialization for unfiltered, unsorted flat views during `setData`; sparse updates in the 100k-row demo avoid unnecessary active-view merge work while shaped views still compute view-aware insert/delete/move patches.

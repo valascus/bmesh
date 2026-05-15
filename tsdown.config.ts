@@ -1,5 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
+import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { transformAsync } from "@babel/core";
 import { defineConfig } from "tsdown";
 
 const packageNames = readdirSync("packages", { withFileTypes: true })
@@ -15,6 +17,31 @@ const entriesFor = (name: string): string[] => {
   return entries;
 };
 
+const compileReactDist = async (outDir: string): Promise<void> => {
+  const files = (await readdir(outDir)).filter((file) => file.endsWith(".js"));
+  if (files.length === 0) throw new Error(`React Compiler: no JS files found in ${outDir}.`);
+
+  for (const file of files) {
+    const path = join(outDir, file);
+    const result = await transformAsync(await readFile(path, "utf8"), {
+      filename: path,
+      plugins: [["babel-plugin-react-compiler", {}]],
+      sourceMaps: true,
+    });
+    if (!result?.code) throw new Error(`React Compiler produced no output for ${path}.`);
+    await writeFile(path, result.code);
+    if (result.map) await writeFile(`${path}.map`, JSON.stringify(result.map));
+  }
+};
+
+const copyReactStyles = async (): Promise<void> => {
+  const source = join("packages", "react", "src", "styles.css");
+  if (!existsSync(source)) throw new Error("Missing packages/react/src/styles.css.");
+  const outDir = join("packages", "react", "dist");
+  await mkdir(outDir, { recursive: true });
+  await copyFile(source, join(outDir, "styles.css"));
+};
+
 export default defineConfig(
   packageNames.map((name) => ({
     entry: entriesFor(name),
@@ -22,7 +49,15 @@ export default defineConfig(
     format: "esm",
     platform: "neutral",
     deps: {
-      neverBundle: ["vitest"],
+      neverBundle: [
+        "@bgrid/core",
+        "react",
+        "react-dom",
+        "react/compiler-runtime",
+        "react/jsx-dev-runtime",
+        "react/jsx-runtime",
+        "vitest",
+      ],
     },
     fixedExtension: false,
     dts: {
@@ -30,5 +65,12 @@ export default defineConfig(
     },
     clean: true,
     sourcemap: true,
+    onSuccess:
+      name === "react"
+        ? async () => {
+            await compileReactDist(join("packages", "react", "dist"));
+            await copyReactStyles();
+          }
+        : undefined,
   })),
 );

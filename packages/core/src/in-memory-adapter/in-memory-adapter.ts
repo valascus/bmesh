@@ -103,7 +103,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
 
   #rows: readonly TRow[];
   #lastQuery: Query<TRow> | undefined;
-  #lastViewIds: readonly string[] = [];
+  #lastViewIds: readonly string[] | undefined;
   #observers = new Set<PatchObserver<TRow>>();
   readonly #getRowId: (row: TRow) => string;
   readonly #pinnedTop: readonly TRow[];
@@ -172,7 +172,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       };
       this.#lastQuery = query;
       // Grouped views are represented by an invalidate on setData, not row-level view patches.
-      this.#lastViewIds = [];
+      this.#lastViewIds = undefined;
       return ok(response);
     }
 
@@ -185,7 +185,9 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     }
 
     this.#lastQuery = query;
-    this.#lastViewIds = materialized.value.rows.map(this.#getRowId);
+    this.#lastViewIds = this.#queryShapesRows(query)
+      ? materialized.value.rows.map(this.#getRowId)
+      : undefined;
     return ok({ kind: "flat", ...base, ...paginated.value });
   }
 
@@ -209,14 +211,22 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         }
         this.#lastViewIds = [];
         return [];
-      } else {
+      } else if (this.#queryShapesRows(this.#lastQuery)) {
         const view = this.#materialize(this.#lastQuery);
         if (view.ok) {
           const nextViewRows = view.value.rows;
           const nextViewIds = nextViewRows.map(this.#getRowId);
-          patches = this.#mergeActiveViewPatches(dataPatches, previousRows, nextViewRows);
+          const previousViewIds = this.#lastViewIds ?? previousRows.map(this.#getRowId);
+          patches = this.#mergeActiveViewPatches(
+            dataPatches,
+            previousRows,
+            previousViewIds,
+            nextViewRows,
+          );
           this.#lastViewIds = nextViewIds;
         }
+      } else {
+        this.#lastViewIds = undefined;
       }
     }
 
@@ -267,10 +277,16 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       return validation;
     }
 
-    let rows: readonly TRow[] = this.#rows.filter((row) =>
-      evaluateFilter(query.filter, row, { columns: this.columns, capabilities: this.capabilities }),
-    );
-    rows = this.#sortRows(rows, query.sort);
+    let rows: readonly TRow[] =
+      query.filter === undefined
+        ? this.#rows
+        : this.#rows.filter((row) =>
+            evaluateFilter(query.filter, row, {
+              columns: this.columns,
+              capabilities: this.capabilities,
+            }),
+          );
+    rows = query.sort?.length ? this.#sortRows(rows, query.sort) : rows;
     const groupedRows = query.groupBy?.length
       ? groupRows(rows, query.groupBy, query.aggregations, this.columns)
       : [];
@@ -278,6 +294,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   }
 
   #sortRows(rows: readonly TRow[], sort: readonly SortClause<TRow>[] = []): readonly TRow[] {
+    if (sort.length === 0) return rows;
+
     return rows
       .map((row, index) => ({ row, index }))
       .sort((left, right) => {
@@ -296,6 +314,10 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         return left.index - right.index;
       })
       .map((entry) => entry.row);
+  }
+
+  #queryShapesRows(query: Query<TRow>): boolean {
+    return query.filter !== undefined || !!query.sort?.length || !!query.groupBy?.length;
   }
 
   #paginate<TItem>(
@@ -414,13 +436,14 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   #mergeActiveViewPatches(
     dataPatches: readonly Patch<TRow>[],
     previousRows: readonly TRow[],
+    previousViewIds: readonly string[],
     nextViewRows: readonly TRow[],
   ): Patch<TRow>[] {
-    const previousViewIds = this.#lastViewIds;
     const previousViewSet = new Set(previousViewIds);
     const nextViewIds = nextViewRows.map(this.#getRowId);
     const nextViewSet = new Set(nextViewIds);
     const previousById = new Map(previousRows.map((row) => [this.#getRowId(row), row]));
+    const previousIndexById = new Map(previousViewIds.map((rowId, index) => [rowId, index]));
 
     const patches = dataPatches.filter((patch) => {
       if (patch.kind === "cell-update" || patch.kind === "row-update") {
@@ -443,7 +466,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     }
 
     for (const [toIndex, rowId] of nextViewIds.entries()) {
-      const fromIndex = previousViewIds.indexOf(rowId);
+      const fromIndex = previousIndexById.get(rowId) ?? -1;
       if (fromIndex !== -1 && fromIndex !== toIndex) {
         patches.push({ kind: "row-move", rowId, fromIndex, toIndex });
       }

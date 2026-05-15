@@ -1,0 +1,97 @@
+.bgrid {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-block-size: 0;
+  min-inline-size: 0;
+  contain: content;
+}
+
+.bgrid-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  inline-size: 100%;
+}
+
+.bgrid-header-main,
+.bgrid-row-main {
+  position: relative;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.bgrid-header-inner,
+.bgrid-row-inner {
+  position: relative;
+  block-size: 100%;
+}
+
+.bgrid-header-cell,
+.bgrid-cell {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  contain: content;
+}
+
+.bgrid-viewport {
+  position: relative;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: auto;
+  contain: strict;
+}
+
+.bgrid-viewport-spacer {
+  position: relative;
+  inline-size: 100%;
+}
+
+.bgrid-row {
+  position: absolute;
+  inset-inline-start: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  inline-size: 100%;
+  contain: layout;
+}
+
+.bgrid-pane {
+  display: flex;
+  position: sticky;
+  z-index: 1;
+  min-inline-size: 0;
+}
+
+.bgrid-pane-start {
+  inset-inline-start: 0;
+}
+
+.bgrid-pane-end {
+  inset-inline-end: 0;
+}
+
+.bgrid-cell-positioner {
+  block-size: 100%;
+}
+
+.bgrid-loading-skeleton,
+.bgrid-error-banner,
+.bgrid-empty-state {
+  position: relative;
+}
+
+.bgrid-loading-skeleton-row {
+  block-size: var(--bgrid-row-height, 32px);
+}
+
+.bgrid-status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+}

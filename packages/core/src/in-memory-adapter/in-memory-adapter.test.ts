@@ -427,6 +427,37 @@ describe("InMemoryAdapter", () => {
     ]);
   });
 
+  it("keeps active view patch merging bounded for a sparse update in a large flat view", async () => {
+    const largeRows: Row[] = Array.from({ length: 25_000 }, (_, index) => ({
+      id: String(index),
+      status: index % 2 === 0 ? "break" : "matched",
+      amount: index,
+      note: `row ${index}`,
+    }));
+    const adapter = createAdapter({ rows: largeRows });
+
+    const result = await adapter.getRows({ range: { kind: "offset", offset: 0, limit: 50 } });
+    expect(result.ok).toBe(true);
+
+    const next = largeRows.slice();
+    next[0] = { ...next[0]!, amount: 999_999 };
+
+    const start = performance.now();
+    const patches = adapter.setData(next);
+    const elapsed = performance.now() - start;
+
+    expect(patches).toEqual([
+      {
+        kind: "cell-update",
+        rowId: "0",
+        field: "amount",
+        value: 999_999,
+        previousValue: 0,
+      },
+    ]);
+    expect(elapsed).toBeLessThan(250);
+  });
+
   it("does not emit a cell patch when a Date instance is recreated with the same timestamp", () => {
     interface DateRow {
       id: string;

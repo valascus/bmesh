@@ -1,0 +1,78 @@
+import { render } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { GridApi, GridSnapshot } from "@bgrid/core";
+import { usePendingIntents } from "./pending-intents";
+import type { RowElementMap } from "./row-element-map";
+
+interface Row {
+  id: string;
+}
+
+const makeSnapshot = (overrides: Partial<GridSnapshot<Row>> = {}): GridSnapshot<Row> =>
+  ({
+    queryState: { kind: "success", viewQueryKey: "v", fetchedAt: 1 },
+    rows: [],
+    rowsStartIndex: 0,
+    rowIdByIndex: [],
+    viewport: {
+      scrollTop: 0,
+      scrollLeft: 0,
+      containerHeight: 320,
+      containerWidth: 800,
+      rowHeight: 32,
+    },
+    columnLayout: {
+      visibleStart: [],
+      visibleMain: [],
+      visibleEnd: [],
+      hidden: [],
+      widths: {},
+      totalWidth: 0,
+    },
+    highlights: new Map(),
+    selection: { kind: "explicit", rowIds: new Set() },
+    ...overrides,
+  }) as GridSnapshot<Row>;
+
+const Harness = ({ api, rowMap }: { api: GridApi<Row>; rowMap: RowElementMap }) => {
+  usePendingIntents(api, rowMap);
+  return null;
+};
+
+describe("pending intents", () => {
+  it("fulfils pendingScrollRequest with a selector-free row map lookup", () => {
+    const rowId = 'weird"id]\\:';
+    const element = document.createElement("div");
+    element.scrollIntoView = vi.fn();
+    const rowMap: RowElementMap = new Map([[rowId, element]]);
+    const ack = vi.fn();
+    const api = {
+      getSnapshot: () =>
+        makeSnapshot({ pendingScrollRequest: { id: 7, rowId, opts: { align: "center" } } }),
+      _ackScrollRequest: ack,
+      _ackFocusRequest: vi.fn(),
+    } as never;
+
+    render(<Harness api={api} rowMap={rowMap} />);
+
+    expect(element.scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior: "auto" });
+    expect(ack).toHaveBeenCalledWith(7);
+  });
+
+  it("fulfils pendingFocusRequest and acks the request id", () => {
+    const element = document.createElement("button");
+    const focus = vi.spyOn(element, "focus");
+    const rowMap: RowElementMap = new Map([["r1", element]]);
+    const ack = vi.fn();
+    const api = {
+      getSnapshot: () => makeSnapshot({ pendingFocusRequest: { id: 9, rowId: "r1" } }),
+      _ackScrollRequest: vi.fn(),
+      _ackFocusRequest: ack,
+    } as never;
+
+    render(<Harness api={api} rowMap={rowMap} />);
+
+    expect(focus).toHaveBeenCalled();
+    expect(ack).toHaveBeenCalledWith(9);
+  });
+});

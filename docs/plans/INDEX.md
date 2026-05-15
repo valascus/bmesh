@@ -29,7 +29,7 @@
 | 0 | Bootstrap | - [x] | - [ ] |
 | 1 | Core types + InMemoryAdapter | - [x] | - [ ] |
 | 2 | Core grid runtime | - [x] | - [x] |
-| 3 | React shell — base rendering | - [x] | - [ ] |
+| 3 | React shell — base rendering | - [x] | - [x] |
 | 4 | React shell — interactions | - [ ] | - [ ] |
 | 5 | React shell — column UI | - [ ] | - [ ] |
 | 6 | Themes | - [ ] | - [ ] |
@@ -108,7 +108,7 @@
 
 ## Phase 3 — React shell, base rendering
 
-**Status:** ⌛ plan written · **Plan file:** [2026-05-15-phase-03-react-shell-base-rendering.md](./2026-05-15-phase-03-react-shell-base-rendering.md)
+**Status:** ☑ plan written, implementation complete · **Plan file:** [2026-05-15-phase-03-react-shell-base-rendering.md](./2026-05-15-phase-03-react-shell-base-rendering.md)
 
 **Scope.** `@bgrid/react` ships the `<BGrid>` component + `FixedHeightDomRenderer`. DOM virtualization on both axes (rows + columns). Sticky header. Aggressive row pool (recycled DOM nodes, mutate cells instead of unmount/mount). Scroll container wires into the core's viewport math. `useSyncExternalStore` hooks bind cell DOM to the core's per-cell pub/sub channels. *Structural* CSS only — no colors, no borders, no fonts. The grid functions but is visually plain.
 
