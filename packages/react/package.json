@@ -17,7 +17,7 @@
     "./styles.css": "./dist/styles.css"
   },
   "scripts": {
-    "build": "tsdown src/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap && babel dist --out-dir dist/.compiled --extensions .js --plugins babel-plugin-react-compiler --source-maps && cp -R dist/.compiled/. dist && rm -rf dist/.compiled && cp src/styles.css dist/styles.css"
+    "build": "cd ../.. && BGRID_TSDOWN_PACKAGE=react bun run build:packages"
   },
   "dependencies": {
     "@bgrid/core": "workspace:*"

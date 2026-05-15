@@ -21,6 +21,11 @@ export interface PendingFocusRequest {
 
 export interface GridSnapshot<TRow> {
   queryState: GridQueryState<TRow>;
+  /**
+   * Visible rows from the latest grid-level projection. Cell and row patches may update
+   * row/cell subscribers without emitting a grid-level snapshot; use GridApi.getRow,
+   * getCellValue, or getFormattedCellValue when a consumer needs patch-fresh values.
+   */
   rows: readonly TRow[];
   rowsStartIndex: number;
   rowIdByIndex: readonly string[];

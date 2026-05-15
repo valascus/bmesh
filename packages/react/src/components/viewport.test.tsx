@@ -1,0 +1,83 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { GridApi, GridSnapshot } from "@bgrid/core";
+import { BGridProvider } from "../hooks/use-grid-api-context";
+import { RowElementMapProvider } from "../intent/row-element-map";
+import { Viewport } from "./viewport";
+
+interface Row {
+  id: string;
+}
+
+afterEach(() => cleanup());
+
+const snapshot: GridSnapshot<Row> = {
+  queryState: { kind: "success", viewQueryKey: "v", fetchedAt: 1 },
+  rows: [],
+  rowsStartIndex: 0,
+  rowIdByIndex: [],
+  totalCount: 100,
+  viewport: {
+    scrollTop: 0,
+    scrollLeft: 0,
+    containerHeight: 200,
+    containerWidth: 600,
+    rowHeight: 32,
+  },
+  columnLayout: {
+    visibleStart: [],
+    visibleMain: [],
+    visibleEnd: [],
+    hidden: [],
+    widths: {},
+    totalWidth: 800,
+  },
+  highlights: new Map(),
+  selection: { kind: "explicit", rowIds: new Set() },
+};
+
+describe("<Viewport>", () => {
+  it("projects scroll offsets back into the GridApi viewport", () => {
+    const setViewport = vi.fn();
+    const api = {
+      subscribe: () => () => {},
+      getSnapshot: () => snapshot,
+      setViewport,
+    } as unknown as GridApi<Row>;
+
+    render(
+      <BGridProvider value={{ api, customRenderers: {} } as never}>
+        <RowElementMapProvider value={new Map()}>
+          <Viewport<Row> />
+        </RowElementMapProvider>
+      </BGridProvider>,
+    );
+
+    const viewport = screen.getByRole("rowgroup");
+    viewport.scrollTop = 64;
+    viewport.scrollLeft = 24;
+    fireEvent.scroll(viewport);
+
+    expect(setViewport).toHaveBeenCalledWith({ scrollTop: 64, scrollLeft: 24 });
+  });
+
+  it("sizes the spacer from total rows, row height, and total column width", () => {
+    const api = {
+      subscribe: () => () => {},
+      getSnapshot: () => snapshot,
+      setViewport: vi.fn(),
+    } as unknown as GridApi<Row>;
+
+    render(
+      <BGridProvider value={{ api, customRenderers: {} } as never}>
+        <RowElementMapProvider value={new Map()}>
+          <Viewport<Row> />
+        </RowElementMapProvider>
+      </BGridProvider>,
+    );
+
+    const spacer = screen.getByRole("rowgroup").firstElementChild as HTMLElement | null;
+    expect(spacer?.style.height).toBe("3200px");
+    expect(spacer?.style.width).toBe("800px");
+  });
+});

@@ -15,7 +15,9 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:browser": "playwright test",
-    "build": "tsdown && bun --filter './apps/*' build",
+    "test:browser:dist": "playwright test --config playwright.dist.config.ts",
+    "build:packages": "tsdown",
+    "build": "bun run build:packages && bun --filter './apps/*' build",
     "ci": "bun run lint && bun run typecheck && bun run test && bun run build",
     "changeset": "changeset"
   },

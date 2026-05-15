@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GridApi } from "@bgrid/core";
 import { computeAriaColCount, gridAriaAttrs } from "../aria/aria-attrs";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
@@ -19,14 +19,22 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
   const snapshot = useGridSnapshot(api);
   const [rowMap] = useState(() => new Map<string, HTMLElement>());
   const [liveMessage, setLiveMessage] = useState("");
+  const announcedInitialLoad = useRef(false);
   usePendingIntents(api, rowMap);
 
   useEffect(() => {
-    if (snapshot.queryState.kind === "success" && liveMessage === "") {
+    if (snapshot.queryState.kind === "success" && !announcedInitialLoad.current) {
+      announcedInitialLoad.current = true;
       const rowCount = snapshot.totalCount ?? snapshot.rows.length;
       setLiveMessage(`${rowCount} rows loaded`);
     }
-  }, [snapshot.queryState, snapshot.totalCount, snapshot.rows.length, liveMessage]);
+  }, [snapshot.queryState, snapshot.totalCount, snapshot.rows.length]);
+
+  useEffect(() => {
+    if (liveMessage === "") return;
+    const timeout = setTimeout(() => setLiveMessage(""), 1_000);
+    return () => clearTimeout(timeout);
+  }, [liveMessage]);
 
   const colCount = computeAriaColCount({
     start: snapshot.columnLayout.visibleStart.length,

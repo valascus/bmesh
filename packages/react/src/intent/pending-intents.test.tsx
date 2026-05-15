@@ -75,4 +75,31 @@ describe("pending intents", () => {
     expect(focus).toHaveBeenCalled();
     expect(ack).toHaveBeenCalledWith(9);
   });
+
+  it("honours a new pendingScrollRequest during the same component lifecycle", () => {
+    const first = document.createElement("div");
+    const second = document.createElement("div");
+    first.scrollIntoView = vi.fn();
+    second.scrollIntoView = vi.fn();
+    const rowMap: RowElementMap = new Map([
+      ["r1", first],
+      ["r2", second],
+    ]);
+    let snapshot = makeSnapshot({ pendingScrollRequest: { id: 1, rowId: "r1" } });
+    const ack = vi.fn();
+    const api = {
+      getSnapshot: () => snapshot,
+      _ackScrollRequest: ack,
+      _ackFocusRequest: vi.fn(),
+    } as never;
+
+    const { rerender } = render(<Harness api={api} rowMap={rowMap} />);
+    snapshot = makeSnapshot({ pendingScrollRequest: { id: 2, rowId: "r2" } });
+    rerender(<Harness api={api} rowMap={rowMap} />);
+
+    expect(first.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(second.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(ack).toHaveBeenCalledWith(1);
+    expect(ack).toHaveBeenCalledWith(2);
+  });
 });

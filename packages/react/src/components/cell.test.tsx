@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, NormalizedColumn } from "@bgrid/core";
 import { BGridProvider } from "../hooks/use-grid-api-context";
@@ -121,5 +121,61 @@ describe("<Cell> render precedence", () => {
     renderCell(api, schemaColumn);
 
     expect(subscribeRow).not.toHaveBeenCalled();
+  });
+
+  it("re-renders overlay renderCell when that row is patched", () => {
+    let currentRow = row;
+    const rowListeners: Array<() => void> = [];
+    const api = makeApi({
+      getCellValue: (_rowId, columnId) => currentRow[columnId as keyof Row],
+      getRow: () => currentRow,
+      subscribeRow: (_rowId, listener) => {
+        rowListeners.push(listener);
+        return () => {};
+      },
+    });
+    const renderCellSpy = vi.fn(({ value }) => <span data-testid="overlay">{String(value)}</span>);
+    const column: NormalizedColumn<Row> = {
+      ...schemaColumn,
+      overlay: { id: "amount", renderCell: renderCellSpy } as never,
+    };
+
+    renderCell(api, column);
+    currentRow = { ...row, amount: 20 };
+    act(() => {
+      rowListeners[0]?.();
+    });
+
+    expect(screen.getByTestId("overlay").textContent).toBe("20");
+    expect(renderCellSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("re-renders overlay renderCell when an adjacent field on the same row is patched", () => {
+    let currentRow = row;
+    const rowListeners: Array<() => void> = [];
+    const api = makeApi({
+      getCellValue: (_rowId, columnId) => currentRow[columnId as keyof Row],
+      getRow: () => currentRow,
+      subscribeRow: (_rowId, listener) => {
+        rowListeners.push(listener);
+        return () => {};
+      },
+    });
+    const renderCellSpy = vi.fn(({ row }) => (
+      <span data-testid="overlay">{row.amount + row.quantity}</span>
+    ));
+    const column: NormalizedColumn<Row> = {
+      ...schemaColumn,
+      overlay: { id: "amount", renderCell: renderCellSpy } as never,
+    };
+
+    renderCell(api, column);
+    currentRow = { ...row, quantity: 5 };
+    act(() => {
+      rowListeners[0]?.();
+    });
+
+    expect(screen.getByTestId("overlay").textContent).toBe("15");
+    expect(renderCellSpy).toHaveBeenCalledTimes(2);
   });
 });

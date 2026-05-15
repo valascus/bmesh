@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import type { GridApi, NormalizedColumn } from "@bgrid/core";
-import { computeAriaRowIndex } from "../aria/aria-attrs";
+import { computeAriaColIndex, computeAriaRowIndex } from "../aria/aria-attrs";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import { useRowElementMap } from "../intent/row-element-map";
@@ -95,7 +95,12 @@ const VirtualRow = <TRow,>({
             rowId={rowId}
             row={row}
             column={column}
-            ariaColIndex={index + 1}
+            ariaColIndex={computeAriaColIndex({
+              pane: "start",
+              index,
+              visibleStartCount: columns.start.length,
+              visibleMainCount: columns.totalMainCount,
+            })}
           />
         ))}
       </PinnedColumnPane>
@@ -105,7 +110,6 @@ const VirtualRow = <TRow,>({
           style={{ width: horizontalTotalWidth, transform: `translateX(${-scrollLeft}px)` }}
         >
           {columns.main.map((column, index) => {
-            const mainIndex = mainFirstIndex + index;
             return (
               <div
                 key={column.id}
@@ -121,7 +125,13 @@ const VirtualRow = <TRow,>({
                   rowId={rowId}
                   row={row}
                   column={column}
-                  ariaColIndex={columns.start.length + mainIndex + 1}
+                  ariaColIndex={computeAriaColIndex({
+                    pane: "main",
+                    index,
+                    mainFirstIndex,
+                    visibleStartCount: columns.start.length,
+                    visibleMainCount: columns.totalMainCount,
+                  })}
                 />
               </div>
             );
@@ -136,7 +146,12 @@ const VirtualRow = <TRow,>({
             rowId={rowId}
             row={row}
             column={column}
-            ariaColIndex={columns.start.length + columns.totalMainCount + index + 1}
+            ariaColIndex={computeAriaColIndex({
+              pane: "end",
+              index,
+              visibleStartCount: columns.start.length,
+              visibleMainCount: columns.totalMainCount,
+            })}
           />
         ))}
       </PinnedColumnPane>
@@ -169,6 +184,7 @@ export const RowPool = <TRow,>({ prefetchColumns = 3 }: RowPoolProps) => {
         if (rowId === undefined) return null;
         return (
           <VirtualRow
+            // Keep pool slots keyed by visible index so React recycles row DOM while scrolling.
             key={index}
             api={api}
             row={row}

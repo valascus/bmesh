@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:dist": "vite --config vite.dist.config.ts",
     "build": "vite build",
+    "build:dist": "vite build --config vite.dist.config.ts",
     "preview": "vite preview"
   },
   "dependencies": {

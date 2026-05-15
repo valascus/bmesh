@@ -1,5 +1,5 @@
 import type { NormalizedColumn, SortClause } from "@bgrid/core";
-import { computeAriaSort } from "../aria/aria-attrs";
+import { computeAriaColIndex, computeAriaSort } from "../aria/aria-attrs";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import { computeHorizontalWindow } from "./horizontal-window";
@@ -67,7 +67,17 @@ export const Header = <TRow,>({ prefetchColumns = 3 }: HeaderProps) => {
   return (
     <div role="row" aria-rowindex={1} className="bgrid-header">
       <PinnedColumnPane side="start">
-        {columnLayout.visibleStart.map((column, index) => renderCell(column, index + 1))}
+        {columnLayout.visibleStart.map((column, index) =>
+          renderCell(
+            column,
+            computeAriaColIndex({
+              pane: "start",
+              index,
+              visibleStartCount: columnLayout.visibleStart.length,
+              visibleMainCount: columnLayout.visibleMain.length,
+            }),
+          ),
+        )}
       </PinnedColumnPane>
       <div className="bgrid-header-main">
         <div
@@ -78,11 +88,20 @@ export const Header = <TRow,>({ prefetchColumns = 3 }: HeaderProps) => {
           }}
         >
           {mainColumns.map((column, index) => {
-            const mainIndex = horizontalWindow.firstIndex + index;
-            return renderCell(column, columnLayout.visibleStart.length + mainIndex + 1, {
-              position: "absolute",
-              insetInlineStart: horizontalWindow.offsets[column.id] ?? 0,
-            });
+            return renderCell(
+              column,
+              computeAriaColIndex({
+                pane: "main",
+                index,
+                mainFirstIndex: horizontalWindow.firstIndex,
+                visibleStartCount: columnLayout.visibleStart.length,
+                visibleMainCount: columnLayout.visibleMain.length,
+              }),
+              {
+                position: "absolute",
+                insetInlineStart: horizontalWindow.offsets[column.id] ?? 0,
+              },
+            );
           })}
         </div>
       </div>
@@ -90,7 +109,12 @@ export const Header = <TRow,>({ prefetchColumns = 3 }: HeaderProps) => {
         {columnLayout.visibleEnd.map((column, index) =>
           renderCell(
             column,
-            columnLayout.visibleStart.length + columnLayout.visibleMain.length + index + 1,
+            computeAriaColIndex({
+              pane: "end",
+              index,
+              visibleStartCount: columnLayout.visibleStart.length,
+              visibleMainCount: columnLayout.visibleMain.length,
+            }),
           ),
         )}
       </PinnedColumnPane>

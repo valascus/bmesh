@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
 
-import { act, createElement, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { InMemoryAdapter } from "@bgrid/core";
 import { useGridApi } from "./use-grid-api";
 
@@ -14,62 +13,6 @@ interface Row {
   amount: number;
 }
 
-interface RenderHookResult<TResult, TProps> {
-  readonly result: { readonly current: TResult };
-  rerender(props: TProps): void;
-  unmount(): void;
-}
-
-const mountedRoots: Root[] = [];
-
-const renderHook = <TResult, TProps>(
-  hook: (props: TProps) => TResult,
-  options: { initialProps: TProps },
-): RenderHookResult<TResult, TProps> => {
-  const container = document.createElement("div");
-  let current = undefined as TResult;
-  let didRender = false;
-  let thrown: unknown;
-
-  const HookRunner = ({ props }: { props: TProps }): ReactNode => {
-    try {
-      current = hook(props);
-      didRender = true;
-      thrown = undefined;
-    } catch (error) {
-      thrown = error;
-    }
-    return null;
-  };
-
-  const root = createRoot(container);
-  mountedRoots.push(root);
-
-  const render = (props: TProps): void => {
-    act(() => {
-      root.render(createElement(HookRunner, { props }));
-    });
-    if (thrown) throw thrown;
-  };
-
-  render(options.initialProps);
-
-  return {
-    result: {
-      get current(): TResult {
-        if (!didRender) throw new Error("Hook did not render.");
-        return current;
-      },
-    },
-    rerender: render,
-    unmount() {
-      act(() => {
-        root.unmount();
-      });
-    },
-  };
-};
-
 const rows: Row[] = Array.from({ length: 10 }, (_, i) => ({ id: String(i), amount: i }));
 const getRowId = (row: Row): string => row.id;
 
@@ -79,14 +22,6 @@ const makeAdapter = (): InMemoryAdapter<Row> =>
     columns: [{ id: "amount", field: "amount", type: "number" }],
     getRowId,
   });
-
-afterEach(() => {
-  for (const root of mountedRoots.splice(0)) {
-    act(() => {
-      root.unmount();
-    });
-  }
-});
 
 describe("useGridApi", () => {
   it("returns a stable GridApi across renders with the same grid identity", () => {
@@ -159,6 +94,54 @@ describe("useGridApi", () => {
     const first = result.current;
 
     rerender({ getRowId: getRowIdB });
+
+    expect(result.current).not.toBe(first);
+  });
+
+  it("recreates the GridApi when columns identity changes", () => {
+    const adapter = makeAdapter();
+    const columnsA = [
+      { id: "computed", type: "custom" as const, valueGetter: (row: Row) => row.amount },
+    ];
+    const columnsB = [
+      { id: "computed", type: "custom" as const, valueGetter: (row: Row) => row.amount },
+    ];
+    const { result, rerender } = renderHook(
+      ({ columns }) => useGridApi<Row>({ adapter, getRowId, columns }),
+      { initialProps: { columns: columnsA } },
+    );
+    const first = result.current;
+
+    rerender({ columns: columnsB });
+
+    expect(result.current).not.toBe(first);
+  });
+
+  it("recreates the GridApi when initialState identity changes", () => {
+    const adapter = makeAdapter();
+    const initialStateA = {
+      version: 1,
+      columns: { order: [], widths: {}, hidden: [], pinned: {} },
+      sort: [],
+      expandedGroups: [],
+      expandedDetail: [],
+      selection: { kind: "explicit", rowIds: [] },
+    } as const;
+    const initialStateB = {
+      version: 1,
+      columns: { order: [], widths: {}, hidden: [], pinned: {} },
+      sort: [],
+      expandedGroups: [],
+      expandedDetail: [],
+      selection: { kind: "explicit", rowIds: [] },
+    } as const;
+    const { result, rerender } = renderHook(
+      ({ initialState }) => useGridApi<Row>({ adapter, getRowId, initialState }),
+      { initialProps: { initialState: initialStateA } },
+    );
+    const first = result.current;
+
+    rerender({ initialState: initialStateB });
 
     expect(result.current).not.toBe(first);
   });

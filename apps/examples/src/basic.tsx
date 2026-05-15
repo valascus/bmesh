@@ -124,7 +124,7 @@ export const BasicExample = () => {
             const visibleIds = api.getSnapshot().rowIdByIndex;
             const rowId = visibleIds[Math.floor(Math.random() * visibleIds.length)];
             if (rowId === undefined) return;
-            const current = rowsRef.current[Number(rowId)];
+            const current = rowsRef.current.find((row) => row.id === rowId);
             if (!current) return;
             const next = replaceRow(rowsRef.current, current.id, {
               amount: Math.round((current.amount + 1) * 100) / 100,

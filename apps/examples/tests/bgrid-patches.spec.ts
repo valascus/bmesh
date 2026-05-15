@@ -24,7 +24,7 @@ test("a cell-update patch mutates exactly one DOM text node", async ({ page }) =
     w.__observer.observe(root, { characterData: true, childList: true, subtree: true });
   });
 
-  const cell = page.locator('[role="row"][aria-rowindex="2"] [role="gridcell"]').nth(2);
+  const cell = page.locator('[role="row"][aria-rowindex="2"] [data-column-id="amount"]');
   const before = await cell.textContent();
 
   await page.evaluate(() => {

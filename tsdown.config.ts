@@ -1,18 +1,28 @@
 import { existsSync, readdirSync } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { transformAsync } from "@babel/core";
 import { defineConfig } from "tsdown";
 
-const packageNames = readdirSync("packages", { withFileTypes: true })
+const rootDir = dirname(fileURLToPath(import.meta.url));
+const fromRoot = (...segments: string[]): string => join(rootDir, ...segments);
+const packageFilter = process.env.BGRID_TSDOWN_PACKAGE;
+
+const packageNames = readdirSync(fromRoot("packages"), { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name)
-  .filter((name) => existsSync(join("packages", name, "src", "index.ts")))
+  .filter((name) => existsSync(fromRoot("packages", name, "src", "index.ts")))
+  .filter((name) => packageFilter === undefined || name === packageFilter)
   .sort();
 
+if (packageNames.length === 0) {
+  throw new Error(`No packages matched${packageFilter ? ` "${packageFilter}"` : ""}.`);
+}
+
 const entriesFor = (name: string): string[] => {
-  const entries = [join("packages", name, "src", "index.ts")];
-  const testing = join("packages", name, "src", "testing", "index.ts");
+  const entries = [fromRoot("packages", name, "src", "index.ts")];
+  const testing = fromRoot("packages", name, "src", "testing", "index.ts");
   if (existsSync(testing)) entries.push(testing);
   return entries;
 };
@@ -35,9 +45,9 @@ const compileReactDist = async (outDir: string): Promise<void> => {
 };
 
 const copyReactStyles = async (): Promise<void> => {
-  const source = join("packages", "react", "src", "styles.css");
+  const source = fromRoot("packages", "react", "src", "styles.css");
   if (!existsSync(source)) throw new Error("Missing packages/react/src/styles.css.");
-  const outDir = join("packages", "react", "dist");
+  const outDir = fromRoot("packages", "react", "dist");
   await mkdir(outDir, { recursive: true });
   await copyFile(source, join(outDir, "styles.css"));
 };
@@ -45,7 +55,7 @@ const copyReactStyles = async (): Promise<void> => {
 export default defineConfig(
   packageNames.map((name) => ({
     entry: entriesFor(name),
-    outDir: join("packages", name, "dist"),
+    outDir: fromRoot("packages", name, "dist"),
     format: "esm",
     platform: "neutral",
     deps: {
@@ -68,7 +78,7 @@ export default defineConfig(
     onSuccess:
       name === "react"
         ? async () => {
-            await compileReactDist(join("packages", "react", "dist"));
+            await compileReactDist(fromRoot("packages", "react", "dist"));
             await copyReactStyles();
           }
         : undefined,

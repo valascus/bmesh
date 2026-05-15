@@ -1,0 +1,76 @@
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { GridApi, GridSnapshot } from "@bgrid/core";
+import { BGridProvider } from "../hooks/use-grid-api-context";
+import { GridView } from "./grid-view";
+
+interface Row {
+  id: string;
+}
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const snapshot: GridSnapshot<Row> = {
+  queryState: { kind: "success", viewQueryKey: "v", fetchedAt: 1 },
+  rows: [{ id: "r1" }],
+  rowsStartIndex: 0,
+  rowIdByIndex: ["r1"],
+  totalCount: 1,
+  viewport: {
+    scrollTop: 0,
+    scrollLeft: 0,
+    containerHeight: 200,
+    containerWidth: 600,
+    rowHeight: 32,
+  },
+  columnLayout: {
+    visibleStart: [],
+    visibleMain: [],
+    visibleEnd: [],
+    hidden: [],
+    widths: {},
+    totalWidth: 0,
+  },
+  highlights: new Map(),
+  selection: { kind: "explicit", rowIds: new Set() },
+};
+
+describe("<GridView>", () => {
+  it("announces the initial successful load and clears the live region", () => {
+    vi.useFakeTimers();
+    const api = {
+      subscribe: () => () => {},
+      subscribeCell: () => () => {},
+      subscribeRow: () => () => {},
+      getSnapshot: () => snapshot,
+      getState: () =>
+        ({
+          version: 1,
+          columns: { order: [], widths: {}, hidden: [], pinned: {} },
+          sort: [],
+          expandedGroups: [],
+          expandedDetail: [],
+          selection: { kind: "explicit", rowIds: [] },
+        }) as never,
+      getFormattedCellValue: () => "",
+      setViewport: () => ({ ok: true }),
+      _ackScrollRequest: () => {},
+      _ackFocusRequest: () => {},
+    } as unknown as GridApi<Row>;
+
+    render(
+      <BGridProvider value={{ api, customRenderers: {} } as never}>
+        <GridView<Row> api={api} slots={{}} />
+      </BGridProvider>,
+    );
+
+    expect(screen.getByRole("status").textContent).toBe("1 rows loaded");
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+});

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { GridApi } from "@bgrid/core";
 
 export interface DefaultTextCellProps<TRow> {
@@ -17,13 +17,18 @@ export const DefaultTextCell = <TRow,>({
   ariaColIndex,
 }: DefaultTextCellProps<TRow>) => {
   const ref = useRef<HTMLDivElement>(null);
-  const formatted = api.getFormattedCellValue(rowId, columnId);
+  const textNodeRef = useRef<Text | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const textNode = element.firstChild;
-    if (!(textNode instanceof Text)) return;
+    let textNode = textNodeRef.current;
+    if (!textNode || textNode.parentNode !== element) {
+      textNode = document.createTextNode("");
+      element.textContent = "";
+      element.append(textNode);
+      textNodeRef.current = textNode;
+    }
 
     const update = () => {
       textNode.nodeValue = api.getFormattedCellValue(rowId, columnId);
@@ -42,8 +47,6 @@ export const DefaultTextCell = <TRow,>({
       aria-colindex={ariaColIndex}
       className="bgrid-cell"
       data-column-id={columnId}
-    >
-      {formatted}
-    </div>
+    />
   );
 };

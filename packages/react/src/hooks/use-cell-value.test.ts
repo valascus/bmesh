@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 
-import { act, createElement, useRef, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { createElement, useRef, type ReactNode } from "react";
+import { describe, expect, it } from "vitest";
 import { InMemoryAdapter } from "@bgrid/core";
 import { useCellValue } from "./use-cell-value";
 import { useGridApi } from "./use-grid-api";
@@ -17,13 +17,6 @@ interface Row {
   amount: number;
   label: string;
 }
-
-interface RenderHookResult<TResult> {
-  readonly result: { readonly current: TResult };
-  unmount(): void;
-}
-
-const mountedRoots: Root[] = [];
 
 const getRowId = (row: Row): string => row.id;
 
@@ -41,53 +34,6 @@ const waitFor = async (assertion: () => void): Promise<void> => {
     }
   }
   throw lastError;
-};
-
-const renderHook = <TResult>(
-  hook: () => TResult,
-  options: { wrapper?: ({ children }: { children: ReactNode }) => ReactNode } = {},
-): RenderHookResult<TResult> => {
-  const container = document.createElement("div");
-  let current = undefined as TResult;
-  let didRender = false;
-  let thrown: unknown;
-
-  const HookRunner = (): ReactNode => {
-    try {
-      current = hook();
-      didRender = true;
-      thrown = undefined;
-    } catch (error) {
-      thrown = error;
-    }
-    return null;
-  };
-
-  const tree = options.wrapper
-    ? createElement(options.wrapper, null, createElement(HookRunner))
-    : createElement(HookRunner);
-
-  const root = createRoot(container);
-  mountedRoots.push(root);
-
-  act(() => {
-    root.render(tree);
-  });
-  if (thrown) throw thrown;
-
-  return {
-    result: {
-      get current(): TResult {
-        if (!didRender) throw new Error("Hook did not render.");
-        return current;
-      },
-    },
-    unmount() {
-      act(() => {
-        root.unmount();
-      });
-    },
-  };
 };
 
 const makeAdapter = (): InMemoryAdapter<Row> =>
@@ -111,14 +57,6 @@ const makeWrapper = (adapter: InMemoryAdapter<Row>) => {
   };
   return Wrapper;
 };
-
-afterEach(() => {
-  for (const root of mountedRoots.splice(0)) {
-    act(() => {
-      root.unmount();
-    });
-  }
-});
 
 describe("useCellValue", () => {
   it("returns the current cell value and re-renders when that cell changes", async () => {
