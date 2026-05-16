@@ -8,6 +8,7 @@ import {
   serializeSelection,
   type GridState,
   type GridStateSelection,
+  type RangeSelection,
   type Selection,
 } from "../selection/selection";
 import { computeColumnLayout, type ColumnLayoutState } from "./column-layout";
@@ -20,13 +21,15 @@ import {
   type GridScrollEvent,
   type RowClickEvent,
   type RowFocusEvent,
+  type SelectionChangeEvent,
+  type SortChangeEvent,
 } from "./events";
 import type { CreateGridOptions, GridApi } from "./grid-api";
 import type { GridSnapshot } from "./grid-snapshot";
 import { reduceQueryState, type LastGoodSnapshot, type StateEvent } from "./grid-state-machine";
 import { createHighlightStore } from "./highlights";
 import { createPatchQueue } from "./patch-queue";
-import { canonicalizeRange, canonicalizeViewQuery } from "./query-key";
+import { canonicalizeQuery, canonicalizeRange, canonicalizeViewQuery } from "./query-key";
 import {
   computeTotalForScrollExtent,
   planRanges,
@@ -89,6 +92,74 @@ const buildRowIdByIndex = <TRow>(
 ): readonly string[] => {
   if (precomputed && precomputed.length === rows.length) return precomputed;
   return rows.map(getRowId);
+};
+
+const visibleColumnCount = <TRow>(layout: ColumnLayoutState<TRow>): number =>
+  layout.visibleStart.length + layout.visibleMain.length + layout.visibleEnd.length;
+
+const sortClausesEqual = <TRow>(
+  a: readonly SortClause<TRow>[] | undefined,
+  b: readonly SortClause<TRow>[] | undefined,
+): boolean => {
+  if (a === b) return true;
+  if (!a || !b) return a === b;
+  if (a.length !== b.length) return false;
+  return a.every((clause, index) => {
+    const other = b[index];
+    return (
+      other !== undefined && clause.field === other.field && clause.direction === other.direction
+    );
+  });
+};
+
+const stringSetsEqual = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => {
+  if (a.size !== b.size) return false;
+  for (const value of a) {
+    if (!b.has(value)) return false;
+  }
+  return true;
+};
+
+const rangesEqual = (
+  a: readonly RangeSelection[] | undefined,
+  b: readonly RangeSelection[] | undefined,
+): boolean => {
+  const left = a ?? [];
+  const right = b ?? [];
+  if (left.length !== right.length) return false;
+  return left.every((range, index) => {
+    const other = right[index];
+    return (
+      other !== undefined &&
+      range.anchor.rowId === other.anchor.rowId &&
+      range.anchor.columnId === other.anchor.columnId &&
+      range.focus.rowId === other.focus.rowId &&
+      range.focus.columnId === other.focus.columnId
+    );
+  });
+};
+
+const selectionQueriesEqual = <TRow>(a: Query<TRow>, b: Query<TRow>): boolean => {
+  const left = canonicalizeQuery(a);
+  const right = canonicalizeQuery(b);
+  return left.ok && right.ok && left.value === right.value;
+};
+
+const selectionsEqual = <TRow>(a: Selection<TRow>, b: Selection<TRow>): boolean => {
+  if (a === b) return true;
+  if (a.kind === "explicit" && b.kind === "explicit") {
+    return (
+      stringSetsEqual(a.rowIds, b.rowIds) &&
+      rangesEqual(a.ranges, b.ranges) &&
+      a.rowAnchorId === b.rowAnchorId
+    );
+  }
+  if (a.kind === "all-matching" && b.kind === "all-matching") {
+    return (
+      stringSetsEqual(a.excludedRowIds, b.excludedRowIds) && selectionQueriesEqual(a.query, b.query)
+    );
+  }
+  return false;
 };
 
 export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow> => {
@@ -191,6 +262,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     initialColumnsState,
     { defaultWidth: 120 },
   );
+  if (visibleColumnCount(initialColumnLayout) === 0) {
+    throw new GridConfigError(gridError("validation", "At least one column must remain visible."));
+  }
 
   const initialSelection: Selection<TRow> = options.initialState?.selection
     ? deserializeSelection(options.initialState.selection)
@@ -213,6 +287,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const rowClickChannel = createChannel<RowClickEvent>();
   const rowFocusChannel = createChannel<RowFocusEvent<TRow>>();
   const scrollChannel = createChannel<GridScrollEvent>();
+  const selectionChangeChannel = createChannel<SelectionChangeEvent<TRow>>();
+  const sortChangeChannel = createChannel<SortChangeEvent<TRow>>();
   const diagnosticChannel = createChannel<GridDiagnosticEvent>();
 
   // Mutable runtime state.
@@ -743,6 +819,24 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     }));
   };
 
+  const visibleColumnsForState = (
+    columnsState: GridState<TRow>["columns"],
+  ): readonly NormalizedColumn<TRow>[] => {
+    const layout = computeColumnLayout(normalized, columnsState, { defaultWidth: 120 });
+    return [...layout.visibleStart, ...layout.visibleMain, ...layout.visibleEnd];
+  };
+
+  const validateVisibleColumnCount = (
+    columnsState: GridState<TRow>["columns"],
+  ): AdapterResult<void> => {
+    if (
+      visibleColumnCount(computeColumnLayout(normalized, columnsState, { defaultWidth: 120 })) > 0
+    ) {
+      return ok(undefined);
+    }
+    return err(gridError("validation", "At least one column must remain visible."));
+  };
+
   const validateApplyState = (state: GridState<TRow>): AdapterResult<void> => {
     if (state.groupBy && state.groupBy.length > 0) {
       return err(gridError("validation", "Grouped rendering is not yet supported (Phase 8)."));
@@ -759,6 +853,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       stateRefs: refs,
     });
     if (!verify.ok) return err(verify.error);
+    const visible = validateVisibleColumnCount(state.columns);
+    if (!visible.ok) return visible;
     return ok(undefined);
   };
 
@@ -943,13 +1039,24 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       rowClick: rowClickChannel.observable,
       rowFocus: rowFocusChannel.observable,
       scroll: scrollChannel.observable,
+      selectionChange: selectionChangeChannel.observable,
+      sortChange: sortChangeChannel.observable,
       diagnostic: diagnosticChannel.observable,
     },
     setFilter(filter) {
       return setViewQuery({ filter, hasFilter: true }, "filter");
     },
     setSort(sort) {
-      return setViewQuery({ sort, hasSort: true }, "sort");
+      const previousSort = currentViewQuery.sort;
+      const result = setViewQuery({ sort, hasSort: true }, "sort");
+      if (result.ok && !sortClausesEqual(previousSort, currentViewQuery.sort)) {
+        sortChangeChannel.emit({
+          sort: currentViewQuery.sort,
+          previousSort,
+          source: "api",
+        });
+      }
+      return result;
     },
     setColumnOverlays(newOverlays) {
       const guard = ensureNotDestroyed();
@@ -989,7 +1096,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const set = new Set(currentColumnsState.hidden);
       if (visible) set.delete(columnId);
       else set.add(columnId);
-      currentColumnsState = { ...currentColumnsState, hidden: [...set] };
+      const nextColumnsState = { ...currentColumnsState, hidden: [...set] };
+      const visibleValidation = validateVisibleColumnCount(nextColumnsState);
+      if (!visibleValidation.ok) return visibleValidation;
+      currentColumnsState = nextColumnsState;
       rerenderColumnLayout();
       return ok(undefined);
     },
@@ -1023,10 +1133,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         : state;
       const v = validateApplyState(effectiveState);
       if (!v.ok) return v;
+      const previousSort = currentViewQuery.sort;
+      const previousSelection = subscriptionsStore.getSnapshot().selection;
       currentColumnsState = effectiveState.columns;
       const stateChangesViewQuery =
         effectiveState.filter !== currentViewQuery.filter ||
-        effectiveState.sort !== currentViewQuery.sort;
+        !sortClausesEqual(effectiveState.sort, currentViewQuery.sort);
       if (stateChangesViewQuery) {
         const next: typeof currentViewQuery = {};
         if (effectiveState.filter !== undefined) next.filter = effectiveState.filter;
@@ -1057,6 +1169,20 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         return next;
       });
       if (stateChangesViewQuery) schedulePlanAndFetch();
+      if (!sortClausesEqual(previousSort, currentViewQuery.sort)) {
+        sortChangeChannel.emit({
+          sort: currentViewQuery.sort,
+          previousSort,
+          source: "state",
+        });
+      }
+      if (!selectionsEqual(previousSelection, selection)) {
+        selectionChangeChannel.emit({
+          selection,
+          previousSelection,
+          source: "state",
+        });
+      }
       return ok(undefined);
     },
     getState() {
@@ -1081,7 +1207,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           gridError("validation", "Adapter does not support all-matching selection across pages."),
         );
       }
+      const previousSelection = subscriptionsStore.getSnapshot().selection;
+      if (selectionsEqual(previousSelection, selection)) return ok(undefined);
       subscriptionsStore.update((s) => ({ ...s, selection }));
+      selectionChangeChannel.emit({ selection, previousSelection, source: "api" });
       return ok(undefined);
     },
     start() {
@@ -1164,22 +1293,27 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       subscriptionsStore.update((s) => ({ ...s, pendingScrollRequest: request }));
       return ok(undefined);
     },
-    focusRow(rowId, field) {
+    focusCell(rowId, columnId) {
       const guard = ensureNotDestroyed();
       if (guard) return guard;
       if (!rowById.has(rowId)) {
         return err(
-          gridError("validation", `focusRow: row "${rowId}" is not in the loaded window.`),
+          gridError("validation", `focusCell: row "${rowId}" is not in the loaded window.`),
+        );
+      }
+      const visibleColumns = visibleColumnsForState(currentColumnsState);
+      let resolvedColumnId = columnId;
+      if (!resolvedColumnId) {
+        resolvedColumnId = visibleColumns[0]?.id;
+      }
+      if (!resolvedColumnId || !visibleColumns.some((column) => column.id === resolvedColumnId)) {
+        return err(
+          gridError("validation", `focusCell: column "${resolvedColumnId ?? ""}" is not visible.`),
         );
       }
       const id = nextRequestId++;
-      let resolvedField = field;
-      if (!resolvedField) {
-        const firstSchema = normalized.find((c) => c.kind === "schema");
-        if (firstSchema?.kind === "schema") resolvedField = firstSchema.id;
-      }
       const request =
-        resolvedField !== undefined ? { id, rowId, field: resolvedField } : { id, rowId };
+        resolvedColumnId !== undefined ? { id, rowId, columnId: resolvedColumnId } : { id, rowId };
       subscriptionsStore.update((s) => ({ ...s, pendingFocusRequest: request }));
       return ok(undefined);
     },

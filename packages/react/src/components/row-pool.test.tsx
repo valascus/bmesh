@@ -16,6 +16,7 @@ afterEach(() => cleanup());
 const column = (id: keyof Row): NormalizedColumn<Row> => ({
   kind: "schema",
   id,
+  copyable: true,
   column: { id, field: id, type: id === "amount" ? "number" : "string" },
 });
 
@@ -57,6 +58,7 @@ describe("<RowPool>", () => {
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       subscribeCell: () => () => {},
       subscribeRow: () => () => {},
+      focusCell: () => ({ ok: true, value: undefined }),
       _notifyRowClick: () => {},
       _notifyRowFocus: () => {},
     } as unknown as GridApi<Row>;

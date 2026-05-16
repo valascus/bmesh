@@ -19,7 +19,9 @@ describe("selection and grid state types", () => {
     const selection: Selection<Row> = {
       kind: "explicit",
       rowIds: new Set(["a", "b"]),
-      ranges: [{ anchor: { rowId: "a", field: "amount" }, focus: { rowId: "b", field: "amount" } }],
+      ranges: [
+        { anchor: { rowId: "a", columnId: "amount" }, focus: { rowId: "b", columnId: "amount" } },
+      ],
     };
 
     const serialized = serializeSelection(selection);
@@ -28,11 +30,44 @@ describe("selection and grid state types", () => {
     expect(serialized).toEqual({
       kind: "explicit",
       rowIds: ["a", "b"],
-      ranges: [{ anchor: { rowId: "a", field: "amount" }, focus: { rowId: "b", field: "amount" } }],
+      ranges: [
+        { anchor: { rowId: "a", columnId: "amount" }, focus: { rowId: "b", columnId: "amount" } },
+      ],
     });
     expect(restored.kind).toBe("explicit");
     if (restored.kind === "explicit") {
       expect([...restored.rowIds]).toEqual(["a", "b"]);
+    }
+  });
+
+  it("round-trips range selections for the row-actions column id", () => {
+    const selection: Selection<Row> = {
+      kind: "explicit",
+      rowIds: new Set(["a", "b"]),
+      ranges: [
+        {
+          anchor: { rowId: "a", columnId: "row-actions" },
+          focus: { rowId: "b", columnId: "row-actions" },
+        },
+      ],
+    };
+
+    const serialized = serializeSelection(selection);
+    const restored = deserializeSelection(serialized);
+
+    expect(serialized).toEqual({
+      kind: "explicit",
+      rowIds: ["a", "b"],
+      ranges: [
+        {
+          anchor: { rowId: "a", columnId: "row-actions" },
+          focus: { rowId: "b", columnId: "row-actions" },
+        },
+      ],
+    });
+    expect(restored.kind).toBe("explicit");
+    if (restored.kind === "explicit") {
+      expect(restored.ranges).toEqual(selection.ranges);
     }
   });
 
@@ -118,5 +153,75 @@ describe("selection and grid state types", () => {
     };
 
     bulkAction.onClick(allMatchingSelection);
+  });
+
+  it("includes rowAnchorId in explicit selections", () => {
+    const selection: Selection<Row> = {
+      kind: "explicit",
+      rowIds: new Set(["a", "b"]),
+      ranges: [
+        { anchor: { rowId: "a", columnId: "amount" }, focus: { rowId: "b", columnId: "amount" } },
+      ],
+      rowAnchorId: "a",
+    };
+
+    const serialized = serializeSelection(selection);
+    const restored = deserializeSelection(serialized);
+
+    expect(serialized).toEqual({
+      kind: "explicit",
+      rowIds: ["a", "b"],
+      ranges: [
+        { anchor: { rowId: "a", columnId: "amount" }, focus: { rowId: "b", columnId: "amount" } },
+      ],
+      rowAnchorId: "a",
+    });
+    expect(restored.kind).toBe("explicit");
+    if (restored.kind === "explicit") {
+      expect(restored.rowAnchorId).toBe("a");
+    }
+  });
+
+  it("round-trips an explicit empty string rowAnchorId when present", () => {
+    const selection: Selection<Row> = {
+      kind: "explicit",
+      rowIds: new Set([""]),
+      rowAnchorId: "",
+    };
+
+    const serialized = serializeSelection(selection);
+    const restored = deserializeSelection(serialized);
+
+    expect(serialized).toEqual({ kind: "explicit", rowIds: [""], rowAnchorId: "" });
+    expect(restored.kind).toBe("explicit");
+    if (restored.kind === "explicit") {
+      expect(restored.rowAnchorId).toBe("");
+    }
+  });
+
+  it("omits rowAnchorId when not provided in explicit selections", () => {
+    const selection: Selection<Row> = {
+      kind: "explicit",
+      rowIds: new Set(["a", "b"]),
+      ranges: [
+        { anchor: { rowId: "a", columnId: "amount" }, focus: { rowId: "b", columnId: "amount" } },
+      ],
+    };
+
+    const serialized = serializeSelection(selection);
+
+    expect(serialized).not.toHaveProperty("rowAnchorId");
+  });
+
+  it("does not include rowAnchorId in all-matching selections", () => {
+    const selection: Selection<Row> = {
+      kind: "all-matching",
+      query,
+      excludedRowIds: new Set(["c"]),
+    };
+
+    const serialized = serializeSelection(selection);
+
+    expect(serialized).not.toHaveProperty("rowAnchorId");
   });
 });

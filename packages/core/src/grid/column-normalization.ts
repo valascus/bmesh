@@ -1,4 +1,4 @@
-import type { ColumnDef } from "../columns/column-def";
+import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
 import type { AdapterResult } from "../adapter/errors";
 import { err, gridError, ok } from "../adapter/errors";
 import type { ColumnOverlay, NormalizedColumn } from "./column-overlay";
@@ -92,7 +92,12 @@ export const normalizeColumns = <TRow>(
           gridError("validation", `View-only custom column "${ov.id}" must declare a valueGetter.`),
         );
       }
-      viewOnly.push({ kind: "view-only", id: ov.id, overlay: ov });
+      viewOnly.push({
+        kind: "view-only",
+        id: ov.id,
+        overlay: ov,
+        copyable: ov.type === "custom" && ov.valueGetter !== undefined,
+      });
       viewOnlyIds.add(ov.id);
     }
   }
@@ -102,8 +107,14 @@ export const normalizeColumns = <TRow>(
     const ov = overlayById.get(col.id);
     schemaNormalized.push(
       ov
-        ? { kind: "schema", id: col.id, column: col, overlay: ov }
-        : { kind: "schema", id: col.id, column: col },
+        ? {
+            kind: "schema",
+            id: col.id,
+            column: col,
+            overlay: ov,
+            copyable: isFieldBackedColumn(col),
+          }
+        : { kind: "schema", id: col.id, column: col, copyable: isFieldBackedColumn(col) },
     );
   }
 

@@ -32,6 +32,7 @@ const makeApi = (): GridApi<Row> => {
         {
           kind: "schema" as const,
           id: "amount",
+          copyable: true,
           column: {
             id: "amount" as const,
             field: "amount" as const,
@@ -61,6 +62,8 @@ const makeApi = (): GridApi<Row> => {
       rowClick: { subscribe: () => () => {} },
       rowFocus: { subscribe: () => () => {} },
       scroll: { subscribe: () => () => {} },
+      selectionChange: { subscribe: () => () => {} },
+      sortChange: { subscribe: () => () => {} },
       diagnostic: { subscribe: () => () => {} },
     },
     getState: () =>
@@ -73,6 +76,7 @@ const makeApi = (): GridApi<Row> => {
         selection: { kind: "explicit", rowIds: [] },
       }) as never,
     setViewport: () => ({ ok: true }),
+    focusCell: () => ({ ok: true, value: undefined }),
     start: () => ({ ok: true }),
     destroy: vi.fn(),
     _ackScrollRequest: vi.fn(),

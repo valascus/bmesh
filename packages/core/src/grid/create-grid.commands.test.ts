@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Operator } from "../filtering/operators";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { createManualScheduler } from "../testing/manual-scheduler";
-import { createGrid } from "./create-grid";
+import { createGrid, GridConfigError } from "./create-grid";
 
 interface Row {
   id: string;
@@ -123,6 +123,47 @@ describe("createGrid column mutators", () => {
     const sort = grid.setSort([{ field: "computed" as never, direction: "asc" }]);
     expect(sort.ok).toBe(false);
     if (!sort.ok) expect(sort.error.kind).toBe("validation");
+    grid.destroy();
+  });
+
+  it("rejects initialState that hides every normalized column", () => {
+    expect(() =>
+      createGrid({
+        adapter: makeAdapter(),
+        getRowId: (r) => r.id,
+        scheduler: createManualScheduler(),
+        enabled: false,
+        initialState: {
+          version: 1,
+          columns: {
+            order: ["amount", "name"],
+            widths: {},
+            hidden: ["amount", "name"],
+            pinned: {},
+          },
+          sort: undefined,
+          expandedGroups: [],
+          expandedDetail: [],
+          selection: { kind: "explicit", rowIds: [] },
+        },
+      }),
+    ).toThrow(GridConfigError);
+  });
+
+  it("setColumnVisibility rejects hiding the last visible column", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+
+    expect(grid.setColumnVisibility("amount", false).ok).toBe(true);
+    const r = grid.setColumnVisibility("name", false);
+
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.kind).toBe("validation");
+    expect(grid.getSnapshot().columnLayout.visibleMain.map((c) => c.id)).toEqual(["name"]);
     grid.destroy();
   });
 });
@@ -348,34 +389,78 @@ describe("createGrid state mutators", () => {
     if (!r.ok) expect(r.error.kind).toBe("validation");
     grid.destroy();
   });
-});
 
-describe("createGrid imperative commands", () => {
-  it("focusRow writes pendingFocusRequest with first visible field", async () => {
-    const scheduler = createManualScheduler();
-    const grid = createGrid({ adapter: makeAdapter(), getRowId: (r) => r.id, scheduler });
-    await drain(scheduler);
-    const firstId = grid.getSnapshot().rowIdByIndex[0];
-    expect(firstId).toBeDefined();
-    if (firstId === undefined) throw new Error("no rows");
-    const r = grid.focusRow(firstId);
-    expect(r.ok).toBe(true);
-    const req = grid.getSnapshot().pendingFocusRequest;
-    expect(req?.rowId).toBe(firstId);
-    expect(req?.field).toBe("amount");
-    grid.destroy();
-  });
-
-  it("focusRow returns validation error when row is not loaded", () => {
+  it("applyState rejects state that hides every normalized column", () => {
     const grid = createGrid({
       adapter: makeAdapter(),
       getRowId: (r) => r.id,
       scheduler: createManualScheduler(),
       enabled: false,
     });
-    const r = grid.focusRow("999");
+
+    const r = grid.applyState({
+      version: 1,
+      columns: { order: ["amount", "name"], widths: {}, hidden: ["amount", "name"], pinned: {} },
+      sort: undefined,
+      expandedGroups: [],
+      expandedDetail: [],
+      selection: { kind: "explicit", rowIds: [] },
+    });
+
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error.kind).toBe("validation");
+    grid.destroy();
+  });
+});
+
+describe("createGrid imperative commands", () => {
+  it("focusCell writes pendingFocusRequest with first visible column id", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({ adapter: makeAdapter(), getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    const firstId = grid.getSnapshot().rowIdByIndex[0];
+    expect(firstId).toBeDefined();
+    if (firstId === undefined) throw new Error("no rows");
+    grid.setColumnPinning("name", "start");
+    const r = grid.focusCell(firstId);
+    expect(r.ok).toBe(true);
+    const req = grid.getSnapshot().pendingFocusRequest;
+    expect(req?.rowId).toBe(firstId);
+    expect(req?.columnId).toBe("name");
+    grid.destroy();
+  });
+
+  it("focusCell returns validation error when row is not loaded", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+    const r = grid.focusCell("999");
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.kind).toBe("validation");
+    grid.destroy();
+  });
+
+  it("focusCell rejects hidden or unknown column ids", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({ adapter: makeAdapter(), getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    const firstId = grid.getSnapshot().rowIdByIndex[0];
+    if (firstId === undefined) throw new Error("no rows");
+
+    grid.setColumnVisibility("amount", false);
+    const hidden = grid.focusCell(firstId, "amount");
+    const unknown = grid.focusCell(firstId, "missing");
+    const valid = grid.focusCell(firstId, "name");
+
+    expect(hidden.ok).toBe(false);
+    expect(unknown.ok).toBe(false);
+    expect(valid.ok).toBe(true);
+    if (!hidden.ok) expect(hidden.error.kind).toBe("validation");
+    if (!unknown.ok) expect(unknown.error.kind).toBe("validation");
+    expect(grid.getSnapshot().pendingFocusRequest?.id).toBe(1);
     grid.destroy();
   });
 
@@ -402,7 +487,7 @@ describe("createGrid imperative commands", () => {
     await drain(scheduler);
     const firstId = grid.getSnapshot().rowIdByIndex[0];
     if (firstId === undefined) throw new Error("no rows");
-    grid.focusRow(firstId);
+    grid.focusCell(firstId);
     const req = grid.getSnapshot().pendingFocusRequest;
     if (!req) throw new Error("expected request");
     grid._ackFocusRequest(req.id);

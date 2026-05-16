@@ -43,6 +43,7 @@ describe("<Viewport>", () => {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
       setViewport,
+      focusCell: () => ({ ok: true, value: undefined }),
     } as unknown as GridApi<Row>;
 
     render(
@@ -66,6 +67,7 @@ describe("<Viewport>", () => {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
       setViewport: vi.fn(),
+      focusCell: () => ({ ok: true, value: undefined }),
     } as unknown as GridApi<Row>;
 
     render(

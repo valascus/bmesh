@@ -77,6 +77,8 @@ export type {
   Observable,
   RowClickEvent,
   RowFocusEvent,
+  SelectionChangeEvent,
+  SortChangeEvent,
 } from "./grid/events";
 export type { CreateGridOptions, GridApi } from "./grid/grid-api";
 export type {
@@ -94,6 +96,8 @@ export {
 } from "./grid/query-key";
 export { createDefaultScheduler } from "./grid/scheduler";
 export type { Scheduler } from "./grid/scheduler";
+export { cycleSort } from "./grid/sort-cycle";
+export type { SortCycleOptions } from "./grid/sort-cycle";
 export type { ViewportState } from "./grid/viewport";
 export { InMemoryAdapter, aggregateInMemoryRows } from "./in-memory-adapter/in-memory-adapter";
 export type { InMemoryAdapterOptions, NullSortPolicy } from "./in-memory-adapter/in-memory-adapter";

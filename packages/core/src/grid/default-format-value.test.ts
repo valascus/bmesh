@@ -9,6 +9,7 @@ describe("defaultFormatValue", () => {
     const col: NormalizedColumn<{ amount: number }> = {
       kind: "schema",
       id: "amount",
+      copyable: true,
       column: { id: "amount", field: "amount", type: "number" },
     };
     expect(defaultFormatValue(null, { amount: 0 }, col, ctx)).toBe("");
@@ -19,6 +20,7 @@ describe("defaultFormatValue", () => {
     const col: NormalizedColumn<{ amount: number }> = {
       kind: "schema",
       id: "amount",
+      copyable: true,
       column: { id: "amount", field: "amount", type: "number" },
       overlay: { id: "amount", numberFormat: { maximumFractionDigits: 1 } },
     };
@@ -29,6 +31,7 @@ describe("defaultFormatValue", () => {
     const col: NormalizedColumn<{ amount: number }> = {
       kind: "schema",
       id: "price",
+      copyable: true,
       column: { id: "price", field: "amount", type: "currency", currency: "USD" },
     };
     expect(defaultFormatValue(1234.5, { amount: 1234.5 }, col, ctx)).toBe("$1,234.50");
@@ -38,6 +41,7 @@ describe("defaultFormatValue", () => {
     const col: NormalizedColumn<{ ts: Date }> = {
       kind: "schema",
       id: "ts",
+      copyable: true,
       column: { id: "ts", field: "ts", type: "date" },
       overlay: { id: "ts", dateFormat: { year: "numeric", month: "2-digit", day: "2-digit" } },
     };
@@ -53,6 +57,7 @@ describe("defaultFormatValue", () => {
     const col: NormalizedColumn<{ ok: boolean }> = {
       kind: "schema",
       id: "ok",
+      copyable: true,
       column: { id: "ok", field: "ok", type: "boolean" },
     };
     expect(defaultFormatValue(true, { ok: true }, col, ctx)).toBe("Yes");
@@ -63,6 +68,7 @@ describe("defaultFormatValue", () => {
     const col: NormalizedColumn<{ status: string }> = {
       kind: "schema",
       id: "status",
+      copyable: true,
       column: { id: "status", field: "status", type: "enum", values: ["a", "b"] },
       overlay: { id: "status", enumLabels: { a: "Active", b: "Blocked" } },
     };
@@ -74,6 +80,7 @@ describe("defaultFormatValue", () => {
     const col: NormalizedColumn<{ amount: number }> = {
       kind: "schema",
       id: "amount",
+      copyable: true,
       column: { id: "amount", field: "amount", type: "number" },
       overlay: {
         id: "amount",
@@ -87,6 +94,7 @@ describe("defaultFormatValue", () => {
     const col: NormalizedColumn<{ id: string }> = {
       kind: "view-only",
       id: "row-actions",
+      copyable: false,
       overlay: { id: "row-actions", type: "actions", actions: [] },
     };
     expect(defaultFormatValue("ignored", { id: "1" }, col, ctx)).toBe("");
@@ -96,6 +104,7 @@ describe("defaultFormatValue", () => {
     const col: NormalizedColumn<{ amount: number }> = {
       kind: "view-only",
       id: "computed",
+      copyable: true,
       overlay: {
         id: "computed",
         type: "custom",
@@ -110,12 +119,14 @@ describe("defaultFormatValue", () => {
     const custom: NormalizedColumn<{ amount: number }> = {
       kind: "schema",
       id: "custom",
+      copyable: true,
       column: { id: "custom", field: "amount", type: "custom" },
       overlay: { id: "custom", formatValue: (value) => `custom:${String(value)}` },
     };
     const actions: NormalizedColumn<{ id: string }> = {
       kind: "schema",
       id: "actions",
+      copyable: false,
       column: { id: "actions", type: "actions", actions: [] },
     };
     expect(defaultFormatValue(10, { amount: 10 }, custom, ctx)).toBe("custom:10");
@@ -126,6 +137,7 @@ describe("defaultFormatValue", () => {
     const col: NormalizedColumn<{ amount: number }> = {
       kind: "schema",
       id: "amount",
+      copyable: true,
       column: { id: "amount", field: "amount", type: "number" },
     };
     for (let i = 0; i < 1000; i += 1) defaultFormatValue(i, { amount: i }, col, ctx);

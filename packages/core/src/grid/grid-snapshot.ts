@@ -16,7 +16,7 @@ export interface PendingScrollRequest {
 export interface PendingFocusRequest {
   id: number;
   rowId: string;
-  field?: string;
+  columnId?: string;
 }
 
 export interface GridSnapshot<TRow> {
@@ -36,5 +36,5 @@ export interface GridSnapshot<TRow> {
   pendingScrollRequest?: PendingScrollRequest;
   pendingFocusRequest?: PendingFocusRequest;
   selection: Selection<TRow>;
-  focusedCell?: FocusedCell<TRow>;
+  focusedCell?: FocusedCell;
 }

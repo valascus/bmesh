@@ -1,3 +1,6 @@
+import type { SortClause } from "../adapter/query";
+import type { Selection } from "../selection/selection";
+
 export interface Observable<T> {
   subscribe(listener: (event: T) => void): () => void;
 }
@@ -53,4 +56,16 @@ export interface GridScrollEvent {
   scrollTop: number;
   scrollLeft: number;
   viewportRows: { firstIndex: number; lastIndex: number };
+}
+
+export interface SelectionChangeEvent<TRow> {
+  selection: Selection<TRow>;
+  previousSelection: Selection<TRow>;
+  source: "api" | "state";
+}
+
+export interface SortChangeEvent<TRow> {
+  sort: readonly SortClause<TRow>[] | undefined;
+  previousSort: readonly SortClause<TRow>[] | undefined;
+  source: "api" | "state";
 }

@@ -21,6 +21,7 @@ const makeApi = (getFormattedCellValue: () => string, listeners: Array<() => voi
       listeners.push(listener);
       return () => {};
     },
+    focusCell: () => ({ ok: true, value: undefined }),
   }) as never;
 
 describe("<DefaultTextCell>", () => {

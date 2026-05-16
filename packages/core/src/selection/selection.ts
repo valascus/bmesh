@@ -1,21 +1,21 @@
 import type { Query } from "../adapter/query";
-import type { Field } from "../columns/column-def";
 
-export interface CellRef<TRow> {
+export interface CellRef {
   rowId: string;
-  field: Field<TRow>;
+  columnId: string;
 }
 
-export interface RangeSelection<TRow> {
-  anchor: CellRef<TRow>;
-  focus: CellRef<TRow>;
+export interface RangeSelection {
+  anchor: CellRef;
+  focus: CellRef;
 }
 
 export type Selection<TRow> =
   | {
       kind: "explicit";
       rowIds: ReadonlySet<string>;
-      ranges?: readonly RangeSelection<TRow>[];
+      ranges?: readonly RangeSelection[];
+      rowAnchorId?: string;
     }
   | {
       kind: "all-matching";
@@ -23,13 +23,14 @@ export type Selection<TRow> =
       excludedRowIds: ReadonlySet<string>;
     };
 
-export type FocusedCell<TRow> = CellRef<TRow>;
+export type FocusedCell = CellRef;
 
 export type GridStateSelection<TRow> =
   | {
       kind: "explicit";
       rowIds: readonly string[];
-      ranges?: readonly RangeSelection<TRow>[];
+      ranges?: readonly RangeSelection[];
+      rowAnchorId?: string;
     }
   | {
       kind: "all-matching";
@@ -62,6 +63,9 @@ export const serializeSelection = <TRow>(selection: Selection<TRow>): GridStateS
     if (selection.ranges) {
       serialized.ranges = selection.ranges;
     }
+    if (selection.rowAnchorId !== undefined) {
+      serialized.rowAnchorId = selection.rowAnchorId;
+    }
     return serialized;
   }
 
@@ -82,6 +86,9 @@ export const deserializeSelection = <TRow>(
     };
     if (selection.ranges) {
       deserialized.ranges = selection.ranges;
+    }
+    if (selection.rowAnchorId !== undefined) {
+      deserialized.rowAnchorId = selection.rowAnchorId;
     }
     return deserialized;
   }

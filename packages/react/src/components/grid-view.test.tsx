@@ -57,6 +57,7 @@ describe("<GridView>", () => {
         }) as never,
       getFormattedCellValue: () => "",
       setViewport: () => ({ ok: true }),
+      focusCell: () => ({ ok: true, value: undefined }),
       _ackScrollRequest: () => {},
       _ackFocusRequest: () => {},
     } as unknown as GridApi<Row>;

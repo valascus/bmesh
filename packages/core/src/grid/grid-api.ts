@@ -10,6 +10,8 @@ import type {
   Observable,
   RowClickEvent,
   RowFocusEvent,
+  SelectionChangeEvent,
+  SortChangeEvent,
 } from "./events";
 import type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
 import type { Scheduler } from "./scheduler";
@@ -56,6 +58,8 @@ export interface GridApi<TRow> {
     rowClick: Observable<RowClickEvent>;
     rowFocus: Observable<RowFocusEvent<TRow>>;
     scroll: Observable<GridScrollEvent>;
+    selectionChange: Observable<SelectionChangeEvent<TRow>>;
+    sortChange: Observable<SortChangeEvent<TRow>>;
     diagnostic: Observable<GridDiagnosticEvent>;
   };
 
@@ -80,7 +84,7 @@ export interface GridApi<TRow> {
   setViewport(viewport: Partial<ViewportState>): AdapterResult<void>;
 
   scrollToRow(rowId: string, opts?: ScrollToRowOptions): AdapterResult<void>;
-  focusRow(rowId: string, field?: string): AdapterResult<void>;
+  focusCell(rowId: string, columnId?: string): AdapterResult<void>;
   highlight(rowIds: readonly string[], className: string): void;
   clearHighlight(className?: string): void;
 

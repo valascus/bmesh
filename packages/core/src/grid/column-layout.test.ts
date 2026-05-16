@@ -10,17 +10,29 @@ interface Row {
 }
 
 const normalized: NormalizedColumn<Row>[] = [
-  { kind: "schema", id: "amount", column: { id: "amount", field: "amount", type: "number" } },
-  { kind: "schema", id: "name", column: { id: "name", field: "name", type: "string" } },
+  {
+    kind: "schema",
+    id: "amount",
+    copyable: true,
+    column: { id: "amount", field: "amount", type: "number" },
+  },
+  {
+    kind: "schema",
+    id: "name",
+    copyable: true,
+    column: { id: "name", field: "name", type: "string" },
+  },
   {
     kind: "schema",
     id: "status",
+    copyable: true,
     column: { id: "status", field: "status", type: "string" },
     overlay: { id: "status", pinned: "end", width: 80 },
   },
   {
     kind: "view-only",
     id: "row-actions",
+    copyable: false,
     overlay: { id: "row-actions", type: "actions", actions: [] },
   },
 ];

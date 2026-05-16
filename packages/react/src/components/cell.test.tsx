@@ -50,10 +50,13 @@ const makeApi = (overrides: Partial<GridApi<Row>> = {}): GridApi<Row> =>
     getCellValue: () => row.amount,
     getRow: () => row,
     getFormattedCellValue: () => "10",
+    focusCell: () => ({ ok: true, value: undefined }),
     events: {
       rowClick: { subscribe: () => () => {} },
       rowFocus: { subscribe: () => () => {} },
       scroll: { subscribe: () => () => {} },
+      selectionChange: { subscribe: () => () => {} },
+      sortChange: { subscribe: () => () => {} },
       diagnostic: { subscribe: () => () => {} },
     },
     ...overrides,
@@ -62,6 +65,7 @@ const makeApi = (overrides: Partial<GridApi<Row>> = {}): GridApi<Row> =>
 const schemaColumn: NormalizedColumn<Row> = {
   kind: "schema",
   id: "amount",
+  copyable: true,
   column: { id: "amount", field: "amount", type: "number" },
 };
 
@@ -98,6 +102,7 @@ describe("<Cell> render precedence", () => {
     const column: NormalizedColumn<Row> = {
       kind: "schema",
       id: "amount",
+      copyable: true,
       column: { id: "amount", field: "amount", type: "custom", subtype: "money" },
     };
 

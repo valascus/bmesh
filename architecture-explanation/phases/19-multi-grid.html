@@ -47,7 +47,7 @@
       <code>createMultiGrid({ grids, matchSet, layout, scrollSync, selectionSync, highlightPaired })</code>
       → coordinator. The coordinator wires into <code>gridApi.events</code>
       (<code>onRowClick</code>, <code>onRowFocus</code>) and the imperative methods
-      (<code>scrollToRow</code>, <code>focusRow</code>, <code>highlight</code>) exposed in
+      (<code>scrollToRow</code>, <code>focusCell</code>, <code>highlight</code>) exposed in
       Phase 2. Clicking a row on the left scrolls the right grid to its partners and applies
       <code>.bgrid-paired-highlight</code> to them — without ever touching the right grid's
       selection state.

@@ -129,7 +129,7 @@
 
 **Status:** ⌛ plan written · **Plan file:** [2026-05-16-phase-04a-core-interaction-surface.md](./2026-05-16-phase-04a-core-interaction-surface.md)
 
-**Scope.** Clean up the interaction state model before React builds on it. Rename `CellRef.field`, `RangeSelection.anchor.field`, `RangeSelection.focus.field`, and `FocusedCell.field` to `columnId: string`; keep `GridState.version` at `1` because state persistence has not shipped. Add `rowAnchorId` to explicit selection so Shift-click row ranges do not depend on volatile React state. Replace `gridApi.focusRow(rowId, field?)` with `gridApi.focusCell(rowId, columnId?)`, defaulting to the first visible column. Derive `NormalizedColumn.copyable` so shells can distinguish field-backed columns, view-only custom columns with `valueGetter`, and non-copyable actions columns. Add semantic `gridApi.events.selectionChange` and `gridApi.events.sortChange` channels for live-region output and header ARIA. Add a pure sort-cycle helper for asc → desc → clear and shift-multi-sort behavior. Add column visibility validation so `setColumnVisibility` cannot hide the last visible column.
+**Scope.** Clean up the interaction state model before React builds on it. Use `columnId: string` for `CellRef`, `RangeSelection.anchor`, `RangeSelection.focus`, and `FocusedCell`; keep `GridState.version` at `1` because state persistence has not shipped. Add `rowAnchorId` to explicit selection so Shift-click row ranges do not depend on volatile React state. Use `gridApi.focusCell(rowId, columnId?)`, defaulting to the first visible column. Derive `NormalizedColumn.copyable` so shells can distinguish field-backed columns, view-only custom columns with `valueGetter`, and non-copyable actions columns. Add semantic `gridApi.events.selectionChange` and `gridApi.events.sortChange` channels for live-region output and header ARIA. Add a pure sort-cycle helper for asc → desc → clear and shift-multi-sort behavior. Add column visibility validation so `setColumnVisibility` cannot hide the last visible column.
 
 **Packages touched.** `@bgrid/core`.
 
@@ -419,7 +419,7 @@
 
 **Status:** ☐ not started · **Plan file:** *(to be drafted)*
 
-**Scope.** `@bgrid/multi-grid` package: `Match`, `MatchSet`, and `createMultiGrid({ grids, matchSet, layout, scrollSync, selectionSync, highlightPaired })` → coordinator. `MatchSet` API (`getMatchesForLeft`/`getMatchesForRight`). `<MultiGrid>` React component with `side-by-side` and `stacked` layouts. By-pair scroll (default) and `locked` mode. Selection sync as `.bgrid-paired-highlight` class (not actual selection). Wires into `gridApi.events` (`onRowClick`, `onRowFocus`) and imperative methods (`scrollToRow`, `focusRow`, `highlight`). Filter/sort/columns independent per grid. Coordinator teardown on unmount.
+**Scope.** `@bgrid/multi-grid` package: `Match`, `MatchSet`, and `createMultiGrid({ grids, matchSet, layout, scrollSync, selectionSync, highlightPaired })` → coordinator. `MatchSet` API (`getMatchesForLeft`/`getMatchesForRight`). `<MultiGrid>` React component with `side-by-side` and `stacked` layouts. By-pair scroll (default) and `locked` mode. Selection sync as `.bgrid-paired-highlight` class (not actual selection). Wires into `gridApi.events` (`onRowClick`, `onRowFocus`) and imperative methods (`scrollToRow`, `focusCell`, `highlight`). Filter/sort/columns independent per grid. Coordinator teardown on unmount.
 
 **Packages touched.** `@bgrid/multi-grid` (new). Also confirms `@bgrid/core` exposes the events + imperative methods (added in Phase 2, but verify).
 

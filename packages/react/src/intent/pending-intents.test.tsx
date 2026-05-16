@@ -49,6 +49,7 @@ describe("pending intents", () => {
     const api = {
       getSnapshot: () =>
         makeSnapshot({ pendingScrollRequest: { id: 7, rowId, opts: { align: "center" } } }),
+      focusCell: () => ({ ok: true, value: undefined }),
       _ackScrollRequest: ack,
       _ackFocusRequest: vi.fn(),
     } as never;
@@ -66,6 +67,7 @@ describe("pending intents", () => {
     const ack = vi.fn();
     const api = {
       getSnapshot: () => makeSnapshot({ pendingFocusRequest: { id: 9, rowId: "r1" } }),
+      focusCell: () => ({ ok: true, value: undefined }),
       _ackScrollRequest: vi.fn(),
       _ackFocusRequest: ack,
     } as never;
@@ -89,6 +91,7 @@ describe("pending intents", () => {
     const ack = vi.fn();
     const api = {
       getSnapshot: () => snapshot,
+      focusCell: () => ({ ok: true, value: undefined }),
       _ackScrollRequest: ack,
       _ackFocusRequest: vi.fn(),
     } as never;

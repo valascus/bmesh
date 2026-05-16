@@ -1,5 +1,29 @@
 import { describe, expect, it, vi } from "vitest";
+import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
+import { createManualScheduler } from "../testing/manual-scheduler";
+import { createGrid } from "./create-grid";
 import { createChannel } from "./events";
+
+interface Row {
+  id: string;
+  amount: number;
+  name: string;
+}
+
+const rows: Row[] = [
+  { id: "1", amount: 10, name: "a" },
+  { id: "2", amount: 20, name: "b" },
+];
+
+const makeAdapter = () =>
+  new InMemoryAdapter<Row>({
+    rows,
+    columns: [
+      { id: "amount", field: "amount", type: "number" },
+      { id: "name", field: "name", type: "string" },
+    ],
+    getRowId: (row) => row.id,
+  });
 
 describe("createChannel", () => {
   it("delivers events to all subscribers", () => {
@@ -44,5 +68,162 @@ describe("createChannel", () => {
     ch.emit(1);
     expect(a).toHaveBeenCalledTimes(1);
     expect(b).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("semantic grid events", () => {
+  it("emits selectionChange from setSelection and stops after unsubscribe", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (row) => row.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+    const events: unknown[] = [];
+    const unsubscribe = grid.events.selectionChange.subscribe((event) => events.push(event));
+
+    const r = grid.setSelection({ kind: "explicit", rowIds: new Set(["1"]), rowAnchorId: "1" });
+    unsubscribe();
+    grid.setSelection({ kind: "explicit", rowIds: new Set(["2"]) });
+
+    expect(r.ok).toBe(true);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      selection: { kind: "explicit", rowAnchorId: "1" },
+      previousSelection: { kind: "explicit" },
+      source: "api",
+    });
+    grid.destroy();
+  });
+
+  it("emits selectionChange from full applyState when effective selection changes", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (row) => row.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+    const events: unknown[] = [];
+    grid.events.selectionChange.subscribe((event) => events.push(event));
+
+    const r = grid.applyState({
+      version: 1,
+      columns: { order: ["amount", "name"], widths: {}, hidden: [], pinned: {} },
+      sort: undefined,
+      expandedGroups: [],
+      expandedDetail: [],
+      selection: { kind: "explicit", rowIds: ["1"], rowAnchorId: "1" },
+    });
+
+    expect(r.ok).toBe(true);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ source: "state" });
+    grid.destroy();
+  });
+
+  it("emits selectionChange when only rowAnchorId changes", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (row) => row.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+    const events: unknown[] = [];
+    grid.setSelection({ kind: "explicit", rowIds: new Set(["1"]), rowAnchorId: "1" });
+    grid.events.selectionChange.subscribe((event) => events.push(event));
+
+    const r = grid.setSelection({ kind: "explicit", rowIds: new Set(["1"]), rowAnchorId: "2" });
+
+    expect(r.ok).toBe(true);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      selection: { kind: "explicit", rowAnchorId: "2" },
+      previousSelection: { kind: "explicit", rowAnchorId: "1" },
+      source: "api",
+    });
+    grid.destroy();
+  });
+
+  it("emits sortChange from setSort when the effective sort changes", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (row) => row.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+    const events: unknown[] = [];
+    grid.events.sortChange.subscribe((event) => events.push(event));
+
+    const first = grid.setSort([{ field: "amount", direction: "asc" }]);
+
+    expect(first.ok).toBe(true);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      sort: [{ field: "amount", direction: "asc" }],
+      previousSort: undefined,
+      source: "api",
+    });
+    grid.destroy();
+  });
+
+  it("does not emit sortChange for a fresh but equal sort array", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (row) => row.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+    const events: unknown[] = [];
+    grid.setSort([{ field: "amount", direction: "asc" }]);
+    grid.events.sortChange.subscribe((event) => events.push(event));
+
+    const noOp = grid.setSort([{ field: "amount", direction: "asc" }]);
+
+    expect(noOp.ok).toBe(true);
+    expect(events).toHaveLength(0);
+    grid.destroy();
+  });
+
+  it("stops emitting sortChange after unsubscribe", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (row) => row.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+    const events: unknown[] = [];
+    const unsubscribe = grid.events.sortChange.subscribe((event) => events.push(event));
+
+    unsubscribe();
+    const r = grid.setSort([{ field: "amount", direction: "desc" }]);
+
+    expect(r.ok).toBe(true);
+    expect(events).toHaveLength(0);
+    grid.destroy();
+  });
+
+  it("emits sortChange from applyState when effective sort changes", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (row) => row.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+    const events: unknown[] = [];
+    grid.events.sortChange.subscribe((event) => events.push(event));
+
+    const r = grid.applyState({
+      version: 1,
+      columns: { order: ["amount", "name"], widths: {}, hidden: [], pinned: {} },
+      sort: [{ field: "name", direction: "desc" }],
+      expandedGroups: [],
+      expandedDetail: [],
+      selection: { kind: "explicit", rowIds: [] },
+    });
+
+    expect(r.ok).toBe(true);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ source: "state" });
+    grid.destroy();
   });
 });

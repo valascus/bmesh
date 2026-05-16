@@ -28,11 +28,6 @@ const overlayOf = <TRow,>(column: NormalizedColumn<TRow>): ReactColumnOverlay<TR
   return column.overlay as ReactColumnOverlay<TRow>;
 };
 
-const columnField = <TRow,>(column: NormalizedColumn<TRow>): string => {
-  if (column.kind === "schema" && "field" in column.column) return column.column.field;
-  return column.id;
-};
-
 const useRowVersionTrigger = <TRow,>(api: GridApi<TRow>, rowId: string, enabled: boolean): void => {
   const [, bump] = useReducer((version: number) => version + 1, 0);
   useEffect(() => {
@@ -55,7 +50,6 @@ export const Cell = <TRow,>({ api, rowId, row, column, ariaColIndex }: CellProps
     const snapshot = api.getSnapshot();
     const value = api.getCellValue(rowId, column.id);
     const currentRow = api.getRow(rowId) ?? row;
-    const field = columnField(column);
     return {
       value,
       currentRow,
@@ -64,7 +58,8 @@ export const Cell = <TRow,>({ api, rowId, row, column, ariaColIndex }: CellProps
         messages: {},
         now: () => Date.now(),
         gridApi: api,
-        isFocused: snapshot.focusedCell?.rowId === rowId && snapshot.focusedCell.field === field,
+        isFocused:
+          snapshot.focusedCell?.rowId === rowId && snapshot.focusedCell.columnId === column.id,
         isSelected: snapshot.selection.kind === "explicit" && snapshot.selection.rowIds.has(rowId),
         isInRangeSelection: false,
       },

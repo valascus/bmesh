@@ -15,6 +15,7 @@ afterEach(() => cleanup());
 const schemaColumn = (id: keyof Row): NormalizedColumn<Row> => ({
   kind: "schema",
   id,
+  copyable: true,
   column: { id, field: id, type: id === "amount" ? "number" : "string" },
 });
 
@@ -56,6 +57,7 @@ const makeApi = (sort: readonly { field: keyof Row; direction: "asc" | "desc" }[
         expandedDetail: [],
         selection: { kind: "explicit", rowIds: [] },
       }) as never,
+    focusCell: () => ({ ok: true, value: undefined }),
   }) as unknown as GridApi<Row>;
 
 const api = makeApi([{ field: "amount", direction: "desc" }]);

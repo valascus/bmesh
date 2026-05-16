@@ -39,9 +39,11 @@ export type NormalizedColumn<TRow> =
       id: string;
       column: ColumnDef<TRow>;
       overlay?: ColumnOverlay<TRow>;
+      copyable: boolean;
     }
   | {
       kind: "view-only";
       id: string;
       overlay: ColumnOverlay<TRow>;
+      copyable: boolean;
     };

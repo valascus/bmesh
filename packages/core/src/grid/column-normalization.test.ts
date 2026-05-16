@@ -21,6 +21,51 @@ describe("normalizeColumns", () => {
     expect(r.ok && r.value.every((c) => c.kind === "schema")).toBe(true);
   });
 
+  it("marks field-backed schema columns as copyable", () => {
+    const r = normalizeColumns<Row>({ schema, overlays: [] });
+    if (!r.ok) throw new Error("expected ok");
+    expect(r.value.map((c) => [c.id, c.copyable])).toEqual([
+      ["amount", true],
+      ["name", true],
+    ]);
+  });
+
+  it("marks custom schema columns copyable only when they declare a field", () => {
+    const r = normalizeColumns<Row>({
+      schema: [
+        { id: "custom-field", field: "amount", type: "custom" },
+        { id: "custom-display", type: "custom", valueGetter: (row) => row.amount * 2 },
+      ],
+      overlays: [],
+    });
+    if (!r.ok) throw new Error("expected ok");
+    expect(r.value.map((c) => [c.id, c.copyable])).toEqual([
+      ["custom-field", true],
+      ["custom-display", false],
+    ]);
+  });
+
+  it("marks view-only custom columns copyable when they declare valueGetter", () => {
+    const overlays: ColumnOverlay<Row>[] = [
+      { id: "computed", type: "custom", valueGetter: (row) => row.amount * 2 },
+    ];
+    const r = normalizeColumns<Row>({ schema, overlays });
+    if (!r.ok) throw new Error("expected ok");
+    expect(r.value.find((c) => c.id === "computed")?.copyable).toBe(true);
+  });
+
+  it("marks actions columns non-copyable", () => {
+    const r = normalizeColumns<Row>({
+      schema: [{ id: "schema-actions", type: "actions", actions: [] }],
+      overlays: [{ id: "row-actions", type: "actions", actions: [] }],
+    });
+    if (!r.ok) throw new Error("expected ok");
+    expect(r.value.map((c) => [c.id, c.copyable])).toEqual([
+      ["schema-actions", false],
+      ["row-actions", false],
+    ]);
+  });
+
   it("merges overlay onto matching schema column", () => {
     const overlays: ColumnOverlay<Row>[] = [{ id: "amount", header: "Amount", width: 120 }];
     const r = normalizeColumns<Row>({ schema, overlays });

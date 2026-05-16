@@ -14,6 +14,7 @@ describe("React wiring: defaultFormatValue", () => {
         kind: "schema",
         id: "price",
         column: { id: "price", field: "amount", type: "currency", currency: "USD" },
+        copyable: true,
       },
       { locale: "en-US", messages: {}, now: () => 0 },
     );
