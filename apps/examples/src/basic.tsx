@@ -3,6 +3,12 @@ import { BGridColumnHeaderControls } from "@bgrid/base-ui";
 import { InMemoryAdapter, type ColumnDef, type GridApi } from "@bgrid/core";
 import { BGrid, type ColumnHeaderSlotContext, useGridApi } from "@bgrid/react";
 import "@bgrid/react/styles.css";
+import "@bgrid/themes/tokens.css";
+import "@bgrid/themes/light.css";
+import "@bgrid/themes/dark.css";
+import "@bgrid/themes/density-compact.css";
+import "@bgrid/themes/density-comfortable.css";
+import "@bgrid/themes/print.css";
 
 interface Row {
   id: string;
@@ -63,6 +69,14 @@ const columns: ColumnDef<Row>[] = [
     width: 120,
     pinned: "end",
   },
+  {
+    id: "actions",
+    type: "actions",
+    header: "Actions",
+    width: 96,
+    pinned: "end",
+    actions: [{ id: "review", label: "Review", scope: "row", onClick: () => {} }],
+  },
 ];
 
 const replaceRow = (rows: readonly Row[], rowId: string, fieldUpdates: Partial<Row>): Row[] => {
@@ -84,6 +98,9 @@ declare global {
 }
 
 export const BasicExample = () => {
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [density, setDensity] = useState<"normal" | "compact" | "comfortable">("normal");
+  const [direction, setDirection] = useState<"ltr" | "rtl">("ltr");
   const [adapter] = useState(
     () =>
       new InMemoryAdapter<Row>({
@@ -115,10 +132,57 @@ export const BasicExample = () => {
   return (
     <div
       className="examples-shell"
+      data-bgrid-theme={theme}
+      data-bgrid-density={density === "normal" ? undefined : density}
+      dir={direction}
       style={{ height: "100vh", display: "grid", gridTemplateRows: "auto minmax(0, 1fr)" }}
     >
-      <div className="examples-toolbar" style={{ display: "flex", alignItems: "center", gap: 12 }}>
+      <div
+        className="examples-toolbar"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 12,
+          padding: "8px 12px",
+          borderBlockEnd: "1px solid var(--bgrid-color-border, #d8dee8)",
+          background: "var(--bgrid-color-surface, #fff)",
+          color: "var(--bgrid-color-text, #1d2433)",
+        }}
+      >
         <h1>bgrid examples</h1>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          Theme
+          <select
+            value={theme}
+            onChange={(event) => setTheme(event.currentTarget.value as "light" | "dark")}
+          >
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          Density
+          <select
+            value={density}
+            onChange={(event) =>
+              setDensity(event.currentTarget.value as "normal" | "compact" | "comfortable")
+            }
+          >
+            <option value="normal">Normal</option>
+            <option value="compact">Compact</option>
+            <option value="comfortable">Comfortable</option>
+          </select>
+        </label>
+        <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          Direction
+          <select
+            value={direction}
+            onChange={(event) => setDirection(event.currentTarget.value as "ltr" | "rtl")}
+          >
+            <option value="ltr">LTR</option>
+            <option value="rtl">RTL</option>
+          </select>
+        </label>
         <button
           type="button"
           onClick={() => {
