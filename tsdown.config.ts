@@ -44,12 +44,29 @@ const compileReactDist = async (outDir: string): Promise<void> => {
   }
 };
 
-const copyReactStyles = async (): Promise<void> => {
-  const source = fromRoot("packages", "react", "src", "styles.css");
-  if (!existsSync(source)) throw new Error("Missing packages/react/src/styles.css.");
-  const outDir = fromRoot("packages", "react", "dist");
+const copyPackageStyles = async (name: string): Promise<void> => {
+  const sourceDir = fromRoot("packages", name, "src");
+  const outDir = fromRoot("packages", name, "dist");
+  const files = (await readdir(sourceDir)).filter((file) => file.endsWith(".css"));
   await mkdir(outDir, { recursive: true });
-  await copyFile(source, join(outDir, "styles.css"));
+  for (const file of files) {
+    await copyFile(join(sourceDir, file), join(outDir, file));
+  }
+};
+
+const afterBuild = (name: string): (() => Promise<void>) | undefined => {
+  if (name === "react") {
+    return async () => {
+      await compileReactDist(fromRoot("packages", "react", "dist"));
+      await copyPackageStyles("react");
+    };
+  }
+  if (name === "themes") {
+    return async () => {
+      await copyPackageStyles("themes");
+    };
+  }
+  return undefined;
 };
 
 export default defineConfig(
@@ -78,12 +95,6 @@ export default defineConfig(
     },
     clean: true,
     sourcemap: true,
-    onSuccess:
-      name === "react"
-        ? async () => {
-            await compileReactDist(fromRoot("packages", "react", "dist"));
-            await copyReactStyles();
-          }
-        : undefined,
+    onSuccess: afterBuild(name),
   })),
 );
