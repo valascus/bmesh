@@ -1,7 +1,9 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, NormalizedColumn } from "@bgrid/core";
+import type { GridApi, GridSnapshot, NormalizedColumn, Selection } from "@bgrid/core";
 import { BGridProvider } from "../hooks/use-grid-api-context";
+import type { RangeMembershipPredicate } from "../interactions/selection-reducer";
+import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import type { CellRendererProps } from "../types/react-column-overlay";
 import { Cell } from "./cell";
 
@@ -15,7 +17,7 @@ const row: Row = { id: "r1", amount: 10, quantity: 2 };
 
 afterEach(() => cleanup());
 
-const makeSnapshot = () => ({
+const makeSnapshotBase = (): GridSnapshot<Row> => ({
   queryState: { kind: "success" as const, viewQueryKey: "v", fetchedAt: 1 },
   rows: [row],
   rowsStartIndex: 0,
@@ -37,7 +39,12 @@ const makeSnapshot = () => ({
     totalWidth: 120,
   },
   highlights: new Map(),
-  selection: { kind: "explicit" as const, rowIds: new Set<string>() },
+  selection: { kind: "explicit" as const, rowIds: new Set<string>() } as Selection<Row>,
+});
+
+const makeSnapshot = (overrides: Partial<ReturnType<typeof makeSnapshotBase>> = {}) => ({
+  ...makeSnapshotBase(),
+  ...overrides,
 });
 
 const makeApi = (overrides: Partial<GridApi<Row>> = {}): GridApi<Row> =>
@@ -69,14 +76,34 @@ const schemaColumn: NormalizedColumn<Row> = {
   column: { id: "amount", field: "amount", type: "number" },
 };
 
+const interactions: GridInteractionHandlers = {
+  onViewportKeyDown: () => {},
+  onRowClick: () => {},
+  onCellPointerDown: () => {},
+  onCellPointerMove: () => {},
+  onCellPointerUp: () => {},
+  onCellPointerCancel: () => {},
+};
+
 const renderCell = (
   api: GridApi<Row>,
   column: NormalizedColumn<Row>,
   customRenderers: Record<string, (props: CellRendererProps<Row>) => React.ReactNode> = {},
+  snapshot = makeSnapshot(),
+  rangeMembershipPredicates: readonly RangeMembershipPredicate[] = [],
 ) =>
   render(
     <BGridProvider value={{ api, customRenderers } as never}>
-      <Cell api={api} rowId="r1" row={row} column={column} ariaColIndex={1} />
+      <Cell
+        api={api}
+        rowId="r1"
+        row={row}
+        column={column}
+        snapshot={snapshot}
+        ariaColIndex={1}
+        interactions={interactions}
+        rangeMembershipPredicates={rangeMembershipPredicates}
+      />
     </BGridProvider>,
   );
 
@@ -117,6 +144,38 @@ describe("<Cell> render precedence", () => {
     renderCell(makeApi(), schemaColumn);
 
     expect(screen.getByRole("gridcell").textContent).toBe("10");
+  });
+
+  it("marks focused and selected cells with structural DOM hooks", () => {
+    const api = makeApi({
+      getSnapshot: () =>
+        makeSnapshot({
+          focusedCell: { rowId: "r1", columnId: "amount" },
+          selection: {
+            kind: "explicit",
+            rowIds: new Set(["r1"]),
+            ranges: [
+              {
+                anchor: { rowId: "r1", columnId: "amount" },
+                focus: { rowId: "r1", columnId: "amount" },
+              },
+            ],
+          },
+        }),
+    });
+
+    renderCell(api, schemaColumn, {}, api.getSnapshot(), [
+      (cell) => cell.rowId === "r1" && cell.columnId === "amount",
+    ]);
+
+    const cell = screen.getByRole("gridcell");
+    expect(cell.getAttribute("data-bgrid-column-id")).toBe("amount");
+    expect(cell.getAttribute("data-bgrid-focused")).toBe("true");
+    expect(cell.getAttribute("aria-current")).toBe("true");
+    expect(cell.getAttribute("aria-selected")).toBe("true");
+    expect(cell.className).toContain("bgrid-cell-focused");
+    expect(cell.className).toContain("bgrid-cell-selected");
+    expect(cell.className).toContain("bgrid-cell-range-selected");
   });
 
   it("lets DefaultTextCell own per-cell subscriptions for default rendering", () => {

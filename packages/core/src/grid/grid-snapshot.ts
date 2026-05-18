@@ -33,6 +33,7 @@ export interface GridSnapshot<TRow> {
   viewport: ViewportState;
   columnLayout: ColumnLayoutState<TRow>;
   highlights: ReadonlyMap<string, ReadonlySet<string>>;
+  messages?: Readonly<Record<string, string>>;
   pendingScrollRequest?: PendingScrollRequest;
   pendingFocusRequest?: PendingFocusRequest;
   selection: Selection<TRow>;

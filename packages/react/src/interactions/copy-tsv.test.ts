@@ -1,0 +1,120 @@
+import { describe, expect, it, vi } from "vitest";
+import type { GridApi, GridSnapshot, NormalizedColumn, RangeSelection } from "@bgrid/core";
+import { buildTsvForRange } from "./copy-tsv";
+
+interface Row {
+  id: string;
+}
+
+const column = (id: string, copyable = true): NormalizedColumn<Row> => ({
+  kind: "schema",
+  id,
+  column: { id, type: "string", field: "id" },
+  copyable,
+});
+
+const snapshot = (overrides: Partial<GridSnapshot<Row>> = {}): GridSnapshot<Row> => ({
+  queryState: { kind: "success", viewQueryKey: "q", fetchedAt: 0 },
+  rows: [{ id: "r2" }, { id: "r3" }],
+  rowsStartIndex: 10,
+  rowIdByIndex: ["r2", "r3"],
+  totalCount: 20,
+  viewport: {
+    scrollTop: 0,
+    scrollLeft: 0,
+    containerHeight: 64,
+    containerWidth: 600,
+    rowHeight: 32,
+  },
+  columnLayout: {
+    visibleStart: [column("account")],
+    visibleMain: [column("amount"), column("actions", false), column("status")],
+    visibleEnd: [column("computed")],
+    hidden: [column("internal")],
+    widths: {},
+    totalWidth: 500,
+  },
+  highlights: new Map(),
+  selection: { kind: "explicit", rowIds: new Set() },
+  ...overrides,
+});
+
+const range = (anchor: [string, string], focus: [string, string]): RangeSelection => ({
+  anchor: { rowId: anchor[0], columnId: anchor[1] },
+  focus: { rowId: focus[0], columnId: focus[1] },
+});
+
+describe("buildTsvForRange", () => {
+  it("builds a visible rectangular TSV using formatted copyable cells and CRLF row joins", () => {
+    const getFormattedCellValue = vi.fn((rowId: string, columnId: string) => {
+      const values: Record<string, string> = {
+        "r2:account": "Cash\tMain",
+        "r2:amount": "$1\n200",
+        "r2:status": "matched\r\nready",
+        "r2:computed": "view-only",
+        "r3:account": "Brokerage",
+        "r3:amount": "$2\r300",
+        "r3:status": "pending\nreview",
+        "r3:computed": "custom",
+      };
+      return values[`${rowId}:${columnId}`] ?? "";
+    });
+    const api = { getFormattedCellValue } as unknown as GridApi<Row>;
+
+    const result = buildTsvForRange({
+      api,
+      snapshot: snapshot(),
+      range: range(["r2", "account"], ["r3", "computed"]),
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      tsv:
+        "Cash Main\t$1 200\t\tmatched ready\tview-only\r\n" +
+        "Brokerage\t$2 300\t\tpending review\tcustom",
+      rowCount: 2,
+      columnCount: 5,
+      cellCount: 10,
+    });
+    expect(getFormattedCellValue).not.toHaveBeenCalledWith("r2", "actions");
+    expect(getFormattedCellValue).not.toHaveBeenCalledWith("r3", "actions");
+    expect(getFormattedCellValue).not.toHaveBeenCalledWith("r2", "internal");
+  });
+
+  it("normalizes reversed row and column ranges", () => {
+    const api = {
+      getFormattedCellValue: vi.fn((rowId: string, columnId: string) => `${rowId}:${columnId}`),
+    } as unknown as GridApi<Row>;
+
+    const result = buildTsvForRange({
+      api,
+      snapshot: snapshot(),
+      range: range(["r3", "status"], ["r2", "amount"]),
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      tsv: "r2:amount\t\tr2:status\r\nr3:amount\t\tr3:status",
+      rowCount: 2,
+      columnCount: 3,
+      cellCount: 6,
+    });
+  });
+
+  it("blocks copy when the range extends outside the loaded window", () => {
+    const getFormattedCellValue = vi.fn();
+
+    const result = buildTsvForRange({
+      api: { getFormattedCellValue } as unknown as GridApi<Row>,
+      snapshot: snapshot({
+        rowsStartIndex: 10,
+        rowIdByIndex: ["r10", "r11"],
+        rows: [{ id: "r10" }, { id: "r11" }],
+      }),
+      range: range(["r10", "amount"], ["r12", "status"]),
+    });
+
+    expect(result).toEqual({ ok: false, reason: "unloaded-row" });
+    expect(getFormattedCellValue).not.toHaveBeenCalled();
+  });
+});

@@ -79,6 +79,24 @@
   block-size: 100%;
 }
 
+.bgrid-row-selected {
+  --bgrid-row-selected: 1;
+}
+
+.bgrid-cell-focused {
+  --bgrid-cell-focused: 1;
+  /* Themes provide the outline; structural CSS only sets the offset. */
+  outline-offset: var(--bgrid-cell-focus-outline-offset, -2px);
+}
+
+.bgrid-cell-selected {
+  --bgrid-cell-selected: 1;
+}
+
+.bgrid-cell-range-selected {
+  --bgrid-cell-range-selected: 1;
+}
+
 .bgrid-loading-skeleton,
 .bgrid-error-banner,
 .bgrid-empty-state {

@@ -278,6 +278,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     viewport: initialViewport,
     columnLayout: initialColumnLayout,
     highlights: highlights.snapshot(),
+    messages,
     selection: initialSelection,
   };
 
@@ -1314,7 +1315,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const id = nextRequestId++;
       const request =
         resolvedColumnId !== undefined ? { id, rowId, columnId: resolvedColumnId } : { id, rowId };
-      subscriptionsStore.update((s) => ({ ...s, pendingFocusRequest: request }));
+      subscriptionsStore.update((s) => ({
+        ...s,
+        focusedCell: { rowId, columnId: resolvedColumnId },
+        pendingFocusRequest: request,
+      }));
       return ok(undefined);
     },
     highlight(rowIds, className) {

@@ -1,6 +1,9 @@
 import { useEffect, useReducer } from "react";
-import type { CustomColumnDef, GridApi, NormalizedColumn } from "@bgrid/core";
+import type { PointerEvent } from "react";
+import type { CustomColumnDef, GridApi, GridSnapshot, NormalizedColumn } from "@bgrid/core";
 import { useCustomRenderers } from "../hooks/use-grid-api-context";
+import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
+import type { RangeMembershipPredicate } from "../interactions/selection-reducer";
 import { DefaultTextCell } from "./default-text-cell";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import type { RenderContext } from "../types/bgrid-props";
@@ -10,7 +13,10 @@ export interface CellProps<TRow> {
   rowId: string;
   row: TRow;
   column: NormalizedColumn<TRow>;
+  snapshot: GridSnapshot<TRow>;
   ariaColIndex: number;
+  interactions: GridInteractionHandlers;
+  rangeMembershipPredicates: readonly RangeMembershipPredicate[];
 }
 
 const subtypeOf = <TRow,>(column: NormalizedColumn<TRow>): string | undefined => {
@@ -36,18 +42,52 @@ const useRowVersionTrigger = <TRow,>(api: GridApi<TRow>, rowId: string, enabled:
   }, [api, rowId, enabled]);
 };
 
-export const Cell = <TRow,>({ api, rowId, row, column, ariaColIndex }: CellProps<TRow>) => {
+export const Cell = <TRow,>({
+  api,
+  rowId,
+  row,
+  column,
+  snapshot,
+  ariaColIndex,
+  interactions,
+  rangeMembershipPredicates,
+}: CellProps<TRow>) => {
   const customRenderers = useCustomRenderers<TRow>();
   const overlay = overlayOf(column);
   const hasOverlayRenderer = overlay?.renderCell != null;
   useRowVersionTrigger(api, rowId, hasOverlayRenderer);
+  const isFocused =
+    snapshot.focusedCell?.rowId === rowId && snapshot.focusedCell.columnId === column.id;
+  const isRowSelected =
+    snapshot.selection.kind === "explicit" && snapshot.selection.rowIds.has(rowId);
+  const isInRangeSelection =
+    snapshot.selection.kind === "explicit" &&
+    rangeMembershipPredicates.some((isInRange) => isInRange({ rowId, columnId: column.id }));
+  const isSelected = isRowSelected || isInRangeSelection;
+  const className = [
+    "bgrid-cell",
+    isFocused ? "bgrid-cell-focused" : "",
+    isRowSelected ? "bgrid-cell-selected" : "",
+    isInRangeSelection ? "bgrid-cell-range-selected" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const cellRef = { rowId, columnId: column.id };
+  const interactionAttrs = {
+    onPointerDown: (event: PointerEvent<HTMLDivElement>) =>
+      interactions.onCellPointerDown(cellRef, event),
+    onPointerMove: (event: PointerEvent<HTMLDivElement>) =>
+      interactions.onCellPointerMove(cellRef, event),
+    onPointerUp: (event: PointerEvent<HTMLDivElement>) =>
+      interactions.onCellPointerUp(cellRef, event),
+    onPointerCancel: () => interactions.onCellPointerCancel(),
+  };
 
   const getRenderData = (): {
     value: unknown;
     currentRow: TRow;
     ctx: RenderContext<TRow>;
   } => {
-    const snapshot = api.getSnapshot();
     const value = api.getCellValue(rowId, column.id);
     const currentRow = api.getRow(rowId) ?? row;
     return {
@@ -60,8 +100,8 @@ export const Cell = <TRow,>({ api, rowId, row, column, ariaColIndex }: CellProps
         gridApi: api,
         isFocused:
           snapshot.focusedCell?.rowId === rowId && snapshot.focusedCell.columnId === column.id,
-        isSelected: snapshot.selection.kind === "explicit" && snapshot.selection.rowIds.has(rowId),
-        isInRangeSelection: false,
+        isSelected,
+        isInRangeSelection,
       },
     };
   };
@@ -72,8 +112,13 @@ export const Cell = <TRow,>({ api, rowId, row, column, ariaColIndex }: CellProps
       <div
         role="gridcell"
         aria-colindex={ariaColIndex}
-        className="bgrid-cell"
-        data-column-id={column.id}
+        aria-selected={isSelected ? true : undefined}
+        aria-current={isFocused ? "true" : undefined}
+        tabIndex={isFocused ? -1 : undefined}
+        className={className}
+        data-bgrid-column-id={column.id}
+        data-bgrid-focused={isFocused ? "true" : undefined}
+        {...interactionAttrs}
       >
         {overlay.renderCell({ value, row: currentRow, rowId, column, ctx })}
       </div>
@@ -88,8 +133,13 @@ export const Cell = <TRow,>({ api, rowId, row, column, ariaColIndex }: CellProps
       <div
         role="gridcell"
         aria-colindex={ariaColIndex}
-        className="bgrid-cell"
-        data-column-id={column.id}
+        aria-selected={isSelected ? true : undefined}
+        aria-current={isFocused ? "true" : undefined}
+        tabIndex={isFocused ? -1 : undefined}
+        className={className}
+        data-bgrid-column-id={column.id}
+        data-bgrid-focused={isFocused ? "true" : undefined}
+        {...interactionAttrs}
       >
         <Registered value={value} row={currentRow} rowId={rowId} column={column} ctx={ctx} />
       </div>
@@ -103,6 +153,11 @@ export const Cell = <TRow,>({ api, rowId, row, column, ariaColIndex }: CellProps
       columnId={column.id}
       crossField={overlay?.formatValue != null}
       ariaColIndex={ariaColIndex}
+      ariaSelected={isSelected}
+      ariaCurrent={isFocused}
+      className={className}
+      dataFocused={isFocused}
+      interactions={interactionAttrs}
     />
   );
 };

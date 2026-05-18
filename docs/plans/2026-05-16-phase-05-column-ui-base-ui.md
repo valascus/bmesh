@@ -123,6 +123,7 @@ Workspace:
 - Modify: `packages/react/src/index.ts`
 
 - [ ] Implement helpers that call `GridApi` for sort cycle, clear sort for a column, clear all sorts, pin start, pin end, unpin, hide, set width, and autosize result application.
+- [ ] When hiding a column referenced by `snapshot.focusedCell.columnId`, clear focus or move focus to the next visible column.
 - [ ] Use `cycleSort` from `@bgrid/core`; do not duplicate sort-cycle logic.
 - [ ] Return typed `AdapterResult<void>` from helpers that call `GridApi`.
 - [ ] Test helper calls against a mocked `GridApi`.
@@ -190,6 +191,7 @@ Workspace:
 - [ ] Menu actions: sort ascending, sort descending, clear column sort, clear all sorts, pin start, pin end, unpin, hide, autosize.
 - [ ] Read menu labels through the messages reader prop; ship default English fallbacks from `@bgrid/base-ui`.
 - [ ] Disable hide when the core validation would reject hiding the last visible column.
+- [ ] Test hide on the currently focused column and assert focus is cleared or moved according to the React column-action helper.
 - [ ] Display multi-sort sequence number when present.
 - [ ] Export a default header controls component that plugs into `@bgrid/react` header slots.
 - [ ] Run `bun run test packages/base-ui/src/column-menu.test.tsx`.

@@ -5,13 +5,17 @@ test("loads the examples harness against package dist exports", async ({ page })
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
 
   await expect(page.locator('[role="grid"]')).toBeVisible();
-  await expect(page.locator('[role="columnheader"][data-column-id="amount"]')).toBeVisible();
-  await expect(page.locator('[role="gridcell"][data-column-id="amount"]').first()).toBeVisible();
+  await expect(page.locator('[role="columnheader"][data-bgrid-column-id="amount"]')).toBeVisible();
+  await expect(
+    page.locator('[role="gridcell"][data-bgrid-column-id="amount"]').first(),
+  ).toBeVisible();
 
-  const before = await page.locator('[role="gridcell"][data-column-id="amount"]').allTextContents();
+  const before = await page
+    .locator('[role="gridcell"][data-bgrid-column-id="amount"]')
+    .allTextContents();
   await page.getByRole("button", { name: "Patch random cell" }).click();
   await expect
-    .poll(() => page.locator('[role="gridcell"][data-column-id="amount"]').allTextContents())
+    .poll(() => page.locator('[role="gridcell"][data-bgrid-column-id="amount"]').allTextContents())
     .not.toEqual(before);
 
   await page.evaluate(() => {
@@ -25,7 +29,7 @@ test("loads the examples harness against package dist exports", async ({ page })
     ).gridApi;
     api.setViewport({ scrollTop: 500 * 32, containerHeight: 640, containerWidth: 1200 });
   });
-  await expect(page.locator('[role="row"][data-row-id="500"]')).toBeVisible();
+  await expect(page.locator('[role="row"][data-bgrid-row-id="500"]')).toBeVisible();
 
   await page.evaluate(() => {
     const result = (
@@ -35,5 +39,5 @@ test("loads the examples harness against package dist exports", async ({ page })
     ).gridApi.scrollToRow("500", { align: "start" });
     if (!result.ok) throw new Error("scrollToRow failed for loaded row 500");
   });
-  await expect(page.locator('[role="row"][data-row-id="500"]')).toBeVisible();
+  await expect(page.locator('[role="row"][data-bgrid-row-id="500"]')).toBeVisible();
 });

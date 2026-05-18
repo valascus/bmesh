@@ -2,6 +2,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { GridApi, GridSnapshot, NormalizedColumn } from "@bgrid/core";
 import { BGridProvider } from "../hooks/use-grid-api-context";
+import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import { RowElementMapProvider } from "../intent/row-element-map";
 import { RowPool } from "./row-pool";
 
@@ -19,6 +20,15 @@ const column = (id: keyof Row): NormalizedColumn<Row> => ({
   copyable: true,
   column: { id, field: id, type: id === "amount" ? "number" : "string" },
 });
+
+const interactions: GridInteractionHandlers = {
+  onViewportKeyDown: () => {},
+  onRowClick: () => {},
+  onCellPointerDown: () => {},
+  onCellPointerMove: () => {},
+  onCellPointerUp: () => {},
+  onCellPointerCancel: () => {},
+};
 
 const makeSnapshot = (row: Row, rowsStartIndex: number): GridSnapshot<Row> => ({
   queryState: { kind: "success", viewQueryKey: "v", fetchedAt: 1 },
@@ -66,7 +76,7 @@ describe("<RowPool>", () => {
     render(
       <BGridProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
-          <RowPool<Row> />
+          <RowPool<Row> interactions={interactions} />
         </RowElementMapProvider>
       </BGridProvider>,
     );
@@ -85,7 +95,7 @@ describe("<RowPool>", () => {
 
     expect(screen.getByRole("row")).toBe(row);
     expect(screen.getByRole("gridcell", { name: "r2:amount" })).toBe(amountCell);
-    expect(row.getAttribute("data-row-id")).toBe("r2");
+    expect(row.getAttribute("data-bgrid-row-id")).toBe("r2");
     expect(row.getAttribute("aria-rowindex")).toBe("12");
   });
 });

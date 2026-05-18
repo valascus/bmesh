@@ -2,6 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import type { GridApi } from "@bgrid/core";
 import { computeAriaColCount, gridAriaAttrs } from "../aria/aria-attrs";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
+import {
+  createDebouncedAnnouncer,
+  formatLiveAnnouncement,
+  formatLoadedRowsAnnouncement,
+  formatLoadingAnnouncement,
+  formatRangeSelectedAnnouncement,
+  getSelectedRowCount,
+  rangeCellCount,
+} from "../interactions/live-announcements";
+import { useGridInteractions } from "../interactions/use-grid-interactions";
+import { getVisibleColumnIds } from "../interactions/visible-cell-navigation";
 import { RowElementMapProvider } from "../intent/row-element-map";
 import { usePendingIntents } from "../intent/pending-intents";
 import type { BGridSlots } from "../types/bgrid-props";
@@ -20,21 +31,83 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
   const [rowMap] = useState(() => new Map<string, HTMLElement>());
   const [liveMessage, setLiveMessage] = useState("");
   const announcedInitialLoad = useRef(false);
+  const interactions = useGridInteractions(api, { onAnnounce: setLiveMessage });
   usePendingIntents(api, rowMap);
 
   useEffect(() => {
+    if (snapshot.queryState.kind === "loading" && !announcedInitialLoad.current) {
+      // Let the live region mount before the initial loading text is inserted.
+      const timeout = setTimeout(() => {
+        if (!announcedInitialLoad.current) {
+          setLiveMessage(formatLoadingAnnouncement({ messages: snapshot.messages }));
+        }
+      }, 0);
+      return () => clearTimeout(timeout);
+    }
     if (snapshot.queryState.kind === "success" && !announcedInitialLoad.current) {
       announcedInitialLoad.current = true;
       const rowCount = snapshot.totalCount ?? snapshot.rows.length;
-      setLiveMessage(`${rowCount} rows loaded`);
+      setLiveMessage(formatLoadedRowsAnnouncement(rowCount, { messages: snapshot.messages }));
     }
-  }, [snapshot.queryState, snapshot.totalCount, snapshot.rows.length]);
+    return undefined;
+  }, [snapshot.messages, snapshot.queryState.kind, snapshot.rows.length, snapshot.totalCount]);
 
   useEffect(() => {
-    if (liveMessage === "") return;
+    const announcer = createDebouncedAnnouncer(250, setLiveMessage);
+    const unsubscribeSort = api.events.sortChange.subscribe((event) => {
+      const current = api.getSnapshot();
+      announcer.announce(
+        formatLiveAnnouncement(
+          { kind: "sortChanged", sort: event.sort },
+          { messages: current.messages },
+        ),
+      );
+    });
+    const unsubscribeSelection = api.events.selectionChange.subscribe((event) => {
+      const current = api.getSnapshot();
+      if (event.selection.kind === "explicit" && event.selection.ranges?.[0]) {
+        announcer.announce(
+          formatRangeSelectedAnnouncement(
+            rangeCellCount(
+              event.selection.ranges[0],
+              current.rowIdByIndex,
+              getVisibleColumnIds(current),
+            ),
+            { messages: current.messages },
+          ),
+        );
+        return;
+      }
+
+      announcer.announce(
+        formatLiveAnnouncement(
+          {
+            kind: "selectedRows",
+            rowCount: getSelectedRowCount(event.selection, current.totalCount),
+            allMatching: event.selection.kind === "all-matching",
+          },
+          { messages: current.messages },
+        ),
+      );
+    });
+    return () => {
+      unsubscribeSort();
+      unsubscribeSelection();
+      announcer.cancel();
+    };
+  }, [api]);
+
+  useEffect(() => {
+    if (
+      liveMessage === "" ||
+      (!announcedInitialLoad.current &&
+        liveMessage === formatLoadingAnnouncement({ messages: snapshot.messages }))
+    ) {
+      return;
+    }
     const timeout = setTimeout(() => setLiveMessage(""), 1_000);
     return () => clearTimeout(timeout);
-  }, [liveMessage]);
+  }, [liveMessage, snapshot.messages]);
 
   const colCount = computeAriaColCount({
     start: snapshot.columnLayout.visibleStart.length,
@@ -61,7 +134,9 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
           })}
         >
           <Header<TRow> prefetchColumns={prefetchColumns} />
-          {showViewport ? <Viewport<TRow> prefetchColumns={prefetchColumns} /> : null}
+          {showViewport ? (
+            <Viewport<TRow> interactions={interactions} prefetchColumns={prefetchColumns} />
+          ) : null}
           {overlay}
         </div>
         <div className="bgrid-status" role="status" aria-live="polite">

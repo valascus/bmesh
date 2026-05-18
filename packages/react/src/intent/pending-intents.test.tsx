@@ -78,6 +78,32 @@ describe("pending intents", () => {
     expect(ack).toHaveBeenCalledWith(9);
   });
 
+  it("focuses a pending column request by escaped data attribute selector", () => {
+    const row = document.createElement("div");
+    const target = document.createElement("button");
+    target.dataset.bgridColumnId = 'amount.total"usd';
+    const other = document.createElement("button");
+    other.dataset.bgridColumnId = "amount";
+    row.append(target, other);
+    const focus = vi.spyOn(target, "focus");
+    const rowMap: RowElementMap = new Map([["r1", row]]);
+    const ack = vi.fn();
+    const api = {
+      getSnapshot: () =>
+        makeSnapshot({
+          pendingFocusRequest: { id: 10, rowId: "r1", columnId: 'amount.total"usd' },
+        }),
+      focusCell: () => ({ ok: true, value: undefined }),
+      _ackScrollRequest: vi.fn(),
+      _ackFocusRequest: ack,
+    } as never;
+
+    render(<Harness api={api} rowMap={rowMap} />);
+
+    expect(focus).toHaveBeenCalled();
+    expect(ack).toHaveBeenCalledWith(10);
+  });
+
   it("honours a new pendingScrollRequest during the same component lifecycle", () => {
     const first = document.createElement("div");
     const second = document.createElement("div");

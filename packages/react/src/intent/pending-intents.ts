@@ -2,6 +2,29 @@ import { useEffect } from "react";
 import type { GridApi } from "@bgrid/core";
 import type { RowElementMap } from "./row-element-map";
 
+const columnSelector = (columnId: string): string => {
+  const escaped = columnId
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, "\\A ")
+    .replace(/\r/g, "\\D ")
+    .replace(/\f/g, "\\C ");
+  return `[data-bgrid-column-id="${escaped}"]`;
+};
+
+const findCellByColumnId = (row: HTMLElement | undefined, columnId: string): HTMLElement | null => {
+  if (!row) return null;
+  try {
+    return row.querySelector<HTMLElement>(columnSelector(columnId));
+  } catch {
+    return (
+      Array.from(row.querySelectorAll<HTMLElement>("[data-bgrid-column-id]")).find(
+        (cell) => cell.dataset.bgridColumnId === columnId,
+      ) ?? null
+    );
+  }
+};
+
 export const usePendingIntents = <TRow>(api: GridApi<TRow>, rowMap: RowElementMap): void => {
   const snapshot = api.getSnapshot();
   const scrollRequest = snapshot.pendingScrollRequest;
@@ -22,7 +45,10 @@ export const usePendingIntents = <TRow>(api: GridApi<TRow>, rowMap: RowElementMa
 
   useEffect(() => {
     if (!focusRequest) return;
-    rowMap.get(focusRequest.rowId)?.focus();
+    const row = rowMap.get(focusRequest.rowId);
+    const target =
+      focusRequest.columnId !== undefined ? findCellByColumnId(row, focusRequest.columnId) : row;
+    (target ?? row)?.focus();
     api._ackFocusRequest(focusRequest.id);
   }, [api, rowMap, focusRequest]);
 };

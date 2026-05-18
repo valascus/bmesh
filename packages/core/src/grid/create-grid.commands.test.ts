@@ -427,6 +427,7 @@ describe("createGrid imperative commands", () => {
     const req = grid.getSnapshot().pendingFocusRequest;
     expect(req?.rowId).toBe(firstId);
     expect(req?.columnId).toBe("name");
+    expect(grid.getSnapshot().focusedCell).toEqual({ rowId: firstId, columnId: "name" });
     grid.destroy();
   });
 

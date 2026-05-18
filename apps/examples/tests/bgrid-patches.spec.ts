@@ -24,7 +24,7 @@ test("a cell-update patch mutates exactly one DOM text node", async ({ page }) =
     w.__observer.observe(root, { characterData: true, childList: true, subtree: true });
   });
 
-  const cell = page.locator('[role="row"][aria-rowindex="2"] [data-column-id="amount"]');
+  const cell = page.locator('[role="row"][aria-rowindex="2"] [data-bgrid-column-id="amount"]');
   const before = await cell.textContent();
 
   await page.evaluate(() => {
@@ -55,14 +55,16 @@ test("patch random cell button remains responsive on the 100k row demo", async (
   await page.waitForFunction(() => "patchRow" in window, undefined, { timeout: 10_000 });
   await expect(page.locator('[role="grid"]')).toBeVisible();
 
-  const before = await page.locator('[role="gridcell"][data-column-id="amount"]').allTextContents();
+  const before = await page
+    .locator('[role="gridcell"][data-bgrid-column-id="amount"]')
+    .allTextContents();
   const start = Date.now();
   await page.getByRole("button", { name: "Patch random cell" }).click({ timeout: 2_000 });
   const elapsed = Date.now() - start;
 
   await expect(page.locator('[role="grid"]')).toBeVisible();
   await expect
-    .poll(() => page.locator('[role="gridcell"][data-column-id="amount"]').allTextContents())
+    .poll(() => page.locator('[role="gridcell"][data-bgrid-column-id="amount"]').allTextContents())
     .not.toEqual(before);
   expect(elapsed).toBeLessThan(2_000);
 });

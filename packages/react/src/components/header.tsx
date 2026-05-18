@@ -57,7 +57,7 @@ export const Header = <TRow,>({ prefetchColumns = 3 }: HeaderProps) => {
       aria-colindex={ariaColIndex}
       aria-sort={computeAriaSort(sortForColumn(sort, column))}
       className="bgrid-header-cell"
-      data-column-id={column.id}
+      data-bgrid-column-id={column.id}
       style={{ width: columnLayout.widths[column.id], ...style }}
     >
       {headerText(column)}

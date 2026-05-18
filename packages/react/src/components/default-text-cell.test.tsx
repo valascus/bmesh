@@ -24,6 +24,14 @@ const makeApi = (getFormattedCellValue: () => string, listeners: Array<() => voi
     focusCell: () => ({ ok: true, value: undefined }),
   }) as never;
 
+const defaultCellProps = {
+  ariaSelected: false,
+  ariaCurrent: false,
+  className: "bgrid-cell",
+  dataFocused: false,
+  interactions: {},
+};
+
 describe("<DefaultTextCell>", () => {
   it("does not perform a redundant formatted-value read on mount", () => {
     const listeners: Array<() => void> = [];
@@ -37,6 +45,7 @@ describe("<DefaultTextCell>", () => {
         columnId="amount"
         crossField={false}
         ariaColIndex={1}
+        {...defaultCellProps}
       />,
     );
 
@@ -56,6 +65,7 @@ describe("<DefaultTextCell>", () => {
         columnId="amount"
         crossField={false}
         ariaColIndex={1}
+        {...defaultCellProps}
       />,
     );
     const cell = screen.getByRole("gridcell");

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot } from "@bgrid/core";
 import { BGridProvider } from "../hooks/use-grid-api-context";
+import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import { RowElementMapProvider } from "../intent/row-element-map";
 import { Viewport } from "./viewport";
 
@@ -36,6 +37,15 @@ const snapshot: GridSnapshot<Row> = {
   selection: { kind: "explicit", rowIds: new Set() },
 };
 
+const interactions: GridInteractionHandlers = {
+  onViewportKeyDown: () => {},
+  onRowClick: () => {},
+  onCellPointerDown: () => {},
+  onCellPointerMove: () => {},
+  onCellPointerUp: () => {},
+  onCellPointerCancel: () => {},
+};
+
 describe("<Viewport>", () => {
   it("projects scroll offsets back into the GridApi viewport", () => {
     const setViewport = vi.fn();
@@ -49,7 +59,7 @@ describe("<Viewport>", () => {
     render(
       <BGridProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
-          <Viewport<Row> />
+          <Viewport<Row> interactions={interactions} />
         </RowElementMapProvider>
       </BGridProvider>,
     );
@@ -73,7 +83,7 @@ describe("<Viewport>", () => {
     render(
       <BGridProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
-          <Viewport<Row> />
+          <Viewport<Row> interactions={interactions} />
         </RowElementMapProvider>
       </BGridProvider>,
     );

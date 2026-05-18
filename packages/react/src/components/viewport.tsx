@@ -1,13 +1,15 @@
 import { useEffect, useRef } from "react";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
+import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import { RowPool } from "./row-pool";
 
 export interface ViewportProps {
+  interactions: GridInteractionHandlers;
   prefetchColumns?: number | undefined;
 }
 
-export const Viewport = <TRow,>({ prefetchColumns = 3 }: ViewportProps) => {
+export const Viewport = <TRow,>({ interactions, prefetchColumns = 3 }: ViewportProps) => {
   const api = useGridApiContext<TRow>();
   const snapshot = useGridSnapshot(api);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -47,9 +49,10 @@ export const Viewport = <TRow,>({ prefetchColumns = 3 }: ViewportProps) => {
       role="rowgroup"
       tabIndex={0}
       onScroll={handleScroll}
+      onKeyDown={interactions.onViewportKeyDown}
     >
       <div className="bgrid-viewport-spacer" style={{ height: innerHeight, width: innerWidth }}>
-        <RowPool<TRow> prefetchColumns={prefetchColumns} />
+        <RowPool<TRow> interactions={interactions} prefetchColumns={prefetchColumns} />
       </div>
     </div>
   );

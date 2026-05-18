@@ -1,8 +1,13 @@
-import { useLayoutEffect, useRef } from "react";
-import type { GridApi, NormalizedColumn } from "@bgrid/core";
+import { useLayoutEffect, useMemo, useRef } from "react";
+import type { GridApi, GridSnapshot, NormalizedColumn } from "@bgrid/core";
 import { computeAriaColIndex, computeAriaRowIndex } from "../aria/aria-attrs";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
+import {
+  createRangeMembershipPredicate,
+  type RangeMembershipPredicate,
+} from "../interactions/selection-reducer";
+import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import { useRowElementMap } from "../intent/row-element-map";
 import type { RowElementMap } from "../intent/row-element-map";
 import { Cell } from "./cell";
@@ -10,6 +15,7 @@ import { computeHorizontalWindow } from "./horizontal-window";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
 export interface RowPoolProps {
+  interactions: GridInteractionHandlers;
   prefetchColumns?: number | undefined;
 }
 
@@ -17,6 +23,7 @@ interface VirtualRowProps<TRow> {
   api: GridApi<TRow>;
   row: TRow;
   rowId: string;
+  snapshot: GridSnapshot<TRow>;
   absoluteIndex: number;
   rowHeight: number;
   columns: {
@@ -31,12 +38,15 @@ interface VirtualRowProps<TRow> {
   scrollLeft: number;
   mainFirstIndex: number;
   rowMap: RowElementMap;
+  interactions: GridInteractionHandlers;
+  rangeMembershipPredicates: readonly RangeMembershipPredicate[];
 }
 
 const VirtualRow = <TRow,>({
   api,
   row,
   rowId,
+  snapshot,
   absoluteIndex,
   rowHeight,
   columns,
@@ -46,8 +56,11 @@ const VirtualRow = <TRow,>({
   scrollLeft,
   mainFirstIndex,
   rowMap,
+  interactions,
+  rangeMembershipPredicates,
 }: VirtualRowProps<TRow>) => {
   const ref = useRef<HTMLDivElement>(null);
+  const isSelected = snapshot.selection.kind === "explicit" && snapshot.selection.rowIds.has(rowId);
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -58,15 +71,6 @@ const VirtualRow = <TRow,>({
     };
   }, [rowMap, rowId]);
 
-  const notifyClick = (event: React.MouseEvent<HTMLDivElement>) => {
-    api._notifyRowClick(rowId, {
-      shift: event.shiftKey,
-      ctrl: event.ctrlKey,
-      meta: event.metaKey,
-      alt: event.altKey,
-    });
-  };
-
   const notifyFocus = () => {
     api._notifyRowFocus(rowId, "mouse");
   };
@@ -76,15 +80,16 @@ const VirtualRow = <TRow,>({
       ref={ref}
       role="row"
       aria-rowindex={computeAriaRowIndex(absoluteIndex)}
+      aria-selected={isSelected ? true : undefined}
       tabIndex={-1}
-      data-row-id={rowId}
-      className="bgrid-row"
+      data-bgrid-row-id={rowId}
+      className={isSelected ? "bgrid-row bgrid-row-selected" : "bgrid-row"}
       style={{
         insetBlockStart: 0,
         height: rowHeight,
         transform: `translateY(${absoluteIndex * rowHeight}px)`,
       }}
-      onClick={notifyClick}
+      onClick={(event) => interactions.onRowClick(rowId, event)}
       onFocus={notifyFocus}
     >
       <PinnedColumnPane side="start">
@@ -95,12 +100,15 @@ const VirtualRow = <TRow,>({
             rowId={rowId}
             row={row}
             column={column}
+            snapshot={snapshot}
             ariaColIndex={computeAriaColIndex({
               pane: "start",
               index,
               visibleStartCount: columns.start.length,
               visibleMainCount: columns.totalMainCount,
             })}
+            interactions={interactions}
+            rangeMembershipPredicates={rangeMembershipPredicates}
           />
         ))}
       </PinnedColumnPane>
@@ -125,6 +133,7 @@ const VirtualRow = <TRow,>({
                   rowId={rowId}
                   row={row}
                   column={column}
+                  snapshot={snapshot}
                   ariaColIndex={computeAriaColIndex({
                     pane: "main",
                     index,
@@ -132,6 +141,8 @@ const VirtualRow = <TRow,>({
                     visibleStartCount: columns.start.length,
                     visibleMainCount: columns.totalMainCount,
                   })}
+                  interactions={interactions}
+                  rangeMembershipPredicates={rangeMembershipPredicates}
                 />
               </div>
             );
@@ -146,12 +157,15 @@ const VirtualRow = <TRow,>({
             rowId={rowId}
             row={row}
             column={column}
+            snapshot={snapshot}
             ariaColIndex={computeAriaColIndex({
               pane: "end",
               index,
               visibleStartCount: columns.start.length,
               visibleMainCount: columns.totalMainCount,
             })}
+            interactions={interactions}
+            rangeMembershipPredicates={rangeMembershipPredicates}
           />
         ))}
       </PinnedColumnPane>
@@ -159,7 +173,7 @@ const VirtualRow = <TRow,>({
   );
 };
 
-export const RowPool = <TRow,>({ prefetchColumns = 3 }: RowPoolProps) => {
+export const RowPool = <TRow,>({ interactions, prefetchColumns = 3 }: RowPoolProps) => {
   const api = useGridApiContext<TRow>();
   const rowMap = useRowElementMap();
   const snapshot = useGridSnapshot(api);
@@ -176,6 +190,23 @@ export const RowPool = <TRow,>({ prefetchColumns = 3 }: RowPoolProps) => {
     horizontalWindow.firstIndex,
     horizontalWindow.lastIndex + 1,
   );
+  const visibleColumnIds = useMemo(
+    () => [
+      ...columnLayout.visibleStart.map((column) => column.id),
+      ...columnLayout.visibleMain.map((column) => column.id),
+      ...columnLayout.visibleEnd.map((column) => column.id),
+    ],
+    [columnLayout.visibleEnd, columnLayout.visibleMain, columnLayout.visibleStart],
+  );
+  const rangeMembershipPredicates = useMemo(
+    () =>
+      snapshot.selection.kind === "explicit"
+        ? (snapshot.selection.ranges ?? []).map((range) =>
+            createRangeMembershipPredicate(range, rowIdByIndex, visibleColumnIds),
+          )
+        : [],
+    [rowIdByIndex, snapshot.selection, visibleColumnIds],
+  );
 
   return (
     <>
@@ -189,6 +220,7 @@ export const RowPool = <TRow,>({ prefetchColumns = 3 }: RowPoolProps) => {
             api={api}
             row={row}
             rowId={rowId}
+            snapshot={snapshot}
             absoluteIndex={rowsStartIndex + index}
             rowHeight={viewport.rowHeight}
             columns={{
@@ -203,6 +235,8 @@ export const RowPool = <TRow,>({ prefetchColumns = 3 }: RowPoolProps) => {
             scrollLeft={viewport.scrollLeft}
             mainFirstIndex={horizontalWindow.firstIndex}
             rowMap={rowMap}
+            interactions={interactions}
+            rangeMembershipPredicates={rangeMembershipPredicates}
           />
         );
       })}
