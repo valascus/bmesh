@@ -45,6 +45,21 @@ describe("<HeaderCell>", () => {
     expect(resize.getAttribute("aria-valuenow")).toBe("160");
   });
 
+  it("marks currency headers with their schema column type", () => {
+    const currencyColumn: NormalizedColumn<Row> = {
+      kind: "schema",
+      id: "amount",
+      copyable: true,
+      column: { id: "amount", field: "amount", type: "currency", currency: "USD" },
+    };
+
+    render(<HeaderCell<Row> column={currencyColumn} ariaColIndex={1} label="Amount" width={120} />);
+
+    expect(screen.getByRole("columnheader").getAttribute("data-bgrid-column-type")).toBe(
+      "currency",
+    );
+  });
+
   it("cycles sort on header click and uses shift for multi-sort", () => {
     const onSortCycle = vi.fn();
     render(

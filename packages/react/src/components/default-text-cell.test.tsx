@@ -25,6 +25,7 @@ const makeApi = (getFormattedCellValue: () => string, listeners: Array<() => voi
   }) as never;
 
 const defaultCellProps = {
+  columnType: "number",
   ariaSelected: false,
   ariaCurrent: false,
   className: "bgrid-cell",

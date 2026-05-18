@@ -125,6 +125,27 @@ describe("<Cell> render precedence", () => {
     expect(screen.getByRole("gridcell").getAttribute("data-bgrid-column-type")).toBe("number");
   });
 
+  it("preserves the overlay column type marker for overlay-rendered cells", () => {
+    const api = makeApi();
+    const column: NormalizedColumn<Row> = {
+      kind: "view-only",
+      id: "profit",
+      copyable: true,
+      overlay: {
+        id: "profit",
+        type: "currency",
+        renderCell: ({ value }: CellRendererProps<Row>) => (
+          <span data-testid="overlay">{String(value)}</span>
+        ),
+      } as never,
+    };
+
+    renderCell(api, column);
+
+    expect(screen.getByTestId("overlay").textContent).toBe("10");
+    expect(screen.getByRole("gridcell").getAttribute("data-bgrid-column-type")).toBe("currency");
+  });
+
   it("falls back to customRenderers[subtype] for custom columns", () => {
     const api = makeApi();
     const column: NormalizedColumn<Row> = {
@@ -132,6 +153,23 @@ describe("<Cell> render precedence", () => {
       id: "amount",
       copyable: true,
       column: { id: "amount", field: "amount", type: "custom", subtype: "money" },
+    };
+
+    renderCell(api, column, {
+      money: ({ value }) => <span data-testid="registry">{String(value)}</span>,
+    });
+
+    expect(screen.getByTestId("registry").textContent).toBe("10");
+    expect(screen.getByRole("gridcell").getAttribute("data-bgrid-column-type")).toBe("custom");
+  });
+
+  it("preserves registered custom cell markers", () => {
+    const api = makeApi();
+    const column: NormalizedColumn<Row> = {
+      kind: "view-only",
+      id: "actions",
+      copyable: true,
+      overlay: { id: "actions", type: "custom", subtype: "money" } as never,
     };
 
     renderCell(api, column, {
