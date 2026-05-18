@@ -1,0 +1,20 @@
+@media print {
+  :where(.bgrid) {
+    contain: none;
+    overflow: visible;
+  }
+
+  :where(.bgrid-viewport) {
+    contain: none;
+    overflow: visible;
+  }
+
+  :where(.bgrid-row) {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  :where([data-bgrid-column-type="actions"]) {
+    display: none;
+  }
+}

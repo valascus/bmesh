@@ -1,0 +1,108 @@
+:where([data-bgrid-theme="dark"]) {
+  --bgrid-color-surface: #171b20;
+  --bgrid-color-surface-raised: #20262d;
+  --bgrid-color-border: #3a444f;
+  --bgrid-color-text: #eef2f5;
+  --bgrid-color-muted: #a6b0ba;
+  --bgrid-color-accent: #43b3a5;
+  --bgrid-tone-danger-bg: #351d20;
+  --bgrid-tone-danger-fg: #ffb8b2;
+  --bgrid-tone-danger-border: #8c4545;
+  --bgrid-tone-success-bg: #183126;
+  --bgrid-tone-success-fg: #9bd9b5;
+  --bgrid-tone-success-border: #3f7e57;
+  --bgrid-tone-warning-bg: #302916;
+  --bgrid-tone-warning-fg: #e8c774;
+  --bgrid-tone-warning-border: #826b2d;
+  --bgrid-tone-info-bg: #1c2c3a;
+  --bgrid-tone-info-fg: #acd2f2;
+  --bgrid-tone-info-border: #4c789d;
+  --bgrid-tone-neutral-bg: #252b31;
+  --bgrid-tone-neutral-fg: #c7d0d8;
+  --bgrid-tone-neutral-border: #47515d;
+  --bgrid-row-hover-bg: #1d2b2e;
+  --bgrid-row-selected-bg: #223b40;
+  --bgrid-row-border-color: #2c333b;
+  --bgrid-cell-focus-outline-color: #43b3a5;
+  --bgrid-header-bg: #20262d;
+  --bgrid-header-fg: #dce4ea;
+  --bgrid-header-border-block-end: #424d59;
+  --bgrid-header-resize-handle-color: #7f8c99;
+}
+
+:where([data-bgrid-theme="dark"] .bgrid) {
+  background: var(--bgrid-color-surface);
+  color: var(--bgrid-color-text);
+  border: 1px solid var(--bgrid-color-border);
+  font-family: var(--bgrid-font-family);
+  font-size: var(--bgrid-font-size);
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-header) {
+  background: var(--bgrid-header-bg);
+  color: var(--bgrid-header-fg);
+  border-block-end: 1px solid var(--bgrid-header-border-block-end);
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-header-cell) {
+  background: var(--bgrid-header-bg);
+  color: var(--bgrid-header-fg);
+  font-weight: 600;
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-row) {
+  background: var(--bgrid-color-surface);
+  border-block-end: 1px solid var(--bgrid-row-border-color);
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-row:hover) {
+  background: var(--bgrid-row-hover-bg);
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-cell) {
+  color: var(--bgrid-color-text);
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-row-selected) {
+  background: var(--bgrid-row-selected-bg);
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-cell-selected) {
+  background: color-mix(in srgb, var(--bgrid-color-accent) 18%, transparent);
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-cell-range-selected) {
+  background: color-mix(in srgb, var(--bgrid-color-accent) 24%, transparent);
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-error-banner) {
+  background: var(--bgrid-tone-danger-bg);
+  color: var(--bgrid-tone-danger-fg);
+  border: 1px solid var(--bgrid-tone-danger-border);
+  padding: 8px 10px;
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-empty-state) {
+  background: var(--bgrid-tone-neutral-bg);
+  color: var(--bgrid-tone-neutral-fg);
+  border: 1px solid var(--bgrid-tone-neutral-border);
+  padding: 12px;
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-loading-skeleton-row) {
+  background: color-mix(in srgb, var(--bgrid-color-muted) 15%, var(--bgrid-color-surface));
+  border-block-end: 1px solid var(--bgrid-row-border-color);
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-column-resize-handle) {
+  background: transparent;
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-column-resize-handle:hover) {
+  background: var(--bgrid-header-resize-handle-color);
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-header-cell-drop-before)::before,
+:where([data-bgrid-theme="dark"] .bgrid-header-cell-drop-after)::after {
+  background: var(--bgrid-color-accent);
+}

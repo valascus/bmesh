@@ -1,0 +1,6 @@
+:where([data-bgrid-density="comfortable"]) {
+  --bgrid-row-height: 40px;
+  --bgrid-row-padding-block: 8px;
+  --bgrid-cell-padding-inline: 12px;
+  --bgrid-font-size: var(--bgrid-font-size-comfortable);
+}

@@ -1,0 +1,69 @@
+:where(:root) {
+  --bgrid-color-surface: Canvas;
+  --bgrid-color-surface-raised: Canvas;
+  --bgrid-color-border: CanvasText;
+  --bgrid-color-text: CanvasText;
+  --bgrid-color-muted: GrayText;
+  --bgrid-color-accent: Highlight;
+  --bgrid-tone-danger-bg: Canvas;
+  --bgrid-tone-danger-fg: CanvasText;
+  --bgrid-tone-danger-border: CanvasText;
+  --bgrid-tone-success-bg: Canvas;
+  --bgrid-tone-success-fg: CanvasText;
+  --bgrid-tone-success-border: CanvasText;
+  --bgrid-tone-warning-bg: Canvas;
+  --bgrid-tone-warning-fg: CanvasText;
+  --bgrid-tone-warning-border: CanvasText;
+  --bgrid-tone-info-bg: Canvas;
+  --bgrid-tone-info-fg: CanvasText;
+  --bgrid-tone-info-border: CanvasText;
+  --bgrid-tone-neutral-bg: Canvas;
+  --bgrid-tone-neutral-fg: CanvasText;
+  --bgrid-tone-neutral-border: CanvasText;
+  --bgrid-row-height: 32px;
+  --bgrid-row-padding-block: 4px;
+  --bgrid-row-hover-bg: transparent;
+  --bgrid-row-selected-bg: transparent;
+  --bgrid-row-border-color: transparent;
+  --bgrid-cell-padding-inline: 8px;
+  --bgrid-cell-focus-outline-color: Highlight;
+  --bgrid-cell-focus-outline-width: 2px;
+  --bgrid-cell-focus-outline-offset: -2px;
+  --bgrid-header-bg: Canvas;
+  --bgrid-header-fg: CanvasText;
+  --bgrid-header-border-block-end: CanvasText;
+  --bgrid-header-resize-handle-color: CanvasText;
+  --bgrid-font-family: system-ui, sans-serif;
+  --bgrid-font-size: 13px;
+  --bgrid-font-size-compact: 12px;
+  --bgrid-font-size-comfortable: 14px;
+  --bgrid-numeric-font-variant: tabular-nums;
+}
+
+:where([data-bgrid-column-type="number"]),
+:where([data-bgrid-column-type="currency"]) {
+  font-variant-numeric: var(--bgrid-numeric-font-variant);
+  text-align: end;
+}
+
+:where(.bgrid-header-cell),
+:where(.bgrid-cell) {
+  padding-block: var(--bgrid-row-padding-block);
+  padding-inline: var(--bgrid-cell-padding-inline);
+}
+
+:where(.bgrid-header-cell-label) {
+  display: block;
+  max-inline-size: calc(100% - var(--bgrid-column-resize-handle-width, 8px));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:where(.bgrid-row) {
+  min-block-size: var(--bgrid-row-height);
+}
+
+:where(.bgrid-cell-focused) {
+  outline: var(--bgrid-cell-focus-outline-width) solid var(--bgrid-cell-focus-outline-color);
+}
