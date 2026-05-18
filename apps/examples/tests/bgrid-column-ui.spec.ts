@@ -76,7 +76,7 @@ test("column headers sort, multi-sort, resize, autosize, and reorder", async ({ 
       }
     ).gridApi?.setColumnWidth("account", 40);
   });
-  await header(page, "account").locator(".bgrid-header-cell-label").dblclick();
+  await header(page, "account").getByRole("separator", { name: "Resize Account" }).dblclick();
   await expect.poll(async () => (await gridState(page)).columns.widths.account).toBeGreaterThan(40);
 
   await waitForGrid(page);

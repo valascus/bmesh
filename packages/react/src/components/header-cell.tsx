@@ -158,7 +158,6 @@ export const HeaderCell = <TRow,>({
       data-bgrid-reorder-zone={reorderZone}
       style={{ width, ...style }}
       onClick={handleClick}
-      onDoubleClick={onAutosize}
       onPointerMove={(event) => onReorderPointerMove?.(column.id, event)}
       onPointerUp={handleReorderPointerUp}
     >
@@ -199,6 +198,7 @@ export const HeaderCell = <TRow,>({
           onPointerMove={handleResizePointerMove}
           onPointerUp={handleResizePointerUp}
           onPointerCancel={handleResizePointerUp}
+          onDoubleClick={onAutosize}
           onKeyDown={handleResizeKeyDown}
         />
       ) : null}

@@ -52,18 +52,33 @@
   padding-inline: var(--bgrid-cell-padding-inline);
 }
 
+:where(.bgrid-header-cell) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline-end: calc(var(--bgrid-cell-padding-inline) + var(--bgrid-column-resize-handle-width, 8px));
+}
+
 :where(.bgrid-header-cell-label) {
-  display: block;
-  max-inline-size: calc(100% - var(--bgrid-column-resize-handle-width, 8px));
+  flex: 1 1 auto;
+  min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 :where(.bgrid-header-cell-controls) {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  margin-block-start: 2px;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+:where(.bgrid-header-cell:hover) :where(.bgrid-header-cell-controls),
+:where(.bgrid-header-cell:focus-within) :where(.bgrid-header-cell-controls),
+:where(.bgrid-header-cell-controls):has([data-popup-open]) {
+  opacity: 1;
 }
 
 :where(.bgrid-row) {
