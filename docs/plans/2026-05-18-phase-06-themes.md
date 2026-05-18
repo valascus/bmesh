@@ -95,10 +95,10 @@ import "@bgrid/themes/print.css";
 - Do not ship `.bgrid-theme-light`, `.bgrid-theme-dark`, or `:root[data-bgrid-theme="..."]` selector variants.
 - Theme and density attributes are inheritable scoping boundaries. They may be placed on `<html>`, an app wrapper, or the direct grid wrapper.
 - All selectors shipped by `@bgrid/themes` must be wrapped in `:where(...)` unless they are `@media` or `@page`.
-- `tokens.css` contains custom-property declarations only. It may use selectors, but it must not paint `.bgrid-*` elements.
+- `tokens.css` contains custom-property defaults plus theme-agnostic baseline rules needed by unthemed and custom themes: numeric typography, row sizing, cell padding, header-label clipping, and focus outline.
 - `tokens.css` declares defaults on `:where(:root)`, not `.bgrid`, so theme values declared on an ancestor such as `[data-bgrid-theme="dark"]` inherit into each grid without being shadowed by local defaults.
 - Type-driven typography is theme-agnostic. Numeric/currency tabular numbers and end alignment apply with selectors such as `:where([data-bgrid-column-type="number"])`, not theme-scoped selectors, so unthemed, light, dark, and custom themes share the same readable numeric baseline.
-- `light.css` and `dark.css` both define token values and apply those tokens to `.bgrid-*` structural classes.
+- `light.css` and `dark.css` both define token values and apply theme-specific paint rules.
 - Density files layer on top of a theme and override only size/spacing/typography tokens.
 - Absence of `data-bgrid-density` is the normal/default density. There is no `density-normal.css` file by design.
 - `print.css` is scoped to currently rendered rows only. Full-dataset devirtualized print is deferred to Phase 15.
@@ -179,10 +179,10 @@ Tone token names are specifically reserved for downstream packages such as `@bgr
 - Create: `docs/adr/0010-design-token-contract.md`
 - Modify: `docs/plans/INDEX.md`
 
-- [ ] Create ADR-0010 using the Token Contract section above.
-- [ ] Add ADR-0010 to the Phase 6 `Relevant ADRs/Context` line in `docs/plans/INDEX.md`.
-- [ ] Run `git diff -- docs/adr/0010-design-token-contract.md`.
-- [ ] Commit with `docs(adr): add design token contract`.
+- [x] Create ADR-0010 using the Token Contract section above.
+- [x] Add ADR-0010 to the Phase 6 `Relevant ADRs/Context` line in `docs/plans/INDEX.md`.
+- [x] Run `git diff -- docs/adr/0010-design-token-contract.md`.
+- [x] Commit with `docs(adr): add design token contract`.
 
 ### Task 2: Add Theme CSS Subpath Exports
 
@@ -191,7 +191,7 @@ Tone token names are specifically reserved for downstream packages such as `@bgr
 - Modify: `packages/themes/package.json`
 - Modify: `packages/themes/README.md`
 
-- [ ] Change `packages/themes/package.json` exports to include CSS subpaths:
+- [x] Change `packages/themes/package.json` exports to include CSS subpaths:
 
 ```json
 {
@@ -213,7 +213,7 @@ Tone token names are specifically reserved for downstream packages such as `@bgr
 }
 ```
 
-- [ ] Update `packages/themes/README.md` with this import example:
+- [x] Update `packages/themes/README.md` with this import example:
 
 ```ts
 import "@bgrid/themes/tokens.css";
@@ -221,7 +221,7 @@ import "@bgrid/themes/light.css";
 import "@bgrid/themes/density-compact.css";
 ```
 
-- [ ] Add this scoped attribute example to `packages/themes/README.md`:
+- [x] Add this scoped attribute example to `packages/themes/README.md`:
 
 ```html
 <div data-bgrid-theme="light" data-bgrid-density="compact">
@@ -229,8 +229,9 @@ import "@bgrid/themes/density-compact.css";
 </div>
 ```
 
-- [ ] Run `bun run typecheck`.
-- [ ] Commit with `feat(themes): expose css theme subpaths`.
+- [x] Run `bun run typecheck`.
+- [x] Add a no-op entrypoint test proving `@bgrid/themes/src/index.ts` exports no JavaScript API.
+- [x] Commit with `feat(themes): expose css theme subpaths`.
 
 ### Task 3: Copy Package CSS During Builds
 
@@ -238,12 +239,12 @@ import "@bgrid/themes/density-compact.css";
 
 - Modify: `tsdown.config.ts`
 
-- [ ] Replace `copyReactStyles()` with `copyPackageStyles(name: string)`.
-- [ ] The helper copies every `*.css` file from `packages/<name>/src` into `packages/<name>/dist`.
-- [ ] Call `copyPackageStyles("react")` after React Compiler runs.
-- [ ] Call `copyPackageStyles("themes")` after the themes package builds.
-- [ ] Keep React Compiler limited to the React package.
-- [ ] Use this implementation shape:
+- [x] Replace `copyReactStyles()` with `copyPackageStyles(name: string)`.
+- [x] The helper copies every `*.css` file from `packages/<name>/src` into `packages/<name>/dist`.
+- [x] Call `copyPackageStyles("react")` after React Compiler runs.
+- [x] Call `copyPackageStyles("themes")` after the themes package builds.
+- [x] Keep React Compiler limited to the React package.
+- [x] Use this implementation shape:
 
 ```ts
 const copyPackageStyles = async (name: string): Promise<void> => {
@@ -272,10 +273,10 @@ const afterBuild = (name: string): (() => Promise<void>) | undefined => {
 };
 ```
 
-- [ ] Set `onSuccess: afterBuild(name)` in the tsdown config.
-- [ ] Run `BGRID_TSDOWN_PACKAGE=themes bun run build:packages`.
-- [ ] Confirm the build completes before theme CSS files exist; Task 4 verifies copied theme CSS outputs after creating the files.
-- [ ] Commit with `build: copy package css assets`.
+- [x] Set `onSuccess: afterBuild(name)` in the tsdown config.
+- [x] Run `BGRID_TSDOWN_PACKAGE=themes bun run build:packages`.
+- [x] Confirm the build completes before theme CSS files exist; Task 4 verifies copied theme CSS outputs after creating the files.
+- [x] Commit with `build: copy package css assets`.
 
 ### Task 4: Create Theme CSS Files
 
@@ -288,7 +289,7 @@ const afterBuild = (name: string): (() => Promise<void>) | undefined => {
 - Create: `packages/themes/src/density-comfortable.css`
 - Create: `packages/themes/src/print.css`
 
-- [ ] Add `tokens.css` with custom-property defaults only. Use `:where(:root)`, not `:where(.bgrid)`, so ancestor-scoped theme attributes can override inherited defaults:
+- [x] Add `tokens.css` with custom-property defaults and theme-agnostic baseline rules. Use `:where(:root)`, not `:where(.bgrid)`, so ancestor-scoped theme attributes can override inherited defaults:
 
 ```css
 :where(:root) {
@@ -334,10 +335,10 @@ const afterBuild = (name: string): (() => Promise<void>) | undefined => {
 }
 ```
 
-- [ ] Add `light.css` using only `:where([data-bgrid-theme="light"])` scoped selectors for token values and paint rules.
-- [ ] Add `dark.css` using only `:where([data-bgrid-theme="dark"])` scoped selectors for token values and paint rules.
-- [ ] Include paint rules for `.bgrid`, `.bgrid-header`, `.bgrid-header-cell`, `.bgrid-row`, `.bgrid-cell`, `.bgrid-row-selected`, `.bgrid-cell-focused`, `.bgrid-cell-selected`, `.bgrid-cell-range-selected`, `.bgrid-error-banner`, `.bgrid-empty-state`, `.bgrid-loading-skeleton-row`, `.bgrid-column-resize-handle`, and column drop indicators.
-- [ ] Add numeric alignment and tabular numbers for both header and data cells in a theme-agnostic selector. Put this rule in `tokens.css` after the token declarations as the only non-token helper in that file:
+- [x] Add `light.css` using only `:where([data-bgrid-theme="light"])` scoped selectors for token values and paint rules.
+- [x] Add `dark.css` using only `:where([data-bgrid-theme="dark"])` scoped selectors for token values and paint rules.
+- [x] Include paint rules for `.bgrid`, `.bgrid-header`, `.bgrid-header-cell`, `.bgrid-row`, `.bgrid-cell`, `.bgrid-row-selected`, `.bgrid-cell-focused`, `.bgrid-cell-selected`, `.bgrid-cell-range-selected`, `.bgrid-error-banner`, `.bgrid-empty-state`, `.bgrid-loading-skeleton-row`, `.bgrid-column-resize-handle`, and column drop indicators.
+- [x] Add numeric alignment and tabular numbers for both header and data cells in a theme-agnostic selector in `tokens.css`:
 
 ```css
 :where([data-bgrid-column-type="number"]),
@@ -347,7 +348,7 @@ const afterBuild = (name: string): (() => Promise<void>) | undefined => {
 }
 ```
 
-- [ ] Add `density-compact.css`:
+- [x] Add `density-compact.css`:
 
 ```css
 :where([data-bgrid-density="compact"]) {
@@ -358,7 +359,7 @@ const afterBuild = (name: string): (() => Promise<void>) | undefined => {
 }
 ```
 
-- [ ] Add `density-comfortable.css`:
+- [x] Add `density-comfortable.css`:
 
 ```css
 :where([data-bgrid-density="comfortable"]) {
@@ -369,7 +370,7 @@ const afterBuild = (name: string): (() => Promise<void>) | undefined => {
 }
 ```
 
-- [ ] Add `print.css` scoped to print media and currently rendered rows:
+- [x] Add `print.css` scoped to print media and currently rendered rows:
 
 ```css
 @media print {
@@ -394,8 +395,8 @@ const afterBuild = (name: string): (() => Promise<void>) | undefined => {
 }
 ```
 
-- [ ] Run `BGRID_TSDOWN_PACKAGE=themes bun run build:packages`.
-- [ ] Commit with `feat(themes): add scoped light dark density and print css`.
+- [x] Run `BGRID_TSDOWN_PACKAGE=themes bun run build:packages`.
+- [x] Commit with `feat(themes): add scoped light dark density and print css`.
 
 ### Task 5: Add Column Type Markers In React
 
@@ -406,7 +407,7 @@ const afterBuild = (name: string): (() => Promise<void>) | undefined => {
 - Modify: `packages/react/src/components/header-cell.test.tsx`
 - Modify: `packages/react/src/components/cell.test.tsx`
 
-- [ ] Add a helper near each component or shared within the component module:
+- [x] Add a helper near each component or shared within the component module:
 
 ```ts
 const columnTypeOf = <TRow,>(column: NormalizedColumn<TRow>): string => {
@@ -415,13 +416,13 @@ const columnTypeOf = <TRow,>(column: NormalizedColumn<TRow>): string => {
 };
 ```
 
-- [ ] Add `data-bgrid-column-type={columnTypeOf(column)}` to the `HeaderCell` root `div`.
-- [ ] Add `data-bgrid-column-type={columnTypeOf(column)}` to all `Cell` render paths: overlay renderer, registered renderer, and `DefaultTextCell`.
-- [ ] If `DefaultTextCell` does not currently forward the attribute, add a typed prop such as `columnType` or `dataColumnType` and render it as `data-bgrid-column-type`.
-- [ ] Update header tests to assert a numeric/currency header has the marker.
-- [ ] Update cell tests to assert default text, overlay-rendered, and registered custom cells preserve the marker.
-- [ ] Run `bun run test packages/react/src/components/header-cell.test.tsx packages/react/src/components/cell.test.tsx`.
-- [ ] Commit with `feat(react): expose column type markers for themes`.
+- [x] Add `data-bgrid-column-type={columnTypeOf(column)}` to the `HeaderCell` root `div`.
+- [x] Add `data-bgrid-column-type={columnTypeOf(column)}` to all `Cell` render paths: overlay renderer, registered renderer, and `DefaultTextCell`.
+- [x] If `DefaultTextCell` does not currently forward the attribute, add a typed prop such as `columnType` or `dataColumnType` and render it as `data-bgrid-column-type`.
+- [x] Update header tests to assert a numeric/currency header has the marker.
+- [x] Update cell tests to assert default text, overlay-rendered, and registered custom cells preserve the marker.
+- [x] Run `bun run test packages/react/src/components/header-cell.test.tsx packages/react/src/components/cell.test.tsx`.
+- [x] Commit with `feat(react): expose column type markers for themes`.
 
 ### Task 6: Add Structural CSS Audit
 
@@ -432,15 +433,15 @@ const columnTypeOf = <TRow,>(column: NormalizedColumn<TRow>): string => {
 - Create: `packages/react/src/styles.css.audit.test.ts`
 - Create: `docs/STRUCTURAL-CSS-ALLOWLIST.md`
 
-- [ ] Add PostCSS as a dev dependency:
+- [x] Add PostCSS as a dev dependency:
 
 ```sh
 bun add -d postcss
 ```
 
-- [ ] Create `packages/react/src/styles.css.audit.test.ts`.
-- [ ] Parse `packages/react/src/styles.css` with PostCSS.
-- [ ] Fail on these properties anywhere in React structural CSS:
+- [x] Create `packages/react/src/styles.css.audit.test.ts`.
+- [x] Parse `packages/react/src/styles.css` with PostCSS.
+- [x] Fail on these properties anywhere in React structural CSS:
 
 ```ts
 const bannedProperties = new Set([
@@ -473,18 +474,18 @@ const bannedProperties = new Set([
 ]);
 ```
 
-- [ ] Fail on `padding` and `padding-*` unless the declaration value is `0`.
-- [ ] Normalize zero values before checking padding. Treat `0`, `0px`, `0 0`, `0px 0px`, and `0 0 0 0` as allowed zero padding values; reject any mixed or non-zero padding value.
-- [ ] Allow layout, sizing, positioning, `contain`, `touch-action`, `pointer-events`, `cursor`, `clip`, `clip-path`, `white-space`, and `outline-offset` only when `outline-offset` uses `var(--bgrid-...)`.
-- [ ] Add a generated-block style section to `docs/STRUCTURAL-CSS-ALLOWLIST.md` that documents banned and allowed properties.
-- [ ] In the test, read the doc and assert it includes the allowlist version string exported by the test module:
+- [x] Fail on `padding` and `padding-*` unless the declaration value is `0`.
+- [x] Normalize zero values before checking padding. Treat `0`, `0px`, `0 0`, `0px 0px`, and `0 0 0 0` as allowed zero padding values; reject any mixed or non-zero padding value.
+- [x] Allow layout, sizing, positioning, `contain`, `touch-action`, `pointer-events`, `cursor`, `clip`, `clip-path`, `white-space`, and `outline-offset` only when `outline-offset` uses `var(--bgrid-...)`.
+- [x] Add a generated-block style section to `docs/STRUCTURAL-CSS-ALLOWLIST.md` that documents banned and allowed properties.
+- [x] In the test, read the doc and assert it includes the allowlist version string exported by the test module:
 
 ```ts
 const allowlistVersion = "phase-06-v1";
 ```
 
-- [ ] Run `bun run test packages/react/src/styles.css.audit.test.ts`.
-- [ ] Commit with `test(react): audit structural css boundary`.
+- [x] Run `bun run test packages/react/src/styles.css.audit.test.ts`.
+- [x] Commit with `test(react): audit structural css boundary`.
 
 ### Task 7: Wire Themes Into The Examples App
 
@@ -492,11 +493,12 @@ const allowlistVersion = "phase-06-v1";
 
 - Modify: `apps/examples/package.json`
 - Modify: `apps/examples/src/basic.tsx`
+- Modify: `apps/examples/vite.config.ts`
 - Modify: `bun.lock`
 
-- [ ] Add `@bgrid/themes` to `apps/examples/package.json` dependencies.
-- [ ] Run `bun install` after changing `apps/examples/package.json`.
-- [ ] Import every theme stylesheet in `apps/examples/src/basic.tsx`:
+- [x] Add `@bgrid/themes` to `apps/examples/package.json` dependencies.
+- [x] Run `bun install` after changing `apps/examples/package.json`.
+- [x] Import every theme stylesheet in `apps/examples/src/basic.tsx`:
 
 ```ts
 import "@bgrid/themes/tokens.css";
@@ -507,7 +509,7 @@ import "@bgrid/themes/density-comfortable.css";
 import "@bgrid/themes/print.css";
 ```
 
-- [ ] Add local state:
+- [x] Add local state:
 
 ```ts
 const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -515,25 +517,26 @@ const [density, setDensity] = useState<"normal" | "compact" | "comfortable">("no
 const [direction, setDirection] = useState<"ltr" | "rtl">("ltr");
 ```
 
-- [ ] Put `data-bgrid-theme={theme}`, `data-bgrid-density={density === "normal" ? undefined : density}`, and `dir={direction}` on the existing `.examples-shell` wrapper.
-- [ ] Keep the existing development-only `window.gridApi = api` exposure in `basic.tsx`; browser tests use this convention to wait for the grid and inspect state.
-- [ ] When `density === "normal"`, omit the density attribute entirely. This is the default density path.
-- [ ] Add three compact controls in the examples toolbar:
+- [x] Put `data-bgrid-theme={theme}`, `data-bgrid-density={density === "normal" ? undefined : density}`, and `dir={direction}` on the existing `.examples-shell` wrapper.
+- [x] Keep the existing development-only `window.gridApi = api` exposure in `basic.tsx`; browser tests use this convention to wait for the grid and inspect state.
+- [x] When `density === "normal"`, omit the density attribute entirely. This is the default density path.
+- [x] Add three compact controls in the examples toolbar:
   - Theme select with light/dark.
   - Density select with normal/compact/comfortable.
   - Direction select with ltr/rtl.
-- [ ] Keep controls outside `.bgrid` so the grid root layout remains unchanged.
-- [ ] Run `bun --cwd apps/examples run build`.
-- [ ] Commit with `feat(examples): add theme density and direction controls`.
+- [x] Keep controls outside `.bgrid` so the grid root layout remains unchanged.
+- [x] Add a dev-server Vite alias for `@bgrid/themes/*.css` so source CSS is used without requiring prebuilt theme CSS.
+- [x] Run `bun --cwd apps/examples run build`.
+- [x] Commit with `feat(examples): add theme density and direction controls`.
 
 ### Task 8: Add Browser Coverage For Themes
 
 **Files:**
 
 - Create: `apps/examples/tests/bgrid-themes.spec.ts`
-- Create: `apps/examples/tests/visual/.gitkeep`
+- Create: `apps/examples/tests/bgrid-themes.spec.ts-snapshots/visual/*.png`
 
-- [ ] Add a helper that opens the examples page and waits for the grid:
+- [x] Add a helper that opens the examples page and waits for the grid:
 
 ```ts
 const waitForGrid = async (page: Page): Promise<void> => {
@@ -544,27 +547,29 @@ const waitForGrid = async (page: Page): Promise<void> => {
 };
 ```
 
-- [ ] Add tests that select and screenshot:
+- [x] Add tests that select and screenshot:
   - unthemed fallback with no `data-bgrid-theme` or `data-bgrid-density` attribute.
   - light normal ltr.
   - dark normal ltr.
   - light compact ltr.
   - dark comfortable ltr.
   - light normal rtl.
-- [ ] Store screenshots under `apps/examples/tests/visual/` by passing path arrays to Playwright:
+- [x] Store screenshots under Playwright's spec snapshot directory by passing path arrays:
 
 ```ts
 await expect(page.locator('[role="grid"]')).toHaveScreenshot(["visual", "bgrid-light.png"]);
 ```
 
-- [ ] Add a print-media screenshot test:
+- [x] Add a print-media screenshot test:
 
 ```ts
 await page.emulateMedia({ media: "print" });
 await expect(page.locator('[role="grid"]')).toHaveScreenshot(["visual", "bgrid-print.png"]);
 ```
 
-- [ ] In the same file, assert numeric markers exist on both the Amount header and Amount cell:
+- [x] Include a real actions column in the example and assert print media hides it so the print snapshot has an observable behavior.
+
+- [x] In the same file, assert numeric markers exist on both the Amount header and Amount cell:
 
 ```ts
 await expect(page.locator('[role="columnheader"][data-bgrid-column-id="amount"]')).toHaveAttribute(
@@ -577,9 +582,9 @@ await expect(page.locator('[role="gridcell"][data-bgrid-column-id="amount"]').fi
 );
 ```
 
-- [ ] Run `bun run test:browser --update-snapshots` locally to create screenshots.
-- [ ] Run `bun run test:browser`.
-- [ ] Commit with `test(examples): cover scoped themes`.
+- [x] Run `bun run test:browser --update-snapshots` locally to create screenshots.
+- [x] Run `bun run test:browser`.
+- [x] Commit with `test(examples): cover scoped themes`.
 
 ### Task 9: Verify Package Boundary And Build
 
@@ -587,24 +592,25 @@ await expect(page.locator('[role="gridcell"][data-bgrid-column-id="amount"]').fi
 
 - Modify as needed based on verification output.
 
-- [ ] Run `rg ':root\\[data-bgrid-theme|\\.bgrid-theme-' packages/themes/src` and confirm it returns no matches.
-- [ ] Run `rg '\\[data-bgrid-theme' packages/themes/src` and inspect every match; each selector containing `[data-bgrid-theme` must be wrapped in `:where(...)`.
-- [ ] Run `rg '\\[data-bgrid-density' packages/themes/src` and inspect every match; each selector containing `[data-bgrid-density` must be wrapped in `:where(...)`.
-- [ ] Run `rg ':where\\(\\.bgrid\\).*--bgrid-' packages/themes/src/tokens.css` and confirm it returns no matches.
-- [ ] Run `BGRID_TSDOWN_PACKAGE=themes bun run build:packages`.
-- [ ] Confirm these files exist:
+- [x] Run `rg ':root\\[data-bgrid-theme|\\.bgrid-theme-' packages/themes/src` and confirm it returns no matches.
+- [x] Run `rg '\\[data-bgrid-theme' packages/themes/src` and inspect every match; each selector containing `[data-bgrid-theme` must be wrapped in `:where(...)`.
+- [x] Run `rg '\\[data-bgrid-density' packages/themes/src` and inspect every match; each selector containing `[data-bgrid-density` must be wrapped in `:where(...)`.
+- [x] Run `rg ':where\\(\\.bgrid\\).*--bgrid-' packages/themes/src/tokens.css` and confirm it returns no matches.
+- [x] Run `BGRID_TSDOWN_PACKAGE=themes bun run build:packages`.
+- [x] Confirm these files exist:
   - `packages/themes/dist/tokens.css`
   - `packages/themes/dist/light.css`
   - `packages/themes/dist/dark.css`
   - `packages/themes/dist/density-compact.css`
   - `packages/themes/dist/density-comfortable.css`
   - `packages/themes/dist/print.css`
-- [ ] Run `bun run lint`.
-- [ ] Run `bun run typecheck`.
-- [ ] Run `bun run test packages/react/src packages/themes/src`.
-- [ ] Run `bun run test:browser`.
-- [ ] Run `bun run build`.
-- [ ] Commit with `chore: verify theme package`.
+- [x] Run `bun run lint`.
+- [x] Run `bun run typecheck`.
+- [x] Run `bun run test packages/react/src packages/themes/src`.
+- [x] Run `bun run test:browser`.
+- [x] Run `bun run test:browser:dist` and assert package dist CSS subpath exports apply tokens in the example app.
+- [x] Run `bun run build`.
+- [x] Commit with `chore: verify theme package`.
 
 ## Exit Criteria
 

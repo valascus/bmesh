@@ -7,8 +7,20 @@ test("loads the examples harness against package dist exports", async ({ page })
   await expect(page.locator('[role="grid"]')).toBeVisible();
   await expect(page.locator('[role="columnheader"][data-bgrid-column-id="amount"]')).toBeVisible();
   await expect(
+    page.locator('[role="columnheader"][data-bgrid-column-id="amount"]'),
+  ).toHaveAttribute("data-bgrid-column-type", "currency");
+  await expect(
     page.locator('[role="gridcell"][data-bgrid-column-id="amount"]').first(),
   ).toBeVisible();
+  await expect(
+    page.locator('[role="gridcell"][data-bgrid-column-id="amount"]').first(),
+  ).toHaveAttribute("data-bgrid-column-type", "currency");
+  await expect(page.locator(".examples-shell")).toHaveCSS("--bgrid-color-surface", "#ffffff");
+
+  await page.getByLabel("Density").selectOption("compact");
+  await expect(page.locator(".examples-shell")).toHaveCSS("--bgrid-row-height", "28px");
+  await page.getByLabel("Theme").selectOption("dark");
+  await expect(page.locator(".examples-shell")).toHaveCSS("--bgrid-color-surface", "#171b20");
 
   const before = await page
     .locator('[role="gridcell"][data-bgrid-column-id="amount"]')

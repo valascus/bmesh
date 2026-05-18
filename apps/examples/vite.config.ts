@@ -16,6 +16,7 @@ export default defineConfig({
       { find: "@bgrid/react/styles.css", replacement: fromRoot("packages/react/src/styles.css") },
       { find: "@bgrid/react", replacement: fromRoot("packages/react/src/index.ts") },
       { find: "@bgrid/core", replacement: fromRoot("packages/core/src/index.ts") },
+      { find: /^@bgrid\/themes\/(.*\.css)$/, replacement: fromRoot("packages/themes/src/$1") },
     ],
   },
   server: { port: 48317, host: "127.0.0.1" },
