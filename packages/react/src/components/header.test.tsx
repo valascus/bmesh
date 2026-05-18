@@ -137,6 +137,7 @@ describe("<Header>", () => {
     );
     const firstGrid = screen.getByTestId("first-grid");
     const label = within(firstGrid).getByText("amount");
+    const resizeHandle = within(firstGrid).getByRole("separator", { name: "Resize amount" });
     const firstCell = screen.getByTestId("first-cell");
     const secondCell = screen.getByTestId("second-cell");
     const setMeasuredWidth = (element: Element, width: number) => {
@@ -157,7 +158,7 @@ describe("<Header>", () => {
     setMeasuredWidth(firstCell, 160);
     setMeasuredWidth(secondCell, 500);
 
-    fireEvent.doubleClick(label);
+    fireEvent.doubleClick(resizeHandle);
 
     expect(firstApi.setColumnWidth).toHaveBeenCalledWith("amount", 160);
     expect(firstApi.setColumnWidth).not.toHaveBeenCalledWith("amount", 500);

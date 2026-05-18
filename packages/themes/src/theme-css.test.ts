@@ -22,10 +22,14 @@ describe("@bgrid/themes baseline CSS", () => {
   it("keeps reusable layout and focus baseline rules outside color theme scopes", () => {
     const tokensCss = readThemeCss("tokens.css");
     const label = declarationsFor(tokensCss, ":where(.bgrid-header-cell-label)");
-    expect(label.get("display")).toBe("block");
+    expect(label.get("flex")).toBe("1 1 auto");
+    expect(label.get("min-inline-size")).toBe("0");
     expect(label.get("overflow")).toBe("hidden");
     expect(label.get("text-overflow")).toBe("ellipsis");
     expect(label.get("white-space")).toBe("nowrap");
+    const headerCell = declarationsFor(tokensCss, ":where(.bgrid-header-cell)");
+    expect(headerCell.get("display")).toBe("flex");
+    expect(headerCell.get("align-items")).toBe("center");
     expect(declarationsFor(tokensCss, ":where(.bgrid-row)").get("min-block-size")).toBe(
       "var(--bgrid-row-height)",
     );
