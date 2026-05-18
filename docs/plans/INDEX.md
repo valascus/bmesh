@@ -33,8 +33,8 @@
 | 4A | Core interaction surface | - [x] | - [ ] |
 | 4B | React shell — interactions | - [x] | - [ ] |
 | 5 | Column UI + BaseUI defaults | - [x] | - [ ] |
-| 6 | Themes | - [ ] | - [ ] |
-| 7 | Filtering UI | - [ ] | - [ ] |
+| 6 | Themes | - [x] | - [ ] |
+| 7 | Filtering UI | - [x] | - [ ] |
 | 8 | Grouping + pinned summary rows | - [ ] | - [ ] |
 | 9 | Detail rows | - [ ] | - [ ] |
 | 10 | Conditional formatting | - [ ] | - [ ] |
@@ -183,37 +183,37 @@
 
 ## Phase 6 — Themes
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ⌛ plan written · **Plan file:** [2026-05-18-phase-06-themes.md](./2026-05-18-phase-06-themes.md)
 
-**Scope.** Audit `@bgrid/react` structural CSS to confirm zero visual opinions (no color/border/font in structural rules). Build `@bgrid/themes` package: `light.css` and `dark.css` with full `--bgrid-*` design token set, including `--bgrid-tone-{danger,success,warning,info,neutral}-{bg,fg,border}` for downstream `@bgrid/finance`. Print stylesheet (`@media print`): removes virtualization, repeats `<thead>`, page-break-inside on rows, expands pinned rows, hides actions column. Compact + comfortable density variants. `font-variant-numeric: tabular-nums` automatic on number/currency/percent/date cells.
+**Scope.** Audit `@bgrid/react` structural CSS to confirm zero visual opinions (no color/border/font in structural rules). Build `@bgrid/themes` as a CSS-first package with `tokens.css`, `light.css`, `dark.css`, compact and comfortable density files, and `print.css` exported as CSS subpaths. Theme and density files use zero-specificity `:where([data-bgrid-theme="..."])` and `:where([data-bgrid-density="..."])` selectors so multiple themes can coexist per grid. Add ADR-0010 for the stable token contract, including `--bgrid-tone-{danger,success,warning,info,neutral}-{bg,fg,border}` for downstream `@bgrid/finance`. Add React `data-bgrid-column-type` markers on header and data cells so themes can align and format numeric/currency columns. Print stylesheet is scoped to currently rendered rows only; full devirtualized print is deferred to Phase 15.
 
-**Packages touched.** `@bgrid/themes` (new), `@bgrid/react` (audit only).
+**Packages touched.** `@bgrid/themes`, `@bgrid/react` (semantic markers + audit), `apps/examples`.
 
 **Prerequisites.** Phase 3 (so there are class names to style).
 
-**Exit criteria.** Visual regression suite (Playwright screenshot) for light + dark + compact + comfortable in `apps/examples`. Print preview screenshot verified. RTL screenshot verified. Audit: zero visual rules in `@bgrid/react` structural CSS.
+**Exit criteria.** CSS subpath exports resolve from `@bgrid/themes`. Visual regression suite (Playwright screenshot) covers unthemed fallback, light, dark, compact, comfortable, RTL, and print-media modes in `apps/examples`. Audit test rejects visual rules in `@bgrid/react` structural CSS and keeps `docs/STRUCTURAL-CSS-ALLOWLIST.md` in sync. ADR-0010 committed. Tone tokens locked.
 
 **Deliverables.** Pretty-out-of-the-box grid.
 
-**Relevant ADRs/Context.** ADR-0005 (structural vs themes split). Q11/Q18 (CSS + i18n).
+**Relevant ADRs/Context.** ADR-0005 (structural vs themes split). ADR-0010 (design token contract, created by this phase). Q11/Q18 (CSS + i18n).
 
 ---
 
 ## Phase 7 — Filtering UI
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ⌛ plan written · **Plan file:** [2026-05-18-phase-07-filtering-ui.md](./2026-05-18-phase-07-filtering-ui.md)
 
-**Scope.** Column-header chip filter UI per column type: text input with operator picker (eq/contains/startsWith/endsWith/in for strings; range/eq/in for numbers; date-range picker for dates; multi-select for enums; toggle for booleans). Filter state merges into the `FilterExpr` tree as a single per-column predicate group ANDed with siblings. Capability-driven operator hiding (only show ops the adapter supports). "Clear all filters" button. Visible active-filter chips above grid. Advanced filter builder deferred to v1.5 (note in plan).
+**Scope.** Add typed, capability-aware per-column filtering with one predicate per column in v1. Core owns `ColumnFilterModel`, `columnFilters`, validation, state migration to `GridState.version: 2`, and processing into one adapter `FilterExpr`. Programmatic `GridState.filter` remains independent and is AND-merged with processed column filters; `setFilter()` never mutates `columnFilters`, and `clearAllColumnFilters()` never mutates the programmatic filter. `@bgrid/react` exposes neutral filter hooks, header filter slots, chip label formatting, and a sibling `<BGridToolbar>`. `@bgrid/base-ui` provides default non-modal popover filter controls and active filter chips. Advanced filter builder and multi-predicate-per-column UI are deferred.
 
-**Packages touched.** `@bgrid/react`.
+**Packages touched.** `@bgrid/core`, `@bgrid/react`, `@bgrid/base-ui`, `apps/examples`.
 
 **Prerequisites.** Phase 5 (column menu surface).
 
-**Exit criteria.** Each column type renders the correct filter UI. Filter changes debounce + propagate to `Query.filter`. Capability gating verified: an adapter advertising only `eq` shows only `eq`.
+**Exit criteria.** `GridState.version` is 2 with v1 migration coverage. Column filter models are discriminated unions and empty UI-equivalent models delete their map entries. Adapter queries receive exactly one effective `FilterExpr`. Missing restored column filters drop with warning; known view-only column filters fail validation. Each column type renders the correct default filter UI. Debounce is owned by BaseUI controls and clears on unmount. Filter popovers are non-modal and axe-clean. Capability gating verified: an adapter advertising only `eq` shows only `eq`.
 
 **Deliverables.** Per-column filtering works against any adapter.
 
-**Relevant ADRs/Context.** ADR-0002 (capability negotiation). CONTEXT.md: Filter Expression, Predicate, Operator.
+**Relevant ADRs/Context.** ADR-0002 (capability negotiation), ADR-0008 (schema vs view-only columns), ADR-0009 (display pipeline). CONTEXT.md: Filter Expression, Predicate, Operator, Grid State.
 
 ---
 

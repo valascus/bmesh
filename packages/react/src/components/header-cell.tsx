@@ -10,6 +10,11 @@ import {
   type ColumnResizeSession,
 } from "../column-ui/resize";
 
+const columnTypeOf = <TRow,>(column: NormalizedColumn<TRow>): string => {
+  if (column.kind === "schema") return column.column.type;
+  return column.overlay.type ?? "custom";
+};
+
 export interface HeaderReorderEvent {
   clientX: number;
   target: EventTarget | null;
@@ -148,6 +153,7 @@ export const HeaderCell = <TRow,>({
       ref={rootRef}
       className={className}
       data-bgrid-column-id={column.id}
+      data-bgrid-column-type={columnTypeOf(column)}
       data-bgrid-sort-direction={sortDirection}
       data-bgrid-reorder-zone={reorderZone}
       style={{ width, ...style }}

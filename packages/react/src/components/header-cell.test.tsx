@@ -35,6 +35,7 @@ describe("<HeaderCell>", () => {
     expect(header.getAttribute("aria-colindex")).toBe("2");
     expect(header.getAttribute("aria-sort")).toBe("descending");
     expect(header.getAttribute("data-bgrid-column-id")).toBe("amount");
+    expect(header.getAttribute("data-bgrid-column-type")).toBe("number");
     expect(header.getAttribute("data-bgrid-sort-direction")).toBe("desc");
     expect((header as HTMLElement).style.width).toBe("160px");
     expect(screen.getByLabelText("Sort priority 2").textContent).toBe("2");

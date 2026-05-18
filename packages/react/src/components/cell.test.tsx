@@ -122,6 +122,7 @@ describe("<Cell> render precedence", () => {
 
     expect(screen.getByTestId("overlay").textContent).toBe("10");
     expect(screen.queryByTestId("registry")).toBeNull();
+    expect(screen.getByRole("gridcell").getAttribute("data-bgrid-column-type")).toBe("number");
   });
 
   it("falls back to customRenderers[subtype] for custom columns", () => {
@@ -138,12 +139,14 @@ describe("<Cell> render precedence", () => {
     });
 
     expect(screen.getByTestId("registry").textContent).toBe("10");
+    expect(screen.getByRole("gridcell").getAttribute("data-bgrid-column-type")).toBe("custom");
   });
 
   it("falls back to the default text cell when no overlay or registry matches", () => {
     renderCell(makeApi(), schemaColumn);
 
     expect(screen.getByRole("gridcell").textContent).toBe("10");
+    expect(screen.getByRole("gridcell").getAttribute("data-bgrid-column-type")).toBe("number");
   });
 
   it("marks focused and selected cells with structural DOM hooks", () => {
@@ -170,6 +173,7 @@ describe("<Cell> render precedence", () => {
 
     const cell = screen.getByRole("gridcell");
     expect(cell.getAttribute("data-bgrid-column-id")).toBe("amount");
+    expect(cell.getAttribute("data-bgrid-column-type")).toBe("number");
     expect(cell.getAttribute("data-bgrid-focused")).toBe("true");
     expect(cell.getAttribute("aria-current")).toBe("true");
     expect(cell.getAttribute("aria-selected")).toBe("true");

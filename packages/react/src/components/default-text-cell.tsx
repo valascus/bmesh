@@ -11,6 +11,7 @@ export interface DefaultTextCellProps<TRow> {
   api: GridApi<TRow>;
   rowId: string;
   columnId: string;
+  columnType: string;
   crossField: boolean;
   ariaColIndex: number;
   ariaSelected: boolean;
@@ -24,6 +25,7 @@ export const DefaultTextCell = <TRow,>({
   api,
   rowId,
   columnId,
+  columnType,
   crossField,
   ariaColIndex,
   ariaSelected,
@@ -66,6 +68,7 @@ export const DefaultTextCell = <TRow,>({
       tabIndex={ariaCurrent ? -1 : undefined}
       className={className}
       data-bgrid-column-id={columnId}
+      data-bgrid-column-type={columnType}
       data-bgrid-focused={dataFocused ? "true" : undefined}
       {...interactions}
     />

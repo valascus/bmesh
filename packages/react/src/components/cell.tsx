@@ -8,6 +8,11 @@ import { DefaultTextCell } from "./default-text-cell";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import type { RenderContext } from "../types/bgrid-props";
 
+const columnTypeOf = <TRow,>(column: NormalizedColumn<TRow>): string => {
+  if (column.kind === "schema") return column.column.type;
+  return column.overlay.type ?? "custom";
+};
+
 export interface CellProps<TRow> {
   api: GridApi<TRow>;
   rowId: string;
@@ -117,6 +122,7 @@ export const Cell = <TRow,>({
         tabIndex={isFocused ? -1 : undefined}
         className={className}
         data-bgrid-column-id={column.id}
+        data-bgrid-column-type={columnTypeOf(column)}
         data-bgrid-focused={isFocused ? "true" : undefined}
         {...interactionAttrs}
       >
@@ -138,6 +144,7 @@ export const Cell = <TRow,>({
         tabIndex={isFocused ? -1 : undefined}
         className={className}
         data-bgrid-column-id={column.id}
+        data-bgrid-column-type={columnTypeOf(column)}
         data-bgrid-focused={isFocused ? "true" : undefined}
         {...interactionAttrs}
       >
@@ -151,6 +158,7 @@ export const Cell = <TRow,>({
       api={api}
       rowId={rowId}
       columnId={column.id}
+      columnType={columnTypeOf(column)}
       crossField={overlay?.formatValue != null}
       ariaColIndex={ariaColIndex}
       ariaSelected={isSelected}
