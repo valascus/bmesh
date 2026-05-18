@@ -1,0 +1,201 @@
+import { useEffect, useRef } from "react";
+import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react";
+import type { NormalizedColumn, SortClause } from "@bgrid/core";
+import { computeAriaSort } from "../aria/aria-attrs";
+import {
+  commitColumnResizeKey,
+  createColumnResizeSession,
+  maxColumnWidth,
+  minColumnWidth,
+  type ColumnResizeSession,
+} from "../column-ui/resize";
+
+export interface HeaderReorderEvent {
+  clientX: number;
+  target: EventTarget | null;
+}
+
+export interface HeaderCellProps<TRow> {
+  column: NormalizedColumn<TRow>;
+  ariaColIndex: number;
+  label: string;
+  sortDirection?: SortClause<TRow>["direction"] | undefined;
+  sortIndex?: number | undefined;
+  width: number;
+  style?: CSSProperties | undefined;
+  controls?: ReactNode | undefined;
+  onSortCycle?: ((multi: boolean) => void) | undefined;
+  onWidthChange?: ((width: number) => void) | undefined;
+  onAutosize?: (() => void) | undefined;
+  shouldSuppressSortClick?: (() => boolean) | undefined;
+  onReorderPointerDown?: ((columnId: string, event: HeaderReorderEvent) => void) | undefined;
+  onReorderPointerMove?: ((columnId: string, event: HeaderReorderEvent) => void) | undefined;
+  onReorderPointerUp?: ((columnId: string, event: HeaderReorderEvent) => void) | undefined;
+  reorderZone?: string | undefined;
+  dropIndicator?: "before" | "after" | undefined;
+}
+
+export const HeaderCell = <TRow,>({
+  column,
+  ariaColIndex,
+  label,
+  sortDirection,
+  sortIndex,
+  width,
+  style,
+  controls,
+  onSortCycle,
+  onWidthChange,
+  onAutosize,
+  shouldSuppressSortClick,
+  onReorderPointerDown,
+  onReorderPointerMove,
+  onReorderPointerUp,
+  reorderZone,
+  dropIndicator,
+}: HeaderCellProps<TRow>) => {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const resizeSessionRef = useRef<ColumnResizeSession | undefined>(undefined);
+
+  useEffect(() => {
+    const element = rootRef.current;
+    if (!element || !onReorderPointerDown) return;
+    const start = (event: globalThis.PointerEvent) => {
+      onReorderPointerDown(column.id, event);
+    };
+    element.addEventListener("pointerdown", start);
+    return () => {
+      element.removeEventListener("pointerdown", start);
+    };
+  }, [column.id, onReorderPointerDown]);
+
+  const handleClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (!onSortCycle) return;
+    if ((event.target as HTMLElement).closest("[data-bgrid-header-control]")) return;
+    if ((event.target as HTMLElement).closest("[data-bgrid-resize-handle]")) return;
+    if (shouldSuppressSortClick?.()) return;
+    onSortCycle(event.shiftKey);
+  };
+
+  const handleResizePointerDown = (event: PointerEvent<HTMLSpanElement>) => {
+    if (!onWidthChange) return;
+    event.preventDefault();
+    event.stopPropagation();
+    resizeSessionRef.current = createColumnResizeSession({
+      api: { setColumnWidth: (_columnId, nextWidth) => onWidthChange(nextWidth) },
+      columnId: column.id,
+      startClientX: event.clientX,
+      startWidth: width,
+    });
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handleResizePointerMove = (event: PointerEvent<HTMLSpanElement>) => {
+    const session = resizeSessionRef.current;
+    if (!session) return;
+    event.preventDefault();
+    event.stopPropagation();
+    session.move(event.clientX);
+  };
+
+  const handleResizePointerUp = (event: PointerEvent<HTMLSpanElement>) => {
+    const session = resizeSessionRef.current;
+    if (!session) return;
+    event.preventDefault();
+    event.stopPropagation();
+    session.commit();
+    resizeSessionRef.current = undefined;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const handleResizeKeyDown = (event: KeyboardEvent<HTMLSpanElement>) => {
+    if (!onWidthChange) return;
+    const result = commitColumnResizeKey({
+      api: { setColumnWidth: (_columnId, nextWidth) => onWidthChange(nextWidth) },
+      columnId: column.id,
+      currentWidth: width,
+      key: event.key,
+      shiftKey: event.shiftKey,
+    });
+    if (!result.handled) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const handleReorderPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    onReorderPointerUp?.(column.id, event);
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const className = [
+    "bgrid-header-cell",
+    dropIndicator === "before" ? "bgrid-header-cell-drop-before" : "",
+    dropIndicator === "after" ? "bgrid-header-cell-drop-after" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <div
+      role="columnheader"
+      aria-colindex={ariaColIndex}
+      aria-sort={computeAriaSort(sortDirection)}
+      aria-describedby={sortIndex !== undefined ? `bgrid-sort-index-${column.id}` : undefined}
+      ref={rootRef}
+      className={className}
+      data-bgrid-column-id={column.id}
+      data-bgrid-sort-direction={sortDirection}
+      data-bgrid-reorder-zone={reorderZone}
+      style={{ width, ...style }}
+      onClick={handleClick}
+      onDoubleClick={onAutosize}
+      onPointerMove={(event) => onReorderPointerMove?.(column.id, event)}
+      onPointerUp={handleReorderPointerUp}
+    >
+      <span className="bgrid-header-cell-label">{label}</span>
+      {sortIndex !== undefined ? (
+        <span
+          id={`bgrid-sort-index-${column.id}`}
+          className="bgrid-header-sort-index"
+          aria-label={`Sort priority ${sortIndex + 1}`}
+        >
+          {sortIndex + 1}
+        </span>
+      ) : null}
+      {controls ? (
+        <span
+          className="bgrid-header-cell-controls"
+          data-bgrid-header-control=""
+          onClick={(event) => event.stopPropagation()}
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          {controls}
+        </span>
+      ) : null}
+      {onWidthChange ? (
+        <span
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={`Resize ${label}`}
+          aria-valuemin={minColumnWidth}
+          aria-valuemax={maxColumnWidth}
+          aria-valuenow={width}
+          tabIndex={0}
+          className="bgrid-column-resize-handle"
+          data-bgrid-header-control=""
+          data-bgrid-resize-handle=""
+          onPointerDown={handleResizePointerDown}
+          onPointerMove={handleResizePointerMove}
+          onPointerUp={handleResizePointerUp}
+          onPointerCancel={handleResizePointerUp}
+          onKeyDown={handleResizeKeyDown}
+        />
+      ) : null}
+    </div>
+  );
+};

@@ -61,6 +61,9 @@ export default defineConfig(
     deps: {
       neverBundle: [
         "@bgrid/core",
+        "@bgrid/react",
+        "@base-ui/react",
+        "@base-ui/react/menu",
         "react",
         "react-dom",
         "react/compiler-runtime",

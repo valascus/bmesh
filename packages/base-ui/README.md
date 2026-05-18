@@ -12,7 +12,7 @@ bun add @bgrid/base-ui
 
 ## Peer Dependencies
 
-- `@base-ui-components/react` (^1.0.0)
+- `@base-ui/react` (^1.4.1)
 - `react` (^19.0.0)
 - `react-dom` (^19.0.0)
 

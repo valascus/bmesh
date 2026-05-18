@@ -10,6 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@base-ui/react": "^1.4.1",
+    "@bgrid/base-ui": "workspace:*",
     "@bgrid/core": "workspace:*",
     "@bgrid/react": "workspace:*",
     "react": "^19.0.0",

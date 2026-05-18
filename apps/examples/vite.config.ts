@@ -12,6 +12,7 @@ export default defineConfig({
   ],
   resolve: {
     alias: [
+      { find: "@bgrid/base-ui", replacement: fromRoot("packages/base-ui/src/index.ts") },
       { find: "@bgrid/react/styles.css", replacement: fromRoot("packages/react/src/styles.css") },
       { find: "@bgrid/react", replacement: fromRoot("packages/react/src/index.ts") },
       { find: "@bgrid/core", replacement: fromRoot("packages/core/src/index.ts") },

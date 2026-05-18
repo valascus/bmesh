@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { BGridColumnHeaderControls } from "@bgrid/base-ui";
 import { InMemoryAdapter, type ColumnDef, type GridApi } from "@bgrid/core";
-import { BGrid, useGridApi } from "@bgrid/react";
+import { BGrid, type ColumnHeaderSlotContext, useGridApi } from "@bgrid/react";
 import "@bgrid/react/styles.css";
 
 interface Row {
@@ -136,7 +137,12 @@ export const BasicExample = () => {
           Patch random cell
         </button>
       </div>
-      <BGrid api={api} />
+      <BGrid
+        api={api}
+        renderColumnHeaderControls={(context: ColumnHeaderSlotContext<Row>) => (
+          <BGridColumnHeaderControls context={context} />
+        )}
+      />
     </div>
   );
 };

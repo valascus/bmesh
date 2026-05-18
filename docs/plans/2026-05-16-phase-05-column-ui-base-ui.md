@@ -4,7 +4,7 @@
 
 **Goal:** Add column sorting, resize, reorder, visibility, pinning, autosize, and accessible default column menus while keeping `@bgrid/react` as a neutral shell and putting BaseUI-backed defaults in `@bgrid/base-ui`.
 
-**Architecture:** `@bgrid/react` owns structural header extension points and mutation hooks, but no BaseUI dependency. `@bgrid/base-ui` depends on `@bgrid/react` plus `@base-ui-components/react` and provides default menu/header controls. Every UI affordance mutates state through `GridApi` and re-renders from snapshots.
+**Architecture:** `@bgrid/react` owns structural header extension points and mutation hooks, but no BaseUI dependency. `@bgrid/base-ui` depends on `@bgrid/react` plus `@base-ui/react` and provides default menu/header controls. Every UI affordance mutates state through `GridApi` and re-renders from snapshots.
 
 **Tech Stack:** React 19, TypeScript strict mode, BaseUI in `@bgrid/base-ui`, Vitest + happy-dom, Playwright browser tests.
 
@@ -52,11 +52,11 @@ Workspace:
 
 ## Package Boundary
 
-- `@bgrid/react` must not list `@base-ui-components/react` in `dependencies`, `peerDependencies`, or `peerDependenciesMeta`.
+- `@bgrid/react` must not list `@base-ui/react` in `dependencies`, `peerDependencies`, or `peerDependenciesMeta`.
 - `@bgrid/base-ui` lists:
   - `@bgrid/react` as `workspace:*` dependency
   - `@bgrid/core` as `workspace:*` dependency
-  - `@base-ui-components/react` as a peer dependency
+  - `@base-ui/react` as a peer dependency
   - `react` and `react-dom` as peer dependencies
 - `@bgrid/base-ui` exports components only; it does not ship visual theme CSS beyond structural hooks required by BaseUI positioning.
 
@@ -91,7 +91,7 @@ Workspace:
 - Run: `bun install`
 
 - [ ] Add the package with `name: "@bgrid/base-ui"`, `type: "module"`, build script `cd ../.. && BGRID_TSDOWN_PACKAGE=base-ui bun run build:packages`, and exports for `"."`.
-- [ ] Add peer dependencies for `@base-ui-components/react`, `react`, and `react-dom`.
+- [ ] Add peer dependencies for `@base-ui/react`, `react`, and `react-dom`.
 - [ ] Add `@bgrid/react` and `@bgrid/core` as `workspace:*` dependencies immediately.
 - [ ] Add the root TypeScript project reference.
 - [ ] Run `bun install`.
@@ -217,8 +217,8 @@ Workspace:
 **Files:**
 - Modify as needed based on verification output.
 
-- [ ] Run `rg '@base-ui-components/react' packages/react || true` and confirm it returns no matches.
-- [ ] Run `rg '@base-ui-components/react' packages/base-ui` and confirm matches are limited to package metadata and source files that import the BaseUI primitives used by the default column menu/header controls.
+- [ ] Run `rg '@base-ui/react' packages/react || true` and confirm it returns no matches.
+- [ ] Run `rg '@base-ui/react' packages/base-ui` and confirm matches are limited to package metadata and source files that import the BaseUI primitives used by the default column menu/header controls.
 - [ ] Inspect the built `packages/base-ui/dist` output and confirm it imports only the BaseUI modules actually used by the column menu/header controls.
 - [ ] Run `bun run lint`.
 - [ ] Run `bun run typecheck`.

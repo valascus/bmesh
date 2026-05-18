@@ -38,6 +38,47 @@
   contain: content;
 }
 
+.bgrid-header-cell {
+  position: relative;
+}
+
+.bgrid-header-cell-label {
+  min-inline-size: 0;
+}
+
+.bgrid-header-cell-controls {
+  display: inline-flex;
+}
+
+.bgrid-header-sort-index {
+  display: inline-flex;
+}
+
+.bgrid-column-resize-handle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: var(--bgrid-column-resize-handle-width, 8px);
+  touch-action: none;
+  cursor: col-resize;
+}
+
+.bgrid-header-cell-drop-before::before,
+.bgrid-header-cell-drop-after::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inline-size: var(--bgrid-column-drop-indicator-width, 2px);
+}
+
+.bgrid-header-cell-drop-before::before {
+  inset-inline-start: 0;
+}
+
+.bgrid-header-cell-drop-after::after {
+  inset-inline-end: 0;
+}
+
 .bgrid-viewport {
   position: relative;
   min-block-size: 0;

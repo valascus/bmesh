@@ -1,4 +1,14 @@
-import type { Adapter, GridApi, GridError, GridState, FormatContext } from "@bgrid/core";
+import type {
+  Adapter,
+  AdapterResult,
+  GridApi,
+  GridError,
+  GridSnapshot,
+  GridState,
+  FormatContext,
+  NormalizedColumn,
+  SortClause,
+} from "@bgrid/core";
 import type { ReactNode } from "react";
 import type { CustomRendererRegistry, ReactColumnOverlay } from "./react-column-overlay";
 
@@ -9,10 +19,38 @@ export interface RenderContext<TRow> extends FormatContext {
   isInRangeSelection: boolean;
 }
 
+export type MessageReader = (key: string, fallback: string) => string;
+
+export interface ColumnHeaderSlotContext<TRow> {
+  api: GridApi<TRow>;
+  snapshot: GridSnapshot<TRow>;
+  column: NormalizedColumn<TRow>;
+  label: string;
+  sortDirection?: SortClause<TRow>["direction"] | undefined;
+  sortIndex?: number | undefined;
+  canSort: boolean;
+  width: number;
+  canHide: boolean;
+  messages: MessageReader;
+  actions: {
+    cycleSort: (multi: boolean) => AdapterResult<void> | void;
+    setSort: (direction: SortClause<TRow>["direction"]) => AdapterResult<void> | void;
+    clearSort: () => AdapterResult<void> | void;
+    clearAllSorts: () => AdapterResult<void>;
+    pinStart: () => AdapterResult<void>;
+    pinEnd: () => AdapterResult<void>;
+    unpin: () => AdapterResult<void>;
+    hide: () => AdapterResult<void>;
+    setWidth: (width: number) => AdapterResult<void>;
+    autosize: () => void;
+  };
+}
+
 export interface BGridSlots<_TRow> {
   renderLoading?: () => ReactNode;
   renderError?: (error: GridError) => ReactNode;
   renderEmpty?: () => ReactNode;
+  renderColumnHeaderControls?: (context: ColumnHeaderSlotContext<_TRow>) => ReactNode;
 }
 
 interface BGridControlledProps<TRow> extends BGridSlots<TRow> {

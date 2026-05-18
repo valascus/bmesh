@@ -133,7 +133,11 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
             busy: isGridBusy(snapshot.queryState),
           })}
         >
-          <Header<TRow> prefetchColumns={prefetchColumns} />
+          <Header<TRow>
+            prefetchColumns={prefetchColumns}
+            slots={slots}
+            onAnnounce={setLiveMessage}
+          />
           {showViewport ? (
             <Viewport<TRow> interactions={interactions} prefetchColumns={prefetchColumns} />
           ) : null}

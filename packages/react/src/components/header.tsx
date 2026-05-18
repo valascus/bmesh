@@ -1,12 +1,43 @@
-import type { NormalizedColumn, SortClause } from "@bgrid/core";
-import { computeAriaColIndex, computeAriaSort } from "../aria/aria-attrs";
+import { useRef, useState } from "react";
+import type {
+  AdapterResult,
+  ColumnLayoutState,
+  Field,
+  NormalizedColumn,
+  SortClause,
+} from "@bgrid/core";
+import { computeAriaColIndex } from "../aria/aria-attrs";
+import { autosizeColumn } from "../column-ui/autosize";
+import {
+  clearAllSorts,
+  clearColumnSort,
+  cycleColumnSort,
+  hideColumn,
+  pinColumnEnd,
+  pinColumnStart,
+  setColumnSortDirection,
+  setColumnWidth,
+  unpinColumn,
+} from "../column-ui/column-actions";
+import {
+  commitColumnReorder,
+  crossZoneDropAnnouncement,
+  getColumnReorderDrop,
+  type ColumnReorderDrop,
+  type ColumnReorderTarget,
+  type ColumnReorderZone,
+} from "../column-ui/reorder";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
+import type { BGridSlots, ColumnHeaderSlotContext, MessageReader } from "../types/bgrid-props";
+import { HeaderCell, type HeaderReorderEvent } from "./header-cell";
 import { computeHorizontalWindow } from "./horizontal-window";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
-export interface HeaderProps {
+export interface HeaderProps<TRow> {
   prefetchColumns?: number | undefined;
+  slots?: Pick<BGridSlots<TRow>, "renderColumnHeaderControls"> | undefined;
+  onAnnounce?: ((message: string) => void) | undefined;
 }
 
 const headerText = <TRow,>(column: NormalizedColumn<TRow>): string => {
@@ -19,6 +50,16 @@ const fieldForSort = <TRow,>(column: NormalizedColumn<TRow>): string | undefined
   return undefined;
 };
 
+const sortIndexForColumn = <TRow,>(
+  sort: readonly SortClause<TRow>[] | undefined,
+  column: NormalizedColumn<TRow>,
+): number | undefined => {
+  const field = fieldForSort(column);
+  if (!field) return undefined;
+  const index = sort?.findIndex((clause) => clause.field === field);
+  return index === undefined || index < 0 ? undefined : index;
+};
+
 const sortForColumn = <TRow,>(
   sort: readonly SortClause<TRow>[] | undefined,
   column: NormalizedColumn<TRow>,
@@ -28,10 +69,48 @@ const sortForColumn = <TRow,>(
   return sort?.find((clause) => clause.field === field)?.direction;
 };
 
-export const Header = <TRow,>({ prefetchColumns = 3 }: HeaderProps) => {
+const cssEscape = (value: string): string => globalThis.CSS?.escape?.(value) ?? value;
+
+const isHeaderControlTarget = (target: EventTarget | null): boolean =>
+  target instanceof Element && target.closest("[data-bgrid-header-control]") !== null;
+
+const zoneForColumn = <TRow,>(
+  columnLayout: ColumnLayoutState<TRow>,
+  columnId: string,
+): ColumnReorderZone => {
+  if (columnLayout.visibleStart.some((column) => column.id === columnId)) return "visibleStart";
+  if (columnLayout.visibleEnd.some((column) => column.id === columnId)) return "visibleEnd";
+  return "visibleMain";
+};
+
+const layoutIds = <TRow,>(columnLayout: ColumnLayoutState<TRow>) => ({
+  visibleStart: columnLayout.visibleStart.map((column) => column.id),
+  visibleMain: columnLayout.visibleMain.map((column) => column.id),
+  visibleEnd: columnLayout.visibleEnd.map((column) => column.id),
+});
+
+export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: HeaderProps<TRow>) => {
   const api = useGridApiContext<TRow>();
   const snapshot = useGridSnapshot(api);
   const { columnLayout, viewport } = snapshot;
+  const headerRootRef = useRef<HTMLDivElement | null>(null);
+  const columnLayoutRef = useRef(columnLayout);
+  columnLayoutRef.current = columnLayout;
+  const suppressNextSortClickRef = useRef(false);
+  const [dropIndicator, setDropIndicator] = useState<
+    { columnId: string; placement: "before" | "after" } | undefined
+  >(undefined);
+  const dragRef = useRef<
+    | {
+        columnId: string;
+        zone: ColumnReorderZone;
+        startClientX: number;
+        active: boolean;
+        drop?: ColumnReorderDrop | undefined;
+      }
+    | undefined
+  >(undefined);
+  const dragCleanupRef = useRef<(() => void) | undefined>(undefined);
   const mainIds = columnLayout.visibleMain.map((column) => column.id);
   const horizontalWindow = computeHorizontalWindow({
     order: mainIds,
@@ -45,27 +124,195 @@ export const Header = <TRow,>({ prefetchColumns = 3 }: HeaderProps) => {
     horizontalWindow.lastIndex + 1,
   );
   const sort = api.getState().sort;
+  const visibleColumnCount =
+    columnLayout.visibleStart.length +
+    columnLayout.visibleMain.length +
+    columnLayout.visibleEnd.length;
+
+  const messages: MessageReader = (key, fallback) => snapshot.messages?.[key] ?? fallback;
+  const announceResult = (result: AdapterResult<void>): AdapterResult<void> => {
+    if (!result.ok) onAnnounce?.(result.error.message);
+    return result;
+  };
+
+  const makeActions = (
+    column: NormalizedColumn<TRow>,
+  ): ColumnHeaderSlotContext<TRow>["actions"] => {
+    const field = fieldForSort(column) as Field<TRow> | undefined;
+    return {
+      cycleSort: (multi) =>
+        field ? announceResult(cycleColumnSort(api, field, { multi })) : undefined,
+      setSort: (direction) =>
+        field ? announceResult(setColumnSortDirection(api, field, direction)) : undefined,
+      clearSort: () => (field ? announceResult(clearColumnSort(api, field)) : undefined),
+      clearAllSorts: () => announceResult(clearAllSorts(api)),
+      pinStart: () => announceResult(pinColumnStart(api, column.id)),
+      pinEnd: () => announceResult(pinColumnEnd(api, column.id)),
+      unpin: () => announceResult(unpinColumn(api, column.id)),
+      hide: () => announceResult(hideColumn(api, column.id)),
+      setWidth: (width) => announceResult(setColumnWidth(api, column.id, width)),
+      autosize: () => {
+        const gridRoot: ParentNode = headerRootRef.current?.closest('[role="grid"]') ?? document;
+        const header = gridRoot.querySelector<HTMLElement>(
+          `[role="columnheader"][data-bgrid-column-id="${cssEscape(column.id)}"] .bgrid-header-cell-label`,
+        );
+        if (!header) return;
+        const visibleRows = Array.from(
+          gridRoot.querySelectorAll<HTMLElement>(
+            `[role="gridcell"][data-bgrid-column-id="${cssEscape(column.id)}"]`,
+          ),
+        );
+        autosizeColumn({
+          api,
+          columnId: column.id,
+          header,
+          visibleRows,
+          measure: (element) =>
+            Math.max(element.getBoundingClientRect().width, element.scrollWidth),
+        });
+      },
+    };
+  };
+
+  const reorderTargets = (): ColumnReorderTarget[] => {
+    const root = headerRootRef.current;
+    if (!root) return [];
+    return Array.from(
+      root.querySelectorAll<HTMLElement>("[role='columnheader'][data-bgrid-reorder-zone]"),
+    ).map((element) => {
+      const rect = element.getBoundingClientRect();
+      return {
+        columnId: element.dataset.bgridColumnId ?? "",
+        zone: element.dataset.bgridReorderZone as ColumnReorderZone,
+        left: rect.left,
+        right: rect.right,
+      };
+    });
+  };
+
+  const handleReorderPointerDown = (column: NormalizedColumn<TRow>, event: HeaderReorderEvent) => {
+    if (isHeaderControlTarget(event.target)) return;
+    dragCleanupRef.current?.();
+    dragRef.current = {
+      columnId: column.id,
+      zone: zoneForColumn(columnLayoutRef.current, column.id),
+      startClientX: event.clientX,
+      active: false,
+    };
+    const handleWindowMove = (moveEvent: globalThis.PointerEvent) => {
+      updateReorderDrag(moveEvent.clientX);
+    };
+    const handleWindowUp = (upEvent: globalThis.PointerEvent) => {
+      updateReorderDrag(upEvent.clientX);
+      commitReorderDrag();
+    };
+    window.addEventListener("pointermove", handleWindowMove);
+    window.addEventListener("pointerup", handleWindowUp, { once: true });
+    dragCleanupRef.current = () => {
+      window.removeEventListener("pointermove", handleWindowMove);
+      window.removeEventListener("pointerup", handleWindowUp);
+      dragCleanupRef.current = undefined;
+    };
+  };
+
+  const updateReorderDrag = (clientX: number) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    if (!drag.active && Math.abs(clientX - drag.startClientX) < 3) return;
+    drag.active = true;
+    const drop = getColumnReorderDrop({
+      draggedColumnId: drag.columnId,
+      draggedZone: drag.zone,
+      pointerClientX: clientX,
+      targets: reorderTargets(),
+    });
+    drag.drop = drop;
+    if (drop.kind === "valid") {
+      setDropIndicator({ columnId: drop.targetColumnId, placement: drop.placement });
+    } else {
+      setDropIndicator(undefined);
+    }
+  };
+
+  const handleReorderPointerMove = (_column: NormalizedColumn<TRow>, event: HeaderReorderEvent) => {
+    updateReorderDrag(event.clientX);
+  };
+
+  const commitReorderDrag = () => {
+    dragCleanupRef.current?.();
+    const drag = dragRef.current;
+    dragRef.current = undefined;
+    setDropIndicator(undefined);
+    if (!drag?.active || !drag.drop) return;
+    suppressNextSortClickRef.current = true;
+    const result = commitColumnReorder({
+      api,
+      layout: layoutIds(columnLayoutRef.current),
+      draggedColumnId: drag.columnId,
+      drop: drag.drop,
+    });
+    if (!result.committed && result.announcement === crossZoneDropAnnouncement) {
+      onAnnounce?.(result.announcement);
+    }
+  };
+
+  const handleReorderPointerUp = (_column: NormalizedColumn<TRow>, event?: HeaderReorderEvent) => {
+    if (event) updateReorderDrag(event.clientX);
+    commitReorderDrag();
+  };
 
   const renderCell = (
     column: NormalizedColumn<TRow>,
     ariaColIndex: number,
     style?: React.CSSProperties,
-  ) => (
-    <div
-      key={column.id}
-      role="columnheader"
-      aria-colindex={ariaColIndex}
-      aria-sort={computeAriaSort(sortForColumn(sort, column))}
-      className="bgrid-header-cell"
-      data-bgrid-column-id={column.id}
-      style={{ width: columnLayout.widths[column.id], ...style }}
-    >
-      {headerText(column)}
-    </div>
-  );
+  ) => {
+    const width = columnLayout.widths[column.id] ?? 120;
+    const label = headerText(column);
+    const actions = makeActions(column);
+    const slotContext: ColumnHeaderSlotContext<TRow> = {
+      api,
+      snapshot,
+      column,
+      label,
+      sortDirection: sortForColumn(sort, column),
+      sortIndex: sortIndexForColumn(sort, column),
+      canSort: fieldForSort(column) !== undefined,
+      width,
+      canHide: visibleColumnCount > 1,
+      messages,
+      actions,
+    };
+    const controls = slots?.renderColumnHeaderControls?.(slotContext);
+    return (
+      <HeaderCell<TRow>
+        key={column.id}
+        column={column}
+        ariaColIndex={ariaColIndex}
+        label={label}
+        sortDirection={slotContext.sortDirection}
+        sortIndex={slotContext.sortIndex}
+        width={width}
+        style={style}
+        controls={controls}
+        onSortCycle={actions.cycleSort}
+        onWidthChange={actions.setWidth}
+        onAutosize={actions.autosize}
+        shouldSuppressSortClick={() => {
+          if (!suppressNextSortClickRef.current) return false;
+          suppressNextSortClickRef.current = false;
+          return true;
+        }}
+        reorderZone={zoneForColumn(columnLayout, column.id)}
+        dropIndicator={dropIndicator?.columnId === column.id ? dropIndicator.placement : undefined}
+        onReorderPointerDown={(_, event) => handleReorderPointerDown(column, event)}
+        onReorderPointerMove={(_, event) => handleReorderPointerMove(column, event)}
+        onReorderPointerUp={(_, event) => handleReorderPointerUp(column, event)}
+      />
+    );
+  };
 
   return (
-    <div role="row" aria-rowindex={1} className="bgrid-header">
+    <div ref={headerRootRef} role="row" aria-rowindex={1} className="bgrid-header">
       <PinnedColumnPane side="start">
         {columnLayout.visibleStart.map((column, index) =>
           renderCell(

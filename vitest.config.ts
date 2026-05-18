@@ -6,6 +6,8 @@ export default defineConfig({
     alias: {
       "@bgrid/core/testing": resolve("packages/core/src/testing/index.ts"),
       "@bgrid/core": resolve("packages/core/src/index.ts"),
+      "@bgrid/react": resolve("packages/react/src/index.ts"),
+      "@bgrid/base-ui": resolve("packages/base-ui/src/index.ts"),
     },
   },
   test: {
@@ -27,6 +29,13 @@ export default defineConfig({
           name: "react",
           environment: "happy-dom",
           include: ["packages/react/**/*.test.ts", "packages/react/**/*.test.tsx"],
+        },
+      },
+      {
+        test: {
+          name: "base-ui",
+          environment: "happy-dom",
+          include: ["packages/base-ui/**/*.test.ts", "packages/base-ui/**/*.test.tsx"],
         },
       },
     ],
