@@ -13,7 +13,13 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./tokens.css": "./dist/tokens.css",
+    "./light.css": "./dist/light.css",
+    "./dark.css": "./dist/dark.css",
+    "./density-compact.css": "./dist/density-compact.css",
+    "./density-comfortable.css": "./dist/density-comfortable.css",
+    "./print.css": "./dist/print.css"
   },
   "scripts": {
     "build": "tsdown src/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap"
