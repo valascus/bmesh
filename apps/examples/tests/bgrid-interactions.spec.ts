@@ -79,7 +79,7 @@ test("keyboard navigation, range selection, select-all, and Escape update grid s
     .poll(async () => (await gridState(page)).focusedCell)
     .toEqual({
       rowId: "0",
-      columnId: "status",
+      columnId: "actions",
     });
   await page.keyboard.press("Home");
   await expect
