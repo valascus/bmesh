@@ -8,6 +8,9 @@
       "path": "./packages/adapter-rest"
     },
     {
+      "path": "./packages/base-ui"
+    },
+    {
       "path": "./packages/core"
     },
     {
