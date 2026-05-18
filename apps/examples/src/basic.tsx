@@ -49,7 +49,14 @@ const columns: ColumnDef<Row>[] = [
     header: "Amount",
     width: 140,
   },
-  { id: "region", field: "region", type: "enum", values: ["amer", "emea", "apac"], width: 180 },
+  {
+    id: "region",
+    field: "region",
+    type: "enum",
+    values: ["amer", "emea", "apac"],
+    header: "Region",
+    width: 180,
+  },
   { id: "owner", field: "owner", type: "string", header: "Owner", width: 240 },
   { id: "score", field: "score", type: "number", header: "Score", width: 160 },
   {
@@ -57,6 +64,7 @@ const columns: ColumnDef<Row>[] = [
     field: "segment",
     type: "enum",
     values: ["enterprise", "midmarket", "smb"],
+    header: "Segment",
     width: 240,
   },
   { id: "updatedAt", field: "updatedAt", type: "string", header: "Updated", width: 220 },

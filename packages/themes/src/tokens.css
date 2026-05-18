@@ -60,10 +60,85 @@
   white-space: nowrap;
 }
 
+:where(.bgrid-header-cell-controls) {
+  display: inline-flex;
+  align-items: center;
+  margin-block-start: 2px;
+}
+
 :where(.bgrid-row) {
   min-block-size: var(--bgrid-row-height);
 }
 
 :where(.bgrid-cell-focused) {
   outline: var(--bgrid-cell-focus-outline-width) solid var(--bgrid-cell-focus-outline-color);
+}
+
+:where([data-bgrid-column-menu-trigger]) {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: 4px;
+  color: var(--bgrid-color-muted);
+  cursor: pointer;
+  font-size: 0;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+:where([data-bgrid-column-menu-trigger])::after {
+  content: "⋮";
+  font-size: 16px;
+  font-weight: 700;
+}
+
+:where([data-bgrid-column-menu-trigger]:hover),
+:where([data-bgrid-column-menu-trigger]:focus-visible),
+:where([data-bgrid-column-menu-trigger][data-popup-open]) {
+  background: color-mix(in srgb, currentcolor 14%, transparent);
+  color: var(--bgrid-color-text);
+}
+
+:where([data-bgrid-column-menu]) {
+  background: var(--bgrid-color-surface);
+  color: var(--bgrid-color-text);
+  border: 1px solid var(--bgrid-color-border);
+  border-radius: 6px;
+  box-shadow: 0 6px 16px color-mix(in srgb, currentcolor 18%, transparent);
+  padding: 4px;
+  min-inline-size: 180px;
+  font-family: var(--bgrid-font-family);
+  font-size: var(--bgrid-font-size);
+}
+
+:where([data-bgrid-column-menu] [role="menuitem"]) {
+  display: block;
+  padding-block: 6px;
+  padding-inline: 10px;
+  border-radius: 3px;
+  cursor: default;
+  user-select: none;
+}
+
+:where([data-bgrid-column-menu] [role="menuitem"][data-highlighted]) {
+  background: color-mix(in srgb, currentcolor 10%, transparent);
+}
+
+:where([data-bgrid-column-menu] [role="menuitem"][data-disabled]) {
+  color: var(--bgrid-color-muted);
+  cursor: not-allowed;
+}
+
+:where([data-bgrid-column-menu] [role="separator"]) {
+  block-size: 0;
+  border-block-end: 1px solid var(--bgrid-color-border);
+  margin-block: 4px;
+  margin-inline: 0;
 }
