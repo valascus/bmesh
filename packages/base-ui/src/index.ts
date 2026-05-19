@@ -1,4 +1,11 @@
 export { BGridColumnHeaderControls } from "./column-header-controls";
+export { BGridColumnFilterControl } from "./column-filter-control";
 export { BGridColumnMenu, columnMenuMessageFallbacks } from "./column-menu";
+export { defaultFilterMessages } from "./filter-messages";
+export { DefaultFilterChipBar } from "./filter-chip-bar";
+export { DefaultBGridToolbar } from "./grid-toolbar";
 export type { BGridColumnHeaderControlsProps } from "./column-header-controls";
+export type { BGridColumnFilterControlProps } from "./column-filter-control";
 export type { BGridColumnMenuProps } from "./column-menu";
+export type { DefaultFilterChipBarProps } from "./filter-chip-bar";
+export type { DefaultBGridToolbarProps } from "./grid-toolbar";

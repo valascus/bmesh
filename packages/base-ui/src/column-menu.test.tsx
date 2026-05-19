@@ -55,7 +55,7 @@ const snapshot: GridSnapshot<Row> = {
 };
 
 const state: GridState<Row> = {
-  version: 1,
+  version: 2,
   columns: { order: ["amount", "status"], widths: {}, hidden: [], pinned: {} },
   sort: [{ field: "amount", direction: "asc" }],
   expandedGroups: [],

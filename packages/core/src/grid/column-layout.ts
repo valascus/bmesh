@@ -1,4 +1,4 @@
-import type { GridState } from "../selection/selection";
+import type { GridState } from "./grid-state";
 import type { NormalizedColumn } from "./column-overlay";
 
 export interface ColumnLayoutState<TRow> {

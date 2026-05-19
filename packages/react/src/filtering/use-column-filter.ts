@@ -1,0 +1,32 @@
+import type { AdapterResult, ColumnFilterModel, GridApi, NormalizedColumn } from "@bgrid/core";
+import type { ColumnFilterSlotContext, MessageReader } from "../types/bgrid-props";
+import { useGridSnapshot } from "../hooks/use-grid-snapshot";
+import { useCallback } from "react";
+
+const headerText = <TRow>(column: NormalizedColumn<TRow>): string => {
+  if (column.kind === "schema") return column.overlay?.header ?? column.column.header ?? column.id;
+  return column.overlay.header ?? column.id;
+};
+
+export const useColumnFilter = <TRow>(
+  api: GridApi<TRow>,
+  column: NormalizedColumn<TRow>,
+): ColumnFilterSlotContext<TRow> => {
+  const snapshot = useGridSnapshot(api);
+  const messages: MessageReader = (key, fallback) => snapshot.messages?.[key] ?? fallback;
+  const setModel = useCallback(
+    (model: ColumnFilterModel | null): AdapterResult<void> => api.setColumnFilter(column.id, model),
+    [api, column.id],
+  );
+
+  return {
+    api,
+    snapshot,
+    column,
+    label: headerText(column),
+    model: snapshot.columnFilters?.[column.id],
+    operators: api.getEffectiveFilterOperators(column.id),
+    messages,
+    setModel,
+  };
+};

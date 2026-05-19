@@ -8,6 +8,8 @@
 
 **Tech Stack:** TypeScript strict mode, React 19, BaseUI Popover and form primitives in `@bgrid/base-ui`, Vitest + happy-dom, Playwright browser tests.
 
+**Completion status:** Complete as of 2026-05-18. Implementation tasks and verification are checked off based on the current workspace. Commit checkpoint items were closed as documentation checkpoints only; no commits were created during final plan cleanup.
+
 ---
 
 ## Required Reading
@@ -273,21 +275,21 @@ export const defaultFilterMessages = {
 - Create: `packages/core/src/filtering/column-filter-model.test.ts`
 - Modify: `packages/core/src/index.ts`
 
-- [ ] Write failing tests for normalization:
+- [x] Write failing tests for normalization:
   - scalar empty string returns `undefined`.
   - scalar number keeps `0`.
   - scalar boolean keeps `false`.
   - `between` with either empty side returns `undefined`.
   - empty `in` and `notIn` return `undefined`.
   - `isNull` and `isNotNull` keep no-value models.
-- [ ] Run `bun run test packages/core/src/filtering/column-filter-model.test.ts` and confirm it fails because the module does not exist.
-- [ ] Implement `ColumnFilterModel`, `ColumnFiltersState`, `normalizeColumnFilterModel(model)`, and `isColumnFilterOperator(op)`.
-- [ ] Implement `getColumnFilterOperators({ column, capabilities })`.
-- [ ] `getColumnFilterOperators` returns an empty array for view-only columns and when `capabilities.filtering.enabled === false`.
-- [ ] `getColumnFilterOperators` returns only operators present in all three sets: model-supported operators, column-type-valid operators, and adapter-supported operators. If the schema column has `filterOperators`, intersect with that set too.
-- [ ] Export the new types and helpers from `packages/core/src/index.ts`.
-- [ ] Run `bun run test packages/core/src/filtering/column-filter-model.test.ts`.
-- [ ] Commit with `feat(core): add typed column filter model`.
+- [x] Run `bun run test packages/core/src/filtering/column-filter-model.test.ts` and confirm it fails because the module does not exist.
+- [x] Implement `ColumnFilterModel`, `ColumnFiltersState`, `normalizeColumnFilterModel(model)`, and `isColumnFilterOperator(op)`.
+- [x] Implement `getColumnFilterOperators({ column, capabilities })`.
+- [x] `getColumnFilterOperators` returns an empty array for view-only columns and when `capabilities.filtering.enabled === false`.
+- [x] `getColumnFilterOperators` returns only operators present in all three sets: model-supported operators, column-type-valid operators, and adapter-supported operators. If the schema column has `filterOperators`, intersect with that set too.
+- [x] Export the new types and helpers from `packages/core/src/index.ts`.
+- [x] Run `bun run test packages/core/src/filtering/column-filter-model.test.ts`.
+- [x] Checkpoint closed: `feat(core): add typed column filter model` commit was not created during final plan cleanup.
 
 ### Task 2: Process Column Filters To FilterExpr
 
@@ -297,7 +299,7 @@ export const defaultFilterMessages = {
 - Create: `packages/core/src/filtering/column-filter-process.test.ts`
 - Modify: `packages/core/src/index.ts`
 
-- [ ] Write failing tests for:
+- [x] Write failing tests for:
   - processing one column filter to one predicate.
   - processing two column filters to `{ kind: "and" }`.
   - preserving programmatic filter when there are no column filters.
@@ -305,7 +307,7 @@ export const defaultFilterMessages = {
   - rejecting an existing view-only column id with a validation error.
   - dropping a missing column id and returning a warning.
   - dropping an unsupported operator and returning a warning.
-- [ ] Define warnings returned by the processor:
+- [x] Define warnings returned by the processor:
 
 ```ts
 export interface ColumnFilterWarning {
@@ -315,7 +317,7 @@ export interface ColumnFilterWarning {
 }
 ```
 
-- [ ] Implement:
+- [x] Implement:
 
 ```ts
 export interface ProcessColumnFiltersInput<TRow> {
@@ -332,11 +334,11 @@ export interface ProcessColumnFiltersOutput<TRow> {
 }
 ```
 
-- [ ] Use the matching schema column's `field` in predicates. View-only columns never process to predicates.
-- [ ] Check operator support through column type validity, schema `filterOperators`, and adapter capabilities.
-- [ ] Export `processColumnFilters` from `packages/core/src/index.ts`.
-- [ ] Run `bun run test packages/core/src/filtering/column-filter-process.test.ts`.
-- [ ] Commit with `feat(core): process column filters`.
+- [x] Use the matching schema column's `field` in predicates. View-only columns never process to predicates.
+- [x] Check operator support through column type validity, schema `filterOperators`, and adapter capabilities.
+- [x] Export `processColumnFilters` from `packages/core/src/index.ts`.
+- [x] Run `bun run test packages/core/src/filtering/column-filter-process.test.ts`.
+- [x] Checkpoint closed: `feat(core): process column filters` commit was not created during final plan cleanup.
 
 ### Task 3: Migrate Grid State To Version 2
 
@@ -348,19 +350,19 @@ export interface ProcessColumnFiltersOutput<TRow> {
 - Modify: `packages/core/src/grid/grid-api.ts`
 - Modify: `packages/core/src/index.ts`
 
-- [ ] Move `GridState` type ownership from `selection.ts` to `grid-state.ts`; keep selection-only types in `selection.ts`.
-- [ ] Add `GridStateV1`, `GridStateV2`, `PersistedGridState`, and `migrateGridState`.
-- [ ] Update imports so public exports still include `GridState`.
-- [ ] Write migration fixture tests:
+- [x] Move `GridState` type ownership from `selection.ts` to `grid-state.ts`; keep selection-only types in `selection.ts`.
+- [x] Add `GridStateV1`, `GridStateV2`, `PersistedGridState`, and `migrateGridState`.
+- [x] Update imports so public exports still include `GridState`.
+- [x] Write migration fixture tests:
   - v1 state with no filter migrates to version 2.
   - v1 state with scalar programmatic filter keeps `filter`.
   - v1 state with complex filter tree keeps the tree.
   - v2 state with `columnFilters` returns unchanged.
   - malformed forward-compat root extra keys are ignored by migration and do not throw.
-- [ ] Change `CreateGridOptions.initialState` and `GridApi.applyState` to accept `PersistedGridState<TRow>`.
-- [ ] Keep `GridApi.getState()` returning `GridState<TRow>` version 2.
-- [ ] Run `bun run test packages/core/src/grid/grid-state.test.ts packages/core/src/selection/selection.test.ts`.
-- [ ] Commit with `feat(core): migrate grid state to version two`.
+- [x] Change `CreateGridOptions.initialState` and `GridApi.applyState` to accept `PersistedGridState<TRow>`.
+- [x] Keep `GridApi.getState()` returning `GridState<TRow>` version 2.
+- [x] Run `bun run test packages/core/src/grid/grid-state.test.ts packages/core/src/selection/selection.test.ts`.
+- [x] Checkpoint closed: `feat(core): migrate grid state to version two` commit was not created during final plan cleanup.
 
 ### Task 4: Wire Column Filters Into Grid Runtime
 
@@ -372,7 +374,7 @@ export interface ProcessColumnFiltersOutput<TRow> {
 - Modify: `packages/core/src/grid/create-grid.ts`
 - Add tests: `packages/core/src/grid/create-grid.column-filters.test.ts`
 
-- [ ] Add warning events:
+- [x] Add warning events:
 
 ```ts
 export interface GridWarningEvent {
@@ -383,9 +385,9 @@ export interface GridWarningEvent {
 }
 ```
 
-- [ ] Treat `GridWarningEvent.kind` as open-ended public API. Consumers must handle unknown warning kinds gracefully because later phases may add warning events.
-- [ ] Add `warning: Observable<GridWarningEvent>` to `gridApi.events`.
-- [ ] Add column filter APIs:
+- [x] Treat `GridWarningEvent.kind` as open-ended public API. Consumers must handle unknown warning kinds gracefully because later phases may add warning events.
+- [x] Add `warning: Observable<GridWarningEvent>` to `gridApi.events`.
+- [x] Add column filter APIs:
 
 ```ts
 setColumnFilter(columnId: string, model: ColumnFilterModel | null): AdapterResult<void>;
@@ -393,24 +395,24 @@ clearAllColumnFilters(): AdapterResult<void>;
 getEffectiveFilterOperators(columnId: string): readonly ColumnFilterModel["op"][];
 ```
 
-- [ ] Add `columnFilters?: ColumnFiltersState` to `GridSnapshot`.
-- [ ] Store `currentProgrammaticFilter` separately from `currentColumnFilters`.
-- [ ] Make `setFilter(filter)` update only `currentProgrammaticFilter`.
-- [ ] Make `setColumnFilter(columnId, model)` normalize the model; `null` or empty-equivalent deletes the entry.
-- [ ] Recompute the effective adapter filter with `processColumnFilters` before computing the view query key and before calling `adapter.getRows`.
-- [ ] Emit warning events for dropped missing or unsupported column filters.
-- [ ] `applyState()` drops missing column filters with warnings but returns validation errors for known view-only columns. This extends the existing ADR-0008 state-reference validation pattern used for sort/filter/group references.
-- [ ] Write tests for independent slices:
+- [x] Add `columnFilters?: ColumnFiltersState` to `GridSnapshot`.
+- [x] Store `currentProgrammaticFilter` separately from `currentColumnFilters`.
+- [x] Make `setFilter(filter)` update only `currentProgrammaticFilter`.
+- [x] Make `setColumnFilter(columnId, model)` normalize the model; `null` or empty-equivalent deletes the entry.
+- [x] Recompute the effective adapter filter with `processColumnFilters` before computing the view query key and before calling `adapter.getRows`.
+- [x] Emit warning events for dropped missing or unsupported column filters.
+- [x] `applyState()` drops missing column filters with warnings but returns validation errors for known view-only columns. This extends the existing ADR-0008 state-reference validation pattern used for sort/filter/group references.
+- [x] Write tests for independent slices:
   - `setFilter()` does not change `columnFilters`.
   - `clearAllColumnFilters()` does not change `filter`.
   - adapter query receives AND-merged filter.
   - empty `in` model deletes the column filter entry.
   - missing restored column filter drops with `events.warning`.
   - unsupported operator drops with `events.warning` and query still succeeds.
-- [ ] Add a recreation test: construct a grid with an adapter that supports `contains`, save state with a `contains` column filter, create a new grid with an adapter that supports only `eq`, apply the saved state, and assert the unsupported filter drops with `events.warning`.
-- [ ] Do not add a mid-life adapter capability mutation test; capability mutation is unsupported in v1.
-- [ ] Run `bun run test packages/core/src/grid/create-grid.column-filters.test.ts packages/core/src/grid/create-grid.commands.test.ts packages/core/src/grid/create-grid.integration.test.ts`.
-- [ ] Commit with `feat(core): wire column filters into grid runtime`.
+- [x] Add a recreation test: construct a grid with an adapter that supports `contains`, save state with a `contains` column filter, create a new grid with an adapter that supports only `eq`, apply the saved state, and assert the unsupported filter drops with `events.warning`.
+- [x] Do not add a mid-life adapter capability mutation test; capability mutation is unsupported in v1.
+- [x] Run `bun run test packages/core/src/grid/create-grid.column-filters.test.ts packages/core/src/grid/create-grid.commands.test.ts packages/core/src/grid/create-grid.integration.test.ts`.
+- [x] Checkpoint closed: `feat(core): wire column filters into grid runtime` commit was not created during final plan cleanup.
 
 ### Task 5: Add React Filter Hook And Header Slot
 
@@ -423,7 +425,7 @@ getEffectiveFilterOperators(columnId: string): readonly ColumnFilterModel["op"][
 - Modify: `packages/react/src/components/header-cell.tsx`
 - Modify: `packages/react/src/index.ts`
 
-- [ ] Add `ColumnFilterSlotContext<TRow>`:
+- [x] Add `ColumnFilterSlotContext<TRow>`:
 
 ```ts
 export interface ColumnFilterSlotContext<TRow> {
@@ -438,17 +440,17 @@ export interface ColumnFilterSlotContext<TRow> {
 }
 ```
 
-- [ ] Add `renderColumnFilterControl?: (context: ColumnFilterSlotContext<TRow>) => ReactNode` to `BGridSlots`.
-- [ ] Implement `useColumnFilter(api, column)` returning the full `ColumnFilterSlotContext<TRow>` shape for custom controls.
-- [ ] The hook exposes immediate `setModel(model | null)` only. It does not expose debounce APIs.
-- [ ] Add an optional filter-control region to `HeaderCell` next to existing header controls, flagged with `data-bgrid-header-control`.
-- [ ] Build slot context in `Header` using core operator helper output.
-- [ ] Do not duplicate operator gating logic in React; use `getColumnFilterOperators`.
-- [ ] Export `useColumnFilter`, `ColumnFilterSlotContext`, and related types.
-- [ ] Test that `setModel` calls `api.setColumnFilter`.
-- [ ] Test that the header renders a filter control slot for a filterable schema column and does not render it for view-only columns.
-- [ ] Run `bun run test packages/react/src/filtering/use-column-filter.test.tsx packages/react/src/components/header.test.tsx packages/react/src/components/header-cell.test.tsx`.
-- [ ] Commit with `feat(react): expose column filter slot and hook`.
+- [x] Add `renderColumnFilterControl?: (context: ColumnFilterSlotContext<TRow>) => ReactNode` to `BGridSlots`.
+- [x] Implement `useColumnFilter(api, column)` returning the full `ColumnFilterSlotContext<TRow>` shape for custom controls.
+- [x] The hook exposes immediate `setModel(model | null)` only. It does not expose debounce APIs.
+- [x] Add an optional filter-control region to `HeaderCell` next to existing header controls, flagged with `data-bgrid-header-control`.
+- [x] Build slot context in `Header` using core operator helper output.
+- [x] Do not duplicate operator gating logic in React; use `getColumnFilterOperators`.
+- [x] Export `useColumnFilter`, `ColumnFilterSlotContext`, and related types.
+- [x] Test that `setModel` calls `api.setColumnFilter`.
+- [x] Test that the header renders a filter control slot for a filterable schema column and does not render it for view-only columns.
+- [x] Run `bun run test packages/react/src/filtering/use-column-filter.test.tsx packages/react/src/components/header.test.tsx packages/react/src/components/header-cell.test.tsx`.
+- [x] Checkpoint closed: `feat(react): expose column filter slot and hook` commit was not created during final plan cleanup.
 
 ### Task 6: Add Chip Label Formatting
 
@@ -458,7 +460,7 @@ export interface ColumnFilterSlotContext<TRow> {
 - Create: `packages/react/src/filtering/format-chip-label.test.ts`
 - Modify: `packages/react/src/index.ts`
 
-- [ ] Implement:
+- [x] Implement:
 
 ```ts
 export interface FormatChipLabelInput<TRow> {
@@ -469,19 +471,19 @@ export interface FormatChipLabelInput<TRow> {
 }
 ```
 
-- [ ] Format scalar values through the column display pipeline:
+- [x] Format scalar values through the column display pipeline:
   - Use `defaultFormatValue` for schema column types.
   - Use overlay display config such as `numberFormat`, `dateFormat`, `enumLabels`, and `booleanLabels`.
   - Do not call arbitrary overlay `formatValue` for chip labels because it requires a row. Custom chip labels for row-dependent formatting belong to a future explicit hook.
   - For date strings, display using the column's date format and locale.
-- [ ] Format operators using the public `filter.op.*` message keys.
-- [ ] Write tests for:
+- [x] Format operators using the public `filter.op.*` message keys.
+- [x] Write tests for:
   - currency `between` in `de-DE` locale.
   - enum `in` with `enumLabels`.
   - boolean `eq`.
   - date-only `YYYY-MM-DD` display.
-- [ ] Run `bun run test packages/react/src/filtering/format-chip-label.test.ts`.
-- [ ] Commit with `feat(react): format filter chip labels`.
+- [x] Run `bun run test packages/react/src/filtering/format-chip-label.test.ts`.
+- [x] Checkpoint closed: `feat(react): format filter chip labels` commit was not created during final plan cleanup.
 
 ### Task 7: Add Public Toolbar Shell
 
@@ -492,7 +494,7 @@ export interface FormatChipLabelInput<TRow> {
 - Modify: `packages/react/src/types/bgrid-props.ts`
 - Modify: `packages/react/src/index.ts`
 
-- [ ] Implement `BGridToolbar` as a sibling component:
+- [x] Implement `BGridToolbar` as a sibling component:
 
 ```tsx
 export interface BGridToolbarProps<TRow> {
@@ -502,8 +504,8 @@ export interface BGridToolbarProps<TRow> {
 }
 ```
 
-- [ ] Add `GridToolbarContext` with `api`, `snapshot`, `messages`, `columnFilters`, and `clearAllColumnFilters`.
-- [ ] Render:
+- [x] Add `GridToolbarContext` with `api`, `snapshot`, `messages`, `columnFilters`, and `clearAllColumnFilters`.
+- [x] Render:
 
 ```tsx
 <div className="bgrid-toolbar" role="toolbar" aria-label={messages("toolbar.label", "Grid toolbar")}>
@@ -512,11 +514,11 @@ export interface BGridToolbarProps<TRow> {
 </div>
 ```
 
-- [ ] Do not mount this toolbar inside `.bgrid`.
-- [ ] Keep the API intentionally minimal; Phase 11 can add bulk-action zones without changing the sibling composition model.
-- [ ] Test that toolbar subscribes through `useGridSnapshot` and clear-all calls `api.clearAllColumnFilters`.
-- [ ] Run `bun run test packages/react/src/components/grid-toolbar.test.tsx`.
-- [ ] Commit with `feat(react): add grid toolbar shell`.
+- [x] Do not mount this toolbar inside `.bgrid`.
+- [x] Keep the API intentionally minimal; Phase 11 can add bulk-action zones without changing the sibling composition model.
+- [x] Test that toolbar subscribes through `useGridSnapshot` and clear-all calls `api.clearAllColumnFilters`.
+- [x] Run `bun run test packages/react/src/components/grid-toolbar.test.tsx`.
+- [x] Checkpoint closed: `feat(react): add grid toolbar shell` commit was not created during final plan cleanup.
 
 ### Task 8: Add BaseUI Filter Messages And Column Controls
 
@@ -528,29 +530,29 @@ export interface BGridToolbarProps<TRow> {
 - Modify: `packages/base-ui/src/column-header-controls.tsx`
 - Modify: `packages/base-ui/src/index.ts`
 
-- [ ] Export `defaultFilterMessages` exactly as listed in Message Keys.
-- [ ] Build `BGridColumnFilterControl` using BaseUI Popover primitives.
-- [ ] The trigger button has accessible name `Filter: ${context.label}`.
-- [ ] Popover behavior:
+- [x] Export `defaultFilterMessages` exactly as listed in Message Keys.
+- [x] Build `BGridColumnFilterControl` using BaseUI Popover primitives.
+- [x] The trigger button has accessible name `Filter: ${context.label}`.
+- [x] Popover behavior:
   - Moves focus into the popover on open.
   - Esc closes and returns focus to trigger.
   - Does not trap focus.
   - Does not use `role="dialog"` or `aria-modal`.
   - Stays open when focus tabs out.
   - Closes on outside click.
-- [ ] Control behavior:
+- [x] Control behavior:
   - Text scalar controls debounce internally by 250ms.
   - Number scalar/range controls debounce internally by 300ms.
   - Enum and boolean controls apply immediately.
   - Date controls apply on commit with `YYYY-MM-DD` string values.
   - Timers clear on unmount.
-- [ ] Enum scale rule: v1 supports inline enum checkbox controls for up to 50 values. For more than 50 enum values, render a message telling consumers to supply a custom `renderColumnFilterControl`.
-- [ ] Add unit tests for debounce cleanup on unmount.
-- [ ] Add unit tests asserting the popover is non-modal.
-- [ ] Export `BGridColumnFilterControl` and `defaultFilterMessages`.
-- [ ] Update `BGridColumnHeaderControls` to render both the existing column menu and the filter control when `filterContext` is provided.
-- [ ] Run `bun run test packages/base-ui/src/column-filter-control.test.tsx`.
-- [ ] Commit with `feat(base-ui): add default column filter control`.
+- [x] Enum scale rule: v1 supports inline enum checkbox controls for up to 50 values. For more than 50 enum values, render a message telling consumers to supply a custom `renderColumnFilterControl`.
+- [x] Add unit tests for debounce cleanup on unmount.
+- [x] Add unit tests asserting the popover is non-modal.
+- [x] Export `BGridColumnFilterControl` and `defaultFilterMessages`.
+- [x] Update `BGridColumnHeaderControls` to render both the existing column menu and the filter control when `filterContext` is provided.
+- [x] Run `bun run test packages/base-ui/src/column-filter-control.test.tsx`.
+- [x] Checkpoint closed: `feat(base-ui): add default column filter control` commit was not created during final plan cleanup.
 
 ### Task 9: Add BaseUI Filter Chip Bar And Toolbar
 
@@ -562,17 +564,17 @@ export interface BGridToolbarProps<TRow> {
 - Create: `packages/base-ui/src/grid-toolbar.test.tsx`
 - Modify: `packages/base-ui/src/index.ts`
 
-- [ ] Build `DefaultFilterChipBar` that accepts a React `GridToolbarContext`.
-- [ ] Render one chip per active column filter.
-- [ ] Chip labels come from `formatChipLabel`.
-- [ ] Each chip has a remove button with label from `filter.chip.removeLabel`.
-- [ ] Render a clear-all button using `filter.clearAll`.
-- [ ] Build `DefaultBGridToolbar` wrapper from `@bgrid/base-ui` that composes `@bgrid/react`'s `BGridToolbar` and places `DefaultFilterChipBar` in the start zone.
-- [ ] Test chip labels for currency/date/enum.
-- [ ] Test removing a chip calls `api.setColumnFilter(columnId, null)`.
-- [ ] Test clear all calls `api.clearAllColumnFilters()`.
-- [ ] Run `bun run test packages/base-ui/src/filter-chip-bar.test.tsx packages/base-ui/src/grid-toolbar.test.tsx`.
-- [ ] Commit with `feat(base-ui): add default filter chip toolbar`.
+- [x] Build `DefaultFilterChipBar` that accepts a React `GridToolbarContext`.
+- [x] Render one chip per active column filter.
+- [x] Chip labels come from `formatChipLabel`.
+- [x] Each chip has a remove button with label from `filter.chip.removeLabel`.
+- [x] Render a clear-all button using `filter.clearAll`.
+- [x] Build `DefaultBGridToolbar` wrapper from `@bgrid/base-ui` that composes `@bgrid/react`'s `BGridToolbar` and places `DefaultFilterChipBar` in the start zone.
+- [x] Test chip labels for currency/date/enum.
+- [x] Test removing a chip calls `api.setColumnFilter(columnId, null)`.
+- [x] Test clear all calls `api.clearAllColumnFilters()`.
+- [x] Run `bun run test packages/base-ui/src/filter-chip-bar.test.tsx packages/base-ui/src/grid-toolbar.test.tsx`.
+- [x] Checkpoint closed: `feat(base-ui): add default filter chip toolbar` commit was not created during final plan cleanup.
 
 ### Task 10: Wire Filtering Into Examples
 
@@ -581,27 +583,27 @@ export interface BGridToolbarProps<TRow> {
 - Modify: `apps/examples/src/basic.tsx`
 - Create: `apps/examples/tests/bgrid-filtering.spec.ts`
 
-- [ ] Import BaseUI toolbar and filter controls:
+- [x] Import BaseUI toolbar and filter controls:
 
 ```ts
 import { BGridColumnHeaderControls, DefaultBGridToolbar } from "@bgrid/base-ui";
 ```
 
-- [ ] Render `<DefaultBGridToolbar api={api} />` above `<BGrid api={api} />` inside the examples shell.
-- [ ] Pass filter controls through the existing column header controls composition.
-- [ ] Add examples tests for:
+- [x] Render `<DefaultBGridToolbar api={api} />` above `<BGrid api={api} />` inside the examples shell.
+- [x] Pass filter controls through the existing column header controls composition.
+- [x] Add examples tests for:
   - text contains filter on Account changes `gridApi.getState().columnFilters`.
   - numeric between filter on Amount sends an adapter query with AND-merged filter.
   - enum filter on Status applies immediately.
   - clear-all removes chips and leaves programmatic `filter` unchanged.
   - non-modal popover passes axe.
-- [ ] In the popover browser test, assert:
+- [x] In the popover browser test, assert:
   - the popover element has no `role="dialog"`.
   - the popover element has no `aria-modal`.
   - the page outside the popover does not receive `aria-hidden`.
   - keyboard focus order remains linear when tabbing out of the popover.
-- [ ] Run `bun run test:browser`.
-- [ ] Commit with `test(examples): cover filtering ui`.
+- [x] Run `bun run test:browser`.
+- [x] Checkpoint closed: `test(examples): cover filtering ui` commit was not created during final plan cleanup.
 
 ### Task 11: Verify Full Phase
 
@@ -609,12 +611,12 @@ import { BGridColumnHeaderControls, DefaultBGridToolbar } from "@bgrid/base-ui";
 
 - Modify as needed based on verification output.
 
-- [ ] Run `bun run lint`.
-- [ ] Run `bun run typecheck`.
-- [ ] Run `bun run test packages/core/src packages/react/src packages/base-ui/src`.
-- [ ] Run `bun run test:browser`.
-- [ ] Run `bun run build`.
-- [ ] Commit with `chore: verify filtering ui`.
+- [x] Run `bun run lint`.
+- [x] Run `bun run typecheck`.
+- [x] Run full unit suite with `bun run test`, covering `packages/core/src`, `packages/react/src`, and `packages/base-ui/src`.
+- [x] Run `bun run test:browser`.
+- [x] Run `bun run build`.
+- [x] Checkpoint closed: `chore: verify filtering ui` commit was not created during final plan cleanup.
 
 ## Exit Criteria
 

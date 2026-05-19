@@ -38,22 +38,6 @@ export type GridStateSelection<TRow> =
       excludedRowIds: readonly string[];
     };
 
-export interface GridState<TRow> {
-  version: 1;
-  columns: {
-    order: readonly string[];
-    widths: Record<string, number>;
-    hidden: readonly string[];
-    pinned: Record<string, "start" | "end">;
-  };
-  sort: Query<TRow>["sort"];
-  filter?: Query<TRow>["filter"];
-  groupBy?: Query<TRow>["groupBy"];
-  expandedGroups: readonly string[];
-  expandedDetail: readonly string[];
-  selection: GridStateSelection<TRow>;
-}
-
 export const serializeSelection = <TRow>(selection: Selection<TRow>): GridStateSelection<TRow> => {
   if (selection.kind === "explicit") {
     const serialized: GridStateSelection<TRow> = {

@@ -1,5 +1,10 @@
 import { useLayoutEffect, useState } from "react";
-import { createGrid, type CreateGridOptions, type GridApi, type GridState } from "@bgrid/core";
+import {
+  createGrid,
+  type CreateGridOptions,
+  type GridApi,
+  type PersistedGridState,
+} from "@bgrid/core";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 
 export type UseGridApiOptions<TRow> = Omit<
@@ -15,7 +20,7 @@ interface GridApiEntry<TRow> {
   adapter: UseGridApiOptions<TRow>["adapter"];
   getRowId: UseGridApiOptions<TRow>["getRowId"];
   columns: readonly ReactColumnOverlay<TRow>[] | undefined;
-  initialState: GridState<TRow> | undefined;
+  initialState: PersistedGridState<TRow> | undefined;
   shouldAutoStart: boolean;
 }
 

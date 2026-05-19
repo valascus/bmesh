@@ -1,4 +1,5 @@
 import type { FocusedCell, Selection } from "../selection/selection";
+import type { ColumnFiltersState } from "../filtering/column-filter-model";
 import type { ColumnLayoutState } from "./column-layout";
 import type { GridQueryState } from "./grid-state-machine";
 import type { ViewportState } from "./viewport";
@@ -21,6 +22,7 @@ export interface PendingFocusRequest {
 
 export interface GridSnapshot<TRow> {
   queryState: GridQueryState<TRow>;
+  locale?: string;
   /**
    * Visible rows from the latest grid-level projection. Cell and row patches may update
    * row/cell subscribers without emitting a grid-level snapshot; use GridApi.getRow,
@@ -34,6 +36,7 @@ export interface GridSnapshot<TRow> {
   columnLayout: ColumnLayoutState<TRow>;
   highlights: ReadonlyMap<string, ReadonlySet<string>>;
   messages?: Readonly<Record<string, string>>;
+  columnFilters?: ColumnFiltersState;
   pendingScrollRequest?: PendingScrollRequest;
   pendingFocusRequest?: PendingFocusRequest;
   selection: Selection<TRow>;

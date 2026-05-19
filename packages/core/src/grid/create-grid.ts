@@ -2,11 +2,16 @@ import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type { FilterExpr, GroupClause, Query, Range, SortClause } from "../adapter/query";
 import { getColumnValue } from "../columns/column-def";
+import type { ColumnFilterModel, ColumnFiltersState } from "../filtering/column-filter-model";
+import {
+  getColumnFilterOperators,
+  normalizeColumnFilterModel,
+} from "../filtering/column-filter-model";
+import { processColumnFilters, type ColumnFilterWarning } from "../filtering/column-filter-process";
 import type { Patch, PatchObserver } from "../live/patch";
 import {
   deserializeSelection,
   serializeSelection,
-  type GridState,
   type GridStateSelection,
   type RangeSelection,
   type Selection,
@@ -18,6 +23,7 @@ import { defaultFormatValue } from "./default-format-value";
 import type { GridDiagnosticEvent } from "./diagnostic";
 import {
   createChannel,
+  type GridWarningEvent,
   type GridScrollEvent,
   type RowClickEvent,
   type RowFocusEvent,
@@ -26,6 +32,7 @@ import {
 } from "./events";
 import type { CreateGridOptions, GridApi } from "./grid-api";
 import type { GridSnapshot } from "./grid-snapshot";
+import { migrateGridState, type GridState, type PersistedGridState } from "./grid-state";
 import { reduceQueryState, type LastGoodSnapshot, type StateEvent } from "./grid-state-machine";
 import { createHighlightStore } from "./highlights";
 import { createPatchQueue } from "./patch-queue";
@@ -57,7 +64,7 @@ interface ExtractedStateRefs {
   aggIds: readonly string[];
 }
 
-const extractStateRefs = <TRow>(state?: GridState<TRow>): ExtractedStateRefs => {
+const extractStateRefs = <TRow>(state?: PersistedGridState<TRow>): ExtractedStateRefs => {
   if (!state) return { sortIds: [], filterIds: [], groupIds: [], aggIds: [] };
   const sortIds = (state.sort ?? []).map((s) => s.field as unknown as string);
   const filterIds: string[] = [];
@@ -71,6 +78,9 @@ const extractStateRefs = <TRow>(state?: GridState<TRow>): ExtractedStateRefs => 
     else for (const c of expr.children) visit(c);
   };
   visit(state.filter);
+  for (const columnId of Object.keys(state.version === 2 ? (state.columnFilters ?? {}) : {})) {
+    filterIds.push(columnId);
+  }
   const groupIds = (state.groupBy ?? []).map((g) => g.field as unknown as string);
   // GridState doesn't track aggregations yet; reserved for future.
   return { sortIds, filterIds, groupIds, aggIds: [] };
@@ -139,6 +149,47 @@ const rangesEqual = (
   });
 };
 
+const columnFilterModelsEqual = (
+  a: ColumnFilterModel | undefined,
+  b: ColumnFilterModel | undefined,
+): boolean => {
+  if (a === b) return true;
+  if (!a || !b || a.op !== b.op) return false;
+  if ("values" in a || "values" in b) {
+    if (!("values" in a) || !("values" in b) || a.values.length !== b.values.length) return false;
+    return a.values.every((value, index) => Object.is(value, b.values[index]));
+  }
+  if ("value" in a || "value" in b) {
+    if (!("value" in a) || !("value" in b)) return false;
+    const leftValue = a.value;
+    const rightValue = b.value;
+    if (Array.isArray(leftValue) || Array.isArray(rightValue)) {
+      return (
+        Array.isArray(leftValue) &&
+        Array.isArray(rightValue) &&
+        leftValue.length === rightValue.length &&
+        leftValue.every((value, index) => Object.is(value, rightValue[index]))
+      );
+    }
+    return Object.is(leftValue, rightValue);
+  }
+  // Nullary operators (`isNull` / `isNotNull`) are equal once the op matches.
+  return true;
+};
+
+const columnFiltersEqual = (
+  a: ColumnFiltersState | undefined,
+  b: ColumnFiltersState | undefined,
+): boolean => {
+  if (a === b) return true;
+  const left = a ?? {};
+  const right = b ?? {};
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  if (leftKeys.length !== rightKeys.length) return false;
+  return leftKeys.every((key) => columnFilterModelsEqual(left[key], right[key]));
+};
+
 const selectionQueriesEqual = <TRow>(a: Query<TRow>, b: Query<TRow>): boolean => {
   const left = canonicalizeQuery(a);
   const right = canonicalizeQuery(b);
@@ -176,15 +227,16 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const sortDebounceMs = options.sortDebounceMs ?? 0;
   const scheduler = options.scheduler ?? createDefaultScheduler();
   let currentOverlays = options.columns ?? [];
+  const initialState = options.initialState ? migrateGridState(options.initialState) : undefined;
 
   // Validate Phase 2 scope on initialState.
-  if (options.initialState?.groupBy && options.initialState.groupBy.length > 0) {
+  if (initialState?.groupBy && initialState.groupBy.length > 0) {
     throw new GridConfigError(
       gridError("validation", "Grouped rendering is not yet supported (Phase 8)."),
     );
   }
 
-  const stateRefs = extractStateRefs(options.initialState);
+  const stateRefs = extractStateRefs(initialState);
   const normalizeResult = normalizeColumns<TRow>({
     schema: adapter.columns,
     overlays: currentOverlays,
@@ -196,10 +248,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const capabilities: AdapterCapabilities = adapter.capabilities;
   const plannerMode: PlannerMode = selectPlanner(capabilities);
 
-  if (
-    options.initialState?.selection.kind === "all-matching" &&
-    !capabilities.selectAllAcrossPages
-  ) {
+  if (initialState?.selection.kind === "all-matching" && !capabilities.selectAllAcrossPages) {
     throw new GridConfigError(
       gridError("validation", "Adapter does not support all-matching selection across pages."),
     );
@@ -221,14 +270,14 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   };
 
   // Build initial view query (filter/sort/groupBy/aggregations).
+  let currentProgrammaticFilter: FilterExpr<TRow> | undefined = initialState?.filter;
+  let currentColumnFilters: ColumnFiltersState | undefined = initialState?.columnFilters;
   let currentViewQuery: {
     filter?: FilterExpr<TRow>;
     sort?: readonly SortClause<TRow>[];
     groupBy?: readonly GroupClause<TRow>[];
   } = {};
-  if (options.initialState?.filter !== undefined)
-    currentViewQuery.filter = options.initialState.filter;
-  if (options.initialState?.sort !== undefined) currentViewQuery.sort = options.initialState.sort;
+  if (initialState?.sort !== undefined) currentViewQuery.sort = initialState.sort;
   // groupBy intentionally empty in Phase 2.
 
   const computeViewKey = (vq: typeof currentViewQuery): string => {
@@ -241,6 +290,19 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     if (!keyResult.ok) throw new GridConfigError(keyResult.error);
     return keyResult.value;
   };
+
+  const initialFilterProcess = processColumnFilters({
+    columnFilters: currentColumnFilters,
+    programmaticFilter: currentProgrammaticFilter,
+    columns: normalized,
+    capabilities,
+  });
+  if (!initialFilterProcess.ok) throw new GridConfigError(initialFilterProcess.error);
+  currentColumnFilters = initialFilterProcess.value.columnFilters;
+  let pendingInitialColumnFilterWarnings: readonly ColumnFilterWarning[] =
+    initialFilterProcess.value.warnings;
+  if (initialFilterProcess.value.filter !== undefined)
+    currentViewQuery.filter = initialFilterProcess.value.filter;
 
   let currentViewQueryKey = computeViewKey(currentViewQuery);
 
@@ -255,7 +317,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   };
 
   const initialColumnsState: GridState<TRow>["columns"] =
-    options.initialState?.columns ?? defaultColumnsState(normalized);
+    initialState?.columns ?? defaultColumnsState(normalized);
 
   const initialColumnLayout: ColumnLayoutState<TRow> = computeColumnLayout(
     normalized,
@@ -266,12 +328,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     throw new GridConfigError(gridError("validation", "At least one column must remain visible."));
   }
 
-  const initialSelection: Selection<TRow> = options.initialState?.selection
-    ? deserializeSelection(options.initialState.selection)
+  const initialSelection: Selection<TRow> = initialState?.selection
+    ? deserializeSelection(initialState.selection)
     : { kind: "explicit", rowIds: new Set<string>() };
 
   const initialSnapshot: GridSnapshot<TRow> = {
     queryState: enabled ? { kind: "loading", viewQueryKey: currentViewQueryKey } : { kind: "idle" },
+    locale,
     rows: [],
     rowsStartIndex: 0,
     rowIdByIndex: [],
@@ -281,6 +344,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     messages,
     selection: initialSelection,
   };
+  if (currentColumnFilters !== undefined) initialSnapshot.columnFilters = currentColumnFilters;
 
   const subscriptionsStore = createSubscriptionsStore<GridSnapshot<TRow>>(initialSnapshot);
 
@@ -291,6 +355,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const selectionChangeChannel = createChannel<SelectionChangeEvent<TRow>>();
   const sortChangeChannel = createChannel<SortChangeEvent<TRow>>();
   const diagnosticChannel = createChannel<GridDiagnosticEvent>();
+  const warningChannel = createChannel<GridWarningEvent>();
 
   // Mutable runtime state.
   let destroyed = false;
@@ -745,23 +810,47 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     adapterUnsubscribe = undefined;
   };
 
+  const emitColumnFilterWarnings = (warnings: readonly ColumnFilterWarning[]): void => {
+    for (const warning of warnings) {
+      warningChannel.emit({
+        kind: "column-filter-dropped",
+        columnId: warning.columnId,
+        reason: warning.kind,
+        message: warning.message,
+      });
+    }
+  };
+
   // ─── Mutators ───────────────────────────────────────────────────────────────
 
   interface SetViewQueryInput {
-    filter?: FilterExpr<TRow> | undefined;
+    programmaticFilter?: FilterExpr<TRow> | undefined;
+    columnFilters?: ColumnFiltersState | undefined;
     sort?: readonly SortClause<TRow>[] | undefined;
-    hasFilter?: boolean;
+    hasProgrammaticFilter?: boolean;
+    hasColumnFilters?: boolean;
     hasSort?: boolean;
   }
 
   const setViewQuery = (next: SetViewQueryInput, kind: "filter" | "sort"): AdapterResult<void> => {
     const guard = ensureNotDestroyed();
     if (guard) return guard;
-    const nextViewQuery: typeof currentViewQuery = { ...currentViewQuery };
-    if (next.hasFilter) {
-      if (next.filter !== undefined) nextViewQuery.filter = next.filter;
-      else delete nextViewQuery.filter;
-    }
+    const nextProgrammaticFilter = next.hasProgrammaticFilter
+      ? next.programmaticFilter
+      : currentProgrammaticFilter;
+    const nextColumnFilters = next.hasColumnFilters ? next.columnFilters : currentColumnFilters;
+    const processed = processColumnFilters({
+      columnFilters: nextColumnFilters,
+      programmaticFilter: nextProgrammaticFilter,
+      columns: normalized,
+      capabilities,
+    });
+    if (!processed.ok) return processed;
+
+    const nextViewQuery: typeof currentViewQuery = {};
+    if (processed.value.filter !== undefined) nextViewQuery.filter = processed.value.filter;
+    if (currentViewQuery.sort !== undefined) nextViewQuery.sort = currentViewQuery.sort;
+    if (currentViewQuery.groupBy !== undefined) nextViewQuery.groupBy = currentViewQuery.groupBy;
     if (next.hasSort) {
       if (next.sort !== undefined) nextViewQuery.sort = next.sort;
       else delete nextViewQuery.sort;
@@ -777,11 +866,28 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (e instanceof GridConfigError) return err(e.gridError);
       throw e;
     }
-    if (nextKey === currentViewQueryKey) return ok(undefined);
 
     const previousKey = currentViewQueryKey;
+    const nextStoredColumnFilters = processed.value.columnFilters;
+    const columnFiltersChanged = !columnFiltersEqual(nextStoredColumnFilters, currentColumnFilters);
+    currentProgrammaticFilter = nextProgrammaticFilter;
+    currentColumnFilters = nextStoredColumnFilters;
     currentViewQuery = nextViewQuery;
     currentViewQueryKey = nextKey;
+
+    emitColumnFilterWarnings(processed.value.warnings);
+    if (columnFiltersChanged) {
+      subscriptionsStore.update((s) => {
+        if (currentColumnFilters === undefined) {
+          const { columnFilters, ...rest } = s;
+          void columnFilters;
+          return rest as GridSnapshot<TRow>;
+        }
+        return { ...s, columnFilters: currentColumnFilters };
+      });
+    }
+    if (nextKey === previousKey) return ok(undefined);
+
     resetTotalTracking();
     inFlight.forEach((controller) => controller.abort());
     inFlight.clear();
@@ -861,7 +967,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   const validateViewQueryRefs = (viewQuery: typeof currentViewQuery): AdapterResult<void> => {
     const refs = extractStateRefs({
-      version: 1,
+      version: 2,
       columns: currentColumnsState,
       sort: viewQuery.sort,
       ...(viewQuery.filter !== undefined ? { filter: viewQuery.filter } : {}),
@@ -1043,9 +1149,55 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       selectionChange: selectionChangeChannel.observable,
       sortChange: sortChangeChannel.observable,
       diagnostic: diagnosticChannel.observable,
+      warning: warningChannel.observable,
     },
     setFilter(filter) {
-      return setViewQuery({ filter, hasFilter: true }, "filter");
+      return setViewQuery({ programmaticFilter: filter, hasProgrammaticFilter: true }, "filter");
+    },
+    setColumnFilter(columnId, model) {
+      const nextFilters: Record<string, ColumnFilterModel> = { ...currentColumnFilters };
+      if (model === null) {
+        delete nextFilters[columnId];
+      } else {
+        const normalizedModel = normalizeColumnFilterModel(model);
+        if (normalizedModel) {
+          const column = normalized.find((candidate) => candidate.id === columnId);
+          if (!column) {
+            return err(gridError("validation", `Column "${columnId}" does not exist.`));
+          }
+          const operators = getColumnFilterOperators({
+            column,
+            capabilities,
+          });
+          if (!operators.includes(normalizedModel.op)) {
+            return err(
+              gridError(
+                "validation",
+                `Column filter operator "${normalizedModel.op}" is not supported for column "${columnId}".`,
+              ),
+            );
+          }
+          nextFilters[columnId] = normalizedModel;
+        } else delete nextFilters[columnId];
+      }
+      return setViewQuery(
+        {
+          columnFilters: Object.keys(nextFilters).length > 0 ? nextFilters : undefined,
+          hasColumnFilters: true,
+        },
+        "filter",
+      );
+    },
+    clearAllColumnFilters() {
+      return setViewQuery({ columnFilters: undefined, hasColumnFilters: true }, "filter");
+    },
+    getEffectiveFilterOperators(columnId) {
+      const column = normalized.find((candidate) => candidate.id === columnId);
+      if (!column) return [];
+      return getColumnFilterOperators({
+        column,
+        capabilities,
+      });
     },
     setSort(sort) {
       const previousSort = currentViewQuery.sort;
@@ -1117,35 +1269,51 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     applyState(state, opts) {
       const guard = ensureNotDestroyed();
       if (guard) return guard;
+      const migratedState = migrateGridState(state);
       const currentState = api.getState();
+      // TODO(phase-14): partial-mode field semantics are inconsistent — filter/columnFilters
+      // honor key-presence (so `undefined` clears) while sort/groupBy use a defined-check
+      // (so `undefined` is ignored). Settle on a single rule when URL sync lands.
       const effectiveState: GridState<TRow> = opts?.partial
         ? {
             ...currentState,
             columns: {
-              order: state.columns.order,
-              widths: { ...currentState.columns.widths, ...state.columns.widths },
-              hidden: state.columns.hidden,
-              pinned: { ...currentState.columns.pinned, ...state.columns.pinned },
+              order: migratedState.columns.order,
+              widths: { ...currentState.columns.widths, ...migratedState.columns.widths },
+              hidden: migratedState.columns.hidden,
+              pinned: { ...currentState.columns.pinned, ...migratedState.columns.pinned },
             },
-            ...(state.filter !== undefined ? { filter: state.filter } : {}),
-            ...(state.sort !== undefined ? { sort: state.sort } : {}),
-            ...(state.groupBy !== undefined ? { groupBy: state.groupBy } : {}),
+            ...("filter" in migratedState ? { filter: migratedState.filter } : {}),
+            ...("columnFilters" in migratedState
+              ? { columnFilters: migratedState.columnFilters }
+              : {}),
+            ...(migratedState.sort !== undefined ? { sort: migratedState.sort } : {}),
+            ...(migratedState.groupBy !== undefined ? { groupBy: migratedState.groupBy } : {}),
           }
-        : state;
+        : migratedState;
       const v = validateApplyState(effectiveState);
       if (!v.ok) return v;
+      const processed = processColumnFilters({
+        columnFilters: effectiveState.columnFilters,
+        programmaticFilter: effectiveState.filter,
+        columns: normalized,
+        capabilities,
+      });
+      if (!processed.ok) return processed;
       const previousSort = currentViewQuery.sort;
+      const previousKey = currentViewQueryKey;
       const previousSelection = subscriptionsStore.getSnapshot().selection;
       currentColumnsState = effectiveState.columns;
-      const stateChangesViewQuery =
-        effectiveState.filter !== currentViewQuery.filter ||
-        !sortClausesEqual(effectiveState.sort, currentViewQuery.sort);
+      currentProgrammaticFilter = effectiveState.filter;
+      currentColumnFilters = processed.value.columnFilters;
+      const nextViewQuery: typeof currentViewQuery = {};
+      if (processed.value.filter !== undefined) nextViewQuery.filter = processed.value.filter;
+      if (effectiveState.sort !== undefined) nextViewQuery.sort = effectiveState.sort;
+      currentViewQuery = nextViewQuery;
+      currentViewQueryKey = computeViewKey(currentViewQuery);
+      pendingInitialColumnFilterWarnings = [];
+      const stateChangesViewQuery = previousKey !== currentViewQueryKey;
       if (stateChangesViewQuery) {
-        const next: typeof currentViewQuery = {};
-        if (effectiveState.filter !== undefined) next.filter = effectiveState.filter;
-        if (effectiveState.sort !== undefined) next.sort = effectiveState.sort;
-        currentViewQuery = next;
-        currentViewQueryKey = computeViewKey(currentViewQuery);
         resetTotalTracking();
         inFlight.forEach((c) => c.abort());
         inFlight.clear();
@@ -1155,11 +1323,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         ? subscriptionsStore.getSnapshot().selection
         : deserializeSelection(effectiveState.selection);
       subscriptionsStore.update((s) => {
-        const next = {
+        const next: GridSnapshot<TRow> = {
           ...s,
           columnLayout: computeColumnLayout(normalized, currentColumnsState, { defaultWidth: 120 }),
           selection,
         };
+        if (currentColumnFilters !== undefined) next.columnFilters = currentColumnFilters;
+        else delete (next as { columnFilters?: ColumnFiltersState }).columnFilters;
         if (stateChangesViewQuery) {
           const lastGood = buildLastGood(s);
           const event: StateEvent<TRow> = lastGood
@@ -1169,6 +1339,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         }
         return next;
       });
+      emitColumnFilterWarnings(processed.value.warnings);
       if (stateChangesViewQuery) schedulePlanAndFetch();
       if (!sortClausesEqual(previousSort, currentViewQuery.sort)) {
         sortChangeChannel.emit({
@@ -1190,14 +1361,15 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const snap = subscriptionsStore.getSnapshot();
       const stateSelection: GridStateSelection<TRow> = serializeSelection(snap.selection);
       const result: GridState<TRow> = {
-        version: 1,
+        version: 2,
         columns: currentColumnsState,
         sort: currentViewQuery.sort,
         expandedGroups: [],
         expandedDetail: [],
         selection: stateSelection,
       };
-      if (currentViewQuery.filter !== undefined) result.filter = currentViewQuery.filter;
+      if (currentProgrammaticFilter !== undefined) result.filter = currentProgrammaticFilter;
+      if (currentColumnFilters !== undefined) result.columnFilters = currentColumnFilters;
       return result;
     },
     setSelection(selection) {
@@ -1219,6 +1391,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (guard) return guard;
       if (started) return ok(undefined);
       started = true;
+      emitColumnFilterWarnings(pendingInitialColumnFilterWarnings);
+      pendingInitialColumnFilterWarnings = [];
       if (subscriptionsStore.getSnapshot().queryState.kind === "idle") {
         dispatchQueryEvent({ kind: "start-query", viewQueryKey: currentViewQueryKey });
       }

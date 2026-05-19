@@ -57,13 +57,17 @@ const makeApi = (
     getSnapshot: () => nextSnapshot,
     getState: () =>
       ({
-        version: 1,
+        version: 2,
         columns: { order: [], widths: {}, hidden: [], pinned: {} },
         sort,
         expandedGroups: [],
         expandedDetail: [],
         selection: { kind: "explicit", rowIds: [] },
       }) as never,
+    getEffectiveFilterOperators: vi.fn((columnId: string) =>
+      columnId === "amount" ? ["eq", "gt"] : [],
+    ),
+    setColumnFilter: vi.fn(() => ({ ok: true, value: undefined })),
     setSort: vi.fn(() => ({ ok: true, value: undefined })),
     setColumnOrder: vi.fn(() => ({ ok: true, value: undefined })),
     setColumnPinning: () => ({ ok: true, value: undefined }),
@@ -114,6 +118,23 @@ describe("<Header>", () => {
     );
 
     expect(screen.getAllByRole("button", { name: "Open menu" })).toHaveLength(3);
+  });
+
+  it("renders a filter control slot for filterable schema columns only", () => {
+    const slotApi = makeApi([]);
+    const renderColumnFilterControl: NonNullable<BGridSlots<Row>["renderColumnFilterControl"]> = (
+      context,
+    ) => <button type="button">Filter {context.label}</button>;
+
+    render(
+      <BGridProvider value={{ api: slotApi, customRenderers: {} } as never}>
+        <Header<Row> slots={{ renderColumnFilterControl }} />
+      </BGridProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: "Filter amount" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Filter id" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Filter status" })).toBeNull();
   });
 
   it("scopes autosize measurements to the containing grid", () => {

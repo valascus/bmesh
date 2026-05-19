@@ -29,14 +29,21 @@ import {
 } from "../column-ui/reorder";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
-import type { BGridSlots, ColumnHeaderSlotContext, MessageReader } from "../types/bgrid-props";
+import type {
+  BGridSlots,
+  ColumnFilterSlotContext,
+  ColumnHeaderSlotContext,
+  MessageReader,
+} from "../types/bgrid-props";
 import { HeaderCell, type HeaderReorderEvent } from "./header-cell";
 import { computeHorizontalWindow } from "./horizontal-window";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
 export interface HeaderProps<TRow> {
   prefetchColumns?: number | undefined;
-  slots?: Pick<BGridSlots<TRow>, "renderColumnHeaderControls"> | undefined;
+  slots?:
+    | Pick<BGridSlots<TRow>, "renderColumnHeaderControls" | "renderColumnFilterControl">
+    | undefined;
   onAnnounce?: ((message: string) => void) | undefined;
 }
 
@@ -283,6 +290,19 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
       actions,
     };
     const controls = slots?.renderColumnHeaderControls?.(slotContext);
+    const operators = api.getEffectiveFilterOperators(column.id);
+    const filterContext: ColumnFilterSlotContext<TRow> = {
+      api,
+      snapshot,
+      column,
+      label,
+      model: snapshot.columnFilters?.[column.id],
+      operators,
+      messages,
+      setModel: (model) => api.setColumnFilter(column.id, model),
+    };
+    const filterControl =
+      operators.length > 0 ? slots?.renderColumnFilterControl?.(filterContext) : undefined;
     return (
       <HeaderCell<TRow>
         key={column.id}
@@ -294,6 +314,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
         width={width}
         style={style}
         controls={controls}
+        filterControl={filterControl}
         onSortCycle={actions.cycleSort}
         onWidthChange={actions.setWidth}
         onAutosize={actions.autosize}

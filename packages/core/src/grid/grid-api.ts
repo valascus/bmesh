@@ -1,10 +1,12 @@
 import type { Adapter } from "../adapter/adapter";
 import type { AdapterResult } from "../adapter/errors";
 import type { FilterExpr, Range, SortClause } from "../adapter/query";
-import type { GridState, Selection } from "../selection/selection";
+import type { ColumnFilterModel } from "../filtering/column-filter-model";
+import type { Selection } from "../selection/selection";
 import type { ColumnOverlay } from "./column-overlay";
 import type { GridDiagnosticEvent } from "./diagnostic";
 import type {
+  GridWarningEvent,
   GridScrollEvent,
   KeyModifiers,
   Observable,
@@ -13,6 +15,7 @@ import type {
   SelectionChangeEvent,
   SortChangeEvent,
 } from "./events";
+import type { GridState, PersistedGridState } from "./grid-state";
 import type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
 import type { Scheduler } from "./scheduler";
 import type { ViewportState } from "./viewport";
@@ -21,7 +24,7 @@ export interface CreateGridOptions<TRow> {
   adapter: Adapter<TRow>;
   getRowId: (row: TRow) => string;
   columns?: readonly ColumnOverlay<TRow>[];
-  initialState?: GridState<TRow>;
+  initialState?: PersistedGridState<TRow>;
   enabled?: boolean;
   locale?: string;
   messages?: Record<string, string>;
@@ -61,9 +64,13 @@ export interface GridApi<TRow> {
     selectionChange: Observable<SelectionChangeEvent<TRow>>;
     sortChange: Observable<SortChangeEvent<TRow>>;
     diagnostic: Observable<GridDiagnosticEvent>;
+    warning: Observable<GridWarningEvent>;
   };
 
   setFilter(filter?: FilterExpr<TRow>): AdapterResult<void>;
+  setColumnFilter(columnId: string, model: ColumnFilterModel | null): AdapterResult<void>;
+  clearAllColumnFilters(): AdapterResult<void>;
+  getEffectiveFilterOperators(columnId: string): readonly ColumnFilterModel["op"][];
   setSort(sort?: readonly SortClause<TRow>[]): AdapterResult<void>;
 
   setColumnOverlays(overlays: readonly ColumnOverlay<TRow>[]): AdapterResult<void>;
@@ -72,7 +79,7 @@ export interface GridApi<TRow> {
   setColumnVisibility(columnId: string, visible: boolean): AdapterResult<void>;
   setColumnPinning(columnId: string, pin: "start" | "end" | null): AdapterResult<void>;
 
-  applyState(state: GridState<TRow>, opts?: { partial?: boolean }): AdapterResult<void>;
+  applyState(state: PersistedGridState<TRow>, opts?: { partial?: boolean }): AdapterResult<void>;
   getState(): GridState<TRow>;
   setSelection(selection: Selection<TRow>): AdapterResult<void>;
 

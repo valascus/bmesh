@@ -102,7 +102,7 @@ describe("selection and grid state types", () => {
 
   it("composes grid state and row/bulk action types", () => {
     const state: GridState<Row> = {
-      version: 1,
+      version: 2,
       columns: { order: ["status", "amount"], widths: {}, hidden: [], pinned: {} },
       sort: [{ field: "amount", direction: "desc" }],
       filter: query.filter,

@@ -65,10 +65,11 @@ const makeApi = (): GridApi<Row> => {
       selectionChange: { subscribe: () => () => {} },
       sortChange: { subscribe: () => () => {} },
       diagnostic: { subscribe: () => () => {} },
+      warning: { subscribe: () => () => {} },
     },
     getState: () =>
       ({
-        version: 1,
+        version: 2,
         columns: { order: ["amount"], widths: {}, hidden: [], pinned: {} },
         sort: [],
         expandedGroups: [],
@@ -76,6 +77,9 @@ const makeApi = (): GridApi<Row> => {
         selection: { kind: "explicit", rowIds: [] },
       }) as never,
     setViewport: () => ({ ok: true }),
+    setColumnFilter: () => ({ ok: true, value: undefined }),
+    clearAllColumnFilters: () => ({ ok: true, value: undefined }),
+    getEffectiveFilterOperators: () => [],
     focusCell: () => ({ ok: true, value: undefined }),
     start: () => ({ ok: true }),
     destroy: vi.fn(),

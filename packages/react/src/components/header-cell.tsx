@@ -29,6 +29,7 @@ export interface HeaderCellProps<TRow> {
   width: number;
   style?: CSSProperties | undefined;
   controls?: ReactNode | undefined;
+  filterControl?: ReactNode | undefined;
   onSortCycle?: ((multi: boolean) => void) | undefined;
   onWidthChange?: ((width: number) => void) | undefined;
   onAutosize?: (() => void) | undefined;
@@ -49,6 +50,7 @@ export const HeaderCell = <TRow,>({
   width,
   style,
   controls,
+  filterControl,
   onSortCycle,
   onWidthChange,
   onAutosize,
@@ -180,6 +182,17 @@ export const HeaderCell = <TRow,>({
           onMouseDown={(event) => event.stopPropagation()}
         >
           {controls}
+        </span>
+      ) : null}
+      {filterControl ? (
+        <span
+          className="bgrid-header-cell-filter-control"
+          data-bgrid-header-control=""
+          onClick={(event) => event.stopPropagation()}
+          onPointerDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          {filterControl}
         </span>
       ) : null}
       {onWidthChange ? (

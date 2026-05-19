@@ -37,7 +37,7 @@ const column = (id: string): NormalizedColumn<Row> => ({
 });
 
 const baseState = (sort: GridState<Row>["sort"] = undefined): GridState<Row> => ({
-  version: 1,
+  version: 2,
   columns: {
     order: ["name", "amount", "status"],
     widths: {},

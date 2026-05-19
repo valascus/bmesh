@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { BGridColumnHeaderControls } from "@bgrid/base-ui";
+import {
+  BGridColumnFilterControl,
+  BGridColumnHeaderControls,
+  DefaultBGridToolbar,
+} from "@bgrid/base-ui";
 import { InMemoryAdapter, type ColumnDef, type GridApi } from "@bgrid/core";
-import { BGrid, type ColumnHeaderSlotContext, useGridApi } from "@bgrid/react";
+import type { Query } from "@bgrid/core";
+import {
+  BGrid,
+  type ColumnFilterSlotContext,
+  type ColumnHeaderSlotContext,
+  useGridApi,
+} from "@bgrid/react";
 import "@bgrid/react/styles.css";
 import "@bgrid/themes/tokens.css";
 import "@bgrid/themes/light.css";
@@ -101,6 +111,7 @@ declare global {
   interface Window {
     gridApi?: GridApi<Row>;
     adapter?: InMemoryAdapter<Row>;
+    queryLog?: Query<Row>[];
     patchRow?: (rowId: string, fieldUpdates: Partial<Row>) => void;
   }
 }
@@ -124,6 +135,15 @@ export const BasicExample = () => {
     if (!import.meta.env.DEV) return;
     window.gridApi = api;
     window.adapter = adapter;
+    window.queryLog = [];
+    const originalGetRows = adapter.getRows.bind(adapter);
+    adapter.getRows = (
+      query: Parameters<typeof originalGetRows>[0],
+      context: Parameters<typeof originalGetRows>[1],
+    ) => {
+      window.queryLog?.push(query);
+      return originalGetRows(query, context);
+    };
     window.patchRow = (rowId, fieldUpdates) => {
       const next = replaceRow(rowsRef.current, rowId, fieldUpdates);
       rowsRef.current = next;
@@ -133,6 +153,7 @@ export const BasicExample = () => {
     return () => {
       if (window.gridApi === api) delete window.gridApi;
       if (window.adapter === adapter) delete window.adapter;
+      delete window.queryLog;
       delete window.patchRow;
     };
   }, [api, adapter]);
@@ -143,7 +164,7 @@ export const BasicExample = () => {
       data-bgrid-theme={theme}
       data-bgrid-density={density === "normal" ? undefined : density}
       dir={direction}
-      style={{ height: "100vh", display: "grid", gridTemplateRows: "auto minmax(0, 1fr)" }}
+      style={{ height: "100vh", display: "grid", gridTemplateRows: "auto auto minmax(0, 1fr)" }}
     >
       <div
         className="examples-toolbar"
@@ -209,10 +230,14 @@ export const BasicExample = () => {
           Patch random cell
         </button>
       </div>
+      <DefaultBGridToolbar api={api} />
       <BGrid
         api={api}
         renderColumnHeaderControls={(context: ColumnHeaderSlotContext<Row>) => (
           <BGridColumnHeaderControls context={context} />
+        )}
+        renderColumnFilterControl={(context: ColumnFilterSlotContext<Row>) => (
+          <BGridColumnFilterControl context={context} />
         )}
       />
     </div>

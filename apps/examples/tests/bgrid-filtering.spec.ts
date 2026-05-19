@@ -1,0 +1,151 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+const waitForGrid = async (page: Page): Promise<void> => {
+  await page.goto("/");
+  await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
+  await expect(page.locator('[role="grid"]')).toBeVisible();
+  await expect(page.locator('[data-bgrid-row-id="0"]')).toBeVisible();
+};
+
+const gridState = async (page: Page) =>
+  page.evaluate(() =>
+    (
+      window as unknown as {
+        gridApi: {
+          getState: () => {
+            filter?: unknown;
+            columnFilters?: Record<string, unknown>;
+          };
+        };
+      }
+    ).gridApi.getState(),
+  );
+
+const filterButton = (page: Page, label: string) =>
+  page.getByRole("button", { name: `Filter: ${label}` });
+
+test("text contains filter on Account updates columnFilters", async ({ page }) => {
+  await waitForGrid(page);
+
+  await filterButton(page, "Account").click();
+  await page.getByLabel("Operator").selectOption("contains");
+  await page.getByRole("textbox", { name: "Account" }).fill("Account 000001");
+
+  await expect
+    .poll(async () => (await gridState(page)).columnFilters)
+    .toEqual({ account: { op: "contains", value: "Account 000001" } });
+});
+
+test("numeric between filter sends an AND-merged adapter query", async ({ page }) => {
+  await waitForGrid(page);
+  await page.evaluate(() => {
+    const win = window as unknown as {
+      gridApi: {
+        setFilter: (filter: unknown) => unknown;
+      };
+      queryLog: unknown[];
+    };
+    win.queryLog = [];
+    win.gridApi.setFilter({
+      kind: "predicate",
+      predicate: { field: "status", op: "eq", value: "ok" },
+    });
+  });
+
+  await filterButton(page, "Amount").click();
+  await page.getByLabel("Operator").selectOption("between");
+  await page.getByLabel("Amount start").fill("10");
+  await page.getByLabel("Amount end").fill("20");
+
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const log = (window as unknown as { queryLog: { filter?: unknown }[] }).queryLog;
+        return log.at(-1)?.filter;
+      }),
+    )
+    .toEqual({
+      kind: "and",
+      children: [
+        { kind: "predicate", predicate: { field: "status", op: "eq", value: "ok" } },
+        { kind: "predicate", predicate: { field: "amount", op: "between", value: [10, 20] } },
+      ],
+    });
+});
+
+test("enum Status filter applies immediately", async ({ page }) => {
+  await waitForGrid(page);
+
+  await filterButton(page, "Status").click();
+  await page.getByLabel("Operator").selectOption("in");
+  await page.getByLabel("ok").check();
+
+  await expect
+    .poll(async () => (await gridState(page)).columnFilters)
+    .toEqual({ status: { op: "in", values: ["ok"] } });
+});
+
+test("clear-all removes chips and keeps programmatic filter", async ({ page }) => {
+  await waitForGrid(page);
+  await page.evaluate(() => {
+    (
+      window as unknown as {
+        gridApi: {
+          setFilter: (filter: unknown) => unknown;
+          setColumnFilter: (columnId: string, filter: unknown) => unknown;
+        };
+      }
+    ).gridApi.setFilter({
+      kind: "predicate",
+      predicate: { field: "status", op: "eq", value: "ok" },
+    });
+    (
+      window as unknown as {
+        gridApi: {
+          setColumnFilter: (columnId: string, filter: unknown) => unknown;
+        };
+      }
+    ).gridApi.setColumnFilter("account", { op: "contains", value: "Account" });
+  });
+
+  await expect(page.getByText("account Contains Account")).toBeVisible();
+  await page.getByRole("button", { name: "Clear all filters" }).click();
+
+  await expect.poll(async () => (await gridState(page)).columnFilters).toBeUndefined();
+  expect((await gridState(page)).filter).toEqual({
+    kind: "predicate",
+    predicate: { field: "status", op: "eq", value: "ok" },
+  });
+});
+
+test("filter popover is non-modal and passes axe", async ({ page }) => {
+  await waitForGrid(page);
+
+  await filterButton(page, "Account").click();
+  const popover = page.locator("[data-bgrid-column-filter-popover]");
+
+  await expect(popover).toBeVisible();
+  await expect(popover).not.toHaveAttribute("role", "dialog");
+  await expect(popover).not.toHaveAttribute("aria-modal", /.*/);
+  await expect(page.locator('[role="grid"]')).not.toHaveAttribute("aria-hidden", "true");
+
+  const focusTrace: { inPopover: boolean; isFocusGuard: boolean }[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    await page.keyboard.press("Tab");
+    focusTrace.push(
+      await page.evaluate(() => {
+        const active = document.activeElement as HTMLElement | null;
+        return {
+          inPopover: active?.closest("[data-bgrid-column-filter-popover]") !== null,
+          isFocusGuard: active?.hasAttribute("data-base-ui-focus-guard") ?? false,
+        };
+      }),
+    );
+  }
+  expect(focusTrace.some((entry) => !entry.inPopover)).toBe(true);
+  expect(focusTrace.every((entry) => !entry.isFocusGuard)).toBe(true);
+
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations).toEqual([]);
+});

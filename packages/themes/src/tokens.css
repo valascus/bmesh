@@ -56,7 +56,9 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding-inline-end: calc(var(--bgrid-cell-padding-inline) + var(--bgrid-column-resize-handle-width, 8px));
+  padding-inline-end: calc(
+    var(--bgrid-cell-padding-inline) + var(--bgrid-column-resize-handle-width, 8px)
+  );
 }
 
 :where(.bgrid-header-cell-label) {
@@ -105,7 +107,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
 }
 
 :where([data-bgrid-column-menu-trigger])::after {

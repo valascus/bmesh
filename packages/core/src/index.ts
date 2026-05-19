@@ -53,6 +53,28 @@ export type {
   ValueGetter,
 } from "./columns/column-def";
 export { getColumnValue, isFieldBackedColumn } from "./columns/column-def";
+export type {
+  ColumnFilterWarning,
+  ProcessColumnFiltersInput,
+  ProcessColumnFiltersOutput,
+} from "./filtering/column-filter-process";
+export { processColumnFilters } from "./filtering/column-filter-process";
+export type {
+  ColumnFilterDateValue,
+  ColumnFilterModel,
+  ColumnFilterScalarValue,
+  ColumnFilterValue,
+  ColumnFiltersState,
+  GetColumnFilterOperatorsInput,
+  ListColumnFilterOperator,
+  NullColumnFilterOperator,
+  ScalarColumnFilterOperator,
+} from "./filtering/column-filter-model";
+export {
+  getColumnFilterOperators,
+  isColumnFilterOperator,
+  normalizeColumnFilterModel,
+} from "./filtering/column-filter-model";
 export { evaluateFilter, validateFilter } from "./filtering/evaluate-filter";
 export {
   Operator,
@@ -73,6 +95,7 @@ export { defaultFormatValue } from "./grid/default-format-value";
 export type { GridDiagnosticEvent } from "./grid/diagnostic";
 export type {
   GridScrollEvent,
+  GridWarningEvent,
   KeyModifiers,
   Observable,
   RowClickEvent,
@@ -81,6 +104,8 @@ export type {
   SortChangeEvent,
 } from "./grid/events";
 export type { CreateGridOptions, GridApi } from "./grid/grid-api";
+export type { GridState, GridStateV1, GridStateV2, PersistedGridState } from "./grid/grid-state";
+export { migrateGridState } from "./grid/grid-state";
 export type {
   GridSnapshot,
   PendingFocusRequest,
@@ -105,7 +130,6 @@ export type { Patch, PatchObserver } from "./live/patch";
 export type {
   CellRef,
   FocusedCell,
-  GridState,
   GridStateSelection,
   RangeSelection,
   Selection,

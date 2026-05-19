@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { GridState } from "../selection/selection";
+import type { GridState } from "./grid-state";
 import type { NormalizedColumn } from "./column-overlay";
 import { computeColumnLayout } from "./column-layout";
 

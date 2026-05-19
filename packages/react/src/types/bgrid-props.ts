@@ -1,12 +1,13 @@
 import type {
   Adapter,
   AdapterResult,
+  ColumnFilterModel,
   GridApi,
   GridError,
   GridSnapshot,
-  GridState,
   FormatContext,
   NormalizedColumn,
+  PersistedGridState,
   SortClause,
 } from "@bgrid/core";
 import type { ReactNode } from "react";
@@ -46,11 +47,31 @@ export interface ColumnHeaderSlotContext<TRow> {
   };
 }
 
+export interface ColumnFilterSlotContext<TRow> {
+  api: GridApi<TRow>;
+  snapshot: GridSnapshot<TRow>;
+  column: NormalizedColumn<TRow>;
+  label: string;
+  model: ColumnFilterModel | undefined;
+  operators: readonly ColumnFilterModel["op"][];
+  messages: MessageReader;
+  setModel: (model: ColumnFilterModel | null) => AdapterResult<void>;
+}
+
+export interface GridToolbarContext<TRow> {
+  api: GridApi<TRow>;
+  snapshot: GridSnapshot<TRow>;
+  messages: MessageReader;
+  columnFilters: GridSnapshot<TRow>["columnFilters"];
+  clearAllColumnFilters: () => AdapterResult<void>;
+}
+
 export interface BGridSlots<_TRow> {
   renderLoading?: () => ReactNode;
   renderError?: (error: GridError) => ReactNode;
   renderEmpty?: () => ReactNode;
   renderColumnHeaderControls?: (context: ColumnHeaderSlotContext<_TRow>) => ReactNode;
+  renderColumnFilterControl?: (context: ColumnFilterSlotContext<_TRow>) => ReactNode;
 }
 
 interface BGridControlledProps<TRow> extends BGridSlots<TRow> {
@@ -67,7 +88,7 @@ interface BGridInlineProps<TRow> extends BGridSlots<TRow> {
   adapter: Adapter<TRow>;
   getRowId: (row: TRow) => string;
   columns?: readonly ReactColumnOverlay<TRow>[];
-  initialState?: GridState<TRow>;
+  initialState?: PersistedGridState<TRow>;
   customRenderers?: CustomRendererRegistry<TRow>;
   prefetchColumns?: number;
   api?: never;

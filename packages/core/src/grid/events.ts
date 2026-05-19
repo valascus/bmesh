@@ -69,3 +69,10 @@ export interface SortChangeEvent<TRow> {
   previousSort: readonly SortClause<TRow>[] | undefined;
   source: "api" | "state";
 }
+
+export interface GridWarningEvent {
+  kind: "column-filter-dropped" | (string & {});
+  columnId: string;
+  reason: "missing-column" | "unsupported-operator" | (string & {});
+  message: string;
+}

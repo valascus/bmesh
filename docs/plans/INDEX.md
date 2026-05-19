@@ -34,7 +34,7 @@
 | 4B | React shell — interactions | - [x] | - [ ] |
 | 5 | Column UI + BaseUI defaults | - [x] | - [ ] |
 | 6 | Themes | - [x] | - [ ] |
-| 7 | Filtering UI | - [x] | - [ ] |
+| 7 | Filtering UI | - [x] | - [x] |
 | 8 | Grouping + pinned summary rows | - [ ] | - [ ] |
 | 9 | Detail rows | - [ ] | - [ ] |
 | 10 | Conditional formatting | - [ ] | - [ ] |
@@ -329,7 +329,7 @@
 
 **Status:** ☐ not started · **Plan file:** *(to be drafted)*
 
-**Scope.** Versioned `GridState` JSON shape covering columns (order/widths/visibility/pinning), sort, filter, groupBy, expandedGroups, expandedDetail, selection. `gridApi.getState()` / `gridApi.applyState(state, { partial?: boolean })`. `serializeState(state) → string` (base64+JSON default), `deserializeState(s) → state` with version migrations. `useUrlState(api, opts)` React hook: read URL hash on mount → apply, subscribe to state changes → debounced write back, listen to `popstate` → re-apply.
+**Scope.** Versioned `GridState` JSON shape covering columns (order/widths/visibility/pinning), sort, filter, groupBy, expandedGroups, expandedDetail, selection. `gridApi.getState()` / `gridApi.applyState(state, { partial?: boolean })`. `serializeState(state) → string` (base64+JSON default), `deserializeState(s) → state` with version migrations. `useUrlState(api, opts)` React hook: read URL hash on mount → apply, subscribe to state changes → debounced write back, listen to `popstate` → re-apply. **Carryover from Phase 7:** match `applyState({partial:true})` field-clearing semantics — `filter`/`columnFilters` currently honor key-presence (so `undefined` clears), while `sort`/`groupBy` use a defined-check (so `undefined` keeps the current value). URL round-trip needs a single rule for all fields.
 
 **Packages touched.** `@bgrid/core` (state + serializer), `@bgrid/react` (hook).
 
