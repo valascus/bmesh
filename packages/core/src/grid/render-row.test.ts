@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GroupRow } from "../grouping/group-rows";
-import { computeRenderRowMetrics, flattenRenderRows, type RenderRow } from "./render-row";
+import { computeRenderRowMetrics, flattenRenderRows, insertDetailRows, type RenderRow } from "./render-row";
 
 interface Row {
   id: string;
@@ -86,6 +86,28 @@ describe("flattenRenderRows", () => {
         getRowId: (row) => row.id,
       }),
     ).toEqual([{ kind: "data", rowId: "a", row: { id: "a", status: "break" } }]);
+  });
+});
+
+describe("insertDetailRows", () => {
+  it("inserts detail rows immediately after expanded data rows", () => {
+    const rowA = { kind: "data" as const, rowId: "a", row: { id: "a", status: "break" } };
+    const rowB = { kind: "data" as const, rowId: "b", row: { id: "b", status: "break" } };
+    const rows = [rowA, rowB] satisfies RenderRow<Row>[];
+
+    expect(insertDetailRows(rows, new Set(["a"]))).toEqual([
+      rowA,
+      { kind: "detail" as const, rowId: "detail:a", parentRowId: "a", row: rowA.row },
+      rowB,
+    ]);
+  });
+
+  it("does not add detail rows after group rows", () => {
+    const rows = [
+      { kind: "group" as const, rowId: "group:a", group: group(), expanded: true },
+    ] satisfies RenderRow<Row>[];
+
+    expect(insertDetailRows(rows, new Set(["group:a"]))).toEqual(rows);
   });
 });
 

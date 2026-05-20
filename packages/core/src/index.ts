@@ -130,9 +130,10 @@ export {
   canonicalizeViewQuery,
   validateSerializableValue,
 } from "./grid/query-key";
-export { computeRenderRowMetrics, flattenRenderRows, getRenderRowId } from "./grid/render-row";
+export { computeRenderRowMetrics, flattenRenderRows, getDetailRowId, getRenderRowId, insertDetailRows } from "./grid/render-row";
 export type {
   DataRenderRow,
+  DetailRenderRow,
   GroupRenderRow,
   RenderRow,
   RenderRowHeightGetter,

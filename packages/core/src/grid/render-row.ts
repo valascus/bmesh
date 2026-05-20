@@ -13,11 +13,43 @@ export type GroupRenderRow<TRow> = {
   expanded: boolean;
 };
 
-export type RenderRow<TRow> = DataRenderRow<TRow> | GroupRenderRow<TRow>;
+export type DetailRenderRow<TRow> = {
+  kind: "detail";
+  rowId: string;
+  parentRowId: string;
+  row: TRow;
+};
+
+export type RenderRow<TRow> = DataRenderRow<TRow> | GroupRenderRow<TRow> | DetailRenderRow<TRow>;
 
 export type RenderRowHeightGetter<TRow> = (row: RenderRow<TRow>) => number;
 
 export const getRenderRowId = <TRow>(row: RenderRow<TRow>): string => row.rowId;
+
+export const getDetailRowId = (parentRowId: string): string => `detail:${parentRowId}`;
+
+export const insertDetailRows = <TRow>(
+  rows: RenderRow<TRow>[],
+  expandedDetail: ReadonlySet<string>,
+): RenderRow<TRow>[] => {
+  const result: RenderRow<TRow>[] = [];
+
+  for (const row of rows) {
+    result.push(row);
+    // Only insert detail rows after data rows that are in expandedDetail set
+    if (row.kind === "data" && expandedDetail.has(row.rowId)) {
+      const detailRow: DetailRenderRow<TRow> = {
+        kind: "detail",
+        rowId: getDetailRowId(row.rowId),
+        parentRowId: row.rowId,
+        row: row.row,
+      };
+      result.push(detailRow);
+    }
+  }
+
+  return result;
+};
 
 export interface RenderRowMetrics {
   totalHeight: number;
