@@ -31,9 +31,11 @@ const amountColumn = column("amount");
 
 const snapshot: GridSnapshot<Row> = {
   queryState: { kind: "idle" },
-  rows: [{ id: "r1", amount: 1, status: "open" }],
+  rows: [{ kind: "data", rowId: "r1", row: { id: "r1", amount: 1, status: "open" } }],
   rowsStartIndex: 0,
   rowIdByIndex: ["r1"],
+  pinnedTop: [],
+  pinnedBottom: [],
   viewport: {
     scrollTop: 0,
     scrollLeft: 0,
@@ -55,7 +57,7 @@ const snapshot: GridSnapshot<Row> = {
 };
 
 const state: GridState<Row> = {
-  version: 2,
+  version: 3,
   columns: { order: ["amount", "status"], widths: {}, hidden: [], pinned: {} },
   sort: [{ field: "amount", direction: "asc" }],
   expandedGroups: [],
@@ -80,6 +82,8 @@ const makeContext = (
     setSort: vi.fn(),
     clearSort: vi.fn(),
     clearAllSorts: vi.fn(),
+    groupBy: vi.fn(),
+    ungroup: vi.fn(),
     pinStart: vi.fn(),
     pinEnd: vi.fn(),
     unpin: vi.fn(),
@@ -99,6 +103,8 @@ const makeContext = (
     sortDirection: "asc",
     sortIndex: 1,
     canSort: true,
+    canGroup: true,
+    grouped: false,
     width: 120,
     canHide: true,
     messages: (_key, fallback) => fallback,
@@ -150,6 +156,33 @@ describe("BGridColumnMenu", () => {
     render(<BGridColumnMenu context={context} defaultOpen />);
 
     expect(screen.getByRole("menuitem", { name: "Remove" })).toBeTruthy();
+  });
+
+  it("shows group-by when grouping is supported and the column is field-backed", () => {
+    render(
+      <BGridColumnMenu context={makeContext({ canGroup: true, grouped: false })} defaultOpen />,
+    );
+
+    expect(screen.getByRole("menuitem", { name: "Group by Amount" })).toBeTruthy();
+  });
+
+  it("shows ungroup when the column is already grouped", () => {
+    const context = makeContext({ canGroup: true, grouped: true });
+
+    render(<BGridColumnMenu context={context} defaultOpen />);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Ungroup Amount" }));
+
+    expect(screen.queryByRole("menuitem", { name: "Group by Amount" })).toBeNull();
+    expect(context.actions.ungroup).toHaveBeenCalled();
+  });
+
+  it("hides group-by when grouping is unsupported", () => {
+    render(
+      <BGridColumnMenu context={makeContext({ canGroup: false, grouped: false })} defaultOpen />,
+    );
+
+    expect(screen.queryByRole("menuitem", { name: /Group by/i })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /Ungroup/i })).toBeNull();
   });
 
   it("disables hide when it would hide the last visible column", () => {

@@ -137,7 +137,51 @@ describe("groupRows", () => {
       rowCount: 2,
       aggregations: { sum: 40 },
     });
-    expect(groups[0]?.children[0]?.id).toBe('group:desk:string:"A"|currency:string:"USD"');
+    expect(groups[0]?.children).toMatchObject({ kind: "groups" });
+    const childGroups =
+      groups[0]?.children && "groups" in groups[0].children ? groups[0].children.groups : [];
+    expect(childGroups[0]?.id).toBe('group:desk:string:"A"|currency:string:"USD"');
+  });
+
+  it("stores group paths and inline child group rows", () => {
+    const groups = groupRows(
+      rows,
+      [{ field: "desk" }, { field: "currency" }],
+      [{ function: "sum", field: "amount", as: "sum" }],
+      columns,
+    );
+
+    expect(groups[0]?.path).toEqual([{ field: "desk", key: "A" }]);
+    expect(groups[0]?.children).toEqual({
+      kind: "groups",
+      groups: expect.arrayContaining([
+        expect.objectContaining({
+          id: 'group:desk:string:"A"|currency:string:"USD"',
+          path: [
+            { field: "desk", key: "A" },
+            { field: "currency", key: "USD" },
+          ],
+        }),
+      ]),
+    });
+  });
+
+  it("stores inline leaf rows at the deepest grouped level", () => {
+    const groups = groupRows(
+      rows,
+      [{ field: "desk" }, { field: "currency" }],
+      [{ function: "sum", field: "amount", as: "sum" }],
+      columns,
+    );
+
+    const deskGroups =
+      groups[0]?.children && "groups" in groups[0].children ? groups[0].children.groups : [];
+    const usdGroup = deskGroups.find((group) => group.key === "USD");
+
+    expect(usdGroup?.children).toEqual({
+      kind: "rows",
+      rows: [rows[0]],
+    });
   });
 
   it("encodes null, undefined, and NaN group keys distinctly", () => {
@@ -156,5 +200,29 @@ describe("groupRows", () => {
     const groups = groupRows(keyRows, [{ field: "key" }], [], keyColumns);
 
     expect(new Set(groups.map((group) => group.id)).size).toBe(3);
+  });
+
+  it("encodes bigint and symbol group keys without throwing or colliding", () => {
+    interface KeyRow {
+      id: string;
+      key: unknown;
+    }
+
+    const symbolKey = Symbol("desk");
+    const duplicateSymbolKey = Symbol("desk");
+    const keyRows: KeyRow[] = [
+      { id: "bigint", key: 1n },
+      { id: "symbol", key: symbolKey },
+      { id: "duplicate-symbol", key: duplicateSymbolKey },
+    ];
+    const keyColumns: ColumnDef<KeyRow>[] = [{ id: "key", field: "key", type: "custom" }];
+
+    const groups = groupRows(keyRows, [{ field: "key" }], [], keyColumns);
+
+    expect(groups.map((group) => group.id)).toEqual([
+      "group:key:bigint:1",
+      "group:key:symbol:desk#1",
+      "group:key:symbol:desk#2",
+    ]);
   });
 });

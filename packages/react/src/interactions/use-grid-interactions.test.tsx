@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot, NormalizedColumn, Selection } from "@bgrid/core";
+import type { GridApi, GridSnapshot, GroupRow, NormalizedColumn, Selection } from "@bgrid/core";
 import { useGridInteractions } from "./use-grid-interactions";
 
 interface Row {
@@ -18,12 +18,14 @@ const column = (id: string, copyable = true): NormalizedColumn<Row> => ({
 const baseSnapshot = (): GridSnapshot<Row> => ({
   queryState: { kind: "success", viewQueryKey: "q", fetchedAt: 0 },
   rows: [
-    { id: "r1", amount: 1 },
-    { id: "r2", amount: 2 },
-    { id: "r3", amount: 3 },
+    { kind: "data", rowId: "r1", row: { id: "r1", amount: 1 } },
+    { kind: "data", rowId: "r2", row: { id: "r2", amount: 2 } },
+    { kind: "data", rowId: "r3", row: { id: "r3", amount: 3 } },
   ],
   rowsStartIndex: 0,
   rowIdByIndex: ["r1", "r2", "r3"],
+  pinnedTop: [],
+  pinnedBottom: [],
   totalCount: 3,
   viewport: {
     scrollTop: 0,
@@ -55,6 +57,16 @@ const makeApi = (initialSnapshot: GridSnapshot<Row> = baseSnapshot()) => {
     }),
     focusCell: vi.fn((rowId: string, columnId?: string) => {
       if (columnId !== undefined) snapshot = { ...snapshot, focusedCell: { rowId, columnId } };
+      return { ok: true, value: undefined };
+    }),
+    getRenderRow: vi.fn((rowId: string) => snapshot.rows.find((row) => row.rowId === rowId)),
+    toggleGroup: vi.fn((rowId: string) => {
+      snapshot = {
+        ...snapshot,
+        rows: snapshot.rows.map((row) =>
+          row.rowId === rowId && row.kind === "group" ? { ...row, expanded: !row.expanded } : row,
+        ),
+      };
       return { ok: true, value: undefined };
     }),
     getFormattedCellValue: vi.fn((rowId: string, columnId: string) => `${rowId}:${columnId}`),
@@ -111,6 +123,35 @@ afterEach(() => {
 });
 
 describe("useGridInteractions", () => {
+  it("expands and collapses focused group rows with ArrowRight and ArrowLeft", () => {
+    const group: GroupRow<Row> = {
+      kind: "group",
+      id: 'group:id:string:"open"',
+      level: 0,
+      field: "id",
+      key: "open",
+      path: [{ field: "id", key: "open" }],
+      rowCount: 3,
+      aggregations: {},
+    };
+    const { api, getSnapshot } = makeApi({
+      ...baseSnapshot(),
+      rows: [{ kind: "group", rowId: group.id, group, expanded: false }],
+      rowIdByIndex: [group.id],
+      focusedCell: { rowId: group.id, columnId: "id" },
+    });
+    render(<Harness api={api} />);
+    const viewport = screen.getByTestId("viewport");
+
+    fireEvent.keyDown(viewport, { key: "ArrowRight" });
+    expect(api.toggleGroup).toHaveBeenLastCalledWith(group.id);
+    expect(getSnapshot().rows[0]).toMatchObject({ kind: "group", expanded: true });
+
+    fireEvent.keyDown(viewport, { key: "ArrowLeft" });
+    expect(api.toggleGroup).toHaveBeenCalledTimes(2);
+    expect(getSnapshot().rows[0]).toMatchObject({ kind: "group", expanded: false });
+  });
+
   it("moves focus with arrow keys and extends ranges with Shift+Arrow", () => {
     const { api, getSnapshot } = makeApi();
     render(<Harness api={api} />);

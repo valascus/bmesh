@@ -1,6 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
 import type { ColumnHeaderSlotContext } from "@bgrid/react";
-import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
+import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react";
+import { defaultFilterMessages } from "./filter-messages";
 
 export interface BGridColumnMenuProps<TRow> {
   context: ColumnHeaderSlotContext<TRow>;
@@ -25,6 +26,14 @@ const readLabel = <TRow,>(
   key: keyof typeof columnMenuMessageFallbacks,
 ): string => context.messages(`bgrid.columnMenu.${key}`, columnMenuMessageFallbacks[key]);
 
+const interpolateLabel = (template: string, label: string): string =>
+  template.replaceAll("{label}", label);
+
+const readColumnActionLabel = <TRow,>(
+  context: ColumnHeaderSlotContext<TRow>,
+  key: "column.groupBy" | "column.ungroup",
+): string => interpolateLabel(context.messages(key, defaultFilterMessages[key]), context.label);
+
 const MenuActionItem = ({
   children,
   disabled,
@@ -38,6 +47,10 @@ const MenuActionItem = ({
     if (!disabled) onAction();
   };
   const handlePointerUp = (event: PointerEvent<HTMLElement>) => {
+    if (event.button !== 0 && event.button !== -1) return;
+    invoke();
+  };
+  const handleMouseDown = (event: MouseEvent<HTMLElement>) => {
     if (event.button !== 0) return;
     invoke();
   };
@@ -51,6 +64,7 @@ const MenuActionItem = ({
     <Menu.Item
       {...itemProps}
       onClick={invoke}
+      onMouseDown={handleMouseDown}
       onPointerUp={handlePointerUp}
       onKeyDown={handleKeyDown}
     >
@@ -90,6 +104,20 @@ export const BGridColumnMenu = <TRow,>({ context, defaultOpen }: BGridColumnMenu
             <MenuActionItem onAction={context.actions.clearAllSorts}>
               {readLabel(context, "clearAllSorts")}
             </MenuActionItem>
+            {context.canGroup ? (
+              <>
+                <Menu.Separator />
+                {context.grouped ? (
+                  <MenuActionItem onAction={context.actions.ungroup}>
+                    {readColumnActionLabel(context, "column.ungroup")}
+                  </MenuActionItem>
+                ) : (
+                  <MenuActionItem onAction={context.actions.groupBy}>
+                    {readColumnActionLabel(context, "column.groupBy")}
+                  </MenuActionItem>
+                )}
+              </>
+            ) : null}
             <Menu.Separator />
             <MenuActionItem onAction={context.actions.pinStart}>
               {readLabel(context, "pinStart")}

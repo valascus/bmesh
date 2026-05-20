@@ -19,9 +19,11 @@ afterEach(() => cleanup());
 
 const makeSnapshotBase = (): GridSnapshot<Row> => ({
   queryState: { kind: "success" as const, viewQueryKey: "v", fetchedAt: 1 },
-  rows: [row],
+  rows: [{ kind: "data", rowId: row.id, row }],
   rowsStartIndex: 0,
   rowIdByIndex: ["r1"],
+  pinnedTop: [],
+  pinnedBottom: [],
   totalCount: 1,
   viewport: {
     scrollTop: 0,

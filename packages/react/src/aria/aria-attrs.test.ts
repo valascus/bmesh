@@ -21,6 +21,10 @@ describe("aria-attrs helpers", () => {
     expect(computeAriaRowCount(100)).toBe(101);
   });
 
+  it("includes pinned rows in aria-rowcount when totalCount is known", () => {
+    expect(computeAriaRowCount(100, 2, 3)).toBe(106);
+  });
+
   it("counts visible start, main, and end columns", () => {
     expect(computeAriaColCount({ start: 2, main: 5, end: 1 })).toBe(8);
   });

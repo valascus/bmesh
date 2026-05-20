@@ -1,5 +1,10 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
-import type { GridApi, GridSnapshot, NormalizedColumn } from "@bgrid/core";
+import {
+  computeRenderRowMetrics,
+  type GridApi,
+  type GridSnapshot,
+  type NormalizedColumn,
+} from "@bgrid/core";
 import { computeAriaColIndex, computeAriaRowIndex } from "../aria/aria-attrs";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
@@ -12,6 +17,7 @@ import { useRowElementMap } from "../intent/row-element-map";
 import type { RowElementMap } from "../intent/row-element-map";
 import { Cell } from "./cell";
 import { computeHorizontalWindow } from "./horizontal-window";
+import { GroupRow } from "./group-row";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
 export interface RowPoolProps {
@@ -25,6 +31,7 @@ interface VirtualRowProps<TRow> {
   rowId: string;
   snapshot: GridSnapshot<TRow>;
   absoluteIndex: number;
+  rowOffset: number;
   rowHeight: number;
   columns: {
     start: readonly NormalizedColumn<TRow>[];
@@ -48,6 +55,7 @@ const VirtualRow = <TRow,>({
   rowId,
   snapshot,
   absoluteIndex,
+  rowOffset,
   rowHeight,
   columns,
   widths,
@@ -79,7 +87,7 @@ const VirtualRow = <TRow,>({
     <div
       ref={ref}
       role="row"
-      aria-rowindex={computeAriaRowIndex(absoluteIndex)}
+      aria-rowindex={computeAriaRowIndex(absoluteIndex, snapshot.pinnedTop.length)}
       aria-selected={isSelected ? true : undefined}
       tabIndex={-1}
       data-bgrid-row-id={rowId}
@@ -87,7 +95,7 @@ const VirtualRow = <TRow,>({
       style={{
         insetBlockStart: 0,
         height: rowHeight,
-        transform: `translateY(${absoluteIndex * rowHeight}px)`,
+        transform: `translateY(${rowOffset}px)`,
       }}
       onClick={(event) => interactions.onRowClick(rowId, event)}
       onFocus={notifyFocus}
@@ -178,6 +186,10 @@ export const RowPool = <TRow,>({ interactions, prefetchColumns = 3 }: RowPoolPro
   const rowMap = useRowElementMap();
   const snapshot = useGridSnapshot(api);
   const { viewport, rows, rowsStartIndex, rowIdByIndex, columnLayout } = snapshot;
+  const rowMetrics = useMemo(
+    () => computeRenderRowMetrics(rows, () => viewport.rowHeight),
+    [rows, viewport.rowHeight],
+  );
   const mainIds = columnLayout.visibleMain.map((column) => column.id);
   const horizontalWindow = computeHorizontalWindow({
     order: mainIds,
@@ -211,17 +223,50 @@ export const RowPool = <TRow,>({ interactions, prefetchColumns = 3 }: RowPoolPro
   return (
     <>
       {rows.map((row, index) => {
-        const rowId = rowIdByIndex[index];
+        const absoluteIndex = rowsStartIndex + index;
+        const rowOffset = rowsStartIndex * viewport.rowHeight + (rowMetrics.offsets[index] ?? 0);
+        if (row.kind === "group") {
+          return (
+            <GroupRow
+              key={index}
+              rowId={row.rowId}
+              level={row.group.level}
+              expanded={row.expanded}
+              label={String(row.group.key)}
+              rowCount={row.group.rowCount}
+              aggregations={row.group.aggregations}
+              ariaRowIndex={computeAriaRowIndex(absoluteIndex, snapshot.pinnedTop.length)}
+              offset={rowOffset}
+              height={viewport.rowHeight}
+              columns={{
+                start: columnLayout.visibleStart,
+                main: mainColumns,
+                end: columnLayout.visibleEnd,
+                totalMainCount: columnLayout.visibleMain.length,
+              }}
+              widths={columnLayout.widths}
+              horizontalOffsets={horizontalWindow.offsets}
+              horizontalTotalWidth={horizontalWindow.totalWidth}
+              scrollLeft={viewport.scrollLeft}
+              mainFirstIndex={horizontalWindow.firstIndex}
+              onToggle={() => {
+                api.toggleGroup(row.rowId);
+              }}
+            />
+          );
+        }
+        const rowId = row.rowId;
         if (rowId === undefined) return null;
         return (
           <VirtualRow
             // Keep pool slots keyed by visible index so React recycles row DOM while scrolling.
             key={index}
             api={api}
-            row={row}
+            row={row.row}
             rowId={rowId}
             snapshot={snapshot}
-            absoluteIndex={rowsStartIndex + index}
+            absoluteIndex={absoluteIndex}
+            rowOffset={rowOffset}
             rowHeight={viewport.rowHeight}
             columns={{
               start: columnLayout.visibleStart,

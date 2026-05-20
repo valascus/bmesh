@@ -40,6 +40,8 @@ const makeSnapshot = (): GridSnapshot<Row> => ({
   rows: [],
   rowsStartIndex: 0,
   rowIdByIndex: [],
+  pinnedTop: [],
+  pinnedBottom: [],
   viewport: {
     scrollTop: 0,
     scrollLeft: 0,

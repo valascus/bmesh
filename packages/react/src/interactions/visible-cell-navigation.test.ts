@@ -26,6 +26,8 @@ const snapshot = (overrides: Partial<GridSnapshot<Row>> = {}): GridSnapshot<Row>
   rows: [],
   rowsStartIndex: 0,
   rowIdByIndex: ["r1", "r2", "r3", "r4", "r5"],
+  pinnedTop: [],
+  pinnedBottom: [],
   viewport: {
     scrollTop: 0,
     scrollLeft: 0,

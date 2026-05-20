@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot } from "@bgrid/core";
@@ -17,6 +18,8 @@ const snapshot: GridSnapshot<Row> = {
   rows: [],
   rowsStartIndex: 0,
   rowIdByIndex: [],
+  pinnedTop: [],
+  pinnedBottom: [],
   totalCount: 100,
   viewport: {
     scrollTop: 0,

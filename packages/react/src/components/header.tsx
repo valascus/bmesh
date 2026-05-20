@@ -12,11 +12,13 @@ import {
   clearAllSorts,
   clearColumnSort,
   cycleColumnSort,
+  groupColumn,
   hideColumn,
   pinColumnEnd,
   pinColumnStart,
   setColumnSortDirection,
   setColumnWidth,
+  ungroupColumn,
   unpinColumn,
 } from "../column-ui/column-actions";
 import {
@@ -153,6 +155,8 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
         field ? announceResult(setColumnSortDirection(api, field, direction)) : undefined,
       clearSort: () => (field ? announceResult(clearColumnSort(api, field)) : undefined),
       clearAllSorts: () => announceResult(clearAllSorts(api)),
+      groupBy: () => (field ? announceResult(groupColumn(api, field)) : undefined),
+      ungroup: () => (field ? announceResult(ungroupColumn(api, field)) : undefined),
       pinStart: () => announceResult(pinColumnStart(api, column.id)),
       pinEnd: () => announceResult(pinColumnEnd(api, column.id)),
       unpin: () => announceResult(unpinColumn(api, column.id)),
@@ -276,6 +280,16 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     const width = columnLayout.widths[column.id] ?? 120;
     const label = headerText(column);
     const actions = makeActions(column);
+    const field = fieldForSort(column);
+    const groupBy = api.getState().groupBy ?? [];
+    const grouped = field !== undefined && groupBy.some((clause) => clause.field === field);
+    const groupingCapabilities = api.getCapabilities().grouping;
+    const canGroup =
+      field !== undefined &&
+      groupingCapabilities.enabled &&
+      (grouped ||
+        groupingCapabilities.maxDepth === undefined ||
+        groupBy.length < groupingCapabilities.maxDepth);
     const slotContext: ColumnHeaderSlotContext<TRow> = {
       api,
       snapshot,
@@ -283,7 +297,9 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
       label,
       sortDirection: sortForColumn(sort, column),
       sortIndex: sortIndexForColumn(sort, column),
-      canSort: fieldForSort(column) !== undefined,
+      canSort: field !== undefined,
+      canGroup,
+      grouped,
       width,
       canHide: visibleColumnCount > 1,
       messages,

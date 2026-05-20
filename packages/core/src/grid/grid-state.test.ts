@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { Operator } from "../filtering/operators";
-import { migrateGridState, type GridState, type GridStateV1 } from "./grid-state";
+import {
+  migrateGridState,
+  type GridStateV1,
+  type GridStateV2,
+  type GridStateV3,
+} from "./grid-state";
 
 interface Row {
   id: string;
@@ -18,10 +23,10 @@ const baseV1 = (): GridStateV1<Row> => ({
 });
 
 describe("migrateGridState", () => {
-  it("migrates a v1 state with no filter to version 2", () => {
+  it("migrates a v1 state with no filter to version 3", () => {
     const result = migrateGridState(baseV1());
 
-    expect(result.version).toBe(2);
+    expect(result.version).toBe(3);
     expect(result.filter).toBeUndefined();
     expect(result.columnFilters).toBeUndefined();
   });
@@ -56,11 +61,36 @@ describe("migrateGridState", () => {
     expect(migrateGridState(state).filter).toEqual(state.filter);
   });
 
-  it("returns a v2 state with columnFilters unchanged", () => {
-    const state: GridState<Row> = {
+  it("migrates a v2 state to v3 without adding aggregations", () => {
+    const state: GridStateV2<Row> = {
       ...baseV1(),
       version: 2,
       columnFilters: { amount: { op: "gte", value: 10 } },
+    };
+
+    const result = migrateGridState(state);
+
+    expect(result).not.toBe(state);
+    expect(result.version).toBe(3);
+    expect(result.columnFilters).toEqual(state.columnFilters);
+    expect(result.aggregations).toBeUndefined();
+  });
+
+  it("drops legacy extra aggregations from v2 state during migration", () => {
+    const state = {
+      ...baseV1(),
+      version: 2,
+      aggregations: [{ field: "amount", function: "sum", as: "legacyTotal" }],
+    } as GridStateV2<Row> & { aggregations: unknown };
+
+    expect(migrateGridState(state).aggregations).toBeUndefined();
+  });
+
+  it("preserves v3 aggregations and returns the same object", () => {
+    const state: GridStateV3<Row> = {
+      ...baseV1(),
+      version: 3,
+      aggregations: [{ field: "amount", function: "sum", as: "totalAmount" }],
     };
 
     expect(migrateGridState(state)).toBe(state);
@@ -72,6 +102,6 @@ describe("migrateGridState", () => {
     };
 
     expect(() => migrateGridState(state)).not.toThrow();
-    expect(migrateGridState(state).version).toBe(2);
+    expect(migrateGridState(state).version).toBe(3);
   });
 });

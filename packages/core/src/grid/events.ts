@@ -1,4 +1,4 @@
-import type { SortClause } from "../adapter/query";
+import type { AggregationClause, GroupClause, SortClause } from "../adapter/query";
 import type { Selection } from "../selection/selection";
 
 export interface Observable<T> {
@@ -70,9 +70,33 @@ export interface SortChangeEvent<TRow> {
   source: "api" | "state";
 }
 
-export interface GridWarningEvent {
-  kind: "column-filter-dropped" | (string & {});
-  columnId: string;
-  reason: "missing-column" | "unsupported-operator" | (string & {});
-  message: string;
+export interface GroupByChangeEvent<TRow> {
+  groupBy: readonly GroupClause<TRow>[] | undefined;
+  previousGroupBy: readonly GroupClause<TRow>[] | undefined;
+  source: "api" | "state";
 }
+
+export interface AggregationsChangeEvent<TRow> {
+  aggregations: readonly AggregationClause<TRow>[] | undefined;
+  previousAggregations: readonly AggregationClause<TRow>[] | undefined;
+  source: "api" | "state";
+}
+
+export interface GroupExpansionChangeEvent {
+  expandedGroups: readonly string[];
+  previousExpandedGroups: readonly string[];
+  source: "api" | "state";
+}
+
+export type GridWarningEvent =
+  | {
+      kind: "column-filter-dropped";
+      columnId: string;
+      reason: "missing-column" | "unsupported-operator" | (string & {});
+      message: string;
+    }
+  | {
+      kind: "adapter-pinned-rows-unsupported";
+      reason: "capability-disabled";
+      message: string;
+    };

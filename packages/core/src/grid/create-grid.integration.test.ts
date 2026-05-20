@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { err, gridError } from "../adapter/errors";
+import type { Adapter } from "../adapter/adapter";
+import { defaultInMemoryCapabilities } from "../adapter/capabilities";
+import { err, gridError, ok } from "../adapter/errors";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { Operator } from "../filtering/operators";
 import { createManualScheduler } from "../testing/manual-scheduler";
@@ -228,6 +230,541 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
       Array.from({ length: 20 }, (_, i) => String(i)),
     );
     expect(grid.getSnapshot().rows).toHaveLength(20);
+    grid.destroy();
+  });
+
+  it("projects grouped adapter responses as group render rows", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(20),
+      getRowId: (r) => r.id,
+      scheduler,
+      initialState: {
+        version: 3,
+        columns: { order: [], widths: {}, hidden: [], pinned: {} },
+        sort: undefined,
+        groupBy: [{ field: "status" }],
+        expandedGroups: [],
+        expandedDetail: [],
+        selection: { kind: "explicit", rowIds: [] },
+      },
+    });
+
+    await drain(scheduler);
+
+    const snapshot = grid.getSnapshot();
+    expect(snapshot.queryState.kind).toBe("success");
+    expect(snapshot.rows.map((row) => row.kind)).toEqual(["group", "group"]);
+    expect(snapshot.rowIdByIndex).toEqual([
+      'group:status:string:"open"',
+      'group:status:string:"closed"',
+    ]);
+    expect(grid.getRenderRow('group:status:string:"open"')?.kind).toBe("group");
+    grid.destroy();
+  });
+
+  it("fetches a grouped view after switching from a loaded flat view", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(20),
+      getRowId: (r) => r.id,
+      scheduler,
+      initialViewport: { containerHeight: 8 * 32, rowHeight: 32 },
+    });
+
+    await drain(scheduler);
+    expect(grid.getSnapshot().queryState.kind).toBe("success");
+    expect(grid.getSnapshot().rows[0]?.kind).toBe("data");
+
+    const result = grid.setGroupBy([{ field: "status" }]);
+    expect(result.ok).toBe(true);
+    expect(grid.getSnapshot().queryState.kind).toBe("refreshing");
+    await drain(scheduler);
+
+    const snapshot = grid.getSnapshot();
+    expect(snapshot.queryState.kind).toBe("success");
+    expect(snapshot.rows.map((row) => row.kind)).toEqual(["group", "group"]);
+    grid.destroy();
+  });
+
+  it("rejects flat adapter responses for grouped queries", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter(20);
+    adapter.getRows = async () => ok({ kind: "flat", rows: [] });
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      initialState: {
+        version: 3,
+        columns: { order: [], widths: {}, hidden: [], pinned: {} },
+        sort: undefined,
+        groupBy: [{ field: "status" }],
+        expandedGroups: [],
+        expandedDetail: [],
+        selection: { kind: "explicit", rowIds: [] },
+      },
+    });
+
+    await drain(scheduler);
+
+    const queryState = grid.getSnapshot().queryState;
+    expect(queryState.kind).toBe("error");
+    if (queryState.kind === "error") {
+      expect(queryState.error.kind).toBe("validation");
+    }
+    grid.destroy();
+  });
+
+  it("toggleGroup expands inline children without a new adapter request", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter(20);
+    const calls: unknown[] = [];
+    const originalGetRows = adapter.getRows.bind(adapter);
+    adapter.getRows = (query, ctx) => {
+      calls.push(query);
+      return originalGetRows(query, ctx);
+    };
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      initialState: {
+        version: 3,
+        columns: { order: [], widths: {}, hidden: [], pinned: {} },
+        sort: undefined,
+        groupBy: [{ field: "status" }],
+        expandedGroups: [],
+        expandedDetail: [],
+        selection: { kind: "explicit", rowIds: [] },
+      },
+    });
+    await drain(scheduler);
+    const groupId = grid.getSnapshot().rows.find((row) => row.kind === "group")?.rowId;
+    expect(groupId).toBeDefined();
+    const callsBeforeToggle = calls.length;
+
+    const result = grid.toggleGroup(groupId as string);
+
+    expect(result.ok).toBe(true);
+    expect(calls).toHaveLength(callsBeforeToggle);
+    expect(grid.getState().expandedGroups).toEqual([groupId]);
+    expect(grid.getSnapshot().rows.some((row) => row.kind === "data")).toBe(true);
+    grid.destroy();
+  });
+
+  it("toggleGroup loads children with a scoped child query when inline children are absent", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter(20);
+    const calls: unknown[] = [];
+    adapter.getRows = async (query) => {
+      calls.push(query);
+      if (query.groupBy?.length) {
+        return ok({
+          kind: "grouped",
+          totalCount: 1,
+          groups: [
+            {
+              kind: "group",
+              id: 'group:status:string:"open"',
+              level: 0,
+              field: "status",
+              key: "open",
+              path: [{ field: "status", key: "open" }],
+              rowCount: 10,
+              aggregations: {},
+            },
+          ],
+        });
+      }
+      return ok({
+        kind: "flat",
+        totalCount: 1,
+        rows: [{ id: "0", amount: 0, status: "open" }],
+      });
+    };
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      initialState: {
+        version: 3,
+        columns: { order: [], widths: {}, hidden: [], pinned: {} },
+        sort: undefined,
+        groupBy: [{ field: "status" }],
+        expandedGroups: [],
+        expandedDetail: [],
+        selection: { kind: "explicit", rowIds: [] },
+      },
+    });
+    await drain(scheduler);
+    const callsBeforeToggle = calls.length;
+
+    const result = grid.toggleGroup('group:status:string:"open"');
+    expect(result.ok).toBe(true);
+    await drain(scheduler);
+
+    expect(calls).toHaveLength(callsBeforeToggle + 1);
+    expect(calls.at(-1)).toMatchObject({
+      filter: {
+        kind: "predicate",
+        predicate: { field: "status", op: "eq", value: "open" },
+      },
+      groupBy: [],
+    });
+    expect(grid.getSnapshot().rows.map((row) => row.kind)).toEqual(["group", "data"]);
+    expect(grid.getRow("0")?.status).toBe("open");
+    grid.destroy();
+  });
+
+  it("keeps nested restored expansion ids pending until lazy children load", async () => {
+    const scheduler = createManualScheduler();
+    const parentId = 'group:status:string:"open"';
+    const childId = 'group:status:string:"open"|amount:number:1';
+    const adapter = makeAdapter(20);
+    adapter.getRows = async (query) => {
+      if ((query.groupBy?.length ?? 0) > 1) {
+        return ok({
+          kind: "grouped",
+          totalCount: 1,
+          groups: [
+            {
+              kind: "group",
+              id: parentId,
+              level: 0,
+              field: "status",
+              key: "open",
+              path: [{ field: "status", key: "open" }],
+              rowCount: 10,
+              aggregations: {},
+            },
+          ],
+        });
+      }
+      if (query.groupBy?.length === 1) {
+        return ok({
+          kind: "grouped",
+          totalCount: 1,
+          groups: [
+            {
+              kind: "group",
+              id: childId,
+              level: 1,
+              field: "amount",
+              key: 1,
+              path: [
+                { field: "status", key: "open" },
+                { field: "amount", key: 1 },
+              ],
+              rowCount: 1,
+              aggregations: {},
+            },
+          ],
+        });
+      }
+      return ok({ kind: "flat", totalCount: 1, rows: [{ id: "1", amount: 1, status: "open" }] });
+    };
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      initialState: {
+        version: 3,
+        columns: { order: [], widths: {}, hidden: [], pinned: {} },
+        sort: undefined,
+        groupBy: [{ field: "status" }, { field: "amount" }],
+        expandedGroups: [parentId, childId],
+        expandedDetail: [],
+        selection: { kind: "explicit", rowIds: [] },
+      },
+    });
+
+    await drain(scheduler);
+
+    expect(grid.getState().expandedGroups).toEqual([parentId, childId]);
+    expect(grid.toggleGroup(parentId).ok).toBe(true);
+    expect(grid.toggleGroup(parentId).ok).toBe(true);
+    await drain(scheduler);
+    expect(new Set(grid.getState().expandedGroups)).toEqual(new Set([parentId, childId]));
+    grid.destroy();
+  });
+
+  it("prunes missing nested expansion ids after lazy children load", async () => {
+    const scheduler = createManualScheduler();
+    const parentId = 'group:status:string:"open"';
+    const missingChildId = 'group:status:string:"open"|amount:number:2';
+    const adapter = makeAdapter(20);
+    adapter.getRows = async (query) => {
+      if ((query.groupBy?.length ?? 0) > 1) {
+        return ok({
+          kind: "grouped",
+          totalCount: 1,
+          groups: [
+            {
+              kind: "group",
+              id: parentId,
+              level: 0,
+              field: "status",
+              key: "open",
+              path: [{ field: "status", key: "open" }],
+              rowCount: 10,
+              aggregations: {},
+            },
+          ],
+        });
+      }
+      if (query.groupBy?.length === 1) {
+        return ok({
+          kind: "grouped",
+          totalCount: 1,
+          groups: [
+            {
+              kind: "group",
+              id: 'group:status:string:"open"|amount:number:1',
+              level: 1,
+              field: "amount",
+              key: 1,
+              path: [
+                { field: "status", key: "open" },
+                { field: "amount", key: 1 },
+              ],
+              rowCount: 1,
+              aggregations: {},
+            },
+          ],
+        });
+      }
+      return ok({ kind: "flat", totalCount: 1, rows: [{ id: "1", amount: 1, status: "open" }] });
+    };
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      initialState: {
+        version: 3,
+        columns: { order: [], widths: {}, hidden: [], pinned: {} },
+        sort: undefined,
+        groupBy: [{ field: "status" }, { field: "amount" }],
+        expandedGroups: [parentId, missingChildId],
+        expandedDetail: [],
+        selection: { kind: "explicit", rowIds: [] },
+      },
+    });
+
+    await drain(scheduler);
+    expect(grid.getState().expandedGroups).toEqual([parentId, missingChildId]);
+    expect(grid.toggleGroup(parentId).ok).toBe(true);
+    expect(grid.toggleGroup(parentId).ok).toBe(true);
+    await drain(scheduler);
+
+    expect(grid.getState().expandedGroups).toEqual([parentId]);
+    grid.destroy();
+  });
+
+  it("stores app-static and adapter-supplied pinned rows separately from body rows", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = new InMemoryAdapter<Row>({
+      rows: makeRows(4),
+      columns: [
+        { id: "amount", field: "amount", type: "number" },
+        { id: "status", field: "status", type: "enum", values: ["open", "closed"] },
+      ],
+      getRowId: (r) => r.id,
+      pinnedTop: [{ id: "adapter-top", amount: 10_000, status: "open" }],
+      pinnedBottom: [{ id: "adapter-bottom", amount: -10_000, status: "closed" }],
+    });
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      pinnedTop: [{ id: "static-top", amount: 11_000, status: "open" }],
+      pinnedBottom: [{ id: "static-bottom", amount: -11_000, status: "closed" }],
+    });
+
+    await drain(scheduler);
+
+    const snapshot = grid.getSnapshot();
+    expect(snapshot.pinnedTop.map((row) => row.id)).toEqual(["static-top", "adapter-top"]);
+    expect(snapshot.pinnedBottom.map((row) => row.id)).toEqual(["adapter-bottom", "static-bottom"]);
+    expect(snapshot.rows.every((row) => row.kind !== "data" || row.row.id !== "adapter-top")).toBe(
+      true,
+    );
+    grid.destroy();
+  });
+
+  it("keeps merged pinned row array references stable while pinned sources do not change", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = new InMemoryAdapter<Row>({
+      rows: makeRows(40),
+      columns: [
+        { id: "amount", field: "amount", type: "number" },
+        { id: "status", field: "status", type: "enum", values: ["open", "closed"] },
+      ],
+      getRowId: (r) => r.id,
+      pinnedTop: [{ id: "adapter-top", amount: 10_000, status: "open" }],
+      pinnedBottom: [{ id: "adapter-bottom", amount: -10_000, status: "closed" }],
+    });
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      pinnedTop: [{ id: "static-top", amount: 11_000, status: "open" }],
+      pinnedBottom: [{ id: "static-bottom", amount: -11_000, status: "closed" }],
+    });
+    await drain(scheduler);
+    const pinnedTop = grid.getSnapshot().pinnedTop;
+    const pinnedBottom = grid.getSnapshot().pinnedBottom;
+
+    grid.setViewport({ scrollTop: 32, containerHeight: 320 });
+    await drain(scheduler);
+
+    expect(grid.getSnapshot().pinnedTop).toBe(pinnedTop);
+    expect(grid.getSnapshot().pinnedBottom).toBe(pinnedBottom);
+    grid.destroy();
+  });
+
+  it("clears adapter-supplied pinned rows while a new view query is loading", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = new InMemoryAdapter<Row>({
+      rows: makeRows(4),
+      columns: [
+        { id: "amount", field: "amount", type: "number" },
+        { id: "status", field: "status", type: "enum", values: ["open", "closed"] },
+      ],
+      getRowId: (r) => r.id,
+      pinnedTop: [{ id: "adapter-top", amount: 10_000, status: "open" }],
+      pinnedBottom: [{ id: "adapter-bottom", amount: -10_000, status: "closed" }],
+    });
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      pinnedTop: [{ id: "static-top", amount: 11_000, status: "open" }],
+      filterDebounceMs: 0,
+    });
+    await drain(scheduler);
+
+    const result = grid.setFilter({
+      kind: "predicate",
+      predicate: { field: "status", op: Operator.Eq, value: "open" },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(grid.getSnapshot().pinnedTop.map((row) => row.id)).toEqual(["static-top"]);
+    expect(grid.getSnapshot().pinnedBottom).toEqual([]);
+    grid.destroy();
+  });
+
+  it("drops adapter pinned rows with a warning when capability is disabled", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = new InMemoryAdapter<Row>({
+      rows: makeRows(4),
+      columns: [
+        { id: "amount", field: "amount", type: "number" },
+        { id: "status", field: "status", type: "enum", values: ["open", "closed"] },
+      ],
+      getRowId: (r) => r.id,
+      capabilities: { pinnedRows: false },
+      pinnedTop: [{ id: "adapter-top", amount: 10_000, status: "open" }],
+      pinnedBottom: [{ id: "adapter-bottom", amount: -10_000, status: "closed" }],
+    });
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      pinnedTop: [{ id: "static-top", amount: 11_000, status: "open" }],
+    });
+    const warnings: unknown[] = [];
+    grid.events.warning.subscribe((event) => warnings.push(event));
+
+    await drain(scheduler);
+
+    expect(grid.getSnapshot().pinnedTop.map((row) => row.id)).toEqual(["static-top"]);
+    expect(grid.getSnapshot().pinnedBottom).toEqual([]);
+    expect(warnings).toContainEqual(
+      expect.objectContaining({ kind: "adapter-pinned-rows-unsupported" }),
+    );
+    grid.destroy();
+  });
+
+  it("prunes expanded group ids that disappear after a grouped refetch", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter(6);
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      filterDebounceMs: 0,
+    });
+    const events: unknown[] = [];
+    grid.events.groupExpansionChange.subscribe((event) => events.push(event));
+    expect(grid.setGroupBy([{ field: "status" }]).ok).toBe(true);
+    await drain(scheduler);
+    expect(grid.setGroupExpansion(['group:status:string:"closed"']).ok).toBe(true);
+    events.length = 0;
+
+    const result = grid.setFilter({
+      kind: "predicate",
+      predicate: { field: "status", op: Operator.Eq, value: "open" },
+    });
+    expect(result.ok).toBe(true);
+    await drain(scheduler);
+
+    expect(grid.getState().expandedGroups).toEqual([]);
+    expect(events).toContainEqual({
+      expandedGroups: [],
+      previousExpandedGroups: ['group:status:string:"closed"'],
+      source: "state",
+    });
+    grid.destroy();
+  });
+
+  it("does not emit expansion events when toggleGroup validation rolls back", async () => {
+    interface OptionalRow {
+      id: string;
+      name?: string;
+    }
+    const scheduler = createManualScheduler();
+    const adapter: Adapter<OptionalRow> = {
+      capabilities: defaultInMemoryCapabilities(),
+      columns: [{ id: "name", field: "name", type: "string" }],
+      async getRows(query) {
+        if (query.groupBy?.length) {
+          return ok({
+            kind: "grouped",
+            groups: [
+              {
+                kind: "group",
+                id: "group:name:undefined",
+                level: 0,
+                field: "name",
+                key: undefined,
+                path: [{ field: "name", key: undefined }],
+                rowCount: 1,
+                aggregations: {},
+              },
+            ],
+            totalCount: 1,
+          });
+        }
+        return ok({ kind: "flat", rows: [{ id: "r1" }], totalCount: 1 });
+      },
+    };
+    const grid = createGrid({
+      adapter,
+      getRowId: (row) => row.id,
+      scheduler,
+    });
+    expect(grid.setGroupBy([{ field: "name" }]).ok).toBe(true);
+    await drain(scheduler);
+    const events: unknown[] = [];
+    grid.events.groupExpansionChange.subscribe((event) => events.push(event));
+
+    const result = grid.toggleGroup("group:name:undefined");
+
+    expect(result.ok).toBe(false);
+    expect(grid.getState().expandedGroups).toEqual([]);
+    expect(events).toEqual([]);
     grid.destroy();
   });
 

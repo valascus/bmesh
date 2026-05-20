@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { defaultInMemoryCapabilities } from "@bgrid/core";
 import type { GridApi, GridSnapshot, NormalizedColumn } from "@bgrid/core";
 import { BGridProvider } from "../hooks/use-grid-api-context";
 import type { BGridSlots } from "../types/bgrid-props";
@@ -28,6 +29,8 @@ const snapshot: GridSnapshot<Row> = {
   rows: [],
   rowsStartIndex: 0,
   rowIdByIndex: [],
+  pinnedTop: [],
+  pinnedBottom: [],
   totalCount: 0,
   viewport: {
     scrollTop: 0,
@@ -55,9 +58,10 @@ const makeApi = (
   ({
     subscribe: () => () => {},
     getSnapshot: () => nextSnapshot,
+    getCapabilities: () => defaultInMemoryCapabilities(),
     getState: () =>
       ({
-        version: 2,
+        version: 3,
         columns: { order: [], widths: {}, hidden: [], pinned: {} },
         sort,
         expandedGroups: [],

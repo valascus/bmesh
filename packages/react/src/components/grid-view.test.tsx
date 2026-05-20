@@ -15,9 +15,11 @@ afterEach(() => {
 
 const snapshot: GridSnapshot<Row> = {
   queryState: { kind: "success", viewQueryKey: "v", fetchedAt: 1 },
-  rows: [{ id: "r1" }],
+  rows: [{ kind: "data", rowId: "r1", row: { id: "r1" } }],
   rowsStartIndex: 0,
   rowIdByIndex: ["r1"],
+  pinnedTop: [],
+  pinnedBottom: [],
   totalCount: 1,
   viewport: {
     scrollTop: 0,
@@ -39,6 +41,47 @@ const snapshot: GridSnapshot<Row> = {
 };
 
 describe("<GridView>", () => {
+  it("reports aria-rowcount with pinned rows included", () => {
+    const nextSnapshot: GridSnapshot<Row> = {
+      ...snapshot,
+      pinnedTop: [{ id: "top" }],
+      pinnedBottom: [{ id: "bottom-1" }, { id: "bottom-2" }],
+    };
+    const api = {
+      subscribe: () => () => {},
+      subscribeCell: () => () => {},
+      subscribeRow: () => () => {},
+      getSnapshot: () => nextSnapshot,
+      getRowId: (row: Row) => row.id,
+      getState: () =>
+        ({
+          version: 3,
+          columns: { order: [], widths: {}, hidden: [], pinned: {} },
+          sort: [],
+          expandedGroups: [],
+          expandedDetail: [],
+          selection: { kind: "explicit", rowIds: [] },
+        }) as never,
+      getFormattedCellValue: () => "",
+      setViewport: () => ({ ok: true }),
+      focusCell: () => ({ ok: true, value: undefined }),
+      events: {
+        selectionChange: { subscribe: () => () => {} },
+        sortChange: { subscribe: () => () => {} },
+      },
+      _ackScrollRequest: () => {},
+      _ackFocusRequest: () => {},
+    } as unknown as GridApi<Row>;
+
+    render(
+      <BGridProvider value={{ api, customRenderers: {} } as never}>
+        <GridView<Row> api={api} slots={{}} />
+      </BGridProvider>,
+    );
+
+    expect(screen.getByRole("grid").getAttribute("aria-rowcount")).toBe("5");
+  });
+
   it("announces the initial successful load and clears the live region", () => {
     vi.useFakeTimers();
     const api = {

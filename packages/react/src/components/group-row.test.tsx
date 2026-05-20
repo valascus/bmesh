@@ -1,0 +1,110 @@
+// @vitest-environment happy-dom
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { NormalizedColumn } from "@bgrid/core";
+import { GroupRow } from "./group-row";
+
+afterEach(() => cleanup());
+
+interface Row {
+  status: string;
+  amount: number;
+  actions: string;
+}
+
+const statusColumn: NormalizedColumn<Row> = {
+  kind: "schema",
+  id: "status",
+  copyable: true,
+  column: { id: "status", field: "status", type: "string" },
+};
+
+const amountColumn: NormalizedColumn<Row> = {
+  kind: "schema",
+  id: "amount",
+  copyable: true,
+  column: { id: "amount", field: "amount", type: "number" },
+};
+
+const actionsColumn: NormalizedColumn<Row> = {
+  kind: "schema",
+  id: "actions",
+  copyable: true,
+  column: { id: "actions", field: "actions", type: "string" },
+};
+
+describe("<GroupRow>", () => {
+  it("renders a group row with treegrid expansion attributes", () => {
+    render(
+      <GroupRow
+        rowId='group:status:string:"break"'
+        level={0}
+        expanded={false}
+        label="break"
+        rowCount={2}
+        aggregations={{ amount: 30 }}
+        ariaRowIndex={2}
+        offset={0}
+        height={32}
+        columns={{
+          start: [],
+          main: [statusColumn, amountColumn],
+          end: [],
+          totalMainCount: 2,
+        }}
+        widths={{ status: 120, amount: 80 }}
+        horizontalOffsets={{ status: 0, amount: 120 }}
+        horizontalTotalWidth={200}
+        scrollLeft={0}
+        mainFirstIndex={0}
+        onToggle={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("row").getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("row").getAttribute("aria-level")).toBe("1");
+    expect(screen.getByRole("button", { name: "Expand group break" })).toBeTruthy();
+    expect(screen.getByText("30")).toBeTruthy();
+  });
+
+  it("maps group content and aggregation values into the column layout", () => {
+    render(
+      <GroupRow<Row>
+        rowId='group:status:string:"break"'
+        level={0}
+        expanded={true}
+        label="break"
+        rowCount={2}
+        aggregations={{ amount: 30, stray: 10 }}
+        ariaRowIndex={2}
+        offset={0}
+        height={32}
+        columns={{
+          start: [statusColumn],
+          main: [amountColumn],
+          end: [actionsColumn],
+          totalMainCount: 1,
+        }}
+        widths={{ status: 80, amount: 120, actions: 64 }}
+        horizontalOffsets={{ amount: 0 }}
+        horizontalTotalWidth={120}
+        scrollLeft={8}
+        mainFirstIndex={0}
+        onToggle={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Collapse group break" })).toBeTruthy();
+    expect(
+      screen
+        .getByText("30")
+        .closest("[data-bgrid-column-id]")
+        ?.getAttribute("data-bgrid-column-id"),
+    ).toBe("amount");
+    expect(screen.queryByText("10")).toBeNull();
+    expect(
+      document.querySelector<HTMLElement>(".bgrid-group-row-main .bgrid-row-inner")?.style
+        .transform,
+    ).toBe("translateX(-8px)");
+  });
+});

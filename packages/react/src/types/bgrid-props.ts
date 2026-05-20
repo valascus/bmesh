@@ -30,6 +30,8 @@ export interface ColumnHeaderSlotContext<TRow> {
   sortDirection?: SortClause<TRow>["direction"] | undefined;
   sortIndex?: number | undefined;
   canSort: boolean;
+  canGroup: boolean;
+  grouped: boolean;
   width: number;
   canHide: boolean;
   messages: MessageReader;
@@ -38,6 +40,8 @@ export interface ColumnHeaderSlotContext<TRow> {
     setSort: (direction: SortClause<TRow>["direction"]) => AdapterResult<void> | void;
     clearSort: () => AdapterResult<void> | void;
     clearAllSorts: () => AdapterResult<void>;
+    groupBy: () => AdapterResult<void> | void;
+    ungroup: () => AdapterResult<void> | void;
     pinStart: () => AdapterResult<void>;
     pinEnd: () => AdapterResult<void>;
     unpin: () => AdapterResult<void>;

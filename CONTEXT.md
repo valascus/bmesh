@@ -69,7 +69,10 @@ A string like `"instrument.symbol"` usable as a **Field** only when the **Adapte
 A stable string identifier for a row, derived via the grid's `getRowId(row)` function. Required for selection, live **Patches**, and group expansion. Implicit indices are not row IDs.
 
 **Group Row**:
-A non-leaf **Synthetic Row** in a grouped query result, representing an aggregate over its descendants. Expandable; expansion triggers a child **Query** with an extended filter scoped to the group key.
+A non-leaf **Synthetic Row** in a grouped query result, representing an aggregate over its descendants. Expandable; expansion uses **Inline Children** when the adapter supplied them in the response, otherwise triggers a child **Query** with an extended filter scoped to the group key.
+
+**Inline Children**:
+Optional pre-fetched subtree on a **Group Row**, supplied by the **Adapter** when it has the data cheaply available (typically **InMemoryAdapter** or small server responses). When present, the grid renders them on expand without a round-trip; when absent, expand issues a child **Query**.
 
 **Detail Row**:
 A variable-height **Synthetic Row** inserted below a data row to display detail content (audit history, match reasons, comments). Rendered by a user-supplied `detailRenderer`.
@@ -77,8 +80,12 @@ A variable-height **Synthetic Row** inserted below a data row to display detail 
 **Synthetic Row**:
 Any row inserted by the grid that is not a record returned by an **Adapter** — currently **Group Rows**, **Detail Rows**, and **Pinned Summary Rows**.
 
+**Render Row**:
+The discriminated union used by renderers for body rows. Its top-level `kind` field is reserved by bgrid (`"data"`, `"group"`, and later `"detail"`); application row data may still contain its own `kind` property inside the nested `row` value.
+
 **Pinned Summary Row**:
 A row anchored to the top or bottom of the viewport, supplied by `adapter.getRows(...).pinnedTop` / `pinnedBottom` or by app-supplied static config. Does not participate in selection, sort, filter, group, or live **Patches**.
+Pinned rows are not body render rows and are not addressable through body-row APIs or the generic `data-bgrid-row-id` selector; React panels expose `data-bgrid-pinned-row-id` for pinned-row-specific tests and styling.
 _Avoid_: "totals row" (too narrow — pinned rows aren't only totals).
 
 ### Live updates

@@ -6,6 +6,7 @@ import {
   type GridSnapshot,
   type NormalizedColumn,
   type SortClause,
+  ok,
 } from "@bgrid/core";
 
 export interface CycleColumnSortOptions {
@@ -71,6 +72,22 @@ export const setColumnSortDirection = <TRow>(
     : [...sort, { field, direction }];
 
   return api.setSort(next);
+};
+
+export const groupColumn = <TRow>(api: GridApi<TRow>, field: Field<TRow>): AdapterResult<void> => {
+  const groupBy = api.getState().groupBy ?? [];
+  if (groupBy.some((clause) => clause.field === field)) return ok(undefined);
+  return api.setGroupBy([...groupBy, { field }]);
+};
+
+export const ungroupColumn = <TRow>(
+  api: GridApi<TRow>,
+  field: Field<TRow>,
+): AdapterResult<void> => {
+  const groupBy = api.getState().groupBy ?? [];
+  const next = groupBy.filter((clause) => clause.field !== field);
+  if (next.length === groupBy.length) return ok(undefined);
+  return api.setGroupBy(next.length > 0 ? next : undefined);
 };
 
 export const pinColumnStart = <TRow>(api: GridApi<TRow>, columnId: string): AdapterResult<void> =>

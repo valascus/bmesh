@@ -2,10 +2,15 @@ import type { SortClause } from "@bgrid/core";
 
 export type AriaSortValue = "ascending" | "descending" | "none";
 
-export const computeAriaRowIndex = (dataIndex: number): number => dataIndex + 2;
+export const computeAriaRowIndex = (dataIndex: number, pinnedTopCount = 0): number =>
+  dataIndex + pinnedTopCount + 2;
 
-export const computeAriaRowCount = (totalCount: number | undefined): number | undefined =>
-  totalCount === undefined ? undefined : totalCount + 1;
+export const computeAriaRowCount = (
+  totalCount: number | undefined,
+  pinnedTopCount = 0,
+  pinnedBottomCount = 0,
+): number | undefined =>
+  totalCount === undefined ? undefined : totalCount + pinnedTopCount + pinnedBottomCount + 1;
 
 export const computeAriaColCount = (counts: { start: number; main: number; end: number }): number =>
   counts.start + counts.main + counts.end;
@@ -36,12 +41,18 @@ export const gridAriaAttrs = (input: {
   totalCount: number | undefined;
   colCount: number;
   busy: boolean;
+  pinnedTopCount?: number;
+  pinnedBottomCount?: number;
 }): {
   "aria-colcount": number;
   "aria-rowcount"?: number;
   "aria-busy"?: true;
 } => {
-  const rowCount = computeAriaRowCount(input.totalCount);
+  const rowCount = computeAriaRowCount(
+    input.totalCount,
+    input.pinnedTopCount,
+    input.pinnedBottomCount,
+  );
   const attrs: {
     "aria-colcount": number;
     "aria-rowcount"?: number;

@@ -21,4 +21,6 @@ export const defaultFilterMessages = {
   "filter.placeholder.number": "Filter number",
   "filter.placeholder.date": "YYYY-MM-DD",
   "filter.chip.removeLabel": "Remove filter",
+  "column.groupBy": "Group by {label}",
+  "column.ungroup": "Ungroup {label}",
 } as const;

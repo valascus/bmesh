@@ -85,7 +85,7 @@ export {
 export { aggregateRows } from "./grouping/aggregate";
 export type { AggregationResult, AggregationValue } from "./grouping/aggregate";
 export { groupRows } from "./grouping/group-rows";
-export type { GroupRow } from "./grouping/group-rows";
+export type { GroupChildren, GroupRow, GroupScopePart } from "./grouping/group-rows";
 export { computeColumnLayout } from "./grid/column-layout";
 export type { ColumnLayoutState } from "./grid/column-layout";
 export { normalizeColumns } from "./grid/column-normalization";
@@ -94,6 +94,9 @@ export { createGrid, GridConfigError } from "./grid/create-grid";
 export { defaultFormatValue } from "./grid/default-format-value";
 export type { GridDiagnosticEvent } from "./grid/diagnostic";
 export type {
+  AggregationsChangeEvent,
+  GroupByChangeEvent,
+  GroupExpansionChangeEvent,
   GridScrollEvent,
   GridWarningEvent,
   KeyModifiers,
@@ -104,7 +107,13 @@ export type {
   SortChangeEvent,
 } from "./grid/events";
 export type { CreateGridOptions, GridApi } from "./grid/grid-api";
-export type { GridState, GridStateV1, GridStateV2, PersistedGridState } from "./grid/grid-state";
+export type {
+  GridState,
+  GridStateV1,
+  GridStateV2,
+  GridStateV3,
+  PersistedGridState,
+} from "./grid/grid-state";
 export { migrateGridState } from "./grid/grid-state";
 export type {
   GridSnapshot,
@@ -113,12 +122,21 @@ export type {
   ScrollToRowOptions,
 } from "./grid/grid-snapshot";
 export type { GridQueryState, LastGoodSnapshot } from "./grid/grid-state-machine";
+export { buildGroupScopeFilter, remainingGroupClauses } from "./grid/group-scope";
+export { validateAggregations, validateGroupBy } from "./grid/group-validation";
 export {
   canonicalizeQuery,
   canonicalizeRange,
   canonicalizeViewQuery,
   validateSerializableValue,
 } from "./grid/query-key";
+export { computeRenderRowMetrics, flattenRenderRows, getRenderRowId } from "./grid/render-row";
+export type {
+  DataRenderRow,
+  GroupRenderRow,
+  RenderRow,
+  RenderRowHeightGetter,
+} from "./grid/render-row";
 export { createDefaultScheduler } from "./grid/scheduler";
 export type { Scheduler } from "./grid/scheduler";
 export { cycleSort } from "./grid/sort-cycle";

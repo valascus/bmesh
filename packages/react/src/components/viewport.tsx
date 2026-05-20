@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { computeRenderRowMetrics } from "@bgrid/core";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
@@ -38,8 +39,13 @@ export const Viewport = <TRow,>({ interactions, prefetchColumns = 3 }: ViewportP
     api.setViewport({ scrollTop, scrollLeft });
   };
 
-  const totalRows = snapshot.totalCount ?? snapshot.rows.length;
-  const innerHeight = totalRows * snapshot.viewport.rowHeight;
+  const rowMetrics = computeRenderRowMetrics(snapshot.rows, () => snapshot.viewport.rowHeight);
+  const knownTotalHeight =
+    snapshot.totalCount !== undefined ? snapshot.totalCount * snapshot.viewport.rowHeight : 0;
+  const innerHeight = Math.max(
+    knownTotalHeight,
+    snapshot.rowsStartIndex * snapshot.viewport.rowHeight + rowMetrics.totalHeight,
+  );
   const innerWidth = snapshot.columnLayout.totalWidth;
 
   return (

@@ -98,7 +98,14 @@ export const useGridInteractions = <TRow>(
     }
     if (navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(result.tsv).then(() => {
-        announce(formatCopiedCellsAnnouncement(result.cellCount, { messages: snapshot.messages }));
+        const copied = formatCopiedCellsAnnouncement(result.cellCount, {
+          messages: snapshot.messages,
+        });
+        announce(
+          result.skippedRowCount && result.skippedRowCount > 0
+            ? `${copied}; skipped ${result.skippedRowCount} non-data rows`
+            : copied,
+        );
       });
     }
   };
@@ -149,6 +156,16 @@ export const useGridInteractions = <TRow>(
       const current = focusedOrFirstLoadedCell(api);
       if (!current) return;
       const snapshot = api.getSnapshot();
+      const currentRenderRow = api.getRenderRow(current.rowId);
+      if (currentRenderRow?.kind === "group") {
+        const shouldExpand = key === "ArrowRight" && !currentRenderRow.expanded;
+        const shouldCollapse = key === "ArrowLeft" && currentRenderRow.expanded;
+        if (shouldExpand || shouldCollapse) {
+          event.preventDefault();
+          api.toggleGroup(current.rowId);
+          return;
+        }
+      }
       const target = getVisibleCellNavigationTarget(snapshot, current, {
         key,
         ctrlKey: event.ctrlKey,

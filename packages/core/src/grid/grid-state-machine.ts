@@ -1,8 +1,9 @@
 import type { GridError } from "../adapter/errors";
+import type { RenderRow } from "./render-row";
 
 export interface LastGoodSnapshot<TRow> {
   viewQueryKey: string;
-  rows: readonly TRow[];
+  rows: readonly RenderRow<TRow>[];
   totalCount?: number;
   fetchedAt: number;
 }

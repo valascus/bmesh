@@ -1,0 +1,169 @@
+// @vitest-environment happy-dom
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import type { GridSnapshot, NormalizedColumn } from "@bgrid/core";
+import { PinnedRowPanel } from "./pinned-row-panel";
+
+afterEach(() => cleanup());
+
+interface Row {
+  id: string;
+  amount?: number;
+  status?: string;
+}
+
+const column: NormalizedColumn<Row> = {
+  kind: "schema",
+  id: "id",
+  copyable: true,
+  column: { id: "id", field: "id", type: "string" },
+};
+
+const amountColumn: NormalizedColumn<Row> = {
+  kind: "schema",
+  id: "amount",
+  copyable: true,
+  column: { id: "amount", field: "amount", type: "number" },
+};
+
+const statusColumn: NormalizedColumn<Row> = {
+  kind: "schema",
+  id: "status",
+  copyable: true,
+  column: { id: "status", field: "status", type: "string" },
+};
+
+const snapshot: GridSnapshot<Row> = {
+  queryState: { kind: "success", viewQueryKey: "v", fetchedAt: 1 },
+  rows: [],
+  rowsStartIndex: 0,
+  rowIdByIndex: [],
+  pinnedTop: [{ id: "top" }],
+  pinnedBottom: [{ id: "bottom" }],
+  totalCount: 10,
+  viewport: {
+    scrollTop: 0,
+    scrollLeft: 0,
+    containerHeight: 32,
+    containerWidth: 120,
+    rowHeight: 32,
+  },
+  columnLayout: {
+    visibleStart: [],
+    visibleMain: [column],
+    visibleEnd: [],
+    hidden: [],
+    widths: { id: 120 },
+    totalWidth: 120,
+  },
+  highlights: new Map(),
+  selection: { kind: "explicit", rowIds: new Set() },
+};
+
+describe("<PinnedRowPanel>", () => {
+  it("renders pinned rows with stable panel selectors", () => {
+    render(
+      <PinnedRowPanel
+        position="top"
+        rows={snapshot.pinnedTop}
+        snapshot={snapshot}
+        getRowId={(row) => row.id}
+        renderCell={(row) => row.id}
+      />,
+    );
+
+    expect(screen.getByRole("rowgroup").getAttribute("data-bgrid-pinned-position")).toBe("top");
+    expect(screen.getByRole("row").getAttribute("data-bgrid-pinned-row-id")).toBe("top");
+    expect(document.querySelector('[data-bgrid-row-id="top"]')).toBeNull();
+    expect(screen.getByText("top")).toBeTruthy();
+  });
+
+  it("indexes bottom pinned rows after the logical body rows", () => {
+    render(
+      <PinnedRowPanel
+        position="bottom"
+        rows={snapshot.pinnedBottom}
+        snapshot={snapshot}
+        getRowId={(row) => row.id}
+        renderCell={(row) => row.id}
+      />,
+    );
+
+    expect(screen.getByRole("row").getAttribute("aria-rowindex")).toBe("13");
+  });
+
+  it("renders pinned rows with pinned panes, column widths, and scroll offset", () => {
+    const nextSnapshot: GridSnapshot<Row> = {
+      ...snapshot,
+      pinnedTop: [{ id: "top", amount: 42, status: "open" }],
+      viewport: { ...snapshot.viewport, scrollLeft: 16 },
+      columnLayout: {
+        visibleStart: [column],
+        visibleMain: [amountColumn],
+        visibleEnd: [statusColumn],
+        hidden: [],
+        widths: { id: 80, amount: 120, status: 90 },
+        totalWidth: 290,
+      },
+    };
+
+    render(
+      <PinnedRowPanel
+        position="top"
+        rows={nextSnapshot.pinnedTop}
+        snapshot={nextSnapshot}
+        getRowId={(row) => row.id}
+      />,
+    );
+
+    expect(document.querySelector('[data-pinned-pane="start"]')).toBeTruthy();
+    expect(document.querySelector('[data-pinned-pane="end"]')).toBeTruthy();
+    expect(
+      document.querySelector<HTMLElement>(".bgrid-pinned-row-main .bgrid-row-inner")?.style
+        .transform,
+    ).toBe("translateX(-16px)");
+    expect(
+      document.querySelector<HTMLElement>('[data-bgrid-column-id="amount"]')?.style.width,
+    ).toBe("120px");
+  });
+
+  it("uses the provided horizontal prefetch window", () => {
+    const columns = Array.from(
+      { length: 5 },
+      (_, index): NormalizedColumn<Row> => ({
+        kind: "schema",
+        id: `c${index}`,
+        copyable: true,
+        column: { id: `c${index}`, field: "id", type: "string" },
+      }),
+    );
+    const nextSnapshot: GridSnapshot<Row> = {
+      ...snapshot,
+      pinnedTop: [{ id: "top" }],
+      viewport: { ...snapshot.viewport, containerWidth: 50, scrollLeft: 100 },
+      columnLayout: {
+        visibleStart: [],
+        visibleMain: columns,
+        visibleEnd: [],
+        hidden: [],
+        widths: Object.fromEntries(columns.map((column) => [column.id, 50])),
+        totalWidth: 250,
+      },
+    };
+
+    render(
+      <PinnedRowPanel
+        position="top"
+        rows={nextSnapshot.pinnedTop}
+        snapshot={nextSnapshot}
+        getRowId={(row) => row.id}
+        renderCell={(_row, columnId) => columnId}
+        prefetchColumns={0}
+      />,
+    );
+
+    expect(screen.queryByText("c0")).toBeNull();
+    expect(screen.getByText("c2")).toBeTruthy();
+    expect(screen.queryByText("c4")).toBeNull();
+  });
+});

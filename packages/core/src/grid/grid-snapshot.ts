@@ -2,6 +2,7 @@ import type { FocusedCell, Selection } from "../selection/selection";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
 import type { ColumnLayoutState } from "./column-layout";
 import type { GridQueryState } from "./grid-state-machine";
+import type { RenderRow } from "./render-row";
 import type { ViewportState } from "./viewport";
 
 export interface ScrollToRowOptions {
@@ -28,9 +29,11 @@ export interface GridSnapshot<TRow> {
    * row/cell subscribers without emitting a grid-level snapshot; use GridApi.getRow,
    * getCellValue, or getFormattedCellValue when a consumer needs patch-fresh values.
    */
-  rows: readonly TRow[];
+  rows: readonly RenderRow<TRow>[];
   rowsStartIndex: number;
   rowIdByIndex: readonly string[];
+  pinnedTop: readonly TRow[];
+  pinnedBottom: readonly TRow[];
   totalCount?: number;
   viewport: ViewportState;
   columnLayout: ColumnLayoutState<TRow>;

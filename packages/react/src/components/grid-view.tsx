@@ -17,6 +17,7 @@ import { RowElementMapProvider } from "../intent/row-element-map";
 import { usePendingIntents } from "../intent/pending-intents";
 import type { BGridSlots } from "../types/bgrid-props";
 import { Header } from "./header";
+import { PinnedRowPanel } from "./pinned-row-panel";
 import { isGridBusy, renderGridOverlay } from "./slots";
 import { Viewport } from "./viewport";
 
@@ -131,6 +132,8 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
             totalCount: snapshot.totalCount,
             colCount,
             busy: isGridBusy(snapshot.queryState),
+            pinnedTopCount: snapshot.pinnedTop.length,
+            pinnedBottomCount: snapshot.pinnedBottom.length,
           })}
         >
           <Header<TRow>
@@ -138,9 +141,23 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
             slots={slots}
             onAnnounce={setLiveMessage}
           />
+          <PinnedRowPanel
+            position="top"
+            rows={snapshot.pinnedTop}
+            snapshot={snapshot}
+            getRowId={(row) => api.getRowId(row)}
+            prefetchColumns={prefetchColumns}
+          />
           {showViewport ? (
             <Viewport<TRow> interactions={interactions} prefetchColumns={prefetchColumns} />
           ) : null}
+          <PinnedRowPanel
+            position="bottom"
+            rows={snapshot.pinnedBottom}
+            snapshot={snapshot}
+            getRowId={(row) => api.getRowId(row)}
+            prefetchColumns={prefetchColumns}
+          />
           {overlay}
         </div>
         <div className="bgrid-status" role="status" aria-live="polite">

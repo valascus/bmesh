@@ -1,12 +1,22 @@
 import type { Adapter } from "../adapter/adapter";
+import type { AdapterCapabilities } from "../adapter/capabilities";
 import type { AdapterResult } from "../adapter/errors";
-import type { FilterExpr, Range, SortClause } from "../adapter/query";
+import type {
+  AggregationClause,
+  FilterExpr,
+  GroupClause,
+  Range,
+  SortClause,
+} from "../adapter/query";
 import type { ColumnFilterModel } from "../filtering/column-filter-model";
 import type { Selection } from "../selection/selection";
 import type { ColumnOverlay } from "./column-overlay";
 import type { GridDiagnosticEvent } from "./diagnostic";
 import type {
   GridWarningEvent,
+  AggregationsChangeEvent,
+  GroupByChangeEvent,
+  GroupExpansionChangeEvent,
   GridScrollEvent,
   KeyModifiers,
   Observable,
@@ -17,6 +27,7 @@ import type {
 } from "./events";
 import type { GridState, PersistedGridState } from "./grid-state";
 import type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
+import type { RenderRow } from "./render-row";
 import type { Scheduler } from "./scheduler";
 import type { ViewportState } from "./viewport";
 
@@ -36,6 +47,8 @@ export interface CreateGridOptions<TRow> {
   gapPolicy?: "skeleton" | "clamp";
   initialRange?: Range;
   initialViewport?: Partial<ViewportState>;
+  pinnedTop?: readonly TRow[];
+  pinnedBottom?: readonly TRow[];
   filterDebounceMs?: number;
   sortDebounceMs?: number;
   scheduler?: Scheduler;
@@ -49,12 +62,15 @@ export interface CreateGridOptions<TRow> {
 export interface GridApi<TRow> {
   subscribe(listener: () => void): () => void;
   getSnapshot(): GridSnapshot<TRow>;
+  getCapabilities(): AdapterCapabilities;
 
   subscribeCell(rowId: string, columnId: string, listener: () => void): () => void;
   subscribeRow(rowId: string, listener: () => void): () => void;
   subscribeViewport(listener: () => void): () => void;
   getCellValue(rowId: string, columnId: string): unknown;
   getRow(rowId: string): TRow | undefined;
+  getRowId(row: TRow): string;
+  getRenderRow(rowId: string): RenderRow<TRow> | undefined;
   getFormattedCellValue(rowId: string, columnId: string): string;
 
   events: {
@@ -63,6 +79,9 @@ export interface GridApi<TRow> {
     scroll: Observable<GridScrollEvent>;
     selectionChange: Observable<SelectionChangeEvent<TRow>>;
     sortChange: Observable<SortChangeEvent<TRow>>;
+    groupByChange: Observable<GroupByChangeEvent<TRow>>;
+    aggregationsChange: Observable<AggregationsChangeEvent<TRow>>;
+    groupExpansionChange: Observable<GroupExpansionChangeEvent>;
     diagnostic: Observable<GridDiagnosticEvent>;
     warning: Observable<GridWarningEvent>;
   };
@@ -72,6 +91,10 @@ export interface GridApi<TRow> {
   clearAllColumnFilters(): AdapterResult<void>;
   getEffectiveFilterOperators(columnId: string): readonly ColumnFilterModel["op"][];
   setSort(sort?: readonly SortClause<TRow>[]): AdapterResult<void>;
+  setGroupBy(groupBy?: readonly GroupClause<TRow>[]): AdapterResult<void>;
+  setAggregations(aggregations?: readonly AggregationClause<TRow>[]): AdapterResult<void>;
+  toggleGroup(groupId: string): AdapterResult<void>;
+  setGroupExpansion(expanded: readonly string[]): AdapterResult<void>;
 
   setColumnOverlays(overlays: readonly ColumnOverlay<TRow>[]): AdapterResult<void>;
   setColumnOrder(order: readonly string[]): AdapterResult<void>;
@@ -103,5 +126,6 @@ export interface GridApi<TRow> {
 
 export type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
 export type { GridQueryState, LastGoodSnapshot } from "./grid-state-machine";
+export type { DataRenderRow, GroupRenderRow, RenderRow, RenderRowHeightGetter } from "./render-row";
 export type { ViewportState } from "./viewport";
 export type { ColumnLayoutState } from "./column-layout";

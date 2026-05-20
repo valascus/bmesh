@@ -1,7 +1,7 @@
 .bgrid {
   position: relative;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   min-block-size: 0;
   min-inline-size: 0;
   contain: content;
@@ -122,6 +122,34 @@
 
 .bgrid-row-selected {
   --bgrid-row-selected: 1;
+}
+
+.bgrid-group-row,
+.bgrid-pinned-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  inline-size: 100%;
+}
+
+.bgrid-group-cell,
+.bgrid-group-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bgrid-pinned-panel {
+  position: sticky;
+  z-index: 2;
+  inline-size: 100%;
+}
+
+.bgrid-pinned-top {
+  inset-block-start: 0;
+}
+
+.bgrid-pinned-bottom {
+  inset-block-end: 0;
 }
 
 .bgrid-cell-focused {

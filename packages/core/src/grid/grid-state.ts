@@ -2,8 +2,7 @@ import type { Query } from "../adapter/query";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
 import type { GridStateSelection } from "../selection/selection";
 
-export interface GridState<TRow> {
-  version: 2;
+interface GridStateBase<TRow> {
   columns: {
     order: readonly string[];
     widths: Record<string, number>;
@@ -23,14 +22,26 @@ export interface GridState<TRow> {
   selection: GridStateSelection<TRow>;
 }
 
-export type GridStateV1<TRow> = Omit<GridState<TRow>, "version" | "columnFilters"> & {
+export type GridStateV1<TRow> = Omit<GridStateV2<TRow>, "version" | "columnFilters"> & {
   version: 1;
 };
 
-export type GridStateV2<TRow> = GridState<TRow>;
-export type PersistedGridState<TRow> = GridStateV1<TRow> | GridStateV2<TRow>;
+export type GridStateV2<TRow> = GridStateBase<TRow> & {
+  version: 2;
+};
 
-export const migrateGridState = <TRow>(state: PersistedGridState<TRow>): GridStateV2<TRow> => {
-  if (state.version === 2) return state;
-  return { ...state, version: 2 };
+export type GridStateV3<TRow> = GridStateBase<TRow> & {
+  version: 3;
+  aggregations?: Query<TRow>["aggregations"];
+};
+
+export type GridState<TRow> = GridStateV3<TRow>;
+export type PersistedGridState<TRow> = GridStateV1<TRow> | GridStateV2<TRow> | GridStateV3<TRow>;
+
+export const migrateGridState = <TRow>(state: PersistedGridState<TRow>): GridStateV3<TRow> => {
+  if (state.version === 3) return state;
+  const { aggregations: _ignored, ...legacyState } = state as PersistedGridState<TRow> & {
+    aggregations?: unknown;
+  };
+  return { ...legacyState, version: 3 };
 };

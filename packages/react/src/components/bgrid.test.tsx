@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { InMemoryAdapter, type GridApi } from "@bgrid/core";
+import { defaultInMemoryCapabilities, InMemoryAdapter, type GridApi } from "@bgrid/core";
 import { BGrid } from "./bgrid";
 
 interface Row {
@@ -15,9 +15,11 @@ afterEach(() => cleanup());
 const makeApi = (): GridApi<Row> => {
   const snapshot = {
     queryState: { kind: "success" as const, viewQueryKey: "v", fetchedAt: 1 },
-    rows: [{ id: "r1", amount: 10 }],
+    rows: [{ kind: "data" as const, rowId: "r1", row: { id: "r1", amount: 10 } }],
     rowsStartIndex: 0,
     rowIdByIndex: ["r1"],
+    pinnedTop: [],
+    pinnedBottom: [],
     totalCount: 1,
     viewport: {
       scrollTop: 0,
@@ -52,11 +54,13 @@ const makeApi = (): GridApi<Row> => {
   return {
     subscribe: () => () => {},
     getSnapshot: () => snapshot,
+    getCapabilities: () => defaultInMemoryCapabilities(),
     subscribeCell: () => () => {},
     subscribeRow: () => () => {},
     subscribeViewport: () => () => {},
     getCellValue: () => 10,
     getRow: () => ({ id: "r1", amount: 10 }),
+    getRowId,
     getFormattedCellValue: () => "10",
     events: {
       rowClick: { subscribe: () => () => {} },
@@ -69,7 +73,7 @@ const makeApi = (): GridApi<Row> => {
     },
     getState: () =>
       ({
-        version: 2,
+        version: 3,
         columns: { order: ["amount"], widths: {}, hidden: [], pinned: {} },
         sort: [],
         expandedGroups: [],

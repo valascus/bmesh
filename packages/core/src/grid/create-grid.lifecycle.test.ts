@@ -80,22 +80,24 @@ describe("createGrid (construction + eager fetch)", () => {
     ).toThrow(GridConfigError);
   });
 
-  it("rejects non-empty groupBy in initialState until Phase 8", () => {
-    expect(() =>
-      createGrid({
-        adapter: baseAdapter(),
-        getRowId: (r) => r.id,
-        initialState: {
-          version: 1,
-          columns: { order: [], widths: {}, hidden: [], pinned: {} },
-          sort: undefined,
-          groupBy: [{ field: "amount" }],
-          expandedGroups: [],
-          expandedDetail: [],
-          selection: { kind: "explicit", rowIds: [] },
-        },
-      }),
-    ).toThrow(GridConfigError);
+  it("accepts valid non-empty groupBy in initialState", () => {
+    const grid = createGrid({
+      adapter: baseAdapter(),
+      getRowId: (r) => r.id,
+      enabled: false,
+      initialState: {
+        version: 1,
+        columns: { order: [], widths: {}, hidden: [], pinned: {} },
+        sort: undefined,
+        groupBy: [{ field: "amount" }],
+        expandedGroups: [],
+        expandedDetail: [],
+        selection: { kind: "explicit", rowIds: [] },
+      },
+    });
+
+    expect(grid.getState().groupBy).toEqual([{ field: "amount" }]);
+    grid.destroy();
   });
 
   it("rejects all-matching initial selection when unsupported", () => {

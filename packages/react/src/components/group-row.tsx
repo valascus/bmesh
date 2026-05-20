@@ -1,0 +1,154 @@
+import type { AggregationResult, NormalizedColumn } from "@bgrid/core";
+import { computeAriaColIndex } from "../aria/aria-attrs";
+import { PinnedColumnPane } from "./pinned-column-pane";
+
+export interface GroupRowProps<TRow = unknown> {
+  rowId: string;
+  level: number;
+  expanded: boolean;
+  label: string;
+  rowCount: number;
+  aggregations: AggregationResult;
+  ariaRowIndex: number;
+  offset: number;
+  height: number;
+  columns: {
+    start: readonly NormalizedColumn<TRow>[];
+    main: readonly NormalizedColumn<TRow>[];
+    end: readonly NormalizedColumn<TRow>[];
+    totalMainCount: number;
+  };
+  widths: Readonly<Record<string, number>>;
+  horizontalOffsets: Readonly<Record<string, number>>;
+  horizontalTotalWidth: number;
+  scrollLeft: number;
+  mainFirstIndex: number;
+  onToggle: () => void;
+}
+
+export const GroupRow = <TRow,>({
+  rowId,
+  level,
+  expanded,
+  label,
+  rowCount,
+  aggregations,
+  ariaRowIndex,
+  offset,
+  height,
+  columns,
+  widths,
+  horizontalOffsets,
+  horizontalTotalWidth,
+  scrollLeft,
+  mainFirstIndex,
+  onToggle,
+}: GroupRowProps<TRow>) => {
+  const firstCellId = columns.start[0]?.id ?? columns.main[0]?.id ?? columns.end[0]?.id;
+  const renderCell = (column: NormalizedColumn<TRow>, ariaColIndex: number, groupCell: boolean) => {
+    const hasAggregation = Object.prototype.hasOwnProperty.call(aggregations, column.id);
+    const aggregation = aggregations[column.id];
+    return (
+      <div
+        key={column.id}
+        role="gridcell"
+        aria-colindex={ariaColIndex}
+        className={groupCell ? "bgrid-cell bgrid-group-cell" : "bgrid-cell bgrid-group-aggregation"}
+        data-bgrid-column-id={column.id}
+        style={{ width: widths[column.id] ?? 120 }}
+      >
+        {groupCell ? (
+          <>
+            <button
+              type="button"
+              className="bgrid-group-toggle"
+              aria-label={`${expanded ? "Collapse" : "Expand"} group ${label}`}
+              onClick={onToggle}
+            >
+              <span aria-hidden="true">{expanded ? "▾" : "▸"}</span>
+              <span>{label}</span>
+            </button>
+            <span className="bgrid-group-count">{rowCount}</span>
+          </>
+        ) : hasAggregation ? (
+          String(aggregation)
+        ) : null}
+      </div>
+    );
+  };
+
+  return (
+    <div
+      role="row"
+      aria-rowindex={ariaRowIndex}
+      aria-level={level + 1}
+      aria-expanded={expanded}
+      data-bgrid-row-id={rowId}
+      className="bgrid-row bgrid-group-row"
+      style={{
+        insetBlockStart: 0,
+        height,
+        transform: `translateY(${offset}px)`,
+      }}
+    >
+      <PinnedColumnPane side="start">
+        {columns.start.map((column, index) =>
+          renderCell(
+            column,
+            computeAriaColIndex({
+              pane: "start",
+              index,
+              visibleStartCount: columns.start.length,
+              visibleMainCount: columns.totalMainCount,
+            }),
+            column.id === firstCellId,
+          ),
+        )}
+      </PinnedColumnPane>
+      <div className="bgrid-row-main bgrid-group-row-main">
+        <div
+          className="bgrid-row-inner"
+          style={{ width: horizontalTotalWidth, transform: `translateX(${-scrollLeft}px)` }}
+        >
+          {columns.main.map((column, index) => (
+            <div
+              key={column.id}
+              className="bgrid-cell-positioner"
+              style={{
+                position: "absolute",
+                insetInlineStart: horizontalOffsets[column.id] ?? 0,
+                width: widths[column.id] ?? 120,
+              }}
+            >
+              {renderCell(
+                column,
+                computeAriaColIndex({
+                  pane: "main",
+                  index,
+                  mainFirstIndex,
+                  visibleStartCount: columns.start.length,
+                  visibleMainCount: columns.totalMainCount,
+                }),
+                column.id === firstCellId,
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+      <PinnedColumnPane side="end">
+        {columns.end.map((column, index) =>
+          renderCell(
+            column,
+            computeAriaColIndex({
+              pane: "end",
+              index,
+              visibleStartCount: columns.start.length,
+              visibleMainCount: columns.totalMainCount,
+            }),
+            column.id === firstCellId,
+          ),
+        )}
+      </PinnedColumnPane>
+    </div>
+  );
+};

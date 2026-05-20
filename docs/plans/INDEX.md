@@ -35,8 +35,8 @@
 | 5 | Column UI + BaseUI defaults | - [x] | - [ ] |
 | 6 | Themes | - [x] | - [ ] |
 | 7 | Filtering UI | - [x] | - [x] |
-| 8 | Grouping + pinned summary rows | - [ ] | - [ ] |
-| 9 | Detail rows | - [ ] | - [ ] |
+| 8 | Grouping + pinned summary rows | - [x] | - [x] |
+| 9 | Detail rows | - [x] | - [ ] |
 | 10 | Conditional formatting | - [ ] | - [ ] |
 | 11 | Actions + context menu + bulk toolbar | - [ ] | - [ ] |
 | 12 | Select-all-across-pages | - [ ] | - [ ] |
@@ -219,15 +219,15 @@
 
 ## Phase 8 — Grouping + pinned summary rows
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ☑ plan written, implementation complete · **Plan file:** [2026-05-19-phase-08-grouping-pinned-summary-rows.md](./2026-05-19-phase-08-grouping-pinned-summary-rows.md)
 
-**Scope.** Server-side grouping in the `Query` round-trip: `groupBy: GroupClause[]` and `aggregations: AggregationClause[]`. Tree row model in core (synthetic Group Rows). Expand on a group row issues a child query with extended filter scoping to the group key, asks the adapter for sub-group aggregates or leaf rows. Group row rendering with expand chevron, level indentation, aggregate value display in their columns. Pinned summary rows: `pinnedTop` / `pinnedBottom` arrays in `GetRowsResponse` + grid config; sticky containers above/below virtualized viewport.
+**Scope.** Server-side grouping in the `Query` round-trip: `groupBy: GroupClause[]` and `aggregations: AggregationClause[]`. Core introduces a discriminated `RenderRow` body model for data and group rows while pinned rows remain separate sticky panels. Group rows support a hybrid expansion contract: inline child groups/leaf rows are used when supplied by the adapter, otherwise expansion issues a scoped child query. Group row rendering includes expand chevron, level indentation, row count, and aggregate value display. Pinned summary rows wire through both app-static config and `GetRowsResponse.pinnedTop` / `pinnedBottom`, with capability-gated adapter rows.
 
-**Packages touched.** `@bgrid/core`, `@bgrid/react`.
+**Packages touched.** `@bgrid/core`, `@bgrid/react`, `@bgrid/base-ui`, `apps/examples`.
 
 **Prerequisites.** Phases 1, 3.
 
-**Exit criteria.** Grouping by 1–3 levels works against `InMemoryAdapter`. Expand/collapse state persists in `GridState`. Pinned rows render correctly (top + bottom). Aggregations (sum/avg/count/min/max) round-trip through query. `aria-level`/`aria-expanded` on group rows verified.
+**Exit criteria.** Grouping by 1–3 levels works against `InMemoryAdapter`. Expand/collapse state persists in `GridState`. Pinned rows render correctly (top + bottom) and remain outside selection/copy/live-patch behavior. Aggregations (sum/avg/count/min/max) round-trip through query and render on group rows. `aria-level`/`aria-expanded` on group rows and pinned/body row indexing are verified. BaseUI column menu can group and ungroup field-backed columns.
 
 **Deliverables.** Server-side rollup with pinned grand totals.
 
@@ -237,9 +237,9 @@
 
 ## Phase 9 — Detail rows
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ⌛ plan written · **Plan file:** [2026-05-19-phase-09-detail-rows.md](./2026-05-19-phase-09-detail-rows.md)
 
-**Scope.** Bounded variable-height synthetic row variant: data rows stay fixed-height, expanded Detail Rows are variable-height (measured). `detailRenderer: (row, ctx) => ReactNode` on grid or special column. `detailExpanded: Set<string>` in `GridState`. Expand chevron column (auto-injected) or `gridApi.toggleDetail(rowId)`. Renderer recomputes layout when a detail expands/collapses; scroll position preserved via "scroll-anchor" technique. `aria-expanded` on the data row; detail row gets `role="row"` `aria-level={2}`. Keyboard: Right arrow expands; Left collapses (mirrors group rows).
+**Scope.** Bounded variable-height synthetic row variant: data/group rows stay fixed-height, expanded Detail Rows are variable-height (measured). React exposes `renderDetail` plus height bounds; core owns `toggleDetail`, `setDetailExpansion`, `setRenderRowHeight`, `expandedDetail`, and detail `RenderRow` projection. Renderer recomputes layout when detail expands/collapses or remeasures; scroll position is preserved via a scroll-anchor technique. `aria-expanded` lives on the parent data row; the detail row gets `role="row"` with a full-width `role="gridcell"`. Keyboard: Right arrow expands; Left collapses.
 
 **Packages touched.** `@bgrid/core` (variable-height path), `@bgrid/react` (chevron + render).
 

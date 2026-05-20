@@ -48,6 +48,34 @@ const initialRows: Row[] = Array.from({ length: rowCount }, (_, index) => ({
   updatedAt: `2026-05-${String((index % 28) + 1).padStart(2, "0")}`,
 }));
 
+const totalAmount = ((rowCount - 1) * rowCount) / 2 + rowCount * 0.5;
+const pinnedTopRows: readonly Row[] = [
+  {
+    id: "summary-top",
+    account: "Static summary row",
+    amount: totalAmount,
+    status: "ok",
+    region: "amer",
+    owner: "Operations",
+    score: 100,
+    segment: "enterprise",
+    updatedAt: "2026-05-20",
+  },
+];
+const pinnedBottomRows: readonly Row[] = [
+  {
+    id: "summary-bottom",
+    account: "Static disclosure row",
+    amount: 0,
+    status: "review",
+    region: "emea",
+    owner: "Compliance",
+    score: 0,
+    segment: "midmarket",
+    updatedAt: "2026-05-20",
+  },
+];
+
 const columns: ColumnDef<Row>[] = [
   { id: "id", field: "id", type: "string", header: "ID", width: 96, pinned: "start" },
   { id: "account", field: "account", type: "string", header: "Account", width: 280 },
@@ -129,7 +157,16 @@ export const BasicExample = () => {
       }),
   );
   const rowsRef = useRef<readonly Row[]>(initialRows);
-  const api = useGridApi<Row>({ adapter, getRowId });
+  const api = useGridApi<Row>({
+    adapter,
+    getRowId,
+    pinnedTop: pinnedTopRows,
+    pinnedBottom: pinnedBottomRows,
+  });
+
+  useEffect(() => {
+    api.setAggregations([{ function: "sum", field: "amount", as: "amount" }]);
+  }, [api]);
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;

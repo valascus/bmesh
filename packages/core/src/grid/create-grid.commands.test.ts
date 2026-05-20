@@ -305,7 +305,7 @@ describe("createGrid state mutators", () => {
     grid.destroy();
   });
 
-  it("applyState rejects non-empty groupBy", () => {
+  it("applyState accepts valid groupBy state without the temporary grouped rendering error", () => {
     const grid = createGrid({
       adapter: makeAdapter(),
       getRowId: (r) => r.id,
@@ -321,7 +321,31 @@ describe("createGrid state mutators", () => {
       expandedDetail: [],
       selection: { kind: "explicit", rowIds: [] },
     });
+    expect(r.ok).toBe(true);
+    expect(grid.getState().groupBy).toEqual([{ field: "amount" }]);
+    grid.destroy();
+  });
+
+  it("applyState still validates groupBy capabilities and schema", () => {
+    const adapter = makeAdapter();
+    adapter.capabilities.grouping.enabled = false;
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+    const r = grid.applyState({
+      version: 1,
+      columns: { order: [], widths: {}, hidden: [], pinned: {} },
+      sort: undefined,
+      groupBy: [{ field: "amount" }],
+      expandedGroups: [],
+      expandedDetail: [],
+      selection: { kind: "explicit", rowIds: [] },
+    });
     expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.kind).toBe("validation");
     grid.destroy();
   });
 
@@ -338,6 +362,165 @@ describe("createGrid state mutators", () => {
     if (state.selection.kind === "explicit") {
       expect(Array.isArray(state.selection.rowIds)).toBe(true);
     }
+    grid.destroy();
+  });
+
+  it("getState returns v3 and preserves initial aggregations", () => {
+    const aggregations = [{ field: "amount" as const, function: "sum" as const, as: "total" }];
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+      initialState: {
+        version: 3,
+        columns: { order: ["amount", "name"], widths: {}, hidden: [], pinned: {} },
+        sort: undefined,
+        expandedGroups: [],
+        expandedDetail: [],
+        selection: { kind: "explicit", rowIds: [] },
+        aggregations,
+      },
+    });
+
+    const state = grid.getState();
+
+    expect(state.version).toBe(3);
+    expect(state.aggregations).toBe(aggregations);
+    grid.destroy();
+  });
+
+  it("setGroupBy updates state and emits groupByChange", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+    const events: unknown[] = [];
+    grid.events.groupByChange.subscribe((event) => events.push(event));
+
+    const result = grid.setGroupBy([{ field: "amount" }]);
+
+    expect(result.ok).toBe(true);
+    expect(grid.getState().groupBy).toEqual([{ field: "amount" }]);
+    expect(events).toEqual([
+      {
+        groupBy: [{ field: "amount" }],
+        previousGroupBy: undefined,
+        source: "api",
+      },
+    ]);
+    grid.destroy();
+  });
+
+  it("setGroupBy clears expanded groups and emits groupExpansionChange when grouping changes", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+    const events: unknown[] = [];
+    grid.setGroupBy([{ field: "name" }]);
+    grid.setGroupExpansion(['group:name:string:"Alpha"']);
+    grid.events.groupExpansionChange.subscribe((event) => events.push(event));
+
+    const result = grid.setGroupBy([{ field: "amount" }]);
+
+    expect(result.ok).toBe(true);
+    expect(grid.getState().expandedGroups).toEqual([]);
+    expect(events).toEqual([
+      {
+        expandedGroups: [],
+        previousExpandedGroups: ['group:name:string:"Alpha"'],
+        source: "api",
+      },
+    ]);
+    grid.destroy();
+  });
+
+  it("setGroupBy preserves expanded parent groups when appending a level", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+    const events: unknown[] = [];
+    grid.setGroupBy([{ field: "name" }]);
+    grid.setGroupExpansion(['group:name:string:"Alpha"']);
+    grid.events.groupExpansionChange.subscribe((event) => events.push(event));
+
+    const result = grid.setGroupBy([{ field: "name" }, { field: "amount" }]);
+
+    expect(result.ok).toBe(true);
+    expect(grid.getState().expandedGroups).toEqual(['group:name:string:"Alpha"']);
+    expect(events).toEqual([]);
+    grid.destroy();
+  });
+
+  it("setAggregations persists clauses and emits aggregationsChange", () => {
+    const aggregations = [{ function: "sum" as const, field: "amount" as const, as: "amountSum" }];
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+    const events: unknown[] = [];
+    grid.events.aggregationsChange.subscribe((event) => events.push(event));
+
+    const result = grid.setAggregations(aggregations);
+
+    expect(result.ok).toBe(true);
+    expect(grid.getState().aggregations).toEqual(aggregations);
+    expect(events).toEqual([
+      {
+        aggregations,
+        previousAggregations: undefined,
+        source: "api",
+      },
+    ]);
+    grid.destroy();
+  });
+
+  it("setGroupExpansion stores expandedGroups and emits groupExpansionChange", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+    const events: unknown[] = [];
+    grid.events.groupExpansionChange.subscribe((event) => events.push(event));
+
+    const result = grid.setGroupExpansion(["group:amount:1"]);
+
+    expect(result.ok).toBe(true);
+    expect(grid.getState().expandedGroups).toEqual(["group:amount:1"]);
+    expect(events).toEqual([
+      {
+        expandedGroups: ["group:amount:1"],
+        previousExpandedGroups: [],
+        source: "api",
+      },
+    ]);
+    grid.destroy();
+  });
+
+  it("toggleGroup returns validation error for unknown unloaded group id", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+
+    const result = grid.toggleGroup("group:amount:1");
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.kind).toBe("validation");
     grid.destroy();
   });
 

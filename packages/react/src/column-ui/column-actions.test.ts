@@ -12,11 +12,13 @@ import {
   clearAllSorts,
   clearColumnSort,
   cycleColumnSort,
+  groupColumn,
   hideColumn,
   pinColumnEnd,
   pinColumnStart,
   setColumnSortDirection,
   setColumnWidth,
+  ungroupColumn,
   unpinColumn,
 } from "./column-actions";
 
@@ -37,7 +39,7 @@ const column = (id: string): NormalizedColumn<Row> => ({
 });
 
 const baseState = (sort: GridState<Row>["sort"] = undefined): GridState<Row> => ({
-  version: 2,
+  version: 3,
   columns: {
     order: ["name", "amount", "status"],
     widths: {},
@@ -50,12 +52,25 @@ const baseState = (sort: GridState<Row>["sort"] = undefined): GridState<Row> => 
   selection: { kind: "explicit", rowIds: [] },
 });
 
+const groupedState = (groupBy: GridState<Row>["groupBy"] = undefined): GridState<Row> => ({
+  ...baseState(),
+  groupBy,
+});
+
 const baseSnapshot = (overrides: Partial<GridSnapshot<Row>> = {}): GridSnapshot<Row> =>
   ({
     queryState: { kind: "idle" },
-    rows: [{ id: "r1", name: "Ada", amount: 7, status: "open" }],
+    rows: [
+      {
+        kind: "data",
+        rowId: "r1",
+        row: { id: "r1", name: "Ada", amount: 7, status: "open" },
+      },
+    ],
     rowsStartIndex: 0,
     rowIdByIndex: ["r1"],
+    pinnedTop: [],
+    pinnedBottom: [],
     viewport: { start: 0, end: 1 },
     columnLayout: {
       visibleStart: [],
@@ -81,6 +96,7 @@ const makeApi = ({
     getState: vi.fn(() => state),
     getSnapshot: vi.fn(() => snapshot),
     setSort: vi.fn(() => result),
+    setGroupBy: vi.fn(() => result),
     setColumnPinning: vi.fn(() => result),
     setColumnVisibility: vi.fn(() => result),
     setColumnWidth: vi.fn(() => result),
@@ -178,6 +194,33 @@ describe("column action helpers", () => {
     expect(setColumnWidth(api, "amount", 188)).toBe(result);
 
     expect(api.setColumnWidth).toHaveBeenCalledWith("amount", 188);
+  });
+
+  it("appends a column grouping without duplicating existing group clauses", () => {
+    const api = makeApi({
+      state: groupedState([{ field: "status" }]),
+    });
+
+    expect(groupColumn(api, "amount")).toBe(result);
+    expect(groupColumn(api, "status")).toEqual({ ok: true, value: undefined });
+
+    expect(api.setGroupBy).toHaveBeenCalledTimes(1);
+    expect(api.setGroupBy).toHaveBeenCalledWith([{ field: "status" }, { field: "amount" }]);
+  });
+
+  it("removes a column grouping and clears groupBy when the last clause is removed", () => {
+    const api = makeApi({
+      state: groupedState([{ field: "status" }, { field: "amount" }]),
+    });
+    const lastApi = makeApi({
+      state: groupedState([{ field: "amount" }]),
+    });
+
+    expect(ungroupColumn(api, "status")).toBe(result);
+    expect(ungroupColumn(lastApi, "amount")).toBe(result);
+
+    expect(api.setGroupBy).toHaveBeenCalledWith([{ field: "amount" }]);
+    expect(lastApi.setGroupBy).toHaveBeenCalledWith(undefined);
   });
 
   it("hides columns through GridApi when focus is elsewhere", () => {

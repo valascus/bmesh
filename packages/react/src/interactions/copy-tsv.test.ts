@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot, NormalizedColumn, RangeSelection } from "@bgrid/core";
+import type {
+  GridApi,
+  GridSnapshot,
+  GroupRow,
+  NormalizedColumn,
+  RangeSelection,
+} from "@bgrid/core";
 import { buildTsvForRange } from "./copy-tsv";
 
 interface Row {
@@ -15,9 +21,14 @@ const column = (id: string, copyable = true): NormalizedColumn<Row> => ({
 
 const snapshot = (overrides: Partial<GridSnapshot<Row>> = {}): GridSnapshot<Row> => ({
   queryState: { kind: "success", viewQueryKey: "q", fetchedAt: 0 },
-  rows: [{ id: "r2" }, { id: "r3" }],
+  rows: [
+    { kind: "data", rowId: "r2", row: { id: "r2" } },
+    { kind: "data", rowId: "r3", row: { id: "r3" } },
+  ],
   rowsStartIndex: 10,
   rowIdByIndex: ["r2", "r3"],
+  pinnedTop: [],
+  pinnedBottom: [],
   totalCount: 20,
   viewport: {
     scrollTop: 0,
@@ -109,12 +120,53 @@ describe("buildTsvForRange", () => {
       snapshot: snapshot({
         rowsStartIndex: 10,
         rowIdByIndex: ["r10", "r11"],
-        rows: [{ id: "r10" }, { id: "r11" }],
+        rows: [
+          { kind: "data", rowId: "r10", row: { id: "r10" } },
+          { kind: "data", rowId: "r11", row: { id: "r11" } },
+        ],
       }),
       range: range(["r10", "amount"], ["r12", "status"]),
     });
 
     expect(result).toEqual({ ok: false, reason: "unloaded-row" });
     expect(getFormattedCellValue).not.toHaveBeenCalled();
+  });
+
+  it("skips group rows inside a mixed copied range", () => {
+    const group: GroupRow<Row> = {
+      kind: "group",
+      id: 'group:id:string:"open"',
+      level: 0,
+      field: "id",
+      key: "open",
+      path: [{ field: "id", key: "open" }],
+      rowCount: 2,
+      aggregations: {},
+    };
+    const getFormattedCellValue = vi.fn(
+      (rowId: string, columnId: string) => `${rowId}:${columnId}`,
+    );
+
+    const result = buildTsvForRange({
+      api: { getFormattedCellValue } as unknown as GridApi<Row>,
+      snapshot: snapshot({
+        rows: [
+          { kind: "group", rowId: group.id, group, expanded: true },
+          { kind: "data", rowId: "r2", row: { id: "r2" } },
+        ],
+        rowIdByIndex: [group.id, "r2"],
+      }),
+      range: range([group.id, "account"], ["r2", "amount"]),
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      tsv: "r2:account\tr2:amount",
+      rowCount: 1,
+      columnCount: 2,
+      cellCount: 2,
+      skippedRowCount: 1,
+    });
+    expect(getFormattedCellValue).not.toHaveBeenCalledWith(group.id, "account");
   });
 });

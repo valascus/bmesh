@@ -232,8 +232,8 @@ describe("createGrid responses arriving after destroy", () => {
   });
 });
 
-describe("createGrid grouped response rejection", () => {
-  it("commits a validation error when adapter returns grouped response in Phase 2", async () => {
+describe("createGrid adapter response shape validation", () => {
+  it("commits a validation error when adapter returns grouped response for a flat query", async () => {
     const scheduler = createManualScheduler();
     const adapter = makeAdapter();
     const grid = createGrid({
@@ -249,7 +249,6 @@ describe("createGrid grouped response rejection", () => {
         selection: { kind: "explicit", rowIds: [] },
       },
     });
-    // Bypass the constructor's Phase-2 groupBy block by replacing getRows to return grouped.
     const orig = adapter.getRows.bind(adapter);
     adapter.getRows = (q, ctx) =>
       orig(
@@ -261,7 +260,6 @@ describe("createGrid grouped response rejection", () => {
         ctx,
       );
     await drain(scheduler);
-    // Grouped responses surface as a validation error.
     expect(grid.getSnapshot().queryState.kind).toBe("error");
     if (grid.getSnapshot().queryState.kind === "error") {
       expect((grid.getSnapshot().queryState as { error: { kind: string } }).error.kind).toBe(

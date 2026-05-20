@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { GridApi, GridSnapshot, NormalizedColumn } from "@bgrid/core";
@@ -32,9 +33,11 @@ const interactions: GridInteractionHandlers = {
 
 const makeSnapshot = (row: Row, rowsStartIndex: number): GridSnapshot<Row> => ({
   queryState: { kind: "success", viewQueryKey: "v", fetchedAt: 1 },
-  rows: [row],
+  rows: [{ kind: "data", rowId: row.id, row }],
   rowsStartIndex,
   rowIdByIndex: [row.id],
+  pinnedTop: [],
+  pinnedBottom: [],
   totalCount: 100,
   viewport: {
     scrollTop: rowsStartIndex * 32,

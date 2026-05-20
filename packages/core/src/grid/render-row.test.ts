@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import type { GroupRow } from "../grouping/group-rows";
+import { computeRenderRowMetrics, flattenRenderRows, type RenderRow } from "./render-row";
+
+interface Row {
+  id: string;
+  status: string;
+}
+
+const group = (overrides?: Partial<GroupRow<Row>>): GroupRow<Row> => ({
+  kind: "group",
+  id: 'group:status:string:"break"',
+  level: 0,
+  field: "status",
+  key: "break",
+  path: [{ field: "status", key: "break" }],
+  rowCount: 1,
+  aggregations: {},
+  children: { kind: "rows", rows: [{ id: "a", status: "break" }] },
+  ...overrides,
+});
+
+describe("flattenRenderRows", () => {
+  it("renders collapsed groups only", () => {
+    const groups = [group()];
+
+    expect(flattenRenderRows({ groups, expanded: new Set(), getRowId: (row) => row.id })).toEqual([
+      {
+        kind: "group",
+        rowId: 'group:status:string:"break"',
+        group: groups[0],
+        expanded: false,
+      },
+    ]);
+  });
+
+  it("renders inline leaf rows when a group is expanded", () => {
+    const groups = [group()];
+
+    expect(
+      flattenRenderRows({
+        groups,
+        expanded: new Set(['group:status:string:"break"']),
+        getRowId: (row) => row.id,
+      }),
+    ).toEqual([
+      {
+        kind: "group",
+        rowId: 'group:status:string:"break"',
+        group: groups[0],
+        expanded: true,
+      },
+      { kind: "data", rowId: "a", row: { id: "a", status: "break" } },
+    ]);
+  });
+
+  it("renders nested inline groups when each ancestor is expanded", () => {
+    const child = group({
+      id: 'group:status:string:"break"|status:string:"paused"',
+      level: 1,
+      key: "paused",
+      path: [
+        { field: "status", key: "break" },
+        { field: "status", key: "paused" },
+      ],
+    });
+    const groups = [group({ children: { kind: "groups", groups: [child] } })];
+
+    expect(
+      flattenRenderRows({
+        groups,
+        expanded: new Set(['group:status:string:"break"']),
+        getRowId: (row) => row.id,
+      }).map((row) => row.rowId),
+    ).toEqual([
+      'group:status:string:"break"',
+      'group:status:string:"break"|status:string:"paused"',
+    ]);
+  });
+
+  it("wraps flat rows as data render rows", () => {
+    expect(
+      flattenRenderRows({
+        rows: [{ id: "a", status: "break" }],
+        expanded: new Set(),
+        getRowId: (row) => row.id,
+      }),
+    ).toEqual([{ kind: "data", rowId: "a", row: { id: "a", status: "break" } }]);
+  });
+});
+
+describe("computeRenderRowMetrics", () => {
+  it("computes fixed-height offsets through row metrics", () => {
+    const rows = [
+      { kind: "data", rowId: "a", row: { id: "a", status: "break" } },
+      { kind: "group", rowId: "group:a", group: group(), expanded: false },
+    ] satisfies RenderRow<Row>[];
+
+    const metrics = computeRenderRowMetrics(rows, () => 32);
+
+    expect(metrics.totalHeight).toBe(64);
+    expect(metrics.offsets).toEqual([0, 32]);
+    expect(metrics.heights).toEqual([32, 32]);
+    expect(metrics.indexAtOffset(40)).toBe(1);
+  });
+});

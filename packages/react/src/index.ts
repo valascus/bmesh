@@ -4,11 +4,13 @@ export {
   clearAllSorts,
   clearColumnSort,
   cycleColumnSort,
+  groupColumn,
   hideColumn,
   pinColumnEnd,
   pinColumnStart,
   setColumnSortDirection,
   setColumnWidth,
+  ungroupColumn,
   unpinColumn,
 } from "./column-ui/column-actions";
 export { useCellValue } from "./hooks/use-cell-value";

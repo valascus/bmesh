@@ -1,5 +1,6 @@
 import type { Range } from "../adapter/query";
 import type { GridError } from "../adapter/errors";
+import type { GroupRow } from "../grouping/group-rows";
 import type { Patch } from "../live/patch";
 
 export interface RowCacheEntry<TRow> {
@@ -16,6 +17,7 @@ export interface RowCacheEntry<TRow> {
   startIndex: number;
   length: number;
   rows?: readonly TRow[];
+  groups?: readonly GroupRow<TRow>[];
   rowIdByIndex?: readonly string[];
   totalCount?: number;
   nextCursor?: string;
@@ -34,8 +36,10 @@ export interface RowCache<TRow> {
     viewKey: string,
     rangeKey: string,
     data: {
-      rows: readonly TRow[];
+      rows?: readonly TRow[];
+      groups?: readonly GroupRow<TRow>[];
       rowIdByIndex?: readonly string[];
+      length?: number;
       totalCount?: number;
       nextCursor?: string;
       prevCursor?: string;
@@ -184,18 +188,21 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
       const existing = bucket.byKey.get(rangeKey);
       const range = existing?.entry.range;
       const startIndex = existing?.entry.startIndex ?? 0;
+      const length =
+        data.length ?? data.rowIdByIndex?.length ?? data.rows?.length ?? data.groups?.length ?? 0;
       const entry: RowCacheEntry<TRow> = {
         state: "success",
         range:
           range ??
           (data.nextCursor !== undefined
-            ? { kind: "cursor", direction: "next", limit: data.rows.length }
-            : { kind: "offset", offset: startIndex, limit: data.rows.length }),
+            ? { kind: "cursor", direction: "next", limit: length }
+            : { kind: "offset", offset: startIndex, limit: length }),
         startIndex,
-        length: data.rows.length,
-        rows: data.rows,
+        length,
         fetchedAt: data.fetchedAt,
       };
+      if (data.rows !== undefined) entry.rows = data.rows;
+      if (data.groups !== undefined) entry.groups = data.groups;
       if (data.rowIdByIndex !== undefined) entry.rowIdByIndex = data.rowIdByIndex;
       if (data.totalCount !== undefined) entry.totalCount = data.totalCount;
       if (data.nextCursor !== undefined) entry.nextCursor = data.nextCursor;
