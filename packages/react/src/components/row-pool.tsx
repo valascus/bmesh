@@ -1,9 +1,12 @@
+import type { ReactNode } from "react";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import {
   computeRenderRowMetrics,
   type GridApi,
   type GridSnapshot,
   type NormalizedColumn,
+  type RangeSelection,
+  type RenderRow,
 } from "@bgrid/core";
 import { computeAriaColIndex, computeAriaRowIndex } from "../aria/aria-attrs";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
@@ -17,12 +20,18 @@ import { useRowElementMap } from "../intent/row-element-map";
 import type { RowElementMap } from "../intent/row-element-map";
 import { Cell } from "./cell";
 import { computeHorizontalWindow } from "./horizontal-window";
+import { DetailRow } from "./detail-row";
 import { GroupRow } from "./group-row";
 import { PinnedColumnPane } from "./pinned-column-pane";
+import type { DetailRendererContext } from "../types/bgrid-props";
 
-export interface RowPoolProps {
+export interface RowPoolProps<TRow = unknown> {
   interactions: GridInteractionHandlers;
   prefetchColumns?: number | undefined;
+  renderDetail?: ((context: DetailRendererContext<TRow>) => ReactNode) | undefined;
+  detailRowEstimatedHeight?: number | undefined;
+  detailRowMinHeight?: number | undefined;
+  detailRowMaxHeight?: number | undefined;
 }
 
 interface VirtualRowProps<TRow> {
@@ -47,6 +56,8 @@ interface VirtualRowProps<TRow> {
   rowMap: RowElementMap;
   interactions: GridInteractionHandlers;
   rangeMembershipPredicates: readonly RangeMembershipPredicate[];
+  detailExpanded?: boolean | undefined;
+  hasDetailRenderer: boolean;
 }
 
 const VirtualRow = <TRow,>({
@@ -66,6 +77,8 @@ const VirtualRow = <TRow,>({
   rowMap,
   interactions,
   rangeMembershipPredicates,
+  detailExpanded,
+  hasDetailRenderer,
 }: VirtualRowProps<TRow>) => {
   const ref = useRef<HTMLDivElement>(null);
   const isSelected = snapshot.selection.kind === "explicit" && snapshot.selection.rowIds.has(rowId);
@@ -89,6 +102,7 @@ const VirtualRow = <TRow,>({
       role="row"
       aria-rowindex={computeAriaRowIndex(absoluteIndex, snapshot.pinnedTop.length)}
       aria-selected={isSelected ? true : undefined}
+      aria-expanded={hasDetailRenderer ? Boolean(detailExpanded) : undefined}
       tabIndex={-1}
       data-bgrid-row-id={rowId}
       className={isSelected ? "bgrid-row bgrid-row-selected" : "bgrid-row"}
@@ -181,16 +195,37 @@ const VirtualRow = <TRow,>({
   );
 };
 
-export const RowPool = <TRow,>({ interactions, prefetchColumns = 3 }: RowPoolProps) => {
+const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
+
+export const RowPool = <TRow,>({
+  interactions,
+  prefetchColumns = 3,
+  renderDetail,
+  detailRowEstimatedHeight = DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT,
+  detailRowMinHeight,
+  detailRowMaxHeight,
+}: RowPoolProps<TRow>) => {
   const api = useGridApiContext<TRow>();
   const rowMap = useRowElementMap();
   const snapshot = useGridSnapshot(api);
   const { viewport, rows, rowsStartIndex, rowIdByIndex, columnLayout } = snapshot;
+  const rowsStartOffset = snapshot.rowsStartOffset ?? rowsStartIndex * viewport.rowHeight;
   const rowMetrics = useMemo(
-    () => computeRenderRowMetrics(rows, () => viewport.rowHeight),
-    [rows, viewport.rowHeight],
+    () =>
+      snapshot.renderRowMetrics ??
+      computeRenderRowMetrics(rows, (row: RenderRow<TRow>) =>
+        row.kind === "detail" ? detailRowEstimatedHeight : viewport.rowHeight,
+      ),
+    [detailRowEstimatedHeight, rows, snapshot.renderRowMetrics, viewport.rowHeight],
   );
-  const mainIds = columnLayout.visibleMain.map((column) => column.id);
+  const expandedDetailParents = useMemo(() => {
+    const parentRowIds = new Set<string>();
+    for (const row of rows) {
+      if (row.kind === "detail") parentRowIds.add(row.parentRowId);
+    }
+    return parentRowIds;
+  }, [rows]);
+  const mainIds = columnLayout.visibleMain.map((column: NormalizedColumn<TRow>) => column.id);
   const horizontalWindow = computeHorizontalWindow({
     order: mainIds,
     widths: columnLayout.widths,
@@ -204,16 +239,16 @@ export const RowPool = <TRow,>({ interactions, prefetchColumns = 3 }: RowPoolPro
   );
   const visibleColumnIds = useMemo(
     () => [
-      ...columnLayout.visibleStart.map((column) => column.id),
-      ...columnLayout.visibleMain.map((column) => column.id),
-      ...columnLayout.visibleEnd.map((column) => column.id),
+      ...columnLayout.visibleStart.map((column: NormalizedColumn<TRow>) => column.id),
+      ...columnLayout.visibleMain.map((column: NormalizedColumn<TRow>) => column.id),
+      ...columnLayout.visibleEnd.map((column: NormalizedColumn<TRow>) => column.id),
     ],
     [columnLayout.visibleEnd, columnLayout.visibleMain, columnLayout.visibleStart],
   );
   const rangeMembershipPredicates = useMemo(
     () =>
       snapshot.selection.kind === "explicit"
-        ? (snapshot.selection.ranges ?? []).map((range) =>
+        ? (snapshot.selection.ranges ?? []).map((range: RangeSelection) =>
             createRangeMembershipPredicate(range, rowIdByIndex, visibleColumnIds),
           )
         : [],
@@ -224,7 +259,8 @@ export const RowPool = <TRow,>({ interactions, prefetchColumns = 3 }: RowPoolPro
     <>
       {rows.map((row, index) => {
         const absoluteIndex = rowsStartIndex + index;
-        const rowOffset = rowsStartIndex * viewport.rowHeight + (rowMetrics.offsets[index] ?? 0);
+        const rowOffset = rowsStartOffset + (rowMetrics.offsets[index] ?? 0);
+        const rowHeight = rowMetrics.heights[index] ?? viewport.rowHeight;
         if (row.kind === "group") {
           return (
             <GroupRow
@@ -237,7 +273,7 @@ export const RowPool = <TRow,>({ interactions, prefetchColumns = 3 }: RowPoolPro
               aggregations={row.group.aggregations}
               ariaRowIndex={computeAriaRowIndex(absoluteIndex, snapshot.pinnedTop.length)}
               offset={rowOffset}
-              height={viewport.rowHeight}
+              height={rowHeight}
               columns={{
                 start: columnLayout.visibleStart,
                 main: mainColumns,
@@ -255,6 +291,25 @@ export const RowPool = <TRow,>({ interactions, prefetchColumns = 3 }: RowPoolPro
             />
           );
         }
+        if (row.kind === "detail") {
+          if (!renderDetail) return null;
+          return (
+            <DetailRow
+              key={index}
+              api={api}
+              row={row.row}
+              rowId={row.rowId}
+              parentRowId={row.parentRowId}
+              ariaRowIndex={computeAriaRowIndex(absoluteIndex, snapshot.pinnedTop.length)}
+              offset={rowOffset}
+              height={rowHeight}
+              minHeight={detailRowMinHeight}
+              maxHeight={detailRowMaxHeight}
+              renderDetail={renderDetail as (context: DetailRendererContext<TRow>) => ReactNode}
+              rowMap={rowMap}
+            />
+          );
+        }
         const rowId = row.rowId;
         if (rowId === undefined) return null;
         return (
@@ -267,7 +322,7 @@ export const RowPool = <TRow,>({ interactions, prefetchColumns = 3 }: RowPoolPro
             snapshot={snapshot}
             absoluteIndex={absoluteIndex}
             rowOffset={rowOffset}
-            rowHeight={viewport.rowHeight}
+            rowHeight={rowHeight}
             columns={{
               start: columnLayout.visibleStart,
               main: mainColumns,
@@ -282,6 +337,8 @@ export const RowPool = <TRow,>({ interactions, prefetchColumns = 3 }: RowPoolPro
             rowMap={rowMap}
             interactions={interactions}
             rangeMembershipPredicates={rangeMembershipPredicates}
+            detailExpanded={expandedDetailParents.has(rowId)}
+            hasDetailRenderer={renderDetail !== undefined}
           />
         );
       })}

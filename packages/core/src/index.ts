@@ -95,6 +95,7 @@ export { defaultFormatValue } from "./grid/default-format-value";
 export type { GridDiagnosticEvent } from "./grid/diagnostic";
 export type {
   AggregationsChangeEvent,
+  DetailExpansionChangeEvent,
   GroupByChangeEvent,
   GroupExpansionChangeEvent,
   GridScrollEvent,
@@ -130,13 +131,20 @@ export {
   canonicalizeViewQuery,
   validateSerializableValue,
 } from "./grid/query-key";
-export { computeRenderRowMetrics, flattenRenderRows, getDetailRowId, getRenderRowId, insertDetailRows } from "./grid/render-row";
+export {
+  computeRenderRowMetrics,
+  flattenRenderRows,
+  getDetailRowId,
+  getRenderRowId,
+  insertDetailRows,
+} from "./grid/render-row";
 export type {
   DataRenderRow,
   DetailRenderRow,
   GroupRenderRow,
   RenderRow,
   RenderRowHeightGetter,
+  RenderRowMetrics,
 } from "./grid/render-row";
 export { createDefaultScheduler } from "./grid/scheduler";
 export type { Scheduler } from "./grid/scheduler";

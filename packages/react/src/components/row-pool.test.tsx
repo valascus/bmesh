@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot, NormalizedColumn } from "@bgrid/core";
 import { BGridProvider } from "../hooks/use-grid-api-context";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
@@ -100,5 +100,61 @@ describe("<RowPool>", () => {
     expect(screen.getByRole("gridcell", { name: "r2:amount" })).toBe(amountCell);
     expect(row.getAttribute("data-bgrid-row-id")).toBe("r2");
     expect(row.getAttribute("aria-rowindex")).toBe("12");
+  });
+
+  it("renders detail rows with estimated height and marks the parent expanded", () => {
+    const row = { id: "r1", amount: 10, status: "open" };
+    const snapshot = {
+      ...makeSnapshot(row, 0),
+      rows: [
+        { kind: "data", rowId: "r1", row },
+        { kind: "detail", rowId: "detail:r1", parentRowId: "r1", row },
+      ],
+      rowIdByIndex: ["r1", "detail:r1"],
+      renderRowMetrics: {
+        totalHeight: 128,
+        offsets: [0, 32],
+        heights: [32, 96],
+        indexAtOffset: () => 0,
+      },
+      totalCount: 2,
+      viewport: {
+        ...makeSnapshot(row, 0).viewport,
+        containerHeight: 160,
+      },
+    } satisfies GridSnapshot<Row>;
+    const api = {
+      subscribe: () => () => {},
+      getSnapshot: () => snapshot,
+      getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
+      subscribeCell: () => () => {},
+      subscribeRow: () => () => {},
+      focusCell: () => ({ ok: true, value: undefined }),
+      setRenderRowHeight: vi.fn(() => ({ ok: true, value: undefined })),
+      _notifyRowClick: () => {},
+      _notifyRowFocus: () => {},
+    } as unknown as GridApi<Row>;
+
+    render(
+      <BGridProvider value={{ api, customRenderers: {} } as never}>
+        <RowElementMapProvider value={new Map()}>
+          <RowPool<Row>
+            interactions={interactions}
+            renderDetail={({ row: detailRow }) => <span>Audit {detailRow.id}</span>}
+            detailRowEstimatedHeight={80}
+            detailRowMinHeight={48}
+            detailRowMaxHeight={240}
+          />
+        </RowElementMapProvider>
+      </BGridProvider>,
+    );
+
+    const rows = screen.getAllByRole("row");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.getAttribute("aria-expanded")).toBe("true");
+    expect(rows[1]?.getAttribute("data-bgrid-row-id")).toBe("detail:r1");
+    expect(rows[1]?.style.height).toBe("96px");
+    expect(rows[1]?.style.transform).toBe("translateY(32px)");
+    expect(screen.getByRole("gridcell", { name: "Audit r1" })).not.toBeNull();
   });
 });

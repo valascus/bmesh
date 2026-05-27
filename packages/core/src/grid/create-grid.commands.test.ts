@@ -3,6 +3,7 @@ import { Operator } from "../filtering/operators";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { createManualScheduler } from "../testing/manual-scheduler";
 import { createGrid, GridConfigError } from "./create-grid";
+import type { DetailExpansionChangeEvent } from "./events";
 
 interface Row {
   id: string;
@@ -114,6 +115,7 @@ describe("createGrid column mutators", () => {
       getRowId: (r) => r.id,
       scheduler: createManualScheduler(),
       enabled: false,
+      detailRows: true,
     });
     const overlays = grid.setColumnOverlays([
       { id: "computed", type: "custom", valueGetter: (row) => row.amount * 2 },
@@ -156,6 +158,7 @@ describe("createGrid column mutators", () => {
       getRowId: (r) => r.id,
       scheduler: createManualScheduler(),
       enabled: false,
+      detailRows: true,
     });
 
     expect(grid.setColumnVisibility("amount", false).ok).toBe(true);
@@ -506,6 +509,150 @@ describe("createGrid state mutators", () => {
         source: "api",
       },
     ]);
+    grid.destroy();
+  });
+
+  it("setDetailExpansion stores unique ids in input order and emits detailExpansionChange", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+      detailRows: true,
+    });
+    const events: DetailExpansionChangeEvent[] = [];
+    grid.events.detailExpansionChange.subscribe((event) => events.push(event));
+
+    const result = grid.setDetailExpansion(["2", "1", "2"]);
+
+    expect(result.ok).toBe(true);
+    expect(grid.getState().expandedDetail).toEqual(["2", "1"]);
+    expect(events).toEqual([
+      {
+        expandedDetail: ["2", "1"],
+        previousExpandedDetail: [],
+        source: "api",
+      },
+    ]);
+    grid.destroy();
+  });
+
+  it("applyState restores expandedDetail and emits detailExpansionChange from state", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+      detailRows: true,
+    });
+    const events: DetailExpansionChangeEvent[] = [];
+    grid.events.detailExpansionChange.subscribe((event) => events.push(event));
+
+    const result = grid.applyState({
+      version: 3,
+      columns: { order: [], widths: {}, hidden: [], pinned: {} },
+      sort: undefined,
+      expandedGroups: [],
+      expandedDetail: ["4", "3", "4"],
+      selection: { kind: "explicit", rowIds: [] },
+    });
+
+    expect(result.ok).toBe(true);
+    expect(grid.getState().expandedDetail).toEqual(["4", "3"]);
+    expect(events).toEqual([
+      {
+        expandedDetail: ["4", "3"],
+        previousExpandedDetail: [],
+        source: "state",
+      },
+    ]);
+    grid.destroy();
+  });
+
+  it("toggleDetail toggles expandedDetail only for loaded data rows", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler,
+      detailRows: true,
+    });
+    await drain(scheduler);
+    const firstId = grid.getSnapshot().rows.find((row) => row.kind === "data")?.rowId;
+    if (firstId === undefined) throw new Error("expected loaded data row");
+
+    expect(grid.toggleDetail(firstId).ok).toBe(true);
+    expect(grid.getState().expandedDetail).toEqual([firstId]);
+    expect(grid.toggleDetail(firstId).ok).toBe(true);
+    expect(grid.getState().expandedDetail).toEqual([]);
+
+    const missing = grid.toggleDetail("9999");
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.error.kind).toBe("validation");
+    grid.destroy();
+  });
+
+  it("returns validation errors for detail APIs when detail rows are disabled", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({ adapter: makeAdapter(), getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+
+    const firstId = grid.getSnapshot().rows.find((row) => row.kind === "data")?.rowId;
+    if (firstId === undefined) throw new Error("expected loaded data row");
+
+    for (const result of [
+      grid.toggleDetail(firstId),
+      grid.setDetailExpansion([firstId]),
+      grid.setRenderRowHeight(`detail:${firstId}`, 88),
+    ]) {
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.kind).toBe("validation");
+    }
+    expect(grid.getState().expandedDetail).toEqual([]);
+    expect(grid.getSnapshot().rows.some((row) => row.kind === "detail")).toBe(false);
+    grid.destroy();
+  });
+
+  it("setRenderRowHeight rejects invalid heights", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+      detailRows: true,
+    });
+
+    for (const height of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const result = grid.setRenderRowHeight("detail:1", height);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.kind).toBe("validation");
+    }
+    grid.destroy();
+  });
+
+  it("setRenderRowHeight stores measured detail heights in the snapshot but not GridState", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler,
+      detailRows: true,
+    });
+    await drain(scheduler);
+    const firstId = grid.getSnapshot().rows.find((row) => row.kind === "data")?.rowId;
+    if (firstId === undefined) throw new Error("expected loaded data row");
+
+    expect(grid.toggleDetail(firstId).ok).toBe(true);
+    const detailId = `detail:${firstId}`;
+    expect(grid.getSnapshot().renderRowMetrics?.heights.slice(0, 2)).toEqual([32, 32]);
+
+    const result = grid.setRenderRowHeight(detailId, 88);
+
+    expect(result.ok).toBe(true);
+    expect(grid.getSnapshot().renderRowMetrics?.heights.slice(0, 2)).toEqual([32, 88]);
+    expect(grid.getSnapshot().renderRowMetrics?.offsets.slice(0, 3)).toEqual([0, 32, 120]);
+    expect(grid.getState().expandedDetail).toEqual([firstId]);
+    expect("renderRowMetrics" in grid.getState()).toBe(false);
     grid.destroy();
   });
 

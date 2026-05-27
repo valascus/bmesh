@@ -70,12 +70,23 @@ export interface GridToolbarContext<TRow> {
   clearAllColumnFilters: () => AdapterResult<void>;
 }
 
+export interface DetailRendererContext<TRow> {
+  api: GridApi<TRow>;
+  row: TRow;
+  rowId: string;
+  expanded: boolean;
+}
+
 export interface BGridSlots<_TRow> {
   renderLoading?: () => ReactNode;
   renderError?: (error: GridError) => ReactNode;
   renderEmpty?: () => ReactNode;
   renderColumnHeaderControls?: (context: ColumnHeaderSlotContext<_TRow>) => ReactNode;
   renderColumnFilterControl?: (context: ColumnFilterSlotContext<_TRow>) => ReactNode;
+  renderDetail?: (context: DetailRendererContext<_TRow>) => ReactNode;
+  detailRowEstimatedHeight?: number;
+  detailRowMinHeight?: number;
+  detailRowMaxHeight?: number;
 }
 
 interface BGridControlledProps<TRow> extends BGridSlots<TRow> {

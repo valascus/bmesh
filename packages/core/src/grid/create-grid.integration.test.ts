@@ -263,6 +263,140 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     grid.destroy();
   });
 
+  it("projects detail rows immediately after expanded flat data rows", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(20),
+      getRowId: (r) => r.id,
+      scheduler,
+      detailRows: true,
+      initialViewport: { containerHeight: 5 * 32, rowHeight: 32 },
+    });
+    await drain(scheduler);
+
+    const result = grid.toggleDetail("0");
+
+    expect(result.ok).toBe(true);
+    expect(
+      grid
+        .getSnapshot()
+        .rows.slice(0, 3)
+        .map((row) => row.kind),
+    ).toEqual(["data", "detail", "data"]);
+    expect(grid.getSnapshot().rowIdByIndex.slice(0, 3)).toEqual(["0", "detail:0", "1"]);
+    expect(grid.getRenderRow("detail:0")).toEqual({
+      kind: "detail",
+      rowId: "detail:0",
+      parentRowId: "0",
+      row: { id: "0", amount: 0, status: "open" },
+    });
+    grid.destroy();
+  });
+
+  it("rebases adjacent cached windows after expanded detail rows", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(20),
+      getRowId: (r) => r.id,
+      scheduler,
+      maxRowsPerRequest: 5,
+      prefetchRows: 0,
+      detailRows: true,
+      initialViewport: { containerHeight: 5 * 32, rowHeight: 32 },
+    });
+    await drain(scheduler);
+
+    expect(grid.getSnapshot().rowIdByIndex).toEqual(["0", "1", "2", "3", "4"]);
+    expect(grid.toggleDetail("0").ok).toBe(true);
+
+    grid.setViewport({ scrollTop: 5 * 32 });
+    await drain(scheduler);
+
+    expect(grid.getSnapshot().rowIdByIndex).toEqual(["4", "5", "6", "7", "8"]);
+    grid.destroy();
+  });
+
+  it("carries measured detail height into later window offsets", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(20),
+      getRowId: (r) => r.id,
+      scheduler,
+      maxRowsPerRequest: 5,
+      prefetchRows: 0,
+      detailRows: true,
+      initialViewport: { containerHeight: 5 * 32, rowHeight: 32 },
+    });
+    await drain(scheduler);
+    expect(grid.toggleDetail("0").ok).toBe(true);
+    expect(grid.setRenderRowHeight("detail:0", 96).ok).toBe(true);
+
+    grid.setViewport({ scrollTop: 5 * 32 });
+    await drain(scheduler);
+
+    expect(grid.getSnapshot().rowIdByIndex[0]).toBe("4");
+    expect(grid.getSnapshot().rowsStartOffset).toBe(224);
+    grid.destroy();
+  });
+
+  it("projects detail rows after grouped inline leaf rows but not after group rows", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(20),
+      getRowId: (r) => r.id,
+      scheduler,
+      detailRows: true,
+      initialState: {
+        version: 3,
+        columns: { order: [], widths: {}, hidden: [], pinned: {} },
+        sort: undefined,
+        groupBy: [{ field: "status" }],
+        expandedGroups: [],
+        expandedDetail: [],
+        selection: { kind: "explicit", rowIds: [] },
+      },
+    });
+    await drain(scheduler);
+    expect(grid.toggleGroup('group:status:string:"open"').ok).toBe(true);
+    expect(grid.toggleDetail("0").ok).toBe(true);
+
+    const rows = grid.getSnapshot().rows;
+    expect(rows.slice(0, 3).map((row) => row.kind)).toEqual(["group", "data", "detail"]);
+    expect(rows[0]?.rowId).toBe('group:status:string:"open"');
+    expect(rows[2]).toMatchObject({ kind: "detail", rowId: "detail:0", parentRowId: "0" });
+    grid.destroy();
+  });
+
+  it("prunes expanded detail ids for loaded parents that disappear after a refetch", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(20),
+      getRowId: (r) => r.id,
+      scheduler,
+      detailRows: true,
+      filterDebounceMs: 0,
+    });
+    await drain(scheduler);
+    expect(grid.toggleDetail("1").ok).toBe(true);
+    const events: unknown[] = [];
+    grid.events.detailExpansionChange.subscribe((event) => events.push(event));
+
+    const result = grid.setFilter({
+      kind: "predicate",
+      predicate: { field: "status", op: Operator.Eq, value: "open" },
+    });
+    expect(result.ok).toBe(true);
+    await drain(scheduler);
+
+    expect(grid.getState().expandedDetail).toEqual([]);
+    expect(events).toContainEqual({
+      expandedDetail: [],
+      previousExpandedDetail: ["1"],
+      source: "state",
+    });
+    grid.destroy();
+  });
+
   it("fetches a grouped view after switching from a loaded flat view", async () => {
     const scheduler = createManualScheduler();
     const grid = createGrid({

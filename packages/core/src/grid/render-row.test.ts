@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { GroupRow } from "../grouping/group-rows";
-import { computeRenderRowMetrics, flattenRenderRows, insertDetailRows, type RenderRow } from "./render-row";
+import {
+  computeRenderRowMetrics,
+  flattenRenderRows,
+  insertDetailRows,
+  type RenderRow,
+} from "./render-row";
 
 interface Row {
   id: string;
@@ -109,6 +114,31 @@ describe("insertDetailRows", () => {
 
     expect(insertDetailRows(rows, new Set(["group:a"]))).toEqual(rows);
   });
+
+  it("inserts detail rows after grouped inline leaf data rows only", () => {
+    const groups = [group()];
+    const rows = flattenRenderRows({
+      groups,
+      expanded: new Set(['group:status:string:"break"']),
+      getRowId: (row) => row.id,
+    });
+
+    expect(insertDetailRows(rows, new Set(["a", 'group:status:string:"break"']))).toEqual([
+      {
+        kind: "group",
+        rowId: 'group:status:string:"break"',
+        group: groups[0],
+        expanded: true,
+      },
+      { kind: "data", rowId: "a", row: { id: "a", status: "break" } },
+      {
+        kind: "detail",
+        rowId: "detail:a",
+        parentRowId: "a",
+        row: { id: "a", status: "break" },
+      },
+    ]);
+  });
 });
 
 describe("computeRenderRowMetrics", () => {
@@ -124,5 +154,18 @@ describe("computeRenderRowMetrics", () => {
     expect(metrics.offsets).toEqual([0, 32]);
     expect(metrics.heights).toEqual([32, 32]);
     expect(metrics.indexAtOffset(40)).toBe(1);
+  });
+
+  it("uses measured detail height supplied by the row height getter", () => {
+    const rows = [
+      { kind: "data", rowId: "a", row: { id: "a", status: "break" } },
+      { kind: "detail", rowId: "detail:a", parentRowId: "a", row: { id: "a", status: "break" } },
+    ] satisfies RenderRow<Row>[];
+
+    const metrics = computeRenderRowMetrics(rows, (row) => (row.kind === "detail" ? 96 : 32));
+
+    expect(metrics.totalHeight).toBe(128);
+    expect(metrics.offsets).toEqual([0, 32]);
+    expect(metrics.heights).toEqual([32, 96]);
   });
 });

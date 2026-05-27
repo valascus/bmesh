@@ -24,7 +24,7 @@ const BGridControlled = <TRow,>(props: Extract<BGridProps<TRow>, { api: GridApi<
 };
 
 const BGridInline = <TRow,>(props: Extract<BGridProps<TRow>, { adapter: unknown }>) => {
-  const api = useGridApi<TRow>(props);
+  const api = useGridApi<TRow>({ ...props, detailRows: props.renderDetail !== undefined });
   const customRenderers =
     props.customRenderers ?? (EMPTY_CUSTOM_RENDERERS as unknown as CustomRendererRegistry<TRow>);
   return (

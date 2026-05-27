@@ -49,8 +49,12 @@ const baseSnapshot = (): GridSnapshot<Row> => ({
 
 const makeApi = (initialSnapshot: GridSnapshot<Row> = baseSnapshot()) => {
   let snapshot = initialSnapshot;
+  let expandedDetail = new Set(
+    initialSnapshot.rows.filter((row) => row.kind === "detail").map((row) => row.parentRowId),
+  );
   const api = {
     getSnapshot: () => snapshot,
+    getState: vi.fn(() => ({ expandedDetail: [...expandedDetail] })),
     setSelection: vi.fn((selection: Selection<Row>) => {
       snapshot = { ...snapshot, selection };
       return { ok: true, value: undefined };
@@ -69,6 +73,36 @@ const makeApi = (initialSnapshot: GridSnapshot<Row> = baseSnapshot()) => {
       };
       return { ok: true, value: undefined };
     }),
+    toggleDetail: vi.fn((rowId: string) => {
+      if (expandedDetail.has(rowId)) {
+        expandedDetail.delete(rowId);
+        snapshot = {
+          ...snapshot,
+          rows: snapshot.rows.filter(
+            (row) => !(row.kind === "detail" && row.parentRowId === rowId),
+          ),
+        };
+      } else {
+        const parentIndex = snapshot.rows.findIndex(
+          (row) => row.kind === "data" && row.rowId === rowId,
+        );
+        const parent = snapshot.rows[parentIndex];
+        if (parentIndex === -1 || parent?.kind !== "data") {
+          return { ok: false, error: { kind: "validation", message: "Missing detail parent" } };
+        }
+        expandedDetail.add(rowId);
+        snapshot = {
+          ...snapshot,
+          rows: [
+            ...snapshot.rows.slice(0, parentIndex + 1),
+            { kind: "detail", rowId: `detail:${rowId}`, parentRowId: rowId, row: parent.row },
+            ...snapshot.rows.slice(parentIndex + 1),
+          ],
+        };
+      }
+      snapshot = { ...snapshot, rowIdByIndex: snapshot.rows.map((row) => row.rowId) };
+      return { ok: true, value: undefined };
+    }),
     getFormattedCellValue: vi.fn((rowId: string, columnId: string) => `${rowId}:${columnId}`),
     _notifyRowClick: vi.fn(),
   } as unknown as GridApi<Row>;
@@ -78,11 +112,16 @@ const makeApi = (initialSnapshot: GridSnapshot<Row> = baseSnapshot()) => {
 const Harness = ({
   api,
   onAnnounce,
+  hasDetailRows,
 }: {
   api: GridApi<Row>;
   onAnnounce?: (message: string) => void;
+  hasDetailRows?: boolean;
 }) => {
-  const interactions = useGridInteractions(api, onAnnounce ? { onAnnounce } : {});
+  const interactions = useGridInteractions(api, {
+    ...(onAnnounce ? { onAnnounce } : {}),
+    ...(hasDetailRows ? { hasDetailRows } : {}),
+  });
   return (
     <div data-testid="viewport" onKeyDown={interactions.onViewportKeyDown}>
       <div data-testid="row-r2" onClick={(event) => interactions.onRowClick("r2", event)} />
@@ -152,6 +191,28 @@ describe("useGridInteractions", () => {
     expect(getSnapshot().rows[0]).toMatchObject({ kind: "group", expanded: false });
   });
 
+  it("expands and collapses focused data-row detail with ArrowRight and ArrowLeft", () => {
+    const { api, getSnapshot } = makeApi();
+    render(<Harness api={api} hasDetailRows />);
+    const viewport = screen.getByTestId("viewport");
+    const detailApi = api as GridApi<Row> & {
+      toggleDetail: ReturnType<typeof vi.fn>;
+    };
+
+    fireEvent.keyDown(viewport, { key: "ArrowRight" });
+    expect(detailApi.toggleDetail).toHaveBeenLastCalledWith("r1");
+    expect(getSnapshot().rows[1]).toMatchObject({
+      kind: "detail",
+      rowId: "detail:r1",
+      parentRowId: "r1",
+    });
+    expect(api.focusCell).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(viewport, { key: "ArrowLeft" });
+    expect(detailApi.toggleDetail).toHaveBeenCalledTimes(2);
+    expect(getSnapshot().rows.map((row) => row.rowId)).toEqual(["r1", "r2", "r3"]);
+  });
+
   it("moves focus with arrow keys and extends ranges with Shift+Arrow", () => {
     const { api, getSnapshot } = makeApi();
     render(<Harness api={api} />);
@@ -192,6 +253,32 @@ describe("useGridInteractions", () => {
     expect([
       ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
     ]).toEqual([]);
+  });
+
+  it("skips detail rows for Ctrl+A and keyboard range navigation", () => {
+    const { api, getSnapshot } = makeApi({
+      ...baseSnapshot(),
+      rows: [
+        { kind: "data", rowId: "r1", row: { id: "r1", amount: 1 } },
+        { kind: "detail", rowId: "detail:r1", parentRowId: "r1", row: { id: "r1", amount: 1 } },
+        { kind: "data", rowId: "r2", row: { id: "r2", amount: 2 } },
+      ],
+      rowIdByIndex: ["r1", "detail:r1", "r2"],
+    });
+    render(<Harness api={api} hasDetailRows />);
+    const viewport = screen.getByTestId("viewport");
+
+    fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
+    expect([
+      ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
+    ]).toEqual(["r1", "r2"]);
+
+    fireEvent.keyDown(viewport, { key: "ArrowDown", shiftKey: true });
+    expect(getSnapshot().selection).toMatchObject({
+      kind: "explicit",
+      ranges: [{ anchor: { rowId: "r1", columnId: "id" }, focus: { rowId: "r2", columnId: "id" } }],
+    });
+    expect(api.focusCell).toHaveBeenLastCalledWith("r2", "id");
   });
 
   it("updates row selection from click modifiers", () => {
@@ -254,6 +341,38 @@ describe("useGridInteractions", () => {
 
     expect(writeText).toHaveBeenCalledWith("r1:id\tr1:amount");
     expect(announce).toHaveBeenCalledWith("Copied 2 cells");
+  });
+
+  it("announces skipped detail rows when copying a mixed range", async () => {
+    const { api } = makeApi({
+      ...baseSnapshot(),
+      rows: [
+        { kind: "data", rowId: "r1", row: { id: "r1", amount: 1 } },
+        { kind: "detail", rowId: "detail:r1", parentRowId: "r1", row: { id: "r1", amount: 1 } },
+        { kind: "data", rowId: "r2", row: { id: "r2", amount: 2 } },
+      ],
+      rowIdByIndex: ["r1", "detail:r1", "r2"],
+      selection: {
+        kind: "explicit",
+        rowIds: new Set(),
+        ranges: [
+          { anchor: { rowId: "r1", columnId: "id" }, focus: { rowId: "r2", columnId: "amount" } },
+        ],
+      },
+    });
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(Navigator.prototype, "clipboard", {
+      configurable: true,
+      get: () => ({ writeText }),
+    });
+    const announce = vi.fn();
+    render(<Harness api={api} onAnnounce={announce} />);
+
+    fireEvent.keyDown(screen.getByTestId("viewport"), { key: "c", ctrlKey: true });
+    await Promise.resolve();
+
+    expect(writeText).toHaveBeenCalledWith("r1:id\tr1:amount\r\nr2:id\tr2:amount");
+    expect(announce).toHaveBeenCalledWith("Copied 4 cells; skipped 1 non-data rows");
   });
 
   it("announces Ctrl+C with no focused cell or range selected", () => {

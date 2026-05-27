@@ -125,6 +125,51 @@ const columns: ColumnDef<Row>[] = [
   },
 ];
 
+const detailSlots = {
+  renderDetail: ({ row, rowId }: { row: Row; rowId: string }) => {
+    const reviewState = row.status === "ok" ? "Auto matched" : "Needs review";
+    const reason =
+      row.status === "hold"
+        ? "Amount or owner requires compliance approval"
+        : row.status === "review"
+          ? "Score threshold routed this account to operations"
+          : "Account, region, and owner signals are aligned";
+
+    return (
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "minmax(180px, 1fr) minmax(220px, 2fr) minmax(140px, auto)",
+          gap: 12,
+          alignItems: "center",
+          padding: "10px 14px",
+          color: "var(--bgrid-color-text, #1d2433)",
+          background: "var(--bgrid-color-surface-muted, #f6f8fb)",
+          borderBlockStart: "1px solid var(--bgrid-color-border, #d8dee8)",
+          borderBlockEnd: "1px solid var(--bgrid-color-border, #d8dee8)",
+          fontSize: 13,
+          lineHeight: 1.35,
+        }}
+      >
+        <div>
+          <strong>Audit</strong>
+          <div>
+            Row {rowId} updated {row.updatedAt}
+          </div>
+        </div>
+        <div>
+          <strong>Match reason</strong>
+          <div>{reason}</div>
+        </div>
+        <div>
+          <strong>{reviewState}</strong>
+          <div>{row.owner}</div>
+        </div>
+      </div>
+    );
+  },
+};
+
 const replaceRow = (rows: readonly Row[], rowId: string, fieldUpdates: Partial<Row>): Row[] => {
   const next = rows.slice();
   const index = next.findIndex((row) => row.id === rowId);
@@ -160,6 +205,7 @@ export const BasicExample = () => {
   const api = useGridApi<Row>({
     adapter,
     getRowId,
+    detailRows: true,
     pinnedTop: pinnedTopRows,
     pinnedBottom: pinnedBottomRows,
   });
@@ -269,6 +315,7 @@ export const BasicExample = () => {
       </div>
       <DefaultBGridToolbar api={api} />
       <BGrid
+        {...detailSlots}
         api={api}
         renderColumnHeaderControls={(context: ColumnHeaderSlotContext<Row>) => (
           <BGridColumnHeaderControls context={context} />

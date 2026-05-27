@@ -1,19 +1,52 @@
-import { useEffect, useRef } from "react";
-import { computeRenderRowMetrics } from "@bgrid/core";
+import type { ReactNode, UIEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { computeRenderRowMetrics, type RenderRow } from "@bgrid/core";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
+import { useRowElementMap } from "../intent/row-element-map";
+import type { DetailRendererContext } from "../types/bgrid-props";
 import { RowPool } from "./row-pool";
 
-export interface ViewportProps {
+export interface ViewportProps<TRow = unknown> {
   interactions: GridInteractionHandlers;
   prefetchColumns?: number | undefined;
+  renderDetail?: ((context: DetailRendererContext<TRow>) => ReactNode) | undefined;
+  detailRowEstimatedHeight?: number | undefined;
+  detailRowMinHeight?: number | undefined;
+  detailRowMaxHeight?: number | undefined;
 }
 
-export const Viewport = <TRow,>({ interactions, prefetchColumns = 3 }: ViewportProps) => {
+const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
+
+const getAnchorRowId = <TRow,>(rows: readonly RenderRow<TRow>[]): string | undefined => {
+  for (const row of rows) {
+    if (row.kind !== "detail") return row.rowId;
+  }
+  return rows[0]?.rowId;
+};
+
+export const Viewport = <TRow,>({
+  interactions,
+  prefetchColumns = 3,
+  renderDetail,
+  detailRowEstimatedHeight = DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT,
+  detailRowMinHeight,
+  detailRowMaxHeight,
+}: ViewportProps<TRow>) => {
   const api = useGridApiContext<TRow>();
   const snapshot = useGridSnapshot(api);
   const containerRef = useRef<HTMLDivElement>(null);
+  const rowMap = useRowElementMap();
+  const anchorRef = useRef<
+    | {
+        rowId: string;
+        top: number;
+        scrollTop: number;
+        totalHeight: number;
+      }
+    | undefined
+  >(undefined);
 
   useEffect(() => {
     const element = containerRef.current;
@@ -33,18 +66,65 @@ export const Viewport = <TRow,>({ interactions, prefetchColumns = 3 }: ViewportP
     return () => observer.disconnect();
   }, [api]);
 
-  const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
+  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     const scrollTop = event.currentTarget.scrollTop;
     const scrollLeft = event.currentTarget.scrollLeft;
     api.setViewport({ scrollTop, scrollLeft });
   };
 
-  const rowMetrics = computeRenderRowMetrics(snapshot.rows, () => snapshot.viewport.rowHeight);
+  const rowMetrics = useMemo(
+    () =>
+      snapshot.renderRowMetrics ??
+      computeRenderRowMetrics(snapshot.rows, (row: RenderRow<TRow>) =>
+        row.kind === "detail" ? detailRowEstimatedHeight : snapshot.viewport.rowHeight,
+      ),
+    [
+      detailRowEstimatedHeight,
+      snapshot.renderRowMetrics,
+      snapshot.rows,
+      snapshot.viewport.rowHeight,
+    ],
+  );
+
+  useLayoutEffect(() => {
+    const viewportElement = containerRef.current;
+    if (!viewportElement) return;
+
+    const previous = anchorRef.current;
+    if (previous && previous.scrollTop === snapshot.viewport.scrollTop) {
+      const previousAnchorElement = rowMap.get(previous.rowId);
+      if (previousAnchorElement) {
+        const top = previousAnchorElement.getBoundingClientRect().top;
+        const delta = top - previous.top;
+        if (delta !== 0 && previous.totalHeight !== rowMetrics.totalHeight) {
+          viewportElement.scrollTop += delta;
+          api.setViewport({
+            scrollTop: viewportElement.scrollTop,
+            scrollLeft: viewportElement.scrollLeft,
+          });
+        }
+      }
+    }
+
+    const anchorRowId = getAnchorRowId(snapshot.rows);
+    const anchorElement = anchorRowId ? rowMap.get(anchorRowId) : undefined;
+    anchorRef.current =
+      anchorRowId && anchorElement
+        ? {
+            rowId: anchorRowId,
+            top: anchorElement.getBoundingClientRect().top,
+            scrollTop: snapshot.viewport.scrollTop,
+            totalHeight: rowMetrics.totalHeight,
+          }
+        : undefined;
+  }, [api, rowMap, rowMetrics.totalHeight, snapshot.rows, snapshot.viewport.scrollTop]);
+
   const knownTotalHeight =
     snapshot.totalCount !== undefined ? snapshot.totalCount * snapshot.viewport.rowHeight : 0;
   const innerHeight = Math.max(
     knownTotalHeight,
-    snapshot.rowsStartIndex * snapshot.viewport.rowHeight + rowMetrics.totalHeight,
+    (snapshot.rowsStartOffset ?? snapshot.rowsStartIndex * snapshot.viewport.rowHeight) +
+      rowMetrics.totalHeight,
   );
   const innerWidth = snapshot.columnLayout.totalWidth;
 
@@ -58,7 +138,14 @@ export const Viewport = <TRow,>({ interactions, prefetchColumns = 3 }: ViewportP
       onKeyDown={interactions.onViewportKeyDown}
     >
       <div className="bgrid-viewport-spacer" style={{ height: innerHeight, width: innerWidth }}>
-        <RowPool<TRow> interactions={interactions} prefetchColumns={prefetchColumns} />
+        <RowPool<TRow>
+          interactions={interactions}
+          prefetchColumns={prefetchColumns}
+          renderDetail={renderDetail}
+          detailRowEstimatedHeight={detailRowEstimatedHeight}
+          detailRowMinHeight={detailRowMinHeight}
+          detailRowMaxHeight={detailRowMaxHeight}
+        />
       </div>
     </div>
   );

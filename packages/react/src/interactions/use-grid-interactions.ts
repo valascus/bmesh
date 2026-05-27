@@ -19,6 +19,7 @@ import {
 import { getVisibleCellNavigationTarget, getVisibleColumnIds } from "./visible-cell-navigation";
 
 export interface UseGridInteractionsOptions {
+  hasDetailRows?: boolean;
   onAnnounce?: (message: string) => void;
 }
 
@@ -55,6 +56,34 @@ const firstLoadedCell = <TRow>(api: GridApi<TRow>): CellRef | undefined => {
 
 const focusedOrFirstLoadedCell = <TRow>(api: GridApi<TRow>): CellRef | undefined =>
   api.getSnapshot().focusedCell ?? firstLoadedCell(api);
+
+const selectableDataRowIds = <TRow>(api: GridApi<TRow>): string[] => {
+  const snapshot = api.getSnapshot();
+  if (snapshot.rows.length === 0) return [...snapshot.rowIdByIndex];
+  return snapshot.rows.flatMap((row) => (row.kind === "data" ? [row.rowId] : []));
+};
+
+type DetailInteractionApi<TRow> = GridApi<TRow> & {
+  toggleDetail?: (rowId: string) => unknown;
+};
+
+const isDetailExpanded = <TRow>(api: GridApi<TRow>, rowId: string): boolean => {
+  const snapshot = api.getSnapshot();
+  if (
+    snapshot.rows.some((row) => row.kind === "detail" && row.parentRowId === rowId) ||
+    api.getState().expandedDetail.includes(rowId)
+  ) {
+    return true;
+  }
+  return false;
+};
+
+const toggleDetail = <TRow>(api: GridApi<TRow>, rowId: string): boolean => {
+  const detailApi = api as DetailInteractionApi<TRow>;
+  if (typeof detailApi.toggleDetail !== "function") return false;
+  detailApi.toggleDetail(rowId);
+  return true;
+};
 
 const setExplicitSelection = <TRow>(api: GridApi<TRow>, selection: Selection<TRow>): void => {
   api.setSelection(selection);
@@ -120,11 +149,12 @@ export const useGridInteractions = <TRow>(
         event.preventDefault();
         const snapshot = api.getSnapshot();
         const current = snapshot.selection.kind === "explicit" ? snapshot.selection : undefined;
+        const rowIds = selectableDataRowIds(api);
         setExplicitSelection(api, {
           kind: "explicit",
-          rowIds: new Set(snapshot.rowIdByIndex),
+          rowIds: new Set(rowIds),
           ...(current?.ranges ? { ranges: current.ranges } : {}),
-          ...(snapshot.rowIdByIndex[0] ? { rowAnchorId: snapshot.rowIdByIndex[0] } : {}),
+          ...(rowIds[0] ? { rowAnchorId: rowIds[0] } : {}),
         });
         return;
       }
@@ -163,6 +193,15 @@ export const useGridInteractions = <TRow>(
         if (shouldExpand || shouldCollapse) {
           event.preventDefault();
           api.toggleGroup(current.rowId);
+          return;
+        }
+      }
+      if (currentRenderRow?.kind === "data") {
+        const detailExpanded = isDetailExpanded(api, current.rowId);
+        const shouldExpand = key === "ArrowRight" && !detailExpanded && options.hasDetailRows;
+        const shouldCollapse = key === "ArrowLeft" && detailExpanded;
+        if ((shouldExpand || shouldCollapse) && toggleDetail(api, current.rowId)) {
+          event.preventDefault();
           return;
         }
       }

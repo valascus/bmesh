@@ -77,6 +77,25 @@ describe("visible cell navigation", () => {
     });
   });
 
+  it("skips detail rows when navigating vertically", () => {
+    const detailSnapshot = snapshot({
+      rows: [
+        { kind: "data", rowId: "r1", row: { id: "r1" } },
+        { kind: "detail", rowId: "detail:r1", parentRowId: "r1", row: { id: "r1" } },
+        { kind: "data", rowId: "r2", row: { id: "r2" } },
+      ],
+      rowIdByIndex: ["r1", "detail:r1", "r2"],
+    });
+
+    expect(
+      getVisibleCellNavigationTarget(
+        detailSnapshot,
+        { rowId: "r1", columnId: "name" },
+        { key: "ArrowDown" },
+      ),
+    ).toEqual({ rowId: "r2", columnId: "name" });
+  });
+
   it("clamps arrow targets at the first and last visible row or column", () => {
     expect(
       getVisibleCellNavigationTarget(

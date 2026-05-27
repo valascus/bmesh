@@ -88,6 +88,12 @@ export interface GroupExpansionChangeEvent {
   source: "api" | "state";
 }
 
+export interface DetailExpansionChangeEvent {
+  expandedDetail: readonly string[];
+  previousExpandedDetail: readonly string[];
+  source: "api" | "state";
+}
+
 export type GridWarningEvent =
   | {
       kind: "column-filter-dropped";

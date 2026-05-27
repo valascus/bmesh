@@ -32,7 +32,10 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
   const [rowMap] = useState(() => new Map<string, HTMLElement>());
   const [liveMessage, setLiveMessage] = useState("");
   const announcedInitialLoad = useRef(false);
-  const interactions = useGridInteractions(api, { onAnnounce: setLiveMessage });
+  const interactions = useGridInteractions(api, {
+    hasDetailRows: slots.renderDetail !== undefined,
+    onAnnounce: setLiveMessage,
+  });
   usePendingIntents(api, rowMap);
 
   useEffect(() => {
@@ -149,7 +152,14 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
             prefetchColumns={prefetchColumns}
           />
           {showViewport ? (
-            <Viewport<TRow> interactions={interactions} prefetchColumns={prefetchColumns} />
+            <Viewport<TRow>
+              interactions={interactions}
+              prefetchColumns={prefetchColumns}
+              renderDetail={slots.renderDetail}
+              detailRowEstimatedHeight={slots.detailRowEstimatedHeight}
+              detailRowMinHeight={slots.detailRowMinHeight}
+              detailRowMaxHeight={slots.detailRowMaxHeight}
+            />
           ) : null}
           <PinnedRowPanel
             position="bottom"

@@ -2,7 +2,7 @@ import type { FocusedCell, Selection } from "../selection/selection";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
 import type { ColumnLayoutState } from "./column-layout";
 import type { GridQueryState } from "./grid-state-machine";
-import type { RenderRow } from "./render-row";
+import type { RenderRow, RenderRowMetrics } from "./render-row";
 import type { ViewportState } from "./viewport";
 
 export interface ScrollToRowOptions {
@@ -31,7 +31,9 @@ export interface GridSnapshot<TRow> {
    */
   rows: readonly RenderRow<TRow>[];
   rowsStartIndex: number;
+  rowsStartOffset?: number;
   rowIdByIndex: readonly string[];
+  renderRowMetrics?: RenderRowMetrics;
   pinnedTop: readonly TRow[];
   pinnedBottom: readonly TRow[];
   totalCount?: number;

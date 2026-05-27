@@ -22,6 +22,11 @@ export const getVisibleColumnIds = <TRow>(snapshot: GridSnapshot<TRow>): string[
   ...snapshot.columnLayout.visibleEnd.map((column) => column.id),
 ];
 
+const getNavigableRowIds = <TRow>(snapshot: GridSnapshot<TRow>): readonly string[] => {
+  if (snapshot.rows.length === 0) return snapshot.rowIdByIndex;
+  return snapshot.rows.filter((row) => row.kind !== "detail").map((row) => row.rowId);
+};
+
 export const getVisibleRowCount = <TRow>(snapshot: GridSnapshot<TRow>): number => {
   const { containerHeight, rowHeight } = snapshot.viewport;
   if (containerHeight <= 0 || rowHeight <= 0) return 1;
@@ -36,7 +41,7 @@ export const getVisibleCellNavigationTarget = <TRow>(
   current: CellRef,
   input: CellNavigationInput,
 ): CellRef | undefined => {
-  const rowIds = snapshot.rowIdByIndex;
+  const rowIds = getNavigableRowIds(snapshot);
   const columnIds = getVisibleColumnIds(snapshot);
   if (rowIds.length === 0 || columnIds.length === 0) return undefined;
 

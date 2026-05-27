@@ -25,6 +25,7 @@ export type {
   BGridSlots,
   ColumnFilterSlotContext,
   ColumnHeaderSlotContext,
+  DetailRendererContext,
   GridToolbarContext,
   MessageReader,
   RenderContext,

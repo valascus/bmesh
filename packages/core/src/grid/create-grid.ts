@@ -33,6 +33,7 @@ import type { GridDiagnosticEvent } from "./diagnostic";
 import {
   createChannel,
   type AggregationsChangeEvent,
+  type DetailExpansionChangeEvent,
   type GridWarningEvent,
   type GroupByChangeEvent,
   type GroupExpansionChangeEvent,
@@ -60,7 +61,13 @@ import { createRowCache } from "./row-cache";
 import { createDefaultScheduler } from "./scheduler";
 import { createSubscriptionsStore } from "./subscriptions";
 import { validateAggregations, validateGroupBy } from "./group-validation";
-import { flattenRenderRows, getRenderRowId, type RenderRow } from "./render-row";
+import {
+  computeRenderRowMetrics,
+  flattenRenderRows,
+  getRenderRowId,
+  insertDetailRows,
+  type RenderRow,
+} from "./render-row";
 import { computeVisibleRange, type ViewportState } from "./viewport";
 
 export class GridConfigError extends Error {
@@ -176,6 +183,17 @@ const stringArraysEqual = (a: readonly string[], b: readonly string[]): boolean 
   return a.every((value, index) => value === b[index]);
 };
 
+const uniqueStrings = (values: readonly string[]): string[] => {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const value of values) {
+    if (seen.has(value)) continue;
+    seen.add(value);
+    result.push(value);
+  }
+  return result;
+};
+
 const stringSetsEqual = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => {
   if (a.size !== b.size) return false;
   for (const value of a) {
@@ -274,6 +292,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const locale = options.locale ?? "en-US";
   const messages = options.messages ?? {};
   const rowHeight = options.rowHeight ?? 32;
+  const detailRowsEnabled = options.detailRows === true;
+  const detailRowEstimatedHeight = options.detailRowEstimatedHeight ?? rowHeight;
   const prefetchRows = options.prefetchRows ?? 50;
   const maxRowsPerRequest = options.maxRowsPerRequest ?? 500;
   const maxCachedRanges = options.maxCachedRanges ?? 8;
@@ -443,7 +463,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     locale,
     rows: [],
     rowsStartIndex: 0,
+    rowsStartOffset: 0,
     rowIdByIndex: [],
+    renderRowMetrics: computeRenderRowMetrics([], () => rowHeight),
     pinnedTop: mergedPinnedTop(),
     pinnedBottom: mergedPinnedBottom(),
     viewport: initialViewport,
@@ -465,6 +487,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const groupByChangeChannel = createChannel<GroupByChangeEvent<TRow>>();
   const aggregationsChangeChannel = createChannel<AggregationsChangeEvent<TRow>>();
   const groupExpansionChangeChannel = createChannel<GroupExpansionChangeEvent>();
+  const detailExpansionChangeChannel = createChannel<DetailExpansionChangeEvent>();
   const diagnosticChannel = createChannel<GridDiagnosticEvent>();
   const warningChannel = createChannel<GridWarningEvent>();
 
@@ -486,6 +509,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   let latestObservedTerminalCount: number | undefined;
   let currentColumnsState = initialColumnsState;
   let expandedGroups = [...(initialState?.expandedGroups ?? [])];
+  let expandedDetail = uniqueStrings(initialState?.expandedDetail ?? []);
+  const measuredRenderRowHeights = new Map<string, number>();
+  const seenDetailParentRowIds = new Set<string>();
   const childGroupCache = new Map<string, GroupChildren<TRow>>();
   const childGroupInFlight = new Map<string, AbortController>();
   const abortChildGroupRequests = (): void => {
@@ -502,16 +528,35 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     renderRowById.clear();
   };
 
+  const getRenderRowHeight = (row: RenderRow<TRow>): number =>
+    row.kind === "detail"
+      ? (measuredRenderRowHeights.get(row.rowId) ?? detailRowEstimatedHeight)
+      : rowHeight;
+
+  const getRenderRowMetrics = (rows: readonly RenderRow<TRow>[]) =>
+    computeRenderRowMetrics(rows, getRenderRowHeight);
+
   const getEntryRenderRows = (entry: {
     rows?: readonly TRow[];
     groups?: readonly GroupRow<TRow>[];
-  }): RenderRow<TRow>[] =>
-    flattenRenderRows({
+  }): RenderRow<TRow>[] => {
+    const bodyRows = flattenRenderRows({
       ...(entry.rows !== undefined ? { rows: entry.rows } : {}),
       ...(entry.groups !== undefined ? { groups: entry.groups } : {}),
       expanded: new Set(expandedGroups),
       getRowId,
     });
+    return detailRowsEnabled ? insertDetailRows(bodyRows, new Set(expandedDetail)) : bodyRows;
+  };
+
+  const refreshProjectionMetadata = (): void => {
+    rowCache.forEach(currentViewQueryKey, (_rangeKey, entry) => {
+      if (entry.state !== "success" || !entry.groups) return;
+      const renderRows = getEntryRenderRows(entry);
+      entry.length = renderRows.length;
+      entry.rowIdByIndex = renderRows.map(getRenderRowId);
+    });
+  };
 
   const refreshRowByIdFromCache = (): void => {
     clearRowMaps();
@@ -522,6 +567,40 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         if (renderRow.kind === "data") rowById.set(renderRow.rowId, renderRow.row);
       }
     });
+  };
+
+  const markLoadedExpandedDetailParents = (): void => {
+    for (const rowId of expandedDetail) {
+      if (rowById.has(rowId)) seenDetailParentRowIds.add(rowId);
+    }
+  };
+
+  const pruneExpandedDetailToLoadedRows = (): void => {
+    if (expandedDetail.length === 0) return;
+    const previousExpandedDetail = expandedDetail;
+    expandedDetail = expandedDetail.filter((rowId) => {
+      if (!seenDetailParentRowIds.has(rowId)) return true;
+      return rowById.has(rowId);
+    });
+    if (stringArraysEqual(previousExpandedDetail, expandedDetail)) return;
+    for (const rowId of previousExpandedDetail) {
+      if (expandedDetail.includes(rowId)) continue;
+      measuredRenderRowHeights.delete(`detail:${rowId}`);
+    }
+    detailExpansionChangeChannel.emit({
+      expandedDetail,
+      previousExpandedDetail,
+      source: "state",
+    });
+    refreshProjectionMetadata();
+  };
+
+  const refreshDetailRuntimeFromCache = (): void => {
+    refreshProjectionMetadata();
+    refreshRowByIdFromCache();
+    markLoadedExpandedDetailParents();
+    pruneExpandedDetailToLoadedRows();
+    refreshRowByIdFromCache();
   };
 
   const updateCachedDataRenderRow = (rowId: string, row: TRow): void => {
@@ -555,6 +634,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     snap: GridSnapshot<TRow>,
     opts?: { provisional?: boolean },
   ): number => {
+    const loadedExpandedDetailCount = (): number => {
+      let count = 0;
+      for (const rowId of expandedDetail) {
+        if (rowById.has(rowId)) count += 1;
+      }
+      return count;
+    };
     const provisionalRowsNeeded = (): number =>
       Math.ceil(
         (snap.viewport.scrollTop + snap.viewport.containerHeight) / snap.viewport.rowHeight,
@@ -563,7 +649,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const loaded = rowCache.loadedRowCount(currentViewQueryKey);
       return opts?.provisional ? Math.max(loaded, provisionalRowsNeeded()) : loaded;
     }
-    if (plannerMode !== "random-access") return rowCache.loadedRowCount(currentViewQueryKey);
+    if (plannerMode !== "random-access") {
+      return rowCache.loadedRowCount(currentViewQueryKey) + loadedExpandedDetailCount();
+    }
     const known = computeTotalForScrollExtent({
       precision: capabilities.totalCount,
       ...(latestEstimatedTotalCount !== undefined
@@ -573,7 +661,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         ? { observedTerminalCount: latestObservedTerminalCount }
         : {}),
     });
-    if (known !== undefined) return known;
+    if (known !== undefined) return known + loadedExpandedDetailCount();
     const loaded = rowCache.loadedRowCount(currentViewQueryKey);
     if (!opts?.provisional) return loaded;
     return Math.max(loaded, provisionalRowsNeeded());
@@ -586,18 +674,27 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     const rows: RenderRow<TRow>[] = [];
     const rowIds: string[] = [];
     let cursor = visible.firstIndex;
-    // TODO(phase-9): grouped random-access adapters can return multiple cached windows whose
-    // start indexes need re-basing after expansion changes grow an earlier window.
+    let projectedIndexDelta = 0;
+    let projectedHeightDelta = 0;
+    let rowsStartOffset = visible.firstIndex * rowHeight;
     for (const entry of rowCache.entriesByStartIndex(currentViewQueryKey)) {
       if (entry.state !== "success") continue;
       const entryRenderRows = getEntryRenderRows(entry);
       if (entryRenderRows.length === 0) continue;
-      const entryEnd = entry.startIndex + entryRenderRows.length - 1;
+      const projectedStart = entry.startIndex + projectedIndexDelta;
+      const entryTop = entry.startIndex * rowHeight + projectedHeightDelta;
+      const entryMetrics = getRenderRowMetrics(entryRenderRows);
+      const entryEnd = projectedStart + entryRenderRows.length - 1;
+      projectedIndexDelta += entryRenderRows.length - entry.length;
+      projectedHeightDelta += entryMetrics.totalHeight - entry.length * rowHeight;
       if (entryEnd < cursor) continue;
-      if (entry.startIndex > cursor) break;
-      const offset = cursor - entry.startIndex;
+      if (projectedStart > cursor) break;
+      const offset = cursor - projectedStart;
       const take = Math.min(entryEnd, visible.lastIndex) - cursor + 1;
       if (take <= 0) continue;
+      if (rows.length === 0) {
+        rowsStartOffset = entryTop + (entryMetrics.offsets[offset] ?? 0);
+      }
       const visibleRows = entryRenderRows.slice(offset, offset + take);
       rows.push(...visibleRows);
       rowIds.push(...visibleRows.map(getRenderRowId));
@@ -609,7 +706,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         ...snap,
         rows: [],
         rowsStartIndex: 0,
+        rowsStartOffset: 0,
         rowIdByIndex: [],
+        renderRowMetrics: getRenderRowMetrics([]),
         pinnedTop: mergedPinnedTop(),
         pinnedBottom: mergedPinnedBottom(),
       };
@@ -621,7 +720,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       ...snap,
       rows,
       rowsStartIndex: visible.firstIndex,
+      rowsStartOffset,
       rowIdByIndex: rowIds,
+      renderRowMetrics: getRenderRowMetrics(rows),
       pinnedTop: mergedPinnedTop(),
       pinnedBottom: mergedPinnedBottom(),
     };
@@ -734,8 +835,24 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   };
 
   const reprojectAfterGroupExpansionChange = (): void => {
-    refreshGroupedProjectionMetadata();
-    refreshRowByIdFromCache();
+    refreshDetailRuntimeFromCache();
+    subscriptionsStore.update((s) => projectVisibleRange(s));
+  };
+
+  const emitDetailExpansionIfChanged = (
+    previousExpandedDetail: readonly string[],
+    source: "api" | "state",
+  ): void => {
+    if (stringArraysEqual(previousExpandedDetail, expandedDetail)) return;
+    detailExpansionChangeChannel.emit({
+      expandedDetail,
+      previousExpandedDetail,
+      source,
+    });
+  };
+
+  const reprojectAfterDetailExpansionChange = (): void => {
+    refreshDetailRuntimeFromCache();
     subscriptionsStore.update((s) => projectVisibleRange(s));
   };
 
@@ -980,11 +1097,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           successData.rows = response.rows;
           successData.rowIdByIndex = response.rows.map((r) => getRowId(r));
         } else {
-          const renderRows = flattenRenderRows({
-            groups: response.groups,
-            expanded: new Set(expandedGroups),
-            getRowId,
-          });
+          const renderRows = getEntryRenderRows({ groups: response.groups });
           successData.groups = response.groups;
           successData.rowIdByIndex = renderRows.map(getRenderRowId);
           successData.length = renderRows.length;
@@ -994,7 +1107,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         if (response.prevCursor !== undefined) successData.prevCursor = response.prevCursor;
         rowCache.commitSuccess(requestForViewKey, rangeKey, successData);
         if (response.kind === "grouped") pruneExpandedGroupsToLoadedGroups();
-        refreshRowByIdFromCache();
+        refreshDetailRuntimeFromCache();
         dispatchQueryEvent({
           kind: "visible-range-success",
           viewQueryKey: requestForViewKey,
@@ -1138,7 +1251,17 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
     // Structural patches.
     const result = rowCache.applyStructuralPatch(currentViewQueryKey, patch);
-    refreshRowByIdFromCache();
+    if (patch.kind === "row-delete" && expandedDetail.includes(patch.rowId)) {
+      const previousExpandedDetail = expandedDetail;
+      expandedDetail = expandedDetail.filter((rowId) => rowId !== patch.rowId);
+      measuredRenderRowHeights.delete(`detail:${patch.rowId}`);
+      detailExpansionChangeChannel.emit({
+        expandedDetail,
+        previousExpandedDetail,
+        source: "state",
+      });
+    }
+    refreshDetailRuntimeFromCache();
     if (result.invalidatedRangeKeys.length > 0) {
       for (const rangeKey of result.invalidatedRangeKeys) {
         diagnosticChannel.emit({
@@ -1478,11 +1601,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         successData.rows = response.rows;
         successData.rowIdByIndex = response.rows.map((r) => getRowId(r));
       } else {
-        const renderRows = flattenRenderRows({
-          groups: response.groups,
-          expanded: new Set(expandedGroups),
-          getRowId,
-        });
+        const renderRows = getEntryRenderRows({ groups: response.groups });
         successData.groups = response.groups;
         successData.rowIdByIndex = renderRows.map(getRenderRowId);
         successData.length = renderRows.length;
@@ -1492,7 +1611,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (response.prevCursor !== undefined) successData.prevCursor = response.prevCursor;
       rowCache.commitSuccess(requestForViewKey, rangeKey, successData);
       if (response.kind === "grouped") pruneExpandedGroupsToLoadedGroups();
-      refreshRowByIdFromCache();
+      refreshDetailRuntimeFromCache();
       dispatchQueryEvent({
         kind: "visible-range-success",
         viewQueryKey: requestForViewKey,
@@ -1599,6 +1718,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       groupByChange: groupByChangeChannel.observable,
       aggregationsChange: aggregationsChangeChannel.observable,
       groupExpansionChange: groupExpansionChangeChannel.observable,
+      detailExpansionChange: detailExpansionChangeChannel.observable,
       diagnostic: diagnosticChannel.observable,
       warning: warningChannel.observable,
     },
@@ -1773,6 +1893,62 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       }
       return ok(undefined);
     },
+    toggleDetail(rowId) {
+      const guard = ensureNotDestroyed();
+      if (guard) return guard;
+      if (!detailRowsEnabled) {
+        return err(gridError("validation", "Detail rows are not enabled for this grid."));
+      }
+      if (!rowById.has(rowId)) {
+        return err(
+          gridError("validation", `toggleDetail: row "${rowId}" is not in the loaded window.`),
+        );
+      }
+      const previousExpandedDetail = expandedDetail;
+      if (expandedDetail.includes(rowId)) {
+        expandedDetail = expandedDetail.filter((id) => id !== rowId);
+        measuredRenderRowHeights.delete(`detail:${rowId}`);
+      } else {
+        expandedDetail = [...expandedDetail, rowId];
+        seenDetailParentRowIds.add(rowId);
+      }
+      emitDetailExpansionIfChanged(previousExpandedDetail, "api");
+      reprojectAfterDetailExpansionChange();
+      return ok(undefined);
+    },
+    setDetailExpansion(expanded) {
+      const guard = ensureNotDestroyed();
+      if (guard) return guard;
+      if (!detailRowsEnabled) {
+        return err(gridError("validation", "Detail rows are not enabled for this grid."));
+      }
+      const previousExpandedDetail = expandedDetail;
+      expandedDetail = uniqueStrings(expanded);
+      for (const rowId of previousExpandedDetail) {
+        if (expandedDetail.includes(rowId)) continue;
+        measuredRenderRowHeights.delete(`detail:${rowId}`);
+      }
+      for (const rowId of expandedDetail) {
+        if (rowById.has(rowId)) seenDetailParentRowIds.add(rowId);
+      }
+      emitDetailExpansionIfChanged(previousExpandedDetail, "api");
+      reprojectAfterDetailExpansionChange();
+      return ok(undefined);
+    },
+    setRenderRowHeight(rowId, height) {
+      const guard = ensureNotDestroyed();
+      if (guard) return guard;
+      if (!detailRowsEnabled) {
+        return err(gridError("validation", "Detail rows are not enabled for this grid."));
+      }
+      if (!Number.isFinite(height) || height <= 0) {
+        return err(gridError("validation", "setRenderRowHeight: height must be finite and > 0."));
+      }
+      if (measuredRenderRowHeights.get(rowId) === height) return ok(undefined);
+      measuredRenderRowHeights.set(rowId, height);
+      subscriptionsStore.update((s) => projectVisibleRange(s));
+      return ok(undefined);
+    },
     setColumnOverlays(newOverlays) {
       const guard = ensureNotDestroyed();
       if (guard) return guard;
@@ -1854,6 +2030,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
             ...(migratedState.aggregations !== undefined
               ? { aggregations: migratedState.aggregations }
               : {}),
+            expandedDetail: migratedState.expandedDetail,
           }
         : migratedState;
       const v = validateApplyState(effectiveState);
@@ -1869,6 +2046,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const previousGroupBy = currentViewQuery.groupBy;
       const previousAggregations = currentViewQuery.aggregations;
       const previousExpandedGroups = expandedGroups;
+      const previousExpandedDetail = expandedDetail;
       const previousKey = currentViewQueryKey;
       const previousSelection = subscriptionsStore.getSnapshot().selection;
       currentColumnsState = effectiveState.columns;
@@ -1886,6 +2064,14 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       expandedGroups = groupClausesEqual(previousGroupBy, currentViewQuery.groupBy)
         ? [...effectiveState.expandedGroups]
         : [];
+      expandedDetail = uniqueStrings(effectiveState.expandedDetail);
+      for (const rowId of previousExpandedDetail) {
+        if (expandedDetail.includes(rowId)) continue;
+        measuredRenderRowHeights.delete(`detail:${rowId}`);
+      }
+      for (const rowId of expandedDetail) {
+        if (rowById.has(rowId)) seenDetailParentRowIds.add(rowId);
+      }
       pendingInitialColumnFilterWarnings = [];
       const stateChangesViewQuery = previousKey !== currentViewQueryKey;
       if (stateChangesViewQuery) {
@@ -1949,6 +2135,14 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           source: "state",
         });
       }
+      if (!stringArraysEqual(previousExpandedDetail, expandedDetail)) {
+        reprojectAfterDetailExpansionChange();
+        detailExpansionChangeChannel.emit({
+          expandedDetail,
+          previousExpandedDetail,
+          source: "state",
+        });
+      }
       if (!selectionsEqual(previousSelection, selection)) {
         selectionChangeChannel.emit({
           selection,
@@ -1966,7 +2160,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         columns: currentColumnsState,
         sort: currentViewQuery.sort,
         expandedGroups,
-        expandedDetail: [],
+        expandedDetail,
         selection: stateSelection,
       };
       if (currentProgrammaticFilter !== undefined) result.filter = currentProgrammaticFilter;

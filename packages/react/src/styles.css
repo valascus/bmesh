@@ -124,6 +124,24 @@
   --bgrid-row-selected: 1;
 }
 
+.bgrid-detail-row {
+  display: block;
+  overflow: visible;
+}
+
+.bgrid-detail-cell {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  inline-size: 100%;
+  min-block-size: 100%;
+  overflow: visible;
+}
+
+.bgrid-detail-content {
+  box-sizing: border-box;
+  inline-size: 100%;
+}
+
 .bgrid-group-row,
 .bgrid-pinned-row {
   display: grid;

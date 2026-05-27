@@ -95,4 +95,42 @@ describe("<Viewport>", () => {
     expect(spacer?.style.height).toBe("3200px");
     expect(spacer?.style.width).toBe("800px");
   });
+
+  it("includes detail render-row height in the spacer", () => {
+    const row = { id: "r1" };
+    const snapshotWithDetail = {
+      ...snapshot,
+      rows: [
+        { kind: "data", rowId: "r1", row },
+        { kind: "detail", rowId: "detail:r1", parentRowId: "r1", row },
+      ],
+      rowsStartIndex: 4,
+      rowsStartOffset: 224,
+      rowIdByIndex: ["r1", "detail:r1"],
+      totalCount: 1,
+      renderRowMetrics: {
+        totalHeight: 128,
+        offsets: [0, 32],
+        heights: [32, 96],
+        indexAtOffset: () => 0,
+      },
+    } satisfies GridSnapshot<Row>;
+    const api = {
+      subscribe: () => () => {},
+      getSnapshot: () => snapshotWithDetail,
+      setViewport: vi.fn(),
+      focusCell: () => ({ ok: true, value: undefined }),
+    } as unknown as GridApi<Row>;
+
+    render(
+      <BGridProvider value={{ api, customRenderers: {} } as never}>
+        <RowElementMapProvider value={new Map()}>
+          <Viewport<Row> interactions={interactions} detailRowEstimatedHeight={80} />
+        </RowElementMapProvider>
+      </BGridProvider>,
+    );
+
+    const spacer = screen.getByRole("rowgroup").firstElementChild as HTMLElement | null;
+    expect(spacer?.style.height).toBe("352px");
+  });
 });

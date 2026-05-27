@@ -169,4 +169,33 @@ describe("buildTsvForRange", () => {
     });
     expect(getFormattedCellValue).not.toHaveBeenCalledWith(group.id, "account");
   });
+
+  it("skips detail rows inside a mixed copied range", () => {
+    const getFormattedCellValue = vi.fn(
+      (rowId: string, columnId: string) => `${rowId}:${columnId}`,
+    );
+
+    const result = buildTsvForRange({
+      api: { getFormattedCellValue } as unknown as GridApi<Row>,
+      snapshot: snapshot({
+        rows: [
+          { kind: "data", rowId: "r2", row: { id: "r2" } },
+          { kind: "detail", rowId: "detail:r2", parentRowId: "r2", row: { id: "r2" } },
+          { kind: "data", rowId: "r3", row: { id: "r3" } },
+        ],
+        rowIdByIndex: ["r2", "detail:r2", "r3"],
+      }),
+      range: range(["r2", "account"], ["r3", "amount"]),
+    });
+
+    expect(result).toEqual({
+      ok: true,
+      tsv: "r2:account\tr2:amount\r\nr3:account\tr3:amount",
+      rowCount: 2,
+      columnCount: 2,
+      cellCount: 4,
+      skippedRowCount: 1,
+    });
+    expect(getFormattedCellValue).not.toHaveBeenCalledWith("detail:r2", "account");
+  });
 });

@@ -36,7 +36,7 @@
 | 6 | Themes | - [x] | - [ ] |
 | 7 | Filtering UI | - [x] | - [x] |
 | 8 | Grouping + pinned summary rows | - [x] | - [x] |
-| 9 | Detail rows | - [x] | - [ ] |
+| 9 | Detail rows | - [x] | - [x] |
 | 10 | Conditional formatting | - [ ] | - [ ] |
 | 11 | Actions + context menu + bulk toolbar | - [ ] | - [ ] |
 | 12 | Select-all-across-pages | - [ ] | - [ ] |
@@ -237,7 +237,7 @@
 
 ## Phase 9 — Detail rows
 
-**Status:** ⌛ plan written · **Plan file:** [2026-05-19-phase-09-detail-rows.md](./2026-05-19-phase-09-detail-rows.md)
+**Status:** ✅ implementation complete · **Plan file:** [2026-05-19-phase-09-detail-rows.md](./2026-05-19-phase-09-detail-rows.md)
 
 **Scope.** Bounded variable-height synthetic row variant: data/group rows stay fixed-height, expanded Detail Rows are variable-height (measured). React exposes `renderDetail` plus height bounds; core owns `toggleDetail`, `setDetailExpansion`, `setRenderRowHeight`, `expandedDetail`, and detail `RenderRow` projection. Renderer recomputes layout when detail expands/collapses or remeasures; scroll position is preserved via a scroll-anchor technique. `aria-expanded` lives on the parent data row; the detail row gets `role="row"` with a full-width `role="gridcell"`. Keyboard: Right arrow expands; Left collapses.
 

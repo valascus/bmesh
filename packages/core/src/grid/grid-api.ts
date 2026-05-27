@@ -15,6 +15,7 @@ import type { GridDiagnosticEvent } from "./diagnostic";
 import type {
   GridWarningEvent,
   AggregationsChangeEvent,
+  DetailExpansionChangeEvent,
   GroupByChangeEvent,
   GroupExpansionChangeEvent,
   GridScrollEvent,
@@ -40,6 +41,8 @@ export interface CreateGridOptions<TRow> {
   locale?: string;
   messages?: Record<string, string>;
   rowHeight?: number;
+  detailRows?: boolean;
+  detailRowEstimatedHeight?: number;
   prefetchRows?: number;
   maxRowsPerRequest?: number;
   maxCachedRanges?: number;
@@ -82,6 +85,7 @@ export interface GridApi<TRow> {
     groupByChange: Observable<GroupByChangeEvent<TRow>>;
     aggregationsChange: Observable<AggregationsChangeEvent<TRow>>;
     groupExpansionChange: Observable<GroupExpansionChangeEvent>;
+    detailExpansionChange: Observable<DetailExpansionChangeEvent>;
     diagnostic: Observable<GridDiagnosticEvent>;
     warning: Observable<GridWarningEvent>;
   };
@@ -95,6 +99,9 @@ export interface GridApi<TRow> {
   setAggregations(aggregations?: readonly AggregationClause<TRow>[]): AdapterResult<void>;
   toggleGroup(groupId: string): AdapterResult<void>;
   setGroupExpansion(expanded: readonly string[]): AdapterResult<void>;
+  toggleDetail(rowId: string): AdapterResult<void>;
+  setDetailExpansion(expanded: readonly string[]): AdapterResult<void>;
+  setRenderRowHeight(rowId: string, height: number): AdapterResult<void>;
 
   setColumnOverlays(overlays: readonly ColumnOverlay<TRow>[]): AdapterResult<void>;
   setColumnOrder(order: readonly string[]): AdapterResult<void>;
@@ -126,6 +133,13 @@ export interface GridApi<TRow> {
 
 export type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
 export type { GridQueryState, LastGoodSnapshot } from "./grid-state-machine";
-export type { DataRenderRow, GroupRenderRow, RenderRow, RenderRowHeightGetter } from "./render-row";
+export type {
+  DataRenderRow,
+  DetailRenderRow,
+  GroupRenderRow,
+  RenderRow,
+  RenderRowHeightGetter,
+  RenderRowMetrics,
+} from "./render-row";
 export type { ViewportState } from "./viewport";
 export type { ColumnLayoutState } from "./column-layout";
