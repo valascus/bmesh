@@ -346,6 +346,9 @@ describe("useGridInteractions", () => {
   it("announces skipped detail rows when copying a mixed range", async () => {
     const { api } = makeApi({
       ...baseSnapshot(),
+      messages: {
+        "grid.copiedCellsWithSkipped": "{cellCount} cells copied; {skippedRowCount} rows omitted",
+      },
       rows: [
         { kind: "data", rowId: "r1", row: { id: "r1", amount: 1 } },
         { kind: "detail", rowId: "detail:r1", parentRowId: "r1", row: { id: "r1", amount: 1 } },
@@ -372,7 +375,7 @@ describe("useGridInteractions", () => {
     await Promise.resolve();
 
     expect(writeText).toHaveBeenCalledWith("r1:id\tr1:amount\r\nr2:id\tr2:amount");
-    expect(announce).toHaveBeenCalledWith("Copied 4 cells; skipped 1 non-data rows");
+    expect(announce).toHaveBeenCalledWith("4 cells copied; 1 rows omitted");
   });
 
   it("announces Ctrl+C with no focused cell or range selected", () => {

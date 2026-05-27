@@ -67,4 +67,29 @@ describe("<DetailRow>", () => {
     expect(onOuterPointerDown).not.toHaveBeenCalled();
     expect(onOuterClick).not.toHaveBeenCalled();
   });
+
+  it("stops detail keyboard events from reaching viewport navigation", () => {
+    const onOuterKeyDown = vi.fn();
+
+    render(
+      <div onKeyDown={onOuterKeyDown}>
+        <DetailRow
+          api={makeApi()}
+          row={{ id: "a" }}
+          rowId="detail:a"
+          parentRowId="a"
+          ariaRowIndex={3}
+          offset={0}
+          height={96}
+          minHeight={48}
+          maxHeight={240}
+          renderDetail={() => <div tabIndex={0}>Audit notes</div>}
+        />
+      </div>,
+    );
+
+    fireEvent.keyDown(screen.getByText("Audit notes"), { key: "ArrowDown" });
+
+    expect(onOuterKeyDown).not.toHaveBeenCalled();
+  });
 });

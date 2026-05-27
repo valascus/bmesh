@@ -32,6 +32,7 @@ export interface GridSnapshot<TRow> {
   rows: readonly RenderRow<TRow>[];
   rowsStartIndex: number;
   rowsStartOffset?: number;
+  scrollHeight?: number;
   rowIdByIndex: readonly string[];
   renderRowMetrics?: RenderRowMetrics;
   pinnedTop: readonly TRow[];

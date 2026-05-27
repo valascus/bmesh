@@ -55,6 +55,7 @@ describe("<Viewport>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
+      getState: () => ({ expandedDetail: [] }),
       setViewport,
       focusCell: () => ({ ok: true, value: undefined }),
     } as unknown as GridApi<Row>;
@@ -79,6 +80,7 @@ describe("<Viewport>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
+      getState: () => ({ expandedDetail: [] }),
       setViewport: vi.fn(),
       focusCell: () => ({ ok: true, value: undefined }),
     } as unknown as GridApi<Row>;
@@ -118,6 +120,7 @@ describe("<Viewport>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshotWithDetail,
+      getState: () => ({ expandedDetail: ["r1"] }),
       setViewport: vi.fn(),
       focusCell: () => ({ ok: true, value: undefined }),
     } as unknown as GridApi<Row>;
@@ -132,5 +135,43 @@ describe("<Viewport>", () => {
 
     const spacer = screen.getByRole("rowgroup").firstElementChild as HTMLElement | null;
     expect(spacer?.style.height).toBe("352px");
+  });
+
+  it("uses snapshot scrollHeight when detail rows make the scroll extent taller than totalCount", () => {
+    const row = { id: "r1" };
+    const snapshotWithDetail = {
+      ...snapshot,
+      rows: [
+        { kind: "data", rowId: "r1", row },
+        { kind: "detail", rowId: "detail:r1", parentRowId: "r1", row },
+      ],
+      rowIdByIndex: ["r1", "detail:r1"],
+      totalCount: 100,
+      scrollHeight: 3264,
+      renderRowMetrics: {
+        totalHeight: 128,
+        offsets: [0, 32],
+        heights: [32, 96],
+        indexAtOffset: () => 0,
+      },
+    } satisfies GridSnapshot<Row>;
+    const api = {
+      subscribe: () => () => {},
+      getSnapshot: () => snapshotWithDetail,
+      getState: () => ({ expandedDetail: ["r1"] }),
+      setViewport: vi.fn(),
+      focusCell: () => ({ ok: true, value: undefined }),
+    } as unknown as GridApi<Row>;
+
+    render(
+      <BGridProvider value={{ api, customRenderers: {} } as never}>
+        <RowElementMapProvider value={new Map()}>
+          <Viewport<Row> interactions={interactions} />
+        </RowElementMapProvider>
+      </BGridProvider>,
+    );
+
+    const spacer = screen.getByRole("rowgroup").firstElementChild as HTMLElement | null;
+    expect(spacer?.style.height).toBe("3264px");
   });
 });

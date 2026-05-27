@@ -51,6 +51,7 @@ describe("formatLiveAnnouncement", () => {
       "grid.allMatchingSelected": "All rows matching this view are selected",
       "grid.rangeSelected": "Range has {cellCount} cells",
       "grid.copiedCells": "{cellCount} cells copied to clipboard",
+      "grid.copiedCellsWithSkipped": "{cellCount} copied and {skippedRowCount} skipped",
       "grid.copyEmpty": "Select a cell or range before copying",
       "grid.copyBlocked": "Load the full range before copying",
     };
@@ -77,6 +78,14 @@ describe("formatLiveAnnouncement", () => {
     expect(formatLiveAnnouncement({ kind: "copiedCells", cellCount: 4 }, { messages })).toBe(
       "4 cells copied to clipboard",
     );
+    expect(
+      formatLiveAnnouncement(
+        { kind: "copiedCells", cellCount: 4, skippedRowCount: 1 },
+        {
+          messages,
+        },
+      ),
+    ).toBe("4 copied and 1 skipped");
     expect(formatLiveAnnouncement({ kind: "copyEmpty" }, { messages })).toBe(
       "Select a cell or range before copying",
     );

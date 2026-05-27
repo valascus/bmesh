@@ -644,7 +644,7 @@ describe("createGrid state mutators", () => {
 
     expect(grid.toggleDetail(firstId).ok).toBe(true);
     const detailId = `detail:${firstId}`;
-    expect(grid.getSnapshot().renderRowMetrics?.heights.slice(0, 2)).toEqual([32, 32]);
+    expect(grid.getSnapshot().renderRowMetrics?.heights.slice(0, 2)).toEqual([32, 96]);
 
     const result = grid.setRenderRowHeight(detailId, 88);
 
@@ -653,6 +653,34 @@ describe("createGrid state mutators", () => {
     expect(grid.getSnapshot().renderRowMetrics?.offsets.slice(0, 3)).toEqual([0, 32, 120]);
     expect(grid.getState().expandedDetail).toEqual([firstId]);
     expect("renderRowMetrics" in grid.getState()).toBe(false);
+    grid.destroy();
+  });
+
+  it("clears measured detail heights when the view query changes", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler,
+      detailRows: true,
+      filterDebounceMs: 0,
+    });
+    await drain(scheduler);
+
+    expect(grid.toggleDetail("0").ok).toBe(true);
+    expect(grid.setRenderRowHeight("detail:0", 140).ok).toBe(true);
+    expect(grid.getSnapshot().renderRowMetrics?.heights.slice(0, 2)).toEqual([32, 140]);
+
+    expect(
+      grid.setFilter({
+        kind: "predicate",
+        predicate: { field: "amount", op: Operator.Eq, value: 0 },
+      }).ok,
+    ).toBe(true);
+    await drain(scheduler);
+
+    expect(grid.getState().expandedDetail).toEqual(["0"]);
+    expect(grid.getSnapshot().renderRowMetrics?.heights.slice(0, 2)).toEqual([32, 96]);
     grid.destroy();
   });
 

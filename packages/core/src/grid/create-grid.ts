@@ -70,6 +70,8 @@ import {
 } from "./render-row";
 import { computeVisibleRange, type ViewportState } from "./viewport";
 
+const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
+
 export class GridConfigError extends Error {
   override readonly name = "GridConfigError";
   readonly gridError: GridError;
@@ -293,7 +295,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const messages = options.messages ?? {};
   const rowHeight = options.rowHeight ?? 32;
   const detailRowsEnabled = options.detailRows === true;
-  const detailRowEstimatedHeight = options.detailRowEstimatedHeight ?? rowHeight;
+  const detailRowEstimatedHeight =
+    options.detailRowEstimatedHeight ?? DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT;
   const prefetchRows = options.prefetchRows ?? 50;
   const maxRowsPerRequest = options.maxRowsPerRequest ?? 500;
   const maxCachedRanges = options.maxCachedRanges ?? 8;
@@ -511,7 +514,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   let expandedGroups = [...(initialState?.expandedGroups ?? [])];
   let expandedDetail = uniqueStrings(initialState?.expandedDetail ?? []);
   const measuredRenderRowHeights = new Map<string, number>();
-  const seenDetailParentRowIds = new Set<string>();
   const childGroupCache = new Map<string, GroupChildren<TRow>>();
   const childGroupInFlight = new Map<string, AbortController>();
   const abortChildGroupRequests = (): void => {
@@ -535,6 +537,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   const getRenderRowMetrics = (rows: readonly RenderRow<TRow>[]) =>
     computeRenderRowMetrics(rows, getRenderRowHeight);
+
+  const clearMeasuredRenderRowHeights = (): void => {
+    measuredRenderRowHeights.clear();
+  };
 
   const getEntryRenderRows = (entry: {
     rows?: readonly TRow[];
@@ -569,37 +575,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     });
   };
 
-  const markLoadedExpandedDetailParents = (): void => {
-    for (const rowId of expandedDetail) {
-      if (rowById.has(rowId)) seenDetailParentRowIds.add(rowId);
-    }
-  };
-
-  const pruneExpandedDetailToLoadedRows = (): void => {
-    if (expandedDetail.length === 0) return;
-    const previousExpandedDetail = expandedDetail;
-    expandedDetail = expandedDetail.filter((rowId) => {
-      if (!seenDetailParentRowIds.has(rowId)) return true;
-      return rowById.has(rowId);
-    });
-    if (stringArraysEqual(previousExpandedDetail, expandedDetail)) return;
-    for (const rowId of previousExpandedDetail) {
-      if (expandedDetail.includes(rowId)) continue;
-      measuredRenderRowHeights.delete(`detail:${rowId}`);
-    }
-    detailExpansionChangeChannel.emit({
-      expandedDetail,
-      previousExpandedDetail,
-      source: "state",
-    });
-    refreshProjectionMetadata();
-  };
-
   const refreshDetailRuntimeFromCache = (): void => {
     refreshProjectionMetadata();
-    refreshRowByIdFromCache();
-    markLoadedExpandedDetailParents();
-    pruneExpandedDetailToLoadedRows();
     refreshRowByIdFromCache();
   };
 
@@ -667,9 +644,47 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     return Math.max(loaded, provisionalRowsNeeded());
   };
 
+  const computeLogicalTotalCount = (): number | undefined => {
+    if (capabilities.totalCount === "none") return undefined;
+    if (currentViewQuery.groupBy?.length) {
+      const loaded = rowCache.loadedRowCount(currentViewQueryKey);
+      return loaded > 0 ? loaded : undefined;
+    }
+    if (plannerMode !== "random-access") {
+      const loaded = rowCache.loadedRowCount(currentViewQueryKey);
+      return loaded > 0 ? loaded : undefined;
+    }
+    const known = computeTotalForScrollExtent({
+      precision: capabilities.totalCount,
+      ...(latestEstimatedTotalCount !== undefined
+        ? { estimatedTotalCount: latestEstimatedTotalCount }
+        : {}),
+      ...(latestObservedTerminalCount !== undefined
+        ? { observedTerminalCount: latestObservedTerminalCount }
+        : {}),
+    });
+    if (known !== undefined) return known > 0 ? known : undefined;
+    const loaded = rowCache.loadedRowCount(currentViewQueryKey);
+    return loaded > 0 ? loaded : undefined;
+  };
+
+  const computeLoadedDetailHeightDelta = (): number => {
+    let total = 0;
+    rowCache.forEach(currentViewQueryKey, (_rangeKey, entry) => {
+      if (entry.state !== "success") return;
+      for (const row of getEntryRenderRows(entry)) {
+        if (row.kind !== "detail") continue;
+        total += getRenderRowHeight(row) - rowHeight;
+      }
+    });
+    return total;
+  };
+
   const projectVisibleRange = (snap: GridSnapshot<TRow>): GridSnapshot<TRow> => {
     // Compute visible range and project from row cache.
     const totalRows = computeScrollExtentRows(snap);
+    const scrollHeight = Math.max(0, totalRows * rowHeight + computeLoadedDetailHeightDelta());
+    const logicalTotalCount = computeLogicalTotalCount();
     const visible = computeVisibleRange(snap.viewport, { totalRows, prefetchRows });
     const rows: RenderRow<TRow>[] = [];
     const rowIds: string[] = [];
@@ -707,12 +722,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         rows: [],
         rowsStartIndex: 0,
         rowsStartOffset: 0,
+        scrollHeight,
         rowIdByIndex: [],
         renderRowMetrics: getRenderRowMetrics([]),
         pinnedTop: mergedPinnedTop(),
         pinnedBottom: mergedPinnedBottom(),
       };
-      if (capabilities.totalCount !== "none" && totalRows > 0) next.totalCount = totalRows;
+      if (logicalTotalCount !== undefined) next.totalCount = logicalTotalCount;
       else delete (next as { totalCount?: number }).totalCount;
       return next;
     }
@@ -721,23 +737,15 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       rows,
       rowsStartIndex: visible.firstIndex,
       rowsStartOffset,
+      scrollHeight,
       rowIdByIndex: rowIds,
       renderRowMetrics: getRenderRowMetrics(rows),
       pinnedTop: mergedPinnedTop(),
       pinnedBottom: mergedPinnedBottom(),
     };
-    if (capabilities.totalCount !== "none" && totalRows > 0) next.totalCount = totalRows;
+    if (logicalTotalCount !== undefined) next.totalCount = logicalTotalCount;
     else delete (next as { totalCount?: number }).totalCount;
     return next;
-  };
-
-  const refreshGroupedProjectionMetadata = (): void => {
-    rowCache.forEach(currentViewQueryKey, (_rangeKey, entry) => {
-      if (entry.state !== "success" || !entry.groups) return;
-      const renderRows = getEntryRenderRows(entry);
-      entry.length = renderRows.length;
-      entry.rowIdByIndex = renderRows.map(getRenderRowId);
-    });
   };
 
   const findGroupInGroups = (
@@ -810,7 +818,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       previousExpandedGroups,
       source: "state",
     });
-    refreshGroupedProjectionMetadata();
+    refreshProjectionMetadata();
   };
 
   const findCachedGroup = (groupId: string): GroupRow<TRow> | undefined => {
@@ -1391,6 +1399,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     if (nextKey === previousKey) return ok(undefined);
 
     resetTotalTracking();
+    clearMeasuredRenderRowHeights();
     inFlight.forEach((controller) => controller.abort());
     inFlight.clear();
     if (pendingPlanCancel) {
@@ -1640,6 +1649,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     inFlight.forEach((c) => c.abort());
     inFlight.clear();
     resetTotalTracking();
+    clearMeasuredRenderRowHeights();
     rowCache.clear(currentViewQueryKey);
     childGroupCache.clear();
     abortChildGroupRequests();
@@ -1910,7 +1920,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         measuredRenderRowHeights.delete(`detail:${rowId}`);
       } else {
         expandedDetail = [...expandedDetail, rowId];
-        seenDetailParentRowIds.add(rowId);
       }
       emitDetailExpansionIfChanged(previousExpandedDetail, "api");
       reprojectAfterDetailExpansionChange();
@@ -1927,9 +1936,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       for (const rowId of previousExpandedDetail) {
         if (expandedDetail.includes(rowId)) continue;
         measuredRenderRowHeights.delete(`detail:${rowId}`);
-      }
-      for (const rowId of expandedDetail) {
-        if (rowById.has(rowId)) seenDetailParentRowIds.add(rowId);
       }
       emitDetailExpansionIfChanged(previousExpandedDetail, "api");
       reprojectAfterDetailExpansionChange();
@@ -2069,13 +2075,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         if (expandedDetail.includes(rowId)) continue;
         measuredRenderRowHeights.delete(`detail:${rowId}`);
       }
-      for (const rowId of expandedDetail) {
-        if (rowById.has(rowId)) seenDetailParentRowIds.add(rowId);
-      }
       pendingInitialColumnFilterWarnings = [];
       const stateChangesViewQuery = previousKey !== currentViewQueryKey;
       if (stateChangesViewQuery) {
         resetTotalTracking();
+        clearMeasuredRenderRowHeights();
         inFlight.forEach((c) => c.abort());
         inFlight.clear();
         childGroupCache.clear();
@@ -2210,6 +2214,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       inFlight.forEach((c) => c.abort());
       inFlight.clear();
       resetTotalTracking();
+      clearMeasuredRenderRowHeights();
       rowCache.clear(currentViewQueryKey);
       childGroupCache.clear();
       abortChildGroupRequests();
@@ -2249,6 +2254,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       timerCancels.clear();
       for (const controller of inFlight.values()) controller.abort();
       inFlight.clear();
+      clearMeasuredRenderRowHeights();
       detachAdapterSubscribe();
       patchQueue.dispose();
       subscriptionsStore.destroy();

@@ -76,6 +76,7 @@ export const DetailRow = <TRow,>({
         onPointerMove={stopRowEvent}
         onPointerUp={stopRowEvent}
         onPointerCancel={stopRowEvent}
+        onKeyDown={stopRowEvent}
       >
         <div ref={measuredHeight.ref} className="bgrid-detail-content">
           {renderDetail({

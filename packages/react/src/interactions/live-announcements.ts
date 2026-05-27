@@ -13,6 +13,7 @@ export type AnnouncementKey =
   | "grid.allMatchingSelected"
   | "grid.rangeSelected"
   | "grid.copiedCells"
+  | "grid.copiedCellsWithSkipped"
   | "grid.copyEmpty"
   | "grid.copyBlocked";
 
@@ -26,7 +27,7 @@ export type LiveAnnouncement<TRow> =
   | { kind: "sortChanged"; sort: readonly SortClause<TRow>[] | undefined }
   | { kind: "selectedRows"; rowCount: number | undefined; allMatching?: boolean }
   | { kind: "rangeSelected"; cellCount: number }
-  | { kind: "copiedCells"; cellCount: number }
+  | { kind: "copiedCells"; cellCount: number; skippedRowCount?: number }
   | { kind: "copyEmpty" }
   | { kind: "copyBlocked" };
 
@@ -123,11 +124,25 @@ export const formatRangeSelectedAnnouncement = (
 
 export const formatCopiedCellsAnnouncement = (
   cellCount: number,
-  input: AnnouncementFormatInput = {},
-): string =>
-  interpolate(message(input.messages, "grid.copiedCells", "Copied {cellCount} cells"), {
+  input: AnnouncementFormatInput & { skippedRowCount?: number | undefined } = {},
+): string => {
+  if (input.skippedRowCount !== undefined && input.skippedRowCount > 0) {
+    return interpolate(
+      message(
+        input.messages,
+        "grid.copiedCellsWithSkipped",
+        "Copied {cellCount} cells; skipped {skippedRowCount} non-data rows",
+      ),
+      {
+        cellCount,
+        skippedRowCount: input.skippedRowCount,
+      },
+    );
+  }
+  return interpolate(message(input.messages, "grid.copiedCells", "Copied {cellCount} cells"), {
     cellCount,
   });
+};
 
 export const formatBlockedCopyAnnouncement = (input: AnnouncementFormatInput = {}): string =>
   message(input.messages, "grid.copyBlocked", blockedCopyAnnouncement);
@@ -153,7 +168,12 @@ export const formatLiveAnnouncement = <TRow>(
     case "rangeSelected":
       return formatRangeSelectedAnnouncement(announcement.cellCount, input);
     case "copiedCells":
-      return formatCopiedCellsAnnouncement(announcement.cellCount, input);
+      return formatCopiedCellsAnnouncement(announcement.cellCount, {
+        ...input,
+        ...(announcement.skippedRowCount !== undefined
+          ? { skippedRowCount: announcement.skippedRowCount }
+          : {}),
+      });
     case "copyEmpty":
       return message(input.messages, "grid.copyEmpty", emptyCopyAnnouncement);
     case "copyBlocked":

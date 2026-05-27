@@ -209,6 +209,7 @@ export const RowPool = <TRow,>({
   const rowMap = useRowElementMap();
   const snapshot = useGridSnapshot(api);
   const { viewport, rows, rowsStartIndex, rowIdByIndex, columnLayout } = snapshot;
+  const expandedDetail = api.getState().expandedDetail;
   const rowsStartOffset = snapshot.rowsStartOffset ?? rowsStartIndex * viewport.rowHeight;
   const rowMetrics = useMemo(
     () =>
@@ -219,12 +220,12 @@ export const RowPool = <TRow,>({
     [detailRowEstimatedHeight, rows, snapshot.renderRowMetrics, viewport.rowHeight],
   );
   const expandedDetailParents = useMemo(() => {
-    const parentRowIds = new Set<string>();
+    const parentRowIds = new Set(expandedDetail);
     for (const row of rows) {
       if (row.kind === "detail") parentRowIds.add(row.parentRowId);
     }
     return parentRowIds;
-  }, [rows]);
+  }, [expandedDetail, rows]);
   const mainIds = columnLayout.visibleMain.map((column: NormalizedColumn<TRow>) => column.id);
   const horizontalWindow = computeHorizontalWindow({
     order: mainIds,

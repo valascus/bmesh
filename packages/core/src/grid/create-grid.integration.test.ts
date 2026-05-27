@@ -339,6 +339,51 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     grid.destroy();
   });
 
+  it("keeps expanded detail state when the parent row cache range is evicted", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(50),
+      getRowId: (r) => r.id,
+      scheduler,
+      maxRowsPerRequest: 2,
+      maxCachedRanges: 1,
+      prefetchRows: 0,
+      detailRows: true,
+      initialViewport: { containerHeight: 2 * 32, rowHeight: 32 },
+    });
+    await drain(scheduler);
+
+    expect(grid.toggleDetail("0").ok).toBe(true);
+    grid.setViewport({ scrollTop: 20 * 32 });
+    await drain(scheduler);
+
+    expect(grid.getState().expandedDetail).toEqual(["0"]);
+
+    grid.setViewport({ scrollTop: 0 });
+    await drain(scheduler);
+
+    expect(grid.getSnapshot().rowIdByIndex.slice(0, 2)).toEqual(["0", "detail:0"]);
+    grid.destroy();
+  });
+
+  it("keeps totalCount as logical data rows when details are expanded", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(20),
+      getRowId: (r) => r.id,
+      scheduler,
+      detailRows: true,
+      initialViewport: { containerHeight: 5 * 32, rowHeight: 32 },
+    });
+    await drain(scheduler);
+
+    expect(grid.getSnapshot().totalCount).toBe(20);
+    expect(grid.toggleDetail("0").ok).toBe(true);
+
+    expect(grid.getSnapshot().totalCount).toBe(20);
+    grid.destroy();
+  });
+
   it("projects detail rows after grouped inline leaf rows but not after group rows", async () => {
     const scheduler = createManualScheduler();
     const grid = createGrid({
@@ -367,7 +412,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     grid.destroy();
   });
 
-  it("prunes expanded detail ids for loaded parents that disappear after a refetch", async () => {
+  it("keeps expanded detail ids for parents that are not present after a refetch", async () => {
     const scheduler = createManualScheduler();
     const grid = createGrid({
       adapter: makeAdapter(20),
@@ -388,12 +433,8 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     expect(result.ok).toBe(true);
     await drain(scheduler);
 
-    expect(grid.getState().expandedDetail).toEqual([]);
-    expect(events).toContainEqual({
-      expandedDetail: [],
-      previousExpandedDetail: ["1"],
-      source: "state",
-    });
+    expect(grid.getState().expandedDetail).toEqual(["1"]);
+    expect(events).toEqual([]);
     grid.destroy();
   });
 

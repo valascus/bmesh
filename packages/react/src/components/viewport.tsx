@@ -120,7 +120,8 @@ export const Viewport = <TRow,>({
   }, [api, rowMap, rowMetrics.totalHeight, snapshot.rows, snapshot.viewport.scrollTop]);
 
   const knownTotalHeight =
-    snapshot.totalCount !== undefined ? snapshot.totalCount * snapshot.viewport.rowHeight : 0;
+    snapshot.scrollHeight ??
+    (snapshot.totalCount !== undefined ? snapshot.totalCount * snapshot.viewport.rowHeight : 0);
   const innerHeight = Math.max(
     knownTotalHeight,
     (snapshot.rowsStartOffset ?? snapshot.rowsStartIndex * snapshot.viewport.rowHeight) +

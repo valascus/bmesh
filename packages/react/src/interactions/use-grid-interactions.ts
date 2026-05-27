@@ -129,12 +129,11 @@ export const useGridInteractions = <TRow>(
       void navigator.clipboard.writeText(result.tsv).then(() => {
         const copied = formatCopiedCellsAnnouncement(result.cellCount, {
           messages: snapshot.messages,
+          ...(result.skippedRowCount !== undefined
+            ? { skippedRowCount: result.skippedRowCount }
+            : {}),
         });
-        announce(
-          result.skippedRowCount && result.skippedRowCount > 0
-            ? `${copied}; skipped ${result.skippedRowCount} non-data rows`
-            : copied,
-        );
+        announce(copied);
       });
     }
   };

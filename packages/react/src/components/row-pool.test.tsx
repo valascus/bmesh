@@ -68,6 +68,7 @@ describe("<RowPool>", () => {
         return () => listeners.delete(listener);
       },
       getSnapshot: () => snapshot,
+      getState: () => ({ expandedDetail: [] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       subscribeCell: () => () => {},
       subscribeRow: () => () => {},
@@ -126,6 +127,7 @@ describe("<RowPool>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
+      getState: () => ({ expandedDetail: ["r1"] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       subscribeCell: () => () => {},
       subscribeRow: () => () => {},
@@ -156,5 +158,35 @@ describe("<RowPool>", () => {
     expect(rows[1]?.style.height).toBe("96px");
     expect(rows[1]?.style.transform).toBe("translateY(32px)");
     expect(screen.getByRole("gridcell", { name: "Audit r1" })).not.toBeNull();
+  });
+
+  it("marks a data row expanded from grid state even when its detail row is outside the window", () => {
+    const row = { id: "r1", amount: 10, status: "open" };
+    const snapshot = {
+      ...makeSnapshot(row, 0),
+      rows: [{ kind: "data", rowId: "r1", row }],
+      rowIdByIndex: ["r1"],
+    } satisfies GridSnapshot<Row>;
+    const api = {
+      subscribe: () => () => {},
+      getSnapshot: () => snapshot,
+      getState: () => ({ expandedDetail: ["r1"] }),
+      getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
+      subscribeCell: () => () => {},
+      subscribeRow: () => () => {},
+      focusCell: () => ({ ok: true, value: undefined }),
+      _notifyRowClick: () => {},
+      _notifyRowFocus: () => {},
+    } as unknown as GridApi<Row>;
+
+    render(
+      <BGridProvider value={{ api, customRenderers: {} } as never}>
+        <RowElementMapProvider value={new Map()}>
+          <RowPool<Row> interactions={interactions} renderDetail={() => <span>Audit</span>} />
+        </RowElementMapProvider>
+      </BGridProvider>,
+    );
+
+    expect(screen.getByRole("row").getAttribute("aria-expanded")).toBe("true");
   });
 });
