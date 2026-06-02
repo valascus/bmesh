@@ -4,7 +4,7 @@
 
 **Goal:** Ship `bgrid` v1 — a finance-ready, framework-agnostic data grid with React shell, in 22 phases, ending at a first `0.1.0` public release.
 
-**Architecture authority:** `CONTEXT.md` (glossary) + `docs/adr/0001..0007` (load-bearing decisions). Every phase below must respect those.
+**Architecture authority:** `CONTEXT.md` (glossary) + `docs/adr/0001..0014` (load-bearing decisions). Every phase below must respect those.
 
 **Tech stack:** TypeScript (strict + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`), Bun (workspaces + package/script runner), Vitest (unit tests), tsdown (build), oxlint (lint), oxfmt (format), Playwright (browser tests), Changesets (release), GitHub Actions (CI). React 19 for the shell. BaseUI-backed menu/dialog primitives ship from optional `@bgrid/base-ui`, not from `@bgrid/react`. ExcelJS (peer-dep) for `@bgrid/export-excel`.
 
@@ -39,20 +39,20 @@
 | 7 | Filtering UI | - [x] | - [x] |
 | 8 | Grouping + pinned summary rows | - [x] | - [x] |
 | 9 | Detail rows | - [x] | - [x] |
-| 10 | Conditional formatting | - [ ] | - [ ] |
-| 11 | Actions + context menu + bulk toolbar | - [ ] | - [ ] |
-| 12 | Select-all-across-pages | - [ ] | - [ ] |
-| 13 | Live updates | - [ ] | - [ ] |
-| 14 | State persistence + URL sync | - [ ] | - [ ] |
-| 15 | Export + print | - [ ] | - [ ] |
-| 16 | REST adapter | - [ ] | - [ ] |
-| 17 | DevExtreme adapter | - [ ] | - [ ] |
-| 18 | Finance helpers | - [ ] | - [ ] |
-| 19 | Multi-grid | - [ ] | - [ ] |
-| 20 | i18n bridge | - [ ] | - [ ] |
-| — | Release foundation (pre-21: npm scope lock + trusted-publish bootstrap) | - [ ] | - [ ] |
-| 21 | Docs site + examples | - [ ] | - [ ] |
-| 22 | Release prep | - [ ] | - [ ] |
+| 10 | Conditional formatting | - [x] | - [ ] |
+| 11 | Actions + context menu + bulk toolbar | - [x] | - [ ] |
+| 12 | Select-all-across-pages | - [x] | - [ ] |
+| 13 | Live updates | - [x] | - [ ] |
+| 14 | State persistence + URL sync | - [x] | - [ ] |
+| 15 | Export + print | - [x] | - [ ] |
+| 16 | Adapter kit + REST adapter | - [x] | - [ ] |
+| 17 | DevExtreme DataSourceLoader adapter | - [x] | - [ ] |
+| 18 | Finance helpers | - [x] | - [ ] |
+| 19 | Multi-grid | - [x] | - [ ] |
+| 20 | i18n bridge | - [x] | - [ ] |
+| — | Release foundation (pre-21: npm scope lock + trusted-publish bootstrap) | - [x] | - [ ] |
+| 21 | Docs site + examples | - [x] | - [ ] |
+| 22 | Release prep | - [x] | - [ ] |
 
 ---
 
