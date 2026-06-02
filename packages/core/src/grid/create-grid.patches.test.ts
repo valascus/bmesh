@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { Operator } from "../filtering/operators";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import type { PatchObserver } from "../live/patch";
 import { createManualScheduler } from "../testing/manual-scheduler";
@@ -266,6 +267,170 @@ describe("createGrid adapter response shape validation", () => {
         "validation",
       );
     }
+    grid.destroy();
+  });
+});
+
+describe("createGrid selection lifecycle on row-delete (T0.3)", () => {
+  it("prunes a deleted id from explicit.rowIds and emits source 'patch'", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    grid.setSelection({ kind: "explicit", rowIds: new Set(["0", "1"]) });
+    const events: { source: string }[] = [];
+    grid.events.selectionChange.subscribe((e) => events.push({ source: e.source }));
+
+    adapter.setData(initial.filter((r) => r.id !== "0"));
+    await drain(scheduler);
+
+    const sel = grid.getSnapshot().selection;
+    expect(sel.kind).toBe("explicit");
+    if (sel.kind === "explicit") expect([...sel.rowIds]).toEqual(["1"]);
+    expect(events.some((e) => e.source === "patch")).toBe(true);
+    grid.destroy();
+  });
+
+  it("prunes a deleted id from all-matching excludedRowIds (reinsert re-enters matched set)", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    // all-matching with no filter, excluding "0".
+    grid.selectAllMatching();
+    grid.setSelection({
+      kind: "all-matching",
+      scope: {},
+      excludedRowIds: new Set(["0"]),
+    });
+
+    adapter.setData(initial.filter((r) => r.id !== "0"));
+    await drain(scheduler);
+
+    const sel = grid.getSnapshot().selection;
+    expect(sel.kind).toBe("all-matching");
+    if (sel.kind === "all-matching") expect([...sel.excludedRowIds]).toEqual([]);
+    grid.destroy();
+  });
+});
+
+describe("createGrid selectAllMatching (Phase 12)", () => {
+  it("emits selectionChange with source 'api'", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    const events: { source: string; kind: string }[] = [];
+    grid.events.selectionChange.subscribe((e) =>
+      events.push({ source: e.source, kind: e.selection.kind }),
+    );
+
+    const result = grid.selectAllMatching();
+
+    expect(result.ok).toBe(true);
+    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
+    expect(events).toEqual([{ source: "api", kind: "all-matching" }]);
+    grid.destroy();
+  });
+});
+
+describe("createGrid view-change auto-clear of all-matching (T0.3)", () => {
+  it("auto-clears an all-matching selection when the filter changes (source 'view-change')", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    grid.selectAllMatching();
+    const events: { source: string; kind: string }[] = [];
+    grid.events.selectionChange.subscribe((e) =>
+      events.push({ source: e.source, kind: e.selection.kind }),
+    );
+
+    grid.setFilter({
+      kind: "predicate",
+      predicate: { field: "amount", op: Operator.Gt, value: 5 },
+    });
+    await drain(scheduler);
+
+    const sel = grid.getSnapshot().selection;
+    expect(sel.kind).toBe("explicit");
+    expect(events.some((e) => e.source === "view-change" && e.kind === "explicit")).toBe(true);
+    grid.destroy();
+  });
+
+  it("keeps an explicit selection across a filter change", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    grid.setSelection({ kind: "explicit", rowIds: new Set(["0"]) });
+    grid.setFilter({
+      kind: "predicate",
+      predicate: { field: "amount", op: Operator.Gt, value: 5 },
+    });
+    await drain(scheduler);
+    const sel = grid.getSnapshot().selection;
+    expect(sel.kind).toBe("explicit");
+    if (sel.kind === "explicit") expect([...sel.rowIds]).toEqual(["0"]);
+    grid.destroy();
+  });
+
+  // The matched set depends ONLY on the effective filter (ADR-0011 / T0.3), so a sort change
+  // must NOT drop a select-all-across-pages selection and must emit no selectionChange.
+  it("keeps an all-matching selection across a sort change (no selectionChange)", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    grid.selectAllMatching();
+    const events: { source: string; kind: string }[] = [];
+    grid.events.selectionChange.subscribe((e) =>
+      events.push({ source: e.source, kind: e.selection.kind }),
+    );
+
+    grid.setSort([{ field: "amount", direction: "desc" }]);
+    await drain(scheduler);
+
+    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
+    expect(events).toEqual([]);
+    grid.destroy();
+  });
+
+  it("keeps an all-matching selection across a groupBy change (no selectionChange)", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    grid.selectAllMatching();
+    const events: { source: string; kind: string }[] = [];
+    grid.events.selectionChange.subscribe((e) =>
+      events.push({ source: e.source, kind: e.selection.kind }),
+    );
+
+    grid.setGroupBy([{ field: "status" }]);
+    await drain(scheduler);
+
+    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
+    expect(events).toEqual([]);
+    grid.destroy();
+  });
+
+  it("keeps an all-matching selection across an aggregations change (no selectionChange)", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    grid.selectAllMatching();
+    const events: { source: string; kind: string }[] = [];
+    grid.events.selectionChange.subscribe((e) =>
+      events.push({ source: e.source, kind: e.selection.kind }),
+    );
+
+    grid.setAggregations([{ field: "amount", function: "sum", as: "amountSum" }]);
+    await drain(scheduler);
+
+    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
+    expect(events).toEqual([]);
     grid.destroy();
   });
 });

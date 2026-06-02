@@ -261,3 +261,14 @@
   justify-content: flex-end;
   gap: 8px;
 }
+/* Select-all banner: structural only. Layout/sizing/flex; colors live in @bgrid/themes. */
+.bgrid-select-all-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  inline-size: 100%;
+  box-sizing: border-box;
+}
+.bgrid-select-all-banner-action {
+  cursor: pointer;
+}

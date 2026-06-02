@@ -26,6 +26,7 @@ import {
   type RangeSelection,
   type Selection,
 } from "../selection/selection";
+import { buildAllMatchingScope } from "../selection/all-matching-scope";
 import { computeColumnLayout, type ColumnLayoutState } from "./column-layout";
 import { normalizeColumns } from "./column-normalization";
 import type { FormatContext, NormalizedColumn } from "./column-overlay";
@@ -48,9 +49,14 @@ import {
   type SelectionChangeEvent,
   type SortChangeEvent,
 } from "./events";
-import type { CreateGridOptions, GridApi } from "./grid-api";
+import type { ApplyStateOptions, CreateGridOptions, GridApi } from "./grid-api";
 import type { GridSnapshot } from "./grid-snapshot";
-import { migrateGridState, type GridState, type PersistedGridState } from "./grid-state";
+import {
+  migrateGridState,
+  type ClearableGridStatePatch,
+  type GridState,
+  type PersistedGridState,
+} from "./grid-state";
 import { reduceQueryState, type LastGoodSnapshot, type StateEvent } from "./grid-state-machine";
 import { buildGroupScopeFilter, remainingGroupClauses } from "./group-scope";
 import { createHighlightStore } from "./highlights";
@@ -116,6 +122,23 @@ const extractStateRefs = <TRow>(state?: PersistedGridState<TRow>): ExtractedStat
     .filter((field): field is NonNullable<typeof field> => field !== undefined)
     .map((field) => field as unknown as string);
   return { sortIds, filterIds, groupIds, aggIds };
+};
+
+const programmaticFilterFieldIds = <TRow>(
+  filter: FilterExpr<TRow> | undefined,
+): readonly string[] => {
+  const ids: string[] = [];
+  const visit = (expr: FilterExpr<TRow> | undefined): void => {
+    if (!expr) return;
+    if (expr.kind === "predicate") {
+      ids.push(expr.predicate.field as unknown as string);
+      return;
+    }
+    if (expr.kind === "not") visit(expr.child);
+    else for (const c of expr.children) visit(c);
+  };
+  visit(filter);
+  return ids;
 };
 
 const defaultColumnsState = <TRow>(
@@ -278,6 +301,21 @@ const allMatchingScopesEqual = <TRow>(
   return left.ok && right.ok && left.value === right.value;
 };
 
+/**
+ * Canonical filter equality for the all-matching ingress invariant (T0.3). An `undefined`
+ * filter is canonically equal only to another `undefined` (an empty-string sentinel), so an
+ * all-matching scope carrying a filter never matches an empty active filter and vice versa.
+ */
+const filtersCanonicallyEqual = <TRow>(
+  a: FilterExpr<TRow> | undefined,
+  b: FilterExpr<TRow> | undefined,
+): boolean => {
+  if (a === b) return true;
+  const left = a === undefined ? ok("") : canonicalizeViewQuery({ filter: a });
+  const right = b === undefined ? ok("") : canonicalizeViewQuery({ filter: b });
+  return left.ok && right.ok && left.value === right.value;
+};
+
 const selectionsEqual = <TRow>(a: Selection<TRow>, b: Selection<TRow>): boolean => {
   if (a === b) return true;
   if (a.kind === "explicit" && b.kind === "explicit") {
@@ -352,12 +390,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   const plannerMode: PlannerMode = selectPlanner(capabilities);
 
-  if (initialState?.selection.kind === "all-matching" && !capabilities.selectAllAcrossPages) {
-    throw new GridConfigError(
-      gridError("validation", "Adapter does not support all-matching selection across pages."),
-    );
-  }
-
   const cacheMaxLoadedRows = options.maxLoadedRows;
   const rowCache = createRowCache<TRow>(
     cacheMaxLoadedRows !== undefined
@@ -400,6 +432,24 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     return keyResult.value;
   };
 
+  // ADR-0011 / T0.1: an unknown columnFilter ref at the initialState RESTORE ingress rejects the
+  // whole restore (no sub-predicate surgery) rather than dropping it — dropping a predicate
+  // silently broadens a financial dataset. (Live column-schema drift after load still drops.)
+  if (currentColumnFilters !== undefined) {
+    const knownInitialIds = new Set(normalized.map((c) => c.id));
+    const unknownInitialColumnFilter = Object.keys(currentColumnFilters).find(
+      (id) => !knownInitialIds.has(id),
+    );
+    if (unknownInitialColumnFilter !== undefined) {
+      throw new GridConfigError(
+        gridError(
+          "validation",
+          `Saved state references unknown column "${unknownInitialColumnFilter}".`,
+        ),
+      );
+    }
+  }
+
   const initialFilterProcess = processColumnFilters({
     columnFilters: currentColumnFilters,
     programmaticFilter: currentProgrammaticFilter,
@@ -440,6 +490,19 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const initialSelection: Selection<TRow> = initialState?.selection
     ? deserializeSelection(initialState.selection)
     : { kind: "explicit", rowIds: new Set<string>() };
+
+  // All-matching ingress invariant (T0.3 + design §5 Phase 12 edge c): a restored all-matching
+  // scope is only honored when (1) the adapter supports `selectAllAcrossPages` AND (2) its filter
+  // canonically equals the effective active filter. On either failure the restore auto-clears to
+  // an empty explicit selection (no throw — restores must be resilient).
+  let resolvedInitialSelection: Selection<TRow> = initialSelection;
+  if (
+    initialSelection.kind === "all-matching" &&
+    (!capabilities.selectAllAcrossPages ||
+      !filtersCanonicallyEqual(initialSelection.scope.filter, currentViewQuery.filter))
+  ) {
+    resolvedInitialSelection = { kind: "explicit", rowIds: new Set<string>() };
+  }
 
   const staticPinnedTop = [...(options.pinnedTop ?? [])];
   const staticPinnedBottom = [...(options.pinnedBottom ?? [])];
@@ -495,7 +558,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     highlights: highlights.snapshot(),
     messages,
     ...(rowFormat !== undefined ? { rowFormat } : {}),
-    selection: initialSelection,
+    selection: resolvedInitialSelection,
   };
   if (currentColumnFilters !== undefined) initialSnapshot.columnFilters = currentColumnFilters;
 
@@ -1213,6 +1276,34 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       : {}),
   });
 
+  const pruneSelectionForDeletedRow = (deletedRowId: string): void => {
+    const current = subscriptionsStore.getSnapshot().selection;
+    if (current.kind === "explicit") {
+      if (!current.rowIds.has(deletedRowId) && current.rowAnchorId !== deletedRowId) return;
+      const rowIds = new Set(current.rowIds);
+      rowIds.delete(deletedRowId);
+      const next: Selection<TRow> = { kind: "explicit", rowIds };
+      if (current.ranges) next.ranges = current.ranges;
+      if (current.rowAnchorId !== undefined && current.rowAnchorId !== deletedRowId) {
+        next.rowAnchorId = current.rowAnchorId;
+      }
+      if (selectionsEqual(current, next)) return;
+      subscriptionsStore.update((s) => ({ ...s, selection: next }));
+      selectionChangeChannel.emit({ selection: next, previousSelection: current, source: "patch" });
+      return;
+    }
+    if (!current.excludedRowIds.has(deletedRowId)) return;
+    const excludedRowIds = new Set(current.excludedRowIds);
+    excludedRowIds.delete(deletedRowId);
+    const next: Selection<TRow> = {
+      kind: "all-matching",
+      scope: current.scope,
+      excludedRowIds,
+    };
+    subscriptionsStore.update((s) => ({ ...s, selection: next }));
+    selectionChangeChannel.emit({ selection: next, previousSelection: current, source: "patch" });
+  };
+
   const applyPatchToCache = (patch: Patch<TRow>): void => {
     if (patch.kind === "cell-update") {
       // Mutate cached row.
@@ -1282,15 +1373,18 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
     // Structural patches.
     const result = rowCache.applyStructuralPatch(currentViewQueryKey, patch);
-    if (patch.kind === "row-delete" && expandedDetail.includes(patch.rowId)) {
-      const previousExpandedDetail = expandedDetail;
-      expandedDetail = expandedDetail.filter((rowId) => rowId !== patch.rowId);
-      measuredRenderRowHeights.delete(`detail:${patch.rowId}`);
-      detailExpansionChangeChannel.emit({
-        expandedDetail,
-        previousExpandedDetail,
-        source: "state",
-      });
+    if (patch.kind === "row-delete") {
+      pruneSelectionForDeletedRow(patch.rowId);
+      if (expandedDetail.includes(patch.rowId)) {
+        const previousExpandedDetail = expandedDetail;
+        expandedDetail = expandedDetail.filter((rowId) => rowId !== patch.rowId);
+        measuredRenderRowHeights.delete(`detail:${patch.rowId}`);
+        detailExpansionChangeChannel.emit({
+          expandedDetail,
+          previousExpandedDetail,
+          source: "state",
+        });
+      }
     }
     refreshDetailRuntimeFromCache();
     if (result.invalidatedRangeKeys.length > 0) {
@@ -1401,6 +1495,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     }
 
     const previousKey = currentViewQueryKey;
+    const previousFilter = currentViewQuery.filter;
     const nextStoredColumnFilters = processed.value.columnFilters;
     const columnFiltersChanged = !columnFiltersEqual(nextStoredColumnFilters, currentColumnFilters);
     currentProgrammaticFilter = nextProgrammaticFilter;
@@ -1420,6 +1515,22 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       });
     }
     if (nextKey === previousKey) return ok(undefined);
+
+    // A view-query change auto-clears an all-matching selection ONLY when the effective filter
+    // actually changes (T0.3 / ADR-0011): the matched set depends solely on the effective filter,
+    // so sort/groupBy/aggregations changes must NOT drop a select-all-across-pages selection.
+    // Explicit selections are kept untouched.
+    const filterChanged = !filtersCanonicallyEqual(previousFilter, currentViewQuery.filter);
+    const previousSelection = subscriptionsStore.getSnapshot().selection;
+    if (filterChanged && previousSelection.kind === "all-matching") {
+      const cleared: Selection<TRow> = { kind: "explicit", rowIds: new Set<string>() };
+      subscriptionsStore.update((s) => ({ ...s, selection: cleared }));
+      selectionChangeChannel.emit({
+        selection: cleared,
+        previousSelection,
+        source: "view-change",
+      });
+    }
 
     resetTotalTracking();
     clearMeasuredRenderRowHeights();
@@ -1491,6 +1602,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     return err(gridError("validation", "At least one column must remain visible."));
   };
 
+  const knownFieldIds = (): ReadonlySet<string> => new Set(normalized.map((c) => c.id));
+
   const validateApplyState = (state: GridState<TRow>): AdapterResult<void> => {
     const groupValidation = validateGroupBy(state.groupBy, adapter.columns, capabilities.grouping);
     if (!groupValidation.ok) return groupValidation;
@@ -1500,11 +1613,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       capabilities.aggregations,
     );
     if (!aggregationValidation.ok) return aggregationValidation;
-    if (state.selection.kind === "all-matching" && !capabilities.selectAllAcrossPages) {
-      return err(
-        gridError("validation", "Adapter does not support all-matching selection across pages."),
-      );
-    }
+    // An all-matching restore with a missing capability (or a mismatched filter) is NOT rejected
+    // here: per design §5 Phase 12 edge c a state/URL restore must be resilient and auto-clears
+    // the selection instead (handled via `resolvedSelection` in the applyState body). `setSelection`
+    // remains a hard validation reject because it is programmatic misuse.
     const refs = extractStateRefs(state);
     const verify = normalizeColumns<TRow>({
       schema: adapter.columns,
@@ -1512,6 +1624,29 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       stateRefs: refs,
     });
     if (!verify.ok) return err(verify.error);
+    const known = knownFieldIds();
+    const unknownSort = refs.sortIds.find((id) => !known.has(id));
+    if (unknownSort !== undefined) {
+      return err(
+        gridError("validation", `Saved state references unknown column "${unknownSort}".`),
+      );
+    }
+    const unknownFilter = programmaticFilterFieldIds(state.filter).find((id) => !known.has(id));
+    if (unknownFilter !== undefined) {
+      return err(
+        gridError("validation", `Saved state references unknown column "${unknownFilter}".`),
+      );
+    }
+    // ADR-0011 / T0.1: at the applyState/initialState RESTORE ingress, an unknown columnFilter
+    // ref rejects the WHOLE apply — no sub-predicate surgery — under both 'error' and 'drop',
+    // because silently dropping a predicate broadens a financial dataset. (Live/runtime
+    // column-schema drift OUTSIDE applyState still drops-with-warning via processColumnFilters.)
+    const unknownColumnFilter = Object.keys(state.columnFilters ?? {}).find((id) => !known.has(id));
+    if (unknownColumnFilter !== undefined) {
+      return err(
+        gridError("validation", `Saved state references unknown column "${unknownColumnFilter}".`),
+      );
+    }
     const visible = validateVisibleColumnCount(state.columns);
     if (!visible.ok) return visible;
     return ok(undefined);
@@ -2039,35 +2174,99 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       rerenderColumnLayout();
       return ok(undefined);
     },
-    applyState(state, opts) {
+    applyState(
+      state: PersistedGridState<TRow> | ClearableGridStatePatch<TRow>,
+      opts?: ApplyStateOptions,
+    ): AdapterResult<void> {
       const guard = ensureNotDestroyed();
       if (guard) return guard;
-      const migratedState = migrateGridState(state);
+      const partial = opts?.partial === true;
       const currentState = api.getState();
-      // TODO(phase-14): partial-mode field semantics are inconsistent — filter/columnFilters
-      // honor key-presence (so `undefined` clears) while sort/groupBy use a defined-check
-      // (so `undefined` is ignored). Settle on a single rule when URL sync lands.
-      const effectiveState: GridState<TRow> = opts?.partial
-        ? {
-            ...currentState,
-            columns: {
-              order: migratedState.columns.order,
-              widths: { ...currentState.columns.widths, ...migratedState.columns.widths },
-              hidden: migratedState.columns.hidden,
-              pinned: { ...currentState.columns.pinned, ...migratedState.columns.pinned },
-            },
-            ...("filter" in migratedState ? { filter: migratedState.filter } : {}),
-            ...("columnFilters" in migratedState
-              ? { columnFilters: migratedState.columnFilters }
-              : {}),
-            ...(migratedState.sort !== undefined ? { sort: migratedState.sort } : {}),
-            ...(migratedState.groupBy !== undefined ? { groupBy: migratedState.groupBy } : {}),
-            ...(migratedState.aggregations !== undefined
-              ? { aggregations: migratedState.aggregations }
-              : {}),
-            expandedDetail: migratedState.expandedDetail,
+
+      let effectiveState: GridState<TRow>;
+      if (!partial) {
+        effectiveState = migrateGridState(state as PersistedGridState<TRow>);
+      } else {
+        const patch = state as ClearableGridStatePatch<TRow>;
+        const has = (key: keyof ClearableGridStatePatch<TRow>): boolean =>
+          Object.prototype.hasOwnProperty.call(patch, key);
+
+        // columns: top-level present clears all sub-keys; otherwise per-sub-key presence.
+        const defaultColumns = defaultColumnsState(normalized);
+        let nextColumns = currentState.columns;
+        if (has("columns")) {
+          const cp = patch.columns;
+          if (cp === undefined) {
+            nextColumns = defaultColumns;
+          } else {
+            const hasSub = (k: keyof typeof cp): boolean =>
+              Object.prototype.hasOwnProperty.call(cp, k);
+            nextColumns = {
+              order: hasSub("order")
+                ? (cp.order ?? defaultColumns.order)
+                : currentState.columns.order,
+              widths: hasSub("widths") ? (cp.widths ?? {}) : currentState.columns.widths,
+              hidden: hasSub("hidden") ? (cp.hidden ?? []) : currentState.columns.hidden,
+              pinned: hasSub("pinned") ? (cp.pinned ?? {}) : currentState.columns.pinned,
+            };
           }
-        : migratedState;
+        }
+
+        effectiveState = {
+          version: 3,
+          columns: nextColumns,
+          sort: has("sort") ? (patch.sort ?? []) : currentState.sort,
+          expandedGroups: has("expandedGroups")
+            ? (patch.expandedGroups ?? [])
+            : currentState.expandedGroups,
+          expandedDetail: has("expandedDetail")
+            ? (patch.expandedDetail ?? [])
+            : currentState.expandedDetail,
+          selection: has("selection")
+            ? (patch.selection ?? { kind: "explicit", rowIds: [] })
+            : currentState.selection,
+        };
+        if (has("filter")) {
+          if (patch.filter !== undefined) effectiveState.filter = patch.filter;
+        } else if (currentState.filter !== undefined) {
+          effectiveState.filter = currentState.filter;
+        }
+        if (has("columnFilters")) {
+          effectiveState.columnFilters = patch.columnFilters ?? {};
+        } else if (currentState.columnFilters !== undefined) {
+          effectiveState.columnFilters = currentState.columnFilters;
+        }
+        // Clearing Table (design §3 T0.1): present-with-undefined clears groupBy/aggregations to
+        // [] (empty array), NOT undefined — matching the sort default above.
+        if (has("groupBy")) {
+          effectiveState.groupBy = patch.groupBy ?? [];
+        } else if (currentState.groupBy !== undefined) {
+          effectiveState.groupBy = currentState.groupBy;
+        }
+        if (has("aggregations")) {
+          effectiveState.aggregations = patch.aggregations ?? [];
+        } else if (currentState.aggregations !== undefined) {
+          effectiveState.aggregations = currentState.aggregations;
+        }
+      }
+      if (opts?.onUnknownRef === "drop") {
+        const known = knownFieldIds();
+        if (effectiveState.sort) {
+          effectiveState.sort = effectiveState.sort.filter((c) =>
+            known.has(c.field as unknown as string),
+          );
+        }
+        if (effectiveState.groupBy) {
+          effectiveState.groupBy = effectiveState.groupBy.filter((c) =>
+            known.has(c.field as unknown as string),
+          );
+        }
+        if (effectiveState.aggregations) {
+          effectiveState.aggregations = effectiveState.aggregations.filter((c) =>
+            c.field === undefined ? true : known.has(c.field as unknown as string),
+          );
+        }
+      }
       const v = validateApplyState(effectiveState);
       if (!v.ok) return v;
       const processed = processColumnFilters({
@@ -2116,14 +2315,25 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         clearAdapterPinnedRows();
         clearRowMaps();
       }
-      const selection = opts?.partial
-        ? subscriptionsStore.getSnapshot().selection
-        : deserializeSelection(effectiveState.selection);
+      const selection = deserializeSelection(effectiveState.selection);
+      // All-matching ingress invariant (T0.3 + design §5 Phase 12 edge c): a restored all-matching
+      // scope is only honored when (1) the adapter supports `selectAllAcrossPages` AND (2) its
+      // filter canonically equals the just-applied effective filter; otherwise the restore
+      // auto-clears (tagged 'view-change' rather than 'state').
+      let resolvedSelection: Selection<TRow> = selection;
+      if (
+        resolvedSelection.kind === "all-matching" &&
+        (!capabilities.selectAllAcrossPages ||
+          !filtersCanonicallyEqual(resolvedSelection.scope.filter, currentViewQuery.filter))
+      ) {
+        resolvedSelection = { kind: "explicit", rowIds: new Set<string>() };
+      }
+      const selectionAutoCleared = resolvedSelection !== selection;
       subscriptionsStore.update((s) => {
         const next: GridSnapshot<TRow> = {
           ...s,
           columnLayout: computeColumnLayout(normalized, currentColumnsState, { defaultWidth: 120 }),
-          selection,
+          selection: resolvedSelection,
         };
         if (currentColumnFilters !== undefined) next.columnFilters = currentColumnFilters;
         else delete (next as { columnFilters?: ColumnFiltersState }).columnFilters;
@@ -2176,11 +2386,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           source: "state",
         });
       }
-      if (!selectionsEqual(previousSelection, selection)) {
+      if (!selectionsEqual(previousSelection, resolvedSelection)) {
         selectionChangeChannel.emit({
-          selection,
+          selection: resolvedSelection,
           previousSelection,
-          source: "state",
+          source: selectionAutoCleared ? "view-change" : "state",
         });
       }
       return ok(undefined);
@@ -2207,16 +2417,42 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     setSelection(selection) {
       const guard = ensureNotDestroyed();
       if (guard) return guard;
-      if (selection.kind === "all-matching" && !capabilities.selectAllAcrossPages) {
-        return err(
-          gridError("validation", "Adapter does not support all-matching selection across pages."),
-        );
+      if (selection.kind === "all-matching") {
+        if (!capabilities.selectAllAcrossPages) {
+          return err(
+            gridError(
+              "validation",
+              "Adapter does not support all-matching selection across pages.",
+            ),
+          );
+        }
+        if (!filtersCanonicallyEqual(selection.scope.filter, currentViewQuery.filter)) {
+          return err(
+            gridError(
+              "validation",
+              "All-matching selection scope filter must equal the active filter.",
+            ),
+          );
+        }
       }
       const previousSelection = subscriptionsStore.getSnapshot().selection;
       if (selectionsEqual(previousSelection, selection)) return ok(undefined);
       subscriptionsStore.update((s) => ({ ...s, selection }));
       selectionChangeChannel.emit({ selection, previousSelection, source: "api" });
       return ok(undefined);
+    },
+    selectAllMatching() {
+      const guard = ensureNotDestroyed();
+      if (guard) return guard;
+      if (!capabilities.selectAllAcrossPages) {
+        return err(
+          gridError("validation", "Adapter does not support all-matching selection across pages."),
+        );
+      }
+      const scope = buildAllMatchingScope<TRow>({
+        getEffectiveFilter: () => currentViewQuery.filter,
+      });
+      return api.setSelection({ kind: "all-matching", scope, excludedRowIds: new Set<string>() });
     },
     start() {
       const guard = ensureNotDestroyed();

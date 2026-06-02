@@ -40,7 +40,13 @@ export const replaceRowSelection = <TRow>(
 export const toggleRowSelection = <TRow>(
   selection: Selection<TRow>,
   rowId: string,
-): ExplicitSelection<TRow> => {
+): Selection<TRow> => {
+  if (selection.kind === "all-matching") {
+    const excludedRowIds = new Set(selection.excludedRowIds);
+    if (excludedRowIds.has(rowId)) excludedRowIds.delete(rowId);
+    else excludedRowIds.add(rowId);
+    return { kind: "all-matching", scope: selection.scope, excludedRowIds };
+  }
   const explicit = toExplicitSelection(selection);
   const rowIds = new Set(explicit.rowIds);
   if (rowIds.has(rowId)) {

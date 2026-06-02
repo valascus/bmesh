@@ -157,7 +157,11 @@ describe("createGrid column filters", () => {
     grid.destroy();
   });
 
-  it("drops a missing restored column filter with a warning", () => {
+  // ADR-0011 / T0.1: an unknown columnFilter ref at the applyState RESTORE ingress rejects the
+  // WHOLE apply (no sub-predicate surgery) rather than dropping it with a warning — dropping a
+  // predicate silently broadens a financial dataset. (Live/runtime column-schema drift OUTSIDE
+  // applyState still drops-with-warning via processColumnFilters; see setColumnFilter tests.)
+  it("rejects a restored apply that references an unknown column filter", () => {
     const grid = createGrid({
       adapter: makeAdapter(),
       getRowId,
@@ -177,51 +181,36 @@ describe("createGrid column filters", () => {
       selection: { kind: "explicit", rowIds: [] },
     });
 
-    expect(result.ok).toBe(true);
-    expect(grid.getState().columnFilters).toBeUndefined();
-    expect(warnings).toEqual([
-      {
-        kind: "column-filter-dropped",
-        columnId: "missing",
-        reason: "missing-column",
-        message: 'Column filter for missing column "missing" was dropped.',
-      },
-    ]);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.kind).toBe("validation");
+      expect(result.error.message).toBe('Saved state references unknown column "missing".');
+    }
+    // The apply was rejected wholesale, so no predicate was silently dropped.
+    expect(warnings).toEqual([]);
     grid.destroy();
   });
 
-  it("does not emit stale initial column filter warnings after applyState replaces state", () => {
-    const grid = createGrid({
-      adapter: makeAdapter(),
-      getRowId,
-      scheduler: createManualScheduler(),
-      enabled: false,
-      initialState: {
-        version: 2,
-        columns: { order: ["amount", "account", "status"], widths: {}, hidden: [], pinned: {} },
-        sort: undefined,
-        columnFilters: { missing: { op: "eq", value: "x" } },
-        expandedGroups: [],
-        expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
-      },
-    });
-    const warnings: unknown[] = [];
-    grid.events.warning.subscribe((event) => warnings.push(event));
-
-    const result = grid.applyState({
-      version: 2,
-      columns: { order: ["amount", "account", "status"], widths: {}, hidden: [], pinned: {} },
-      sort: undefined,
-      expandedGroups: [],
-      expandedDetail: [],
-      selection: { kind: "explicit", rowIds: [] },
-    });
-    grid.start();
-
-    expect(result.ok).toBe(true);
-    expect(warnings).toEqual([]);
-    grid.destroy();
+  // ADR-0011 / T0.1: an unknown columnFilter ref at the initialState RESTORE ingress rejects the
+  // whole restore (throws GridConfigError) rather than dropping it with a warning.
+  it("rejects an initialState that references an unknown column filter", () => {
+    expect(() =>
+      createGrid({
+        adapter: makeAdapter(),
+        getRowId,
+        scheduler: createManualScheduler(),
+        enabled: false,
+        initialState: {
+          version: 2,
+          columns: { order: ["amount", "account", "status"], widths: {}, hidden: [], pinned: {} },
+          sort: undefined,
+          columnFilters: { missing: { op: "eq", value: "x" } },
+          expandedGroups: [],
+          expandedDetail: [],
+          selection: { kind: "explicit", rowIds: [] },
+        },
+      }),
+    ).toThrow('Saved state references unknown column "missing".');
   });
 
   it("rejects an unsupported operator passed through the runtime API", async () => {

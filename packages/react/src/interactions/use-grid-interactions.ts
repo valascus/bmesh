@@ -148,8 +148,19 @@ export const useGridInteractions = <TRow>(
       if (isModifier && key.toLowerCase() === "a") {
         event.preventDefault();
         const snapshot = api.getSnapshot();
-        const current = snapshot.selection.kind === "explicit" ? snapshot.selection : undefined;
         const rowIds = selectableDataRowIds(api);
+        const sel = snapshot.selection;
+        const allLoadedSelected =
+          sel.kind === "explicit" && rowIds.length > 0 && rowIds.every((id) => sel.rowIds.has(id));
+        const alreadyAllMatching = sel.kind === "all-matching";
+        if (allLoadedSelected || alreadyAllMatching) {
+          if (api.getCapabilities().selectAllAcrossPages) {
+            api.selectAllMatching();
+          }
+          // No capability: second press is a no-op (stay on the loaded explicit set).
+          return;
+        }
+        const current = sel.kind === "explicit" ? sel : undefined;
         setExplicitSelection(api, {
           kind: "explicit",
           rowIds: new Set(rowIds),

@@ -1,0 +1,72 @@
+import { cleanup, renderHook } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { useSelectionBanner } from "./use-selection-banner";
+
+afterEach(() => cleanup());
+
+const makeApi = (overrides: Record<string, unknown> = {}) => {
+  const snapshot = {
+    selection: { kind: "explicit", rowIds: new Set(["0", "1"]) },
+    totalCount: 1000,
+    rowIdByIndex: ["0", "1"],
+    messages: {},
+    ...overrides,
+  };
+  return {
+    getSnapshot: () => snapshot,
+    getCapabilities: () => ({ selectAllAcrossPages: true, totalCount: "exact" }),
+    subscribe: () => () => {},
+    selectAllMatching: () => ({ ok: true as const, value: undefined }),
+    setSelection: () => ({ ok: true as const, value: undefined }),
+  } as never;
+};
+
+describe("useSelectionBanner", () => {
+  it("offers select-all with exact copy when totalCount precision is exact", () => {
+    const { result } = renderHook(() => useSelectionBanner(makeApi()));
+    expect(result.current.visible).toBe(true);
+    expect(result.current.selectAllLabel).toBe("Select all 1000");
+    expect(result.current.selectedAggregates).toBeUndefined();
+  });
+
+  it("uses approximate copy (~{M}) when precision is approximate", () => {
+    const api = makeApi();
+    (api as { getCapabilities: () => unknown }).getCapabilities = () => ({
+      selectAllAcrossPages: true,
+      totalCount: "approximate",
+    });
+    const { result } = renderHook(() => useSelectionBanner(api));
+    expect(result.current.selectAllLabel).toBe("Select all ~1000");
+    expect(result.current.selectedCountPrecision).toBe("approximate");
+  });
+
+  it("uses generic copy (Select all matching rows) when precision is none", () => {
+    const api = makeApi({ totalCount: undefined });
+    (api as { getCapabilities: () => unknown }).getCapabilities = () => ({
+      selectAllAcrossPages: true,
+      totalCount: "none",
+    });
+    const { result } = renderHook(() => useSelectionBanner(api));
+    expect(result.current.selectAllLabel).toBe("Select all matching rows");
+    expect(result.current.selectedCountPrecision).toBe("none");
+  });
+
+  it("is not visible without the selectAllAcrossPages capability", () => {
+    const api = makeApi();
+    (api as { getCapabilities: () => unknown }).getCapabilities = () => ({
+      selectAllAcrossPages: false,
+      totalCount: "exact",
+    });
+    const { result } = renderHook(() => useSelectionBanner(api));
+    expect(result.current.visible).toBe(false);
+  });
+
+  it("reports isAllMatching and a Clear action when already escalated", () => {
+    const api = makeApi({
+      selection: { kind: "all-matching", scope: {}, excludedRowIds: new Set() },
+    });
+    const { result } = renderHook(() => useSelectionBanner(api));
+    expect(result.current.isAllMatching).toBe(true);
+    expect(result.current.visible).toBe(true);
+  });
+});

@@ -131,8 +131,9 @@ export type {
   SelectionChangeEvent,
   SortChangeEvent,
 } from "./grid/events";
-export type { CreateGridOptions, GridApi } from "./grid/grid-api";
+export type { ApplyStateOptions, CreateGridOptions, GridApi } from "./grid/grid-api";
 export type {
+  ClearableGridStatePatch,
   GridState,
   GridStateV1,
   GridStateV2,

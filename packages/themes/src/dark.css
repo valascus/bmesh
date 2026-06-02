@@ -106,3 +106,18 @@
 :where([data-bgrid-theme="dark"] .bgrid-header-cell-drop-after)::after {
   background: var(--bgrid-color-accent);
 }
+
+:where([data-bgrid-theme="dark"] .bgrid-select-all-banner) {
+  background: color-mix(in srgb, var(--bgrid-color-accent) 18%, var(--bgrid-color-surface));
+  color: var(--bgrid-color-text);
+  border-block-end: 1px solid var(--bgrid-color-border);
+  padding: 8px 10px;
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-select-all-banner-action) {
+  background: transparent;
+  border: 0;
+  color: var(--bgrid-color-accent);
+  text-decoration: underline;
+  font: inherit;
+}

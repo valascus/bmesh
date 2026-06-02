@@ -41,7 +41,7 @@
 | 9 | Detail rows | - [x] | - [x] |
 | 10 | Conditional formatting | - [x] | - [x] |
 | 11 | Actions + context menu + bulk toolbar | - [x] | - [x] |
-| 12 | Select-all-across-pages | - [x] | - [ ] |
+| 12 | Select-all-across-pages | - [x] | - [x] |
 | 13 | Live updates | - [x] | - [ ] |
 | 14 | State persistence + URL sync | - [x] | - [ ] |
 | 15 | Export + print | - [x] | - [ ] |
@@ -294,9 +294,9 @@
 
 ## Phase 12 — Select-all-across-pages
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ☑ implementation complete · **Plan file:** `docs/plans/2026-06-02-phase-12-select-all-across-pages.md`
 
-**Scope.** Extend `Selection<TRow>` discriminated union with `{ kind: "all-matching"; query; excluded: Set<string> }`. Adapter capability gate (`selectAllAcrossPages: boolean`). UI: when `totalCount > loaded.size`, show banner "All N loaded rows selected. [Select all M matching rows]"; click promotes to all-matching. Newly scrolled rows render as pre-selected. Clicking an included row adds to `excluded`. Bulk-action handlers receive the selection and can either iterate rowIds (explicit) or pass the query to a server bulk endpoint (all-matching). `<GridToolbar>` selection count uses `totalCount - excluded.size`.
+**Scope.** Extend `Selection<TRow>` discriminated union with `{ kind: "all-matching"; scope: AllMatchingScope<TRow>; excludedRowIds: Set<string> }`, where `AllMatchingScope<TRow> = { filter? }` is a filter-only matched-set descriptor (not a range-bearing `Query`). Adapter capability gate (`selectAllAcrossPages: boolean`). UI: when `totalCount > loaded`, show a precision-driven banner (`Select all M` / `Select all ~M` / `Select all matching rows`) via `useSelectionBanner` + `BGridSelectAllBanner`; click escalates to all-matching. Newly scrolled rows render as pre-selected via the core `isRowSelected` helper. Ctrl/Cmd-click on an all-matching selection toggles the row in `excludedRowIds`; plain/Shift click demotes to explicit; `Ctrl/Cmd+A` escalates loaded→all-matching gated by capability. An all-matching `scope.filter` must canonically equal the active filter at every ingress (`setSelection` rejects on mismatch; `initialState`/`applyState`/view-change auto-clear). Bulk-action handlers receive the selection and either iterate rowIds (explicit) or hand `scope.filter` to a server bulk endpoint (all-matching). Built on the owned `applyState` partial-patch contract (T0.1: `ClearableGridStatePatch` + `onUnknownRef`) and the selection lifecycle invariant (T0.3: row-delete prune by kind, view-change auto-clear, ingress filter-equality, extended `selectionChange.source`).
 
 **Packages touched.** `@bgrid/core` (selection model + UI banner state), `@bgrid/react` (banner UI, render-as-selected behavior).
 

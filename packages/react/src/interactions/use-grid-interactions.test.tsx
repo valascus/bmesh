@@ -104,6 +104,14 @@ const makeApi = (initialSnapshot: GridSnapshot<Row> = baseSnapshot()) => {
       return { ok: true, value: undefined };
     }),
     getFormattedCellValue: vi.fn((rowId: string, columnId: string) => `${rowId}:${columnId}`),
+    getCapabilities: vi.fn(() => ({ selectAllAcrossPages: true })),
+    selectAllMatching: vi.fn(() => {
+      snapshot = {
+        ...snapshot,
+        selection: { kind: "all-matching", scope: {}, excludedRowIds: new Set() },
+      };
+      return { ok: true, value: undefined };
+    }),
     _notifyRowClick: vi.fn(),
   } as unknown as GridApi<Row>;
   return { api, getSnapshot: () => snapshot };
@@ -253,6 +261,38 @@ describe("useGridInteractions", () => {
     expect([
       ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
     ]).toEqual([]);
+  });
+
+  it("Ctrl/Cmd+A selects loaded rows; a second press escalates to all-matching when supported", () => {
+    const { api, getSnapshot } = makeApi();
+    render(<Harness api={api} />);
+    const viewport = screen.getByTestId("viewport");
+
+    fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
+    expect(getSnapshot().selection.kind).toBe("explicit");
+    expect([
+      ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
+    ]).toEqual(["r1", "r2", "r3"]);
+
+    fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
+    expect(getSnapshot().selection.kind).toBe("all-matching");
+    expect(api.selectAllMatching).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not escalate Ctrl/Cmd+A to all-matching without selectAllAcrossPages capability", () => {
+    const { api, getSnapshot } = makeApi();
+    (api.getCapabilities as ReturnType<typeof vi.fn>).mockReturnValue({
+      selectAllAcrossPages: false,
+    });
+    render(<Harness api={api} />);
+    const viewport = screen.getByTestId("viewport");
+
+    fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
+    expect(getSnapshot().selection.kind).toBe("explicit");
+
+    fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
+    expect(getSnapshot().selection.kind).toBe("explicit");
+    expect(api.selectAllMatching).not.toHaveBeenCalled();
   });
 
   it("skips detail rows for Ctrl+A and keyboard range navigation", () => {

@@ -288,18 +288,14 @@ describe("createGrid state mutators", () => {
 
     const r = grid.applyState(
       {
-        version: 1,
         columns: { order: ["name", "amount"], widths: { amount: 180 }, hidden: [], pinned: {} },
-        sort: undefined,
-        expandedGroups: [],
-        expandedDetail: [],
-        selection: { kind: "explicit", rowIds: [] },
       },
       { partial: true },
     );
 
     expect(r.ok).toBe(true);
     expect(grid.getSnapshot().columnLayout.widths.amount).toBe(180);
+    // selection key absent -> left untouched.
     const selection = grid.getSnapshot().selection;
     expect(selection.kind).toBe("explicit");
     if (selection.kind === "explicit") {
@@ -720,7 +716,10 @@ describe("createGrid state mutators", () => {
     grid.destroy();
   });
 
-  it("applyState rejects all-matching selection when unsupported", () => {
+  // design §5 Phase 12 edge c: an all-matching restore is accepted only with
+  // selectAllAcrossPages. A state/URL restore is resilient — on a missing capability the apply
+  // SUCCEEDS but the selection auto-clears to empty explicit (only setSelection hard-rejects).
+  it("applyState auto-clears all-matching selection when unsupported", () => {
     const adapter = makeAdapter();
     adapter.capabilities.selectAllAcrossPages = false;
     const grid = createGrid({
@@ -732,7 +731,7 @@ describe("createGrid state mutators", () => {
 
     const r = grid.applyState({
       version: 1,
-      columns: { order: [], widths: {}, hidden: [], pinned: {} },
+      columns: { order: ["amount", "name"], widths: {}, hidden: [], pinned: {} },
       sort: undefined,
       expandedGroups: [],
       expandedDetail: [],
@@ -743,8 +742,8 @@ describe("createGrid state mutators", () => {
       },
     });
 
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error.kind).toBe("validation");
+    expect(r.ok).toBe(true);
+    expect(grid.getSnapshot().selection.kind).toBe("explicit");
     grid.destroy();
   });
 
@@ -1059,6 +1058,8 @@ describe("createGrid all-matching selection scope", () => {
       kind: "predicate" as const,
       predicate: { field: "amount" as const, op: Operator.Gt, value: 10 },
     };
+    // T0.3: an all-matching scope is only accepted when its filter equals the active filter.
+    grid.setFilter(filter);
     expect(
       grid.setSelection({ kind: "all-matching", scope: { filter }, excludedRowIds: new Set() }).ok,
     ).toBe(true);
@@ -1088,6 +1089,298 @@ describe("createGrid getEffectiveFilter", () => {
     };
     grid.setFilter(filter);
     expect(grid.getEffectiveFilter()).toEqual(filter);
+    grid.destroy();
+  });
+});
+
+describe("createGrid applyState overload", () => {
+  it("accepts a ClearableGridStatePatch in partial mode and a full state otherwise", () => {
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+    // Partial: a patch with no version and an explicit-undefined clear typechecks.
+    expect(grid.applyState({ filter: undefined }, { partial: true }).ok).toBe(true);
+    // Full: a versioned PersistedGridState typechecks.
+    const full = grid.getState();
+    expect(grid.applyState(full).ok).toBe(true);
+    grid.destroy();
+  });
+});
+
+describe("createGrid applyState partial clearing rule", () => {
+  const setup = () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler,
+      enabled: false,
+    });
+    return { grid, scheduler };
+  };
+
+  it("present-with-undefined clears the field; absent key leaves it untouched", () => {
+    const { grid } = setup();
+    grid.setSort([{ field: "amount", direction: "asc" }]);
+    grid.setFilter({
+      kind: "predicate",
+      predicate: { field: "amount", op: Operator.Gt, value: 5 },
+    });
+
+    // Clear filter, leave sort untouched (key absent).
+    expect(grid.applyState({ filter: undefined }, { partial: true }).ok).toBe(true);
+    expect(grid.getState().filter).toBeUndefined();
+    expect(grid.getState().sort).toEqual([{ field: "amount", direction: "asc" }]);
+
+    // Clear sort.
+    expect(grid.applyState({ sort: undefined }, { partial: true }).ok).toBe(true);
+    expect(grid.getState().sort).toEqual([]);
+    grid.destroy();
+  });
+
+  it("clears columns.widths as a whole record and resets order from the schema default", () => {
+    const { grid } = setup();
+    grid.setColumnWidth("amount", 200);
+    grid.setColumnOrder(["name", "amount"]);
+
+    expect(grid.applyState({ columns: { widths: undefined } }, { partial: true }).ok).toBe(true);
+    expect(grid.getState().columns.widths).toEqual({});
+    // order untouched (sub-key absent)
+    expect(grid.getState().columns.order).toEqual(["name", "amount"]);
+
+    expect(grid.applyState({ columns: { order: undefined } }, { partial: true }).ok).toBe(true);
+    expect(grid.getState().columns.order).toEqual(["amount", "name"]);
+    grid.destroy();
+  });
+
+  it("clears selection to empty explicit when selection is present-with-undefined", () => {
+    const { grid } = setup();
+    grid.setSelection({ kind: "explicit", rowIds: new Set(["0", "1"]) });
+    expect(grid.applyState({ selection: undefined }, { partial: true }).ok).toBe(true);
+    const sel = grid.getState().selection;
+    expect(sel.kind).toBe("explicit");
+    if (sel.kind === "explicit") expect(sel.rowIds).toEqual([]);
+    grid.destroy();
+  });
+
+  // Clearing Table (design §3 T0.1): groupBy and aggregations clear to [] (empty array),
+  // not undefined, when present-with-undefined in partial mode.
+  it("clears groupBy to [] when present-with-undefined", () => {
+    const { grid } = setup();
+    grid.setGroupBy([{ field: "name" }]);
+    expect(grid.getState().groupBy).toEqual([{ field: "name" }]);
+    expect(grid.applyState({ groupBy: undefined }, { partial: true }).ok).toBe(true);
+    expect(grid.getState().groupBy).toEqual([]);
+    grid.destroy();
+  });
+
+  it("clears aggregations to [] when present-with-undefined", () => {
+    const { grid } = setup();
+    grid.setAggregations([{ field: "amount", function: "sum", as: "amountSum" }]);
+    expect(grid.getState().aggregations).toEqual([
+      { field: "amount", function: "sum", as: "amountSum" },
+    ]);
+    expect(grid.applyState({ aggregations: undefined }, { partial: true }).ok).toBe(true);
+    expect(grid.getState().aggregations).toEqual([]);
+    grid.destroy();
+  });
+});
+
+describe("createGrid applyState onUnknownRef", () => {
+  const setup = () =>
+    createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+    });
+
+  it("'error' (default) rejects an unknown sort ref", () => {
+    const grid = setup();
+    const result = grid.applyState(
+      { sort: [{ field: "ghost" as never, direction: "asc" }] },
+      { partial: true },
+    );
+    expect(result.ok).toBe(false);
+    grid.destroy();
+  });
+
+  it("'drop' silently drops an unknown sort ref but keeps known ones", () => {
+    const grid = setup();
+    const result = grid.applyState(
+      {
+        sort: [
+          { field: "ghost" as never, direction: "asc" },
+          { field: "amount", direction: "desc" },
+        ],
+      },
+      { partial: true, onUnknownRef: "drop" },
+    );
+    expect(result.ok).toBe(true);
+    expect(grid.getState().sort).toEqual([{ field: "amount", direction: "desc" }]);
+    grid.destroy();
+  });
+
+  it("'drop' silently drops an unknown groupBy ref but keeps known ones", () => {
+    const grid = setup();
+    const result = grid.applyState(
+      { groupBy: [{ field: "ghost" as never }, { field: "name" }] },
+      { partial: true, onUnknownRef: "drop" },
+    );
+    expect(result.ok).toBe(true);
+    expect(grid.getState().groupBy).toEqual([{ field: "name" }]);
+    grid.destroy();
+  });
+
+  it("'drop' silently drops an unknown aggregations ref but keeps known ones", () => {
+    const grid = setup();
+    const result = grid.applyState(
+      {
+        aggregations: [
+          { field: "ghost" as never, function: "sum", as: "ghostSum" },
+          { field: "amount", function: "sum", as: "amountSum" },
+        ],
+      },
+      { partial: true, onUnknownRef: "drop" },
+    );
+    expect(result.ok).toBe(true);
+    expect(grid.getState().aggregations).toEqual([
+      { field: "amount", function: "sum", as: "amountSum" },
+    ]);
+    grid.destroy();
+  });
+
+  it("'drop' still rejects the whole apply on an unknown filter ref", () => {
+    const grid = setup();
+    const result = grid.applyState(
+      {
+        filter: {
+          kind: "predicate",
+          predicate: { field: "ghost" as never, op: Operator.Eq, value: 1 },
+        },
+      },
+      { partial: true, onUnknownRef: "drop" },
+    );
+    expect(result.ok).toBe(false);
+    grid.destroy();
+  });
+
+  // ADR-0011 / design §T0.1: an unknown columnFilter ref rejects the WHOLE apply — no
+  // sub-predicate surgery — under BOTH 'error' and 'drop', because removing a predicate
+  // silently broadens a financial dataset.
+  it("'error' (default) rejects the whole apply on an unknown columnFilter ref", () => {
+    const grid = setup();
+    const result = grid.applyState(
+      { columnFilters: { ghost: { op: "eq", value: 1 } } },
+      { partial: true },
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.kind).toBe("validation");
+    grid.destroy();
+  });
+
+  it("'drop' still rejects the whole apply on an unknown columnFilter ref", () => {
+    const grid = setup();
+    const result = grid.applyState(
+      { columnFilters: { ghost: { op: "eq", value: 1 } } },
+      { partial: true, onUnknownRef: "drop" },
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.kind).toBe("validation");
+    grid.destroy();
+  });
+});
+
+describe("createGrid all-matching ingress filter equality (T0.3)", () => {
+  const filterA = {
+    kind: "predicate" as const,
+    predicate: { field: "amount" as const, op: Operator.Gt, value: 5 },
+  };
+  const filterB = {
+    kind: "predicate" as const,
+    predicate: { field: "amount" as const, op: Operator.Gt, value: 9 },
+  };
+
+  it("setSelection rejects an all-matching scope whose filter != active filter", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    grid.setFilter(filterA);
+    const result = grid.setSelection({
+      kind: "all-matching",
+      scope: { filter: filterB },
+      excludedRowIds: new Set(),
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.kind).toBe("validation");
+    grid.destroy();
+  });
+
+  it("setSelection accepts an all-matching scope whose filter == active filter", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    grid.setFilter(filterA);
+    const result = grid.setSelection({
+      kind: "all-matching",
+      scope: { filter: filterA },
+      excludedRowIds: new Set(),
+    });
+    expect(result.ok).toBe(true);
+    grid.destroy();
+  });
+
+  it("applyState restore auto-clears an all-matching selection whose scope.filter != active filter", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    // Establish a real all-matching selection over filterA so the prior selection is non-empty.
+    grid.setFilter(filterA);
+    grid.selectAllMatching();
+    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
+    const events: { source: string; kind: string }[] = [];
+    grid.events.selectionChange.subscribe((e) =>
+      events.push({ source: e.source, kind: e.selection.kind }),
+    );
+    // Restore: active filter becomes filterB, but the restored selection scope carries filterA
+    // -> mismatch -> auto-clear to empty explicit, emitting source 'view-change'.
+    const result = grid.applyState({
+      version: 3,
+      columns: { order: ["amount", "name"], widths: {}, hidden: [], pinned: {} },
+      filter: filterB,
+      sort: undefined,
+      expandedGroups: [],
+      expandedDetail: [],
+      selection: { kind: "all-matching", scope: { filter: filterA }, excludedRowIds: [] },
+    });
+    expect(result.ok).toBe(true);
+    expect(grid.getSnapshot().selection.kind).toBe("explicit");
+    expect(events.some((e) => e.source === "view-change" && e.kind === "explicit")).toBe(true);
+    grid.destroy();
+  });
+
+  it("applyState restore keeps an all-matching selection whose scope.filter == active filter", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    const result = grid.applyState({
+      version: 3,
+      columns: { order: ["amount", "name"], widths: {}, hidden: [], pinned: {} },
+      filter: filterB,
+      sort: undefined,
+      expandedGroups: [],
+      expandedDetail: [],
+      selection: { kind: "all-matching", scope: { filter: filterB }, excludedRowIds: [] },
+    });
+    expect(result.ok).toBe(true);
+    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
     grid.destroy();
   });
 });

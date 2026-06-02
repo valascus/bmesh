@@ -5,6 +5,7 @@ import {
   BGridColumnHeaderControls,
   BGridConfirmDialog,
   BGridContextMenu,
+  BGridSelectAllBanner,
   DefaultFilterChipBar,
 } from "@bgrid/base-ui";
 import {
@@ -23,6 +24,7 @@ import {
   useConfirmDialogState,
   useContextMenuState,
   useGridApi,
+  useSelectionBanner,
 } from "@bgrid/react";
 import "@bgrid/react/styles.css";
 import "@bgrid/themes/tokens.css";
@@ -290,6 +292,7 @@ export const BasicExample = () => {
   const { menu, close } = useContextMenuState(api);
   // Pass `api` so the dialog auto-dismisses (and warns) if the target row is deleted while open.
   const confirm = useConfirmDialogState(api);
+  const selectionBanner = useSelectionBanner(api);
   const [liveMessage, setLiveMessage] = useState("");
   const resolveRowActions = useMemo(() => () => rowActions, []);
 
@@ -334,7 +337,11 @@ export const BasicExample = () => {
       data-bgrid-theme={theme}
       data-bgrid-density={density === "normal" ? undefined : density}
       dir={direction}
-      style={{ height: "100vh", display: "grid", gridTemplateRows: "auto auto minmax(0, 1fr)" }}
+      style={{
+        height: "100vh",
+        display: "grid",
+        gridTemplateRows: "auto auto auto minmax(0, 1fr)",
+      }}
     >
       <div
         className="examples-toolbar"
@@ -407,6 +414,7 @@ export const BasicExample = () => {
         renderStart={(context) => <DefaultFilterChipBar context={context} />}
         renderEnd={(context) => <BGridBulkToolbar context={context} />}
       />
+      <BGridSelectAllBanner context={selectionBanner} />
       <BGrid
         {...detailSlots}
         api={api}

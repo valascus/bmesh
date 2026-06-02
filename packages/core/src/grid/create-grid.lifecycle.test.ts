@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Operator } from "../filtering/operators";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import type { Range } from "../adapter/query";
 import { createManualScheduler } from "../testing/manual-scheduler";
@@ -100,27 +101,32 @@ describe("createGrid (construction + eager fetch)", () => {
     grid.destroy();
   });
 
-  it("rejects all-matching initial selection when unsupported", () => {
+  // design §5 Phase 12 edge c: an all-matching restore is accepted only with
+  // selectAllAcrossPages. A state/URL restore is resilient — on a missing capability it
+  // auto-clears the selection rather than throwing (only setSelection hard-rejects).
+  it("auto-clears all-matching initial selection when unsupported", () => {
     const adapter = baseAdapter();
     adapter.capabilities.selectAllAcrossPages = false;
-    expect(() =>
-      createGrid({
-        adapter,
-        getRowId: (r) => r.id,
-        initialState: {
-          version: 1,
-          columns: { order: [], widths: {}, hidden: [], pinned: {} },
-          sort: undefined,
-          expandedGroups: [],
-          expandedDetail: [],
-          selection: {
-            kind: "all-matching",
-            scope: {},
-            excludedRowIds: [],
-          },
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+      initialState: {
+        version: 1,
+        columns: { order: ["amount"], widths: {}, hidden: [], pinned: {} },
+        sort: undefined,
+        expandedGroups: [],
+        expandedDetail: [],
+        selection: {
+          kind: "all-matching",
+          scope: {},
+          excludedRowIds: [],
         },
-      }),
-    ).toThrow(GridConfigError);
+      },
+    });
+    expect(grid.getSnapshot().selection.kind).toBe("explicit");
+    grid.destroy();
   });
 
   it("does not schedule fetch or subscribe when enabled: false", () => {
@@ -192,5 +198,88 @@ describe("createGrid (construction + eager fetch)", () => {
     expect(handled).toBe(false);
     expect(contextMenuEvents).toEqual([]);
     expect(warnings).toEqual([]);
+  });
+});
+
+describe("createGrid all-matching initialState ingress (T0.3)", () => {
+  it("auto-clears an all-matching initialState whose scope.filter != active filter", () => {
+    const grid = createGrid({
+      adapter: baseAdapter(),
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+      initialState: {
+        version: 3,
+        columns: { order: ["amount"], widths: {}, hidden: [], pinned: {} },
+        sort: undefined,
+        expandedGroups: [],
+        expandedDetail: [],
+        // active filter is undefined, but the scope carries a filter -> mismatch.
+        selection: {
+          kind: "all-matching",
+          scope: {
+            filter: {
+              kind: "predicate",
+              predicate: { field: "amount", op: Operator.Gt, value: 5 },
+            },
+          },
+          excludedRowIds: [],
+        },
+      },
+    });
+    expect(grid.getSnapshot().selection.kind).toBe("explicit");
+    grid.destroy();
+  });
+
+  it("keeps an all-matching initialState whose scope.filter == active filter", () => {
+    const filter = {
+      kind: "predicate" as const,
+      predicate: { field: "amount" as const, op: Operator.Gt, value: 5 },
+    };
+    const grid = createGrid({
+      adapter: baseAdapter(),
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+      initialState: {
+        version: 3,
+        columns: { order: ["amount"], widths: {}, hidden: [], pinned: {} },
+        filter,
+        sort: undefined,
+        expandedGroups: [],
+        expandedDetail: [],
+        selection: { kind: "all-matching", scope: { filter }, excludedRowIds: [] },
+      },
+    });
+    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
+    grid.destroy();
+  });
+
+  // design §5 Phase 12 edge c: even when scope.filter == active filter, an all-matching restore
+  // is accepted ONLY with selectAllAcrossPages; a missing capability auto-clears the selection.
+  it("auto-clears an all-matching initialState (filter matches) when selectAllAcrossPages is off", () => {
+    const filter = {
+      kind: "predicate" as const,
+      predicate: { field: "amount" as const, op: Operator.Gt, value: 5 },
+    };
+    const adapter = baseAdapter();
+    adapter.capabilities.selectAllAcrossPages = false;
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler: createManualScheduler(),
+      enabled: false,
+      initialState: {
+        version: 3,
+        columns: { order: ["amount"], widths: {}, hidden: [], pinned: {} },
+        filter,
+        sort: undefined,
+        expandedGroups: [],
+        expandedDetail: [],
+        selection: { kind: "all-matching", scope: { filter }, excludedRowIds: [] },
+      },
+    });
+    expect(grid.getSnapshot().selection.kind).toBe("explicit");
+    grid.destroy();
   });
 });

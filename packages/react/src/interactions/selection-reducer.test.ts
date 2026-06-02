@@ -45,6 +45,9 @@ describe("selection reducer helpers", () => {
     const added = toggleRowSelection(explicit({ rowIds: new Set(["r1"]) }), "r2");
     const removed = toggleRowSelection(added, "r1");
 
+    expect(added.kind).toBe("explicit");
+    expect(removed.kind).toBe("explicit");
+    if (added.kind !== "explicit" || removed.kind !== "explicit") return;
     expect([...added.rowIds]).toEqual(["r1", "r2"]);
     expect(added.rowAnchorId).toBe("r2");
     expect(added.rowIds).toBeInstanceOf(Set);
@@ -118,6 +121,28 @@ describe("selection reducer helpers", () => {
     expect(rangeCleared.ranges).toBeUndefined();
     expect([...rowsCleared.rowIds]).toEqual([]);
     expect(rowsCleared.rowAnchorId).toBeUndefined();
+  });
+
+  it("Ctrl/Cmd-click on an all-matching selection excludes the row (stays all-matching)", () => {
+    const selection: Selection<Row> = {
+      kind: "all-matching",
+      scope: {},
+      excludedRowIds: new Set<string>(),
+    };
+    const next = toggleRowSelection(selection, "5");
+    expect(next.kind).toBe("all-matching");
+    if (next.kind === "all-matching") expect([...next.excludedRowIds]).toEqual(["5"]);
+  });
+
+  it("Ctrl/Cmd-click on an already-excluded row re-includes it", () => {
+    const selection: Selection<Row> = {
+      kind: "all-matching",
+      scope: {},
+      excludedRowIds: new Set<string>(["5"]),
+    };
+    const next = toggleRowSelection(selection, "5");
+    expect(next.kind).toBe("all-matching");
+    if (next.kind === "all-matching") expect([...next.excludedRowIds]).toEqual([]);
   });
 
   it("creates a range membership predicate with precomputed bounds", () => {

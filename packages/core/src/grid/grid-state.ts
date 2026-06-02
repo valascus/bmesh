@@ -45,3 +45,24 @@ export const migrateGridState = <TRow>(state: PersistedGridState<TRow>): GridSta
   };
   return { ...legacyState, version: 3 };
 };
+
+type ClearablePatch<T> = {
+  [K in keyof T]?: T[K] | undefined;
+};
+
+/**
+ * Partial-apply patch shape for `applyState(patch, { partial: true })`.
+ *
+ * Derived from {@link GridState} (never hand-duplicated, so it cannot drift
+ * across state versions): `version` is omitted because a patch is not persisted
+ * state, and every field is made optional AND `| undefined`-able so that under
+ * `exactOptionalPropertyTypes` a caller can express an explicit clear
+ * (`{ filter: undefined }`) distinct from "leave untouched" (key absent).
+ * `columns` recurses so individual sub-keys (`order`/`widths`/`hidden`/`pinned`)
+ * are each independently clearable.
+ */
+export type ClearableGridStatePatch<TRow> = ClearablePatch<
+  Omit<GridState<TRow>, "version" | "columns">
+> & {
+  columns?: ClearablePatch<GridState<TRow>["columns"]> | undefined;
+};

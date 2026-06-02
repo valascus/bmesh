@@ -31,7 +31,7 @@ import type {
   SelectionChangeEvent,
   SortChangeEvent,
 } from "./events";
-import type { GridState, PersistedGridState } from "./grid-state";
+import type { ClearableGridStatePatch, GridState, PersistedGridState } from "./grid-state";
 import type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
 import type { RenderRow } from "./render-row";
 import type { Scheduler } from "./scheduler";
@@ -68,6 +68,17 @@ export interface CreateGridOptions<TRow> {
     maxQueueAge?: number;
     maxStructuralPerTick?: number;
   };
+}
+
+export interface ApplyStateOptions {
+  partial?: boolean;
+  /**
+   * How to treat column/field references the schema does not recognize.
+   * `'error'` (default): hard-reject the whole apply. `'drop'`: drop unknown
+   * `sort`/`groupBy`/`aggregations` refs individually, but still reject the
+   * whole apply on an unknown `filter`/`columnFilter` ref.
+   */
+  onUnknownRef?: "error" | "drop";
 }
 
 export interface GridApi<TRow> {
@@ -121,9 +132,22 @@ export interface GridApi<TRow> {
   setColumnVisibility(columnId: string, visible: boolean): AdapterResult<void>;
   setColumnPinning(columnId: string, pin: "start" | "end" | null): AdapterResult<void>;
 
-  applyState(state: PersistedGridState<TRow>, opts?: { partial?: boolean }): AdapterResult<void>;
+  applyState(
+    state: PersistedGridState<TRow>,
+    opts?: { onUnknownRef?: "error" | "drop" },
+  ): AdapterResult<void>;
+  applyState(
+    patch: ClearableGridStatePatch<TRow>,
+    opts: ApplyStateOptions & { partial: true },
+  ): AdapterResult<void>;
   getState(): GridState<TRow>;
   setSelection(selection: Selection<TRow>): AdapterResult<void>;
+  /**
+   * Escalate to an all-matching selection over the current effective filter. Builds the
+   * scope from the active filter via `buildAllMatchingScope`, so it always satisfies the
+   * all-matching filter-equality invariant. Requires `capabilities.selectAllAcrossPages`.
+   */
+  selectAllMatching(): AdapterResult<void>;
 
   start(): AdapterResult<void>;
   refetch(): AdapterResult<void>;

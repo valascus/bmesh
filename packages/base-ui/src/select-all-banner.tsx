@@ -1,0 +1,31 @@
+import type { SelectionBannerContext } from "@bgrid/react";
+
+export interface BGridSelectAllBannerProps {
+  context: SelectionBannerContext;
+}
+
+export const BGridSelectAllBanner = ({ context }: BGridSelectAllBannerProps) => {
+  if (!context.visible) return null;
+  return (
+    <div className="bgrid-select-all-banner" role="status" aria-live="polite">
+      <span className="bgrid-select-all-banner-summary">
+        {context.isAllMatching
+          ? "All matching rows selected"
+          : `${context.selectedCount ?? 0} selected`}
+      </span>
+      {context.isAllMatching ? (
+        <button type="button" className="bgrid-select-all-banner-action" onClick={context.clear}>
+          Clear selection
+        </button>
+      ) : context.canSelectAll ? (
+        <button
+          type="button"
+          className="bgrid-select-all-banner-action"
+          onClick={context.selectAll}
+        >
+          {context.selectAllLabel}
+        </button>
+      ) : null}
+    </div>
+  );
+};

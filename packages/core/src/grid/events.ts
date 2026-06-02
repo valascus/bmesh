@@ -61,7 +61,7 @@ export interface GridScrollEvent {
 export interface SelectionChangeEvent<TRow> {
   selection: Selection<TRow>;
   previousSelection: Selection<TRow>;
-  source: "api" | "state";
+  source: "api" | "state" | "patch" | "view-change";
 }
 
 export interface SortChangeEvent<TRow> {

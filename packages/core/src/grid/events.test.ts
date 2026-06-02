@@ -3,7 +3,7 @@ import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { createManualScheduler } from "../testing/manual-scheduler";
 import { createGrid } from "./create-grid";
 import { createChannel } from "./events";
-import type { RowContextMenuEvent } from "./events";
+import type { RowContextMenuEvent, SelectionChangeEvent } from "./events";
 
 interface Row {
   id: string;
@@ -82,6 +82,18 @@ describe("createChannel", () => {
     });
     expect(received[0]?.rowId).toBe("a");
     expect(received[0]?.anchor.x).toBe(10);
+  });
+});
+
+describe("SelectionChangeEvent.source", () => {
+  it("accepts api | state | patch | view-change", () => {
+    const sources: SelectionChangeEvent<unknown>["source"][] = [
+      "api",
+      "state",
+      "patch",
+      "view-change",
+    ];
+    expect(sources).toHaveLength(4);
   });
 });
 
