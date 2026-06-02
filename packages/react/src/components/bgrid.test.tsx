@@ -67,6 +67,7 @@ const makeApi = (): GridApi<Row> => {
     getRow: () => ({ id: "r1", amount: 10 }),
     getRowId,
     getFormattedCellValue: () => "10",
+    getLastChange: () => undefined,
     events: {
       rowClick: { subscribe: () => () => {} },
       rowFocus: { subscribe: () => () => {} },

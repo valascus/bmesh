@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi } from "@bgrid/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { GridApi, LastChange } from "@bgrid/core";
+import { createStyleComposer } from "../rendering/style-composer";
 import { DefaultTextCell } from "./default-text-cell";
 
 interface Row {
@@ -13,6 +14,7 @@ afterEach(() => cleanup());
 const makeApi = (getFormattedCellValue: () => string, listeners: Array<() => void>): GridApi<Row> =>
   ({
     getFormattedCellValue,
+    getLastChange: () => undefined,
     subscribeCell: (_rowId: string, _columnId: string, listener: () => void) => {
       listeners.push(listener);
       return () => {};
@@ -98,5 +100,105 @@ describe("<DefaultTextCell>", () => {
       />,
     );
     expect(received).not.toBeNull();
+  });
+});
+
+describe("<DefaultTextCell> flash", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  // Wire a real Phase-10/T0.4 composer over the rendered box so the flash attribute is written
+  // through the same `data-bgrid-cell-flash` path the production cell uses.
+  const makeFlashApi = (
+    listeners: Array<() => void>,
+    getLastChange: (rowId: string) => LastChange | undefined,
+  ): GridApi<Row> =>
+    ({
+      getFormattedCellValue: () => "42",
+      getLastChange: (rowId: string) => getLastChange(rowId),
+      subscribeCell: (_rowId: string, _columnId: string, listener: () => void) => {
+        listeners.push(listener);
+        return () => {};
+      },
+      subscribeRow: (_rowId: string, listener: () => void) => {
+        listeners.push(listener);
+        return () => {};
+      },
+      focusCell: () => ({ ok: true, value: undefined }),
+    }) as never;
+
+  const renderWithComposer = (api: GridApi<Row>, rowId: string) => {
+    // Mirror production: the T0.4 composer is created once for the box and persists across
+    // rowId changes (the row pool recycles the DOM node without remounting), so the same
+    // composer instance backs flash/clearFlash on every render.
+    let composer: ReturnType<typeof createStyleComposer> | undefined;
+    const composerRef = (el: HTMLElement | null) => {
+      if (el === null) {
+        composer = undefined;
+      } else if (composer === undefined) {
+        composer = createStyleComposer(el);
+      }
+    };
+    const flash = (direction: "up" | "down" | "neutral", durationMs: number) =>
+      composer?.flash(direction, durationMs);
+    const clearFlash = () => composer?.clearFlash();
+    const node = (nextRowId: string) => (
+      <DefaultTextCell
+        api={api}
+        rowId={nextRowId}
+        columnId="amount"
+        crossField={false}
+        ariaColIndex={1}
+        {...defaultCellProps}
+        composerRef={composerRef}
+        flash={flash}
+        clearFlash={clearFlash}
+      />
+    );
+    const result = render(node(rowId));
+    const rerender = (nextRowId: string) => result.rerender(node(nextRowId));
+    return { rerender };
+  };
+
+  it("sets data-bgrid-cell-flash=up on an upward change tick then clears it", () => {
+    const listeners: Array<() => void> = [];
+    let change: LastChange | undefined;
+    const api = makeFlashApi(listeners, () => change);
+    renderWithComposer(api, "r1");
+    const cell = screen.getByRole("gridcell");
+    expect(cell.getAttribute("data-bgrid-cell-flash")).toBeNull();
+
+    change = { previousValue: 10, value: 42, direction: "up" };
+    act(() => listeners[0]?.());
+    expect(cell.getAttribute("data-bgrid-cell-flash")).toBe("up");
+
+    act(() => vi.advanceTimersByTime(700));
+    expect(cell.getAttribute("data-bgrid-cell-flash")).toBeNull();
+  });
+
+  it("does not flash when getLastChange is undefined (net-zero burst)", () => {
+    const listeners: Array<() => void> = [];
+    const api = makeFlashApi(listeners, () => undefined);
+    renderWithComposer(api, "r1");
+    const cell = screen.getByRole("gridcell");
+    act(() => listeners[0]?.());
+    expect(cell.getAttribute("data-bgrid-cell-flash")).toBeNull();
+  });
+
+  it("cancels a pending flash when the cell recycles to a new rowId", () => {
+    const listeners: Array<() => void> = [];
+    // Only r1 has a pending change; the recycled r2 has none, so any flash on the shared
+    // pooled node after recycle would be the *wrong* rowId's stale flash.
+    const api = makeFlashApi(listeners, (rowId) =>
+      rowId === "r1" ? { previousValue: 10, value: 42, direction: "up" } : undefined,
+    );
+    const { rerender } = renderWithComposer(api, "r1");
+    act(() => listeners[0]?.());
+    const cell = screen.getByRole("gridcell");
+    expect(cell.getAttribute("data-bgrid-cell-flash")).toBe("up");
+
+    // Recycle this pooled node to a different rowId before the flash timer fires.
+    act(() => rerender("r2"));
+    expect(cell.getAttribute("data-bgrid-cell-flash")).toBeNull();
   });
 });

@@ -294,6 +294,8 @@ export const BasicExample = () => {
   const confirm = useConfirmDialogState(api);
   const selectionBanner = useSelectionBanner(api);
   const [liveMessage, setLiveMessage] = useState("");
+  const [ticking, setTicking] = useState(false);
+  const [catchingUp, setCatchingUp] = useState(false);
   const resolveRowActions = useMemo(() => () => rowActions, []);
 
   useEffect(() => {
@@ -303,6 +305,36 @@ export const BasicExample = () => {
   useEffect(() => {
     api.setColumnOverlays(columnOverlays as never);
   }, [api]);
+
+  // Surface the core backpressure signal as a transient "Catching up…" indicator.
+  useEffect(() => {
+    const unsubscribe = api.events.liveBackpressure.subscribe(() => {
+      setCatchingUp(true);
+      window.setTimeout(() => setCatchingUp(false), 800);
+    });
+    return unsubscribe;
+  }, [api]);
+
+  // The ticker mutates a handful of visible rows' amounts on an interval and re-publishes via
+  // the adapter's `setData`, which emits cell-update patches → direction-aware cell flashes.
+  useEffect(() => {
+    if (!ticking) return;
+    const interval = window.setInterval(() => {
+      const visibleIds = api.getSnapshot().rowIdByIndex.slice(0, 12);
+      let next = rowsRef.current;
+      for (const rowId of visibleIds) {
+        const current = next.find((row) => row.id === rowId);
+        if (!current) continue;
+        const delta = Math.round((Math.random() - 0.5) * 200) / 100;
+        next = replaceRow(next, current.id, {
+          amount: Math.round((current.amount + delta) * 100) / 100,
+        });
+      }
+      rowsRef.current = next;
+      adapter.setData(next);
+    }, 250);
+    return () => window.clearInterval(interval);
+  }, [ticking, api, adapter]);
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -406,6 +438,12 @@ export const BasicExample = () => {
         >
           Patch random cell
         </button>
+        <button type="button" onClick={() => setTicking((value) => !value)}>
+          {ticking ? "Stop ticker" : "Start ticker"}
+        </button>
+        <span aria-live="polite" data-testid="catching-up">
+          {catchingUp ? "Catching up…" : ""}
+        </span>
       </div>
       <BGridToolbar
         api={api}

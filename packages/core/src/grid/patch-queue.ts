@@ -139,21 +139,26 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
       if (tickStart === undefined) tickStart = scheduler.now();
 
       switch (patch.kind) {
-        case "cell-update":
+        case "cell-update": {
           // Walk back, drop any earlier cell-update for same (rowId, field) before hitting any
-          // barrier (structural patch for rowId OR row-update for rowId).
+          // barrier (structural patch for rowId OR row-update for rowId). The coalesced patch
+          // keeps the EARLIEST previousValue so the net change of a burst is first-previous vs
+          // last-value (ADR-0003 / design §5 Phase 13 edge (a)).
+          let coalesced = patch;
           for (let i = patches.length - 1; i >= 0; i -= 1) {
             const p = patches[i];
             if (!p) continue;
             if (isStructural(p) && p.rowId === patch.rowId) break;
             if (p.kind === "row-update" && p.rowId === patch.rowId) break;
             if (p.kind === "cell-update" && p.rowId === patch.rowId && p.field === patch.field) {
+              coalesced = { ...patch, previousValue: p.previousValue };
               patches.splice(i, 1);
               break;
             }
           }
-          patches.push(patch);
+          patches.push(coalesced);
           break;
+        }
         case "row-update":
           compactBefore(patch.rowId, { alsoRowUpdate: true });
           patches.push(patch);

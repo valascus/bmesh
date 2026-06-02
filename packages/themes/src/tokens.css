@@ -38,6 +38,7 @@
   --bgrid-font-size-compact: 12px;
   --bgrid-font-size-comfortable: 14px;
   --bgrid-numeric-font-variant: tabular-nums;
+  --bgrid-cell-flash-duration: 600ms;
 }
 
 :where([data-bgrid-column-type="number"]),

@@ -1,6 +1,10 @@
-import { useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import type { HTMLAttributes } from "react";
 import type { GridApi } from "@bgrid/core";
+import type { CellFlash } from "../rendering/use-cell-format-composer";
+
+/** Default flash duration; mirrors the `--bgrid-cell-flash-duration` theme token (Phase 13). */
+export const FLASH_DURATION_MS = 600;
 
 export type DefaultTextCellInteractions = Pick<
   HTMLAttributes<HTMLDivElement>,
@@ -20,6 +24,10 @@ export interface DefaultTextCellProps<TRow> {
   dataFocused: boolean;
   interactions: DefaultTextCellInteractions;
   composerRef?: (element: HTMLElement | null) => void;
+  /** Direction-aware flash on the public box (Phase 13); delegates to the T0.4 composer. */
+  flash?: CellFlash;
+  /** Cancel a pending flash when this pooled node recycles to a new rowId (T0.4). */
+  clearFlash?: () => void;
 }
 
 export const DefaultTextCell = <TRow,>({
@@ -35,9 +43,26 @@ export const DefaultTextCell = <TRow,>({
   dataFocused,
   interactions,
   composerRef,
+  flash,
+  clearFlash,
 }: DefaultTextCellProps<TRow>) => {
   const ref = useRef<HTMLDivElement>(null);
   const textNodeRef = useRef<Text | null>(null);
+  // Keep the latest flash callbacks without re-binding the value subscription on every render.
+  const flashRef = useRef(flash);
+  flashRef.current = flash;
+  const clearFlashRef = useRef(clearFlash);
+  clearFlashRef.current = clearFlash;
+
+  // Stable merged ref so React does not detach/reattach (and the T0.4 composer is not recycled
+  // and recreated) on every render — that churn would drop pending flash timers.
+  const setRef = useCallback(
+    (element: HTMLDivElement | null): void => {
+      ref.current = element;
+      composerRef?.(element);
+    },
+    [composerRef],
+  );
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -52,20 +77,26 @@ export const DefaultTextCell = <TRow,>({
 
     const update = () => {
       textNode.nodeValue = api.getFormattedCellValue(rowId, columnId);
+      const change = api.getLastChange(rowId, columnId);
+      if (change !== undefined) flashRef.current?.(change.direction, FLASH_DURATION_MS);
     };
     update();
 
-    return crossField
+    const unsubscribe = crossField
       ? api.subscribeRow(rowId, update)
       : api.subscribeCell(rowId, columnId, update);
+
+    // Cancel any pending flash when this pooled node recycles to a new rowId or unmounts,
+    // so an index-keyed node never shows the prior rowId's stale flash (T0.4 recycle-cancel).
+    return () => {
+      unsubscribe();
+      clearFlashRef.current?.();
+    };
   }, [api, rowId, columnId, crossField]);
 
   return (
     <div
-      ref={(element) => {
-        ref.current = element;
-        composerRef?.(element);
-      }}
+      ref={setRef}
       role="gridcell"
       aria-colindex={ariaColIndex}
       aria-selected={ariaSelected ? true : undefined}

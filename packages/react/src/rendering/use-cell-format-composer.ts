@@ -17,6 +17,20 @@ export interface UseCellFormatComposerInput<TRow> {
   config: CellFormatConfig<TRow> | undefined;
 }
 
+/** Direction-aware flash on the public `.bgrid-cell` box. Delegates to the composer's `flash`
+ *  (T0.4), so the auto-clear timer is cancelled by the composer's `recycle()` when the pooled
+ *  node is detached/reused — an index-keyed node never flashes for the wrong rowId. */
+export type CellFlash = (direction: "up" | "down" | "neutral", durationMs: number) => void;
+
+export interface CellFormatComposer {
+  /** Ref callback that mounts/recycles the style composer on the public box. */
+  ref: (element: HTMLElement | null) => void;
+  /** Trigger a direction-aware flash; no-op when no composer is attached. */
+  flash: CellFlash;
+  /** Cancel a pending flash (e.g. an index-keyed node recycling to a new rowId); no-op when none. */
+  clearFlash: () => void;
+}
+
 /**
  * Cell counterpart to {@link useRowFormatComposer}. The returned ref is stable (composer created
  * once per DOM node, recycled on detach/pool-reuse). A cell with format config re-derives on its
@@ -31,7 +45,7 @@ export const useCellFormatComposer = <TRow>({
   locale,
   messages,
   config,
-}: UseCellFormatComposerInput<TRow>): ((element: HTMLElement | null) => void) => {
+}: UseCellFormatComposerInput<TRow>): CellFormatComposer => {
   const composerRef = useRef<StyleComposer | undefined>(undefined);
   const inputs = useRef({ rowId, columnId, locale, messages, config });
   inputs.current = { rowId, columnId, locale, messages, config };
@@ -61,6 +75,14 @@ export const useCellFormatComposer = <TRow>({
     composerRef.current = element === null ? undefined : createStyleComposer(element);
   }, []);
 
+  const flash = useCallback<CellFlash>((direction, durationMs) => {
+    composerRef.current?.flash(direction, durationMs);
+  }, []);
+
+  const clearFlash = useCallback((): void => {
+    composerRef.current?.clearFlash();
+  }, []);
+
   const hasConfig = config !== undefined;
   useEffect(() => {
     if (!hasConfig) return;
@@ -71,5 +93,5 @@ export const useCellFormatComposer = <TRow>({
     derive();
   });
 
-  return ref;
+  return { ref, flash, clearFlash };
 };

@@ -8,6 +8,7 @@ import type {
   GridError,
   GridSnapshot,
   FormatContext,
+  LastChange,
   NormalizedColumn,
   PersistedGridState,
   Selection,
@@ -20,6 +21,8 @@ import type { RequestConfirm } from "../interactions/run-row-action";
 
 export interface RenderContext<TRow> extends FormatContext {
   gridApi: GridApi<TRow>;
+  /** The latest coalesced live-update delta for this cell, or undefined if none. */
+  lastChange?: LastChange | undefined;
   isFocused: boolean;
   isSelected: boolean;
   isInRangeSelection: boolean;

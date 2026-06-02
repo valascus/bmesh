@@ -60,6 +60,7 @@ const makeApi = (overrides: Partial<GridApi<Row>> = {}): GridApi<Row> =>
     getCellValue: () => row.amount,
     getRow: () => row,
     getFormattedCellValue: () => "10",
+    getLastChange: () => undefined,
     focusCell: () => ({ ok: true, value: undefined }),
     events: {
       rowClick: { subscribe: () => () => {} },
@@ -333,6 +334,166 @@ describe("<Cell> render precedence", () => {
     );
     const cell = screen.getByRole("gridcell");
     expect(cell.classList.contains("bgrid-cell-tone-danger")).toBe(true);
+  });
+
+  it("threads lastChange into the custom renderer RenderContext", () => {
+    const seen: Array<unknown> = [];
+    const api = makeApi({
+      getLastChange: () => ({ previousValue: 5, value: 12, direction: "up" as const }),
+    });
+    const column: NormalizedColumn<Row> = {
+      kind: "view-only",
+      id: "amount",
+      copyable: true,
+      overlay: {
+        id: "amount",
+        type: "custom",
+        valueGetter: (r) => r.amount,
+        renderCell: ({ ctx }: CellRendererProps<Row>) => {
+          seen.push(ctx.lastChange);
+          return <span>x</span>;
+        },
+      } as ReactColumnOverlay<Row>,
+    };
+    render(
+      <BGridProvider value={{ api, customRenderers: {} } as never}>
+        <Cell
+          api={api}
+          rowId="r1"
+          row={row}
+          column={column}
+          snapshot={makeSnapshot()}
+          ariaColIndex={1}
+          interactions={interactions}
+          rangeMembershipPredicates={[]}
+        />
+      </BGridProvider>,
+    );
+    expect(seen[0]).toEqual({ previousValue: 5, value: 12, direction: "up" });
+  });
+
+  it("flashes the custom-renderer cell box direction-aware on a row patch tick", () => {
+    vi.useFakeTimers();
+    try {
+      let currentRow = row;
+      const rowListeners: Array<() => void> = [];
+      let change: { previousValue: unknown; value: unknown; direction: "up" | "down" | "neutral" } =
+        { previousValue: 5, value: 12, direction: "up" };
+      const api = makeApi({
+        getCellValue: (_rowId, columnId) => currentRow[columnId as keyof Row],
+        getRow: () => currentRow,
+        getLastChange: () => change,
+        subscribeRow: (_rowId, listener) => {
+          rowListeners.push(listener);
+          return () => {};
+        },
+      });
+      const column: NormalizedColumn<Row> = {
+        ...schemaColumn,
+        overlay: {
+          id: "amount",
+          renderCell: ({ value }: CellRendererProps<Row>) => (
+            <span data-testid="overlay">{String(value)}</span>
+          ),
+        } as never,
+      };
+      renderCell(api, column);
+      const cell = screen.getByRole("gridcell");
+      expect(cell.getAttribute("data-bgrid-cell-flash")).toBeNull();
+
+      currentRow = { ...row, amount: 12 };
+      act(() => rowListeners[0]?.());
+      expect(cell.getAttribute("data-bgrid-cell-flash")).toBe("up");
+
+      act(() => vi.advanceTimersByTime(700));
+      expect(cell.getAttribute("data-bgrid-cell-flash")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cancels a pending custom-renderer flash when the pooled node recycles to a new rowId", () => {
+    // design §5 Phase 13 edge c: the composer cancels any pending flash timeout on
+    // recycle so an index-keyed pooled node never flashes for the wrong rowId.
+    vi.useFakeTimers();
+    try {
+      let currentRow: Row = row;
+      const rowListeners: Array<() => void> = [];
+      const change: {
+        previousValue: unknown;
+        value: unknown;
+        direction: "up" | "down" | "neutral";
+      } = { previousValue: 5, value: 12, direction: "up" };
+      const api = makeApi({
+        getCellValue: (_rowId, columnId) => currentRow[columnId as keyof Row],
+        getRow: () => currentRow,
+        getRenderRow: (id: string) => ({ kind: "data" as const, rowId: id, row: currentRow }),
+        getLastChange: () => change,
+        subscribeRow: (_rowId, listener) => {
+          rowListeners.push(listener);
+          return () => {};
+        },
+      });
+      const column: NormalizedColumn<Row> = {
+        ...schemaColumn,
+        overlay: {
+          id: "amount",
+          renderCell: ({ value }: CellRendererProps<Row>) => (
+            <span data-testid="overlay">{String(value)}</span>
+          ),
+        } as never,
+      };
+      const snapshot = makeSnapshot();
+      const { rerender } = render(
+        <BGridProvider value={{ api, customRenderers: {} } as never}>
+          <Cell
+            api={api}
+            rowId="r1"
+            row={row}
+            column={column}
+            snapshot={snapshot}
+            ariaColIndex={1}
+            interactions={interactions}
+            rangeMembershipPredicates={[]}
+          />
+        </BGridProvider>,
+      );
+      const cell = screen.getByRole("gridcell");
+
+      // Patch row "r1" -> flash starts but the auto-clear timer has NOT fired yet.
+      currentRow = { ...row, amount: 12 };
+      act(() => rowListeners[0]?.());
+      expect(cell.getAttribute("data-bgrid-cell-flash")).toBe("up");
+
+      // Recycle the SAME pooled node to a different rowId mid-flash. The effect
+      // cleanup must cancel the pending flash so it never lingers on the wrong row.
+      const r2: Row = { id: "r2", amount: 99, quantity: 1 };
+      currentRow = r2;
+      act(() =>
+        rerender(
+          <BGridProvider value={{ api, customRenderers: {} } as never}>
+            <Cell
+              api={api}
+              rowId="r2"
+              row={r2}
+              column={column}
+              snapshot={snapshot}
+              ariaColIndex={1}
+              interactions={interactions}
+              rangeMembershipPredicates={[]}
+            />
+          </BGridProvider>,
+        ),
+      );
+
+      expect(cell.getAttribute("data-bgrid-cell-flash")).toBeNull();
+
+      // The cancelled timer must not fire later and re-add the attribute for the old row.
+      act(() => vi.advanceTimersByTime(700));
+      expect(cell.getAttribute("data-bgrid-cell-flash")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("re-renders overlay renderCell when an adjacent field on the same row is patched", () => {

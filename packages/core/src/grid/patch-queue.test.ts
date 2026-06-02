@@ -29,6 +29,30 @@ describe("createPatchQueue (coalescing within a tick)", () => {
     });
   });
 
+  it("coalescing preserves the EARLIEST previousValue (net change = first-previous vs last-value)", () => {
+    // ADR-0003 / design §5 Phase 13 edge a: a burst of cell-updates for the same
+    // (rowId, field) coalesces to a single patch whose previousValue is the FIRST
+    // patch's previousValue and whose value is the LAST patch's value.
+    const scheduler = createManualScheduler();
+    const flushed: Patch<Row>[] = [];
+    const q = createPatchQueue<Row>({
+      scheduler,
+      onFlush: (p) => flushed.push(...p),
+    });
+    q.enqueue({ kind: "cell-update", rowId: "r1", field: "amount", value: 10, previousValue: 1 });
+    q.enqueue({ kind: "cell-update", rowId: "r1", field: "amount", value: 20, previousValue: 10 });
+    q.enqueue({ kind: "cell-update", rowId: "r1", field: "amount", value: 30, previousValue: 20 });
+    scheduler.tick();
+    expect(flushed.length).toBe(1);
+    expect(flushed[0]).toMatchObject({
+      kind: "cell-update",
+      rowId: "r1",
+      field: "amount",
+      previousValue: 1,
+      value: 30,
+    });
+  });
+
   it("does not coalesce cell-updates for different fields", () => {
     const scheduler = createManualScheduler();
     const flushed: Patch<Row>[] = [];
@@ -131,6 +155,44 @@ describe("createPatchQueue (backpressure)", () => {
     expect(onInvalidate).toHaveBeenCalledWith("patch-queue-overwhelmed");
     expect(diagnostics.length).toBe(1);
     expect(diagnostics[0]?.kind).toBe("patch-queue-overwhelmed");
+  });
+
+  it("triggers internal invalidate when the queue age exceeds maxQueueAge (max-lag threshold)", () => {
+    const scheduler = createManualScheduler();
+    const onInvalidate = vi.fn();
+    const diagnostics: GridDiagnosticEvent[] = [];
+    const q = createPatchQueue<Row>({
+      scheduler,
+      onFlush: () => {},
+      onInvalidate,
+      onDiagnostic: (e) => diagnostics.push(e),
+      maxQueueAge: 100,
+    });
+    // First enqueue stamps tickStart at virtualNow=0; well under the threshold.
+    q.enqueue({ kind: "cell-update", rowId: "r1", field: "amount", value: 1, previousValue: 0 });
+    expect(onInvalidate).not.toHaveBeenCalled();
+    // Advance virtual time past the max-lag threshold, then enqueue again.
+    scheduler.advance(150);
+    q.enqueue({ kind: "cell-update", rowId: "r2", field: "amount", value: 2, previousValue: 0 });
+    expect(onInvalidate).toHaveBeenCalledTimes(1);
+    expect(onInvalidate).toHaveBeenCalledWith("patch-queue-overwhelmed");
+    expect(diagnostics.length).toBe(1);
+    expect(diagnostics[0]?.kind).toBe("patch-queue-overwhelmed");
+  });
+
+  it("does not invalidate while the queue age stays under maxQueueAge", () => {
+    const scheduler = createManualScheduler();
+    const onInvalidate = vi.fn();
+    const q = createPatchQueue<Row>({
+      scheduler,
+      onFlush: () => {},
+      onInvalidate,
+      maxQueueAge: 100,
+    });
+    q.enqueue({ kind: "cell-update", rowId: "r1", field: "amount", value: 1, previousValue: 0 });
+    scheduler.advance(50);
+    q.enqueue({ kind: "cell-update", rowId: "r2", field: "amount", value: 2, previousValue: 0 });
+    expect(onInvalidate).not.toHaveBeenCalled();
   });
 
   it("triggers internal invalidate when maxStructuralPerTick is exceeded", () => {

@@ -12,6 +12,9 @@ export interface StyleComposer {
    *  (`"up"`/`"down"` for numeric net change, `"neutral"` for a non-numeric change; equal net values
    *  emit no flash — Phase 13 simply does not call `flash`). Themes style all three. */
   flash(direction: "up" | "down" | "neutral", durationMs: number): void;
+  /** Cancel any pending flash timer and drop the flash attribute, leaving classes/style intact.
+   *  Used when an index-keyed pooled node recycles to a new rowId mid-flash (T0.4). */
+  clearFlash(): void;
   /** Clear every class/style/flash this composer owns. Call before a pool node is reused. */
   recycle(): void;
 }
@@ -60,6 +63,7 @@ export const createStyleComposer = (element: HTMLElement): StyleComposer => {
         element.removeAttribute(FLASH_ATTR);
       }, durationMs);
     },
+    clearFlash,
     recycle() {
       clearFlash();
       for (const className of ownedClasses) element.classList.remove(className);

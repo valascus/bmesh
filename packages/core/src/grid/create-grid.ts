@@ -16,7 +16,7 @@ import {
   normalizeColumnFilterModel,
 } from "../filtering/column-filter-model";
 import { processColumnFilters, type ColumnFilterWarning } from "../filtering/column-filter-process";
-import type { Patch, PatchObserver } from "../live/patch";
+import type { LastChange, Patch, PatchObserver } from "../live/patch";
 import type { GroupChildren, GroupRow } from "../grouping/group-rows";
 import {
   deserializeSelection,
@@ -43,6 +43,7 @@ import {
   type GroupExpansionChangeEvent,
   type GridScrollEvent,
   type HeaderContextMenuEvent,
+  type LiveBackpressureEvent,
   type RowClickEvent,
   type RowContextMenuEvent,
   type RowFocusEvent,
@@ -60,6 +61,7 @@ import {
 import { reduceQueryState, type LastGoodSnapshot, type StateEvent } from "./grid-state-machine";
 import { buildGroupScopeFilter, remainingGroupClauses } from "./group-scope";
 import { createHighlightStore } from "./highlights";
+import { mergeLastChange } from "./last-change";
 import { createPatchQueue } from "./patch-queue";
 import { canonicalizeQuery, canonicalizeRange, canonicalizeViewQuery } from "./query-key";
 import {
@@ -579,6 +581,16 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const cellContextMenuChannel = createChannel<CellContextMenuEvent>();
   const rowContextMenuChannel = createChannel<RowContextMenuEvent>();
   const headerContextMenuChannel = createChannel<HeaderContextMenuEvent>();
+  const liveBackpressureChannel = createChannel<LiveBackpressureEvent>();
+  // Transient per-(rowId, field) live-update delta ledger. Never serialized.
+  const lastChangeByCell = new Map<string, LastChange>();
+  const lastChangeKey = (rowId: string, field: string): string => `${rowId}|${field}`;
+  const clearLastChangeForRow = (rowId: string): void => {
+    const prefix = `${rowId}|`;
+    for (const key of lastChangeByCell.keys()) {
+      if (key.startsWith(prefix)) lastChangeByCell.delete(key);
+    }
+  };
 
   // Mutable runtime state.
   let destroyed = false;
@@ -1258,13 +1270,29 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     scheduler,
     onFlush: (patches) => {
       if (destroyed) return;
+      // Each RAF/flush is its own flash window (ADR-0003 / design §5 Phase 13 edge a):
+      // the coalesced delta is first-previous vs last-value WITHIN a flush. Clear the
+      // ledger before applying so getLastChange only ever reflects this flush's patches
+      // and never a delta spanning earlier flush windows. (Per-(rowId,field) coalescing
+      // that preserves the earliest previousValue lives in the patch queue, not here.)
+      lastChangeByCell.clear();
       for (const patch of patches) applyPatchToCache(patch);
     },
     onInvalidate: (reason) => {
       if (destroyed) return;
       invalidate(reason);
     },
-    onDiagnostic: (event) => diagnosticChannel.emit(event),
+    onDiagnostic: (event) => {
+      diagnosticChannel.emit(event);
+      if (event.kind === "patch-queue-overwhelmed") {
+        liveBackpressureChannel.emit({
+          reason: "patch-queue-overwhelmed",
+          rawCount: event.details.rawCount,
+          coalescedCount: event.details.coalescedCount,
+          structuralCount: event.details.structuralCount,
+        });
+      }
+    },
     ...(patchQueueOptions.maxQueueSize !== undefined
       ? { maxQueueSize: patchQueueOptions.maxQueueSize }
       : {}),
@@ -1305,6 +1333,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   };
 
   const applyPatchToCache = (patch: Patch<TRow>): void => {
+    // Grouped views cannot be patched in place — the group tree and aggregations
+    // are adapter-authoritative (ADR-0003/0007). Any live patch on a grouped view
+    // is invalidate-only: drop the patch and refetch the grouped result.
+    if (currentViewQuery.groupBy?.length) {
+      invalidate("Live patch on a grouped view.");
+      return;
+    }
     if (patch.kind === "cell-update") {
       // Mutate cached row.
       let touchedRow = false;
@@ -1325,6 +1360,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         touchedRow = true;
       });
       if (touchedRow) {
+        const key = lastChangeKey(patch.rowId, patch.field);
+        const merged = mergeLastChange(lastChangeByCell.get(key), patch.previousValue, patch.value);
+        if (merged === undefined) lastChangeByCell.delete(key);
+        else lastChangeByCell.set(key, merged);
         subscriptionsStore.notifyCell(patch.rowId, patch.field);
         subscriptionsStore.notifyRow(patch.rowId);
       } else {
@@ -1364,6 +1403,14 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const keys = new Set([...Object.keys(prevRecord), ...Object.keys(newRecord)]);
       for (const key of keys) {
         if (prevRecord[key] !== newRecord[key]) {
+          const cellKey = lastChangeKey(patch.rowId, key);
+          const merged = mergeLastChange(
+            lastChangeByCell.get(cellKey),
+            prevRecord[key],
+            newRecord[key],
+          );
+          if (merged === undefined) lastChangeByCell.delete(cellKey);
+          else lastChangeByCell.set(cellKey, merged);
           subscriptionsStore.notifyCell(patch.rowId, key);
         }
       }
@@ -1374,6 +1421,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     // Structural patches.
     const result = rowCache.applyStructuralPatch(currentViewQueryKey, patch);
     if (patch.kind === "row-delete") {
+      clearLastChangeForRow(patch.rowId);
       pruneSelectionForDeletedRow(patch.rowId);
       if (expandedDetail.includes(patch.rowId)) {
         const previousExpandedDetail = expandedDetail;
@@ -1534,6 +1582,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
     resetTotalTracking();
     clearMeasuredRenderRowHeights();
+    lastChangeByCell.clear();
     inFlight.forEach((controller) => controller.abort());
     inFlight.clear();
     if (pendingPlanCancel) {
@@ -1808,6 +1857,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     inFlight.clear();
     resetTotalTracking();
     clearMeasuredRenderRowHeights();
+    // A full refetch makes any pre-invalidate cell delta meaningless: clear the
+    // transient flash ledger alongside the row/cache state (finding: invalidate is
+    // reached via adapter onInvalidate, the grouped-view live-patch route, and the
+    // patch-queue backpressure/overwhelmed path).
+    lastChangeByCell.clear();
     rowCache.clear(currentViewQueryKey);
     childGroupCache.clear();
     abortChildGroupRequests();
@@ -1877,6 +1931,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const value = api.getCellValue(rowId, columnId);
       return defaultFormatValue(value, row, col, formatContext);
     },
+    getLastChange(rowId, columnId) {
+      return lastChangeByCell.get(lastChangeKey(rowId, columnId));
+    },
     events: {
       rowClick: rowClickChannel.observable,
       rowFocus: rowFocusChannel.observable,
@@ -1887,6 +1944,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       aggregationsChange: aggregationsChangeChannel.observable,
       groupExpansionChange: groupExpansionChangeChannel.observable,
       detailExpansionChange: detailExpansionChangeChannel.observable,
+      liveBackpressure: liveBackpressureChannel.observable,
       diagnostic: diagnosticChannel.observable,
       warning: warningChannel.observable,
       cellContextMenu: cellContextMenuChannel.observable,
@@ -2520,6 +2578,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       for (const controller of inFlight.values()) controller.abort();
       inFlight.clear();
       clearMeasuredRenderRowHeights();
+      lastChangeByCell.clear();
       detachAdapterSubscribe();
       patchQueue.dispose();
       subscriptionsStore.destroy();

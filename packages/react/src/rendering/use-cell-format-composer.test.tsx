@@ -37,7 +37,7 @@ const Harness = ({
   rowId: string;
   config: CellFormatConfig<Row> | undefined;
 }) => {
-  const ref = useCellFormatComposer({
+  const { ref } = useCellFormatComposer({
     api,
     rowId,
     columnId: "amount",

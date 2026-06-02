@@ -70,6 +70,7 @@ describe("<RowPool>", () => {
       getSnapshot: () => snapshot,
       getState: () => ({ expandedDetail: [] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
+      getLastChange: () => undefined,
       subscribeCell: () => () => {},
       subscribeRow: () => () => {},
       getRenderRow: (id: string) => ({
@@ -135,6 +136,7 @@ describe("<RowPool>", () => {
       getSnapshot: () => snapshot,
       getState: () => ({ expandedDetail: ["r1"] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
+      getLastChange: () => undefined,
       subscribeCell: () => () => {},
       subscribeRow: () => () => {},
       getRenderRow: (id: string) => ({ kind: "data" as const, rowId: id, row }),
@@ -186,6 +188,7 @@ describe("<RowPool>", () => {
       getSnapshot: () => snapshot,
       getState: () => ({ expandedDetail: [] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
+      getLastChange: () => undefined,
       subscribeCell: () => () => {},
       subscribeRow: () => () => {},
       getRenderRow: (id: string) => ({
@@ -232,6 +235,7 @@ describe("<RowPool>", () => {
       getSnapshot: () => snapshot,
       getState: () => ({ expandedDetail: ["r1"] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
+      getLastChange: () => undefined,
       subscribeCell: () => () => {},
       subscribeRow: () => () => {},
       getRenderRow: (id: string) => ({ kind: "data" as const, rowId: id, row }),

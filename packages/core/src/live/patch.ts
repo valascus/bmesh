@@ -42,3 +42,17 @@ export interface PatchObserver<TRow> {
   /** Invalidations are authoritative and should be handled by refetching instead of applying patches. */
   onInvalidate?: (reason?: string) => void;
 }
+
+export type PatchChangeDirection = "up" | "down" | "neutral";
+
+/**
+ * The transient delta a live patch produced for a single (rowId, field) cell.
+ * `previousValue` is the value before the *first* coalesced patch in the burst;
+ * `value` is the value after the *last* patch. `direction` is the net comparison
+ * (numeric ordering when both ends are finite numbers, otherwise `neutral`).
+ */
+export interface LastChange {
+  previousValue: unknown;
+  value: unknown;
+  direction: PatchChangeDirection;
+}

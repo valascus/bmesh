@@ -10,6 +10,18 @@ test("grid has zero axe violations on initial render", async ({ page }) => {
   expect(results.violations).toEqual([]);
 });
 
+test("no axe violations while the live ticker runs", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
+  await expect(page.locator("[data-bgrid-root]")).toBeVisible();
+
+  await page.getByRole("button", { name: "Start ticker" }).click();
+  await page.waitForTimeout(600);
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations).toEqual([]);
+  await page.getByRole("button", { name: "Stop ticker" }).click();
+});
+
 test("grid has zero axe violations after focus and range selection", async ({ page }) => {
   await page.goto("/");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });

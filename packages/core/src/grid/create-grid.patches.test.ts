@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { Operator } from "../filtering/operators";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
+import type { LiveBackpressureEvent } from "./events";
 import type { PatchObserver } from "../live/patch";
 import { createManualScheduler } from "../testing/manual-scheduler";
 import { createGrid } from "./create-grid";
@@ -431,6 +432,290 @@ describe("createGrid view-change auto-clear of all-matching (T0.3)", () => {
 
     expect(grid.getSnapshot().selection.kind).toBe("all-matching");
     expect(events).toEqual([]);
+    grid.destroy();
+  });
+});
+
+describe("createGrid lastChange ledger", () => {
+  it("records direction-aware lastChange for a cell-update patch", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+
+    // initial row "5" has amount 5; bump it to 42 -> "up".
+    const next = initial.map((r) => (r.id === "5" ? { ...r, amount: 42 } : r));
+    adapter.setData(next);
+    scheduler.tick();
+    await Promise.resolve();
+
+    expect(grid.getLastChange("5", "amount")).toEqual({
+      previousValue: 5,
+      value: 42,
+      direction: "up",
+    });
+    grid.destroy();
+  });
+
+  it("coalesces a burst to first-previous vs last-value (10->20->30 is one up)", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+
+    // Two setData calls within one frame coalesce in the patch queue.
+    adapter.setData(initial.map((r) => (r.id === "3" ? { ...r, amount: 100 } : r)));
+    adapter.setData(initial.map((r) => (r.id === "3" ? { ...r, amount: 200 } : r)));
+    scheduler.tick();
+    await Promise.resolve();
+
+    expect(grid.getLastChange("3", "amount")).toEqual({
+      previousValue: 3,
+      value: 200,
+      direction: "up",
+    });
+    grid.destroy();
+  });
+
+  it("clears lastChange when a coalesced burst nets no change (10->20->10)", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+
+    adapter.setData(initial.map((r) => (r.id === "4" ? { ...r, amount: 999 } : r)));
+    adapter.setData(initial.map((r) => (r.id === "4" ? { ...r, amount: 4 } : r)));
+    scheduler.tick();
+    await Promise.resolve();
+
+    expect(grid.getLastChange("4", "amount")).toBeUndefined();
+    grid.destroy();
+  });
+
+  it("emits liveBackpressure when the patch queue is overwhelmed", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    let observer: PatchObserver<Row> | undefined;
+    const originalSubscribe = adapter.subscribe?.bind(adapter);
+    if (!originalSubscribe) throw new Error("expected adapter.subscribe");
+    adapter.subscribe = (nextObserver) => {
+      observer = nextObserver;
+      return originalSubscribe(nextObserver);
+    };
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      patchQueue: { maxStructuralPerTick: 1 },
+    });
+    const events: LiveBackpressureEvent[] = [];
+    grid.events.liveBackpressure.subscribe((event) => events.push(event));
+    await drain(scheduler);
+
+    observer?.onPatches?.([
+      {
+        kind: "row-insert",
+        rowId: "200",
+        row: { id: "200", amount: 200, status: "open" },
+        index: 0,
+      },
+      {
+        kind: "row-insert",
+        rowId: "201",
+        row: { id: "201", amount: 201, status: "open" },
+        index: 1,
+      },
+    ]);
+    await drain(scheduler);
+
+    expect(events).toHaveLength(1);
+    expect(events[0]?.reason).toBe("patch-queue-overwhelmed");
+    grid.destroy();
+  });
+
+  it("clears lastChange for a row on row-delete", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+
+    adapter.setData(initial.map((r) => (r.id === "2" ? { ...r, amount: 77 } : r)));
+    scheduler.tick();
+    await Promise.resolve();
+    expect(grid.getLastChange("2", "amount")).toBeDefined();
+
+    adapter.setData(initial.filter((r) => r.id !== "2"));
+    await drain(scheduler);
+    expect(grid.getLastChange("2", "amount")).toBeUndefined();
+    grid.destroy();
+  });
+
+  it("clears lastChange on a view-query change", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+
+    adapter.setData(initial.map((r) => (r.id === "6" ? { ...r, amount: 88 } : r)));
+    scheduler.tick();
+    await Promise.resolve();
+    expect(grid.getLastChange("6", "amount")).toBeDefined();
+
+    grid.setSort([{ field: "amount", direction: "desc" }]);
+    await drain(scheduler);
+    expect(grid.getLastChange("6", "amount")).toBeUndefined();
+    grid.destroy();
+  });
+
+  // Each RAF/flush is its own flash window (ADR-0003 / design §5 Phase 13 edge a:
+  // coalesced = first-previous vs last-value WITHIN a flush). A cell changed in
+  // flush A then again in flush B must report flush B's delta (previousValue =
+  // flush B's pre-value), NOT a delta spanning A->B.
+  it("reports only the current flush window's delta, not a delta spanning prior flushes", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+
+    // Flush A: row "8" amount 8 -> 50.
+    adapter.setData(initial.map((r) => (r.id === "8" ? { ...r, amount: 50 } : r)));
+    scheduler.tick();
+    await Promise.resolve();
+    expect(grid.getLastChange("8", "amount")).toEqual({
+      previousValue: 8,
+      value: 50,
+      direction: "up",
+    });
+
+    // Flush B: row "8" amount 50 -> 60. The reported delta must be 50 -> 60
+    // (this flush's pre-value), NOT 8 -> 60 (spanning flush A).
+    adapter.setData(initial.map((r) => (r.id === "8" ? { ...r, amount: 60 } : r)));
+    scheduler.tick();
+    await Promise.resolve();
+    expect(grid.getLastChange("8", "amount")).toEqual({
+      previousValue: 50,
+      value: 60,
+      direction: "up",
+    });
+    grid.destroy();
+  });
+
+  it("clears a prior flush's delta for a cell that did not change in the current flush", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+
+    // Flush A: row "9" amount 9 -> 70 (changed); row "10" untouched.
+    adapter.setData(initial.map((r) => (r.id === "9" ? { ...r, amount: 70 } : r)));
+    scheduler.tick();
+    await Promise.resolve();
+    expect(grid.getLastChange("9", "amount")).toBeDefined();
+
+    // Flush B: change only row "10". Row "9"'s stale flush-A delta must be gone.
+    adapter.setData(
+      initial.map((r) =>
+        r.id === "9" ? { ...r, amount: 70 } : r.id === "10" ? { ...r, amount: 80 } : r,
+      ),
+    );
+    scheduler.tick();
+    await Promise.resolve();
+    expect(grid.getLastChange("10", "amount")).toBeDefined();
+    expect(grid.getLastChange("9", "amount")).toBeUndefined();
+    grid.destroy();
+  });
+
+  it("clears the lastChange ledger on invalidate (gridApi.invalidate refetch)", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+
+    adapter.setData(initial.map((r) => (r.id === "11" ? { ...r, amount: 90 } : r)));
+    scheduler.tick();
+    await Promise.resolve();
+    expect(grid.getLastChange("11", "amount")).toBeDefined();
+
+    // A full refetch makes any pre-invalidate cell delta meaningless.
+    grid.invalidate("test-invalidate");
+    await drain(scheduler);
+    expect(grid.getLastChange("11", "amount")).toBeUndefined();
+    grid.destroy();
+  });
+
+  it("clears the lastChange ledger when the patch queue invalidates under backpressure", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    let observer: PatchObserver<Row> | undefined;
+    const originalSubscribe = adapter.subscribe?.bind(adapter);
+    if (!originalSubscribe) throw new Error("expected adapter.subscribe");
+    adapter.subscribe = (nextObserver) => {
+      observer = nextObserver;
+      return originalSubscribe(nextObserver);
+    };
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      patchQueue: { maxStructuralPerTick: 1 },
+    });
+    await drain(scheduler);
+
+    // Seed a cell delta in its own flush window first.
+    observer?.onPatches?.([
+      { kind: "cell-update", rowId: "12", field: "amount", value: 95, previousValue: 12 },
+    ]);
+    scheduler.tick();
+    await Promise.resolve();
+    expect(grid.getLastChange("12", "amount")).toBeDefined();
+
+    // Now overwhelm the structural budget -> backpressure -> invalidate refetch.
+    observer?.onPatches?.([
+      {
+        kind: "row-insert",
+        rowId: "300",
+        row: { id: "300", amount: 300, status: "open" },
+        index: 0,
+      },
+      {
+        kind: "row-insert",
+        rowId: "301",
+        row: { id: "301", amount: 301, status: "open" },
+        index: 1,
+      },
+    ]);
+    await drain(scheduler);
+
+    expect(grid.getLastChange("12", "amount")).toBeUndefined();
+    grid.destroy();
+  });
+
+  it("routes live patches on a grouped view to invalidate-only (no in-place patch)", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    // Capture the observer the grid registers BEFORE construction so we can feed
+    // it a raw cell-update patch directly, bypassing the InMemoryAdapter's own
+    // grouped invalidate-only path, to prove the core grid itself refuses to
+    // in-place patch a grouped view.
+    let observer: PatchObserver<Row> | undefined;
+    const originalSubscribe = adapter.subscribe?.bind(adapter);
+    if (!originalSubscribe) throw new Error("expected adapter.subscribe");
+    adapter.subscribe = (nextObserver) => {
+      observer = nextObserver;
+      return originalSubscribe(nextObserver);
+    };
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    grid.setGroupBy([{ field: "status" }]);
+    await drain(scheduler);
+
+    observer?.onPatches?.([
+      { kind: "cell-update", rowId: "7", field: "amount", value: 123, previousValue: 7 },
+    ]);
+    await drain(scheduler);
+
+    // On a grouped view the ledger must not be populated by an in-place patch.
+    expect(grid.getLastChange("7", "amount")).toBeUndefined();
     grid.destroy();
   });
 });

@@ -42,7 +42,7 @@
 | 10 | Conditional formatting | - [x] | - [x] |
 | 11 | Actions + context menu + bulk toolbar | - [x] | - [x] |
 | 12 | Select-all-across-pages | - [x] | - [x] |
-| 13 | Live updates | - [x] | - [ ] |
+| 13 | Live updates | - [x] | - [x] |
 | 14 | State persistence + URL sync | - [x] | - [ ] |
 | 15 | Export + print | - [x] | - [ ] |
 | 16 | Adapter kit + REST adapter | - [x] | - [ ] |
@@ -312,7 +312,7 @@
 
 ## Phase 13 — Live updates
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ☑ implementation complete · **Plan file:** [2026-06-02-phase-13-live-updates.md](./2026-06-02-phase-13-live-updates.md)
 
 **Scope.** `adapter.subscribe?(observer)` wiring in core. Patch types: `cell-update | row-update | row-insert | row-delete | row-move` + `onInvalidate` channel. RAF-batched apply. Coalesce cell-updates above threshold per `(rowId, field)`; never coalesce structural patches. Off-screen patches apply to cache. Server-authoritative behavior: grid never silently reorders. `InMemoryAdapter` emits structural patches on internal sort/filter changes via a `setData` API. Backpressure: queue-size + max-lag thresholds with "overwhelmed" signal that allows adapter to `onInvalidate` + refetch.
 

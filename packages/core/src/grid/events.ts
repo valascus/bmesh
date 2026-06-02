@@ -94,6 +94,15 @@ export interface DetailExpansionChangeEvent {
   source: "api" | "state";
 }
 
+export interface LiveBackpressureEvent {
+  /** Why the patch queue shed its buffer; mirrors the diagnostic reason. */
+  reason: "patch-queue-overwhelmed";
+  /** Patch counts at the moment the queue shed its buffer. */
+  rawCount: number;
+  coalescedCount: number;
+  structuralCount: number;
+}
+
 export interface ContextMenuAnchor {
   x: number;
   y: number;

@@ -121,3 +121,48 @@
   text-decoration: underline;
   font: inherit;
 }
+
+@keyframes bgrid-cell-flash-up-dark {
+  from {
+    background-color: color-mix(in srgb, var(--bgrid-tone-success-bg) 70%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+@keyframes bgrid-cell-flash-down-dark {
+  from {
+    background-color: color-mix(in srgb, var(--bgrid-tone-danger-bg) 70%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+@keyframes bgrid-cell-flash-neutral-dark {
+  from {
+    background-color: color-mix(in srgb, var(--bgrid-color-accent) 30%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-cell[data-bgrid-cell-flash="up"]) {
+  animation: bgrid-cell-flash-up-dark var(--bgrid-cell-flash-duration) ease-out;
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-cell[data-bgrid-cell-flash="down"]) {
+  animation: bgrid-cell-flash-down-dark var(--bgrid-cell-flash-duration) ease-out;
+}
+
+:where([data-bgrid-theme="dark"] .bgrid-cell[data-bgrid-cell-flash="neutral"]) {
+  animation: bgrid-cell-flash-neutral-dark var(--bgrid-cell-flash-duration) ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where([data-bgrid-theme="dark"] .bgrid-cell[data-bgrid-cell-flash]) {
+    animation: none;
+  }
+}

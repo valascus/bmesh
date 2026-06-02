@@ -55,4 +55,25 @@ describe("@bgrid/themes baseline CSS", () => {
       expect(css).not.toContain("outline: var(--bgrid-cell-focus-outline-width)");
     }
   });
+
+  it("defines the flash duration token in tokens.css and not in theme files", () => {
+    const tokensCss = readThemeCss("tokens.css");
+    expect(declarationsFor(tokensCss, ":where(:root)").get("--bgrid-cell-flash-duration")).toBe(
+      "600ms",
+    );
+    for (const file of ["light.css", "dark.css"]) {
+      expect(readThemeCss(file)).not.toContain("--bgrid-cell-flash-duration:");
+    }
+  });
+
+  it("defines up/down flash colors and a reduced-motion guard in each theme scope", () => {
+    for (const file of ["light.css", "dark.css"]) {
+      const css = readThemeCss(file);
+      expect(css).toContain('[data-bgrid-cell-flash="up"]');
+      expect(css).toContain('[data-bgrid-cell-flash="down"]');
+      expect(css).toContain('[data-bgrid-cell-flash="neutral"]');
+      expect(css).toContain("@keyframes");
+      expect(css).toContain("prefers-reduced-motion");
+    }
+  });
 });

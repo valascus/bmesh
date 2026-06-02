@@ -1,0 +1,80 @@
+# Live updates
+
+bgrid applies adapter patches on an animation-frame batch. Cell updates coalesce
+per `(rowId, field)`; structural patches (`row-insert | row-delete | row-move`)
+preserve order and never silently reorder rows — the adapter is authoritative
+(ADR-0003). The patch queue, RAF batching, coalescing, and structural ordering are
+owned by `@bgrid/core`; the per-cell flash and `RenderContext.lastChange` are
+applied by `@bgrid/react`; the flash colors and `@keyframes` live in `@bgrid/themes`.
+
+## Driving updates
+
+Any adapter that implements the optional `subscribe(observer)` slot can push
+patches. The reference `InMemoryAdapter` emits a coherent patch sequence whenever
+you call `setData(nextRows)`:
+
+```ts
+const adapter = new InMemoryAdapter<Row>({ rows, columns, getRowId });
+// Re-publish the dataset; the adapter diffs and emits cell-update / row-* patches.
+adapter.setData(nextRows);
+```
+
+The grid never re-renders the whole viewport for a value change — the cell's text
+node is mutated in place on the `(rowId, field)` subscription tick.
+
+## Flash on change
+
+When a cell value changes via a patch, `@bgrid/react` writes a
+`data-bgrid-cell-flash="up" | "down" | "neutral"` attribute on the public
+`.bgrid-cell` box (via the T0.4 imperative composer). `@bgrid/themes` animates it
+(up = success tone, down = danger tone, neutral = accent) and disables the animation
+under `prefers-reduced-motion`. The animation timing is the structural
+`--bgrid-cell-flash-duration` token (600ms default) in `tokens.css`; the colors live
+in `light.css` / `dark.css`.
+
+The direction is the **net** change of a coalesced burst: `10 → 20 → 10` produces
+no flash, while `10 → 20 → 30` produces a single "up" flash. The first patch's
+`previousValue` is compared against the last patch's `value`; equal net values emit
+nothing.
+
+When a pooled cell node recycles to a different `rowId`, any pending flash timer is
+cancelled so an index-keyed node never flashes for the wrong row.
+
+Read the same delta programmatically:
+
+```ts
+const change = api.getLastChange(rowId, "amount");
+// { previousValue: 10, value: 30, direction: "up" } | undefined
+```
+
+Custom and registered cell renderers receive it on `ctx.lastChange`:
+
+```tsx
+const renderCell = ({ value, ctx }: CellRendererProps<Row>) => (
+  <span data-direction={ctx.lastChange?.direction}>{String(value)}</span>
+);
+```
+
+## Grouped views
+
+A grouped view is server-authoritative on the whole rollup, so live patches to a
+grouped view are **invalidate-only**: the grid refetches rather than patching cells
+in place (ADR-0007). Cell flashes therefore apply to flat (ungrouped) views.
+
+## Backpressure
+
+Under extreme load the patch queue sheds its buffer and asks the adapter to refetch.
+Subscribe to `api.events.liveBackpressure` to show a "catching up" indicator while
+the grid re-syncs:
+
+```ts
+const unsubscribe = api.events.liveBackpressure.subscribe((event) => {
+  // event.reason === "patch-queue-overwhelmed"
+  showCatchingUpIndicator();
+});
+```
+
+## Deferred (v2)
+
+Editing / `writeCells`, undo/redo, presence, and fine-grained in-place patching of
+grouped views are out of scope — grouped views refetch on patch (ADR-0007).

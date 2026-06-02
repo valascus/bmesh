@@ -4,6 +4,7 @@ import { createManualScheduler } from "../testing/manual-scheduler";
 import { createGrid } from "./create-grid";
 import { createChannel } from "./events";
 import type { RowContextMenuEvent, SelectionChangeEvent } from "./events";
+import type { PatchObserver } from "../live/patch";
 
 interface Row {
   id: string;
@@ -25,6 +26,14 @@ const makeAdapter = () =>
     ],
     getRowId: (row) => row.id,
   });
+
+const drain = async (scheduler: ReturnType<typeof createManualScheduler>): Promise<void> => {
+  for (let i = 0; i < 5; i += 1) {
+    scheduler.tick();
+    await Promise.resolve();
+    await Promise.resolve();
+  }
+};
 
 describe("createChannel", () => {
   it("delivers events to all subscribers", () => {
@@ -250,6 +259,45 @@ describe("semantic grid events", () => {
     expect(r.ok).toBe(true);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ source: "state" });
+    grid.destroy();
+  });
+});
+
+describe("createGrid liveBackpressure event", () => {
+  it("liveBackpressure emits then can be unsubscribed", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    let observer: PatchObserver<Row> | undefined;
+    const original = adapter.subscribe?.bind(adapter);
+    if (!original) throw new Error("expected adapter.subscribe");
+    adapter.subscribe = (next) => {
+      observer = next;
+      return original(next);
+    };
+    const grid = createGrid({
+      adapter,
+      getRowId: (r) => r.id,
+      scheduler,
+      patchQueue: { maxStructuralPerTick: 1 },
+    });
+    const events: unknown[] = [];
+    const unsubscribe = grid.events.liveBackpressure.subscribe((event) => events.push(event));
+    await drain(scheduler);
+
+    observer?.onPatches?.([
+      { kind: "row-insert", rowId: "a", row: { id: "a", amount: 1, name: "a" }, index: 0 },
+      { kind: "row-insert", rowId: "b", row: { id: "b", amount: 2, name: "b" }, index: 1 },
+    ]);
+    await drain(scheduler);
+    expect(events).toHaveLength(1);
+
+    unsubscribe();
+    observer?.onPatches?.([
+      { kind: "row-insert", rowId: "c", row: { id: "c", amount: 3, name: "c" }, index: 0 },
+      { kind: "row-insert", rowId: "d", row: { id: "d", amount: 4, name: "d" }, index: 1 },
+    ]);
+    await drain(scheduler);
+    expect(events).toHaveLength(1);
     grid.destroy();
   });
 });

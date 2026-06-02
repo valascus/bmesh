@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import type { MouseEvent, PointerEvent } from "react";
 import type {
   ActionsColumnDef,
@@ -14,9 +14,10 @@ import { useCustomRenderers } from "../hooks/use-grid-api-context";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import type { RangeMembershipPredicate } from "../interactions/selection-reducer";
 import { useCellFormatComposer } from "../rendering/use-cell-format-composer";
+import type { CellFlash } from "../rendering/use-cell-format-composer";
 import { handleCellContextMenu } from "../interactions/context-menu-events";
 import { ActionsCell } from "./actions-cell";
-import { DefaultTextCell } from "./default-text-cell";
+import { DefaultTextCell, FLASH_DURATION_MS } from "./default-text-cell";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import type { BGridSlots, RenderContext } from "../types/bgrid-props";
 
@@ -64,12 +65,47 @@ const overlayOf = <TRow,>(column: NormalizedColumn<TRow>): ReactColumnOverlay<TR
   return column.overlay as ReactColumnOverlay<TRow>;
 };
 
-const useRowVersionTrigger = <TRow,>(api: GridApi<TRow>, rowId: string, enabled: boolean): void => {
+interface RowVersionTriggerInput<TRow> {
+  api: GridApi<TRow>;
+  rowId: string;
+  columnId: string;
+  enabled: boolean;
+  flash: CellFlash;
+  clearFlash: () => void;
+}
+
+/**
+ * Re-renders an overlay/registered cell on each row patch (so the renderer re-reads `getRow`),
+ * and on the same tick flashes the public box direction-aware (Phase 13). The flash rides the
+ * T0.4 composer via `flash`/`clearFlash`; the timer is cancelled when this pooled node recycles
+ * to a new rowId (deps include `rowId`, so the cleanup runs first).
+ */
+const useRowVersionTrigger = <TRow,>({
+  api,
+  rowId,
+  columnId,
+  enabled,
+  flash,
+  clearFlash,
+}: RowVersionTriggerInput<TRow>): void => {
   const [, bump] = useReducer((version: number) => version + 1, 0);
+  const flashRef = useRef(flash);
+  flashRef.current = flash;
+  const clearFlashRef = useRef(clearFlash);
+  clearFlashRef.current = clearFlash;
   useEffect(() => {
     if (!enabled) return;
-    return api.subscribeRow(rowId, bump);
-  }, [api, rowId, enabled]);
+    const tick = () => {
+      bump();
+      const change = api.getLastChange(rowId, columnId);
+      if (change !== undefined) flashRef.current(change.direction, FLASH_DURATION_MS);
+    };
+    const unsubscribe = api.subscribeRow(rowId, tick);
+    return () => {
+      unsubscribe();
+      clearFlashRef.current();
+    };
+  }, [api, rowId, columnId, enabled]);
 };
 
 export const Cell = <TRow,>({
@@ -87,7 +123,8 @@ export const Cell = <TRow,>({
   const customRenderers = useCustomRenderers<TRow>();
   const overlay = overlayOf(column);
   const hasOverlayRenderer = overlay?.renderCell != null;
-  useRowVersionTrigger(api, rowId, hasOverlayRenderer);
+  const subtype = subtypeOf(column);
+  const Registered = subtype ? customRenderers[subtype] : undefined;
   const cellConfig: CellFormatConfig<TRow> | undefined =
     overlay &&
     (overlay.cellClassName !== undefined ||
@@ -101,13 +138,28 @@ export const Cell = <TRow,>({
           ...(overlay.cellStyle !== undefined ? { cellStyle: overlay.cellStyle } : {}),
         }
       : undefined;
-  const cellFormatRef = useCellFormatComposer<TRow>({
+  const {
+    ref: cellFormatRef,
+    flash: cellFlash,
+    clearFlash: cellClearFlash,
+  } = useCellFormatComposer<TRow>({
     api,
     rowId,
     columnId: column.id,
     locale: snapshot.locale,
     messages: snapshot.messages,
     config: cellConfig,
+  });
+  // Custom/registered renderers re-read the row on each patch and flash via the same composer;
+  // DefaultTextCell owns its own flash (its subscribeCell tick). Enable here only for the
+  // renderer paths so plain cells keep a single per-cell subscription.
+  useRowVersionTrigger({
+    api,
+    rowId,
+    columnId: column.id,
+    enabled: hasOverlayRenderer || Registered != null,
+    flash: cellFlash,
+    clearFlash: cellClearFlash,
   });
   const isFocused =
     snapshot.focusedCell?.rowId === rowId && snapshot.focusedCell.columnId === column.id;
@@ -153,6 +205,7 @@ export const Cell = <TRow,>({
         messages: snapshot.messages ?? {},
         now: () => Date.now(),
         gridApi: api,
+        lastChange: api.getLastChange(rowId, column.id),
         isFocused:
           snapshot.focusedCell?.rowId === rowId && snapshot.focusedCell.columnId === column.id,
         isSelected,
@@ -182,8 +235,6 @@ export const Cell = <TRow,>({
     );
   }
 
-  const subtype = subtypeOf(column);
-  const Registered = subtype ? customRenderers[subtype] : undefined;
   if (Registered) {
     const { value, currentRow, ctx } = getRenderData();
     return (
@@ -243,6 +294,8 @@ export const Cell = <TRow,>({
       dataFocused={isFocused}
       interactions={interactionAttrs}
       composerRef={cellFormatRef}
+      flash={cellFlash}
+      clearFlash={cellClearFlash}
     />
   );
 };

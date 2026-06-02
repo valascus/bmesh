@@ -24,6 +24,7 @@ import type {
   GridScrollEvent,
   HeaderContextMenuEvent,
   KeyModifiers,
+  LiveBackpressureEvent,
   Observable,
   RowClickEvent,
   RowContextMenuEvent,
@@ -32,6 +33,7 @@ import type {
   SortChangeEvent,
 } from "./events";
 import type { ClearableGridStatePatch, GridState, PersistedGridState } from "./grid-state";
+import type { LastChange } from "../live/patch";
 import type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
 import type { RenderRow } from "./render-row";
 import type { Scheduler } from "./scheduler";
@@ -94,6 +96,7 @@ export interface GridApi<TRow> {
   getRowId(row: TRow): string;
   getRenderRow(rowId: string): RenderRow<TRow> | undefined;
   getFormattedCellValue(rowId: string, columnId: string): string;
+  getLastChange(rowId: string, columnId: string): LastChange | undefined;
 
   events: {
     rowClick: Observable<RowClickEvent>;
@@ -105,6 +108,7 @@ export interface GridApi<TRow> {
     aggregationsChange: Observable<AggregationsChangeEvent<TRow>>;
     groupExpansionChange: Observable<GroupExpansionChangeEvent>;
     detailExpansionChange: Observable<DetailExpansionChangeEvent>;
+    liveBackpressure: Observable<LiveBackpressureEvent>;
     diagnostic: Observable<GridDiagnosticEvent>;
     warning: Observable<GridWarningEvent>;
     cellContextMenu: Observable<CellContextMenuEvent>;

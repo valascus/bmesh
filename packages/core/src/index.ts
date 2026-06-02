@@ -113,6 +113,7 @@ export type {
 export { createGrid, GridConfigError } from "./grid/create-grid";
 export { defaultFormatValue } from "./grid/default-format-value";
 export type { GridDiagnosticEvent } from "./grid/diagnostic";
+export { computeChangeDirection, mergeLastChange } from "./grid/last-change";
 export type {
   AggregationsChangeEvent,
   CellContextMenuEvent,
@@ -124,6 +125,7 @@ export type {
   GridWarningEvent,
   HeaderContextMenuEvent,
   KeyModifiers,
+  LiveBackpressureEvent,
   Observable,
   RowClickEvent,
   RowContextMenuEvent,
@@ -178,7 +180,7 @@ export type { SortCycleOptions } from "./grid/sort-cycle";
 export type { ViewportState } from "./grid/viewport";
 export { InMemoryAdapter, aggregateInMemoryRows } from "./in-memory-adapter/in-memory-adapter";
 export type { InMemoryAdapterOptions, NullSortPolicy } from "./in-memory-adapter/in-memory-adapter";
-export type { Patch, PatchObserver } from "./live/patch";
+export type { LastChange, Patch, PatchChangeDirection, PatchObserver } from "./live/patch";
 export type {
   AllMatchingScope,
   CellRef,
