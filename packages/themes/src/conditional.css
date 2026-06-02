@@ -1,0 +1,35 @@
+:where(.bgrid-cell-tone-danger) {
+  background-color: var(--bgrid-tone-danger-bg);
+  color: var(--bgrid-tone-danger-fg);
+}
+:where(.bgrid-cell-tone-success) {
+  background-color: var(--bgrid-tone-success-bg);
+  color: var(--bgrid-tone-success-fg);
+}
+:where(.bgrid-cell-tone-warning) {
+  background-color: var(--bgrid-tone-warning-bg);
+  color: var(--bgrid-tone-warning-fg);
+}
+:where(.bgrid-cell-tone-info) {
+  background-color: var(--bgrid-tone-info-bg);
+  color: var(--bgrid-tone-info-fg);
+}
+:where(.bgrid-cell-tone-neutral) {
+  background-color: var(--bgrid-tone-neutral-bg);
+  color: var(--bgrid-tone-neutral-fg);
+}
+:where(.bgrid-row-tone-danger) {
+  background-color: var(--bgrid-tone-danger-bg);
+}
+:where(.bgrid-row-tone-success) {
+  background-color: var(--bgrid-tone-success-bg);
+}
+:where(.bgrid-row-tone-warning) {
+  background-color: var(--bgrid-tone-warning-bg);
+}
+:where(.bgrid-row-tone-info) {
+  background-color: var(--bgrid-tone-info-bg);
+}
+:where(.bgrid-row-tone-neutral) {
+  background-color: var(--bgrid-tone-neutral-bg);
+}

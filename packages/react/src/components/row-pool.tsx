@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import {
   computeRenderRowMetrics,
   type GridApi,
@@ -18,6 +18,7 @@ import {
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import { useRowElementMap } from "../intent/row-element-map";
 import type { RowElementMap } from "../intent/row-element-map";
+import { useRowFormatComposer } from "../rendering/use-format-composer";
 import { Cell } from "./cell";
 import { computeHorizontalWindow } from "./horizontal-window";
 import { DetailRow } from "./detail-row";
@@ -96,101 +97,126 @@ const VirtualRow = <TRow,>({
     api._notifyRowFocus(rowId, "mouse");
   };
 
+  const rowFormatRef = useRowFormatComposer<TRow>({
+    api,
+    rowId,
+    locale: snapshot.locale,
+    messages: snapshot.messages,
+    highlights: snapshot.highlights,
+    rowFormat: snapshot.rowFormat,
+  });
+  // Stable merged ref: feeds both the rowMap element ref and the (stable) format composer.
+  // Re-derivation on snapshot/highlight/rowId change is owned by the composer hook's effects.
+  const setBoxRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      ref.current = element;
+      rowFormatRef(element);
+    },
+    [rowFormatRef],
+  );
+
   return (
     <div
-      ref={ref}
-      role="row"
-      aria-rowindex={computeAriaRowIndex(absoluteIndex, snapshot.pinnedTop.length)}
-      aria-selected={isSelected ? true : undefined}
-      aria-expanded={hasDetailRenderer ? Boolean(detailExpanded) : undefined}
-      tabIndex={-1}
-      data-bgrid-row-id={rowId}
-      className={isSelected ? "bgrid-row bgrid-row-selected" : "bgrid-row"}
+      className="bgrid-row-positioner"
       style={{
+        position: "absolute",
+        insetInlineStart: 0,
         insetBlockStart: 0,
         height: rowHeight,
+        width: "100%",
         transform: `translateY(${rowOffset}px)`,
       }}
-      onClick={(event) => interactions.onRowClick(rowId, event)}
-      onFocus={notifyFocus}
     >
-      <PinnedColumnPane side="start">
-        {columns.start.map((column, index) => (
-          <Cell
-            key={column.id}
-            api={api}
-            rowId={rowId}
-            row={row}
-            column={column}
-            snapshot={snapshot}
-            ariaColIndex={computeAriaColIndex({
-              pane: "start",
-              index,
-              visibleStartCount: columns.start.length,
-              visibleMainCount: columns.totalMainCount,
+      <div
+        ref={setBoxRef}
+        role="row"
+        aria-rowindex={computeAriaRowIndex(absoluteIndex, snapshot.pinnedTop.length)}
+        aria-selected={isSelected ? true : undefined}
+        aria-expanded={hasDetailRenderer ? Boolean(detailExpanded) : undefined}
+        tabIndex={-1}
+        data-bgrid-row-id={rowId}
+        className={isSelected ? "bgrid-row bgrid-row-selected" : "bgrid-row"}
+        onClick={(event) => interactions.onRowClick(rowId, event)}
+        onFocus={notifyFocus}
+      >
+        <PinnedColumnPane side="start">
+          {columns.start.map((column, index) => (
+            <Cell
+              key={column.id}
+              api={api}
+              rowId={rowId}
+              row={row}
+              column={column}
+              snapshot={snapshot}
+              ariaColIndex={computeAriaColIndex({
+                pane: "start",
+                index,
+                visibleStartCount: columns.start.length,
+                visibleMainCount: columns.totalMainCount,
+              })}
+              interactions={interactions}
+              rangeMembershipPredicates={rangeMembershipPredicates}
+            />
+          ))}
+        </PinnedColumnPane>
+        <div className="bgrid-row-main">
+          <div
+            className="bgrid-row-inner"
+            style={{ width: horizontalTotalWidth, transform: `translateX(${-scrollLeft}px)` }}
+          >
+            {columns.main.map((column, index) => {
+              return (
+                <div
+                  key={column.id}
+                  className="bgrid-cell-positioner"
+                  style={{
+                    position: "absolute",
+                    insetInlineStart: horizontalOffsets[column.id] ?? 0,
+                    width: widths[column.id],
+                  }}
+                >
+                  <Cell
+                    api={api}
+                    rowId={rowId}
+                    row={row}
+                    column={column}
+                    snapshot={snapshot}
+                    ariaColIndex={computeAriaColIndex({
+                      pane: "main",
+                      index,
+                      mainFirstIndex,
+                      visibleStartCount: columns.start.length,
+                      visibleMainCount: columns.totalMainCount,
+                    })}
+                    interactions={interactions}
+                    rangeMembershipPredicates={rangeMembershipPredicates}
+                  />
+                </div>
+              );
             })}
-            interactions={interactions}
-            rangeMembershipPredicates={rangeMembershipPredicates}
-          />
-        ))}
-      </PinnedColumnPane>
-      <div className="bgrid-row-main">
-        <div
-          className="bgrid-row-inner"
-          style={{ width: horizontalTotalWidth, transform: `translateX(${-scrollLeft}px)` }}
-        >
-          {columns.main.map((column, index) => {
-            return (
-              <div
-                key={column.id}
-                className="bgrid-cell-positioner"
-                style={{
-                  position: "absolute",
-                  insetInlineStart: horizontalOffsets[column.id] ?? 0,
-                  width: widths[column.id],
-                }}
-              >
-                <Cell
-                  api={api}
-                  rowId={rowId}
-                  row={row}
-                  column={column}
-                  snapshot={snapshot}
-                  ariaColIndex={computeAriaColIndex({
-                    pane: "main",
-                    index,
-                    mainFirstIndex,
-                    visibleStartCount: columns.start.length,
-                    visibleMainCount: columns.totalMainCount,
-                  })}
-                  interactions={interactions}
-                  rangeMembershipPredicates={rangeMembershipPredicates}
-                />
-              </div>
-            );
-          })}
+          </div>
         </div>
+        <PinnedColumnPane side="end">
+          {columns.end.map((column, index) => (
+            <Cell
+              key={column.id}
+              api={api}
+              rowId={rowId}
+              row={row}
+              column={column}
+              snapshot={snapshot}
+              ariaColIndex={computeAriaColIndex({
+                pane: "end",
+                index,
+                visibleStartCount: columns.start.length,
+                visibleMainCount: columns.totalMainCount,
+              })}
+              interactions={interactions}
+              rangeMembershipPredicates={rangeMembershipPredicates}
+            />
+          ))}
+        </PinnedColumnPane>
       </div>
-      <PinnedColumnPane side="end">
-        {columns.end.map((column, index) => (
-          <Cell
-            key={column.id}
-            api={api}
-            rowId={rowId}
-            row={row}
-            column={column}
-            snapshot={snapshot}
-            ariaColIndex={computeAriaColIndex({
-              pane: "end",
-              index,
-              visibleStartCount: columns.start.length,
-              visibleMainCount: columns.totalMainCount,
-            })}
-            interactions={interactions}
-            rangeMembershipPredicates={rangeMembershipPredicates}
-          />
-        ))}
-      </PinnedColumnPane>
     </div>
   );
 };

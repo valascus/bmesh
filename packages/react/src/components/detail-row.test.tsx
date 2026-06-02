@@ -35,7 +35,10 @@ describe("<DetailRow>", () => {
     const row = screen.getByRole("row");
     expect(row.getAttribute("data-bgrid-row-id")).toBe("detail:a");
     expect(row.getAttribute("aria-rowindex")).toBe("3");
-    expect(row.style.transform).toBe("translateY(32px)");
+    // Geometry now lives on the positioner host (ADR-0014), not the public detail box.
+    const host = document.querySelector(".bgrid-row-positioner") as HTMLElement;
+    expect(host.style.transform).toBe("translateY(32px)");
+    expect(row.style.transform).toBe("");
     expect(screen.getByRole("gridcell").textContent).toBe("Audit trail");
   });
 

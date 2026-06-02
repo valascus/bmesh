@@ -166,4 +166,76 @@ describe("<PinnedRowPanel>", () => {
     expect(screen.getByText("c2")).toBeTruthy();
     expect(screen.queryByText("c4")).toBeNull();
   });
+
+  it("wraps pinned rows in a positioner host and composes row tone classes", () => {
+    const withFormat: GridSnapshot<Row> = {
+      ...snapshot,
+      rowFormat: {
+        rowClassName: "bgrid-row-tone-neutral",
+        rowClassRules: { "bgrid-row-tone-danger": (r: Row) => (r.amount ?? 0) < 0 },
+      },
+    };
+    render(
+      <PinnedRowPanel
+        position="top"
+        rows={[{ id: "p1", amount: -5 }]}
+        snapshot={withFormat}
+        getRowId={(r) => r.id}
+      />,
+    );
+    const host = document.querySelector(".bgrid-pinned-row-positioner") as HTMLElement;
+    expect(host).not.toBeNull();
+    expect(host.style.height).toBe("32px");
+    const row = document.querySelector(".bgrid-pinned-row") as HTMLElement;
+    expect(row.classList.contains("bgrid-row-tone-danger")).toBe(true);
+  });
+
+  it("composes cell tone classes and inline styles on pinned cells", () => {
+    const amountWithFormat = {
+      ...amountColumn,
+      overlay: {
+        cellClassRules: { "bgrid-cell-tone-danger": (value: unknown) => (value as number) < 0 },
+        cellStyle: (value: unknown) => ((value as number) < 0 ? { fontWeight: 700 } : {}),
+      },
+    } as never as NormalizedColumn<Row>;
+    const withCols: GridSnapshot<Row> = {
+      ...snapshot,
+      columnLayout: {
+        ...snapshot.columnLayout,
+        visibleMain: [amountWithFormat],
+        widths: { amount: 120 },
+      },
+    };
+    render(
+      <PinnedRowPanel
+        position="top"
+        rows={[{ id: "p1", amount: -5 }]}
+        snapshot={withCols}
+        getRowId={(r) => r.id}
+      />,
+    );
+    const cell = document.querySelector(".bgrid-pinned-row .bgrid-cell") as HTMLElement;
+    expect(cell.classList.contains("bgrid-cell-tone-danger")).toBe(true);
+    expect(cell.style.fontWeight).toBe("700");
+  });
+
+  it("renders a plain pinned cell with no tone class when the column has no format config", () => {
+    render(
+      <PinnedRowPanel
+        position="top"
+        rows={[{ id: "p1", amount: -5 }]}
+        snapshot={{
+          ...snapshot,
+          columnLayout: {
+            ...snapshot.columnLayout,
+            visibleMain: [statusColumn],
+            widths: { status: 120 },
+          },
+        }}
+        getRowId={(r) => r.id}
+      />,
+    );
+    const cell = document.querySelector(".bgrid-pinned-row .bgrid-cell") as HTMLElement;
+    expect(cell.className).toBe("bgrid-cell");
+  });
 });

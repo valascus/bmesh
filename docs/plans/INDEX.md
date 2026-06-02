@@ -39,7 +39,7 @@
 | 7 | Filtering UI | - [x] | - [x] |
 | 8 | Grouping + pinned summary rows | - [x] | - [x] |
 | 9 | Detail rows | - [x] | - [x] |
-| 10 | Conditional formatting | - [x] | - [ ] |
+| 10 | Conditional formatting | - [x] | - [x] |
 | 11 | Actions + context menu + bulk toolbar | - [x] | - [ ] |
 | 12 | Select-all-across-pages | - [x] | - [ ] |
 | 13 | Live updates | - [x] | - [ ] |
@@ -258,7 +258,7 @@
 
 ## Phase 10 — Conditional formatting
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ☑ plan written, implementation complete · **Plan file:** [2026-06-02-phase-10-conditional-formatting.md](./2026-06-02-phase-10-conditional-formatting.md)
 
 **Scope.** Per-column `cellClassName`, `cellStyle`, `cellClassRules`; grid-level `rowClassName`, `rowStyle`, `rowClassRules`. Both callbacks (`(value, row, col) => string | undefined`) and declarative rules (`{ "is-break": (value, row) => boolean }`) supported and merged. Application order documented: callback string + rule-matched classes accumulate, deduped, merged with built-in `.bgrid-cell-*` classes. Pinned summary rows participate. Performance: memoize per-row class derivation when row identity is stable.
 

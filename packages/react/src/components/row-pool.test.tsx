@@ -72,6 +72,7 @@ describe("<RowPool>", () => {
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       subscribeCell: () => () => {},
       subscribeRow: () => () => {},
+      getRow: () => ({ id: "r1", amount: 10, status: "open" }),
       focusCell: () => ({ ok: true, value: undefined }),
       _notifyRowClick: () => {},
       _notifyRowFocus: () => {},
@@ -131,6 +132,7 @@ describe("<RowPool>", () => {
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       subscribeCell: () => () => {},
       subscribeRow: () => () => {},
+      getRow: () => row,
       focusCell: () => ({ ok: true, value: undefined }),
       setRenderRowHeight: vi.fn(() => ({ ok: true, value: undefined })),
       _notifyRowClick: () => {},
@@ -155,9 +157,56 @@ describe("<RowPool>", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]?.getAttribute("aria-expanded")).toBe("true");
     expect(rows[1]?.getAttribute("data-bgrid-row-id")).toBe("detail:r1");
-    expect(rows[1]?.style.height).toBe("96px");
-    expect(rows[1]?.style.transform).toBe("translateY(32px)");
+    // Detail-row geometry now lives on the positioner host (ADR-0014), not the public box.
+    const detailHost = rows[1]?.parentElement as HTMLElement;
+    expect(detailHost.classList.contains("bgrid-row-positioner")).toBe(true);
+    expect(detailHost.style.height).toBe("96px");
+    expect(detailHost.style.transform).toBe("translateY(32px)");
     expect(screen.getByRole("gridcell", { name: "Audit r1" })).not.toBeNull();
+  });
+
+  it("splits geometry onto a positioner host and composes row classes on the public box", () => {
+    let snapshot = makeSnapshot({ id: "r1", amount: -5, status: "open" }, 0);
+    snapshot = {
+      ...snapshot,
+      highlights: new Map([["r1", new Set(["bgrid-paired-highlight"])]]),
+      rowFormat: {
+        rowClassName: "bgrid-row-tone-neutral",
+        rowClassRules: { "bgrid-row-tone-danger": (r: Row) => r.amount < 0 },
+      },
+    };
+    const api = {
+      subscribe: () => () => {},
+      getSnapshot: () => snapshot,
+      getState: () => ({ expandedDetail: [] }),
+      getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
+      subscribeCell: () => () => {},
+      subscribeRow: () => () => {},
+      getRow: () => ({ id: "r1", amount: -5, status: "open" }),
+      getCellValue: () => -5,
+      focusCell: () => ({ ok: true, value: undefined }),
+      _notifyRowClick: () => {},
+      _notifyRowFocus: () => {},
+    } as unknown as GridApi<Row>;
+
+    render(
+      <BGridProvider value={{ api, customRenderers: {} } as never}>
+        <RowElementMapProvider value={new Map()}>
+          <RowPool<Row> interactions={interactions} />
+        </RowElementMapProvider>
+      </BGridProvider>,
+    );
+
+    const positioner = document.querySelector(".bgrid-row-positioner") as HTMLElement;
+    expect(positioner).not.toBeNull();
+    expect(positioner.style.transform).toBe("translateY(0px)");
+
+    const row = screen.getByRole("row");
+    expect(row.classList.contains("bgrid-row")).toBe(true);
+    expect(row.classList.contains("bgrid-row-tone-neutral")).toBe(true);
+    expect(row.classList.contains("bgrid-row-tone-danger")).toBe(true);
+    expect(row.classList.contains("bgrid-paired-highlight")).toBe(true);
+    expect(row.style.transform).toBe(""); // geometry lives on the host, not the public box
   });
 
   it("marks a data row expanded from grid state even when its detail row is outside the window", () => {
@@ -174,6 +223,7 @@ describe("<RowPool>", () => {
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       subscribeCell: () => () => {},
       subscribeRow: () => () => {},
+      getRow: () => row,
       focusCell: () => ({ ok: true, value: undefined }),
       _notifyRowClick: () => {},
       _notifyRowFocus: () => {},

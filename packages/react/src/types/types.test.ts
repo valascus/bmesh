@@ -58,4 +58,16 @@ describe("BGridProps XOR typing", () => {
 
     expect(bad).toBeTruthy();
   });
+
+  it("inline mode accepts row-level conditional formatting", () => {
+    const good: BGridProps<Row> = {
+      adapter: {} as Adapter<Row>,
+      getRowId: () => "",
+      rowClassName: "bgrid-row-tone-neutral",
+      rowClassRules: { "bgrid-row-tone-danger": (row) => row.amount < 0 },
+      rowStyle: (row) => (row.amount < 0 ? { opacity: 0.6 } : {}),
+    };
+
+    expect(good).toBeTruthy();
+  });
 });

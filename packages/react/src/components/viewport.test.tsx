@@ -122,6 +122,10 @@ describe("<Viewport>", () => {
       getSnapshot: () => snapshotWithDetail,
       getState: () => ({ expandedDetail: ["r1"] }),
       setViewport: vi.fn(),
+      getRow: () => row,
+      getFormattedCellValue: () => "",
+      subscribeCell: () => () => {},
+      subscribeRow: () => () => {},
       focusCell: () => ({ ok: true, value: undefined }),
     } as unknown as GridApi<Row>;
 
@@ -160,6 +164,10 @@ describe("<Viewport>", () => {
       getSnapshot: () => snapshotWithDetail,
       getState: () => ({ expandedDetail: ["r1"] }),
       setViewport: vi.fn(),
+      getRow: () => row,
+      getFormattedCellValue: () => "",
+      subscribeCell: () => () => {},
+      subscribeRow: () => () => {},
       focusCell: () => ({ ok: true, value: undefined }),
     } as unknown as GridApi<Row>;
 

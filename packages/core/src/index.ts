@@ -90,6 +90,23 @@ export { computeColumnLayout } from "./grid/column-layout";
 export type { ColumnLayoutState } from "./grid/column-layout";
 export { normalizeColumns } from "./grid/column-normalization";
 export type { ColumnOverlay, FormatContext, NormalizedColumn } from "./grid/column-overlay";
+export {
+  deriveCellClasses,
+  deriveCellStyle,
+  deriveRowClasses,
+  deriveRowStyle,
+} from "./grid/conditional-format";
+export type {
+  CellClassNameConfig,
+  CellClassRules,
+  CellFormatConfig,
+  CellStyleConfig,
+  CellStyleObject,
+  RowClassNameConfig,
+  RowClassRules,
+  RowFormatConfig,
+  RowStyleConfig,
+} from "./grid/conditional-format";
 export { createGrid, GridConfigError } from "./grid/create-grid";
 export { defaultFormatValue } from "./grid/default-format-value";
 export type { GridDiagnosticEvent } from "./grid/diagnostic";

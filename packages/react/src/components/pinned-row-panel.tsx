@@ -1,6 +1,11 @@
 import {
   defaultFormatValue,
+  deriveCellClasses,
+  deriveCellStyle,
+  deriveRowClasses,
+  deriveRowStyle,
   getColumnValue,
+  type CellFormatConfig,
   type FormatContext,
   type GridSnapshot,
   type NormalizedColumn,
@@ -58,18 +63,43 @@ export const PinnedRowPanel = <TRow,>({
     messages: snapshot.messages ?? {},
     now: () => Date.now(),
   };
-  const renderGridCell = (row: TRow, column: NormalizedColumn<TRow>, ariaColIndex: number) => (
-    <div
-      key={column.id}
-      role="gridcell"
-      aria-colindex={ariaColIndex}
-      className="bgrid-cell"
-      data-bgrid-column-id={column.id}
-      style={{ width: columnLayout.widths[column.id] ?? 120 }}
-    >
-      {renderCell?.(row, column.id) ?? cellText(row, column, formatContext)}
-    </div>
-  );
+  const cellConfigFor = (column: NormalizedColumn<TRow>): CellFormatConfig<TRow> | undefined => {
+    const overlay = column.overlay;
+    if (!overlay) return undefined;
+    if (
+      overlay.cellClassName === undefined &&
+      overlay.cellClassRules === undefined &&
+      overlay.cellStyle === undefined
+    ) {
+      return undefined;
+    }
+    return {
+      ...(overlay.cellClassName !== undefined ? { cellClassName: overlay.cellClassName } : {}),
+      ...(overlay.cellClassRules !== undefined ? { cellClassRules: overlay.cellClassRules } : {}),
+      ...(overlay.cellStyle !== undefined ? { cellStyle: overlay.cellStyle } : {}),
+    };
+  };
+  const renderGridCell = (row: TRow, column: NormalizedColumn<TRow>, ariaColIndex: number) => {
+    const value =
+      column.kind === "schema"
+        ? getColumnValue(column.column, row)
+        : column.overlay.valueGetter?.(row);
+    const config = cellConfigFor(column);
+    const cellClasses = config ? deriveCellClasses(config, value, row, formatContext) : [];
+    const cellStyle = config ? deriveCellStyle(config, value, row, formatContext) : undefined;
+    return (
+      <div
+        key={column.id}
+        role="gridcell"
+        aria-colindex={ariaColIndex}
+        className={["bgrid-cell", ...cellClasses].join(" ")}
+        data-bgrid-column-id={column.id}
+        style={{ width: columnLayout.widths[column.id] ?? 120, ...cellStyle }}
+      >
+        {renderCell?.(row, column.id) ?? cellText(row, column, formatContext)}
+      </div>
+    );
+  };
 
   return (
     <div
@@ -85,76 +115,87 @@ export const PinnedRowPanel = <TRow,>({
             : snapshot.totalCount === undefined
               ? undefined
               : snapshot.pinnedTop.length + snapshot.totalCount + index + 2;
+        const rowClasses = snapshot.rowFormat
+          ? deriveRowClasses(snapshot.rowFormat, row, formatContext)
+          : [];
+        const rowStyle = snapshot.rowFormat
+          ? deriveRowStyle(snapshot.rowFormat, row, formatContext)
+          : undefined;
         return (
           <div
             key={rowId}
-            role="row"
-            aria-rowindex={ariaRowIndex}
-            data-bgrid-pinned-row-id={rowId}
-            className="bgrid-pinned-row"
-            style={{ height: viewport.rowHeight }}
+            className="bgrid-pinned-row-positioner"
+            style={{ position: "relative", height: viewport.rowHeight, width: "100%" }}
           >
-            <PinnedColumnPane side="start">
-              {columnLayout.visibleStart.map((column, columnIndex) =>
-                renderGridCell(
-                  row,
-                  column,
-                  computeAriaColIndex({
-                    pane: "start",
-                    index: columnIndex,
-                    visibleStartCount: columnLayout.visibleStart.length,
-                    visibleMainCount: columnLayout.visibleMain.length,
-                  }),
-                ),
-              )}
-            </PinnedColumnPane>
-            <div className="bgrid-row-main bgrid-pinned-row-main">
-              <div
-                className="bgrid-row-inner"
-                style={{
-                  width: horizontalWindow.totalWidth,
-                  transform: `translateX(${-viewport.scrollLeft}px)`,
-                }}
-              >
-                {mainColumns.map((column, columnIndex) => (
-                  <div
-                    key={column.id}
-                    className="bgrid-cell-positioner"
-                    style={{
-                      position: "absolute",
-                      insetInlineStart: horizontalWindow.offsets[column.id] ?? 0,
-                      width: columnLayout.widths[column.id] ?? 120,
-                    }}
-                  >
-                    {renderGridCell(
-                      row,
-                      column,
-                      computeAriaColIndex({
-                        pane: "main",
-                        index: columnIndex,
-                        mainFirstIndex: horizontalWindow.firstIndex,
-                        visibleStartCount: columnLayout.visibleStart.length,
-                        visibleMainCount: columnLayout.visibleMain.length,
-                      }),
-                    )}
-                  </div>
-                ))}
+            <div
+              role="row"
+              aria-rowindex={ariaRowIndex}
+              data-bgrid-pinned-row-id={rowId}
+              className={["bgrid-pinned-row", ...rowClasses].join(" ")}
+              style={rowStyle}
+            >
+              <PinnedColumnPane side="start">
+                {columnLayout.visibleStart.map((column, columnIndex) =>
+                  renderGridCell(
+                    row,
+                    column,
+                    computeAriaColIndex({
+                      pane: "start",
+                      index: columnIndex,
+                      visibleStartCount: columnLayout.visibleStart.length,
+                      visibleMainCount: columnLayout.visibleMain.length,
+                    }),
+                  ),
+                )}
+              </PinnedColumnPane>
+              <div className="bgrid-row-main bgrid-pinned-row-main">
+                <div
+                  className="bgrid-row-inner"
+                  style={{
+                    width: horizontalWindow.totalWidth,
+                    transform: `translateX(${-viewport.scrollLeft}px)`,
+                  }}
+                >
+                  {mainColumns.map((column, columnIndex) => (
+                    <div
+                      key={column.id}
+                      className="bgrid-cell-positioner"
+                      style={{
+                        position: "absolute",
+                        insetInlineStart: horizontalWindow.offsets[column.id] ?? 0,
+                        width: columnLayout.widths[column.id] ?? 120,
+                      }}
+                    >
+                      {renderGridCell(
+                        row,
+                        column,
+                        computeAriaColIndex({
+                          pane: "main",
+                          index: columnIndex,
+                          mainFirstIndex: horizontalWindow.firstIndex,
+                          visibleStartCount: columnLayout.visibleStart.length,
+                          visibleMainCount: columnLayout.visibleMain.length,
+                        }),
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
+              <PinnedColumnPane side="end">
+                {columnLayout.visibleEnd.map((column, columnIndex) =>
+                  renderGridCell(
+                    row,
+                    column,
+                    computeAriaColIndex({
+                      pane: "end",
+                      index: columnIndex,
+                      visibleStartCount: columnLayout.visibleStart.length,
+                      visibleMainCount: columnLayout.visibleMain.length,
+                    }),
+                  ),
+                )}
+              </PinnedColumnPane>
             </div>
-            <PinnedColumnPane side="end">
-              {columnLayout.visibleEnd.map((column, columnIndex) =>
-                renderGridCell(
-                  row,
-                  column,
-                  computeAriaColIndex({
-                    pane: "end",
-                    index: columnIndex,
-                    visibleStartCount: columnLayout.visibleStart.length,
-                    visibleMainCount: columnLayout.visibleMain.length,
-                  }),
-                ),
-              )}
-            </PinnedColumnPane>
           </div>
         );
       })}

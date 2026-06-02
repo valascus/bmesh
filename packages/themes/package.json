@@ -19,7 +19,8 @@
     "./dark.css": "./dist/dark.css",
     "./density-compact.css": "./dist/density-compact.css",
     "./density-comfortable.css": "./dist/density-comfortable.css",
-    "./print.css": "./dist/print.css"
+    "./print.css": "./dist/print.css",
+    "./conditional.css": "./dist/conditional.css"
   },
   "scripts": {
     "build": "tsdown src/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap"

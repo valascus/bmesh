@@ -19,6 +19,7 @@ export interface DefaultTextCellProps<TRow> {
   className: string;
   dataFocused: boolean;
   interactions: DefaultTextCellInteractions;
+  composerRef?: (element: HTMLElement | null) => void;
 }
 
 export const DefaultTextCell = <TRow,>({
@@ -33,6 +34,7 @@ export const DefaultTextCell = <TRow,>({
   className,
   dataFocused,
   interactions,
+  composerRef,
 }: DefaultTextCellProps<TRow>) => {
   const ref = useRef<HTMLDivElement>(null);
   const textNodeRef = useRef<Text | null>(null);
@@ -60,7 +62,10 @@ export const DefaultTextCell = <TRow,>({
 
   return (
     <div
-      ref={ref}
+      ref={(element) => {
+        ref.current = element;
+        composerRef?.(element);
+      }}
       role="gridcell"
       aria-colindex={ariaColIndex}
       aria-selected={ariaSelected ? true : undefined}

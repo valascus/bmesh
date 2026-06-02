@@ -81,4 +81,22 @@ describe("<DefaultTextCell>", () => {
 
     expect(cell.textContent).toBe("loaded");
   });
+
+  it("invokes the composerRef with the mounted element", () => {
+    let received: HTMLElement | null = null;
+    render(
+      <DefaultTextCell
+        api={makeApi(() => "10", [])}
+        rowId="r1"
+        columnId="amount"
+        crossField={false}
+        ariaColIndex={2}
+        {...defaultCellProps}
+        composerRef={(el) => {
+          received = el;
+        }}
+      />,
+    );
+    expect(received).not.toBeNull();
+  });
 });

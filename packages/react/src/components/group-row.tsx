@@ -79,76 +79,83 @@ export const GroupRow = <TRow,>({
 
   return (
     <div
-      role="row"
-      aria-rowindex={ariaRowIndex}
-      aria-level={level + 1}
-      aria-expanded={expanded}
-      data-bgrid-row-id={rowId}
-      className="bgrid-row bgrid-group-row"
+      className="bgrid-row-positioner"
       style={{
+        position: "absolute",
+        insetInlineStart: 0,
         insetBlockStart: 0,
         height,
+        width: "100%",
         transform: `translateY(${offset}px)`,
       }}
     >
-      <PinnedColumnPane side="start">
-        {columns.start.map((column, index) =>
-          renderCell(
-            column,
-            computeAriaColIndex({
-              pane: "start",
-              index,
-              visibleStartCount: columns.start.length,
-              visibleMainCount: columns.totalMainCount,
-            }),
-            column.id === firstCellId,
-          ),
-        )}
-      </PinnedColumnPane>
-      <div className="bgrid-row-main bgrid-group-row-main">
-        <div
-          className="bgrid-row-inner"
-          style={{ width: horizontalTotalWidth, transform: `translateX(${-scrollLeft}px)` }}
-        >
-          {columns.main.map((column, index) => (
-            <div
-              key={column.id}
-              className="bgrid-cell-positioner"
-              style={{
-                position: "absolute",
-                insetInlineStart: horizontalOffsets[column.id] ?? 0,
-                width: widths[column.id] ?? 120,
-              }}
-            >
-              {renderCell(
-                column,
-                computeAriaColIndex({
-                  pane: "main",
-                  index,
-                  mainFirstIndex,
-                  visibleStartCount: columns.start.length,
-                  visibleMainCount: columns.totalMainCount,
-                }),
-                column.id === firstCellId,
-              )}
-            </div>
-          ))}
+      <div
+        role="row"
+        aria-rowindex={ariaRowIndex}
+        aria-level={level + 1}
+        aria-expanded={expanded}
+        data-bgrid-row-id={rowId}
+        className="bgrid-row bgrid-group-row"
+      >
+        <PinnedColumnPane side="start">
+          {columns.start.map((column, index) =>
+            renderCell(
+              column,
+              computeAriaColIndex({
+                pane: "start",
+                index,
+                visibleStartCount: columns.start.length,
+                visibleMainCount: columns.totalMainCount,
+              }),
+              column.id === firstCellId,
+            ),
+          )}
+        </PinnedColumnPane>
+        <div className="bgrid-row-main bgrid-group-row-main">
+          <div
+            className="bgrid-row-inner"
+            style={{ width: horizontalTotalWidth, transform: `translateX(${-scrollLeft}px)` }}
+          >
+            {columns.main.map((column, index) => (
+              <div
+                key={column.id}
+                className="bgrid-cell-positioner"
+                style={{
+                  position: "absolute",
+                  insetInlineStart: horizontalOffsets[column.id] ?? 0,
+                  width: widths[column.id] ?? 120,
+                }}
+              >
+                {renderCell(
+                  column,
+                  computeAriaColIndex({
+                    pane: "main",
+                    index,
+                    mainFirstIndex,
+                    visibleStartCount: columns.start.length,
+                    visibleMainCount: columns.totalMainCount,
+                  }),
+                  column.id === firstCellId,
+                )}
+              </div>
+            ))}
+          </div>
         </div>
+        <PinnedColumnPane side="end">
+          {columns.end.map((column, index) =>
+            renderCell(
+              column,
+              computeAriaColIndex({
+                pane: "end",
+                index,
+                visibleStartCount: columns.start.length,
+                visibleMainCount: columns.totalMainCount,
+              }),
+              column.id === firstCellId,
+            ),
+          )}
+        </PinnedColumnPane>
       </div>
-      <PinnedColumnPane side="end">
-        {columns.end.map((column, index) =>
-          renderCell(
-            column,
-            computeAriaColIndex({
-              pane: "end",
-              index,
-              visibleStartCount: columns.start.length,
-              visibleMainCount: columns.totalMainCount,
-            }),
-            column.id === firstCellId,
-          ),
-        )}
-      </PinnedColumnPane>
     </div>
   );
 };

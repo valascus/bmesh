@@ -1030,4 +1030,21 @@ describe("createGrid filter/sort debounce", () => {
     expect(fetchCount).toBeGreaterThan(before);
     grid.destroy();
   });
+
+  it("exposes row-level conditional-format config on the snapshot", () => {
+    const rowFormat = {
+      rowClassName: "bgrid-row-tone-neutral",
+      rowClassRules: { "bgrid-row-tone-danger": (r: Row) => r.amount < 0 },
+    };
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      enabled: false,
+      rowClassName: rowFormat.rowClassName,
+      rowClassRules: rowFormat.rowClassRules,
+    });
+    expect(grid.getSnapshot().rowFormat?.rowClassName).toBe("bgrid-row-tone-neutral");
+    expect(grid.getSnapshot().rowFormat?.rowClassRules).toBe(rowFormat.rowClassRules);
+    grid.destroy();
+  });
 });

@@ -28,6 +28,7 @@ import {
 import { computeColumnLayout, type ColumnLayoutState } from "./column-layout";
 import { normalizeColumns } from "./column-normalization";
 import type { FormatContext, NormalizedColumn } from "./column-overlay";
+import type { RowFormatConfig } from "./conditional-format";
 import { defaultFormatValue } from "./default-format-value";
 import type { GridDiagnosticEvent } from "./diagnostic";
 import {
@@ -293,6 +294,16 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const enabled = options.enabled !== false;
   const locale = options.locale ?? "en-US";
   const messages = options.messages ?? {};
+  const rowFormat: RowFormatConfig<TRow> | undefined =
+    options.rowClassName !== undefined ||
+    options.rowClassRules !== undefined ||
+    options.rowStyle !== undefined
+      ? {
+          ...(options.rowClassName !== undefined ? { rowClassName: options.rowClassName } : {}),
+          ...(options.rowClassRules !== undefined ? { rowClassRules: options.rowClassRules } : {}),
+          ...(options.rowStyle !== undefined ? { rowStyle: options.rowStyle } : {}),
+        }
+      : undefined;
   const rowHeight = options.rowHeight ?? 32;
   const detailRowsEnabled = options.detailRows === true;
   const detailRowEstimatedHeight =
@@ -475,6 +486,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     columnLayout: initialColumnLayout,
     highlights: highlights.snapshot(),
     messages,
+    ...(rowFormat !== undefined ? { rowFormat } : {}),
     selection: initialSelection,
   };
   if (currentColumnFilters !== undefined) initialSnapshot.columnFilters = currentColumnFilters;

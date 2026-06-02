@@ -19,6 +19,7 @@ import "@bgrid/themes/dark.css";
 import "@bgrid/themes/density-compact.css";
 import "@bgrid/themes/density-comfortable.css";
 import "@bgrid/themes/print.css";
+import "@bgrid/themes/conditional.css";
 
 interface Row {
   id: string;
@@ -125,6 +126,23 @@ const columns: ColumnDef<Row>[] = [
   },
 ];
 
+const columnOverlays = [
+  {
+    id: "amount",
+    cellClassRules: {
+      "bgrid-cell-tone-danger": (value: unknown) => typeof value === "number" && value < 0,
+    },
+    cellStyle: (value: unknown) =>
+      typeof value === "number" && value > 100_000 ? { fontWeight: 700 } : {},
+  },
+  {
+    id: "score",
+    cellClassRules: {
+      "bgrid-cell-tone-warning": (value: unknown) => typeof value === "number" && value < 20,
+    },
+  },
+] as const;
+
 const detailSlots = {
   renderDetail: ({ row, rowId }: { row: Row; rowId: string }) => {
     const reviewState = row.status === "ok" ? "Auto matched" : "Needs review";
@@ -208,10 +226,17 @@ export const BasicExample = () => {
     detailRows: true,
     pinnedTop: pinnedTopRows,
     pinnedBottom: pinnedBottomRows,
+    rowClassRules: {
+      "bgrid-row-tone-danger": (row: Row) => row.status === "hold",
+    },
   });
 
   useEffect(() => {
     api.setAggregations([{ function: "sum", field: "amount", as: "amount" }]);
+  }, [api]);
+
+  useEffect(() => {
+    api.setColumnOverlays(columnOverlays as never);
   }, [api]);
 
   useEffect(() => {

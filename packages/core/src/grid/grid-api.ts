@@ -11,6 +11,7 @@ import type {
 import type { ColumnFilterModel } from "../filtering/column-filter-model";
 import type { Selection } from "../selection/selection";
 import type { ColumnOverlay } from "./column-overlay";
+import type { RowFormatConfig } from "./conditional-format";
 import type { GridDiagnosticEvent } from "./diagnostic";
 import type {
   GridWarningEvent,
@@ -40,6 +41,9 @@ export interface CreateGridOptions<TRow> {
   enabled?: boolean;
   locale?: string;
   messages?: Record<string, string>;
+  rowClassName?: RowFormatConfig<TRow>["rowClassName"];
+  rowClassRules?: RowFormatConfig<TRow>["rowClassRules"];
+  rowStyle?: RowFormatConfig<TRow>["rowStyle"];
   rowHeight?: number;
   detailRows?: boolean;
   detailRowEstimatedHeight?: number;

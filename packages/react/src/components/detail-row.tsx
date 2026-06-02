@@ -55,36 +55,43 @@ export const DetailRow = <TRow,>({
 
   return (
     <div
-      ref={rowRef}
-      role="row"
-      aria-rowindex={ariaRowIndex}
-      data-bgrid-row-id={rowId}
-      data-bgrid-parent-row-id={parentRowId}
-      className="bgrid-row bgrid-detail-row"
+      className="bgrid-row-positioner"
       style={{
+        position: "absolute",
+        insetInlineStart: 0,
         insetBlockStart: 0,
         height,
+        width: "100%",
         transform: `translateY(${offset}px)`,
       }}
     >
       <div
-        role="gridcell"
-        className="bgrid-detail-cell"
-        onClick={stopRowEvent}
-        onDoubleClick={stopRowEvent}
-        onPointerDown={stopRowEvent}
-        onPointerMove={stopRowEvent}
-        onPointerUp={stopRowEvent}
-        onPointerCancel={stopRowEvent}
-        onKeyDown={stopRowEvent}
+        ref={rowRef}
+        role="row"
+        aria-rowindex={ariaRowIndex}
+        data-bgrid-row-id={rowId}
+        data-bgrid-parent-row-id={parentRowId}
+        className="bgrid-row bgrid-detail-row"
       >
-        <div ref={measuredHeight.ref} className="bgrid-detail-content">
-          {renderDetail({
-            api,
-            row,
-            rowId: parentRowId,
-            expanded: true,
-          })}
+        <div
+          role="gridcell"
+          className="bgrid-detail-cell"
+          onClick={stopRowEvent}
+          onDoubleClick={stopRowEvent}
+          onPointerDown={stopRowEvent}
+          onPointerMove={stopRowEvent}
+          onPointerUp={stopRowEvent}
+          onPointerCancel={stopRowEvent}
+          onKeyDown={stopRowEvent}
+        >
+          <div ref={measuredHeight.ref} className="bgrid-detail-content">
+            {renderDetail({
+              api,
+              row,
+              rowId: parentRowId,
+              expanded: true,
+            })}
+          </div>
         </div>
       </div>
     </div>

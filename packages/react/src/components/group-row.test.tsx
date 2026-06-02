@@ -107,4 +107,32 @@ describe("<GroupRow>", () => {
         .transform,
     ).toBe("translateX(-8px)");
   });
+
+  it("renders geometry on a positioner host, not the public group box", () => {
+    render(
+      <GroupRow
+        rowId="group:a"
+        level={0}
+        expanded
+        label="A"
+        rowCount={3}
+        aggregations={{}}
+        ariaRowIndex={2}
+        offset={64}
+        height={32}
+        columns={{ start: [], main: [], end: [], totalMainCount: 0 }}
+        widths={{}}
+        horizontalOffsets={{}}
+        horizontalTotalWidth={0}
+        scrollLeft={0}
+        mainFirstIndex={0}
+        onToggle={() => {}}
+      />,
+    );
+    const host = document.querySelector(".bgrid-row-positioner") as HTMLElement;
+    expect(host.style.transform).toBe("translateY(64px)");
+    const box = screen.getByRole("row");
+    expect(box.classList.contains("bgrid-group-row")).toBe(true);
+    expect(box.style.transform).toBe("");
+  });
 });

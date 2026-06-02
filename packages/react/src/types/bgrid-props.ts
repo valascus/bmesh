@@ -2,6 +2,7 @@ import type {
   Adapter,
   AdapterResult,
   ColumnFilterModel,
+  CreateGridOptions,
   GridApi,
   GridError,
   GridSnapshot,
@@ -99,7 +100,10 @@ interface BGridControlledProps<TRow> extends BGridSlots<TRow> {
   getRowId?: never;
 }
 
-interface BGridInlineProps<TRow> extends BGridSlots<TRow> {
+interface BGridInlineProps<TRow>
+  extends
+    BGridSlots<TRow>,
+    Pick<CreateGridOptions<TRow>, "rowClassName" | "rowClassRules" | "rowStyle"> {
   adapter: Adapter<TRow>;
   getRowId: (row: TRow) => string;
   columns?: readonly ReactColumnOverlay<TRow>[];

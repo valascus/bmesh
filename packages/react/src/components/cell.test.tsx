@@ -4,7 +4,7 @@ import type { GridApi, GridSnapshot, NormalizedColumn, Selection } from "@bgrid/
 import { BGridProvider } from "../hooks/use-grid-api-context";
 import type { RangeMembershipPredicate } from "../interactions/selection-reducer";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
-import type { CellRendererProps } from "../types/react-column-overlay";
+import type { CellRendererProps, ReactColumnOverlay } from "../types/react-column-overlay";
 import { Cell } from "./cell";
 
 interface Row {
@@ -256,6 +256,73 @@ describe("<Cell> render precedence", () => {
 
     expect(screen.getByTestId("overlay").textContent).toBe("20");
     expect(renderCellSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("threads snapshot.locale and snapshot.messages into the renderCell RenderContext", () => {
+    let seenLocale: string | undefined;
+    const column: NormalizedColumn<Row> = {
+      kind: "view-only",
+      id: "amount",
+      copyable: true,
+      overlay: {
+        id: "amount",
+        type: "custom",
+        valueGetter: (r) => r.amount,
+        renderCell: ({ ctx }: CellRendererProps<Row>) => {
+          seenLocale = ctx.locale;
+          return <span>{ctx.messages["k"] ?? "fallback"}</span>;
+        },
+      } as ReactColumnOverlay<Row>,
+    };
+    const snapshot = makeSnapshot({ locale: "fr-FR", messages: { k: "salut" } } as never);
+    render(
+      <BGridProvider
+        value={{ api: makeApi({ getSnapshot: () => snapshot }), customRenderers: {} } as never}
+      >
+        <Cell
+          api={makeApi({ getSnapshot: () => snapshot })}
+          rowId="r1"
+          row={row}
+          column={column}
+          snapshot={snapshot}
+          ariaColIndex={2}
+          interactions={interactions}
+          rangeMembershipPredicates={[]}
+        />
+      </BGridProvider>,
+    );
+    expect(seenLocale).toBe("fr-FR");
+    expect(screen.getByText("salut")).not.toBeNull();
+  });
+
+  it("composes cell tone classes from cellClassRules onto the public .bgrid-cell box", () => {
+    const column: NormalizedColumn<Row> = {
+      kind: "schema",
+      id: "amount",
+      copyable: true,
+      column: { id: "amount", field: "amount", type: "number" },
+      overlay: {
+        id: "amount",
+        cellClassRules: { "bgrid-cell-tone-danger": (value) => (value as number) < 0 },
+      },
+    };
+    const api = makeApi({ getCellValue: () => -5, getFormattedCellValue: () => "-5" });
+    render(
+      <BGridProvider value={{ api, customRenderers: {} } as never}>
+        <Cell
+          api={api}
+          rowId="r1"
+          row={row}
+          column={column}
+          snapshot={makeSnapshot()}
+          ariaColIndex={2}
+          interactions={interactions}
+          rangeMembershipPredicates={[]}
+        />
+      </BGridProvider>,
+    );
+    const cell = screen.getByRole("gridcell");
+    expect(cell.classList.contains("bgrid-cell-tone-danger")).toBe(true);
   });
 
   it("re-renders overlay renderCell when an adjacent field on the same row is patched", () => {

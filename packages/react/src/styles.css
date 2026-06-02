@@ -92,13 +92,19 @@
   inline-size: 100%;
 }
 
-.bgrid-row {
+.bgrid-row-positioner {
   position: absolute;
   inset-inline-start: 0;
+  inset-block-start: 0;
+  inline-size: 100%;
+  contain: layout;
+}
+
+.bgrid-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   inline-size: 100%;
-  contain: layout;
+  block-size: 100%;
 }
 
 .bgrid-pane {
@@ -147,6 +153,15 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   inline-size: 100%;
+}
+
+.bgrid-pinned-row-positioner {
+  position: relative;
+  inline-size: 100%;
+}
+
+.bgrid-pinned-row {
+  block-size: 100%;
 }
 
 .bgrid-group-cell,

@@ -1,6 +1,7 @@
 import type { FocusedCell, Selection } from "../selection/selection";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
 import type { ColumnLayoutState } from "./column-layout";
+import type { RowFormatConfig } from "./conditional-format";
 import type { GridQueryState } from "./grid-state-machine";
 import type { RenderRow, RenderRowMetrics } from "./render-row";
 import type { ViewportState } from "./viewport";
@@ -42,6 +43,7 @@ export interface GridSnapshot<TRow> {
   columnLayout: ColumnLayoutState<TRow>;
   highlights: ReadonlyMap<string, ReadonlySet<string>>;
   messages?: Readonly<Record<string, string>>;
+  rowFormat?: RowFormatConfig<TRow>;
   columnFilters?: ColumnFiltersState;
   pendingScrollRequest?: PendingScrollRequest;
   pendingFocusRequest?: PendingFocusRequest;

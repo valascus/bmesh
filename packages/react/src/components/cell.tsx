@@ -1,9 +1,16 @@
 import { useEffect, useReducer } from "react";
 import type { PointerEvent } from "react";
-import type { CustomColumnDef, GridApi, GridSnapshot, NormalizedColumn } from "@bgrid/core";
+import type {
+  CellFormatConfig,
+  CustomColumnDef,
+  GridApi,
+  GridSnapshot,
+  NormalizedColumn,
+} from "@bgrid/core";
 import { useCustomRenderers } from "../hooks/use-grid-api-context";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import type { RangeMembershipPredicate } from "../interactions/selection-reducer";
+import { useCellFormatComposer } from "../rendering/use-cell-format-composer";
 import { DefaultTextCell } from "./default-text-cell";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import type { RenderContext } from "../types/bgrid-props";
@@ -61,6 +68,27 @@ export const Cell = <TRow,>({
   const overlay = overlayOf(column);
   const hasOverlayRenderer = overlay?.renderCell != null;
   useRowVersionTrigger(api, rowId, hasOverlayRenderer);
+  const cellConfig: CellFormatConfig<TRow> | undefined =
+    overlay &&
+    (overlay.cellClassName !== undefined ||
+      overlay.cellClassRules !== undefined ||
+      overlay.cellStyle !== undefined)
+      ? {
+          ...(overlay.cellClassName !== undefined ? { cellClassName: overlay.cellClassName } : {}),
+          ...(overlay.cellClassRules !== undefined
+            ? { cellClassRules: overlay.cellClassRules }
+            : {}),
+          ...(overlay.cellStyle !== undefined ? { cellStyle: overlay.cellStyle } : {}),
+        }
+      : undefined;
+  const cellFormatRef = useCellFormatComposer<TRow>({
+    api,
+    rowId,
+    columnId: column.id,
+    locale: snapshot.locale,
+    messages: snapshot.messages,
+    config: cellConfig,
+  });
   const isFocused =
     snapshot.focusedCell?.rowId === rowId && snapshot.focusedCell.columnId === column.id;
   const isRowSelected =
@@ -99,8 +127,8 @@ export const Cell = <TRow,>({
       value,
       currentRow,
       ctx: {
-        locale: "en-US",
-        messages: {},
+        locale: snapshot.locale ?? "en-US",
+        messages: snapshot.messages ?? {},
         now: () => Date.now(),
         gridApi: api,
         isFocused:
@@ -115,6 +143,7 @@ export const Cell = <TRow,>({
     const { value, currentRow, ctx } = getRenderData();
     return (
       <div
+        ref={cellFormatRef}
         role="gridcell"
         aria-colindex={ariaColIndex}
         aria-selected={isSelected ? true : undefined}
@@ -137,6 +166,7 @@ export const Cell = <TRow,>({
     const { value, currentRow, ctx } = getRenderData();
     return (
       <div
+        ref={cellFormatRef}
         role="gridcell"
         aria-colindex={ariaColIndex}
         aria-selected={isSelected ? true : undefined}
@@ -166,6 +196,7 @@ export const Cell = <TRow,>({
       className={className}
       dataFocused={isFocused}
       interactions={interactionAttrs}
+      composerRef={cellFormatRef}
     />
   );
 };

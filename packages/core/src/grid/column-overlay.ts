@@ -1,4 +1,5 @@
 import type { ColumnDef, RowAction, ValueGetter } from "../columns/column-def";
+import type { CellFormatConfig } from "./conditional-format";
 
 export interface FormatContext {
   locale: string;
@@ -25,6 +26,11 @@ export interface ColumnOverlay<TRow> {
   dateFormat?: Intl.DateTimeFormatOptions;
   enumLabels?: Record<string, string>;
   booleanLabels?: { true: string; false: string };
+
+  // Conditional formatting (Phase 10). Applied to the public .bgrid-cell box only (ADR-0014).
+  cellClassName?: CellFormatConfig<TRow>["cellClassName"];
+  cellClassRules?: CellFormatConfig<TRow>["cellClassRules"];
+  cellStyle?: CellFormatConfig<TRow>["cellStyle"];
 
   // View-only case: id does not match a Schema Column.
   type?: "actions" | "custom";

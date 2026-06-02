@@ -87,3 +87,10 @@ Custom properties prefixed with `--bgrid-` are allowed. Structural layout, sizin
 
 `outline-offset` is allowed only when its value is a `var(--bgrid-...)` reference.
 <!-- structural-css-allowlist:end -->
+
+## Positioner hosts (ADR-0014)
+
+`.bgrid-row-positioner` and `.bgrid-pinned-row-positioner` are private virtualization hosts.
+They own `transform`/`block-size`/`position`/`inset` (some via inline style in JSX) and receive
+no consumer classes/styles. The public semantic boxes (`.bgrid-row`, `.bgrid-pinned-row`,
+`.bgrid-group-row`, `.bgrid-detail-row`, `.bgrid-cell`) carry conditional classes/styles.

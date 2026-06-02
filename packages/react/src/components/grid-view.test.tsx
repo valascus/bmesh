@@ -52,6 +52,7 @@ describe("<GridView>", () => {
       subscribeCell: () => () => {},
       subscribeRow: () => () => {},
       getSnapshot: () => nextSnapshot,
+      getRow: () => ({ id: "r1" }),
       getRowId: (row: Row) => row.id,
       getState: () =>
         ({
@@ -89,6 +90,7 @@ describe("<GridView>", () => {
       subscribeCell: () => () => {},
       subscribeRow: () => () => {},
       getSnapshot: () => snapshot,
+      getRow: () => ({ id: "r1" }),
       getState: () =>
         ({
           version: 1,
