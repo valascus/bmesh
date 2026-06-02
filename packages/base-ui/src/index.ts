@@ -1,11 +1,17 @@
 export { BGridColumnHeaderControls } from "./column-header-controls";
 export { BGridColumnFilterControl } from "./column-filter-control";
 export { BGridColumnMenu, columnMenuMessageFallbacks } from "./column-menu";
+export { BGridContextMenu } from "./context-menu";
+export { BGridConfirmDialog } from "./confirm-dialog";
+export { BGridBulkToolbar } from "./bulk-toolbar";
 export { defaultFilterMessages } from "./filter-messages";
 export { DefaultFilterChipBar } from "./filter-chip-bar";
 export { DefaultBGridToolbar } from "./grid-toolbar";
 export type { BGridColumnHeaderControlsProps } from "./column-header-controls";
 export type { BGridColumnFilterControlProps } from "./column-filter-control";
 export type { BGridColumnMenuProps } from "./column-menu";
+export type { BGridContextMenuProps } from "./context-menu";
+export type { BGridConfirmDialogProps } from "./confirm-dialog";
+export type { BGridBulkToolbarProps } from "./bulk-toolbar";
 export type { DefaultFilterChipBarProps } from "./filter-chip-bar";
 export type { DefaultBGridToolbarProps } from "./grid-toolbar";

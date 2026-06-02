@@ -29,6 +29,8 @@ import {
   type ColumnReorderTarget,
   type ColumnReorderZone,
 } from "../column-ui/reorder";
+import { handleHeaderContextMenu } from "../interactions/context-menu-events";
+import { cssEscape } from "../interactions/css-escape";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import type {
@@ -77,8 +79,6 @@ const sortForColumn = <TRow,>(
   if (!field) return undefined;
   return sort?.find((clause) => clause.field === field)?.direction;
 };
-
-const cssEscape = (value: string): string => globalThis.CSS?.escape?.(value) ?? value;
 
 const isHeaderControlTarget = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest("[data-bgrid-header-control]") !== null;
@@ -345,6 +345,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
         onReorderPointerDown={(_, event) => handleReorderPointerDown(column, event)}
         onReorderPointerMove={(_, event) => handleReorderPointerMove(column, event)}
         onReorderPointerUp={(_, event) => handleReorderPointerUp(column, event)}
+        onContextMenu={(event) => handleHeaderContextMenu(api, column.id, event)}
       />
     );
   };

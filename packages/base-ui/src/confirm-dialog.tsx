@@ -1,0 +1,46 @@
+import { AlertDialog } from "@base-ui/react/alert-dialog";
+import type { ConfirmDialogState } from "@bgrid/react";
+
+export interface BGridConfirmDialogProps {
+  state: ConfirmDialogState;
+  title?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+}
+
+export const BGridConfirmDialog = ({
+  state,
+  title = "Confirm action",
+  confirmLabel = "Confirm",
+  cancelLabel = "Cancel",
+}: BGridConfirmDialogProps) => {
+  const open = state.pending !== undefined;
+  return (
+    <AlertDialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) state.resolve(false);
+      }}
+    >
+      <AlertDialog.Portal>
+        <AlertDialog.Backdrop data-bgrid-confirm-backdrop="" />
+        <AlertDialog.Popup data-bgrid-confirm-dialog="">
+          <AlertDialog.Title>{title}</AlertDialog.Title>
+          <AlertDialog.Description>{state.pending?.label}</AlertDialog.Description>
+          <div className="bgrid-confirm-actions">
+            <button type="button" onClick={() => state.resolve(false)}>
+              {cancelLabel}
+            </button>
+            <button
+              type="button"
+              className={state.pending?.tone ? `bgrid-cell-tone-${state.pending.tone}` : undefined}
+              onClick={() => state.resolve(true)}
+            >
+              {confirmLabel}
+            </button>
+          </div>
+        </AlertDialog.Popup>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  );
+};

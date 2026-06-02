@@ -48,6 +48,7 @@ describe("DefaultBGridToolbar", () => {
     const api = {
       subscribe: vi.fn(() => () => undefined),
       getSnapshot: vi.fn(() => snapshot),
+      getCapabilities: () => ({ totalCount: "exact" }),
       clearAllColumnFilters: vi.fn(() => ({ ok: true, value: undefined })),
       setColumnFilter: vi.fn(() => ({ ok: true, value: undefined })),
     } as unknown as GridApi<Row>;

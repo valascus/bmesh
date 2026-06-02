@@ -94,3 +94,12 @@ Custom properties prefixed with `--bgrid-` are allowed. Structural layout, sizin
 They own `transform`/`block-size`/`position`/`inset` (some via inline style in JSX) and receive
 no consumer classes/styles. The public semantic boxes (`.bgrid-row`, `.bgrid-pinned-row`,
 `.bgrid-group-row`, `.bgrid-detail-row`, `.bgrid-cell`) carry conditional classes/styles.
+
+## Actions / bulk toolbar class names (Phase 11)
+
+Phase 11 adds structural-only public class names for the actions column, kebab menu, and the
+selection-aware bulk toolbar: `.bgrid-actions-cell`, `.bgrid-actions-kebab`,
+`.bgrid-actions-kebab-menu`, `.bgrid-action-button`, `.bgrid-bulk-toolbar`,
+`.bgrid-bulk-clear`, and `.bgrid-toolbar-selection`. These follow the same policy — structural
+layout only, zero visual opinions — and pair with the reserved `.bgrid-cell-tone-*` tone
+classes that `@bgrid/themes` colors.

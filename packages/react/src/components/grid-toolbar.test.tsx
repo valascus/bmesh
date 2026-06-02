@@ -56,6 +56,7 @@ describe("BGridToolbar", () => {
         return () => undefined;
       }),
       getSnapshot: vi.fn(() => snapshot),
+      getCapabilities: () => ({ totalCount: "exact" }),
       clearAllColumnFilters,
     } as unknown as GridApi<Row>;
 
@@ -81,5 +82,177 @@ describe("BGridToolbar", () => {
     snapshot = makeSnapshot(false);
     act(() => listener?.());
     expect(screen.getByText("Active 0")).toBeTruthy();
+  });
+
+  it("exposes a precision-aware selection count and a clear handler in the toolbar context", () => {
+    const setSelection = vi.fn(() => ({ ok: true, value: undefined }));
+    const snapshot = makeSnapshot(false);
+    snapshot.selection = { kind: "explicit", rowIds: new Set(["a", "b"]) };
+    snapshot.totalCount = 100;
+    const api = {
+      subscribe: () => () => undefined,
+      getSnapshot: () => snapshot,
+      getCapabilities: () => ({ totalCount: "exact" }),
+      setSelection,
+      refetch: vi.fn(),
+      clearAllColumnFilters: () => ({ ok: true, value: undefined }),
+    } as unknown as GridApi<Row>;
+
+    render(
+      <BGridToolbar
+        api={api}
+        renderEnd={(context) => (
+          <>
+            <span>Count {context.selection.count}</span>
+            <button type="button" onClick={() => context.selection.clear()}>
+              Clear selection
+            </button>
+          </>
+        )}
+      />,
+    );
+
+    expect(screen.getByText("Count 2")).toBeTruthy();
+    screen.getByRole("button", { name: "Clear selection" }).click();
+    expect(setSelection).toHaveBeenCalledWith({ kind: "explicit", rowIds: new Set() });
+  });
+
+  it("runs a bulk action with the current selection and an ActionContext", () => {
+    const onClick = vi.fn();
+    const snapshot = makeSnapshot(false);
+    snapshot.selection = { kind: "explicit", rowIds: new Set(["a"]) };
+    const api = {
+      subscribe: () => () => undefined,
+      getSnapshot: () => snapshot,
+      getCapabilities: () => ({ totalCount: "exact" }),
+      setSelection: vi.fn(),
+      refetch: vi.fn(),
+      clearAllColumnFilters: () => ({ ok: true, value: undefined }),
+    } as unknown as GridApi<Row>;
+
+    render(
+      <BGridToolbar
+        api={api}
+        bulkActions={[{ id: "writeOff", label: "Write off", scope: "bulk", onClick }]}
+        renderEnd={(context) => (
+          <button type="button" onClick={() => context.runBulkAction(context.bulkActions[0]!)}>
+            {context.bulkActions[0]!.label}
+          </button>
+        )}
+      />,
+    );
+
+    screen.getByRole("button", { name: "Write off" }).click();
+    expect(onClick).toHaveBeenCalledWith(
+      snapshot.selection,
+      expect.objectContaining({ gridApi: api, closeMenu: expect.any(Function) }),
+    );
+  });
+
+  it("announces success only after a bulk action resolves successfully", async () => {
+    const onAnnounce = vi.fn();
+    const snapshot = makeSnapshot(false);
+    snapshot.selection = { kind: "explicit", rowIds: new Set(["a", "b"]) };
+    const api = {
+      subscribe: () => () => undefined,
+      getSnapshot: () => snapshot,
+      getCapabilities: () => ({ totalCount: "exact" }),
+      setSelection: vi.fn(),
+      refetch: vi.fn(),
+      clearAllColumnFilters: () => ({ ok: true, value: undefined }),
+    } as unknown as GridApi<Row>;
+
+    render(
+      <BGridToolbar
+        api={api}
+        onAnnounce={onAnnounce}
+        bulkActions={[{ id: "writeOff", label: "Write off", scope: "bulk", onClick: vi.fn() }]}
+        renderEnd={(context) => (
+          <button type="button" onClick={() => context.runBulkAction(context.bulkActions[0]!)}>
+            Run
+          </button>
+        )}
+      />,
+    );
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Run" }).click();
+      await Promise.resolve();
+    });
+    expect(onAnnounce).toHaveBeenCalledWith("Write off applied to 2 rows");
+  });
+
+  it("does not announce success when a bulk action's onClick rejects (warning only)", async () => {
+    const onAnnounce = vi.fn();
+    const warnings: unknown[] = [];
+    const snapshot = makeSnapshot(false);
+    snapshot.selection = { kind: "explicit", rowIds: new Set(["a"]) };
+    const api = {
+      subscribe: () => () => undefined,
+      getSnapshot: () => snapshot,
+      getCapabilities: () => ({ totalCount: "exact" }),
+      setSelection: vi.fn(),
+      refetch: vi.fn(),
+      clearAllColumnFilters: () => ({ ok: true, value: undefined }),
+      _emitWarning: (event: unknown) => warnings.push(event),
+    } as unknown as GridApi<Row>;
+
+    const onClick = vi.fn(() => Promise.reject(new Error("boom")));
+    render(
+      <BGridToolbar
+        api={api}
+        onAnnounce={onAnnounce}
+        bulkActions={[{ id: "writeOff", label: "Write off", scope: "bulk", onClick }]}
+        renderEnd={(context) => (
+          <button type="button" onClick={() => context.runBulkAction(context.bulkActions[0]!)}>
+            Run
+          </button>
+        )}
+      />,
+    );
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Run" }).click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(onAnnounce).not.toHaveBeenCalled();
+    expect(warnings).toEqual([
+      expect.objectContaining({ kind: "action-failed", actionId: "writeOff", scope: "bulk" }),
+    ]);
+  });
+
+  it("announces a count-less message for none precision (count undefined)", async () => {
+    const onAnnounce = vi.fn();
+    const snapshot = makeSnapshot(false);
+    snapshot.selection = { kind: "all-matching", scope: {}, excludedRowIds: new Set() };
+    // totalCount is left unset (undefined) so getSelectedRowCount yields count: undefined.
+    const api = {
+      subscribe: () => () => undefined,
+      getSnapshot: () => snapshot,
+      getCapabilities: () => ({ totalCount: "none" }),
+      setSelection: vi.fn(),
+      refetch: vi.fn(),
+      clearAllColumnFilters: () => ({ ok: true, value: undefined }),
+    } as unknown as GridApi<Row>;
+
+    render(
+      <BGridToolbar
+        api={api}
+        onAnnounce={onAnnounce}
+        bulkActions={[{ id: "writeOff", label: "Write off", scope: "bulk", onClick: vi.fn() }]}
+        renderEnd={(context) => (
+          <button type="button" onClick={() => context.runBulkAction(context.bulkActions[0]!)}>
+            Run
+          </button>
+        )}
+      />,
+    );
+
+    await act(async () => {
+      screen.getByRole("button", { name: "Run" }).click();
+      await Promise.resolve();
+    });
+    expect(onAnnounce).toHaveBeenCalledWith("Write off applied to selected rows");
   });
 });

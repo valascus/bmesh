@@ -1,23 +1,39 @@
 import { useEffect, useReducer } from "react";
-import type { PointerEvent } from "react";
+import type { MouseEvent, PointerEvent } from "react";
 import type {
+  ActionsColumnDef,
   CellFormatConfig,
   CustomColumnDef,
   GridApi,
   GridSnapshot,
   NormalizedColumn,
+  RowAction,
 } from "@bgrid/core";
+import { isRowSelected as isDataRowSelected } from "@bgrid/core";
 import { useCustomRenderers } from "../hooks/use-grid-api-context";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import type { RangeMembershipPredicate } from "../interactions/selection-reducer";
 import { useCellFormatComposer } from "../rendering/use-cell-format-composer";
+import { handleCellContextMenu } from "../interactions/context-menu-events";
+import { ActionsCell } from "./actions-cell";
 import { DefaultTextCell } from "./default-text-cell";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
-import type { RenderContext } from "../types/bgrid-props";
+import type { BGridSlots, RenderContext } from "../types/bgrid-props";
+
+const DEFAULT_ACTIONS_DISPLAY_MAX = 2;
 
 const columnTypeOf = <TRow,>(column: NormalizedColumn<TRow>): string => {
   if (column.kind === "schema") return column.column.type;
   return column.overlay.type ?? "custom";
+};
+
+const actionsOf = <TRow,>(
+  column: NormalizedColumn<TRow>,
+): readonly RowAction<TRow>[] | undefined => {
+  if (column.kind === "schema" && column.column.type === "actions") {
+    return (column.column as ActionsColumnDef<TRow>).actions;
+  }
+  return undefined;
 };
 
 export interface CellProps<TRow> {
@@ -29,6 +45,8 @@ export interface CellProps<TRow> {
   ariaColIndex: number;
   interactions: GridInteractionHandlers;
   rangeMembershipPredicates: readonly RangeMembershipPredicate[];
+  actionsDisplayMax?: number | undefined;
+  requestConfirm?: BGridSlots<TRow>["requestConfirm"];
 }
 
 const subtypeOf = <TRow,>(column: NormalizedColumn<TRow>): string | undefined => {
@@ -63,6 +81,8 @@ export const Cell = <TRow,>({
   ariaColIndex,
   interactions,
   rangeMembershipPredicates,
+  actionsDisplayMax,
+  requestConfirm,
 }: CellProps<TRow>) => {
   const customRenderers = useCustomRenderers<TRow>();
   const overlay = overlayOf(column);
@@ -91,8 +111,8 @@ export const Cell = <TRow,>({
   });
   const isFocused =
     snapshot.focusedCell?.rowId === rowId && snapshot.focusedCell.columnId === column.id;
-  const isRowSelected =
-    snapshot.selection.kind === "explicit" && snapshot.selection.rowIds.has(rowId);
+  const renderRow = api.getRenderRow(rowId);
+  const isRowSelected = renderRow?.kind === "data" && isDataRowSelected(snapshot.selection, rowId);
   const isInRangeSelection =
     snapshot.selection.kind === "explicit" &&
     rangeMembershipPredicates.some((isInRange) => isInRange({ rowId, columnId: column.id }));
@@ -114,6 +134,8 @@ export const Cell = <TRow,>({
     onPointerUp: (event: PointerEvent<HTMLDivElement>) =>
       interactions.onCellPointerUp(cellRef, event),
     onPointerCancel: () => interactions.onCellPointerCancel(),
+    onContextMenu: (event: MouseEvent<HTMLDivElement>) =>
+      handleCellContextMenu(api, rowId, column.id, event),
   };
 
   const getRenderData = (): {
@@ -179,6 +201,30 @@ export const Cell = <TRow,>({
         {...interactionAttrs}
       >
         <Registered value={value} row={currentRow} rowId={rowId} column={column} ctx={ctx} />
+      </div>
+    );
+  }
+
+  const rowActions = actionsOf(column);
+  if (rowActions) {
+    const currentRow = api.getRow(rowId) ?? row;
+    return (
+      <div
+        role="gridcell"
+        aria-colindex={ariaColIndex}
+        className={className}
+        data-bgrid-column-id={column.id}
+        data-bgrid-column-type={columnTypeOf(column)}
+        {...interactionAttrs}
+      >
+        <ActionsCell
+          api={api}
+          row={currentRow}
+          rowId={rowId}
+          actions={rowActions}
+          displayMax={actionsDisplayMax ?? DEFAULT_ACTIONS_DISPLAY_MAX}
+          {...(requestConfirm ? { requestConfirm } : {})}
+        />
       </div>
     );
   }

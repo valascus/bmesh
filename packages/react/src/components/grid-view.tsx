@@ -168,6 +168,8 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
               detailRowEstimatedHeight={slots.detailRowEstimatedHeight}
               detailRowMinHeight={slots.detailRowMinHeight}
               detailRowMaxHeight={slots.detailRowMaxHeight}
+              actionsDisplayMax={slots.actionsDisplayMax}
+              requestConfirm={slots.requestConfirm}
             />
           ) : null}
           <PinnedRowPanel

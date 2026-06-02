@@ -3,6 +3,7 @@ import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { createManualScheduler } from "../testing/manual-scheduler";
 import { createGrid } from "./create-grid";
 import { createChannel } from "./events";
+import type { RowContextMenuEvent } from "./events";
 
 interface Row {
   id: string;
@@ -68,6 +69,19 @@ describe("createChannel", () => {
     ch.emit(1);
     expect(a).toHaveBeenCalledTimes(1);
     expect(b).toHaveBeenCalledTimes(1);
+  });
+
+  it("carries an anchor rect, target ids, and a preventDefault flag on a row context-menu event", () => {
+    const channel = createChannel<RowContextMenuEvent>();
+    const received: RowContextMenuEvent[] = [];
+    channel.observable.subscribe((event) => received.push(event));
+    channel.emit({
+      rowId: "a",
+      anchor: { x: 10, y: 20, width: 0, height: 0 },
+      preventDefault: false,
+    });
+    expect(received[0]?.rowId).toBe("a");
+    expect(received[0]?.anchor.x).toBe(10);
   });
 });
 

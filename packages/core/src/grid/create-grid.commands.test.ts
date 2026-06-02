@@ -711,7 +711,7 @@ describe("createGrid state mutators", () => {
 
     const r = grid.setSelection({
       kind: "all-matching",
-      query: { range: { kind: "offset", offset: 0, limit: 1 } },
+      scope: {},
       excludedRowIds: new Set(),
     });
 
@@ -738,7 +738,7 @@ describe("createGrid state mutators", () => {
       expandedDetail: [],
       selection: {
         kind: "all-matching",
-        query: { range: { kind: "offset", offset: 0, limit: 1 } },
+        scope: {},
         excludedRowIds: [],
       },
     });
@@ -1045,6 +1045,49 @@ describe("createGrid filter/sort debounce", () => {
     });
     expect(grid.getSnapshot().rowFormat?.rowClassName).toBe("bgrid-row-tone-neutral");
     expect(grid.getSnapshot().rowFormat?.rowClassRules).toBe(rowFormat.rowClassRules);
+    grid.destroy();
+  });
+});
+
+describe("createGrid all-matching selection scope", () => {
+  it("treats all-matching selections with equal scope filters as equal", () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    adapter.capabilities.selectAllAcrossPages = true;
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    const filter = {
+      kind: "predicate" as const,
+      predicate: { field: "amount" as const, op: Operator.Gt, value: 10 },
+    };
+    expect(
+      grid.setSelection({ kind: "all-matching", scope: { filter }, excludedRowIds: new Set() }).ok,
+    ).toBe(true);
+    let emissions = 0;
+    grid.events.selectionChange.subscribe(() => {
+      emissions += 1;
+    });
+    // Same scope filter, structurally re-created: no change emitted.
+    grid.setSelection({
+      kind: "all-matching",
+      scope: { filter: { ...filter } },
+      excludedRowIds: new Set(),
+    });
+    expect(emissions).toBe(0);
+    grid.destroy();
+  });
+});
+
+describe("createGrid getEffectiveFilter", () => {
+  it("getEffectiveFilter returns the merged programmatic and column filter", () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({ adapter: makeAdapter(), getRowId: (r) => r.id, scheduler });
+    expect(grid.getEffectiveFilter()).toBeUndefined();
+    const filter = {
+      kind: "predicate" as const,
+      predicate: { field: "amount" as const, op: Operator.Gt, value: 10 },
+    };
+    grid.setFilter(filter);
+    expect(grid.getEffectiveFilter()).toEqual(filter);
     grid.destroy();
   });
 });

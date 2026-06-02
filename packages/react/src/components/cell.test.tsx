@@ -56,6 +56,7 @@ const makeApi = (overrides: Partial<GridApi<Row>> = {}): GridApi<Row> =>
     subscribeCell: () => () => {},
     subscribeRow: () => () => {},
     subscribeViewport: () => () => {},
+    getRenderRow: (id: string) => ({ kind: "data" as const, rowId: id, row }),
     getCellValue: () => row.amount,
     getRow: () => row,
     getFormattedCellValue: () => "10",
@@ -222,6 +223,15 @@ describe("<Cell> render precedence", () => {
     expect(cell.className).toContain("bgrid-cell-range-selected");
   });
 
+  it("marks a cell selected when an all-matching selection includes its data row", () => {
+    const snapshot = makeSnapshot({
+      selection: { kind: "all-matching", scope: {}, excludedRowIds: new Set(["other"]) },
+    });
+    const api = makeApi({ getSnapshot: () => snapshot });
+    renderCell(api, schemaColumn, {}, snapshot);
+    expect(screen.getByRole("gridcell").className).toContain("bgrid-cell-selected");
+  });
+
   it("lets DefaultTextCell own per-cell subscriptions for default rendering", () => {
     const subscribeRow = vi.fn(() => () => {});
     const api = makeApi({ subscribeRow });
@@ -352,5 +362,47 @@ describe("<Cell> render precedence", () => {
 
     expect(screen.getByTestId("overlay").textContent).toBe("15");
     expect(renderCellSpy).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("<Cell> actions column", () => {
+  it("threads requestConfirm to ActionsCell so a requiresConfirm action gates on it", async () => {
+    const onClick = vi.fn();
+    const confirm = vi.fn(() => Promise.resolve(true));
+    const column: NormalizedColumn<Row> = {
+      kind: "schema",
+      id: "actions",
+      copyable: false,
+      column: {
+        id: "actions",
+        type: "actions",
+        actions: [{ id: "delete", label: "Delete", scope: "row", requiresConfirm: true, onClick }],
+      },
+    } as never;
+    const api = makeApi();
+    render(
+      <BGridProvider value={{ api, customRenderers: {} } as never}>
+        <Cell
+          api={api}
+          rowId="r1"
+          row={row}
+          column={column}
+          snapshot={makeSnapshot()}
+          ariaColIndex={1}
+          interactions={interactions}
+          rangeMembershipPredicates={[]}
+          requestConfirm={confirm}
+        />
+      </BGridProvider>,
+    );
+    act(() => screen.getByRole("button", { name: "Delete" }).click());
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({ actionId: "delete", label: "Delete", rowId: "r1" }),
+    );
+    expect(onClick).not.toHaveBeenCalled();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(onClick).toHaveBeenCalledTimes(1);
   });
 });

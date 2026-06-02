@@ -749,7 +749,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
       pinnedTop: [{ id: "adapter-top", amount: 10_000, status: "open" }],
       pinnedBottom: [{ id: "adapter-bottom", amount: -10_000, status: "closed" }],
     });
-    const grid = createGrid({
+    const grid = createGrid<Row>({
       adapter,
       getRowId: (r) => r.id,
       scheduler,
@@ -780,7 +780,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
       pinnedTop: [{ id: "adapter-top", amount: 10_000, status: "open" }],
       pinnedBottom: [{ id: "adapter-bottom", amount: -10_000, status: "closed" }],
     });
-    const grid = createGrid({
+    const grid = createGrid<Row>({
       adapter,
       getRowId: (r) => r.id,
       scheduler,
@@ -811,7 +811,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
       pinnedTop: [{ id: "adapter-top", amount: 10_000, status: "open" }],
       pinnedBottom: [{ id: "adapter-bottom", amount: -10_000, status: "closed" }],
     });
-    const grid = createGrid({
+    const grid = createGrid<Row>({
       adapter,
       getRowId: (r) => r.id,
       scheduler,
@@ -844,7 +844,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
       pinnedTop: [{ id: "adapter-top", amount: 10_000, status: "open" }],
       pinnedBottom: [{ id: "adapter-bottom", amount: -10_000, status: "closed" }],
     });
-    const grid = createGrid({
+    const grid = createGrid<Row>({
       adapter,
       getRowId: (r) => r.id,
       scheduler,

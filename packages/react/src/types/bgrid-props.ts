@@ -1,6 +1,7 @@
 import type {
   Adapter,
   AdapterResult,
+  BulkAction,
   ColumnFilterModel,
   CreateGridOptions,
   GridApi,
@@ -9,10 +10,13 @@ import type {
   FormatContext,
   NormalizedColumn,
   PersistedGridState,
+  Selection,
   SortClause,
+  TotalCountPrecision,
 } from "@bgrid/core";
 import type { ReactNode } from "react";
 import type { CustomRendererRegistry, ReactColumnOverlay } from "./react-column-overlay";
+import type { RequestConfirm } from "../interactions/run-row-action";
 
 export interface RenderContext<TRow> extends FormatContext {
   gridApi: GridApi<TRow>;
@@ -63,12 +67,28 @@ export interface ColumnFilterSlotContext<TRow> {
   setModel: (model: ColumnFilterModel | null) => AdapterResult<void>;
 }
 
+export interface GridToolbarSelectionContext<TRow> {
+  selection: Selection<TRow>;
+  count: number | undefined;
+  precision: TotalCountPrecision;
+  isAllMatching: boolean;
+  /** Reserved for the deferred aggregates-over-selection feature (ADR-0007). Always undefined in v1. */
+  selectedAggregates?: undefined;
+  clear: () => void;
+}
+
 export interface GridToolbarContext<TRow> {
   api: GridApi<TRow>;
   snapshot: GridSnapshot<TRow>;
   messages: MessageReader;
   columnFilters: GridSnapshot<TRow>["columnFilters"];
   clearAllColumnFilters: () => AdapterResult<void>;
+  selection: GridToolbarSelectionContext<TRow>;
+  bulkActions: readonly BulkAction<TRow>[];
+  runBulkAction: (action: BulkAction<TRow>, closeMenu?: () => void) => void;
+  resolveBulkAction: (action: BulkAction<TRow>) => { visible: boolean; disabled: boolean };
+  /** True while the given bulk action's onClick is in flight, for aria-busy / disabled UI. */
+  isBulkActionPending: (actionId: string) => boolean;
 }
 
 export interface DetailRendererContext<TRow> {
@@ -88,6 +108,12 @@ export interface BGridSlots<_TRow> {
   detailRowEstimatedHeight?: number;
   detailRowMinHeight?: number;
   detailRowMaxHeight?: number;
+  actionsDisplayMax?: number;
+  /**
+   * When supplied, a row action declaring `requiresConfirm` awaits this before running (ADR-0007).
+   * Resolves `true` to proceed, `false` to cancel. Typically wired to `useConfirmDialogState().request`.
+   */
+  requestConfirm?: RequestConfirm<_TRow>;
 }
 
 interface BGridControlledProps<TRow> extends BGridSlots<TRow> {

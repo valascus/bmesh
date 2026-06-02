@@ -1,0 +1,73 @@
+// @vitest-environment happy-dom
+import { act, renderHook } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import type { GridApi, HeaderContextMenuEvent, RowContextMenuEvent } from "@bgrid/core";
+import { useContextMenuState } from "./use-context-menu-state";
+
+interface Row {
+  id: string;
+}
+
+const makeApi = () => {
+  let cellListener: ((e: never) => void) | undefined;
+  let rowListener: ((e: RowContextMenuEvent) => void) | undefined;
+  let headerListener: ((e: HeaderContextMenuEvent) => void) | undefined;
+  const api = {
+    events: {
+      cellContextMenu: { subscribe: (l: (e: never) => void) => ((cellListener = l), () => {}) },
+      rowContextMenu: {
+        subscribe: (l: (e: RowContextMenuEvent) => void) => ((rowListener = l), () => {}),
+      },
+      headerContextMenu: {
+        subscribe: (l: (e: HeaderContextMenuEvent) => void) => ((headerListener = l), () => {}),
+      },
+    },
+  } as unknown as GridApi<Row>;
+  void cellListener;
+  return {
+    api,
+    emitRow: (e: RowContextMenuEvent) => rowListener?.(e),
+    emitHeader: (e: HeaderContextMenuEvent) => headerListener?.(e),
+  };
+};
+
+describe("useContextMenuState", () => {
+  it("opens with the row payload when a row context-menu event fires and closes on demand", () => {
+    const { api, emitRow } = makeApi();
+    const { result } = renderHook(() => useContextMenuState(api));
+    expect(result.current.menu).toBeUndefined();
+    act(() =>
+      emitRow({ rowId: "a", anchor: { x: 1, y: 2, width: 3, height: 4 }, preventDefault: false }),
+    );
+    expect(result.current.menu).toMatchObject({ target: "row", rowId: "a" });
+    act(() => result.current.close());
+    expect(result.current.menu).toBeUndefined();
+  });
+
+  it("sets preventDefault on the event so the browser menu is suppressed", () => {
+    const { api, emitRow } = makeApi();
+    renderHook(() => useContextMenuState(api));
+    const event: RowContextMenuEvent = {
+      rowId: "a",
+      anchor: { x: 1, y: 2, width: 3, height: 4 },
+      preventDefault: false,
+    };
+    act(() => emitRow(event));
+    expect(event.preventDefault).toBe(true);
+  });
+
+  it("opens with the header payload but leaves the native menu intact (no controlled header menu yet)", () => {
+    const { api, emitHeader } = makeApi();
+    const { result } = renderHook(() => useContextMenuState(api));
+    const event: HeaderContextMenuEvent = {
+      columnId: "amount",
+      anchor: { x: 1, y: 2, width: 3, height: 4 },
+      preventDefault: false,
+    };
+    act(() => emitHeader(event));
+    expect(result.current.menu).toMatchObject({ target: "header", columnId: "amount" });
+    // The headless context menu does not render a header surface, so the native menu must still
+    // appear: the event is not preventDefaulted (documented follow-up: reuse the Phase 5 column menu).
+    expect(event.preventDefault).toBe(false);
+  });
+});

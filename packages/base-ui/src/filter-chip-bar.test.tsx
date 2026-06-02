@@ -79,6 +79,17 @@ const makeContext = () => {
     messages: (_key, fallback) => fallback,
     columnFilters: snapshot.columnFilters,
     clearAllColumnFilters,
+    selection: {
+      selection: snapshot.selection,
+      count: 0,
+      precision: "exact",
+      isAllMatching: false,
+      clear: () => {},
+    },
+    bulkActions: [],
+    runBulkAction: () => {},
+    resolveBulkAction: () => ({ visible: true, disabled: false }),
+    isBulkActionPending: () => false,
   };
   return { context, setColumnFilter, clearAllColumnFilters };
 };

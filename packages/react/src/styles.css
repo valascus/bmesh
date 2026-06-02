@@ -219,3 +219,45 @@
   overflow: hidden;
   white-space: nowrap;
 }
+
+.bgrid-actions-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--bgrid-actions-gap, 4px);
+  inline-size: 100%;
+  block-size: 100%;
+}
+.bgrid-actions-kebab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.bgrid-actions-kebab-menu {
+  position: absolute;
+  z-index: 1;
+}
+.bgrid-toolbar-selection {
+  display: inline-flex;
+  align-items: center;
+}
+/* Confirm dialog overlay: structural only. The BaseUI AlertDialog renders a modal inert
+   backdrop; the popup must be a positioned element stacked above it so it can receive clicks.
+   Colors/shadow/padding are a themes concern. */
+[data-bgrid-confirm-backdrop] {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+[data-bgrid-confirm-dialog] {
+  position: fixed;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1001;
+  max-inline-size: min(90vw, 28rem);
+}
+.bgrid-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

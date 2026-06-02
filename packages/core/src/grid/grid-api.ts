@@ -16,13 +16,17 @@ import type { GridDiagnosticEvent } from "./diagnostic";
 import type {
   GridWarningEvent,
   AggregationsChangeEvent,
+  CellContextMenuEvent,
+  ContextMenuAnchor,
   DetailExpansionChangeEvent,
   GroupByChangeEvent,
   GroupExpansionChangeEvent,
   GridScrollEvent,
+  HeaderContextMenuEvent,
   KeyModifiers,
   Observable,
   RowClickEvent,
+  RowContextMenuEvent,
   RowFocusEvent,
   SelectionChangeEvent,
   SortChangeEvent,
@@ -92,12 +96,16 @@ export interface GridApi<TRow> {
     detailExpansionChange: Observable<DetailExpansionChangeEvent>;
     diagnostic: Observable<GridDiagnosticEvent>;
     warning: Observable<GridWarningEvent>;
+    cellContextMenu: Observable<CellContextMenuEvent>;
+    rowContextMenu: Observable<RowContextMenuEvent>;
+    headerContextMenu: Observable<HeaderContextMenuEvent>;
   };
 
   setFilter(filter?: FilterExpr<TRow>): AdapterResult<void>;
   setColumnFilter(columnId: string, model: ColumnFilterModel | null): AdapterResult<void>;
   clearAllColumnFilters(): AdapterResult<void>;
   getEffectiveFilterOperators(columnId: string): readonly ColumnFilterModel["op"][];
+  getEffectiveFilter(): FilterExpr<TRow> | undefined;
   setSort(sort?: readonly SortClause<TRow>[]): AdapterResult<void>;
   setGroupBy(groupBy?: readonly GroupClause<TRow>[]): AdapterResult<void>;
   setAggregations(aggregations?: readonly AggregationClause<TRow>[]): AdapterResult<void>;
@@ -131,6 +139,13 @@ export interface GridApi<TRow> {
 
   /** @internal */ _notifyRowClick(rowId: string, modifiers: KeyModifiers): void;
   /** @internal */ _notifyRowFocus(rowId: string, source: "keyboard" | "mouse" | "api"): void;
+  /** @internal */ _notifyContextMenu(
+    event:
+      | { target: "cell"; rowId: string; columnId: string; anchor: ContextMenuAnchor }
+      | { target: "row"; rowId: string; anchor: ContextMenuAnchor }
+      | { target: "header"; columnId: string; anchor: ContextMenuAnchor },
+  ): boolean;
+  /** @internal */ _emitWarning(event: GridWarningEvent): void;
   /** @internal */ _ackScrollRequest(id: number): void;
   /** @internal */ _ackFocusRequest(id: number): void;
 }

@@ -40,7 +40,7 @@
 | 8 | Grouping + pinned summary rows | - [x] | - [x] |
 | 9 | Detail rows | - [x] | - [x] |
 | 10 | Conditional formatting | - [x] | - [x] |
-| 11 | Actions + context menu + bulk toolbar | - [x] | - [ ] |
+| 11 | Actions + context menu + bulk toolbar | - [x] | - [x] |
 | 12 | Select-all-across-pages | - [x] | - [ ] |
 | 13 | Live updates | - [x] | - [ ] |
 | 14 | State persistence + URL sync | - [x] | - [ ] |
@@ -276,7 +276,7 @@
 
 ## Phase 11 — Actions + context menu + bulk toolbar
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ⌛ plan written, implementation underway · **Plan file:** [2026-06-02-phase-11-actions-context-menu-bulk-toolbar.md](./2026-06-02-phase-11-actions-context-menu-bulk-toolbar.md)
 
 **Scope.** Actions column type (`type: "actions"`): renders `actions[]` per row with display=auto (inline buttons up to N, kebab beyond). `requiresConfirm` opens a confirm dialog. Context menu events: `onCellContextMenu`, `onRowContextMenu`, `onHeaderContextMenu` with anchor rects. `@bgrid/base-ui` extends its Phase 5 defaults with BaseUI-backed context-menu and confirm-dialog components; `@bgrid/react` exposes only the neutral slots/events needed to mount them. `<GridToolbar>` component with declarative `bulkActions`, selection count display, clear button, `auto` button-vs-menu layout. All action handlers receive a `ctx` object (`gridApi`, `refresh`, `closeMenu`).
 

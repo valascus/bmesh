@@ -59,6 +59,11 @@ const makeApi = (): GridApi<Row> => {
     subscribeRow: () => () => {},
     subscribeViewport: () => () => {},
     getCellValue: () => 10,
+    getRenderRow: (id: string) => ({
+      kind: "data" as const,
+      rowId: id,
+      row: { id: "r1", amount: 10 },
+    }),
     getRow: () => ({ id: "r1", amount: 10 }),
     getRowId,
     getFormattedCellValue: () => "10",

@@ -1,0 +1,82 @@
+import type {
+  ActionContext,
+  BulkAction,
+  GridApi,
+  GridWarningEvent,
+  RowAction,
+  Selection,
+} from "@bgrid/core";
+
+interface WarningEmitter {
+  _emitWarning?: (event: GridWarningEvent) => void;
+}
+
+export interface ActionRunner<TRow> {
+  /** Resolves `true` when the action's onClick completed, `false` when it threw or was skipped. */
+  runRow(action: RowAction<TRow>, row: TRow, closeMenu: () => void): Promise<boolean>;
+  /** Resolves `true` when the action's onClick completed, `false` when it threw or was skipped. */
+  runBulk(
+    action: BulkAction<TRow>,
+    selection: Selection<TRow>,
+    closeMenu: () => void,
+  ): Promise<boolean>;
+  isPending(actionId: string): boolean;
+}
+
+export interface ActionRunnerOptions<TRow> {
+  api: GridApi<TRow>;
+  onPendingChange: (actionId: string, pending: boolean) => void;
+}
+
+export const createActionRunner = <TRow>(
+  options: ActionRunnerOptions<TRow>,
+): ActionRunner<TRow> => {
+  const pending = new Set<string>();
+  const emitWarning = (event: GridWarningEvent): void => {
+    (options.api as unknown as WarningEmitter)._emitWarning?.(event);
+  };
+
+  const buildContext = (closeMenu: () => void): ActionContext<TRow> => ({
+    gridApi: options.api,
+    refresh: () => options.api.refetch(),
+    closeMenu,
+  });
+
+  const run = async (
+    action: { id: string; scope: "row" | "bulk" },
+    invoke: (ctx: ActionContext<TRow>) => void | Promise<void>,
+    closeMenu: () => void,
+  ): Promise<boolean> => {
+    if (pending.has(action.id)) return false;
+    pending.add(action.id);
+    options.onPendingChange(action.id, true);
+    try {
+      await invoke(buildContext(closeMenu));
+      return true;
+    } catch {
+      emitWarning({
+        kind: "action-failed",
+        actionId: action.id,
+        scope: action.scope,
+        reason: "rejected",
+        message: `Action "${action.id}" failed.`,
+      });
+      return false;
+    } finally {
+      pending.delete(action.id);
+      options.onPendingChange(action.id, false);
+    }
+  };
+
+  return {
+    runRow(action, row, closeMenu) {
+      return run(action, (ctx) => action.onClick(row, ctx), closeMenu);
+    },
+    runBulk(action, selection, closeMenu) {
+      return run(action, (ctx) => action.onClick(selection, ctx), closeMenu);
+    },
+    isPending(actionId) {
+      return pending.has(actionId);
+    },
+  };
+};

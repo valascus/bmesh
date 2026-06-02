@@ -1,4 +1,5 @@
 import type { Operator } from "../filtering/operators";
+import type { GridApi } from "../grid/grid-api";
 import type { Selection } from "../selection/selection";
 
 export type ColumnType =
@@ -55,6 +56,14 @@ export interface EnumColumnDef<TRow> extends FieldColumnBase<TRow> {
   values: readonly unknown[];
 }
 
+export interface ActionContext<TRow> {
+  gridApi: GridApi<TRow>;
+  /** Re-fetch the currently loaded ranges after a mutation completes. */
+  refresh: () => void;
+  /** Close the menu/dialog the action was invoked from (no-op for inline buttons). */
+  closeMenu: () => void;
+}
+
 export interface ActionBase {
   id: string;
   label: string;
@@ -65,16 +74,16 @@ export interface ActionBase {
 
 export interface RowAction<TRow> extends ActionBase {
   scope: "row";
-  visible?: (row: TRow) => boolean;
-  disabled?: (row: TRow) => boolean;
-  onClick: (row: TRow) => void | Promise<void>;
+  visible?: (row: TRow, ctx: ActionContext<TRow>) => boolean;
+  disabled?: (row: TRow, ctx: ActionContext<TRow>) => boolean;
+  onClick: (row: TRow, ctx: ActionContext<TRow>) => void | Promise<void>;
 }
 
 export interface BulkAction<TRow> extends ActionBase {
   scope: "bulk";
-  visible?: (selection: Selection<TRow>) => boolean;
-  disabled?: (selection: Selection<TRow>) => boolean;
-  onClick: (selection: Selection<TRow>) => void | Promise<void>;
+  visible?: (selection: Selection<TRow>, ctx: ActionContext<TRow>) => boolean;
+  disabled?: (selection: Selection<TRow>, ctx: ActionContext<TRow>) => boolean;
+  onClick: (selection: Selection<TRow>, ctx: ActionContext<TRow>) => void | Promise<void>;
 }
 
 export type Action<TRow> = RowAction<TRow> | BulkAction<TRow>;

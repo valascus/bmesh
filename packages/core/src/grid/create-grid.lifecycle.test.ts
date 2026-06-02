@@ -115,7 +115,7 @@ describe("createGrid (construction + eager fetch)", () => {
           expandedDetail: [],
           selection: {
             kind: "all-matching",
-            query: { range: { kind: "offset", offset: 0, limit: 1 } },
+            scope: {},
             excludedRowIds: [],
           },
         },
@@ -165,5 +165,32 @@ describe("createGrid (construction + eager fetch)", () => {
     const r = grid.setFilter(undefined);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error.kind).toBe("lifecycle");
+  });
+
+  it("does not emit context-menu or warning events after destroy", () => {
+    const grid = createGrid({ adapter: baseAdapter(), getRowId: (r) => r.id });
+    const contextMenuEvents: unknown[] = [];
+    const warnings: unknown[] = [];
+    grid.events.cellContextMenu.subscribe((e) => contextMenuEvents.push(e));
+    grid.events.warning.subscribe((e) => warnings.push(e));
+    grid.destroy();
+
+    const handled = grid._notifyContextMenu({
+      target: "cell",
+      rowId: "0",
+      columnId: "amount",
+      anchor: { x: 0, y: 0, width: 0, height: 0 },
+    });
+    grid._emitWarning({
+      kind: "action-failed",
+      actionId: "x",
+      scope: "row",
+      reason: "rejected",
+      message: "x",
+    });
+
+    expect(handled).toBe(false);
+    expect(contextMenuEvents).toEqual([]);
+    expect(warnings).toEqual([]);
   });
 });

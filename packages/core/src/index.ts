@@ -36,6 +36,7 @@ export type {
 export type {
   Action,
   ActionBase,
+  ActionContext,
   ActionsColumnDef,
   BooleanColumnDef,
   BulkAction,
@@ -53,6 +54,8 @@ export type {
   ValueGetter,
 } from "./columns/column-def";
 export { getColumnValue, isFieldBackedColumn } from "./columns/column-def";
+export { resolveBulkActionState, resolveRowActionState } from "./columns/action-resolution";
+export type { ResolvedActionState } from "./columns/action-resolution";
 export type {
   ColumnFilterWarning,
   ProcessColumnFiltersInput,
@@ -112,14 +115,18 @@ export { defaultFormatValue } from "./grid/default-format-value";
 export type { GridDiagnosticEvent } from "./grid/diagnostic";
 export type {
   AggregationsChangeEvent,
+  CellContextMenuEvent,
+  ContextMenuAnchor,
   DetailExpansionChangeEvent,
   GroupByChangeEvent,
   GroupExpansionChangeEvent,
   GridScrollEvent,
   GridWarningEvent,
+  HeaderContextMenuEvent,
   KeyModifiers,
   Observable,
   RowClickEvent,
+  RowContextMenuEvent,
   RowFocusEvent,
   SelectionChangeEvent,
   SortChangeEvent,
@@ -172,10 +179,19 @@ export { InMemoryAdapter, aggregateInMemoryRows } from "./in-memory-adapter/in-m
 export type { InMemoryAdapterOptions, NullSortPolicy } from "./in-memory-adapter/in-memory-adapter";
 export type { Patch, PatchObserver } from "./live/patch";
 export type {
+  AllMatchingScope,
   CellRef,
   FocusedCell,
   GridStateSelection,
   RangeSelection,
+  SelectedRowCount,
   Selection,
 } from "./selection/selection";
-export { deserializeSelection, serializeSelection } from "./selection/selection";
+export {
+  deserializeSelection,
+  getSelectedRowCount,
+  isRowSelected,
+  serializeSelection,
+} from "./selection/selection";
+export { buildAllMatchingScope } from "./selection/all-matching-scope";
+export type { AllMatchingScopeInput } from "./selection/all-matching-scope";

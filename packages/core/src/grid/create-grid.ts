@@ -21,6 +21,7 @@ import type { GroupChildren, GroupRow } from "../grouping/group-rows";
 import {
   deserializeSelection,
   serializeSelection,
+  type AllMatchingScope,
   type GridStateSelection,
   type RangeSelection,
   type Selection,
@@ -34,12 +35,15 @@ import type { GridDiagnosticEvent } from "./diagnostic";
 import {
   createChannel,
   type AggregationsChangeEvent,
+  type CellContextMenuEvent,
   type DetailExpansionChangeEvent,
   type GridWarningEvent,
   type GroupByChangeEvent,
   type GroupExpansionChangeEvent,
   type GridScrollEvent,
+  type HeaderContextMenuEvent,
   type RowClickEvent,
+  type RowContextMenuEvent,
   type RowFocusEvent,
   type SelectionChangeEvent,
   type SortChangeEvent,
@@ -265,9 +269,12 @@ const columnFiltersEqual = (
   return leftKeys.every((key) => columnFilterModelsEqual(left[key], right[key]));
 };
 
-const selectionQueriesEqual = <TRow>(a: Query<TRow>, b: Query<TRow>): boolean => {
-  const left = canonicalizeQuery(a);
-  const right = canonicalizeQuery(b);
+const allMatchingScopesEqual = <TRow>(
+  a: AllMatchingScope<TRow>,
+  b: AllMatchingScope<TRow>,
+): boolean => {
+  const left = canonicalizeViewQuery(a.filter !== undefined ? { filter: a.filter } : {});
+  const right = canonicalizeViewQuery(b.filter !== undefined ? { filter: b.filter } : {});
   return left.ok && right.ok && left.value === right.value;
 };
 
@@ -282,7 +289,8 @@ const selectionsEqual = <TRow>(a: Selection<TRow>, b: Selection<TRow>): boolean 
   }
   if (a.kind === "all-matching" && b.kind === "all-matching") {
     return (
-      stringSetsEqual(a.excludedRowIds, b.excludedRowIds) && selectionQueriesEqual(a.query, b.query)
+      stringSetsEqual(a.excludedRowIds, b.excludedRowIds) &&
+      allMatchingScopesEqual(a.scope, b.scope)
     );
   }
   return false;
@@ -505,6 +513,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const detailExpansionChangeChannel = createChannel<DetailExpansionChangeEvent>();
   const diagnosticChannel = createChannel<GridDiagnosticEvent>();
   const warningChannel = createChannel<GridWarningEvent>();
+  const cellContextMenuChannel = createChannel<CellContextMenuEvent>();
+  const rowContextMenuChannel = createChannel<RowContextMenuEvent>();
+  const headerContextMenuChannel = createChannel<HeaderContextMenuEvent>();
 
   // Mutable runtime state.
   let destroyed = false;
@@ -1743,6 +1754,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       detailExpansionChange: detailExpansionChangeChannel.observable,
       diagnostic: diagnosticChannel.observable,
       warning: warningChannel.observable,
+      cellContextMenu: cellContextMenuChannel.observable,
+      rowContextMenu: rowContextMenuChannel.observable,
+      headerContextMenu: headerContextMenuChannel.observable,
     },
     setFilter(filter) {
       return setViewQuery({ programmaticFilter: filter, hasProgrammaticFilter: true }, "filter");
@@ -1791,6 +1805,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         column,
         capabilities,
       });
+    },
+    getEffectiveFilter() {
+      return currentViewQuery.filter;
     },
     setSort(sort) {
       const previousSort = currentViewQuery.sort;
@@ -2336,6 +2353,31 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     _notifyRowFocus(rowId, source) {
       if (destroyed) return;
       rowFocusChannel.emit({ rowId, source });
+    },
+    _notifyContextMenu(event) {
+      if (destroyed) return false;
+      const payloadBase = { anchor: event.anchor, preventDefault: false };
+      if (event.target === "cell") {
+        const payload: CellContextMenuEvent = {
+          ...payloadBase,
+          rowId: event.rowId,
+          columnId: event.columnId,
+        };
+        cellContextMenuChannel.emit(payload);
+        return payload.preventDefault;
+      }
+      if (event.target === "row") {
+        const payload: RowContextMenuEvent = { ...payloadBase, rowId: event.rowId };
+        rowContextMenuChannel.emit(payload);
+        return payload.preventDefault;
+      }
+      const payload: HeaderContextMenuEvent = { ...payloadBase, columnId: event.columnId };
+      headerContextMenuChannel.emit(payload);
+      return payload.preventDefault;
+    },
+    _emitWarning(event) {
+      if (destroyed) return;
+      warningChannel.emit(event);
     },
     _ackScrollRequest(id) {
       subscriptionsStore.update((s) => {

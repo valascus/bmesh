@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import {
   computeRenderRowMetrics,
+  isRowSelected,
   type GridApi,
   type GridSnapshot,
   type NormalizedColumn,
@@ -9,6 +10,7 @@ import {
   type RenderRow,
 } from "@bgrid/core";
 import { computeAriaColIndex, computeAriaRowIndex, resolveGridRole } from "../aria/aria-attrs";
+import { handleRowContextMenu } from "../interactions/context-menu-events";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import {
@@ -24,7 +26,7 @@ import { computeHorizontalWindow } from "./horizontal-window";
 import { DetailRow } from "./detail-row";
 import { GroupRow } from "./group-row";
 import { PinnedColumnPane } from "./pinned-column-pane";
-import type { DetailRendererContext } from "../types/bgrid-props";
+import type { BGridSlots, DetailRendererContext } from "../types/bgrid-props";
 
 export interface RowPoolProps<TRow = unknown> {
   interactions: GridInteractionHandlers;
@@ -33,6 +35,8 @@ export interface RowPoolProps<TRow = unknown> {
   detailRowEstimatedHeight?: number | undefined;
   detailRowMinHeight?: number | undefined;
   detailRowMaxHeight?: number | undefined;
+  actionsDisplayMax?: number | undefined;
+  requestConfirm?: BGridSlots<TRow>["requestConfirm"] | undefined;
 }
 
 interface VirtualRowProps<TRow> {
@@ -62,6 +66,8 @@ interface VirtualRowProps<TRow> {
   ariaLevel?: number | undefined;
   ariaPosInSet?: number | undefined;
   ariaSetSize?: number | undefined;
+  actionsDisplayMax?: number | undefined;
+  requestConfirm?: BGridSlots<TRow>["requestConfirm"] | undefined;
 }
 
 const VirtualRow = <TRow,>({
@@ -86,9 +92,11 @@ const VirtualRow = <TRow,>({
   ariaLevel,
   ariaPosInSet,
   ariaSetSize,
+  actionsDisplayMax,
+  requestConfirm,
 }: VirtualRowProps<TRow>) => {
   const ref = useRef<HTMLDivElement>(null);
-  const isSelected = snapshot.selection.kind === "explicit" && snapshot.selection.rowIds.has(rowId);
+  const isSelected = isRowSelected(snapshot.selection, rowId);
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -146,6 +154,7 @@ const VirtualRow = <TRow,>({
         data-bgrid-row-id={rowId}
         className={isSelected ? "bgrid-row bgrid-row-selected" : "bgrid-row"}
         onClick={(event) => interactions.onRowClick(rowId, event)}
+        onContextMenu={(event) => handleRowContextMenu(api, rowId, event)}
         onFocus={notifyFocus}
       >
         <PinnedColumnPane side="start">
@@ -165,6 +174,8 @@ const VirtualRow = <TRow,>({
               })}
               interactions={interactions}
               rangeMembershipPredicates={rangeMembershipPredicates}
+              actionsDisplayMax={actionsDisplayMax}
+              requestConfirm={requestConfirm}
             />
           ))}
         </PinnedColumnPane>
@@ -199,6 +210,8 @@ const VirtualRow = <TRow,>({
                     })}
                     interactions={interactions}
                     rangeMembershipPredicates={rangeMembershipPredicates}
+                    actionsDisplayMax={actionsDisplayMax}
+                    requestConfirm={requestConfirm}
                   />
                 </div>
               );
@@ -222,6 +235,8 @@ const VirtualRow = <TRow,>({
               })}
               interactions={interactions}
               rangeMembershipPredicates={rangeMembershipPredicates}
+              actionsDisplayMax={actionsDisplayMax}
+              requestConfirm={requestConfirm}
             />
           ))}
         </PinnedColumnPane>
@@ -239,6 +254,8 @@ export const RowPool = <TRow,>({
   detailRowEstimatedHeight = DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT,
   detailRowMinHeight,
   detailRowMaxHeight,
+  actionsDisplayMax,
+  requestConfirm,
 }: RowPoolProps<TRow>) => {
   const api = useGridApiContext<TRow>();
   const rowMap = useRowElementMap();
@@ -387,6 +404,8 @@ export const RowPool = <TRow,>({
             ariaLevel={isTreegrid ? (row.level ?? 0) + 1 : undefined}
             ariaPosInSet={isTreegrid ? row.posInSet : undefined}
             ariaSetSize={isTreegrid ? row.setSize : undefined}
+            actionsDisplayMax={actionsDisplayMax}
+            requestConfirm={requestConfirm}
           />
         );
       })}

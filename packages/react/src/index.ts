@@ -1,3 +1,4 @@
+export { ActionsCell } from "./components/actions-cell";
 export { BGrid } from "./components/bgrid";
 export { BGridToolbar } from "./components/grid-toolbar";
 export {
@@ -13,10 +14,28 @@ export {
   ungroupColumn,
   unpinColumn,
 } from "./column-ui/column-actions";
+export { createActionRunner } from "./interactions/action-runner";
+export type { ActionRunner, ActionRunnerOptions } from "./interactions/action-runner";
+export { runRowActionWithConfirm } from "./interactions/run-row-action";
+export type {
+  ConfirmTone,
+  RequestConfirm,
+  RunRowActionOptions,
+} from "./interactions/run-row-action";
+export {
+  handleCellContextMenu,
+  handleHeaderContextMenu,
+  handleRowContextMenu,
+} from "./interactions/context-menu-events";
 export { useCellValue } from "./hooks/use-cell-value";
+export { useContextMenuState } from "./hooks/use-context-menu-state";
+export { useConfirmDialogState } from "./hooks/use-confirm-dialog-state";
+export type { ContextMenuState, OpenContextMenu } from "./hooks/use-context-menu-state";
+export type { ConfirmDialogState, ConfirmRequest } from "./hooks/use-confirm-dialog-state";
 export { formatChipLabel } from "./filtering/format-chip-label";
 export { useColumnFilter } from "./filtering/use-column-filter";
 export { useGridApi } from "./hooks/use-grid-api";
+export type { ActionsCellProps } from "./components/actions-cell";
 export type { CycleColumnSortOptions } from "./column-ui/column-actions";
 export type { BGridToolbarProps } from "./components/grid-toolbar";
 export type { FormatChipLabelInput } from "./filtering/format-chip-label";
@@ -27,6 +46,7 @@ export type {
   ColumnHeaderSlotContext,
   DetailRendererContext,
   GridToolbarContext,
+  GridToolbarSelectionContext,
   MessageReader,
   RenderContext,
 } from "./types/bgrid-props";

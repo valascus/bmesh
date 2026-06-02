@@ -93,6 +93,15 @@ describe("formatLiveAnnouncement", () => {
       "Load the full range before copying",
     );
   });
+
+  it("formats a bulk-action announcement with the action label and row count", () => {
+    expect(
+      formatLiveAnnouncement(
+        { kind: "bulkActionRun", label: "Write off", rowCount: 3 },
+        { messages: { "grid.bulkActionRun": "{label} applied to {rowCount} rows" } },
+      ),
+    ).toBe("Write off applied to 3 rows");
+  });
 });
 
 describe("getSelectedRowCount", () => {
@@ -108,7 +117,7 @@ describe("getSelectedRowCount", () => {
   it("counts all-matching selected rows from totalCount minus exclusions", () => {
     const selection: Selection<Row> = {
       kind: "all-matching",
-      query: { range: { kind: "offset", offset: 0, limit: 50 } },
+      scope: {},
       excludedRowIds: new Set(["r3", "r4"]),
     };
 
@@ -118,7 +127,7 @@ describe("getSelectedRowCount", () => {
   it("returns undefined for all-matching selection without a known total count", () => {
     const selection: Selection<Row> = {
       kind: "all-matching",
-      query: { range: { kind: "offset", offset: 0, limit: 50 } },
+      scope: {},
       excludedRowIds: new Set(["r3", "r4"]),
     };
 

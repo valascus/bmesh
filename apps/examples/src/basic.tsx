@@ -1,15 +1,27 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  BGridBulkToolbar,
   BGridColumnFilterControl,
   BGridColumnHeaderControls,
-  DefaultBGridToolbar,
+  BGridConfirmDialog,
+  BGridContextMenu,
+  DefaultFilterChipBar,
 } from "@bgrid/base-ui";
-import { InMemoryAdapter, type ColumnDef, type GridApi } from "@bgrid/core";
+import {
+  InMemoryAdapter,
+  type BulkAction,
+  type ColumnDef,
+  type GridApi,
+  type RowAction,
+} from "@bgrid/core";
 import type { Query } from "@bgrid/core";
 import {
   BGrid,
+  BGridToolbar,
   type ColumnFilterSlotContext,
   type ColumnHeaderSlotContext,
+  useConfirmDialogState,
+  useContextMenuState,
   useGridApi,
 } from "@bgrid/react";
 import "@bgrid/react/styles.css";
@@ -77,6 +89,50 @@ const pinnedBottomRows: readonly Row[] = [
   },
 ];
 
+const rowActions: RowAction<Row>[] = [
+  {
+    id: "review",
+    label: "Review",
+    scope: "row",
+    tone: "info",
+    onClick: (row, ctx) => {
+      // eslint-disable-next-line no-console
+      console.info(`Reviewing account ${row.account}`);
+      ctx.closeMenu();
+    },
+  },
+  {
+    id: "escalate",
+    label: "Escalate",
+    scope: "row",
+    tone: "warning",
+    requiresConfirm: true,
+    onClick: (row, ctx) => {
+      // eslint-disable-next-line no-console
+      console.info(`Escalating account ${row.account}`);
+      ctx.closeMenu();
+    },
+  },
+];
+
+const bulkActions: BulkAction<Row>[] = [
+  {
+    id: "writeOff",
+    label: "Write off",
+    scope: "bulk",
+    tone: "warning",
+    onClick: (selection, ctx) => {
+      // Explicit selections iterate rowIds; an all-matching selection would hand
+      // `selection.scope.filter` to a server bulk endpoint instead.
+      if (selection.kind === "explicit") {
+        // eslint-disable-next-line no-console
+        console.info(`Writing off ${selection.rowIds.size} rows`);
+      }
+      ctx.refresh();
+    },
+  },
+];
+
 const columns: ColumnDef<Row>[] = [
   { id: "id", field: "id", type: "string", header: "ID", width: 96, pinned: "start" },
   { id: "account", field: "account", type: "string", header: "Account", width: 280 },
@@ -120,9 +176,9 @@ const columns: ColumnDef<Row>[] = [
     id: "actions",
     type: "actions",
     header: "Actions",
-    width: 96,
+    width: 200,
     pinned: "end",
-    actions: [{ id: "review", label: "Review", scope: "row", onClick: () => {} }],
+    actions: rowActions,
   },
 ];
 
@@ -231,6 +287,12 @@ export const BasicExample = () => {
     },
   });
 
+  const { menu, close } = useContextMenuState(api);
+  // Pass `api` so the dialog auto-dismisses (and warns) if the target row is deleted while open.
+  const confirm = useConfirmDialogState(api);
+  const [liveMessage, setLiveMessage] = useState("");
+  const resolveRowActions = useMemo(() => () => rowActions, []);
+
   useEffect(() => {
     api.setAggregations([{ function: "sum", field: "amount", as: "amount" }]);
   }, [api]);
@@ -338,10 +400,17 @@ export const BasicExample = () => {
           Patch random cell
         </button>
       </div>
-      <DefaultBGridToolbar api={api} />
+      <BGridToolbar
+        api={api}
+        bulkActions={bulkActions}
+        onAnnounce={setLiveMessage}
+        renderStart={(context) => <DefaultFilterChipBar context={context} />}
+        renderEnd={(context) => <BGridBulkToolbar context={context} />}
+      />
       <BGrid
         {...detailSlots}
         api={api}
+        requestConfirm={confirm.request}
         renderColumnHeaderControls={(context: ColumnHeaderSlotContext<Row>) => (
           <BGridColumnHeaderControls context={context} />
         )}
@@ -349,6 +418,32 @@ export const BasicExample = () => {
           <BGridColumnFilterControl context={context} />
         )}
       />
+      {menu ? (
+        <BGridContextMenu
+          api={api}
+          menu={menu}
+          close={close}
+          resolveRowActions={resolveRowActions}
+          requestConfirm={confirm.request}
+        />
+      ) : null}
+      <BGridConfirmDialog state={confirm} />
+      <div
+        aria-live="polite"
+        style={{
+          position: "absolute",
+          width: 1,
+          height: 1,
+          margin: -1,
+          padding: 0,
+          overflow: "hidden",
+          clip: "rect(0 0 0 0)",
+          whiteSpace: "nowrap",
+          border: 0,
+        }}
+      >
+        {liveMessage}
+      </div>
     </div>
   );
 };

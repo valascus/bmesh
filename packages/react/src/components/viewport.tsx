@@ -5,7 +5,7 @@ import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import { useRowElementMap } from "../intent/row-element-map";
-import type { DetailRendererContext } from "../types/bgrid-props";
+import type { BGridSlots, DetailRendererContext } from "../types/bgrid-props";
 import { RowPool } from "./row-pool";
 
 export interface ViewportProps<TRow = unknown> {
@@ -15,6 +15,8 @@ export interface ViewportProps<TRow = unknown> {
   detailRowEstimatedHeight?: number | undefined;
   detailRowMinHeight?: number | undefined;
   detailRowMaxHeight?: number | undefined;
+  actionsDisplayMax?: number | undefined;
+  requestConfirm?: BGridSlots<TRow>["requestConfirm"] | undefined;
 }
 
 const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
@@ -33,6 +35,8 @@ export const Viewport = <TRow,>({
   detailRowEstimatedHeight = DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT,
   detailRowMinHeight,
   detailRowMaxHeight,
+  actionsDisplayMax,
+  requestConfirm,
 }: ViewportProps<TRow>) => {
   const api = useGridApiContext<TRow>();
   const snapshot = useGridSnapshot(api);
@@ -146,6 +150,8 @@ export const Viewport = <TRow,>({
           detailRowEstimatedHeight={detailRowEstimatedHeight}
           detailRowMinHeight={detailRowMinHeight}
           detailRowMaxHeight={detailRowMaxHeight}
+          actionsDisplayMax={actionsDisplayMax}
+          requestConfirm={requestConfirm}
         />
       </div>
     </div>

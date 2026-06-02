@@ -15,7 +15,9 @@ export type AnnouncementKey =
   | "grid.copiedCells"
   | "grid.copiedCellsWithSkipped"
   | "grid.copyEmpty"
-  | "grid.copyBlocked";
+  | "grid.copyBlocked"
+  | "grid.bulkActionRun"
+  | "grid.bulkActionRunNoCount";
 
 export interface AnnouncementFormatInput {
   messages?: Readonly<Record<string, string>> | undefined;
@@ -29,7 +31,8 @@ export type LiveAnnouncement<TRow> =
   | { kind: "rangeSelected"; cellCount: number }
   | { kind: "copiedCells"; cellCount: number; skippedRowCount?: number }
   | { kind: "copyEmpty" }
-  | { kind: "copyBlocked" };
+  | { kind: "copyBlocked" }
+  | { kind: "bulkActionRun"; label: string; rowCount: number | undefined };
 
 const message = (
   messages: Readonly<Record<string, string>> | undefined,
@@ -178,6 +181,19 @@ export const formatLiveAnnouncement = <TRow>(
       return message(input.messages, "grid.copyEmpty", emptyCopyAnnouncement);
     case "copyBlocked":
       return formatBlockedCopyAnnouncement(input);
+    case "bulkActionRun":
+      // For "none" precision (count unknown) we cannot honestly say "0 rows", so announce a
+      // count-less variant instead.
+      if (announcement.rowCount === undefined) {
+        return interpolate(
+          message(input.messages, "grid.bulkActionRunNoCount", "{label} applied to selected rows"),
+          { label: announcement.label },
+        );
+      }
+      return interpolate(
+        message(input.messages, "grid.bulkActionRun", "{label} applied to {rowCount} rows"),
+        { label: announcement.label, rowCount: announcement.rowCount },
+      );
   }
 };
 

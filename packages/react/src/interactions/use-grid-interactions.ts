@@ -2,6 +2,7 @@ import type { CellRef, GridApi, RangeSelection, Selection } from "@bgrid/core";
 import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { useRef } from "react";
 import { buildTsvForRange } from "./copy-tsv";
+import { cssEscape } from "./css-escape";
 import {
   formatBlockedCopyAnnouncement,
   formatCopiedCellsAnnouncement,
@@ -166,6 +167,28 @@ export const useGridInteractions = <TRow>(
       if (key === "Escape") {
         event.preventDefault();
         setExplicitSelection(api, clearSelectionWithEscape(api.getSnapshot().selection));
+        return;
+      }
+
+      if (key === "ContextMenu" || (event.shiftKey && key === "F10")) {
+        event.preventDefault();
+        const focused = focusedOrFirstLoadedCell(api);
+        if (!focused) return;
+        const target = event.currentTarget;
+        // Scope the lookup to the focused row so the anchor is the focused cell, not the first
+        // row's cell for that column. Escape both ids since row/column ids are user-controlled.
+        const rowSelector = `[data-bgrid-row-id="${cssEscape(focused.rowId)}"]`;
+        const cellElement =
+          target.querySelector<HTMLElement>(
+            `${rowSelector} [data-bgrid-column-id="${cssEscape(focused.columnId)}"]`,
+          ) ?? target.querySelector<HTMLElement>(rowSelector);
+        const rect = (cellElement ?? target).getBoundingClientRect();
+        api._notifyContextMenu({
+          target: "cell",
+          rowId: focused.rowId,
+          columnId: focused.columnId,
+          anchor: { x: rect.left, y: rect.bottom, width: rect.width, height: rect.height },
+        });
         return;
       }
 

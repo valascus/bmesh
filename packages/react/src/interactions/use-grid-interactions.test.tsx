@@ -390,6 +390,86 @@ describe("useGridInteractions", () => {
     expect(announce).toHaveBeenCalledWith("Nothing selected to copy.");
   });
 
+  it("emits a cell context-menu event on Shift+F10 at the focused cell", () => {
+    const { api } = makeApi();
+    const notify = vi.fn(() => false);
+    (api as unknown as { _notifyContextMenu: typeof notify })._notifyContextMenu = notify;
+    render(<Harness api={api} />);
+
+    fireEvent.keyDown(screen.getByTestId("viewport"), { key: "F10", shiftKey: true });
+
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ target: "cell", rowId: "r1", columnId: "id" }),
+    );
+  });
+
+  it("emits a cell context-menu event on the ContextMenu key", () => {
+    const { api } = makeApi();
+    const notify = vi.fn(() => false);
+    (api as unknown as { _notifyContextMenu: typeof notify })._notifyContextMenu = notify;
+    render(<Harness api={api} />);
+
+    fireEvent.keyDown(screen.getByTestId("viewport"), { key: "ContextMenu" });
+
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ target: "cell", rowId: "r1" }));
+  });
+
+  it("anchors the keyboard context menu to the focused row's cell, not the first row's", () => {
+    const snapshot = baseSnapshot();
+    // Use a column id that requires CSS escaping and focus the second row.
+    snapshot.columnLayout.visibleStart = [column("id:1")];
+    snapshot.focusedCell = { rowId: "r2", columnId: "id:1" };
+    const { api } = makeApi(snapshot);
+    const notify = vi.fn(() => false);
+    (api as unknown as { _notifyContextMenu: typeof notify })._notifyContextMenu = notify;
+
+    const rectFor = (id: string): DOMRect =>
+      ({
+        left: id === "r2-cell" ? 200 : 10,
+        bottom: id === "r2-cell" ? 240 : 40,
+        width: 80,
+        height: 32,
+      }) as DOMRect;
+
+    const ScopedHarness = () => {
+      const interactions = useGridInteractions(api);
+      return (
+        <div data-testid="viewport" onKeyDown={interactions.onViewportKeyDown}>
+          <div data-bgrid-row-id="r1">
+            <div
+              data-bgrid-column-id="id:1"
+              ref={(el) => {
+                if (el) el.getBoundingClientRect = () => rectFor("r1-cell");
+              }}
+            />
+          </div>
+          <div data-bgrid-row-id="r2">
+            <div
+              data-bgrid-column-id="id:1"
+              ref={(el) => {
+                if (el) el.getBoundingClientRect = () => rectFor("r2-cell");
+              }}
+            />
+          </div>
+        </div>
+      );
+    };
+
+    render(<ScopedHarness />);
+    fireEvent.keyDown(screen.getByTestId("viewport"), { key: "F10", shiftKey: true });
+
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: "cell",
+        rowId: "r2",
+        columnId: "id:1",
+        anchor: { x: 200, y: 240, width: 80, height: 32 },
+      }),
+    );
+  });
+
   it("does not handle keyboard navigation from interactive descendants", () => {
     const { api } = makeApi();
     const InteractiveHarness = () => {

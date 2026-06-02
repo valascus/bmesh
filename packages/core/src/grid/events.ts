@@ -94,6 +94,33 @@ export interface DetailExpansionChangeEvent {
   source: "api" | "state";
 }
 
+export interface ContextMenuAnchor {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface CellContextMenuEvent {
+  rowId: string;
+  columnId: string;
+  anchor: ContextMenuAnchor;
+  /** Set by a listener to suppress the default browser context menu. */
+  preventDefault: boolean;
+}
+
+export interface RowContextMenuEvent {
+  rowId: string;
+  anchor: ContextMenuAnchor;
+  preventDefault: boolean;
+}
+
+export interface HeaderContextMenuEvent {
+  columnId: string;
+  anchor: ContextMenuAnchor;
+  preventDefault: boolean;
+}
+
 export type GridWarningEvent =
   | {
       kind: "column-filter-dropped";
@@ -104,5 +131,18 @@ export type GridWarningEvent =
   | {
       kind: "adapter-pinned-rows-unsupported";
       reason: "capability-disabled";
+      message: string;
+    }
+  | {
+      kind: "action-failed";
+      actionId: string;
+      scope: "row" | "bulk";
+      reason: "rejected";
+      message: string;
+    }
+  | {
+      kind: "action-confirm-dismissed";
+      actionId: string;
+      reason: "target-removed";
       message: string;
     };

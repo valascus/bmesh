@@ -37,6 +37,7 @@ export interface HeaderCellProps<TRow> {
   onReorderPointerDown?: ((columnId: string, event: HeaderReorderEvent) => void) | undefined;
   onReorderPointerMove?: ((columnId: string, event: HeaderReorderEvent) => void) | undefined;
   onReorderPointerUp?: ((columnId: string, event: HeaderReorderEvent) => void) | undefined;
+  onContextMenu?: ((event: MouseEvent<HTMLDivElement>) => void) | undefined;
   reorderZone?: string | undefined;
   dropIndicator?: "before" | "after" | undefined;
 }
@@ -58,6 +59,7 @@ export const HeaderCell = <TRow,>({
   onReorderPointerDown,
   onReorderPointerMove,
   onReorderPointerUp,
+  onContextMenu,
   reorderZone,
   dropIndicator,
 }: HeaderCellProps<TRow>) => {
@@ -160,6 +162,7 @@ export const HeaderCell = <TRow,>({
       data-bgrid-reorder-zone={reorderZone}
       style={{ width, ...style }}
       onClick={handleClick}
+      onContextMenu={onContextMenu}
       onPointerMove={(event) => onReorderPointerMove?.(column.id, event)}
       onPointerUp={handleReorderPointerUp}
     >
