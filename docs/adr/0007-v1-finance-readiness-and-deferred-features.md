@@ -58,7 +58,7 @@ Phase 4-5 planning updates the initial package map: BaseUI-backed defaults live 
 | **Saved views catalog UX** (named views, sharing) | App territory; we provide primitives | **Grid State** is JSON, `useUrlState` ships, serializer is in core. |
 | **Permission-driven column/cell visibility** | App territory | Column visibility is in `Grid State`; conditional formatting can hide cells. |
 | **GraphQL adapter** | Real cursor pagination is in the contract; we just don't ship the package yet | Pagination contract handles cursor mode. `@bgrid/adapter-graphql` is a known future package. |
-| **OData adapter** | Same | Same. `@bgrid/adapter-odata` known. |
+| **OData adapter** (standalone, hand-rolled OData client) | Same | Same. `@bgrid/adapter-odata` known. **Distinct** from configuring DevExtreme's own `ODataStore` behind `@bgrid/adapter-devextreme-datasource-loader`'s wire-agnostic translator — that is `@bgrid/adapter-devextreme-odata`, also v2 (ADR-0013). |
 | **Custom column-type registry** | `type: "custom"` with `subtype: string` is enough for v1 extensions like `@bgrid/finance` | Hybrid registry pattern can layer on without breaking the closed-union discriminator. |
 | **Schema-aware adapter caching** (e.g. `staleTime`, optimistic invalidation) | Out of scope; `AbortSignal` + manual `invalidate` is enough for v1 | Capability slot can be added; adapter authors implement their own caching today. |
 
@@ -67,3 +67,7 @@ Phase 4-5 planning updates the initial package map: BaseUI-backed defaults live 
 - "Generic finance grid, finance as a later concern" — rejected; the finance use case forced clarity on multi-grid, pinned rows, conditional formatting, bulk actions, and detail rows that would otherwise be unprincipled.
 - "Full AG-Grid-Enterprise parity in v1" — rejected; pivot, fill handle, editing, undo/redo, and tree-data each take weeks. Finance-ready is a tighter, more honest milestone.
 - "Finance-only library, drop the 'generic grid' framing" — rejected; the abstractions (Adapter, Capabilities, Column types) are generic on purpose. `@bgrid/finance` and `@bgrid/multi-grid` are add-ons, not the core identity.
+
+## Amendment (2026-06-02, Phases 10–22 planning)
+
+The package roster is updated by ADR-0013: the adapters become `@bgrid/adapter-kit` (authoring base + `createCallbackAdapter`), `@bgrid/adapter-rest`, and `@bgrid/adapter-devextreme-datasource-loader`, taking the published v1 set to ~11 packages (the "10 named packages" above is superseded). `@bgrid/adapter-devextreme-odata` is a v2 package. The conditional-formatting row also gains arbitrary inline `cellStyle`/`rowStyle` (ADR-0014), and CSV export gains a viewport-independent `ExportRequest` (ADR-0013). The canonical roster and per-phase scope live in `docs/plans/2026-06-02-phases-10-22-design.md` §4–§5.

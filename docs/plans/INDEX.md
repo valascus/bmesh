@@ -10,6 +10,8 @@
 
 ---
 
+> **Phases 10–22 design authority (2026-06-02).** The scope, decisions, and cross-cutting "Task-0" contracts for phases 10–22 are consolidated in [`2026-06-02-phases-10-22-design.md`](./2026-06-02-phases-10-22-design.md), backed by **ADR-0011** (state/selection), **ADR-0012** (i18n catalog), **ADR-0013** (adapter family), **ADR-0014** (render composition), plus amendments to ADR-0006 and ADR-0007. Notable roster change: the adapters are now `@bgrid/adapter-kit` + `@bgrid/adapter-rest` + `@bgrid/adapter-devextreme-datasource-loader` (~11 published packages; `@bgrid/adapter-devextreme-odata` deferred to v2), and a **Release-foundation** mini-phase precedes Phase 21. Read the design spec before drafting any phase 10–22 plan; the per-phase scopes below are the high-level index, the spec is the deepening authority.
+
 ## Conventions for phase plans
 
 - **One phase per file.** Filename: `2026-MM-DD-phase-NN-<slug>.md`.
@@ -48,6 +50,7 @@
 | 18 | Finance helpers | - [ ] | - [ ] |
 | 19 | Multi-grid | - [ ] | - [ ] |
 | 20 | i18n bridge | - [ ] | - [ ] |
+| — | Release foundation (pre-21: npm scope lock + trusted-publish bootstrap) | - [ ] | - [ ] |
 | 21 | Docs site + examples | - [ ] | - [ ] |
 | 22 | Release prep | - [ ] | - [ ] |
 

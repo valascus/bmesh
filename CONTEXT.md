@@ -101,7 +101,7 @@ The grid's behavior when **Patches** arrive faster than render budget: drop inte
 **Selection**:
 The current selection state of a **Grid**. One of two **kinds**:
 - **Explicit Selection**: a `Set<Row ID>` of selected rows plus optional **Range Selection** cells.
-- **All-Matching Selection** (a.k.a. **Virtual Selection**): a stored **Query** describing the matched set plus a `Set<Row ID>` of *excluded* rows. Used for "select all 1.2M matching" workflows. Adapter must advertise `capabilities.selectAllAcrossPages` to enable.
+- **All-Matching Selection** (a.k.a. **Virtual Selection**): a stored **All-Matching Scope** (`{ filter? }` — programmatic AND column filters pre-merged, *not* a full **Query**, since a Query's range is meaningless here) plus a `Set<Row ID>` of *excluded* rows. Used for "select all 1.2M matching" workflows. Adapter must advertise `capabilities.selectAllAcrossPages`; the scope's filter must canonically equal the active filter at every ingress (initialState, applyState, setSelection) or it is rejected (`setSelection`) / auto-cleared (state restore).
 
 **Range Selection**:
 A contiguous rectangular set of cells. Excel-style. Used for copy-as-TSV.
@@ -155,6 +155,43 @@ A versioned JSON snapshot of all user-facing grid configuration — columns (ord
 
 **Theme**:
 A CSS file that styles the structural class names by setting `--bgrid-*` design tokens. Lives in `@bgrid/themes`. Multiple themes can coexist; user themes override token values.
+
+### Phases 10–22 vocabulary
+
+Terms introduced by the Phases 10–22 design (`docs/plans/2026-06-02-phases-10-22-design.md`; ADR-0011..0014).
+
+**Adapter Kit**:
+Optional `@bgrid/adapter-kit` — base helpers (capability defaulting, `AbortSignal` wiring, HTTP-error→`GridError`, group-tree→**Group Row** reconstruction, aggregation re-keying, pagination) plus `createCallbackAdapter`. The shipped adapters build on it; the contract test suite is re-exported from `@bgrid/adapter-kit/testing`.
+
+**Callback Adapter**:
+An **Adapter** produced by supplying a function per operation via `createCallbackAdapter`. The backend-agnostic escape hatch.
+
+**DataSourceLoader Adapter**:
+`@bgrid/adapter-devextreme-datasource-loader` — speaks the `DevExtreme.AspNet.Data` `DataSourceLoader` `loadOptions`-over-HTTP protocol through a structural `DataSourceLoaderStore` seam. The OData wire flavor (`@bgrid/adapter-devextreme-odata`) is deferred to v2.
+
+**Export Request**:
+A viewport-independent export descriptor: **Query** fields minus `range`, plus `scope`, optional `selection` payload, `format`, `includePinned?`. For an all-matching selection the payload carries only `excludedRowIds`; the matched set is `request.filter`, which adapters treat as authoritative.
+
+**Group Count**:
+`GetRowsResponse.groupCount` — count of top-level groups, distinct from `totalCount` (logical leaf rows). Drives grouped pagination and scroll extent; both counts are scoped to the parent in a child query.
+
+**Positioner Host / Semantic Box**:
+Virtualization geometry lives on private bgrid-owned **positioner hosts** (`.bgrid-row-positioner`, `.bgrid-pinned-row-positioner`, and the main-cell `.bgrid-cell-positioner`); the public **semantic boxes** (`.bgrid-row`, `.bgrid-pinned-row`, `.bgrid-cell`) receive consumer `rowStyle`/`cellStyle`, classes, and highlights. Pinned-column cells are direct semantic cells (no positioner). Virtualization safety holds by construction — no style denylist.
+
+**Class/Attribute/Style Composer**:
+The single imperative writer (ADR-0014) that, on the subscription tick, writes built-in → conditional → highlight classes and consumer styles to the **semantic box** (never the host), sets the flash `data-bgrid-cell-flash` attribute, and clears stale style keys on recycle.
+
+**Tone Class**:
+`bgrid-cell-tone-*` / `bgrid-row-tone-*` — the stable, additive class-name contract paired with ADR-0010 **Tone** tokens. Structural (no color) in `@bgrid/react`; colored in `@bgrid/themes`.
+
+**Message Catalog / Message Key**:
+`defaultMessages` + the typed `BGridMessageKey` union in `@bgrid/core`. Count-bearing keys accept CLDR variant records (only `other` required) resolved via `Intl.PluralRules`. `setMessages`/`setLocale` push runtime updates without recreating the **Grid**.
+
+**Clearable Grid State Patch**:
+`ClearableGridStatePatch<TRow>` — a derived mapped type (the persisted state minus `version`, all keys optional and explicit-`undefined`-able) accepted by `applyState(patch, { partial: true })`. A present key (incl. `undefined`) clears to default; an absent key is untouched.
+
+**Selection Change Source**:
+`selectionChange.source: 'api' | 'state' | 'patch' | 'view-change'` — distinguishes a user action from an auto-prune (delete) or auto-clear (view-query change).
 
 ## Relationships
 
