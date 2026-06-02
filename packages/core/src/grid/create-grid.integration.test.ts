@@ -289,6 +289,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
       rowId: "detail:0",
       parentRowId: "0",
       row: { id: "0", amount: 0, status: "open" },
+      level: 1,
     });
     grid.destroy();
   });

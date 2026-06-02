@@ -11,6 +11,7 @@ export interface DetailRowProps<TRow> {
   rowId: string;
   parentRowId: string;
   ariaRowIndex: number;
+  ariaLevel?: number | undefined;
   offset: number;
   height: number;
   minHeight?: number | undefined;
@@ -25,6 +26,7 @@ export const DetailRow = <TRow,>({
   rowId,
   parentRowId,
   ariaRowIndex,
+  ariaLevel,
   offset,
   height,
   minHeight,
@@ -69,6 +71,9 @@ export const DetailRow = <TRow,>({
         ref={rowRef}
         role="row"
         aria-rowindex={ariaRowIndex}
+        aria-level={ariaLevel}
+        aria-posinset={ariaLevel === undefined ? undefined : 1}
+        aria-setsize={ariaLevel === undefined ? undefined : 1}
         data-bgrid-row-id={rowId}
         data-bgrid-parent-row-id={parentRowId}
         className="bgrid-row bgrid-detail-row"

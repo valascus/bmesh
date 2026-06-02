@@ -13,7 +13,7 @@ test("a cell-update patch mutates exactly one DOM text node", async ({ page }) =
     };
     w.__textMutations = 0;
     w.__subtreeMutations = 0;
-    const root = document.querySelector('[role="grid"]');
+    const root = document.querySelector("[data-bgrid-root]");
     if (!root) throw new Error("grid root not found");
     w.__observer = new MutationObserver((records) => {
       for (const record of records) {
@@ -53,7 +53,7 @@ test("a cell-update patch mutates exactly one DOM text node", async ({ page }) =
 test("patch random cell button remains responsive on the 100k row demo", async ({ page }) => {
   await page.goto("/");
   await page.waitForFunction(() => "patchRow" in window, undefined, { timeout: 10_000 });
-  await expect(page.locator('[role="grid"]')).toBeVisible();
+  await expect(page.locator("[data-bgrid-root]")).toBeVisible();
 
   const before = await page
     .locator('[role="gridcell"][data-bgrid-column-id="amount"]')
@@ -62,7 +62,7 @@ test("patch random cell button remains responsive on the 100k row demo", async (
   await page.getByRole("button", { name: "Patch random cell" }).click({ timeout: 2_000 });
   const elapsed = Date.now() - start;
 
-  await expect(page.locator('[role="grid"]')).toBeVisible();
+  await expect(page.locator("[data-bgrid-root]")).toBeVisible();
   await expect
     .poll(() => page.locator('[role="gridcell"][data-bgrid-column-id="amount"]').allTextContents())
     .not.toEqual(before);

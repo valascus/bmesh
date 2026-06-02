@@ -6,7 +6,7 @@ const waitForGrid = async (page: Page): Promise<void> => {
   await page.goto("/");
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
-  await expect(page.locator('[role="grid"]')).toBeVisible();
+  await expect(page.locator("[data-bgrid-root]")).toBeVisible();
   await expect(page.locator('[data-bgrid-row-id="0"]')).toBeVisible();
 };
 
@@ -34,7 +34,7 @@ const expectThemeScreenshot = async (
 ): Promise<void> => {
   await waitForGrid(page);
   await selectTheme(page, options);
-  await expect(page.locator('[role="grid"]')).toHaveScreenshot(["visual", name]);
+  await expect(page.locator("[data-bgrid-root]")).toHaveScreenshot(["visual", name]);
 };
 
 test("unthemed fallback keeps currency metadata", async ({ page }) => {
@@ -55,7 +55,10 @@ test("unthemed fallback keeps currency metadata", async ({ page }) => {
   await expect(
     page.locator('[data-bgrid-row-id="0"] [role="gridcell"][data-bgrid-column-id="amount"]'),
   ).toHaveAttribute("data-bgrid-column-type", "currency");
-  await expect(page.locator('[role="grid"]')).toHaveScreenshot(["visual", "unthemed-fallback.png"]);
+  await expect(page.locator("[data-bgrid-root]")).toHaveScreenshot([
+    "visual",
+    "unthemed-fallback.png",
+  ]);
 });
 
 test("light normal ltr theme screenshot", async ({ page }) => {
@@ -105,5 +108,5 @@ test("print media theme screenshot", async ({ page }) => {
   await expect(actionsHeader).toBeVisible();
   await page.emulateMedia({ media: "print" });
   await expect(actionsHeader).toBeHidden();
-  await expect(page.locator('[role="grid"]')).toHaveScreenshot(["visual", "print-media.png"]);
+  await expect(page.locator("[data-bgrid-root]")).toHaveScreenshot(["visual", "print-media.png"]);
 });

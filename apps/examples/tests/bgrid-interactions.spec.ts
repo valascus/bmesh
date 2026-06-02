@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 const waitForGrid = async (page: Page): Promise<void> => {
   await page.goto("/");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
-  await expect(page.locator('[role="grid"]')).toBeVisible();
+  await expect(page.locator("[data-bgrid-root]")).toBeVisible();
   await expect(page.locator('[data-bgrid-row-id="0"]')).toBeVisible();
 };
 
@@ -68,7 +68,7 @@ test("keyboard navigation, range selection, select-all, and Escape update grid s
     .poll(() =>
       page.evaluate(() => {
         const active = document.activeElement;
-        return active instanceof HTMLElement && active.closest('[role="grid"]') !== null;
+        return active instanceof HTMLElement && active.closest("[data-bgrid-root]") !== null;
       }),
     )
     .toBe(false);

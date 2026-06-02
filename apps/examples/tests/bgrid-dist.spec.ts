@@ -4,7 +4,7 @@ test("loads the examples harness against package dist exports", async ({ page })
   await page.goto("/");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
 
-  await expect(page.locator('[role="grid"]')).toBeVisible();
+  await expect(page.locator("[data-bgrid-root]")).toBeVisible();
   await expect(page.locator('[role="columnheader"][data-bgrid-column-id="amount"]')).toBeVisible();
   await expect(
     page.locator('[role="columnheader"][data-bgrid-column-id="amount"]'),

@@ -4,6 +4,12 @@ export type DataRenderRow<TRow> = {
   kind: "data";
   rowId: string;
   row: TRow;
+  /** 0-based hierarchy depth; set only when the row is nested under a group (treegrid model). */
+  level?: number;
+  /** 1-based position among the parent group's leaf children (treegrid `aria-posinset`). */
+  posInSet?: number;
+  /** Total leaf children of the parent group (treegrid `aria-setsize`). */
+  setSize?: number;
 };
 
 export type GroupRenderRow<TRow> = {
@@ -18,6 +24,8 @@ export type DetailRenderRow<TRow> = {
   rowId: string;
   parentRowId: string;
   row: TRow;
+  /** 0-based hierarchy depth (parent data-row depth + 1). */
+  level?: number;
 };
 
 export type RenderRow<TRow> = DataRenderRow<TRow> | GroupRenderRow<TRow> | DetailRenderRow<TRow>;
@@ -43,6 +51,7 @@ export const insertDetailRows = <TRow>(
         rowId: getDetailRowId(row.rowId),
         parentRowId: row.rowId,
         row: row.row,
+        level: (row.level ?? 0) + 1,
       };
       result.push(detailRow);
     }
@@ -109,8 +118,17 @@ const flattenGroups = <TRow>(
     if (group.children.kind === "groups") {
       renderRows.push(...flattenGroups(group.children.groups, expanded, getRowId));
     } else {
+      const leafCount = group.children.rows.length;
       renderRows.push(
-        ...group.children.rows.map((row) => ({ kind: "data" as const, rowId: getRowId(row), row })),
+        ...group.children.rows.map((row, index) => ({
+          kind: "data" as const,
+          rowId: getRowId(row),
+          row,
+          level: group.level + 1,
+          posInSet: index + 1,
+          // group.rowCount is the authoritative total; fall back to the loaded leaf count.
+          setSize: group.rowCount ?? leafCount,
+        })),
       );
     }
   }

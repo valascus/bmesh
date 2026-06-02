@@ -55,7 +55,15 @@ describe("flattenRenderRows", () => {
         group: groups[0],
         expanded: true,
       },
-      { kind: "data", rowId: "a", row: { id: "a", status: "break" } },
+      // Grouped leaf rows carry treegrid hierarchy metadata (depth + position within the group).
+      {
+        kind: "data",
+        rowId: "a",
+        row: { id: "a", status: "break" },
+        level: 1,
+        posInSet: 1,
+        setSize: 1,
+      },
     ]);
   });
 
@@ -102,7 +110,8 @@ describe("insertDetailRows", () => {
 
     expect(insertDetailRows(rows, new Set(["a"]))).toEqual([
       rowA,
-      { kind: "detail" as const, rowId: "detail:a", parentRowId: "a", row: rowA.row },
+      // A detail under a top-level (flat) data row sits one level deeper.
+      { kind: "detail" as const, rowId: "detail:a", parentRowId: "a", row: rowA.row, level: 1 },
       rowB,
     ]);
   });
@@ -130,12 +139,21 @@ describe("insertDetailRows", () => {
         group: groups[0],
         expanded: true,
       },
-      { kind: "data", rowId: "a", row: { id: "a", status: "break" } },
+      {
+        kind: "data",
+        rowId: "a",
+        row: { id: "a", status: "break" },
+        level: 1,
+        posInSet: 1,
+        setSize: 1,
+      },
       {
         kind: "detail",
         rowId: "detail:a",
         parentRowId: "a",
         row: { id: "a", status: "break" },
+        // Detail of a grouped leaf (depth 1) sits at depth 2.
+        level: 2,
       },
     ]);
   });

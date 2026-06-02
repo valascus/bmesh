@@ -23,16 +23,6 @@ test("positioner host carries geometry; public row box does not", async ({ page 
 test("has no axe violations with conditional formatting active", async ({ page }) => {
   await page.goto("/");
   await page.locator("[data-bgrid-row-id]").first().waitFor();
-  // `aria-conditional-attr` is disabled on purpose: the example grid declares role="grid"
-  // (Phase 4B's WAI-ARIA Data Grid pattern) yet rows carry `aria-expanded` for detail/group
-  // expansion (Phases 8/9) — valid only on a `treegrid`. That is a PRE-EXISTING, grid-wide ARIA
-  // incongruency (reproduces on HEAD, independent of conditional formatting); resolving it
-  // (role grid -> treegrid when rows are expandable) is an a11y-pattern architecture decision,
-  // not this feature's concern. Excluding it keeps this test focused on verifying that
-  // conditional formatting itself introduces no a11y violations.
-  const results = await new AxeBuilder({ page })
-    .disableRules(["aria-conditional-attr"])
-    .include(".bgrid")
-    .analyze();
+  const results = await new AxeBuilder({ page }).include(".bgrid").analyze();
   expect(results.violations).toEqual([]);
 });

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("expands and collapses detail rows from keyboard focus", async ({ page }) => {
   await page.goto("/");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
-  await expect(page.locator('[role="grid"]')).toBeVisible();
+  await expect(page.locator("[data-bgrid-root]")).toBeVisible();
   await expect(page.locator('[data-bgrid-row-id="0"]')).toBeVisible();
 
   await page.locator(".bgrid-viewport").focus();
@@ -15,11 +15,18 @@ test("expands and collapses detail rows from keyboard focus", async ({ page }) =
     ).gridApi.focusCell("0", "id");
   });
 
+  // With detail rows configured the grid is a treegrid, so row aria-expanded/aria-level are valid.
+  await expect(page.locator("[data-bgrid-root]")).toHaveAttribute("role", "treegrid");
+
   const parentRow = page.locator('[role="row"][data-bgrid-row-id="0"]');
   await page.keyboard.press("ArrowRight");
 
-  await expect(page.locator('[role="row"][data-bgrid-row-id^="detail:0"]').first()).toBeVisible();
+  const detailRow = page.locator('[role="row"][data-bgrid-row-id^="detail:0"]').first();
+  await expect(detailRow).toBeVisible();
   await expect(parentRow).toHaveAttribute("aria-expanded", "true");
+  // The expanded parent is a top-level treeitem row; its detail child sits one level deeper.
+  await expect(parentRow).toHaveAttribute("aria-level", "1");
+  await expect(detailRow).toHaveAttribute("aria-level", "2");
 
   await page.keyboard.press("ArrowLeft");
   await expect(page.locator('[role="row"][data-bgrid-row-id^="detail:"]')).toHaveCount(0);

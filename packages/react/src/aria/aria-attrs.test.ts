@@ -5,6 +5,7 @@ import {
   computeAriaRowCount,
   computeAriaRowIndex,
   computeAriaSort,
+  resolveGridRole,
 } from "./aria-attrs";
 
 describe("aria-attrs helpers", () => {
@@ -48,5 +49,12 @@ describe("aria-attrs helpers", () => {
     expect(computeAriaSort("asc")).toBe("ascending");
     expect(computeAriaSort("desc")).toBe("descending");
     expect(computeAriaSort(undefined)).toBe("none");
+  });
+
+  it("resolves the root role to treegrid only for an expandable row model", () => {
+    expect(resolveGridRole({ hasDetailRows: false, grouped: false })).toBe("grid");
+    expect(resolveGridRole({ hasDetailRows: true, grouped: false })).toBe("treegrid");
+    expect(resolveGridRole({ hasDetailRows: false, grouped: true })).toBe("treegrid");
+    expect(resolveGridRole({ hasDetailRows: true, grouped: true })).toBe("treegrid");
   });
 });

@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 const waitForGrid = async (page: Page): Promise<void> => {
   await page.goto("/");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
-  await expect(page.locator('[role="grid"]')).toBeVisible();
+  await expect(page.locator("[data-bgrid-root]")).toBeVisible();
   await expect(page.locator('[data-bgrid-row-id="0"]')).toBeVisible();
 };
 
@@ -128,7 +128,7 @@ test("filter popover is non-modal and passes axe", async ({ page }) => {
   await expect(popover).toBeVisible();
   await expect(popover).not.toHaveAttribute("role", "dialog");
   await expect(popover).not.toHaveAttribute("aria-modal", /.*/);
-  await expect(page.locator('[role="grid"]')).not.toHaveAttribute("aria-hidden", "true");
+  await expect(page.locator("[data-bgrid-root]")).not.toHaveAttribute("aria-hidden", "true");
 
   const focusTrace: { inPopover: boolean; isFocusGuard: boolean }[] = [];
   for (let i = 0; i < 6; i += 1) {

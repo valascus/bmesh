@@ -27,7 +27,7 @@ Phase 4-5 planning updates the initial package map: BaseUI-backed defaults live 
 | Print stylesheet | `@bgrid/themes` |
 | **MultiGrid Coordinator** with M:N `MatchSet`, by-pair scroll, partner-row highlight, side-by-side or stacked layout | `@bgrid/multi-grid` |
 | Finance cell renderers (Status Badge, Confidence, Delta) + Tone tokens (danger/success/warning/info/neutral) | `@bgrid/finance` + `@bgrid/themes` |
-| WAI-ARIA grid pattern + AG-Grid-style keyboard map + live announcements | `@bgrid/react` |
+| WAI-ARIA grid **or treegrid** pattern (treegrid when grouping is active or detail rows are configured; the keyboard map is shared) + AG-Grid-style keyboard map + live announcements | `@bgrid/react` |
 | `Intl.*` value formatting + flat `messages` map + RTL via CSS logical properties | `@bgrid/core` + `@bgrid/react` |
 | Versioned JSON **Grid State** + `useUrlState` hook | `@bgrid/core` + `@bgrid/react` |
 | `AbortSignal`-threaded queries with typed `GridError` in state machine | `@bgrid/core` |

@@ -163,7 +163,8 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
       hide: () => announceResult(hideColumn(api, column.id)),
       setWidth: (width) => announceResult(setColumnWidth(api, column.id, width)),
       autosize: () => {
-        const gridRoot: ParentNode = headerRootRef.current?.closest('[role="grid"]') ?? document;
+        const gridRoot: ParentNode =
+          headerRootRef.current?.closest("[data-bgrid-root]") ?? document;
         const header = gridRoot.querySelector<HTMLElement>(
           `[role="columnheader"][data-bgrid-column-id="${cssEscape(column.id)}"] .bgrid-header-cell-label`,
         );

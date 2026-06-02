@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { GridApi } from "@bgrid/core";
-import { computeAriaColCount, gridAriaAttrs } from "../aria/aria-attrs";
+import { computeAriaColCount, gridAriaAttrs, resolveGridRole } from "../aria/aria-attrs";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import {
   createDebouncedAnnouncer,
@@ -125,12 +125,21 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
   });
   const showViewport = !(snapshot.rows.length === 0 && overlay != null);
 
+  // Root role is derived from the stable row model, not from currently-mounted rows: a grid with
+  // grouping active or detail rows configured is a treegrid (so row aria-expanded/aria-level are
+  // valid ARIA); a flat grid stays a grid. data-bgrid-root is the stable internal root selector.
+  const role = resolveGridRole({
+    hasDetailRows: slots.renderDetail !== undefined,
+    grouped: (api.getState().groupBy?.length ?? 0) > 0,
+  });
+
   return (
     <RowElementMapProvider value={rowMap}>
       <>
         <div
           className="bgrid"
-          role="grid"
+          role={role}
+          data-bgrid-root=""
           {...gridAriaAttrs({
             totalCount: snapshot.totalCount,
             colCount,

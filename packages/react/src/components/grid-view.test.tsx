@@ -123,4 +123,51 @@ describe("<GridView>", () => {
     });
     expect(screen.getByRole("status").textContent).toBe("");
   });
+
+  it("uses role=grid when flat and role=treegrid when rows are expandable", () => {
+    const makeApi = (groupBy?: unknown): GridApi<Row> =>
+      ({
+        subscribe: () => () => {},
+        subscribeCell: () => () => {},
+        subscribeRow: () => () => {},
+        getSnapshot: () => snapshot,
+        getRow: () => ({ id: "r1" }),
+        getRowId: (row: Row) => row.id,
+        getState: () =>
+          ({
+            version: 3,
+            columns: { order: [], widths: {}, hidden: [], pinned: {} },
+            sort: [],
+            ...(groupBy ? { groupBy } : {}),
+            expandedGroups: [],
+            expandedDetail: [],
+            selection: { kind: "explicit", rowIds: [] },
+          }) as never,
+        getFormattedCellValue: () => "",
+        setViewport: () => ({ ok: true }),
+        focusCell: () => ({ ok: true, value: undefined }),
+        events: {
+          selectionChange: { subscribe: () => () => {} },
+          sortChange: { subscribe: () => () => {} },
+        },
+        _ackScrollRequest: () => {},
+        _ackFocusRequest: () => {},
+      }) as unknown as GridApi<Row>;
+
+    const roleOf = (api: GridApi<Row>, slots: Parameters<typeof GridView<Row>>[0]["slots"]) => {
+      const { container } = render(
+        <BGridProvider value={{ api, customRenderers: {} } as never}>
+          <GridView<Row> api={api} slots={slots} />
+        </BGridProvider>,
+      );
+      const root = container.querySelector("[data-bgrid-root]");
+      const role = root?.getAttribute("role");
+      cleanup();
+      return role;
+    };
+
+    expect(roleOf(makeApi(), {})).toBe("grid");
+    expect(roleOf(makeApi(), { renderDetail: () => null })).toBe("treegrid");
+    expect(roleOf(makeApi([{ field: "id" }]), {})).toBe("treegrid");
+  });
 });

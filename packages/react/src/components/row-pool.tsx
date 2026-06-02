@@ -8,7 +8,7 @@ import {
   type RangeSelection,
   type RenderRow,
 } from "@bgrid/core";
-import { computeAriaColIndex, computeAriaRowIndex } from "../aria/aria-attrs";
+import { computeAriaColIndex, computeAriaRowIndex, resolveGridRole } from "../aria/aria-attrs";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import {
@@ -59,6 +59,9 @@ interface VirtualRowProps<TRow> {
   rangeMembershipPredicates: readonly RangeMembershipPredicate[];
   detailExpanded?: boolean | undefined;
   hasDetailRenderer: boolean;
+  ariaLevel?: number | undefined;
+  ariaPosInSet?: number | undefined;
+  ariaSetSize?: number | undefined;
 }
 
 const VirtualRow = <TRow,>({
@@ -80,6 +83,9 @@ const VirtualRow = <TRow,>({
   rangeMembershipPredicates,
   detailExpanded,
   hasDetailRenderer,
+  ariaLevel,
+  ariaPosInSet,
+  ariaSetSize,
 }: VirtualRowProps<TRow>) => {
   const ref = useRef<HTMLDivElement>(null);
   const isSelected = snapshot.selection.kind === "explicit" && snapshot.selection.rowIds.has(rowId);
@@ -133,6 +139,9 @@ const VirtualRow = <TRow,>({
         aria-rowindex={computeAriaRowIndex(absoluteIndex, snapshot.pinnedTop.length)}
         aria-selected={isSelected ? true : undefined}
         aria-expanded={hasDetailRenderer ? Boolean(detailExpanded) : undefined}
+        aria-level={ariaLevel}
+        aria-posinset={ariaPosInSet}
+        aria-setsize={ariaSetSize}
         tabIndex={-1}
         data-bgrid-row-id={rowId}
         className={isSelected ? "bgrid-row bgrid-row-selected" : "bgrid-row"}
@@ -235,7 +244,15 @@ export const RowPool = <TRow,>({
   const rowMap = useRowElementMap();
   const snapshot = useGridSnapshot(api);
   const { viewport, rows, rowsStartIndex, rowIdByIndex, columnLayout } = snapshot;
-  const expandedDetail = api.getState().expandedDetail;
+  const gridState = api.getState();
+  const expandedDetail = gridState.expandedDetail;
+  // Same stable derivation as GridView's root role: emit treegrid row hierarchy attributes
+  // (aria-level/posinset/setsize) only when the grid is a treegrid.
+  const isTreegrid =
+    resolveGridRole({
+      hasDetailRows: renderDetail !== undefined,
+      grouped: (gridState.groupBy?.length ?? 0) > 0,
+    }) === "treegrid";
   const rowsStartOffset = snapshot.rowsStartOffset ?? rowsStartIndex * viewport.rowHeight;
   const rowMetrics = useMemo(
     () =>
@@ -332,6 +349,7 @@ export const RowPool = <TRow,>({
               height={rowHeight}
               minHeight={detailRowMinHeight}
               maxHeight={detailRowMaxHeight}
+              ariaLevel={(row.level ?? 1) + 1}
               renderDetail={renderDetail as (context: DetailRendererContext<TRow>) => ReactNode}
               rowMap={rowMap}
             />
@@ -366,6 +384,9 @@ export const RowPool = <TRow,>({
             rangeMembershipPredicates={rangeMembershipPredicates}
             detailExpanded={expandedDetailParents.has(rowId)}
             hasDetailRenderer={renderDetail !== undefined}
+            ariaLevel={isTreegrid ? (row.level ?? 0) + 1 : undefined}
+            ariaPosInSet={isTreegrid ? row.posInSet : undefined}
+            ariaSetSize={isTreegrid ? row.setSize : undefined}
           />
         );
       })}

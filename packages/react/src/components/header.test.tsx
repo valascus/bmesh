@@ -146,13 +146,13 @@ describe("<Header>", () => {
     const secondApi = makeApi([]);
     render(
       <>
-        <div role="grid" data-testid="first-grid">
+        <div role="grid" data-bgrid-root="" data-testid="first-grid">
           <BGridProvider value={{ api: firstApi, customRenderers: {} } as never}>
             <Header<Row> />
           </BGridProvider>
           <div role="gridcell" data-bgrid-column-id="amount" data-testid="first-cell" />
         </div>
-        <div role="grid" data-testid="second-grid">
+        <div role="grid" data-bgrid-root="" data-testid="second-grid">
           <BGridProvider value={{ api: secondApi, customRenderers: {} } as never}>
             <Header<Row> />
           </BGridProvider>

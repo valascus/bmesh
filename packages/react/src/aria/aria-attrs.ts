@@ -2,6 +2,19 @@ import type { SortClause } from "@bgrid/core";
 
 export type AriaSortValue = "ascending" | "descending" | "none";
 
+export type GridRootRole = "grid" | "treegrid";
+
+/**
+ * Resolves the grid's root ARIA role from its stable row model. A flat, non-expandable grid is a
+ * `grid`; once rows can be expanded — grouping is active or detail rows are configured — it is a
+ * `treegrid`, the only role under which WAI-ARIA permits `aria-expanded` / `aria-level` on rows.
+ * Derived from configuration/state, never from which rows happen to be mounted.
+ */
+export const resolveGridRole = (input: {
+  hasDetailRows: boolean;
+  grouped: boolean;
+}): GridRootRole => (input.hasDetailRows || input.grouped ? "treegrid" : "grid");
+
 export const computeAriaRowIndex = (dataIndex: number, pinnedTopCount = 0): number =>
   dataIndex + pinnedTopCount + 2;
 

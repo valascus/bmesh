@@ -62,6 +62,7 @@ export const GroupRow = <TRow,>({
             <button
               type="button"
               className="bgrid-group-toggle"
+              aria-expanded={expanded}
               aria-label={`${expanded ? "Collapse" : "Expand"} group ${label}`}
               onClick={onToggle}
             >
