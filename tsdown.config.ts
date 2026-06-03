@@ -79,8 +79,21 @@ export default defineConfig(
       neverBundle: [
         "@bgrid/core",
         "@bgrid/react",
-        "@base-ui/react",
-        "@base-ui/react/menu",
+        // Externalize the whole BaseUI scope (every `@base-ui/react/*` subpath
+        // plus its internals such as `@base-ui/utils`) so its transitive
+        // CJS-only dep `use-sync-external-store` is never bundled into our ESM
+        // dist — bundling it emits a `require("react")` that throws under pure
+        // ESM consumers. BaseUI is a peer dependency, so it stays external.
+        /^@base-ui\//,
+        "use-sync-external-store",
+        /^use-sync-external-store\//,
+        // ExcelJS is a peer dependency of @bgrid/export-excel; bundling it
+        // inlines its CJS `require("crypto")`/Node built-ins, which throw under
+        // pure ESM. Keep it external so the consumer's own copy resolves.
+        "exceljs",
+        // i18next is a peer dependency of @bgrid/i18n-i18next (type-only today,
+        // externalized defensively so a future runtime import is never bundled).
+        "i18next",
         "react",
         "react-dom",
         "react/compiler-runtime",

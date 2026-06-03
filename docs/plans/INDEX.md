@@ -474,15 +474,15 @@
 
 ## Phase 22 — Release prep
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ⌛ plan written, implementation underway · **Plan file:** [2026-06-02-phase-22-release-prep.md](./2026-06-02-phase-22-release-prep.md)
 
-**Scope.** Changesets release workflow in CI (PR-triggered changeset detection, release PR auto-generation, npm publish on merge with `NPM_TOKEN` secret). README per package (purpose, install, minimal example, link to docs). Repo-root README with package map and getting-started. CONTRIBUTING.md with `bun install` → `bun run test` → "add a changeset" workflow. Verify `@bgrid` npm scope availability — alternatives if taken: `@bgrid-io`, `@bgridjs` (confirm in plan). Decide on first public release tag: probably `0.1.0` not `1.0.0` (signals iteration; reserve `1.0.0` for "adapter contract is stable + all 9 v1 packages published").
+**Scope.** Ship bgrid's first public `0.1.0` as a fixed-lockstep group of ~11 `@bgrid/*` packages via **tokenless npm Trusted Publishing** (GitHub Actions OIDC; `id-token: write` + `contents: write`, **no `NPM_TOKEN`, no `--provenance`**). Per-package publish metadata + `private: true` on non-shipped packages; tier-framed per-package READMEs (required-neutral core vs optional batteries) + a regrouped root README; `CONTRIBUTING.md`, `SECURITY.md`, `.github/CODEOWNERS`; and a release gate = the dist Playwright suite + `publint` + `@arethetypeswrong/cli` + a fresh-tarball `npm install` import smoke + a neutral peer-dependency-boundary check. A **Release-foundation** mini-phase (scope lock + Changesets fixed group + trusted-publish bootstrap runbook) lands before Phase 21.
 
-**Packages touched.** All packages (READMEs) + root.
+**Packages touched.** All packages (metadata + READMEs) + root.
 
 **Prerequisites.** All earlier phases.
 
-**Exit criteria.** `bun run release` (or equivalent script) publishes all 9 v1 packages to npm at versioned tags. Public repo on GitHub with green CI badge. Hello-world install + import flow verified in a fresh sandbox.
+**Exit criteria.** The release gate passes locally and in CI. Merging the Changesets "Version Packages" PR bumps all ~11 packages in lockstep to `0.1.0` and publishes them to npm over OIDC (no token). Hello-world install + import flow verified by the fresh-tarball smoke.
 
 **Deliverables.** First public release. The thing actually ships.
 

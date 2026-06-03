@@ -1,10 +1,11 @@
 # @bgrid/i18n-i18next
 
-A thin bridge between [i18next](https://www.i18next.com/) and a `@bgrid/core` grid.
-It resolves the core message catalog (`BGRID_MESSAGE_KEYS`) through an i18next
-instance, pushes the resolved strings into the grid with `GridApi.setMessages`,
-maps the active i18next language to a BCP-47 locale with `GridApi.setLocale`, and
-keeps both in sync as the user switches languages — without recreating the grid.
+**Tier: Optional integration.** A thin bridge between
+[i18next](https://www.i18next.com/) and a `@bgrid/core` grid. It resolves the core
+message catalog (`BGRID_MESSAGE_KEYS`) through an i18next instance, pushes the
+resolved strings into the grid with `GridApi.setMessages`, maps the active i18next
+language to a BCP-47 locale with `GridApi.setLocale`, and keeps both in sync as the
+user switches languages — without recreating the grid.
 
 `i18next` is a **peer dependency** of this package only; `@bgrid/core`,
 `@bgrid/react`, and `@bgrid/base-ui` never import it.
@@ -99,3 +100,8 @@ The result keeps core's `Intl.PluralRules` path active, so both i18next users an
 non-i18next consumers (which read the pushed variant records directly via
 `resolveMessage`) get the correct plural form. Shops that do not use i18next at
 all can instead store core CLDR variant records via `setMessages` directly.
+
+## Docs
+
+See the [bgrid documentation](https://bgrid-io.github.io/bgrid/) and the
+[i18n](https://bgrid-io.github.io/bgrid/i18n/) guide.

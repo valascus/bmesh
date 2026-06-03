@@ -1,16 +1,21 @@
 # @bgrid/adapter-kit
 
-Optional authoring kit for writing `@bgrid` adapters against the bare `Adapter`
-contract in `@bgrid/core`. It owns the repetitive plumbing every adapter author
-otherwise re-writes — capability defaulting, `AbortSignal` composition,
-HTTP-error mapping, group-tree reconstruction, aggregation re-keying, and
-offset/cursor pagination math — exposed as pure helpers plus a
+**Tier: Optional adapter.** Authoring kit for writing `@bgrid` adapters against
+the bare `Adapter` contract in `@bgrid/core`. It owns the repetitive plumbing
+every adapter author otherwise re-writes — capability defaulting, `AbortSignal`
+composition, HTTP-error mapping, group-tree reconstruction, aggregation re-keying,
+and offset/cursor pagination math — exposed as pure helpers plus a
 `createCallbackAdapter` factory.
 
-Tier: optional adapter. Depends on `@bgrid/core` types only; never `@bgrid/react`.
-The main entry imports no Vitest and no Hono — the capability-gated contract
-suite and the reusable Hono fixture server are re-exported from
-`@bgrid/adapter-kit/testing` only.
+Depends on `@bgrid/core` types only; never `@bgrid/react`. The main entry imports
+no Vitest and no Hono — the capability-gated contract suite and the reusable Hono
+fixture server are re-exported from `@bgrid/adapter-kit/testing` only.
+
+## Install
+
+```sh
+npm install @bgrid/adapter-kit @bgrid/core
+```
 
 ## `createCallbackAdapter`
 
@@ -66,3 +71,8 @@ contract suite (each block runs only when the adapter declares the capability).
 `contractRows` exposing `POST /rest/rows` (the REST envelope) and `POST /load`
 (the DevExtreme `loadOptions` shape); drive it via `server.app.request(...)`.
 These re-exports come from `@bgrid/core/testing` (T0.5).
+
+## Docs
+
+See the [bgrid documentation](https://bgrid-io.github.io/bgrid/) and the
+[adapters](https://bgrid-io.github.io/bgrid/adapters/) guide.

@@ -1,6 +1,27 @@
 {
   "name": "@bgrid/themes",
   "version": "0.0.0",
+  "description": "Standalone visual themes, density, and print CSS for bgrid.",
+  "keywords": [
+    "bgrid",
+    "css",
+    "data-grid",
+    "density",
+    "print",
+    "themes",
+    "typescript"
+  ],
+  "homepage": "https://github.com/bgrid-io/bgrid#readme",
+  "bugs": {
+    "url": "https://github.com/bgrid-io/bgrid/issues"
+  },
+  "license": "MIT",
+  "author": "bgrid contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bgrid-io/bgrid.git",
+    "directory": "packages/themes"
+  },
   "files": [
     "dist",
     "README.md"
@@ -23,7 +44,13 @@
     "./conditional.css": "./dist/conditional.css",
     "./finance.css": "./dist/finance.css"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsdown src/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap"
+  },
+  "engines": {
+    "node": ">=20.0.0"
   }
 }

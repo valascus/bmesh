@@ -1,6 +1,27 @@
 {
   "name": "@bgrid/base-ui",
   "version": "0.0.0",
+  "description": "BaseUI-backed default controls for bgrid (column menus, dialogs, toolbars). Optional battery.",
+  "keywords": [
+    "base-ui",
+    "bgrid",
+    "controls",
+    "data-grid",
+    "react",
+    "typescript",
+    "ui"
+  ],
+  "homepage": "https://github.com/bgrid-io/bgrid#readme",
+  "bugs": {
+    "url": "https://github.com/bgrid-io/bgrid/issues"
+  },
+  "license": "MIT",
+  "author": "bgrid contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bgrid-io/bgrid.git",
+    "directory": "packages/base-ui"
+  },
   "files": [
     "dist",
     "README.md"
@@ -13,6 +34,9 @@
       "import": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "cd ../.. && BGRID_TSDOWN_PACKAGE=base-ui bun run build:packages"
   },
@@ -24,5 +48,8 @@
     "@base-ui/react": "^1.4.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
   }
 }

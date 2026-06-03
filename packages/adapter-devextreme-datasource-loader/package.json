@@ -1,6 +1,27 @@
 {
   "name": "@bgrid/adapter-devextreme-datasource-loader",
   "version": "0.0.0",
+  "description": "DevExtreme DataSourceLoader (loadOptions-over-HTTP) adapter for bgrid, built on @bgrid/adapter-kit.",
+  "keywords": [
+    "adapter",
+    "bgrid",
+    "data-grid",
+    "datasource-loader",
+    "devextreme",
+    "loadoptions",
+    "typescript"
+  ],
+  "homepage": "https://github.com/bgrid-io/bgrid#readme",
+  "bugs": {
+    "url": "https://github.com/bgrid-io/bgrid/issues"
+  },
+  "license": "MIT",
+  "author": "bgrid contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bgrid-io/bgrid.git",
+    "directory": "packages/adapter-devextreme-datasource-loader"
+  },
   "files": [
     "dist",
     "README.md"
@@ -13,11 +34,17 @@
       "import": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsdown src/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap"
   },
   "dependencies": {
     "@bgrid/adapter-kit": "workspace:*",
     "@bgrid/core": "workspace:*"
+  },
+  "engines": {
+    "node": ">=20.0.0"
   }
 }

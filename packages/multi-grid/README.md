@@ -1,8 +1,14 @@
 # @bgrid/multi-grid
 
-Pair-only multi-grid coordination for `bgrid` finance workflows. An optional
-package that peer-depends on `@bgrid/core` and `@bgrid/react`; the base bundle never
-carries multi-grid plumbing.
+**Tier: Optional integration.** Pair-only cross-grid coordination for `bgrid`
+finance workflows. An optional package that peer-depends on `@bgrid/core`
+and `@bgrid/react`; the base bundle never carries multi-grid plumbing.
+
+## Install
+
+```sh
+npm install @bgrid/multi-grid @bgrid/react @bgrid/core react react-dom
+```
 
 ## What it ships
 
@@ -78,3 +84,8 @@ coordinator.destroy();
 - Drag-and-drop matching.
 - N > 2 grids in the public API.
 - A cross-grid partner fetch/resolver for `unloaded` partner rows.
+
+## Docs
+
+See the [bgrid documentation](https://bgrid-io.github.io/bgrid/) and the
+[multi-grid](https://bgrid-io.github.io/bgrid/multi-grid/) guide.

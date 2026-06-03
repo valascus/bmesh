@@ -1,6 +1,27 @@
 {
   "name": "@bgrid/i18n-i18next",
   "version": "0.0.0",
+  "description": "i18next bridge for bgrid: syncs messages and locale. Optional battery (i18next peer dependency).",
+  "keywords": [
+    "bgrid",
+    "data-grid",
+    "i18n",
+    "i18next",
+    "localization",
+    "messages",
+    "typescript"
+  ],
+  "homepage": "https://github.com/bgrid-io/bgrid#readme",
+  "bugs": {
+    "url": "https://github.com/bgrid-io/bgrid/issues"
+  },
+  "license": "MIT",
+  "author": "bgrid contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bgrid-io/bgrid.git",
+    "directory": "packages/i18n-i18next"
+  },
   "files": [
     "dist",
     "README.md"
@@ -13,6 +34,9 @@
       "import": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsdown src/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap"
   },
@@ -21,5 +45,8 @@
   },
   "peerDependencies": {
     "i18next": "^26.3.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
   }
 }

@@ -1,6 +1,27 @@
 {
   "name": "@bgrid/finance",
   "version": "0.0.0",
+  "description": "Account-focused presentational cells and column builders for bgrid (status, confidence, delta).",
+  "keywords": [
+    "bgrid",
+    "cells",
+    "columns",
+    "data-grid",
+    "react",
+    "account",
+    "typescript"
+  ],
+  "homepage": "https://github.com/bgrid-io/bgrid#readme",
+  "bugs": {
+    "url": "https://github.com/bgrid-io/bgrid/issues"
+  },
+  "license": "MIT",
+  "author": "bgrid contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bgrid-io/bgrid.git",
+    "directory": "packages/finance"
+  },
   "files": [
     "dist",
     "README.md"
@@ -13,15 +34,19 @@
       "import": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "cd ../.. && BGRID_TSDOWN_PACKAGE=finance bun run build:packages"
   },
-  "dependencies": {
-    "@bgrid/core": "workspace:*",
-    "@bgrid/react": "workspace:*"
-  },
   "peerDependencies": {
+    "@bgrid/core": "*",
+    "@bgrid/react": "*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
   }
 }

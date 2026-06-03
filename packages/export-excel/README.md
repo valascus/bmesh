@@ -1,9 +1,16 @@
 # @bgrid/export-excel
 
-Optional Excel export for bgrid. ExcelJS is a **peer dependency** — install it alongside this package.
+**Tier: Optional integration.** Excel (XLSX) export for bgrid via ExcelJS. ExcelJS is a **peer dependency** — install it alongside this package.
+
+## Install
+
+```sh
+npm install @bgrid/export-excel @bgrid/core exceljs
+```
+
+## Minimal example
 
 ```ts
-import { createGrid } from "@bgrid/core";
 import { buildExcelWorkbook } from "@bgrid/export-excel";
 import { downloadBlob } from "@bgrid/react";
 
@@ -23,3 +30,8 @@ if (result.ok) {
 ```
 
 Numbers and Dates are written as native typed cells; only string cells are formula-sanitized.
+
+## Docs
+
+See the [bgrid documentation](https://bgrid-io.github.io/bgrid/) and the
+[export & print](https://bgrid-io.github.io/bgrid/export-print/) guide.

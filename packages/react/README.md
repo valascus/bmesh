@@ -1,6 +1,42 @@
 # @bgrid/react
 
-React shell for bgrid. Phase 0 contains only the package skeleton.
+**Tier: Required neutral core.** React shell for bgrid: structural CSS only, neutral slots, hooks, and events. Peer-deps React only — it never pulls in a design-system or vendor package (BaseUI, etc.).
+
+## Install
+
+```sh
+npm install @bgrid/react @bgrid/core react react-dom
+```
+
+## Minimal example
+
+```tsx
+import { BGrid, useGridApi } from "@bgrid/react";
+import { InMemoryAdapter } from "@bgrid/core";
+import "@bgrid/react/styles.css";
+
+interface Row {
+  id: string;
+  amount: number;
+}
+
+const columns = [{ id: "amount", field: "amount", type: "number" as const }];
+const getRowId = (row: Row) => row.id;
+
+export const Grid = () => {
+  const adapter = new InMemoryAdapter<Row>({
+    rows: [{ id: "1", amount: 42 }],
+    columns,
+    getRowId,
+  });
+  const api = useGridApi<Row>({ adapter, getRowId });
+  return <BGrid api={api} />;
+};
+```
+
+## Docs
+
+See the [bgrid documentation](https://bgrid-io.github.io/bgrid/) and the [getting started](https://bgrid-io.github.io/bgrid/getting-started/) guide.
 
 ## React Compiler Policy
 

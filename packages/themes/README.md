@@ -1,14 +1,14 @@
 # @bgrid/themes
 
-Standalone visual themes for bgrid. Provides CSS theme tokens, color schemes, density settings, and print styling via subpath exports.
+**Tier: Optional UI default.** Standalone visual themes for bgrid. Provides CSS theme tokens, color schemes, density settings, and print styling via subpath exports. The grid is fully usable unthemed; install this for a pretty-out-of-the-box look.
 
-## Installation
+## Install
 
-```bash
-bun add @bgrid/themes
+```sh
+npm install @bgrid/themes
 ```
 
-## Usage
+## Minimal example
 
 Import theme CSS subpaths to apply styles:
 
@@ -36,3 +36,9 @@ Apply themes to specific container elements using `data-bgrid-theme` and `data-b
 - `./density-compact.css` - Compact density settings
 - `./density-comfortable.css` - Comfortable density settings
 - `./print.css` - Print-specific styles
+- `./conditional.css` - Conditional-formatting tone classes
+- `./finance.css` - Account cell tone colors (pair with `@bgrid/finance`)
+
+## Docs
+
+See the [bgrid documentation](https://bgrid-io.github.io/bgrid/) and the [getting started](https://bgrid-io.github.io/bgrid/getting-started/) guide.

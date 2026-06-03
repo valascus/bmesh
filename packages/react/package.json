@@ -1,6 +1,27 @@
 {
   "name": "@bgrid/react",
   "version": "0.0.0",
+  "description": "React shell for bgrid: structural-CSS-only rendering with neutral slots, hooks, and events. Peer-deps React only.",
+  "keywords": [
+    "bgrid",
+    "data-grid",
+    "headless",
+    "react",
+    "table",
+    "typescript",
+    "virtualization"
+  ],
+  "homepage": "https://github.com/bgrid-io/bgrid#readme",
+  "bugs": {
+    "url": "https://github.com/bgrid-io/bgrid/issues"
+  },
+  "license": "MIT",
+  "author": "bgrid contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bgrid-io/bgrid.git",
+    "directory": "packages/react"
+  },
   "files": [
     "dist",
     "README.md"
@@ -16,6 +37,9 @@
     },
     "./styles.css": "./dist/styles.css"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "cd ../.. && BGRID_TSDOWN_PACKAGE=react bun run build:packages"
   },
@@ -25,5 +49,8 @@
   "peerDependencies": {
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
   }
 }

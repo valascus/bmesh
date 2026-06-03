@@ -1,11 +1,17 @@
 # @bgrid/adapter-rest
 
-Generic REST adapter for `@bgrid`, built on `@bgrid/adapter-kit`. It translates a
-core `Query` into an HTTP request, calls `fetch`, maps non-OK statuses to typed
-`GridError`s, and normalizes the JSON response back into a `GetRowsResponse`.
+**Tier: Optional adapter.** Generic REST adapter for `@bgrid`, built on
+`@bgrid/adapter-kit`. It translates a core `Query` into an HTTP request, calls
+`fetch`, maps non-OK statuses to typed `GridError`s, and normalizes the JSON
+response back into a `GetRowsResponse`.
 
-Tier: optional adapter. Depends on `@bgrid/core` + `@bgrid/adapter-kit` types
-only; never `@bgrid/react`.
+Depends on `@bgrid/core` + `@bgrid/adapter-kit` types only; never `@bgrid/react`.
+
+## Install
+
+```sh
+npm install @bgrid/adapter-rest @bgrid/adapter-kit @bgrid/core
+```
 
 ## Usage
 
@@ -60,3 +66,8 @@ Every seam is replaceable:
 dotted query parameters (`filter.<field>.<op>=value`) over a JSON body; it covers
 single predicates and shallow `and` groups. XLSX/PDF export and live `subscribe`
 are left to userland via the kit's `exportRows`/`subscribe` seams.
+
+## Docs
+
+See the [bgrid documentation](https://bgrid-io.github.io/bgrid/) and the
+[adapters](https://bgrid-io.github.io/bgrid/adapters/) guide.

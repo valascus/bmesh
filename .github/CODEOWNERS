@@ -1,0 +1,8 @@
+# Default owners for everything in the repo.
+*                                   @bgrid-io/maintainers
+
+# Release tooling and governance require maintainer review.
+/.github/workflows/release.yml      @bgrid-io/maintainers
+/.changeset/config.json             @bgrid-io/maintainers
+/scripts/release/                   @bgrid-io/maintainers
+/docs/adr/                          @bgrid-io/maintainers

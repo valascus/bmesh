@@ -1,6 +1,27 @@
 {
   "name": "@bgrid/multi-grid",
   "version": "0.0.0",
+  "description": "Cross-grid coordination for bgrid finance views (paired highlight, scroll sync).",
+  "keywords": [
+    "bgrid",
+    "data-grid",
+    "multi-grid",
+    "react",
+    "account",
+    "scroll-sync",
+    "typescript"
+  ],
+  "homepage": "https://github.com/bgrid-io/bgrid#readme",
+  "bugs": {
+    "url": "https://github.com/bgrid-io/bgrid/issues"
+  },
+  "license": "MIT",
+  "author": "bgrid contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bgrid-io/bgrid.git",
+    "directory": "packages/multi-grid"
+  },
   "files": [
     "dist",
     "README.md"
@@ -13,13 +34,19 @@
       "import": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "cd ../.. && BGRID_TSDOWN_PACKAGE=multi-grid bun run build:packages"
   },
   "peerDependencies": {
-    "@bgrid/core": "workspace:*",
-    "@bgrid/react": "workspace:*",
+    "@bgrid/core": "*",
+    "@bgrid/react": "*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
   }
 }

@@ -1,16 +1,28 @@
 # @bgrid/adapter-devextreme-datasource-loader
 
-DevExtreme DataSource-loader adapter for `@bgrid`, built on `@bgrid/adapter-kit`.
-It is a wire-agnostic `Query ⇄ LoadOptions` translator behind a structural
-`DataSourceLoaderStore` seam: it translates a core `Query` into a DevExtreme
-`LoadOptions` object, calls `store.load(loadOptions)`, and maps the
-`LoadResultObject` (including its `groupCount`) back into a `GetRowsResponse`.
+**Tier: Optional adapter.** DevExtreme DataSourceLoader (loadOptions-over-HTTP)
+adapter for `@bgrid`, built on `@bgrid/adapter-kit`. It is a wire-agnostic
+`Query ⇄ LoadOptions` translator behind a structural `DataSourceLoaderStore` seam:
+it translates a core `Query` into a DevExtreme `LoadOptions` object, calls
+`store.load(loadOptions)`, and maps the `LoadResultObject` (including its
+`groupCount`) back into a `GetRowsResponse`.
 
 There is **no hard `devextreme` dependency** — the `LoadOptions` / `LoadResultObject`
 shapes are declared structurally and are compatible with the real package's types.
 
-Tier: optional adapter. Depends on `@bgrid/core` + `@bgrid/adapter-kit` types only;
-never `@bgrid/react`.
+Depends on `@bgrid/core` + `@bgrid/adapter-kit` types only; never `@bgrid/react`.
+
+> **Migration note (Phase 17).** This package was previously named
+> `@bgrid/adapter-devextreme`. It was renamed to
+> `@bgrid/adapter-devextreme-datasource-loader` to make the loadOptions-over-HTTP
+> wire model explicit; the OData flavor (`@bgrid/adapter-devextreme-odata`) is
+> deferred to v2 and ships no stub. Update your import specifier accordingly.
+
+## Install
+
+```sh
+npm install @bgrid/adapter-devextreme-datasource-loader @bgrid/adapter-kit @bgrid/core
+```
 
 ## Usage
 
@@ -65,3 +77,8 @@ default impl: it POSTs the `LoadOptions` as a JSON body to `url` (matching the
 a non-OK status, which the adapter maps to the correct `GridError` kind via the
 kit's `mapHttpError`. Any other DevExtreme-compatible back-end can be plugged in
 by implementing the seam directly.
+
+## Docs
+
+See the [bgrid documentation](https://bgrid-io.github.io/bgrid/) and the
+[adapters](https://bgrid-io.github.io/bgrid/adapters/) guide.

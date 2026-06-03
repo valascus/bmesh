@@ -1,6 +1,27 @@
 {
   "name": "@bgrid/core",
   "version": "0.0.0",
+  "description": "Framework-agnostic, headless data-grid contracts and runtime for large datasets and finance workflows.",
+  "keywords": [
+    "bgrid",
+    "data-grid",
+    "headless",
+    "account",
+    "table",
+    "typescript",
+    "virtualization"
+  ],
+  "homepage": "https://github.com/bgrid-io/bgrid#readme",
+  "bugs": {
+    "url": "https://github.com/bgrid-io/bgrid/issues"
+  },
+  "license": "MIT",
+  "author": "bgrid contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bgrid-io/bgrid.git",
+    "directory": "packages/core"
+  },
   "files": [
     "dist",
     "README.md"
@@ -17,6 +38,9 @@
       "import": "./dist/testing/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsdown src/index.ts src/testing/index.ts --format esm --platform neutral --deps.never-bundle vitest --dts --clean --out-dir dist --sourcemap"
   },
@@ -31,5 +55,8 @@
     "vitest": {
       "optional": true
     }
+  },
+  "engines": {
+    "node": ">=20.0.0"
   }
 }

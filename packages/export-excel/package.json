@@ -1,6 +1,27 @@
 {
   "name": "@bgrid/export-excel",
   "version": "0.0.0",
+  "description": "Excel (XLSX) export for bgrid via ExcelJS. Optional battery (ExcelJS peer dependency).",
+  "keywords": [
+    "bgrid",
+    "data-grid",
+    "excel",
+    "exceljs",
+    "export",
+    "typescript",
+    "xlsx"
+  ],
+  "homepage": "https://github.com/bgrid-io/bgrid#readme",
+  "bugs": {
+    "url": "https://github.com/bgrid-io/bgrid/issues"
+  },
+  "license": "MIT",
+  "author": "bgrid contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bgrid-io/bgrid.git",
+    "directory": "packages/export-excel"
+  },
   "files": [
     "dist",
     "README.md"
@@ -13,6 +34,9 @@
       "import": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsdown src/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap"
   },
@@ -24,5 +48,8 @@
   },
   "peerDependencies": {
     "exceljs": "^4.4.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
   }
 }

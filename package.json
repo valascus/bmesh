@@ -8,8 +8,8 @@
   "type": "module",
   "scripts": {
     "lint": "oxlint -c .oxlintrc.json . --deny-warnings",
-    "format": "oxfmt -c .oxfmtrc.json --check package.json tsconfig.json tsconfig.base.json tsdown.config.ts vitest.config.ts playwright.config.ts README.md '.changeset/**/*.json' 'apps/**/*' 'packages/**/*'",
-    "format:write": "oxfmt -c .oxfmtrc.json package.json tsconfig.json tsconfig.base.json tsdown.config.ts vitest.config.ts playwright.config.ts README.md '.changeset/**/*.json' 'apps/**/*' 'packages/**/*'",
+    "format": "oxfmt -c .oxfmtrc.json --check package.json tsconfig.json tsconfig.base.json tsdown.config.ts vitest.config.ts playwright.config.ts README.md '.changeset/**/*.json' 'apps/**/*' 'packages/**/*' 'scripts/**/*'",
+    "format:write": "oxfmt -c .oxfmtrc.json package.json tsconfig.json tsconfig.base.json tsdown.config.ts vitest.config.ts playwright.config.ts README.md '.changeset/**/*.json' 'apps/**/*' 'packages/**/*' 'scripts/**/*'",
     "typecheck": "tsgo -b",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -21,9 +21,17 @@
     "build": "bun run build:packages && bun --filter './apps/*' build",
     "ci": "bun run lint && bun run typecheck && bun run test && bun run build",
     "changeset": "changeset",
-    "release:list": "bun scripts/release/list-publishable-packages.ts"
+    "release:list": "bun scripts/release/list-publishable-packages.ts",
+    "check:metadata": "bun scripts/release/check-package-metadata.ts",
+    "check:peer-boundary": "bun scripts/release/check-peer-boundary.ts",
+    "publint": "bun scripts/release/run-publint.ts",
+    "smoke-install": "bun scripts/release/smoke-install.ts",
+    "changeset:status": "changeset status --verbose",
+    "release:gate": "bun run build && bun run check:metadata && bun run check:peer-boundary && bun run publint && bun run smoke-install && bun run test:browser:dist",
+    "release": "bun run release:gate && changeset publish"
   },
   "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.0",
     "@axe-core/playwright": "^4.0.0",
     "@babel/cli": "^7.0.0",
     "@babel/core": "^7.0.0",
@@ -43,6 +51,7 @@
     "oxfmt": "^0.49.0",
     "oxlint": "^1.64.0",
     "postcss": "^8.5.14",
+    "publint": "^0.3.0",
     "tsdown": "^0.22.0",
     "typescript": "~5.9.3",
     "vitest": "^4.1.6"

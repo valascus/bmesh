@@ -1,7 +1,14 @@
 # @bgrid/finance
 
-Presentational account cell helpers for `bgrid`. An optional battery that
+**Tier: Optional UI default.** Presentational account cell helpers and
+column builders for `bgrid` (status, confidence, delta). An optional battery that
 renders inside the existing `renderCell` slot — the grid stays headless without it.
+
+## Install
+
+```sh
+npm install @bgrid/finance @bgrid/react @bgrid/core react react-dom
+```
 
 ## What it ships
 
@@ -56,3 +63,8 @@ only structural class names (`bgrid-cell-finance*`, `bgrid-cell-tone-*`) and a
 
 Peer-depends on `react` and `react-dom`; depends on `@bgrid/core` and
 `@bgrid/react`. Pair with `@bgrid/themes/finance.css` for the default look.
+
+## Docs
+
+See the [bgrid documentation](https://bgrid-io.github.io/bgrid/) and the
+[finance UI](https://bgrid-io.github.io/bgrid/finance/) guide.

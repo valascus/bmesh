@@ -1,6 +1,27 @@
 {
   "name": "@bgrid/adapter-kit",
   "version": "0.0.0",
+  "description": "Authoring kit for bgrid adapters: createCallbackAdapter, base plumbing, and a re-exported capability-gated contract suite.",
+  "keywords": [
+    "adapter",
+    "adapter-kit",
+    "authoring",
+    "bgrid",
+    "contract",
+    "data-grid",
+    "typescript"
+  ],
+  "homepage": "https://github.com/bgrid-io/bgrid#readme",
+  "bugs": {
+    "url": "https://github.com/bgrid-io/bgrid/issues"
+  },
+  "license": "MIT",
+  "author": "bgrid contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bgrid-io/bgrid.git",
+    "directory": "packages/adapter-kit"
+  },
   "files": [
     "dist",
     "README.md"
@@ -17,6 +38,9 @@
       "import": "./dist/testing/index.js"
     }
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "tsdown src/index.ts src/testing/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap"
   },
@@ -30,5 +54,8 @@
     "hono": {
       "optional": true
     }
+  },
+  "engines": {
+    "node": ">=20.0.0"
   }
 }

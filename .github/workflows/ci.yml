@@ -33,6 +33,14 @@ jobs:
       - name: Build
         run: bun run build
 
+      - name: Fetch base branch for changeset status
+        if: github.event_name == 'pull_request'
+        run: git fetch origin main --depth=1
+
+      - name: Changeset status (dry-run)
+        if: github.event_name == 'pull_request'
+        run: bun run changeset:status -- --since=origin/main
+
       - name: Install Playwright Chromium
         run: bunx playwright install --with-deps chromium
 
