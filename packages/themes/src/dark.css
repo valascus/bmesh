@@ -23,6 +23,8 @@
   --hbfs-grid-row-hover-bg: #1d2b2e;
   --hbfs-grid-row-selected-bg: #223b40;
   --hbfs-grid-row-border-color: #2c333b;
+  --hbfs-grid-row-stripe-bg: #1c2127;
+  --hbfs-grid-column-divider-color: #262d35;
   --hbfs-grid-cell-focus-outline-color: #43b3a5;
   --hbfs-grid-header-bg: #20262d;
   --hbfs-grid-header-fg: #dce4ea;
@@ -57,7 +59,15 @@
   border-block-end: 1px solid var(--hbfs-grid-row-border-color);
 }
 
-:where([data-hbfs-grid-theme="dark"] .hbfs-grid-row:hover) {
+/* Zebra striping (Phase 11). Rows are virtualized + absolutely positioned, so :nth-child cannot
+ * drive parity — the react row box emits data-hbfs-grid-row-parity. Zero-specificity :where() keeps
+ * the stripe below the selected/hover/paired rules (which use real class specificity below). */
+:where([data-hbfs-grid-theme="dark"] .hbfs-grid-row[data-hbfs-grid-row-parity="odd"]) {
+  background: var(--hbfs-grid-row-stripe-bg);
+}
+
+/* Hover wins over the stripe: real class specificity (no :where()). */
+[data-hbfs-grid-theme="dark"] .hbfs-grid-row:hover {
   background: var(--hbfs-grid-row-hover-bg);
 }
 
@@ -65,7 +75,17 @@
   color: var(--hbfs-grid-color-text);
 }
 
-:where([data-hbfs-grid-theme="dark"] .hbfs-grid-row-selected) {
+/* Column dividers (Phase 11). Cells are box-sizing:border-box, so the trailing border does not
+ * grow the cell box. Transparent by default (token baseline); each theme paints a subtle line. */
+:where([data-hbfs-grid-theme="dark"] .hbfs-grid-cell),
+:where([data-hbfs-grid-theme="dark"] .hbfs-grid-header-cell) {
+  border-inline-end: 1px solid var(--hbfs-grid-column-divider-color);
+}
+
+/* Selected row wins over the stripe and hover: real class specificity. Covers the body row box and
+ * pinned rows so the selected band reads consistently across panes and the full row height. */
+[data-hbfs-grid-theme="dark"] .hbfs-grid-row-selected,
+[data-hbfs-grid-theme="dark"] .hbfs-grid-pinned-row.hbfs-grid-row-selected {
   background: var(--hbfs-grid-row-selected-bg);
 }
 

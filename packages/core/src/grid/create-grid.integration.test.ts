@@ -1184,4 +1184,107 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     ]);
     grid.destroy();
   });
+
+  describe("getRowRangeIds (virtualized Shift-range row selection)", () => {
+    it("resolves the full logical range even when the anchor has scrolled out of the window", async () => {
+      const scheduler = createManualScheduler();
+      const grid = createGrid({
+        adapter: makeAdapter(400),
+        getRowId: (r) => r.id,
+        scheduler,
+        // Load the whole dataset in one range and keep it cached, so 1..300 stays in the cache
+        // while only ~10 rows mount in the viewport at a time.
+        maxRowsPerRequest: 400,
+        maxCachedRanges: 8,
+        prefetchRows: 0,
+        // 10-row tall viewport: the anchor (row "1") and target (row "300") are never mounted
+        // together; the anchor scrolls out of the mounted window before we extend to the target.
+        initialViewport: { containerHeight: 10 * 32, rowHeight: 32 },
+      });
+      await drain(scheduler);
+
+      // Anchor row "1" is in the initial visible window.
+      expect(grid.getSnapshot().rowIdByIndex).toContain("1");
+
+      // Scroll far down so the visible window no longer contains the anchor.
+      grid.setViewport({ scrollTop: 300 * 32 });
+      await drain(scheduler);
+
+      const windowed = grid.getSnapshot().rowIdByIndex;
+      // The anchor "1" has unmounted; the windowed projection is the post-scroll slice only.
+      // (This is exactly the windowed list the react reducer used to slice over, which is why the
+      // anchor was lost — indexOf("1") === -1 — and selection collapsed to a single row.)
+      expect(windowed).not.toContain("1");
+      expect(windowed).toContain("300");
+
+      // The model resolves the absolute range 1..300 from the row cache, independent of the
+      // visible window — every in-between data-row id is selected.
+      const range = grid.getRowRangeIds("1", "300");
+      expect(range).toEqual(Array.from({ length: 300 }, (_, i) => String(i + 1)));
+
+      grid.destroy();
+    });
+
+    it("is endpoint-order independent and inclusive of both ends", async () => {
+      const scheduler = createManualScheduler();
+      const grid = createGrid({
+        adapter: makeAdapter(100),
+        getRowId: (r) => r.id,
+        scheduler,
+        prefetchRows: 0,
+        initialViewport: { containerHeight: 100 * 32, rowHeight: 32 },
+      });
+      await drain(scheduler);
+
+      const forward = grid.getRowRangeIds("3", "7");
+      const backward = grid.getRowRangeIds("7", "3");
+      expect(forward).toEqual(["3", "4", "5", "6", "7"]);
+      expect(backward).toEqual(["3", "4", "5", "6", "7"]);
+
+      // A single-row "range" returns just that row.
+      expect(grid.getRowRangeIds("5", "5")).toEqual(["5"]);
+
+      grid.destroy();
+    });
+
+    it("returns undefined when an endpoint is not present in any cached entry", async () => {
+      const scheduler = createManualScheduler();
+      const grid = createGrid({
+        adapter: makeAdapter(20),
+        getRowId: (r) => r.id,
+        scheduler,
+        prefetchRows: 0,
+        initialViewport: { containerHeight: 5 * 32, rowHeight: 32 },
+      });
+      await drain(scheduler);
+
+      // Row "999" does not exist / was never fetched: callers fall back to single-row selection.
+      expect(grid.getRowRangeIds("0", "999")).toBeUndefined();
+
+      grid.destroy();
+    });
+
+    it("skips synthetic detail rows in the span, returning data-row ids only", async () => {
+      const scheduler = createManualScheduler();
+      const grid = createGrid({
+        adapter: makeAdapter(20),
+        getRowId: (r) => r.id,
+        scheduler,
+        detailRows: true,
+        prefetchRows: 0,
+        initialViewport: { containerHeight: 20 * 32, rowHeight: 32 },
+      });
+      await drain(scheduler);
+
+      // Expand a detail row inside the range; its synthetic id ("detail:2") sits between "2" and
+      // "3" in projected index space but must NOT appear in the row-selection range.
+      expect(grid.toggleDetail("2").ok).toBe(true);
+      expect(grid.getSnapshot().rowIdByIndex.slice(2, 5)).toEqual(["2", "detail:2", "3"]);
+
+      const range = grid.getRowRangeIds("1", "4");
+      expect(range).toEqual(["1", "2", "3", "4"]);
+
+      grid.destroy();
+    });
+  });
 });

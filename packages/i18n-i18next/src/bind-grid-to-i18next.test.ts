@@ -19,9 +19,9 @@ const makeApi = (): GridApi<Row> => {
   const adapter = new InMemoryAdapter<Row>({
     rows: [{ id: "0", amount: 1 }],
     columns: [{ id: "amount", field: "amount", type: "number" }],
-    getRowId: (r) => r.id,
+    getRowId: (r: Row) => r.id,
   });
-  return createGrid({ adapter, getRowId: (r) => r.id, enabled: false });
+  return createGrid({ adapter, getRowId: (r: Row) => r.id, enabled: false });
 };
 
 // Minimal fake i18next that satisfies the I18nextLike contract used by the bridge. `store` maps the

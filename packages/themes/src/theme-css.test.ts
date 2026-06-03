@@ -76,4 +76,68 @@ describe("@hbfs-grid/themes baseline CSS", () => {
       expect(css).toContain("prefers-reduced-motion");
     }
   });
+
+  it("declares the zebra and column-divider tokens transparently in the unstyled root baseline", () => {
+    const tokensCss = readThemeCss("tokens.css");
+    const root = declarationsFor(tokensCss, ":where(:root)");
+    // The unstyled baseline must not paint striping or dividers — only theme scopes opt in.
+    expect(root.get("--hbfs-grid-row-stripe-bg")).toBe("transparent");
+    expect(root.get("--hbfs-grid-column-divider-color")).toBe("transparent");
+  });
+
+  it("gives each color theme a concrete (non-transparent) zebra and divider token value", () => {
+    for (const file of ["light.css", "dark.css"]) {
+      const css = readThemeCss(file);
+      const scope = declarationsFor(
+        css,
+        `:where([data-hbfs-grid-theme="${file === "light.css" ? "light" : "dark"}"])`,
+      );
+      const stripe = scope.get("--hbfs-grid-row-stripe-bg");
+      const divider = scope.get("--hbfs-grid-column-divider-color");
+      expect(stripe).toBeDefined();
+      expect(stripe).not.toBe("transparent");
+      expect(divider).toBeDefined();
+      expect(divider).not.toBe("transparent");
+    }
+  });
+
+  it("applies banded (zebra) striping to odd data rows via a row-parity hook in each theme", () => {
+    for (const file of ["light.css", "dark.css"]) {
+      const css = readThemeCss(file);
+      // Striping must key off a parity attribute (rows are virtualized + absolutely positioned,
+      // so :nth-child cannot drive it).
+      expect(css).toContain('data-hbfs-grid-row-parity="odd"');
+      expect(css).toContain("var(--hbfs-grid-row-stripe-bg)");
+    }
+  });
+
+  it("keeps selected/hover row backgrounds at higher specificity than the zebra stripe", () => {
+    // The zebra rule uses zero-specificity :where(); selected/hover use non-:where() class
+    // selectors so they always win over the stripe.
+    for (const file of ["light.css", "dark.css"]) {
+      const css = readThemeCss(file);
+      const theme = file === "light.css" ? "light" : "dark";
+      expect(css).toContain(`[data-hbfs-grid-theme="${theme}"] .hbfs-grid-row-selected`);
+      expect(css).toContain(`[data-hbfs-grid-theme="${theme}"] .hbfs-grid-row:hover`);
+    }
+  });
+
+  it("applies a vertical column divider to cells and header cells in each theme", () => {
+    for (const file of ["light.css", "dark.css"]) {
+      const css = readThemeCss(file);
+      expect(css).toContain("border-inline-end");
+      expect(css).toContain("var(--hbfs-grid-column-divider-color)");
+    }
+  });
+
+  it("makes the selected-row background cover the full row in each theme", () => {
+    // The selected row paints over the parity stripe and reads as one band; the visual fix
+    // ensures the selected background also covers pinned rows.
+    for (const file of ["light.css", "dark.css"]) {
+      const css = readThemeCss(file);
+      expect(css).toContain(".hbfs-grid-row-selected");
+      // Selected styling must also reach pinned rows so the band is consistent across panes.
+      expect(css).toContain(".hbfs-grid-pinned-row.hbfs-grid-row-selected");
+    }
+  });
 });

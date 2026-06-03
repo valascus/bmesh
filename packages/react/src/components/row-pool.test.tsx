@@ -255,4 +255,44 @@ describe("<RowPool>", () => {
 
     expect(screen.getByRole("row").getAttribute("aria-expanded")).toBe("true");
   });
+
+  it("emits data-hbfs-grid-row-parity reflecting the absolute row index for zebra striping", () => {
+    const makeApi = (snapshot: GridSnapshot<Row>) =>
+      ({
+        subscribe: () => () => {},
+        getSnapshot: () => snapshot,
+        getState: () => ({ expandedDetail: [] }),
+        getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
+        getLastChange: () => undefined,
+        subscribeCell: () => () => {},
+        subscribeRow: () => () => {},
+        getRenderRow: (id: string) => ({
+          kind: "data" as const,
+          rowId: id,
+          row: { id, amount: 0, status: "open" },
+        }),
+        getRow: () => ({ id: "r1", amount: 0, status: "open" }),
+        focusCell: () => ({ ok: true, value: undefined }),
+        _notifyRowClick: () => {},
+        _notifyRowFocus: () => {},
+      }) as unknown as GridApi<Row>;
+
+    const renderAt = (rowsStartIndex: number) => {
+      const snapshot = makeSnapshot({ id: "r1", amount: 0, status: "open" }, rowsStartIndex);
+      const { unmount } = render(
+        <HBFSGridProvider value={{ api: makeApi(snapshot), customRenderers: {} } as never}>
+          <RowElementMapProvider value={new Map()}>
+            <RowPool<Row> interactions={interactions} />
+          </RowElementMapProvider>
+        </HBFSGridProvider>,
+      );
+      const parity = screen.getByRole("row").getAttribute("data-hbfs-grid-row-parity");
+      unmount();
+      return parity;
+    };
+
+    // absoluteIndex is even -> "even"; the next index (odd) -> "odd".
+    expect(renderAt(0)).toBe("even");
+    expect(renderAt(253)).toBe("odd");
+  });
 });

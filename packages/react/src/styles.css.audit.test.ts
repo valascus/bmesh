@@ -1,7 +1,20 @@
+/// <reference types="node" />
+
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import postcss, { type Declaration } from "postcss";
 import { describe, expect, it } from "vitest";
 import allowlistDoc from "../../../docs/STRUCTURAL-CSS-ALLOWLIST.md?raw";
 import stylesCss from "./styles.css?raw";
+
+// The property-allowlist audit below consumes the `?raw` import. The structural box-model
+// assertions ("structural row box-model") need the real CSS text, but in the happy-dom Vitest
+// project the CSS `?raw` transform resolves to an empty string (CSS is handled by the env's
+// pipeline), so read the file off disk for those checks (Vitest runs with the repo root as cwd).
+const stylesCssOnDisk = readFileSync(
+  resolve(process.cwd(), "packages/react/src/styles.css"),
+  "utf8",
+);
 
 export const allowlistVersion = "phase-06-v1";
 
@@ -63,6 +76,8 @@ const allowedStructuralProperties = new Set([
   "pointer-events",
   "position",
   "touch-action",
+  "user-select",
+  "-webkit-user-select",
   "white-space",
   "z-index",
 ]);
@@ -125,5 +140,57 @@ describe("structural styles.css audit", () => {
     for (const property of paddingProperties) {
       expect(allowlistDoc).toContain(`\`${property}\``);
     }
+  });
+});
+
+const collectRule = (selector: string): Record<string, string> => {
+  const root = postcss.parse(stylesCssOnDisk, { from: "packages/react/src/styles.css" });
+  const declarations: Record<string, string> = {};
+  root.walkRules((rule) => {
+    const selectors = rule.selector.split(",").map((part) => part.trim());
+    if (!selectors.includes(selector)) return;
+    rule.walkDecls((decl) => {
+      declarations[decl.prop.toLowerCase()] = decl.value.trim().toLowerCase();
+    });
+  });
+  return declarations;
+};
+
+describe("structural row box-model", () => {
+  // selected-row-visual: the painted row must absorb the themed 1px border-block-end inside the
+  // positioner's exact row height instead of adding it on top (content-box -> 33px in a 32px slot).
+  it("border-boxes the data row so the themed border fits inside the row height", () => {
+    const rule = collectRule(".hbfs-grid-row");
+    expect(rule["box-sizing"]).toBe("border-box");
+    expect(rule["block-size"]).toBe("100%");
+  });
+
+  it("border-boxes the group and pinned row variants", () => {
+    const rule = collectRule(".hbfs-grid-group-row");
+    expect(rule["box-sizing"]).toBe("border-box");
+  });
+
+  it("border-boxes the detail row variant", () => {
+    const rule = collectRule(".hbfs-grid-detail-row");
+    expect(rule["box-sizing"]).toBe("border-box");
+  });
+
+  // shift-text-select: pointer range/shift selection must not drag a native text highlight.
+  it("suppresses native text selection on the row body", () => {
+    const rule = collectRule(".hbfs-grid-row");
+    expect(rule["user-select"]).toBe("none");
+    expect(rule["-webkit-user-select"]).toBe("none");
+  });
+
+  it("suppresses native text selection on cells and header cells", () => {
+    const rule = collectRule(".hbfs-grid-cell");
+    expect(rule["user-select"]).toBe("none");
+    expect(rule["-webkit-user-select"]).toBe("none");
+  });
+
+  it("suppresses native text selection on group and pinned rows", () => {
+    const rule = collectRule(".hbfs-grid-group-row");
+    expect(rule["user-select"]).toBe("none");
+    expect(rule["-webkit-user-select"]).toBe("none");
   });
 });

@@ -152,6 +152,7 @@ const VirtualRow = <TRow,>({
         aria-setsize={ariaSetSize}
         tabIndex={-1}
         data-hbfs-grid-row-id={rowId}
+        data-hbfs-grid-row-parity={absoluteIndex % 2 === 0 ? "even" : "odd"}
         className={isSelected ? "hbfs-grid-row hbfs-grid-row-selected" : "hbfs-grid-row"}
         onClick={(event) => interactions.onRowClick(rowId, event)}
         onContextMenu={(event) => handleRowContextMenu(api, rowId, event)}

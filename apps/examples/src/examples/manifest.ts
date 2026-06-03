@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { ActionsExample } from "./actions";
 import { BasicExample } from "./basic";
+import { BatteriesExample } from "./batteries";
 import { ColumnUiExample } from "./column-ui";
 import { ConditionalExample } from "./conditional";
 import { DetailExample } from "./detail";
@@ -14,6 +15,7 @@ import { MultiGridExample } from "./multi-grid";
 import { FinanceExample } from "./finance";
 import { SelectAllExample } from "./select-all";
 import { StickyPinnedExample } from "./sticky-pinned";
+import { ThemesExample } from "./themes";
 import type { ExampleDefinition, ExampleManifest } from "./types";
 import { UrlStateExample } from "./url-state";
 import { VirtualizationExample } from "./virtualization";
@@ -34,7 +36,7 @@ export const examples: ExampleManifest = [
     title: "Batteries-included grid",
     summary: "The full grid with @hbfs-grid/themes and @hbfs-grid/base-ui controls mounted.",
     usesBatteries: true,
-    component: BasicExample,
+    component: BatteriesExample,
   },
   {
     id: "headless-unstyled",
@@ -157,13 +159,14 @@ export const examples: ExampleManifest = [
     usesBatteries: true,
     component: MultiGridExample,
   },
-  // The themes visual-regression target reuses the plain basic grid (stable pixels).
+  // A dedicated themes demo (the pixel-stable VR fixture stays `basic`). This entry surfaces the
+  // active theme/density/direction so the @hbfs-grid/themes switching is visibly demonstrated.
   {
     id: "themes",
     title: "Themes",
-    summary: "The basic grid reused as the themes visual-regression fixture.",
+    summary: "Theme, density, and direction switching across the @hbfs-grid/themes stylesheets.",
     usesBatteries: true,
-    component: BasicExample,
+    component: ThemesExample,
   },
 ];
 

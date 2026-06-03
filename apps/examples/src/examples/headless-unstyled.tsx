@@ -50,9 +50,9 @@ export const HeadlessUnstyledExample = () => {
   }, [api]);
 
   // A level-one heading so the bare fixture page passes axe's page-level best-practice rules
-  // without pulling in any battery (no themes, no BaseUI) — structural only. The page already
-  // provides the `<main>` landmark (`index.html` mounts into `<main id="app">`), so this stays a
-  // plain `<div>` to avoid a duplicate-main landmark violation.
+  // without pulling in any battery (no themes, no BaseUI) — structural only. The harness chrome
+  // (`src/main.tsx`) provides the single `<main>` landmark that wraps this example, so this stays
+  // a plain `<div>` to avoid a duplicate-main landmark violation.
   return (
     <div
       data-headless-unstyled

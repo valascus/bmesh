@@ -909,6 +909,23 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     return undefined;
   };
 
+  /**
+   * Flat list of every loaded projected render row in absolute (detail-inclusive) index order,
+   * across ALL cached entries — not just the visible window. Mirrors `projectVisibleRange`'s entry
+   * walk so the absolute index of a row here matches its scroll position, letting Shift-range row
+   * selection resolve both endpoints even when the anchor has scrolled out of the mounted window.
+   */
+  const projectedRenderRowsAcrossCache = (): RenderRow<TRow>[] => {
+    const all: RenderRow<TRow>[] = [];
+    for (const entry of rowCache.entriesByStartIndex(currentViewQueryKey)) {
+      if (entry.state !== "success") continue;
+      const entryRenderRows = getEntryRenderRows(entry);
+      if (entryRenderRows.length === 0) continue;
+      all.push(...entryRenderRows);
+    }
+    return all;
+  };
+
   const findGroupInGroups = (
     groups: readonly GroupRow<TRow>[],
     groupId: string,
@@ -2038,6 +2055,26 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     },
     getLoadedRowIds() {
       return [...rowById.keys()];
+    },
+    getRowRangeIds(anchorId, focusId) {
+      const projected = projectedRenderRowsAcrossCache();
+      let anchorIndex = -1;
+      let focusIndex = -1;
+      for (let i = 0; i < projected.length; i += 1) {
+        const id = getRenderRowId(projected[i]!);
+        if (id === anchorId) anchorIndex = i;
+        if (id === focusId) focusIndex = i;
+      }
+      if (anchorIndex === -1 || focusIndex === -1) return undefined;
+      const start = Math.min(anchorIndex, focusIndex);
+      const end = Math.max(anchorIndex, focusIndex);
+      const ids: string[] = [];
+      for (let i = start; i <= end; i += 1) {
+        const row = projected[i]!;
+        // Range row-selection targets data rows only; skip synthetic group/detail rows in the span.
+        if (row.kind === "data") ids.push(row.rowId);
+      }
+      return ids;
     },
     async exportData(opts) {
       const guard = ensureNotDestroyed();

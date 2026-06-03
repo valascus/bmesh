@@ -23,6 +23,19 @@ const explicit = (overrides: Partial<Extract<Selection<Row>, { kind: "explicit" 
 
 const cell = (rowId: string, columnId = "amount"): CellRef => ({ rowId, columnId });
 
+// Mirrors api.getRowRangeIds: resolves the inclusive id range from a full (cache-wide) ordering,
+// independent of any visible window. Returns undefined when either endpoint is missing.
+const rangeResolverFor =
+  (rowIdsInOrder: readonly string[]) =>
+  (anchorId: string, focusId: string): readonly string[] | undefined => {
+    const anchorIndex = rowIdsInOrder.indexOf(anchorId);
+    const focusIndex = rowIdsInOrder.indexOf(focusId);
+    if (anchorIndex === -1 || focusIndex === -1) return undefined;
+    const start = Math.min(anchorIndex, focusIndex);
+    const end = Math.max(anchorIndex, focusIndex);
+    return rowIdsInOrder.slice(start, end + 1);
+  };
+
 describe("selection reducer helpers", () => {
   it("replaces row selection from a row click and preserves cell ranges", () => {
     const range = { anchor: cell("r1"), focus: cell("r2") };
@@ -62,11 +75,24 @@ describe("selection reducer helpers", () => {
         rowAnchorId: "r2",
       }),
       "r5",
-      ["r1", "r2", "r3", "r4", "r5", "r6"],
+      rangeResolverFor(["r1", "r2", "r3", "r4", "r5", "r6"]),
     );
 
     expect([...selection.rowIds]).toEqual(["r2", "r3", "r4", "r5"]);
     expect(selection.rowAnchorId).toBe("r2");
+  });
+
+  it("extends across the full cache when the anchor is outside the mounted window", () => {
+    // The resolver returns ids the visible window never held, proving the range is cache-derived.
+    const selection = extendRowSelection(
+      explicit({ rowIds: new Set(["50"]), rowAnchorId: "0" }),
+      "253",
+      rangeResolverFor(Array.from({ length: 400 }, (_, index) => String(index))),
+    );
+
+    const expected = Array.from({ length: 254 }, (_, index) => String(index));
+    expect([...selection.rowIds]).toEqual(expected);
+    expect(selection.rowAnchorId).toBe("0");
   });
 
   it("falls back to replacing the row when a shift-click anchor is unavailable", () => {
@@ -76,7 +102,7 @@ describe("selection reducer helpers", () => {
         rowAnchorId: "missing",
       }),
       "r3",
-      ["r1", "r2", "r3"],
+      rangeResolverFor(["r1", "r2", "r3"]),
     );
 
     expect([...selection.rowIds]).toEqual(["r3"]);

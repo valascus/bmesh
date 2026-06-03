@@ -36,6 +36,11 @@
   min-inline-size: 0;
   overflow: hidden;
   contain: content;
+  /* Pointer range/shift selection (and header drag-reorder/resize) must not drag a native text
+     highlight. Data-row cells already inherit this from .hbfs-grid-row; setting it here also
+     covers header cells and any cell rendered outside a .hbfs-grid-row (e.g. group cells). */
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .hbfs-grid-header-cell {
@@ -105,10 +110,16 @@
 }
 
 .hbfs-grid-row {
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   inline-size: 100%;
   block-size: 100%;
+  /* Suppress native text selection so pointer range/shift selection doesn't drag a text
+     highlight on top of the grid's own range selection. Copy is read from the model
+     (Ctrl+C TSV), never the DOM selection, so this is safe. Cells/header cells inherit. */
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .hbfs-grid-pane {
@@ -135,6 +146,7 @@
 }
 
 .hbfs-grid-detail-row {
+  box-sizing: border-box;
   display: block;
   overflow: visible;
 }
@@ -154,9 +166,13 @@
 
 .hbfs-grid-group-row,
 .hbfs-grid-pinned-row {
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   inline-size: 100%;
+  /* Match data rows: pointer range/shift selection must not drag a native text highlight. */
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .hbfs-grid-pinned-row-positioner {

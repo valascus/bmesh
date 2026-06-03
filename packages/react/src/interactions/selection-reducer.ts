@@ -61,24 +61,32 @@ export const toggleRowSelection = <TRow>(
   });
 };
 
+/**
+ * Resolves the inclusive logical id range between two row ids. Backed by the grid's
+ * range-aware lookup (`api.getRowRangeIds`), which spans the full cache rather than the visible
+ * window so a Shift-click range survives the anchor scrolling out of the mounted pool. Returns
+ * `undefined` when either endpoint is not resolvable, so the reducer can fall back to a single-row
+ * replace.
+ */
+export type RowRangeResolver = (anchorId: string, focusId: string) => readonly string[] | undefined;
+
 export const extendRowSelection = <TRow>(
   selection: Selection<TRow>,
   rowId: string,
-  rowIdsInOrder: readonly string[],
+  resolveRange: RowRangeResolver,
 ): ExplicitSelection<TRow> => {
   const explicit = toExplicitSelection(selection);
   const anchorId = explicit.rowAnchorId ?? rowId;
-  const anchorIndex = rowIdsInOrder.indexOf(anchorId);
-  const focusIndex = rowIdsInOrder.indexOf(rowId);
+  // Resolve the full logical range from the cache (anchor need not be mounted). The anchor is
+  // preserved across the extension so subsequent Shift-clicks keep pivoting on it.
+  const rangeIds = resolveRange(anchorId, rowId);
 
-  if (anchorIndex === -1 || focusIndex === -1) {
+  if (rangeIds === undefined) {
     return replaceRowSelection(explicit, rowId);
   }
 
-  const start = Math.min(anchorIndex, focusIndex);
-  const end = Math.max(anchorIndex, focusIndex);
   return explicitSelection({
-    rowIds: rowIdsInOrder.slice(start, end + 1),
+    rowIds: rangeIds,
     ranges: explicit.ranges,
     rowAnchorId: anchorId,
   });

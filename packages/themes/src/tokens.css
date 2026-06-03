@@ -25,6 +25,8 @@
   --hbfs-grid-row-hover-bg: transparent;
   --hbfs-grid-row-selected-bg: transparent;
   --hbfs-grid-row-border-color: transparent;
+  --hbfs-grid-row-stripe-bg: transparent;
+  --hbfs-grid-column-divider-color: transparent;
   --hbfs-grid-cell-padding-inline: 8px;
   --hbfs-grid-cell-focus-outline-color: Highlight;
   --hbfs-grid-cell-focus-outline-width: 2px;

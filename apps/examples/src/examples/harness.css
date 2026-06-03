@@ -1,0 +1,101 @@
+/* Examples harness chrome (not part of any shipped package): the accessible `.examples-nav` rail
+ * rendered as a top bar above the `<main>` that mounts the selected example. A top bar (rather than
+ * a left sidebar) keeps `<main>` at the full viewport width, so the themes visual-regression
+ * element screenshots of `[data-hbfs-grid-root]` stay byte-identical.
+ *
+ * The rail is rendered OUTSIDE the themed `[data-hbfs-grid-theme]` subtree (it sits above `<main>`
+ * at `.examples-layout` level). Outside that subtree the `--hbfs-grid-color-*` tokens resolve via
+ * `@hbfs-grid/themes/tokens.css` `:root`, where `--hbfs-grid-color-muted: GrayText` (~#808080 ≈
+ * 3.9:1 on the nav surface — below WCAG AA 4.5:1) and `--hbfs-grid-color-accent: Highlight` (a
+ * system color of unpredictable contrast). So this APP stylesheet uses explicit, theme-independent
+ * colors for every nav TEXT element, each verified >= 4.5:1 against the surface it paints on (the
+ * `.examples-nav` background and the white hover/active background). See `harness.test.ts`. */
+
+.examples-layout {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100vh;
+}
+
+.examples-main {
+  min-inline-size: 0;
+}
+
+.examples-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 20px;
+  padding: 10px 14px;
+  box-sizing: border-box;
+  /* Explicit (not theme tokens): the nav lives outside [data-hbfs-grid-theme]. */
+  border-block-end: 1px solid #d6dbe1;
+  background: #f7f8fa;
+  color: #18202a; /* 15.45:1 on the nav surface */
+  font:
+    14px / 1.4 system-ui,
+    sans-serif;
+}
+
+.examples-nav-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: #18202a; /* 15.45:1 on the nav surface */
+}
+
+.examples-nav-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.examples-nav-group-heading {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  /* Explicit, NOT --hbfs-grid-color-muted (GrayText ≈ 3.9:1 outside the theme — fails AA). */
+  color: #3a4453; /* 9.27:1 on the nav surface */
+}
+
+.examples-nav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+}
+
+.examples-nav-link {
+  display: block;
+  padding: 4px 8px;
+  border-radius: 6px;
+  text-decoration: none;
+  white-space: nowrap;
+  color: #18202a; /* 15.45:1 nav / 16.42:1 hover surface */
+}
+
+.examples-nav-link:hover {
+  background: #ffffff;
+}
+
+.examples-nav-link:focus-visible {
+  outline: 2px solid #0c5662; /* explicit accent, not the system Highlight token */
+  outline-offset: 1px;
+}
+
+.examples-nav-link[data-active] {
+  font-weight: 700;
+  /* Explicit accent, NOT --hbfs-grid-color-accent (system Highlight outside the theme). */
+  color: #0c5662; /* 8.32:1 on the white active background, 7.83:1 on the nav surface */
+  background: #ffffff;
+}
+
+.examples-appearance-status {
+  font-size: 13px;
+  color: var(--hbfs-grid-color-muted, #4a5763);
+}

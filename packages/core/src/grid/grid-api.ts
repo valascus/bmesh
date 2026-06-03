@@ -133,6 +133,18 @@ export interface GridApi<TRow> {
   getFormattedCellValue(rowId: string, columnId: string): string;
   getLoadedRows(): readonly TRow[];
   getLoadedRowIds(): readonly string[];
+  /**
+   * Resolves the inclusive logical range of **data-row** ids between `anchorId` and `focusId`,
+   * independent of which rows are currently mounted in the virtualized window. Both endpoints are
+   * located by their absolute projected index across all cached entries (not the visible
+   * projection), so Shift-range row selection survives the anchor scrolling out of view.
+   *
+   * Returns every loaded data-row id from the lower endpoint to the higher endpoint (inclusive),
+   * in projected order. Synthetic group/detail rows in the span are skipped. Returns `undefined`
+   * when either endpoint is not present in any cached entry, so callers can fall back to a
+   * single-row selection.
+   */
+  getRowRangeIds(anchorId: string, focusId: string): readonly string[] | undefined;
   exportData(opts: ExportDataOptions<TRow>): Promise<AdapterResult<ExportResult>>;
   getLastChange(rowId: string, columnId: string): LastChange | undefined;
 

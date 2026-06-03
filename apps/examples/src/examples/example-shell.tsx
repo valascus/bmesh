@@ -4,11 +4,22 @@ export type ShellTheme = "light" | "dark";
 export type ShellDensity = "normal" | "compact" | "comfortable";
 export type ShellDirection = "ltr" | "rtl";
 
+export interface ShellAppearance {
+  theme: ShellTheme;
+  density: ShellDensity;
+  direction: ShellDirection;
+}
+
 export interface ExampleShellProps {
   /** Heading shown in the toolbar (defaults to "hbfs-grid examples"). */
   title?: string;
   /** Extra toolbar controls rendered after the theme/density/direction selectors. */
   toolbarExtras?: ReactNode;
+  /**
+   * Optional render prop receiving the live theme/density/direction so an example can surface a
+   * visible status caption (used by the themes demo to make the active appearance obvious).
+   */
+  renderAppearanceStatus?: (appearance: ShellAppearance) => ReactNode;
   /** The example body — typically a grid wrapper. */
   children: ReactNode;
 }
@@ -39,6 +50,7 @@ const labelStyle: React.CSSProperties = {
 export const ExampleShell = ({
   title = "hbfs-grid examples",
   toolbarExtras,
+  renderAppearanceStatus,
   children,
 }: ExampleShellProps) => {
   const [theme, setTheme] = useState<ShellTheme>("light");
@@ -91,6 +103,11 @@ export const ExampleShell = ({
           </select>
         </label>
         {toolbarExtras}
+        {renderAppearanceStatus ? (
+          <span className="examples-appearance-status" style={{ marginInlineStart: "auto" }}>
+            {renderAppearanceStatus({ theme, density, direction })}
+          </span>
+        ) : null}
       </div>
       {children}
     </div>

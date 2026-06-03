@@ -6,7 +6,9 @@
     <title>hbfs-grid basic example</title>
   </head>
   <body>
-    <main id="app"></main>
+    <!-- Plain mount node. The harness (src/main.tsx) renders the single <main> landmark plus the
+         <nav> examples rail itself, so there is exactly one main on the page for the axe specs. -->
+    <div id="app"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

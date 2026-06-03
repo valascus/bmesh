@@ -82,6 +82,8 @@ Custom properties prefixed with `--hbfs-grid-` are allowed. Structural layout, s
 `pointer-events`
 `position`
 `touch-action`
+`user-select`
+`-webkit-user-select`
 `white-space`
 `z-index`
 

@@ -264,7 +264,11 @@ export const useGridInteractions = <TRow>(
       if (event.shiftKey) {
         setExplicitSelection(
           api,
-          extendRowSelection(snapshot.selection, rowId, snapshot.rowIdByIndex),
+          // Resolve the Shift-range against the full cache so the anchor can be outside the
+          // mounted window; fall back to single-row replace when an endpoint is unresolvable.
+          extendRowSelection(snapshot.selection, rowId, (anchorId, focusId) =>
+            api.getRowRangeIds(anchorId, focusId),
+          ),
         );
       } else if (event.ctrlKey || event.metaKey) {
         setExplicitSelection(api, toggleRowSelection(snapshot.selection, rowId));
