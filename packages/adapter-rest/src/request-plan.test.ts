@@ -1,4 +1,4 @@
-import { Operator, type FilterExpr, type Query } from "@bgrid/core";
+import { Operator, type FilterExpr, type Query } from "@hbfs-grid/core";
 import { describe, expect, it } from "vitest";
 import { defaultEncodeFilter, flattenFilterParams, planRequest } from "./request-plan";
 

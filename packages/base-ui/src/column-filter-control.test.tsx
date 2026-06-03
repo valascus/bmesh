@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AdapterResult, GridApi, GridSnapshot, NormalizedColumn } from "@bgrid/core";
-import type { ColumnFilterSlotContext } from "@bgrid/react";
+import type { AdapterResult, GridApi, GridSnapshot, NormalizedColumn } from "@hbfs-grid/core";
+import type { ColumnFilterSlotContext } from "@hbfs-grid/react";
 import { BGridColumnFilterControl } from "./column-filter-control";
 
 interface Row {
@@ -117,7 +117,7 @@ describe("BGridColumnFilterControl", () => {
     render(<BGridColumnFilterControl context={makeContext()} defaultOpen />);
 
     expect(screen.getByRole("button", { name: "Filter: Account" })).toBeTruthy();
-    const popover = document.querySelector("[data-bgrid-column-filter-popover]");
+    const popover = document.querySelector("[data-hbfs-grid-column-filter-popover]");
     expect(popover?.getAttribute("role")).not.toBe("dialog");
     expect(popover?.getAttribute("aria-modal")).toBeNull();
   });

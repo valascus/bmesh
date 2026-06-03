@@ -14,7 +14,7 @@ import type {
   Selection,
   SortClause,
   TotalCountPrecision,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 import type { ReactNode } from "react";
 import type { CustomRendererRegistry, ReactColumnOverlay } from "./react-column-overlay";
 import type { RequestConfirm } from "../interactions/run-row-action";

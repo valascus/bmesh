@@ -1,5 +1,5 @@
-import type { GridToolbarContext } from "@bgrid/react";
-import { formatChipLabel } from "@bgrid/react";
+import type { GridToolbarContext } from "@hbfs-grid/react";
+import { formatChipLabel } from "@hbfs-grid/react";
 import { defaultFilterMessages } from "./filter-messages";
 
 export interface DefaultFilterChipBarProps<TRow> {
@@ -27,12 +27,12 @@ export const DefaultFilterChipBar = <TRow,>({ context }: DefaultFilterChipBarPro
   };
 
   return (
-    <div className="bgrid-filter-chip-bar">
+    <div className="hbfs-grid-filter-chip-bar">
       {entries.map(([columnId, model]) => {
         const column = columns.get(columnId);
         if (!column) return null;
         return (
-          <span className="bgrid-filter-chip" key={columnId}>
+          <span className="hbfs-grid-filter-chip" key={columnId}>
             <span>
               {formatChipLabel({
                 column,

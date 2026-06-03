@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BGridExportMenu } from "@bgrid/base-ui";
-import { BGrid, downloadBlob, printGrid, useGridApi } from "@bgrid/react";
+import { BGridExportMenu } from "@hbfs-grid/base-ui";
+import { BGrid, downloadBlob, printGrid, useGridApi } from "@hbfs-grid/react";
 import "./styles";
 import {
   dataColumns,
@@ -14,9 +14,9 @@ import { ExampleShell, GridFrame } from "./example-shell";
 
 /**
  * Export + print: the base-ui `BGridExportMenu` (CSV + Print, no Excel item since the examples app
- * does not depend on the optional `@bgrid/export-excel` package) plus two bare test hooks. The
+ * does not depend on the optional `@hbfs-grid/export-excel` package) plus two bare test hooks. The
  * "export-csv" button mirrors the resulting CSV into a hidden `<pre data-testid="export-output">`
- * so bgrid-export.spec can assert the RFC-4180 content (full filtered set, CRLF, quoting) without
+ * so hbfs-grid-export.spec can assert the RFC-4180 content (full filtered set, CRLF, quoting) without
  * intercepting a real download. The "print-grid" button drives the idempotent `printGrid(api)`
  * devirtualize→print→restore flow. Uses the data-only columns (no actions column) for a clean grid.
  */
@@ -45,7 +45,7 @@ export const ExportExample = () => {
 
   return (
     <ExampleShell
-      title="bgrid — export & print"
+      title="hbfs-grid — export & print"
       toolbarExtras={
         <>
           <BGridExportMenu api={api} fileName="rows" />

@@ -1,5 +1,5 @@
-import type { GridApi } from "@bgrid/core";
-import { isRowSelected } from "@bgrid/core";
+import type { GridApi } from "@hbfs-grid/core";
+import { isRowSelected } from "@hbfs-grid/core";
 import type { MouseEvent } from "react";
 
 const anchorOf = (event: MouseEvent<HTMLElement>) => {

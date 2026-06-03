@@ -89,10 +89,10 @@ const isZeroPadding = (value: string): boolean => {
 
 const isAllowedDeclaration = (decl: Declaration): boolean => {
   const property = decl.prop.toLowerCase();
-  if (property.startsWith("--bgrid-")) return true;
+  if (property.startsWith("--hbfs-grid-")) return true;
   if (paddingProperties.has(property)) return isZeroPadding(decl.value);
   if (property === "outline-offset") {
-    return /^var\(--bgrid-[^)]+\)$/.test(decl.value.trim());
+    return /^var\(--hbfs-grid-[^)]+\)$/.test(decl.value.trim());
   }
   return allowedStructuralProperties.has(property) && !bannedVisualProperties.has(property);
 };

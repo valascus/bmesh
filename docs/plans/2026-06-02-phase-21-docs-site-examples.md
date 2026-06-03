@@ -17,14 +17,14 @@
 - `docs/plans/2026-05-19-phase-09-detail-rows.md` (format/tone exemplar)
 - `apps/docs/astro.config.mjs`, `apps/docs/package.json`, `apps/docs/tsconfig.json`, `apps/docs/src/pages/index.astro`, `apps/docs/src/content/overview.md`
 - `apps/examples/package.json`, `apps/examples/vite.config.ts`, `apps/examples/src/main.tsx`, `apps/examples/src/basic.tsx`, `apps/examples/index.html`, `apps/examples/tsconfig.json`
-- `apps/examples/tests/bgrid-a11y.spec.ts`, `apps/examples/tests/smoke.spec.ts`
+- `apps/examples/tests/hbfs-grid-a11y.spec.ts`, `apps/examples/tests/smoke.spec.ts`
 - `playwright.config.ts`, `vitest.config.ts`, `tsconfig.base.json`, root `package.json`, `tsconfig.json`
 - `.github/workflows/ci.yml`
 - `packages/core/src/index.ts`, `packages/react/src/index.ts` (real exported symbols for the API appendix entry points)
 
 ## Prerequisites (consumed, NOT implemented here)
 
-- **Pre-21 Release-foundation scope lock (owned by the Phase 22 / Pre-21 plan, Part A).** The canonical npm scope is **locked before Phase 21**. This plan assumes the locked scope is **`@bgrid`** (the scope already used by every `package.json` in the tree: `@bgrid/core`, `@bgrid/react`, `@bgrid/themes`, `@bgrid/base-ui`, …). All install/import copy and the Astro `site`/`base` config below use `@bgrid`. **If Pre-21 locked the fallback `@bgrid-io` instead, Task 9 (`astro.config.mjs` `site`/`base`) and every install/import snippet in Tasks 11–14 must use that scope** — this is the single substitution point. Do not re-decide the scope here.
+- **Pre-21 Release-foundation scope lock (owned by the Phase 22 / Pre-21 plan, Part A).** The canonical npm scope is **locked before Phase 21**. This plan assumes the locked scope is **`@hbfs-grid`** (the scope already used by every `package.json` in the tree: `@hbfs-grid/core`, `@hbfs-grid/react`, `@hbfs-grid/themes`, `@hbfs-grid/base-ui`, …). All install/import copy and the Astro `site`/`base` config below use `@hbfs-grid`. **If Pre-21 locked the fallback `@hbfs-grid-io` instead, Task 9 (`astro.config.mjs` `site`/`base`) and every install/import snippet in Tasks 11–14 must use that scope** — this is the single substitution point. Do not re-decide the scope here.
 - **Per-phase feature docs already shipped (DoD of Phases 10–20).** Each feature phase added its own docs section + runnable example as a DoD item (design spec §5 preamble, D3). Phase 21 owns *infrastructure*, not the per-feature prose. Where a feature section does not yet exist (because its phase has not landed), this plan creates a **stub content file** with frontmatter + a one-line "documented in Phase NN" note so the nav and search index are complete; the owning phase fills the body. Do not duplicate feature prose that already exists.
 
 ## Scope Commitments (design spec §5 "Phase 21")
@@ -32,7 +32,7 @@
 1. `apps/docs` is an Astro site with **React islands that share example components with `apps/examples` Playwright fixtures** (single source of truth in `apps/examples/src/examples/*`).
 2. **Getting-started** page and **FAQ** page.
 3. A dedicated **"headless vs batteries-included"** page.
-4. **≥1 deliberately unstyled headless example** (no `@bgrid/themes`, no `@bgrid/base-ui`, structural CSS only) rendered in both the examples harness and the docs.
+4. **≥1 deliberately unstyled headless example** (no `@hbfs-grid/themes`, no `@hbfs-grid/base-ui`, structural CSS only) rendered in both the examples harness and the docs.
 5. **Hybrid API docs:** hand-written narrative + a **TypeDoc API appendix that is CI-gated** (the docs build fails on a broken TypeDoc reference).
 6. **Pagefind** search + **Shiki** code highlighting.
 7. **Migration / recipes** content.
@@ -64,7 +64,7 @@
 
 ### Astro docs site (new infrastructure under `apps/docs`)
 
-- **Modify** `apps/docs/package.json` — add `@astrojs/react`, `@astrojs/mdx`, `react`, `react-dom`, `astro-pagefind`, `pagefind`, `typedoc`, `@bgrid/*` workspace deps + scripts (`build:api`, `build`, `pagefind`).
+- **Modify** `apps/docs/package.json` — add `@astrojs/react`, `@astrojs/mdx`, `react`, `react-dom`, `astro-pagefind`, `pagefind`, `typedoc`, `@hbfs-grid/*` workspace deps + scripts (`build:api`, `build`, `pagefind`).
 - **Modify** `apps/docs/astro.config.mjs` — `site`/`base`, `react()`, `mdx()`, `pagefind()` integrations, `@examples` Vite alias to `apps/examples/src`, Shiki theme config.
 - **Modify** `apps/docs/tsconfig.json` — include `react-jsx` settings via base extends + JSX for islands.
 - **Create** `apps/docs/src/components/ExampleIsland.tsx` — a thin React island that resolves a manifest id and renders the shared component (`client:only="react"`).
@@ -78,7 +78,7 @@
 - **Modify** `apps/docs/src/pages/index.astro` — landing page (replaces the `<pre>` dump) using `DocsLayout`.
 - **Create** `apps/docs/src/pages/headless-vs-batteries.astro` — embeds **both** the unstyled-headless and batteries islands side by side.
 - **Create** `apps/docs/public/llms.txt` — machine-readable doc index.
-- **Create** `apps/docs/typedoc.json` — TypeDoc config; entry points = `@bgrid/core` + `@bgrid/react` `src/index.ts`; output to `apps/docs/src/pages/api`; `treatWarningsAsErrors: true` (the CI gate).
+- **Create** `apps/docs/typedoc.json` — TypeDoc config; entry points = `@hbfs-grid/core` + `@hbfs-grid/react` `src/index.ts`; output to `apps/docs/src/pages/api`; `treatWarningsAsErrors: true` (the CI gate).
 - **Modify** `apps/docs/README.md` — how to run/build/deploy the site.
 - **Delete (via overwrite)** `apps/docs/src/content/overview.md` is retained for back-compat reference but no longer the index source; left untouched.
 
@@ -177,7 +177,7 @@ export interface ExampleDefinition {
   readonly title: string;
   /** One-sentence description rendered above the example. */
   readonly summary: string;
-  /** True when the example mounts optional batteries (@bgrid/themes, @bgrid/base-ui). */
+  /** True when the example mounts optional batteries (@hbfs-grid/themes, @hbfs-grid/base-ui). */
   readonly usesBatteries: boolean;
   /** The React component rendered by both apps/examples and apps/docs. */
   readonly component: ComponentType;
@@ -202,9 +202,9 @@ Create `apps/examples/src/examples/headless-unstyled.tsx` with a minimal real he
 
 ```tsx
 import { useState } from "react";
-import { InMemoryAdapter, type ColumnDef } from "@bgrid/core";
-import { BGrid, useGridApi } from "@bgrid/react";
-import "@bgrid/react/styles.css";
+import { InMemoryAdapter, type ColumnDef } from "@hbfs-grid/core";
+import { BGrid, useGridApi } from "@hbfs-grid/react";
+import "@hbfs-grid/react/styles.css";
 
 interface HeadlessRow {
   id: string;
@@ -247,7 +247,7 @@ export const examples: ExampleManifest = [
   {
     id: "batteries-basic",
     title: "Batteries-included grid",
-    summary: "The full grid with @bgrid/themes and @bgrid/base-ui controls mounted.",
+    summary: "The full grid with @hbfs-grid/themes and @hbfs-grid/base-ui controls mounted.",
     usesBatteries: true,
     component: BatteriesBasicExample,
   },
@@ -285,11 +285,11 @@ Commit: `feat(examples): add shared example manifest and unstyled headless examp
 **Files:**
 
 - Modify: `apps/examples/src/main.tsx` (full file, currently 7 lines)
-- Create: `apps/examples/tests/bgrid-examples-router.spec.ts`
+- Create: `apps/examples/tests/hbfs-grid-examples-router.spec.ts`
 
 - [ ] **Step 1: Write the failing Playwright fixture for manifest routing**
 
-Create `apps/examples/tests/bgrid-examples-router.spec.ts`:
+Create `apps/examples/tests/hbfs-grid-examples-router.spec.ts`:
 
 ```ts
 import { expect, test } from "@playwright/test";
@@ -353,11 +353,11 @@ Commit: `feat(examples): mount examples by manifest id via ?example query`
 **Files:**
 
 - Modify: `apps/examples/src/examples/headless-unstyled.tsx`
-- Create: `apps/examples/tests/bgrid-headless-unstyled.spec.ts`
+- Create: `apps/examples/tests/hbfs-grid-headless-unstyled.spec.ts`
 
 - [ ] **Step 1: Write the failing fixture test (expects a window handle + no theme attribute)**
 
-Create `apps/examples/tests/bgrid-headless-unstyled.spec.ts`:
+Create `apps/examples/tests/hbfs-grid-headless-unstyled.spec.ts`:
 
 ```ts
 import AxeBuilder from "@axe-core/playwright";
@@ -371,8 +371,8 @@ test.beforeEach(async ({ page }) => {
 test("renders rows with structural CSS only and no theme attribute", async ({ page }) => {
   const shell = page.locator("[data-headless-unstyled]");
   await expect(shell).toBeVisible();
-  await expect(shell).not.toHaveAttribute("data-bgrid-theme", /.+/);
-  await expect(page.locator("[data-headless-unstyled] [data-bgrid-row-id]").first()).toBeVisible();
+  await expect(shell).not.toHaveAttribute("data-hbfs-grid-theme", /.+/);
+  await expect(page.locator("[data-headless-unstyled] [data-hbfs-grid-row-id]").first()).toBeVisible();
 });
 
 test("unstyled headless grid has zero axe violations", async ({ page }) => {
@@ -394,9 +394,9 @@ Edit `apps/examples/src/examples/headless-unstyled.tsx`. Add a typed `Window` au
 
 ```tsx
 import { useEffect, useState } from "react";
-import { InMemoryAdapter, type ColumnDef, type GridApi } from "@bgrid/core";
-import { BGrid, useGridApi } from "@bgrid/react";
-import "@bgrid/react/styles.css";
+import { InMemoryAdapter, type ColumnDef, type GridApi } from "@hbfs-grid/core";
+import { BGrid, useGridApi } from "@hbfs-grid/react";
+import "@hbfs-grid/react/styles.css";
 ```
 
 Add after the `rows` constant:
@@ -451,7 +451,7 @@ Replace `apps/docs/package.json` with:
 
 ```json
 {
-  "name": "@bgrid/docs",
+  "name": "@hbfs-grid/docs",
   "private": true,
   "type": "module",
   "scripts": {
@@ -463,11 +463,11 @@ Replace `apps/docs/package.json` with:
   "dependencies": {
     "@astrojs/mdx": "^4.0.0",
     "@astrojs/react": "^4.0.0",
-    "@bgrid/base-ui": "workspace:*",
-    "@bgrid/core": "workspace:*",
-    "@bgrid/react": "workspace:*",
-    "@bgrid/themes": "workspace:*",
-    "@bgrid/examples": "workspace:*",
+    "@hbfs-grid/base-ui": "workspace:*",
+    "@hbfs-grid/core": "workspace:*",
+    "@hbfs-grid/react": "workspace:*",
+    "@hbfs-grid/themes": "workspace:*",
+    "@hbfs-grid/examples": "workspace:*",
     "astro": "^5.0.0",
     "astro-pagefind": "^1.6.0",
     "pagefind": "^1.3.0",
@@ -486,7 +486,7 @@ Replace `apps/docs/package.json` with:
 
 Run: `bun install`
 
-Expected: PASS — Bun resolves `@bgrid/examples` (the `apps/examples` package name) and the public deps. If `pagefind`/`typedoc`/`@astrojs/*` versions are unavailable, Bun reports the nearest resolvable version; pin to whatever Bun installs and note it. (The lockfile already contains `astro@5.18.1` + `shiki@3.23.0`.)
+Expected: PASS — Bun resolves `@hbfs-grid/examples` (the `apps/examples` package name) and the public deps. If `pagefind`/`typedoc`/`@astrojs/*` versions are unavailable, Bun reports the nearest resolvable version; pin to whatever Bun installs and note it. (The lockfile already contains `astro@5.18.1` + `shiki@3.23.0`.)
 
 - [ ] **Step 3: Configure Astro integrations + the `@examples` alias**
 
@@ -503,7 +503,7 @@ const examplesSrc = fileURLToPath(new URL("../examples/src", import.meta.url));
 
 export default defineConfig({
   site: "https://server-solutions.github.io",
-  base: "/bgrid",
+  base: "/hbfs-grid",
   integrations: [react(), mdx(), pagefind()],
   markdown: {
     shikiConfig: { theme: "github-dark", wrap: true },
@@ -518,7 +518,7 @@ export default defineConfig({
 });
 ```
 
-(The `site`/`base` use the locked `@bgrid` scope's GitHub Pages target. If Pre-21 locked a different org/repo, update `site`/`base` only.)
+(The `site`/`base` use the locked `@hbfs-grid` scope's GitHub Pages target. If Pre-21 locked a different org/repo, update `site`/`base` only.)
 
 - [ ] **Step 4: Allow JSX islands in the docs tsconfig**
 
@@ -594,7 +594,7 @@ interface Props {
   description?: string;
 }
 
-const { title, description = "bgrid documentation" } = Astro.props;
+const { title, description = "hbfs-grid documentation" } = Astro.props;
 const base = import.meta.env.BASE_URL;
 const docs = (await getCollection("docs")).sort((a, b) => a.data.order - b.data.order);
 const groups = ["start", "concepts", "features", "reference"] as const;
@@ -605,14 +605,14 @@ const groups = ["start", "concepts", "features", "reference"] as const;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title} · bgrid</title>
+    <title>{title} · hbfs-grid</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
   </head>
   <body>
     <a href="#main" class="skip-link">Skip to content</a>
     <header>
-      <a href={base}><strong>bgrid</strong></a>
+      <a href={base}><strong>hbfs-grid</strong></a>
       <Search id="search" className="docs-search" data-pagefind-ui />
     </header>
     <div class="docs-shell">
@@ -650,29 +650,29 @@ Create `apps/docs/src/content/docs/getting-started.md`:
 ```md
 ---
 title: Getting started
-summary: Install bgrid, render a grid against the in-memory adapter, and add batteries.
+summary: Install hbfs-grid, render a grid against the in-memory adapter, and add batteries.
 group: start
 order: 1
 ---
 
-`bgrid` is a framework-agnostic data grid. The required, neutral packages are
-`@bgrid/core` (pure logic) and `@bgrid/react` (a structural-CSS-only React shell).
+`hbfs-grid` is a framework-agnostic data grid. The required, neutral packages are
+`@hbfs-grid/core` (pure logic) and `@hbfs-grid/react` (a structural-CSS-only React shell).
 Everything visual is optional batteries you opt into.
 
 ## Install
 
 ```sh
-bun add @bgrid/core @bgrid/react
+bun add @hbfs-grid/core @hbfs-grid/react
 # optional batteries
-bun add @bgrid/themes @bgrid/base-ui
+bun add @hbfs-grid/themes @hbfs-grid/base-ui
 ```
 
 ## Render a grid
 
 ```tsx
-import { InMemoryAdapter, type ColumnDef } from "@bgrid/core";
-import { BGrid, useGridApi } from "@bgrid/react";
-import "@bgrid/react/styles.css";
+import { InMemoryAdapter, type ColumnDef } from "@hbfs-grid/core";
+import { BGrid, useGridApi } from "@hbfs-grid/react";
+import "@hbfs-grid/react/styles.css";
 
 interface Row {
   id: string;
@@ -695,8 +695,8 @@ export const Example = () => {
 };
 ```
 
-That grid is fully functional and headless. Add `@bgrid/themes` CSS imports and the
-`@bgrid/base-ui` controls when you want a styled, batteries-included experience —
+That grid is fully functional and headless. Add `@hbfs-grid/themes` CSS imports and the
+`@hbfs-grid/base-ui` controls when you want a styled, batteries-included experience —
 see [Headless vs batteries-included](./headless-vs-batteries).
 ```
 
@@ -755,9 +755,9 @@ import DocsLayout from "../layouts/DocsLayout.astro";
 const base = import.meta.env.BASE_URL;
 ---
 
-<DocsLayout title="bgrid" description="A headless, batteries-optional data grid for finance-scale datasets.">
+<DocsLayout title="hbfs-grid" description="A headless, batteries-optional data grid for finance-scale datasets.">
   <p>
-    bgrid is a framework-agnostic TypeScript data grid. Start with the neutral core and
+    hbfs-grid is a framework-agnostic TypeScript data grid. Start with the neutral core and
     React shell, then opt into themes, BaseUI controls, adapters, and finance helpers.
   </p>
   <ul>
@@ -881,13 +881,13 @@ import DocsLayout from "../layouts/DocsLayout.astro";
 
 <DocsLayout
   title="Headless vs batteries-included"
-  description="bgrid runs fully headless on @bgrid/core + @bgrid/react, with optional batteries."
+  description="hbfs-grid runs fully headless on @hbfs-grid/core + @hbfs-grid/react, with optional batteries."
 >
   <p>
-    The required, neutral packages — <code>@bgrid/core</code> and
-    <code>@bgrid/react</code> — render a fully functional grid with structural CSS only.
-    Optional batteries (<code>@bgrid/themes</code>, <code>@bgrid/base-ui</code>,
-    <code>@bgrid/finance</code>) layer on visuals and controls without changing the core.
+    The required, neutral packages — <code>@hbfs-grid/core</code> and
+    <code>@hbfs-grid/react</code> — render a fully functional grid with structural CSS only.
+    Optional batteries (<code>@hbfs-grid/themes</code>, <code>@hbfs-grid/base-ui</code>,
+    <code>@hbfs-grid/finance</code>) layer on visuals and controls without changing the core.
   </p>
 
   <h2>Headless (structural CSS only)</h2>
@@ -895,7 +895,7 @@ import DocsLayout from "../layouts/DocsLayout.astro";
   <ExampleEmbed id="headless-unstyled" />
 
   <h2>Batteries-included</h2>
-  <p>The same grid with <code>@bgrid/themes</code> CSS and <code>@bgrid/base-ui</code> controls.</p>
+  <p>The same grid with <code>@hbfs-grid/themes</code> CSS and <code>@hbfs-grid/base-ui</code> controls.</p>
   <ExampleEmbed id="batteries-basic" />
 </DocsLayout>
 ```
@@ -907,7 +907,7 @@ Create `apps/docs/src/content/docs/headless-vs-batteries.md`:
 ```md
 ---
 title: Headless vs batteries-included
-summary: How bgrid stays usable headless and what each optional battery adds.
+summary: How hbfs-grid stays usable headless and what each optional battery adds.
 group: concepts
 order: 5
 ---
@@ -959,19 +959,19 @@ group: start
 order: 2
 ---
 
-## Is bgrid usable without any styling?
+## Is hbfs-grid usable without any styling?
 
-Yes. `@bgrid/core` + `@bgrid/react` render a fully functional grid with structural CSS only.
+Yes. `@hbfs-grid/core` + `@hbfs-grid/react` render a fully functional grid with structural CSS only.
 See the [headless example](../headless-vs-batteries).
 
 ## Do I have to use BaseUI?
 
-No. `@bgrid/base-ui` is an optional battery. `@bgrid/react` never imports BaseUI.
+No. `@hbfs-grid/base-ui` is an optional battery. `@hbfs-grid/react` never imports BaseUI.
 
 ## How do I connect my own backend?
 
-Implement the `Adapter` contract from `@bgrid/core`, or use `@bgrid/adapter-kit` to do the
-plumbing. The shipped `@bgrid/adapter-rest` and DataSourceLoader adapters are built on the kit.
+Implement the `Adapter` contract from `@hbfs-grid/core`, or use `@hbfs-grid/adapter-kit` to do the
+plumbing. The shipped `@hbfs-grid/adapter-rest` and DataSourceLoader adapters are built on the kit.
 
 ## Is the grid accessible?
 
@@ -986,15 +986,15 @@ Create `apps/docs/src/content/docs/migration.md`:
 ```md
 ---
 title: Migration
-summary: Moving from a DevExtreme DataGrid or a hand-rolled table to bgrid.
+summary: Moving from a DevExtreme DataGrid or a hand-rolled table to hbfs-grid.
 group: reference
 order: 80
 ---
 
 ## From DevExtreme DataGrid
 
-Use `@bgrid/adapter-devextreme-datasource-loader` to speak the `DevExtreme.AspNet.Data`
-`loadOptions`-over-HTTP protocol. The adapter translates bgrid's `Query` into `LoadOptions`
+Use `@hbfs-grid/adapter-devextreme-datasource-loader` to speak the `DevExtreme.AspNet.Data`
+`loadOptions`-over-HTTP protocol. The adapter translates hbfs-grid's `Query` into `LoadOptions`
 (range → skip/take, sort, filter array DSL, group, summaries) behind a `DataSourceLoaderStore` seam.
 
 ## From a hand-rolled table
@@ -1026,7 +1026,7 @@ Set `detailRows: true` on `useGridApi` and pass a `renderDetail` slot to `<BGrid
 
 ## Share grid state in a URL
 
-Use `useUrlState(api)` from `@bgrid/react` to read/write the serialized state in the URL hash.
+Use `useUrlState(api)` from `@hbfs-grid/react` to read/write the serialized state in the URL hash.
 ```
 
 - [ ] **Step 4: Generate the feature stubs (only where the owning phase has not landed)**
@@ -1087,7 +1087,7 @@ Create `apps/docs/typedoc.json`:
   "skipErrorChecking": false,
   "githubPages": false,
   "readme": "none",
-  "name": "bgrid API"
+  "name": "hbfs-grid API"
 }
 ```
 
@@ -1097,7 +1097,7 @@ Create `apps/docs/typedoc.json`:
 
 Run: `bun --cwd apps/docs run build:api`
 
-Expected: PASS — TypeDoc resolves `@bgrid/core` + `@bgrid/react` public entry points and writes Markdown/HTML pages into `apps/docs/src/pages/api`. If it fails, the failure is a *real* broken reference in a package doc comment — fix the comment in the owning package (out of scope to invent here; record as a gap if encountered).
+Expected: PASS — TypeDoc resolves `@hbfs-grid/core` + `@hbfs-grid/react` public entry points and writes Markdown/HTML pages into `apps/docs/src/pages/api`. If it fails, the failure is a *real* broken reference in a package doc comment — fix the comment in the owning package (out of scope to invent here; record as a gap if encountered).
 
 - [ ] **Step 3: Ignore the generated API output**
 
@@ -1202,25 +1202,25 @@ Commit: `feat(docs): wire pagefind search index and verify shiki highlighting`
 Create `apps/docs/public/llms.txt` (served verbatim from the site root by Astro's `public/` passthrough):
 
 ```
-# bgrid
+# hbfs-grid
 
 > A framework-agnostic, headless TypeScript data grid for large datasets and account
-> workflows. Required neutral packages: @bgrid/core (pure logic) and @bgrid/react (structural
-> CSS-only React shell). Optional batteries: @bgrid/themes, @bgrid/base-ui, @bgrid/finance,
-> @bgrid/adapter-kit, @bgrid/adapter-rest, @bgrid/adapter-devextreme-datasource-loader,
-> @bgrid/export-excel, @bgrid/i18n-i18next, @bgrid/multi-grid.
+> workflows. Required neutral packages: @hbfs-grid/core (pure logic) and @hbfs-grid/react (structural
+> CSS-only React shell). Optional batteries: @hbfs-grid/themes, @hbfs-grid/base-ui, @hbfs-grid/finance,
+> @hbfs-grid/adapter-kit, @hbfs-grid/adapter-rest, @hbfs-grid/adapter-devextreme-datasource-loader,
+> @hbfs-grid/export-excel, @hbfs-grid/i18n-i18next, @hbfs-grid/multi-grid.
 
 ## Docs
 
-- [Getting started](https://server-solutions.github.io/bgrid/getting-started): Install and render a grid.
-- [Headless vs batteries-included](https://server-solutions.github.io/bgrid/headless-vs-batteries): What runs without any styling and what each battery adds.
-- [FAQ](https://server-solutions.github.io/bgrid/faq): Scope, batteries, adapters, accessibility.
-- [Migration](https://server-solutions.github.io/bgrid/migration): From DevExtreme or a hand-rolled table.
-- [Recipes](https://server-solutions.github.io/bgrid/recipes): Task-oriented snippets.
-- [API reference](https://server-solutions.github.io/bgrid/api): Generated TypeDoc appendix for @bgrid/core and @bgrid/react.
+- [Getting started](https://server-solutions.github.io/hbfs-grid/getting-started): Install and render a grid.
+- [Headless vs batteries-included](https://server-solutions.github.io/hbfs-grid/headless-vs-batteries): What runs without any styling and what each battery adds.
+- [FAQ](https://server-solutions.github.io/hbfs-grid/faq): Scope, batteries, adapters, accessibility.
+- [Migration](https://server-solutions.github.io/hbfs-grid/migration): From DevExtreme or a hand-rolled table.
+- [Recipes](https://server-solutions.github.io/hbfs-grid/recipes): Task-oriented snippets.
+- [API reference](https://server-solutions.github.io/hbfs-grid/api): Generated TypeDoc appendix for @hbfs-grid/core and @hbfs-grid/react.
 ```
 
-(URLs use the locked `@bgrid` scope's GH-Pages base `/bgrid`. If Pre-21 locked a different repo/base, update the absolute URLs — same substitution point as `astro.config.mjs`.)
+(URLs use the locked `@hbfs-grid` scope's GH-Pages base `/hbfs-grid`. If Pre-21 locked a different repo/base, update the absolute URLs — same substitution point as `astro.config.mjs`.)
 
 - [ ] **Step 2: Build and verify `llms.txt` is served from the root**
 
@@ -1251,7 +1251,7 @@ Create `apps/docs/tests/docs-axe.spec.ts`:
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-const pages = ["/bgrid/", "/bgrid/getting-started", "/bgrid/faq", "/bgrid/headless-vs-batteries"];
+const pages = ["/hbfs-grid/", "/hbfs-grid/getting-started", "/hbfs-grid/faq", "/hbfs-grid/headless-vs-batteries"];
 
 for (const path of pages) {
   test(`${path} has zero axe violations`, async ({ page }) => {
@@ -1283,7 +1283,7 @@ export default defineConfig({
   webServer: {
     command: "bun run build:api && bun run build && astro preview --host 127.0.0.1 --port 4321",
     cwd: ".",
-    url: "http://127.0.0.1:4321/bgrid/",
+    url: "http://127.0.0.1:4321/hbfs-grid/",
     reuseExistingServer: false,
     timeout: 180_000,
   },
@@ -1319,9 +1319,9 @@ Create `apps/docs/lighthouserc.json`:
     "collect": {
       "staticDistDir": "./dist",
       "url": [
-        "http://localhost/bgrid/index.html",
-        "http://localhost/bgrid/getting-started/index.html",
-        "http://localhost/bgrid/faq/index.html"
+        "http://localhost/hbfs-grid/index.html",
+        "http://localhost/hbfs-grid/getting-started/index.html",
+        "http://localhost/hbfs-grid/faq/index.html"
       ],
       "numberOfRuns": 1
     },
@@ -1469,9 +1469,9 @@ Commit: `ci(docs): add github-pages deploy workflow separate from release`
 Replace `apps/docs/README.md`:
 
 ```md
-# bgrid docs
+# hbfs-grid docs
 
-The Astro documentation site for bgrid. React islands share their example components with the
+The Astro documentation site for hbfs-grid. React islands share their example components with the
 `apps/examples` Playwright fixtures (`apps/examples/src/examples/manifest.ts`), so a documented
 example and its test render the identical UI.
 
@@ -1501,7 +1501,7 @@ The standard DoD lists "registering any new message keys in the core catalog." P
 
 Run: `git diff --stat packages/core/src` (within this phase's commits)
 
-Expected: empty — Phase 21 touches no `@bgrid/core` source, so there are no new `BGridMessageKey` entries to register. Record this no-op in the Self-Review.
+Expected: empty — Phase 21 touches no `@hbfs-grid/core` source, so there are no new `BGridMessageKey` entries to register. Record this no-op in the Self-Review.
 
 - [ ] **Step 3: Update the roadmap INDEX**
 
@@ -1581,13 +1581,13 @@ After all pass, set Phase 21 "Impl complete" to `- [x]` in `docs/plans/INDEX.md`
 
 ## Phase 21 Self-Review Notes
 
-- **Single source of truth for examples.** Both apps import `apps/examples/src/examples/manifest.ts`; the docs island and the Playwright fixture mount the same component (§5 "sharing example components with apps/examples Playwright fixtures"). The `@examples` Vite alias (docs) + `@bgrid/examples` workspace dep make the import path explicit and typed.
-- **Deliberately unstyled headless example.** `headless-unstyled.tsx` imports only `@bgrid/core` + `@bgrid/react` + `@bgrid/react/styles.css` (structural CSS) — no `@bgrid/themes`, no `@bgrid/base-ui`, no `data-bgrid-theme`. The fixture asserts the absence of a theme attribute (§5 "≥1 deliberately unstyled headless example").
+- **Single source of truth for examples.** Both apps import `apps/examples/src/examples/manifest.ts`; the docs island and the Playwright fixture mount the same component (§5 "sharing example components with apps/examples Playwright fixtures"). The `@examples` Vite alias (docs) + `@hbfs-grid/examples` workspace dep make the import path explicit and typed.
+- **Deliberately unstyled headless example.** `headless-unstyled.tsx` imports only `@hbfs-grid/core` + `@hbfs-grid/react` + `@hbfs-grid/react/styles.css` (structural CSS) — no `@hbfs-grid/themes`, no `@hbfs-grid/base-ui`, no `data-hbfs-grid-theme`. The fixture asserts the absence of a theme attribute (§5 "≥1 deliberately unstyled headless example").
 - **CI-gated TypeDoc.** `treatWarningsAsErrors: true` in `typedoc.json` makes a broken API reference fail `build:api`, which the docs workflow runs before the site build (§5 "TypeDoc API appendix (CI-gated)").
 - **Pagefind + Shiki.** Pagefind via `astro-pagefind` integration + the `pagefind --site dist` build step; Shiki is Astro's bundled highlighter, verified by the `astro-code` assertion (§5).
 - **Separate deploy.** `.github/workflows/docs.yml` deploys to Pages and contains no publish step; `ci.yml` is untouched; the release workflow is Phase 22 (§5 "Docs deploy SEPARATE from the release workflow", §6 sequencing).
 - **Lighthouse/axe budget in CI.** Axe runs as a Playwright spec (hard gate) + Lighthouse CI with accessibility ≥ 0.95 and SEO ≥ 0.9 as `error` assertions (§5).
-- **Scope consumption, not decision.** The plan consumes the Pre-21 locked scope (`@bgrid`) at exactly two substitution points (`astro.config.mjs` `site`/`base` and the absolute URLs in `llms.txt`); it does not re-decide the scope (Task-0 ownership: this phase owns nothing foundational).
+- **Scope consumption, not decision.** The plan consumes the Pre-21 locked scope (`@hbfs-grid`) at exactly two substitution points (`astro.config.mjs` `site`/`base` and the absolute URLs in `llms.txt`); it does not re-decide the scope (Task-0 ownership: this phase owns nothing foundational).
 - **Per-phase DoD.** Docs section (the whole site), runnable example (the new unstyled-headless fixture), message-key registration (verified no-op — Phase 21 touches no core source), and a Changeset (empty-release record because docs/examples are private).
 - **Feature prose ownership.** Phase 21 creates feature stubs only where the owning phase has not landed and never overwrites an existing feature doc; the per-phase DoD owns the prose (design spec §5 preamble, D3).
 - **No placeholders.** Every code/config step shows real, complete content. Two corrections are inlined (the `headless-vs-batteries` route collision in Task 8 Step 2, and the Pagefind stylesheet import path in Task 11 Step 2) rather than left as ambiguity.

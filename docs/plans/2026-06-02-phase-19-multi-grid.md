@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Each task is one TDD loop: write a failing test, run it (expect FAIL), write the minimal implementation, run it (expect PASS), commit.
 
-**Goal:** Ship `@bgrid/multi-grid` — a pair-only coordinator that scrolls partner rows into view and applies replace-on-interaction per-direction visual highlight across two `GridApi`s — on top of the owned core primitives `findAbsoluteIndexByRowId`, `GridScrollEvent.source`, and the absolute-index scroll path.
+**Goal:** Ship `@hbfs-grid/multi-grid` — a pair-only coordinator that scrolls partner rows into view and applies replace-on-interaction per-direction visual highlight across two `GridApi`s — on top of the owned core primitives `findAbsoluteIndexByRowId`, `GridScrollEvent.source`, and the absolute-index scroll path.
 
-**Architecture:** `@bgrid/core` gains a row-cache row-id→absolute-index lookup, a `source: 'user' | 'api'` discriminator on `GridScrollEvent`, and an absolute-index scroll path so `scrollToRow` can scroll to a cached-but-off-projection partner (set `viewport.scrollTop` so the index mounts, then DOM-refine via the existing `pendingScrollRequest`). `@bgrid/multi-grid` is a new optional package (peer-deps core + react): a framework-neutral `createMultiGrid` coordinator that subscribes to two grids' `rowClick`/`rowFocus`/`scroll` channels, keeps an internal `(gridName, rowId)` match index, and emits `onPair`/`onClearPair`; plus a thin `<MultiGrid>` React layout wrapper. The coordinator never syncs real selection — only the `.bgrid-paired-highlight` class on the public `.bgrid-row` box (consuming T0.7).
+**Architecture:** `@hbfs-grid/core` gains a row-cache row-id→absolute-index lookup, a `source: 'user' | 'api'` discriminator on `GridScrollEvent`, and an absolute-index scroll path so `scrollToRow` can scroll to a cached-but-off-projection partner (set `viewport.scrollTop` so the index mounts, then DOM-refine via the existing `pendingScrollRequest`). `@hbfs-grid/multi-grid` is a new optional package (peer-deps core + react): a framework-neutral `createMultiGrid` coordinator that subscribes to two grids' `rowClick`/`rowFocus`/`scroll` channels, keeps an internal `(gridName, rowId)` match index, and emits `onPair`/`onClearPair`; plus a thin `<MultiGrid>` React layout wrapper. The coordinator never syncs real selection — only the `.hbfs-grid-paired-highlight` class on the public `.hbfs-grid-row` box (consuming T0.7).
 
 **Tech Stack:** ESM TypeScript strict (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Bun workspace, Vitest (`node` + `happy-dom` projects), React 19, `@testing-library/react`, Playwright + `@axe-core/playwright` in `apps/examples`, oxfmt formatting, Conventional Commits, Changesets.
 
@@ -14,7 +14,7 @@
 
 - `docs/plans/2026-06-02-phases-10-22-design.md` — §3 (T0.4/T0.7), §5 Phase 19, §4 roster, §6 sequencing, §8 glossary, §9 deferred.
 - `docs/adr/0006-multi-grid-coordination-via-external-package.md` (incl. the 2026-06-02 pair-only amendment).
-- `docs/adr/0014-render-composition-host-box-separation.md` (the public `.bgrid-row` box carries highlight classes; T0.7).
+- `docs/adr/0014-render-composition-host-box-separation.md` (the public `.hbfs-grid-row` box carries highlight classes; T0.7).
 - `packages/core/src/grid/row-cache.ts` — `RowCache<TRow>`, `RowCacheEntry<TRow>` (`startIndex`, `length`, `rowIdByIndex`).
 - `packages/core/src/grid/events.ts` — `GridScrollEvent`, `RowClickEvent`, `RowFocusEvent`, `createChannel`.
 - `packages/core/src/grid/grid-api.ts` — `GridApi<TRow>` surface (`events`, `scrollToRow`, `highlight`, `clearHighlight`).
@@ -25,7 +25,7 @@
 
 ## Prerequisites (CONSUMED — already implemented by the owning earlier phases; do NOT re-implement)
 
-- **T0.7 (Phase 10):** `snapshot.highlights` is rendered onto the public `.bgrid-row` box via the T0.4 composer. This phase reads `gridApi.highlight(rowIds, ".bgrid-paired-highlight")` / `clearHighlight(className)` and assumes those classes land on the row box. If the highlight render path is not yet wired when this phase starts, raise it as a blocking dependency rather than re-implementing it here.
+- **T0.7 (Phase 10):** `snapshot.highlights` is rendered onto the public `.hbfs-grid-row` box via the T0.4 composer. This phase reads `gridApi.highlight(rowIds, ".hbfs-grid-paired-highlight")` / `clearHighlight(className)` and assumes those classes land on the row box. If the highlight render path is not yet wired when this phase starts, raise it as a blocking dependency rather than re-implementing it here.
 - Phases 2/3/4: the row cache (`createRowCache`), the React shell row pool, and the interaction surface (`_notifyRowClick` / `_notifyRowFocus`, `events.rowClick` / `events.rowFocus` / `events.scroll`) already exist.
 
 ## Scope Commitments
@@ -34,7 +34,7 @@
   - `RowCache.findAbsoluteIndexByRowId(viewKey, rowId): number | undefined`.
   - `GridScrollEvent.source: 'user' | 'api'` — `'user'` for DOM-driven viewport scroll, `'api'` for programmatic scroll.
   - The absolute-index scroll path: when `scrollToRow(rowId)` targets a cached-but-off-projection row, resolve its absolute index, set `viewport.scrollTop` so the row mounts, then DOM-refine through the existing `pendingScrollRequest`. Handles synthetic-row (group/detail) projected-offset shifts because the cache's `rowIdByIndex` is already the *projected render-row* index.
-- **`@bgrid/multi-grid` package (Tasks 4–9):**
+- **`@hbfs-grid/multi-grid` package (Tasks 4–9):**
   - Pure `createMatchSet(matches)` building a `(gridName, rowId)` index over `MatchSet` rows (`leftIds`/`rightIds` cardinality-agnostic).
   - `createMultiGrid({ grids, matchSet, pairing, layout, ... })` taking two already-created `GridApi`s; subscribes to `rowClick`/`rowFocus`/`scroll`; replace-on-interaction per-direction highlight; 3 partner tiers (in-window / cached-off-projection / unloaded); `onPair`/`onClearPair` callbacks; `destroy()` removing every listener.
   - `<MultiGrid>` thin React wrapper: side-by-side / stacked layout; mounts the coordinator and tears it down on unmount.
@@ -57,7 +57,7 @@ export interface GridScrollEvent {
 findAbsoluteIndexByRowId(viewKey: string, rowId: string): number | undefined;
 ```
 
-`@bgrid/multi-grid` public surface (`packages/multi-grid/src/index.ts`):
+`@hbfs-grid/multi-grid` public surface (`packages/multi-grid/src/index.ts`):
 
 ```ts
 export interface GridMatch {
@@ -102,7 +102,7 @@ export interface CreateMultiGridOptions {
   matchSet: MatchSet;
   /** Which interaction triggers pairing. Default "click". */
   pairing?: "click" | "focus";
-  highlightClassName?: string; // default "bgrid-paired-highlight" (CSS class token, no dot)
+  highlightClassName?: string; // default "hbfs-grid-paired-highlight" (CSS class token, no dot)
   scrollPartnerIntoView?: boolean; // default true
   onPair?: (event: PairEvent) => void;
   onClearPair?: () => void;
@@ -153,7 +153,7 @@ Core (modify):
 - `packages/react/src/components/viewport.tsx` — apply programmatic `viewport.scrollTop` to the DOM container.
 - `packages/react/src/components/viewport.test.tsx` — programmatic scroll sync test.
 
-`@bgrid/multi-grid` (create):
+`@hbfs-grid/multi-grid` (create):
 
 - `packages/multi-grid/package.json` — add deps/peer-deps/exports (modify existing skeleton).
 - `packages/multi-grid/src/match-set.ts` — `createMatchSet` + `MatchIndex`.
@@ -168,9 +168,9 @@ Core (modify):
 Config / DoD (modify/create):
 
 - `vitest.config.ts` — add a `multi-grid` happy-dom project.
-- `packages/themes/src/light.css` + `packages/themes/src/dark.css` — `.bgrid-paired-highlight` colors.
+- `packages/themes/src/light.css` + `packages/themes/src/dark.css` — `.hbfs-grid-paired-highlight` colors.
 - `apps/examples/src/multi-grid.tsx` (create) + `apps/examples/src/main.tsx` (modify) — runnable example.
-- `apps/examples/tests/bgrid-multi-grid.spec.ts` (create) — Playwright + axe coverage.
+- `apps/examples/tests/hbfs-grid-multi-grid.spec.ts` (create) — Playwright + axe coverage.
 - `apps/docs/src/content/multi-grid.md` (create) — docs section.
 - `.changeset/phase-nineteen-multi-grid.md` (create) — Changeset.
 - `docs/plans/INDEX.md` (modify) — mark Phase 19 plan written.
@@ -518,7 +518,7 @@ it("applies a programmatic viewport.scrollTop to the DOM container", () => {
     </BGridProvider>,
   );
 
-  const container = document.querySelector(".bgrid-viewport") as HTMLElement;
+  const container = document.querySelector(".hbfs-grid-viewport") as HTMLElement;
   expect(container.scrollTop).toBe(320);
 });
 ```
@@ -558,7 +558,7 @@ Expected: PASS.
 
 `git commit -am "feat(core,react): absolute-index scroll path for off-projection rows"`
 
-### Task 4: `@bgrid/multi-grid` package wiring
+### Task 4: `@hbfs-grid/multi-grid` package wiring
 
 **Files:**
 
@@ -573,7 +573,7 @@ Replace `packages/multi-grid/package.json` with:
 
 ```json
 {
-  "name": "@bgrid/multi-grid",
+  "name": "@hbfs-grid/multi-grid",
   "version": "0.0.0",
   "files": ["dist", "README.md"],
   "type": "module",
@@ -588,8 +588,8 @@ Replace `packages/multi-grid/package.json` with:
     "build": "cd ../.. && BGRID_TSDOWN_PACKAGE=multi-grid bun run build:packages"
   },
   "dependencies": {
-    "@bgrid/core": "workspace:*",
-    "@bgrid/react": "workspace:*"
+    "@hbfs-grid/core": "workspace:*",
+    "@hbfs-grid/react": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",
@@ -605,7 +605,7 @@ Replace `packages/multi-grid/package.json` with:
 In `vitest.config.ts`, add to the `workspaceAlias` map:
 
 ```ts
-  "@bgrid/multi-grid": resolve("packages/multi-grid/src/index.ts"),
+  "@hbfs-grid/multi-grid": resolve("packages/multi-grid/src/index.ts"),
 ```
 
 and add a fourth project in the `projects` array (after the `base-ui` project):
@@ -626,7 +626,7 @@ and add a fourth project in the `projects` array (after the `base-ui` project):
 Create `packages/multi-grid/src/types.ts`:
 
 ```ts
-import type { GridApi } from "@bgrid/core";
+import type { GridApi } from "@hbfs-grid/core";
 import type { ReactNode } from "react";
 
 export interface GridMatch {
@@ -863,8 +863,8 @@ Create `packages/multi-grid/src/coordinator.test.ts`. Build two real grids over 
 
 ```ts
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createGrid, InMemoryAdapter, type GridApi } from "@bgrid/core";
-import { createManualScheduler, type ManualScheduler } from "@bgrid/core/testing";
+import { createGrid, InMemoryAdapter, type GridApi } from "@hbfs-grid/core";
+import { createManualScheduler, type ManualScheduler } from "@hbfs-grid/core/testing";
 import { createMatchSet } from "./match-set";
 import { createMultiGrid } from "./coordinator";
 import type { MultiGridCoordinator } from "./types";
@@ -873,7 +873,7 @@ interface Row {
   id: string;
 }
 
-const HL = "bgrid-paired-highlight";
+const HL = "hbfs-grid-paired-highlight";
 const rows = (ids: readonly string[]): Row[] => ids.map((id) => ({ id }));
 const getRowId = (row: Row): string => row.id;
 
@@ -973,7 +973,7 @@ Expected: FAIL — `./coordinator` not found.
 Create `packages/multi-grid/src/coordinator.ts`:
 
 ```ts
-import type { GridApi } from "@bgrid/core";
+import type { GridApi } from "@hbfs-grid/core";
 import { buildMatchIndex } from "./match-set";
 import type {
   CreateMultiGridOptions,
@@ -985,8 +985,8 @@ import type {
 } from "./types";
 
 // A classList token (no leading dot). The T0.7 composer applies it verbatim to the public
-// `.bgrid-row` box; the CSS selector in @bgrid/themes is `.bgrid-paired-highlight`.
-const DEFAULT_HIGHLIGHT_CLASS = "bgrid-paired-highlight";
+// `.hbfs-grid-row` box; the CSS selector in @hbfs-grid/themes is `.hbfs-grid-paired-highlight`.
+const DEFAULT_HIGHLIGHT_CLASS = "hbfs-grid-paired-highlight";
 
 /**
  * Classifies a partner row by render tier using public API only:
@@ -1244,8 +1244,8 @@ Create `packages/multi-grid/src/multi-grid.test.tsx`:
 ```tsx
 import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { createGrid, InMemoryAdapter, type GridApi } from "@bgrid/core";
-import { createManualScheduler } from "@bgrid/core/testing";
+import { createGrid, InMemoryAdapter, type GridApi } from "@hbfs-grid/core";
+import { createManualScheduler } from "@hbfs-grid/core/testing";
 import { createMatchSet } from "./match-set";
 import { MultiGrid } from "./multi-grid";
 
@@ -1284,9 +1284,9 @@ describe("<MultiGrid>", () => {
         {[<div key="l">left-grid</div>, <div key="r">right-grid</div>]}
       </MultiGrid>,
     );
-    const root = container.querySelector(".bgrid-multi-grid") as HTMLElement;
+    const root = container.querySelector(".hbfs-grid-multi-grid") as HTMLElement;
     expect(root).not.toBeNull();
-    expect(root.getAttribute("data-bgrid-multi-grid-layout")).toBe("side-by-side");
+    expect(root.getAttribute("data-hbfs-grid-multi-grid-layout")).toBe("side-by-side");
     expect(root.style.flexDirection).toBe("row");
     expect(root.textContent).toContain("left-grid");
     expect(root.textContent).toContain("right-grid");
@@ -1307,8 +1307,8 @@ describe("<MultiGrid>", () => {
         {[<div key="l">left</div>, <div key="r">right</div>]}
       </MultiGrid>,
     );
-    const root = container.querySelector(".bgrid-multi-grid") as HTMLElement;
-    expect(root.getAttribute("data-bgrid-multi-grid-layout")).toBe("stacked");
+    const root = container.querySelector(".hbfs-grid-multi-grid") as HTMLElement;
+    expect(root.getAttribute("data-hbfs-grid-multi-grid-layout")).toBe("stacked");
     expect(root.style.flexDirection).toBe("column");
   });
 
@@ -1331,7 +1331,7 @@ describe("<MultiGrid>", () => {
     );
 
     left._notifyRowClick("L1", { shift: false, ctrl: false, meta: false, alt: false });
-    expect(highlightSpy).toHaveBeenCalledWith(["R1"], "bgrid-paired-highlight");
+    expect(highlightSpy).toHaveBeenCalledWith(["R1"], "hbfs-grid-paired-highlight");
 
     highlightSpy.mockClear();
     unmount();
@@ -1409,8 +1409,8 @@ export const MultiGrid = (props: MultiGridProps): ReactElement => {
 
   return (
     <div
-      className="bgrid-multi-grid"
-      data-bgrid-multi-grid-layout={layout}
+      className="hbfs-grid-multi-grid"
+      data-hbfs-grid-multi-grid-layout={layout}
       style={{
         display: "flex",
         flexDirection: layout === "stacked" ? "column" : "row",
@@ -1420,10 +1420,10 @@ export const MultiGrid = (props: MultiGridProps): ReactElement => {
         blockSize: "100%",
       }}
     >
-      <div className="bgrid-multi-grid-pane" style={{ flex: "1 1 0", minInlineSize: 0, minBlockSize: 0 }}>
+      <div className="hbfs-grid-multi-grid-pane" style={{ flex: "1 1 0", minInlineSize: 0, minBlockSize: 0 }}>
         {children[0]}
       </div>
-      <div className="bgrid-multi-grid-pane" style={{ flex: "1 1 0", minInlineSize: 0, minBlockSize: 0 }}>
+      <div className="hbfs-grid-multi-grid-pane" style={{ flex: "1 1 0", minInlineSize: 0, minBlockSize: 0 }}>
         {children[1]}
       </div>
     </div>
@@ -1431,7 +1431,7 @@ export const MultiGrid = (props: MultiGridProps): ReactElement => {
 };
 ```
 
-> Layout is structural-only inline flex (no colors), so the package needs no shipped CSS file and no entry in the React structural-CSS audit (which guards `packages/react/src/styles.css`). `side-by-side` => `flex-direction: row`; `stacked` => `column`. The host page sizes the `.bgrid-multi-grid` container (the example wraps it in a `height: 100vh` div).
+> Layout is structural-only inline flex (no colors), so the package needs no shipped CSS file and no entry in the React structural-CSS audit (which guards `packages/react/src/styles.css`). `side-by-side` => `flex-direction: row`; `stacked` => `column`. The host page sizes the `.hbfs-grid-multi-grid` container (the example wraps it in a `height: 100vh` div).
 
 > Note: the wrappers passed to `createMultiGrid` always read `callbacksRef.current.onPair` / `.onClearPair`, so the latest `onPair`/`onClearPair` props take effect without tearing the coordinator down — and there is no self-referential recursion.
 
@@ -1463,13 +1463,13 @@ Expected: PASS.
 
 - [ ] **Step 1: Add the highlight class to light theme**
 
-The CSS selector is `.bgrid-paired-highlight`; the coordinator passes the bare token `bgrid-paired-highlight` to `highlight()` (no leading dot — it becomes a `classList` entry on the public `.bgrid-row` box via the T0.7 composer). The existing `highlights` store keeps the token verbatim (the core integration test at `create-grid.integration.test.ts:1125` uses a dotless `"paired"` token), so the dotless token is correct. Append to `packages/themes/src/light.css`:
+The CSS selector is `.hbfs-grid-paired-highlight`; the coordinator passes the bare token `hbfs-grid-paired-highlight` to `highlight()` (no leading dot — it becomes a `classList` entry on the public `.hbfs-grid-row` box via the T0.7 composer). The existing `highlights` store keeps the token verbatim (the core integration test at `create-grid.integration.test.ts:1125` uses a dotless `"paired"` token), so the dotless token is correct. Append to `packages/themes/src/light.css`:
 
 ```css
-:where(.bgrid-row.bgrid-paired-highlight),
-:where(.bgrid-pinned-row.bgrid-paired-highlight) {
-  background-color: var(--bgrid-paired-highlight-bg, #fff3bf);
-  box-shadow: inset 2px 0 0 0 var(--bgrid-paired-highlight-accent, #f08c00);
+:where(.hbfs-grid-row.hbfs-grid-paired-highlight),
+:where(.hbfs-grid-pinned-row.hbfs-grid-paired-highlight) {
+  background-color: var(--hbfs-grid-paired-highlight-bg, #fff3bf);
+  box-shadow: inset 2px 0 0 0 var(--hbfs-grid-paired-highlight-accent, #f08c00);
 }
 ```
 
@@ -1478,21 +1478,21 @@ The CSS selector is `.bgrid-paired-highlight`; the coordinator passes the bare t
 Append to `packages/themes/src/dark.css`:
 
 ```css
-:where(.bgrid-row.bgrid-paired-highlight),
-:where(.bgrid-pinned-row.bgrid-paired-highlight) {
-  background-color: var(--bgrid-paired-highlight-bg, #4d3a00);
-  box-shadow: inset 2px 0 0 0 var(--bgrid-paired-highlight-accent, #ffd43b);
+:where(.hbfs-grid-row.hbfs-grid-paired-highlight),
+:where(.hbfs-grid-pinned-row.hbfs-grid-paired-highlight) {
+  background-color: var(--hbfs-grid-paired-highlight-bg, #4d3a00);
+  box-shadow: inset 2px 0 0 0 var(--hbfs-grid-paired-highlight-accent, #ffd43b);
 }
 ```
 
 - [ ] **Step 3: Note multi-grid structural classes in the allowlist doc**
 
-In `docs/STRUCTURAL-CSS-ALLOWLIST.md`, under the section that lists allowed bgrid structural class names, add a short paragraph (after the existing notes):
+In `docs/STRUCTURAL-CSS-ALLOWLIST.md`, under the section that lists allowed hbfs-grid structural class names, add a short paragraph (after the existing notes):
 
 ```md
 ## Multi-grid (Phase 19)
 
-`@bgrid/multi-grid` renders a structural `.bgrid-multi-grid` container (`data-bgrid-multi-grid-layout="side-by-side" | "stacked"`) with two `.bgrid-multi-grid-pane` children. These ship in `@bgrid/multi-grid` and carry layout only. The partner-highlight color contract is `.bgrid-paired-highlight` (applied to the public `.bgrid-row` / `.bgrid-pinned-row` box via the T0.7 highlight path); colors live in `@bgrid/themes`, never in the package CSS.
+`@hbfs-grid/multi-grid` renders a structural `.hbfs-grid-multi-grid` container (`data-hbfs-grid-multi-grid-layout="side-by-side" | "stacked"`) with two `.hbfs-grid-multi-grid-pane` children. These ship in `@hbfs-grid/multi-grid` and carry layout only. The partner-highlight color contract is `.hbfs-grid-paired-highlight` (applied to the public `.hbfs-grid-row` / `.hbfs-grid-pinned-row` box via the T0.7 highlight path); colors live in `@hbfs-grid/themes`, never in the package CSS.
 ```
 
 - [ ] **Step 4: Run the structural CSS audit + theme-affected tests**
@@ -1511,15 +1511,15 @@ Expected: PASS (the audit guards `packages/react/src/styles.css`, which is uncha
 
 - Create: `apps/examples/src/multi-grid.tsx`
 - Modify: `apps/examples/src/main.tsx`
-- Create: `apps/examples/tests/bgrid-multi-grid.spec.ts`
-- Modify: `apps/examples/package.json` (add `@bgrid/multi-grid` dependency)
+- Create: `apps/examples/tests/hbfs-grid-multi-grid.spec.ts`
+- Modify: `apps/examples/package.json` (add `@hbfs-grid/multi-grid` dependency)
 
 - [ ] **Step 1: Add the workspace dependency to the examples app**
 
 In `apps/examples/package.json`, add to `dependencies`:
 
 ```json
-    "@bgrid/multi-grid": "workspace:*",
+    "@hbfs-grid/multi-grid": "workspace:*",
 ```
 
 Run `bun install` to link it.
@@ -1530,12 +1530,12 @@ Create `apps/examples/src/multi-grid.tsx`:
 
 ```tsx
 import { useEffect, useState } from "react";
-import { InMemoryAdapter, type ColumnDef, type GridApi } from "@bgrid/core";
-import { BGrid, useGridApi } from "@bgrid/react";
-import { createMatchSet, MultiGrid } from "@bgrid/multi-grid";
-import "@bgrid/react/styles.css";
-import "@bgrid/themes/tokens.css";
-import "@bgrid/themes/light.css";
+import { InMemoryAdapter, type ColumnDef, type GridApi } from "@hbfs-grid/core";
+import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { createMatchSet, MultiGrid } from "@hbfs-grid/multi-grid";
+import "@hbfs-grid/react/styles.css";
+import "@hbfs-grid/themes/tokens.css";
+import "@hbfs-grid/themes/light.css";
 
 interface Bank {
   id: string;
@@ -1610,8 +1610,8 @@ export const MultiGridExample = () => {
   }, [bankApi, ledgerApi]);
 
   return (
-    <div data-bgrid-theme="light" style={{ height: "100vh", padding: 12 }}>
-      <h1>bgrid multi-grid</h1>
+    <div data-hbfs-grid-theme="light" style={{ height: "100vh", padding: 12 }}>
+      <h1>hbfs-grid multi-grid</h1>
       <MultiGrid
         grids={[
           { name: "bank", api: bankApi as GridApi<unknown> },
@@ -1648,7 +1648,7 @@ createRoot(container).render(<Root />);
 
 - [ ] **Step 4: Write the Playwright + axe spec**
 
-Create `apps/examples/tests/bgrid-multi-grid.spec.ts`:
+Create `apps/examples/tests/hbfs-grid-multi-grid.spec.ts`:
 
 ```ts
 import AxeBuilder from "@axe-core/playwright";
@@ -1660,11 +1660,11 @@ test("clicking a bank row highlights the matched ledger row", async ({ page }) =
     timeout: 10_000,
   });
 
-  const bankPane = page.locator(".bgrid-multi-grid-pane").first();
-  await bankPane.locator('[data-bgrid-row-id="B0"]').click();
+  const bankPane = page.locator(".hbfs-grid-multi-grid-pane").first();
+  await bankPane.locator('[data-hbfs-grid-row-id="B0"]').click();
 
   await expect(
-    page.locator('.bgrid-multi-grid-pane [data-bgrid-row-id="G0"].bgrid-paired-highlight'),
+    page.locator('.hbfs-grid-multi-grid-pane [data-hbfs-grid-row-id="G0"].hbfs-grid-paired-highlight'),
   ).toBeVisible();
 });
 
@@ -1682,7 +1682,7 @@ test("multi-grid example has no critical accessibility violations", async ({ pag
 
 Run: `bun run test:browser -- --grep multi-grid`
 
-Expected: PASS once the example builds. The CSS selector `.bgrid-paired-highlight` matches the dotless `classList` token `bgrid-paired-highlight` that the coordinator applies — these are intentionally aligned in Task 6 + Task 9.
+Expected: PASS once the example builds. The CSS selector `.hbfs-grid-paired-highlight` matches the dotless `classList` token `hbfs-grid-paired-highlight` that the coordinator applies — these are intentionally aligned in Task 6 + Task 9.
 
 - [ ] **Step 6: Commit**
 
@@ -1701,14 +1701,14 @@ Expected: PASS once the example builds. The CSS selector `.bgrid-paired-highligh
 Create `apps/docs/src/content/multi-grid.md`:
 
 ```md
-# Multi-grid (`@bgrid/multi-grid`)
+# Multi-grid (`@hbfs-grid/multi-grid`)
 
-`@bgrid/multi-grid` coordinates a **pair** of grids for finance workflows. It is an optional package that peer-depends on `@bgrid/core` and `@bgrid/react`; the base bundle never carries multi-grid plumbing.
+`@hbfs-grid/multi-grid` coordinates a **pair** of grids for finance workflows. It is an optional package that peer-depends on `@hbfs-grid/core` and `@hbfs-grid/react`; the base bundle never carries multi-grid plumbing.
 
 ## What it does
 
 - Takes two already-created `GridApi`s plus a `MatchSet` (`leftIds` / `rightIds`, supporting 1:1, 1:N, N:1, N:M).
-- On interaction (click by default; `pairing: "focus"` opt-in) it highlights the partner rows on the *other* grid with `.bgrid-paired-highlight` and scrolls the first partner into view.
+- On interaction (click by default; `pairing: "focus"` opt-in) it highlights the partner rows on the *other* grid with `.hbfs-grid-paired-highlight` and scrolls the first partner into view.
 - Highlight is **replace-on-interaction and per-direction**: a new interaction clears the previous highlight first.
 - It emits `onPair` (with `visibleCount` / `hiddenCount` partner tiers) and `onClearPair`.
 
@@ -1721,8 +1721,8 @@ Create `apps/docs/src/content/multi-grid.md`:
 ## Usage
 
 ```tsx
-import { createMatchSet, MultiGrid } from "@bgrid/multi-grid";
-import { BGrid, useGridApi } from "@bgrid/react";
+import { createMatchSet, MultiGrid } from "@hbfs-grid/multi-grid";
+import { BGrid, useGridApi } from "@hbfs-grid/react";
 
 const bankApi = useGridApi({ adapter: bankAdapter, getRowId });
 const ledgerApi = useGridApi({ adapter: ledgerAdapter, getRowId });
@@ -1736,7 +1736,7 @@ const matchSet = createMatchSet([{ leftIds: ["B0"], rightIds: ["G0", "G1"] }]);
 </MultiGrid>;
 ```
 
-Add `@bgrid/themes/light.css` (or `dark.css`) for the `.bgrid-paired-highlight` colors. The headless coordinator (`createMultiGrid`) is also exported for non-React hosts.
+Add `@hbfs-grid/themes/light.css` (or `dark.css`) for the `.hbfs-grid-paired-highlight` colors. The headless coordinator (`createMultiGrid`) is also exported for non-React hosts.
 ```
 
 - [ ] **Step 2: Write the Changeset**
@@ -1745,13 +1745,13 @@ Create `.changeset/phase-nineteen-multi-grid.md`:
 
 ```md
 ---
-"@bgrid/core": minor
-"@bgrid/react": minor
-"@bgrid/multi-grid": minor
-"@bgrid/themes": minor
+"@hbfs-grid/core": minor
+"@hbfs-grid/react": minor
+"@hbfs-grid/multi-grid": minor
+"@hbfs-grid/themes": minor
 ---
 
-Add `@bgrid/multi-grid`: a pair-only coordinator (`createMultiGrid`, `createMatchSet`, `<MultiGrid>`) that highlights and scrolls partner rows across two grids. Adds the supporting core primitives `RowCache.findAbsoluteIndexByRowId`, a `source: "user" | "api"` discriminator on `GridScrollEvent`, and an absolute-index scroll path so `scrollToRow` can reach cached-but-off-projection rows.
+Add `@hbfs-grid/multi-grid`: a pair-only coordinator (`createMultiGrid`, `createMatchSet`, `<MultiGrid>`) that highlights and scrolls partner rows across two grids. Adds the supporting core primitives `RowCache.findAbsoluteIndexByRowId`, a `source: "user" | "api"` discriminator on `GridScrollEvent`, and an absolute-index scroll path so `scrollToRow` can reach cached-but-off-projection rows.
 ```
 
 - [ ] **Step 3: Update the roadmap index**
@@ -1785,7 +1785,7 @@ Expected:
 ## Phase 19 Self-Review Notes
 
 - **Owned T0 implemented:** `findAbsoluteIndexByRowId` (Task 1), `GridScrollEvent.source` (Task 2), the absolute-index scroll path incl. synthetic-row offset handling (Task 3 — the cache's `rowIdByIndex` is the projected render-row index, so group/detail shifts are absorbed; the pixel approximation is DOM-refined).
-- **Consumed (not re-implemented):** T0.7 highlight rendering on the public `.bgrid-row` box (Phase 10). The coordinator only calls `highlight`/`clearHighlight`.
+- **Consumed (not re-implemented):** T0.7 highlight rendering on the public `.hbfs-grid-row` box (Phase 10). The coordinator only calls `highlight`/`clearHighlight`.
 - **§5 Phase 19 coverage:** `createMatchSet` (Task 5); `createMultiGrid` taking created `GridApi`s (Task 6); `<MultiGrid>` side-by-side/stacked (Task 8); replace-on-interaction per-direction highlight (Task 6); 3 partner tiers in-window/cached/unloaded (Tasks 6–7); `onPair`/`onClearPair` with visible/hidden counts (Tasks 6–7); internal `(gridName, rowId)` match index (Task 5); teardown zero-listeners test (Task 7); pair-only public API, no selection sync (Task 6).
 - **Deferred discipline:** no N>2 public API, no cross-grid selection sync/bulk targeting, no partner fetch for unloaded rows (v1 stores + lights on scroll-in).
 - **No new message keys** are introduced (visual-only coordinator), so the message-catalog DoD is a confirmed no-op.

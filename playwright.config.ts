@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "apps/examples/tests",
-  testIgnore: /bgrid-dist\.spec\.ts/,
+  testIgnore: /hbfs-grid-dist\.spec\.ts/,
   fullyParallel: true,
   reporter: "list",
   use: {

@@ -1,68 +1,68 @@
 :where(:root) {
-  --bgrid-color-surface: Canvas;
-  --bgrid-color-surface-raised: Canvas;
-  --bgrid-color-border: CanvasText;
-  --bgrid-color-text: CanvasText;
-  --bgrid-color-muted: GrayText;
-  --bgrid-color-accent: Highlight;
-  --bgrid-tone-danger-bg: Canvas;
-  --bgrid-tone-danger-fg: CanvasText;
-  --bgrid-tone-danger-border: CanvasText;
-  --bgrid-tone-success-bg: Canvas;
-  --bgrid-tone-success-fg: CanvasText;
-  --bgrid-tone-success-border: CanvasText;
-  --bgrid-tone-warning-bg: Canvas;
-  --bgrid-tone-warning-fg: CanvasText;
-  --bgrid-tone-warning-border: CanvasText;
-  --bgrid-tone-info-bg: Canvas;
-  --bgrid-tone-info-fg: CanvasText;
-  --bgrid-tone-info-border: CanvasText;
-  --bgrid-tone-neutral-bg: Canvas;
-  --bgrid-tone-neutral-fg: CanvasText;
-  --bgrid-tone-neutral-border: CanvasText;
-  --bgrid-row-height: 32px;
-  --bgrid-row-padding-block: 4px;
-  --bgrid-row-hover-bg: transparent;
-  --bgrid-row-selected-bg: transparent;
-  --bgrid-row-border-color: transparent;
-  --bgrid-cell-padding-inline: 8px;
-  --bgrid-cell-focus-outline-color: Highlight;
-  --bgrid-cell-focus-outline-width: 2px;
-  --bgrid-cell-focus-outline-offset: -2px;
-  --bgrid-header-bg: Canvas;
-  --bgrid-header-fg: CanvasText;
-  --bgrid-header-border-block-end: CanvasText;
-  --bgrid-header-resize-handle-color: CanvasText;
-  --bgrid-font-family: system-ui, sans-serif;
-  --bgrid-font-size: 13px;
-  --bgrid-font-size-compact: 12px;
-  --bgrid-font-size-comfortable: 14px;
-  --bgrid-numeric-font-variant: tabular-nums;
-  --bgrid-cell-flash-duration: 600ms;
+  --hbfs-grid-color-surface: Canvas;
+  --hbfs-grid-color-surface-raised: Canvas;
+  --hbfs-grid-color-border: CanvasText;
+  --hbfs-grid-color-text: CanvasText;
+  --hbfs-grid-color-muted: GrayText;
+  --hbfs-grid-color-accent: Highlight;
+  --hbfs-grid-tone-danger-bg: Canvas;
+  --hbfs-grid-tone-danger-fg: CanvasText;
+  --hbfs-grid-tone-danger-border: CanvasText;
+  --hbfs-grid-tone-success-bg: Canvas;
+  --hbfs-grid-tone-success-fg: CanvasText;
+  --hbfs-grid-tone-success-border: CanvasText;
+  --hbfs-grid-tone-warning-bg: Canvas;
+  --hbfs-grid-tone-warning-fg: CanvasText;
+  --hbfs-grid-tone-warning-border: CanvasText;
+  --hbfs-grid-tone-info-bg: Canvas;
+  --hbfs-grid-tone-info-fg: CanvasText;
+  --hbfs-grid-tone-info-border: CanvasText;
+  --hbfs-grid-tone-neutral-bg: Canvas;
+  --hbfs-grid-tone-neutral-fg: CanvasText;
+  --hbfs-grid-tone-neutral-border: CanvasText;
+  --hbfs-grid-row-height: 32px;
+  --hbfs-grid-row-padding-block: 4px;
+  --hbfs-grid-row-hover-bg: transparent;
+  --hbfs-grid-row-selected-bg: transparent;
+  --hbfs-grid-row-border-color: transparent;
+  --hbfs-grid-cell-padding-inline: 8px;
+  --hbfs-grid-cell-focus-outline-color: Highlight;
+  --hbfs-grid-cell-focus-outline-width: 2px;
+  --hbfs-grid-cell-focus-outline-offset: -2px;
+  --hbfs-grid-header-bg: Canvas;
+  --hbfs-grid-header-fg: CanvasText;
+  --hbfs-grid-header-border-block-end: CanvasText;
+  --hbfs-grid-header-resize-handle-color: CanvasText;
+  --hbfs-grid-font-family: system-ui, sans-serif;
+  --hbfs-grid-font-size: 13px;
+  --hbfs-grid-font-size-compact: 12px;
+  --hbfs-grid-font-size-comfortable: 14px;
+  --hbfs-grid-numeric-font-variant: tabular-nums;
+  --hbfs-grid-cell-flash-duration: 600ms;
 }
 
-:where([data-bgrid-column-type="number"]),
-:where([data-bgrid-column-type="currency"]) {
-  font-variant-numeric: var(--bgrid-numeric-font-variant);
+:where([data-hbfs-grid-column-type="number"]),
+:where([data-hbfs-grid-column-type="currency"]) {
+  font-variant-numeric: var(--hbfs-grid-numeric-font-variant);
   text-align: end;
 }
 
-:where(.bgrid-header-cell),
-:where(.bgrid-cell) {
-  padding-block: var(--bgrid-row-padding-block);
-  padding-inline: var(--bgrid-cell-padding-inline);
+:where(.hbfs-grid-header-cell),
+:where(.hbfs-grid-cell) {
+  padding-block: var(--hbfs-grid-row-padding-block);
+  padding-inline: var(--hbfs-grid-cell-padding-inline);
 }
 
-:where(.bgrid-header-cell) {
+:where(.hbfs-grid-header-cell) {
   display: flex;
   align-items: center;
   gap: 4px;
   padding-inline-end: calc(
-    var(--bgrid-cell-padding-inline) + var(--bgrid-column-resize-handle-width, 8px)
+    var(--hbfs-grid-cell-padding-inline) + var(--hbfs-grid-column-resize-handle-width, 8px)
   );
 }
 
-:where(.bgrid-header-cell-label) {
+:where(.hbfs-grid-header-cell-label) {
   flex: 1 1 auto;
   min-inline-size: 0;
   overflow: hidden;
@@ -70,7 +70,7 @@
   white-space: nowrap;
 }
 
-:where(.bgrid-header-cell-controls) {
+:where(.hbfs-grid-header-cell-controls) {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -78,21 +78,21 @@
   transition: opacity 120ms ease;
 }
 
-:where(.bgrid-header-cell:hover) :where(.bgrid-header-cell-controls),
-:where(.bgrid-header-cell:focus-within) :where(.bgrid-header-cell-controls),
-:where(.bgrid-header-cell-controls):has([data-popup-open]) {
+:where(.hbfs-grid-header-cell:hover) :where(.hbfs-grid-header-cell-controls),
+:where(.hbfs-grid-header-cell:focus-within) :where(.hbfs-grid-header-cell-controls),
+:where(.hbfs-grid-header-cell-controls):has([data-popup-open]) {
   opacity: 1;
 }
 
-:where(.bgrid-row) {
-  min-block-size: var(--bgrid-row-height);
+:where(.hbfs-grid-row) {
+  min-block-size: var(--hbfs-grid-row-height);
 }
 
-:where(.bgrid-cell-focused) {
-  outline: var(--bgrid-cell-focus-outline-width) solid var(--bgrid-cell-focus-outline-color);
+:where(.hbfs-grid-cell-focused) {
+  outline: var(--hbfs-grid-cell-focus-outline-width) solid var(--hbfs-grid-cell-focus-outline-color);
 }
 
-:where([data-bgrid-column-menu-trigger]) {
+:where([data-hbfs-grid-column-menu-trigger]) {
   appearance: none;
   background: transparent;
   border: 0;
@@ -101,7 +101,7 @@
   inline-size: 22px;
   block-size: 22px;
   border-radius: 4px;
-  color: var(--bgrid-color-muted);
+  color: var(--hbfs-grid-color-muted);
   cursor: pointer;
   font-size: 0;
   line-height: 1;
@@ -113,32 +113,32 @@
     color 120ms ease;
 }
 
-:where([data-bgrid-column-menu-trigger])::after {
+:where([data-hbfs-grid-column-menu-trigger])::after {
   content: "⋮";
   font-size: 16px;
   font-weight: 700;
 }
 
-:where([data-bgrid-column-menu-trigger]:hover),
-:where([data-bgrid-column-menu-trigger]:focus-visible),
-:where([data-bgrid-column-menu-trigger][data-popup-open]) {
+:where([data-hbfs-grid-column-menu-trigger]:hover),
+:where([data-hbfs-grid-column-menu-trigger]:focus-visible),
+:where([data-hbfs-grid-column-menu-trigger][data-popup-open]) {
   background: color-mix(in srgb, currentcolor 14%, transparent);
-  color: var(--bgrid-color-text);
+  color: var(--hbfs-grid-color-text);
 }
 
-:where([data-bgrid-column-menu]) {
-  background: var(--bgrid-color-surface);
-  color: var(--bgrid-color-text);
-  border: 1px solid var(--bgrid-color-border);
+:where([data-hbfs-grid-column-menu]) {
+  background: var(--hbfs-grid-color-surface);
+  color: var(--hbfs-grid-color-text);
+  border: 1px solid var(--hbfs-grid-color-border);
   border-radius: 6px;
   box-shadow: 0 6px 16px color-mix(in srgb, currentcolor 18%, transparent);
   padding: 4px;
   min-inline-size: 180px;
-  font-family: var(--bgrid-font-family);
-  font-size: var(--bgrid-font-size);
+  font-family: var(--hbfs-grid-font-family);
+  font-size: var(--hbfs-grid-font-size);
 }
 
-:where([data-bgrid-column-menu] [role="menuitem"]) {
+:where([data-hbfs-grid-column-menu] [role="menuitem"]) {
   display: block;
   padding-block: 6px;
   padding-inline: 10px;
@@ -147,18 +147,18 @@
   user-select: none;
 }
 
-:where([data-bgrid-column-menu] [role="menuitem"][data-highlighted]) {
+:where([data-hbfs-grid-column-menu] [role="menuitem"][data-highlighted]) {
   background: color-mix(in srgb, currentcolor 10%, transparent);
 }
 
-:where([data-bgrid-column-menu] [role="menuitem"][data-disabled]) {
-  color: var(--bgrid-color-muted);
+:where([data-hbfs-grid-column-menu] [role="menuitem"][data-disabled]) {
+  color: var(--hbfs-grid-color-muted);
   cursor: not-allowed;
 }
 
-:where([data-bgrid-column-menu] [role="separator"]) {
+:where([data-hbfs-grid-column-menu] [role="separator"]) {
   block-size: 0;
-  border-block-end: 1px solid var(--bgrid-color-border);
+  border-block-end: 1px solid var(--hbfs-grid-color-border);
   margin-block: 4px;
   margin-inline: 0;
 }

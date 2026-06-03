@@ -24,15 +24,15 @@ import { VirtualizationExample } from "./virtualization";
  * (`apps/docs`, via `getExampleById`) consume this manifest, so a doc page and its Playwright
  * fixture render byte-identical UI. Every existing `?example=<id>` fixture id is preserved here.
  *
- * `usesBatteries` marks entries that mount the optional batteries (`@bgrid/themes` /
- * `@bgrid/base-ui`). `batteries-basic` is the default; `headless-unstyled` is the deliberately
+ * `usesBatteries` marks entries that mount the optional batteries (`@hbfs-grid/themes` /
+ * `@hbfs-grid/base-ui`). `batteries-basic` is the default; `headless-unstyled` is the deliberately
  * unstyled, structural-CSS-only baseline.
  */
 export const examples: ExampleManifest = [
   {
     id: "batteries-basic",
     title: "Batteries-included grid",
-    summary: "The full grid with @bgrid/themes and @bgrid/base-ui controls mounted.",
+    summary: "The full grid with @hbfs-grid/themes and @hbfs-grid/base-ui controls mounted.",
     usesBatteries: true,
     component: BasicExample,
   },
@@ -146,7 +146,7 @@ export const examples: ExampleManifest = [
   {
     id: "finance",
     title: "Finance cells",
-    summary: "Status badges, signed deltas, and confidence bars from @bgrid/finance.",
+    summary: "Status badges, signed deltas, and confidence bars from @hbfs-grid/finance.",
     usesBatteries: true,
     component: FinanceExample,
   },

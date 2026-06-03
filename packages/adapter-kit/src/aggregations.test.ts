@@ -1,4 +1,4 @@
-import type { AggregationClause } from "@bgrid/core";
+import type { AggregationClause } from "@hbfs-grid/core";
 import { describe, expect, it } from "vitest";
 import { rekeyAggregations } from "./aggregations";
 

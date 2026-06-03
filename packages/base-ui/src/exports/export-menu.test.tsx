@@ -1,12 +1,12 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi } from "@bgrid/core";
+import type { GridApi } from "@hbfs-grid/core";
 import { BGridExportMenu } from "./export-menu";
 
 const downloadBlob = vi.fn((..._args: unknown[]) => {});
 const printGrid = vi.fn((..._args: unknown[]) => () => {});
 
-vi.mock("@bgrid/react", () => ({
+vi.mock("@hbfs-grid/react", () => ({
   downloadBlob: (...args: unknown[]) => downloadBlob(...args),
   printGrid: (...args: unknown[]) => printGrid(...args),
 }));
@@ -92,8 +92,8 @@ describe("BGridExportMenu", () => {
 
   it("reads item labels through the grid message catalog with fallbacks", async () => {
     const api = makeApi("status\r\nbreak", {
-      "bgrid.export.menuLabel": "Téléverser",
-      "bgrid.export.csv": "CSV export",
+      "hbfs-grid.export.menuLabel": "Téléverser",
+      "hbfs-grid.export.csv": "CSV export",
     });
     render(<BGridExportMenu api={api} />);
     expect(screen.getByRole("button", { name: "Téléverser" })).toBeTruthy();

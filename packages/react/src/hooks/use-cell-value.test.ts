@@ -3,7 +3,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { createElement, useRef, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
-import { InMemoryAdapter } from "@bgrid/core";
+import { InMemoryAdapter } from "@hbfs-grid/core";
 import { useCellValue } from "./use-cell-value";
 import { useGridApi } from "./use-grid-api";
 import { BGridProvider } from "./use-grid-api-context";

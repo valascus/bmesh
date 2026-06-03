@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, LastChange } from "@bgrid/core";
+import type { GridApi, LastChange } from "@hbfs-grid/core";
 import { createStyleComposer } from "../rendering/style-composer";
 import { DefaultTextCell } from "./default-text-cell";
 
@@ -30,7 +30,7 @@ const defaultCellProps = {
   columnType: "number",
   ariaSelected: false,
   ariaCurrent: false,
-  className: "bgrid-cell",
+  className: "hbfs-grid-cell",
   dataFocused: false,
   interactions: {},
 };
@@ -108,7 +108,7 @@ describe("<DefaultTextCell> flash", () => {
   afterEach(() => vi.useRealTimers());
 
   // Wire a real Phase-10/T0.4 composer over the rendered box so the flash attribute is written
-  // through the same `data-bgrid-cell-flash` path the production cell uses.
+  // through the same `data-hbfs-grid-cell-flash` path the production cell uses.
   const makeFlashApi = (
     listeners: Array<() => void>,
     getLastChange: (rowId: string) => LastChange | undefined,
@@ -160,20 +160,20 @@ describe("<DefaultTextCell> flash", () => {
     return { rerender };
   };
 
-  it("sets data-bgrid-cell-flash=up on an upward change tick then clears it", () => {
+  it("sets data-hbfs-grid-cell-flash=up on an upward change tick then clears it", () => {
     const listeners: Array<() => void> = [];
     let change: LastChange | undefined;
     const api = makeFlashApi(listeners, () => change);
     renderWithComposer(api, "r1");
     const cell = screen.getByRole("gridcell");
-    expect(cell.getAttribute("data-bgrid-cell-flash")).toBeNull();
+    expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
 
     change = { previousValue: 10, value: 42, direction: "up" };
     act(() => listeners[0]?.());
-    expect(cell.getAttribute("data-bgrid-cell-flash")).toBe("up");
+    expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBe("up");
 
     act(() => vi.advanceTimersByTime(700));
-    expect(cell.getAttribute("data-bgrid-cell-flash")).toBeNull();
+    expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
   });
 
   it("does not flash when getLastChange is undefined (net-zero burst)", () => {
@@ -182,7 +182,7 @@ describe("<DefaultTextCell> flash", () => {
     renderWithComposer(api, "r1");
     const cell = screen.getByRole("gridcell");
     act(() => listeners[0]?.());
-    expect(cell.getAttribute("data-bgrid-cell-flash")).toBeNull();
+    expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
   });
 
   it("cancels a pending flash when the cell recycles to a new rowId", () => {
@@ -195,10 +195,10 @@ describe("<DefaultTextCell> flash", () => {
     const { rerender } = renderWithComposer(api, "r1");
     act(() => listeners[0]?.());
     const cell = screen.getByRole("gridcell");
-    expect(cell.getAttribute("data-bgrid-cell-flash")).toBe("up");
+    expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBe("up");
 
     // Recycle this pooled node to a different rowId before the flash timer fires.
     act(() => rerender("r2"));
-    expect(cell.getAttribute("data-bgrid-cell-flash")).toBeNull();
+    expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
   });
 });

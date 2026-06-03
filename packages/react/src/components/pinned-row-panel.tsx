@@ -9,7 +9,7 @@ import {
   type FormatContext,
   type GridSnapshot,
   type NormalizedColumn,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 import { computeAriaColIndex } from "../aria/aria-attrs";
 import { computeHorizontalWindow } from "./horizontal-window";
 import { PinnedColumnPane } from "./pinned-column-pane";
@@ -92,8 +92,8 @@ export const PinnedRowPanel = <TRow,>({
         key={column.id}
         role="gridcell"
         aria-colindex={ariaColIndex}
-        className={["bgrid-cell", ...cellClasses].join(" ")}
-        data-bgrid-column-id={column.id}
+        className={["hbfs-grid-cell", ...cellClasses].join(" ")}
+        data-hbfs-grid-column-id={column.id}
         style={{ width: columnLayout.widths[column.id] ?? 120, ...cellStyle }}
       >
         {renderCell?.(row, column.id) ?? cellText(row, column, formatContext)}
@@ -104,8 +104,8 @@ export const PinnedRowPanel = <TRow,>({
   return (
     <div
       role="rowgroup"
-      className={`bgrid-pinned-panel bgrid-pinned-${position}`}
-      data-bgrid-pinned-position={position}
+      className={`hbfs-grid-pinned-panel hbfs-grid-pinned-${position}`}
+      data-hbfs-grid-pinned-position={position}
     >
       {pinnedRows.map((row, index) => {
         const rowId = getRowId(row);
@@ -124,14 +124,14 @@ export const PinnedRowPanel = <TRow,>({
         return (
           <div
             key={rowId}
-            className="bgrid-pinned-row-positioner"
+            className="hbfs-grid-pinned-row-positioner"
             style={{ position: "relative", height: viewport.rowHeight, width: "100%" }}
           >
             <div
               role="row"
               aria-rowindex={ariaRowIndex}
-              data-bgrid-pinned-row-id={rowId}
-              className={["bgrid-pinned-row", ...rowClasses].join(" ")}
+              data-hbfs-grid-pinned-row-id={rowId}
+              className={["hbfs-grid-pinned-row", ...rowClasses].join(" ")}
               style={rowStyle}
             >
               <PinnedColumnPane side="start">
@@ -148,9 +148,9 @@ export const PinnedRowPanel = <TRow,>({
                   ),
                 )}
               </PinnedColumnPane>
-              <div className="bgrid-row-main bgrid-pinned-row-main">
+              <div className="hbfs-grid-row-main hbfs-grid-pinned-row-main">
                 <div
-                  className="bgrid-row-inner"
+                  className="hbfs-grid-row-inner"
                   style={{
                     width: horizontalWindow.totalWidth,
                     transform: `translateX(${-viewport.scrollLeft}px)`,
@@ -159,7 +159,7 @@ export const PinnedRowPanel = <TRow,>({
                   {mainColumns.map((column, columnIndex) => (
                     <div
                       key={column.id}
-                      className="bgrid-cell-positioner"
+                      className="hbfs-grid-cell-positioner"
                       style={{
                         position: "absolute",
                         insetInlineStart: horizontalWindow.offsets[column.id] ?? 0,

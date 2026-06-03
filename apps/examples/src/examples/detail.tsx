@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BGrid, useGridApi } from "@bgrid/react";
+import { BGrid, useGridApi } from "@hbfs-grid/react";
 import "./styles";
 import {
   columns,
@@ -15,7 +15,7 @@ import { ExampleShell, GridFrame } from "./example-shell";
 /**
  * Detail: expandable detail rows via `renderDetail`. With detail rows configured the grid root is
  * a treegrid and parent/detail rows carry valid aria-expanded / aria-level. DEV globals exposed for
- * bgrid-detail-rows.spec (which calls `window.gridApi.focusCell`).
+ * hbfs-grid-detail-rows.spec (which calls `window.gridApi.focusCell`).
  */
 export const DetailExample = () => {
   const [adapter] = useState(() => makeAdapter({ rows: sampleRows, columns }));
@@ -28,7 +28,7 @@ export const DetailExample = () => {
   }, [api, adapter]);
 
   return (
-    <ExampleShell title="bgrid — detail rows">
+    <ExampleShell title="hbfs-grid — detail rows">
       <GridFrame>
         <BGrid {...detailSlots} api={api} />
       </GridFrame>

@@ -8,8 +8,8 @@ import type {
   GridSnapshot,
   NormalizedColumn,
   RowAction,
-} from "@bgrid/core";
-import { isRowSelected as isDataRowSelected } from "@bgrid/core";
+} from "@hbfs-grid/core";
+import { isRowSelected as isDataRowSelected } from "@hbfs-grid/core";
 import { useCustomRenderers } from "../hooks/use-grid-api-context";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import type { RangeMembershipPredicate } from "../interactions/selection-reducer";
@@ -19,7 +19,7 @@ import { handleCellContextMenu } from "../interactions/context-menu-events";
 import { ActionsCell } from "./actions-cell";
 import { DefaultTextCell, FLASH_DURATION_MS } from "./default-text-cell";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
-import type { BGridSlots, RenderContext } from "../types/bgrid-props";
+import type { BGridSlots, RenderContext } from "../types/hbfs-grid-props";
 
 const DEFAULT_ACTIONS_DISPLAY_MAX = 2;
 
@@ -170,10 +170,10 @@ export const Cell = <TRow,>({
     rangeMembershipPredicates.some((isInRange) => isInRange({ rowId, columnId: column.id }));
   const isSelected = isRowSelected || isInRangeSelection;
   const className = [
-    "bgrid-cell",
-    isFocused ? "bgrid-cell-focused" : "",
-    isRowSelected ? "bgrid-cell-selected" : "",
-    isInRangeSelection ? "bgrid-cell-range-selected" : "",
+    "hbfs-grid-cell",
+    isFocused ? "hbfs-grid-cell-focused" : "",
+    isRowSelected ? "hbfs-grid-cell-selected" : "",
+    isInRangeSelection ? "hbfs-grid-cell-range-selected" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -225,9 +225,9 @@ export const Cell = <TRow,>({
         aria-current={isFocused ? "true" : undefined}
         tabIndex={isFocused ? -1 : undefined}
         className={className}
-        data-bgrid-column-id={column.id}
-        data-bgrid-column-type={columnTypeOf(column)}
-        data-bgrid-focused={isFocused ? "true" : undefined}
+        data-hbfs-grid-column-id={column.id}
+        data-hbfs-grid-column-type={columnTypeOf(column)}
+        data-hbfs-grid-focused={isFocused ? "true" : undefined}
         {...interactionAttrs}
       >
         {overlay.renderCell({ value, row: currentRow, rowId, column, ctx })}
@@ -246,9 +246,9 @@ export const Cell = <TRow,>({
         aria-current={isFocused ? "true" : undefined}
         tabIndex={isFocused ? -1 : undefined}
         className={className}
-        data-bgrid-column-id={column.id}
-        data-bgrid-column-type={columnTypeOf(column)}
-        data-bgrid-focused={isFocused ? "true" : undefined}
+        data-hbfs-grid-column-id={column.id}
+        data-hbfs-grid-column-type={columnTypeOf(column)}
+        data-hbfs-grid-focused={isFocused ? "true" : undefined}
         {...interactionAttrs}
       >
         <Registered value={value} row={currentRow} rowId={rowId} column={column} ctx={ctx} />
@@ -264,8 +264,8 @@ export const Cell = <TRow,>({
         role="gridcell"
         aria-colindex={ariaColIndex}
         className={className}
-        data-bgrid-column-id={column.id}
-        data-bgrid-column-type={columnTypeOf(column)}
+        data-hbfs-grid-column-id={column.id}
+        data-hbfs-grid-column-type={columnTypeOf(column)}
         {...interactionAttrs}
       >
         <ActionsCell

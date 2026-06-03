@@ -1,8 +1,8 @@
 # Default owners for everything in the repo.
-*                                   @bgrid-io/maintainers
+*                                   @hbfs-grid-io/maintainers
 
 # Release tooling and governance require maintainer review.
-/.github/workflows/release.yml      @bgrid-io/maintainers
-/.changeset/config.json             @bgrid-io/maintainers
-/scripts/release/                   @bgrid-io/maintainers
-/docs/adr/                          @bgrid-io/maintainers
+/.github/workflows/release.yml      @hbfs-grid-io/maintainers
+/.changeset/config.json             @hbfs-grid-io/maintainers
+/scripts/release/                   @hbfs-grid-io/maintainers
+/docs/adr/                          @hbfs-grid-io/maintainers

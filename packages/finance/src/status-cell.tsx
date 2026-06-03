@@ -10,8 +10,8 @@ export const StatusCell = ({ value, values }: StatusCellProps) => {
   const resolved = resolveStatus(value, values);
   return (
     <span
-      className={`bgrid-cell-finance bgrid-cell-finance-status ${toneClassName(resolved.tone)}`}
-      data-bgrid-cell-finance-state={resolved.kind}
+      className={`hbfs-grid-cell-finance hbfs-grid-cell-finance-status ${toneClassName(resolved.tone)}`}
+      data-hbfs-grid-cell-finance-state={resolved.kind}
       aria-label={resolved.ariaLabel}
     >
       {resolved.text}

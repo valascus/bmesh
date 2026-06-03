@@ -1,19 +1,19 @@
-# Releasing bgrid
+# Releasing hbfs-grid
 
 ## Canonical npm scope (locked Pre-21)
 
-- **Canonical scope:** `@bgrid` (fallback `@bgrid-io` if `@bgrid` becomes unavailable).
-- **Verification (2026-06-02):** `npm view @bgrid/core` returned `404 Not Found` (scope unclaimed and reservable by the bgrid org). Re-run `npm view @bgrid/core` before the first publish to reconfirm.
+- **Canonical scope:** `@hbfs-grid` (fallback `@hbfs-grid-io` if `@hbfs-grid` becomes unavailable).
+- **Verification (2026-06-03):** `npm view @hbfs-grid/core` returned `404 Not Found` (scope unclaimed and reservable by the hbfs-grid org). Re-run `npm view @hbfs-grid/core` before the first publish to reconfirm.
 - This scope gates Phase 21's install/import doc copy and the Astro `site`/`base`, and Phase 22's publish workflow. Do **not** change it after 0.1.0 without a coordinated rename across every `package.json`, README, and doc.
 
 ## Versioning policy
 
-- **Fixed lockstep at 0.x.** Every shipped `@bgrid/*` package bumps to the same version on every release (Changesets `fixed` group). At 0.x a breaking change is a minor bump; we reserve `1.0.0` for "the adapter contract is stable and all v1 packages are published."
+- **Fixed lockstep at 0.x.** Every shipped `@hbfs-grid/*` package bumps to the same version on every release (Changesets `fixed` group). At 0.x a breaking change is a minor bump; we reserve `1.0.0` for "the adapter contract is stable and all v1 packages are published."
 
 ## Shipped vs private packages
 
-- **Published at 0.1.0:** `@bgrid/core`, `@bgrid/react`, `@bgrid/themes`, `@bgrid/base-ui`, `@bgrid/finance`, `@bgrid/export-excel`, `@bgrid/adapter-kit`, `@bgrid/adapter-rest`, `@bgrid/adapter-devextreme-datasource-loader`, `@bgrid/i18n-i18next`, `@bgrid/multi-grid` (~11 packages).
-- **Not published:** any package marked `private: true` (apps, and any future stub such as `@bgrid/adapter-devextreme-odata`, which is **deferred to v2 with no published stub**).
+- **Published at 0.1.0:** `@hbfs-grid/core`, `@hbfs-grid/react`, `@hbfs-grid/themes`, `@hbfs-grid/base-ui`, `@hbfs-grid/finance`, `@hbfs-grid/export-excel`, `@hbfs-grid/adapter-kit`, `@hbfs-grid/adapter-rest`, `@hbfs-grid/adapter-devextreme-datasource-loader`, `@hbfs-grid/i18n-i18next`, `@hbfs-grid/multi-grid` (~11 packages).
+- **Not published:** any package marked `private: true` (apps, and any future stub such as `@hbfs-grid/adapter-devextreme-odata`, which is **deferred to v2 with no published stub**).
 
 ## One-time trusted-publishing bootstrap (manual, before the first CI release)
 
@@ -27,7 +27,7 @@ A new scoped package cannot have package-level trust configured until the packag
 2. Build all packages: `bun run build`.
 3. For each shipped package, publish the initial public version once (creates the package so trust can be attached):
    ```bash
-   npm publish --workspace @bgrid/core --access public
+   npm publish --workspace @hbfs-grid/core --access public
    # ...repeat per shipped package, or loop over `bun run release:list`
    ```
 4. In the npm web UI (or `npm trust github` if on npm ≥ 11.10.0), configure a **per-package trusted publisher** for each shipped package pointing at this repo's `.github/workflows/release.yml` (GitHub Actions OIDC). After this, CI publishes tokenlessly — no `NPM_TOKEN`.

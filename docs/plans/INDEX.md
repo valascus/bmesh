@@ -1,16 +1,16 @@
-# bgrid v1 Implementation Roadmap
+# hbfs-grid v1 Implementation Roadmap
 
 > **For agentic workers:** This is an INDEX of phase plans, not a single executable plan. Each phase has (or will have) its own detailed plan file at `docs/plans/YYYY-MM-DD-phase-NN-<slug>.md`. Use **superpowers:writing-plans** to draft the next phase's detailed plan when ready. Use **superpowers:subagent-driven-development** or **superpowers:executing-plans** to execute a phase.
 
-**Goal:** Ship `bgrid` v1 — a finance-ready, framework-agnostic data grid with React shell, in 22 phases, ending at a first `0.1.0` public release.
+**Goal:** Ship `hbfs-grid` v1 — a finance-ready, framework-agnostic data grid with React shell, in 22 phases, ending at a first `0.1.0` public release.
 
 **Architecture authority:** `CONTEXT.md` (glossary) + `docs/adr/0001..0014` (load-bearing decisions). Every phase below must respect those.
 
-**Tech stack:** TypeScript (strict + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`), Bun (workspaces + package/script runner), Vitest (unit tests), tsdown (build), oxlint (lint), oxfmt (format), Playwright (browser tests), Changesets (release), GitHub Actions (CI). React 19 for the shell. BaseUI-backed menu/dialog primitives ship from optional `@bgrid/base-ui`, not from `@bgrid/react`. ExcelJS (peer-dep) for `@bgrid/export-excel`.
+**Tech stack:** TypeScript (strict + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`), Bun (workspaces + package/script runner), Vitest (unit tests), tsdown (build), oxlint (lint), oxfmt (format), Playwright (browser tests), Changesets (release), GitHub Actions (CI). React 19 for the shell. BaseUI-backed menu/dialog primitives ship from optional `@hbfs-grid/base-ui`, not from `@hbfs-grid/react`. ExcelJS (peer-dep) for `@hbfs-grid/export-excel`.
 
 ---
 
-> **Phases 10–22 design authority (2026-06-02).** The scope, decisions, and cross-cutting "Task-0" contracts for phases 10–22 are consolidated in [`2026-06-02-phases-10-22-design.md`](./2026-06-02-phases-10-22-design.md), backed by **ADR-0011** (state/selection), **ADR-0012** (i18n catalog), **ADR-0013** (adapter family), **ADR-0014** (render composition), plus amendments to ADR-0006 and ADR-0007. Notable roster change: the adapters are now `@bgrid/adapter-kit` + `@bgrid/adapter-rest` + `@bgrid/adapter-devextreme-datasource-loader` (~11 published packages; `@bgrid/adapter-devextreme-odata` deferred to v2), and a **Release-foundation** mini-phase precedes Phase 21. Read the design spec before drafting any phase 10–22 plan; the per-phase scopes below are the high-level index, the spec is the deepening authority.
+> **Phases 10–22 design authority (2026-06-02).** The scope, decisions, and cross-cutting "Task-0" contracts for phases 10–22 are consolidated in [`2026-06-02-phases-10-22-design.md`](./2026-06-02-phases-10-22-design.md), backed by **ADR-0011** (state/selection), **ADR-0012** (i18n catalog), **ADR-0013** (adapter family), **ADR-0014** (render composition), plus amendments to ADR-0006 and ADR-0007. Notable roster change: the adapters are now `@hbfs-grid/adapter-kit` + `@hbfs-grid/adapter-rest` + `@hbfs-grid/adapter-devextreme-datasource-loader` (~11 published packages; `@hbfs-grid/adapter-devextreme-odata` deferred to v2), and a **Release-foundation** mini-phase precedes Phase 21. Read the design spec before drafting any phase 10–22 plan; the per-phase scopes below are the high-level index, the spec is the deepening authority.
 
 ## Conventions for phase plans
 
@@ -78,15 +78,15 @@
 
 **Status:** ⌛ plan written · **Plan file:** [2026-05-15-phase-01-core-types-in-memory-adapter.md](./2026-05-15-phase-01-core-types-in-memory-adapter.md)
 
-**Scope.** Implement every TypeScript type from CONTEXT.md inside `@bgrid/core`: `Adapter<TRow>`, `AdapterCapabilities`, `Query<TRow>`, `Range`, `FilterExpr<TRow>`, `Predicate`, `Operator`, `SortClause<TRow>`, `GroupClause<TRow>`, `AggregationClause<TRow>`, `ColumnDef<TRow>` discriminated union, `Patch<TRow>` union, `GridError`, `GridState`, `Selection<TRow>`, `Action`. Then build `InMemoryAdapter<TRow>` against those types — a reference implementation passing every contract test (filter operators per column type, multi-sort, server-side-style grouping done locally, aggregations, pagination in both offset and cursor modes, capability declaration, totalCount precision, optional `subscribe` with granular synthetic patches when `setData` is called, optional `exportRows` to CSV string). `Match` and `MatchSet` belong to `@bgrid/multi-grid`, not core.
+**Scope.** Implement every TypeScript type from CONTEXT.md inside `@hbfs-grid/core`: `Adapter<TRow>`, `AdapterCapabilities`, `Query<TRow>`, `Range`, `FilterExpr<TRow>`, `Predicate`, `Operator`, `SortClause<TRow>`, `GroupClause<TRow>`, `AggregationClause<TRow>`, `ColumnDef<TRow>` discriminated union, `Patch<TRow>` union, `GridError`, `GridState`, `Selection<TRow>`, `Action`. Then build `InMemoryAdapter<TRow>` against those types — a reference implementation passing every contract test (filter operators per column type, multi-sort, server-side-style grouping done locally, aggregations, pagination in both offset and cursor modes, capability declaration, totalCount precision, optional `subscribe` with granular synthetic patches when `setData` is called, optional `exportRows` to CSV string). `Match` and `MatchSet` belong to `@hbfs-grid/multi-grid`, not core.
 
-**Packages touched.** `@bgrid/core` only.
+**Packages touched.** `@hbfs-grid/core` only.
 
 **Prerequisites.** Phase 0.
 
 **Exit criteria.** All adapter-contract types compile under strict mode. `InMemoryAdapter` has unit-test coverage for: every operator × every column type combination, multi-sort with nulls handling, group rollup with aggregations, offset and cursor pagination round-trips, capability gating, `subscribe` emits correct patch sequences on `setData`. No DOM, no React. Coverage > 90% on `core/src/in-memory-adapter`.
 
-**Deliverables.** `@bgrid/core` ships a typed `Adapter` contract + a tested `InMemoryAdapter`. Anyone else can write a new adapter against these types alone.
+**Deliverables.** `@hbfs-grid/core` ships a typed `Adapter` contract + a tested `InMemoryAdapter`. Anyone else can write a new adapter against these types alone.
 
 **Relevant ADRs/Context.** ADR-0002 (pull-model adapter, capability negotiation). CONTEXT.md sections on Adapter, Capability, Query, Range, Filter Expression, Predicate, Operator, Selection.
 
@@ -98,7 +98,7 @@
 
 **Scope.** `createGrid({ adapter, columns, ... }) → GridApi`. Implements: query orchestration (debounce/coalesce filter/sort changes; auto-abort superseded queries via `AbortController`), row cache keyed by `(query-hash, range)`, request keying that drops stale responses, error reduction into typed state machine, viewport math (which rows are visible given scroll position + row height), fine-grained pub/sub keyed by `(rowId, field)` for cell subscribers + grid-level subscribers via `subscribe`/`getSnapshot` (React-compatible), `getRowId` validation, patch queue + RAF-batched apply + cell-update coalescing above threshold. Framework-agnostic; no DOM.
 
-**Packages touched.** `@bgrid/core`.
+**Packages touched.** `@hbfs-grid/core`.
 
 **Prerequisites.** Phase 1.
 
@@ -114,9 +114,9 @@
 
 **Status:** ☑ plan written, implementation complete · **Plan file:** [2026-05-15-phase-03-react-shell-base-rendering.md](./2026-05-15-phase-03-react-shell-base-rendering.md)
 
-**Scope.** `@bgrid/react` ships the `<BGrid>` component + `FixedHeightDomRenderer`. DOM virtualization on both axes (rows + columns). Sticky header. Aggressive row pool (recycled DOM nodes, mutate cells instead of unmount/mount). Scroll container wires into the core's viewport math. `useSyncExternalStore` hooks bind cell DOM to the core's per-cell pub/sub channels. *Structural* CSS only — no colors, no borders, no fonts. The grid functions but is visually plain.
+**Scope.** `@hbfs-grid/react` ships the `<BGrid>` component + `FixedHeightDomRenderer`. DOM virtualization on both axes (rows + columns). Sticky header. Aggressive row pool (recycled DOM nodes, mutate cells instead of unmount/mount). Scroll container wires into the core's viewport math. `useSyncExternalStore` hooks bind cell DOM to the core's per-cell pub/sub channels. *Structural* CSS only — no colors, no borders, no fonts. The grid functions but is visually plain.
 
-**Packages touched.** `@bgrid/react`.
+**Packages touched.** `@hbfs-grid/react`.
 
 **Prerequisites.** Phase 2.
 
@@ -134,7 +134,7 @@
 
 **Scope.** Clean up the interaction state model before React builds on it. Use `columnId: string` for `CellRef`, `RangeSelection.anchor`, `RangeSelection.focus`, and `FocusedCell`; keep `GridState.version` at `1` because state persistence has not shipped. Add `rowAnchorId` to explicit selection so Shift-click row ranges do not depend on volatile React state. Use `gridApi.focusCell(rowId, columnId?)`, defaulting to the first visible column. Derive `NormalizedColumn.copyable` so shells can distinguish field-backed columns, view-only custom columns with `valueGetter`, and non-copyable actions columns. Add semantic `gridApi.events.selectionChange` and `gridApi.events.sortChange` channels for live-region output and header ARIA. Add a pure sort-cycle helper for asc → desc → clear and shift-multi-sort behavior. Add column visibility validation so `setColumnVisibility` cannot hide the last visible column.
 
-**Packages touched.** `@bgrid/core`.
+**Packages touched.** `@hbfs-grid/core`.
 
 **Prerequisites.** Phase 3.
 
@@ -150,9 +150,9 @@
 
 **Status:** ⌛ plan written · **Plan file:** [2026-05-16-phase-04b-react-shell-interactions.md](./2026-05-16-phase-04b-react-shell-interactions.md)
 
-**Scope.** WAI-ARIA Data Grid pattern in markup — the root is `role="grid"` for a flat grid and `role="treegrid"` once the row model is expandable (grouping active or detail rows configured), so row `aria-expanded`/`aria-level` are valid ARIA; the keyboard map is identical for both (refined in the post-Phase-10 accessibility correction). Keyboard map: arrows / Home / End / Ctrl+Home / Ctrl+End / PageUp / PageDown / Tab / Shift+Tab / Space / Shift+Space / Ctrl+A / Ctrl+C / Shift+arrows / Esc. Focused cell management (one tab stop on the grid; arrows internal) wired through `gridApi.focusCell`. Selection model wiring: independent row multi-select and range selection; row click replaces row selection, Ctrl/Meta-click toggles rows, Shift-click extends from the row anchor, cell mousedown+drag creates a range, Shift+arrows extend the cell range, and Esc clears range before row selection. Copy-as-TSV on Ctrl/Cmd+C uses visible left-pin → main → right-pin order, skips hidden columns, emits blank fields for non-copyable columns, uses `getFormattedCellValue`, joins rows with CRLF, replaces tabs and line breaks with spaces, and blocks copy across unloaded virtual gaps with a live-region message. Add stable selectors: `data-bgrid-row-id="<rowId>"` and `data-bgrid-column-id="<columnId>"`. React owns debounced live-region message formatting from core semantic events and the existing messages map.
+**Scope.** WAI-ARIA Data Grid pattern in markup — the root is `role="grid"` for a flat grid and `role="treegrid"` once the row model is expandable (grouping active or detail rows configured), so row `aria-expanded`/`aria-level` are valid ARIA; the keyboard map is identical for both (refined in the post-Phase-10 accessibility correction). Keyboard map: arrows / Home / End / Ctrl+Home / Ctrl+End / PageUp / PageDown / Tab / Shift+Tab / Space / Shift+Space / Ctrl+A / Ctrl+C / Shift+arrows / Esc. Focused cell management (one tab stop on the grid; arrows internal) wired through `gridApi.focusCell`. Selection model wiring: independent row multi-select and range selection; row click replaces row selection, Ctrl/Meta-click toggles rows, Shift-click extends from the row anchor, cell mousedown+drag creates a range, Shift+arrows extend the cell range, and Esc clears range before row selection. Copy-as-TSV on Ctrl/Cmd+C uses visible left-pin → main → right-pin order, skips hidden columns, emits blank fields for non-copyable columns, uses `getFormattedCellValue`, joins rows with CRLF, replaces tabs and line breaks with spaces, and blocks copy across unloaded virtual gaps with a live-region message. Add stable selectors: `data-hbfs-grid-row-id="<rowId>"` and `data-hbfs-grid-column-id="<columnId>"`. React owns debounced live-region message formatting from core semantic events and the existing messages map.
 
-**Packages touched.** `@bgrid/react`.
+**Packages touched.** `@hbfs-grid/react`.
 
 **Prerequisites.** Phase 4A.
 
@@ -168,15 +168,15 @@
 
 **Status:** ⌛ plan written · **Plan file:** [2026-05-16-phase-05-column-ui-base-ui.md](./2026-05-16-phase-05-column-ui-base-ui.md)
 
-**Scope.** Keep `@bgrid/react` as the shell and create `@bgrid/base-ui` for optional BaseUI-backed default controls. `@bgrid/react` exposes the composable header surface: header render props/slots, column action helpers, resize/reorder hooks, and state mutation wiring through `GridApi`. `@bgrid/base-ui` depends on `@bgrid/react` and BaseUI, and ships the default accessible column menu and header controls. Sort indicator chevrons in column headers (single & multi-sort with sequence numbers). Sort UX: click cycles asc → desc → unsorted; Shift-click adds/advances/removes multi-sort using the core helper. Column resize handles with min 40px, max 1000px; double-click autosizes from header + first 50 visible rows with a 200ms scan budget. Column reorder by drag is constrained to the column's current pin zone; cross-zone movement happens through the menu. Column visibility toggle blocks hiding the final visible column. Column menu opened via header button or Alt+Down: sort asc/desc/clear, pin start/end/unpin, hide, autosize. No filter UI yet (that's Phase 7).
+**Scope.** Keep `@hbfs-grid/react` as the shell and create `@hbfs-grid/base-ui` for optional BaseUI-backed default controls. `@hbfs-grid/react` exposes the composable header surface: header render props/slots, column action helpers, resize/reorder hooks, and state mutation wiring through `GridApi`. `@hbfs-grid/base-ui` depends on `@hbfs-grid/react` and BaseUI, and ships the default accessible column menu and header controls. Sort indicator chevrons in column headers (single & multi-sort with sequence numbers). Sort UX: click cycles asc → desc → unsorted; Shift-click adds/advances/removes multi-sort using the core helper. Column resize handles with min 40px, max 1000px; double-click autosizes from header + first 50 visible rows with a 200ms scan budget. Column reorder by drag is constrained to the column's current pin zone; cross-zone movement happens through the menu. Column visibility toggle blocks hiding the final visible column. Column menu opened via header button or Alt+Down: sort asc/desc/clear, pin start/end/unpin, hide, autosize. No filter UI yet (that's Phase 7).
 
-**Packages touched.** `@bgrid/react`, `@bgrid/base-ui`.
+**Packages touched.** `@hbfs-grid/react`, `@hbfs-grid/base-ui`.
 
 **Prerequisites.** Phase 4A; Phase 4B for complete keyboard interaction tests.
 
-**Exit criteria.** All column-state mutations round-trip through `GridApi` (single source of truth), survive grid remount via `applyState`, and are not held only in React refs. `@bgrid/react` has no BaseUI dependency. `@bgrid/base-ui` provides the default menu implementation and carries the BaseUI peer dependency. Drag-reorder + resize work with mouse and keyboard/a11y paths. Pinned columns are RTL-correct via CSS logical properties.
+**Exit criteria.** All column-state mutations round-trip through `GridApi` (single source of truth), survive grid remount via `applyState`, and are not held only in React refs. `@hbfs-grid/react` has no BaseUI dependency. `@hbfs-grid/base-ui` provides the default menu implementation and carries the BaseUI peer dependency. Drag-reorder + resize work with mouse and keyboard/a11y paths. Pinned columns are RTL-correct via CSS logical properties.
 
-**Deliverables.** Full column manipulation UX, with the shell remaining design-system-neutral and optional defaults available from `@bgrid/base-ui`.
+**Deliverables.** Full column manipulation UX, with the shell remaining design-system-neutral and optional defaults available from `@hbfs-grid/base-ui`.
 
 **Relevant ADRs/Context.** Q5/Q15 (pinned columns + state). CONTEXT.md: Pinned Column.
 
@@ -188,13 +188,13 @@
 
 **Status:** ⌛ plan written · **Plan file:** [2026-05-18-phase-06-themes.md](./2026-05-18-phase-06-themes.md)
 
-**Scope.** Audit `@bgrid/react` structural CSS to confirm zero visual opinions (no color/border/font in structural rules). Build `@bgrid/themes` as a CSS-first package with `tokens.css`, `light.css`, `dark.css`, compact and comfortable density files, and `print.css` exported as CSS subpaths. Theme and density files use zero-specificity `:where([data-bgrid-theme="..."])` and `:where([data-bgrid-density="..."])` selectors so multiple themes can coexist per grid. Add ADR-0010 for the stable token contract, including `--bgrid-tone-{danger,success,warning,info,neutral}-{bg,fg,border}` for downstream `@bgrid/finance`. Add React `data-bgrid-column-type` markers on header and data cells so themes can align and format numeric/currency columns. Print stylesheet is scoped to currently rendered rows only; full devirtualized print is deferred to Phase 15.
+**Scope.** Audit `@hbfs-grid/react` structural CSS to confirm zero visual opinions (no color/border/font in structural rules). Build `@hbfs-grid/themes` as a CSS-first package with `tokens.css`, `light.css`, `dark.css`, compact and comfortable density files, and `print.css` exported as CSS subpaths. Theme and density files use zero-specificity `:where([data-hbfs-grid-theme="..."])` and `:where([data-hbfs-grid-density="..."])` selectors so multiple themes can coexist per grid. Add ADR-0010 for the stable token contract, including `--hbfs-grid-tone-{danger,success,warning,info,neutral}-{bg,fg,border}` for downstream `@hbfs-grid/finance`. Add React `data-hbfs-grid-column-type` markers on header and data cells so themes can align and format numeric/currency columns. Print stylesheet is scoped to currently rendered rows only; full devirtualized print is deferred to Phase 15.
 
-**Packages touched.** `@bgrid/themes`, `@bgrid/react` (semantic markers + audit), `apps/examples`.
+**Packages touched.** `@hbfs-grid/themes`, `@hbfs-grid/react` (semantic markers + audit), `apps/examples`.
 
 **Prerequisites.** Phase 3 (so there are class names to style).
 
-**Exit criteria.** CSS subpath exports resolve from `@bgrid/themes`. Visual regression suite (Playwright screenshot) covers unthemed fallback, light, dark, compact, comfortable, RTL, and print-media modes in `apps/examples`. Audit test rejects visual rules in `@bgrid/react` structural CSS and keeps `docs/STRUCTURAL-CSS-ALLOWLIST.md` in sync. ADR-0010 committed. Tone tokens locked.
+**Exit criteria.** CSS subpath exports resolve from `@hbfs-grid/themes`. Visual regression suite (Playwright screenshot) covers unthemed fallback, light, dark, compact, comfortable, RTL, and print-media modes in `apps/examples`. Audit test rejects visual rules in `@hbfs-grid/react` structural CSS and keeps `docs/STRUCTURAL-CSS-ALLOWLIST.md` in sync. ADR-0010 committed. Tone tokens locked.
 
 **Deliverables.** Pretty-out-of-the-box grid.
 
@@ -206,9 +206,9 @@
 
 **Status:** ⌛ plan written · **Plan file:** [2026-05-18-phase-07-filtering-ui.md](./2026-05-18-phase-07-filtering-ui.md)
 
-**Scope.** Add typed, capability-aware per-column filtering with one predicate per column in v1. Core owns `ColumnFilterModel`, `columnFilters`, validation, state migration to `GridState.version: 2`, and processing into one adapter `FilterExpr`. Programmatic `GridState.filter` remains independent and is AND-merged with processed column filters; `setFilter()` never mutates `columnFilters`, and `clearAllColumnFilters()` never mutates the programmatic filter. `@bgrid/react` exposes neutral filter hooks, header filter slots, chip label formatting, and a sibling `<BGridToolbar>`. `@bgrid/base-ui` provides default non-modal popover filter controls and active filter chips. Advanced filter builder and multi-predicate-per-column UI are deferred.
+**Scope.** Add typed, capability-aware per-column filtering with one predicate per column in v1. Core owns `ColumnFilterModel`, `columnFilters`, validation, state migration to `GridState.version: 2`, and processing into one adapter `FilterExpr`. Programmatic `GridState.filter` remains independent and is AND-merged with processed column filters; `setFilter()` never mutates `columnFilters`, and `clearAllColumnFilters()` never mutates the programmatic filter. `@hbfs-grid/react` exposes neutral filter hooks, header filter slots, chip label formatting, and a sibling `<BGridToolbar>`. `@hbfs-grid/base-ui` provides default non-modal popover filter controls and active filter chips. Advanced filter builder and multi-predicate-per-column UI are deferred.
 
-**Packages touched.** `@bgrid/core`, `@bgrid/react`, `@bgrid/base-ui`, `apps/examples`.
+**Packages touched.** `@hbfs-grid/core`, `@hbfs-grid/react`, `@hbfs-grid/base-ui`, `apps/examples`.
 
 **Prerequisites.** Phase 5 (column menu surface).
 
@@ -226,7 +226,7 @@
 
 **Scope.** Server-side grouping in the `Query` round-trip: `groupBy: GroupClause[]` and `aggregations: AggregationClause[]`. Core introduces a discriminated `RenderRow` body model for data and group rows while pinned rows remain separate sticky panels. Group rows support a hybrid expansion contract: inline child groups/leaf rows are used when supplied by the adapter, otherwise expansion issues a scoped child query. Group row rendering includes expand chevron, level indentation, row count, and aggregate value display. Pinned summary rows wire through both app-static config and `GetRowsResponse.pinnedTop` / `pinnedBottom`, with capability-gated adapter rows.
 
-**Packages touched.** `@bgrid/core`, `@bgrid/react`, `@bgrid/base-ui`, `apps/examples`.
+**Packages touched.** `@hbfs-grid/core`, `@hbfs-grid/react`, `@hbfs-grid/base-ui`, `apps/examples`.
 
 **Prerequisites.** Phases 1, 3.
 
@@ -244,7 +244,7 @@
 
 **Scope.** Bounded variable-height synthetic row variant: data/group rows stay fixed-height, expanded Detail Rows are variable-height (measured). React exposes `renderDetail` plus height bounds; core owns `toggleDetail`, `setDetailExpansion`, `setRenderRowHeight`, `expandedDetail`, and detail `RenderRow` projection. Renderer recomputes layout when detail expands/collapses or remeasures; scroll position is preserved via a scroll-anchor technique. `aria-expanded` lives on the parent data row; the detail row gets `role="row"` with a full-width `role="gridcell"`. Keyboard: Right arrow expands; Left collapses.
 
-**Packages touched.** `@bgrid/core` (variable-height path), `@bgrid/react` (chevron + render).
+**Packages touched.** `@hbfs-grid/core` (variable-height path), `@hbfs-grid/react` (chevron + render).
 
 **Prerequisites.** Phase 8 (synthetic row infra).
 
@@ -260,9 +260,9 @@
 
 **Status:** ☑ plan written, implementation complete · **Plan file:** [2026-06-02-phase-10-conditional-formatting.md](./2026-06-02-phase-10-conditional-formatting.md)
 
-**Scope.** Per-column `cellClassName`, `cellStyle`, `cellClassRules`; grid-level `rowClassName`, `rowStyle`, `rowClassRules`. Both callbacks (`(value, row, col) => string | undefined`) and declarative rules (`{ "is-break": (value, row) => boolean }`) supported and merged. Application order documented: callback string + rule-matched classes accumulate, deduped, merged with built-in `.bgrid-cell-*` classes. Pinned summary rows participate. Performance: memoize per-row class derivation when row identity is stable.
+**Scope.** Per-column `cellClassName`, `cellStyle`, `cellClassRules`; grid-level `rowClassName`, `rowStyle`, `rowClassRules`. Both callbacks (`(value, row, col) => string | undefined`) and declarative rules (`{ "is-break": (value, row) => boolean }`) supported and merged. Application order documented: callback string + rule-matched classes accumulate, deduped, merged with built-in `.hbfs-grid-cell-*` classes. Pinned summary rows participate. Performance: memoize per-row class derivation when row identity is stable.
 
-**Packages touched.** `@bgrid/core` (signatures, application logic), `@bgrid/react` (render application).
+**Packages touched.** `@hbfs-grid/core` (signatures, application logic), `@hbfs-grid/react` (render application).
 
 **Prerequisites.** Phase 3.
 
@@ -278,13 +278,13 @@
 
 **Status:** ⌛ plan written, implementation underway · **Plan file:** [2026-06-02-phase-11-actions-context-menu-bulk-toolbar.md](./2026-06-02-phase-11-actions-context-menu-bulk-toolbar.md)
 
-**Scope.** Actions column type (`type: "actions"`): renders `actions[]` per row with display=auto (inline buttons up to N, kebab beyond). `requiresConfirm` opens a confirm dialog. Context menu events: `onCellContextMenu`, `onRowContextMenu`, `onHeaderContextMenu` with anchor rects. `@bgrid/base-ui` extends its Phase 5 defaults with BaseUI-backed context-menu and confirm-dialog components; `@bgrid/react` exposes only the neutral slots/events needed to mount them. `<GridToolbar>` component with declarative `bulkActions`, selection count display, clear button, `auto` button-vs-menu layout. All action handlers receive a `ctx` object (`gridApi`, `refresh`, `closeMenu`).
+**Scope.** Actions column type (`type: "actions"`): renders `actions[]` per row with display=auto (inline buttons up to N, kebab beyond). `requiresConfirm` opens a confirm dialog. Context menu events: `onCellContextMenu`, `onRowContextMenu`, `onHeaderContextMenu` with anchor rects. `@hbfs-grid/base-ui` extends its Phase 5 defaults with BaseUI-backed context-menu and confirm-dialog components; `@hbfs-grid/react` exposes only the neutral slots/events needed to mount them. `<GridToolbar>` component with declarative `bulkActions`, selection count display, clear button, `auto` button-vs-menu layout. All action handlers receive a `ctx` object (`gridApi`, `refresh`, `closeMenu`).
 
-**Packages touched.** `@bgrid/react`, `@bgrid/base-ui`.
+**Packages touched.** `@hbfs-grid/react`, `@hbfs-grid/base-ui`.
 
 **Prerequisites.** Phase 4B (selection), Phase 5 (column system), Phase 6 (themes for button styling).
 
-**Exit criteria.** Action column renders correctly. Right-click anywhere triggers correct context-menu event with right anchor. `@bgrid/base-ui` menu and confirm dialog work in light + dark themes. Toolbar reflects selection count and clears properly. `@bgrid/react` remains free of BaseUI dependencies.
+**Exit criteria.** Action column renders correctly. Right-click anywhere triggers correct context-menu event with right anchor. `@hbfs-grid/base-ui` menu and confirm dialog work in light + dark themes. Toolbar reflects selection count and clears properly. `@hbfs-grid/react` remains free of BaseUI dependencies.
 
 **Deliverables.** Full row-action / context-menu / bulk-action UX.
 
@@ -298,7 +298,7 @@
 
 **Scope.** Extend `Selection<TRow>` discriminated union with `{ kind: "all-matching"; scope: AllMatchingScope<TRow>; excludedRowIds: Set<string> }`, where `AllMatchingScope<TRow> = { filter? }` is a filter-only matched-set descriptor (not a range-bearing `Query`). Adapter capability gate (`selectAllAcrossPages: boolean`). UI: when `totalCount > loaded`, show a precision-driven banner (`Select all M` / `Select all ~M` / `Select all matching rows`) via `useSelectionBanner` + `BGridSelectAllBanner`; click escalates to all-matching. Newly scrolled rows render as pre-selected via the core `isRowSelected` helper. Ctrl/Cmd-click on an all-matching selection toggles the row in `excludedRowIds`; plain/Shift click demotes to explicit; `Ctrl/Cmd+A` escalates loaded→all-matching gated by capability. An all-matching `scope.filter` must canonically equal the active filter at every ingress (`setSelection` rejects on mismatch; `initialState`/`applyState`/view-change auto-clear). Bulk-action handlers receive the selection and either iterate rowIds (explicit) or hand `scope.filter` to a server bulk endpoint (all-matching). Built on the owned `applyState` partial-patch contract (T0.1: `ClearableGridStatePatch` + `onUnknownRef`) and the selection lifecycle invariant (T0.3: row-delete prune by kind, view-change auto-clear, ingress filter-equality, extended `selectionChange.source`).
 
-**Packages touched.** `@bgrid/core` (selection model + UI banner state), `@bgrid/react` (banner UI, render-as-selected behavior).
+**Packages touched.** `@hbfs-grid/core` (selection model + UI banner state), `@hbfs-grid/react` (banner UI, render-as-selected behavior).
 
 **Prerequisites.** Phase 11 (toolbar surface).
 
@@ -316,7 +316,7 @@
 
 **Scope.** `adapter.subscribe?(observer)` wiring in core. Patch types: `cell-update | row-update | row-insert | row-delete | row-move` + `onInvalidate` channel. RAF-batched apply. Coalesce cell-updates above threshold per `(rowId, field)`; never coalesce structural patches. Off-screen patches apply to cache. Server-authoritative behavior: grid never silently reorders. `InMemoryAdapter` emits structural patches on internal sort/filter changes via a `setData` API. Backpressure: queue-size + max-lag thresholds with "overwhelmed" signal that allows adapter to `onInvalidate` + refetch.
 
-**Packages touched.** `@bgrid/core`, `@bgrid/react` (cell DOM patch application).
+**Packages touched.** `@hbfs-grid/core`, `@hbfs-grid/react` (cell DOM patch application).
 
 **Prerequisites.** Phase 2, Phase 3.
 
@@ -334,7 +334,7 @@
 
 **Scope.** Versioned `GridState` JSON shape covering columns (order/widths/visibility/pinning), sort, filter, groupBy, expandedGroups, expandedDetail, selection. `gridApi.getState()` / `gridApi.applyState(state, { partial?: boolean })`. `serializeState(state) → string` (base64+JSON default), `deserializeState(s) → state` with version migrations. `useUrlState(api, opts)` React hook: read URL hash on mount → apply, subscribe to state changes → debounced write back, listen to `popstate` → re-apply. **Carryover from Phase 7:** match `applyState({partial:true})` field-clearing semantics — `filter`/`columnFilters` currently honor key-presence (so `undefined` clears), while `sort`/`groupBy` use a defined-check (so `undefined` keeps the current value). URL round-trip needs a single rule for all fields.
 
-**Packages touched.** `@bgrid/core` (state + serializer), `@bgrid/react` (hook).
+**Packages touched.** `@hbfs-grid/core` (state + serializer), `@hbfs-grid/react` (hook).
 
 **Prerequisites.** Phases 4, 5, 7, 8 (most state finalized).
 
@@ -350,9 +350,9 @@
 
 **Status:** ☑ complete · **Plan file:** `docs/plans/2026-06-02-phase-15-export-print.md`
 
-**Scope.** Viewport-independent `ExportRequest<TRow>` (T0.8) and an `exportRows?(request, ctx?)` adapter seam (InMemory stops slicing — `all-filtered` exports every matching row). A single shared native-value extractor (numbers/Dates stay typed), an RFC-4180 CSV builder (delimiter-aware quoting, UTF-8 BOM option, configurable delimiter) and a downstream `^[=+\-@]` formula-injection sanitizer applied only to string/formatted output. Abortable `api.exportData({ format, scope, values, includePinned, signal, onProgress, csv, buildContent })` with `all-filtered` / `selection` / `loaded` scopes, plus `getLoadedRows` / `getLoadedRowIds`. React `downloadBlob` and an idempotent `printGrid` (devirtualize → print → restore on `afterprint`, with a restore guard). `@bgrid/export-excel` (ExcelJS peer) ships `buildExcelWorkbook` + pure `styleCell` + tone→fill map (native typed cells). `@bgrid/base-ui` adds the Export menu / Print button. Guide: `docs/guides/export-print.md`. Deferred (§9): client PDF (routes via `adapter.exportRows(...,'pdf')`), round-trip import, and group header/summary export rows (v1 exports leaf rows in group order).
+**Scope.** Viewport-independent `ExportRequest<TRow>` (T0.8) and an `exportRows?(request, ctx?)` adapter seam (InMemory stops slicing — `all-filtered` exports every matching row). A single shared native-value extractor (numbers/Dates stay typed), an RFC-4180 CSV builder (delimiter-aware quoting, UTF-8 BOM option, configurable delimiter) and a downstream `^[=+\-@]` formula-injection sanitizer applied only to string/formatted output. Abortable `api.exportData({ format, scope, values, includePinned, signal, onProgress, csv, buildContent })` with `all-filtered` / `selection` / `loaded` scopes, plus `getLoadedRows` / `getLoadedRowIds`. React `downloadBlob` and an idempotent `printGrid` (devirtualize → print → restore on `afterprint`, with a restore guard). `@hbfs-grid/export-excel` (ExcelJS peer) ships `buildExcelWorkbook` + pure `styleCell` + tone→fill map (native typed cells). `@hbfs-grid/base-ui` adds the Export menu / Print button. Guide: `docs/guides/export-print.md`. Deferred (§9): client PDF (routes via `adapter.exportRows(...,'pdf')`), round-trip import, and group header/summary export rows (v1 exports leaf rows in group order).
 
-**Packages touched.** `@bgrid/core` (CSV), `@bgrid/export-excel` (new), `@bgrid/themes` (print CSS already there from Phase 6, just verified).
+**Packages touched.** `@hbfs-grid/core` (CSV), `@hbfs-grid/export-excel` (new), `@hbfs-grid/themes` (print CSS already there from Phase 6, just verified).
 
 **Prerequisites.** Phases 6, 10.
 
@@ -368,9 +368,9 @@
 
 **Status:** ☐ not started · **Plan file:** *(to be drafted)*
 
-**Scope.** `@bgrid/adapter-rest`: a configurable adapter that translates `Query` into URL query parameters + JSON body. Pluggable URL/encoding strategy (offset/limit query params, sort as `?sort=field:asc,field2:desc`, filter as serialized expression or a user-supplied encoder). `AbortSignal` threaded into `fetch`. `getRows` / optional `exportRows` (returns URL or Blob). `subscribe` omitted (REST is poll-only). Capabilities declared per configuration: `randomAccess: true`, `totalCount: "exact" | "approximate" | "none"` based on response shape.
+**Scope.** `@hbfs-grid/adapter-rest`: a configurable adapter that translates `Query` into URL query parameters + JSON body. Pluggable URL/encoding strategy (offset/limit query params, sort as `?sort=field:asc,field2:desc`, filter as serialized expression or a user-supplied encoder). `AbortSignal` threaded into `fetch`. `getRows` / optional `exportRows` (returns URL or Blob). `subscribe` omitted (REST is poll-only). Capabilities declared per configuration: `randomAccess: true`, `totalCount: "exact" | "approximate" | "none"` based on response shape.
 
-**Packages touched.** `@bgrid/adapter-rest` (new).
+**Packages touched.** `@hbfs-grid/adapter-rest` (new).
 
 **Prerequisites.** Phases 1, 2 (contract solid).
 
@@ -386,9 +386,9 @@
 
 **Status:** ☐ not started · **Plan file:** *(to be drafted)*
 
-**Scope.** `@bgrid/adapter-devextreme`: translates `Query` → DevExtreme `LoadOptions` (`skip`, `take`, `sort`, `filter`, `group`, `totalSummary`, `groupSummary`). Translates response shape back to `GetRowsResponse`. Supports DevExtreme `customStore`/`CustomStore` and `ODataStore`/`OData v4` flavors via strategy. Filter operators mapped: `eq` → `=`, `gt` → `>`, etc. Grouping responses unwrapped into our `Group Row` shape.
+**Scope.** `@hbfs-grid/adapter-devextreme`: translates `Query` → DevExtreme `LoadOptions` (`skip`, `take`, `sort`, `filter`, `group`, `totalSummary`, `groupSummary`). Translates response shape back to `GetRowsResponse`. Supports DevExtreme `customStore`/`CustomStore` and `ODataStore`/`OData v4` flavors via strategy. Filter operators mapped: `eq` → `=`, `gt` → `>`, etc. Grouping responses unwrapped into our `Group Row` shape.
 
-**Packages touched.** `@bgrid/adapter-devextreme` (new).
+**Packages touched.** `@hbfs-grid/adapter-devextreme` (new).
 
 **Prerequisites.** Phases 1, 8.
 
@@ -404,9 +404,9 @@
 
 **Status:** ☐ not started · **Plan file:** *(to be drafted)*
 
-**Scope.** `@bgrid/finance` package shipping: `StatusCell` (config: `{ values: Record<string, { label, tone }> }`), `ConfidenceCell` (config: `{ showBar?, threshold? }`, renders 0–1 as percentage + optional bar), `DeltaCell` (config: `{ unit, showArrow, precision }`, renders signed delta with directional color + arrow). All three are renderers compatible with `type: "custom"` + `subtype` tag. Theme additions to `@bgrid/themes`: tone tokens already laid down in Phase 6 are exercised; `.bgrid-row-{break,matched,pending,escalated}` convention classes provided in default themes; documented opt-in pattern: `rowClassName: row => \`bgrid-row-${row.status}\``.
+**Scope.** `@hbfs-grid/finance` package shipping: `StatusCell` (config: `{ values: Record<string, { label, tone }> }`), `ConfidenceCell` (config: `{ showBar?, threshold? }`, renders 0–1 as percentage + optional bar), `DeltaCell` (config: `{ unit, showArrow, precision }`, renders signed delta with directional color + arrow). All three are renderers compatible with `type: "custom"` + `subtype` tag. Theme additions to `@hbfs-grid/themes`: tone tokens already laid down in Phase 6 are exercised; `.hbfs-grid-row-{break,matched,pending,escalated}` convention classes provided in default themes; documented opt-in pattern: `rowClassName: row => \`hbfs-grid-row-${row.status}\``.
 
-**Packages touched.** `@bgrid/finance` (new), `@bgrid/themes` (small additions).
+**Packages touched.** `@hbfs-grid/finance` (new), `@hbfs-grid/themes` (small additions).
 
 **Prerequisites.** Phases 6, 10.
 
@@ -422,9 +422,9 @@
 
 **Status:** ☐ not started · **Plan file:** *(to be drafted)*
 
-**Scope.** `@bgrid/multi-grid` package: `Match`, `MatchSet`, and `createMultiGrid({ grids, matchSet, layout, scrollSync, selectionSync, highlightPaired })` → coordinator. `MatchSet` API (`getMatchesForLeft`/`getMatchesForRight`). `<MultiGrid>` React component with `side-by-side` and `stacked` layouts. By-pair scroll (default) and `locked` mode. Selection sync as `.bgrid-paired-highlight` class (not actual selection). Wires into `gridApi.events` (`onRowClick`, `onRowFocus`) and imperative methods (`scrollToRow`, `focusCell`, `highlight`). Filter/sort/columns independent per grid. Coordinator teardown on unmount.
+**Scope.** `@hbfs-grid/multi-grid` package: `Match`, `MatchSet`, and `createMultiGrid({ grids, matchSet, layout, scrollSync, selectionSync, highlightPaired })` → coordinator. `MatchSet` API (`getMatchesForLeft`/`getMatchesForRight`). `<MultiGrid>` React component with `side-by-side` and `stacked` layouts. By-pair scroll (default) and `locked` mode. Selection sync as `.hbfs-grid-paired-highlight` class (not actual selection). Wires into `gridApi.events` (`onRowClick`, `onRowFocus`) and imperative methods (`scrollToRow`, `focusCell`, `highlight`). Filter/sort/columns independent per grid. Coordinator teardown on unmount.
 
-**Packages touched.** `@bgrid/multi-grid` (new). Also confirms `@bgrid/core` exposes the events + imperative methods (added in Phase 2, but verify).
+**Packages touched.** `@hbfs-grid/multi-grid` (new). Also confirms `@hbfs-grid/core` exposes the events + imperative methods (added in Phase 2, but verify).
 
 **Prerequisites.** Phases 2 (events), 3 (rendering), 4 (selection).
 
@@ -440,9 +440,9 @@
 
 **Status:** ☐ not started · **Plan file:** *(to be drafted)*
 
-**Scope.** `@bgrid/i18n-i18next` thin bridge: accepts a configured i18next instance + a namespace; produces a `messages` object whose values are derived from `t()` calls. `bgrid` already supports a `messages` map; this bridge keeps translations in sync when language changes via a `messages` factory that re-reads on `i18n.on("languageChanged")`. ~100 LOC.
+**Scope.** `@hbfs-grid/i18n-i18next` thin bridge: accepts a configured i18next instance + a namespace; produces a `messages` object whose values are derived from `t()` calls. `hbfs-grid` already supports a `messages` map; this bridge keeps translations in sync when language changes via a `messages` factory that re-reads on `i18n.on("languageChanged")`. ~100 LOC.
 
-**Packages touched.** `@bgrid/i18n-i18next` (new).
+**Packages touched.** `@hbfs-grid/i18n-i18next` (new).
 
 **Prerequisites.** Phases 3+ (messages used in the React shell).
 
@@ -476,7 +476,7 @@
 
 **Status:** ⌛ plan written, implementation underway · **Plan file:** [2026-06-02-phase-22-release-prep.md](./2026-06-02-phase-22-release-prep.md)
 
-**Scope.** Ship bgrid's first public `0.1.0` as a fixed-lockstep group of ~11 `@bgrid/*` packages via **tokenless npm Trusted Publishing** (GitHub Actions OIDC; `id-token: write` + `contents: write`, **no `NPM_TOKEN`, no `--provenance`**). Per-package publish metadata + `private: true` on non-shipped packages; tier-framed per-package READMEs (required-neutral core vs optional batteries) + a regrouped root README; `CONTRIBUTING.md`, `SECURITY.md`, `.github/CODEOWNERS`; and a release gate = the dist Playwright suite + `publint` + `@arethetypeswrong/cli` + a fresh-tarball `npm install` import smoke + a neutral peer-dependency-boundary check. A **Release-foundation** mini-phase (scope lock + Changesets fixed group + trusted-publish bootstrap runbook) lands before Phase 21.
+**Scope.** Ship hbfs-grid's first public `0.1.0` as a fixed-lockstep group of ~11 `@hbfs-grid/*` packages via **tokenless npm Trusted Publishing** (GitHub Actions OIDC; `id-token: write` + `contents: write`, **no `NPM_TOKEN`, no `--provenance`**). Per-package publish metadata + `private: true` on non-shipped packages; tier-framed per-package READMEs (required-neutral core vs optional batteries) + a regrouped root README; `CONTRIBUTING.md`, `SECURITY.md`, `.github/CODEOWNERS`; and a release gate = the dist Playwright suite + `publint` + `@arethetypeswrong/cli` + a fresh-tarball `npm install` import smoke + a neutral peer-dependency-boundary check. A **Release-foundation** mini-phase (scope lock + Changesets fixed group + trusted-publish bootstrap runbook) lands before Phase 21.
 
 **Packages touched.** All packages (metadata + READMEs) + root.
 

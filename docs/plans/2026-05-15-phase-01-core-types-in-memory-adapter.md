@@ -2,19 +2,19 @@
 
 ## Goal
 
-Implement the public `@bgrid/core` adapter contract and a fully tested `InMemoryAdapter<TRow>` reference implementation.
+Implement the public `@hbfs-grid/core` adapter contract and a fully tested `InMemoryAdapter<TRow>` reference implementation.
 
-By the end of this phase, an adapter author should be able to implement a backend adapter using only `@bgrid/core` types and the shared adapter contract tests. React, DOM rendering, toolbar UI, and grid runtime orchestration remain out of scope.
+By the end of this phase, an adapter author should be able to implement a backend adapter using only `@hbfs-grid/core` types and the shared adapter contract tests. React, DOM rendering, toolbar UI, and grid runtime orchestration remain out of scope.
 
 ## Architecture
 
 - Respect ADR-0002: the grid uses a pull-model adapter contract with capability negotiation.
 - Respect ADR-0003: patches are server-authoritative; the grid never silently reorders rows in response to live patches.
-- Keep `@bgrid/core` framework-agnostic. No DOM, React, browser globals, or CSS.
+- Keep `@hbfs-grid/core` framework-agnostic. No DOM, React, browser globals, or CSS.
 - Treat `InMemoryAdapter` as the canonical local implementation of the adapter contract, not a special case.
 - Make unsupported capabilities explicit. The adapter must fail validation before execution when a query asks for unsupported behavior.
 - Keep types serializable where they are part of `Query`, `GridState`, or saved view surfaces.
-- Keep multi-grid match types out of core. They belong to `@bgrid/multi-grid` so the core contract stays clean.
+- Keep multi-grid match types out of core. They belong to `@hbfs-grid/multi-grid` so the core contract stays clean.
 - Use Vitest for all unit and contract tests.
 
 ## Tech Stack
@@ -39,7 +39,7 @@ If the superpowers workflow is available, use `executing-plans` to implement thi
 
 ## Public API Scope
 
-Implement and export these from `@bgrid/core`:
+Implement and export these from `@hbfs-grid/core`:
 
 **Adapter contract**
 
@@ -562,7 +562,7 @@ git commit -m "feat(core): add in-memory csv export"
 3. Implement `RowAction<TRow>` / `BulkAction<TRow>` (sharing `ActionBase`) and the `Action<TRow>` union discriminated by `scope`.
 4. Implement `GridState<TRow>` as a versioned JSON snapshot type, plus `GridStateSelection<TRow>` (array-backed mirror of `Selection<TRow>`'s `Set`-backed runtime form).
 5. Implement `serializeSelection` / `deserializeSelection` so consumers do not hand-roll Set/array conversion.
-6. Add tests that exercise the `CONTEXT.md` dialogue — including a bulk action receiving an all-matching selection and reading its stored `Query`. Skip `Match` / `MatchSet` (@bgrid/multi-grid).
+6. Add tests that exercise the `CONTEXT.md` dialogue — including a bulk action receiving an all-matching selection and reading its stored `Query`. Skip `Match` / `MatchSet` (@hbfs-grid/multi-grid).
 7. Commit:
 
 ```sh
@@ -608,7 +608,7 @@ All Phase 1 exit criteria are met:
 - [x] CSV export returns valid CSV for filtered, sorted, and paginated data; escapes commas/quotes/CRLF/LF; emits `Date` as ISO; prefixes formula-like values with `'`; skips `actions` columns; supports value-getter custom columns and blanks fieldless customs.
 - [x] `bun run test:coverage` reports **97.86 % statements** / 91.75 % branches overall, with `src/in-memory-adapter` at **99.59 % statements** / 97.76 % branches — well over the 90 % target.
 - [x] Selection round-trips via `serializeSelection` / `deserializeSelection`; the CONTEXT.md "select-all-across-pages → bulk action receives Query" dialogue type-checks and runs.
-- [x] No DOM or React dependency is introduced into `@bgrid/core`.
+- [x] No DOM or React dependency is introduced into `@hbfs-grid/core`.
 
 ## Risks And Mitigations
 

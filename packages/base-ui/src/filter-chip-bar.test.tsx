@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AdapterResult, GridApi, GridSnapshot, NormalizedColumn } from "@bgrid/core";
-import type { GridToolbarContext } from "@bgrid/react";
+import type { AdapterResult, GridApi, GridSnapshot, NormalizedColumn } from "@hbfs-grid/core";
+import type { GridToolbarContext } from "@hbfs-grid/react";
 import { DefaultFilterChipBar } from "./filter-chip-bar";
 
 interface Row {

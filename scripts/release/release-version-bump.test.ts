@@ -28,7 +28,7 @@ interface ChangesetConfig {
  *   1. `.changeset/config.json` sets
  *      `___experimentalUnsafeOptions_WILL_CHANGE_IN_PATCH.onlyUpdatePeerDependentsWhenOutOfRange`
  *      so peer dependents only escalate to major when they truly leave range.
- *   2. Internal `@bgrid/*` peer ranges use an always-satisfying range (`*`) rather
+ *   2. Internal `@hbfs-grid/*` peer ranges use an always-satisfying range (`*`) rather
  *      than `workspace:*`, so the lockstep bump never leaves the peer range.
  *
  * Together these keep the first public release at `0.1.0`.
@@ -41,11 +41,11 @@ describe("release version bump", () => {
     }
   });
 
-  it("declares no @bgrid/* peer dependency with a workspace: range", () => {
+  it("declares no @hbfs-grid/* peer dependency with a workspace: range", () => {
     for (const pkg of listPublishablePackages()) {
       const manifest = JSON.parse(readFileSync(join(pkg.dir, "package.json"), "utf8")) as Manifest;
       for (const [dep, range] of Object.entries(manifest.peerDependencies ?? {})) {
-        if (dep.startsWith("@bgrid/")) {
+        if (dep.startsWith("@hbfs-grid/")) {
           expect(
             range.startsWith("workspace:"),
             `${pkg.name} peerDependency "${dep}" must not use a workspace: range (escalates the lockstep bump to major)`,

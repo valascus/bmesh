@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot } from "@bgrid/core";
+import type { GridApi, GridSnapshot } from "@hbfs-grid/core";
 import { BGridProvider } from "../hooks/use-grid-api-context";
 import { GridView } from "./grid-view";
 
@@ -160,7 +160,7 @@ describe("<GridView>", () => {
           <GridView<Row> api={api} slots={slots} />
         </BGridProvider>,
       );
-      const root = container.querySelector("[data-bgrid-root]");
+      const root = container.querySelector("[data-hbfs-grid-root]");
       const role = root?.getAttribute("role");
       cleanup();
       return role;

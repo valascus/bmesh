@@ -4,7 +4,7 @@
 
 **Goal:** Ship Gmail-style select-all-across-pages — a precision-driven banner, all-matching-aware click reducer, and pre-selected rendering of scrolled-in rows — on top of the owned `applyState` partial-patch contract (T0.1) and the selection lifecycle invariant (T0.3).
 
-**Architecture:** Core owns the partial `applyState` overload + derived `ClearableGridStatePatch<TRow>` type, the `onUnknownRef` field-class split, and the selection lifecycle (row-delete prune, view-change auto-clear, all-matching filter-equality validation at every ingress, and the extended `selectionChange.source`). React owns the all-matching-aware selection reducer, render-selected via the consumed core `isRowSelected` helper, and a neutral `SelectionBannerContext` via `useSelectionBanner`. `@bgrid/base-ui` mounts the styled `BGridSelectAllBanner`; `@bgrid/themes` ships banner visuals.
+**Architecture:** Core owns the partial `applyState` overload + derived `ClearableGridStatePatch<TRow>` type, the `onUnknownRef` field-class split, and the selection lifecycle (row-delete prune, view-change auto-clear, all-matching filter-equality validation at every ingress, and the extended `selectionChange.source`). React owns the all-matching-aware selection reducer, render-selected via the consumed core `isRowSelected` helper, and a neutral `SelectionBannerContext` via `useSelectionBanner`. `@hbfs-grid/base-ui` mounts the styled `BGridSelectAllBanner`; `@hbfs-grid/themes` ships banner visuals.
 
 **Tech Stack:** TypeScript strict mode (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Bun workspace, Vitest (+ happy-dom for `*.test.tsx`), React 19, Playwright + `@axe-core/playwright` in `apps/examples`, oxfmt formatting, oxlint.
 
@@ -26,7 +26,7 @@
 
 ## Prerequisites
 
-- **Phase 11 owns T0.2** — assume the following already exist in `@bgrid/core` and are exported from `packages/core/src/index.ts`. Reference them; do not re-implement:
+- **Phase 11 owns T0.2** — assume the following already exist in `@hbfs-grid/core` and are exported from `packages/core/src/index.ts`. Reference them; do not re-implement:
   - `AllMatchingScope<TRow> = { filter?: FilterExpr<TRow> }` (filter-only matched-set descriptor).
   - The all-matching `Selection` variant stores `scope: AllMatchingScope<TRow>` (NOT a range-bearing `Query<TRow>`), keeping `excludedRowIds`.
   - `buildAllMatchingScope(grid)` — produces the scope from the grid's current effective filter.
@@ -70,13 +70,13 @@ base-ui + themes:
 - Create: `packages/base-ui/src/select-all-banner.tsx` — `BGridSelectAllBanner`.
 - Create: `packages/base-ui/src/select-all-banner.test.tsx`.
 - Modify: `packages/base-ui/src/index.ts` — export `BGridSelectAllBanner`.
-- Modify: `packages/react/src/styles.css` — structural `.bgrid-select-all-banner` rules.
+- Modify: `packages/react/src/styles.css` — structural `.hbfs-grid-select-all-banner` rules.
 - Modify: `packages/themes/src/*` (the existing theme stylesheet) — banner colors.
 
 DoD:
 
 - Modify: `apps/examples/src/basic.tsx` — wire the banner + a `selectAllAcrossPages` adapter.
-- Create: `apps/examples/tests/bgrid-select-all.spec.ts` — Playwright + axe coverage.
+- Create: `apps/examples/tests/hbfs-grid-select-all.spec.ts` — Playwright + axe coverage.
 - Modify: `docs/plans/INDEX.md` — Phase 12 status.
 - Create: `docs/guide/select-all-across-pages.md` (or the established per-phase docs location) — feature docs section.
 - Create: `.changeset/phase-twelve-select-all.md` — Changeset.
@@ -1178,7 +1178,7 @@ Add to `cell.test.tsx`:
 ```ts
 it("renders a data cell as selected under an all-matching selection", () => {
   // mount a Cell with snapshot.selection = { kind: "all-matching", scope: {}, excludedRowIds: new Set() }
-  // assert the rendered gridcell carries the bgrid-cell-selected class.
+  // assert the rendered gridcell carries the hbfs-grid-cell-selected class.
 });
 ```
 
@@ -1228,7 +1228,7 @@ In `use-grid-interactions.ts`, replace the `Ctrl/Cmd+A` block (`:147-159`). The 
 Add the import at the top of `cell.tsx`:
 
 ```ts
-import { isRowSelected as isRowSelectedCore } from "@bgrid/core";
+import { isRowSelected as isRowSelectedCore } from "@hbfs-grid/core";
 ```
 
 Replace the explicit-only check (`:66-67`):
@@ -1260,7 +1260,7 @@ Expected: PASS.
 - Create: `packages/react/src/selection/use-selection-banner.ts`
 - Create: `packages/react/src/selection/use-selection-banner.test.tsx`
 - Modify: `packages/react/src/index.ts`
-- Register message keys in the core catalog (T0.6 `defaultMessages` — Task owns the registration in `@bgrid/core`'s catalog file).
+- Register message keys in the core catalog (T0.6 `defaultMessages` — Task owns the registration in `@hbfs-grid/core`'s catalog file).
 
 Banner copy (design §5 Phase 12 edge case (b)), keyed by `getSelectedRowCount(...).precision`:
 - `exact` → "Select all {M}" (M = total matching count)
@@ -1337,7 +1337,7 @@ Expected: FAIL — the hook does not exist.
 Create `packages/react/src/selection/use-selection-banner.ts`:
 
 ```ts
-import { getSelectedRowCount, type GridApi, type Selection } from "@bgrid/core";
+import { getSelectedRowCount, type GridApi, type Selection } from "@hbfs-grid/core";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 
 export interface SelectionBannerCopy {
@@ -1422,7 +1422,7 @@ export type { SelectionBannerContext, SelectionBannerCopy } from "./selection/us
 
 - [ ] **Step 5: Register message keys in the core catalog**
 
-In `@bgrid/core`'s message catalog (T0.6 `defaultMessages` record + `BGridMessageKey` union — owned by Phase 18/20's T0.6, already landed per sequencing if executed in order; if not yet present, add the keys to the catalog file the catalog lives in):
+In `@hbfs-grid/core`'s message catalog (T0.6 `defaultMessages` record + `BGridMessageKey` union — owned by Phase 18/20's T0.6, already landed per sequencing if executed in order; if not yet present, add the keys to the catalog file the catalog lives in):
 
 ```ts
 "grid.selectAllExact": "Select all {count}",
@@ -1453,7 +1453,7 @@ Expected: PASS.
 - Create: `packages/base-ui/src/select-all-banner.test.tsx`
 - Modify: `packages/base-ui/src/index.ts`
 - Modify: `packages/react/src/styles.css` (structural only)
-- Modify: the existing `@bgrid/themes` stylesheet (banner colors)
+- Modify: the existing `@hbfs-grid/themes` stylesheet (banner colors)
 
 - [ ] **Step 1: Write failing component test**
 
@@ -1502,7 +1502,7 @@ Expected: FAIL — the component does not exist.
 Create `packages/base-ui/src/select-all-banner.tsx`:
 
 ```tsx
-import type { SelectionBannerContext } from "@bgrid/react";
+import type { SelectionBannerContext } from "@hbfs-grid/react";
 
 export interface BGridSelectAllBannerProps {
   context: SelectionBannerContext;
@@ -1511,20 +1511,20 @@ export interface BGridSelectAllBannerProps {
 export const BGridSelectAllBanner = ({ context }: BGridSelectAllBannerProps) => {
   if (!context.visible) return null;
   return (
-    <div className="bgrid-select-all-banner" role="status" aria-live="polite">
-      <span className="bgrid-select-all-banner-summary">
+    <div className="hbfs-grid-select-all-banner" role="status" aria-live="polite">
+      <span className="hbfs-grid-select-all-banner-summary">
         {context.isAllMatching
           ? "All matching rows selected"
           : `${context.selectedCount ?? 0} selected`}
       </span>
       {context.isAllMatching ? (
-        <button type="button" className="bgrid-select-all-banner-action" onClick={context.clear}>
+        <button type="button" className="hbfs-grid-select-all-banner-action" onClick={context.clear}>
           Clear selection
         </button>
       ) : context.canSelectAll ? (
         <button
           type="button"
-          className="bgrid-select-all-banner-action"
+          className="hbfs-grid-select-all-banner-action"
           onClick={context.selectAll}
         >
           {context.selectAllLabel}
@@ -1547,31 +1547,31 @@ export type { BGridSelectAllBannerProps } from "./select-all-banner";
 Append structural rules — layout/sizing/flex only, no banned visual properties (per `docs/STRUCTURAL-CSS-ALLOWLIST.md`):
 
 ```css
-.bgrid-select-all-banner {
+.hbfs-grid-select-all-banner {
   display: flex;
   align-items: center;
-  gap: var(--bgrid-space-2, 0.5rem);
+  gap: var(--hbfs-grid-space-2, 0.5rem);
   inline-size: 100%;
   box-sizing: border-box;
 }
-.bgrid-select-all-banner-action {
+.hbfs-grid-select-all-banner-action {
   cursor: pointer;
 }
 ```
 
 - [ ] **Step 5: Add banner colors to the themes stylesheet**
 
-In the `@bgrid/themes` stylesheet (read the package's `src` first to find the entry CSS file), add the colored rules under `:where(.bgrid-select-all-banner)` so structural-CSS-audit separation holds (colors live in themes, per ADR-0005):
+In the `@hbfs-grid/themes` stylesheet (read the package's `src` first to find the entry CSS file), add the colored rules under `:where(.hbfs-grid-select-all-banner)` so structural-CSS-audit separation holds (colors live in themes, per ADR-0005):
 
 ```css
-:where(.bgrid-select-all-banner) {
-  background-color: var(--bgrid-color-accent-subtle);
-  color: var(--bgrid-color-accent-on-subtle);
-  padding-block: var(--bgrid-space-2);
-  padding-inline: var(--bgrid-space-3);
+:where(.hbfs-grid-select-all-banner) {
+  background-color: var(--hbfs-grid-color-accent-subtle);
+  color: var(--hbfs-grid-color-accent-on-subtle);
+  padding-block: var(--hbfs-grid-space-2);
+  padding-inline: var(--hbfs-grid-space-3);
 }
-:where(.bgrid-select-all-banner-action) {
-  color: var(--bgrid-color-accent);
+:where(.hbfs-grid-select-all-banner-action) {
+  color: var(--hbfs-grid-color-accent);
   text-decoration: underline;
   background: transparent;
   border: 0;
@@ -1596,7 +1596,7 @@ Expected: PASS.
 **Files:**
 
 - Modify: `apps/examples/src/basic.tsx`
-- Create: `apps/examples/tests/bgrid-select-all.spec.ts`
+- Create: `apps/examples/tests/hbfs-grid-select-all.spec.ts`
 - Create: `docs/guide/select-all-across-pages.md`
 - Modify: `docs/plans/INDEX.md`
 - Create: `.changeset/phase-twelve-select-all.md`
@@ -1606,8 +1606,8 @@ Expected: PASS.
 In `apps/examples/src/basic.tsx`, ensure the adapter declares `selectAllAcrossPages: true` (InMemory default already does — confirm `defaultInMemoryCapabilities` at `capabilities.ts:78`), and render the banner above the grid:
 
 ```tsx
-import { BGridSelectAllBanner } from "@bgrid/base-ui";
-import { useSelectionBanner } from "@bgrid/react";
+import { BGridSelectAllBanner } from "@hbfs-grid/base-ui";
+import { useSelectionBanner } from "@hbfs-grid/react";
 
 // inside the component, with `api` already created:
 const banner = useSelectionBanner(api);
@@ -1619,7 +1619,7 @@ Seed the example with enough rows (e.g. 1000) so `totalCount > loaded` and the b
 
 - [ ] **Step 2: Write Playwright + axe coverage**
 
-Create `apps/examples/tests/bgrid-select-all.spec.ts`:
+Create `apps/examples/tests/hbfs-grid-select-all.spec.ts`:
 
 ```ts
 import AxeBuilder from "@axe-core/playwright";
@@ -1629,16 +1629,16 @@ test("select-all banner escalates to all-matching and stays accessible", async (
   await page.goto("/");
 
   // Select the first loaded row, then verify the banner offers select-all.
-  const firstRow = page.locator("[data-bgrid-row-id]").first();
+  const firstRow = page.locator("[data-hbfs-grid-row-id]").first();
   await firstRow.click();
-  const banner = page.locator(".bgrid-select-all-banner");
+  const banner = page.locator(".hbfs-grid-select-all-banner");
   await expect(banner).toBeVisible();
 
   // Click "Select all N" -> all-matching; subsequent scrolled rows render pre-selected.
   await banner.getByRole("button").click();
   await expect(banner).toContainText("All matching rows selected");
 
-  const results = await new AxeBuilder({ page }).include(".bgrid-select-all-banner").analyze();
+  const results = await new AxeBuilder({ page }).include(".hbfs-grid-select-all-banner").analyze();
   expect(results.violations).toEqual([]);
 });
 ```
@@ -1662,10 +1662,10 @@ Create `.changeset/phase-twelve-select-all.md`:
 
 ```md
 ---
-"@bgrid/core": minor
-"@bgrid/react": minor
-"@bgrid/base-ui": minor
-"@bgrid/themes": minor
+"@hbfs-grid/core": minor
+"@hbfs-grid/react": minor
+"@hbfs-grid/base-ui": minor
+"@hbfs-grid/themes": minor
 ---
 
 Add select-all-across-pages: overloaded applyState with a derived

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot, GroupRow, NormalizedColumn, Selection } from "@bgrid/core";
+import type { GridApi, GridSnapshot, GroupRow, NormalizedColumn, Selection } from "@hbfs-grid/core";
 import { useGridInteractions } from "./use-grid-interactions";
 
 interface Row {
@@ -477,17 +477,17 @@ describe("useGridInteractions", () => {
       const interactions = useGridInteractions(api);
       return (
         <div data-testid="viewport" onKeyDown={interactions.onViewportKeyDown}>
-          <div data-bgrid-row-id="r1">
+          <div data-hbfs-grid-row-id="r1">
             <div
-              data-bgrid-column-id="id:1"
+              data-hbfs-grid-column-id="id:1"
               ref={(el) => {
                 if (el) el.getBoundingClientRect = () => rectFor("r1-cell");
               }}
             />
           </div>
-          <div data-bgrid-row-id="r2">
+          <div data-hbfs-grid-row-id="r2">
             <div
-              data-bgrid-column-id="id:1"
+              data-hbfs-grid-column-id="id:1"
               ref={(el) => {
                 if (el) el.getBoundingClientRect = () => rectFor("r2-cell");
               }}

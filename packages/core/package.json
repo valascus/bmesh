@@ -1,9 +1,9 @@
 {
-  "name": "@bgrid/core",
+  "name": "@hbfs-grid/core",
   "version": "0.0.0",
   "description": "Framework-agnostic, headless data-grid contracts and runtime for large datasets and finance workflows.",
   "keywords": [
-    "bgrid",
+    "hbfs-grid",
     "data-grid",
     "headless",
     "account",
@@ -11,15 +11,15 @@
     "typescript",
     "virtualization"
   ],
-  "homepage": "https://github.com/bgrid-io/bgrid#readme",
+  "homepage": "https://github.com/hbfs-grid-io/hbfs-grid#readme",
   "bugs": {
-    "url": "https://github.com/bgrid-io/bgrid/issues"
+    "url": "https://github.com/hbfs-grid-io/hbfs-grid/issues"
   },
   "license": "MIT",
-  "author": "bgrid contributors",
+  "author": "hbfs-grid contributors",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bgrid-io/bgrid.git",
+    "url": "git+https://github.com/hbfs-grid-io/hbfs-grid.git",
     "directory": "packages/core"
   },
   "files": [

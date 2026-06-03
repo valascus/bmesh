@@ -3,8 +3,8 @@ import {
   type ColumnFilterModel,
   type FormatContext,
   type NormalizedColumn,
-} from "@bgrid/core";
-import type { MessageReader } from "../types/bgrid-props";
+} from "@hbfs-grid/core";
+import type { MessageReader } from "../types/hbfs-grid-props";
 
 export interface FormatChipLabelInput<TRow> {
   column: NormalizedColumn<TRow>;

@@ -1,4 +1,4 @@
-import type { RowAction } from "@bgrid/core";
+import type { RowAction } from "@hbfs-grid/core";
 import type { ActionRunner } from "./action-runner";
 
 /** Tone presented to a confirm dialog; mirrors `ActionBase.tone` but as a closed union. */

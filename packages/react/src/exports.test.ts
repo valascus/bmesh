@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as Bgrid from "./index";
 
-describe("@bgrid/react public exports", () => {
+describe("@hbfs-grid/react public exports", () => {
   it("exports BGrid, useGridApi, and useCellValue", () => {
     expect(typeof Bgrid.BGrid).toBe("function");
     expect(typeof Bgrid.useGridApi).toBe("function");

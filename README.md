@@ -1,8 +1,8 @@
-# bgrid
+# hbfs-grid
 
-`bgrid` is an opinionated, framework-agnostic TypeScript data-grid for large datasets and finance workflows. It is usable **fully headless** (`@bgrid/core` + `@bgrid/react`) with **optional batteries** for default UI, themes, adapters, and integrations.
+`hbfs-grid` is an opinionated, framework-agnostic TypeScript data-grid for large datasets and finance workflows. It is usable **fully headless** (`@hbfs-grid/core` + `@hbfs-grid/react`) with **optional batteries** for default UI, themes, adapters, and integrations.
 
-All `@bgrid/*` packages publish under the `@bgrid` npm scope and release together in fixed lockstep (see [`docs/RELEASING.md`](./docs/RELEASING.md)).
+All `@hbfs-grid/*` packages publish under the `@hbfs-grid` npm scope and release together in fixed lockstep (see [`docs/RELEASING.md`](./docs/RELEASING.md)).
 
 ## Packages
 
@@ -10,43 +10,43 @@ All `@bgrid/*` packages publish under the `@bgrid` npm scope and release togethe
 
 | Package        | Purpose                                                                        |
 | -------------- | ------------------------------------------------------------------------------ |
-| `@bgrid/core`  | Framework-agnostic grid contracts and runtime.                                 |
-| `@bgrid/react` | React shell: structural CSS only, neutral slots/hooks/events. Peer-deps React. |
+| `@hbfs-grid/core`  | Framework-agnostic grid contracts and runtime.                                 |
+| `@hbfs-grid/react` | React shell: structural CSS only, neutral slots/hooks/events. Peer-deps React. |
 
 ### Optional UI defaults
 
 | Package          | Purpose                                                    |
 | ---------------- | ---------------------------------------------------------- |
-| `@bgrid/base-ui` | BaseUI-backed default controls (menus, dialogs, toolbars). |
-| `@bgrid/themes`  | Visual themes, density, and print CSS.                     |
-| `@bgrid/finance`   | Finance cells and column builders.                  |
+| `@hbfs-grid/base-ui` | BaseUI-backed default controls (menus, dialogs, toolbars). |
+| `@hbfs-grid/themes`  | Visual themes, density, and print CSS.                     |
+| `@hbfs-grid/finance`   | Finance cells and column builders.                  |
 
 ### Optional adapters
 
 | Package                                       | Purpose                                                           |
 | --------------------------------------------- | ----------------------------------------------------------------- |
-| `@bgrid/adapter-kit`                          | Adapter authoring kit + `createCallbackAdapter` + contract suite. |
-| `@bgrid/adapter-rest`                         | Generic REST adapter, built on the kit.                           |
-| `@bgrid/adapter-devextreme-datasource-loader` | DevExtreme DataSourceLoader (loadOptions-over-HTTP) adapter.      |
+| `@hbfs-grid/adapter-kit`                          | Adapter authoring kit + `createCallbackAdapter` + contract suite. |
+| `@hbfs-grid/adapter-rest`                         | Generic REST adapter, built on the kit.                           |
+| `@hbfs-grid/adapter-devextreme-datasource-loader` | DevExtreme DataSourceLoader (loadOptions-over-HTTP) adapter.      |
 
 ### Optional integrations
 
 | Package               | Purpose                                           |
 | --------------------- | ------------------------------------------------- |
-| `@bgrid/export-excel` | Excel (XLSX) export via ExcelJS.                  |
-| `@bgrid/i18n-i18next` | i18next bridge for messages and locale.           |
-| `@bgrid/multi-grid`   | Cross-grid coordination for finance views. |
+| `@hbfs-grid/export-excel` | Excel (XLSX) export via ExcelJS.                  |
+| `@hbfs-grid/i18n-i18next` | i18next bridge for messages and locale.           |
+| `@hbfs-grid/multi-grid`   | Cross-grid coordination for finance views. |
 
 ## Getting started
 
 ```sh
-npm install @bgrid/core @bgrid/react react react-dom
+npm install @hbfs-grid/core @hbfs-grid/react react react-dom
 ```
 
 ```tsx
-import { BGrid, useGridApi } from "@bgrid/react";
-import { InMemoryAdapter } from "@bgrid/core";
-import "@bgrid/react/styles.css";
+import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { InMemoryAdapter } from "@hbfs-grid/core";
+import "@hbfs-grid/react/styles.css";
 
 const columns = [{ id: "amount", field: "amount", type: "number" as const }];
 const getRowId = (row: { id: string; amount: number }) => row.id;
@@ -57,7 +57,18 @@ const api = useGridApi({ adapter, getRowId });
 <BGrid api={api} />;
 ```
 
-Add optional batteries (`@bgrid/themes`, `@bgrid/base-ui`, adapters, integrations) as you need them. See the [documentation](https://bgrid-io.github.io/bgrid/).
+Add optional batteries (`@hbfs-grid/themes`, `@hbfs-grid/base-ui`, adapters, integrations) as you need them. See the [documentation](https://hbfs-grid-io.github.io/hbfs-grid/).
+
+## Why "hbfs-grid"?
+
+Glad you asked. **HBFS** = **Harder, Better, Faster, Stronger** — yes, the Daft Punk track. _"Work it harder, make it better, do it faster, makes us stronger."_ It turns out that is also a shockingly accurate spec for a data grid:
+
+- **Harder** — virtualization pushed harder, so it shrugs off more rows than it has any right to.
+- **Better** — accessibility that is actually wired up (`grid`/`treegrid` roles, live regions, the works).
+- **Faster** — renders that get out of the way instead of stuttering.
+- **Stronger** — a strict, strongly-typed contract that catches your mistakes before your users do.
+
+No robots were harmed in the naming of this grid. (We did, however, play the song on loop.)
 
 ## Apps
 

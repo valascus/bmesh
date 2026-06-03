@@ -4,7 +4,7 @@
 
 **Goal:** Ship a URL/hash-safe `serializeState`/`deserializeState` codec, pure `getDefaultState`/`stateEquals` state helpers, and a `useUrlState` React hook that round-trips grid state through the URL hash with debounced writes, loop suppression, per-grid namespacing, typed failure recovery, and a DEV sensitive-filter warning.
 
-**Architecture:** All serialization, default-state derivation, field projection, and equality logic lives in `@bgrid/core` as framework-neutral pure functions (reusing the existing `validateSerializableValue` and `migrateGridState`). The codec wraps JSON in a typed envelope that round-trips `Date` and `bigint`, then base64url-encodes it. `@bgrid/react`'s `useUrlState` hook is pure plumbing with no visual output: it reads the hash on mount, subscribes to grid state changes via `api.subscribe`, debounces `history.replaceState`/`pushState` writes, and listens to `popstate`+`hashchange` to re-apply. Phase 14 **consumes** the T0.1 `ClearableGridStatePatch<TRow>` + `onUnknownRef` split (owned by Phase 12 / ADR-0011) and references it rather than re-implementing it.
+**Architecture:** All serialization, default-state derivation, field projection, and equality logic lives in `@hbfs-grid/core` as framework-neutral pure functions (reusing the existing `validateSerializableValue` and `migrateGridState`). The codec wraps JSON in a typed envelope that round-trips `Date` and `bigint`, then base64url-encodes it. `@hbfs-grid/react`'s `useUrlState` hook is pure plumbing with no visual output: it reads the hash on mount, subscribes to grid state changes via `api.subscribe`, debounces `history.replaceState`/`pushState` writes, and listens to `popstate`+`hashchange` to re-apply. Phase 14 **consumes** the T0.1 `ClearableGridStatePatch<TRow>` + `onUnknownRef` split (owned by Phase 12 / ADR-0011) and references it rather than re-implementing it.
 
 **Tech Stack:** TypeScript strict mode (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Bun, Vitest, React 19, happy-dom for hook tests, Playwright + `@axe-core/playwright` in `apps/examples`. Formatting owned by `oxfmt`; linting by `oxlint`.
 
@@ -22,11 +22,11 @@
 - `packages/core/src/selection/selection.ts` — `GridStateSelection<TRow>`.
 - `packages/core/src/grid/events.ts` — `GridWarningEvent` union (`:97`).
 - `packages/react/src/hooks/use-grid-snapshot.ts`, `use-cell-value.ts` — hook + subscribe patterns.
-- `packages/react/src/components/bgrid.tsx`, `apps/examples/src/basic.tsx` — example wiring.
+- `packages/react/src/components/hbfs-grid.tsx`, `apps/examples/src/basic.tsx` — example wiring.
 
 ## Prerequisites
 
-- **Phase 12 (T0.1) must be complete** through at least: the `applyState` overload `applyState(patch: ClearableGridStatePatch<TRow>, { partial: true })`, the derived `ClearableGridStatePatch<TRow>` type exported from `@bgrid/core`, and the `onUnknownRef: 'error' | 'drop'` option. **This plan does NOT re-implement those** — it cites and consumes them. If Phase 12 has not landed, `useUrlState`'s partial-apply call (Task 7) cannot be wired with `onUnknownRef: 'drop'` and must be sequenced after Phase 12 per §6 ("T0.1, T0.2, T0.3 → before 12/13/14").
+- **Phase 12 (T0.1) must be complete** through at least: the `applyState` overload `applyState(patch: ClearableGridStatePatch<TRow>, { partial: true })`, the derived `ClearableGridStatePatch<TRow>` type exported from `@hbfs-grid/core`, and the `onUnknownRef: 'error' | 'drop'` option. **This plan does NOT re-implement those** — it cites and consumes them. If Phase 12 has not landed, `useUrlState`'s partial-apply call (Task 7) cannot be wired with `onUnknownRef: 'drop'` and must be sequenced after Phase 12 per §6 ("T0.1, T0.2, T0.3 → before 12/13/14").
 - `GridState.version` stays `3` (no new version this phase). `getState()`/`applyState()` already exist and are exercised.
 
 ## Scope Commitments (from §5 Phase 14)
@@ -43,7 +43,7 @@
 
 ## Consumed Contract (T0.1 — owned by Phase 12, cited here)
 
-- `ClearableGridStatePatch<TRow>` — derived mapped type, `version` omitted, every field optional and `| undefined`-able. Exported from `@bgrid/core`.
+- `ClearableGridStatePatch<TRow>` — derived mapped type, `version` omitted, every field optional and `| undefined`-able. Exported from `@hbfs-grid/core`.
 - `applyState(patch, { partial: true, onUnknownRef })` overload with `onUnknownRef: 'error' | 'drop'`.
 - The single key-presence clearing rule + the Clearing Table (§3 T0.1).
 
@@ -57,7 +57,7 @@
 
 ## Public API Shape
 
-Add to `@bgrid/core` (`packages/core/src/grid/state-codec.ts`, re-exported from `src/index.ts`):
+Add to `@hbfs-grid/core` (`packages/core/src/grid/state-codec.ts`, re-exported from `src/index.ts`):
 
 ```ts
 export interface SerializeStateOptions {
@@ -98,7 +98,7 @@ export const stateEquals: <TRow>(a: GridState<TRow>, b: GridState<TRow>) => bool
 export const MAX_SERIALIZED_STATE_LENGTH: number; // 64 * 1024
 ```
 
-Add to `@bgrid/core` `GridWarningEvent` union (`packages/core/src/grid/events.ts`):
+Add to `@hbfs-grid/core` `GridWarningEvent` union (`packages/core/src/grid/events.ts`):
 
 ```ts
 | {
@@ -123,7 +123,7 @@ getDefaultState(): GridState<TRow>;
 getNormalizedColumns(): readonly NormalizedColumn<TRow>[];
 ```
 
-Add to `@bgrid/react` (`packages/react/src/hooks/use-url-state.ts`, re-exported from `src/index.ts`):
+Add to `@hbfs-grid/react` (`packages/react/src/hooks/use-url-state.ts`, re-exported from `src/index.ts`):
 
 ```ts
 export interface UseUrlStateOptions {
@@ -163,7 +163,7 @@ React:
 Examples / Docs:
 
 - Modify: `apps/examples/src/basic.tsx` — wire `useUrlState` into the example grid.
-- Create: `apps/examples/tests/bgrid-url-state.spec.ts` — Playwright round-trip + axe.
+- Create: `apps/examples/tests/hbfs-grid-url-state.spec.ts` — Playwright round-trip + axe.
 - Create: `apps/docs/src/content/state-url-sync.md` — docs section.
 - Modify: `docs/plans/INDEX.md` — set Phase 14 status.
 - Create: `.changeset/phase-fourteen-state-url-sync.md` — Changeset.
@@ -265,8 +265,8 @@ import type { GridState, PersistedGridState } from "./grid-state";
 /** Max serialized length accepted by deserializeState (chars). */
 export const MAX_SERIALIZED_STATE_LENGTH = 64 * 1024;
 
-const DATE_TAG = "$bgridDate";
-const BIGINT_TAG = "$bgridBigInt";
+const DATE_TAG = "$hbfs-gridDate";
+const BIGINT_TAG = "$hbfs-gridBigInt";
 
 const replacer = (_key: string, value: unknown): unknown => {
   if (typeof value === "bigint") {
@@ -950,7 +950,7 @@ Create `packages/react/src/hooks/use-url-state.test.tsx`:
 
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { InMemoryAdapter, createGrid, serializeState, type GridApi } from "@bgrid/core";
+import { InMemoryAdapter, createGrid, serializeState, type GridApi } from "@hbfs-grid/core";
 import { useGridApi } from "./use-grid-api";
 import { useUrlState } from "./use-url-state";
 
@@ -1044,7 +1044,7 @@ import {
   stateEquals,
   type GridApi,
   type StateFieldKey,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 
 export interface UseUrlStateOptions {
   /** Per-grid hash namespace so two grids on a page don't collide. Default "grid". */
@@ -1396,7 +1396,7 @@ import {
   type GridApi,
   type GridWarningEvent,
   type StateFieldKey,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 
 type RestoreReason = Extract<
   GridWarningEvent,
@@ -1563,7 +1563,7 @@ Inside `write()`, before serializing, in DEV only:
             sensitiveWarnedRef.current = true;
             // eslint-disable-next-line no-console
             console.warn(
-              `[bgrid] useUrlState is serializing a filter value for sensitive column(s): ${leaked.join(
+              `[hbfs-grid] useUrlState is serializing a filter value for sensitive column(s): ${leaked.join(
                 ", ",
               )}. The value is written to the URL without redaction.`,
             );
@@ -1599,11 +1599,11 @@ Expected: PASS (6 tests).
 **Files:**
 
 - Modify: `apps/examples/src/basic.tsx`
-- Create: `apps/examples/tests/bgrid-url-state.spec.ts`
+- Create: `apps/examples/tests/hbfs-grid-url-state.spec.ts`
 
 - [ ] **Step 1: Wire `useUrlState` into the example grid.**
 
-In `apps/examples/src/basic.tsx`, import the hook and call it next to the existing `useGridApi` call. Add `useUrlState` to the `@bgrid/react` import:
+In `apps/examples/src/basic.tsx`, import the hook and call it next to the existing `useGridApi` call. Add `useUrlState` to the `@hbfs-grid/react` import:
 
 ```tsx
 import {
@@ -1612,7 +1612,7 @@ import {
   type ColumnHeaderSlotContext,
   useGridApi,
   useUrlState,
-} from "@bgrid/react";
+} from "@hbfs-grid/react";
 ```
 
 Then, immediately after the line that obtains the grid `api` from `useGridApi(...)`, call:
@@ -1625,7 +1625,7 @@ Then, immediately after the line that obtains the grid `api` from `useGridApi(..
 
 - [ ] **Step 2: Write the Playwright spec.**
 
-Create `apps/examples/tests/bgrid-url-state.spec.ts`:
+Create `apps/examples/tests/hbfs-grid-url-state.spec.ts`:
 
 ```ts
 import AxeBuilder from "@axe-core/playwright";
@@ -1635,7 +1635,7 @@ test("persists a sort to the URL hash and restores it on reload", async ({ page 
   await page.goto("/");
 
   // Trigger a sort via the first sortable column header.
-  const firstHeader = page.locator("[data-bgrid-column-id]").first();
+  const firstHeader = page.locator("[data-hbfs-grid-column-id]").first();
   await firstHeader.click();
 
   await expect.poll(() => page.url()).toContain("demo=");
@@ -1651,12 +1651,12 @@ test("persists a sort to the URL hash and restores it on reload", async ({ page 
 test("recovers from a malformed hash without crashing", async ({ page }) => {
   await page.goto("/#demo=not-valid-base64url!!!");
   // Grid still renders rows and the bad hash is dropped.
-  await expect(page.locator("[data-bgrid-row-id]").first()).toBeVisible();
+  await expect(page.locator("[data-hbfs-grid-row-id]").first()).toBeVisible();
   await expect.poll(() => page.url()).not.toContain("demo=not-valid");
 });
 ```
 
-(If the example's clickable sort affordance is not on `[data-bgrid-column-id]`, target the header-cell button the existing `bgrid-interactions.spec.ts` clicks; reuse that exact locator for consistency.)
+(If the example's clickable sort affordance is not on `[data-hbfs-grid-column-id]`, target the header-cell button the existing `hbfs-grid-interactions.spec.ts` clicks; reuse that exact locator for consistency.)
 
 - [ ] **Step 3: Run the browser spec and verify FAIL before wiring is built (if run before Step 1).**
 
@@ -1691,7 +1691,7 @@ Create `apps/docs/src/content/state-url-sync.md`:
 ```md
 # State persistence & URL sync
 
-bgrid serializes grid state to a compact, URL-safe string and can keep it in the
+hbfs-grid serializes grid state to a compact, URL-safe string and can keep it in the
 page URL hash so a view is shareable and survives reloads.
 
 ## Codec
@@ -1704,7 +1704,7 @@ A malformed, oversized, wrong-version, or non-JSON payload returns a typed
 `validation` failure.
 
 ```ts
-import { serializeState, deserializeState } from "@bgrid/core";
+import { serializeState, deserializeState } from "@hbfs-grid/core";
 
 const hash = serializeState(api.getState());
 const restored = deserializeState(hash);
@@ -1776,8 +1776,8 @@ Create `.changeset/phase-fourteen-state-url-sync.md`:
 
 ```md
 ---
-"@bgrid/core": minor
-"@bgrid/react": minor
+"@hbfs-grid/core": minor
+"@hbfs-grid/react": minor
 ---
 
 Add state persistence + URL sync: a base64url Date/bigint state codec

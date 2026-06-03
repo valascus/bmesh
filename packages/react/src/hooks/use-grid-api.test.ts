@@ -2,7 +2,7 @@
 
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { InMemoryAdapter } from "@bgrid/core";
+import { InMemoryAdapter } from "@hbfs-grid/core";
 import { useGridApi } from "./use-grid-api";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =

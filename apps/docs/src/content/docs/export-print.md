@@ -5,6 +5,6 @@ group: features
 order: 15
 ---
 
-Export and print (CSV/TSV copy and Excel export via `@bgrid/export-excel`) are documented in
+Export and print (CSV/TSV copy and Excel export via `@hbfs-grid/export-excel`) are documented in
 Phase 15. The full guide lives at `docs/guides/export-print.md` and is owned by that phase's docs
 DoD.

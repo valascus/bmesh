@@ -2,14 +2,14 @@
 
 ## Goal
 
-Create the repository skeleton for `bgrid`: a strict TypeScript monorepo that can be installed, linted, tested with Vitest, built, checked in CI, and released with Changesets before any grid runtime code exists.
+Create the repository skeleton for `hbfs-grid`: a strict TypeScript monorepo that can be installed, linted, tested with Vitest, built, checked in CI, and released with Changesets before any grid runtime code exists.
 
 This phase deliberately ships no grid behavior. Its output is the stable engineering foundation for every later phase.
 
 ## Architecture
 
-- Respect ADR-0001: keep `@bgrid/core` framework-agnostic and keep framework shells in separate packages.
-- Respect ADR-0005: create a separate `@bgrid/themes` package; do not put visual theme CSS in `@bgrid/react`.
+- Respect ADR-0001: keep `@hbfs-grid/core` framework-agnostic and keep framework shells in separate packages.
+- Respect ADR-0005: create a separate `@hbfs-grid/themes` package; do not put visual theme CSS in `@hbfs-grid/react`.
 - Keep Bun as the package manager and workspace runner.
 - Use Vitest as the unit test runner. Bun's test runner is not used because Vitest has stronger ecosystem maturity, coverage support, watch ergonomics, and React/browser-adjacent integration.
 - Use Playwright for browser and integration tests. It is wired now but expected to become meaningful in Phase 3.
@@ -45,24 +45,24 @@ If the superpowers workflow is available, use `executing-plans` to implement thi
 
 Create these package skeletons:
 
-- `packages/core` -> `@bgrid/core`
-- `packages/react` -> `@bgrid/react`
-- `packages/themes` -> `@bgrid/themes`
-- `packages/multi-grid` -> `@bgrid/multi-grid`
-- `packages/finance` -> `@bgrid/finance`
-- `packages/export-excel` -> `@bgrid/export-excel`
-- `packages/adapter-rest` -> `@bgrid/adapter-rest`
-- `packages/adapter-devextreme` -> `@bgrid/adapter-devextreme`
-- `packages/i18n-i18next` -> `@bgrid/i18n-i18next`
+- `packages/core` -> `@hbfs-grid/core`
+- `packages/react` -> `@hbfs-grid/react`
+- `packages/themes` -> `@hbfs-grid/themes`
+- `packages/multi-grid` -> `@hbfs-grid/multi-grid`
+- `packages/finance` -> `@hbfs-grid/finance`
+- `packages/export-excel` -> `@hbfs-grid/export-excel`
+- `packages/adapter-rest` -> `@hbfs-grid/adapter-rest`
+- `packages/adapter-devextreme` -> `@hbfs-grid/adapter-devextreme`
+- `packages/i18n-i18next` -> `@hbfs-grid/i18n-i18next`
 
-Decision update after Phase 4-5 planning: create `@bgrid/base-ui` in Phase 5, not Phase 0. `@bgrid/react` remains the structural shell; BaseUI-backed defaults live in the optional `@bgrid/base-ui` package.
+Decision update after Phase 4-5 planning: create `@hbfs-grid/base-ui` in Phase 5, not Phase 0. `@hbfs-grid/react` remains the structural shell; BaseUI-backed defaults live in the optional `@hbfs-grid/base-ui` package.
 
 Create these app skeletons:
 
 - `apps/examples`
 - `apps/docs`
 
-Decision update: v1 has 10 named packages once Phase 5 adds `@bgrid/base-ui`. Phase 0 still bootstraps the original 9 package skeletons only.
+Decision update: v1 has 10 named packages once Phase 5 adds `@hbfs-grid/base-ui`. Phase 0 still bootstraps the original 9 package skeletons only.
 
 ## Repository Shape
 
@@ -98,7 +98,7 @@ Decision update: v1 has 10 named packages once Phase 5 adds `@bgrid/base-ui`. Ph
 ## Standards
 
 - Every package uses ESM.
-- Every package declares `sideEffects: false`, except packages that ship CSS. `@bgrid/themes` must declare CSS side effects.
+- Every package declares `sideEffects: false`, except packages that ship CSS. `@hbfs-grid/themes` must declare CSS side effects.
 - Every package has `src/index.ts`, `package.json`, `tsconfig.json`, and a minimal `README.md`.
 - Every package build emits declarations.
 - `apps/docs` is an Astro app. Source documentation should remain as Markdown/MDX files so developer-facing docs can be read directly in the repository and rendered into the public site.
@@ -115,7 +115,7 @@ Decision update: v1 has 10 named packages once Phase 5 adds `@bgrid/base-ui`. Ph
   - `bun run changeset`
 - Unit tests use Vitest syntax (`describe`, `it`, `expect`, `vi`) and never rely on Bun test globals.
 - CI runs `bun install --frozen-lockfile`, lint, typecheck, unit tests, build, and Playwright install/check.
-- Avoid framework dependencies in Phase 0 package code. Add React peer dependency declarations where package metadata needs them, but do not implement components yet. BaseUI metadata belongs to `@bgrid/base-ui` when that package is added in Phase 5.
+- Avoid framework dependencies in Phase 0 package code. Add React peer dependency declarations where package metadata needs them, but do not implement components yet. BaseUI metadata belongs to `@hbfs-grid/base-ui` when that package is added in Phase 5.
 
 ## Implementation Plan
 
@@ -177,9 +177,9 @@ git commit -m "chore: add strict typescript config"
 }
 ```
 
-4. In `@bgrid/react`, declare `react` and `react-dom` as peer dependencies, but do not write React components yet.
-5. In `@bgrid/export-excel`, declare `exceljs` as a peer dependency.
-6. In `@bgrid/themes`, include an empty `src/index.ts` and prepare package metadata for future CSS exports.
+4. In `@hbfs-grid/react`, declare `react` and `react-dom` as peer dependencies, but do not write React components yet.
+5. In `@hbfs-grid/export-excel`, declare `exceljs` as a peer dependency.
+6. In `@hbfs-grid/themes`, include an empty `src/index.ts` and prepare package metadata for future CSS exports.
 7. Run `bun run typecheck`.
 8. Commit:
 
@@ -224,7 +224,7 @@ git commit -m "chore: add package build pipeline"
 ```ts
 import { describe, expect, it } from "vitest";
 
-describe("@bgrid/core", () => {
+describe("@hbfs-grid/core", () => {
   it("has a working Vitest setup", () => {
     expect(true).toBe(true);
   });
@@ -338,7 +338,7 @@ If `bun run ci` is just a script wrapper around the individual commands, it must
 
 ## Risks And Mitigations
 
-- **Package count drift:** v1 now has 10 named packages after the Phase 4-5 planning decision to add `@bgrid/base-ui` in Phase 5. Do not add other packages unless a future ADR creates them explicitly.
+- **Package count drift:** v1 now has 10 named packages after the Phase 4-5 planning decision to add `@hbfs-grid/base-ui` in Phase 5. Do not add other packages unless a future ADR creates them explicitly.
 - **Vitest DOM environment drift:** Use Node by default and happy-dom only where needed. Core must not accidentally depend on DOM APIs.
 - **Theme package side effects:** Mark CSS side effects explicitly once CSS files exist, so bundlers do not drop theme imports.
 - **CI cost too early:** Keep Playwright configured, but do not require browser tests until Phase 3 creates a browser surface.

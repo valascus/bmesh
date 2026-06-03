@@ -5,7 +5,7 @@ import type {
   GridWarningEvent,
   RowAction,
   Selection,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 
 interface WarningEmitter {
   _emitWarning?: (event: GridWarningEvent) => void;

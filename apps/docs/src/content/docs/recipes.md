@@ -16,10 +16,10 @@ expandable content beneath each parent row.
 
 ## Share grid state in a URL
 
-Use the URL-state helper from `@bgrid/react` to read and write the serialized grid state in the
+Use the URL-state helper from `@hbfs-grid/react` to read and write the serialized grid state in the
 URL hash, so sort, filter, and pagination survive a reload or a shared link.
 
 ## Export the current result set
 
 Copy CSV/TSV from the selection or export the filtered result set to Excel with
-`@bgrid/export-excel`. See [Export and print](./export-print).
+`@hbfs-grid/export-excel`. See [Export and print](./export-print).

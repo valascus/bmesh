@@ -2,7 +2,7 @@
 
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { InMemoryAdapter, createGrid, serializeState, type GridApi } from "@bgrid/core";
+import { InMemoryAdapter, createGrid, serializeState, type GridApi } from "@hbfs-grid/core";
 import { useGridApi } from "./use-grid-api";
 import { useUrlState } from "./use-url-state";
 

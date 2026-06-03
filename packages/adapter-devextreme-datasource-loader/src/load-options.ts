@@ -2,7 +2,7 @@
  * Structural mirror of the DevExtreme.AspNet.Data `loadOptions` request and
  * `LoadResultObject` response. Declared locally so there is no hard `devextreme`
  * dependency — the real package's types are structurally compatible, and this
- * shape matches the `POST /load` endpoint of the `@bgrid/core/testing` fixture.
+ * shape matches the `POST /load` endpoint of the `@hbfs-grid/core/testing` fixture.
  */
 
 export interface SortDescriptor {

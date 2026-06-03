@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-This is a Bun workspace TypeScript monorepo for `bgrid`. Library packages live in `packages/*`; each package exposes `src/index.ts` plus its own `package.json` and `tsconfig.json`. Core contracts and the in-memory adapter are in `packages/core/src`. Apps live in `apps/*`: `apps/examples` is the Vite harness and Playwright target, while `apps/docs` is the Astro documentation site. Architecture notes and plans are in `CONTEXT.md`, `docs/adr`, and `docs/plans`.
+This is a Bun workspace TypeScript monorepo for `hbfs-grid`. Library packages live in `packages/*`; each package exposes `src/index.ts` plus its own `package.json` and `tsconfig.json`. Core contracts and the in-memory adapter are in `packages/core/src`. Apps live in `apps/*`: `apps/examples` is the Vite harness and Playwright target, while `apps/docs` is the Astro documentation site. Architecture notes and plans are in `CONTEXT.md`, `docs/adr`, and `docs/plans`.
 
 ## Build, Test, and Development Commands
 
@@ -29,7 +29,7 @@ Vitest matches `packages/**/*.test.ts`. React DOM tests can use the configured `
 
 ## Commit & Pull Request Guidelines
 
-History uses Conventional Commits, for example `feat(core): add adapter query contract` and `chore: bootstrap bgrid workspace`. Keep commits scoped by package or concern, such as `fix(core): handle empty group rows`. Pull requests should describe the change, note test coverage, link issues or plans, and include screenshots for visible UI changes. Add a Changeset with `bun run changeset` when package behavior or public APIs change.
+History uses Conventional Commits, for example `feat(core): add adapter query contract` and `chore: bootstrap hbfs-grid workspace`. Keep commits scoped by package or concern, such as `fix(core): handle empty group rows`. Pull requests should describe the change, note test coverage, link issues or plans, and include screenshots for visible UI changes. Add a Changeset with `bun run changeset` when package behavior or public APIs change.
 
 ## Agent-Specific Instructions
 

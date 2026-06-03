@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react";
-import type { NormalizedColumn, SortClause } from "@bgrid/core";
+import type { NormalizedColumn, SortClause } from "@hbfs-grid/core";
 import { computeAriaSort } from "../aria/aria-attrs";
 import {
   commitColumnResizeKey,
@@ -80,8 +80,8 @@ export const HeaderCell = <TRow,>({
 
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     if (!onSortCycle) return;
-    if ((event.target as HTMLElement).closest("[data-bgrid-header-control]")) return;
-    if ((event.target as HTMLElement).closest("[data-bgrid-resize-handle]")) return;
+    if ((event.target as HTMLElement).closest("[data-hbfs-grid-header-control]")) return;
+    if ((event.target as HTMLElement).closest("[data-hbfs-grid-resize-handle]")) return;
     if (shouldSuppressSortClick?.()) return;
     onSortCycle(event.shiftKey);
   };
@@ -141,9 +141,9 @@ export const HeaderCell = <TRow,>({
   };
 
   const className = [
-    "bgrid-header-cell",
-    dropIndicator === "before" ? "bgrid-header-cell-drop-before" : "",
-    dropIndicator === "after" ? "bgrid-header-cell-drop-after" : "",
+    "hbfs-grid-header-cell",
+    dropIndicator === "before" ? "hbfs-grid-header-cell-drop-before" : "",
+    dropIndicator === "after" ? "hbfs-grid-header-cell-drop-after" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -153,24 +153,24 @@ export const HeaderCell = <TRow,>({
       role="columnheader"
       aria-colindex={ariaColIndex}
       aria-sort={computeAriaSort(sortDirection)}
-      aria-describedby={sortIndex !== undefined ? `bgrid-sort-index-${column.id}` : undefined}
+      aria-describedby={sortIndex !== undefined ? `hbfs-grid-sort-index-${column.id}` : undefined}
       ref={rootRef}
       className={className}
-      data-bgrid-column-id={column.id}
-      data-bgrid-column-type={columnTypeOf(column)}
-      data-bgrid-sort-direction={sortDirection}
-      data-bgrid-reorder-zone={reorderZone}
+      data-hbfs-grid-column-id={column.id}
+      data-hbfs-grid-column-type={columnTypeOf(column)}
+      data-hbfs-grid-sort-direction={sortDirection}
+      data-hbfs-grid-reorder-zone={reorderZone}
       style={{ width, ...style }}
       onClick={handleClick}
       onContextMenu={onContextMenu}
       onPointerMove={(event) => onReorderPointerMove?.(column.id, event)}
       onPointerUp={handleReorderPointerUp}
     >
-      <span className="bgrid-header-cell-label">{label}</span>
+      <span className="hbfs-grid-header-cell-label">{label}</span>
       {sortIndex !== undefined ? (
         <span
-          id={`bgrid-sort-index-${column.id}`}
-          className="bgrid-header-sort-index"
+          id={`hbfs-grid-sort-index-${column.id}`}
+          className="hbfs-grid-header-sort-index"
           aria-label={`Sort priority ${sortIndex + 1}`}
         >
           {sortIndex + 1}
@@ -178,8 +178,8 @@ export const HeaderCell = <TRow,>({
       ) : null}
       {controls ? (
         <span
-          className="bgrid-header-cell-controls"
-          data-bgrid-header-control=""
+          className="hbfs-grid-header-cell-controls"
+          data-hbfs-grid-header-control=""
           onClick={(event) => event.stopPropagation()}
           onPointerDown={(event) => event.stopPropagation()}
           onMouseDown={(event) => event.stopPropagation()}
@@ -189,8 +189,8 @@ export const HeaderCell = <TRow,>({
       ) : null}
       {filterControl ? (
         <span
-          className="bgrid-header-cell-filter-control"
-          data-bgrid-header-control=""
+          className="hbfs-grid-header-cell-filter-control"
+          data-hbfs-grid-header-control=""
           onClick={(event) => event.stopPropagation()}
           onPointerDown={(event) => event.stopPropagation()}
           onMouseDown={(event) => event.stopPropagation()}
@@ -207,9 +207,9 @@ export const HeaderCell = <TRow,>({
           aria-valuemax={maxColumnWidth}
           aria-valuenow={width}
           tabIndex={0}
-          className="bgrid-column-resize-handle"
-          data-bgrid-header-control=""
-          data-bgrid-resize-handle=""
+          className="hbfs-grid-column-resize-handle"
+          data-hbfs-grid-header-control=""
+          data-hbfs-grid-resize-handle=""
           onPointerDown={handleResizePointerDown}
           onPointerMove={handleResizePointerMove}
           onPointerUp={handleResizePointerUp}

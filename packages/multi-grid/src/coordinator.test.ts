@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createGrid, InMemoryAdapter, type GridApi } from "@bgrid/core";
-import { createManualScheduler, type ManualScheduler } from "@bgrid/core/testing";
+import { createGrid, InMemoryAdapter, type GridApi } from "@hbfs-grid/core";
+import { createManualScheduler, type ManualScheduler } from "@hbfs-grid/core/testing";
 import { createMatchSet } from "./match-set";
 import { createMultiGrid } from "./coordinator";
 import type { MultiGridCoordinator } from "./types";
@@ -9,7 +9,7 @@ interface Row {
   id: string;
 }
 
-const HL = "bgrid-paired-highlight";
+const HL = "hbfs-grid-paired-highlight";
 const rows = (ids: readonly string[]): Row[] => ids.map((id) => ({ id }));
 const getRowId = (row: Row): string => row.id;
 

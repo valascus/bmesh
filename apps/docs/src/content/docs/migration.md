@@ -1,14 +1,14 @@
 ---
 title: Migration
-summary: Moving from a DevExtreme DataGrid or a hand-rolled table to bgrid.
+summary: Moving from a DevExtreme DataGrid or a hand-rolled table to hbfs-grid.
 group: reference
 order: 80
 ---
 
 ## From DevExtreme DataGrid
 
-Use `@bgrid/adapter-devextreme-datasource-loader` to speak the `DevExtreme.AspNet.Data`
-`loadOptions`-over-HTTP protocol. The adapter translates bgrid's `Query` into `LoadOptions`
+Use `@hbfs-grid/adapter-devextreme-datasource-loader` to speak the `DevExtreme.AspNet.Data`
+`loadOptions`-over-HTTP protocol. The adapter translates hbfs-grid's `Query` into `LoadOptions`
 (range → skip/take, sort, the filter-array DSL, group, summaries) behind a `DataSourceLoaderStore`
 seam, so an existing DevExtreme backend keeps working without server changes.
 

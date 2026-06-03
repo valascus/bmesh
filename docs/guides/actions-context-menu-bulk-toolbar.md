@@ -1,8 +1,8 @@
 # Actions, context menu, and bulk toolbar
 
-bgrid ships row actions, three context-menu event channels, and a selection-aware bulk
-toolbar. As with the rest of the grid, the logic and contracts live in `@bgrid/core`,
-`@bgrid/react` exposes neutral slots/hooks (and never imports BaseUI), and `@bgrid/base-ui`
+hbfs-grid ships row actions, three context-menu event channels, and a selection-aware bulk
+toolbar. As with the rest of the grid, the logic and contracts live in `@hbfs-grid/core`,
+`@hbfs-grid/react` exposes neutral slots/hooks (and never imports BaseUI), and `@hbfs-grid/base-ui`
 mounts the BaseUI-backed defaults. Everything works headless with zero optional packages.
 
 ## The actions column
@@ -38,7 +38,7 @@ Both extend `ActionBase` (`id`, `label`, optional `icon`, `tone`, `requiresConfi
 | `onClick` | `(row, ctx) => void \| Promise<void>` | `(selection, ctx) => void \| Promise<void>` |
 
 `tone` is the reserved five-tone set (`danger`, `success`, `warning`, `info`, `neutral`) and
-maps to the `bgrid-cell-tone-*` class names styled by `@bgrid/themes/conditional.css`.
+maps to the `hbfs-grid-cell-tone-*` class names styled by `@hbfs-grid/themes/conditional.css`.
 
 ### `ActionContext`
 
@@ -57,7 +57,7 @@ interface ActionContext<TRow> {
 The grid renders up to `actionsDisplayMax` inline buttons (default **2**); beyond that it
 collapses to a neutral kebab disclosure. Override the threshold through the `BGrid`
 `actionsDisplayMax` slot prop. Pure `resolveRowActionState` / `resolveBulkActionState`
-helpers in `@bgrid/core` decide visibility and enablement.
+helpers in `@hbfs-grid/core` decide visibility and enablement.
 
 ### Async affordances
 
@@ -71,7 +71,7 @@ React `createActionRunner`.
 
 `requiresConfirm` is the **only** confirmation layer (ADR-0007). When an `ActionsCell` is
 given a `requestConfirm` callback, a `requiresConfirm` action awaits the user's choice and
-only runs on `true`. Pair it with `useConfirmDialogState` and `@bgrid/base-ui`'s
+only runs on `true`. Pair it with `useConfirmDialogState` and `@hbfs-grid/base-ui`'s
 `BGridConfirmDialog`. If the target row is removed while the dialog is open,
 `dismiss()` resolves the request as `false` so the action never fires; the consuming mount
 emits a `GridWarningEvent` of `kind: "action-confirm-dismissed"` (`reason: "target-removed"`).
@@ -105,7 +105,7 @@ the focused cell, so the menu is reachable without a pointer.
 
 ### React hooks
 
-`@bgrid/react` exposes two neutral hooks:
+`@hbfs-grid/react` exposes two neutral hooks:
 
 - `useContextMenuState(api)` → `{ menu, close }`. Subscribes to all three channels and stores
   the open `OpenContextMenu` descriptor. It sets `preventDefault` for `row`/`cell` targets (whose
@@ -119,7 +119,7 @@ the focused cell, so the menu is reachable without a pointer.
 
 ## Selection-aware bulk toolbar
 
-`BGridToolbar` (in `@bgrid/react`) exposes a `GridToolbarContext` to its `renderStart` /
+`BGridToolbar` (in `@hbfs-grid/react`) exposes a `GridToolbarContext` to its `renderStart` /
 `renderEnd` slots. The `selection` sub-context is **selection-kind-agnostic** from day one:
 
 ```ts
@@ -155,11 +155,11 @@ produces it from the effective view filter (`gridApi.getEffectiveFilter()`). Pur
 drive membership and count; membership is enforced over **data rows only** at the cell and
 row call sites.
 
-## Headless vs `@bgrid/base-ui`
+## Headless vs `@hbfs-grid/base-ui`
 
 The shell works with zero optional packages — actions render as bare `<button>`s, the kebab
 is a bare disclosure, and you can subscribe to the context-menu events to mount your own
-menu. Or install `@bgrid/base-ui` for the batteries-included BaseUI defaults:
+menu. Or install `@hbfs-grid/base-ui` for the batteries-included BaseUI defaults:
 
 - `BGridContextMenu` — BaseUI `Menu` mounted at the event's anchor rect for `row`/`cell`
   targets (returns nothing for `header`). Pass `requestConfirm` so menu-triggered actions that
@@ -173,7 +173,7 @@ both `<BGrid requestConfirm={confirm.request} />` (the inline action buttons / k
 `<BGridContextMenu requestConfirm={confirm.request} />` (the right-click menu), where
 `confirm = useConfirmDialogState(api)`.
 
-`@bgrid/react` never depends on BaseUI; only `@bgrid/base-ui` carries the BaseUI peer.
+`@hbfs-grid/react` never depends on BaseUI; only `@hbfs-grid/base-ui` carries the BaseUI peer.
 
 ## Worked example
 
@@ -181,4 +181,4 @@ both `<BGrid requestConfirm={confirm.request} />` (the inline action buttons / k
 action set, a `writeOff` bulk action, `useContextMenuState`/`useConfirmDialogState`, the
 `BGridContextMenu`/`BGridConfirmDialog`/`BGridBulkToolbar` defaults, and a live region for
 bulk-action announcements. Playwright + axe coverage lives in
-`apps/examples/tests/bgrid-actions.spec.ts`.
+`apps/examples/tests/hbfs-grid-actions.spec.ts`.

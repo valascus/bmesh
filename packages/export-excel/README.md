@@ -1,18 +1,18 @@
-# @bgrid/export-excel
+# @hbfs-grid/export-excel
 
-**Tier: Optional integration.** Excel (XLSX) export for bgrid via ExcelJS. ExcelJS is a **peer dependency** — install it alongside this package.
+**Tier: Optional integration.** Excel (XLSX) export for hbfs-grid via ExcelJS. ExcelJS is a **peer dependency** — install it alongside this package.
 
 ## Install
 
 ```sh
-npm install @bgrid/export-excel @bgrid/core exceljs
+npm install @hbfs-grid/export-excel @hbfs-grid/core exceljs
 ```
 
 ## Minimal example
 
 ```ts
-import { buildExcelWorkbook } from "@bgrid/export-excel";
-import { downloadBlob } from "@bgrid/react";
+import { buildExcelWorkbook } from "@hbfs-grid/export-excel";
+import { downloadBlob } from "@hbfs-grid/react";
 
 const result = await api.exportData({
   format: "xlsx",
@@ -33,5 +33,5 @@ Numbers and Dates are written as native typed cells; only string cells are formu
 
 ## Docs
 
-See the [bgrid documentation](https://bgrid-io.github.io/bgrid/) and the
-[export & print](https://bgrid-io.github.io/bgrid/export-print/) guide.
+See the [hbfs-grid documentation](https://hbfs-grid-io.github.io/hbfs-grid/) and the
+[export & print](https://hbfs-grid-io.github.io/hbfs-grid/export-print/) guide.

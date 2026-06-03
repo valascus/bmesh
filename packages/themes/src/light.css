@@ -1,178 +1,178 @@
-:where([data-bgrid-theme="light"]) {
-  --bgrid-color-surface: #ffffff;
-  --bgrid-color-surface-raised: #f7f8fa;
-  --bgrid-color-border: #d6dbe1;
-  --bgrid-color-text: #18202a;
-  --bgrid-color-muted: #607080;
-  --bgrid-color-accent: #0f6f7f;
-  --bgrid-tone-danger-bg: #fff1f0;
-  --bgrid-tone-danger-fg: #8f211b;
-  --bgrid-tone-danger-border: #efb4ad;
-  --bgrid-tone-success-bg: #edf8f1;
-  --bgrid-tone-success-fg: #17663a;
-  --bgrid-tone-success-border: #9ed7b4;
-  --bgrid-tone-warning-bg: #fff7e6;
-  --bgrid-tone-warning-fg: #7a4d00;
-  --bgrid-tone-warning-border: #e5c372;
-  --bgrid-tone-info-bg: #edf5ff;
-  --bgrid-tone-info-fg: #1f5f98;
-  --bgrid-tone-info-border: #a8cbed;
-  --bgrid-tone-neutral-bg: #f1f4f7;
-  --bgrid-tone-neutral-fg: #4c5b68;
-  --bgrid-tone-neutral-border: #c8d0d8;
-  --bgrid-row-hover-bg: #f2f8f9;
-  --bgrid-row-selected-bg: #dceff2;
-  --bgrid-row-border-color: #e5e9ee;
-  --bgrid-cell-focus-outline-color: #0f6f7f;
-  --bgrid-header-bg: #f2f4f6;
-  --bgrid-header-fg: #2d3742;
-  --bgrid-header-border-block-end: #c9d1d9;
-  --bgrid-header-resize-handle-color: #8a98a6;
-  --bgrid-paired-highlight-bg: #fff3bf;
-  --bgrid-paired-highlight-accent: #f08c00;
+:where([data-hbfs-grid-theme="light"]) {
+  --hbfs-grid-color-surface: #ffffff;
+  --hbfs-grid-color-surface-raised: #f7f8fa;
+  --hbfs-grid-color-border: #d6dbe1;
+  --hbfs-grid-color-text: #18202a;
+  --hbfs-grid-color-muted: #607080;
+  --hbfs-grid-color-accent: #0f6f7f;
+  --hbfs-grid-tone-danger-bg: #fff1f0;
+  --hbfs-grid-tone-danger-fg: #8f211b;
+  --hbfs-grid-tone-danger-border: #efb4ad;
+  --hbfs-grid-tone-success-bg: #edf8f1;
+  --hbfs-grid-tone-success-fg: #17663a;
+  --hbfs-grid-tone-success-border: #9ed7b4;
+  --hbfs-grid-tone-warning-bg: #fff7e6;
+  --hbfs-grid-tone-warning-fg: #7a4d00;
+  --hbfs-grid-tone-warning-border: #e5c372;
+  --hbfs-grid-tone-info-bg: #edf5ff;
+  --hbfs-grid-tone-info-fg: #1f5f98;
+  --hbfs-grid-tone-info-border: #a8cbed;
+  --hbfs-grid-tone-neutral-bg: #f1f4f7;
+  --hbfs-grid-tone-neutral-fg: #4c5b68;
+  --hbfs-grid-tone-neutral-border: #c8d0d8;
+  --hbfs-grid-row-hover-bg: #f2f8f9;
+  --hbfs-grid-row-selected-bg: #dceff2;
+  --hbfs-grid-row-border-color: #e5e9ee;
+  --hbfs-grid-cell-focus-outline-color: #0f6f7f;
+  --hbfs-grid-header-bg: #f2f4f6;
+  --hbfs-grid-header-fg: #2d3742;
+  --hbfs-grid-header-border-block-end: #c9d1d9;
+  --hbfs-grid-header-resize-handle-color: #8a98a6;
+  --hbfs-grid-paired-highlight-bg: #fff3bf;
+  --hbfs-grid-paired-highlight-accent: #f08c00;
 }
 
-:where([data-bgrid-theme="light"] .bgrid) {
-  background: var(--bgrid-color-surface);
-  color: var(--bgrid-color-text);
-  border: 1px solid var(--bgrid-color-border);
-  font-family: var(--bgrid-font-family);
-  font-size: var(--bgrid-font-size);
+:where([data-hbfs-grid-theme="light"] .hbfs-grid) {
+  background: var(--hbfs-grid-color-surface);
+  color: var(--hbfs-grid-color-text);
+  border: 1px solid var(--hbfs-grid-color-border);
+  font-family: var(--hbfs-grid-font-family);
+  font-size: var(--hbfs-grid-font-size);
 }
 
-:where([data-bgrid-theme="light"] .bgrid-header) {
-  background: var(--bgrid-header-bg);
-  color: var(--bgrid-header-fg);
-  border-block-end: 1px solid var(--bgrid-header-border-block-end);
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-header) {
+  background: var(--hbfs-grid-header-bg);
+  color: var(--hbfs-grid-header-fg);
+  border-block-end: 1px solid var(--hbfs-grid-header-border-block-end);
 }
 
-:where([data-bgrid-theme="light"] .bgrid-header-cell) {
-  background: var(--bgrid-header-bg);
-  color: var(--bgrid-header-fg);
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-header-cell) {
+  background: var(--hbfs-grid-header-bg);
+  color: var(--hbfs-grid-header-fg);
   font-weight: 600;
 }
 
-:where([data-bgrid-theme="light"] .bgrid-row) {
-  background: var(--bgrid-color-surface);
-  border-block-end: 1px solid var(--bgrid-row-border-color);
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-row) {
+  background: var(--hbfs-grid-color-surface);
+  border-block-end: 1px solid var(--hbfs-grid-row-border-color);
 }
 
-:where([data-bgrid-theme="light"] .bgrid-row:hover) {
-  background: var(--bgrid-row-hover-bg);
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-row:hover) {
+  background: var(--hbfs-grid-row-hover-bg);
 }
 
-:where([data-bgrid-theme="light"] .bgrid-cell) {
-  color: var(--bgrid-color-text);
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-cell) {
+  color: var(--hbfs-grid-color-text);
 }
 
-:where([data-bgrid-theme="light"] .bgrid-row-selected) {
-  background: var(--bgrid-row-selected-bg);
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-row-selected) {
+  background: var(--hbfs-grid-row-selected-bg);
 }
 
 /* Multi-grid partner highlight (Phase 19). Applied to the public row box via the T0.7 highlight
- * path; the coordinator passes the dotless `bgrid-paired-highlight` classList token. */
-:where([data-bgrid-theme="light"] .bgrid-row.bgrid-paired-highlight),
-:where([data-bgrid-theme="light"] .bgrid-pinned-row.bgrid-paired-highlight) {
-  background-color: var(--bgrid-paired-highlight-bg);
-  box-shadow: inset 2px 0 0 0 var(--bgrid-paired-highlight-accent);
+ * path; the coordinator passes the dotless `hbfs-grid-paired-highlight` classList token. */
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-row.hbfs-grid-paired-highlight),
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-pinned-row.hbfs-grid-paired-highlight) {
+  background-color: var(--hbfs-grid-paired-highlight-bg);
+  box-shadow: inset 2px 0 0 0 var(--hbfs-grid-paired-highlight-accent);
 }
 
-:where([data-bgrid-theme="light"] .bgrid-cell-selected) {
-  background: color-mix(in srgb, var(--bgrid-color-accent) 13%, transparent);
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-cell-selected) {
+  background: color-mix(in srgb, var(--hbfs-grid-color-accent) 13%, transparent);
 }
 
-:where([data-bgrid-theme="light"] .bgrid-cell-range-selected) {
-  background: color-mix(in srgb, var(--bgrid-color-accent) 18%, transparent);
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-cell-range-selected) {
+  background: color-mix(in srgb, var(--hbfs-grid-color-accent) 18%, transparent);
 }
 
-:where([data-bgrid-theme="light"] .bgrid-error-banner) {
-  background: var(--bgrid-tone-danger-bg);
-  color: var(--bgrid-tone-danger-fg);
-  border: 1px solid var(--bgrid-tone-danger-border);
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-error-banner) {
+  background: var(--hbfs-grid-tone-danger-bg);
+  color: var(--hbfs-grid-tone-danger-fg);
+  border: 1px solid var(--hbfs-grid-tone-danger-border);
   padding: 8px 10px;
 }
 
-:where([data-bgrid-theme="light"] .bgrid-empty-state) {
-  background: var(--bgrid-tone-neutral-bg);
-  color: var(--bgrid-tone-neutral-fg);
-  border: 1px solid var(--bgrid-tone-neutral-border);
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-empty-state) {
+  background: var(--hbfs-grid-tone-neutral-bg);
+  color: var(--hbfs-grid-tone-neutral-fg);
+  border: 1px solid var(--hbfs-grid-tone-neutral-border);
   padding: 12px;
 }
 
-:where([data-bgrid-theme="light"] .bgrid-loading-skeleton-row) {
-  background: color-mix(in srgb, var(--bgrid-color-muted) 14%, var(--bgrid-color-surface));
-  border-block-end: 1px solid var(--bgrid-row-border-color);
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-loading-skeleton-row) {
+  background: color-mix(in srgb, var(--hbfs-grid-color-muted) 14%, var(--hbfs-grid-color-surface));
+  border-block-end: 1px solid var(--hbfs-grid-row-border-color);
 }
 
-:where([data-bgrid-theme="light"] .bgrid-column-resize-handle) {
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-column-resize-handle) {
   background: transparent;
 }
 
-:where([data-bgrid-theme="light"] .bgrid-column-resize-handle:hover) {
-  background: var(--bgrid-header-resize-handle-color);
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-column-resize-handle:hover) {
+  background: var(--hbfs-grid-header-resize-handle-color);
 }
 
-:where([data-bgrid-theme="light"] .bgrid-header-cell-drop-before)::before,
-:where([data-bgrid-theme="light"] .bgrid-header-cell-drop-after)::after {
-  background: var(--bgrid-color-accent);
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-header-cell-drop-before)::before,
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-header-cell-drop-after)::after {
+  background: var(--hbfs-grid-color-accent);
 }
 
-:where([data-bgrid-theme="light"] .bgrid-select-all-banner) {
-  background: color-mix(in srgb, var(--bgrid-color-accent) 12%, var(--bgrid-color-surface));
-  color: var(--bgrid-color-text);
-  border-block-end: 1px solid var(--bgrid-color-border);
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-select-all-banner) {
+  background: color-mix(in srgb, var(--hbfs-grid-color-accent) 12%, var(--hbfs-grid-color-surface));
+  color: var(--hbfs-grid-color-text);
+  border-block-end: 1px solid var(--hbfs-grid-color-border);
   padding: 8px 10px;
 }
 
-:where([data-bgrid-theme="light"] .bgrid-select-all-banner-action) {
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-select-all-banner-action) {
   background: transparent;
   border: 0;
-  color: var(--bgrid-color-accent);
+  color: var(--hbfs-grid-color-accent);
   text-decoration: underline;
   font: inherit;
 }
 
-@keyframes bgrid-cell-flash-up-light {
+@keyframes hbfs-grid-cell-flash-up-light {
   from {
-    background-color: color-mix(in srgb, var(--bgrid-tone-success-bg) 70%, transparent);
+    background-color: color-mix(in srgb, var(--hbfs-grid-tone-success-bg) 70%, transparent);
   }
   to {
     background-color: transparent;
   }
 }
 
-@keyframes bgrid-cell-flash-down-light {
+@keyframes hbfs-grid-cell-flash-down-light {
   from {
-    background-color: color-mix(in srgb, var(--bgrid-tone-danger-bg) 70%, transparent);
+    background-color: color-mix(in srgb, var(--hbfs-grid-tone-danger-bg) 70%, transparent);
   }
   to {
     background-color: transparent;
   }
 }
 
-@keyframes bgrid-cell-flash-neutral-light {
+@keyframes hbfs-grid-cell-flash-neutral-light {
   from {
-    background-color: color-mix(in srgb, var(--bgrid-color-accent) 30%, transparent);
+    background-color: color-mix(in srgb, var(--hbfs-grid-color-accent) 30%, transparent);
   }
   to {
     background-color: transparent;
   }
 }
 
-:where([data-bgrid-theme="light"] .bgrid-cell[data-bgrid-cell-flash="up"]) {
-  animation: bgrid-cell-flash-up-light var(--bgrid-cell-flash-duration) ease-out;
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-cell[data-hbfs-grid-cell-flash="up"]) {
+  animation: hbfs-grid-cell-flash-up-light var(--hbfs-grid-cell-flash-duration) ease-out;
 }
 
-:where([data-bgrid-theme="light"] .bgrid-cell[data-bgrid-cell-flash="down"]) {
-  animation: bgrid-cell-flash-down-light var(--bgrid-cell-flash-duration) ease-out;
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-cell[data-hbfs-grid-cell-flash="down"]) {
+  animation: hbfs-grid-cell-flash-down-light var(--hbfs-grid-cell-flash-duration) ease-out;
 }
 
-:where([data-bgrid-theme="light"] .bgrid-cell[data-bgrid-cell-flash="neutral"]) {
-  animation: bgrid-cell-flash-neutral-light var(--bgrid-cell-flash-duration) ease-out;
+:where([data-hbfs-grid-theme="light"] .hbfs-grid-cell[data-hbfs-grid-cell-flash="neutral"]) {
+  animation: hbfs-grid-cell-flash-neutral-light var(--hbfs-grid-cell-flash-duration) ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :where([data-bgrid-theme="light"] .bgrid-cell[data-bgrid-cell-flash]) {
+  :where([data-hbfs-grid-theme="light"] .hbfs-grid-cell[data-hbfs-grid-cell-flash]) {
     animation: none;
   }
 }

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot, NormalizedColumn } from "@bgrid/core";
+import type { GridApi, GridSnapshot, NormalizedColumn } from "@hbfs-grid/core";
 import { BGridProvider } from "../hooks/use-grid-api-context";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import { RowElementMapProvider } from "../intent/row-element-map";
@@ -106,7 +106,7 @@ describe("<RowPool>", () => {
 
     expect(screen.getByRole("row")).toBe(row);
     expect(screen.getByRole("gridcell", { name: "r2:amount" })).toBe(amountCell);
-    expect(row.getAttribute("data-bgrid-row-id")).toBe("r2");
+    expect(row.getAttribute("data-hbfs-grid-row-id")).toBe("r2");
     expect(row.getAttribute("aria-rowindex")).toBe("12");
   });
 
@@ -164,10 +164,10 @@ describe("<RowPool>", () => {
     const rows = screen.getAllByRole("row");
     expect(rows).toHaveLength(2);
     expect(rows[0]?.getAttribute("aria-expanded")).toBe("true");
-    expect(rows[1]?.getAttribute("data-bgrid-row-id")).toBe("detail:r1");
+    expect(rows[1]?.getAttribute("data-hbfs-grid-row-id")).toBe("detail:r1");
     // Detail-row geometry now lives on the positioner host (ADR-0014), not the public box.
     const detailHost = rows[1]?.parentElement as HTMLElement;
-    expect(detailHost.classList.contains("bgrid-row-positioner")).toBe(true);
+    expect(detailHost.classList.contains("hbfs-grid-row-positioner")).toBe(true);
     expect(detailHost.style.height).toBe("96px");
     expect(detailHost.style.transform).toBe("translateY(32px)");
     expect(screen.getByRole("gridcell", { name: "Audit r1" })).not.toBeNull();
@@ -177,10 +177,10 @@ describe("<RowPool>", () => {
     let snapshot = makeSnapshot({ id: "r1", amount: -5, status: "open" }, 0);
     snapshot = {
       ...snapshot,
-      highlights: new Map([["r1", new Set(["bgrid-paired-highlight"])]]),
+      highlights: new Map([["r1", new Set(["hbfs-grid-paired-highlight"])]]),
       rowFormat: {
-        rowClassName: "bgrid-row-tone-neutral",
-        rowClassRules: { "bgrid-row-tone-danger": (r: Row) => r.amount < 0 },
+        rowClassName: "hbfs-grid-row-tone-neutral",
+        rowClassRules: { "hbfs-grid-row-tone-danger": (r: Row) => r.amount < 0 },
       },
     };
     const api = {
@@ -211,15 +211,15 @@ describe("<RowPool>", () => {
       </BGridProvider>,
     );
 
-    const positioner = document.querySelector(".bgrid-row-positioner") as HTMLElement;
+    const positioner = document.querySelector(".hbfs-grid-row-positioner") as HTMLElement;
     expect(positioner).not.toBeNull();
     expect(positioner.style.transform).toBe("translateY(0px)");
 
     const row = screen.getByRole("row");
-    expect(row.classList.contains("bgrid-row")).toBe(true);
-    expect(row.classList.contains("bgrid-row-tone-neutral")).toBe(true);
-    expect(row.classList.contains("bgrid-row-tone-danger")).toBe(true);
-    expect(row.classList.contains("bgrid-paired-highlight")).toBe(true);
+    expect(row.classList.contains("hbfs-grid-row")).toBe(true);
+    expect(row.classList.contains("hbfs-grid-row-tone-neutral")).toBe(true);
+    expect(row.classList.contains("hbfs-grid-row-tone-danger")).toBe(true);
+    expect(row.classList.contains("hbfs-grid-paired-highlight")).toBe(true);
     expect(row.style.transform).toBe(""); // geometry lives on the host, not the public box
   });
 

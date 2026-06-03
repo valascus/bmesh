@@ -1,5 +1,5 @@
 {
-  "name": "bgrid-workspace",
+  "name": "hbfs-grid-workspace",
   "private": true,
   "workspaces": [
     "packages/*",
@@ -16,7 +16,7 @@
     "test:coverage": "vitest run --coverage",
     "test:browser": "playwright test",
     "test:browser:dist": "playwright test --config playwright.dist.config.ts",
-    "test:a11y": "playwright test --workers=1 --retries=2 bgrid-a11y.spec.ts bgrid-conditional-formatting.spec.ts bgrid-detail-rows.spec.ts",
+    "test:a11y": "playwright test --workers=1 --retries=2 hbfs-grid-a11y.spec.ts hbfs-grid-conditional-formatting.spec.ts hbfs-grid-detail-rows.spec.ts",
     "build:packages": "tsdown",
     "build": "bun run build:packages && bun --filter './apps/*' build",
     "ci": "bun run lint && bun run typecheck && bun run test && bun run build",

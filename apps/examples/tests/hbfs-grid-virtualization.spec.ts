@@ -7,7 +7,7 @@ const waitForGridApi = async (page: import("@playwright/test").Page): Promise<vo
 test("renders bounded DOM count for 100k rows", async ({ page }) => {
   await page.goto("/?example=virtualization");
   await waitForGridApi(page);
-  await expect(page.locator("[data-bgrid-root]")).toBeVisible();
+  await expect(page.locator("[data-hbfs-grid-root]")).toBeVisible();
   await expect(page.locator('[role="row"]').first()).toBeVisible();
 
   const count = await page.locator('[role="row"]').count();

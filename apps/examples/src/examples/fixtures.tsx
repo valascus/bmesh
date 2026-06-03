@@ -6,7 +6,7 @@ import {
   type GridApi,
   type Query,
   type RowAction,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 
 // Shared building blocks for every focused example. Examples import from here so column,
 // row, adapter, and action definitions are defined once and reused — never duplicated.
@@ -185,7 +185,7 @@ export const columnOverlays = [
   {
     id: "amount",
     cellClassRules: {
-      "bgrid-cell-tone-danger": (value: unknown) => typeof value === "number" && value < 0,
+      "hbfs-grid-cell-tone-danger": (value: unknown) => typeof value === "number" && value < 0,
     },
     cellStyle: (value: unknown) =>
       typeof value === "number" && value > 100_000 ? { fontWeight: 700 } : {},
@@ -193,13 +193,13 @@ export const columnOverlays = [
   {
     id: "score",
     cellClassRules: {
-      "bgrid-cell-tone-warning": (value: unknown) => typeof value === "number" && value < 20,
+      "hbfs-grid-cell-tone-warning": (value: unknown) => typeof value === "number" && value < 20,
     },
   },
 ] as const;
 
 export const rowClassRules = {
-  "bgrid-row-tone-danger": (row: Row) => row.status === "hold",
+  "hbfs-grid-row-tone-danger": (row: Row) => row.status === "hold",
 };
 
 export const detailSlots = {
@@ -220,10 +220,10 @@ export const detailSlots = {
           gap: 12,
           alignItems: "center",
           padding: "10px 14px",
-          color: "var(--bgrid-color-text, #1d2433)",
-          background: "var(--bgrid-color-surface-muted, #f6f8fb)",
-          borderBlockStart: "1px solid var(--bgrid-color-border, #d8dee8)",
-          borderBlockEnd: "1px solid var(--bgrid-color-border, #d8dee8)",
+          color: "var(--hbfs-grid-color-text, #1d2433)",
+          background: "var(--hbfs-grid-color-surface-muted, #f6f8fb)",
+          borderBlockStart: "1px solid var(--hbfs-grid-color-border, #d8dee8)",
+          borderBlockEnd: "1px solid var(--hbfs-grid-color-border, #d8dee8)",
           fontSize: 13,
           lineHeight: 1.35,
         }}

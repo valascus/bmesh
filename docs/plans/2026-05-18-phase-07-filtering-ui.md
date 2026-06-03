@@ -4,9 +4,9 @@
 
 **Goal:** Add typed, capability-aware per-column filtering UI while preserving programmatic filter expressions as an independent advanced surface.
 
-**Architecture:** Core owns the typed `ColumnFilterModel`, validation, state migration to `GridState.version: 2`, and processing from column filters to a single adapter `FilterExpr`. `@bgrid/react` exposes neutral hooks and toolbar/filter slots without depending on BaseUI. `@bgrid/base-ui` ships default non-modal popover filter controls, active filter chips, and a minimal `DefaultBGridToolbar` composition surface that later phases can extend.
+**Architecture:** Core owns the typed `ColumnFilterModel`, validation, state migration to `GridState.version: 2`, and processing from column filters to a single adapter `FilterExpr`. `@hbfs-grid/react` exposes neutral hooks and toolbar/filter slots without depending on BaseUI. `@hbfs-grid/base-ui` ships default non-modal popover filter controls, active filter chips, and a minimal `DefaultBGridToolbar` composition surface that later phases can extend.
 
-**Tech Stack:** TypeScript strict mode, React 19, BaseUI Popover and form primitives in `@bgrid/base-ui`, Vitest + happy-dom, Playwright browser tests.
+**Tech Stack:** TypeScript strict mode, React 19, BaseUI Popover and form primitives in `@hbfs-grid/base-ui`, Vitest + happy-dom, Playwright browser tests.
 
 **Completion status:** Complete as of 2026-05-18. Implementation tasks and verification are checked off based on the current workspace. Commit checkpoint items were closed as documentation checkpoints only; no commits were created during final plan cleanup.
 
@@ -24,7 +24,7 @@
 - `packages/core/src/grid/create-grid.ts`
 - `packages/core/src/grid/grid-api.ts`
 - `packages/core/src/selection/selection.ts`
-- `packages/react/src/types/bgrid-props.ts`
+- `packages/react/src/types/hbfs-grid-props.ts`
 - `packages/base-ui/src/column-menu.tsx`
 
 ## Scope Commitments
@@ -50,7 +50,7 @@ Both sides are optional. If only one side exists, the effective filter is that s
 - Missing columns in restored state are dropped with `gridApi.events.warning`, so saved views survive schema evolution.
 - Existing view-only columns in restored state remain validation errors, matching ADR-0008.
 - Unsupported operators after grid recreation with a new adapter/capability set are dropped with warning before query processing. Mid-life adapter capability mutation is not supported in v1 because adapter identity is construction-only per ADR-0002.
-- `BGridToolbar` is a sibling component, not a child row inside `.bgrid`.
+- `BGridToolbar` is a sibling component, not a child row inside `.hbfs-grid`.
 - Filter popovers are non-modal popovers. They are not dialogs and must not set `aria-modal`.
 - Filter popovers stay open when focus tabs out and close on outside click or Esc.
 
@@ -79,7 +79,7 @@ React shell:
 - Create: `packages/react/src/filtering/format-chip-label.test.ts`
 - Create: `packages/react/src/components/grid-toolbar.tsx`
 - Create: `packages/react/src/components/grid-toolbar.test.tsx`
-- Modify: `packages/react/src/types/bgrid-props.ts`
+- Modify: `packages/react/src/types/hbfs-grid-props.ts`
 - Modify: `packages/react/src/components/header.tsx`
 - Modify: `packages/react/src/components/header-cell.tsx`
 - Modify: `packages/react/src/index.ts`
@@ -99,7 +99,7 @@ BaseUI defaults:
 Examples:
 
 - Modify: `apps/examples/src/basic.tsx`
-- Create: `apps/examples/tests/bgrid-filtering.spec.ts`
+- Create: `apps/examples/tests/hbfs-grid-filtering.spec.ts`
 
 Docs:
 
@@ -236,7 +236,7 @@ export const migrateGridState = <TRow>(state: PersistedGridState<TRow>): GridSta
 
 ## Message Keys
 
-Filter and toolbar message keys used by Phase 7 are public API. Add this exported map from `@bgrid/base-ui`:
+Filter and toolbar message keys used by Phase 7 are public API. Add this exported map from `@hbfs-grid/base-ui`:
 
 ```ts
 export const defaultFilterMessages = {
@@ -420,7 +420,7 @@ getEffectiveFilterOperators(columnId: string): readonly ColumnFilterModel["op"][
 
 - Create: `packages/react/src/filtering/use-column-filter.ts`
 - Create: `packages/react/src/filtering/use-column-filter.test.tsx`
-- Modify: `packages/react/src/types/bgrid-props.ts`
+- Modify: `packages/react/src/types/hbfs-grid-props.ts`
 - Modify: `packages/react/src/components/header.tsx`
 - Modify: `packages/react/src/components/header-cell.tsx`
 - Modify: `packages/react/src/index.ts`
@@ -443,7 +443,7 @@ export interface ColumnFilterSlotContext<TRow> {
 - [x] Add `renderColumnFilterControl?: (context: ColumnFilterSlotContext<TRow>) => ReactNode` to `BGridSlots`.
 - [x] Implement `useColumnFilter(api, column)` returning the full `ColumnFilterSlotContext<TRow>` shape for custom controls.
 - [x] The hook exposes immediate `setModel(model | null)` only. It does not expose debounce APIs.
-- [x] Add an optional filter-control region to `HeaderCell` next to existing header controls, flagged with `data-bgrid-header-control`.
+- [x] Add an optional filter-control region to `HeaderCell` next to existing header controls, flagged with `data-hbfs-grid-header-control`.
 - [x] Build slot context in `Header` using core operator helper output.
 - [x] Do not duplicate operator gating logic in React; use `getColumnFilterOperators`.
 - [x] Export `useColumnFilter`, `ColumnFilterSlotContext`, and related types.
@@ -491,7 +491,7 @@ export interface FormatChipLabelInput<TRow> {
 
 - Create: `packages/react/src/components/grid-toolbar.tsx`
 - Create: `packages/react/src/components/grid-toolbar.test.tsx`
-- Modify: `packages/react/src/types/bgrid-props.ts`
+- Modify: `packages/react/src/types/hbfs-grid-props.ts`
 - Modify: `packages/react/src/index.ts`
 
 - [x] Implement `BGridToolbar` as a sibling component:
@@ -508,13 +508,13 @@ export interface BGridToolbarProps<TRow> {
 - [x] Render:
 
 ```tsx
-<div className="bgrid-toolbar" role="toolbar" aria-label={messages("toolbar.label", "Grid toolbar")}>
-  <div className="bgrid-toolbar-start">{renderStart?.(context)}</div>
-  <div className="bgrid-toolbar-end">{renderEnd?.(context)}</div>
+<div className="hbfs-grid-toolbar" role="toolbar" aria-label={messages("toolbar.label", "Grid toolbar")}>
+  <div className="hbfs-grid-toolbar-start">{renderStart?.(context)}</div>
+  <div className="hbfs-grid-toolbar-end">{renderEnd?.(context)}</div>
 </div>
 ```
 
-- [x] Do not mount this toolbar inside `.bgrid`.
+- [x] Do not mount this toolbar inside `.hbfs-grid`.
 - [x] Keep the API intentionally minimal; Phase 11 can add bulk-action zones without changing the sibling composition model.
 - [x] Test that toolbar subscribes through `useGridSnapshot` and clear-all calls `api.clearAllColumnFilters`.
 - [x] Run `bun run test packages/react/src/components/grid-toolbar.test.tsx`.
@@ -569,7 +569,7 @@ export interface BGridToolbarProps<TRow> {
 - [x] Chip labels come from `formatChipLabel`.
 - [x] Each chip has a remove button with label from `filter.chip.removeLabel`.
 - [x] Render a clear-all button using `filter.clearAll`.
-- [x] Build `DefaultBGridToolbar` wrapper from `@bgrid/base-ui` that composes `@bgrid/react`'s `BGridToolbar` and places `DefaultFilterChipBar` in the start zone.
+- [x] Build `DefaultBGridToolbar` wrapper from `@hbfs-grid/base-ui` that composes `@hbfs-grid/react`'s `BGridToolbar` and places `DefaultFilterChipBar` in the start zone.
 - [x] Test chip labels for currency/date/enum.
 - [x] Test removing a chip calls `api.setColumnFilter(columnId, null)`.
 - [x] Test clear all calls `api.clearAllColumnFilters()`.
@@ -581,12 +581,12 @@ export interface BGridToolbarProps<TRow> {
 **Files:**
 
 - Modify: `apps/examples/src/basic.tsx`
-- Create: `apps/examples/tests/bgrid-filtering.spec.ts`
+- Create: `apps/examples/tests/hbfs-grid-filtering.spec.ts`
 
 - [x] Import BaseUI toolbar and filter controls:
 
 ```ts
-import { BGridColumnHeaderControls, DefaultBGridToolbar } from "@bgrid/base-ui";
+import { BGridColumnHeaderControls, DefaultBGridToolbar } from "@hbfs-grid/base-ui";
 ```
 
 - [x] Render `<DefaultBGridToolbar api={api} />` above `<BGrid api={api} />` inside the examples shell.
@@ -630,8 +630,8 @@ import { BGridColumnHeaderControls, DefaultBGridToolbar } from "@bgrid/base-ui";
 - Missing restored column filters drop with `gridApi.events.warning`.
 - Known view-only column filters fail validation.
 - Unsupported operators drop with warning and do not crash queries.
-- `@bgrid/react` exposes `useColumnFilter`, `renderColumnFilterControl`, `BGridToolbar`, and chip label formatting helpers.
-- `@bgrid/base-ui` provides default non-modal popover filter controls and `DefaultBGridToolbar`.
+- `@hbfs-grid/react` exposes `useColumnFilter`, `renderColumnFilterControl`, `BGridToolbar`, and chip label formatting helpers.
+- `@hbfs-grid/base-ui` provides default non-modal popover filter controls and `DefaultBGridToolbar`.
 - Filter debounce is internal to BaseUI controls and clears on unmount.
 - Enum defaults support up to 50 inline values; larger enums require custom controls.
 - Filter message keys are exported as stable public API.

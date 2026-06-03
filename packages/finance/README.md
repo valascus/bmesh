@@ -1,13 +1,13 @@
-# @bgrid/finance
+# @hbfs-grid/finance
 
 **Tier: Optional UI default.** Presentational account cell helpers and
-column builders for `bgrid` (status, confidence, delta). An optional battery that
+column builders for `hbfs-grid` (status, confidence, delta). An optional battery that
 renders inside the existing `renderCell` slot — the grid stays headless without it.
 
 ## Install
 
 ```sh
-npm install @bgrid/finance @bgrid/react @bgrid/core react react-dom
+npm install @hbfs-grid/finance @hbfs-grid/react @hbfs-grid/core react react-dom
 ```
 
 ## What it ships
@@ -23,8 +23,8 @@ npm install @bgrid/finance @bgrid/react @bgrid/core react react-dom
 ## Usage
 
 ```ts
-import { defineStatusColumn, defineDeltaColumn, defineConfidenceColumn } from "@bgrid/finance";
-import "@bgrid/themes/finance.css";
+import { defineStatusColumn, defineDeltaColumn, defineConfidenceColumn } from "@hbfs-grid/finance";
+import "@hbfs-grid/themes/finance.css";
 
 const statusColumn = defineStatusColumn({
   id: "status",
@@ -49,22 +49,22 @@ const confidenceColumn = defineConfidenceColumn({ id: "confidence" }); // [0,1] 
   overrides the colour without changing the arrow. `-0` is treated as `0`
   (`Object.is`); `NaN` renders empty with no arrow.
 - `ConfidenceCell` — a `[0,1]` confidence bar bound through the
-  `--bgrid-confidence-value` custom property (clamped). `NaN` / `null` →
+  `--hbfs-grid-confidence-value` custom property (clamped). `NaN` / `null` →
   zero fill with an "Unknown confidence" label. Accessible as `role="img"`.
 
 ## Styling split
 
-All colours live in `@bgrid/themes/finance.css` under `:where(...)`
+All colours live in `@hbfs-grid/themes/finance.css` under `:where(...)`
 zero-specificity selectors using the ADR-0010 tone tokens. This package emits
-only structural class names (`bgrid-cell-finance*`, `bgrid-cell-tone-*`) and a
-`data-bgrid-cell-finance-state` hook. The row-convention class names
-`bgrid-row-{break,matched,pending,escalated}` are wired by consumers through
+only structural class names (`hbfs-grid-cell-finance*`, `hbfs-grid-cell-tone-*`) and a
+`data-hbfs-grid-cell-finance-state` hook. The row-convention class names
+`hbfs-grid-row-{break,matched,pending,escalated}` are wired by consumers through
 `rowClassName` / `rowClassRules` (Phase 10).
 
-Peer-depends on `react` and `react-dom`; depends on `@bgrid/core` and
-`@bgrid/react`. Pair with `@bgrid/themes/finance.css` for the default look.
+Peer-depends on `react` and `react-dom`; depends on `@hbfs-grid/core` and
+`@hbfs-grid/react`. Pair with `@hbfs-grid/themes/finance.css` for the default look.
 
 ## Docs
 
-See the [bgrid documentation](https://bgrid-io.github.io/bgrid/) and the
-[finance UI](https://bgrid-io.github.io/bgrid/finance/) guide.
+See the [hbfs-grid documentation](https://hbfs-grid-io.github.io/hbfs-grid/) and the
+[finance UI](https://hbfs-grid-io.github.io/hbfs-grid/finance/) guide.

@@ -1,4 +1,4 @@
-import { InMemoryAdapter } from "@bgrid/core";
+import { InMemoryAdapter } from "@hbfs-grid/core";
 import { describe, expect, it } from "vitest";
 import {
   adapterContract,
@@ -9,7 +9,7 @@ import {
   type RestRowsResponse,
 } from "./index";
 
-describe("@bgrid/adapter-kit/testing re-export", () => {
+describe("@hbfs-grid/adapter-kit/testing re-export", () => {
   it("re-exports a working Hono fixture server over contractRows (POST /rest/rows)", async () => {
     const server = createContractServer();
     const response = await server.app.request("/rest/rows", {

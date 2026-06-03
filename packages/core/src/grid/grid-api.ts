@@ -85,7 +85,7 @@ export interface ExportDataOptions<TRow> {
   signal?: AbortSignal;
   onProgress?: (progress: { exported: number; total?: number }) => void;
   csv?: CsvBuilderOptions;
-  /** Reserved for non-CSV writers (e.g. an injected workbook builder from @bgrid/export-excel). */
+  /** Reserved for non-CSV writers (e.g. an injected workbook builder from @hbfs-grid/export-excel). */
   buildContent?: ExportContentBuilder<TRow>;
 }
 

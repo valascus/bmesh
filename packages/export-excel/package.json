@@ -1,9 +1,9 @@
 {
-  "name": "@bgrid/export-excel",
+  "name": "@hbfs-grid/export-excel",
   "version": "0.0.0",
-  "description": "Excel (XLSX) export for bgrid via ExcelJS. Optional battery (ExcelJS peer dependency).",
+  "description": "Excel (XLSX) export for hbfs-grid via ExcelJS. Optional battery (ExcelJS peer dependency).",
   "keywords": [
-    "bgrid",
+    "hbfs-grid",
     "data-grid",
     "excel",
     "exceljs",
@@ -11,15 +11,15 @@
     "typescript",
     "xlsx"
   ],
-  "homepage": "https://github.com/bgrid-io/bgrid#readme",
+  "homepage": "https://github.com/hbfs-grid-io/hbfs-grid#readme",
   "bugs": {
-    "url": "https://github.com/bgrid-io/bgrid/issues"
+    "url": "https://github.com/hbfs-grid-io/hbfs-grid/issues"
   },
   "license": "MIT",
-  "author": "bgrid contributors",
+  "author": "hbfs-grid contributors",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bgrid-io/bgrid.git",
+    "url": "git+https://github.com/hbfs-grid-io/hbfs-grid.git",
     "directory": "packages/export-excel"
   },
   "files": [
@@ -41,7 +41,7 @@
     "build": "tsdown src/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap"
   },
   "dependencies": {
-    "@bgrid/core": "workspace:*"
+    "@hbfs-grid/core": "workspace:*"
   },
   "devDependencies": {
     "exceljs": "^4.4.0"

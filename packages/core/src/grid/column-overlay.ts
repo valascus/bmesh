@@ -28,7 +28,7 @@ export interface ColumnOverlay<TRow> {
   enumLabels?: Record<string, string>;
   booleanLabels?: { true: string; false: string };
 
-  // Conditional formatting (Phase 10). Applied to the public .bgrid-cell box only (ADR-0014).
+  // Conditional formatting (Phase 10). Applied to the public .hbfs-grid-cell box only (ADR-0014).
   cellClassName?: CellFormatConfig<TRow>["cellClassName"];
   cellClassRules?: CellFormatConfig<TRow>["cellClassRules"];
   cellStyle?: CellFormatConfig<TRow>["cellStyle"];

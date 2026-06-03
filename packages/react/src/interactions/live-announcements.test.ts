@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defaultMessages, type Selection } from "@bgrid/core";
+import { defaultMessages, type Selection } from "@hbfs-grid/core";
 import {
   blockedCopyAnnouncement,
   createDebouncedAnnouncer,

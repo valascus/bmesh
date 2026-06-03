@@ -56,7 +56,7 @@ Padding declarations are allowed only when every value component normalizes to z
 
 ## Allowed structural properties
 
-Custom properties prefixed with `--bgrid-` are allowed. Structural layout, sizing, positioning, containment, interaction, clipping, whitespace, generated content, overflow, and stacking declarations are allowed through the audit allowlist.
+Custom properties prefixed with `--hbfs-grid-` are allowed. Structural layout, sizing, positioning, containment, interaction, clipping, whitespace, generated content, overflow, and stacking declarations are allowed through the audit allowlist.
 
 `block-size`
 `box-sizing`
@@ -85,44 +85,44 @@ Custom properties prefixed with `--bgrid-` are allowed. Structural layout, sizin
 `white-space`
 `z-index`
 
-`outline-offset` is allowed only when its value is a `var(--bgrid-...)` reference.
+`outline-offset` is allowed only when its value is a `var(--hbfs-grid-...)` reference.
 <!-- structural-css-allowlist:end -->
 
 ## Positioner hosts (ADR-0014)
 
-`.bgrid-row-positioner` and `.bgrid-pinned-row-positioner` are private virtualization hosts.
+`.hbfs-grid-row-positioner` and `.hbfs-grid-pinned-row-positioner` are private virtualization hosts.
 They own `transform`/`block-size`/`position`/`inset` (some via inline style in JSX) and receive
-no consumer classes/styles. The public semantic boxes (`.bgrid-row`, `.bgrid-pinned-row`,
-`.bgrid-group-row`, `.bgrid-detail-row`, `.bgrid-cell`) carry conditional classes/styles.
+no consumer classes/styles. The public semantic boxes (`.hbfs-grid-row`, `.hbfs-grid-pinned-row`,
+`.hbfs-grid-group-row`, `.hbfs-grid-detail-row`, `.hbfs-grid-cell`) carry conditional classes/styles.
 
 ## Actions / bulk toolbar class names (Phase 11)
 
 Phase 11 adds structural-only public class names for the actions column, kebab menu, and the
-selection-aware bulk toolbar: `.bgrid-actions-cell`, `.bgrid-actions-kebab`,
-`.bgrid-actions-kebab-menu`, `.bgrid-action-button`, `.bgrid-bulk-toolbar`,
-`.bgrid-bulk-clear`, and `.bgrid-toolbar-selection`. These follow the same policy — structural
-layout only, zero visual opinions — and pair with the reserved `.bgrid-cell-tone-*` tone
-classes that `@bgrid/themes` colors.
+selection-aware bulk toolbar: `.hbfs-grid-actions-cell`, `.hbfs-grid-actions-kebab`,
+`.hbfs-grid-actions-kebab-menu`, `.hbfs-grid-action-button`, `.hbfs-grid-bulk-toolbar`,
+`.hbfs-grid-bulk-clear`, and `.hbfs-grid-toolbar-selection`. These follow the same policy — structural
+layout only, zero visual opinions — and pair with the reserved `.hbfs-grid-cell-tone-*` tone
+classes that `@hbfs-grid/themes` colors.
 
 ## Finance class-name contract (Phase 18)
 
-`@bgrid/finance` emits structural-only class names on its cell content:
-`bgrid-cell-finance`, `bgrid-cell-finance-status`, `bgrid-cell-finance-delta`,
-`bgrid-cell-finance-confidence` (+ `-track` / `-fill` / `-text`),
-`bgrid-cell-finance-arrow`, and `bgrid-cell-tone-{danger,success,warning,info,neutral}`,
-plus a `data-bgrid-cell-finance-state` hook. The row-convention classes
-`bgrid-row-{break,matched,pending,escalated}` are wired by consumers through
+`@hbfs-grid/finance` emits structural-only class names on its cell content:
+`hbfs-grid-cell-finance`, `hbfs-grid-cell-finance-status`, `hbfs-grid-cell-finance-delta`,
+`hbfs-grid-cell-finance-confidence` (+ `-track` / `-fill` / `-text`),
+`hbfs-grid-cell-finance-arrow`, and `hbfs-grid-cell-tone-{danger,success,warning,info,neutral}`,
+plus a `data-hbfs-grid-cell-finance-state` hook. The row-convention classes
+`hbfs-grid-row-{break,matched,pending,escalated}` are wired by consumers through
 `rowClassName`/`rowClassRules` (Phase 10). All colors for these live in
-`@bgrid/themes/finance.css` under `:where(...)` zero-specificity selectors;
+`@hbfs-grid/themes/finance.css` under `:where(...)` zero-specificity selectors;
 `packages/react/src/styles.css` never references them, so the structural audit
 rules are unchanged.
 
 ## Multi-grid (Phase 19)
 
-`@bgrid/multi-grid` renders a structural `.bgrid-multi-grid` container
-(`data-bgrid-multi-grid-layout="side-by-side" | "stacked"`) with two
-`.bgrid-multi-grid-pane` children. These ship in `@bgrid/multi-grid` and carry
-layout only. The partner-highlight color contract is `.bgrid-paired-highlight`
-(applied to the public `.bgrid-row` / `.bgrid-pinned-row` box via the T0.7
-highlight path); colors live in `@bgrid/themes` (`light.css` / `dark.css`), never
+`@hbfs-grid/multi-grid` renders a structural `.hbfs-grid-multi-grid` container
+(`data-hbfs-grid-multi-grid-layout="side-by-side" | "stacked"`) with two
+`.hbfs-grid-multi-grid-pane` children. These ship in `@hbfs-grid/multi-grid` and carry
+layout only. The partner-highlight color contract is `.hbfs-grid-paired-highlight`
+(applied to the public `.hbfs-grid-row` / `.hbfs-grid-pinned-row` box via the T0.7
+highlight path); colors live in `@hbfs-grid/themes` (`light.css` / `dark.css`), never
 in the package CSS.

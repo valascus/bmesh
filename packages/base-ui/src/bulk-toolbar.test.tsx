@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridToolbarContext } from "@bgrid/react";
+import type { GridToolbarContext } from "@hbfs-grid/react";
 import { BGridBulkToolbar } from "./bulk-toolbar";
 
 afterEach(() => cleanup());

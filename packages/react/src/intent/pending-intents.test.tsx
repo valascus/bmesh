@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot } from "@bgrid/core";
+import type { GridApi, GridSnapshot } from "@hbfs-grid/core";
 import { usePendingIntents } from "./pending-intents";
 import type { RowElementMap } from "./row-element-map";
 
@@ -81,9 +81,9 @@ describe("pending intents", () => {
   it("focuses a pending column request by escaped data attribute selector", () => {
     const row = document.createElement("div");
     const target = document.createElement("button");
-    target.dataset.bgridColumnId = 'amount.total"usd';
+    target.dataset.hbfsGridColumnId = 'amount.total"usd';
     const other = document.createElement("button");
-    other.dataset.bgridColumnId = "amount";
+    other.dataset.hbfsGridColumnId = "amount";
     row.append(target, other);
     const focus = vi.spyOn(target, "focus");
     const rowMap: RowElementMap = new Map([["r1", row]]);

@@ -1,20 +1,20 @@
 @media print {
-  :where(.bgrid) {
+  :where(.hbfs-grid) {
     contain: none;
     overflow: visible;
   }
 
-  :where(.bgrid-viewport) {
+  :where(.hbfs-grid-viewport) {
     contain: none;
     overflow: visible;
   }
 
-  :where(.bgrid-row) {
+  :where(.hbfs-grid-row) {
     break-inside: avoid;
     page-break-inside: avoid;
   }
 
-  :where([data-bgrid-column-type="actions"]) {
+  :where([data-hbfs-grid-column-type="actions"]) {
     display: none;
   }
 }

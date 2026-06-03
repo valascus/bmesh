@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BGrid, useGridApi } from "@bgrid/react";
+import { BGrid, useGridApi } from "@hbfs-grid/react";
 import "./styles";
 import { columns, getRowId, makeAdapter, sampleRows, type Row } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";

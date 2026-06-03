@@ -1,4 +1,4 @@
-.bgrid {
+.hbfs-grid {
   position: relative;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
@@ -7,7 +7,7 @@
   contain: content;
 }
 
-.bgrid-header {
+.hbfs-grid-header {
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
@@ -16,21 +16,21 @@
   inline-size: 100%;
 }
 
-.bgrid-header-main,
-.bgrid-row-main {
+.hbfs-grid-header-main,
+.hbfs-grid-row-main {
   position: relative;
   min-inline-size: 0;
   overflow: hidden;
 }
 
-.bgrid-header-inner,
-.bgrid-row-inner {
+.hbfs-grid-header-inner,
+.hbfs-grid-row-inner {
   position: relative;
   block-size: 100%;
 }
 
-.bgrid-header-cell,
-.bgrid-cell {
+.hbfs-grid-header-cell,
+.hbfs-grid-cell {
   box-sizing: border-box;
   flex: 0 0 auto;
   min-inline-size: 0;
@@ -38,48 +38,48 @@
   contain: content;
 }
 
-.bgrid-header-cell {
+.hbfs-grid-header-cell {
   position: relative;
 }
 
-.bgrid-header-cell-label {
+.hbfs-grid-header-cell-label {
   min-inline-size: 0;
 }
 
-.bgrid-header-cell-controls {
+.hbfs-grid-header-cell-controls {
   display: inline-flex;
 }
 
-.bgrid-header-sort-index {
+.hbfs-grid-header-sort-index {
   display: inline-flex;
 }
 
-.bgrid-column-resize-handle {
+.hbfs-grid-column-resize-handle {
   position: absolute;
   inset-block: 0;
   inset-inline-end: 0;
-  inline-size: var(--bgrid-column-resize-handle-width, 8px);
+  inline-size: var(--hbfs-grid-column-resize-handle-width, 8px);
   touch-action: none;
   cursor: col-resize;
 }
 
-.bgrid-header-cell-drop-before::before,
-.bgrid-header-cell-drop-after::after {
+.hbfs-grid-header-cell-drop-before::before,
+.hbfs-grid-header-cell-drop-after::after {
   content: "";
   position: absolute;
   inset-block: 0;
-  inline-size: var(--bgrid-column-drop-indicator-width, 2px);
+  inline-size: var(--hbfs-grid-column-drop-indicator-width, 2px);
 }
 
-.bgrid-header-cell-drop-before::before {
+.hbfs-grid-header-cell-drop-before::before {
   inset-inline-start: 0;
 }
 
-.bgrid-header-cell-drop-after::after {
+.hbfs-grid-header-cell-drop-after::after {
   inset-inline-end: 0;
 }
 
-.bgrid-viewport {
+.hbfs-grid-viewport {
   position: relative;
   min-block-size: 0;
   min-inline-size: 0;
@@ -91,12 +91,12 @@
   contain: layout paint;
 }
 
-.bgrid-viewport-spacer {
+.hbfs-grid-viewport-spacer {
   position: relative;
   inline-size: 100%;
 }
 
-.bgrid-row-positioner {
+.hbfs-grid-row-positioner {
   position: absolute;
   inset-inline-start: 0;
   inset-block-start: 0;
@@ -104,42 +104,42 @@
   contain: layout;
 }
 
-.bgrid-row {
+.hbfs-grid-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   inline-size: 100%;
   block-size: 100%;
 }
 
-.bgrid-pane {
+.hbfs-grid-pane {
   display: flex;
   position: sticky;
   z-index: 1;
   min-inline-size: 0;
 }
 
-.bgrid-pane-start {
+.hbfs-grid-pane-start {
   inset-inline-start: 0;
 }
 
-.bgrid-pane-end {
+.hbfs-grid-pane-end {
   inset-inline-end: 0;
 }
 
-.bgrid-cell-positioner {
+.hbfs-grid-cell-positioner {
   block-size: 100%;
 }
 
-.bgrid-row-selected {
-  --bgrid-row-selected: 1;
+.hbfs-grid-row-selected {
+  --hbfs-grid-row-selected: 1;
 }
 
-.bgrid-detail-row {
+.hbfs-grid-detail-row {
   display: block;
   overflow: visible;
 }
 
-.bgrid-detail-cell {
+.hbfs-grid-detail-cell {
   box-sizing: border-box;
   min-inline-size: 0;
   inline-size: 100%;
@@ -147,73 +147,73 @@
   overflow: visible;
 }
 
-.bgrid-detail-content {
+.hbfs-grid-detail-content {
   box-sizing: border-box;
   inline-size: 100%;
 }
 
-.bgrid-group-row,
-.bgrid-pinned-row {
+.hbfs-grid-group-row,
+.hbfs-grid-pinned-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   inline-size: 100%;
 }
 
-.bgrid-pinned-row-positioner {
+.hbfs-grid-pinned-row-positioner {
   position: relative;
   inline-size: 100%;
 }
 
-.bgrid-pinned-row {
+.hbfs-grid-pinned-row {
   block-size: 100%;
 }
 
-.bgrid-group-cell,
-.bgrid-group-toggle {
+.hbfs-grid-group-cell,
+.hbfs-grid-group-toggle {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.bgrid-pinned-panel {
+.hbfs-grid-pinned-panel {
   position: sticky;
   z-index: 2;
   inline-size: 100%;
 }
 
-.bgrid-pinned-top {
+.hbfs-grid-pinned-top {
   inset-block-start: 0;
 }
 
-.bgrid-pinned-bottom {
+.hbfs-grid-pinned-bottom {
   inset-block-end: 0;
 }
 
-.bgrid-cell-focused {
-  --bgrid-cell-focused: 1;
+.hbfs-grid-cell-focused {
+  --hbfs-grid-cell-focused: 1;
   /* Themes provide the outline; structural CSS only sets the offset. */
-  outline-offset: var(--bgrid-cell-focus-outline-offset, -2px);
+  outline-offset: var(--hbfs-grid-cell-focus-outline-offset, -2px);
 }
 
-.bgrid-cell-selected {
-  --bgrid-cell-selected: 1;
+.hbfs-grid-cell-selected {
+  --hbfs-grid-cell-selected: 1;
 }
 
-.bgrid-cell-range-selected {
-  --bgrid-cell-range-selected: 1;
+.hbfs-grid-cell-range-selected {
+  --hbfs-grid-cell-range-selected: 1;
 }
 
-.bgrid-loading-skeleton,
-.bgrid-error-banner,
-.bgrid-empty-state {
+.hbfs-grid-loading-skeleton,
+.hbfs-grid-error-banner,
+.hbfs-grid-empty-state {
   position: relative;
 }
 
-.bgrid-loading-skeleton-row {
-  block-size: var(--bgrid-row-height, 32px);
+.hbfs-grid-loading-skeleton-row {
+  block-size: var(--hbfs-grid-row-height, 32px);
 }
 
-.bgrid-status {
+.hbfs-grid-status {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -224,35 +224,35 @@
   white-space: nowrap;
 }
 
-.bgrid-actions-cell {
+.hbfs-grid-actions-cell {
   display: flex;
   align-items: center;
-  gap: var(--bgrid-actions-gap, 4px);
+  gap: var(--hbfs-grid-actions-gap, 4px);
   inline-size: 100%;
   block-size: 100%;
 }
-.bgrid-actions-kebab {
+.hbfs-grid-actions-kebab {
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
-.bgrid-actions-kebab-menu {
+.hbfs-grid-actions-kebab-menu {
   position: absolute;
   z-index: 1;
 }
-.bgrid-toolbar-selection {
+.hbfs-grid-toolbar-selection {
   display: inline-flex;
   align-items: center;
 }
 /* Confirm dialog overlay: structural only. The BaseUI AlertDialog renders a modal inert
    backdrop; the popup must be a positioned element stacked above it so it can receive clicks.
    Colors/shadow/padding are a themes concern. */
-[data-bgrid-confirm-backdrop] {
+[data-hbfs-grid-confirm-backdrop] {
   position: fixed;
   inset: 0;
   z-index: 1000;
 }
-[data-bgrid-confirm-dialog] {
+[data-hbfs-grid-confirm-dialog] {
   position: fixed;
   inset-block-start: 50%;
   inset-inline-start: 50%;
@@ -260,30 +260,30 @@
   z-index: 1001;
   max-inline-size: min(90vw, 28rem);
 }
-.bgrid-confirm-actions {
+.hbfs-grid-confirm-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
 }
-/* Select-all banner: structural only. Layout/sizing/flex; colors live in @bgrid/themes. */
-.bgrid-select-all-banner {
+/* Select-all banner: structural only. Layout/sizing/flex; colors live in @hbfs-grid/themes. */
+.hbfs-grid-select-all-banner {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   inline-size: 100%;
   box-sizing: border-box;
 }
-.bgrid-select-all-banner-action {
+.hbfs-grid-select-all-banner-action {
   cursor: pointer;
 }
 /* Print mode: structural only. Relaxes the viewport's scroll clip and intrinsic height so
    the printer can paginate the devirtualized rows; adds no consumer-facing colors. */
-.bgrid-print-mode .bgrid-viewport {
+.hbfs-grid-print-mode .hbfs-grid-viewport {
   overflow: visible;
   block-size: auto;
 }
 @media print {
-  .bgrid-print-mode .bgrid-viewport {
+  .hbfs-grid-print-mode .hbfs-grid-viewport {
     overflow: visible;
     block-size: auto;
   }

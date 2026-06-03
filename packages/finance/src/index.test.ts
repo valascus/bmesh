@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as finance from "./index";
 
-describe("@bgrid/finance entrypoint", () => {
+describe("@hbfs-grid/finance entrypoint", () => {
   it("exports the components and factories", () => {
     expect(typeof finance.StatusCell).toBe("function");
     expect(typeof finance.ConfidenceCell).toBe("function");

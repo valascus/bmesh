@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { GridApi } from "@bgrid/core";
+import type { GridApi } from "@hbfs-grid/core";
 import { useRowFormatComposer } from "./use-format-composer";
 
 afterEach(() => cleanup());
@@ -27,11 +27,11 @@ const Harness = ({
     messages: {},
     highlights,
     rowFormat: {
-      rowClassName: "bgrid-row-tone-neutral",
-      rowClassRules: { "bgrid-row-tone-danger": (r) => r.amount < 0 },
+      rowClassName: "hbfs-grid-row-tone-neutral",
+      rowClassRules: { "hbfs-grid-row-tone-danger": (r) => r.amount < 0 },
     },
   });
-  return <div ref={ref} className="bgrid-row" data-testid="row" />;
+  return <div ref={ref} className="hbfs-grid-row" data-testid="row" />;
 };
 
 describe("useRowFormatComposer", () => {
@@ -39,13 +39,13 @@ describe("useRowFormatComposer", () => {
     const { getByTestId } = render(
       <Harness
         api={makeApi()}
-        highlights={new Map([["a", new Set(["bgrid-paired-highlight"])]])}
+        highlights={new Map([["a", new Set(["hbfs-grid-paired-highlight"])]])}
       />,
     );
     const el = getByTestId("row");
-    expect(el.classList.contains("bgrid-row-tone-neutral")).toBe(true);
-    expect(el.classList.contains("bgrid-row-tone-danger")).toBe(true);
-    expect(el.classList.contains("bgrid-paired-highlight")).toBe(true);
+    expect(el.classList.contains("hbfs-grid-row-tone-neutral")).toBe(true);
+    expect(el.classList.contains("hbfs-grid-row-tone-danger")).toBe(true);
+    expect(el.classList.contains("hbfs-grid-paired-highlight")).toBe(true);
   });
 
   it("re-derives on a subscribeRow tick", () => {
@@ -60,23 +60,23 @@ describe("useRowFormatComposer", () => {
     });
     const { getByTestId } = render(<Harness api={api} highlights={new Map()} />);
     const el = getByTestId("row");
-    expect(el.classList.contains("bgrid-row-tone-danger")).toBe(true);
+    expect(el.classList.contains("hbfs-grid-row-tone-danger")).toBe(true);
     amount = 5;
     fire?.();
-    expect(el.classList.contains("bgrid-row-tone-danger")).toBe(false);
+    expect(el.classList.contains("hbfs-grid-row-tone-danger")).toBe(false);
   });
 
   it("removes a highlight class when it leaves the snapshot on re-render", () => {
     const api = makeApi();
     const { getByTestId, rerender } = render(
-      <Harness api={api} highlights={new Map([["a", new Set(["bgrid-paired-highlight"])]])} />,
+      <Harness api={api} highlights={new Map([["a", new Set(["hbfs-grid-paired-highlight"])]])} />,
     );
     const el = getByTestId("row");
-    expect(el.classList.contains("bgrid-paired-highlight")).toBe(true);
+    expect(el.classList.contains("hbfs-grid-paired-highlight")).toBe(true);
     rerender(<Harness api={api} highlights={new Map()} />);
-    expect(el.classList.contains("bgrid-paired-highlight")).toBe(false);
+    expect(el.classList.contains("hbfs-grid-paired-highlight")).toBe(false);
     // The row's own tone classes survive — only the departed highlight is cleared.
-    expect(el.classList.contains("bgrid-row-tone-neutral")).toBe(true);
+    expect(el.classList.contains("hbfs-grid-row-tone-neutral")).toBe(true);
   });
 
   it("re-derives and re-binds the tick subscription when rowId changes (pool reuse)", () => {
@@ -99,16 +99,16 @@ describe("useRowFormatComposer", () => {
         locale: "en-US",
         messages: {},
         highlights: new Map(),
-        rowFormat: { rowClassRules: { "bgrid-row-tone-danger": (r) => r.amount < 0 } },
+        rowFormat: { rowClassRules: { "hbfs-grid-row-tone-danger": (r) => r.amount < 0 } },
       });
-      return <div ref={ref} className="bgrid-row" data-testid="row" />;
+      return <div ref={ref} className="hbfs-grid-row" data-testid="row" />;
     };
     const { getByTestId, rerender } = render(<RowIdHarness rowId="a" />);
     const el = getByTestId("row");
-    expect(el.classList.contains("bgrid-row-tone-danger")).toBe(true);
+    expect(el.classList.contains("hbfs-grid-row-tone-danger")).toBe(true);
     rerender(<RowIdHarness rowId="b" />);
     // The pooled node now represents row "b" (amount 5) — the stale danger tone is cleared...
-    expect(el.classList.contains("bgrid-row-tone-danger")).toBe(false);
+    expect(el.classList.contains("hbfs-grid-row-tone-danger")).toBe(false);
     // ...and the tick subscription is rebound to the new rowId.
     expect(subscribed).toContain("b");
   });

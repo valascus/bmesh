@@ -1,7 +1,7 @@
-import type { GridApi } from "@bgrid/core";
+import type { GridApi } from "@hbfs-grid/core";
 import { BGridProvider } from "../hooks/use-grid-api-context";
 import { useGridApi } from "../hooks/use-grid-api";
-import type { BGridProps, CustomRendererRegistry } from "../types/bgrid-props";
+import type { BGridProps, CustomRendererRegistry } from "../types/hbfs-grid-props";
 import { GridView } from "./grid-view";
 
 const EMPTY_CUSTOM_RENDERERS = Object.freeze({}) as CustomRendererRegistry<never>;

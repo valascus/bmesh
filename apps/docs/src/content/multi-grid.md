@@ -1,11 +1,11 @@
-# Multi-grid (`@bgrid/multi-grid`)
+# Multi-grid (`@hbfs-grid/multi-grid`)
 
-`@bgrid/multi-grid` coordinates a **pair** of grids for finance workflows. It is an optional package that peer-depends on `@bgrid/core` and `@bgrid/react`; the base bundle never carries multi-grid plumbing.
+`@hbfs-grid/multi-grid` coordinates a **pair** of grids for finance workflows. It is an optional package that peer-depends on `@hbfs-grid/core` and `@hbfs-grid/react`; the base bundle never carries multi-grid plumbing.
 
 ## What it does
 
 - Takes two already-created `GridApi`s plus a `MatchSet` (`leftIds` / `rightIds`, supporting 1:1, 1:N, N:1, N:M).
-- On interaction (click by default; `pairing: "focus"` opt-in) it highlights the partner rows on the _other_ grid with `.bgrid-paired-highlight` and scrolls the first partner into view.
+- On interaction (click by default; `pairing: "focus"` opt-in) it highlights the partner rows on the _other_ grid with `.hbfs-grid-paired-highlight` and scrolls the first partner into view.
 - Highlight is **replace-on-interaction and per-direction**: a new interaction clears the previous highlight first.
 - It emits `onPair` (with `visibleCount` / `hiddenCount` partner tiers) and `onClearPair`.
 
@@ -18,9 +18,9 @@
 ## Usage
 
 ```tsx
-import { createMatchSet, MultiGrid } from "@bgrid/multi-grid";
-import { BGrid, useGridApi } from "@bgrid/react";
-import "@bgrid/themes/light.css"; // ships the .bgrid-paired-highlight colors
+import { createMatchSet, MultiGrid } from "@hbfs-grid/multi-grid";
+import { BGrid, useGridApi } from "@hbfs-grid/react";
+import "@hbfs-grid/themes/light.css"; // ships the .hbfs-grid-paired-highlight colors
 
 const bankApi = useGridApi({ adapter: bankAdapter, getRowId });
 const ledgerApi = useGridApi({ adapter: ledgerAdapter, getRowId });
@@ -37,4 +37,4 @@ const matchSet = createMatchSet([{ leftIds: ["B0"], rightIds: ["G0", "G1"] }]);
 </MultiGrid>;
 ```
 
-Add `@bgrid/themes/light.css` (or `dark.css`) for the `.bgrid-paired-highlight` colors. The headless coordinator (`createMultiGrid`) is also exported for non-React hosts.
+Add `@hbfs-grid/themes/light.css` (or `dark.css`) for the `.hbfs-grid-paired-highlight` colors. The headless coordinator (`createMultiGrid`) is also exported for non-React hosts.

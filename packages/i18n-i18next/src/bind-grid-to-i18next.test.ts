@@ -7,7 +7,7 @@ import {
   resolveMessage,
   type BGridMessages,
   type GridApi,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 import { bindGridToI18next, mapLanguageToLocale } from "./index";
 
 interface Row {
@@ -110,8 +110,8 @@ describe("bindGridToI18next", () => {
   it("resolves namespace + keyPrefix when reading message keys", () => {
     const api = makeApi();
     const setMessages = vi.spyOn(api, "setMessages");
-    const i18n = makeFakeI18n("en", { "bgrid:grid.loading": "Loading…" });
-    bindGridToI18next(api, i18n, { namespace: "bgrid" });
+    const i18n = makeFakeI18n("en", { "hbfs-grid:grid.loading": "Loading…" });
+    bindGridToI18next(api, i18n, { namespace: "hbfs-grid" });
     const pushed = setMessages.mock.calls[0]?.[0] as Record<string, string>;
     expect(pushed["grid.loading"]).toBe("Loading…");
     api.destroy();

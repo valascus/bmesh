@@ -1,13 +1,13 @@
 ---
 title: Releasing & versioning
-summary: How bgrid versions and publishes its packages — fixed lockstep, the release gate, and tokenless Trusted Publishing.
+summary: How hbfs-grid versions and publishes its packages — fixed lockstep, the release gate, and tokenless Trusted Publishing.
 group: reference
 order: 90
 ---
 
 # Releasing & versioning
 
-bgrid ships all `@bgrid/*` packages together at the same version (**fixed lockstep**, currently `0.x`). A single Changeset versions the whole set.
+hbfs-grid ships all `@hbfs-grid/*` packages together at the same version (**fixed lockstep**, currently `0.x`). A single Changeset versions the whole set.
 
 ## How a release happens
 
@@ -17,7 +17,7 @@ bgrid ships all `@bgrid/*` packages together at the same version (**fixed lockst
 
 ## Package tiers
 
-- **Required, neutral core:** `@bgrid/core`, `@bgrid/react` — never depend on a design-system/vendor package (enforced by a release gate).
-- **Optional batteries:** UI defaults (`@bgrid/base-ui`, `@bgrid/themes`, `@bgrid/finance`), adapters (`@bgrid/adapter-kit`, `@bgrid/adapter-rest`, `@bgrid/adapter-devextreme-datasource-loader`), and integrations (`@bgrid/export-excel`, `@bgrid/i18n-i18next`, `@bgrid/multi-grid`).
+- **Required, neutral core:** `@hbfs-grid/core`, `@hbfs-grid/react` — never depend on a design-system/vendor package (enforced by a release gate).
+- **Optional batteries:** UI defaults (`@hbfs-grid/base-ui`, `@hbfs-grid/themes`, `@hbfs-grid/finance`), adapters (`@hbfs-grid/adapter-kit`, `@hbfs-grid/adapter-rest`, `@hbfs-grid/adapter-devextreme-datasource-loader`), and integrations (`@hbfs-grid/export-excel`, `@hbfs-grid/i18n-i18next`, `@hbfs-grid/multi-grid`).
 
-See [`docs/RELEASING.md`](https://github.com/bgrid-io/bgrid/blob/main/docs/RELEASING.md) for the maintainer runbook.
+See [`docs/RELEASING.md`](https://github.com/hbfs-grid-io/hbfs-grid/blob/main/docs/RELEASING.md) for the maintainer runbook.

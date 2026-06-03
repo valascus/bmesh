@@ -6,14 +6,14 @@ describe("finance tones", () => {
     expect(FINANCE_TONES).toEqual(["danger", "success", "warning", "info", "neutral"]);
   });
 
-  it("maps a tone to its bgrid-cell-tone-* class", () => {
+  it("maps a tone to its hbfs-grid-cell-tone-* class", () => {
     const tones: FinanceTone[] = [...FINANCE_TONES];
     expect(tones.map(toneClassName)).toEqual([
-      "bgrid-cell-tone-danger",
-      "bgrid-cell-tone-success",
-      "bgrid-cell-tone-warning",
-      "bgrid-cell-tone-info",
-      "bgrid-cell-tone-neutral",
+      "hbfs-grid-cell-tone-danger",
+      "hbfs-grid-cell-tone-success",
+      "hbfs-grid-cell-tone-warning",
+      "hbfs-grid-cell-tone-info",
+      "hbfs-grid-cell-tone-neutral",
     ]);
   });
 });

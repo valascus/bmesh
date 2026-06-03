@@ -12,7 +12,7 @@ export default defineConfig({
     command:
       "bun run build:api && bun run build && bun run preview -- --host 127.0.0.1 --port 4321",
     cwd: ".",
-    url: "http://127.0.0.1:4321/bgrid/",
+    url: "http://127.0.0.1:4321/hbfs-grid/",
     reuseExistingServer: false,
     timeout: 180_000,
   },

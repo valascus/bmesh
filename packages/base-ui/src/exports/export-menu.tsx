@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
-import type { ExportContentBuilder, ExportFormat, GridApi } from "@bgrid/core";
-import { downloadBlob, printGrid } from "@bgrid/react";
+import type { ExportContentBuilder, ExportFormat, GridApi } from "@hbfs-grid/core";
+import { downloadBlob, printGrid } from "@hbfs-grid/react";
 import { useCallback } from "react";
 
 export interface BGridExportMenuProps<TRow> {
@@ -9,7 +9,7 @@ export interface BGridExportMenuProps<TRow> {
   fileName?: string;
   /** Export scope passed to `api.exportData`. Default "all-filtered". */
   scope?: "all-filtered" | "selection" | "loaded";
-  /** Supply to enable an Excel item; e.g. `buildExcelWorkbook` from @bgrid/export-excel. */
+  /** Supply to enable an Excel item; e.g. `buildExcelWorkbook` from @hbfs-grid/export-excel. */
   xlsxBuilder?: ExportContentBuilder<TRow>;
 }
 
@@ -36,7 +36,7 @@ export const BGridExportMenu = <TRow,>({
 }: BGridExportMenuProps<TRow>) => {
   const messages = api.getSnapshot().messages;
   const readLabel = (key: keyof typeof exportMenuMessageFallbacks): string => {
-    const value = messages?.[`bgrid.export.${key}`];
+    const value = messages?.[`hbfs-grid.export.${key}`];
     if (value === undefined) return exportMenuMessageFallbacks[key];
     return typeof value === "string" ? value : value.other;
   };
@@ -61,12 +61,12 @@ export const BGridExportMenu = <TRow,>({
 
   return (
     <Menu.Root modal={false}>
-      <Menu.Trigger type="button" data-bgrid-export-menu-trigger="">
+      <Menu.Trigger type="button" data-hbfs-grid-export-menu-trigger="">
         {readLabel("menuLabel")}
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner side="bottom" align="start">
-          <Menu.Popup data-bgrid-export-menu="">
+          <Menu.Popup data-hbfs-grid-export-menu="">
             <Menu.Item onClick={() => void runExport("csv")}>{readLabel("csv")}</Menu.Item>
             {xlsxBuilder ? (
               <Menu.Item onClick={() => void runExport("xlsx")}>{readLabel("excel")}</Menu.Item>

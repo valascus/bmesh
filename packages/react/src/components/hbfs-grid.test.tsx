@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { defaultInMemoryCapabilities, InMemoryAdapter, type GridApi } from "@bgrid/core";
-import { BGrid } from "./bgrid";
+import { defaultInMemoryCapabilities, InMemoryAdapter, type GridApi } from "@hbfs-grid/core";
+import { BGrid } from "./hbfs-grid";
 
 interface Row {
   id: string;

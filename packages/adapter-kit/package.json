@@ -1,25 +1,25 @@
 {
-  "name": "@bgrid/adapter-kit",
+  "name": "@hbfs-grid/adapter-kit",
   "version": "0.0.0",
-  "description": "Authoring kit for bgrid adapters: createCallbackAdapter, base plumbing, and a re-exported capability-gated contract suite.",
+  "description": "Authoring kit for hbfs-grid adapters: createCallbackAdapter, base plumbing, and a re-exported capability-gated contract suite.",
   "keywords": [
     "adapter",
     "adapter-kit",
     "authoring",
-    "bgrid",
+    "hbfs-grid",
     "contract",
     "data-grid",
     "typescript"
   ],
-  "homepage": "https://github.com/bgrid-io/bgrid#readme",
+  "homepage": "https://github.com/hbfs-grid-io/hbfs-grid#readme",
   "bugs": {
-    "url": "https://github.com/bgrid-io/bgrid/issues"
+    "url": "https://github.com/hbfs-grid-io/hbfs-grid/issues"
   },
   "license": "MIT",
-  "author": "bgrid contributors",
+  "author": "hbfs-grid contributors",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bgrid-io/bgrid.git",
+    "url": "git+https://github.com/hbfs-grid-io/hbfs-grid.git",
     "directory": "packages/adapter-kit"
   },
   "files": [
@@ -45,7 +45,7 @@
     "build": "tsdown src/index.ts src/testing/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap"
   },
   "dependencies": {
-    "@bgrid/core": "workspace:*"
+    "@hbfs-grid/core": "workspace:*"
   },
   "peerDependencies": {
     "hono": "^4.0.0"

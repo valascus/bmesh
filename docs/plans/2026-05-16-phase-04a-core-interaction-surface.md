@@ -4,9 +4,9 @@
 
 **Goal:** Make the headless interaction model address visible grid cells by `columnId`, preserve row-selection anchors, expose semantic interaction events, and provide reusable sort/column helpers before React interaction UI builds on top.
 
-**Architecture:** `@bgrid/core` stays framework-agnostic. Query semantics continue to use `field`; interaction state uses `columnId` because focus, range selection, copy, actions columns, group toggles, and view-only columns are visible-column concepts. `GridState.version` remains `1` because persisted state has not shipped.
+**Architecture:** `@hbfs-grid/core` stays framework-agnostic. Query semantics continue to use `field`; interaction state uses `columnId` because focus, range selection, copy, actions columns, group toggles, and view-only columns are visible-column concepts. `GridState.version` remains `1` because persisted state has not shipped.
 
-**Tech Stack:** TypeScript strict mode, Vitest node tests, existing `createManualScheduler` from `@bgrid/core/testing`.
+**Tech Stack:** TypeScript strict mode, Vitest node tests, existing `createManualScheduler` from `@hbfs-grid/core/testing`.
 
 ---
 

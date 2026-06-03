@@ -1,4 +1,4 @@
-import type { AggregationResult, NormalizedColumn } from "@bgrid/core";
+import type { AggregationResult, NormalizedColumn } from "@hbfs-grid/core";
 import { computeAriaColIndex } from "../aria/aria-attrs";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
@@ -53,15 +53,15 @@ export const GroupRow = <TRow,>({
         key={column.id}
         role="gridcell"
         aria-colindex={ariaColIndex}
-        className={groupCell ? "bgrid-cell bgrid-group-cell" : "bgrid-cell bgrid-group-aggregation"}
-        data-bgrid-column-id={column.id}
+        className={groupCell ? "hbfs-grid-cell hbfs-grid-group-cell" : "hbfs-grid-cell hbfs-grid-group-aggregation"}
+        data-hbfs-grid-column-id={column.id}
         style={{ width: widths[column.id] ?? 120 }}
       >
         {groupCell ? (
           <>
             <button
               type="button"
-              className="bgrid-group-toggle"
+              className="hbfs-grid-group-toggle"
               aria-expanded={expanded}
               aria-label={`${expanded ? "Collapse" : "Expand"} group ${label}`}
               onClick={onToggle}
@@ -69,7 +69,7 @@ export const GroupRow = <TRow,>({
               <span aria-hidden="true">{expanded ? "▾" : "▸"}</span>
               <span>{label}</span>
             </button>
-            <span className="bgrid-group-count">{rowCount}</span>
+            <span className="hbfs-grid-group-count">{rowCount}</span>
           </>
         ) : hasAggregation ? (
           String(aggregation)
@@ -80,7 +80,7 @@ export const GroupRow = <TRow,>({
 
   return (
     <div
-      className="bgrid-row-positioner"
+      className="hbfs-grid-row-positioner"
       style={{
         position: "absolute",
         insetInlineStart: 0,
@@ -95,8 +95,8 @@ export const GroupRow = <TRow,>({
         aria-rowindex={ariaRowIndex}
         aria-level={level + 1}
         aria-expanded={expanded}
-        data-bgrid-row-id={rowId}
-        className="bgrid-row bgrid-group-row"
+        data-hbfs-grid-row-id={rowId}
+        className="hbfs-grid-row hbfs-grid-group-row"
       >
         <PinnedColumnPane side="start">
           {columns.start.map((column, index) =>
@@ -112,15 +112,15 @@ export const GroupRow = <TRow,>({
             ),
           )}
         </PinnedColumnPane>
-        <div className="bgrid-row-main bgrid-group-row-main">
+        <div className="hbfs-grid-row-main hbfs-grid-group-row-main">
           <div
-            className="bgrid-row-inner"
+            className="hbfs-grid-row-inner"
             style={{ width: horizontalTotalWidth, transform: `translateX(${-scrollLeft}px)` }}
           >
             {columns.main.map((column, index) => (
               <div
                 key={column.id}
-                className="bgrid-cell-positioner"
+                className="hbfs-grid-cell-positioner"
                 style={{
                   position: "absolute",
                   insetInlineStart: horizontalOffsets[column.id] ?? 0,

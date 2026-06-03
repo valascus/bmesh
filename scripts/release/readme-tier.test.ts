@@ -28,6 +28,6 @@ describe("README tier framing", () => {
     const root = readFileSync(join(repoRoot, "README.md"), "utf8");
     expect(root).toContain("Required, neutral core");
     expect(root).toContain("Optional");
-    expect(root).not.toContain("@bgrid/adapter-devextreme`"); // no bare-name renamed-away package
+    expect(root).not.toContain("@hbfs-grid/adapter-devextreme`"); // no bare-name renamed-away package
   });
 });

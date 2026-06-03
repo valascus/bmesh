@@ -6,7 +6,7 @@ export interface PinnedColumnPaneProps {
 }
 
 export const PinnedColumnPane = ({ side, children }: PinnedColumnPaneProps) => (
-  <div className={`bgrid-pane bgrid-pane-${side}`} data-pinned-pane={side}>
+  <div className={`hbfs-grid-pane hbfs-grid-pane-${side}`} data-pinned-pane={side}>
     {children}
   </div>
 );

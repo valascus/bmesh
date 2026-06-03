@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot, NormalizedColumn } from "@bgrid/core";
+import type { GridApi, GridSnapshot, NormalizedColumn } from "@hbfs-grid/core";
 import { BGridToolbar } from "./grid-toolbar";
 
 interface Row {

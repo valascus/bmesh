@@ -1,5 +1,5 @@
-import { decodeOffsetCursor, resolveCursorWindow } from "@bgrid/adapter-kit";
-import type { AggregationClause, AggregationFunction, Query } from "@bgrid/core";
+import { decodeOffsetCursor, resolveCursorWindow } from "@hbfs-grid/adapter-kit";
+import type { AggregationClause, AggregationFunction, Query } from "@hbfs-grid/core";
 import type {
   GroupDescriptor,
   LoadOptions,

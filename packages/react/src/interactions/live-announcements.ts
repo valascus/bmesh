@@ -1,11 +1,11 @@
-import { defaultMessages, resolveMessage } from "@bgrid/core";
+import { defaultMessages, resolveMessage } from "@hbfs-grid/core";
 import type {
   BGridMessageKey,
   BGridMessages,
   RangeSelection,
   Selection,
   SortClause,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 
 // Sourced from the core catalog so the inline announcements cannot drift from the defaults.
 export const blockedCopyAnnouncement: string = defaultMessages["grid.copyBlocked"];

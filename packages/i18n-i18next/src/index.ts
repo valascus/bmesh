@@ -5,7 +5,7 @@ import {
   type BGridMessageValue,
   type CldrVariantRecord,
   type GridApi,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 import type { TFunction } from "i18next";
 
 /**
@@ -30,7 +30,7 @@ export interface I18nextLike {
 export interface BindGridToI18nextOptions {
   /** i18next namespace; prefixed as `${namespace}:${key}` when reading. */
   namespace?: string;
-  /** Key prefix applied before the namespace separator, e.g. "bgrid". */
+  /** Key prefix applied before the namespace separator, e.g. "hbfs-grid". */
   keyPrefix?: string;
   /** Sync the grid locale from `i18n.language`. Default true. */
   syncLocale?: boolean;

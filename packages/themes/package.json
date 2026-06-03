@@ -1,9 +1,9 @@
 {
-  "name": "@bgrid/themes",
+  "name": "@hbfs-grid/themes",
   "version": "0.0.0",
-  "description": "Standalone visual themes, density, and print CSS for bgrid.",
+  "description": "Standalone visual themes, density, and print CSS for hbfs-grid.",
   "keywords": [
-    "bgrid",
+    "hbfs-grid",
     "css",
     "data-grid",
     "density",
@@ -11,15 +11,15 @@
     "themes",
     "typescript"
   ],
-  "homepage": "https://github.com/bgrid-io/bgrid#readme",
+  "homepage": "https://github.com/hbfs-grid-io/hbfs-grid#readme",
   "bugs": {
-    "url": "https://github.com/bgrid-io/bgrid/issues"
+    "url": "https://github.com/hbfs-grid-io/hbfs-grid/issues"
   },
   "license": "MIT",
-  "author": "bgrid contributors",
+  "author": "hbfs-grid contributors",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bgrid-io/bgrid.git",
+    "url": "git+https://github.com/hbfs-grid-io/hbfs-grid.git",
     "directory": "packages/themes"
   },
   "files": [

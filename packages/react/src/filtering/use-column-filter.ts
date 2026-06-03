@@ -1,5 +1,5 @@
-import type { AdapterResult, ColumnFilterModel, GridApi, NormalizedColumn } from "@bgrid/core";
-import type { ColumnFilterSlotContext, MessageReader } from "../types/bgrid-props";
+import type { AdapterResult, ColumnFilterModel, GridApi, NormalizedColumn } from "@hbfs-grid/core";
+import type { ColumnFilterSlotContext, MessageReader } from "../types/hbfs-grid-props";
 import { readMessage } from "../i18n/read-message";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import { useCallback } from "react";

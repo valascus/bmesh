@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { GridApi, GridWarningEvent, RowAction } from "@bgrid/core";
+import type { GridApi, GridWarningEvent, RowAction } from "@hbfs-grid/core";
 import { createActionRunner } from "./action-runner";
 
 interface Row {

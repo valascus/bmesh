@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot, NormalizedColumn, Selection } from "@bgrid/core";
+import type { GridApi, GridSnapshot, NormalizedColumn, Selection } from "@hbfs-grid/core";
 import { BGridProvider } from "../hooks/use-grid-api-context";
 import type { RangeMembershipPredicate } from "../interactions/selection-reducer";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
@@ -126,7 +126,7 @@ describe("<Cell> render precedence", () => {
 
     expect(screen.getByTestId("overlay").textContent).toBe("10");
     expect(screen.queryByTestId("registry")).toBeNull();
-    expect(screen.getByRole("gridcell").getAttribute("data-bgrid-column-type")).toBe("number");
+    expect(screen.getByRole("gridcell").getAttribute("data-hbfs-grid-column-type")).toBe("number");
   });
 
   it("preserves the overlay column type marker for overlay-rendered cells", () => {
@@ -147,7 +147,7 @@ describe("<Cell> render precedence", () => {
     renderCell(api, column);
 
     expect(screen.getByTestId("overlay").textContent).toBe("10");
-    expect(screen.getByRole("gridcell").getAttribute("data-bgrid-column-type")).toBe("currency");
+    expect(screen.getByRole("gridcell").getAttribute("data-hbfs-grid-column-type")).toBe("currency");
   });
 
   it("falls back to customRenderers[subtype] for custom columns", () => {
@@ -164,7 +164,7 @@ describe("<Cell> render precedence", () => {
     });
 
     expect(screen.getByTestId("registry").textContent).toBe("10");
-    expect(screen.getByRole("gridcell").getAttribute("data-bgrid-column-type")).toBe("custom");
+    expect(screen.getByRole("gridcell").getAttribute("data-hbfs-grid-column-type")).toBe("custom");
   });
 
   it("preserves registered custom cell markers", () => {
@@ -181,14 +181,14 @@ describe("<Cell> render precedence", () => {
     });
 
     expect(screen.getByTestId("registry").textContent).toBe("10");
-    expect(screen.getByRole("gridcell").getAttribute("data-bgrid-column-type")).toBe("custom");
+    expect(screen.getByRole("gridcell").getAttribute("data-hbfs-grid-column-type")).toBe("custom");
   });
 
   it("falls back to the default text cell when no overlay or registry matches", () => {
     renderCell(makeApi(), schemaColumn);
 
     expect(screen.getByRole("gridcell").textContent).toBe("10");
-    expect(screen.getByRole("gridcell").getAttribute("data-bgrid-column-type")).toBe("number");
+    expect(screen.getByRole("gridcell").getAttribute("data-hbfs-grid-column-type")).toBe("number");
   });
 
   it("marks focused and selected cells with structural DOM hooks", () => {
@@ -214,14 +214,14 @@ describe("<Cell> render precedence", () => {
     ]);
 
     const cell = screen.getByRole("gridcell");
-    expect(cell.getAttribute("data-bgrid-column-id")).toBe("amount");
-    expect(cell.getAttribute("data-bgrid-column-type")).toBe("number");
-    expect(cell.getAttribute("data-bgrid-focused")).toBe("true");
+    expect(cell.getAttribute("data-hbfs-grid-column-id")).toBe("amount");
+    expect(cell.getAttribute("data-hbfs-grid-column-type")).toBe("number");
+    expect(cell.getAttribute("data-hbfs-grid-focused")).toBe("true");
     expect(cell.getAttribute("aria-current")).toBe("true");
     expect(cell.getAttribute("aria-selected")).toBe("true");
-    expect(cell.className).toContain("bgrid-cell-focused");
-    expect(cell.className).toContain("bgrid-cell-selected");
-    expect(cell.className).toContain("bgrid-cell-range-selected");
+    expect(cell.className).toContain("hbfs-grid-cell-focused");
+    expect(cell.className).toContain("hbfs-grid-cell-selected");
+    expect(cell.className).toContain("hbfs-grid-cell-range-selected");
   });
 
   it("marks a cell selected when an all-matching selection includes its data row", () => {
@@ -230,7 +230,7 @@ describe("<Cell> render precedence", () => {
     });
     const api = makeApi({ getSnapshot: () => snapshot });
     renderCell(api, schemaColumn, {}, snapshot);
-    expect(screen.getByRole("gridcell").className).toContain("bgrid-cell-selected");
+    expect(screen.getByRole("gridcell").className).toContain("hbfs-grid-cell-selected");
   });
 
   it("lets DefaultTextCell own per-cell subscriptions for default rendering", () => {
@@ -307,7 +307,7 @@ describe("<Cell> render precedence", () => {
     expect(screen.getByText("salut")).not.toBeNull();
   });
 
-  it("composes cell tone classes from cellClassRules onto the public .bgrid-cell box", () => {
+  it("composes cell tone classes from cellClassRules onto the public .hbfs-grid-cell box", () => {
     const column: NormalizedColumn<Row> = {
       kind: "schema",
       id: "amount",
@@ -315,7 +315,7 @@ describe("<Cell> render precedence", () => {
       column: { id: "amount", field: "amount", type: "number" },
       overlay: {
         id: "amount",
-        cellClassRules: { "bgrid-cell-tone-danger": (value) => (value as number) < 0 },
+        cellClassRules: { "hbfs-grid-cell-tone-danger": (value) => (value as number) < 0 },
       },
     };
     const api = makeApi({ getCellValue: () => -5, getFormattedCellValue: () => "-5" });
@@ -334,7 +334,7 @@ describe("<Cell> render precedence", () => {
       </BGridProvider>,
     );
     const cell = screen.getByRole("gridcell");
-    expect(cell.classList.contains("bgrid-cell-tone-danger")).toBe(true);
+    expect(cell.classList.contains("hbfs-grid-cell-tone-danger")).toBe(true);
   });
 
   it("threads lastChange into the custom renderer RenderContext", () => {
@@ -400,14 +400,14 @@ describe("<Cell> render precedence", () => {
       };
       renderCell(api, column);
       const cell = screen.getByRole("gridcell");
-      expect(cell.getAttribute("data-bgrid-cell-flash")).toBeNull();
+      expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
 
       currentRow = { ...row, amount: 12 };
       act(() => rowListeners[0]?.());
-      expect(cell.getAttribute("data-bgrid-cell-flash")).toBe("up");
+      expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBe("up");
 
       act(() => vi.advanceTimersByTime(700));
-      expect(cell.getAttribute("data-bgrid-cell-flash")).toBeNull();
+      expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -464,7 +464,7 @@ describe("<Cell> render precedence", () => {
       // Patch row "r1" -> flash starts but the auto-clear timer has NOT fired yet.
       currentRow = { ...row, amount: 12 };
       act(() => rowListeners[0]?.());
-      expect(cell.getAttribute("data-bgrid-cell-flash")).toBe("up");
+      expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBe("up");
 
       // Recycle the SAME pooled node to a different rowId mid-flash. The effect
       // cleanup must cancel the pending flash so it never lingers on the wrong row.
@@ -487,11 +487,11 @@ describe("<Cell> render precedence", () => {
         ),
       );
 
-      expect(cell.getAttribute("data-bgrid-cell-flash")).toBeNull();
+      expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
 
       // The cancelled timer must not fire later and re-add the attribute for the old row.
       act(() => vi.advanceTimersByTime(700));
-      expect(cell.getAttribute("data-bgrid-cell-flash")).toBeNull();
+      expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
     } finally {
       vi.useRealTimers();
     }

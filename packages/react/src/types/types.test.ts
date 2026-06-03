@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
-import type { Adapter, ColumnOverlay, GridApi } from "@bgrid/core";
-import type { BGridProps, CellRendererProps, ReactColumnOverlay } from "./bgrid-props";
+import type { Adapter, ColumnOverlay, GridApi } from "@hbfs-grid/core";
+import type { BGridProps, CellRendererProps, ReactColumnOverlay } from "./hbfs-grid-props";
 
 interface Row {
   id: string;
@@ -63,8 +63,8 @@ describe("BGridProps XOR typing", () => {
     const good: BGridProps<Row> = {
       adapter: {} as Adapter<Row>,
       getRowId: () => "",
-      rowClassName: "bgrid-row-tone-neutral",
-      rowClassRules: { "bgrid-row-tone-danger": (row) => row.amount < 0 },
+      rowClassName: "hbfs-grid-row-tone-neutral",
+      rowClassRules: { "hbfs-grid-row-tone-danger": (row) => row.amount < 0 },
       rowStyle: (row) => (row.amount < 0 ? { opacity: 0.6 } : {}),
     };
 

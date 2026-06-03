@@ -11,5 +11,5 @@
   "readme": "none",
   "disableGit": true,
   "disableSources": true,
-  "name": "bgrid API"
+  "name": "hbfs-grid API"
 }

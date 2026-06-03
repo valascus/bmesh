@@ -62,8 +62,8 @@ export const MultiGrid = <TLeft = unknown, TRight = unknown>(
 
   return (
     <div
-      className="bgrid-multi-grid"
-      data-bgrid-multi-grid-layout={layout}
+      className="hbfs-grid-multi-grid"
+      data-hbfs-grid-multi-grid-layout={layout}
       style={{
         display: "flex",
         flexDirection: layout === "stacked" ? "column" : "row",
@@ -74,13 +74,13 @@ export const MultiGrid = <TLeft = unknown, TRight = unknown>(
       }}
     >
       <div
-        className="bgrid-multi-grid-pane"
+        className="hbfs-grid-multi-grid-pane"
         style={{ flex: "1 1 0", minInlineSize: 0, minBlockSize: 0 }}
       >
         {children[0]}
       </div>
       <div
-        className="bgrid-multi-grid-pane"
+        className="hbfs-grid-multi-grid-pane"
         style={{ flex: "1 1 0", minInlineSize: 0, minBlockSize: 0 }}
       >
         {children[1]}

@@ -1,22 +1,22 @@
-# @bgrid/adapter-rest
+# @hbfs-grid/adapter-rest
 
-**Tier: Optional adapter.** Generic REST adapter for `@bgrid`, built on
-`@bgrid/adapter-kit`. It translates a core `Query` into an HTTP request, calls
+**Tier: Optional adapter.** Generic REST adapter for `@hbfs-grid`, built on
+`@hbfs-grid/adapter-kit`. It translates a core `Query` into an HTTP request, calls
 `fetch`, maps non-OK statuses to typed `GridError`s, and normalizes the JSON
 response back into a `GetRowsResponse`.
 
-Depends on `@bgrid/core` + `@bgrid/adapter-kit` types only; never `@bgrid/react`.
+Depends on `@hbfs-grid/core` + `@hbfs-grid/adapter-kit` types only; never `@hbfs-grid/react`.
 
 ## Install
 
 ```sh
-npm install @bgrid/adapter-rest @bgrid/adapter-kit @bgrid/core
+npm install @hbfs-grid/adapter-rest @hbfs-grid/adapter-kit @hbfs-grid/core
 ```
 
 ## Usage
 
 ```ts
-import { createRestAdapter } from "@bgrid/adapter-rest";
+import { createRestAdapter } from "@hbfs-grid/adapter-rest";
 
 const adapter = createRestAdapter({
   url: "/api/rows",
@@ -44,8 +44,8 @@ the envelope:
   "totalCount": 123, "groupCount": 2 }
 ```
 
-This matches the `POST /rest/rows` shape of the `@bgrid/core/testing` /
-`@bgrid/adapter-kit/testing` Hono fixture, against which the adapter is verified
+This matches the `POST /rest/rows` shape of the `@hbfs-grid/core/testing` /
+`@hbfs-grid/adapter-kit/testing` Hono fixture, against which the adapter is verified
 with the capability-gated contract suite (`src/contract.test.ts`). The grouped
 response carries the T0.9 split: `totalCount` is the logical leaf-row count and
 `groupCount` is the top-level group count.
@@ -69,5 +69,5 @@ are left to userland via the kit's `exportRows`/`subscribe` seams.
 
 ## Docs
 
-See the [bgrid documentation](https://bgrid-io.github.io/bgrid/) and the
-[adapters](https://bgrid-io.github.io/bgrid/adapters/) guide.
+See the [hbfs-grid documentation](https://hbfs-grid-io.github.io/hbfs-grid/) and the
+[adapters](https://hbfs-grid-io.github.io/hbfs-grid/adapters/) guide.

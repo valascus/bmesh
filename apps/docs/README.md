@@ -1,6 +1,6 @@
-# bgrid docs
+# hbfs-grid docs
 
-The Astro documentation site for bgrid. React islands share their example components with the
+The Astro documentation site for hbfs-grid. React islands share their example components with the
 `apps/examples` Playwright fixtures (`apps/examples/src/examples/manifest.ts`), so a documented
 example and its test render the identical UI.
 

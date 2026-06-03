@@ -1,4 +1,4 @@
-import { gridError, type GridError } from "@bgrid/core";
+import { gridError, type GridError } from "@hbfs-grid/core";
 
 export interface HttpErrorResponse {
   status: number;

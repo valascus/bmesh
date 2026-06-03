@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { InMemoryAdapter, type ColumnDef, type GridApi } from "@bgrid/core";
-import { BGrid, useGridApi } from "@bgrid/react";
-// Structural CSS only: the React shell's own stylesheet. Deliberately NO @bgrid/themes and NO
-// @bgrid/base-ui — this is the neutral, unstyled baseline every feature ships against, and the
+import { InMemoryAdapter, type ColumnDef, type GridApi } from "@hbfs-grid/core";
+import { BGrid, useGridApi } from "@hbfs-grid/react";
+// Structural CSS only: the React shell's own stylesheet. Deliberately NO @hbfs-grid/themes and NO
+// @hbfs-grid/base-ui — this is the neutral, unstyled baseline every feature ships against, and the
 // `headless-unstyled` Playwright fixture asserts the absence of a theme attribute.
-import "@bgrid/react/styles.css";
+import "@hbfs-grid/react/styles.css";
 
 interface HeadlessRow {
   id: string;
@@ -32,10 +32,10 @@ declare global {
 }
 
 /**
- * The deliberately unstyled headless example: `@bgrid/core` + `@bgrid/react` with structural CSS
+ * The deliberately unstyled headless example: `@hbfs-grid/core` + `@hbfs-grid/react` with structural CSS
  * only. No themes, no BaseUI controls. Rendered identically in the examples harness
  * (`?example=headless-unstyled`) and the docs "headless vs batteries-included" island, and hardened
- * as a Playwright + axe fixture that asserts there is no `data-bgrid-theme` attribute.
+ * as a Playwright + axe fixture that asserts there is no `data-hbfs-grid-theme` attribute.
  */
 export const HeadlessUnstyledExample = () => {
   const [adapter] = useState(() => new InMemoryAdapter<HeadlessRow>({ rows, columns, getRowId }));

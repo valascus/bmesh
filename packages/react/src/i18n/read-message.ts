@@ -1,4 +1,4 @@
-import type { BGridMessages } from "@bgrid/core";
+import type { BGridMessages } from "@hbfs-grid/core";
 
 /**
  * Read a UI label from a {@link BGridMessages} record by raw key, flattening a CLDR variant record

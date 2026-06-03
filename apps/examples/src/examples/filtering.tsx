@@ -3,14 +3,14 @@ import {
   BGridColumnFilterControl,
   BGridColumnHeaderControls,
   DefaultFilterChipBar,
-} from "@bgrid/base-ui";
+} from "@hbfs-grid/base-ui";
 import {
   BGrid,
   BGridToolbar,
   useGridApi,
   type ColumnFilterSlotContext,
   type ColumnHeaderSlotContext,
-} from "@bgrid/react";
+} from "@hbfs-grid/react";
 import "./styles";
 import {
   columns,
@@ -24,7 +24,7 @@ import { ExampleShell, GridFrame } from "./example-shell";
 
 /**
  * Filtering: per-column filter controls (text/number/enum) + the filter chip bar in the toolbar.
- * bgrid-filtering.spec drives the `Filter: <label>` popovers, asserts `columnFilters` state and
+ * hbfs-grid-filtering.spec drives the `Filter: <label>` popovers, asserts `columnFilters` state and
  * AND-merged adapter queries (via `queryLog`), and clears all chips. DEV globals exposed.
  */
 export const FilteringExample = () => {
@@ -38,7 +38,7 @@ export const FilteringExample = () => {
   }, [api, adapter]);
 
   return (
-    <ExampleShell title="bgrid — column filters">
+    <ExampleShell title="hbfs-grid — column filters">
       <BGridToolbar
         api={api}
         renderStart={(context) => <DefaultFilterChipBar context={context} />}

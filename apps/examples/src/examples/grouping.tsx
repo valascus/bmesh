@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { BGridColumnHeaderControls } from "@bgrid/base-ui";
-import { BGrid, useGridApi, type ColumnHeaderSlotContext } from "@bgrid/react";
+import { BGridColumnHeaderControls } from "@hbfs-grid/base-ui";
+import { BGrid, useGridApi, type ColumnHeaderSlotContext } from "@hbfs-grid/react";
 import "./styles";
 import {
   columns,
@@ -16,7 +16,7 @@ import { ExampleShell, GridFrame } from "./example-shell";
 
 /**
  * Grouping: grouping enabled via the column menu plus an aggregation summary (sum of amount) and
- * pinned summary rows top/bottom. bgrid-grouping.spec groups by Status from the column menu,
+ * pinned summary rows top/bottom. hbfs-grid-grouping.spec groups by Status from the column menu,
  * expands the group, and asserts pinned summary rows are present.
  */
 export const GroupingExample = () => {
@@ -39,7 +39,7 @@ export const GroupingExample = () => {
   }, [api, adapter]);
 
   return (
-    <ExampleShell title="bgrid — grouping & aggregation">
+    <ExampleShell title="hbfs-grid — grouping & aggregation">
       <GridFrame>
         <BGrid
           api={api}

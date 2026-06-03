@@ -1,11 +1,11 @@
-# @bgrid/themes
+# @hbfs-grid/themes
 
-**Tier: Optional UI default.** Standalone visual themes for bgrid. Provides CSS theme tokens, color schemes, density settings, and print styling via subpath exports. The grid is fully usable unthemed; install this for a pretty-out-of-the-box look.
+**Tier: Optional UI default.** Standalone visual themes for hbfs-grid. Provides CSS theme tokens, color schemes, density settings, and print styling via subpath exports. The grid is fully usable unthemed; install this for a pretty-out-of-the-box look.
 
 ## Install
 
 ```sh
-npm install @bgrid/themes
+npm install @hbfs-grid/themes
 ```
 
 ## Minimal example
@@ -13,17 +13,17 @@ npm install @bgrid/themes
 Import theme CSS subpaths to apply styles:
 
 ```ts
-import "@bgrid/themes/tokens.css";
-import "@bgrid/themes/light.css";
-import "@bgrid/themes/density-compact.css";
+import "@hbfs-grid/themes/tokens.css";
+import "@hbfs-grid/themes/light.css";
+import "@hbfs-grid/themes/density-compact.css";
 ```
 
 ## Scoped Themes
 
-Apply themes to specific container elements using `data-bgrid-theme` and `data-bgrid-density` attributes:
+Apply themes to specific container elements using `data-hbfs-grid-theme` and `data-hbfs-grid-density` attributes:
 
 ```html
-<div data-bgrid-theme="light" data-bgrid-density="compact">
+<div data-hbfs-grid-theme="light" data-hbfs-grid-density="compact">
   <!-- grid here -->
 </div>
 ```
@@ -37,8 +37,8 @@ Apply themes to specific container elements using `data-bgrid-theme` and `data-b
 - `./density-comfortable.css` - Comfortable density settings
 - `./print.css` - Print-specific styles
 - `./conditional.css` - Conditional-formatting tone classes
-- `./finance.css` - Account cell tone colors (pair with `@bgrid/finance`)
+- `./finance.css` - Account cell tone colors (pair with `@hbfs-grid/finance`)
 
 ## Docs
 
-See the [bgrid documentation](https://bgrid-io.github.io/bgrid/) and the [getting started](https://bgrid-io.github.io/bgrid/getting-started/) guide.
+See the [hbfs-grid documentation](https://hbfs-grid-io.github.io/hbfs-grid/) and the [getting started](https://hbfs-grid-io.github.io/hbfs-grid/getting-started/) guide.

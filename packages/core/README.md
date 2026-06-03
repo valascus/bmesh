@@ -1,17 +1,17 @@
-# @bgrid/core
+# @hbfs-grid/core
 
-**Tier: Required neutral core.** Framework-agnostic, headless grid contracts and runtime. Peer-deps nothing — this is the pure-logic foundation every other `@bgrid/*` package builds on.
+**Tier: Required neutral core.** Framework-agnostic, headless grid contracts and runtime. Peer-deps nothing — this is the pure-logic foundation every other `@hbfs-grid/*` package builds on.
 
 ## Install
 
 ```sh
-npm install @bgrid/core
+npm install @hbfs-grid/core
 ```
 
 ## Minimal example
 
 ```ts
-import { createGrid, InMemoryAdapter } from "@bgrid/core";
+import { createGrid, InMemoryAdapter } from "@hbfs-grid/core";
 
 interface Row {
   id: string;
@@ -32,4 +32,4 @@ grid.start();
 
 ## Docs
 
-See the [bgrid documentation](https://bgrid-io.github.io/bgrid/) and the [headless vs batteries-included](https://bgrid-io.github.io/bgrid/headless-vs-batteries/) guide.
+See the [hbfs-grid documentation](https://hbfs-grid-io.github.io/hbfs-grid/) and the [headless vs batteries-included](https://hbfs-grid-io.github.io/hbfs-grid/headless-vs-batteries/) guide.

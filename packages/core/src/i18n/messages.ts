@@ -68,16 +68,16 @@ export const defaultMessages = {
   "column.ungroup": "Ungroup {label}",
 
   // Column menu (base-ui: column-menu.tsx).
-  "bgrid.columnMenu.open": "Column menu",
-  "bgrid.columnMenu.sortAsc": "Sort ascending",
-  "bgrid.columnMenu.sortDesc": "Sort descending",
-  "bgrid.columnMenu.clearSort": "Clear column sort",
-  "bgrid.columnMenu.clearAllSorts": "Clear all sorts",
-  "bgrid.columnMenu.pinStart": "Pin start",
-  "bgrid.columnMenu.pinEnd": "Pin end",
-  "bgrid.columnMenu.unpin": "Unpin",
-  "bgrid.columnMenu.hide": "Hide column",
-  "bgrid.columnMenu.autosize": "Autosize column",
+  "hbfs-grid.columnMenu.open": "Column menu",
+  "hbfs-grid.columnMenu.sortAsc": "Sort ascending",
+  "hbfs-grid.columnMenu.sortDesc": "Sort descending",
+  "hbfs-grid.columnMenu.clearSort": "Clear column sort",
+  "hbfs-grid.columnMenu.clearAllSorts": "Clear all sorts",
+  "hbfs-grid.columnMenu.pinStart": "Pin start",
+  "hbfs-grid.columnMenu.pinEnd": "Pin end",
+  "hbfs-grid.columnMenu.unpin": "Unpin",
+  "hbfs-grid.columnMenu.hide": "Hide column",
+  "hbfs-grid.columnMenu.autosize": "Autosize column",
 } as const satisfies Record<string, BGridMessageValue>;
 
 export type BGridMessageKey = keyof typeof defaultMessages;

@@ -5,7 +5,7 @@ import type {
   Field,
   NormalizedColumn,
   SortClause,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 import { computeAriaColIndex } from "../aria/aria-attrs";
 import { autosizeColumn } from "../column-ui/autosize";
 import {
@@ -39,7 +39,7 @@ import type {
   ColumnFilterSlotContext,
   ColumnHeaderSlotContext,
   MessageReader,
-} from "../types/bgrid-props";
+} from "../types/hbfs-grid-props";
 import { HeaderCell, type HeaderReorderEvent } from "./header-cell";
 import { computeHorizontalWindow } from "./horizontal-window";
 import { PinnedColumnPane } from "./pinned-column-pane";
@@ -82,7 +82,7 @@ const sortForColumn = <TRow,>(
 };
 
 const isHeaderControlTarget = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.closest("[data-bgrid-header-control]") !== null;
+  target instanceof Element && target.closest("[data-hbfs-grid-header-control]") !== null;
 
 const zoneForColumn = <TRow,>(
   columnLayout: ColumnLayoutState<TRow>,
@@ -165,14 +165,14 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
       setWidth: (width) => announceResult(setColumnWidth(api, column.id, width)),
       autosize: () => {
         const gridRoot: ParentNode =
-          headerRootRef.current?.closest("[data-bgrid-root]") ?? document;
+          headerRootRef.current?.closest("[data-hbfs-grid-root]") ?? document;
         const header = gridRoot.querySelector<HTMLElement>(
-          `[role="columnheader"][data-bgrid-column-id="${cssEscape(column.id)}"] .bgrid-header-cell-label`,
+          `[role="columnheader"][data-hbfs-grid-column-id="${cssEscape(column.id)}"] .hbfs-grid-header-cell-label`,
         );
         if (!header) return;
         const visibleRows = Array.from(
           gridRoot.querySelectorAll<HTMLElement>(
-            `[role="gridcell"][data-bgrid-column-id="${cssEscape(column.id)}"]`,
+            `[role="gridcell"][data-hbfs-grid-column-id="${cssEscape(column.id)}"]`,
           ),
         );
         autosizeColumn({
@@ -191,12 +191,12 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     const root = headerRootRef.current;
     if (!root) return [];
     return Array.from(
-      root.querySelectorAll<HTMLElement>("[role='columnheader'][data-bgrid-reorder-zone]"),
+      root.querySelectorAll<HTMLElement>("[role='columnheader'][data-hbfs-grid-reorder-zone]"),
     ).map((element) => {
       const rect = element.getBoundingClientRect();
       return {
-        columnId: element.dataset.bgridColumnId ?? "",
-        zone: element.dataset.bgridReorderZone as ColumnReorderZone,
+        columnId: element.dataset.hbfsGridColumnId ?? "",
+        zone: element.dataset.hbfsGridReorderZone as ColumnReorderZone,
         left: rect.left,
         right: rect.right,
       };
@@ -352,7 +352,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
   };
 
   return (
-    <div ref={headerRootRef} role="row" aria-rowindex={1} className="bgrid-header">
+    <div ref={headerRootRef} role="row" aria-rowindex={1} className="hbfs-grid-header">
       <PinnedColumnPane side="start">
         {columnLayout.visibleStart.map((column, index) =>
           renderCell(
@@ -366,9 +366,9 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
           ),
         )}
       </PinnedColumnPane>
-      <div className="bgrid-header-main">
+      <div className="hbfs-grid-header-main">
         <div
-          className="bgrid-header-inner"
+          className="hbfs-grid-header-inner"
           style={{
             width: horizontalWindow.totalWidth,
             transform: `translateX(${-viewport.scrollLeft}px)`,

@@ -3,8 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 
 const waitForGrid = async (page: Page): Promise<void> => {
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
-  await expect(page.locator("[data-bgrid-root]")).toBeVisible();
-  await expect(page.locator('[data-bgrid-row-id="0"]')).toBeVisible();
+  await expect(page.locator("[data-hbfs-grid-root]")).toBeVisible();
+  await expect(page.locator('[data-hbfs-grid-row-id="0"]')).toBeVisible();
 };
 
 const sortState = async (page: Page) =>
@@ -19,11 +19,11 @@ const sortState = async (page: Page) =>
       ).gridApi.getState().sort,
   );
 
-// Reuse the established sort affordance from bgrid-column-ui.spec.ts: clicking a
+// Reuse the established sort affordance from hbfs-grid-column-ui.spec.ts: clicking a
 // column header label toggles the sort, which lands in the default URL projection.
 const sortByAmount = (page: Page) =>
   page
-    .locator('[role="columnheader"][data-bgrid-column-id="amount"] .bgrid-header-cell-label')
+    .locator('[role="columnheader"][data-hbfs-grid-column-id="amount"] .hbfs-grid-header-cell-label')
     .click();
 
 test("persists a sort to the URL hash and restores it on reload", async ({ page }) => {
@@ -58,7 +58,7 @@ test("recovers from a malformed hash without crashing", async ({ page }) => {
   await waitForGrid(page);
 
   // Grid still renders rows and the bad hash is dropped.
-  await expect(page.locator('[data-bgrid-row-id="0"]')).toBeVisible();
+  await expect(page.locator('[data-hbfs-grid-row-id="0"]')).toBeVisible();
   await expect.poll(() => page.url()).not.toContain("demo=not-valid");
 
   const results = await new AxeBuilder({ page }).analyze();

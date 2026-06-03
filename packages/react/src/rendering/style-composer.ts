@@ -1,4 +1,4 @@
-import type { CellStyleObject } from "@bgrid/core";
+import type { CellStyleObject } from "@hbfs-grid/core";
 
 export interface ComposerInput {
   classes: readonly string[];
@@ -19,7 +19,7 @@ export interface StyleComposer {
   recycle(): void;
 }
 
-const FLASH_ATTR = "data-bgrid-cell-flash";
+const FLASH_ATTR = "data-hbfs-grid-cell-flash";
 
 export const createStyleComposer = (element: HTMLElement): StyleComposer => {
   let ownedClasses = new Set<string>();

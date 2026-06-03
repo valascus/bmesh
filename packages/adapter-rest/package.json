@@ -1,25 +1,25 @@
 {
-  "name": "@bgrid/adapter-rest",
+  "name": "@hbfs-grid/adapter-rest",
   "version": "0.0.0",
-  "description": "Generic REST adapter for bgrid, built on @bgrid/adapter-kit.",
+  "description": "Generic REST adapter for hbfs-grid, built on @hbfs-grid/adapter-kit.",
   "keywords": [
     "adapter",
-    "bgrid",
+    "hbfs-grid",
     "data-grid",
     "fetch",
     "http",
     "rest",
     "typescript"
   ],
-  "homepage": "https://github.com/bgrid-io/bgrid#readme",
+  "homepage": "https://github.com/hbfs-grid-io/hbfs-grid#readme",
   "bugs": {
-    "url": "https://github.com/bgrid-io/bgrid/issues"
+    "url": "https://github.com/hbfs-grid-io/hbfs-grid/issues"
   },
   "license": "MIT",
-  "author": "bgrid contributors",
+  "author": "hbfs-grid contributors",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bgrid-io/bgrid.git",
+    "url": "git+https://github.com/hbfs-grid-io/hbfs-grid.git",
     "directory": "packages/adapter-rest"
   },
   "files": [
@@ -41,8 +41,8 @@
     "build": "tsdown src/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap"
   },
   "dependencies": {
-    "@bgrid/adapter-kit": "workspace:*",
-    "@bgrid/core": "workspace:*"
+    "@hbfs-grid/adapter-kit": "workspace:*",
+    "@hbfs-grid/core": "workspace:*"
   },
   "engines": {
     "node": ">=20.0.0"

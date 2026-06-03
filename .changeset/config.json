@@ -4,17 +4,17 @@
   "commit": false,
   "fixed": [
     [
-      "@bgrid/core",
-      "@bgrid/react",
-      "@bgrid/themes",
-      "@bgrid/base-ui",
-      "@bgrid/finance",
-      "@bgrid/export-excel",
-      "@bgrid/adapter-kit",
-      "@bgrid/adapter-rest",
-      "@bgrid/adapter-devextreme-datasource-loader",
-      "@bgrid/i18n-i18next",
-      "@bgrid/multi-grid"
+      "@hbfs-grid/core",
+      "@hbfs-grid/react",
+      "@hbfs-grid/themes",
+      "@hbfs-grid/base-ui",
+      "@hbfs-grid/finance",
+      "@hbfs-grid/export-excel",
+      "@hbfs-grid/adapter-kit",
+      "@hbfs-grid/adapter-rest",
+      "@hbfs-grid/adapter-devextreme-datasource-loader",
+      "@hbfs-grid/i18n-i18next",
+      "@hbfs-grid/multi-grid"
     ]
   ],
   "linked": [],

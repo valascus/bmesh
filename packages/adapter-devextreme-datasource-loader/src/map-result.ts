@@ -1,4 +1,4 @@
-import { buildGroupRows, type GroupNode } from "@bgrid/adapter-kit";
+import { buildGroupRows, type GroupNode } from "@hbfs-grid/adapter-kit";
 import {
   err,
   gridError,
@@ -9,7 +9,7 @@ import {
   type GetRowsResponse,
   type GroupClause,
   type Query,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 import { isGroupItem, type GroupItem, type LoadResultObject } from "./load-options";
 
 /**

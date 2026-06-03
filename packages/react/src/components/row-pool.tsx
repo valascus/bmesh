@@ -8,7 +8,7 @@ import {
   type NormalizedColumn,
   type RangeSelection,
   type RenderRow,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 import { computeAriaColIndex, computeAriaRowIndex, resolveGridRole } from "../aria/aria-attrs";
 import { handleRowContextMenu } from "../interactions/context-menu-events";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
@@ -26,7 +26,7 @@ import { computeHorizontalWindow } from "./horizontal-window";
 import { DetailRow } from "./detail-row";
 import { GroupRow } from "./group-row";
 import { PinnedColumnPane } from "./pinned-column-pane";
-import type { BGridSlots, DetailRendererContext } from "../types/bgrid-props";
+import type { BGridSlots, DetailRendererContext } from "../types/hbfs-grid-props";
 
 export interface RowPoolProps<TRow = unknown> {
   interactions: GridInteractionHandlers;
@@ -131,7 +131,7 @@ const VirtualRow = <TRow,>({
 
   return (
     <div
-      className="bgrid-row-positioner"
+      className="hbfs-grid-row-positioner"
       style={{
         position: "absolute",
         insetInlineStart: 0,
@@ -151,8 +151,8 @@ const VirtualRow = <TRow,>({
         aria-posinset={ariaPosInSet}
         aria-setsize={ariaSetSize}
         tabIndex={-1}
-        data-bgrid-row-id={rowId}
-        className={isSelected ? "bgrid-row bgrid-row-selected" : "bgrid-row"}
+        data-hbfs-grid-row-id={rowId}
+        className={isSelected ? "hbfs-grid-row hbfs-grid-row-selected" : "hbfs-grid-row"}
         onClick={(event) => interactions.onRowClick(rowId, event)}
         onContextMenu={(event) => handleRowContextMenu(api, rowId, event)}
         onFocus={notifyFocus}
@@ -179,16 +179,16 @@ const VirtualRow = <TRow,>({
             />
           ))}
         </PinnedColumnPane>
-        <div className="bgrid-row-main">
+        <div className="hbfs-grid-row-main">
           <div
-            className="bgrid-row-inner"
+            className="hbfs-grid-row-inner"
             style={{ width: horizontalTotalWidth, transform: `translateX(${-scrollLeft}px)` }}
           >
             {columns.main.map((column, index) => {
               return (
                 <div
                   key={column.id}
-                  className="bgrid-cell-positioner"
+                  className="hbfs-grid-cell-positioner"
                   style={{
                     position: "absolute",
                     insetInlineStart: horizontalOffsets[column.id] ?? 0,

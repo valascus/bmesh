@@ -1,5 +1,5 @@
 export { ActionsCell } from "./components/actions-cell";
-export { BGrid } from "./components/bgrid";
+export { BGrid } from "./components/hbfs-grid";
 export { BGridToolbar } from "./components/grid-toolbar";
 export {
   clearAllSorts,
@@ -56,7 +56,7 @@ export type {
   GridToolbarSelectionContext,
   MessageReader,
   RenderContext,
-} from "./types/bgrid-props";
+} from "./types/hbfs-grid-props";
 export type {
   CellRendererProps,
   CustomRendererRegistry,

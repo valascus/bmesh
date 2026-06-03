@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { GridApi, HeaderContextMenuEvent, RowContextMenuEvent } from "@bgrid/core";
+import type { GridApi, HeaderContextMenuEvent, RowContextMenuEvent } from "@hbfs-grid/core";
 import { useContextMenuState } from "./use-context-menu-state";
 
 interface Row {

@@ -1,4 +1,4 @@
-import type { CellRef, Selection } from "@bgrid/core";
+import type { CellRef, Selection } from "@hbfs-grid/core";
 import { describe, expect, it } from "vitest";
 import {
   clearRangeSelection,

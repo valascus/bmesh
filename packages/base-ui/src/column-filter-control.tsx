@@ -1,6 +1,6 @@
 import { Popover } from "@base-ui/react/popover";
-import type { ColumnFilterModel, ColumnFilterValue, ScalarColumnFilterOperator } from "@bgrid/core";
-import type { ColumnFilterSlotContext } from "@bgrid/react";
+import type { ColumnFilterModel, ColumnFilterValue, ScalarColumnFilterOperator } from "@hbfs-grid/core";
+import type { ColumnFilterSlotContext } from "@hbfs-grid/react";
 import { useEffect, useRef, useState } from "react";
 import { defaultFilterMessages } from "./filter-messages";
 
@@ -280,7 +280,7 @@ export const BGridColumnFilterControl = <TRow,>({
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start">
           <Popover.Popup
-            data-bgrid-column-filter-popover=""
+            data-hbfs-grid-column-filter-popover=""
             role="region"
             aria-label={`Filter: ${context.label}`}
             initialFocus

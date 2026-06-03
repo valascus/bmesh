@@ -3,9 +3,9 @@
     "collect": {
       "staticDistDir": "./dist",
       "url": [
-        "http://localhost/bgrid/index.html",
-        "http://localhost/bgrid/getting-started/index.html",
-        "http://localhost/bgrid/faq/index.html"
+        "http://localhost/hbfs-grid/index.html",
+        "http://localhost/hbfs-grid/getting-started/index.html",
+        "http://localhost/hbfs-grid/faq/index.html"
       ],
       "numberOfRuns": 1
     },

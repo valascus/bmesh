@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { BGridColumnHeaderControls } from "@bgrid/base-ui";
-import { BGrid, useGridApi, type ColumnHeaderSlotContext } from "@bgrid/react";
+import { BGridColumnHeaderControls } from "@hbfs-grid/base-ui";
+import { BGrid, useGridApi, type ColumnHeaderSlotContext } from "@hbfs-grid/react";
 import "./styles";
 import {
   columns,
@@ -15,7 +15,7 @@ import { ExampleShell, GridFrame } from "./example-shell";
 /**
  * Column UI: column menu (pin / unpin / hide / group), header sort + multi-sort, resize, autosize,
  * and drag reorder affordances rendered via `BGridColumnHeaderControls`. Covered by
- * bgrid-column-ui.spec. DEV globals exposed for state assertions.
+ * hbfs-grid-column-ui.spec. DEV globals exposed for state assertions.
  */
 export const ColumnUiExample = () => {
   const [adapter] = useState(() => makeAdapter({ rows: sampleRows, columns }));
@@ -28,7 +28,7 @@ export const ColumnUiExample = () => {
   }, [api, adapter]);
 
   return (
-    <ExampleShell title="bgrid — column UI">
+    <ExampleShell title="hbfs-grid — column UI">
       <GridFrame>
         <BGrid
           api={api}

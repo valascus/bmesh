@@ -4,7 +4,7 @@ import {
   type CreateGridOptions,
   type GridApi,
   type PersistedGridState,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 
 export type UseGridApiOptions<TRow> = Omit<

@@ -1,4 +1,4 @@
-import { defaultMessages } from "@bgrid/core";
+import { defaultMessages } from "@hbfs-grid/core";
 
 const FILTER_MESSAGE_KEYS = [
   "toolbar.label",

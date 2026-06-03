@@ -15,7 +15,7 @@ describe("message catalog", () => {
     expect(defaultMessages["filter.clearAll"]).toBe("Clear all filters");
     expect(defaultMessages["toolbar.label"]).toBe("Grid toolbar");
     expect(defaultMessages["column.groupBy"]).toBe("Group by {label}");
-    expect(defaultMessages["bgrid.columnMenu.open"]).toBe("Column menu");
+    expect(defaultMessages["hbfs-grid.columnMenu.open"]).toBe("Column menu");
   });
 
   it("includes the selection-banner and bulk-action keys consumers resolve", () => {

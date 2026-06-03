@@ -1,26 +1,26 @@
-# @bgrid/adapter-kit
+# @hbfs-grid/adapter-kit
 
-**Tier: Optional adapter.** Authoring kit for writing `@bgrid` adapters against
-the bare `Adapter` contract in `@bgrid/core`. It owns the repetitive plumbing
+**Tier: Optional adapter.** Authoring kit for writing `@hbfs-grid` adapters against
+the bare `Adapter` contract in `@hbfs-grid/core`. It owns the repetitive plumbing
 every adapter author otherwise re-writes — capability defaulting, `AbortSignal`
 composition, HTTP-error mapping, group-tree reconstruction, aggregation re-keying,
 and offset/cursor pagination math — exposed as pure helpers plus a
 `createCallbackAdapter` factory.
 
-Depends on `@bgrid/core` types only; never `@bgrid/react`. The main entry imports
+Depends on `@hbfs-grid/core` types only; never `@hbfs-grid/react`. The main entry imports
 no Vitest and no Hono — the capability-gated contract suite and the reusable Hono
-fixture server are re-exported from `@bgrid/adapter-kit/testing` only.
+fixture server are re-exported from `@hbfs-grid/adapter-kit/testing` only.
 
 ## Install
 
 ```sh
-npm install @bgrid/adapter-kit @bgrid/core
+npm install @hbfs-grid/adapter-kit @hbfs-grid/core
 ```
 
 ## `createCallbackAdapter`
 
 ```ts
-import { createCallbackAdapter } from "@bgrid/adapter-kit";
+import { createCallbackAdapter } from "@hbfs-grid/adapter-kit";
 
 const adapter = createCallbackAdapter({
   columns,
@@ -48,7 +48,7 @@ the factory:
 - `mapHttpError(response, body?)` — HTTP status → typed `GridError`
   (4xx → `validation`, 5xx and 408/429 → `network`, otherwise `unknown`).
 - `buildGroupRows(nodes, aggregationKeys)` — reconstruct a server group tree into
-  the core `GroupRow` projection, with ids matching `@bgrid/core`'s encoder.
+  the core `GroupRow` projection, with ids matching `@hbfs-grid/core`'s encoder.
 - `rekeyAggregations(raw, clauses)` — map raw aggregation values onto each
   clause's `as` name, validating each is a legal `AggregationValue`.
 - `resolveOffsetWindow` / `resolveCursorWindow` + `encodeOffsetCursor` /
@@ -62,7 +62,7 @@ import {
   contractRows,
   contractColumns,
   createContractServer,
-} from "@bgrid/adapter-kit/testing";
+} from "@hbfs-grid/adapter-kit/testing";
 ```
 
 `adapterContract(name, createAdapter, options?)` registers the capability-gated
@@ -70,9 +70,9 @@ contract suite (each block runs only when the adapter declares the capability).
 `createContractServer()` returns a `{ app, adapter }` Hono fixture over
 `contractRows` exposing `POST /rest/rows` (the REST envelope) and `POST /load`
 (the DevExtreme `loadOptions` shape); drive it via `server.app.request(...)`.
-These re-exports come from `@bgrid/core/testing` (T0.5).
+These re-exports come from `@hbfs-grid/core/testing` (T0.5).
 
 ## Docs
 
-See the [bgrid documentation](https://bgrid-io.github.io/bgrid/) and the
-[adapters](https://bgrid-io.github.io/bgrid/adapters/) guide.
+See the [hbfs-grid documentation](https://hbfs-grid-io.github.io/hbfs-grid/) and the
+[adapters](https://hbfs-grid-io.github.io/hbfs-grid/adapters/) guide.

@@ -5,7 +5,7 @@ import type {
   GridSnapshot,
   GridState,
   NormalizedColumn,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 import { describe, expect, it, vi } from "vitest";
 
 import {

@@ -1,9 +1,9 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import type { HTMLAttributes } from "react";
-import type { GridApi } from "@bgrid/core";
+import type { GridApi } from "@hbfs-grid/core";
 import type { CellFlash } from "../rendering/use-cell-format-composer";
 
-/** Default flash duration; mirrors the `--bgrid-cell-flash-duration` theme token (Phase 13). */
+/** Default flash duration; mirrors the `--hbfs-grid-cell-flash-duration` theme token (Phase 13). */
 export const FLASH_DURATION_MS = 600;
 
 export type DefaultTextCellInteractions = Pick<
@@ -103,9 +103,9 @@ export const DefaultTextCell = <TRow,>({
       aria-current={ariaCurrent ? "true" : undefined}
       tabIndex={ariaCurrent ? -1 : undefined}
       className={className}
-      data-bgrid-column-id={columnId}
-      data-bgrid-column-type={columnType}
-      data-bgrid-focused={dataFocused ? "true" : undefined}
+      data-hbfs-grid-column-id={columnId}
+      data-hbfs-grid-column-type={columnType}
+      data-hbfs-grid-focused={dataFocused ? "true" : undefined}
       {...interactions}
     />
   );

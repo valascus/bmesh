@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { GridApi } from "@bgrid/core";
+import type { GridApi } from "@hbfs-grid/core";
 import type { CustomRendererRegistry } from "../types/react-column-overlay";
 
 interface BGridContextValue<TRow> {

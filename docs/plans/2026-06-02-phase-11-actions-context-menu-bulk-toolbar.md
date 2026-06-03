@@ -4,9 +4,9 @@
 
 **Goal:** Ship row actions, cell/row/header context-menu events, and a selection-aware bulk toolbar on top of the filter-only `AllMatchingScope` selection model (Task-0 T0.2), with an `ActionContext`, default-N inline-vs-kebab layout, async pending/disabled affordances, `requiresConfirm`, keyboard parity, and live-region feedback.
 
-**Architecture:** Core owns the action model (`ActionContext`, `(row|selection, ctx)` `onClick`), the filter-only `AllMatchingScope<TRow>` selection variant, pure precision-aware membership/count helpers (`isRowSelected` / `getSelectedRowCount` / `buildAllMatchingScope`), and three context-menu event channels. `@bgrid/react` renders a neutral actions column (bare buttons + data hooks), threads the context-menu events with anchor rects + `preventDefault`, exposes `useContextMenuState` / `useConfirmDialogState` and a selection-aware `BGridToolbar` context — and never imports BaseUI. `@bgrid/base-ui` mounts BaseUI `Menu` / `AlertDialog` into those neutral slots plus a styled toolbar/kebab.
+**Architecture:** Core owns the action model (`ActionContext`, `(row|selection, ctx)` `onClick`), the filter-only `AllMatchingScope<TRow>` selection variant, pure precision-aware membership/count helpers (`isRowSelected` / `getSelectedRowCount` / `buildAllMatchingScope`), and three context-menu event channels. `@hbfs-grid/react` renders a neutral actions column (bare buttons + data hooks), threads the context-menu events with anchor rects + `preventDefault`, exposes `useContextMenuState` / `useConfirmDialogState` and a selection-aware `BGridToolbar` context — and never imports BaseUI. `@hbfs-grid/base-ui` mounts BaseUI `Menu` / `AlertDialog` into those neutral slots plus a styled toolbar/kebab.
 
-**Tech Stack:** TypeScript strict (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Bun workspaces, Vitest + happy-dom for React DOM tests, React 19, `@base-ui/react` (peer of `@bgrid/base-ui` only), Playwright + `@axe-core/playwright` in `apps/examples`.
+**Tech Stack:** TypeScript strict (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Bun workspaces, Vitest + happy-dom for React DOM tests, React 19, `@base-ui/react` (peer of `@hbfs-grid/base-ui` only), Playwright + `@axe-core/playwright` in `apps/examples`.
 
 ---
 
@@ -20,7 +20,7 @@
 - `packages/core/src/grid/create-grid.ts` (`setSelection` ~`:2178`, `selectionsEqual` ~`:273`, effective filter at `currentViewQuery.filter`, `selectAllAcrossPages` gates ~`:336`/`:1480`)
 - `packages/core/src/grid/events.ts`, `grid-api.ts`, `grid-snapshot.ts`, `query-key.ts`
 - `packages/react/src/components/cell.tsx` (membership check `:67`), `row-pool.tsx` (membership check `:84`)
-- `packages/react/src/components/grid-toolbar.tsx`, `packages/react/src/types/bgrid-props.ts`, `packages/react/src/components/grid-view.tsx`
+- `packages/react/src/components/grid-toolbar.tsx`, `packages/react/src/types/hbfs-grid-props.ts`, `packages/react/src/components/grid-view.tsx`
 - `packages/react/src/interactions/use-grid-interactions.ts`, `live-announcements.ts`
 - `packages/base-ui/src/column-menu.tsx` (BaseUI `Menu` pattern), `packages/base-ui/src/grid-toolbar.tsx`
 
@@ -66,9 +66,9 @@ This phase **CONSUMES** (already shipped, do not re-implement): Phase 4B selecti
 - Modify `components/grid-view.tsx` — context-menu events; `selectionChange.source` aware announcer; bulk-action live-region.
 - Modify `interactions/use-grid-interactions.ts` — `Shift+F10` / ContextMenu key parity.
 - Modify `interactions/live-announcements.ts` — bulk-action announcement key; reuse core `getSelectedRowCount`.
-- Modify `types/bgrid-props.ts` — `GridToolbarContext` selection fields; `actionsDisplayMax`; context-menu slot props.
+- Modify `types/hbfs-grid-props.ts` — `GridToolbarContext` selection fields; `actionsDisplayMax`; context-menu slot props.
 - Modify `index.ts` — export new hooks/types/components.
-- Modify `styles.css` — `.bgrid-actions-cell`, `.bgrid-actions-kebab`, `.bgrid-toolbar-selection`, tone class names.
+- Modify `styles.css` — `.hbfs-grid-actions-cell`, `.hbfs-grid-actions-kebab`, `.hbfs-grid-toolbar-selection`, tone class names.
 
 ### base-ui (`packages/base-ui/src`)
 
@@ -80,7 +80,7 @@ This phase **CONSUMES** (already shipped, do not re-implement): Phase 4B selecti
 ### Examples + docs
 
 - Modify `apps/examples/src/basic.tsx` — real row actions + bulk toolbar + context menu.
-- Create `apps/examples/tests/bgrid-actions.spec.ts` — Playwright + axe.
+- Create `apps/examples/tests/hbfs-grid-actions.spec.ts` — Playwright + axe.
 - Create `docs/guides/actions-context-menu-bulk-toolbar.md`.
 - Modify `docs/plans/INDEX.md` — Phase 11 status.
 - Create `.changeset/phase-eleven-actions.md`.
@@ -527,15 +527,15 @@ it("marks a cell selected when an all-matching selection includes its data row",
       rangeMembershipPredicates={[]}
     />,
   );
-  expect(screen.getByRole("gridcell")).toHaveClass("bgrid-cell-selected");
+  expect(screen.getByRole("gridcell")).toHaveClass("hbfs-grid-cell-selected");
 });
 ```
 
 (Reuse the existing `makeSnapshot` / `makeApi` / `column` / `noopInteractions` helpers in that file; if a helper name differs, match the existing test's helpers.)
 
-- [ ] **Step 2: Run and verify FAIL.** Run: `bun run test packages/react/src/components/cell.test.tsx`. Expected FAIL: cell uses `snapshot.selection.kind === "explicit" && rowIds.has` and ignores all-matching, so no `bgrid-cell-selected`.
+- [ ] **Step 2: Run and verify FAIL.** Run: `bun run test packages/react/src/components/cell.test.tsx`. Expected FAIL: cell uses `snapshot.selection.kind === "explicit" && rowIds.has` and ignores all-matching, so no `hbfs-grid-cell-selected`.
 
-- [ ] **Step 3: Use the core helper at the cell call site.** In `packages/react/src/components/cell.tsx`, import the helper: `import { isRowSelected as isDataRowSelected } from "@bgrid/core";`. Replace lines `:66`–`:67`:
+- [ ] **Step 3: Use the core helper at the cell call site.** In `packages/react/src/components/cell.tsx`, import the helper: `import { isRowSelected as isDataRowSelected } from "@hbfs-grid/core";`. Replace lines `:66`–`:67`:
 
 ```tsx
   const renderRow = api.getRenderRow(rowId);
@@ -544,7 +544,7 @@ it("marks a cell selected when an all-matching selection includes its data row",
 
 This satisfies the T0.2 precondition: membership is only evaluated when the render-row kind is `data`. The range-selection block (`:68`–`:70`) stays explicit-only.
 
-- [ ] **Step 4: Use the core helper at the row-pool call site.** In `packages/react/src/components/row-pool.tsx`, import `isRowSelected` from `@bgrid/core` (add to the existing `@bgrid/core` import block). `VirtualRow` only renders for `row.kind === "data"` (see the `RowPool` switch — group/detail are handled before `VirtualRow`), so the precondition holds. Replace `:84`:
+- [ ] **Step 4: Use the core helper at the row-pool call site.** In `packages/react/src/components/row-pool.tsx`, import `isRowSelected` from `@hbfs-grid/core` (add to the existing `@hbfs-grid/core` import block). `VirtualRow` only renders for `row.kind === "data"` (see the `RowPool` switch — group/detail are handled before `VirtualRow`), so the precondition holds. Replace `:84`:
 
 ```tsx
   const isSelected = isRowSelected(snapshot.selection, rowId);
@@ -920,7 +920,7 @@ Listeners mutate `payload.preventDefault = true` synchronously inside `emit` (th
 
 ```ts
 import { describe, expect, it, vi } from "vitest";
-import type { GridApi, GridWarningEvent, RowAction } from "@bgrid/core";
+import type { GridApi, GridWarningEvent, RowAction } from "@hbfs-grid/core";
 import { createActionRunner } from "./action-runner";
 
 interface Row {
@@ -998,7 +998,7 @@ import type {
   GridWarningEvent,
   RowAction,
   Selection,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 
 interface WarningEmitter {
   _emitWarning?: (event: GridWarningEvent) => void;
@@ -1085,14 +1085,14 @@ export const createActionRunner = <TRow>(
 
 ---
 
-### Task 10: Neutral actions column renderer (inline-vs-kebab) in `@bgrid/react`
+### Task 10: Neutral actions column renderer (inline-vs-kebab) in `@hbfs-grid/react`
 
 **Files:**
 - Create: `packages/react/src/components/actions-cell.tsx`
 - Create: `packages/react/src/components/actions-cell.test.tsx`
 - Modify: `packages/react/src/components/row-pool.tsx` (route `actions` columns)
 - Modify: `packages/react/src/components/cell.tsx` (route `actions` columns)
-- Modify: `packages/react/src/types/bgrid-props.ts` (`actionsDisplayMax`)
+- Modify: `packages/react/src/types/hbfs-grid-props.ts` (`actionsDisplayMax`)
 - Modify: `packages/react/src/index.ts`
 - Modify: `packages/react/src/styles.css`
 - Test: `packages/react/src/components/actions-cell.test.tsx`
@@ -1103,7 +1103,7 @@ export const createActionRunner = <TRow>(
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, RowAction } from "@bgrid/core";
+import type { GridApi, RowAction } from "@hbfs-grid/core";
 import { ActionsCell } from "./actions-cell";
 
 interface Row {
@@ -1192,8 +1192,8 @@ describe("ActionsCell", () => {
 
 ```tsx
 import { useMemo, useReducer, useState } from "react";
-import type { ActionContext, GridApi, RowAction } from "@bgrid/core";
-import { resolveRowActionState } from "@bgrid/core";
+import type { ActionContext, GridApi, RowAction } from "@hbfs-grid/core";
+import { resolveRowActionState } from "@hbfs-grid/core";
 import { createActionRunner } from "../interactions/action-runner";
 
 export interface ActionsCellProps<TRow> {
@@ -1243,8 +1243,8 @@ export const ActionsCell = <TRow,>({
       <button
         key={action.id}
         type="button"
-        className={`bgrid-action-button${action.tone ? ` bgrid-cell-tone-${action.tone}` : ""}`}
-        data-bgrid-action-id={action.id}
+        className={`hbfs-grid-action-button${action.tone ? ` hbfs-grid-cell-tone-${action.tone}` : ""}`}
+        data-hbfs-grid-action-id={action.id}
         disabled={disabled || pending}
         aria-busy={pending ? "true" : undefined}
         onClick={() => run(action)}
@@ -1256,7 +1256,7 @@ export const ActionsCell = <TRow,>({
 
   if (visible.length <= displayMax) {
     return (
-      <div className="bgrid-actions-cell" data-bgrid-row-id={rowId}>
+      <div className="hbfs-grid-actions-cell" data-hbfs-grid-row-id={rowId}>
         {visible.map(renderButton)}
       </div>
     );
@@ -1264,17 +1264,17 @@ export const ActionsCell = <TRow,>({
 
   if (renderKebab) {
     return (
-      <div className="bgrid-actions-cell" data-bgrid-row-id={rowId}>
+      <div className="hbfs-grid-actions-cell" data-hbfs-grid-row-id={rowId}>
         {renderKebab({ actions: visible, run, isPending: (id) => runner.isPending(id) })}
       </div>
     );
   }
 
   return (
-    <div className="bgrid-actions-cell" data-bgrid-row-id={rowId}>
+    <div className="hbfs-grid-actions-cell" data-hbfs-grid-row-id={rowId}>
       <button
         type="button"
-        className="bgrid-actions-kebab"
+        className="hbfs-grid-actions-kebab"
         aria-label="More actions"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -1283,7 +1283,7 @@ export const ActionsCell = <TRow,>({
         &#8942;
       </button>
       {open ? (
-        <div role="menu" className="bgrid-actions-kebab-menu">
+        <div role="menu" className="hbfs-grid-actions-kebab-menu">
           {visible.map((action) => {
             const { disabled } = resolveRowActionState(action, row, ctx);
             return (
@@ -1291,7 +1291,7 @@ export const ActionsCell = <TRow,>({
                 key={action.id}
                 type="button"
                 role="menuitem"
-                data-bgrid-action-id={action.id}
+                data-hbfs-grid-action-id={action.id}
                 disabled={disabled || runner.isPending(action.id)}
                 aria-busy={runner.isPending(action.id) ? "true" : undefined}
                 onClick={() => run(action)}
@@ -1309,7 +1309,7 @@ export const ActionsCell = <TRow,>({
 
 - [ ] **Step 4: Run and verify PASS.** Run: `bun run test packages/react/src/components/actions-cell.test.tsx`. Expected PASS.
 
-- [ ] **Step 5: Add `actionsDisplayMax` to props.** In `packages/react/src/types/bgrid-props.ts`, add to `BGridSlots<_TRow>`:
+- [ ] **Step 5: Add `actionsDisplayMax` to props.** In `packages/react/src/types/hbfs-grid-props.ts`, add to `BGridSlots<_TRow>`:
 
 ```ts
   actionsDisplayMax?: number;
@@ -1318,7 +1318,7 @@ export const ActionsCell = <TRow,>({
 - [ ] **Step 6: Route `actions` columns to `ActionsCell` in `cell.tsx`.** In `packages/react/src/components/cell.tsx`, after computing `subtype`/`Registered` and before the `DefaultTextCell` fallback, special-case the schema actions column. Add near the top of `Cell` a helper to read the actions array:
 
 ```tsx
-import type { ActionsColumnDef, RowAction } from "@bgrid/core";
+import type { ActionsColumnDef, RowAction } from "@hbfs-grid/core";
 
 const actionsOf = <TRow,>(column: NormalizedColumn<TRow>): readonly RowAction<TRow>[] | undefined => {
   if (column.kind === "schema" && column.column.type === "actions") {
@@ -1339,8 +1339,8 @@ Add the `CellProps` two new optional fields `actionsDisplayMax?: number;` (defau
         role="gridcell"
         aria-colindex={ariaColIndex}
         className={className}
-        data-bgrid-column-id={column.id}
-        data-bgrid-column-type={columnTypeOf(column)}
+        data-hbfs-grid-column-id={column.id}
+        data-hbfs-grid-column-type={columnTypeOf(column)}
         {...interactionAttrs}
       >
         <ActionsCell
@@ -1362,19 +1362,19 @@ Add `import { ActionsCell } from "./actions-cell";` and `const DEFAULT_ACTIONS_D
 - [ ] **Step 8: Add styles.** Append to `packages/react/src/styles.css`:
 
 ```css
-.bgrid-actions-cell {
+.hbfs-grid-actions-cell {
   display: flex;
   align-items: center;
-  gap: var(--bgrid-actions-gap, 4px);
+  gap: var(--hbfs-grid-actions-gap, 4px);
   inline-size: 100%;
   block-size: 100%;
 }
-.bgrid-actions-kebab {
+.hbfs-grid-actions-kebab {
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
-.bgrid-actions-kebab-menu {
+.hbfs-grid-actions-kebab-menu {
   position: absolute;
   z-index: 1;
 }
@@ -1400,7 +1400,7 @@ Add `import { ActionsCell } from "./actions-cell";` and `const DEFAULT_ACTIONS_D
 
 ```ts
 import { describe, expect, it, vi } from "vitest";
-import type { GridApi, Selection } from "@bgrid/core";
+import type { GridApi, Selection } from "@hbfs-grid/core";
 import { handleRowContextMenu } from "./context-menu-events";
 
 interface Row {
@@ -1461,8 +1461,8 @@ describe("handleRowContextMenu", () => {
 - [ ] **Step 3: Implement the handlers.** Create `packages/react/src/interactions/context-menu-events.ts`:
 
 ```ts
-import type { GridApi } from "@bgrid/core";
-import { isRowSelected } from "@bgrid/core";
+import type { GridApi } from "@hbfs-grid/core";
+import { isRowSelected } from "@hbfs-grid/core";
 import type { MouseEvent } from "react";
 
 const anchorOf = (event: MouseEvent<HTMLElement>) => {
@@ -1541,7 +1541,7 @@ export const handleHeaderContextMenu = <TRow>(
 // @vitest-environment happy-dom
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { GridApi, RowContextMenuEvent } from "@bgrid/core";
+import type { GridApi, RowContextMenuEvent } from "@hbfs-grid/core";
 import { useContextMenuState } from "./use-context-menu-state";
 
 interface Row {
@@ -1601,7 +1601,7 @@ import type {
   GridApi,
   HeaderContextMenuEvent,
   RowContextMenuEvent,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 
 export type OpenContextMenu =
   | { target: "cell"; rowId: string; columnId: string; anchor: ContextMenuAnchor }
@@ -1755,7 +1755,7 @@ export type { ConfirmDialogState, ConfirmRequest } from "./hooks/use-confirm-dia
 ### Task 13: Selection-aware `GridToolbarContext` + `BGridToolbar` bulk actions
 
 **Files:**
-- Modify: `packages/react/src/types/bgrid-props.ts` (`GridToolbarContext`)
+- Modify: `packages/react/src/types/hbfs-grid-props.ts` (`GridToolbarContext`)
 - Modify: `packages/react/src/components/grid-toolbar.tsx`
 - Modify: `packages/react/src/components/grid-toolbar.test.tsx`
 - Test: `packages/react/src/components/grid-toolbar.test.tsx`
@@ -1831,7 +1831,7 @@ it("runs a bulk action with the current selection and an ActionContext", () => {
 
 - [ ] **Step 2: Run and verify FAIL.** Run: `bun run test packages/react/src/components/grid-toolbar.test.tsx`. Expected FAIL: `selection` / `bulkActions` / `runBulkAction` not on context; `bulkActions` prop unknown.
 
-- [ ] **Step 3: Extend `GridToolbarContext`.** In `packages/react/src/types/bgrid-props.ts`, import `ActionContext`, `BulkAction`, `Selection`, `TotalCountPrecision` from `@bgrid/core`, then extend:
+- [ ] **Step 3: Extend `GridToolbarContext`.** In `packages/react/src/types/hbfs-grid-props.ts`, import `ActionContext`, `BulkAction`, `Selection`, `TotalCountPrecision` from `@hbfs-grid/core`, then extend:
 
 ```ts
 export interface GridToolbarSelectionContext<TRow> {
@@ -1862,15 +1862,15 @@ export interface GridToolbarContext<TRow> {
 ```tsx
 import type { ReactNode } from "react";
 import { useMemo, useReducer } from "react";
-import type { BulkAction, GridApi } from "@bgrid/core";
-import { getSelectedRowCount, resolveBulkActionState } from "@bgrid/core";
+import type { BulkAction, GridApi } from "@hbfs-grid/core";
+import { getSelectedRowCount, resolveBulkActionState } from "@hbfs-grid/core";
 import { createActionRunner } from "../interactions/action-runner";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import type {
   GridToolbarContext,
   GridToolbarSelectionContext,
   MessageReader,
-} from "../types/bgrid-props";
+} from "../types/hbfs-grid-props";
 
 export interface BGridToolbarProps<TRow> {
   api: GridApi<TRow>;
@@ -1921,12 +1921,12 @@ export const BGridToolbar = <TRow,>({
 
   return (
     <div
-      className="bgrid-toolbar"
+      className="hbfs-grid-toolbar"
       role="toolbar"
       aria-label={messages("toolbar.label", "Grid toolbar")}
     >
-      <div className="bgrid-toolbar-start">{renderStart?.(context)}</div>
-      <div className="bgrid-toolbar-end">{renderEnd?.(context)}</div>
+      <div className="hbfs-grid-toolbar-start">{renderStart?.(context)}</div>
+      <div className="hbfs-grid-toolbar-end">{renderEnd?.(context)}</div>
     </div>
   );
 };
@@ -1934,7 +1934,7 @@ export const BGridToolbar = <TRow,>({
 
 - [ ] **Step 5: Run and verify PASS.** Run: `bun run test packages/react/src/components/grid-toolbar.test.tsx` and `bun run typecheck`. Expected PASS. (The existing first toolbar test passes a minimal api without `getCapabilities`/`getSnapshot`-with-`selection` — update its `makeSnapshot` so `selection` is present (it already sets `selection`), and add a `getCapabilities: () => ({ totalCount: "exact" })` stub to that test's `api` mock so the count derivation does not throw.)
 
-- [ ] **Step 6: Export the new type.** In `packages/react/src/index.ts`, add `GridToolbarSelectionContext` to the `export type { ... } from "./types/bgrid-props"` block.
+- [ ] **Step 6: Export the new type.** In `packages/react/src/index.ts`, add `GridToolbarSelectionContext` to the `export type { ... } from "./types/hbfs-grid-props"` block.
 
 - [ ] **Step 7: Commit.** `git commit -am "feat(react): make BGridToolbar selection-aware with bulk actions and precision count"`
 
@@ -1976,7 +1976,7 @@ it("emits a cell context-menu event on Shift+F10 at the focused cell", async () 
         if (!focused) return;
         const target = event.currentTarget;
         const cellElement = target.querySelector<HTMLElement>(
-          `[data-bgrid-column-id="${focused.columnId}"]`,
+          `[data-hbfs-grid-column-id="${focused.columnId}"]`,
         );
         const rect = (cellElement ?? target).getBoundingClientRect();
         api._notifyContextMenu({
@@ -2083,7 +2083,7 @@ describe("BGridConfirmDialog", () => {
 
 ```tsx
 import { AlertDialog } from "@base-ui/react/alert-dialog";
-import type { ConfirmDialogState } from "@bgrid/react";
+import type { ConfirmDialogState } from "@hbfs-grid/react";
 
 export interface BGridConfirmDialogProps {
   state: ConfirmDialogState;
@@ -2107,18 +2107,18 @@ export const BGridConfirmDialog = ({
       }}
     >
       <AlertDialog.Portal>
-        <AlertDialog.Backdrop data-bgrid-confirm-backdrop="" />
-        <AlertDialog.Popup data-bgrid-confirm-dialog="">
+        <AlertDialog.Backdrop data-hbfs-grid-confirm-backdrop="" />
+        <AlertDialog.Popup data-hbfs-grid-confirm-dialog="">
           <AlertDialog.Title>{title}</AlertDialog.Title>
           <AlertDialog.Description>{state.pending?.label}</AlertDialog.Description>
-          <div className="bgrid-confirm-actions">
+          <div className="hbfs-grid-confirm-actions">
             <button type="button" onClick={() => state.resolve(false)}>
               {cancelLabel}
             </button>
             <button
               type="button"
               className={
-                state.pending?.tone ? `bgrid-cell-tone-${state.pending.tone}` : undefined
+                state.pending?.tone ? `hbfs-grid-cell-tone-${state.pending.tone}` : undefined
               }
               onClick={() => state.resolve(true)}
             >
@@ -2132,7 +2132,7 @@ export const BGridConfirmDialog = ({
 };
 ```
 
-- [ ] **Step 4: Run and verify PASS.** Run: `bun run test packages/base-ui/src/confirm-dialog.test.tsx`. Expected PASS. (If `AlertDialog.Popup` does not render `role="alertdialog"` in happy-dom, assert on `data-bgrid-confirm-dialog` instead — adjust the "renders nothing" test to query `[data-bgrid-confirm-dialog]`.)
+- [ ] **Step 4: Run and verify PASS.** Run: `bun run test packages/base-ui/src/confirm-dialog.test.tsx`. Expected PASS. (If `AlertDialog.Popup` does not render `role="alertdialog"` in happy-dom, assert on `data-hbfs-grid-confirm-dialog` instead — adjust the "renders nothing" test to query `[data-hbfs-grid-confirm-dialog]`.)
 
 - [ ] **Step 5: Write a failing context-menu test.** Create `packages/base-ui/src/context-menu.test.tsx`:
 
@@ -2140,8 +2140,8 @@ export const BGridConfirmDialog = ({
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, RowAction } from "@bgrid/core";
-import type { OpenContextMenu } from "@bgrid/react";
+import type { GridApi, RowAction } from "@hbfs-grid/core";
+import type { OpenContextMenu } from "@hbfs-grid/react";
 import { BGridContextMenu } from "./context-menu";
 
 interface Row {
@@ -2177,8 +2177,8 @@ describe("BGridContextMenu", () => {
 
 ```tsx
 import { Menu } from "@base-ui/react/menu";
-import type { GridApi, RowAction } from "@bgrid/core";
-import { createActionRunner, type OpenContextMenu } from "@bgrid/react";
+import type { GridApi, RowAction } from "@hbfs-grid/core";
+import { createActionRunner, type OpenContextMenu } from "@hbfs-grid/react";
 import { useMemo } from "react";
 
 export interface BGridContextMenuProps<TRow> {
@@ -2223,11 +2223,11 @@ export const BGridContextMenu = <TRow,>({
               }) as DOMRect,
           }}
         >
-          <Menu.Popup data-bgrid-context-menu="">
+          <Menu.Popup data-hbfs-grid-context-menu="">
             {actions.map((action) => (
               <Menu.Item
                 key={action.id}
-                data-bgrid-action-id={action.id}
+                data-hbfs-grid-action-id={action.id}
                 onClick={() => {
                   void runner.runRow(action, row, close);
                 }}
@@ -2251,7 +2251,7 @@ export const BGridContextMenu = <TRow,>({
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridToolbarContext } from "@bgrid/react";
+import type { GridToolbarContext } from "@hbfs-grid/react";
 import { BGridBulkToolbar } from "./bulk-toolbar";
 
 afterEach(() => cleanup());
@@ -2283,7 +2283,7 @@ describe("BGridBulkToolbar", () => {
 Implement `packages/base-ui/src/bulk-toolbar.tsx`:
 
 ```tsx
-import type { GridToolbarContext } from "@bgrid/react";
+import type { GridToolbarContext } from "@hbfs-grid/react";
 
 export interface BGridBulkToolbarProps<TRow> {
   context: GridToolbarContext<TRow>;
@@ -2294,12 +2294,12 @@ export const BGridBulkToolbar = <TRow,>({ context }: BGridBulkToolbarProps<TRow>
   if (!selection.isAllMatching && (selection.count ?? 0) === 0) return null;
 
   const countLabel = selection.isAllMatching
-    ? messages("bgrid.bulk.allMatching", "All matching rows selected")
-    : messages("bgrid.bulk.count", `${selection.count ?? 0} selected`);
+    ? messages("hbfs-grid.bulk.allMatching", "All matching rows selected")
+    : messages("hbfs-grid.bulk.count", `${selection.count ?? 0} selected`);
 
   return (
-    <div className="bgrid-bulk-toolbar" role="region" aria-label={messages("bgrid.bulk.label", "Bulk actions")}>
-      <span className="bgrid-toolbar-selection">{countLabel}</span>
+    <div className="hbfs-grid-bulk-toolbar" role="region" aria-label={messages("hbfs-grid.bulk.label", "Bulk actions")}>
+      <span className="hbfs-grid-toolbar-selection">{countLabel}</span>
       {bulkActions.map((action) => {
         const { visible, disabled } = resolveBulkAction(action);
         if (!visible) return null;
@@ -2307,8 +2307,8 @@ export const BGridBulkToolbar = <TRow,>({ context }: BGridBulkToolbarProps<TRow>
           <button
             key={action.id}
             type="button"
-            data-bgrid-action-id={action.id}
-            className={action.tone ? `bgrid-cell-tone-${action.tone}` : undefined}
+            data-hbfs-grid-action-id={action.id}
+            className={action.tone ? `hbfs-grid-cell-tone-${action.tone}` : undefined}
             disabled={disabled}
             onClick={() => runBulkAction(action)}
           >
@@ -2316,8 +2316,8 @@ export const BGridBulkToolbar = <TRow,>({ context }: BGridBulkToolbarProps<TRow>
           </button>
         );
       })}
-      <button type="button" className="bgrid-bulk-clear" onClick={() => selection.clear()}>
-        {messages("bgrid.bulk.clear", "Clear")}
+      <button type="button" className="hbfs-grid-bulk-clear" onClick={() => selection.clear()}>
+        {messages("hbfs-grid.bulk.clear", "Clear")}
       </button>
     </div>
   );
@@ -2417,7 +2417,7 @@ Change `run` to gate on confirm:
 
 **Files:**
 - Modify: `apps/examples/src/basic.tsx`
-- Create: `apps/examples/tests/bgrid-actions.spec.ts`
+- Create: `apps/examples/tests/hbfs-grid-actions.spec.ts`
 - Test: `bun run test:browser --grep actions`
 
 - [ ] **Step 1: Wire real actions + bulk toolbar + context menu into the example.** In `apps/examples/src/basic.tsx`:
@@ -2427,7 +2427,7 @@ Change `run` to gate on confirm:
   - Add `bulkActions={[{ id: "writeOff", label: "Write off", scope: "bulk", onClick: (selection, ctx) => { /* iterate explicit rowIds or use selection.scope.filter for all-matching */ ctx.refresh(); } }]}` to the toolbar.
   - Subscribe to `api.events.rowContextMenu`/`cellContextMenu` through `useContextMenuState` and ensure the menu opens at the anchor.
 
-- [ ] **Step 2: Write the Playwright + axe spec.** Create `apps/examples/tests/bgrid-actions.spec.ts`:
+- [ ] **Step 2: Write the Playwright + axe spec.** Create `apps/examples/tests/hbfs-grid-actions.spec.ts`:
 
 ```ts
 import AxeBuilder from "@axe-core/playwright";
@@ -2436,36 +2436,36 @@ import { expect, test } from "@playwright/test";
 test("renders row actions and runs a bulk action with no axe violations", async ({ page }) => {
   await page.goto("/");
 
-  const firstRow = page.locator('[data-bgrid-row-id]').first();
-  await firstRow.locator("[data-bgrid-action-id]").first().waitFor();
+  const firstRow = page.locator('[data-hbfs-grid-row-id]').first();
+  await firstRow.locator("[data-hbfs-grid-action-id]").first().waitFor();
 
   // Select a row, run a bulk action from the toolbar.
   await firstRow.click();
   await expect(page.getByText(/selected/i)).toBeVisible();
-  await page.locator('[data-bgrid-action-id="writeOff"]').first().click();
+  await page.locator('[data-hbfs-grid-action-id="writeOff"]').first().click();
 
-  const results = await new AxeBuilder({ page }).include(".bgrid").analyze();
+  const results = await new AxeBuilder({ page }).include(".hbfs-grid").analyze();
   expect(results.violations).toEqual([]);
 });
 
 test("right-click opens the context menu and selects the row", async ({ page }) => {
   await page.goto("/");
-  const firstRow = page.locator('[data-bgrid-row-id]').first();
+  const firstRow = page.locator('[data-hbfs-grid-row-id]').first();
   await firstRow.click({ button: "right" });
-  await expect(page.locator("[data-bgrid-context-menu]")).toBeVisible();
+  await expect(page.locator("[data-hbfs-grid-context-menu]")).toBeVisible();
   await expect(firstRow).toHaveAttribute("aria-selected", "true");
 });
 
 test("Shift+F10 opens the context menu from the keyboard", async ({ page }) => {
   await page.goto("/");
-  const firstRow = page.locator('[data-bgrid-row-id]').first();
+  const firstRow = page.locator('[data-hbfs-grid-row-id]').first();
   await firstRow.locator('[role="gridcell"]').first().click();
   await page.keyboard.press("Shift+F10");
-  await expect(page.locator("[data-bgrid-context-menu]")).toBeVisible();
+  await expect(page.locator("[data-hbfs-grid-context-menu]")).toBeVisible();
 });
 ```
 
-(Confirm `@axe-core/playwright` is the import used by `apps/examples/tests/bgrid-a11y.spec.ts` — match its import style and config.)
+(Confirm `@axe-core/playwright` is the import used by `apps/examples/tests/hbfs-grid-a11y.spec.ts` — match its import style and config.)
 
 - [ ] **Step 3: Run and verify FAIL before example wiring is complete.** Run: `bun run test:browser --grep actions`. Expected FAIL before Step 1 wiring lands; PASS after.
 
@@ -2483,19 +2483,19 @@ test("Shift+F10 opens the context menu from the keyboard", async ({ page }) => {
 - Create: `.changeset/phase-eleven-actions.md`
 - Modify: `docs/STRUCTURAL-CSS-ALLOWLIST.md` (register new neutral class names if the allowlist enumerates them)
 
-- [ ] **Step 1: Write the docs guide.** Create `docs/guides/actions-context-menu-bulk-toolbar.md` covering: the `ActionsColumnDef` + `RowAction`/`BulkAction` model; `ActionContext` (`gridApi`/`refresh`/`closeMenu`); inline-vs-kebab via `actionsDisplayMax` (default 2); the three context-menu events (`cellContextMenu`/`rowContextMenu`/`headerContextMenu`) with anchor rect + `preventDefault`; right-click-selects-unselected and that an all-matching member is not demoted; `Shift+F10`/ContextMenu key parity; `useContextMenuState`/`useConfirmDialogState`; the selection-aware `BGridToolbar` context (precision-driven `count`); async pending/`aria-busy` + rejected-action `GridWarningEvent`; `requiresConfirm` as the only confirmation layer; the headless path (bare buttons, zero optional packages) vs the `@bgrid/base-ui` `BGridContextMenu`/`BGridConfirmDialog`/`BGridBulkToolbar`. State explicitly: no aggregates-over-selection (ADR-0007) — `selectedAggregates` is reserved-`undefined`.
+- [ ] **Step 1: Write the docs guide.** Create `docs/guides/actions-context-menu-bulk-toolbar.md` covering: the `ActionsColumnDef` + `RowAction`/`BulkAction` model; `ActionContext` (`gridApi`/`refresh`/`closeMenu`); inline-vs-kebab via `actionsDisplayMax` (default 2); the three context-menu events (`cellContextMenu`/`rowContextMenu`/`headerContextMenu`) with anchor rect + `preventDefault`; right-click-selects-unselected and that an all-matching member is not demoted; `Shift+F10`/ContextMenu key parity; `useContextMenuState`/`useConfirmDialogState`; the selection-aware `BGridToolbar` context (precision-driven `count`); async pending/`aria-busy` + rejected-action `GridWarningEvent`; `requiresConfirm` as the only confirmation layer; the headless path (bare buttons, zero optional packages) vs the `@hbfs-grid/base-ui` `BGridContextMenu`/`BGridConfirmDialog`/`BGridBulkToolbar`. State explicitly: no aggregates-over-selection (ADR-0007) — `selectedAggregates` is reserved-`undefined`.
 
 - [ ] **Step 2: Update the roadmap index.** In `docs/plans/INDEX.md`, set Phase 11's plan-written checkbox (`| 11 | Actions + context menu + bulk toolbar | - [x] | - [ ] |`) and leave implementation unchecked until all verification passes.
 
-- [ ] **Step 3: Register any enumerated structural class names.** If `docs/STRUCTURAL-CSS-ALLOWLIST.md` enumerates the public class names, add `.bgrid-actions-cell`, `.bgrid-actions-kebab`, `.bgrid-actions-kebab-menu`, `.bgrid-bulk-toolbar`, `.bgrid-toolbar-selection`, `.bgrid-action-button` (read the file first to match its format; if it documents only a policy and not a list, add a one-line note).
+- [ ] **Step 3: Register any enumerated structural class names.** If `docs/STRUCTURAL-CSS-ALLOWLIST.md` enumerates the public class names, add `.hbfs-grid-actions-cell`, `.hbfs-grid-actions-kebab`, `.hbfs-grid-actions-kebab-menu`, `.hbfs-grid-bulk-toolbar`, `.hbfs-grid-toolbar-selection`, `.hbfs-grid-action-button` (read the file first to match its format; if it documents only a policy and not a list, add a one-line note).
 
 - [ ] **Step 4: Add the Changeset.** Create `.changeset/phase-eleven-actions.md`:
 
 ```md
 ---
-"@bgrid/core": minor
-"@bgrid/react": minor
-"@bgrid/base-ui": minor
+"@hbfs-grid/core": minor
+"@hbfs-grid/react": minor
+"@hbfs-grid/base-ui": minor
 ---
 
 Add row actions with ActionContext, cell/row/header context-menu events, a selection-aware bulk toolbar, and a filter-only AllMatchingScope selection model with precision-aware membership/count helpers. Includes BaseUI context menu, confirm dialog, and bulk toolbar defaults.

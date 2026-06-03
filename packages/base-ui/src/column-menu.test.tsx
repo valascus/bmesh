@@ -1,13 +1,13 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ColumnHeaderSlotContext } from "@bgrid/react";
+import type { ColumnHeaderSlotContext } from "@hbfs-grid/react";
 import type {
   AdapterResult,
   GridApi,
   GridSnapshot,
   GridState,
   NormalizedColumn,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 import { BGridColumnMenu } from "./column-menu";
 
 interface Row {
@@ -150,7 +150,7 @@ describe("BGridColumnMenu", () => {
 
   it("reads labels through the messages reader", () => {
     const context = makeContext({
-      messages: (key, fallback) => (key === "bgrid.columnMenu.hide" ? "Remove" : fallback),
+      messages: (key, fallback) => (key === "hbfs-grid.columnMenu.hide" ? "Remove" : fallback),
     });
 
     render(<BGridColumnMenu context={context} defaultOpen />);

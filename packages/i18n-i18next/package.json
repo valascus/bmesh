@@ -1,9 +1,9 @@
 {
-  "name": "@bgrid/i18n-i18next",
+  "name": "@hbfs-grid/i18n-i18next",
   "version": "0.0.0",
-  "description": "i18next bridge for bgrid: syncs messages and locale. Optional battery (i18next peer dependency).",
+  "description": "i18next bridge for hbfs-grid: syncs messages and locale. Optional battery (i18next peer dependency).",
   "keywords": [
-    "bgrid",
+    "hbfs-grid",
     "data-grid",
     "i18n",
     "i18next",
@@ -11,15 +11,15 @@
     "messages",
     "typescript"
   ],
-  "homepage": "https://github.com/bgrid-io/bgrid#readme",
+  "homepage": "https://github.com/hbfs-grid-io/hbfs-grid#readme",
   "bugs": {
-    "url": "https://github.com/bgrid-io/bgrid/issues"
+    "url": "https://github.com/hbfs-grid-io/hbfs-grid/issues"
   },
   "license": "MIT",
-  "author": "bgrid contributors",
+  "author": "hbfs-grid contributors",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bgrid-io/bgrid.git",
+    "url": "git+https://github.com/hbfs-grid-io/hbfs-grid.git",
     "directory": "packages/i18n-i18next"
   },
   "files": [
@@ -41,7 +41,7 @@
     "build": "tsdown src/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap"
   },
   "dependencies": {
-    "@bgrid/core": "workspace:*"
+    "@hbfs-grid/core": "workspace:*"
   },
   "peerDependencies": {
     "i18next": "^26.3.0"

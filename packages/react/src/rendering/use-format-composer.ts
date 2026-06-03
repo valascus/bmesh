@@ -6,7 +6,7 @@ import {
   type FormatContext,
   type GridApi,
   type RowFormatConfig,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 import { createStyleComposer, type StyleComposer } from "./style-composer";
 
 export interface UseRowFormatComposerInput<TRow> {

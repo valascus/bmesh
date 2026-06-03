@@ -12,12 +12,12 @@ export default defineConfig({
   ],
   resolve: {
     alias: [
-      { find: "@bgrid/base-ui", replacement: fromRoot("packages/base-ui/src/index.ts") },
-      { find: "@bgrid/finance", replacement: fromRoot("packages/finance/src/index.ts") },
-      { find: "@bgrid/react/styles.css", replacement: fromRoot("packages/react/src/styles.css") },
-      { find: "@bgrid/react", replacement: fromRoot("packages/react/src/index.ts") },
-      { find: "@bgrid/core", replacement: fromRoot("packages/core/src/index.ts") },
-      { find: /^@bgrid\/themes\/(.*\.css)$/, replacement: fromRoot("packages/themes/src/$1") },
+      { find: "@hbfs-grid/base-ui", replacement: fromRoot("packages/base-ui/src/index.ts") },
+      { find: "@hbfs-grid/finance", replacement: fromRoot("packages/finance/src/index.ts") },
+      { find: "@hbfs-grid/react/styles.css", replacement: fromRoot("packages/react/src/styles.css") },
+      { find: "@hbfs-grid/react", replacement: fromRoot("packages/react/src/index.ts") },
+      { find: "@hbfs-grid/core", replacement: fromRoot("packages/core/src/index.ts") },
+      { find: /^@hbfs-grid\/themes\/(.*\.css)$/, replacement: fromRoot("packages/themes/src/$1") },
     ],
   },
   server: { port: 48317, host: "127.0.0.1" },

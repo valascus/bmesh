@@ -1,13 +1,13 @@
-# @bgrid/multi-grid
+# @hbfs-grid/multi-grid
 
-**Tier: Optional integration.** Pair-only cross-grid coordination for `bgrid`
-finance workflows. An optional package that peer-depends on `@bgrid/core`
-and `@bgrid/react`; the base bundle never carries multi-grid plumbing.
+**Tier: Optional integration.** Pair-only cross-grid coordination for `hbfs-grid`
+finance workflows. An optional package that peer-depends on `@hbfs-grid/core`
+and `@hbfs-grid/react`; the base bundle never carries multi-grid plumbing.
 
 ## Install
 
 ```sh
-npm install @bgrid/multi-grid @bgrid/react @bgrid/core react react-dom
+npm install @hbfs-grid/multi-grid @hbfs-grid/react @hbfs-grid/core react react-dom
 ```
 
 ## What it ships
@@ -25,8 +25,8 @@ npm install @bgrid/multi-grid @bgrid/react @bgrid/core react react-dom
 ## Behavior
 
 - **Replace-on-interaction, per-direction highlight.** Each new interaction clears the
-  previous `.bgrid-paired-highlight` before applying the next, so only one pairing is lit at
-  a time. The class lands on the public `.bgrid-row` box via the T0.7 highlight path.
+  previous `.hbfs-grid-paired-highlight` before applying the next, so only one pairing is lit at
+  a time. The class lands on the public `.hbfs-grid-row` box via the T0.7 highlight path.
 - **Three partner render tiers** (classified with public API only):
   - `in-window` — the partner is in the current visible projection (`snapshot.rowIdByIndex`).
   - `cached` — resolvable via `getRow` but off the visible projection.
@@ -41,9 +41,9 @@ npm install @bgrid/multi-grid @bgrid/react @bgrid/core react react-dom
 ## Usage
 
 ```tsx
-import { createMatchSet, MultiGrid } from "@bgrid/multi-grid";
-import { BGrid, useGridApi } from "@bgrid/react";
-import "@bgrid/themes/light.css"; // ships the .bgrid-paired-highlight colors
+import { createMatchSet, MultiGrid } from "@hbfs-grid/multi-grid";
+import { BGrid, useGridApi } from "@hbfs-grid/react";
+import "@hbfs-grid/themes/light.css"; // ships the .hbfs-grid-paired-highlight colors
 
 const bankApi = useGridApi({ adapter: bankAdapter, getRowId });
 const ledgerApi = useGridApi({ adapter: ledgerAdapter, getRowId });
@@ -63,7 +63,7 @@ const matchSet = createMatchSet([{ leftIds: ["B0"], rightIds: ["G0", "G1"] }]);
 The headless coordinator is also exported for non-React hosts:
 
 ```ts
-import { createMatchSet, createMultiGrid } from "@bgrid/multi-grid";
+import { createMatchSet, createMultiGrid } from "@hbfs-grid/multi-grid";
 
 const coordinator = createMultiGrid({
   grids: [
@@ -87,5 +87,5 @@ coordinator.destroy();
 
 ## Docs
 
-See the [bgrid documentation](https://bgrid-io.github.io/bgrid/) and the
-[multi-grid](https://bgrid-io.github.io/bgrid/multi-grid/) guide.
+See the [hbfs-grid documentation](https://hbfs-grid-io.github.io/hbfs-grid/) and the
+[multi-grid](https://hbfs-grid-io.github.io/hbfs-grid/multi-grid/) guide.

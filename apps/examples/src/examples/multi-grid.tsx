@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { InMemoryAdapter, type ColumnDef, type GridApi } from "@bgrid/core";
-import { BGrid, useGridApi } from "@bgrid/react";
-import { createMatchSet, MultiGrid } from "@bgrid/multi-grid";
+import { InMemoryAdapter, type ColumnDef, type GridApi } from "@hbfs-grid/core";
+import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { createMatchSet, MultiGrid } from "@hbfs-grid/multi-grid";
 import "./styles";
 import { ExampleShell, GridFrame } from "./example-shell";
 
@@ -56,8 +56,8 @@ declare global {
 
 /**
  * Multi-grid finance pair (bank statement left, ledger right). Clicking a row highlights the
- * matched partner rows on the opposite grid with `.bgrid-paired-highlight` (colored by
- * `@bgrid/themes`) and scrolls the first partner into view. Doubles as the Playwright + axe fixture
+ * matched partner rows on the opposite grid with `.hbfs-grid-paired-highlight` (colored by
+ * `@hbfs-grid/themes`) and scrolls the first partner into view. Doubles as the Playwright + axe fixture
  * (`?example=multi-grid`).
  */
 export const MultiGridExample = () => {
@@ -86,7 +86,7 @@ export const MultiGridExample = () => {
   }, [bankApi, ledgerApi]);
 
   return (
-    <ExampleShell title="bgrid — multi-grid account">
+    <ExampleShell title="hbfs-grid — multi-grid account">
       <GridFrame>
         <MultiGrid
           grids={[

@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Ship scoped, token-driven visual themes for `bgrid` while keeping `@bgrid/react` structurally neutral.
+**Goal:** Ship scoped, token-driven visual themes for `hbfs-grid` while keeping `@hbfs-grid/react` structurally neutral.
 
-**Architecture:** `@bgrid/themes` is a CSS-first package with a no-op TypeScript entrypoint and CSS subpath exports. Theme and density styles use zero-specificity `:where([data-bgrid-theme="..."])` and `:where([data-bgrid-density="..."])` selectors so a theme can be applied to `<html>`, an app region, or one grid wrapper. `@bgrid/react` only adds stable semantic data markers and keeps visual styling out of its structural CSS.
+**Architecture:** `@hbfs-grid/themes` is a CSS-first package with a no-op TypeScript entrypoint and CSS subpath exports. Theme and density styles use zero-specificity `:where([data-hbfs-grid-theme="..."])` and `:where([data-hbfs-grid-density="..."])` selectors so a theme can be applied to `<html>`, an app region, or one grid wrapper. `@hbfs-grid/react` only adds stable semantic data markers and keeps visual styling out of its structural CSS.
 
 **Tech Stack:** CSS custom properties, TypeScript strict mode, tsdown package builds, Vitest with PostCSS for structural CSS audit, Playwright screenshots for visual regression.
 
@@ -53,12 +53,12 @@ Workspace and docs:
 - Create: `docs/adr/0010-design-token-contract.md`
 - Modify: `apps/examples/package.json`
 - Modify: `apps/examples/src/basic.tsx`
-- Create: `apps/examples/tests/bgrid-themes.spec.ts`
+- Create: `apps/examples/tests/hbfs-grid-themes.spec.ts`
 - Create: `apps/examples/tests/visual/.gitkeep`
 
 ## Design Rules
 
-- `@bgrid/themes/src/index.ts` remains:
+- `@hbfs-grid/themes/src/index.ts` remains:
 
 ```ts
 export {};
@@ -67,43 +67,43 @@ export {};
 - CSS consumers import subpaths:
 
 ```ts
-import "@bgrid/react/styles.css";
-import "@bgrid/themes/tokens.css";
-import "@bgrid/themes/light.css";
-import "@bgrid/themes/dark.css";
-import "@bgrid/themes/density-compact.css";
-import "@bgrid/themes/density-comfortable.css";
-import "@bgrid/themes/print.css";
+import "@hbfs-grid/react/styles.css";
+import "@hbfs-grid/themes/tokens.css";
+import "@hbfs-grid/themes/light.css";
+import "@hbfs-grid/themes/dark.css";
+import "@hbfs-grid/themes/density-compact.css";
+import "@hbfs-grid/themes/density-comfortable.css";
+import "@hbfs-grid/themes/print.css";
 ```
 
 - Theme selectors use one convention only:
 
 ```css
-:where([data-bgrid-theme="light"]) {
-  --bgrid-color-surface: #ffffff;
+:where([data-hbfs-grid-theme="light"]) {
+  --hbfs-grid-color-surface: #ffffff;
 }
 
-:where([data-bgrid-theme="light"] .bgrid) {
-  background: var(--bgrid-color-surface);
+:where([data-hbfs-grid-theme="light"] .hbfs-grid) {
+  background: var(--hbfs-grid-color-surface);
 }
 
-:where([data-bgrid-density="compact"]) {
-  --bgrid-row-height: 28px;
+:where([data-hbfs-grid-density="compact"]) {
+  --hbfs-grid-row-height: 28px;
 }
 ```
 
-- Do not ship `.bgrid-theme-light`, `.bgrid-theme-dark`, or `:root[data-bgrid-theme="..."]` selector variants.
+- Do not ship `.hbfs-grid-theme-light`, `.hbfs-grid-theme-dark`, or `:root[data-hbfs-grid-theme="..."]` selector variants.
 - Theme and density attributes are inheritable scoping boundaries. They may be placed on `<html>`, an app wrapper, or the direct grid wrapper.
-- All selectors shipped by `@bgrid/themes` must be wrapped in `:where(...)` unless they are `@media` or `@page`.
+- All selectors shipped by `@hbfs-grid/themes` must be wrapped in `:where(...)` unless they are `@media` or `@page`.
 - `tokens.css` contains custom-property defaults plus theme-agnostic baseline rules needed by unthemed and custom themes: numeric typography, row sizing, cell padding, header-label clipping, and focus outline.
-- `tokens.css` declares defaults on `:where(:root)`, not `.bgrid`, so theme values declared on an ancestor such as `[data-bgrid-theme="dark"]` inherit into each grid without being shadowed by local defaults.
-- Type-driven typography is theme-agnostic. Numeric/currency tabular numbers and end alignment apply with selectors such as `:where([data-bgrid-column-type="number"])`, not theme-scoped selectors, so unthemed, light, dark, and custom themes share the same readable numeric baseline.
+- `tokens.css` declares defaults on `:where(:root)`, not `.hbfs-grid`, so theme values declared on an ancestor such as `[data-hbfs-grid-theme="dark"]` inherit into each grid without being shadowed by local defaults.
+- Type-driven typography is theme-agnostic. Numeric/currency tabular numbers and end alignment apply with selectors such as `:where([data-hbfs-grid-column-type="number"])`, not theme-scoped selectors, so unthemed, light, dark, and custom themes share the same readable numeric baseline.
 - `light.css` and `dark.css` both define token values and apply theme-specific paint rules.
 - Density files layer on top of a theme and override only size/spacing/typography tokens.
-- Absence of `data-bgrid-density` is the normal/default density. There is no `density-normal.css` file by design.
+- Absence of `data-hbfs-grid-density` is the normal/default density. There is no `density-normal.css` file by design.
 - `print.css` is scoped to currently rendered rows only. Full-dataset devirtualized print is deferred to Phase 15.
-- Numeric and type-driven styling use `data-bgrid-column-type` markers on both header cells and data cells.
-- `@bgrid/react/src/styles.css` remains structural. Visual CSS belongs in `@bgrid/themes`.
+- Numeric and type-driven styling use `data-hbfs-grid-column-type` markers on both header cells and data cells.
+- `@hbfs-grid/react/src/styles.css` remains structural. Visual CSS belongs in `@hbfs-grid/themes`.
 
 ## Token Contract
 
@@ -112,62 +112,62 @@ Create `docs/adr/0010-design-token-contract.md` with these stable token groups:
 ```md
 # Design token contract
 
-`@bgrid/themes` exposes CSS custom properties as the public theming contract. Token names are stable from v1 onward and may only change additively. The concrete colors in bundled themes are examples, not public API.
+`@hbfs-grid/themes` exposes CSS custom properties as the public theming contract. Token names are stable from v1 onward and may only change additively. The concrete colors in bundled themes are examples, not public API.
 
 ## Selector convention
 
 Theme and density CSS uses zero-specificity scoped selectors:
 
-- `:where([data-bgrid-theme="light"])`
-- `:where([data-bgrid-theme="dark"])`
-- `:where([data-bgrid-density="compact"])`
-- `:where([data-bgrid-density="comfortable"])`
+- `:where([data-hbfs-grid-theme="light"])`
+- `:where([data-hbfs-grid-theme="dark"])`
+- `:where([data-hbfs-grid-density="compact"])`
+- `:where([data-hbfs-grid-density="comfortable"])`
 
 The attributes can be placed on `<html>`, an app container, or a single grid wrapper.
 
 ## Stable tokens
 
-- `--bgrid-color-surface`
-- `--bgrid-color-surface-raised`
-- `--bgrid-color-border`
-- `--bgrid-color-text`
-- `--bgrid-color-muted`
-- `--bgrid-color-accent`
-- `--bgrid-tone-danger-bg`
-- `--bgrid-tone-danger-fg`
-- `--bgrid-tone-danger-border`
-- `--bgrid-tone-success-bg`
-- `--bgrid-tone-success-fg`
-- `--bgrid-tone-success-border`
-- `--bgrid-tone-warning-bg`
-- `--bgrid-tone-warning-fg`
-- `--bgrid-tone-warning-border`
-- `--bgrid-tone-info-bg`
-- `--bgrid-tone-info-fg`
-- `--bgrid-tone-info-border`
-- `--bgrid-tone-neutral-bg`
-- `--bgrid-tone-neutral-fg`
-- `--bgrid-tone-neutral-border`
-- `--bgrid-row-height`
-- `--bgrid-row-padding-block`
-- `--bgrid-row-hover-bg`
-- `--bgrid-row-selected-bg`
-- `--bgrid-row-border-color`
-- `--bgrid-cell-padding-inline`
-- `--bgrid-cell-focus-outline-color`
-- `--bgrid-cell-focus-outline-width`
-- `--bgrid-cell-focus-outline-offset`
-- `--bgrid-header-bg`
-- `--bgrid-header-fg`
-- `--bgrid-header-border-block-end`
-- `--bgrid-header-resize-handle-color`
-- `--bgrid-font-family`
-- `--bgrid-font-size`
-- `--bgrid-font-size-compact`
-- `--bgrid-font-size-comfortable`
-- `--bgrid-numeric-font-variant`
+- `--hbfs-grid-color-surface`
+- `--hbfs-grid-color-surface-raised`
+- `--hbfs-grid-color-border`
+- `--hbfs-grid-color-text`
+- `--hbfs-grid-color-muted`
+- `--hbfs-grid-color-accent`
+- `--hbfs-grid-tone-danger-bg`
+- `--hbfs-grid-tone-danger-fg`
+- `--hbfs-grid-tone-danger-border`
+- `--hbfs-grid-tone-success-bg`
+- `--hbfs-grid-tone-success-fg`
+- `--hbfs-grid-tone-success-border`
+- `--hbfs-grid-tone-warning-bg`
+- `--hbfs-grid-tone-warning-fg`
+- `--hbfs-grid-tone-warning-border`
+- `--hbfs-grid-tone-info-bg`
+- `--hbfs-grid-tone-info-fg`
+- `--hbfs-grid-tone-info-border`
+- `--hbfs-grid-tone-neutral-bg`
+- `--hbfs-grid-tone-neutral-fg`
+- `--hbfs-grid-tone-neutral-border`
+- `--hbfs-grid-row-height`
+- `--hbfs-grid-row-padding-block`
+- `--hbfs-grid-row-hover-bg`
+- `--hbfs-grid-row-selected-bg`
+- `--hbfs-grid-row-border-color`
+- `--hbfs-grid-cell-padding-inline`
+- `--hbfs-grid-cell-focus-outline-color`
+- `--hbfs-grid-cell-focus-outline-width`
+- `--hbfs-grid-cell-focus-outline-offset`
+- `--hbfs-grid-header-bg`
+- `--hbfs-grid-header-fg`
+- `--hbfs-grid-header-border-block-end`
+- `--hbfs-grid-header-resize-handle-color`
+- `--hbfs-grid-font-family`
+- `--hbfs-grid-font-size`
+- `--hbfs-grid-font-size-compact`
+- `--hbfs-grid-font-size-comfortable`
+- `--hbfs-grid-numeric-font-variant`
 
-Tone token names are specifically reserved for downstream packages such as `@bgrid/finance`.
+Tone token names are specifically reserved for downstream packages such as `@hbfs-grid/finance`.
 ```
 
 ## Implementation Tasks
@@ -216,21 +216,21 @@ Tone token names are specifically reserved for downstream packages such as `@bgr
 - [x] Update `packages/themes/README.md` with this import example:
 
 ```ts
-import "@bgrid/themes/tokens.css";
-import "@bgrid/themes/light.css";
-import "@bgrid/themes/density-compact.css";
+import "@hbfs-grid/themes/tokens.css";
+import "@hbfs-grid/themes/light.css";
+import "@hbfs-grid/themes/density-compact.css";
 ```
 
 - [x] Add this scoped attribute example to `packages/themes/README.md`:
 
 ```html
-<div data-bgrid-theme="light" data-bgrid-density="compact">
+<div data-hbfs-grid-theme="light" data-hbfs-grid-density="compact">
   <!-- grid here -->
 </div>
 ```
 
 - [x] Run `bun run typecheck`.
-- [x] Add a no-op entrypoint test proving `@bgrid/themes/src/index.ts` exports no JavaScript API.
+- [x] Add a no-op entrypoint test proving `@hbfs-grid/themes/src/index.ts` exports no JavaScript API.
 - [x] Commit with `feat(themes): expose css theme subpaths`.
 
 ### Task 3: Copy Package CSS During Builds
@@ -289,61 +289,61 @@ const afterBuild = (name: string): (() => Promise<void>) | undefined => {
 - Create: `packages/themes/src/density-comfortable.css`
 - Create: `packages/themes/src/print.css`
 
-- [x] Add `tokens.css` with custom-property defaults and theme-agnostic baseline rules. Use `:where(:root)`, not `:where(.bgrid)`, so ancestor-scoped theme attributes can override inherited defaults:
+- [x] Add `tokens.css` with custom-property defaults and theme-agnostic baseline rules. Use `:where(:root)`, not `:where(.hbfs-grid)`, so ancestor-scoped theme attributes can override inherited defaults:
 
 ```css
 :where(:root) {
-  --bgrid-color-surface: Canvas;
-  --bgrid-color-surface-raised: Canvas;
-  --bgrid-color-border: CanvasText;
-  --bgrid-color-text: CanvasText;
-  --bgrid-color-muted: GrayText;
-  --bgrid-color-accent: Highlight;
-  --bgrid-tone-danger-bg: Canvas;
-  --bgrid-tone-danger-fg: CanvasText;
-  --bgrid-tone-danger-border: CanvasText;
-  --bgrid-tone-success-bg: Canvas;
-  --bgrid-tone-success-fg: CanvasText;
-  --bgrid-tone-success-border: CanvasText;
-  --bgrid-tone-warning-bg: Canvas;
-  --bgrid-tone-warning-fg: CanvasText;
-  --bgrid-tone-warning-border: CanvasText;
-  --bgrid-tone-info-bg: Canvas;
-  --bgrid-tone-info-fg: CanvasText;
-  --bgrid-tone-info-border: CanvasText;
-  --bgrid-tone-neutral-bg: Canvas;
-  --bgrid-tone-neutral-fg: CanvasText;
-  --bgrid-tone-neutral-border: CanvasText;
-  --bgrid-row-height: 32px;
-  --bgrid-row-padding-block: 4px;
-  --bgrid-row-hover-bg: transparent;
-  --bgrid-row-selected-bg: transparent;
-  --bgrid-row-border-color: transparent;
-  --bgrid-cell-padding-inline: 8px;
-  --bgrid-cell-focus-outline-color: Highlight;
-  --bgrid-cell-focus-outline-width: 2px;
-  --bgrid-cell-focus-outline-offset: -2px;
-  --bgrid-header-bg: Canvas;
-  --bgrid-header-fg: CanvasText;
-  --bgrid-header-border-block-end: CanvasText;
-  --bgrid-header-resize-handle-color: CanvasText;
-  --bgrid-font-family: system-ui, sans-serif;
-  --bgrid-font-size: 13px;
-  --bgrid-font-size-compact: 12px;
-  --bgrid-font-size-comfortable: 14px;
-  --bgrid-numeric-font-variant: tabular-nums;
+  --hbfs-grid-color-surface: Canvas;
+  --hbfs-grid-color-surface-raised: Canvas;
+  --hbfs-grid-color-border: CanvasText;
+  --hbfs-grid-color-text: CanvasText;
+  --hbfs-grid-color-muted: GrayText;
+  --hbfs-grid-color-accent: Highlight;
+  --hbfs-grid-tone-danger-bg: Canvas;
+  --hbfs-grid-tone-danger-fg: CanvasText;
+  --hbfs-grid-tone-danger-border: CanvasText;
+  --hbfs-grid-tone-success-bg: Canvas;
+  --hbfs-grid-tone-success-fg: CanvasText;
+  --hbfs-grid-tone-success-border: CanvasText;
+  --hbfs-grid-tone-warning-bg: Canvas;
+  --hbfs-grid-tone-warning-fg: CanvasText;
+  --hbfs-grid-tone-warning-border: CanvasText;
+  --hbfs-grid-tone-info-bg: Canvas;
+  --hbfs-grid-tone-info-fg: CanvasText;
+  --hbfs-grid-tone-info-border: CanvasText;
+  --hbfs-grid-tone-neutral-bg: Canvas;
+  --hbfs-grid-tone-neutral-fg: CanvasText;
+  --hbfs-grid-tone-neutral-border: CanvasText;
+  --hbfs-grid-row-height: 32px;
+  --hbfs-grid-row-padding-block: 4px;
+  --hbfs-grid-row-hover-bg: transparent;
+  --hbfs-grid-row-selected-bg: transparent;
+  --hbfs-grid-row-border-color: transparent;
+  --hbfs-grid-cell-padding-inline: 8px;
+  --hbfs-grid-cell-focus-outline-color: Highlight;
+  --hbfs-grid-cell-focus-outline-width: 2px;
+  --hbfs-grid-cell-focus-outline-offset: -2px;
+  --hbfs-grid-header-bg: Canvas;
+  --hbfs-grid-header-fg: CanvasText;
+  --hbfs-grid-header-border-block-end: CanvasText;
+  --hbfs-grid-header-resize-handle-color: CanvasText;
+  --hbfs-grid-font-family: system-ui, sans-serif;
+  --hbfs-grid-font-size: 13px;
+  --hbfs-grid-font-size-compact: 12px;
+  --hbfs-grid-font-size-comfortable: 14px;
+  --hbfs-grid-numeric-font-variant: tabular-nums;
 }
 ```
 
-- [x] Add `light.css` using only `:where([data-bgrid-theme="light"])` scoped selectors for token values and paint rules.
-- [x] Add `dark.css` using only `:where([data-bgrid-theme="dark"])` scoped selectors for token values and paint rules.
-- [x] Include paint rules for `.bgrid`, `.bgrid-header`, `.bgrid-header-cell`, `.bgrid-row`, `.bgrid-cell`, `.bgrid-row-selected`, `.bgrid-cell-focused`, `.bgrid-cell-selected`, `.bgrid-cell-range-selected`, `.bgrid-error-banner`, `.bgrid-empty-state`, `.bgrid-loading-skeleton-row`, `.bgrid-column-resize-handle`, and column drop indicators.
+- [x] Add `light.css` using only `:where([data-hbfs-grid-theme="light"])` scoped selectors for token values and paint rules.
+- [x] Add `dark.css` using only `:where([data-hbfs-grid-theme="dark"])` scoped selectors for token values and paint rules.
+- [x] Include paint rules for `.hbfs-grid`, `.hbfs-grid-header`, `.hbfs-grid-header-cell`, `.hbfs-grid-row`, `.hbfs-grid-cell`, `.hbfs-grid-row-selected`, `.hbfs-grid-cell-focused`, `.hbfs-grid-cell-selected`, `.hbfs-grid-cell-range-selected`, `.hbfs-grid-error-banner`, `.hbfs-grid-empty-state`, `.hbfs-grid-loading-skeleton-row`, `.hbfs-grid-column-resize-handle`, and column drop indicators.
 - [x] Add numeric alignment and tabular numbers for both header and data cells in a theme-agnostic selector in `tokens.css`:
 
 ```css
-:where([data-bgrid-column-type="number"]),
-:where([data-bgrid-column-type="currency"]) {
-  font-variant-numeric: var(--bgrid-numeric-font-variant);
+:where([data-hbfs-grid-column-type="number"]),
+:where([data-hbfs-grid-column-type="currency"]) {
+  font-variant-numeric: var(--hbfs-grid-numeric-font-variant);
   text-align: end;
 }
 ```
@@ -351,22 +351,22 @@ const afterBuild = (name: string): (() => Promise<void>) | undefined => {
 - [x] Add `density-compact.css`:
 
 ```css
-:where([data-bgrid-density="compact"]) {
-  --bgrid-row-height: 28px;
-  --bgrid-row-padding-block: 2px;
-  --bgrid-cell-padding-inline: 6px;
-  --bgrid-font-size: var(--bgrid-font-size-compact);
+:where([data-hbfs-grid-density="compact"]) {
+  --hbfs-grid-row-height: 28px;
+  --hbfs-grid-row-padding-block: 2px;
+  --hbfs-grid-cell-padding-inline: 6px;
+  --hbfs-grid-font-size: var(--hbfs-grid-font-size-compact);
 }
 ```
 
 - [x] Add `density-comfortable.css`:
 
 ```css
-:where([data-bgrid-density="comfortable"]) {
-  --bgrid-row-height: 40px;
-  --bgrid-row-padding-block: 8px;
-  --bgrid-cell-padding-inline: 12px;
-  --bgrid-font-size: var(--bgrid-font-size-comfortable);
+:where([data-hbfs-grid-density="comfortable"]) {
+  --hbfs-grid-row-height: 40px;
+  --hbfs-grid-row-padding-block: 8px;
+  --hbfs-grid-cell-padding-inline: 12px;
+  --hbfs-grid-font-size: var(--hbfs-grid-font-size-comfortable);
 }
 ```
 
@@ -374,22 +374,22 @@ const afterBuild = (name: string): (() => Promise<void>) | undefined => {
 
 ```css
 @media print {
-  :where(.bgrid) {
+  :where(.hbfs-grid) {
     contain: none;
     overflow: visible;
   }
 
-  :where(.bgrid-viewport) {
+  :where(.hbfs-grid-viewport) {
     contain: none;
     overflow: visible;
   }
 
-  :where(.bgrid-row) {
+  :where(.hbfs-grid-row) {
     break-inside: avoid;
     page-break-inside: avoid;
   }
 
-  :where([data-bgrid-column-type="actions"]) {
+  :where([data-hbfs-grid-column-type="actions"]) {
     display: none;
   }
 }
@@ -416,9 +416,9 @@ const columnTypeOf = <TRow,>(column: NormalizedColumn<TRow>): string => {
 };
 ```
 
-- [x] Add `data-bgrid-column-type={columnTypeOf(column)}` to the `HeaderCell` root `div`.
-- [x] Add `data-bgrid-column-type={columnTypeOf(column)}` to all `Cell` render paths: overlay renderer, registered renderer, and `DefaultTextCell`.
-- [x] If `DefaultTextCell` does not currently forward the attribute, add a typed prop such as `columnType` or `dataColumnType` and render it as `data-bgrid-column-type`.
+- [x] Add `data-hbfs-grid-column-type={columnTypeOf(column)}` to the `HeaderCell` root `div`.
+- [x] Add `data-hbfs-grid-column-type={columnTypeOf(column)}` to all `Cell` render paths: overlay renderer, registered renderer, and `DefaultTextCell`.
+- [x] If `DefaultTextCell` does not currently forward the attribute, add a typed prop such as `columnType` or `dataColumnType` and render it as `data-hbfs-grid-column-type`.
 - [x] Update header tests to assert a numeric/currency header has the marker.
 - [x] Update cell tests to assert default text, overlay-rendered, and registered custom cells preserve the marker.
 - [x] Run `bun run test packages/react/src/components/header-cell.test.tsx packages/react/src/components/cell.test.tsx`.
@@ -476,7 +476,7 @@ const bannedProperties = new Set([
 
 - [x] Fail on `padding` and `padding-*` unless the declaration value is `0`.
 - [x] Normalize zero values before checking padding. Treat `0`, `0px`, `0 0`, `0px 0px`, and `0 0 0 0` as allowed zero padding values; reject any mixed or non-zero padding value.
-- [x] Allow layout, sizing, positioning, `contain`, `touch-action`, `pointer-events`, `cursor`, `clip`, `clip-path`, `white-space`, and `outline-offset` only when `outline-offset` uses `var(--bgrid-...)`.
+- [x] Allow layout, sizing, positioning, `contain`, `touch-action`, `pointer-events`, `cursor`, `clip`, `clip-path`, `white-space`, and `outline-offset` only when `outline-offset` uses `var(--hbfs-grid-...)`.
 - [x] Add a generated-block style section to `docs/STRUCTURAL-CSS-ALLOWLIST.md` that documents banned and allowed properties.
 - [x] In the test, read the doc and assert it includes the allowlist version string exported by the test module:
 
@@ -496,17 +496,17 @@ const allowlistVersion = "phase-06-v1";
 - Modify: `apps/examples/vite.config.ts`
 - Modify: `bun.lock`
 
-- [x] Add `@bgrid/themes` to `apps/examples/package.json` dependencies.
+- [x] Add `@hbfs-grid/themes` to `apps/examples/package.json` dependencies.
 - [x] Run `bun install` after changing `apps/examples/package.json`.
 - [x] Import every theme stylesheet in `apps/examples/src/basic.tsx`:
 
 ```ts
-import "@bgrid/themes/tokens.css";
-import "@bgrid/themes/light.css";
-import "@bgrid/themes/dark.css";
-import "@bgrid/themes/density-compact.css";
-import "@bgrid/themes/density-comfortable.css";
-import "@bgrid/themes/print.css";
+import "@hbfs-grid/themes/tokens.css";
+import "@hbfs-grid/themes/light.css";
+import "@hbfs-grid/themes/dark.css";
+import "@hbfs-grid/themes/density-compact.css";
+import "@hbfs-grid/themes/density-comfortable.css";
+import "@hbfs-grid/themes/print.css";
 ```
 
 - [x] Add local state:
@@ -517,15 +517,15 @@ const [density, setDensity] = useState<"normal" | "compact" | "comfortable">("no
 const [direction, setDirection] = useState<"ltr" | "rtl">("ltr");
 ```
 
-- [x] Put `data-bgrid-theme={theme}`, `data-bgrid-density={density === "normal" ? undefined : density}`, and `dir={direction}` on the existing `.examples-shell` wrapper.
+- [x] Put `data-hbfs-grid-theme={theme}`, `data-hbfs-grid-density={density === "normal" ? undefined : density}`, and `dir={direction}` on the existing `.examples-shell` wrapper.
 - [x] Keep the existing development-only `window.gridApi = api` exposure in `basic.tsx`; browser tests use this convention to wait for the grid and inspect state.
 - [x] When `density === "normal"`, omit the density attribute entirely. This is the default density path.
 - [x] Add three compact controls in the examples toolbar:
   - Theme select with light/dark.
   - Density select with normal/compact/comfortable.
   - Direction select with ltr/rtl.
-- [x] Keep controls outside `.bgrid` so the grid root layout remains unchanged.
-- [x] Add a dev-server Vite alias for `@bgrid/themes/*.css` so source CSS is used without requiring prebuilt theme CSS.
+- [x] Keep controls outside `.hbfs-grid` so the grid root layout remains unchanged.
+- [x] Add a dev-server Vite alias for `@hbfs-grid/themes/*.css` so source CSS is used without requiring prebuilt theme CSS.
 - [x] Run `bun --cwd apps/examples run build`.
 - [x] Commit with `feat(examples): add theme density and direction controls`.
 
@@ -533,8 +533,8 @@ const [direction, setDirection] = useState<"ltr" | "rtl">("ltr");
 
 **Files:**
 
-- Create: `apps/examples/tests/bgrid-themes.spec.ts`
-- Create: `apps/examples/tests/bgrid-themes.spec.ts-snapshots/visual/*.png`
+- Create: `apps/examples/tests/hbfs-grid-themes.spec.ts`
+- Create: `apps/examples/tests/hbfs-grid-themes.spec.ts-snapshots/visual/*.png`
 
 - [x] Add a helper that opens the examples page and waits for the grid:
 
@@ -543,12 +543,12 @@ const waitForGrid = async (page: Page): Promise<void> => {
   await page.goto("/");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
   await expect(page.locator('[role="grid"]')).toBeVisible();
-  await expect(page.locator('[data-bgrid-row-id="0"]')).toBeVisible();
+  await expect(page.locator('[data-hbfs-grid-row-id="0"]')).toBeVisible();
 };
 ```
 
 - [x] Add tests that select and screenshot:
-  - unthemed fallback with no `data-bgrid-theme` or `data-bgrid-density` attribute.
+  - unthemed fallback with no `data-hbfs-grid-theme` or `data-hbfs-grid-density` attribute.
   - light normal ltr.
   - dark normal ltr.
   - light compact ltr.
@@ -557,14 +557,14 @@ const waitForGrid = async (page: Page): Promise<void> => {
 - [x] Store screenshots under Playwright's spec snapshot directory by passing path arrays:
 
 ```ts
-await expect(page.locator('[role="grid"]')).toHaveScreenshot(["visual", "bgrid-light.png"]);
+await expect(page.locator('[role="grid"]')).toHaveScreenshot(["visual", "hbfs-grid-light.png"]);
 ```
 
 - [x] Add a print-media screenshot test:
 
 ```ts
 await page.emulateMedia({ media: "print" });
-await expect(page.locator('[role="grid"]')).toHaveScreenshot(["visual", "bgrid-print.png"]);
+await expect(page.locator('[role="grid"]')).toHaveScreenshot(["visual", "hbfs-grid-print.png"]);
 ```
 
 - [x] Include a real actions column in the example and assert print media hides it so the print snapshot has an observable behavior.
@@ -572,12 +572,12 @@ await expect(page.locator('[role="grid"]')).toHaveScreenshot(["visual", "bgrid-p
 - [x] In the same file, assert numeric markers exist on both the Amount header and Amount cell:
 
 ```ts
-await expect(page.locator('[role="columnheader"][data-bgrid-column-id="amount"]')).toHaveAttribute(
-  "data-bgrid-column-type",
+await expect(page.locator('[role="columnheader"][data-hbfs-grid-column-id="amount"]')).toHaveAttribute(
+  "data-hbfs-grid-column-type",
   "currency",
 );
-await expect(page.locator('[role="gridcell"][data-bgrid-column-id="amount"]').first()).toHaveAttribute(
-  "data-bgrid-column-type",
+await expect(page.locator('[role="gridcell"][data-hbfs-grid-column-id="amount"]').first()).toHaveAttribute(
+  "data-hbfs-grid-column-type",
   "currency",
 );
 ```
@@ -592,10 +592,10 @@ await expect(page.locator('[role="gridcell"][data-bgrid-column-id="amount"]').fi
 
 - Modify as needed based on verification output.
 
-- [x] Run `rg ':root\\[data-bgrid-theme|\\.bgrid-theme-' packages/themes/src` and confirm it returns no matches.
-- [x] Run `rg '\\[data-bgrid-theme' packages/themes/src` and inspect every match; each selector containing `[data-bgrid-theme` must be wrapped in `:where(...)`.
-- [x] Run `rg '\\[data-bgrid-density' packages/themes/src` and inspect every match; each selector containing `[data-bgrid-density` must be wrapped in `:where(...)`.
-- [x] Run `rg ':where\\(\\.bgrid\\).*--bgrid-' packages/themes/src/tokens.css` and confirm it returns no matches.
+- [x] Run `rg ':root\\[data-hbfs-grid-theme|\\.hbfs-grid-theme-' packages/themes/src` and confirm it returns no matches.
+- [x] Run `rg '\\[data-hbfs-grid-theme' packages/themes/src` and inspect every match; each selector containing `[data-hbfs-grid-theme` must be wrapped in `:where(...)`.
+- [x] Run `rg '\\[data-hbfs-grid-density' packages/themes/src` and inspect every match; each selector containing `[data-hbfs-grid-density` must be wrapped in `:where(...)`.
+- [x] Run `rg ':where\\(\\.hbfs-grid\\).*--hbfs-grid-' packages/themes/src/tokens.css` and confirm it returns no matches.
 - [x] Run `BGRID_TSDOWN_PACKAGE=themes bun run build:packages`.
 - [x] Confirm these files exist:
   - `packages/themes/dist/tokens.css`
@@ -614,16 +614,16 @@ await expect(page.locator('[role="gridcell"][data-bgrid-column-id="amount"]').fi
 
 ## Exit Criteria
 
-- `@bgrid/themes` exports `./tokens.css`, `./light.css`, `./dark.css`, `./density-compact.css`, `./density-comfortable.css`, and `./print.css`.
-- `@bgrid/themes` supports per-grid theme and density scoping through `data-bgrid-theme` and `data-bgrid-density`.
+- `@hbfs-grid/themes` exports `./tokens.css`, `./light.css`, `./dark.css`, `./density-compact.css`, `./density-comfortable.css`, and `./print.css`.
+- `@hbfs-grid/themes` supports per-grid theme and density scoping through `data-hbfs-grid-theme` and `data-hbfs-grid-density`.
 - `tokens.css` defaults do not shadow ancestor-scoped theme attributes.
-- No `.bgrid-theme-*` or `:root[data-bgrid-theme="..."]` selector forms are shipped.
+- No `.hbfs-grid-theme-*` or `:root[data-hbfs-grid-theme="..."]` selector forms are shipped.
 - Every bundled theme selector uses `:where(...)` to keep specificity at zero.
-- `@bgrid/react` exposes `data-bgrid-column-type` on header cells and data cells.
+- `@hbfs-grid/react` exposes `data-hbfs-grid-column-type` on header cells and data cells.
 - Numeric and currency columns render with tabular numbers and `text-align: end` through theme CSS, not structural CSS.
 - `packages/react/src/styles.css.audit.test.ts` fails on visual rules in React structural CSS.
 - `docs/STRUCTURAL-CSS-ALLOWLIST.md` documents the structural CSS boundary and is checked by the audit test.
-- `docs/adr/0010-design-token-contract.md` locks the v1 token names, especially tone tokens for `@bgrid/finance`.
+- `docs/adr/0010-design-token-contract.md` locks the v1 token names, especially tone tokens for `@hbfs-grid/finance`.
 - Examples demonstrate unthemed fallback, light, dark, compact, comfortable, RTL, and print-media modes.
 - `print.css` documents and implements print styling for currently rendered rows only.
 - Verification passes:
@@ -640,7 +640,7 @@ Do not start Phase 7 from the short roadmap summary alone. Incorporate the revie
 - `ColumnFilterModel` must be a discriminated union, not `{ value: unknown }`.
 - Column filter UI is one predicate per column in v1.
 - Column filters and programmatic filters are independent state slices merged as one root `and(...)`.
-- Toolbar should be a public sibling component, not a row inside `.bgrid`.
+- Toolbar should be a public sibling component, not a row inside `.hbfs-grid`.
 - BaseUI filter controls own debounce behavior internally.
 - Filter popovers are non-modal popovers, not dialogs.
 - Filter message keys are public API.

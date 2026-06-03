@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
-import { defaultMessages } from "@bgrid/core";
-import type { ColumnHeaderSlotContext } from "@bgrid/react";
+import { defaultMessages } from "@hbfs-grid/core";
+import type { ColumnHeaderSlotContext } from "@hbfs-grid/react";
 import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react";
 import { defaultFilterMessages } from "./filter-messages";
 
@@ -26,7 +26,7 @@ type ColumnMenuKey = (typeof COLUMN_MENU_KEYS)[number];
 
 export const columnMenuMessageFallbacks = Object.fromEntries(
   COLUMN_MENU_KEYS.map((key) => {
-    const value = defaultMessages[`bgrid.columnMenu.${key}`];
+    const value = defaultMessages[`hbfs-grid.columnMenu.${key}`];
     if (typeof value !== "string") throw new Error(`Expected string message for ${key}`);
     return [key, value] as const;
   }),
@@ -35,7 +35,7 @@ export const columnMenuMessageFallbacks = Object.fromEntries(
 const readLabel = <TRow,>(
   context: ColumnHeaderSlotContext<TRow>,
   key: keyof typeof columnMenuMessageFallbacks,
-): string => context.messages(`bgrid.columnMenu.${key}`, columnMenuMessageFallbacks[key]);
+): string => context.messages(`hbfs-grid.columnMenu.${key}`, columnMenuMessageFallbacks[key]);
 
 const interpolateLabel = (template: string, label: string): string =>
   template.replaceAll("{label}", label);
@@ -92,13 +92,13 @@ export const BGridColumnMenu = <TRow,>({ context, defaultOpen }: BGridColumnMenu
       <Menu.Trigger
         type="button"
         aria-label={`${readLabel(context, "open")}: ${context.label}`}
-        data-bgrid-column-menu-trigger=""
+        data-hbfs-grid-column-menu-trigger=""
       >
         {readLabel(context, "open")}
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner side="bottom" align="start">
-          <Menu.Popup data-bgrid-column-menu="">
+          <Menu.Popup data-hbfs-grid-column-menu="">
             {context.canSort ? (
               <>
                 <MenuActionItem onAction={() => context.actions.setSort("asc")}>

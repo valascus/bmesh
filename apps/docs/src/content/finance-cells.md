@@ -1,7 +1,7 @@
 # Finance cells
 
-`@bgrid/finance` is an optional battery of presentational cell helpers for
-finance views. It peer-depends on `@bgrid/core` and `@bgrid/react` and
+`@hbfs-grid/finance` is an optional battery of presentational cell helpers for
+finance views. It peer-depends on `@hbfs-grid/core` and `@hbfs-grid/react` and
 renders inside the existing `renderCell` slot — the grid stays headless without it.
 
 ## Components
@@ -10,7 +10,7 @@ renders inside the existing `renderCell` slot — the grid stays headless withou
 - `DeltaCell` — a signed value with a direction arrow (positive → success,
   negative → danger, zero → neutral; `invert` swaps success/danger).
 - `ConfidenceCell` — a `[0,1]` confidence bar bound through the
-  `--bgrid-confidence-value` custom property.
+  `--hbfs-grid-confidence-value` custom property.
 
 ## Factories
 
@@ -20,8 +20,8 @@ return a column overlay carrying both a pure `formatValue` and the matching
 string, ARIA label, and formatted CSV output never drift.
 
 ```ts
-import { defineStatusColumn } from "@bgrid/finance";
-import "@bgrid/themes/finance.css";
+import { defineStatusColumn } from "@hbfs-grid/finance";
+import "@hbfs-grid/themes/finance.css";
 
 const statusColumn = defineStatusColumn({
   id: "status",
@@ -43,18 +43,18 @@ the finance cells.
 - `null` / `undefined` → empty text, neutral, no arrow/bar, "No value" label.
 - Delta `-0` is treated as `0` (via `Object.is`) → neutral, no arrow.
 - Delta `NaN` → neutral, no arrow.
-- Confidence clamps `--bgrid-confidence-value` to `[0,1]`; `NaN` / `null` →
+- Confidence clamps `--hbfs-grid-confidence-value` to `[0,1]`; `NaN` / `null` →
   0 fill with an "Unknown confidence" label.
 
 ## Styling
 
-All colors live in `@bgrid/themes/finance.css` under `:where(...)` selectors using
+All colors live in `@hbfs-grid/themes/finance.css` under `:where(...)` selectors using
 the ADR-0010 tone tokens. Import it once alongside your theme:
 
 ```ts
-import "@bgrid/themes/finance.css";
+import "@hbfs-grid/themes/finance.css";
 ```
 
 The components emit only structural class names and a
-`data-bgrid-cell-finance-state` hook, plus the row-convention class names
-`bgrid-row-{break,matched,pending,escalated}` which you wire via `rowClassName`.
+`data-hbfs-grid-cell-finance-state` hook, plus the row-convention class names
+`hbfs-grid-row-{break,matched,pending,escalated}` which you wire via `rowClassName`.

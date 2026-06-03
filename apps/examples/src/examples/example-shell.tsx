@@ -5,7 +5,7 @@ export type ShellDensity = "normal" | "compact" | "comfortable";
 export type ShellDirection = "ltr" | "rtl";
 
 export interface ExampleShellProps {
-  /** Heading shown in the toolbar (defaults to "bgrid examples"). */
+  /** Heading shown in the toolbar (defaults to "hbfs-grid examples"). */
   title?: string;
   /** Extra toolbar controls rendered after the theme/density/direction selectors. */
   toolbarExtras?: ReactNode;
@@ -18,9 +18,9 @@ const toolbarStyle: React.CSSProperties = {
   alignItems: "center",
   gap: 12,
   padding: "8px 12px",
-  borderBlockEnd: "1px solid var(--bgrid-color-border, #d8dee8)",
-  background: "var(--bgrid-color-surface, #fff)",
-  color: "var(--bgrid-color-text, #1d2433)",
+  borderBlockEnd: "1px solid var(--hbfs-grid-color-border, #d8dee8)",
+  background: "var(--hbfs-grid-color-surface, #fff)",
+  color: "var(--hbfs-grid-color-text, #1d2433)",
   flexWrap: "wrap",
 };
 
@@ -37,7 +37,7 @@ const labelStyle: React.CSSProperties = {
  * tall, comfortably interactable height (see `GridFrame`).
  */
 export const ExampleShell = ({
-  title = "bgrid examples",
+  title = "hbfs-grid examples",
   toolbarExtras,
   children,
 }: ExampleShellProps) => {
@@ -48,8 +48,8 @@ export const ExampleShell = ({
   return (
     <div
       className="examples-shell"
-      data-bgrid-theme={theme}
-      data-bgrid-density={density === "normal" ? undefined : density}
+      data-hbfs-grid-theme={theme}
+      data-hbfs-grid-density={density === "normal" ? undefined : density}
       dir={direction}
       style={{
         minHeight: "100vh",

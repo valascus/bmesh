@@ -1,8 +1,8 @@
 ---
-"@bgrid/core": minor
-"@bgrid/react": minor
-"@bgrid/base-ui": minor
-"@bgrid/themes": minor
+"@hbfs-grid/core": minor
+"@hbfs-grid/react": minor
+"@hbfs-grid/base-ui": minor
+"@hbfs-grid/themes": minor
 ---
 
 Add select-all-across-pages: overloaded applyState with a derived

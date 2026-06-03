@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import type { GridApi, GridWarningEvent } from "@bgrid/core";
+import type { GridApi, GridWarningEvent } from "@hbfs-grid/core";
 import type { ConfirmTone } from "../interactions/run-row-action";
 
 interface WarningEmitter {

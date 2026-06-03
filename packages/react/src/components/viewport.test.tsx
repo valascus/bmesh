@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot } from "@bgrid/core";
+import type { GridApi, GridSnapshot } from "@hbfs-grid/core";
 import { BGridProvider } from "../hooks/use-grid-api-context";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import { RowElementMapProvider } from "../intent/row-element-map";
@@ -97,7 +97,7 @@ describe("<Viewport>", () => {
       </BGridProvider>,
     );
 
-    const container = document.querySelector(".bgrid-viewport") as HTMLElement;
+    const container = document.querySelector(".hbfs-grid-viewport") as HTMLElement;
     expect(container.scrollTop).toBe(320);
   });
 

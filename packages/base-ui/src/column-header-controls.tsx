@@ -1,4 +1,4 @@
-import type { ColumnFilterSlotContext, ColumnHeaderSlotContext } from "@bgrid/react";
+import type { ColumnFilterSlotContext, ColumnHeaderSlotContext } from "@hbfs-grid/react";
 import { BGridColumnFilterControl } from "./column-filter-control";
 import { BGridColumnMenu } from "./column-menu";
 

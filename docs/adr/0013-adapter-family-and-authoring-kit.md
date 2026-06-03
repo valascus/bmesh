@@ -1,15 +1,15 @@
 # Adapter family, authoring kit, and the export/count contracts
 
-Adapters are written against the bare `Adapter` contract in `@bgrid/core`, with an **optional `@bgrid/adapter-kit`** that supplies the repetitive plumbing (capability defaulting, `AbortSignal` wiring, HTTP-error→`GridError` mapping, group-tree→`GroupRow` reconstruction, aggregation re-keying, pagination helpers, `createCallbackAdapter`) and **re-exports the capability-gated contract suite from `@bgrid/adapter-kit/testing`**. The shipped concrete adapters — `@bgrid/adapter-rest` and `@bgrid/adapter-devextreme-datasource-loader` — are built *on* the kit, which proves the third-party path. This ADR also settles two contract changes the adapters force: a viewport-independent **`ExportRequest`** and a split between **logical-row `totalCount` and top-level `groupCount`**.
+Adapters are written against the bare `Adapter` contract in `@hbfs-grid/core`, with an **optional `@hbfs-grid/adapter-kit`** that supplies the repetitive plumbing (capability defaulting, `AbortSignal` wiring, HTTP-error→`GridError` mapping, group-tree→`GroupRow` reconstruction, aggregation re-keying, pagination helpers, `createCallbackAdapter`) and **re-exports the capability-gated contract suite from `@hbfs-grid/adapter-kit/testing`**. The shipped concrete adapters — `@hbfs-grid/adapter-rest` and `@hbfs-grid/adapter-devextreme-datasource-loader` — are built *on* the kit, which proves the third-party path. This ADR also settles two contract changes the adapters force: a viewport-independent **`ExportRequest`** and a split between **logical-row `totalCount` and top-level `groupCount`**.
 
 This is the adapter-authoring analogue of the headless-core + optional-batteries principle: the grid is usable against the raw contract, with an optional kit that makes authoring ergonomic.
 
 ## Adapter roster
 
-- `@bgrid/adapter-kit` — authoring base + `createCallbackAdapter({ getRows, exportRows?, subscribe?, capabilities, columns })`; suite re-exported only from `./testing` so Vitest + the Hono fixture server stay test-only.
-- `@bgrid/adapter-rest` — generic REST on the kit; one `RequestPlan { method, url, headers?, body? }` strategy with a sensible default (GET for offset/sort, POST when a filter is present or the URL exceeds a cap) and an overridable `encodeFilter` / `mapResponse`.
-- `@bgrid/adapter-devextreme-datasource-loader` — the `DevExtreme.AspNet.Data` `DataSourceLoader` `loadOptions`-over-HTTP protocol, on the kit. A wire-agnostic `Query ⇄ LoadOptions` translator sits behind a structural `DataSourceLoaderStore { load(loadOptions) }` seam (so there is no hard `devextreme` dependency and the contract test injects a fake store); HTTP serialization is the default implementation of that seam.
-- `@bgrid/adapter-devextreme-odata` — **deferred to v2**; enabled by keeping the `Query ⇄ LoadOptions` translator wire-agnostic. No stub is published now. (See the ADR-0007 amendment: configuring DevExtreme's own ODataStore is distinct from the deferred standalone hand-rolled OData client.)
+- `@hbfs-grid/adapter-kit` — authoring base + `createCallbackAdapter({ getRows, exportRows?, subscribe?, capabilities, columns })`; suite re-exported only from `./testing` so Vitest + the Hono fixture server stay test-only.
+- `@hbfs-grid/adapter-rest` — generic REST on the kit; one `RequestPlan { method, url, headers?, body? }` strategy with a sensible default (GET for offset/sort, POST when a filter is present or the URL exceeds a cap) and an overridable `encodeFilter` / `mapResponse`.
+- `@hbfs-grid/adapter-devextreme-datasource-loader` — the `DevExtreme.AspNet.Data` `DataSourceLoader` `loadOptions`-over-HTTP protocol, on the kit. A wire-agnostic `Query ⇄ LoadOptions` translator sits behind a structural `DataSourceLoaderStore { load(loadOptions) }` seam (so there is no hard `devextreme` dependency and the contract test injects a fake store); HTTP serialization is the default implementation of that seam.
+- `@hbfs-grid/adapter-devextreme-odata` — **deferred to v2**; enabled by keeping the `Query ⇄ LoadOptions` translator wire-agnostic. No stub is published now. (See the ADR-0007 amendment: configuring DevExtreme's own ODataStore is distinct from the deferred standalone hand-rolled OData client.)
 
 ## Capability-gated contract suite
 
@@ -25,8 +25,8 @@ The shared suite (`packages/core/src/testing/adapter-contract.ts`) runs each blo
 
 ## Considered Options
 
-- **A single `@bgrid/adapter-callback`** instead of a kit — rejected; the maintainer wants a package others build their own adapters on, and REST/DataSourceLoader build on the same base, keeping it honest.
-- **One `@bgrid/adapter-devextreme` with a strategy flag** — rejected; OData is deferred to v2, so a flag would publish a throwing stub. Separate packages keep each published surface honest.
+- **A single `@hbfs-grid/adapter-callback`** instead of a kit — rejected; the maintainer wants a package others build their own adapters on, and REST/DataSourceLoader build on the same base, keeping it honest.
+- **One `@hbfs-grid/adapter-devextreme` with a strategy flag** — rejected; OData is deferred to v2, so a flag would publish a throwing stub. Separate packages keep each published surface honest.
 - **Force every adapter through the full grouping/aggregation contract** — rejected; a flat REST adapter can't honor it. Capability-gate the suite.
 - **A new export query DSL** — rejected; reuse `Query` minus `range`, one type, no drift.
 - **A third rendered/expanded-node count** — rejected; derivable client-side, and it would push render concerns into the adapter contract.

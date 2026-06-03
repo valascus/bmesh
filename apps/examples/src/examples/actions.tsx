@@ -5,7 +5,7 @@ import {
   BGridContextMenu,
   BGridSelectAllBanner,
   DefaultFilterChipBar,
-} from "@bgrid/base-ui";
+} from "@hbfs-grid/base-ui";
 import {
   BGrid,
   BGridToolbar,
@@ -13,7 +13,7 @@ import {
   useContextMenuState,
   useGridApi,
   useSelectionBanner,
-} from "@bgrid/react";
+} from "@hbfs-grid/react";
 import "./styles";
 import {
   bulkActions,
@@ -30,7 +30,7 @@ import { ExampleShell, GridFrame, visuallyHiddenLiveStyle } from "./example-shel
 /**
  * Actions: the actions column + right-click/keyboard context menu + bulk toolbar + a confirm
  * dialog wired to `useConfirmDialogState().request`, plus the GridToolbar. Selecting a row and
- * running a bulk action, and the requiresConfirm flow, are exercised by bgrid-actions.spec.
+ * running a bulk action, and the requiresConfirm flow, are exercised by hbfs-grid-actions.spec.
  */
 export const ActionsExample = () => {
   const [adapter] = useState(() => makeAdapter({ rows: sampleRows, columns }));
@@ -50,7 +50,7 @@ export const ActionsExample = () => {
   }, [api, adapter]);
 
   return (
-    <ExampleShell title="bgrid — actions, context menu & bulk">
+    <ExampleShell title="hbfs-grid — actions, context menu & bulk">
       <BGridToolbar
         api={api}
         bulkActions={bulkActions}

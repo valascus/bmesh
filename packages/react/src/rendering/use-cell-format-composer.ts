@@ -6,7 +6,7 @@ import {
   type CellFormatConfig,
   type FormatContext,
   type GridApi,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 import { createStyleComposer, type StyleComposer } from "./style-composer";
 
 export interface UseCellFormatComposerInput<TRow> {
@@ -18,7 +18,7 @@ export interface UseCellFormatComposerInput<TRow> {
   config: CellFormatConfig<TRow> | undefined;
 }
 
-/** Direction-aware flash on the public `.bgrid-cell` box. Delegates to the composer's `flash`
+/** Direction-aware flash on the public `.hbfs-grid-cell` box. Delegates to the composer's `flash`
  *  (T0.4), so the auto-clear timer is cancelled by the composer's `recycle()` when the pooled
  *  node is detached/reused — an index-keyed node never flashes for the wrong rowId. */
 export type CellFlash = (direction: "up" | "down" | "neutral", durationMs: number) => void;

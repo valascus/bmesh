@@ -5,7 +5,7 @@ import type {
   GroupRow,
   NormalizedColumn,
   RangeSelection,
-} from "@bgrid/core";
+} from "@hbfs-grid/core";
 import { buildTsvForRange } from "./copy-tsv";
 
 interface Row {

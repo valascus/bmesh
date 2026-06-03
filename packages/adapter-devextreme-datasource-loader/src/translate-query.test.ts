@@ -1,5 +1,5 @@
-import { encodeOffsetCursor } from "@bgrid/adapter-kit";
-import { Operator, type Query } from "@bgrid/core";
+import { encodeOffsetCursor } from "@hbfs-grid/adapter-kit";
+import { Operator, type Query } from "@hbfs-grid/core";
 import { describe, expect, it } from "vitest";
 import { translateQuery } from "./translate-query";
 

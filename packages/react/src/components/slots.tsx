@@ -1,22 +1,22 @@
-import type { GridError, GridQueryState } from "@bgrid/core";
-import type { BGridSlots } from "../types/bgrid-props";
+import type { GridError, GridQueryState } from "@hbfs-grid/core";
+import type { BGridSlots } from "../types/hbfs-grid-props";
 
 export const LoadingSkeleton = () => (
-  <div className="bgrid-loading-skeleton" aria-hidden="true">
+  <div className="hbfs-grid-loading-skeleton" aria-hidden="true">
     {Array.from({ length: 10 }, (_, index) => (
-      <div key={index} className="bgrid-loading-skeleton-row" />
+      <div key={index} className="hbfs-grid-loading-skeleton-row" />
     ))}
   </div>
 );
 
 export const ErrorBanner = ({ error }: { error: GridError }) => (
-  <div role="alert" className="bgrid-error-banner">
+  <div role="alert" className="hbfs-grid-error-banner">
     {error.message}
   </div>
 );
 
 export const EmptyState = () => (
-  <div role="status" className="bgrid-empty-state">
+  <div role="status" className="hbfs-grid-empty-state">
     No rows match.
   </div>
 );

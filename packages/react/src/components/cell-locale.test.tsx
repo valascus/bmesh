@@ -1,9 +1,9 @@
 import { Profiler } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
-import { createGrid, InMemoryAdapter } from "@bgrid/core";
-import { createManualScheduler } from "@bgrid/core/testing";
-import { BGrid } from "./bgrid";
+import { createGrid, InMemoryAdapter } from "@hbfs-grid/core";
+import { createManualScheduler } from "@hbfs-grid/core/testing";
+import { BGrid } from "./hbfs-grid";
 import { DefaultTextCell } from "./default-text-cell";
 
 interface Row {
@@ -50,7 +50,7 @@ describe("cell re-formats on setLocale", () => {
         ariaColIndex={1}
         ariaSelected={false}
         ariaCurrent={false}
-        className="bgrid-cell"
+        className="hbfs-grid-cell"
         dataFocused={false}
         interactions={{}}
       />,
@@ -87,7 +87,7 @@ describe("cell re-formats on setLocale", () => {
 
     // Sanity: the body cell mounted with en-US formatting.
     const cell = document.querySelector<HTMLElement>(
-      '[role="gridcell"][data-bgrid-column-id="amount"]',
+      '[role="gridcell"][data-hbfs-grid-column-id="amount"]',
     );
     expect(cell?.textContent).toBe("1,234.5");
 
@@ -131,7 +131,7 @@ describe("cell re-formats on setLocale", () => {
         ariaColIndex={1}
         ariaSelected={false}
         ariaCurrent={false}
-        className="bgrid-cell"
+        className="hbfs-grid-cell"
         dataFocused={false}
         interactions={{}}
       />,

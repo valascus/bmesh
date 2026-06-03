@@ -1,4 +1,4 @@
-import type { ReactColumnOverlay } from "@bgrid/react";
+import type { ReactColumnOverlay } from "@hbfs-grid/react";
 import { ConfidenceCell } from "./confidence-cell";
 import { DeltaCell } from "./delta-cell";
 import { resolveConfidence, resolveDelta, resolveStatus, type StatusValues } from "./finance-values";

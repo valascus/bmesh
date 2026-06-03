@@ -8,7 +8,7 @@ describe("BGrid slots", () => {
       <>{renderGridOverlay({ queryState: { kind: "loading", viewQueryKey: "v" }, rowCount: 0 })}</>,
     );
 
-    expect(document.querySelector(".bgrid-loading-skeleton")).toBeTruthy();
+    expect(document.querySelector(".hbfs-grid-loading-skeleton")).toBeTruthy();
   });
 
   it("renders the default error banner when the grid has no rows", () => {

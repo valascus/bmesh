@@ -23,17 +23,17 @@ import { contractColumns, contractRows, type ContractRow } from "./adapter-contr
  * adapter-contract suite exercises. It exposes two wire shapes the shipped
  * adapters target:
  *
- * - `POST /rest/rows` — the generic REST envelope (`@bgrid/adapter-rest`):
+ * - `POST /rest/rows` — the generic REST envelope (`@hbfs-grid/adapter-rest`):
  *   a JSON body of `{ skip, take, sort, filter, groupBy, aggregations }`
  *   (a serialized core `Query` minus the structural `range`) returning
  *   `{ rows | groups, totalCount?, groupCount? }`.
  * - `POST /load` — the DevExtreme `loadOptions` shape
- *   (`@bgrid/adapter-devextreme-datasource-loader`): a `LoadOptions` body
+ *   (`@hbfs-grid/adapter-devextreme-datasource-loader`): a `LoadOptions` body
  *   returning a `LoadResultObject` (`{ data, totalCount?, groupCount? }`).
  *
  * Hono ships no Node server here; drive it via `server.app.request(...)`
  * (the Fetch-style test interface) or mount it on any runtime. It is never
- * imported by the runtime entry of `@bgrid/core`.
+ * imported by the runtime entry of `@hbfs-grid/core`.
  */
 
 // --- Wire shapes -----------------------------------------------------------

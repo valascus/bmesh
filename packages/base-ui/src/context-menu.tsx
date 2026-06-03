@@ -1,11 +1,11 @@
 import { Menu } from "@base-ui/react/menu";
-import type { GridApi, RowAction } from "@bgrid/core";
+import type { GridApi, RowAction } from "@hbfs-grid/core";
 import {
   createActionRunner,
   runRowActionWithConfirm,
   type OpenContextMenu,
   type RequestConfirm,
-} from "@bgrid/react";
+} from "@hbfs-grid/react";
 import { useMemo, useRef } from "react";
 
 export interface BGridContextMenuProps<TRow> {
@@ -57,11 +57,11 @@ export const BGridContextMenu = <TRow,>({
               }) as DOMRect,
           }}
         >
-          <Menu.Popup data-bgrid-context-menu="">
+          <Menu.Popup data-hbfs-grid-context-menu="">
             {actions.map((action) => (
               <Menu.Item
                 key={action.id}
-                data-bgrid-action-id={action.id}
+                data-hbfs-grid-action-id={action.id}
                 onClick={() => {
                   runRowActionWithConfirm({
                     runner,

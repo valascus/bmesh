@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useMemo, useReducer } from "react";
-import type { BulkAction, GridApi } from "@bgrid/core";
-import { getSelectedRowCount, resolveBulkActionState } from "@bgrid/core";
+import type { BulkAction, GridApi } from "@hbfs-grid/core";
+import { getSelectedRowCount, resolveBulkActionState } from "@hbfs-grid/core";
 import { createActionRunner } from "../interactions/action-runner";
 import { readMessage } from "../i18n/read-message";
 import { formatLiveAnnouncement } from "../interactions/live-announcements";
@@ -10,7 +10,7 @@ import type {
   GridToolbarContext,
   GridToolbarSelectionContext,
   MessageReader,
-} from "../types/bgrid-props";
+} from "../types/hbfs-grid-props";
 
 export interface BGridToolbarProps<TRow> {
   api: GridApi<TRow>;
@@ -76,12 +76,12 @@ export const BGridToolbar = <TRow,>({
 
   return (
     <div
-      className="bgrid-toolbar"
+      className="hbfs-grid-toolbar"
       role="toolbar"
       aria-label={messages("toolbar.label", "Grid toolbar")}
     >
-      <div className="bgrid-toolbar-start">{renderStart?.(context)}</div>
-      <div className="bgrid-toolbar-end">{renderEnd?.(context)}</div>
+      <div className="hbfs-grid-toolbar-start">{renderStart?.(context)}</div>
+      <div className="hbfs-grid-toolbar-end">{renderEnd?.(context)}</div>
     </div>
   );
 };

@@ -1,10 +1,10 @@
-import { composeSignals } from "@bgrid/adapter-kit";
+import { composeSignals } from "@hbfs-grid/adapter-kit";
 import type { DataSourceLoaderStore, LoadOptions, LoadResultObject } from "./load-options";
 
 /**
  * Error thrown by a {@link DataSourceLoaderStore} when the backend returns a
  * non-OK HTTP status. Carries the status (and optional parsed body) so the
- * adapter can map it to the correct {@link import("@bgrid/core").GridError} kind
+ * adapter can map it to the correct {@link import("@hbfs-grid/core").GridError} kind
  * via the kit's `mapHttpError` instead of collapsing every failure to `network`.
  */
 export class DataSourceLoaderHttpError extends Error {
@@ -32,7 +32,7 @@ export interface HttpDataSourceLoaderStoreOptions {
 /**
  * Default {@link DataSourceLoaderStore}: serialize `LoadOptions` to a JSON POST
  * body and `fetch` it, mapping the JSON response to a {@link LoadResultObject}.
- * This matches the `POST /load` endpoint of the `@bgrid/core/testing` fixture and
+ * This matches the `POST /load` endpoint of the `@hbfs-grid/core/testing` fixture and
  * the server `GridRequest`/`GridResponse` contract. A non-OK status throws (the
  * adapter's `getRows` wrapper turns the rejection into a typed `GridError`).
  */

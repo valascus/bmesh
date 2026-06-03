@@ -1,11 +1,11 @@
 import type { ReactNode, UIEvent } from "react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { computeRenderRowMetrics, type RenderRow } from "@bgrid/core";
+import { computeRenderRowMetrics, type RenderRow } from "@hbfs-grid/core";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import { useRowElementMap } from "../intent/row-element-map";
-import type { BGridSlots, DetailRendererContext } from "../types/bgrid-props";
+import type { BGridSlots, DetailRendererContext } from "../types/hbfs-grid-props";
 import { RowPool } from "./row-pool";
 
 export interface ViewportProps<TRow = unknown> {
@@ -145,13 +145,13 @@ export const Viewport = <TRow,>({
   return (
     <div
       ref={containerRef}
-      className="bgrid-viewport"
+      className="hbfs-grid-viewport"
       role="rowgroup"
       tabIndex={0}
       onScroll={handleScroll}
       onKeyDown={interactions.onViewportKeyDown}
     >
-      <div className="bgrid-viewport-spacer" style={{ height: innerHeight, width: innerWidth }}>
+      <div className="hbfs-grid-viewport-spacer" style={{ height: innerHeight, width: innerWidth }}>
         <RowPool<TRow>
           interactions={interactions}
           prefetchColumns={prefetchColumns}

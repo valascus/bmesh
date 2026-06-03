@@ -1,7 +1,7 @@
-# @bgrid/adapter-devextreme-datasource-loader
+# @hbfs-grid/adapter-devextreme-datasource-loader
 
 **Tier: Optional adapter.** DevExtreme DataSourceLoader (loadOptions-over-HTTP)
-adapter for `@bgrid`, built on `@bgrid/adapter-kit`. It is a wire-agnostic
+adapter for `@hbfs-grid`, built on `@hbfs-grid/adapter-kit`. It is a wire-agnostic
 `Query ⇄ LoadOptions` translator behind a structural `DataSourceLoaderStore` seam:
 it translates a core `Query` into a DevExtreme `LoadOptions` object, calls
 `store.load(loadOptions)`, and maps the `LoadResultObject` (including its
@@ -10,18 +10,18 @@ it translates a core `Query` into a DevExtreme `LoadOptions` object, calls
 There is **no hard `devextreme` dependency** — the `LoadOptions` / `LoadResultObject`
 shapes are declared structurally and are compatible with the real package's types.
 
-Depends on `@bgrid/core` + `@bgrid/adapter-kit` types only; never `@bgrid/react`.
+Depends on `@hbfs-grid/core` + `@hbfs-grid/adapter-kit` types only; never `@hbfs-grid/react`.
 
 > **Migration note (Phase 17).** This package was previously named
-> `@bgrid/adapter-devextreme`. It was renamed to
-> `@bgrid/adapter-devextreme-datasource-loader` to make the loadOptions-over-HTTP
-> wire model explicit; the OData flavor (`@bgrid/adapter-devextreme-odata`) is
+> `@hbfs-grid/adapter-devextreme`. It was renamed to
+> `@hbfs-grid/adapter-devextreme-datasource-loader` to make the loadOptions-over-HTTP
+> wire model explicit; the OData flavor (`@hbfs-grid/adapter-devextreme-odata`) is
 > deferred to v2 and ships no stub. Update your import specifier accordingly.
 
 ## Install
 
 ```sh
-npm install @bgrid/adapter-devextreme-datasource-loader @bgrid/adapter-kit @bgrid/core
+npm install @hbfs-grid/adapter-devextreme-datasource-loader @hbfs-grid/adapter-kit @hbfs-grid/core
 ```
 
 ## Usage
@@ -30,7 +30,7 @@ npm install @bgrid/adapter-devextreme-datasource-loader @bgrid/adapter-kit @bgri
 import {
   createDataSourceLoaderAdapter,
   createHttpDataSourceLoaderStore,
-} from "@bgrid/adapter-devextreme-datasource-loader";
+} from "@hbfs-grid/adapter-devextreme-datasource-loader";
 
 const store = createHttpDataSourceLoaderStore({ url: "/api/load" });
 
@@ -72,7 +72,7 @@ const adapter = createDataSourceLoaderAdapter({
 `DataSourceLoaderStore.load(loadOptions, ctx?)` is the only network touch-point.
 `createHttpDataSourceLoaderStore({ url, fetch?, headers?, timeoutMs? })` is the
 default impl: it POSTs the `LoadOptions` as a JSON body to `url` (matching the
-`POST /load` endpoint of the `@bgrid/core/testing` fixture and the server
+`POST /load` endpoint of the `@hbfs-grid/core/testing` fixture and the server
 `GridRequest`/`GridResponse` contract) and throws a `DataSourceLoaderHttpError` on
 a non-OK status, which the adapter maps to the correct `GridError` kind via the
 kit's `mapHttpError`. Any other DevExtreme-compatible back-end can be plugged in
@@ -80,5 +80,5 @@ by implementing the seam directly.
 
 ## Docs
 
-See the [bgrid documentation](https://bgrid-io.github.io/bgrid/) and the
-[adapters](https://bgrid-io.github.io/bgrid/adapters/) guide.
+See the [hbfs-grid documentation](https://hbfs-grid-io.github.io/hbfs-grid/) and the
+[adapters](https://hbfs-grid-io.github.io/hbfs-grid/adapters/) guide.

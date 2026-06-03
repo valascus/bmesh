@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defaultInMemoryCapabilities } from "@bgrid/core";
-import type { GridApi, GridSnapshot, NormalizedColumn } from "@bgrid/core";
+import { defaultInMemoryCapabilities } from "@hbfs-grid/core";
+import type { GridApi, GridSnapshot, NormalizedColumn } from "@hbfs-grid/core";
 import { BGridProvider } from "../hooks/use-grid-api-context";
-import type { BGridSlots } from "../types/bgrid-props";
+import type { BGridSlots } from "../types/hbfs-grid-props";
 import { Header } from "./header";
 
 interface Row {
@@ -113,7 +113,7 @@ describe("<Header>", () => {
     const slotApi = makeApi([]);
     const renderColumnHeaderControls: NonNullable<BGridSlots<Row>["renderColumnHeaderControls"]> = (
       context,
-    ) => <button type="button">{context.messages("bgrid.columnMenu.open", "Open menu")}</button>;
+    ) => <button type="button">{context.messages("hbfs-grid.columnMenu.open", "Open menu")}</button>;
 
     render(
       <BGridProvider value={{ api: slotApi, customRenderers: {} } as never}>
@@ -146,17 +146,17 @@ describe("<Header>", () => {
     const secondApi = makeApi([]);
     render(
       <>
-        <div role="grid" data-bgrid-root="" data-testid="first-grid">
+        <div role="grid" data-hbfs-grid-root="" data-testid="first-grid">
           <BGridProvider value={{ api: firstApi, customRenderers: {} } as never}>
             <Header<Row> />
           </BGridProvider>
-          <div role="gridcell" data-bgrid-column-id="amount" data-testid="first-cell" />
+          <div role="gridcell" data-hbfs-grid-column-id="amount" data-testid="first-cell" />
         </div>
-        <div role="grid" data-bgrid-root="" data-testid="second-grid">
+        <div role="grid" data-hbfs-grid-root="" data-testid="second-grid">
           <BGridProvider value={{ api: secondApi, customRenderers: {} } as never}>
             <Header<Row> />
           </BGridProvider>
-          <div role="gridcell" data-bgrid-column-id="amount" data-testid="second-cell" />
+          <div role="gridcell" data-hbfs-grid-column-id="amount" data-testid="second-cell" />
         </div>
       </>,
     );

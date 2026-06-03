@@ -1,4 +1,4 @@
-import { sanitizeFormula } from "@bgrid/core";
+import { sanitizeFormula } from "@hbfs-grid/core";
 import ExcelJS from "exceljs";
 import { styleCell } from "./style-cell";
 
@@ -19,7 +19,7 @@ const toCellValue = (value: unknown): ExcelJS.CellValue => {
   return sanitizeFormula(String(value));
 };
 
-/** Builds an .xlsx as bytes. ExcelJS is a peer dependency of @bgrid/export-excel. */
+/** Builds an .xlsx as bytes. ExcelJS is a peer dependency of @hbfs-grid/export-excel. */
 export const buildExcelWorkbook = async (input: ExcelExportInput): Promise<Uint8Array> => {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet(input.sheetName ?? "Sheet1");

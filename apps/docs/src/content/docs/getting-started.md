@@ -1,28 +1,28 @@
 ---
 title: Getting started
-summary: Install bgrid, render a grid against the in-memory adapter, and add batteries.
+summary: Install hbfs-grid, render a grid against the in-memory adapter, and add batteries.
 group: start
 order: 1
 ---
 
-`bgrid` is a framework-agnostic data grid. The required, neutral packages are
-`@bgrid/core` (pure logic) and `@bgrid/react` (a structural-CSS-only React shell).
+`hbfs-grid` is a framework-agnostic data grid. The required, neutral packages are
+`@hbfs-grid/core` (pure logic) and `@hbfs-grid/react` (a structural-CSS-only React shell).
 Everything visual is optional batteries you opt into.
 
 ## Install
 
 ```sh
-bun add @bgrid/core @bgrid/react
+bun add @hbfs-grid/core @hbfs-grid/react
 # optional batteries
-bun add @bgrid/themes @bgrid/base-ui
+bun add @hbfs-grid/themes @hbfs-grid/base-ui
 ```
 
 ## Render a grid
 
 ```tsx
-import { InMemoryAdapter, type ColumnDef } from "@bgrid/core";
-import { BGrid, useGridApi } from "@bgrid/react";
-import "@bgrid/react/styles.css";
+import { InMemoryAdapter, type ColumnDef } from "@hbfs-grid/core";
+import { BGrid, useGridApi } from "@hbfs-grid/react";
+import "@hbfs-grid/react/styles.css";
 
 interface Row {
   id: string;
@@ -52,6 +52,6 @@ export const Example = () => {
 };
 ```
 
-That grid is fully functional and headless. Add `@bgrid/themes` CSS imports and the
-`@bgrid/base-ui` controls when you want a styled, batteries-included experience —
+That grid is fully functional and headless. Add `@hbfs-grid/themes` CSS imports and the
+`@hbfs-grid/base-ui` controls when you want a styled, batteries-included experience —
 see [Headless vs batteries-included](./headless-vs-batteries).

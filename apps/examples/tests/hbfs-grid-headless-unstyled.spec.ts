@@ -9,8 +9,8 @@ test.beforeEach(async ({ page }) => {
 test("renders rows with structural CSS only and no theme attribute", async ({ page }) => {
   const shell = page.locator("[data-headless-unstyled]");
   await expect(shell).toBeVisible();
-  await expect(shell).not.toHaveAttribute("data-bgrid-theme", /.+/);
-  await expect(page.locator("[data-headless-unstyled] [data-bgrid-row-id]").first()).toBeVisible();
+  await expect(shell).not.toHaveAttribute("data-hbfs-grid-theme", /.+/);
+  await expect(page.locator("[data-headless-unstyled] [data-hbfs-grid-row-id]").first()).toBeVisible();
 });
 
 test("unstyled headless grid has zero axe violations", async ({ page }) => {

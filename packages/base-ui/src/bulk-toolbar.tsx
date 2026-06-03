@@ -1,4 +1,4 @@
-import type { GridToolbarContext } from "@bgrid/react";
+import type { GridToolbarContext } from "@hbfs-grid/react";
 
 export interface BGridBulkToolbarProps<TRow> {
   context: GridToolbarContext<TRow>;
@@ -16,16 +16,16 @@ export const BGridBulkToolbar = <TRow,>({ context }: BGridBulkToolbarProps<TRow>
   if (!selection.isAllMatching && (selection.count ?? 0) === 0) return null;
 
   const countLabel = selection.isAllMatching
-    ? messages("bgrid.bulk.allMatching", "All matching rows selected")
-    : messages("bgrid.bulk.count", `${selection.count ?? 0} selected`);
+    ? messages("hbfs-grid.bulk.allMatching", "All matching rows selected")
+    : messages("hbfs-grid.bulk.count", `${selection.count ?? 0} selected`);
 
   return (
     <div
-      className="bgrid-bulk-toolbar"
+      className="hbfs-grid-bulk-toolbar"
       role="region"
-      aria-label={messages("bgrid.bulk.label", "Bulk actions")}
+      aria-label={messages("hbfs-grid.bulk.label", "Bulk actions")}
     >
-      <span className="bgrid-toolbar-selection">{countLabel}</span>
+      <span className="hbfs-grid-toolbar-selection">{countLabel}</span>
       {bulkActions.map((action) => {
         const { visible, disabled } = resolveBulkAction(action);
         if (!visible) return null;
@@ -34,8 +34,8 @@ export const BGridBulkToolbar = <TRow,>({ context }: BGridBulkToolbarProps<TRow>
           <button
             key={action.id}
             type="button"
-            data-bgrid-action-id={action.id}
-            className={action.tone ? `bgrid-cell-tone-${action.tone}` : undefined}
+            data-hbfs-grid-action-id={action.id}
+            className={action.tone ? `hbfs-grid-cell-tone-${action.tone}` : undefined}
             disabled={disabled || pending}
             aria-busy={pending ? "true" : undefined}
             onClick={() => runBulkAction(action)}
@@ -44,8 +44,8 @@ export const BGridBulkToolbar = <TRow,>({ context }: BGridBulkToolbarProps<TRow>
           </button>
         );
       })}
-      <button type="button" className="bgrid-bulk-clear" onClick={() => selection.clear()}>
-        {messages("bgrid.bulk.clear", "Clear")}
+      <button type="button" className="hbfs-grid-bulk-clear" onClick={() => selection.clear()}>
+        {messages("hbfs-grid.bulk.clear", "Clear")}
       </button>
     </div>
   );
