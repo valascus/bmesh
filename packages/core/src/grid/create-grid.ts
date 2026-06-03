@@ -72,6 +72,7 @@ import {
 } from "./range-planner";
 import { createRowCache } from "./row-cache";
 import { createDefaultScheduler } from "./scheduler";
+import { getDefaultState as buildDefaultState } from "./state-codec";
 import { createSubscriptionsStore } from "./subscriptions";
 import { validateAggregations, validateGroupBy } from "./group-validation";
 import {
@@ -2471,6 +2472,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         result.aggregations = currentViewQuery.aggregations;
       }
       return result;
+    },
+    getDefaultState() {
+      return buildDefaultState(normalized);
+    },
+    getNormalizedColumns() {
+      return normalized;
     },
     setSelection(selection) {
       const guard = ensureNotDestroyed();

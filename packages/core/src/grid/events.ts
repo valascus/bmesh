@@ -154,4 +154,9 @@ export type GridWarningEvent =
       actionId: string;
       reason: "target-removed";
       message: string;
+    }
+  | {
+      kind: "state-url-restore-failed";
+      reason: "decode" | "parse" | "version" | "oversize" | "apply";
+      message: string;
     };

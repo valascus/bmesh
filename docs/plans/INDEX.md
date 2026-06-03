@@ -43,7 +43,7 @@
 | 11 | Actions + context menu + bulk toolbar | - [x] | - [x] |
 | 12 | Select-all-across-pages | - [x] | - [x] |
 | 13 | Live updates | - [x] | - [x] |
-| 14 | State persistence + URL sync | - [x] | - [ ] |
+| 14 | State persistence + URL sync | - [x] | - [x] |
 | 15 | Export + print | - [x] | - [ ] |
 | 16 | Adapter kit + REST adapter | - [x] | - [ ] |
 | 17 | DevExtreme DataSourceLoader adapter | - [x] | - [ ] |
@@ -330,7 +330,7 @@
 
 ## Phase 14 — State persistence + URL sync
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ☑ plan written, implementation complete · **Plan file:** [2026-06-02-phase-14-state-persistence-url-sync.md](./2026-06-02-phase-14-state-persistence-url-sync.md)
 
 **Scope.** Versioned `GridState` JSON shape covering columns (order/widths/visibility/pinning), sort, filter, groupBy, expandedGroups, expandedDetail, selection. `gridApi.getState()` / `gridApi.applyState(state, { partial?: boolean })`. `serializeState(state) → string` (base64+JSON default), `deserializeState(s) → state` with version migrations. `useUrlState(api, opts)` React hook: read URL hash on mount → apply, subscribe to state changes → debounced write back, listen to `popstate` → re-apply. **Carryover from Phase 7:** match `applyState({partial:true})` field-clearing semantics — `filter`/`columnFilters` currently honor key-presence (so `undefined` clears), while `sort`/`groupBy` use a defined-check (so `undefined` keeps the current value). URL round-trip needs a single rule for all fields.
 

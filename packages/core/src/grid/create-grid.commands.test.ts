@@ -1384,3 +1384,15 @@ describe("createGrid all-matching ingress filter equality (T0.3)", () => {
     grid.destroy();
   });
 });
+
+describe("createGrid default-state + normalized-column introspection", () => {
+  it("getDefaultState derives column order from the schema with empty fields", () => {
+    const grid = createGrid({ adapter: makeAdapter(), getRowId: (r) => r.id, enabled: false });
+    const state = grid.getDefaultState();
+    expect(state.version).toBe(3);
+    expect(state.columns.order).toEqual(grid.getNormalizedColumns().map((c) => c.id));
+    expect(state.sort).toEqual([]);
+    expect(state.selection).toEqual({ kind: "explicit", rowIds: [] });
+    grid.destroy();
+  });
+});

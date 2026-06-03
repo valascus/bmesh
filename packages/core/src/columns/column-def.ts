@@ -24,6 +24,8 @@ export interface ColumnBase<TRow> {
   pinned?: "start" | "end";
   valueGetter?: ValueGetter<TRow>;
   filterOperators?: readonly Operator[];
+  /** DEV-only: a one-time console.warn fires when this column's filter value is serialized. No redaction in v1. */
+  sensitive?: boolean;
 }
 
 export interface FieldColumnBase<TRow> extends ColumnBase<TRow> {

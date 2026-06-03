@@ -10,7 +10,7 @@ import type {
 } from "../adapter/query";
 import type { ColumnFilterModel } from "../filtering/column-filter-model";
 import type { Selection } from "../selection/selection";
-import type { ColumnOverlay } from "./column-overlay";
+import type { ColumnOverlay, NormalizedColumn } from "./column-overlay";
 import type { RowFormatConfig } from "./conditional-format";
 import type { GridDiagnosticEvent } from "./diagnostic";
 import type {
@@ -145,6 +145,9 @@ export interface GridApi<TRow> {
     opts: ApplyStateOptions & { partial: true },
   ): AdapterResult<void>;
   getState(): GridState<TRow>;
+  getDefaultState(): GridState<TRow>;
+  /** @internal Columns the grid was constructed with, for sensitive-filter detection by useUrlState. */
+  getNormalizedColumns(): readonly NormalizedColumn<TRow>[];
   setSelection(selection: Selection<TRow>): AdapterResult<void>;
   /**
    * Escalate to an all-matching selection over the current effective filter. Builds the

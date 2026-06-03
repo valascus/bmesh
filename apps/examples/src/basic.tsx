@@ -25,6 +25,7 @@ import {
   useContextMenuState,
   useGridApi,
   useSelectionBanner,
+  useUrlState,
 } from "@bgrid/react";
 import "@bgrid/react/styles.css";
 import "@bgrid/themes/tokens.css";
@@ -288,6 +289,10 @@ export const BasicExample = () => {
       "bgrid-row-tone-danger": (row: Row) => row.status === "hold",
     },
   });
+
+  // Persist the grid view (sort/filter/columns/grouping) to the URL hash so the
+  // example is shareable and survives reloads. `namespace: "demo"` is the hash key.
+  useUrlState(api, { namespace: "demo" });
 
   const { menu, close } = useContextMenuState(api);
   // Pass `api` so the dialog auto-dismisses (and warns) if the target row is deleted while open.

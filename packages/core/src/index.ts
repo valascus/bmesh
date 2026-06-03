@@ -177,6 +177,15 @@ export { createDefaultScheduler } from "./grid/scheduler";
 export type { Scheduler } from "./grid/scheduler";
 export { cycleSort } from "./grid/sort-cycle";
 export type { SortCycleOptions } from "./grid/sort-cycle";
+export {
+  DEFAULT_STATE_PROJECTION,
+  MAX_SERIALIZED_STATE_LENGTH,
+  deserializeState,
+  getDefaultState,
+  serializeState,
+  stateEquals,
+} from "./grid/state-codec";
+export type { SerializeStateOptions, StateFieldKey } from "./grid/state-codec";
 export type { ViewportState } from "./grid/viewport";
 export { InMemoryAdapter, aggregateInMemoryRows } from "./in-memory-adapter/in-memory-adapter";
 export type { InMemoryAdapterOptions, NullSortPolicy } from "./in-memory-adapter/in-memory-adapter";

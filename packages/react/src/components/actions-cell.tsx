@@ -78,23 +78,19 @@ export const ActionsCell = <TRow,>({
   };
 
   if (visible.length <= displayMax) {
-    return (
-      <div className="bgrid-actions-cell" data-bgrid-row-id={rowId}>
-        {visible.map(renderButton)}
-      </div>
-    );
+    return <div className="bgrid-actions-cell">{visible.map(renderButton)}</div>;
   }
 
   if (renderKebab) {
     return (
-      <div className="bgrid-actions-cell" data-bgrid-row-id={rowId}>
+      <div className="bgrid-actions-cell">
         {renderKebab({ actions: visible, run, isPending: (id) => runner.isPending(id) })}
       </div>
     );
   }
 
   return (
-    <div className="bgrid-actions-cell" data-bgrid-row-id={rowId}>
+    <div className="bgrid-actions-cell">
       <button
         type="button"
         className="bgrid-actions-kebab"
