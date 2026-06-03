@@ -20,6 +20,7 @@
         "babel-plugin-react-compiler": "19.1.0-rc.3",
         "happy-dom": "^20.9.0",
         "hono": "^4.0.0",
+        "i18next": "^26.3.0",
         "oxfmt": "^0.49.0",
         "oxlint": "^1.64.0",
         "postcss": "^8.5.14",
@@ -40,7 +41,9 @@
         "@base-ui/react": "^1.4.1",
         "@bgrid/base-ui": "workspace:*",
         "@bgrid/core": "workspace:*",
+        "@bgrid/multi-grid": "workspace:*",
         "@bgrid/react": "workspace:*",
+        "@bgrid/finance": "workspace:*",
         "@bgrid/themes": "workspace:*",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
@@ -56,10 +59,31 @@
     "packages/adapter-devextreme": {
       "name": "@bgrid/adapter-devextreme",
       "version": "0.0.0",
+      "dependencies": {
+        "@bgrid/adapter-kit": "workspace:*",
+        "@bgrid/core": "workspace:*",
+      },
+    },
+    "packages/adapter-kit": {
+      "name": "@bgrid/adapter-kit",
+      "version": "0.0.0",
+      "dependencies": {
+        "@bgrid/core": "workspace:*",
+      },
+      "peerDependencies": {
+        "hono": "^4.0.0",
+      },
+      "optionalPeers": [
+        "hono",
+      ],
     },
     "packages/adapter-rest": {
       "name": "@bgrid/adapter-rest",
       "version": "0.0.0",
+      "dependencies": {
+        "@bgrid/adapter-kit": "workspace:*",
+        "@bgrid/core": "workspace:*",
+      },
     },
     "packages/base-ui": {
       "name": "@bgrid/base-ui",
@@ -102,13 +126,22 @@
     "packages/i18n-i18next": {
       "name": "@bgrid/i18n-i18next",
       "version": "0.0.0",
+      "dependencies": {
+        "@bgrid/core": "workspace:*",
+      },
       "peerDependencies": {
-        "i18next": "^25.0.0",
+        "i18next": "^26.3.0",
       },
     },
     "packages/multi-grid": {
       "name": "@bgrid/multi-grid",
       "version": "0.0.0",
+      "peerDependencies": {
+        "@bgrid/core": "workspace:*",
+        "@bgrid/react": "workspace:*",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
+      },
     },
     "packages/react": {
       "name": "@bgrid/react",
@@ -124,6 +157,14 @@
     "packages/finance": {
       "name": "@bgrid/finance",
       "version": "0.0.0",
+      "dependencies": {
+        "@bgrid/core": "workspace:*",
+        "@bgrid/react": "workspace:*",
+      },
+      "peerDependencies": {
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
+      },
     },
     "packages/themes": {
       "name": "@bgrid/themes",
@@ -192,6 +233,8 @@
     "@bcoe/v8-coverage": ["@bcoe/v8-coverage@1.0.2", "", {}, "sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA=="],
 
     "@bgrid/adapter-devextreme": ["@bgrid/adapter-devextreme@workspace:packages/adapter-devextreme"],
+
+    "@bgrid/adapter-kit": ["@bgrid/adapter-kit@workspace:packages/adapter-kit"],
 
     "@bgrid/adapter-rest": ["@bgrid/adapter-rest@workspace:packages/adapter-rest"],
 
@@ -977,7 +1020,7 @@
 
     "human-id": ["human-id@4.1.3", "", { "bin": { "human-id": "dist/cli.js" } }, "sha512-tsYlhAYpjCKa//8rXZ9DqKEawhPoSytweBC2eNvcaDK+57RZLHGqNs3PZTQO6yekLFSuvA6AlnAfrw1uBvtb+Q=="],
 
-    "i18next": ["i18next@25.10.10", "", { "dependencies": { "@babel/runtime": "^7.29.2" }, "peerDependencies": { "typescript": "^5 || ^6" }, "optionalPeers": ["typescript"] }, "sha512-cqUW2Z3EkRx7NqSyywjkgCLK7KLCL6IFVFcONG7nVYIJ3ekZ1/N5jUsihHV6Bq37NfhgtczxJcxduELtjTwkuQ=="],
+    "i18next": ["i18next@26.3.0", "", { "peerDependencies": { "typescript": "^5 || ^6" }, "optionalPeers": ["typescript"] }, "sha512-gHSgGpUXVmuqE2El1W61DmxeyeTlFfZgdJRWMo9jScAn5pu7TuTuiccb1zh3E2J9hEBVGJ23+96x0ieBhfuIHA=="],
 
     "iconv-lite": ["iconv-lite@0.7.2", "", { "dependencies": { "safer-buffer": ">= 2.1.2 < 3.0.0" } }, "sha512-im9DjEDQ55s9fL4EYzOAv0yMqmMBSZp6G0VvFyTMPKWxiSBHUj9NW/qqLmXUwXrrM7AvqSlTCfvqRb0cM8yYqw=="],
 

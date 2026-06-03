@@ -1,3 +1,67 @@
 # @bgrid/adapter-devextreme
 
-DevExtreme-compatible adapter package. Phase 0 contains only the package skeleton.
+DevExtreme DataSource-loader adapter for `@bgrid`, built on `@bgrid/adapter-kit`.
+It is a wire-agnostic `Query ⇄ LoadOptions` translator behind a structural
+`DataSourceLoaderStore` seam: it translates a core `Query` into a DevExtreme
+`LoadOptions` object, calls `store.load(loadOptions)`, and maps the
+`LoadResultObject` (including its `groupCount`) back into a `GetRowsResponse`.
+
+There is **no hard `devextreme` dependency** — the `LoadOptions` / `LoadResultObject`
+shapes are declared structurally and are compatible with the real package's types.
+
+Tier: optional adapter. Depends on `@bgrid/core` + `@bgrid/adapter-kit` types only;
+never `@bgrid/react`.
+
+## Usage
+
+```ts
+import {
+  createDataSourceLoaderAdapter,
+  createHttpDataSourceLoaderStore,
+} from "@bgrid/adapter-devextreme";
+
+const store = createHttpDataSourceLoaderStore({ url: "/api/load" });
+
+const adapter = createDataSourceLoaderAdapter({
+  store,
+  columns,
+  capabilities: {
+    filtering: { enabled: true, operators: ["eq"] },
+    sorting: { enabled: true, multi: true },
+    grouping: { enabled: true },
+    aggregations: { enabled: true, functions: ["sum"] },
+    totalCount: "exact",
+  },
+});
+```
+
+## Translation
+
+- **Query → LoadOptions** (`translateQuery`): range → `skip`/`take`, sort →
+  `{selector, desc}` descriptors, filter → the array DSL (`translateFilter`),
+  groupBy → collapsed `group` descriptors, aggregations → `groupSummary` (grouped)
+  or `totalSummary` (flat). `requireTotalCount` is always set; `requireGroupCount`
+  only when grouped.
+- **Filter DSL** (`translateFilter`): produces binary `[selector, token, value]`,
+  combinator arrays `[expr, "and"|"or", expr, ...]`, and unary negation
+  `["!", expr]`. Operator coverage matches the loadOptions tokens
+  (`= <> > >= < <= contains startswith endswith`, plus `isNull`/`isNotNull` →
+  `= null` / `<> null`). Operators outside this set (Between, In, NotIn) surface
+  as a `validation` `GridError`, so advertise only what your server honors.
+- **LoadResultObject → GetRowsResponse** (`mapResult`): flat data → flat response
+  with the leaf `totalCount`; `GroupItem[]` → grouped response carrying both the
+  leaf `totalCount` and the top-level `groupCount` (T0.9). Each `GroupItem.summary`
+  positional array is re-keyed onto the requested aggregation `as` names (a length
+  mismatch is an `adapter` error) and the tree is reconstructed via the kit's
+  `buildGroupRows`.
+
+## The store seam
+
+`DataSourceLoaderStore.load(loadOptions, ctx?)` is the only network touch-point.
+`createHttpDataSourceLoaderStore({ url, fetch?, headers?, timeoutMs? })` is the
+default impl: it POSTs the `LoadOptions` as a JSON body to `url` (matching the
+`POST /load` endpoint of the `@bgrid/core/testing` fixture and the server
+`GridRequest`/`GridResponse` contract) and throws a `DataSourceLoaderHttpError` on
+a non-OK status, which the adapter maps to the correct `GridError` kind via the
+kit's `mapHttpError`. Any other DevExtreme-compatible back-end can be plugged in
+by implementing the seam directly.

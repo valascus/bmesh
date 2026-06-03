@@ -7,6 +7,16 @@ const workspaceAlias = {
   "@bgrid/react": resolve("packages/react/src/index.ts"),
   "@bgrid/base-ui": resolve("packages/base-ui/src/index.ts"),
   "@bgrid/export-excel": resolve("packages/export-excel/src/index.ts"),
+  // Leaf packages. Place "/testing" (and longer) keys before their shorter
+  // prefix so the most specific subpath wins (Vite does not guarantee
+  // longest-match), mirroring how "@bgrid/core/testing" precedes "@bgrid/core".
+  "@bgrid/adapter-kit/testing": resolve("packages/adapter-kit/src/testing/index.ts"),
+  "@bgrid/adapter-kit": resolve("packages/adapter-kit/src/index.ts"),
+  "@bgrid/adapter-rest": resolve("packages/adapter-rest/src/index.ts"),
+  "@bgrid/adapter-devextreme": resolve("packages/adapter-devextreme/src/index.ts"),
+  "@bgrid/finance": resolve("packages/finance/src/index.ts"),
+  "@bgrid/multi-grid": resolve("packages/multi-grid/src/index.ts"),
+  "@bgrid/i18n-i18next": resolve("packages/i18n-i18next/src/index.ts"),
 };
 
 export default defineConfig({
@@ -45,6 +55,18 @@ export default defineConfig({
           name: "base-ui",
           environment: "happy-dom",
           include: ["packages/base-ui/**/*.test.ts", "packages/base-ui/**/*.test.tsx"],
+        },
+      },
+      {
+        resolve: { alias: workspaceAlias },
+        test: {
+          name: "leaf-dom",
+          environment: "happy-dom",
+          // DOM-bearing leaf tests (.test.tsx). Pure-logic leaf .test.ts files
+          // are covered by the node project.
+          include: [
+            "packages/{adapter-kit,adapter-rest,adapter-devextreme,finance,multi-grid,i18n-i18next}/**/*.test.tsx",
+          ],
         },
       },
     ],

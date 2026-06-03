@@ -28,6 +28,8 @@
   --bgrid-header-fg: #2d3742;
   --bgrid-header-border-block-end: #c9d1d9;
   --bgrid-header-resize-handle-color: #8a98a6;
+  --bgrid-paired-highlight-bg: #fff3bf;
+  --bgrid-paired-highlight-accent: #f08c00;
 }
 
 :where([data-bgrid-theme="light"] .bgrid) {
@@ -65,6 +67,14 @@
 
 :where([data-bgrid-theme="light"] .bgrid-row-selected) {
   background: var(--bgrid-row-selected-bg);
+}
+
+/* Multi-grid partner highlight (Phase 19). Applied to the public row box via the T0.7 highlight
+ * path; the coordinator passes the dotless `bgrid-paired-highlight` classList token. */
+:where([data-bgrid-theme="light"] .bgrid-row.bgrid-paired-highlight),
+:where([data-bgrid-theme="light"] .bgrid-pinned-row.bgrid-paired-highlight) {
+  background-color: var(--bgrid-paired-highlight-bg);
+  box-shadow: inset 2px 0 0 0 var(--bgrid-paired-highlight-accent);
 }
 
 :where([data-bgrid-theme="light"] .bgrid-cell-selected) {

@@ -1,0 +1,98 @@
+:where(.bgrid-cell-finance) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 4px;
+  font-size: var(--bgrid-font-size);
+  line-height: 1.2;
+}
+
+:where(.bgrid-cell-finance-status),
+:where(.bgrid-cell-finance-delta) {
+  padding-block: 1px;
+  padding-inline: 6px;
+}
+
+:where(.bgrid-cell-tone-danger) {
+  background: var(--bgrid-tone-danger-bg);
+  color: var(--bgrid-tone-danger-fg);
+  border: 1px solid var(--bgrid-tone-danger-border);
+}
+
+:where(.bgrid-cell-tone-success) {
+  background: var(--bgrid-tone-success-bg);
+  color: var(--bgrid-tone-success-fg);
+  border: 1px solid var(--bgrid-tone-success-border);
+}
+
+:where(.bgrid-cell-tone-warning) {
+  background: var(--bgrid-tone-warning-bg);
+  color: var(--bgrid-tone-warning-fg);
+  border: 1px solid var(--bgrid-tone-warning-border);
+}
+
+:where(.bgrid-cell-tone-info) {
+  background: var(--bgrid-tone-info-bg);
+  color: var(--bgrid-tone-info-fg);
+  border: 1px solid var(--bgrid-tone-info-border);
+}
+
+:where(.bgrid-cell-tone-neutral) {
+  background: var(--bgrid-tone-neutral-bg);
+  color: var(--bgrid-tone-neutral-fg);
+  border: 1px solid var(--bgrid-tone-neutral-border);
+}
+
+:where(.bgrid-cell-finance-arrow) {
+  font-size: 0.85em;
+  line-height: 1;
+}
+
+:where(.bgrid-cell-finance-confidence) {
+  gap: 6px;
+}
+
+:where(.bgrid-cell-finance-confidence-track) {
+  position: relative;
+  flex: 1 1 auto;
+  block-size: 6px;
+  min-inline-size: 32px;
+  border-radius: 3px;
+  background: var(--bgrid-tone-neutral-bg);
+  overflow: hidden;
+}
+
+:where(.bgrid-cell-finance-confidence-fill) {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: calc(clamp(0, var(--bgrid-confidence-value, 0), 1) * 100%);
+  background: var(--bgrid-color-accent);
+}
+
+:where(.bgrid-cell-finance-confidence-text) {
+  flex: 0 0 auto;
+  color: var(--bgrid-color-muted);
+  font-variant-numeric: var(--bgrid-numeric-font-variant);
+}
+
+:where(.bgrid-row-break) {
+  background: var(--bgrid-tone-danger-bg);
+}
+
+:where(.bgrid-row-matched) {
+  background: var(--bgrid-tone-success-bg);
+}
+
+:where(.bgrid-row-pending) {
+  background: var(--bgrid-tone-warning-bg);
+}
+
+:where(.bgrid-row-escalated) {
+  background: var(--bgrid-tone-info-bg);
+}

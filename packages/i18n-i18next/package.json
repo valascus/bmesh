@@ -16,7 +16,10 @@
   "scripts": {
     "build": "tsdown src/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap"
   },
+  "dependencies": {
+    "@bgrid/core": "workspace:*"
+  },
   "peerDependencies": {
-    "i18next": "^25.0.0"
+    "i18next": "^26.3.0"
   }
 }

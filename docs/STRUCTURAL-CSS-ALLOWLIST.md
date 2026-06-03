@@ -103,3 +103,26 @@ selection-aware bulk toolbar: `.bgrid-actions-cell`, `.bgrid-actions-kebab`,
 `.bgrid-bulk-clear`, and `.bgrid-toolbar-selection`. These follow the same policy — structural
 layout only, zero visual opinions — and pair with the reserved `.bgrid-cell-tone-*` tone
 classes that `@bgrid/themes` colors.
+
+## Finance class-name contract (Phase 18)
+
+`@bgrid/finance` emits structural-only class names on its cell content:
+`bgrid-cell-finance`, `bgrid-cell-finance-status`, `bgrid-cell-finance-delta`,
+`bgrid-cell-finance-confidence` (+ `-track` / `-fill` / `-text`),
+`bgrid-cell-finance-arrow`, and `bgrid-cell-tone-{danger,success,warning,info,neutral}`,
+plus a `data-bgrid-cell-finance-state` hook. The row-convention classes
+`bgrid-row-{break,matched,pending,escalated}` are wired by consumers through
+`rowClassName`/`rowClassRules` (Phase 10). All colors for these live in
+`@bgrid/themes/finance.css` under `:where(...)` zero-specificity selectors;
+`packages/react/src/styles.css` never references them, so the structural audit
+rules are unchanged.
+
+## Multi-grid (Phase 19)
+
+`@bgrid/multi-grid` renders a structural `.bgrid-multi-grid` container
+(`data-bgrid-multi-grid-layout="side-by-side" | "stacked"`) with two
+`.bgrid-multi-grid-pane` children. These ship in `@bgrid/multi-grid` and carry
+layout only. The partner-highlight color contract is `.bgrid-paired-highlight`
+(applied to the public `.bgrid-row` / `.bgrid-pinned-row` box via the T0.7
+highlight path); colors live in `@bgrid/themes` (`light.css` / `dark.css`), never
+in the package CSS.

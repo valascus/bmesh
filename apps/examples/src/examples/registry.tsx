@@ -9,6 +9,8 @@ import { FilteringExample } from "./filtering";
 import { GroupingExample } from "./grouping";
 import { InteractionsExample } from "./interactions";
 import { LiveExample } from "./live";
+import { MultiGridExample } from "./multi-grid";
+import { FinanceExample } from "./finance";
 import { SelectAllExample } from "./select-all";
 import { StickyPinnedExample } from "./sticky-pinned";
 import { UrlStateExample } from "./url-state";
@@ -32,6 +34,8 @@ export const exampleRegistry: Record<string, ComponentType> = {
   export: ExportExample,
   virtualization: VirtualizationExample,
   "url-state": UrlStateExample,
+  finance: FinanceExample,
+  "multi-grid": MultiGridExample,
   // The themes visual-regression target reuses the plain basic grid (stable pixels).
   themes: BasicExample,
 };

@@ -47,8 +47,8 @@
 | 15 | Export + print | - [x] | - [x] |
 | 16 | Adapter kit + REST adapter | - [x] | - [ ] |
 | 17 | DevExtreme DataSourceLoader adapter | - [x] | - [ ] |
-| 18 | Finance helpers | - [x] | - [ ] |
-| 19 | Multi-grid | - [x] | - [ ] |
+| 18 | Finance helpers | - [x] | - [x] |
+| 19 | Multi-grid | - [x] | - [x] |
 | 20 | i18n bridge | - [x] | - [ ] |
 | — | Release foundation (pre-21: npm scope lock + trusted-publish bootstrap) | - [x] | - [ ] |
 | 21 | Docs site + examples | - [x] | - [ ] |

@@ -2,6 +2,9 @@
   "files": [],
   "references": [
     {
+      "path": "./packages/adapter-kit"
+    },
+    {
       "path": "./packages/adapter-devextreme"
     },
     {
