@@ -1,0 +1,26 @@
+---
+import ExampleEmbed from "../components/ExampleEmbed.astro";
+import DocsLayout from "../layouts/DocsLayout.astro";
+---
+
+<DocsLayout
+  title="Headless vs batteries-included"
+  description="bgrid runs fully headless on @bgrid/core + @bgrid/react, with optional batteries."
+>
+  <p>
+    The required, neutral packages — <code>@bgrid/core</code> and <code>@bgrid/react</code> — render
+    a fully functional grid with structural CSS only. Optional batteries
+    (<code>@bgrid/themes</code>, <code>@bgrid/base-ui</code>, <code>@bgrid/finance</code>) layer on
+    visuals and controls without changing the core.
+  </p>
+
+  <h2>Headless (structural CSS only)</h2>
+  <p>No theme, no BaseUI controls. This is the neutral baseline every feature ships against.</p>
+  <ExampleEmbed id="headless-unstyled" />
+
+  <h2>Batteries-included</h2>
+  <p>
+    The same grid with <code>@bgrid/themes</code> CSS and <code>@bgrid/base-ui</code> controls.
+  </p>
+  <ExampleEmbed id="batteries-basic" />
+</DocsLayout>

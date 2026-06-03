@@ -1,0 +1,15 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPoints": ["../../packages/core/src/index.ts", "../../packages/react/src/index.ts"],
+  "tsconfig": "tsconfig.typedoc.json",
+  "out": "public/api",
+  "plugin": [],
+  "router": "kind",
+  "treatWarningsAsErrors": true,
+  "skipErrorChecking": false,
+  "githubPages": false,
+  "readme": "none",
+  "disableGit": true,
+  "disableSources": true,
+  "name": "bgrid API"
+}

@@ -1,0 +1,186 @@
+import type { ComponentType } from "react";
+import { ActionsExample } from "./actions";
+import { BasicExample } from "./basic";
+import { ColumnUiExample } from "./column-ui";
+import { ConditionalExample } from "./conditional";
+import { DetailExample } from "./detail";
+import { ExportExample } from "./export";
+import { FilteringExample } from "./filtering";
+import { GroupingExample } from "./grouping";
+import { HeadlessUnstyledExample } from "./headless-unstyled";
+import { InteractionsExample } from "./interactions";
+import { LiveExample } from "./live";
+import { MultiGridExample } from "./multi-grid";
+import { FinanceExample } from "./finance";
+import { SelectAllExample } from "./select-all";
+import { StickyPinnedExample } from "./sticky-pinned";
+import type { ExampleDefinition, ExampleManifest } from "./types";
+import { UrlStateExample } from "./url-state";
+import { VirtualizationExample } from "./virtualization";
+
+/**
+ * The single source of truth for every runnable example. Both the examples harness
+ * (`apps/examples/src/main.tsx`, via `?example=<id>`) and the docs React islands
+ * (`apps/docs`, via `getExampleById`) consume this manifest, so a doc page and its Playwright
+ * fixture render byte-identical UI. Every existing `?example=<id>` fixture id is preserved here.
+ *
+ * `usesBatteries` marks entries that mount the optional batteries (`@bgrid/themes` /
+ * `@bgrid/base-ui`). `batteries-basic` is the default; `headless-unstyled` is the deliberately
+ * unstyled, structural-CSS-only baseline.
+ */
+export const examples: ExampleManifest = [
+  {
+    id: "batteries-basic",
+    title: "Batteries-included grid",
+    summary: "The full grid with @bgrid/themes and @bgrid/base-ui controls mounted.",
+    usesBatteries: true,
+    component: BasicExample,
+  },
+  {
+    id: "headless-unstyled",
+    title: "Headless, unstyled grid",
+    summary: "Structural CSS only — no themes, no BaseUI controls. The neutral baseline.",
+    usesBatteries: false,
+    component: HeadlessUnstyledExample,
+  },
+  // Existing harness fixtures. Each id is targeted by a Playwright spec (`?example=<id>`); the
+  // ids must stay stable. They mount the themed example shell, so `usesBatteries: true`.
+  {
+    id: "basic",
+    title: "Basic grid",
+    summary: "A plain, stable representative grid and the themes visual-regression target.",
+    usesBatteries: true,
+    component: BasicExample,
+  },
+  {
+    id: "conditional",
+    title: "Conditional formatting",
+    summary: "Cell/row class rules and inline styles driven by row data.",
+    usesBatteries: true,
+    component: ConditionalExample,
+  },
+  {
+    id: "actions",
+    title: "Actions, context menu, bulk toolbar",
+    summary: "Row actions, a context menu, and a selection-driven bulk toolbar.",
+    usesBatteries: true,
+    component: ActionsExample,
+  },
+  {
+    id: "select-all",
+    title: "Select all",
+    summary: "Header select-all across the filtered, virtualized result set.",
+    usesBatteries: true,
+    component: SelectAllExample,
+  },
+  {
+    id: "live",
+    title: "Live updates",
+    summary: "Streaming row patches with change-flash highlighting.",
+    usesBatteries: true,
+    component: LiveExample,
+  },
+  {
+    id: "detail",
+    title: "Detail rows",
+    summary: "Expandable detail rows rendered beneath their parent row.",
+    usesBatteries: true,
+    component: DetailExample,
+  },
+  {
+    id: "grouping",
+    title: "Grouping",
+    summary: "Row grouping with collapsible group headers and aggregates.",
+    usesBatteries: true,
+    component: GroupingExample,
+  },
+  {
+    id: "filtering",
+    title: "Filtering",
+    summary: "Column filters narrowing the result set through the adapter query.",
+    usesBatteries: true,
+    component: FilteringExample,
+  },
+  {
+    id: "column-ui",
+    title: "Column UI",
+    summary: "Column resize, reorder, and visibility controls.",
+    usesBatteries: true,
+    component: ColumnUiExample,
+  },
+  {
+    id: "sticky-pinned",
+    title: "Sticky and pinned",
+    summary: "Pinned columns and sticky summary rows.",
+    usesBatteries: true,
+    component: StickyPinnedExample,
+  },
+  {
+    id: "interactions",
+    title: "Keyboard interactions",
+    summary: "Keyboard navigation, focus management, and cell activation.",
+    usesBatteries: true,
+    component: InteractionsExample,
+  },
+  {
+    id: "export",
+    title: "Export and print",
+    summary: "CSV / TSV copy and an Excel export of the current result set.",
+    usesBatteries: true,
+    component: ExportExample,
+  },
+  {
+    id: "virtualization",
+    title: "Virtualization",
+    summary: "Row virtualization across a large, scrollable dataset.",
+    usesBatteries: true,
+    component: VirtualizationExample,
+  },
+  {
+    id: "url-state",
+    title: "URL state sync",
+    summary: "Serialize and restore grid state through the URL hash.",
+    usesBatteries: true,
+    component: UrlStateExample,
+  },
+  {
+    id: "finance",
+    title: "Finance cells",
+    summary: "Status badges, signed deltas, and confidence bars from @bgrid/finance.",
+    usesBatteries: true,
+    component: FinanceExample,
+  },
+  {
+    id: "multi-grid",
+    title: "Multi-grid",
+    summary: "Coordinated multiple grids sharing selection and layout.",
+    usesBatteries: true,
+    component: MultiGridExample,
+  },
+  // The themes visual-regression target reuses the plain basic grid (stable pixels).
+  {
+    id: "themes",
+    title: "Themes",
+    summary: "The basic grid reused as the themes visual-regression fixture.",
+    usesBatteries: true,
+    component: BasicExample,
+  },
+];
+
+export const getExampleById = (id: string): ExampleDefinition | undefined =>
+  examples.find((example) => example.id === id);
+
+/** The example mounted when no `?example=<id>` is supplied (or an unknown id is requested). */
+export const DEFAULT_EXAMPLE_KEY = "batteries-basic";
+
+/**
+ * Resolve a requested `?example=<key>` to a component, falling back to the default example for
+ * `null` or unknown keys. Kept for the harness router and any code still importing it from the
+ * (now derived) registry.
+ */
+export const resolveExample = (key: string | null): ComponentType => {
+  const fallback = getExampleById(DEFAULT_EXAMPLE_KEY);
+  if (!fallback)
+    throw new Error(`examples manifest is missing the default "${DEFAULT_EXAMPLE_KEY}"`);
+  return (key !== null ? getExampleById(key)?.component : undefined) ?? fallback.component;
+};

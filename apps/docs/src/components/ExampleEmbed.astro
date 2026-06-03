@@ -1,0 +1,46 @@
+---
+import { getExampleById } from "@examples/examples/manifest";
+import { ExampleIsland } from "./ExampleIsland";
+
+interface Props {
+  id: string;
+}
+
+const { id } = Astro.props;
+const example = getExampleById(id);
+if (!example) throw new Error(`ExampleEmbed: unknown example id "${id}"`);
+// The examples harness dev server runs on 127.0.0.1:48317 (see apps/examples/vite.config.ts).
+const harnessUrl = `http://127.0.0.1:48317/?example=${id}`;
+---
+
+<figure class="example-embed" data-example-id={id}>
+  <figcaption>
+    <strong>{example.title}</strong>
+    <span>{example.summary}</span>
+  </figcaption>
+  <ExampleIsland id={id} client:only="react" />
+  <p class="example-embed-link">
+    <a href={harnessUrl}>Open in the examples harness</a>
+  </p>
+</figure>
+
+<style>
+  .example-embed {
+    margin: 1.5rem 0;
+    padding: 1rem;
+    border: 1px solid #ddd;
+    border-radius: 0.5rem;
+  }
+
+  .example-embed figcaption {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-block-end: 0.75rem;
+  }
+
+  .example-embed-link {
+    margin-block-start: 0.75rem;
+    font-size: 0.9rem;
+  }
+</style>

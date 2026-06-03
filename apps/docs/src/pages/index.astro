@@ -1,7 +1,21 @@
 ---
-import overview from "../content/overview.md?raw";
+import DocsLayout from "../layouts/DocsLayout.astro";
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 ---
 
-<main>
-  <pre>{overview}</pre>
-</main>
+<DocsLayout
+  title="bgrid"
+  description="A headless, batteries-optional data grid for finance-scale datasets."
+>
+  <p>
+    bgrid is a framework-agnostic TypeScript data grid. Start with the neutral core and React
+    shell, then opt into themes, BaseUI controls, adapters, and finance helpers.
+  </p>
+  <ul>
+    <li><a href={`${base}/getting-started`}>Getting started</a></li>
+    <li><a href={`${base}/headless-vs-batteries`}>Headless vs batteries-included</a></li>
+    <li><a href={`${base}/faq`}>FAQ</a></li>
+    <li><a href={`${base}/api`}>API reference</a></li>
+  </ul>
+</DocsLayout>

@@ -1,5 +1,19 @@
 import { resolve } from "node:path";
-import { defineConfig } from "vitest/config";
+import { defineConfig, type Plugin } from "vitest/config";
+
+// The examples manifest is pure, but importing it transitively pulls in every example component
+// module, which import CSS side effects (`@bgrid/react/styles.css`, `@bgrid/themes/*.css`). The
+// node-environment `examples` project has no CSS pipeline, so stub `.css` imports to empty modules.
+const stubCss = (): Plugin => ({
+  name: "stub-css",
+  enforce: "pre",
+  resolveId(id) {
+    return id.endsWith(".css") ? `\0stub-css:${id}` : null;
+  },
+  load(id) {
+    return id.startsWith("\0stub-css:") ? "export default {};" : null;
+  },
+});
 
 const workspaceAlias = {
   "@bgrid/core/testing": resolve("packages/core/src/testing/index.ts"),
@@ -57,6 +71,18 @@ export default defineConfig({
           name: "base-ui",
           environment: "happy-dom",
           include: ["packages/base-ui/**/*.test.ts", "packages/base-ui/**/*.test.tsx"],
+        },
+      },
+      {
+        plugins: [stubCss()],
+        resolve: { alias: workspaceAlias },
+        test: {
+          name: "examples",
+          environment: "node",
+          // Pure helpers in the examples harness (e.g. the example manifest). The `.test.tsx`
+          // exclude keeps DOM-bearing example tests, if any, out of this no-DOM node project.
+          include: ["apps/examples/src/**/*.test.ts"],
+          exclude: ["**/node_modules/**", "apps/examples/src/**/*.test.tsx"],
         },
       },
       {

@@ -1,0 +1,129 @@
+---
+import Search from "astro-pagefind/components/Search";
+import { getCollection } from "astro:content";
+
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const { title, description = "bgrid documentation" } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const docs = (await getCollection("docs")).sort((a, b) => a.data.order - b.data.order);
+const groups = [
+  { id: "start", label: "Getting started" },
+  { id: "concepts", label: "Concepts" },
+  { id: "features", label: "Features" },
+  { id: "reference", label: "Reference" },
+] as const;
+const groupHref = (id: string): string => `${base.replace(/\/$/, "")}/${id}`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} · bgrid</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+  </head>
+  <body>
+    <a href="#main" class="skip-link">Skip to content</a>
+    <header class="docs-header">
+      <a href={base} class="docs-brand"><strong>bgrid</strong></a>
+      <Search id="search" className="docs-search" data-pagefind-ui />
+    </header>
+    <div class="docs-shell">
+      <nav class="docs-nav" aria-label="Documentation">
+        {
+          groups.map((group) => {
+            const entries = docs.filter((entry) => entry.data.group === group.id);
+            return entries.length === 0 ? null : (
+              <section>
+                <h2>{group.label}</h2>
+                <ul>
+                  {entries.map((entry) => (
+                    <li>
+                      <a href={groupHref(entry.id)}>{entry.data.title}</a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })
+        }
+      </nav>
+      <main id="main" data-pagefind-body>
+        <h1>{title}</h1>
+        <slot />
+      </main>
+    </div>
+  </body>
+</html>
+
+<style>
+  .skip-link {
+    position: absolute;
+    inset-block-start: -3rem;
+    inset-inline-start: 0;
+    padding: 0.5rem 1rem;
+    background: #fff;
+    z-index: 10;
+  }
+
+  .skip-link:focus {
+    inset-block-start: 0;
+  }
+
+  .docs-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 1.5rem;
+    border-block-end: 1px solid #ddd;
+  }
+
+  .docs-search {
+    display: block;
+    max-inline-size: 28rem;
+    inline-size: 100%;
+  }
+
+  .docs-shell {
+    display: grid;
+    grid-template-columns: minmax(12rem, 16rem) 1fr;
+    gap: 2rem;
+    align-items: start;
+    padding: 1.5rem;
+    max-inline-size: 72rem;
+    margin-inline: auto;
+  }
+
+  .docs-nav h2 {
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .docs-nav ul {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 1.5rem;
+  }
+
+  .docs-nav li {
+    margin-block: 0.25rem;
+  }
+
+  main {
+    min-inline-size: 0;
+  }
+
+  @media (max-width: 48rem) {
+    .docs-shell {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

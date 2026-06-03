@@ -2,7 +2,12 @@
   "extends": "astro/tsconfigs/strict",
   "compilerOptions": {
     "composite": true,
-    "noEmit": true
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "paths": {
+      "@examples/*": ["../examples/src/*"]
+    }
   },
+  "references": [{ "path": "../examples" }],
   "include": ["src", "astro.config.mjs"]
 }

@@ -51,7 +51,7 @@
 | 19 | Multi-grid | - [x] | - [x] |
 | 20 | i18n bridge | - [x] | - [ ] |
 | — | Release foundation (pre-21: npm scope lock + trusted-publish bootstrap) | - [x] | - [ ] |
-| 21 | Docs site + examples | - [x] | - [ ] |
+| 21 | Docs site + examples | - [x] | - [x] |
 | 22 | Release prep | - [x] | - [ ] |
 
 ---
@@ -456,7 +456,7 @@
 
 ## Phase 21 — Docs site + examples
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ✅ impl complete · **Plan file:** [2026-06-02-phase-21-docs-site-examples.md](./2026-06-02-phase-21-docs-site-examples.md)
 
 **Scope.** `apps/docs`: Astro documentation site backed by Markdown/MDX files that remain readable directly in the repository. Sections: Getting started, Adapter contract, Column system, Filters, Sorting, Grouping, Selection, Live updates, State persistence, Themes, Finance UI, Multi-grid, i18n, FAQ. Per-feature interactive examples embedded. `apps/examples`: runnable per-adapter examples (InMemory, REST mock, DevExtreme mock, finance dual-grid, ticker live updates). The examples double as integration test fixtures consumed by Playwright tests across earlier phases — wiring already in place; this phase polishes them and adds the docs site.
 

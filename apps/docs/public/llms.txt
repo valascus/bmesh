@@ -1,0 +1,16 @@
+# bgrid
+
+> A framework-agnostic, headless TypeScript data grid for large datasets and account
+> workflows. Required neutral packages: @bgrid/core (pure logic) and @bgrid/react (structural
+> CSS-only React shell). Optional batteries: @bgrid/themes, @bgrid/base-ui, @bgrid/finance,
+> @bgrid/adapter-kit, @bgrid/adapter-rest, @bgrid/adapter-devextreme-datasource-loader,
+> @bgrid/export-excel, @bgrid/i18n-i18next, @bgrid/multi-grid.
+
+## Docs
+
+- [Getting started](https://server-solutions.github.io/bgrid/getting-started): Install and render a grid.
+- [Headless vs batteries-included](https://server-solutions.github.io/bgrid/headless-vs-batteries): What runs without any styling and what each battery adds.
+- [FAQ](https://server-solutions.github.io/bgrid/faq): Scope, batteries, adapters, accessibility.
+- [Migration](https://server-solutions.github.io/bgrid/migration): From DevExtreme or a hand-rolled table.
+- [Recipes](https://server-solutions.github.io/bgrid/recipes): Task-oriented snippets.
+- [API reference](https://server-solutions.github.io/bgrid/api): Generated TypeDoc appendix for @bgrid/core and @bgrid/react.
