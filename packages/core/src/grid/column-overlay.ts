@@ -1,9 +1,10 @@
 import type { ColumnDef, RowAction, ValueGetter } from "../columns/column-def";
+import type { BGridMessages } from "../i18n/messages";
 import type { CellFormatConfig } from "./conditional-format";
 
 export interface FormatContext {
   locale: string;
-  messages: Readonly<Record<string, string>>;
+  messages: BGridMessages;
   now(): number;
 }
 

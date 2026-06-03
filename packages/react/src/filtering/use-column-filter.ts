@@ -1,5 +1,6 @@
 import type { AdapterResult, ColumnFilterModel, GridApi, NormalizedColumn } from "@bgrid/core";
 import type { ColumnFilterSlotContext, MessageReader } from "../types/bgrid-props";
+import { readMessage } from "../i18n/read-message";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import { useCallback } from "react";
 
@@ -13,7 +14,7 @@ export const useColumnFilter = <TRow>(
   column: NormalizedColumn<TRow>,
 ): ColumnFilterSlotContext<TRow> => {
   const snapshot = useGridSnapshot(api);
-  const messages: MessageReader = (key, fallback) => snapshot.messages?.[key] ?? fallback;
+  const messages: MessageReader = (key, fallback) => readMessage(snapshot.messages, key, fallback);
   const setModel = useCallback(
     (model: ColumnFilterModel | null): AdapterResult<void> => api.setColumnFilter(column.id, model),
     [api, column.id],

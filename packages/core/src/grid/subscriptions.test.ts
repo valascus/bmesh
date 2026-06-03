@@ -24,6 +24,29 @@ describe("createSubscriptionsStore", () => {
     expect(store.getSnapshot()).toEqual({ value: 42 });
   });
 
+  it("mutate updates the snapshot in place WITHOUT notifying grid subscribers (ADR-0012)", () => {
+    const store = createSubscriptionsStore<{ value: number }>({ value: 0 });
+    const listener = vi.fn();
+    store.subscribe(listener);
+    const before = store.getSnapshot();
+    store.mutate((s) => {
+      s.value = 7;
+    });
+    expect(listener).not.toHaveBeenCalled();
+    // Newly-mounted/getSnapshot readers see the new value with identity preserved (no tear).
+    expect(store.getSnapshot().value).toBe(7);
+    expect(store.getSnapshot()).toBe(before);
+  });
+
+  it("mutate is a no-op after destroy", () => {
+    const store = createSubscriptionsStore<{ value: number }>({ value: 0 });
+    store.destroy();
+    store.mutate((s) => {
+      s.value = 99;
+    });
+    expect(store.getSnapshot().value).toBe(0);
+  });
+
   it("notifies per-cell listeners when their cell value changes", () => {
     const store = createSubscriptionsStore<unknown>({});
     const a = vi.fn();
@@ -121,5 +144,34 @@ describe("createSubscriptionsStore", () => {
     expect(cell).not.toHaveBeenCalled();
     expect(row).not.toHaveBeenCalled();
     expect(viewport).not.toHaveBeenCalled();
+  });
+
+  it("notifyAllCells fires every subscribed cell listener once", () => {
+    const store = createSubscriptionsStore({ n: 0 });
+    let aCalls = 0;
+    let bCalls = 0;
+    store.subscribeCell("r1", "c1", () => (aCalls += 1));
+    store.subscribeCell("r2", "c2", () => (bCalls += 1));
+    store.notifyAllCells();
+    expect(aCalls).toBe(1);
+    expect(bCalls).toBe(1);
+  });
+
+  it("notifyAllRows fires every subscribed row listener once", () => {
+    const store = createSubscriptionsStore({ n: 0 });
+    let calls = 0;
+    store.subscribeRow("r1", () => (calls += 1));
+    store.subscribeRow("r2", () => (calls += 1));
+    store.notifyAllRows();
+    expect(calls).toBe(2);
+  });
+
+  it("notifyAllCells is a no-op after destroy", () => {
+    const store = createSubscriptionsStore({ n: 0 });
+    let calls = 0;
+    store.subscribeCell("r1", "c1", () => (calls += 1));
+    store.destroy();
+    store.notifyAllCells();
+    expect(calls).toBe(0);
   });
 });

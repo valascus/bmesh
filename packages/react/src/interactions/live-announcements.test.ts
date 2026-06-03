@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Selection } from "@bgrid/core";
+import { defaultMessages, type Selection } from "@bgrid/core";
 import {
   blockedCopyAnnouncement,
   createDebouncedAnnouncer,
   emptyCopyAnnouncement,
   formatLiveAnnouncement,
+  formatLoadedRowsAnnouncement,
+  formatLoadingAnnouncement,
   getSelectedRowCount,
   rangeCellCount,
 } from "./live-announcements";
@@ -39,6 +41,11 @@ describe("formatLiveAnnouncement", () => {
 
   it("formats sort clearing", () => {
     expect(formatLiveAnnouncement<Row>({ kind: "sortChanged", sort: [] })).toBe("Sort cleared");
+  });
+
+  it("sources the copy announcement constants from the core catalog (no drift)", () => {
+    expect(blockedCopyAnnouncement).toBe(defaultMessages["grid.copyBlocked"]);
+    expect(emptyCopyAnnouncement).toBe(defaultMessages["grid.copyEmpty"]);
   });
 
   it("uses override templates from the messages map", () => {
@@ -101,6 +108,20 @@ describe("formatLiveAnnouncement", () => {
         { messages: { "grid.bulkActionRun": "{label} applied to {rowCount} rows" } },
       ),
     ).toBe("Write off applied to 3 rows");
+  });
+});
+
+describe("catalog-sourced fallbacks", () => {
+  it("uses the catalog singular default for one loaded row", () => {
+    expect(formatLoadedRowsAnnouncement(1)).toBe("1 row loaded");
+  });
+
+  it("uses the catalog plural default for many loaded rows", () => {
+    expect(formatLoadedRowsAnnouncement(5)).toBe("5 rows loaded");
+  });
+
+  it("falls back to the catalog default when no messages override is supplied", () => {
+    expect(formatLoadingAnnouncement()).toBe(defaultMessages["grid.loading"]);
   });
 });
 

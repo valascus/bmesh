@@ -70,6 +70,15 @@ export const Viewport = <TRow,>({
     return () => observer.disconnect();
   }, [api]);
 
+  useLayoutEffect(() => {
+    const element = containerRef.current;
+    if (!element) return;
+    // Only push core->DOM when they diverge (programmatic scroll). User scrolls already match.
+    if (element.scrollTop !== snapshot.viewport.scrollTop) {
+      element.scrollTop = snapshot.viewport.scrollTop;
+    }
+  }, [snapshot.viewport.scrollTop]);
+
   const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     const scrollTop = event.currentTarget.scrollTop;
     const scrollLeft = event.currentTarget.scrollLeft;

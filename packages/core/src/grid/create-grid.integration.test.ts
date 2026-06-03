@@ -263,6 +263,34 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     grid.destroy();
   });
 
+  it("drives grouped scroll extent from groupCount and keeps totalCount as the leaf count", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(20),
+      getRowId: (r) => r.id,
+      scheduler,
+      initialViewport: { containerHeight: 5 * 32, rowHeight: 32 },
+      initialState: {
+        version: 3,
+        columns: { order: [], widths: {}, hidden: [], pinned: {} },
+        sort: undefined,
+        groupBy: [{ field: "status" }],
+        expandedGroups: [],
+        expandedDetail: [],
+        selection: { kind: "explicit", rowIds: [] },
+      },
+    });
+
+    await drain(scheduler);
+
+    const snapshot = grid.getSnapshot();
+    // 20 leaf rows split into two status groups; collapsed view shows 2 group rows.
+    expect(snapshot.totalCount).toBe(20);
+    // Scroll extent is two collapsed group rows tall, not 20.
+    expect(snapshot.scrollHeight).toBe(2 * 32);
+    grid.destroy();
+  });
+
   it("projects detail rows immediately after expanded flat data rows", async () => {
     const scheduler = createManualScheduler();
     const grid = createGrid({

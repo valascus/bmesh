@@ -3,7 +3,7 @@ import { Operator } from "../filtering/operators";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { createManualScheduler } from "../testing/manual-scheduler";
 import { createGrid, GridConfigError } from "./create-grid";
-import type { DetailExpansionChangeEvent } from "./events";
+import type { DetailExpansionChangeEvent, GridScrollEvent } from "./events";
 
 interface Row {
   id: string;
@@ -1393,6 +1393,197 @@ describe("createGrid default-state + normalized-column introspection", () => {
     expect(state.columns.order).toEqual(grid.getNormalizedColumns().map((c) => c.id));
     expect(state.sort).toEqual([]);
     expect(state.selection).toEqual({ kind: "explicit", rowIds: [] });
+    grid.destroy();
+  });
+});
+
+describe("createGrid i18n setters", () => {
+  it("setMessages re-snapshots with the new messages without refetching", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    let fetchCount = 0;
+    const orig = adapter.getRows.bind(adapter);
+    adapter.getRows = (q, ctx) => {
+      fetchCount += 1;
+      return orig(q, ctx);
+    };
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    const before = fetchCount;
+    const result = grid.setMessages({ "grid.loading": "Cargando" });
+    await drain(scheduler);
+    expect(result.ok).toBe(true);
+    expect(fetchCount).toBe(before);
+    expect(grid.getSnapshot().messages?.["grid.loading"]).toBe("Cargando");
+    grid.destroy();
+  });
+
+  it("setLocale updates snapshot.locale and re-snapshots without refetch", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    let fetchCount = 0;
+    const orig = adapter.getRows.bind(adapter);
+    adapter.getRows = (q, ctx) => {
+      fetchCount += 1;
+      return orig(q, ctx);
+    };
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    const before = fetchCount;
+    const result = grid.setLocale("de-DE");
+    await drain(scheduler);
+    expect(result.ok).toBe(true);
+    expect(fetchCount).toBe(before);
+    expect(grid.getSnapshot().locale).toBe("de-DE");
+    grid.destroy();
+  });
+
+  it("setLocale notifies subscribed cell channels so cells re-format", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    let cellNotifications = 0;
+    grid.subscribeCell("0", "amount", () => (cellNotifications += 1));
+    grid.subscribeRow("0", () => undefined);
+    grid.setLocale("fr-FR");
+    expect(cellNotifications).toBeGreaterThan(0);
+    grid.destroy();
+  });
+
+  it("setLocale validates a non-empty string", () => {
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, enabled: false });
+    const result = grid.setLocale("");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.kind).toBe("validation");
+    grid.destroy();
+  });
+
+  it("setMessages / setLocale on a destroyed grid return a lifecycle error", () => {
+    const adapter = makeAdapter();
+    const grid = createGrid({ adapter, getRowId: (r) => r.id, enabled: false });
+    grid.destroy();
+    const m = grid.setMessages({ "grid.loading": "x" });
+    expect(m.ok).toBe(false);
+    if (!m.ok) expect(m.error.kind).toBe("lifecycle");
+  });
+});
+
+describe("createGrid scroll source + absolute-index scroll", () => {
+  it("emits GridScrollEvent.source 'user' for a DOM-driven viewport scroll", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({ adapter: makeAdapter(), getRowId: (r) => r.id, scheduler });
+    await drain(scheduler);
+    const events: GridScrollEvent[] = [];
+    grid.events.scroll.subscribe((event) => events.push(event));
+
+    grid.setViewport({ scrollTop: 320 });
+    await drain(scheduler);
+
+    expect(events.at(-1)?.source).toBe("user");
+    grid.destroy();
+  });
+
+  it("scrollToRow scrolls a cached-but-off-projection row to mount, sourced 'api'", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler,
+      prefetchRows: 0,
+      initialViewport: { containerHeight: 320, rowHeight: 32 },
+    });
+    await drain(scheduler);
+    // Load a far window so row "45" is cached but not in the top projection.
+    grid.setViewport({ scrollTop: 45 * 32 });
+    await drain(scheduler);
+    // Scroll back to the top so "45" is cached (rowById) but OUTSIDE the visible projection.
+    grid.setViewport({ scrollTop: 0 });
+    await drain(scheduler);
+    expect(grid.getRow("45")).toBeDefined(); // cached
+    expect(grid.getSnapshot().rowIdByIndex).not.toContain("45"); // but off the visible projection
+
+    const events: GridScrollEvent[] = [];
+    grid.events.scroll.subscribe((event) => events.push(event));
+
+    const result = grid.scrollToRow("45");
+    await drain(scheduler);
+
+    expect(result.ok).toBe(true);
+    expect(grid.getSnapshot().viewport.scrollTop).toBeGreaterThan(0);
+    expect(grid.getSnapshot().pendingScrollRequest?.rowId).toBe("45");
+    expect(events.at(-1)?.source).toBe("api");
+    grid.destroy();
+  });
+
+  it("scrollToRow maps a flat+detail off-projection row through the projected (detail-inclusive) index", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler,
+      prefetchRows: 0,
+      maxRowsPerRequest: 100, // single contiguous window so the off-projection target stays cached
+      detailRows: true,
+      initialViewport: { containerHeight: 320, rowHeight: 32 },
+    });
+    await drain(scheduler);
+
+    // Expand many detail rows above the target so inserted detail rows shift its projected index
+    // by +14 vs the leaf-only cache coordinates — more than a window's worth. A leaf-coordinate
+    // scrollTop then lands the target entirely OUTSIDE the projected window (the bug); the
+    // projected (detail-inclusive) index lands it inside.
+    const detailIds = Array.from({ length: 14 }, (_, i) => String(i));
+    grid.setDetailExpansion(detailIds);
+    await drain(scheduler);
+    expect(grid.getSnapshot().rowIdByIndex).toContain("detail:0");
+
+    // Row "20" is cached (contiguous window) but below the top projection.
+    expect(grid.getRow("20")).toBeDefined();
+    expect(grid.getSnapshot().rowIdByIndex).not.toContain("20");
+
+    const result = grid.scrollToRow("20");
+    await drain(scheduler);
+
+    expect(result.ok).toBe(true);
+    // The target must land inside the projected window — i.e. it actually mounted. With the
+    // leaf-coordinate bug the scrollTop is short by N (the inserted detail rows) and "20" never
+    // appears in the projection.
+    expect(grid.getSnapshot().rowIdByIndex).toContain("20");
+    grid.destroy();
+  });
+
+  it("scrollToRow rejects a truly-unknown rowId not in any cached window", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler,
+      initialViewport: { containerHeight: 320, rowHeight: 32 },
+    });
+    await drain(scheduler);
+    const result = grid.scrollToRow("does-not-exist");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.kind).toBe("validation");
+    grid.destroy();
+  });
+
+  it("scrollToRow on an in-projection row keeps scrollTop and sets the pending request", async () => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: makeAdapter(),
+      getRowId: (r) => r.id,
+      scheduler,
+      initialViewport: { containerHeight: 320, rowHeight: 32 },
+    });
+    await drain(scheduler);
+    const firstId = grid.getSnapshot().rowIdByIndex[0];
+    if (firstId === undefined) throw new Error("no rows");
+    const result = grid.scrollToRow(firstId);
+    expect(result.ok).toBe(true);
+    expect(grid.getSnapshot().viewport.scrollTop).toBe(0);
+    expect(grid.getSnapshot().pendingScrollRequest?.rowId).toBe(firstId);
     grid.destroy();
   });
 });

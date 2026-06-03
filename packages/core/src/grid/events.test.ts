@@ -3,7 +3,7 @@ import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { createManualScheduler } from "../testing/manual-scheduler";
 import { createGrid } from "./create-grid";
 import { createChannel } from "./events";
-import type { RowContextMenuEvent, SelectionChangeEvent } from "./events";
+import type { GridScrollEvent, RowContextMenuEvent, SelectionChangeEvent } from "./events";
 import type { PatchObserver } from "../live/patch";
 
 interface Row {
@@ -91,6 +91,19 @@ describe("createChannel", () => {
     });
     expect(received[0]?.rowId).toBe("a");
     expect(received[0]?.anchor.x).toBe(10);
+  });
+
+  it("GridScrollEvent carries a source discriminator", () => {
+    const channel = createChannel<GridScrollEvent>();
+    const received: GridScrollEvent[] = [];
+    channel.observable.subscribe((event) => received.push(event));
+    channel.emit({
+      scrollTop: 0,
+      scrollLeft: 0,
+      viewportRows: { firstIndex: 0, lastIndex: 0 },
+      source: "api",
+    });
+    expect(received[0]?.source).toBe("api");
   });
 });
 

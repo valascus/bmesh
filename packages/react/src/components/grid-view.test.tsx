@@ -117,7 +117,7 @@ describe("<GridView>", () => {
       </BGridProvider>,
     );
 
-    expect(screen.getByRole("status").textContent).toBe("1 rows loaded");
+    expect(screen.getByRole("status").textContent).toBe("1 row loaded");
     act(() => {
       vi.advanceTimersByTime(1_000);
     });

@@ -162,7 +162,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         return paginated;
       }
       if (this.capabilities.totalCount !== "none") {
-        base.totalCount = materialized.value.groupedRows.length;
+        base.totalCount = materialized.value.rows.length;
+        base.groupCount = materialized.value.groupedRows.length;
       }
       const { rows: groups, ...page } = paginated.value;
       const response: GetRowsResponse<TRow> = {

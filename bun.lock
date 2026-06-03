@@ -19,6 +19,7 @@
         "@vitest/coverage-v8": "^4.1.6",
         "babel-plugin-react-compiler": "19.1.0-rc.3",
         "happy-dom": "^20.9.0",
+        "hono": "^4.0.0",
         "oxfmt": "^0.49.0",
         "oxlint": "^1.64.0",
         "postcss": "^8.5.14",
@@ -76,10 +77,24 @@
     "packages/core": {
       "name": "@bgrid/core",
       "version": "0.0.0",
+      "peerDependencies": {
+        "hono": "^4.0.0",
+        "vitest": "^4.1.6",
+      },
+      "optionalPeers": [
+        "hono",
+        "vitest",
+      ],
     },
     "packages/export-excel": {
       "name": "@bgrid/export-excel",
       "version": "0.0.0",
+      "dependencies": {
+        "@bgrid/core": "workspace:*",
+      },
+      "devDependencies": {
+        "exceljs": "^4.4.0",
+      },
       "peerDependencies": {
         "exceljs": "^4.4.0",
       },
@@ -949,6 +964,8 @@
     "hast-util-whitespace": ["hast-util-whitespace@3.0.0", "", { "dependencies": { "@types/hast": "^3.0.0" } }, "sha512-88JUN06ipLwsnv+dVn+OIYOvAuvBMy/Qoi6O7mQHxdPXpjy+Cd6xRkWwux7DKO+4sYILtLBRIKgsdpS2gQc7qw=="],
 
     "hastscript": ["hastscript@9.0.1", "", { "dependencies": { "@types/hast": "^3.0.0", "comma-separated-tokens": "^2.0.0", "hast-util-parse-selector": "^4.0.0", "property-information": "^7.0.0", "space-separated-tokens": "^2.0.0" } }, "sha512-g7df9rMFX/SPi34tyGCyUBREQoKkapwdY/T04Qn9TDWfHhAYt4/I0gMVirzK5wEzeUqIjEB+LXC/ypb7Aqno5w=="],
+
+    "hono": ["hono@4.12.23", "", {}, "sha512-eIaZ9qDgu7XV0pxOCrg7/WhnQ6Ivm22UcxhXx/A3dcbqbbYgBEkc6e/J/s7j2tS96zoB0S9VBdLwQNCWwUo4LA=="],
 
     "hookable": ["hookable@6.1.1", "", {}, "sha512-U9LYDy1CwhMCnprUfeAZWZGByVbhd54hwepegYTK7Pi5NvqEj63ifz5z+xukznehT7i6NIZRu89Ay1AZmRsLEQ=="],
 

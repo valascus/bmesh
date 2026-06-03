@@ -114,8 +114,12 @@ export const useGridInteractions = <TRow>(
     const range = selectedRangeForCopy(api);
     if (!range) {
       event.preventDefault();
+      const emptySnapshot = api.getSnapshot();
       announce(
-        formatLiveAnnouncement({ kind: "copyEmpty" }, { messages: api.getSnapshot().messages }),
+        formatLiveAnnouncement(
+          { kind: "copyEmpty" },
+          { messages: emptySnapshot.messages, locale: emptySnapshot.locale },
+        ),
       );
       return;
     }
@@ -123,13 +127,16 @@ export const useGridInteractions = <TRow>(
     const snapshot = api.getSnapshot();
     const result = buildTsvForRange({ api, snapshot, range });
     if (!result.ok) {
-      announce(formatBlockedCopyAnnouncement({ messages: snapshot.messages }));
+      announce(
+        formatBlockedCopyAnnouncement({ messages: snapshot.messages, locale: snapshot.locale }),
+      );
       return;
     }
     if (navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(result.tsv).then(() => {
         const copied = formatCopiedCellsAnnouncement(result.cellCount, {
           messages: snapshot.messages,
+          locale: snapshot.locale,
           ...(result.skippedRowCount !== undefined
             ? { skippedRowCount: result.skippedRowCount }
             : {}),

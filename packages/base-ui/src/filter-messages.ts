@@ -1,26 +1,38 @@
-export const defaultFilterMessages = {
-  "toolbar.label": "Grid toolbar",
-  "filter.op.eq": "Equals",
-  "filter.op.neq": "Does not equal",
-  "filter.op.gt": "Greater than",
-  "filter.op.gte": "Greater than or equal",
-  "filter.op.lt": "Less than",
-  "filter.op.lte": "Less than or equal",
-  "filter.op.contains": "Contains",
-  "filter.op.startsWith": "Starts with",
-  "filter.op.endsWith": "Ends with",
-  "filter.op.between": "Between",
-  "filter.op.in": "In",
-  "filter.op.notIn": "Not in",
-  "filter.op.isNull": "Is empty",
-  "filter.op.isNotNull": "Is not empty",
-  "filter.clearAll": "Clear all filters",
-  "filter.apply": "Apply",
-  "filter.cancel": "Cancel",
-  "filter.placeholder.text": "Filter text",
-  "filter.placeholder.number": "Filter number",
-  "filter.placeholder.date": "YYYY-MM-DD",
-  "filter.chip.removeLabel": "Remove filter",
-  "column.groupBy": "Group by {label}",
-  "column.ungroup": "Ungroup {label}",
-} as const;
+import { defaultMessages } from "@bgrid/core";
+
+const FILTER_MESSAGE_KEYS = [
+  "toolbar.label",
+  "filter.op.eq",
+  "filter.op.neq",
+  "filter.op.gt",
+  "filter.op.gte",
+  "filter.op.lt",
+  "filter.op.lte",
+  "filter.op.contains",
+  "filter.op.startsWith",
+  "filter.op.endsWith",
+  "filter.op.between",
+  "filter.op.in",
+  "filter.op.notIn",
+  "filter.op.isNull",
+  "filter.op.isNotNull",
+  "filter.clearAll",
+  "filter.apply",
+  "filter.cancel",
+  "filter.placeholder.text",
+  "filter.placeholder.number",
+  "filter.placeholder.date",
+  "filter.chip.removeLabel",
+  "column.groupBy",
+  "column.ungroup",
+] as const;
+
+type FilterMessageKey = (typeof FILTER_MESSAGE_KEYS)[number];
+
+export const defaultFilterMessages = Object.fromEntries(
+  FILTER_MESSAGE_KEYS.map((key) => {
+    const value = defaultMessages[key];
+    if (typeof value !== "string") throw new Error(`Expected string message for ${key}`);
+    return [key, value] as const;
+  }),
+) as Record<FilterMessageKey, string>;

@@ -23,6 +23,7 @@ import {
   normalizeColumnFilterModel,
 } from "../filtering/column-filter-model";
 import { processColumnFilters, type ColumnFilterWarning } from "../filtering/column-filter-process";
+import type { BGridMessages } from "../i18n/messages";
 import type { LastChange, Patch, PatchObserver } from "../live/patch";
 import type { GroupChildren, GroupRow } from "../grouping/group-rows";
 import {
@@ -38,7 +39,7 @@ import { computeColumnLayout, type ColumnLayoutState } from "./column-layout";
 import { normalizeColumns } from "./column-normalization";
 import type { FormatContext, NormalizedColumn } from "./column-overlay";
 import type { RowFormatConfig } from "./conditional-format";
-import { defaultFormatValue } from "./default-format-value";
+import { clearIntlFormatterCaches, defaultFormatValue } from "./default-format-value";
 import type { GridDiagnosticEvent } from "./diagnostic";
 import {
   createChannel,
@@ -348,8 +349,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const adapter = options.adapter;
   const getRowId = options.getRowId;
   const enabled = options.enabled !== false;
-  const locale = options.locale ?? "en-US";
-  const messages = options.messages ?? {};
+  let locale = options.locale ?? "en-US";
+  let messages: BGridMessages = options.messages ?? {};
   const rowFormat: RowFormatConfig<TRow> | undefined =
     options.rowClassName !== undefined ||
     options.rowClassRules !== undefined ||
@@ -410,8 +411,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const highlights = createHighlightStore();
 
   const formatContext: FormatContext = {
-    locale,
-    messages,
+    get locale() {
+      return locale;
+    },
+    get messages() {
+      return messages;
+    },
     now: () => scheduler.now(),
   };
 
@@ -609,6 +614,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const timerCancels = new Set<() => void>();
   let pendingDebounceCancel: (() => void) | undefined;
   let pendingScrollEmitCancel: (() => void) | undefined;
+  let nextScrollEmitSource: "user" | "api" = "user";
   let pendingPlanCancel: (() => void) | undefined;
   let adapterUnsubscribe: (() => void) | undefined;
   let nextRequestId = 1;
@@ -616,6 +622,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   // Latest totalCount sourced from adapter responses.
   let latestEstimatedTotalCount: number | undefined;
   let latestObservedTerminalCount: number | undefined;
+  // Latest top-level group count sourced from grouped adapter responses (T0.9).
+  // Drives the grouped scroll extent independently of the leaf totalCount.
+  let latestGroupCount: number | undefined;
   let currentColumnsState = initialColumnsState;
   let expandedGroups = [...(initialState?.expandedGroups ?? [])];
   let expandedDetail = uniqueStrings(initialState?.expandedDetail ?? []);
@@ -711,6 +720,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const resetTotalTracking = (): void => {
     latestEstimatedTotalCount = undefined;
     latestObservedTerminalCount = undefined;
+    latestGroupCount = undefined;
   };
 
   const computeScrollExtentRows = (
@@ -729,8 +739,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         (snap.viewport.scrollTop + snap.viewport.containerHeight) / snap.viewport.rowHeight,
       ) + prefetchRows;
     if (currentViewQuery.groupBy?.length) {
+      // Top-level group count reserves scroll space for not-yet-loaded top-level
+      // groups (T0.9), while the loaded projected row count accounts for expanded
+      // group children and detail rows. The extent is the larger of the two: the
+      // group count is a floor for incremental scroll; expansion grows past it.
       const loaded = rowCache.loadedRowCount(currentViewQueryKey);
-      return opts?.provisional ? Math.max(loaded, provisionalRowsNeeded()) : loaded;
+      const extent = latestGroupCount !== undefined ? Math.max(latestGroupCount, loaded) : loaded;
+      return opts?.provisional ? Math.max(extent, provisionalRowsNeeded()) : extent;
     }
     if (plannerMode !== "random-access") {
       return rowCache.loadedRowCount(currentViewQueryKey) + loadedExpandedDetailCount();
@@ -753,6 +768,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const computeLogicalTotalCount = (): number | undefined => {
     if (capabilities.totalCount === "none") return undefined;
     if (currentViewQuery.groupBy?.length) {
+      // The logical count is the adapter's leaf totalCount (T0.9), not the projected
+      // group-row count. Selection counts target leaf rows.
+      const known = latestEstimatedTotalCount;
+      if (known !== undefined) return known > 0 ? known : undefined;
       const loaded = rowCache.loadedRowCount(currentViewQueryKey);
       return loaded > 0 ? loaded : undefined;
     }
@@ -852,6 +871,42 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     if (logicalTotalCount !== undefined) next.totalCount = logicalTotalCount;
     else delete (next as { totalCount?: number }).totalCount;
     return next;
+  };
+
+  /**
+   * Resolves the PROJECTED (detail-inclusive, render-row) absolute index and cumulative pixel
+   * top of a cached row by mirroring `projectVisibleRange`'s entry walk. Returns undefined when
+   * the row is not in any cached entry's projected render rows.
+   *
+   * The leaf-coordinate `rowCache.findAbsoluteIndexByRowId` is short by the number of inserted
+   * detail rows for flat entries (refreshProjectionMetadata skips flat entries), so a scroll
+   * target computed from it would land outside the projected window and never mount. Walking the
+   * same projection keeps the grouped path consistent and fixes flat+detail. The `top` is the
+   * projected pixel offset (mirroring projectVisibleRange's projectedHeightDelta) for any
+   * pixel-accurate consumer; the scroll path itself anchors on the index because
+   * computeVisibleRange maps scrollTop→index with a uniform rowHeight.
+   */
+  const resolveProjectedScroll = (rowId: string): { index: number; top: number } | undefined => {
+    let projectedIndexDelta = 0;
+    let projectedHeightDelta = 0;
+    for (const entry of rowCache.entriesByStartIndex(currentViewQueryKey)) {
+      if (entry.state !== "success") continue;
+      const entryRenderRows = getEntryRenderRows(entry);
+      if (entryRenderRows.length === 0) continue;
+      const projectedStart = entry.startIndex + projectedIndexDelta;
+      const entryTop = entry.startIndex * rowHeight + projectedHeightDelta;
+      const entryMetrics = getRenderRowMetrics(entryRenderRows);
+      const local = entryRenderRows.findIndex((row) => getRenderRowId(row) === rowId);
+      if (local !== -1) {
+        return {
+          index: projectedStart + local,
+          top: entryTop + (entryMetrics.offsets[local] ?? 0),
+        };
+      }
+      projectedIndexDelta += entryRenderRows.length - entry.length;
+      projectedHeightDelta += entryMetrics.totalHeight - entry.length * rowHeight;
+    }
+    return undefined;
   };
 
   const findGroupInGroups = (
@@ -1190,6 +1245,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         if (response.totalCount !== undefined) {
           latestEstimatedTotalCount = response.totalCount;
         }
+        if (response.kind === "grouped" && response.groupCount !== undefined) {
+          latestGroupCount = response.groupCount;
+        }
         // Detect terminal reach.
         const responseItemCount =
           response.kind === "flat" ? response.rows.length : response.groups.length;
@@ -1251,6 +1309,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     const cancel = scheduler.scheduleFrame(() => {
       frameCancels.delete(cancel);
       pendingScrollEmitCancel = undefined;
+      const source = nextScrollEmitSource;
+      nextScrollEmitSource = "user";
       const snap = subscriptionsStore.getSnapshot();
       const totalRows = rowCache.loadedRowCount(currentViewQueryKey) || 0;
       const visible = computeVisibleRange(snap.viewport, {
@@ -1261,6 +1321,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         scrollTop: snap.viewport.scrollTop,
         scrollLeft: snap.viewport.scrollLeft,
         viewportRows: { firstIndex: visible.firstIndex, lastIndex: visible.lastIndex },
+        source,
       });
     });
     frameCancels.add(cancel);
@@ -1804,6 +1865,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       }
       if (response.totalCount !== undefined) {
         latestEstimatedTotalCount = response.totalCount;
+      }
+      if (response.kind === "grouped" && response.groupCount !== undefined) {
+        latestGroupCount = response.groupCount;
       }
       const responseItemCount =
         response.kind === "flat" ? response.rows.length : response.groups.length;
@@ -2736,14 +2800,43 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     scrollToRow(rowId, opts) {
       const guard = ensureNotDestroyed();
       if (guard) return guard;
-      if (!rowById.has(rowId)) {
+      const id = nextRequestId++;
+      const request = opts !== undefined ? { id, rowId, opts } : { id, rowId };
+      const snap = subscriptionsStore.getSnapshot();
+
+      // In-projection (already in the visible window): a mounted node exists; usePendingIntents
+      // DOM-refines it. `rowIdByIndex` is the visible projection, not the whole cache.
+      if (snap.rowIdByIndex.includes(rowId)) {
+        subscriptionsStore.update((s) => ({ ...s, pendingScrollRequest: request }));
+        return ok(undefined);
+      }
+
+      // Cached off-projection: resolve the projected (detail-inclusive) pixel top by mirroring
+      // projectVisibleRange's entry walk, set scrollTop so the row mounts, then DOM-refine via the
+      // pending request. Mapping through the same projection absorbs inserted detail rows (which
+      // findAbsoluteIndexByRowId's leaf coordinates miss for flat entries) and variable detail-row
+      // heights, so the target reliably lands inside the projected window before the DOM refine.
+      const projected = resolveProjectedScroll(rowId);
+      if (projected === undefined) {
         return err(
           gridError("validation", `scrollToRow: row "${rowId}" is not in the loaded window.`),
         );
       }
-      const id = nextRequestId++;
-      const request = opts !== undefined ? { id, rowId, opts } : { id, rowId };
-      subscriptionsStore.update((s) => ({ ...s, pendingScrollRequest: request }));
+      // computeVisibleRange recovers the first visible row as floor(scrollTop / rowHeight) in
+      // PROJECTED-index space (uniform rowHeight). Anchoring on the projected index — not the leaf
+      // index, and not the raw pixel top (which detail-row heights would overshoot) — lands the
+      // target inside the projected window so it mounts; the pending request's scrollIntoView then
+      // pixel-refines for variable detail-row heights.
+      const targetScrollTop = Math.max(0, projected.index * snap.viewport.rowHeight);
+      nextScrollEmitSource = "api";
+      subscriptionsStore.update((s) => ({
+        ...s,
+        viewport: { ...s.viewport, scrollTop: targetScrollTop },
+        pendingScrollRequest: request,
+      }));
+      subscriptionsStore.notifyViewport();
+      scheduleScrollEmit();
+      schedulePlanAndFetch();
       return ok(undefined);
     },
     focusCell(rowId, columnId) {
@@ -2781,6 +2874,36 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     clearHighlight(className) {
       highlights.clear(className);
       subscriptionsStore.update((s) => ({ ...s, highlights: highlights.snapshot() }));
+    },
+    setMessages(next) {
+      if (destroyed) return err(gridError("lifecycle", "Grid is destroyed."));
+      messages = next;
+      // ADR-0012: silently update the snapshot (so newly-mounted cells + getSnapshot() readers
+      // see the new messages) WITHOUT firing grid listeners, then re-format mounted cells via the
+      // imperative cell/row channel fan-out — no GridView/RowPool React re-render.
+      subscriptionsStore.mutate((s) => {
+        s.messages = next;
+      });
+      subscriptionsStore.notifyAllCells();
+      subscriptionsStore.notifyAllRows();
+      return ok(undefined);
+    },
+    setLocale(next) {
+      if (destroyed) return err(gridError("lifecycle", "Grid is destroyed."));
+      if (next.length === 0) {
+        return err(gridError("validation", "Locale must be a non-empty BCP-47 string."));
+      }
+      locale = next;
+      clearIntlFormatterCaches();
+      // ADR-0012: silently update the snapshot (newly-mounted cells + getSnapshot() readers see
+      // the new locale) WITHOUT firing grid listeners; mounted cells re-format via the imperative
+      // cell/row channel fan-out — no GridView/RowPool React re-render.
+      subscriptionsStore.mutate((s) => {
+        s.locale = next;
+      });
+      subscriptionsStore.notifyAllCells();
+      subscriptionsStore.notifyAllRows();
+      return ok(undefined);
     },
     _notifyRowClick(rowId, modifiers) {
       if (destroyed) return;

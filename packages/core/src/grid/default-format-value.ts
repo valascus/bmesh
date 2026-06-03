@@ -3,6 +3,16 @@ import type { NormalizedColumn, FormatContext } from "./column-overlay";
 const numberCache = new Map<string, Intl.NumberFormat>();
 const dateCache = new Map<string, Intl.DateTimeFormat>();
 
+/**
+ * Drop the cached Intl.NumberFormat / Intl.DateTimeFormat instances. Called by GridApi.setLocale
+ * so subsequent formatting picks up the new locale. Cache keys are locale-scoped, so this is only
+ * a memory reset, not a correctness fix — but it bounds cache growth across locale switches.
+ */
+export const clearIntlFormatterCaches = (): void => {
+  numberCache.clear();
+  dateCache.clear();
+};
+
 const getNumberFormatter = (locale: string, opts: Intl.NumberFormatOptions): Intl.NumberFormat => {
   const key = `${locale}|${JSON.stringify(opts)}`;
   let fmt = numberCache.get(key);

@@ -75,6 +75,27 @@ describe("createRowCache (random-access)", () => {
     const list = cache.entriesByStartIndex("v1");
     expect(list.map((e) => e.startIndex)).toEqual([0, 20]);
   });
+
+  it("findAbsoluteIndexByRowId maps a rowId to its projected absolute index", () => {
+    const cache = createRowCache<Row>({ mode: "random-access", maxCachedRanges: 4 });
+    cache.markLoading("v1", "r1", offsetRange(0, 3), 0);
+    cache.commitSuccess("v1", "r1", {
+      rows: [{ id: "a" }, { id: "b" }, { id: "c" }],
+      rowIdByIndex: ["a", "b", "c"],
+      fetchedAt: 0,
+    });
+    cache.markLoading("v1", "r2", offsetRange(10, 2), 10);
+    cache.commitSuccess("v1", "r2", {
+      rows: [{ id: "k" }, { id: "l" }],
+      rowIdByIndex: ["k", "l"],
+      fetchedAt: 0,
+    });
+
+    expect(cache.findAbsoluteIndexByRowId("v1", "b")).toBe(1);
+    expect(cache.findAbsoluteIndexByRowId("v1", "l")).toBe(11);
+    expect(cache.findAbsoluteIndexByRowId("v1", "missing")).toBeUndefined();
+    expect(cache.findAbsoluteIndexByRowId("unknown-view", "b")).toBeUndefined();
+  });
 });
 
 describe("createRowCache (incremental-window)", () => {

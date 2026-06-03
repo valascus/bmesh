@@ -31,6 +31,12 @@ export interface RowCache<TRow> {
   get(viewKey: string, rangeKey: string): RowCacheEntry<TRow> | undefined;
   entriesByStartIndex(viewKey: string): readonly RowCacheEntry<TRow>[];
   findContaining(viewKey: string, absoluteIndex: number): RowCacheEntry<TRow> | undefined;
+  /**
+   * Resolves the absolute (projected render-row) index of a rowId across cached entries,
+   * or `undefined` when the row is not in any cached `rowIdByIndex`. Used by the
+   * absolute-index scroll path to scroll to a cached-but-off-projection row.
+   */
+  findAbsoluteIndexByRowId(viewKey: string, rowId: string): number | undefined;
   markLoading(viewKey: string, rangeKey: string, range: Range, startIndex: number): void;
   commitSuccess(
     viewKey: string,
@@ -177,6 +183,17 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
         const start = e.entry.startIndex;
         const end = start + e.entry.length - 1;
         if (absoluteIndex >= start && absoluteIndex <= end) return e.entry;
+      }
+      return undefined;
+    },
+    findAbsoluteIndexByRowId(viewKey, rowId) {
+      const bucket = views.get(viewKey);
+      if (!bucket) return undefined;
+      for (const e of bucket.byKey.values()) {
+        const entry = e.entry;
+        if (entry.state !== "success" || !entry.rowIdByIndex) continue;
+        const local = entry.rowIdByIndex.indexOf(rowId);
+        if (local !== -1) return entry.startIndex + local;
       }
       return undefined;
     },

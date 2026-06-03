@@ -56,6 +56,8 @@ export interface GridScrollEvent {
   scrollTop: number;
   scrollLeft: number;
   viewportRows: { firstIndex: number; lastIndex: number };
+  /** "user" for DOM-driven viewport scrolls; "api" for programmatic scrolls. */
+  source: "user" | "api";
 }
 
 export interface SelectionChangeEvent<TRow> {

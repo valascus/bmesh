@@ -3,6 +3,7 @@ import { useMemo, useReducer } from "react";
 import type { BulkAction, GridApi } from "@bgrid/core";
 import { getSelectedRowCount, resolveBulkActionState } from "@bgrid/core";
 import { createActionRunner } from "../interactions/action-runner";
+import { readMessage } from "../i18n/read-message";
 import { formatLiveAnnouncement } from "../interactions/live-announcements";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import type {
@@ -33,7 +34,7 @@ export const BGridToolbar = <TRow,>({
     () => createActionRunner<TRow>({ api, onPendingChange: () => bump() }),
     [api],
   );
-  const messages: MessageReader = (key, fallback) => snapshot.messages?.[key] ?? fallback;
+  const messages: MessageReader = (key, fallback) => readMessage(snapshot.messages, key, fallback);
   const precision = api.getCapabilities().totalCount;
   const { count } = getSelectedRowCount(snapshot.selection, snapshot.totalCount, precision);
   const ctxRow = { gridApi: api, refresh: () => api.refetch(), closeMenu: () => {} };
@@ -64,7 +65,7 @@ export const BGridToolbar = <TRow,>({
           onAnnounce?.(
             formatLiveAnnouncement(
               { kind: "bulkActionRun", label: action.label, rowCount: count },
-              { messages: snapshot.messages },
+              { messages: snapshot.messages, locale: snapshot.locale },
             ),
           );
         });

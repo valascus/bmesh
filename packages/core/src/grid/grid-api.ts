@@ -11,6 +11,7 @@ import type {
   SortClause,
 } from "../adapter/query";
 import type { ColumnFilterModel } from "../filtering/column-filter-model";
+import type { BGridMessages } from "../i18n/messages";
 import type { Selection } from "../selection/selection";
 import type { ColumnOverlay, NormalizedColumn } from "./column-overlay";
 import type { RowFormatConfig } from "./conditional-format";
@@ -48,7 +49,7 @@ export interface CreateGridOptions<TRow> {
   initialState?: PersistedGridState<TRow>;
   enabled?: boolean;
   locale?: string;
-  messages?: Record<string, string>;
+  messages?: BGridMessages;
   rowClassName?: RowFormatConfig<TRow>["rowClassName"];
   rowClassRules?: RowFormatConfig<TRow>["rowClassRules"];
   rowStyle?: RowFormatConfig<TRow>["rowStyle"];
@@ -166,6 +167,9 @@ export interface GridApi<TRow> {
   toggleDetail(rowId: string): AdapterResult<void>;
   setDetailExpansion(expanded: readonly string[]): AdapterResult<void>;
   setRenderRowHeight(rowId: string, height: number): AdapterResult<void>;
+
+  setMessages(messages: BGridMessages): AdapterResult<void>;
+  setLocale(locale: string): AdapterResult<void>;
 
   setColumnOverlays(overlays: readonly ColumnOverlay<TRow>[]): AdapterResult<void>;
   setColumnOrder(order: readonly string[]): AdapterResult<void>;

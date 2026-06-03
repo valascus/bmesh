@@ -19,3 +19,47 @@ adapterContract(
       }),
   },
 );
+
+adapterContract(
+  "InMemoryAdapter contract (filtering disabled)",
+  () =>
+    new InMemoryAdapter({
+      rows: contractRows,
+      columns: contractColumns,
+      getRowId: (row) => row.id,
+      capabilities: { filtering: { enabled: false, operators: [] } },
+    }),
+);
+
+adapterContract(
+  "InMemoryAdapter contract (no grouping)",
+  () =>
+    new InMemoryAdapter({
+      rows: contractRows,
+      columns: contractColumns,
+      getRowId: (row) => row.id,
+      capabilities: { grouping: { enabled: false } },
+    }),
+);
+
+adapterContract(
+  "InMemoryAdapter contract (sorting disabled)",
+  () =>
+    new InMemoryAdapter({
+      rows: contractRows,
+      columns: contractColumns,
+      getRowId: (row) => row.id,
+      capabilities: { sorting: { enabled: false, multi: false } },
+    }),
+);
+
+adapterContract(
+  "InMemoryAdapter contract (approximate totalCount)",
+  () =>
+    new InMemoryAdapter({
+      rows: contractRows,
+      columns: contractColumns,
+      getRowId: (row) => row.id,
+      capabilities: { totalCount: "approximate" },
+    }),
+);

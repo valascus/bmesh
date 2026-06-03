@@ -31,6 +31,7 @@ import {
 } from "../column-ui/reorder";
 import { handleHeaderContextMenu } from "../interactions/context-menu-events";
 import { cssEscape } from "../interactions/css-escape";
+import { readMessage } from "../i18n/read-message";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import type {
@@ -138,7 +139,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     columnLayout.visibleMain.length +
     columnLayout.visibleEnd.length;
 
-  const messages: MessageReader = (key, fallback) => snapshot.messages?.[key] ?? fallback;
+  const messages: MessageReader = (key, fallback) => readMessage(snapshot.messages, key, fallback);
   const announceResult = (result: AdapterResult<void>): AdapterResult<void> => {
     if (!result.ok) onAnnounce?.(result.error.message);
     return result;

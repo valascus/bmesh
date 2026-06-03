@@ -1,4 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
+import { defaultMessages } from "@bgrid/core";
 import type { ColumnHeaderSlotContext } from "@bgrid/react";
 import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react";
 import { defaultFilterMessages } from "./filter-messages";
@@ -8,18 +9,28 @@ export interface BGridColumnMenuProps<TRow> {
   defaultOpen?: boolean;
 }
 
-export const columnMenuMessageFallbacks = {
-  open: "Column menu",
-  sortAsc: "Sort ascending",
-  sortDesc: "Sort descending",
-  clearSort: "Clear column sort",
-  clearAllSorts: "Clear all sorts",
-  pinStart: "Pin start",
-  pinEnd: "Pin end",
-  unpin: "Unpin",
-  hide: "Hide column",
-  autosize: "Autosize column",
-} as const;
+const COLUMN_MENU_KEYS = [
+  "open",
+  "sortAsc",
+  "sortDesc",
+  "clearSort",
+  "clearAllSorts",
+  "pinStart",
+  "pinEnd",
+  "unpin",
+  "hide",
+  "autosize",
+] as const;
+
+type ColumnMenuKey = (typeof COLUMN_MENU_KEYS)[number];
+
+export const columnMenuMessageFallbacks = Object.fromEntries(
+  COLUMN_MENU_KEYS.map((key) => {
+    const value = defaultMessages[`bgrid.columnMenu.${key}`];
+    if (typeof value !== "string") throw new Error(`Expected string message for ${key}`);
+    return [key, value] as const;
+  }),
+) as Record<ColumnMenuKey, string>;
 
 const readLabel = <TRow,>(
   context: ColumnHeaderSlotContext<TRow>,

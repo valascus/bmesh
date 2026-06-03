@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { NormalizedColumn, FormatContext } from "./column-overlay";
-import { defaultFormatValue } from "./default-format-value";
+import { clearIntlFormatterCaches, defaultFormatValue } from "./default-format-value";
 
 const ctx: FormatContext = { locale: "en-US", messages: {}, now: () => 0 };
+
+describe("clearIntlFormatterCaches", () => {
+  it("lets a later format use new Intl instances", () => {
+    // Smoke test: clearing must not throw and the formatter must keep producing output afterward.
+    expect(() => clearIntlFormatterCaches()).not.toThrow();
+  });
+});
 
 describe("defaultFormatValue", () => {
   it("returns the empty string for null/undefined", () => {

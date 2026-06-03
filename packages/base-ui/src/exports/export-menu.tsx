@@ -35,8 +35,11 @@ export const BGridExportMenu = <TRow,>({
   xlsxBuilder,
 }: BGridExportMenuProps<TRow>) => {
   const messages = api.getSnapshot().messages;
-  const readLabel = (key: keyof typeof exportMenuMessageFallbacks): string =>
-    messages?.[`bgrid.export.${key}`] ?? exportMenuMessageFallbacks[key];
+  const readLabel = (key: keyof typeof exportMenuMessageFallbacks): string => {
+    const value = messages?.[`bgrid.export.${key}`];
+    if (value === undefined) return exportMenuMessageFallbacks[key];
+    return typeof value === "string" ? value : value.other;
+  };
 
   const runExport = useCallback(
     async (format: ExportFormat) => {

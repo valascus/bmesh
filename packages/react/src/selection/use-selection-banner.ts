@@ -1,4 +1,5 @@
 import { getSelectedRowCount, type GridApi, type Selection } from "@bgrid/core";
+import { readMessage } from "../i18n/read-message";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 
 export interface SelectionBannerCopy {
@@ -19,12 +20,6 @@ export interface SelectionBannerContext extends SelectionBannerCopy {
   selectedAggregates?: undefined;
 }
 
-const message = (
-  messages: Readonly<Record<string, string>> | undefined,
-  key: string,
-  fallback: string,
-): string => messages?.[key] ?? fallback;
-
 const interpolate = (template: string, count: number): string =>
   template.replace(/\{count\}/g, String(count));
 
@@ -38,10 +33,13 @@ export const useSelectionBanner = <TRow>(api: GridApi<TRow>): SelectionBannerCon
   const total = snapshot.totalCount;
   const selectAllLabel =
     precision === "exact" && total !== undefined
-      ? interpolate(message(messages, "grid.selectAllExact", "Select all {count}"), total)
+      ? interpolate(readMessage(messages, "grid.selectAllExact", "Select all {count}"), total)
       : precision === "approximate" && total !== undefined
-        ? interpolate(message(messages, "grid.selectAllApproximate", "Select all ~{count}"), total)
-        : message(messages, "grid.selectAllMatching", "Select all matching rows");
+        ? interpolate(
+            readMessage(messages, "grid.selectAllApproximate", "Select all ~{count}"),
+            total,
+          )
+        : readMessage(messages, "grid.selectAllMatching", "Select all matching rows");
 
   const isAllMatching = snapshot.selection.kind === "all-matching";
   const selectableLoaded = snapshot.rowIdByIndex.length;

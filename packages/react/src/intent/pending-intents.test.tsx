@@ -104,6 +104,35 @@ describe("pending intents", () => {
     expect(ack).toHaveBeenCalledWith(10);
   });
 
+  it("defers the scroll ack until an off-projection row mounts, then DOM-refines it", () => {
+    // The row is NOT in the row map on the first render (off-projection, not yet mounted).
+    // Core has already set viewport.scrollTop so the row WILL mount on the next projection.
+    const rowMap: RowElementMap = new Map();
+    const scrollRequest = { id: 5, rowId: "45" };
+    let rowIdByIndex: readonly string[] = ["0", "1", "2"];
+    const ack = vi.fn();
+    const api = {
+      getSnapshot: () => makeSnapshot({ pendingScrollRequest: scrollRequest, rowIdByIndex }),
+      focusCell: () => ({ ok: true, value: undefined }),
+      _ackScrollRequest: ack,
+      _ackFocusRequest: vi.fn(),
+    } as never;
+
+    const { rerender } = render(<Harness api={api} rowMap={rowMap} />);
+    // Off-projection: row not mounted yet, so nothing acked.
+    expect(ack).not.toHaveBeenCalled();
+
+    // The row mounts after core's scrollTop change re-projects the window.
+    const element = document.createElement("div");
+    element.scrollIntoView = vi.fn();
+    rowMap.set("45", element);
+    rowIdByIndex = ["43", "44", "45", "46"];
+    rerender(<Harness api={api} rowMap={rowMap} />);
+
+    expect(element.scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior: "auto" });
+    expect(ack).toHaveBeenCalledWith(5);
+  });
+
   it("honours a new pendingScrollRequest during the same component lifecycle", () => {
     const first = document.createElement("div");
     const second = document.createElement("div");

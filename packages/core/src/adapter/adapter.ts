@@ -12,7 +12,10 @@ export interface GetRowsRequest<TRow> {
 }
 
 export interface GetRowsResponseBase<TRow> {
+  /** Logical leaf-row count (in both flat and grouped responses). */
   totalCount?: number;
+  /** Top-level group count; set only for grouped responses, capability-gated like {@link totalCount}. */
+  groupCount?: number;
   nextCursor?: string;
   prevCursor?: string;
   pinnedTop?: readonly TRow[];

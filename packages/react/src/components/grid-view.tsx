@@ -43,7 +43,9 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
       // Let the live region mount before the initial loading text is inserted.
       const timeout = setTimeout(() => {
         if (!announcedInitialLoad.current) {
-          setLiveMessage(formatLoadingAnnouncement({ messages: snapshot.messages }));
+          setLiveMessage(
+            formatLoadingAnnouncement({ messages: snapshot.messages, locale: snapshot.locale }),
+          );
         }
       }, 0);
       return () => clearTimeout(timeout);
@@ -51,7 +53,12 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
     if (snapshot.queryState.kind === "success" && !announcedInitialLoad.current) {
       announcedInitialLoad.current = true;
       const rowCount = snapshot.totalCount ?? snapshot.rows.length;
-      setLiveMessage(formatLoadedRowsAnnouncement(rowCount, { messages: snapshot.messages }));
+      setLiveMessage(
+        formatLoadedRowsAnnouncement(rowCount, {
+          messages: snapshot.messages,
+          locale: snapshot.locale,
+        }),
+      );
     }
     return undefined;
   }, [snapshot.messages, snapshot.queryState.kind, snapshot.rows.length, snapshot.totalCount]);
@@ -63,7 +70,7 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
       announcer.announce(
         formatLiveAnnouncement(
           { kind: "sortChanged", sort: event.sort },
-          { messages: current.messages },
+          { messages: current.messages, locale: current.locale },
         ),
       );
     });
@@ -77,7 +84,7 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
               current.rowIdByIndex,
               getVisibleColumnIds(current),
             ),
-            { messages: current.messages },
+            { messages: current.messages, locale: current.locale },
           ),
         );
         return;
@@ -90,7 +97,7 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
             rowCount: getSelectedRowCount(event.selection, current.totalCount),
             allMatching: event.selection.kind === "all-matching",
           },
-          { messages: current.messages },
+          { messages: current.messages, locale: current.locale },
         ),
       );
     });
@@ -105,7 +112,8 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
     if (
       liveMessage === "" ||
       (!announcedInitialLoad.current &&
-        liveMessage === formatLoadingAnnouncement({ messages: snapshot.messages }))
+        liveMessage ===
+          formatLoadingAnnouncement({ messages: snapshot.messages, locale: snapshot.locale }))
     ) {
       return;
     }

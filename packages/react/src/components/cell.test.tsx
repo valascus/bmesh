@@ -281,7 +281,8 @@ describe("<Cell> render precedence", () => {
         valueGetter: (r) => r.amount,
         renderCell: ({ ctx }: CellRendererProps<Row>) => {
           seenLocale = ctx.locale;
-          return <span>{ctx.messages["k"] ?? "fallback"}</span>;
+          const value = ctx.messages["k"];
+          return <span>{typeof value === "string" ? value : "fallback"}</span>;
         },
       } as ReactColumnOverlay<Row>,
     };

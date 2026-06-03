@@ -76,6 +76,31 @@ describe("<Viewport>", () => {
     expect(setViewport).toHaveBeenCalledWith({ scrollTop: 64, scrollLeft: 24 });
   });
 
+  it("applies a programmatic viewport.scrollTop to the DOM container", () => {
+    const programmaticSnapshot: GridSnapshot<Row> = {
+      ...snapshot,
+      viewport: { ...snapshot.viewport, scrollTop: 320 },
+    };
+    const api = {
+      subscribe: () => () => {},
+      getSnapshot: () => programmaticSnapshot,
+      getState: () => ({ expandedDetail: [] }),
+      setViewport: vi.fn(),
+      focusCell: () => ({ ok: true, value: undefined }),
+    } as unknown as GridApi<Row>;
+
+    render(
+      <BGridProvider value={{ api, customRenderers: {} } as never}>
+        <RowElementMapProvider value={new Map()}>
+          <Viewport<Row> interactions={interactions} />
+        </RowElementMapProvider>
+      </BGridProvider>,
+    );
+
+    const container = document.querySelector(".bgrid-viewport") as HTMLElement;
+    expect(container.scrollTop).toBe(320);
+  });
+
   it("sizes the spacer from total rows, row height, and total column width", () => {
     const api = {
       subscribe: () => () => {},

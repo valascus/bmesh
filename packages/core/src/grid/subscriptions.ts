@@ -6,9 +6,21 @@ export interface SubscriptionsStore<TSnapshot> {
   subscribeRow(rowId: string, listener: () => void): () => void;
   subscribeViewport(listener: () => void): () => void;
   update(updater: (prev: TSnapshot) => TSnapshot): void;
+  /**
+   * Mutates the current snapshot in place WITHOUT firing grid listeners. Used by the i18n
+   * setters (ADR-0012): locale/messages changes update the snapshot so newly-mounted cells and
+   * `getSnapshot()` readers see the new value, while mounted cells re-format via the imperative
+   * cell/row channel fan-out — with no React re-render. Identity is preserved so a concurrent
+   * `useSyncExternalStore` read does not tear.
+   */
+  mutate(mutator: (snapshot: TSnapshot) => void): void;
   notifyCell(rowId: string, columnId: string): void;
   notifyRow(rowId: string): void;
   notifyViewport(): void;
+  /** Fires every subscribed cell listener once. Used by the i18n format-epoch fan-out. */
+  notifyAllCells(): void;
+  /** Fires every subscribed row listener once. Used by the i18n format-epoch fan-out. */
+  notifyAllRows(): void;
   destroy(): void;
 }
 
@@ -85,6 +97,11 @@ export const createSubscriptionsStore = <TSnapshot>(
       snapshot = next;
       notifySet(gridListeners);
     },
+    mutate(mutator) {
+      if (destroyed) return;
+      // Identity-preserving in-place mutation: no grid-listener notification, no useSyncExternalStore tear.
+      mutator(snapshot);
+    },
     notifyCell(rowId, columnId) {
       if (destroyed) return;
       const set = cellListeners.get(cellKey(rowId, columnId));
@@ -98,6 +115,14 @@ export const createSubscriptionsStore = <TSnapshot>(
     notifyViewport() {
       if (destroyed) return;
       notifySet(viewportListeners);
+    },
+    notifyAllCells() {
+      if (destroyed) return;
+      for (const set of cellListeners.values()) notifySet(set);
+    },
+    notifyAllRows() {
+      if (destroyed) return;
+      for (const set of rowListeners.values()) notifySet(set);
     },
     destroy() {
       destroyed = true;

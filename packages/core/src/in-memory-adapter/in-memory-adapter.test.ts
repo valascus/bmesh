@@ -332,6 +332,25 @@ describe("InMemoryAdapter", () => {
     }
   });
 
+  it("reports leaf totalCount and top-level groupCount separately for grouped queries", async () => {
+    const adapter = createAdapter();
+    const result = await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      groupBy: [{ field: "status" }],
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.kind).toBe("grouped");
+      if (result.value.kind !== "grouped") {
+        throw new Error("expected grouped rows");
+      }
+      // Three leaf rows across two status groups.
+      expect(result.value.totalCount).toBe(3);
+      expect(result.value.groupCount).toBe(2);
+    }
+  });
+
   it("paginates grouped responses and exposes cursors", async () => {
     const adapter = createAdapter({ pagination: "cursor" });
 
@@ -375,6 +394,9 @@ describe("InMemoryAdapter", () => {
     if (result.ok) {
       expect(result.value.kind).toBe("grouped");
       expect(result.value.totalCount).toBeUndefined();
+      if (result.value.kind === "grouped") {
+        expect(result.value.groupCount).toBeUndefined();
+      }
     }
   });
 

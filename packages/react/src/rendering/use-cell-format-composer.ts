@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import {
   deriveCellClasses,
   deriveCellStyle,
+  type BGridMessages,
   type CellFormatConfig,
   type FormatContext,
   type GridApi,
@@ -13,7 +14,7 @@ export interface UseCellFormatComposerInput<TRow> {
   rowId: string;
   columnId: string;
   locale: string | undefined;
-  messages: Readonly<Record<string, string>> | undefined;
+  messages: BGridMessages | undefined;
   config: CellFormatConfig<TRow> | undefined;
 }
 

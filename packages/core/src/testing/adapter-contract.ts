@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Adapter } from "../adapter/adapter";
+import type { ExportRequest } from "../adapter/export-request";
+import type { Query } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
 import { Operator } from "../filtering/operators";
 
@@ -32,32 +34,91 @@ export const adapterContract = (
   describe(name, () => {
     it("declares capabilities", () => {
       const adapter = createAdapter();
-      expect(adapter.capabilities.filtering.enabled).toBe(true);
-      expect(adapter.capabilities.totalCount).toBe("exact");
+      expect(typeof adapter.capabilities.filtering.enabled).toBe("boolean");
+      expect(["exact", "approximate", "none"]).toContain(adapter.capabilities.totalCount);
     });
 
     it("filters, sorts, and paginates rows", async () => {
       const adapter = createAdapter();
-      const result = await adapter.getRows({
-        range: { kind: "offset", offset: 0, limit: 1 },
-        filter: {
+      const caps = adapter.capabilities;
+      const query: Query<ContractRow> = {
+        range: { kind: "offset", offset: 0, limit: caps.filtering.enabled ? 1 : 10 },
+      };
+      if (caps.filtering.enabled) {
+        query.filter = {
           kind: "predicate",
           predicate: { field: "status", op: Operator.Eq, value: "break" },
-        },
-        sort: [{ field: "amount", direction: "asc" }],
-      });
+        };
+      }
+      if (caps.sorting.enabled) {
+        query.sort = [{ field: "amount", direction: "asc" }];
+      }
 
+      const result = await adapter.getRows(query);
       expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.value.kind).toBe("flat");
-        if (result.value.kind !== "flat") {
-          throw new Error("expected flat rows");
+      if (!result.ok) {
+        return;
+      }
+      expect(result.value.kind).toBe("flat");
+      if (result.value.kind !== "flat") {
+        throw new Error("expected flat rows");
+      }
+
+      if (caps.filtering.enabled) {
+        // The filter narrows to the two "break" rows; the offset window slices to one.
+        // With sorting the first break row by amount-asc is id "3" (20); without
+        // sorting the first break row in source order is id "1" (30).
+        const expectedRow = caps.sorting.enabled
+          ? { id: "3", status: "break", amount: 20 }
+          : { id: "1", status: "break", amount: 30 };
+        expect(result.value.rows).toEqual([expectedRow]);
+        if (caps.totalCount === "exact") {
+          expect(result.value.totalCount).toBe(2);
         }
-        expect(result.value.rows).toEqual([{ id: "3", status: "break", amount: 20 }]);
-        expect(result.value.totalCount).toBe(2);
+      } else {
+        // No filter is sent when filtering is unsupported: every row is in scope.
+        expect(result.value.rows.length).toBe(contractRows.length);
+        if (caps.totalCount === "exact") {
+          expect(result.value.totalCount).toBe(contractRows.length);
+        }
       }
     });
 
+    it("orders rows by multiple sort keys when multi-sort is declared", async () => {
+      const adapter = createAdapter();
+      const caps = adapter.capabilities;
+      if (!caps.sorting.enabled || !caps.sorting.multi) {
+        // The adapter does not declare multi-key sorting: the ordering of a
+        // multi-clause sort is unspecified, so this assertion only applies when
+        // sorting.multi is supported. (Skipped for the sorting-disabled variant.)
+        return;
+      }
+
+      const result = await adapter.getRows({
+        range: { kind: "offset", offset: 0, limit: contractRows.length },
+        sort: [
+          { field: "status", direction: "asc" },
+          { field: "amount", direction: "asc" },
+        ],
+      });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) {
+        return;
+      }
+      expect(result.value.kind).toBe("flat");
+      if (result.value.kind !== "flat") {
+        throw new Error("expected flat rows");
+      }
+      // Primary key status asc ("break" < "matched") clusters the two break rows
+      // first; the secondary key amount asc orders them id "3" (20) before id "1"
+      // (30), then the lone matched row id "2" (10) last.
+      expect(result.value.rows.map((row) => row.id)).toEqual(["3", "1", "2"]);
+    });
+
+    // Abort handling is an intentional universal baseline guarantee for ALL
+    // adapters regardless of their declared AdapterCapabilities, so this test
+    // runs unconditionally.
     it("returns aborted results through GridError", async () => {
       const adapter = createAdapter();
       const controller = new AbortController();
@@ -76,6 +137,10 @@ export const adapterContract = (
 
     it("groups and aggregates rows", async () => {
       const adapter = createAdapter();
+      if (!adapter.capabilities.grouping.enabled || !adapter.capabilities.aggregations.enabled) {
+        // Grouping/aggregation is not declared: nothing to assert against.
+        return;
+      }
       const result = await adapter.getRows({
         range: { kind: "offset", offset: 0, limit: 10 },
         groupBy: [{ field: "status" }],
@@ -83,22 +148,34 @@ export const adapterContract = (
       });
 
       expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.value.kind).toBe("grouped");
-        if (result.value.kind !== "grouped") {
-          throw new Error("expected grouped rows");
-        }
-        expect(result.value.groups[0]).toMatchObject({
-          kind: "group",
-          key: "break",
-          rowCount: 2,
-          aggregations: { sum: 50 },
-        });
+      if (!result.ok) {
+        return;
+      }
+      expect(result.value.kind).toBe("grouped");
+      if (result.value.kind !== "grouped") {
+        throw new Error("expected grouped rows");
+      }
+      expect(result.value.groups[0]).toMatchObject({
+        kind: "group",
+        key: "break",
+        rowCount: 2,
+        aggregations: { sum: 50 },
+      });
+      // T0.9: totalCount is the logical leaf-row count; groupCount is the top-level
+      // group count. Over contractRows: 3 leaf rows across 2 status groups.
+      if (adapter.capabilities.totalCount !== "none") {
+        expect(result.value.totalCount).toBe(3);
+        expect(result.value.groupCount).toBe(2);
       }
     });
 
-    it("returns validation failures for unsupported query fields", async () => {
+    it("returns validation failures for unsupported sort fields", async () => {
       const adapter = createAdapter();
+      if (!adapter.capabilities.sorting.enabled) {
+        // Sorting is not declared: the adapter's response to an unknown sort field
+        // is unspecified, so this assertion only applies when sorting is supported.
+        return;
+      }
       const result = await adapter.getRows({
         range: { kind: "offset", offset: 0, limit: 1 },
         sort: [{ field: "missing" as keyof ContractRow & string, direction: "asc" }],
@@ -167,26 +244,37 @@ export const adapterContract = (
     it("exportRows honors all-filtered scope without slicing when export is supported", async () => {
       const adapter = createAdapter();
       if (!adapter.exportRows || adapter.capabilities.exportFormats.length === 0) return;
+      const caps = adapter.capabilities;
 
-      const result = await adapter.exportRows({
+      const request: ExportRequest<ContractRow> = {
         scope: "all-filtered",
-        format: "csv",
-        filter: {
+        format: adapter.capabilities.exportFormats[0] ?? "csv",
+      };
+      if (caps.filtering.enabled) {
+        request.filter = {
           kind: "predicate",
           predicate: { field: "status", op: Operator.Eq, value: "break" },
-        },
-        sort: [{ field: "amount", direction: "asc" }],
-      });
+        };
+      }
+      if (caps.sorting.enabled) {
+        request.sort = [{ field: "amount", direction: "asc" }];
+      }
+
+      const result = await adapter.exportRows(request);
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        // Both "break" rows must be present (no pagination slice to 1).
         const text = typeof result.value === "string" ? result.value : "";
+        // Both "break" rows must be present (no pagination slice to 1); without a
+        // filter every matching row is still exported in full.
         expect(text).toContain("20");
         expect(text).toContain("30");
       }
     });
 
+    // Abort handling is an intentional universal baseline guarantee for ALL
+    // adapters regardless of their declared AdapterCapabilities, so this test
+    // runs unconditionally (gated only on the optional exportRows method existing).
     it("exportRows returns an aborted error for a pre-aborted signal", async () => {
       const adapter = createAdapter();
       if (!adapter.exportRows) return;
