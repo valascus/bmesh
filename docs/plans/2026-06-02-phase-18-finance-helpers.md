@@ -56,7 +56,7 @@
 
 `@hbfs-grid/finance` (`packages/finance`):
 
-- Modify `packages/finance/package.json` — add `dependencies` (`@hbfs-grid/core`, `@hbfs-grid/react` workspace), `peerDependencies` (`react`, `react-dom`), build script via `BGRID_TSDOWN_PACKAGE`.
+- Modify `packages/finance/package.json` — add `dependencies` (`@hbfs-grid/core`, `@hbfs-grid/react` workspace), `peerDependencies` (`react`, `react-dom`), build script via `HBFS_GRID_TSDOWN_PACKAGE`.
 - Create `packages/finance/src/tones.ts` — closed tone union + `toneClassName` helper.
 - Create `packages/finance/src/tones.test.ts`.
 - Create `packages/finance/src/finance-values.ts` — pure defensive resolvers (`resolveStatus`, `resolveDelta`, `resolveConfidence`) shared by components + factories.
@@ -225,7 +225,7 @@ Replace `packages/finance/package.json` with:
     }
   },
   "scripts": {
-    "build": "cd ../.. && BGRID_TSDOWN_PACKAGE=finance bun run build:packages"
+    "build": "cd ../.. && HBFS_GRID_TSDOWN_PACKAGE=finance bun run build:packages"
   },
   "dependencies": {
     "@hbfs-grid/core": "workspace:*",
@@ -1345,7 +1345,7 @@ import {
 
 - [ ] **Step 3: Add finance overlay columns**
 
-The example `Row` already has `status: "ok" | "review" | "hold"` and `score: number`. Add a `confidence` source by reusing `score` scaled to `[0,1]` via a `valueGetter`. Add these finance column overlays passed to `<BGrid>` through the `customRenderers`-equivalent column overlay path. Because the example currently passes raw `ColumnDef[]` to the adapter and uses controlled `api`, surface the finance cells via per-column `ReactColumnOverlay` overlays on the `<BGrid>` `customRenderers` is not the right seam (those are subtype components). Instead pass them as column overlays.
+The example `Row` already has `status: "ok" | "review" | "hold"` and `score: number`. Add a `confidence` source by reusing `score` scaled to `[0,1]` via a `valueGetter`. Add these finance column overlays passed to `<HBFSGrid>` through the `customRenderers`-equivalent column overlay path. Because the example currently passes raw `ColumnDef[]` to the adapter and uses controlled `api`, surface the finance cells via per-column `ReactColumnOverlay` overlays on the `<HBFSGrid>` `customRenderers` is not the right seam (those are subtype components). Instead pass them as column overlays.
 
 Define the overlays above `BasicExample`:
 
@@ -1376,9 +1376,9 @@ Add a `confidenceCol` view-only column to the `columns` array (it derives from `
 },
 ```
 
-Then wire the overlays onto `<BGrid>`. The example uses the controlled `api` form (`useGridApi`), so attach the finance overlays through the inline column overlay seam by switching the example to pass `columns` to `useGridApi` with `ReactColumnOverlay` entries merged. Concretely, build the overlay array and pass it to the `<BGrid>` via the `customRenderers`/overlay mechanism the example already exposes for `renderColumnHeaderControls`.
+Then wire the overlays onto `<HBFSGrid>`. The example uses the controlled `api` form (`useGridApi`), so attach the finance overlays through the inline column overlay seam by switching the example to pass `columns` to `useGridApi` with `ReactColumnOverlay` entries merged. Concretely, build the overlay array and pass it to the `<HBFSGrid>` via the `customRenderers`/overlay mechanism the example already exposes for `renderColumnHeaderControls`.
 
-Because the precise overlay-attachment seam on the controlled `<BGrid api={...}>` path depends on Phase 10's final overlay-merge wiring, the agent records the chosen attachment in this step (see Gaps). The minimum verifiable wiring is: pass `financeStatusColumn`, `financeScoreDeltaColumn`, and `financeConfidenceColumn` as `ReactColumnOverlay<Row>` entries on the grid so that the `status`, `score`, and `confidenceCol` columns render the finance cells.
+Because the precise overlay-attachment seam on the controlled `<HBFSGrid api={...}>` path depends on Phase 10's final overlay-merge wiring, the agent records the chosen attachment in this step (see Gaps). The minimum verifiable wiring is: pass `financeStatusColumn`, `financeScoreDeltaColumn`, and `financeConfidenceColumn` as `ReactColumnOverlay<Row>` entries on the grid so that the `status`, `score`, and `confidenceCol` columns render the finance cells.
 
 - [ ] **Step 4: Verify the example builds**
 
@@ -1541,7 +1541,7 @@ git commit -m "docs(finance): add finance cells docs section and package README"
 
 ## Task 14: Message-Key Registration Check + Changeset + INDEX
 
-The standard per-phase DoD. This phase introduces **no new core message keys** (finance ARIA strings are component-local defaults, not `BGridMessageKey` entries; the consumer may localize them via `ctx.messages` supplied through T0.6). Record that explicitly, then add the Changeset and mark the INDEX.
+The standard per-phase DoD. This phase introduces **no new core message keys** (finance ARIA strings are component-local defaults, not `HBFSGridMessageKey` entries; the consumer may localize them via `ctx.messages` supplied through T0.6). Record that explicitly, then add the Changeset and mark the INDEX.
 
 **Files:**
 
@@ -1550,7 +1550,7 @@ The standard per-phase DoD. This phase introduces **no new core message keys** (
 
 - [ ] **Step 1: Confirm no new core message keys are needed**
 
-Finance components carry their own English fallbacks (`"No value"`, `"Confidence {n}%"`, `"Up {n}"`, etc.). They are presentation defaults inside `@hbfs-grid/finance`, not part of the core `defaultMessages` catalog (T0.6), so no `BGridMessageKey` addition is required. No action beyond this confirmation. (If a later iteration routes finance strings through `ctx.messages`, those keys would be registered in core's `defaultMessages` at that time.)
+Finance components carry their own English fallbacks (`"No value"`, `"Confidence {n}%"`, `"Up {n}"`, etc.). They are presentation defaults inside `@hbfs-grid/finance`, not part of the core `defaultMessages` catalog (T0.6), so no `HBFSGridMessageKey` addition is required. No action beyond this confirmation. (If a later iteration routes finance strings through `ctx.messages`, those keys would be registered in core's `defaultMessages` at that time.)
 
 - [ ] **Step 2: Add the Changeset**
 

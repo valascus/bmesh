@@ -1,18 +1,18 @@
 import type { ColumnFilterSlotContext, ColumnHeaderSlotContext } from "@hbfs-grid/react";
-import { BGridColumnFilterControl } from "./column-filter-control";
-import { BGridColumnMenu } from "./column-menu";
+import { HBFSGridColumnFilterControl } from "./column-filter-control";
+import { HBFSGridColumnMenu } from "./column-menu";
 
-export interface BGridColumnHeaderControlsProps<TRow> {
+export interface HBFSGridColumnHeaderControlsProps<TRow> {
   context: ColumnHeaderSlotContext<TRow>;
   filterContext?: ColumnFilterSlotContext<TRow>;
 }
 
-export const BGridColumnHeaderControls = <TRow,>({
+export const HBFSGridColumnHeaderControls = <TRow,>({
   context,
   filterContext,
-}: BGridColumnHeaderControlsProps<TRow>) => (
+}: HBFSGridColumnHeaderControlsProps<TRow>) => (
   <>
-    <BGridColumnMenu context={context} />
-    {filterContext ? <BGridColumnFilterControl context={filterContext} /> : null}
+    <HBFSGridColumnMenu context={context} />
+    {filterContext ? <HBFSGridColumnFilterControl context={filterContext} /> : null}
   </>
 );

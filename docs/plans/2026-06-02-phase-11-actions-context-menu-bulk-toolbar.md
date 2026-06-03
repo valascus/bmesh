@@ -4,7 +4,7 @@
 
 **Goal:** Ship row actions, cell/row/header context-menu events, and a selection-aware bulk toolbar on top of the filter-only `AllMatchingScope` selection model (Task-0 T0.2), with an `ActionContext`, default-N inline-vs-kebab layout, async pending/disabled affordances, `requiresConfirm`, keyboard parity, and live-region feedback.
 
-**Architecture:** Core owns the action model (`ActionContext`, `(row|selection, ctx)` `onClick`), the filter-only `AllMatchingScope<TRow>` selection variant, pure precision-aware membership/count helpers (`isRowSelected` / `getSelectedRowCount` / `buildAllMatchingScope`), and three context-menu event channels. `@hbfs-grid/react` renders a neutral actions column (bare buttons + data hooks), threads the context-menu events with anchor rects + `preventDefault`, exposes `useContextMenuState` / `useConfirmDialogState` and a selection-aware `BGridToolbar` context — and never imports BaseUI. `@hbfs-grid/base-ui` mounts BaseUI `Menu` / `AlertDialog` into those neutral slots plus a styled toolbar/kebab.
+**Architecture:** Core owns the action model (`ActionContext`, `(row|selection, ctx)` `onClick`), the filter-only `AllMatchingScope<TRow>` selection variant, pure precision-aware membership/count helpers (`isRowSelected` / `getSelectedRowCount` / `buildAllMatchingScope`), and three context-menu event channels. `@hbfs-grid/react` renders a neutral actions column (bare buttons + data hooks), threads the context-menu events with anchor rects + `preventDefault`, exposes `useContextMenuState` / `useConfirmDialogState` and a selection-aware `HBFSGridToolbar` context — and never imports BaseUI. `@hbfs-grid/base-ui` mounts BaseUI `Menu` / `AlertDialog` into those neutral slots plus a styled toolbar/kebab.
 
 **Tech Stack:** TypeScript strict (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Bun workspaces, Vitest + happy-dom for React DOM tests, React 19, `@base-ui/react` (peer of `@hbfs-grid/base-ui` only), Playwright + `@axe-core/playwright` in `apps/examples`.
 
@@ -1309,7 +1309,7 @@ export const ActionsCell = <TRow,>({
 
 - [ ] **Step 4: Run and verify PASS.** Run: `bun run test packages/react/src/components/actions-cell.test.tsx`. Expected PASS.
 
-- [ ] **Step 5: Add `actionsDisplayMax` to props.** In `packages/react/src/types/hbfs-grid-props.ts`, add to `BGridSlots<_TRow>`:
+- [ ] **Step 5: Add `actionsDisplayMax` to props.** In `packages/react/src/types/hbfs-grid-props.ts`, add to `HBFSGridSlots<_TRow>`:
 
 ```ts
   actionsDisplayMax?: number;
@@ -1752,7 +1752,7 @@ export type { ConfirmDialogState, ConfirmRequest } from "./hooks/use-confirm-dia
 
 ---
 
-### Task 13: Selection-aware `GridToolbarContext` + `BGridToolbar` bulk actions
+### Task 13: Selection-aware `GridToolbarContext` + `HBFSGridToolbar` bulk actions
 
 **Files:**
 - Modify: `packages/react/src/types/hbfs-grid-props.ts` (`GridToolbarContext`)
@@ -1778,7 +1778,7 @@ it("exposes a precision-aware selection count and a clear handler in the toolbar
   } as unknown as GridApi<Row>;
 
   render(
-    <BGridToolbar
+    <HBFSGridToolbar
       api={api}
       renderEnd={(context) => (
         <>
@@ -1810,7 +1810,7 @@ it("runs a bulk action with the current selection and an ActionContext", () => {
   } as unknown as GridApi<Row>;
 
   render(
-    <BGridToolbar
+    <HBFSGridToolbar
       api={api}
       bulkActions={[{ id: "writeOff", label: "Write off", scope: "bulk", onClick }]}
       renderEnd={(context) => (
@@ -1857,7 +1857,7 @@ export interface GridToolbarContext<TRow> {
 }
 ```
 
-- [ ] **Step 4: Implement in `BGridToolbar`.** Rewrite `packages/react/src/components/grid-toolbar.tsx`:
+- [ ] **Step 4: Implement in `HBFSGridToolbar`.** Rewrite `packages/react/src/components/grid-toolbar.tsx`:
 
 ```tsx
 import type { ReactNode } from "react";
@@ -1872,19 +1872,19 @@ import type {
   MessageReader,
 } from "../types/hbfs-grid-props";
 
-export interface BGridToolbarProps<TRow> {
+export interface HBFSGridToolbarProps<TRow> {
   api: GridApi<TRow>;
   bulkActions?: readonly BulkAction<TRow>[];
   renderStart?: (context: GridToolbarContext<TRow>) => ReactNode;
   renderEnd?: (context: GridToolbarContext<TRow>) => ReactNode;
 }
 
-export const BGridToolbar = <TRow,>({
+export const HBFSGridToolbar = <TRow,>({
   api,
   bulkActions = [],
   renderStart,
   renderEnd,
-}: BGridToolbarProps<TRow>) => {
+}: HBFSGridToolbarProps<TRow>) => {
   const snapshot = useGridSnapshot(api);
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const runner = useMemo(
@@ -1936,7 +1936,7 @@ export const BGridToolbar = <TRow,>({
 
 - [ ] **Step 6: Export the new type.** In `packages/react/src/index.ts`, add `GridToolbarSelectionContext` to the `export type { ... } from "./types/hbfs-grid-props"` block.
 
-- [ ] **Step 7: Commit.** `git commit -am "feat(react): make BGridToolbar selection-aware with bulk actions and precision count"`
+- [ ] **Step 7: Commit.** `git commit -am "feat(react): make HBFSGridToolbar selection-aware with bulk actions and precision count"`
 
 ---
 
@@ -1963,7 +1963,7 @@ it("emits a cell context-menu event on Shift+F10 at the focused cell", async () 
 });
 ```
 
-(Use the existing test harness in this file — match its `render` setup and how it subscribes to api events; if a harness component does not exist, add a small one that mounts `BGrid` with an api whose `events.cellContextMenu` is subscribed in the test.)
+(Use the existing test harness in this file — match its `render` setup and how it subscribes to api events; if a harness component does not exist, add a small one that mounts `HBFSGrid` with an api whose `events.cellContextMenu` is subscribed in the test.)
 
 - [ ] **Step 2: Run and verify FAIL.** Run: `bun run test packages/react/src/interactions/use-grid-interactions.test.tsx`. Expected FAIL: no context-menu keyboard handler.
 
@@ -2016,7 +2016,7 @@ In `live-announcements.ts`: add `"grid.bulkActionRun"` to `AnnouncementKey`; add
 
 (The React-local `getSelectedRowCount` in this file stays; it is the non-precision variant the existing announcer uses. Leave it — replacing it is Phase 12's concern.)
 
-- [ ] **Step 6: Wire bulk announcement into the toolbar runner.** In `packages/react/src/components/grid-toolbar.tsx`, accept an optional `onAnnounce?: (message: string) => void` prop and, after `runner.runBulk` settles, call `onAnnounce` with `formatLiveAnnouncement({ kind: "bulkActionRun", label: action.label, rowCount: count ?? 0 }, { messages: snapshot.messages })`. Thread `onAnnounce` from `GridView` (it owns `setLiveMessage`). In `grid-view.tsx`, where the toolbar is mounted by consumers, this is consumer-wired; for the default path, pass `onAnnounce={setLiveMessage}` when `BGridToolbar` is rendered. (Since `BGridToolbar` is consumer-mounted, expose `onAnnounce` as a prop and document it; the example wires it.)
+- [ ] **Step 6: Wire bulk announcement into the toolbar runner.** In `packages/react/src/components/grid-toolbar.tsx`, accept an optional `onAnnounce?: (message: string) => void` prop and, after `runner.runBulk` settles, call `onAnnounce` with `formatLiveAnnouncement({ kind: "bulkActionRun", label: action.label, rowCount: count ?? 0 }, { messages: snapshot.messages })`. Thread `onAnnounce` from `GridView` (it owns `setLiveMessage`). In `grid-view.tsx`, where the toolbar is mounted by consumers, this is consumer-wired; for the default path, pass `onAnnounce={setLiveMessage}` when `HBFSGridToolbar` is rendered. (Since `HBFSGridToolbar` is consumer-mounted, expose `onAnnounce` as a prop and document it; the example wires it.)
 
 - [ ] **Step 7: Run and verify PASS.** Run: `bun run test packages/react/src/interactions/live-announcements.test.ts packages/react/src/interactions/use-grid-interactions.test.tsx` and `bun run typecheck`. Expected PASS.
 
@@ -2042,15 +2042,15 @@ In `live-announcements.ts`: add `"grid.bulkActionRun"` to `AnnouncementKey`; add
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BGridConfirmDialog } from "./confirm-dialog";
+import { HBFSGridConfirmDialog } from "./confirm-dialog";
 
 afterEach(() => cleanup());
 
-describe("BGridConfirmDialog", () => {
+describe("HBFSGridConfirmDialog", () => {
   it("renders the request label and routes confirm/cancel through state", () => {
     const resolve = vi.fn();
     render(
-      <BGridConfirmDialog
+      <HBFSGridConfirmDialog
         state={{
           pending: { actionId: "delete", label: "Delete row" },
           request: vi.fn(),
@@ -2068,7 +2068,7 @@ describe("BGridConfirmDialog", () => {
 
   it("renders nothing when there is no pending request", () => {
     const { container } = render(
-      <BGridConfirmDialog
+      <HBFSGridConfirmDialog
         state={{ pending: undefined, request: vi.fn(), resolve: vi.fn(), dismiss: vi.fn() }}
       />,
     );
@@ -2079,25 +2079,25 @@ describe("BGridConfirmDialog", () => {
 
 - [ ] **Step 2: Run and verify FAIL.** Run: `bun run test packages/base-ui/src/confirm-dialog.test.tsx`. Expected FAIL: module missing.
 
-- [ ] **Step 3: Implement `BGridConfirmDialog`.** Create `packages/base-ui/src/confirm-dialog.tsx`:
+- [ ] **Step 3: Implement `HBFSGridConfirmDialog`.** Create `packages/base-ui/src/confirm-dialog.tsx`:
 
 ```tsx
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import type { ConfirmDialogState } from "@hbfs-grid/react";
 
-export interface BGridConfirmDialogProps {
+export interface HBFSGridConfirmDialogProps {
   state: ConfirmDialogState;
   title?: string;
   confirmLabel?: string;
   cancelLabel?: string;
 }
 
-export const BGridConfirmDialog = ({
+export const HBFSGridConfirmDialog = ({
   state,
   title = "Confirm action",
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
-}: BGridConfirmDialogProps) => {
+}: HBFSGridConfirmDialogProps) => {
   const open = state.pending !== undefined;
   return (
     <AlertDialog.Root
@@ -2142,7 +2142,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, RowAction } from "@hbfs-grid/core";
 import type { OpenContextMenu } from "@hbfs-grid/react";
-import { BGridContextMenu } from "./context-menu";
+import { HBFSGridContextMenu } from "./context-menu";
 
 interface Row {
   id: string;
@@ -2157,13 +2157,13 @@ const menu: OpenContextMenu = {
 
 afterEach(() => cleanup());
 
-describe("BGridContextMenu", () => {
+describe("HBFSGridContextMenu", () => {
   it("renders one menu item per resolved row action and runs it on click", () => {
     const onClick = vi.fn();
     const actions: RowAction<Row>[] = [{ id: "open", label: "Open", scope: "row", onClick }];
     const close = vi.fn();
     render(
-      <BGridContextMenu api={api} menu={menu} close={close} resolveRowActions={() => actions} />,
+      <HBFSGridContextMenu api={api} menu={menu} close={close} resolveRowActions={() => actions} />,
     );
     screen.getByRole("menuitem", { name: "Open" }).click();
     expect(onClick).toHaveBeenCalled();
@@ -2173,7 +2173,7 @@ describe("BGridContextMenu", () => {
 
 - [ ] **Step 6: Run and verify FAIL.** Run: `bun run test packages/base-ui/src/context-menu.test.tsx`. Expected FAIL: module missing.
 
-- [ ] **Step 7: Implement `BGridContextMenu`.** Create `packages/base-ui/src/context-menu.tsx`:
+- [ ] **Step 7: Implement `HBFSGridContextMenu`.** Create `packages/base-ui/src/context-menu.tsx`:
 
 ```tsx
 import { Menu } from "@base-ui/react/menu";
@@ -2181,7 +2181,7 @@ import type { GridApi, RowAction } from "@hbfs-grid/core";
 import { createActionRunner, type OpenContextMenu } from "@hbfs-grid/react";
 import { useMemo } from "react";
 
-export interface BGridContextMenuProps<TRow> {
+export interface HBFSGridContextMenuProps<TRow> {
   api: GridApi<TRow>;
   menu: OpenContextMenu;
   close: () => void;
@@ -2189,12 +2189,12 @@ export interface BGridContextMenuProps<TRow> {
   resolveRowActions: (rowId: string) => readonly RowAction<TRow>[];
 }
 
-export const BGridContextMenu = <TRow,>({
+export const HBFSGridContextMenu = <TRow,>({
   api,
   menu,
   close,
   resolveRowActions,
-}: BGridContextMenuProps<TRow>) => {
+}: HBFSGridContextMenuProps<TRow>) => {
   const runner = useMemo(() => createActionRunner<TRow>({ api, onPendingChange: () => {} }), [api]);
   if (menu.target !== "row" && menu.target !== "cell") return null;
   const rowId = menu.rowId;
@@ -2245,14 +2245,14 @@ export const BGridContextMenu = <TRow,>({
 
 - [ ] **Step 8: Run and verify PASS.** Run: `bun run test packages/base-ui/src/context-menu.test.tsx`. Expected PASS. (If `Menu.Positioner`'s `anchor` prop name differs in this `@base-ui/react@1.4.1`, check `packages/base-ui/src/column-menu.tsx`'s working `Menu` usage and the installed types under `node_modules/.bun/@base-ui+react@1.4.1.../@base-ui/react/menu`; record the exact prop in the gaps list if it cannot be confirmed without running.)
 
-- [ ] **Step 9: Write + implement `BGridBulkToolbar`.** Create `packages/base-ui/src/bulk-toolbar.test.tsx`:
+- [ ] **Step 9: Write + implement `HBFSGridBulkToolbar`.** Create `packages/base-ui/src/bulk-toolbar.test.tsx`:
 
 ```tsx
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridToolbarContext } from "@hbfs-grid/react";
-import { BGridBulkToolbar } from "./bulk-toolbar";
+import { HBFSGridBulkToolbar } from "./bulk-toolbar";
 
 afterEach(() => cleanup());
 
@@ -2264,9 +2264,9 @@ const context = {
   messages: (_k: string, fallback: string) => fallback,
 } as unknown as GridToolbarContext<{ id: string }>;
 
-describe("BGridBulkToolbar", () => {
+describe("HBFSGridBulkToolbar", () => {
   it("shows the selection count and runs a bulk action", () => {
-    render(<BGridBulkToolbar context={context} />);
+    render(<HBFSGridBulkToolbar context={context} />);
     expect(screen.getByText(/3 selected/i)).toBeTruthy();
     screen.getByRole("button", { name: "Write off" }).click();
     expect(context.runBulkAction).toHaveBeenCalledWith(context.bulkActions[0]);
@@ -2274,7 +2274,7 @@ describe("BGridBulkToolbar", () => {
 
   it("renders nothing when nothing is selected", () => {
     const empty = { ...context, selection: { ...context.selection, count: 0 } } as typeof context;
-    const { container } = render(<BGridBulkToolbar context={empty} />);
+    const { container } = render(<HBFSGridBulkToolbar context={empty} />);
     expect(container.firstChild).toBeNull();
   });
 });
@@ -2285,11 +2285,11 @@ Implement `packages/base-ui/src/bulk-toolbar.tsx`:
 ```tsx
 import type { GridToolbarContext } from "@hbfs-grid/react";
 
-export interface BGridBulkToolbarProps<TRow> {
+export interface HBFSGridBulkToolbarProps<TRow> {
   context: GridToolbarContext<TRow>;
 }
 
-export const BGridBulkToolbar = <TRow,>({ context }: BGridBulkToolbarProps<TRow>) => {
+export const HBFSGridBulkToolbar = <TRow,>({ context }: HBFSGridBulkToolbarProps<TRow>) => {
   const { selection, bulkActions, runBulkAction, resolveBulkAction, messages } = context;
   if (!selection.isAllMatching && (selection.count ?? 0) === 0) return null;
 
@@ -2329,12 +2329,12 @@ export const BGridBulkToolbar = <TRow,>({ context }: BGridBulkToolbarProps<TRow>
 - [ ] **Step 11: Export from base-ui.** In `packages/base-ui/src/index.ts` add:
 
 ```ts
-export { BGridContextMenu } from "./context-menu";
-export { BGridConfirmDialog } from "./confirm-dialog";
-export { BGridBulkToolbar } from "./bulk-toolbar";
-export type { BGridContextMenuProps } from "./context-menu";
-export type { BGridConfirmDialogProps } from "./confirm-dialog";
-export type { BGridBulkToolbarProps } from "./bulk-toolbar";
+export { HBFSGridContextMenu } from "./context-menu";
+export { HBFSGridConfirmDialog } from "./confirm-dialog";
+export { HBFSGridBulkToolbar } from "./bulk-toolbar";
+export type { HBFSGridContextMenuProps } from "./context-menu";
+export type { HBFSGridConfirmDialogProps } from "./confirm-dialog";
+export type { HBFSGridBulkToolbarProps } from "./bulk-toolbar";
 ```
 
 - [ ] **Step 12: Run and verify PASS.** Run: `bun run test packages/base-ui` and `bun run typecheck`. Expected PASS.
@@ -2422,8 +2422,8 @@ Change `run` to gate on confirm:
 
 - [ ] **Step 1: Wire real actions + bulk toolbar + context menu into the example.** In `apps/examples/src/basic.tsx`:
   - Expand the `actions` column's `actions` to two row actions (`review`, `escalate`) with `tone` and a `requiresConfirm` on `escalate`.
-  - Mount `useContextMenuState(api)` and `useConfirmDialogState()` at the example shell, render `<BGridContextMenu api={api} menu={menu} close={close} resolveRowActions={() => actionsForRow} />` when `menu` is set, and `<BGridConfirmDialog state={confirmState} />`.
-  - Pass `requestConfirm={confirmState.request}` down via a custom actions renderer or by setting `actionsDisplayMax` and using the default cell with the confirm hook (since `ActionsCell` `requestConfirm` is the integration point, expose it through a thin `customRenderers` or render the actions column directly — simplest: render `<DefaultBGridToolbar>` with `renderEnd={(ctx) => <BGridBulkToolbar context={ctx} />}` and add `bulkActions` to the toolbar).
+  - Mount `useContextMenuState(api)` and `useConfirmDialogState()` at the example shell, render `<HBFSGridContextMenu api={api} menu={menu} close={close} resolveRowActions={() => actionsForRow} />` when `menu` is set, and `<HBFSGridConfirmDialog state={confirmState} />`.
+  - Pass `requestConfirm={confirmState.request}` down via a custom actions renderer or by setting `actionsDisplayMax` and using the default cell with the confirm hook (since `ActionsCell` `requestConfirm` is the integration point, expose it through a thin `customRenderers` or render the actions column directly — simplest: render `<DefaultHBFSGridToolbar>` with `renderEnd={(ctx) => <HBFSGridBulkToolbar context={ctx} />}` and add `bulkActions` to the toolbar).
   - Add `bulkActions={[{ id: "writeOff", label: "Write off", scope: "bulk", onClick: (selection, ctx) => { /* iterate explicit rowIds or use selection.scope.filter for all-matching */ ctx.refresh(); } }]}` to the toolbar.
   - Subscribe to `api.events.rowContextMenu`/`cellContextMenu` through `useContextMenuState` and ensure the menu opens at the anchor.
 
@@ -2483,7 +2483,7 @@ test("Shift+F10 opens the context menu from the keyboard", async ({ page }) => {
 - Create: `.changeset/phase-eleven-actions.md`
 - Modify: `docs/STRUCTURAL-CSS-ALLOWLIST.md` (register new neutral class names if the allowlist enumerates them)
 
-- [ ] **Step 1: Write the docs guide.** Create `docs/guides/actions-context-menu-bulk-toolbar.md` covering: the `ActionsColumnDef` + `RowAction`/`BulkAction` model; `ActionContext` (`gridApi`/`refresh`/`closeMenu`); inline-vs-kebab via `actionsDisplayMax` (default 2); the three context-menu events (`cellContextMenu`/`rowContextMenu`/`headerContextMenu`) with anchor rect + `preventDefault`; right-click-selects-unselected and that an all-matching member is not demoted; `Shift+F10`/ContextMenu key parity; `useContextMenuState`/`useConfirmDialogState`; the selection-aware `BGridToolbar` context (precision-driven `count`); async pending/`aria-busy` + rejected-action `GridWarningEvent`; `requiresConfirm` as the only confirmation layer; the headless path (bare buttons, zero optional packages) vs the `@hbfs-grid/base-ui` `BGridContextMenu`/`BGridConfirmDialog`/`BGridBulkToolbar`. State explicitly: no aggregates-over-selection (ADR-0007) — `selectedAggregates` is reserved-`undefined`.
+- [ ] **Step 1: Write the docs guide.** Create `docs/guides/actions-context-menu-bulk-toolbar.md` covering: the `ActionsColumnDef` + `RowAction`/`BulkAction` model; `ActionContext` (`gridApi`/`refresh`/`closeMenu`); inline-vs-kebab via `actionsDisplayMax` (default 2); the three context-menu events (`cellContextMenu`/`rowContextMenu`/`headerContextMenu`) with anchor rect + `preventDefault`; right-click-selects-unselected and that an all-matching member is not demoted; `Shift+F10`/ContextMenu key parity; `useContextMenuState`/`useConfirmDialogState`; the selection-aware `HBFSGridToolbar` context (precision-driven `count`); async pending/`aria-busy` + rejected-action `GridWarningEvent`; `requiresConfirm` as the only confirmation layer; the headless path (bare buttons, zero optional packages) vs the `@hbfs-grid/base-ui` `HBFSGridContextMenu`/`HBFSGridConfirmDialog`/`HBFSGridBulkToolbar`. State explicitly: no aggregates-over-selection (ADR-0007) — `selectedAggregates` is reserved-`undefined`.
 
 - [ ] **Step 2: Update the roadmap index.** In `docs/plans/INDEX.md`, set Phase 11's plan-written checkbox (`| 11 | Actions + context menu + bulk toolbar | - [x] | - [ ] |`) and leave implementation unchecked until all verification passes.
 
@@ -2524,7 +2524,7 @@ Expected: all PASS. (If `bun run format` reports diffs, run `bun run format:writ
 - Three context-menu events (anchor rect + target ids + preventDefault) → Tasks 8, 11.
 - Right-click unselected selects it; all-matching member not demoted → Task 11.
 - Keyboard parity (Shift+F10 / ContextMenu) → Task 14.
-- Header context menu reuses Phase 5 column menu → header `onContextMenu` (Task 11) opens the existing `BGridColumnMenu` path; documented in Task 18.
+- Header context menu reuses Phase 5 column menu → header `onContextMenu` (Task 11) opens the existing `HBFSGridColumnMenu` path; documented in Task 18.
 - Async affordances (pending/aria-busy/disabled, second click no-op, rejected → GridWarningEvent) → Tasks 9, 10; edge (a)/(b).
 - requiresConfirm + target-removed auto-dismiss → Tasks 12, 16; edge (c).
 - Bulk feedback via live-region announcer → Task 14.

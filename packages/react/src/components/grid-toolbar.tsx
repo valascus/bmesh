@@ -12,7 +12,7 @@ import type {
   MessageReader,
 } from "../types/hbfs-grid-props";
 
-export interface BGridToolbarProps<TRow> {
+export interface HBFSGridToolbarProps<TRow> {
   api: GridApi<TRow>;
   bulkActions?: readonly BulkAction<TRow>[];
   /** When supplied, a bulk action's completion is announced through this live-region setter. */
@@ -21,13 +21,13 @@ export interface BGridToolbarProps<TRow> {
   renderEnd?: (context: GridToolbarContext<TRow>) => ReactNode;
 }
 
-export const BGridToolbar = <TRow,>({
+export const HBFSGridToolbar = <TRow,>({
   api,
   bulkActions = [],
   onAnnounce,
   renderStart,
   renderEnd,
-}: BGridToolbarProps<TRow>) => {
+}: HBFSGridToolbarProps<TRow>) => {
   const snapshot = useGridSnapshot(api);
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const runner = useMemo(

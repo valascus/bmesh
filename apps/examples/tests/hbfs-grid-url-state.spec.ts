@@ -23,7 +23,9 @@ const sortState = async (page: Page) =>
 // column header label toggles the sort, which lands in the default URL projection.
 const sortByAmount = (page: Page) =>
   page
-    .locator('[role="columnheader"][data-hbfs-grid-column-id="amount"] .hbfs-grid-header-cell-label')
+    .locator(
+      '[role="columnheader"][data-hbfs-grid-column-id="amount"] .hbfs-grid-header-cell-label',
+    )
     .click();
 
 test("persists a sort to the URL hash and restores it on reload", async ({ page }) => {

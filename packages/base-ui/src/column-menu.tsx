@@ -4,7 +4,7 @@ import type { ColumnHeaderSlotContext } from "@hbfs-grid/react";
 import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react";
 import { defaultFilterMessages } from "./filter-messages";
 
-export interface BGridColumnMenuProps<TRow> {
+export interface HBFSGridColumnMenuProps<TRow> {
   context: ColumnHeaderSlotContext<TRow>;
   defaultOpen?: boolean;
 }
@@ -84,7 +84,10 @@ const MenuActionItem = ({
   );
 };
 
-export const BGridColumnMenu = <TRow,>({ context, defaultOpen }: BGridColumnMenuProps<TRow>) => {
+export const HBFSGridColumnMenu = <TRow,>({
+  context,
+  defaultOpen,
+}: HBFSGridColumnMenuProps<TRow>) => {
   const rootProps = defaultOpen === undefined ? { modal: false } : { defaultOpen, modal: false };
 
   return (

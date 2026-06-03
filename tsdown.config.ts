@@ -7,7 +7,7 @@ import { defineConfig } from "tsdown";
 
 const rootDir = dirname(fileURLToPath(import.meta.url));
 const fromRoot = (...segments: string[]): string => join(rootDir, ...segments);
-const packageFilter = process.env.BGRID_TSDOWN_PACKAGE;
+const packageFilter = process.env.HBFS_GRID_TSDOWN_PACKAGE;
 
 const packageNames = readdirSync(fromRoot("packages"), { withFileTypes: true })
   .filter((entry) => entry.isDirectory())

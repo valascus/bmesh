@@ -11,7 +11,7 @@ Pass `pinnedTop` to `useGridApi` with the rows you want sticky above the body.
 
 ## Add expandable detail rows
 
-Enable detail rows on `useGridApi` and pass a `renderDetail` slot to `<BGrid>` to render
+Enable detail rows on `useGridApi` and pass a `renderDetail` slot to `<HBFSGrid>` to render
 expandable content beneath each parent row.
 
 ## Share grid state in a URL

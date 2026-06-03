@@ -4,9 +4,9 @@
   "description": "Generic REST adapter for hbfs-grid, built on @hbfs-grid/adapter-kit.",
   "keywords": [
     "adapter",
-    "hbfs-grid",
     "data-grid",
     "fetch",
+    "hbfs-grid",
     "http",
     "rest",
     "typescript"

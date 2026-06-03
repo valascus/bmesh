@@ -1607,7 +1607,7 @@ In `apps/examples/src/basic.tsx`, import the hook and call it next to the existi
 
 ```tsx
 import {
-  BGrid,
+  HBFSGrid,
   type ColumnFilterSlotContext,
   type ColumnHeaderSlotContext,
   useGridApi,
@@ -1621,7 +1621,7 @@ Then, immediately after the line that obtains the grid `api` from `useGridApi(..
   useUrlState(api, { namespace: "demo" });
 ```
 
-(Match the existing variable name used for the `useGridApi` result in `basic.tsx`; it is the `GridApi` passed into `<BGrid api={...}>`.)
+(Match the existing variable name used for the `useGridApi` result in `basic.tsx`; it is the `GridApi` passed into `<HBFSGrid api={...}>`.)
 
 - [ ] **Step 2: Write the Playwright spec.**
 
@@ -1820,7 +1820,7 @@ After all pass, flip the Phase 14 implementation box in `docs/plans/INDEX.md` (`
 
 - **Consumed vs owned:** Phase 14 owns the codec (`serializeState`/`deserializeState` + envelope), projection, `getDefaultState`, `stateEquals`, and `useUrlState`. It **consumes** (does not re-implement) the T0.1 `ClearableGridStatePatch<TRow>` + `applyState(patch, { partial, onUnknownRef })` overload from Phase 12 / ADR-0011 — cited at the `applyState` call site in Task 7/8 and pinned as a typecheck dependency in Final Verification.
 - **§5 coverage:** (a) base64url + dual-decode → Task 1; (b) typed failure + drop-hash + one warning → Tasks 4, 9; (c) per-grid namespace → Tasks 7, 9; (d) popstate+hashchange + `stateEquals` suppression → Task 8; (e) DEV sensitive one-time warn → Task 10. Date/bigint codec → Task 1. Field projection (default-exclude selection + expandedDetail) → Task 2. `getDefaultState`/`stateEquals` → Task 3. `useUrlState` defaults (replace, 300 ms, hash) → Task 7.
-- **DoD coverage:** docs section (Task 12), runnable `apps/examples` example doubling as Playwright fixture (Task 11), Changeset (Task 12). New message key: this phase adds a `GridWarningEvent` kind (`state-url-restore-failed`), not a `BGridMessageKey` catalog entry — the i18n catalog (T0.6) is owned by Phase 18/20; no catalog registration is required here. Noted explicitly so the DoD "register new message keys" item is satisfied vacuously.
+- **DoD coverage:** docs section (Task 12), runnable `apps/examples` example doubling as Playwright fixture (Task 11), Changeset (Task 12). New message key: this phase adds a `GridWarningEvent` kind (`state-url-restore-failed`), not a `HBFSGridMessageKey` catalog entry — the i18n catalog (T0.6) is owned by Phase 18/20; no catalog registration is required here. Noted explicitly so the DoD "register new message keys" item is satisfied vacuously.
 - **No placeholders:** every code step shows real, type-checked code against the actual `GridState`, `NormalizedColumn`, `AdapterResult`, `GridApi`, and `GridWarningEvent` shapes verified in source.
 - **Selection caveat:** the codec serializes `GridStateSelection<TRow>` as-is. The all-matching `AllMatchingScope` migration is T0.2 (Phase 12); since the default projection **excludes** selection, Phase 14 never depends on that scope shape on the happy path. If a consumer opts selection back in via `include`, the codec round-trips whatever `GridStateSelection` shape exists at that time — no Phase 14 code branches on it.
 ```

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import {
   deriveRowClasses,
   deriveRowStyle,
-  type BGridMessages,
+  type HBFSGridMessages,
   type FormatContext,
   type GridApi,
   type RowFormatConfig,
@@ -13,7 +13,7 @@ export interface UseRowFormatComposerInput<TRow> {
   api: GridApi<TRow>;
   rowId: string;
   locale: string | undefined;
-  messages: BGridMessages | undefined;
+  messages: HBFSGridMessages | undefined;
   highlights: ReadonlyMap<string, ReadonlySet<string>>;
   rowFormat: RowFormatConfig<TRow> | undefined;
 }

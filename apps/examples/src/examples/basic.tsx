@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
 import "./styles";
 import { columns, getRowId, makeAdapter, sampleRows, type Row } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
@@ -16,7 +16,7 @@ export const BasicExample = () => {
   return (
     <ExampleShell>
       <GridFrame>
-        <BGrid api={api} />
+        <HBFSGrid api={api} />
       </GridFrame>
     </ExampleShell>
   );

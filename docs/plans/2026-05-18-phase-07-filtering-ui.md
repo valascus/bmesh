@@ -4,7 +4,7 @@
 
 **Goal:** Add typed, capability-aware per-column filtering UI while preserving programmatic filter expressions as an independent advanced surface.
 
-**Architecture:** Core owns the typed `ColumnFilterModel`, validation, state migration to `GridState.version: 2`, and processing from column filters to a single adapter `FilterExpr`. `@hbfs-grid/react` exposes neutral hooks and toolbar/filter slots without depending on BaseUI. `@hbfs-grid/base-ui` ships default non-modal popover filter controls, active filter chips, and a minimal `DefaultBGridToolbar` composition surface that later phases can extend.
+**Architecture:** Core owns the typed `ColumnFilterModel`, validation, state migration to `GridState.version: 2`, and processing from column filters to a single adapter `FilterExpr`. `@hbfs-grid/react` exposes neutral hooks and toolbar/filter slots without depending on BaseUI. `@hbfs-grid/base-ui` ships default non-modal popover filter controls, active filter chips, and a minimal `DefaultHBFSGridToolbar` composition surface that later phases can extend.
 
 **Tech Stack:** TypeScript strict mode, React 19, BaseUI Popover and form primitives in `@hbfs-grid/base-ui`, Vitest + happy-dom, Playwright browser tests.
 
@@ -50,7 +50,7 @@ Both sides are optional. If only one side exists, the effective filter is that s
 - Missing columns in restored state are dropped with `gridApi.events.warning`, so saved views survive schema evolution.
 - Existing view-only columns in restored state remain validation errors, matching ADR-0008.
 - Unsupported operators after grid recreation with a new adapter/capability set are dropped with warning before query processing. Mid-life adapter capability mutation is not supported in v1 because adapter identity is construction-only per ADR-0002.
-- `BGridToolbar` is a sibling component, not a child row inside `.hbfs-grid`.
+- `HBFSGridToolbar` is a sibling component, not a child row inside `.hbfs-grid`.
 - Filter popovers are non-modal popovers. They are not dialogs and must not set `aria-modal`.
 - Filter popovers stay open when focus tabs out and close on outside click or Esc.
 
@@ -440,7 +440,7 @@ export interface ColumnFilterSlotContext<TRow> {
 }
 ```
 
-- [x] Add `renderColumnFilterControl?: (context: ColumnFilterSlotContext<TRow>) => ReactNode` to `BGridSlots`.
+- [x] Add `renderColumnFilterControl?: (context: ColumnFilterSlotContext<TRow>) => ReactNode` to `HBFSGridSlots`.
 - [x] Implement `useColumnFilter(api, column)` returning the full `ColumnFilterSlotContext<TRow>` shape for custom controls.
 - [x] The hook exposes immediate `setModel(model | null)` only. It does not expose debounce APIs.
 - [x] Add an optional filter-control region to `HeaderCell` next to existing header controls, flagged with `data-hbfs-grid-header-control`.
@@ -494,10 +494,10 @@ export interface FormatChipLabelInput<TRow> {
 - Modify: `packages/react/src/types/hbfs-grid-props.ts`
 - Modify: `packages/react/src/index.ts`
 
-- [x] Implement `BGridToolbar` as a sibling component:
+- [x] Implement `HBFSGridToolbar` as a sibling component:
 
 ```tsx
-export interface BGridToolbarProps<TRow> {
+export interface HBFSGridToolbarProps<TRow> {
   api: GridApi<TRow>;
   renderStart?: (context: GridToolbarContext<TRow>) => ReactNode;
   renderEnd?: (context: GridToolbarContext<TRow>) => ReactNode;
@@ -531,7 +531,7 @@ export interface BGridToolbarProps<TRow> {
 - Modify: `packages/base-ui/src/index.ts`
 
 - [x] Export `defaultFilterMessages` exactly as listed in Message Keys.
-- [x] Build `BGridColumnFilterControl` using BaseUI Popover primitives.
+- [x] Build `HBFSGridColumnFilterControl` using BaseUI Popover primitives.
 - [x] The trigger button has accessible name `Filter: ${context.label}`.
 - [x] Popover behavior:
   - Moves focus into the popover on open.
@@ -549,8 +549,8 @@ export interface BGridToolbarProps<TRow> {
 - [x] Enum scale rule: v1 supports inline enum checkbox controls for up to 50 values. For more than 50 enum values, render a message telling consumers to supply a custom `renderColumnFilterControl`.
 - [x] Add unit tests for debounce cleanup on unmount.
 - [x] Add unit tests asserting the popover is non-modal.
-- [x] Export `BGridColumnFilterControl` and `defaultFilterMessages`.
-- [x] Update `BGridColumnHeaderControls` to render both the existing column menu and the filter control when `filterContext` is provided.
+- [x] Export `HBFSGridColumnFilterControl` and `defaultFilterMessages`.
+- [x] Update `HBFSGridColumnHeaderControls` to render both the existing column menu and the filter control when `filterContext` is provided.
 - [x] Run `bun run test packages/base-ui/src/column-filter-control.test.tsx`.
 - [x] Checkpoint closed: `feat(base-ui): add default column filter control` commit was not created during final plan cleanup.
 
@@ -569,7 +569,7 @@ export interface BGridToolbarProps<TRow> {
 - [x] Chip labels come from `formatChipLabel`.
 - [x] Each chip has a remove button with label from `filter.chip.removeLabel`.
 - [x] Render a clear-all button using `filter.clearAll`.
-- [x] Build `DefaultBGridToolbar` wrapper from `@hbfs-grid/base-ui` that composes `@hbfs-grid/react`'s `BGridToolbar` and places `DefaultFilterChipBar` in the start zone.
+- [x] Build `DefaultHBFSGridToolbar` wrapper from `@hbfs-grid/base-ui` that composes `@hbfs-grid/react`'s `HBFSGridToolbar` and places `DefaultFilterChipBar` in the start zone.
 - [x] Test chip labels for currency/date/enum.
 - [x] Test removing a chip calls `api.setColumnFilter(columnId, null)`.
 - [x] Test clear all calls `api.clearAllColumnFilters()`.
@@ -586,10 +586,10 @@ export interface BGridToolbarProps<TRow> {
 - [x] Import BaseUI toolbar and filter controls:
 
 ```ts
-import { BGridColumnHeaderControls, DefaultBGridToolbar } from "@hbfs-grid/base-ui";
+import { HBFSGridColumnHeaderControls, DefaultHBFSGridToolbar } from "@hbfs-grid/base-ui";
 ```
 
-- [x] Render `<DefaultBGridToolbar api={api} />` above `<BGrid api={api} />` inside the examples shell.
+- [x] Render `<DefaultHBFSGridToolbar api={api} />` above `<HBFSGrid api={api} />` inside the examples shell.
 - [x] Pass filter controls through the existing column header controls composition.
 - [x] Add examples tests for:
   - text contains filter on Account changes `gridApi.getState().columnFilters`.
@@ -630,8 +630,8 @@ import { BGridColumnHeaderControls, DefaultBGridToolbar } from "@hbfs-grid/base-
 - Missing restored column filters drop with `gridApi.events.warning`.
 - Known view-only column filters fail validation.
 - Unsupported operators drop with warning and do not crash queries.
-- `@hbfs-grid/react` exposes `useColumnFilter`, `renderColumnFilterControl`, `BGridToolbar`, and chip label formatting helpers.
-- `@hbfs-grid/base-ui` provides default non-modal popover filter controls and `DefaultBGridToolbar`.
+- `@hbfs-grid/react` exposes `useColumnFilter`, `renderColumnFilterControl`, `HBFSGridToolbar`, and chip label formatting helpers.
+- `@hbfs-grid/base-ui` provides default non-modal popover filter controls and `DefaultHBFSGridToolbar`.
 - Filter debounce is internal to BaseUI controls and clears on unmount.
 - Enum defaults support up to 50 inline values; larger enums require custom controls.
 - Filter message keys are exported as stable public API.

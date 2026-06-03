@@ -203,7 +203,7 @@ Create `apps/examples/src/examples/headless-unstyled.tsx` with a minimal real he
 ```tsx
 import { useState } from "react";
 import { InMemoryAdapter, type ColumnDef } from "@hbfs-grid/core";
-import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
 import "@hbfs-grid/react/styles.css";
 
 interface HeadlessRow {
@@ -230,7 +230,7 @@ export const HeadlessUnstyledExample = () => {
   const api = useGridApi<HeadlessRow>({ adapter, getRowId });
   return (
     <div data-headless-unstyled style={{ height: "60vh" }}>
-      <BGrid api={api} />
+      <HBFSGrid api={api} />
     </div>
   );
 };
@@ -395,7 +395,7 @@ Edit `apps/examples/src/examples/headless-unstyled.tsx`. Add a typed `Window` au
 ```tsx
 import { useEffect, useState } from "react";
 import { InMemoryAdapter, type ColumnDef, type GridApi } from "@hbfs-grid/core";
-import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
 import "@hbfs-grid/react/styles.css";
 ```
 
@@ -671,7 +671,7 @@ bun add @hbfs-grid/themes @hbfs-grid/base-ui
 
 ```tsx
 import { InMemoryAdapter, type ColumnDef } from "@hbfs-grid/core";
-import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
 import "@hbfs-grid/react/styles.css";
 
 interface Row {
@@ -691,7 +691,7 @@ const adapter = new InMemoryAdapter<Row>({ rows, columns, getRowId });
 
 export const Example = () => {
   const api = useGridApi<Row>({ adapter, getRowId });
-  return <BGrid api={api} />;
+  return <HBFSGrid api={api} />;
 };
 ```
 
@@ -1001,7 +1001,7 @@ Use `@hbfs-grid/adapter-devextreme-datasource-loader` to speak the `DevExtreme.A
 
 1. Describe columns with `ColumnDef`.
 2. Wrap your data source in `InMemoryAdapter` (client data) or a kit-built adapter (server data).
-3. Render `<BGrid api={api} />` and opt into themes/controls.
+3. Render `<HBFSGrid api={api} />` and opt into themes/controls.
 ```
 
 - [ ] **Step 3: Author the recipes page**
@@ -1022,7 +1022,7 @@ Pass `pinnedTop` to `useGridApi` with the rows you want sticky above the body.
 
 ## Add expandable detail rows
 
-Set `detailRows: true` on `useGridApi` and pass a `renderDetail` slot to `<BGrid>`.
+Set `detailRows: true` on `useGridApi` and pass a `renderDetail` slot to `<HBFSGrid>`.
 
 ## Share grid state in a URL
 
@@ -1501,7 +1501,7 @@ The standard DoD lists "registering any new message keys in the core catalog." P
 
 Run: `git diff --stat packages/core/src` (within this phase's commits)
 
-Expected: empty — Phase 21 touches no `@hbfs-grid/core` source, so there are no new `BGridMessageKey` entries to register. Record this no-op in the Self-Review.
+Expected: empty — Phase 21 touches no `@hbfs-grid/core` source, so there are no new `HBFSGridMessageKey` entries to register. Record this no-op in the Self-Review.
 
 - [ ] **Step 3: Update the roadmap INDEX**
 

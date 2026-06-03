@@ -94,7 +94,7 @@ Detail row ids use:
 export const getDetailRowId = (parentRowId: string): string => `detail:${parentRowId}`;
 ```
 
-Add to `BGridProps<TRow>`:
+Add to `HBFSGridProps<TRow>`:
 
 ```ts
 renderDetail?: (context: DetailRendererContext<TRow>) => ReactNode;
@@ -350,7 +350,7 @@ Expected: FAIL because `DetailRow` does not exist.
 
 - [ ] **Step 3: Add React props**
 
-Add `renderDetail`, `detailRowEstimatedHeight`, `detailRowMinHeight`, and `detailRowMaxHeight` to controlled and inline `BGridProps`.
+Add `renderDetail`, `detailRowEstimatedHeight`, `detailRowMinHeight`, and `detailRowMaxHeight` to controlled and inline `HBFSGridProps`.
 
 - [ ] **Step 4: Render detail rows in `RowPool`**
 

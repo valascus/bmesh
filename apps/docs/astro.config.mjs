@@ -29,11 +29,20 @@ export default defineConfig({
         { find: "@examples", replacement: examplesSrc },
         { find: "@hbfs-grid/base-ui", replacement: fromRoot("packages/base-ui/src/index.ts") },
         { find: "@hbfs-grid/finance", replacement: fromRoot("packages/finance/src/index.ts") },
-        { find: "@hbfs-grid/multi-grid", replacement: fromRoot("packages/multi-grid/src/index.ts") },
-        { find: "@hbfs-grid/react/styles.css", replacement: fromRoot("packages/react/src/styles.css") },
+        {
+          find: "@hbfs-grid/multi-grid",
+          replacement: fromRoot("packages/multi-grid/src/index.ts"),
+        },
+        {
+          find: "@hbfs-grid/react/styles.css",
+          replacement: fromRoot("packages/react/src/styles.css"),
+        },
         { find: "@hbfs-grid/react", replacement: fromRoot("packages/react/src/index.ts") },
         { find: "@hbfs-grid/core", replacement: fromRoot("packages/core/src/index.ts") },
-        { find: /^@hbfs-grid\/themes\/(.*\.css)$/, replacement: fromRoot("packages/themes/src/$1") },
+        {
+          find: /^@hbfs-grid\/themes\/(.*\.css)$/,
+          replacement: fromRoot("packages/themes/src/$1"),
+        },
       ],
     },
   },

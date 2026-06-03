@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { InMemoryAdapter, type ColumnDef, type GridApi } from "@hbfs-grid/core";
-import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
 import { defineConfidenceColumn, defineDeltaColumn, defineStatusColumn } from "@hbfs-grid/finance";
 import "./styles";
 import "@hbfs-grid/themes/finance.css";
@@ -91,7 +91,7 @@ export const FinanceExample = () => {
   return (
     <ExampleShell title="hbfs-grid — finance cells">
       <GridFrame>
-        <BGrid api={api} />
+        <HBFSGrid api={api} />
       </GridFrame>
     </ExampleShell>
   );

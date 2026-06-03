@@ -39,7 +39,9 @@ describe("DeltaCell", () => {
 
   it("inverts the tone mapping when invert is set", () => {
     render(<DeltaCell value={12} invert />);
-    expect(screen.getByLabelText("Up 12").classList.contains("hbfs-grid-cell-tone-danger")).toBe(true);
+    expect(screen.getByLabelText("Up 12").classList.contains("hbfs-grid-cell-tone-danger")).toBe(
+      true,
+    );
   });
 
   it("honours an explicit tone override without changing the arrow", () => {

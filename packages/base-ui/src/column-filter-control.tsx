@@ -1,10 +1,14 @@
 import { Popover } from "@base-ui/react/popover";
-import type { ColumnFilterModel, ColumnFilterValue, ScalarColumnFilterOperator } from "@hbfs-grid/core";
+import type {
+  ColumnFilterModel,
+  ColumnFilterValue,
+  ScalarColumnFilterOperator,
+} from "@hbfs-grid/core";
 import type { ColumnFilterSlotContext } from "@hbfs-grid/react";
 import { useEffect, useRef, useState } from "react";
 import { defaultFilterMessages } from "./filter-messages";
 
-export interface BGridColumnFilterControlProps<TRow> {
+export interface HBFSGridColumnFilterControlProps<TRow> {
   context: ColumnFilterSlotContext<TRow>;
   defaultOpen?: boolean;
 }
@@ -91,10 +95,10 @@ const useDebouncedCommit = (commit: () => void, delay: number, deps: readonly un
   }, deps);
 };
 
-export const BGridColumnFilterControl = <TRow,>({
+export const HBFSGridColumnFilterControl = <TRow,>({
   context,
   defaultOpen,
-}: BGridColumnFilterControlProps<TRow>) => {
+}: HBFSGridColumnFilterControlProps<TRow>) => {
   const operators = defaultControlOperators(context);
   const operatorsKey = operators.join("\0");
   const initialOp =

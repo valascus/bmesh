@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot } from "@hbfs-grid/core";
-import { BGridProvider } from "../hooks/use-grid-api-context";
+import { HBFSGridProvider } from "../hooks/use-grid-api-context";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import { RowElementMapProvider } from "../intent/row-element-map";
 import { Viewport } from "./viewport";
@@ -61,11 +61,11 @@ describe("<Viewport>", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <BGridProvider value={{ api, customRenderers: {} } as never}>
+      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
           <Viewport<Row> interactions={interactions} />
         </RowElementMapProvider>
-      </BGridProvider>,
+      </HBFSGridProvider>,
     );
 
     const viewport = screen.getByRole("rowgroup");
@@ -90,11 +90,11 @@ describe("<Viewport>", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <BGridProvider value={{ api, customRenderers: {} } as never}>
+      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
           <Viewport<Row> interactions={interactions} />
         </RowElementMapProvider>
-      </BGridProvider>,
+      </HBFSGridProvider>,
     );
 
     const container = document.querySelector(".hbfs-grid-viewport") as HTMLElement;
@@ -111,11 +111,11 @@ describe("<Viewport>", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <BGridProvider value={{ api, customRenderers: {} } as never}>
+      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
           <Viewport<Row> interactions={interactions} />
         </RowElementMapProvider>
-      </BGridProvider>,
+      </HBFSGridProvider>,
     );
 
     const spacer = screen.getByRole("rowgroup").firstElementChild as HTMLElement | null;
@@ -155,11 +155,11 @@ describe("<Viewport>", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <BGridProvider value={{ api, customRenderers: {} } as never}>
+      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
           <Viewport<Row> interactions={interactions} detailRowEstimatedHeight={80} />
         </RowElementMapProvider>
-      </BGridProvider>,
+      </HBFSGridProvider>,
     );
 
     const spacer = screen.getByRole("rowgroup").firstElementChild as HTMLElement | null;
@@ -197,11 +197,11 @@ describe("<Viewport>", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <BGridProvider value={{ api, customRenderers: {} } as never}>
+      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
           <Viewport<Row> interactions={interactions} />
         </RowElementMapProvider>
-      </BGridProvider>,
+      </HBFSGridProvider>,
     );
 
     const spacer = screen.getByRole("rowgroup").firstElementChild as HTMLElement | null;

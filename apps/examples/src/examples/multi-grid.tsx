@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { InMemoryAdapter, type ColumnDef, type GridApi } from "@hbfs-grid/core";
-import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
 import { createMatchSet, MultiGrid } from "@hbfs-grid/multi-grid";
 import "./styles";
 import { ExampleShell, GridFrame } from "./example-shell";
@@ -95,7 +95,7 @@ export const MultiGridExample = () => {
           ]}
           matchSet={matchSet}
         >
-          {[<BGrid key="bank" api={bankApi} />, <BGrid key="ledger" api={ledgerApi} />]}
+          {[<HBFSGrid key="bank" api={bankApi} />, <HBFSGrid key="ledger" api={ledgerApi} />]}
         </MultiGrid>
       </GridFrame>
     </ExampleShell>

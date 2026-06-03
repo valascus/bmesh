@@ -99,7 +99,7 @@ export const ExampleShell = ({
 
 /**
  * A tall wrapper that gives the grid adequate height so rows are comfortably interactable and
- * sticky pinned panels never overlap data rows. Examples render their `<BGrid/>` inside this.
+ * sticky pinned panels never overlap data rows. Examples render their `<HBFSGrid/>` inside this.
  */
 export const GridFrame = ({
   children,

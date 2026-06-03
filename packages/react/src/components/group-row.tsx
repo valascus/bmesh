@@ -53,7 +53,11 @@ export const GroupRow = <TRow,>({
         key={column.id}
         role="gridcell"
         aria-colindex={ariaColIndex}
-        className={groupCell ? "hbfs-grid-cell hbfs-grid-group-cell" : "hbfs-grid-cell hbfs-grid-group-aggregation"}
+        className={
+          groupCell
+            ? "hbfs-grid-cell hbfs-grid-group-cell"
+            : "hbfs-grid-cell hbfs-grid-group-aggregation"
+        }
         data-hbfs-grid-column-id={column.id}
         style={{ width: widths[column.id] ?? 120 }}
       >

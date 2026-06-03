@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { createGrid, InMemoryAdapter } from "@hbfs-grid/core";
 import { createManualScheduler } from "@hbfs-grid/core/testing";
-import { BGrid } from "./hbfs-grid";
+import { HBFSGrid } from "./hbfs-grid";
 import { DefaultTextCell } from "./default-text-cell";
 
 interface Row {
@@ -78,7 +78,7 @@ describe("cell re-formats on setLocale", () => {
     let commits = 0;
     render(
       <Profiler id="grid" onRender={() => (commits += 1)}>
-        <BGrid api={grid} />
+        <HBFSGrid api={grid} />
       </Profiler>,
     );
     await act(async () => {

@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  BGridBulkToolbar,
-  BGridConfirmDialog,
-  BGridContextMenu,
-  BGridSelectAllBanner,
+  HBFSGridBulkToolbar,
+  HBFSGridConfirmDialog,
+  HBFSGridContextMenu,
+  HBFSGridSelectAllBanner,
   DefaultFilterChipBar,
 } from "@hbfs-grid/base-ui";
 import {
-  BGrid,
-  BGridToolbar,
+  HBFSGrid,
+  HBFSGridToolbar,
   useConfirmDialogState,
   useContextMenuState,
   useGridApi,
@@ -51,19 +51,19 @@ export const ActionsExample = () => {
 
   return (
     <ExampleShell title="hbfs-grid — actions, context menu & bulk">
-      <BGridToolbar
+      <HBFSGridToolbar
         api={api}
         bulkActions={bulkActions}
         onAnnounce={setLiveMessage}
         renderStart={(context) => <DefaultFilterChipBar context={context} />}
-        renderEnd={(context) => <BGridBulkToolbar context={context} />}
+        renderEnd={(context) => <HBFSGridBulkToolbar context={context} />}
       />
-      <BGridSelectAllBanner context={selectionBanner} />
+      <HBFSGridSelectAllBanner context={selectionBanner} />
       <GridFrame>
-        <BGrid api={api} requestConfirm={confirm.request} />
+        <HBFSGrid api={api} requestConfirm={confirm.request} />
       </GridFrame>
       {menu ? (
-        <BGridContextMenu
+        <HBFSGridContextMenu
           api={api}
           menu={menu}
           close={close}
@@ -71,7 +71,7 @@ export const ActionsExample = () => {
           requestConfirm={confirm.request}
         />
       ) : null}
-      <BGridConfirmDialog state={confirm} />
+      <HBFSGridConfirmDialog state={confirm} />
       <div aria-live="polite" style={visuallyHiddenLiveStyle}>
         {liveMessage}
       </div>

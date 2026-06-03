@@ -101,7 +101,7 @@ export interface DetailRendererContext<TRow> {
   expanded: boolean;
 }
 
-export interface BGridSlots<_TRow> {
+export interface HBFSGridSlots<_TRow> {
   renderLoading?: () => ReactNode;
   renderError?: (error: GridError) => ReactNode;
   renderEmpty?: () => ReactNode;
@@ -119,7 +119,7 @@ export interface BGridSlots<_TRow> {
   requestConfirm?: RequestConfirm<_TRow>;
 }
 
-interface BGridControlledProps<TRow> extends BGridSlots<TRow> {
+interface HBFSGridControlledProps<TRow> extends HBFSGridSlots<TRow> {
   api: GridApi<TRow>;
   customRenderers?: CustomRendererRegistry<TRow>;
   prefetchColumns?: number;
@@ -129,9 +129,9 @@ interface BGridControlledProps<TRow> extends BGridSlots<TRow> {
   getRowId?: never;
 }
 
-interface BGridInlineProps<TRow>
+interface HBFSGridInlineProps<TRow>
   extends
-    BGridSlots<TRow>,
+    HBFSGridSlots<TRow>,
     Pick<CreateGridOptions<TRow>, "rowClassName" | "rowClassRules" | "rowStyle"> {
   adapter: Adapter<TRow>;
   getRowId: (row: TRow) => string;
@@ -142,7 +142,7 @@ interface BGridInlineProps<TRow>
   api?: never;
 }
 
-export type BGridProps<TRow> = BGridControlledProps<TRow> | BGridInlineProps<TRow>;
+export type HBFSGridProps<TRow> = HBFSGridControlledProps<TRow> | HBFSGridInlineProps<TRow>;
 
 export type {
   CellRendererProps,

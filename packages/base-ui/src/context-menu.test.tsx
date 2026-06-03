@@ -3,7 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, RowAction } from "@hbfs-grid/core";
 import type { OpenContextMenu } from "@hbfs-grid/react";
-import { BGridContextMenu } from "./context-menu";
+import { HBFSGridContextMenu } from "./context-menu";
 
 interface Row {
   id: string;
@@ -18,13 +18,13 @@ const menu: OpenContextMenu = {
 
 afterEach(() => cleanup());
 
-describe("BGridContextMenu", () => {
+describe("HBFSGridContextMenu", () => {
   it("renders one menu item per resolved row action and runs it on click", () => {
     const onClick = vi.fn();
     const actions: RowAction<Row>[] = [{ id: "open", label: "Open", scope: "row", onClick }];
     const close = vi.fn();
     render(
-      <BGridContextMenu api={api} menu={menu} close={close} resolveRowActions={() => actions} />,
+      <HBFSGridContextMenu api={api} menu={menu} close={close} resolveRowActions={() => actions} />,
     );
     screen.getByRole("menuitem", { name: "Open" }).click();
     expect(onClick).toHaveBeenCalled();
@@ -37,7 +37,7 @@ describe("BGridContextMenu", () => {
     ];
     const requestConfirm = vi.fn(() => Promise.resolve(true));
     render(
-      <BGridContextMenu
+      <HBFSGridContextMenu
         api={api}
         menu={menu}
         close={vi.fn()}
@@ -61,7 +61,7 @@ describe("BGridContextMenu", () => {
       { id: "delete", label: "Delete", scope: "row", requiresConfirm: true, onClick },
     ];
     render(
-      <BGridContextMenu
+      <HBFSGridContextMenu
         api={api}
         menu={menu}
         close={vi.fn()}

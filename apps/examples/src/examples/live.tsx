@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
 import "./styles";
 import {
   columns,
@@ -91,7 +91,7 @@ export const LiveExample = () => {
       }
     >
       <GridFrame>
-        <BGrid api={api} />
+        <HBFSGrid api={api} />
       </GridFrame>
     </ExampleShell>
   );

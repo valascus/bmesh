@@ -22,7 +22,7 @@ All callbacks receive the **raw** cell value (not the formatted display string),
 ## Row-level config (`createGrid` / `useGridApi`)
 
 Row-level formatting is set on the grid options at creation (`createGrid`, `useGridApi`, or
-the inline `<BGrid>` props):
+the inline `<HBFSGrid>` props):
 
 | Option | Type | Notes |
 | --- | --- | --- |

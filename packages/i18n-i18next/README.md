@@ -2,7 +2,7 @@
 
 **Tier: Optional integration.** A thin bridge between
 [i18next](https://www.i18next.com/) and a `@hbfs-grid/core` grid. It resolves the core
-message catalog (`BGRID_MESSAGE_KEYS`) through an i18next instance, pushes the
+message catalog (`HBFS_GRID_MESSAGE_KEYS`) through an i18next instance, pushes the
 resolved strings into the grid with `GridApi.setMessages`, maps the active i18next
 language to a BCP-47 locale with `GridApi.setLocale`, and keeps both in sync as the
 user switches languages — without recreating the grid.

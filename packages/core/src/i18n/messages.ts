@@ -8,9 +8,9 @@ export interface CldrVariantRecord {
   other: string;
 }
 
-export type BGridMessageValue = string | CldrVariantRecord;
+export type HBFSGridMessageValue = string | CldrVariantRecord;
 
-export type BGridMessages = Readonly<Record<string, BGridMessageValue>>;
+export type HBFSGridMessages = Readonly<Record<string, HBFSGridMessageValue>>;
 
 export const defaultMessages = {
   // Live-region announcements (react: live-announcements.ts).
@@ -78,8 +78,8 @@ export const defaultMessages = {
   "hbfs-grid.columnMenu.unpin": "Unpin",
   "hbfs-grid.columnMenu.hide": "Hide column",
   "hbfs-grid.columnMenu.autosize": "Autosize column",
-} as const satisfies Record<string, BGridMessageValue>;
+} as const satisfies Record<string, HBFSGridMessageValue>;
 
-export type BGridMessageKey = keyof typeof defaultMessages;
+export type HBFSGridMessageKey = keyof typeof defaultMessages;
 
-export const BGRID_MESSAGE_KEYS = Object.keys(defaultMessages) as readonly BGridMessageKey[];
+export const HBFS_GRID_MESSAGE_KEYS = Object.keys(defaultMessages) as readonly HBFSGridMessageKey[];

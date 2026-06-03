@@ -5,7 +5,7 @@ import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import { useRowElementMap } from "../intent/row-element-map";
-import type { BGridSlots, DetailRendererContext } from "../types/hbfs-grid-props";
+import type { HBFSGridSlots, DetailRendererContext } from "../types/hbfs-grid-props";
 import { RowPool } from "./row-pool";
 
 export interface ViewportProps<TRow = unknown> {
@@ -16,7 +16,7 @@ export interface ViewportProps<TRow = unknown> {
   detailRowMinHeight?: number | undefined;
   detailRowMaxHeight?: number | undefined;
   actionsDisplayMax?: number | undefined;
-  requestConfirm?: BGridSlots<TRow>["requestConfirm"] | undefined;
+  requestConfirm?: HBFSGridSlots<TRow>["requestConfirm"] | undefined;
 }
 
 const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;

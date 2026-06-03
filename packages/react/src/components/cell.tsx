@@ -19,7 +19,7 @@ import { handleCellContextMenu } from "../interactions/context-menu-events";
 import { ActionsCell } from "./actions-cell";
 import { DefaultTextCell, FLASH_DURATION_MS } from "./default-text-cell";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
-import type { BGridSlots, RenderContext } from "../types/hbfs-grid-props";
+import type { HBFSGridSlots, RenderContext } from "../types/hbfs-grid-props";
 
 const DEFAULT_ACTIONS_DISPLAY_MAX = 2;
 
@@ -47,7 +47,7 @@ export interface CellProps<TRow> {
   interactions: GridInteractionHandlers;
   rangeMembershipPredicates: readonly RangeMembershipPredicate[];
   actionsDisplayMax?: number | undefined;
-  requestConfirm?: BGridSlots<TRow>["requestConfirm"];
+  requestConfirm?: HBFSGridSlots<TRow>["requestConfirm"];
 }
 
 const subtypeOf = <TRow,>(column: NormalizedColumn<TRow>): string | undefined => {

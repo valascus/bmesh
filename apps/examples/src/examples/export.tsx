@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BGridExportMenu } from "@hbfs-grid/base-ui";
-import { BGrid, downloadBlob, printGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGridExportMenu } from "@hbfs-grid/base-ui";
+import { HBFSGrid, downloadBlob, printGrid, useGridApi } from "@hbfs-grid/react";
 import "./styles";
 import {
   dataColumns,
@@ -13,7 +13,7 @@ import {
 import { ExampleShell, GridFrame } from "./example-shell";
 
 /**
- * Export + print: the base-ui `BGridExportMenu` (CSV + Print, no Excel item since the examples app
+ * Export + print: the base-ui `HBFSGridExportMenu` (CSV + Print, no Excel item since the examples app
  * does not depend on the optional `@hbfs-grid/export-excel` package) plus two bare test hooks. The
  * "export-csv" button mirrors the resulting CSV into a hidden `<pre data-testid="export-output">`
  * so hbfs-grid-export.spec can assert the RFC-4180 content (full filtered set, CRLF, quoting) without
@@ -48,7 +48,7 @@ export const ExportExample = () => {
       title="hbfs-grid — export & print"
       toolbarExtras={
         <>
-          <BGridExportMenu api={api} fileName="rows" />
+          <HBFSGridExportMenu api={api} fileName="rows" />
           <button type="button" data-testid="export-csv" onClick={() => void handleExportCsv()}>
             Export CSV
           </button>
@@ -59,7 +59,7 @@ export const ExportExample = () => {
       }
     >
       <GridFrame>
-        <BGrid api={api} />
+        <HBFSGrid api={api} />
       </GridFrame>
       <pre
         data-testid="export-output"

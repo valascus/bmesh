@@ -142,9 +142,9 @@ The print stylesheet ships from `@hbfs-grid/themes/print.css`.
 `@hbfs-grid/base-ui` provides a ready-made menu bound to `exportData` / `printGrid`:
 
 ```tsx
-import { BGridExportMenu } from "@hbfs-grid/base-ui";
+import { HBFSGridExportMenu } from "@hbfs-grid/base-ui";
 
-<BGridExportMenu api={api} fileName="rows" xlsxBuilder={buildExcelWorkbook} />;
+<HBFSGridExportMenu api={api} fileName="rows" xlsxBuilder={buildExcelWorkbook} />;
 ```
 
 The CSV and Print items always render; the Excel item appears only when an

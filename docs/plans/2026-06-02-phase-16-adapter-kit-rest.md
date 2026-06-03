@@ -366,7 +366,7 @@ Commit: `test(core): capability-gate the adapter-contract suite`
     }
   },
   "scripts": {
-    "build": "cd ../.. && BGRID_TSDOWN_PACKAGE=adapter-kit bun run build:packages"
+    "build": "cd ../.. && HBFS_GRID_TSDOWN_PACKAGE=adapter-kit bun run build:packages"
   },
   "dependencies": {
     "@hbfs-grid/core": "workspace:*"
@@ -1667,10 +1667,10 @@ Add a `dependencies` block (the existing build script stays):
   }
 ```
 
-Change the `build` script to match the BGRID_TSDOWN_PACKAGE convention so dts builds against workspace deps:
+Change the `build` script to match the HBFS_GRID_TSDOWN_PACKAGE convention so dts builds against workspace deps:
 
 ```json
-    "build": "cd ../.. && BGRID_TSDOWN_PACKAGE=adapter-rest bun run build:packages"
+    "build": "cd ../.. && HBFS_GRID_TSDOWN_PACKAGE=adapter-rest bun run build:packages"
 ```
 
 - [ ] **Step 2: Update `packages/adapter-rest/README.md`.**
@@ -2417,13 +2417,13 @@ Commit: `test(adapter-rest): run kit contract suite over Hono fixture`
 
 - [ ] **Step 1: Build the two adapter packages.**
 
-Run: `BGRID_TSDOWN_PACKAGE=adapter-kit bun run build:packages`
+Run: `HBFS_GRID_TSDOWN_PACKAGE=adapter-kit bun run build:packages`
 
 Expected: `packages/adapter-kit/dist/index.{js,d.ts}` and `packages/adapter-kit/dist/testing/index.{js,d.ts}` produced (tsdown auto-detects the `testing/index.ts` entry via `entriesFor`).
 
 - [ ] **Step 2: Build REST.**
 
-Run: `BGRID_TSDOWN_PACKAGE=adapter-rest bun run build:packages`
+Run: `HBFS_GRID_TSDOWN_PACKAGE=adapter-rest bun run build:packages`
 
 Expected: `packages/adapter-rest/dist/index.{js,d.ts}` produced; no Vitest/Hono bundled into the kit's main `dist/index.js` (Hono only appears under `dist/testing/`).
 
@@ -2685,8 +2685,8 @@ bun run format
 bun run typecheck
 bun run test
 bun run test:browser -- --grep "REST adapter"
-BGRID_TSDOWN_PACKAGE=adapter-kit bun run build:packages
-BGRID_TSDOWN_PACKAGE=adapter-rest bun run build:packages
+HBFS_GRID_TSDOWN_PACKAGE=adapter-kit bun run build:packages
+HBFS_GRID_TSDOWN_PACKAGE=adapter-rest bun run build:packages
 grep -rl "hono" packages/adapter-kit/dist/index.js || echo "kit main entry is hono-free"
 ```
 
@@ -2707,7 +2707,7 @@ Expected:
 - **T0.8 consumed, not re-implemented:** `ExportRequest<TRow>` is imported from `@hbfs-grid/core` in the kit's `createCallbackAdapter` `exportRows` seam (Task 9); the type itself is Phase 15's. If Phase 15 has not landed, Task 9 Step 4 is the blocking point and is recorded as a gap.
 - **T0.9 deliberately not implemented here:** `GetRowsResponse.groupCount` runtime split is owned by Phase 17/8; the kit's group helpers and REST `mapResponse`/fixture *carry* `groupCount` through without depending on a core runtime change.
 - **Deferred-discipline honored:** dotted fields via `mapRow` (not in scope — left to userland `mapResponse`), XLSX/PDF via `exportRows` seam, retry/backoff via the `fetch` seam, all documented in the docs section (Task 21) rather than implemented.
-- **Message-catalog DoD:** this phase introduces no new `BGridMessageKey`s (adapters are headless plumbing with no UI strings), so the catalog-registration DoD is a verified no-op.
+- **Message-catalog DoD:** this phase introduces no new `HBFSGridMessageKey`s (adapters are headless plumbing with no UI strings), so the catalog-registration DoD is a verified no-op.
 - **Placeholder scan:** every code step shows real, compilable code keyed to actual exported symbols (`Adapter`, `Query`, `GetRowsResponse`, `GroupRow`, `GroupChildren`, `GroupScopePart`, `AggregationResult`, `AggregationValue`, `AggregationClause`, `gridError`, `ok`, `err`, `Operator`, `contractRows`, `contractColumns`, `ContractRow`, `InMemoryAdapter`); no "TODO"/"similar to"/"add error handling".
 ```
 

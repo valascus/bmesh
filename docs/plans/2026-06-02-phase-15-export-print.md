@@ -2015,7 +2015,7 @@ Create `packages/base-ui/src/exports/export-menu.test.tsx`:
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { GridApi } from "@hbfs-grid/core";
-import { BGridExportMenu } from "./export-menu";
+import { HBFSGridExportMenu } from "./export-menu";
 
 const makeApi = (content = "status\r\nbreak") =>
   ({
@@ -2025,10 +2025,10 @@ const makeApi = (content = "status\r\nbreak") =>
     focusCell: vi.fn(),
   }) as unknown as GridApi<unknown>;
 
-describe("BGridExportMenu", () => {
+describe("HBFSGridExportMenu", () => {
   it("invokes exportData(csv) and downloads when Export CSV is chosen", async () => {
     const api = makeApi();
-    render(<BGridExportMenu api={api} fileName="rows" />);
+    render(<HBFSGridExportMenu api={api} fileName="rows" />);
     fireEvent.click(screen.getByRole("button", { name: /export/i }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /csv/i }));
     expect(api.exportData).toHaveBeenCalledWith(
@@ -2055,7 +2055,7 @@ import { useCallback } from "react";
 import type { ExportContentBuilder, ExportFormat, GridApi } from "@hbfs-grid/core";
 import { downloadBlob, printGrid } from "@hbfs-grid/react";
 
-export interface BGridExportMenuProps<TRow> {
+export interface HBFSGridExportMenuProps<TRow> {
   api: GridApi<TRow>;
   fileName?: string;
   scope?: "all-filtered" | "selection" | "loaded";
@@ -2099,8 +2099,8 @@ Render a BaseUI menu trigger labelled "Export" (`aria-haspopup="menu"`), a "CSV"
 In `packages/base-ui/src/index.ts`, add:
 
 ```ts
-export { BGridExportMenu } from "./exports/export-menu";
-export type { BGridExportMenuProps } from "./exports/export-menu";
+export { HBFSGridExportMenu } from "./exports/export-menu";
+export type { HBFSGridExportMenuProps } from "./exports/export-menu";
 ```
 
 - [ ] **Step 6: Run and verify PASS**
@@ -2117,14 +2117,14 @@ Commit: `feat(base-ui): add Export menu and Print button bound to exportData/pri
 
 **Files:**
 
-- Modify: the core message catalog (the `BGridMessageKey` union + `defaultMessages` from T0.6/ADR-0012)
+- Modify: the core message catalog (the `HBFSGridMessageKey` union + `defaultMessages` from T0.6/ADR-0012)
 - Modify: the catalog's checked-in `en.json` resource template + its no-orphan-keys completeness test
 
 - [ ] **Step 1: Locate the catalog**
 
 Run: `bun run test` is not needed yet. First locate the catalog with:
 
-Run: `grep -rn "BGridMessageKey\|defaultMessages" packages/core/src | grep -v ".test."`
+Run: `grep -rn "HBFSGridMessageKey\|defaultMessages" packages/core/src | grep -v ".test."`
 
 If the catalog exists (T0.6/ADR-0012 owned by the i18n phase), open it; if it does not yet exist in the tree, **record this as a gap** and skip Steps 2–4 (the phase still ships; message registration lands when the catalog lands). Do not invent a catalog file.
 
@@ -2147,7 +2147,7 @@ Expected: FAIL — keys missing.
 
 - [ ] **Step 4: Add the keys**
 
-Add `export.menuLabel` ("Export"), `export.csv` ("Export CSV"), `export.excel` ("Export Excel"), and `export.print` ("Print") to both `defaultMessages` and the checked-in `en.json`, and add the four keys to the `BGridMessageKey` union. Then update `BGridExportMenu` (Task 12) to read its item labels via the grid's message reader rather than hard-coded strings.
+Add `export.menuLabel` ("Export"), `export.csv` ("Export CSV"), `export.excel` ("Export Excel"), and `export.print` ("Print") to both `defaultMessages` and the checked-in `en.json`, and add the four keys to the `HBFSGridMessageKey` union. Then update `HBFSGridExportMenu` (Task 12) to read its item labels via the grid's message reader rather than hard-coded strings.
 
 - [ ] **Step 5: Run and verify PASS**
 
@@ -2168,7 +2168,7 @@ Commit: `feat(core): register export and print message keys in the catalog`
 
 - [ ] **Step 1: Add export/print controls to the example**
 
-In `apps/examples/src/basic.tsx`, render the `BGridExportMenu` (or, if base-ui chrome is heavy for the harness, two bare buttons) wired to the example grid `api`: one triggering `api.exportData({ format: "csv", scope: "all-filtered" })` → `downloadBlob`, one triggering `printGrid(api)`. Add stable test hooks: `data-testid="export-csv"` and `data-testid="print-grid"`. For the CSV button, also write the resulting CSV string into a hidden `<pre data-testid="export-output">` so Playwright can assert content without intercepting a download.
+In `apps/examples/src/basic.tsx`, render the `HBFSGridExportMenu` (or, if base-ui chrome is heavy for the harness, two bare buttons) wired to the example grid `api`: one triggering `api.exportData({ format: "csv", scope: "all-filtered" })` → `downloadBlob`, one triggering `printGrid(api)`. Add stable test hooks: `data-testid="export-csv"` and `data-testid="print-grid"`. For the CSV button, also write the resulting CSV string into a hidden `<pre data-testid="export-output">` so Playwright can assert content without intercepting a download.
 
 - [ ] **Step 2: Write Playwright coverage**
 

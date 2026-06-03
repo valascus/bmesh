@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  BGridColumnFilterControl,
-  BGridColumnHeaderControls,
+  HBFSGridColumnFilterControl,
+  HBFSGridColumnHeaderControls,
   DefaultFilterChipBar,
 } from "@hbfs-grid/base-ui";
 import {
-  BGrid,
-  BGridToolbar,
+  HBFSGrid,
+  HBFSGridToolbar,
   useGridApi,
   type ColumnFilterSlotContext,
   type ColumnHeaderSlotContext,
@@ -39,18 +39,18 @@ export const FilteringExample = () => {
 
   return (
     <ExampleShell title="hbfs-grid — column filters">
-      <BGridToolbar
+      <HBFSGridToolbar
         api={api}
         renderStart={(context) => <DefaultFilterChipBar context={context} />}
       />
       <GridFrame>
-        <BGrid
+        <HBFSGrid
           api={api}
           renderColumnHeaderControls={(context: ColumnHeaderSlotContext<Row>) => (
-            <BGridColumnHeaderControls context={context} />
+            <HBFSGridColumnHeaderControls context={context} />
           )}
           renderColumnFilterControl={(context: ColumnFilterSlotContext<Row>) => (
-            <BGridColumnFilterControl context={context} />
+            <HBFSGridColumnFilterControl context={context} />
           )}
         />
       </GridFrame>

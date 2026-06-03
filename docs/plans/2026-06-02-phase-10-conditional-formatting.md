@@ -63,7 +63,7 @@ React (`packages/react/src/`):
 - Modify: `components/cell.tsx` — attach cell composer to `.hbfs-grid-cell`; thread `snapshot.locale`/`snapshot.messages` into `RenderContext` (T0.6 bugfix).
 - Modify: `components/default-text-cell.tsx` — accept a composer `ref`/derive hook so default cells get conditional classes/styles.
 - Modify: `interactions/copy-tsv.ts` — (no behavior change here; pure derivation is reused by Phase 15 — covered by a re-export assertion test only).
-- Modify: `types/hbfs-grid-props.ts` — surface `rowClassName`/`rowClassRules`/`rowStyle` on inline `BGridProps` (forward to `createGrid`).
+- Modify: `types/hbfs-grid-props.ts` — surface `rowClassName`/`rowClassRules`/`rowStyle` on inline `HBFSGridProps` (forward to `createGrid`).
 - Modify: `styles.css` — add `.hbfs-grid-row-positioner` / `.hbfs-grid-pinned-row-positioner` structural rules; demote `.hbfs-grid-row`.
 - Modify: `index.ts` — export tone class-name constants + composer hook if public.
 
@@ -820,11 +820,11 @@ it("splits geometry onto a positioner host and composes row classes on the publi
   } as unknown as GridApi<Row>;
 
   render(
-    <BGridProvider value={{ api, customRenderers: {} } as never}>
+    <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
       <RowElementMapProvider value={new Map()}>
         <RowPool<Row> interactions={interactions} />
       </RowElementMapProvider>
-    </BGridProvider>,
+    </HBFSGridProvider>,
   );
 
   const positioner = document.querySelector(".hbfs-grid-row-positioner") as HTMLElement;
@@ -1092,7 +1092,7 @@ it("threads snapshot.locale and snapshot.messages into the renderCell RenderCont
   };
   const snapshot = makeSnapshot({ locale: "fr-FR", messages: { k: "salut" } } as never);
   render(
-    <BGridProvider value={{ api: makeApi({ getSnapshot: () => snapshot }), customRenderers: {} } as never}>
+    <HBFSGridProvider value={{ api: makeApi({ getSnapshot: () => snapshot }), customRenderers: {} } as never}>
       <Cell
         api={makeApi({ getSnapshot: () => snapshot })}
         rowId="r1"
@@ -1103,7 +1103,7 @@ it("threads snapshot.locale and snapshot.messages into the renderCell RenderCont
         interactions={interactionsStub}
         rangeMembershipPredicates={[]}
       />
-    </BGridProvider>,
+    </HBFSGridProvider>,
   );
   expect(seenLocale).toBe("fr-FR");
   expect(screen.getByText("salut")).toBeInTheDocument();
@@ -1122,7 +1122,7 @@ it("composes cell tone classes from cellClassRules onto the public .hbfs-grid-ce
   };
   const api = makeApi({ getCellValue: () => -5, getFormattedCellValue: () => "-5" });
   render(
-    <BGridProvider value={{ api, customRenderers: {} } as never}>
+    <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
       <Cell
         api={api}
         rowId="r1"
@@ -1133,7 +1133,7 @@ it("composes cell tone classes from cellClassRules onto the public .hbfs-grid-ce
         interactions={interactionsStub}
         rangeMembershipPredicates={[]}
       />
-    </BGridProvider>,
+    </HBFSGridProvider>,
   );
   const cell = screen.getByRole("gridcell");
   expect(cell.classList.contains("hbfs-grid-cell-tone-danger")).toBe(true);
@@ -1574,7 +1574,7 @@ Add the theme import after `import "@hbfs-grid/themes/print.css";` (line 21):
 import "@hbfs-grid/themes/conditional.css";
 ```
 
-Add `cellClassRules` + `cellStyle` to the `amount` column overlay. Because `columns` is typed `ColumnDef<Row>[]` (schema), pass the conditional config via a `columns` overlay prop on `<BGrid>` OR add overlay fields on the schema column (the schema `ColumnDef` does not carry overlay-only formatting). The cleanest path: pass column overlays through `<BGrid>`'s `columns` prop (`ReactColumnOverlay<Row>[]`). Add near the existing `columns` constant:
+Add `cellClassRules` + `cellStyle` to the `amount` column overlay. Because `columns` is typed `ColumnDef<Row>[]` (schema), pass the conditional config via a `columns` overlay prop on `<HBFSGrid>` OR add overlay fields on the schema column (the schema `ColumnDef` does not carry overlay-only formatting). The cleanest path: pass column overlays through `<HBFSGrid>`'s `columns` prop (`ReactColumnOverlay<Row>[]`). Add near the existing `columns` constant:
 
 ```ts
 const columnOverlays = [
@@ -1610,17 +1610,17 @@ Add `rowClassRules` to `useGridApi` options (line 205):
   });
 ```
 
-Pass the overlays to `<BGrid>`:
+Pass the overlays to `<HBFSGrid>`:
 
 ```tsx
-      <BGrid
+      <HBFSGrid
         {...detailSlots}
         api={api}
         columns={columnOverlays}
         ...
 ```
 
-(Note: when `api` is supplied, `<BGrid>` is the controlled variant — confirm `columns` is accepted by the controlled props or applied via `api.setColumnOverlays(columnOverlays)` in a `useEffect`. Controlled `BGridControlledProps` sets `columns?: never`, so use `api.setColumnOverlays` in a `useEffect` instead — see the existing `api.setAggregations` effect pattern at line 213.)
+(Note: when `api` is supplied, `<HBFSGrid>` is the controlled variant — confirm `columns` is accepted by the controlled props or applied via `api.setColumnOverlays(columnOverlays)` in a `useEffect`. Controlled `HBFSGridControlledProps` sets `columns?: never`, so use `api.setColumnOverlays` in a `useEffect` instead — see the existing `api.setAggregations` effect pattern at line 213.)
 
 Replace with the effect approach:
 

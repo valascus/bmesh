@@ -1,4 +1,9 @@
-import { sanitizeFormula, type GridApi, type GridSnapshot, type RangeSelection } from "@hbfs-grid/core";
+import {
+  sanitizeFormula,
+  type GridApi,
+  type GridSnapshot,
+  type RangeSelection,
+} from "@hbfs-grid/core";
 
 export type CopyTsvResult =
   | {

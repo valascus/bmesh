@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { BGRID_MESSAGE_KEYS, defaultMessages } from "./messages";
+import { HBFS_GRID_MESSAGE_KEYS, defaultMessages } from "./messages";
 
 describe("message catalog", () => {
-  it("BGRID_MESSAGE_KEYS lists exactly the keys of defaultMessages", () => {
-    expect([...BGRID_MESSAGE_KEYS].sort()).toEqual(Object.keys(defaultMessages).sort());
+  it("HBFS_GRID_MESSAGE_KEYS lists exactly the keys of defaultMessages", () => {
+    expect([...HBFS_GRID_MESSAGE_KEYS].sort()).toEqual(Object.keys(defaultMessages).sort());
   });
 
   it("includes the live-announcement keys", () => {

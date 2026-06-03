@@ -4,7 +4,7 @@
 
 ## Goal
 
-Ship the first visible browser grid. `<BGrid adapter={…} columns={…} />` (or `<BGrid api={useGridApi(…)} />`) renders flat rows in a vertical + horizontal virtualized viewport with sticky header, read-only left/right pinned columns, default text cells, and overlay/registry-driven cell renderers. Live cell updates apply via imperative DOM mutation without React diffing. ARIA Phase 3 minimum (role grid/row/columnheader/gridcell, aria-rowcount/colcount/rowindex/colindex/sort/busy, minimal aria-live status region) ships. Loading/refreshing/error/empty UX uses slot props with structural-only defaults. The examples app demos 100 000 in-memory rows with a "patch random cell" button; Playwright CI asserts bounded DOM count, `scrollToRow` correctness, single-cell-patch isolation, sticky pinned columns, and an axe smoke pass.
+Ship the first visible browser grid. `<HBFSGrid adapter={…} columns={…} />` (or `<HBFSGrid api={useGridApi(…)} />`) renders flat rows in a vertical + horizontal virtualized viewport with sticky header, read-only left/right pinned columns, default text cells, and overlay/registry-driven cell renderers. Live cell updates apply via imperative DOM mutation without React diffing. ARIA Phase 3 minimum (role grid/row/columnheader/gridcell, aria-rowcount/colcount/rowindex/colindex/sort/busy, minimal aria-live status region) ships. Loading/refreshing/error/empty UX uses slot props with structural-only defaults. The examples app demos 100 000 in-memory rows with a "patch random cell" button; Playwright CI asserts bounded DOM count, `scrollToRow` correctness, single-cell-patch isolation, sticky pinned columns, and an axe smoke pass.
 
 Full keyboard map, column resize/reorder/pin UI, conditional formatting, grouping, detail rows, filtering chips, themes, and finance cell renderers are explicitly out of scope (Phases 4–18 cover them).
 
@@ -14,7 +14,7 @@ Full keyboard map, column resize/reorder/pin UI, conditional formatting, groupin
 - ADR-0004: `FixedHeightDomRenderer` is the only renderer mode. Aggressive row recycling: a fixed-size pool of `<div role="row">` elements gets reused across scroll; cells receive new `textContent` rather than being unmounted. Measured-height (`Detail Rows`) and canvas rendering land in later phases through the same `Renderer` seam.
 - ADR-0005: structural CSS only. `@hbfs-grid/react` ships `styles.css` containing positioning, scroll-container overflow, sticky behaviour, grid layout — **zero colors, borders, fonts, paddings beyond what's structurally required**. Visual themes are Phase 6 in `@hbfs-grid/themes`.
 - ADR-0006: the shell forwards DOM events to the core via `gridApi._notifyRowClick` / `_notifyRowFocus`; reads `pendingScrollRequest` / `pendingFocusRequest` from the snapshot and fulfils them with `Element.scrollIntoView` / `focus()`; calls `_ackScrollRequest(id)` / `_ackFocusRequest(id)` to clear the intent.
-- ADR-0009: introduce `ReactColumnOverlay<TRow>` extending the core's `ColumnOverlay<TRow>` with `renderCell`. `<BGrid>` accepts a `customRenderers` prop registry keyed by `subtype`. Render precedence per cell: **overlay `renderCell` → registered `customRenderers[subtype]` → default text cell using `formatValue`**. Default text cells subscribe to per-cell patches via the renderer's imperative DOM mutator (no React diffing). Overlay `renderCell` and registry components re-render through React; registry components may call `useCellValue(rowId, columnId)` for fine-grained per-cell subscription.
+- ADR-0009: introduce `ReactColumnOverlay<TRow>` extending the core's `ColumnOverlay<TRow>` with `renderCell`. `<HBFSGrid>` accepts a `customRenderers` prop registry keyed by `subtype`. Render precedence per cell: **overlay `renderCell` → registered `customRenderers[subtype]` → default text cell using `formatValue`**. Default text cells subscribe to per-cell patches via the renderer's imperative DOM mutator (no React diffing). Overlay `renderCell` and registry components re-render through React; registry components may call `useCellValue(rowId, columnId)` for fine-grained per-cell subscription.
 - Cell-update ordering: `gridApi`'s patch queue updates the row cache **before** notifying cell subscribers (Phase 2 Task 20). The renderer's imperative DOM mutator therefore reads a consistent value via `gridApi.getCellValue(rowId, columnId)` regardless of whether React re-renders the row at the same time.
 
 ## Tech Stack
@@ -54,9 +54,9 @@ If the superpowers workflow is available, use `executing-plans` (or `subagent-dr
 
 Add to `@hbfs-grid/react`'s public surface (from `src/index.ts`):
 
-- Component: `<BGrid<TRow>>` (XOR-typed props, see Type Design)
+- Component: `<HBFSGrid<TRow>>` (XOR-typed props, see Type Design)
 - Hooks: `useGridApi<TRow>(options)`, `useCellValue(rowId, columnId)`
-- Types: `BGridProps<TRow>`, `BGridSlots<TRow>`, `ReactColumnOverlay<TRow>`, `CellRendererProps<TRow>`, `RenderContext<TRow>`, `CustomRendererRegistry<TRow>`
+- Types: `HBFSGridProps<TRow>`, `HBFSGridSlots<TRow>`, `ReactColumnOverlay<TRow>`, `CellRendererProps<TRow>`, `RenderContext<TRow>`, `CustomRendererRegistry<TRow>`
 - CSS asset (separate import): `@hbfs-grid/react/styles.css`
 
 No exports leak from internal modules (renderer plumbing, intl cache, default slot components).
@@ -69,7 +69,7 @@ packages/react/src/
 ├── styles.css                                # structural CSS (zero visual opinions)
 ├── types/
 │   ├── react-column-overlay.ts               # ReactColumnOverlay, CellRendererProps, CustomRendererRegistry
-│   └── hbfs-grid-props.ts                        # BGridProps XOR, BGridSlots, RenderContext
+│   └── hbfs-grid-props.ts                        # HBFSGridProps XOR, HBFSGridSlots, RenderContext
 ├── hooks/
 │   ├── use-grid-api.ts                       # useGridApi (identity-driven recreate + destroy)
 │   ├── use-cell-value.ts                     # useCellValue (subscribeCell + getCellValue)
@@ -77,7 +77,7 @@ packages/react/src/
 ├── format/
 │   └── default-format-value.ts               # per-type Intl-cached default formatters
 ├── components/
-│   ├── hbfs-grid.tsx                             # <BGrid> wrapper (inline ↔ controlled)
+│   ├── hbfs-grid.tsx                             # <HBFSGrid> wrapper (inline ↔ controlled)
 │   ├── grid-view.tsx                         # internal layout shell (header + viewport + panes + slots)
 │   ├── header.tsx                            # sticky header row
 │   ├── viewport.tsx                          # scroll container + setViewport plumbing
@@ -141,19 +141,19 @@ export interface RenderContext<TRow> extends FormatContext {
 }
 ```
 
-### `BGridProps`
+### `HBFSGridProps`
 
 ```ts
 import type { Adapter, GridApi, GridError, GridState } from "@hbfs-grid/core";
 import type { ReactNode } from "react";
 
-export interface BGridSlots<TRow> {
+export interface HBFSGridSlots<TRow> {
   renderLoading?: () => ReactNode;
   renderError?: (error: GridError) => ReactNode;
   renderEmpty?: () => ReactNode;
 }
 
-interface BGridControlledProps<TRow> extends BGridSlots<TRow> {
+interface HBFSGridControlledProps<TRow> extends HBFSGridSlots<TRow> {
   api: GridApi<TRow>;
   customRenderers?: CustomRendererRegistry<TRow>;
   /** Horizontal virtualization prefetch margin (cells beyond the visible window). Default 3. */
@@ -165,7 +165,7 @@ interface BGridControlledProps<TRow> extends BGridSlots<TRow> {
   getRowId?: never;
 }
 
-interface BGridInlineProps<TRow> extends BGridSlots<TRow> {
+interface HBFSGridInlineProps<TRow> extends HBFSGridSlots<TRow> {
   adapter: Adapter<TRow>;
   getRowId: (row: TRow) => string;
   columns?: readonly ReactColumnOverlay<TRow>[];
@@ -176,7 +176,7 @@ interface BGridInlineProps<TRow> extends BGridSlots<TRow> {
   api?: never;
 }
 
-export type BGridProps<TRow> = BGridControlledProps<TRow> | BGridInlineProps<TRow>;
+export type HBFSGridProps<TRow> = HBFSGridControlledProps<TRow> | HBFSGridInlineProps<TRow>;
 ```
 
 ### `useCellValue`
@@ -455,7 +455,7 @@ git add packages/react/package.json packages/react/src/styles.css tsdown.config.
 git commit -m "chore(react): add structural css export and compiler build"
 ```
 
-### Task 4: `ReactColumnOverlay`, `CellRendererProps`, `RenderContext`, `BGridProps`
+### Task 4: `ReactColumnOverlay`, `CellRendererProps`, `RenderContext`, `HBFSGridProps`
 
 **Files:**
 
@@ -469,7 +469,7 @@ git commit -m "chore(react): add structural css export and compiler build"
 import { describe, expect, it } from "vitest";
 import type { ColumnOverlay } from "@hbfs-grid/core";
 import type {
-  BGridProps,
+  HBFSGridProps,
   CellRendererProps,
   ReactColumnOverlay,
   RenderContext,
@@ -495,20 +495,20 @@ describe("ReactColumnOverlay", () => {
   });
 });
 
-describe("BGridProps XOR typing", () => {
+describe("HBFSGridProps XOR typing", () => {
   it("controlled mode forbids inline fields", () => {
     /* @ts-expect-error: cannot supply `adapter` / `getRowId` when `api` is supplied */
-    const bad: BGridProps<Row> = { api: {} as never, adapter: {} as never, getRowId: () => "" };
+    const bad: HBFSGridProps<Row> = { api: {} as never, adapter: {} as never, getRowId: () => "" };
     expect(bad).toBeTruthy();
   });
   it("inline mode forbids api", () => {
     /* @ts-expect-error: cannot supply `api` when `adapter` is supplied */
-    const bad: BGridProps<Row> = { adapter: {} as never, getRowId: () => "", api: {} as never };
+    const bad: HBFSGridProps<Row> = { adapter: {} as never, getRowId: () => "", api: {} as never };
     expect(bad).toBeTruthy();
   });
   it("inline mode requires getRowId", () => {
     /* @ts-expect-error: `getRowId` is required in inline mode */
-    const bad: BGridProps<Row> = { adapter: {} as never };
+    const bad: HBFSGridProps<Row> = { adapter: {} as never };
     expect(bad).toBeTruthy();
   });
 });
@@ -524,7 +524,7 @@ describe("BGridProps XOR typing", () => {
 
 ```sh
 git add packages/react/src/types
-git commit -m "feat(react): add ReactColumnOverlay and BGridProps types"
+git commit -m "feat(react): add ReactColumnOverlay and HBFSGridProps types"
 ```
 
 ### Task 5: Wire `defaultFormatValue` from `@hbfs-grid/core`
@@ -741,11 +741,11 @@ git add packages/react/src/hooks/use-grid-api.ts packages/react/src/hooks/use-gr
 git commit -m "feat(react): add useGridApi hook with identity-driven recreate"
 ```
 
-### Task 7: `BGridProvider` context + `useGridSnapshot` + `useCellValue` hooks
+### Task 7: `HBFSGridProvider` context + `useGridSnapshot` + `useCellValue` hooks
 
 **Files:**
 
-- Create: `packages/react/src/hooks/use-grid-api-context.ts` (the `BGridProvider` + `useGridApiContext` + `useCustomRenderers` that the rest of the shell consumes)
+- Create: `packages/react/src/hooks/use-grid-api-context.ts` (the `HBFSGridProvider` + `useGridApiContext` + `useCustomRenderers` that the rest of the shell consumes)
 - Create: `packages/react/src/hooks/use-grid-snapshot.ts`
 - Create: `packages/react/src/hooks/use-cell-value.ts`
 - Test: `packages/react/src/hooks/use-cell-value.test.tsx`
@@ -759,18 +759,18 @@ import type { ReactNode } from "react";
 import { InMemoryAdapter } from "@hbfs-grid/core";
 import { useGridApi } from "./use-grid-api";
 import { useCellValue } from "./use-cell-value";
-import { BGridProvider } from "./use-grid-api-context";
+import { HBFSGridProvider } from "./use-grid-api-context";
 
 interface Row { id: string; amount: number }
 
 const getRowId = (r: Row) => r.id;
 
-// The hook reads from BGridProvider context. The test wraps with a provider so the hook
-// resolves the same way it would inside a <BGrid> subtree at runtime.
+// The hook reads from HBFSGridProvider context. The test wraps with a provider so the hook
+// resolves the same way it would inside a <HBFSGrid> subtree at runtime.
 const makeWrapper = (adapter: InMemoryAdapter<Row>) => {
   const Wrapper = ({ children }: { children: ReactNode }) => {
     const api = useGridApi<Row>({ adapter, getRowId });
-    return <BGridProvider value={{ api, customRenderers: {} } as never}>{children}</BGridProvider>;
+    return <HBFSGridProvider value={{ api, customRenderers: {} } as never}>{children}</HBFSGridProvider>;
   };
   return Wrapper;
 };
@@ -799,8 +799,8 @@ describe("useCellValue", () => {
     /* spy on render count via useRef; mutate a different (rowId, columnId); assert render count unchanged */
   });
 
-  it("throws a clear error when called outside any BGrid subtree", () => {
-    expect(() => renderHook(() => useCellValue("r1", "amount"))).toThrow(/BGrid context is missing/);
+  it("throws a clear error when called outside any HBFSGrid subtree", () => {
+    expect(() => renderHook(() => useCellValue("r1", "amount"))).toThrow(/HBFSGrid context is missing/);
   });
 });
 ```
@@ -809,31 +809,31 @@ describe("useCellValue", () => {
 
 - [ ] **Step 3: Implement** `use-grid-api-context.ts`
 
-The provider is created here (not in Task 8) so the hooks below have a real context to read from. Task 8 will *use* this provider when constructing `<BGrid>`; this task *defines* it.
+The provider is created here (not in Task 8) so the hooks below have a real context to read from. Task 8 will *use* this provider when constructing `<HBFSGrid>`; this task *defines* it.
 
 ```ts
 import { createContext, useContext } from "react";
 import type { GridApi } from "@hbfs-grid/core";
 import type { CustomRendererRegistry } from "../types/react-column-overlay";
 
-interface BGridContextValue<TRow> {
+interface HBFSGridContextValue<TRow> {
   api: GridApi<TRow>;
   customRenderers: CustomRendererRegistry<TRow>;
 }
 
-const BGridContext = createContext<BGridContextValue<unknown> | null>(null);
+const HBFSGridContext = createContext<HBFSGridContextValue<unknown> | null>(null);
 
-export const BGridProvider = BGridContext.Provider;
+export const HBFSGridProvider = HBFSGridContext.Provider;
 
 export const useGridApiContext = <TRow,>(): GridApi<TRow> => {
-  const ctx = useContext(BGridContext);
-  if (!ctx) throw new Error("<BGrid> context is missing — call this hook inside a <BGrid> subtree.");
+  const ctx = useContext(HBFSGridContext);
+  if (!ctx) throw new Error("<HBFSGrid> context is missing — call this hook inside a <HBFSGrid> subtree.");
   return ctx.api as GridApi<TRow>;
 };
 
 export const useCustomRenderers = <TRow,>(): CustomRendererRegistry<TRow> => {
-  const ctx = useContext(BGridContext);
-  if (!ctx) throw new Error("<BGrid> context is missing.");
+  const ctx = useContext(HBFSGridContext);
+  if (!ctx) throw new Error("<HBFSGrid> context is missing.");
   return ctx.customRenderers as CustomRendererRegistry<TRow>;
 };
 ```
@@ -870,12 +870,12 @@ export const useCellValue = (rowId: string, columnId: string): unknown => {
 
 ```sh
 git add packages/react/src/hooks/use-grid-api-context.ts packages/react/src/hooks/use-grid-snapshot.ts packages/react/src/hooks/use-cell-value.ts packages/react/src/hooks/use-cell-value.test.tsx
-git commit -m "feat(react): add BGrid context provider with snapshot and cell-value hooks"
+git commit -m "feat(react): add HBFSGrid context provider with snapshot and cell-value hooks"
 ```
 
-### Task 8: `<BGrid>` shell with XOR props
+### Task 8: `<HBFSGrid>` shell with XOR props
 
-`BGridProvider` / `useGridApiContext` / `useCustomRenderers` already exist (Task 7). This task wires `<BGrid>` to construct or consume the api and wrap children in the provider.
+`HBFSGridProvider` / `useGridApiContext` / `useCustomRenderers` already exist (Task 7). This task wires `<HBFSGrid>` to construct or consume the api and wrap children in the provider.
 
 **Files:**
 
@@ -889,19 +889,19 @@ git commit -m "feat(react): add BGrid context provider with snapshot and cell-va
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
 import { InMemoryAdapter } from "@hbfs-grid/core";
-import { BGrid } from "./hbfs-grid";
+import { HBFSGrid } from "./hbfs-grid";
 
 interface Row { id: string; amount: number }
 const getRowId = (r: Row) => r.id;
 
-describe("<BGrid>", () => {
+describe("<HBFSGrid>", () => {
   it("renders a container with role='grid' in inline mode", () => {
     const adapter = new InMemoryAdapter<Row>({
       rows: [{ id: "1", amount: 10 }],
       columns: [{ id: "amount", field: "amount", type: "number" }],
       getRowId,
     });
-    const { container } = render(<BGrid adapter={adapter} getRowId={getRowId} />);
+    const { container } = render(<HBFSGrid adapter={adapter} getRowId={getRowId} />);
     expect(container.querySelector('[role="grid"]')).toBeTruthy();
   });
 
@@ -922,37 +922,37 @@ describe("<BGrid>", () => {
 
 ```tsx
 import { useGridApi } from "../hooks/use-grid-api";
-import { BGridProvider } from "../hooks/use-grid-api-context";
+import { HBFSGridProvider } from "../hooks/use-grid-api-context";
 import { GridView } from "./grid-view";
-import type { BGridProps } from "../types/hbfs-grid-props";
+import type { HBFSGridProps } from "../types/hbfs-grid-props";
 import type { GridApi } from "@hbfs-grid/core";
 
-export const BGrid = <TRow,>(props: BGridProps<TRow>) => {
+export const HBFSGrid = <TRow,>(props: HBFSGridProps<TRow>) => {
   // Dispatch on the discriminator. Each branch is its own component so each has a stable
   // hook-call order; Rules of Hooks are not violated by the conditional return because the
-  // hooks live inside the child components, not in BGrid itself.
+  // hooks live inside the child components, not in HBFSGrid itself.
   if ("api" in props && props.api) {
-    return <BGridControlled {...props} />;
+    return <HBFSGridControlled {...props} />;
   }
-  return <BGridInline {...(props as Extract<BGridProps<TRow>, { adapter: unknown }>)} />;
+  return <HBFSGridInline {...(props as Extract<HBFSGridProps<TRow>, { adapter: unknown }>)} />;
 };
 
-const BGridControlled = <TRow,>(props: Extract<BGridProps<TRow>, { api: GridApi<TRow> }>) => {
+const HBFSGridControlled = <TRow,>(props: Extract<HBFSGridProps<TRow>, { api: GridApi<TRow> }>) => {
   const customRenderers = props.customRenderers ?? {};
   return (
-    <BGridProvider value={{ api: props.api, customRenderers } as never}>
+    <HBFSGridProvider value={{ api: props.api, customRenderers } as never}>
       <GridView api={props.api} slots={props} />
-    </BGridProvider>
+    </HBFSGridProvider>
   );
 };
 
-const BGridInline = <TRow,>(props: Extract<BGridProps<TRow>, { adapter: unknown }>) => {
+const HBFSGridInline = <TRow,>(props: Extract<HBFSGridProps<TRow>, { adapter: unknown }>) => {
   const api = useGridApi<TRow>(props);
   const customRenderers = props.customRenderers ?? {};
   return (
-    <BGridProvider value={{ api, customRenderers } as never}>
+    <HBFSGridProvider value={{ api, customRenderers } as never}>
       <GridView api={api} slots={props} />
-    </BGridProvider>
+    </HBFSGridProvider>
   );
 };
 ```
@@ -963,9 +963,9 @@ Note: switching between controlled and inline at runtime remounts the subtree (R
 
 ```tsx
 import type { GridApi } from "@hbfs-grid/core";
-import type { BGridSlots } from "../types/hbfs-grid-props";
+import type { HBFSGridSlots } from "../types/hbfs-grid-props";
 
-export const GridView = <TRow,>({ api, slots }: { api: GridApi<TRow>; slots: BGridSlots<TRow> }) => {
+export const GridView = <TRow,>({ api, slots }: { api: GridApi<TRow>; slots: HBFSGridSlots<TRow> }) => {
   return (
     <div className="hbfs-grid" role="grid">
       {/* Header row added in Task 9, viewport in Task 10 */}
@@ -980,7 +980,7 @@ export const GridView = <TRow,>({ api, slots }: { api: GridApi<TRow>; slots: BGr
 
 ```sh
 git add packages/react/src/components/hbfs-grid.tsx packages/react/src/components/grid-view.tsx packages/react/src/components/hbfs-grid.test.tsx
-git commit -m "feat(react): add BGrid shell with XOR props"
+git commit -m "feat(react): add HBFSGrid shell with XOR props"
 ```
 
 ### Task 9: Sticky header row
@@ -1626,7 +1626,7 @@ Both components compute `computeHorizontalWindow` from `snapshot.viewport.scroll
 - Only `order.slice(firstIndex, lastIndex + 1)` cells, each absolutely positioned at `left: offsets[id]`.
 - Pinned panes (Task 13) are unchanged — pinned columns always render in full.
 
-Add `prefetchColumns?: number` to `CreateGridOptions` reference? It's a renderer concern, not a core concern — keep it as a prop on `<BGrid>` instead (default 3). The shell stores it in component state, not in `GridApi`.
+Add `prefetchColumns?: number` to `CreateGridOptions` reference? It's a renderer concern, not a core concern — keep it as a prop on `<HBFSGrid>` instead (default 3). The shell stores it in component state, not in `GridApi`.
 
 **Important alignment**: the same `computeHorizontalWindow` result must feed `<Header>` and `<RowPool>` for a given snapshot. Compute it in their nearest shared parent and pass the result down, or compute it in a pure helper from identical inputs. Do not add manual memo hooks; React Compiler owns render-expression optimization.
 
@@ -1675,7 +1675,7 @@ git commit -m "feat(react): add horizontal column virtualization"
 - [ ] **Step 1: Write failing tests**
 
 ```tsx
-describe("BGrid slots", () => {
+describe("HBFSGrid slots", () => {
   it("renders the default skeleton when queryState is 'loading' with no lastGood", async () => { /* … */ });
   it("renders the default error banner when queryState is 'error'", async () => { /* … */ });
   it("renders the default empty state when rows are empty and queryState is 'success'", async () => { /* … */ });
@@ -1750,7 +1750,7 @@ describe("aria-attrs helpers", () => {
   it("emits aria-sort='ascending' | 'descending' | 'none'", () => { /* … */ });
 });
 
-describe("<BGrid> ARIA shape", () => {
+describe("<HBFSGrid> ARIA shape", () => {
   it("has role='grid' with aria-colcount equal to visible-column count", async () => { /* … */ });
   it("omits aria-rowcount in incremental-window mode when totalCount is absent", async () => { /* … */ });
   it("sets aria-busy='true' during loading and refreshing", async () => { /* … */ });
@@ -1875,7 +1875,7 @@ return rows.map((row, i) => (
 
 `onClick` / `onFocus` handlers on the row element call `api._notifyRowClick(rowId, { shift: e.shiftKey, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey })` and `api._notifyRowFocus(rowId, "mouse")`.
 
-The map lives in `<BGridProvider>` (or a child provider in `GridView`), created once per grid mount. Rows register/unregister via ref callbacks; lookups are O(1) and safe for any row id string.
+The map lives in `<HBFSGridProvider>` (or a child provider in `GridView`), created once per grid mount. Rows register/unregister via ref callbacks; lookups are O(1) and safe for any row id string.
 
 - [ ] **Step 4: Run tests green**
 
@@ -1898,17 +1898,17 @@ Create `packages/react/src/exports.test.ts`:
 
 ```ts
 import { describe, expect, it } from "vitest";
-import * as Bgrid from "./index";
+import * as HbfsGrid from "./index";
 
 describe("@hbfs-grid/react public exports", () => {
-  it("exports BGrid, useGridApi, useCellValue", () => {
-    expect(typeof Bgrid.BGrid).toBe("function");
-    expect(typeof Bgrid.useGridApi).toBe("function");
-    expect(typeof Bgrid.useCellValue).toBe("function");
+  it("exports HBFSGrid, useGridApi, useCellValue", () => {
+    expect(typeof HbfsGrid.HBFSGrid).toBe("function");
+    expect(typeof HbfsGrid.useGridApi).toBe("function");
+    expect(typeof HbfsGrid.useCellValue).toBe("function");
   });
   it("does not export internal renderer plumbing", () => {
-    expect("DefaultTextCell" in Bgrid).toBe(false);
-    expect("RowPool" in Bgrid).toBe(false);
+    expect("DefaultTextCell" in HbfsGrid).toBe(false);
+    expect("RowPool" in HbfsGrid).toBe(false);
   });
 });
 ```
@@ -1918,12 +1918,12 @@ describe("@hbfs-grid/react public exports", () => {
 - [ ] **Step 3: Implement** `index.ts`:
 
 ```ts
-export { BGrid } from "./components/hbfs-grid";
+export { HBFSGrid } from "./components/hbfs-grid";
 export { useGridApi } from "./hooks/use-grid-api";
 export { useCellValue } from "./hooks/use-cell-value";
 export type {
-  BGridProps,
-  BGridSlots,
+  HBFSGridProps,
+  HBFSGridSlots,
   RenderContext,
 } from "./types/hbfs-grid-props";
 export type {
@@ -1950,12 +1950,12 @@ git commit -m "feat(react): finalize public exports"
 - Create: `apps/examples/src/basic.tsx`
 - Modify: `apps/examples/index.html` (page title only)
 
-- [ ] **Step 1: Write the example** — render a `<BGrid>` against an in-memory adapter with 100 000 rows, plus a "Patch random cell" button that calls `adapter.setData` on a clone of the dataset with one mutated cell
+- [ ] **Step 1: Write the example** — render a `<HBFSGrid>` against an in-memory adapter with 100 000 rows, plus a "Patch random cell" button that calls `adapter.setData` on a clone of the dataset with one mutated cell
 
 ```tsx
 // basic.tsx
 import { useEffect, useRef, useState } from "react";
-import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
 import "@hbfs-grid/react/styles.css";
 import { InMemoryAdapter } from "@hbfs-grid/core";
 
@@ -2029,7 +2029,7 @@ export const BasicExample = () => {
       >
         Patch random cell
       </button>
-      <BGrid api={api} />
+      <HBFSGrid api={api} />
     </div>
   );
 };
@@ -2051,7 +2051,7 @@ createRoot(container).render(<BasicExample />);
 
 ```sh
 git add apps/examples
-git commit -m "feat(examples): add 100k-row basic BGrid demo with patch button"
+git commit -m "feat(examples): add 100k-row basic HBFSGrid demo with patch button"
 ```
 
 ### Task 20: Playwright CI assertions (no FPS gate)
@@ -2218,14 +2218,14 @@ git commit -m "chore(react): finalize phase 3 api"
 
 ## Exit Criteria
 
-- [ ] `<BGrid adapter={…} columns={…} getRowId={…} />` renders against an `InMemoryAdapter`; `<BGrid api={useGridApi(…)} />` works identically in controlled mode.
+- [ ] `<HBFSGrid adapter={…} columns={…} getRowId={…} />` renders against an `InMemoryAdapter`; `<HBFSGrid api={useGridApi(…)} />` works identically in controlled mode.
 - [ ] Vertical virtualization keeps `[role="row"]` count bounded by `(visible viewport / rowHeight) + 2 * prefetchRows + header` even on a 100 000-row dataset.
 - [ ] Horizontal column virtualization keeps `[role="gridcell"]` count per row bounded by `(visible main columns + 2 * prefetchColumns + pinned)` regardless of the total number of unpinned columns. Pinned panes (start/end) render in full; the main pane slices via `computeHorizontalWindow` against `viewport.scrollLeft`. Header and body cells of the same column id align horizontally within 1 px.
 - [ ] Sticky header stays in place during vertical scroll; pinned columns (left/right) stay in place during horizontal scroll; RTL flips the panes via logical CSS properties.
 - [ ] A `cell-update` patch mutates exactly one retained text node for default text cells; React diffing is not triggered for the row component. Verified by both the row-pool unit test and a Playwright spec that uses a `MutationObserver` to count `characterData` and `childList` mutations within the grid root.
 - [ ] `useCellValue(rowId, columnId)` re-renders only the calling component on a `cell-update` for that key, never on cell-updates for other keys.
 - [ ] Overlay `renderCell` cells re-render on any patch affecting their row (cell-update for any field, row-update, or structural patch). `<Cell>` auto-subscribes via `gridApi.subscribeRow` whenever an overlay `renderCell` is supplied; consumers do not need to call any hooks inside their `renderCell` function. Registered `customRenderers[subtype]` components remain free to use `useCellValue` or `useGridSnapshot` for finer-grained subscriptions.
-- [ ] `<BGrid>` cell-render precedence is exactly **overlay `renderCell` → registered `customRenderers[subtype]` → `<DefaultTextCell>`**, asserted by tests.
+- [ ] `<HBFSGrid>` cell-render precedence is exactly **overlay `renderCell` → registered `customRenderers[subtype]` → `<DefaultTextCell>`**, asserted by tests.
 - [ ] Loading / refreshing / error / empty states render via the configured slot props with structural-only defaults; `aria-busy="true"` during loading and refreshing.
 - [ ] ARIA Phase 3 minimum: `role="grid"`, `aria-colcount`, `aria-rowcount` (when known — omitted when adapter declares `totalCount: "none"`), header `aria-rowindex="1"`, body `aria-rowindex=dataIndex + 2`, `aria-colindex` absolute, `aria-sort` reflects `GridState.sort`, single `aria-live` status region announces "N rows loaded" once on first success.
 - [ ] `pendingScrollRequest` / `pendingFocusRequest` intents are fulfilled by the shell and acked via `_ackScrollRequest` / `_ackFocusRequest`.
@@ -2238,7 +2238,7 @@ git commit -m "chore(react): finalize phase 3 api"
 
 ## Risks And Mitigations
 
-- **`<BGrid>` Rules-of-Hooks risk when toggling between inline and controlled modes.** Mitigation: `<BGrid>` early-returns into one of two distinct child components (`<BGridInline>` / `<BGridControlled>`), each with a stable hook-call order. Switching at runtime remounts the subtree — acceptable because consumers pick one mode and stick with it.
+- **`<HBFSGrid>` Rules-of-Hooks risk when toggling between inline and controlled modes.** Mitigation: `<HBFSGrid>` early-returns into one of two distinct child components (`<HBFSGridInline>` / `<HBFSGridControlled>`), each with a stable hook-call order. Switching at runtime remounts the subtree — acceptable because consumers pick one mode and stick with it.
 - **Concurrent-render construction leaks.** React may discard render work while `useGridApi` is transitioning identities. Mitigation: the hook constructs all replacement grids with `enabled: false` (Phase 2 guarantees no I/O effects under that flag — no scheduled fetch, no `adapter.subscribe` call, no scheduler tasks); `useLayoutEffect` calls `api.start()` only for the committed entry. Discarded `createGrid` instances are inert allocations that get GC'd. Tested via a renderHook that triggers a deliberate React abort and asserts `pendingFrameCount` / `pendingTimerCount` are 0 on the committed instance.
 - **Cross-field formatter staleness.** An overlay `formatValue(value, row, …)` that reads other row fields would miss patches to those fields under a per-cell subscription. Mitigation: `<DefaultTextCell>` chooses `subscribeRow` whenever the overlay supplies a `formatValue`, falling back to the perf-friendly `subscribeCell` only when the core's value-only `defaultFormatValue` is in use. Tested in Task 11 with the "re-formats on adjacent field patch" and "does NOT re-format value-only cells on adjacent field patch" cases.
 - **Row ids with selector-significant characters.** Mitigation: pending-intent fulfilment uses a `Map<rowId, HTMLElement>` populated via row pool `ref` callbacks, not a CSS selector. Quotes, brackets, backslashes, colons in row ids are safe. Tested explicitly in `pending-intents.test.tsx`.

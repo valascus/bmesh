@@ -131,14 +131,14 @@ export interface MultiGridProps {
   scrollPartnerIntoView?: boolean;
   onPair?: (event: PairEvent) => void;
   onClearPair?: () => void;
-  /** The two <BGrid> elements, in grid order. A plain JSX array `[<BGrid/>, <BGrid/>]`. */
+  /** The two <HBFSGrid> elements, in grid order. A plain JSX array `[<HBFSGrid/>, <HBFSGrid/>]`. */
   children: readonly ReactNode[];
 }
 
 export const MultiGrid: (props: MultiGridProps) => ReactElement;
 ```
 
-> `children` is typed `readonly ReactNode[]` (not a 2-tuple) so a JSX array literal `{[<BGrid/>, <BGrid/>]}` assigns without a tuple-arity error. Under `noUncheckedIndexedAccess`, `children[0]` / `children[1]` are `ReactNode | undefined`, both renderable. The wrapper only ever reads the first two.
+> `children` is typed `readonly ReactNode[]` (not a 2-tuple) so a JSX array literal `{[<HBFSGrid/>, <HBFSGrid/>]}` assigns without a tuple-arity error. Under `noUncheckedIndexedAccess`, `children[0]` / `children[1]` are `ReactNode | undefined`, both renderable. The wrapper only ever reads the first two.
 
 ## File Structure
 
@@ -511,11 +511,11 @@ it("applies a programmatic viewport.scrollTop to the DOM container", () => {
   } as unknown as GridApi<Row>;
 
   render(
-    <BGridProvider value={{ api, customRenderers: {} } as never}>
+    <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
       <RowElementMapProvider value={new Map()}>
         <Viewport<Row> interactions={interactions} />
       </RowElementMapProvider>
-    </BGridProvider>,
+    </HBFSGridProvider>,
   );
 
   const container = document.querySelector(".hbfs-grid-viewport") as HTMLElement;
@@ -585,7 +585,7 @@ Replace `packages/multi-grid/package.json` with:
     }
   },
   "scripts": {
-    "build": "cd ../.. && BGRID_TSDOWN_PACKAGE=multi-grid bun run build:packages"
+    "build": "cd ../.. && HBFS_GRID_TSDOWN_PACKAGE=multi-grid bun run build:packages"
   },
   "dependencies": {
     "@hbfs-grid/core": "workspace:*",
@@ -1531,7 +1531,7 @@ Create `apps/examples/src/multi-grid.tsx`:
 ```tsx
 import { useEffect, useState } from "react";
 import { InMemoryAdapter, type ColumnDef, type GridApi } from "@hbfs-grid/core";
-import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
 import { createMatchSet, MultiGrid } from "@hbfs-grid/multi-grid";
 import "@hbfs-grid/react/styles.css";
 import "@hbfs-grid/themes/tokens.css";
@@ -1620,8 +1620,8 @@ export const MultiGridExample = () => {
         matchSet={matchSet}
       >
         {[
-          <BGrid key="bank" api={bankApi} />,
-          <BGrid key="ledger" api={ledgerApi} />,
+          <HBFSGrid key="bank" api={bankApi} />,
+          <HBFSGrid key="ledger" api={ledgerApi} />,
         ]}
       </MultiGrid>
     </div>
@@ -1722,7 +1722,7 @@ Create `apps/docs/src/content/multi-grid.md`:
 
 ```tsx
 import { createMatchSet, MultiGrid } from "@hbfs-grid/multi-grid";
-import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
 
 const bankApi = useGridApi({ adapter: bankAdapter, getRowId });
 const ledgerApi = useGridApi({ adapter: ledgerAdapter, getRowId });
@@ -1732,7 +1732,7 @@ const matchSet = createMatchSet([{ leftIds: ["B0"], rightIds: ["G0", "G1"] }]);
   grids={[{ name: "bank", api: bankApi }, { name: "ledger", api: ledgerApi }]}
   matchSet={matchSet}
 >
-  {[<BGrid key="b" api={bankApi} />, <BGrid key="l" api={ledgerApi} />]}
+  {[<HBFSGrid key="b" api={bankApi} />, <HBFSGrid key="l" api={ledgerApi} />]}
 </MultiGrid>;
 ```
 

@@ -1,5 +1,5 @@
 import type { GridError, GridQueryState } from "@hbfs-grid/core";
-import type { BGridSlots } from "../types/hbfs-grid-props";
+import type { HBFSGridSlots } from "../types/hbfs-grid-props";
 
 export const LoadingSkeleton = () => (
   <div className="hbfs-grid-loading-skeleton" aria-hidden="true">
@@ -27,7 +27,7 @@ export const isGridBusy = <TRow,>(queryState: GridQueryState<TRow>): boolean =>
 export const renderGridOverlay = <TRow,>(input: {
   queryState: GridQueryState<TRow>;
   rowCount: number;
-  slots?: BGridSlots<TRow>;
+  slots?: HBFSGridSlots<TRow>;
 }) => {
   const { queryState, rowCount, slots } = input;
   if (queryState.kind === "loading" && rowCount === 0) {

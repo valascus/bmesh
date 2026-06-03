@@ -15,14 +15,14 @@ npm install @hbfs-grid/base-ui @hbfs-grid/react @hbfs-grid/core @base-ui/react r
 Mount a BaseUI-backed slot through `@hbfs-grid/react`'s neutral render props:
 
 ```tsx
-import { BGrid, useGridApi } from "@hbfs-grid/react";
-import { BGridColumnHeaderControls } from "@hbfs-grid/base-ui";
+import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGridColumnHeaderControls } from "@hbfs-grid/base-ui";
 
 const api = useGridApi<Row>({ adapter, getRowId });
 
-<BGrid
+<HBFSGrid
   api={api}
-  renderColumnHeaderControls={(context) => <BGridColumnHeaderControls context={context} />}
+  renderColumnHeaderControls={(context) => <HBFSGridColumnHeaderControls context={context} />}
 />;
 ```
 

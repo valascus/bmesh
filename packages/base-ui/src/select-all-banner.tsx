@@ -1,10 +1,10 @@
 import type { SelectionBannerContext } from "@hbfs-grid/react";
 
-export interface BGridSelectAllBannerProps {
+export interface HBFSGridSelectAllBannerProps {
   context: SelectionBannerContext;
 }
 
-export const BGridSelectAllBanner = ({ context }: BGridSelectAllBannerProps) => {
+export const HBFSGridSelectAllBanner = ({ context }: HBFSGridSelectAllBannerProps) => {
   if (!context.visible) return null;
   return (
     <div className="hbfs-grid-select-all-banner" role="status" aria-live="polite">
@@ -14,7 +14,11 @@ export const BGridSelectAllBanner = ({ context }: BGridSelectAllBannerProps) => 
           : `${context.selectedCount ?? 0} selected`}
       </span>
       {context.isAllMatching ? (
-        <button type="button" className="hbfs-grid-select-all-banner-action" onClick={context.clear}>
+        <button
+          type="button"
+          className="hbfs-grid-select-all-banner-action"
+          onClick={context.clear}
+        >
           Clear selection
         </button>
       ) : context.canSelectAll ? (

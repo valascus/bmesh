@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderGridOverlay } from "./slots";
 
-describe("BGrid slots", () => {
+describe("HBFSGrid slots", () => {
   it("renders the default skeleton when loading without rows", () => {
     render(
       <>{renderGridOverlay({ queryState: { kind: "loading", viewQueryKey: "v" }, rowCount: 0 })}</>,

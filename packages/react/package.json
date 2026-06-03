@@ -3,8 +3,8 @@
   "version": "0.0.0",
   "description": "React shell for hbfs-grid: structural-CSS-only rendering with neutral slots, hooks, and events. Peer-deps React only.",
   "keywords": [
-    "hbfs-grid",
     "data-grid",
+    "hbfs-grid",
     "headless",
     "react",
     "table",
@@ -41,7 +41,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "cd ../.. && BGRID_TSDOWN_PACKAGE=react bun run build:packages"
+    "build": "cd ../.. && HBFS_GRID_TSDOWN_PACKAGE=react bun run build:packages"
   },
   "dependencies": {
     "@hbfs-grid/core": "workspace:*"

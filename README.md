@@ -8,31 +8,31 @@ All `@hbfs-grid/*` packages publish under the `@hbfs-grid` npm scope and release
 
 ### Required, neutral core
 
-| Package        | Purpose                                                                        |
-| -------------- | ------------------------------------------------------------------------------ |
+| Package            | Purpose                                                                        |
+| ------------------ | ------------------------------------------------------------------------------ |
 | `@hbfs-grid/core`  | Framework-agnostic grid contracts and runtime.                                 |
 | `@hbfs-grid/react` | React shell: structural CSS only, neutral slots/hooks/events. Peer-deps React. |
 
 ### Optional UI defaults
 
-| Package          | Purpose                                                    |
-| ---------------- | ---------------------------------------------------------- |
+| Package              | Purpose                                                    |
+| -------------------- | ---------------------------------------------------------- |
 | `@hbfs-grid/base-ui` | BaseUI-backed default controls (menus, dialogs, toolbars). |
 | `@hbfs-grid/themes`  | Visual themes, density, and print CSS.                     |
 | `@hbfs-grid/finance`   | Finance cells and column builders.                  |
 
 ### Optional adapters
 
-| Package                                       | Purpose                                                           |
-| --------------------------------------------- | ----------------------------------------------------------------- |
+| Package                                           | Purpose                                                           |
+| ------------------------------------------------- | ----------------------------------------------------------------- |
 | `@hbfs-grid/adapter-kit`                          | Adapter authoring kit + `createCallbackAdapter` + contract suite. |
 | `@hbfs-grid/adapter-rest`                         | Generic REST adapter, built on the kit.                           |
 | `@hbfs-grid/adapter-devextreme-datasource-loader` | DevExtreme DataSourceLoader (loadOptions-over-HTTP) adapter.      |
 
 ### Optional integrations
 
-| Package               | Purpose                                           |
-| --------------------- | ------------------------------------------------- |
+| Package                   | Purpose                                           |
+| ------------------------- | ------------------------------------------------- |
 | `@hbfs-grid/export-excel` | Excel (XLSX) export via ExcelJS.                  |
 | `@hbfs-grid/i18n-i18next` | i18next bridge for messages and locale.           |
 | `@hbfs-grid/multi-grid`   | Cross-grid coordination for finance views. |
@@ -44,7 +44,7 @@ npm install @hbfs-grid/core @hbfs-grid/react react react-dom
 ```
 
 ```tsx
-import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
 import { InMemoryAdapter } from "@hbfs-grid/core";
 import "@hbfs-grid/react/styles.css";
 
@@ -54,7 +54,7 @@ const getRowId = (row: { id: string; amount: number }) => row.id;
 const adapter = new InMemoryAdapter({ rows: [{ id: "1", amount: 42 }], columns, getRowId });
 const api = useGridApi({ adapter, getRowId });
 
-<BGrid api={api} />;
+<HBFSGrid api={api} />;
 ```
 
 Add optional batteries (`@hbfs-grid/themes`, `@hbfs-grid/base-ui`, adapters, integrations) as you need them. See the [documentation](https://hbfs-grid-io.github.io/hbfs-grid/).

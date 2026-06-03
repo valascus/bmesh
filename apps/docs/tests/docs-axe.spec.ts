@@ -1,7 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-const pages = ["/hbfs-grid/", "/hbfs-grid/getting-started", "/hbfs-grid/faq", "/hbfs-grid/headless-vs-batteries"];
+const pages = [
+  "/hbfs-grid/",
+  "/hbfs-grid/getting-started",
+  "/hbfs-grid/faq",
+  "/hbfs-grid/headless-vs-batteries",
+];
 
 for (const path of pages) {
   test(`${path} has zero axe violations`, async ({ page }) => {

@@ -1,10 +1,10 @@
 import type { ColumnDef, RowAction, ValueGetter } from "../columns/column-def";
-import type { BGridMessages } from "../i18n/messages";
+import type { HBFSGridMessages } from "../i18n/messages";
 import type { CellFormatConfig } from "./conditional-format";
 
 export interface FormatContext {
   locale: string;
-  messages: BGridMessages;
+  messages: HBFSGridMessages;
   now(): number;
 }
 

@@ -3,10 +3,10 @@
   "version": "0.0.0",
   "description": "Account-focused presentational cells and column builders for hbfs-grid (status, confidence, delta).",
   "keywords": [
-    "hbfs-grid",
     "cells",
     "columns",
     "data-grid",
+    "hbfs-grid",
     "react",
     "account",
     "typescript"
@@ -38,7 +38,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "cd ../.. && BGRID_TSDOWN_PACKAGE=finance bun run build:packages"
+    "build": "cd ../.. && HBFS_GRID_TSDOWN_PACKAGE=finance bun run build:packages"
   },
   "peerDependencies": {
     "@hbfs-grid/core": "*",

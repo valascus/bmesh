@@ -1,19 +1,19 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import type { ConfirmDialogState } from "@hbfs-grid/react";
 
-export interface BGridConfirmDialogProps {
+export interface HBFSGridConfirmDialogProps {
   state: ConfirmDialogState;
   title?: string;
   confirmLabel?: string;
   cancelLabel?: string;
 }
 
-export const BGridConfirmDialog = ({
+export const HBFSGridConfirmDialog = ({
   state,
   title = "Confirm action",
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
-}: BGridConfirmDialogProps) => {
+}: HBFSGridConfirmDialogProps) => {
   const open = state.pending !== undefined;
   return (
     <AlertDialog.Root
@@ -33,7 +33,9 @@ export const BGridConfirmDialog = ({
             </button>
             <button
               type="button"
-              className={state.pending?.tone ? `hbfs-grid-cell-tone-${state.pending.tone}` : undefined}
+              className={
+                state.pending?.tone ? `hbfs-grid-cell-tone-${state.pending.tone}` : undefined
+              }
               onClick={() => state.resolve(true)}
             >
               {confirmLabel}

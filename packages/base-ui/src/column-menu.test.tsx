@@ -8,7 +8,7 @@ import type {
   GridState,
   NormalizedColumn,
 } from "@hbfs-grid/core";
-import { BGridColumnMenu } from "./column-menu";
+import { HBFSGridColumnMenu } from "./column-menu";
 
 interface Row {
   id: string;
@@ -113,9 +113,9 @@ const makeContext = (
   };
 };
 
-describe("BGridColumnMenu", () => {
+describe("HBFSGridColumnMenu", () => {
   it("renders default BaseUI menu actions with fallback labels", () => {
-    render(<BGridColumnMenu context={makeContext()} defaultOpen />);
+    render(<HBFSGridColumnMenu context={makeContext()} defaultOpen />);
 
     expect(screen.getByRole("button", { name: "Column menu: Amount" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Sort ascending" })).toBeTruthy();
@@ -132,7 +132,7 @@ describe("BGridColumnMenu", () => {
 
   it("omits column sort actions when the column is not sortable", () => {
     render(
-      <BGridColumnMenu
+      <HBFSGridColumnMenu
         context={makeContext({
           canSort: false,
           sortDirection: undefined,
@@ -153,14 +153,14 @@ describe("BGridColumnMenu", () => {
       messages: (key, fallback) => (key === "hbfs-grid.columnMenu.hide" ? "Remove" : fallback),
     });
 
-    render(<BGridColumnMenu context={context} defaultOpen />);
+    render(<HBFSGridColumnMenu context={context} defaultOpen />);
 
     expect(screen.getByRole("menuitem", { name: "Remove" })).toBeTruthy();
   });
 
   it("shows group-by when grouping is supported and the column is field-backed", () => {
     render(
-      <BGridColumnMenu context={makeContext({ canGroup: true, grouped: false })} defaultOpen />,
+      <HBFSGridColumnMenu context={makeContext({ canGroup: true, grouped: false })} defaultOpen />,
     );
 
     expect(screen.getByRole("menuitem", { name: "Group by Amount" })).toBeTruthy();
@@ -169,7 +169,7 @@ describe("BGridColumnMenu", () => {
   it("shows ungroup when the column is already grouped", () => {
     const context = makeContext({ canGroup: true, grouped: true });
 
-    render(<BGridColumnMenu context={context} defaultOpen />);
+    render(<HBFSGridColumnMenu context={context} defaultOpen />);
     fireEvent.click(screen.getByRole("menuitem", { name: "Ungroup Amount" }));
 
     expect(screen.queryByRole("menuitem", { name: "Group by Amount" })).toBeNull();
@@ -178,7 +178,7 @@ describe("BGridColumnMenu", () => {
 
   it("hides group-by when grouping is unsupported", () => {
     render(
-      <BGridColumnMenu context={makeContext({ canGroup: false, grouped: false })} defaultOpen />,
+      <HBFSGridColumnMenu context={makeContext({ canGroup: false, grouped: false })} defaultOpen />,
     );
 
     expect(screen.queryByRole("menuitem", { name: /Group by/i })).toBeNull();
@@ -186,7 +186,7 @@ describe("BGridColumnMenu", () => {
   });
 
   it("disables hide when it would hide the last visible column", () => {
-    render(<BGridColumnMenu context={makeContext({ canHide: false })} defaultOpen />);
+    render(<HBFSGridColumnMenu context={makeContext({ canHide: false })} defaultOpen />);
 
     expect(
       screen.getByRole("menuitem", { name: "Hide column" }).getAttribute("aria-disabled"),
@@ -196,7 +196,7 @@ describe("BGridColumnMenu", () => {
   it("routes hide through the React column action helper so focus moves", () => {
     const context = makeContext();
 
-    render(<BGridColumnMenu context={context} defaultOpen />);
+    render(<HBFSGridColumnMenu context={context} defaultOpen />);
     fireEvent.click(screen.getByRole("menuitem", { name: "Hide column" }));
 
     expect(context.actions.hide).toHaveBeenCalled();

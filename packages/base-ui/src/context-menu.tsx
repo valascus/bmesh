@@ -8,7 +8,7 @@ import {
 } from "@hbfs-grid/react";
 import { useMemo, useRef } from "react";
 
-export interface BGridContextMenuProps<TRow> {
+export interface HBFSGridContextMenuProps<TRow> {
   api: GridApi<TRow>;
   menu: OpenContextMenu;
   close: () => void;
@@ -21,13 +21,13 @@ export interface BGridContextMenuProps<TRow> {
   requestConfirm?: RequestConfirm<TRow>;
 }
 
-export const BGridContextMenu = <TRow,>({
+export const HBFSGridContextMenu = <TRow,>({
   api,
   menu,
   close,
   resolveRowActions,
   requestConfirm,
-}: BGridContextMenuProps<TRow>) => {
+}: HBFSGridContextMenuProps<TRow>) => {
   const runner = useMemo(() => createActionRunner<TRow>({ api, onPendingChange: () => {} }), [api]);
   const confirmingRef = useRef<Set<string>>(new Set());
   if (menu.target !== "row" && menu.target !== "cell") return null;

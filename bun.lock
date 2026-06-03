@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "bgrid-workspace",
+      "name": "hbfs-grid-workspace",
       "devDependencies": {
         "@arethetypeswrong/cli": "^0.18.0",
         "@axe-core/playwright": "^4.0.0",

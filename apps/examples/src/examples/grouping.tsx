@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { BGridColumnHeaderControls } from "@hbfs-grid/base-ui";
-import { BGrid, useGridApi, type ColumnHeaderSlotContext } from "@hbfs-grid/react";
+import { HBFSGridColumnHeaderControls } from "@hbfs-grid/base-ui";
+import { HBFSGrid, useGridApi, type ColumnHeaderSlotContext } from "@hbfs-grid/react";
 import "./styles";
 import {
   columns,
@@ -41,10 +41,10 @@ export const GroupingExample = () => {
   return (
     <ExampleShell title="hbfs-grid — grouping & aggregation">
       <GridFrame>
-        <BGrid
+        <HBFSGrid
           api={api}
           renderColumnHeaderControls={(context: ColumnHeaderSlotContext<Row>) => (
-            <BGridColumnHeaderControls context={context} />
+            <HBFSGridColumnHeaderControls context={context} />
           )}
         />
       </GridFrame>

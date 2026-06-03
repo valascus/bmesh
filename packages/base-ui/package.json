@@ -4,9 +4,9 @@
   "description": "BaseUI-backed default controls for hbfs-grid (column menus, dialogs, toolbars). Optional battery.",
   "keywords": [
     "base-ui",
-    "hbfs-grid",
     "controls",
     "data-grid",
+    "hbfs-grid",
     "react",
     "typescript",
     "ui"
@@ -38,7 +38,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "cd ../.. && BGRID_TSDOWN_PACKAGE=base-ui bun run build:packages"
+    "build": "cd ../.. && HBFS_GRID_TSDOWN_PACKAGE=base-ui bun run build:packages"
   },
   "dependencies": {
     "@hbfs-grid/core": "workspace:*",

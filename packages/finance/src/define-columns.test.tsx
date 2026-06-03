@@ -44,7 +44,9 @@ describe("defineStatusColumn", () => {
 
   it("renders the StatusCell through renderCell", () => {
     render(<>{overlay.renderCell?.(renderProps("matched"))}</>);
-    expect(screen.getByText("Matched").classList.contains("hbfs-grid-cell-tone-success")).toBe(true);
+    expect(screen.getByText("Matched").classList.contains("hbfs-grid-cell-tone-success")).toBe(
+      true,
+    );
   });
 });
 

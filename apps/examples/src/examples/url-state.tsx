@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BGrid, useGridApi, useUrlState } from "@hbfs-grid/react";
+import { HBFSGrid, useGridApi, useUrlState } from "@hbfs-grid/react";
 import "./styles";
 import {
   columns,
@@ -34,7 +34,7 @@ export const UrlStateExample = () => {
   return (
     <ExampleShell title="hbfs-grid — URL state">
       <GridFrame>
-        <BGrid api={api} />
+        <HBFSGrid api={api} />
       </GridFrame>
     </ExampleShell>
   );

@@ -90,7 +90,7 @@ Workspace:
 - Modify: `tsconfig.json`
 - Run: `bun install`
 
-- [ ] Add the package with `name: "@hbfs-grid/base-ui"`, `type: "module"`, build script `cd ../.. && BGRID_TSDOWN_PACKAGE=base-ui bun run build:packages`, and exports for `"."`.
+- [ ] Add the package with `name: "@hbfs-grid/base-ui"`, `type: "module"`, build script `cd ../.. && HBFS_GRID_TSDOWN_PACKAGE=base-ui bun run build:packages`, and exports for `"."`.
 - [ ] Add peer dependencies for `@base-ui/react`, `react`, and `react-dom`.
 - [ ] Add `@hbfs-grid/react` and `@hbfs-grid/core` as `workspace:*` dependencies immediately.
 - [ ] Add the root TypeScript project reference.

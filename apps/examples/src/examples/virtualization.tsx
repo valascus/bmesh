@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
 import "./styles";
 import { columns, getRowId, installDevGlobals, largeRows, makeAdapter, type Row } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
@@ -22,7 +22,7 @@ export const VirtualizationExample = () => {
   return (
     <ExampleShell title="hbfs-grid — virtualization">
       <GridFrame>
-        <BGrid api={api} />
+        <HBFSGrid api={api} />
       </GridFrame>
     </ExampleShell>
   );

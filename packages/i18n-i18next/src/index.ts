@@ -1,8 +1,8 @@
 import {
-  BGRID_MESSAGE_KEYS,
+  HBFS_GRID_MESSAGE_KEYS,
   defaultMessages,
-  type BGridMessages,
-  type BGridMessageValue,
+  type HBFSGridMessages,
+  type HBFSGridMessageValue,
   type CldrVariantRecord,
   type GridApi,
 } from "@hbfs-grid/core";
@@ -69,7 +69,7 @@ const buildKey = (key: string, opts: BindGridToI18nextOptions): string => {
   return opts.namespace ? `${opts.namespace}:${prefixed}` : prefixed;
 };
 
-const isVariantRecord = (value: BGridMessageValue): value is CldrVariantRecord =>
+const isVariantRecord = (value: HBFSGridMessageValue): value is CldrVariantRecord =>
   typeof value === "object" && value !== null;
 
 /**
@@ -154,15 +154,15 @@ const sync = <TRow>(
 ): void => {
   const map = opts.mapLanguageToLocale ?? mapLanguageToLocale;
   const locale = map(language);
-  const messages: Record<string, BGridMessageValue> = {};
-  for (const key of BGRID_MESSAGE_KEYS) {
-    const fallback: BGridMessageValue = defaultMessages[key];
+  const messages: Record<string, HBFSGridMessageValue> = {};
+  for (const key of HBFS_GRID_MESSAGE_KEYS) {
+    const fallback: HBFSGridMessageValue = defaultMessages[key];
     const i18nextKey = buildKey(key, opts);
     messages[key] = isVariantRecord(fallback)
       ? buildVariantRecord(i18n, i18nextKey, fallback, locale)
       : translate(i18n, i18nextKey, fallback);
   }
-  const setResult = api.setMessages(messages as BGridMessages);
+  const setResult = api.setMessages(messages as HBFSGridMessages);
   if (!setResult.ok) throw setResult.error;
   if (opts.syncLocale !== false) {
     const localeResult = api.setLocale(locale);

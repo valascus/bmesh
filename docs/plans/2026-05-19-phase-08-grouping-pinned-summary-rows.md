@@ -1111,14 +1111,14 @@ Add to `packages/base-ui/src/column-menu.test.tsx`:
 
 ```tsx
 it("shows group-by when grouping is supported and the column is field-backed", async () => {
-  render(<BGridColumnMenu context={makeContext({ canGroup: true, grouped: false })} defaultOpen />);
+  render(<HBFSGridColumnMenu context={makeContext({ canGroup: true, grouped: false })} defaultOpen />);
 
   expect(screen.getByRole("menuitem", { name: "Group by Status" })).toBeInTheDocument();
 });
 
 it("hides group-by when grouping is unsupported", () => {
   render(
-    <BGridColumnMenu context={makeContext({ canGroup: false, grouped: false })} defaultOpen />,
+    <HBFSGridColumnMenu context={makeContext({ canGroup: false, grouped: false })} defaultOpen />,
   );
 
   expect(screen.queryByRole("menuitem", { name: /Group by/i })).not.toBeInTheDocument();

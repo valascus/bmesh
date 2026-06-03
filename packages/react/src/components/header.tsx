@@ -35,7 +35,7 @@ import { readMessage } from "../i18n/read-message";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import type {
-  BGridSlots,
+  HBFSGridSlots,
   ColumnFilterSlotContext,
   ColumnHeaderSlotContext,
   MessageReader,
@@ -47,7 +47,7 @@ import { PinnedColumnPane } from "./pinned-column-pane";
 export interface HeaderProps<TRow> {
   prefetchColumns?: number | undefined;
   slots?:
-    | Pick<BGridSlots<TRow>, "renderColumnHeaderControls" | "renderColumnFilterControl">
+    | Pick<HBFSGridSlots<TRow>, "renderColumnHeaderControls" | "renderColumnFilterControl">
     | undefined;
   onAnnounce?: ((message: string) => void) | undefined;
 }

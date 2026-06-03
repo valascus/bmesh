@@ -114,11 +114,11 @@ export type {
 } from "./grid/conditional-format";
 export { createGrid, GridConfigError } from "./grid/create-grid";
 export { defaultFormatValue } from "./grid/default-format-value";
-export { BGRID_MESSAGE_KEYS, defaultMessages } from "./i18n/messages";
+export { HBFS_GRID_MESSAGE_KEYS, defaultMessages } from "./i18n/messages";
 export type {
-  BGridMessageKey,
-  BGridMessages,
-  BGridMessageValue,
+  HBFSGridMessageKey,
+  HBFSGridMessages,
+  HBFSGridMessageValue,
   CldrVariantRecord,
 } from "./i18n/messages";
 export { resolveMessage } from "./i18n/resolve-message";

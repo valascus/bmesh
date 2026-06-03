@@ -15,7 +15,7 @@ import { useGridInteractions } from "../interactions/use-grid-interactions";
 import { getVisibleColumnIds } from "../interactions/visible-cell-navigation";
 import { RowElementMapProvider } from "../intent/row-element-map";
 import { usePendingIntents } from "../intent/pending-intents";
-import type { BGridSlots } from "../types/hbfs-grid-props";
+import type { HBFSGridSlots } from "../types/hbfs-grid-props";
 import { Header } from "./header";
 import { PinnedRowPanel } from "./pinned-row-panel";
 import { isGridBusy, renderGridOverlay } from "./slots";
@@ -23,7 +23,7 @@ import { Viewport } from "./viewport";
 
 export interface GridViewProps<TRow> {
   api: GridApi<TRow>;
-  slots: BGridSlots<TRow>;
+  slots: HBFSGridSlots<TRow>;
   prefetchColumns?: number | undefined;
 }
 

@@ -21,7 +21,7 @@ bun add @hbfs-grid/themes @hbfs-grid/base-ui
 
 ```tsx
 import { InMemoryAdapter, type ColumnDef } from "@hbfs-grid/core";
-import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
 import "@hbfs-grid/react/styles.css";
 
 interface Row {
@@ -48,7 +48,7 @@ const adapter = new InMemoryAdapter<Row>({ rows, columns, getRowId });
 
 export const Example = () => {
   const api = useGridApi<Row>({ adapter, getRowId });
-  return <BGrid api={api} />;
+  return <HBFSGrid api={api} />;
 };
 ```
 

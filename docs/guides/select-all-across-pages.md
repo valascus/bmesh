@@ -46,12 +46,12 @@ out of scope).
 ### Wiring the default banner
 
 ```tsx
-import { BGridSelectAllBanner } from "@hbfs-grid/base-ui";
+import { HBFSGridSelectAllBanner } from "@hbfs-grid/base-ui";
 import { useSelectionBanner } from "@hbfs-grid/react";
 
 const banner = useSelectionBanner(api);
 // render above the grid:
-<BGridSelectAllBanner context={banner} />;
+<HBFSGridSelectAllBanner context={banner} />;
 ```
 
 The banner renders inside the grid/toolbar surface, so it is reachable by the theme's

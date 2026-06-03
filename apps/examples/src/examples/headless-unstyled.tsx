@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { InMemoryAdapter, type ColumnDef, type GridApi } from "@hbfs-grid/core";
-import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
 // Structural CSS only: the React shell's own stylesheet. Deliberately NO @hbfs-grid/themes and NO
 // @hbfs-grid/base-ui — this is the neutral, unstyled baseline every feature ships against, and the
 // `headless-unstyled` Playwright fixture asserts the absence of a theme attribute.
@@ -59,7 +59,7 @@ export const HeadlessUnstyledExample = () => {
       style={{ height: "60vh", display: "flex", flexDirection: "column" }}
     >
       <h1 style={{ fontSize: 18, margin: "8px 12px" }}>Headless, unstyled grid</h1>
-      <BGrid api={api} />
+      <HBFSGrid api={api} />
     </div>
   );
 };

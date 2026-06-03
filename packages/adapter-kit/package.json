@@ -6,9 +6,9 @@
     "adapter",
     "adapter-kit",
     "authoring",
-    "hbfs-grid",
     "contract",
     "data-grid",
+    "hbfs-grid",
     "typescript"
   ],
   "homepage": "https://github.com/hbfs-grid-io/hbfs-grid#readme",

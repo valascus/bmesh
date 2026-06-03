@@ -64,7 +64,9 @@ test("patch random cell button remains responsive on the 100k row demo", async (
 
   await expect(page.locator("[data-hbfs-grid-root]")).toBeVisible();
   await expect
-    .poll(() => page.locator('[role="gridcell"][data-hbfs-grid-column-id="amount"]').allTextContents())
+    .poll(() =>
+      page.locator('[role="gridcell"][data-hbfs-grid-column-id="amount"]').allTextContents(),
+    )
     .not.toEqual(before);
   expect(elapsed).toBeLessThan(2_000);
 });

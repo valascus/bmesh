@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import {
   deriveCellClasses,
   deriveCellStyle,
-  type BGridMessages,
+  type HBFSGridMessages,
   type CellFormatConfig,
   type FormatContext,
   type GridApi,
@@ -14,7 +14,7 @@ export interface UseCellFormatComposerInput<TRow> {
   rowId: string;
   columnId: string;
   locale: string | undefined;
-  messages: BGridMessages | undefined;
+  messages: HBFSGridMessages | undefined;
   config: CellFormatConfig<TRow> | undefined;
 }
 

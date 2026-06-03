@@ -11,7 +11,7 @@ npm install @hbfs-grid/react @hbfs-grid/core react react-dom
 ## Minimal example
 
 ```tsx
-import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
 import { InMemoryAdapter } from "@hbfs-grid/core";
 import "@hbfs-grid/react/styles.css";
 
@@ -30,7 +30,7 @@ export const Grid = () => {
     getRowId,
   });
   const api = useGridApi<Row>({ adapter, getRowId });
-  return <BGrid api={api} />;
+  return <HBFSGrid api={api} />;
 };
 ```
 

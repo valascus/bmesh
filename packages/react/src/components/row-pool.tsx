@@ -26,7 +26,7 @@ import { computeHorizontalWindow } from "./horizontal-window";
 import { DetailRow } from "./detail-row";
 import { GroupRow } from "./group-row";
 import { PinnedColumnPane } from "./pinned-column-pane";
-import type { BGridSlots, DetailRendererContext } from "../types/hbfs-grid-props";
+import type { HBFSGridSlots, DetailRendererContext } from "../types/hbfs-grid-props";
 
 export interface RowPoolProps<TRow = unknown> {
   interactions: GridInteractionHandlers;
@@ -36,7 +36,7 @@ export interface RowPoolProps<TRow = unknown> {
   detailRowMinHeight?: number | undefined;
   detailRowMaxHeight?: number | undefined;
   actionsDisplayMax?: number | undefined;
-  requestConfirm?: BGridSlots<TRow>["requestConfirm"] | undefined;
+  requestConfirm?: HBFSGridSlots<TRow>["requestConfirm"] | undefined;
 }
 
 interface VirtualRowProps<TRow> {
@@ -67,7 +67,7 @@ interface VirtualRowProps<TRow> {
   ariaPosInSet?: number | undefined;
   ariaSetSize?: number | undefined;
   actionsDisplayMax?: number | undefined;
-  requestConfirm?: BGridSlots<TRow>["requestConfirm"] | undefined;
+  requestConfirm?: HBFSGridSlots<TRow>["requestConfirm"] | undefined;
 }
 
 const VirtualRow = <TRow,>({

@@ -3,11 +3,11 @@
   "version": "0.0.0",
   "description": "Excel (XLSX) export for hbfs-grid via ExcelJS. Optional battery (ExcelJS peer dependency).",
   "keywords": [
-    "hbfs-grid",
     "data-grid",
     "excel",
     "exceljs",
     "export",
+    "hbfs-grid",
     "typescript",
     "xlsx"
   ],

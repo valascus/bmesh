@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot, NormalizedColumn } from "@hbfs-grid/core";
-import { DefaultBGridToolbar } from "./grid-toolbar";
+import { DefaultHBFSGridToolbar } from "./grid-toolbar";
 
 interface Row {
   id: string;
@@ -43,7 +43,7 @@ const snapshot: GridSnapshot<Row> = {
 
 afterEach(() => cleanup());
 
-describe("DefaultBGridToolbar", () => {
+describe("DefaultHBFSGridToolbar", () => {
   it("composes the React toolbar with the default filter chip bar", () => {
     const api = {
       subscribe: vi.fn(() => () => undefined),
@@ -53,7 +53,7 @@ describe("DefaultBGridToolbar", () => {
       setColumnFilter: vi.fn(() => ({ ok: true, value: undefined })),
     } as unknown as GridApi<Row>;
 
-    render(<DefaultBGridToolbar api={api} />);
+    render(<DefaultHBFSGridToolbar api={api} />);
 
     expect(screen.getByRole("toolbar", { name: "Grid toolbar" })).toBeTruthy();
     expect(screen.getByText("id Contains 1")).toBeTruthy();

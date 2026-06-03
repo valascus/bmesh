@@ -1,7 +1,7 @@
 import { defaultMessages, resolveMessage } from "@hbfs-grid/core";
 import type {
-  BGridMessageKey,
-  BGridMessages,
+  HBFSGridMessageKey,
+  HBFSGridMessages,
   RangeSelection,
   Selection,
   SortClause,
@@ -30,7 +30,7 @@ export type AnnouncementKey =
   | "grid.bulkActionRunNoCount";
 
 export interface AnnouncementFormatInput {
-  messages?: BGridMessages | undefined;
+  messages?: HBFSGridMessages | undefined;
   locale?: string | undefined;
 }
 
@@ -46,8 +46,8 @@ export type LiveAnnouncement<TRow> =
   | { kind: "bulkActionRun"; label: string; rowCount: number | undefined };
 
 const message = (
-  messages: BGridMessages | undefined,
-  key: BGridMessageKey,
+  messages: HBFSGridMessages | undefined,
+  key: HBFSGridMessageKey,
   count?: number,
   locale = "en-US",
 ): string => resolveMessage(messages ?? {}, key, locale, count);

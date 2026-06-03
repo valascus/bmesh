@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AdapterResult, GridApi, GridSnapshot, NormalizedColumn } from "@hbfs-grid/core";
 import type { ColumnFilterSlotContext } from "@hbfs-grid/react";
-import { BGridColumnFilterControl } from "./column-filter-control";
+import { HBFSGridColumnFilterControl } from "./column-filter-control";
 
 interface Row {
   id: string;
@@ -95,7 +95,7 @@ const makeContext = (
   ...overrides,
 });
 
-describe("BGridColumnFilterControl", () => {
+describe("HBFSGridColumnFilterControl", () => {
   it("does not install a document-wide focus guard observer", () => {
     const OriginalMutationObserver = globalThis.MutationObserver;
     const observe = vi.fn();
@@ -104,7 +104,7 @@ describe("BGridColumnFilterControl", () => {
     globalThis.MutationObserver = MutationObserverMock as unknown as typeof MutationObserver;
 
     try {
-      render(<BGridColumnFilterControl context={makeContext()} defaultOpen />);
+      render(<HBFSGridColumnFilterControl context={makeContext()} defaultOpen />);
 
       expect(MutationObserverMock).not.toHaveBeenCalled();
       expect(observe).not.toHaveBeenCalled();
@@ -114,7 +114,7 @@ describe("BGridColumnFilterControl", () => {
   });
 
   it("renders a non-modal popover", () => {
-    render(<BGridColumnFilterControl context={makeContext()} defaultOpen />);
+    render(<HBFSGridColumnFilterControl context={makeContext()} defaultOpen />);
 
     expect(screen.getByRole("button", { name: "Filter: Account" })).toBeTruthy();
     const popover = document.querySelector("[data-hbfs-grid-column-filter-popover]");
@@ -126,7 +126,7 @@ describe("BGridColumnFilterControl", () => {
     vi.useFakeTimers();
     const setModel = vi.fn(() => ok);
     const { unmount } = render(
-      <BGridColumnFilterControl context={makeContext(setModel)} defaultOpen />,
+      <HBFSGridColumnFilterControl context={makeContext(setModel)} defaultOpen />,
     );
 
     fireEvent.change(screen.getByLabelText("Account"), { target: { value: "Cash" } });
@@ -139,7 +139,7 @@ describe("BGridColumnFilterControl", () => {
   it("applies text scalar controls after the debounce window", () => {
     vi.useFakeTimers();
     const setModel = vi.fn(() => ok);
-    render(<BGridColumnFilterControl context={makeContext(setModel)} defaultOpen />);
+    render(<HBFSGridColumnFilterControl context={makeContext(setModel)} defaultOpen />);
 
     fireEvent.change(screen.getByLabelText("Account"), { target: { value: "Cash" } });
     act(() => vi.advanceTimersByTime(250));
@@ -151,7 +151,7 @@ describe("BGridColumnFilterControl", () => {
     vi.useFakeTimers();
     const setModel = vi.fn(() => ok);
     render(
-      <BGridColumnFilterControl
+      <HBFSGridColumnFilterControl
         context={makeContext(setModel, {
           column: activeColumn,
           label: "Active",
@@ -170,7 +170,7 @@ describe("BGridColumnFilterControl", () => {
 
   it("does not offer list operators for non-enum default controls", () => {
     render(
-      <BGridColumnFilterControl
+      <HBFSGridColumnFilterControl
         context={makeContext(
           vi.fn(() => ok),
           {
@@ -190,7 +190,7 @@ describe("BGridColumnFilterControl", () => {
 
   it("keeps list operators for enum default controls", () => {
     render(
-      <BGridColumnFilterControl
+      <HBFSGridColumnFilterControl
         context={makeContext(
           vi.fn(() => ok),
           {
@@ -211,7 +211,7 @@ describe("BGridColumnFilterControl", () => {
     vi.useFakeTimers();
     const setModel = vi.fn(() => ok);
     const { rerender } = render(
-      <BGridColumnFilterControl
+      <HBFSGridColumnFilterControl
         context={makeContext(setModel, {
           model: { op: "contains", value: "Old" },
         })}
@@ -220,7 +220,7 @@ describe("BGridColumnFilterControl", () => {
     );
 
     fireEvent.change(screen.getByLabelText("Account"), { target: { value: "Cash" } });
-    rerender(<BGridColumnFilterControl context={makeContext(setModel)} defaultOpen />);
+    rerender(<HBFSGridColumnFilterControl context={makeContext(setModel)} defaultOpen />);
     act(() => vi.advanceTimersByTime(250));
 
     expect(setModel).not.toHaveBeenCalledWith({ op: "contains", value: "Cash" });
@@ -230,14 +230,14 @@ describe("BGridColumnFilterControl", () => {
     vi.useFakeTimers();
     const setModel = vi.fn(() => ok);
     const { rerender } = render(
-      <BGridColumnFilterControl context={makeContext(setModel)} defaultOpen />,
+      <HBFSGridColumnFilterControl context={makeContext(setModel)} defaultOpen />,
     );
 
     fireEvent.change(screen.getByLabelText("Account"), { target: { value: "Cas" } });
     act(() => vi.advanceTimersByTime(250));
     fireEvent.change(screen.getByLabelText("Account"), { target: { value: "Cash" } });
     rerender(
-      <BGridColumnFilterControl
+      <HBFSGridColumnFilterControl
         context={makeContext(setModel, {
           model: { op: "contains", value: "Cas" },
         })}

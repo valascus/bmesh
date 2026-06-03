@@ -3,7 +3,7 @@ import type { ExportContentBuilder, ExportFormat, GridApi } from "@hbfs-grid/cor
 import { downloadBlob, printGrid } from "@hbfs-grid/react";
 import { useCallback } from "react";
 
-export interface BGridExportMenuProps<TRow> {
+export interface HBFSGridExportMenuProps<TRow> {
   api: GridApi<TRow>;
   /** Base file name (extension is added per format). Default "export". */
   fileName?: string;
@@ -28,12 +28,12 @@ export const exportMenuMessageFallbacks = {
   print: "Print",
 } as const;
 
-export const BGridExportMenu = <TRow,>({
+export const HBFSGridExportMenu = <TRow,>({
   api,
   fileName,
   scope,
   xlsxBuilder,
-}: BGridExportMenuProps<TRow>) => {
+}: HBFSGridExportMenuProps<TRow>) => {
   const messages = api.getSnapshot().messages;
   const readLabel = (key: keyof typeof exportMenuMessageFallbacks): string => {
     const value = messages?.[`hbfs-grid.export.${key}`];

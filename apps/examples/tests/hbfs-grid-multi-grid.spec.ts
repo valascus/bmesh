@@ -11,7 +11,9 @@ test("clicking a bank row highlights the matched ledger row", async ({ page }) =
   await bankPane.locator('[data-hbfs-grid-row-id="B0"]').click();
 
   await expect(
-    page.locator('.hbfs-grid-multi-grid-pane [data-hbfs-grid-row-id="G0"].hbfs-grid-paired-highlight'),
+    page.locator(
+      '.hbfs-grid-multi-grid-pane [data-hbfs-grid-row-id="G0"].hbfs-grid-paired-highlight',
+    ),
   ).toBeVisible();
 });
 

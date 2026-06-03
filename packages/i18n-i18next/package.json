@@ -3,8 +3,8 @@
   "version": "0.0.0",
   "description": "i18next bridge for hbfs-grid: syncs messages and locale. Optional battery (i18next peer dependency).",
   "keywords": [
-    "hbfs-grid",
     "data-grid",
+    "hbfs-grid",
     "i18n",
     "i18next",
     "localization",

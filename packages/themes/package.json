@@ -3,10 +3,10 @@
   "version": "0.0.0",
   "description": "Standalone visual themes, density, and print CSS for hbfs-grid.",
   "keywords": [
-    "hbfs-grid",
     "css",
     "data-grid",
     "density",
+    "hbfs-grid",
     "print",
     "themes",
     "typescript"

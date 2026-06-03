@@ -53,7 +53,9 @@ test("unthemed fallback keeps currency metadata", async ({ page }) => {
     page.locator('[role="columnheader"][data-hbfs-grid-column-id="amount"]'),
   ).toHaveAttribute("data-hbfs-grid-column-type", "currency");
   await expect(
-    page.locator('[data-hbfs-grid-row-id="0"] [role="gridcell"][data-hbfs-grid-column-id="amount"]'),
+    page.locator(
+      '[data-hbfs-grid-row-id="0"] [role="gridcell"][data-hbfs-grid-column-id="amount"]',
+    ),
   ).toHaveAttribute("data-hbfs-grid-column-type", "currency");
   await expect(page.locator("[data-hbfs-grid-root]")).toHaveScreenshot([
     "visual",
@@ -108,5 +110,8 @@ test("print media theme screenshot", async ({ page }) => {
   await expect(actionsHeader).toBeVisible();
   await page.emulateMedia({ media: "print" });
   await expect(actionsHeader).toBeHidden();
-  await expect(page.locator("[data-hbfs-grid-root]")).toHaveScreenshot(["visual", "print-media.png"]);
+  await expect(page.locator("[data-hbfs-grid-root]")).toHaveScreenshot([
+    "visual",
+    "print-media.png",
+  ]);
 });

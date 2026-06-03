@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { BGridSelectAllBanner } from "@hbfs-grid/base-ui";
-import { BGrid, useGridApi, useSelectionBanner } from "@hbfs-grid/react";
+import { HBFSGridSelectAllBanner } from "@hbfs-grid/base-ui";
+import { HBFSGrid, useGridApi, useSelectionBanner } from "@hbfs-grid/react";
 import "./styles";
 import { getRowId, installDevGlobals, largeRows, makeSelectAllAdapter, type Row } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
 
 /**
  * Select-all: a `selectAllAcrossPages`-capable adapter over the 100k-row dataset (so totalCount
- * exceeds the loaded window) plus the `BGridSelectAllBanner` driven by `useSelectionBanner`.
+ * exceeds the loaded window) plus the `HBFSGridSelectAllBanner` driven by `useSelectionBanner`.
  * Selecting the loaded rows (Ctrl/Cmd+A) surfaces the banner; clicking it escalates to
  * all-matching. Covered by hbfs-grid-select-all.spec.
  */
@@ -24,9 +24,9 @@ export const SelectAllExample = () => {
 
   return (
     <ExampleShell title="hbfs-grid — select all across pages">
-      <BGridSelectAllBanner context={selectionBanner} />
+      <HBFSGridSelectAllBanner context={selectionBanner} />
       <GridFrame>
-        <BGrid api={api} />
+        <HBFSGrid api={api} />
       </GridFrame>
     </ExampleShell>
   );

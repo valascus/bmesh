@@ -2,8 +2,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultInMemoryCapabilities } from "@hbfs-grid/core";
 import type { GridApi, GridSnapshot, NormalizedColumn } from "@hbfs-grid/core";
-import { BGridProvider } from "../hooks/use-grid-api-context";
-import type { BGridSlots } from "../types/hbfs-grid-props";
+import { HBFSGridProvider } from "../hooks/use-grid-api-context";
+import type { HBFSGridSlots } from "../types/hbfs-grid-props";
 import { Header } from "./header";
 
 interface Row {
@@ -85,9 +85,9 @@ const api = makeApi([{ field: "amount", direction: "desc" }]);
 describe("<Header>", () => {
   it("uses the shared aria-colindex calculation across pinned and main panes", () => {
     render(
-      <BGridProvider value={{ api, customRenderers: {} } as never}>
+      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
         <Header<Row> />
-      </BGridProvider>,
+      </HBFSGridProvider>,
     );
 
     const headers = screen.getAllByRole("columnheader");
@@ -99,9 +99,9 @@ describe("<Header>", () => {
 
   it("marks unsorted columns with aria-sort none", () => {
     render(
-      <BGridProvider value={{ api: makeApi([]), customRenderers: {} } as never}>
+      <HBFSGridProvider value={{ api: makeApi([]), customRenderers: {} } as never}>
         <Header<Row> />
-      </BGridProvider>,
+      </HBFSGridProvider>,
     );
 
     expect(
@@ -111,14 +111,16 @@ describe("<Header>", () => {
 
   it("passes header slot context with a messages reader", () => {
     const slotApi = makeApi([]);
-    const renderColumnHeaderControls: NonNullable<BGridSlots<Row>["renderColumnHeaderControls"]> = (
-      context,
-    ) => <button type="button">{context.messages("hbfs-grid.columnMenu.open", "Open menu")}</button>;
+    const renderColumnHeaderControls: NonNullable<
+      HBFSGridSlots<Row>["renderColumnHeaderControls"]
+    > = (context) => (
+      <button type="button">{context.messages("hbfs-grid.columnMenu.open", "Open menu")}</button>
+    );
 
     render(
-      <BGridProvider value={{ api: slotApi, customRenderers: {} } as never}>
+      <HBFSGridProvider value={{ api: slotApi, customRenderers: {} } as never}>
         <Header<Row> slots={{ renderColumnHeaderControls }} />
-      </BGridProvider>,
+      </HBFSGridProvider>,
     );
 
     expect(screen.getAllByRole("button", { name: "Open menu" })).toHaveLength(3);
@@ -126,14 +128,14 @@ describe("<Header>", () => {
 
   it("renders a filter control slot for filterable schema columns only", () => {
     const slotApi = makeApi([]);
-    const renderColumnFilterControl: NonNullable<BGridSlots<Row>["renderColumnFilterControl"]> = (
-      context,
-    ) => <button type="button">Filter {context.label}</button>;
+    const renderColumnFilterControl: NonNullable<
+      HBFSGridSlots<Row>["renderColumnFilterControl"]
+    > = (context) => <button type="button">Filter {context.label}</button>;
 
     render(
-      <BGridProvider value={{ api: slotApi, customRenderers: {} } as never}>
+      <HBFSGridProvider value={{ api: slotApi, customRenderers: {} } as never}>
         <Header<Row> slots={{ renderColumnFilterControl }} />
-      </BGridProvider>,
+      </HBFSGridProvider>,
     );
 
     expect(screen.getByRole("button", { name: "Filter amount" })).toBeTruthy();
@@ -147,15 +149,15 @@ describe("<Header>", () => {
     render(
       <>
         <div role="grid" data-hbfs-grid-root="" data-testid="first-grid">
-          <BGridProvider value={{ api: firstApi, customRenderers: {} } as never}>
+          <HBFSGridProvider value={{ api: firstApi, customRenderers: {} } as never}>
             <Header<Row> />
-          </BGridProvider>
+          </HBFSGridProvider>
           <div role="gridcell" data-hbfs-grid-column-id="amount" data-testid="first-cell" />
         </div>
         <div role="grid" data-hbfs-grid-root="" data-testid="second-grid">
-          <BGridProvider value={{ api: secondApi, customRenderers: {} } as never}>
+          <HBFSGridProvider value={{ api: secondApi, customRenderers: {} } as never}>
             <Header<Row> />
-          </BGridProvider>
+          </HBFSGridProvider>
           <div role="gridcell" data-hbfs-grid-column-id="amount" data-testid="second-cell" />
         </div>
       </>,
@@ -206,9 +208,9 @@ describe("<Header>", () => {
     const dragApi = makeApi([], dragSnapshot);
     render(
       <div role="grid">
-        <BGridProvider value={{ api: dragApi, customRenderers: {} } as never}>
+        <HBFSGridProvider value={{ api: dragApi, customRenderers: {} } as never}>
           <Header<Row> />
-        </BGridProvider>
+        </HBFSGridProvider>
       </div>,
     );
     const amountHeader = screen.getByText("amount").closest('[role="columnheader"]');

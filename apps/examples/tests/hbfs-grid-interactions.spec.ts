@@ -61,7 +61,9 @@ test("keyboard navigation, range selection, select-all, and Escape update grid s
   await expect(cell(page, "0", "account")).toHaveAttribute("data-hbfs-grid-focused", "true");
   await cell(page, "0", "account").focus();
   await expect
-    .poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-hbfs-grid-column-id")))
+    .poll(() =>
+      page.evaluate(() => document.activeElement?.getAttribute("data-hbfs-grid-column-id")),
+    )
     .toBe("account");
   await page.keyboard.press("Tab");
   await expect

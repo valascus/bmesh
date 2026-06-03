@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridToolbarContext } from "@hbfs-grid/react";
-import { BGridBulkToolbar } from "./bulk-toolbar";
+import { HBFSGridBulkToolbar } from "./bulk-toolbar";
 
 afterEach(() => cleanup());
 
@@ -15,9 +15,9 @@ const context = {
   messages: (_k: string, fallback: string) => fallback,
 } as unknown as GridToolbarContext<{ id: string }>;
 
-describe("BGridBulkToolbar", () => {
+describe("HBFSGridBulkToolbar", () => {
   it("shows the selection count and runs a bulk action", () => {
-    render(<BGridBulkToolbar context={context} />);
+    render(<HBFSGridBulkToolbar context={context} />);
     expect(screen.getByText(/3 selected/i)).toBeTruthy();
     screen.getByRole("button", { name: "Write off" }).click();
     expect(context.runBulkAction).toHaveBeenCalledWith(context.bulkActions[0]);
@@ -25,7 +25,7 @@ describe("BGridBulkToolbar", () => {
 
   it("renders nothing when nothing is selected", () => {
     const empty = { ...context, selection: { ...context.selection, count: 0 } } as typeof context;
-    const { container } = render(<BGridBulkToolbar context={empty} />);
+    const { container } = render(<HBFSGridBulkToolbar context={empty} />);
     expect(container.firstChild).toBeNull();
   });
 
@@ -34,7 +34,7 @@ describe("BGridBulkToolbar", () => {
       ...context,
       isBulkActionPending: (id: string) => id === "x",
     } as typeof context;
-    render(<BGridBulkToolbar context={pending} />);
+    render(<HBFSGridBulkToolbar context={pending} />);
     const button = screen.getByRole("button", { name: "Write off" }) as HTMLButtonElement;
     expect(button.getAttribute("aria-busy")).toBe("true");
     expect(button.disabled).toBe(true);

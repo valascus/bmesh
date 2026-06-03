@@ -4,10 +4,10 @@
   "description": "DevExtreme DataSourceLoader (loadOptions-over-HTTP) adapter for hbfs-grid, built on @hbfs-grid/adapter-kit.",
   "keywords": [
     "adapter",
-    "hbfs-grid",
     "data-grid",
     "datasource-loader",
     "devextreme",
+    "hbfs-grid",
     "loadoptions",
     "typescript"
   ],

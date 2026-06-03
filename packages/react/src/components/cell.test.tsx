@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot, NormalizedColumn, Selection } from "@hbfs-grid/core";
-import { BGridProvider } from "../hooks/use-grid-api-context";
+import { HBFSGridProvider } from "../hooks/use-grid-api-context";
 import type { RangeMembershipPredicate } from "../interactions/selection-reducer";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import type { CellRendererProps, ReactColumnOverlay } from "../types/react-column-overlay";
@@ -97,7 +97,7 @@ const renderCell = (
   rangeMembershipPredicates: readonly RangeMembershipPredicate[] = [],
 ) =>
   render(
-    <BGridProvider value={{ api, customRenderers } as never}>
+    <HBFSGridProvider value={{ api, customRenderers } as never}>
       <Cell
         api={api}
         rowId="r1"
@@ -108,7 +108,7 @@ const renderCell = (
         interactions={interactions}
         rangeMembershipPredicates={rangeMembershipPredicates}
       />
-    </BGridProvider>,
+    </HBFSGridProvider>,
   );
 
 describe("<Cell> render precedence", () => {
@@ -147,7 +147,9 @@ describe("<Cell> render precedence", () => {
     renderCell(api, column);
 
     expect(screen.getByTestId("overlay").textContent).toBe("10");
-    expect(screen.getByRole("gridcell").getAttribute("data-hbfs-grid-column-type")).toBe("currency");
+    expect(screen.getByRole("gridcell").getAttribute("data-hbfs-grid-column-type")).toBe(
+      "currency",
+    );
   });
 
   it("falls back to customRenderers[subtype] for custom columns", () => {
@@ -288,7 +290,7 @@ describe("<Cell> render precedence", () => {
     };
     const snapshot = makeSnapshot({ locale: "fr-FR", messages: { k: "salut" } } as never);
     render(
-      <BGridProvider
+      <HBFSGridProvider
         value={{ api: makeApi({ getSnapshot: () => snapshot }), customRenderers: {} } as never}
       >
         <Cell
@@ -301,7 +303,7 @@ describe("<Cell> render precedence", () => {
           interactions={interactions}
           rangeMembershipPredicates={[]}
         />
-      </BGridProvider>,
+      </HBFSGridProvider>,
     );
     expect(seenLocale).toBe("fr-FR");
     expect(screen.getByText("salut")).not.toBeNull();
@@ -320,7 +322,7 @@ describe("<Cell> render precedence", () => {
     };
     const api = makeApi({ getCellValue: () => -5, getFormattedCellValue: () => "-5" });
     render(
-      <BGridProvider value={{ api, customRenderers: {} } as never}>
+      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
         <Cell
           api={api}
           rowId="r1"
@@ -331,7 +333,7 @@ describe("<Cell> render precedence", () => {
           interactions={interactions}
           rangeMembershipPredicates={[]}
         />
-      </BGridProvider>,
+      </HBFSGridProvider>,
     );
     const cell = screen.getByRole("gridcell");
     expect(cell.classList.contains("hbfs-grid-cell-tone-danger")).toBe(true);
@@ -357,7 +359,7 @@ describe("<Cell> render precedence", () => {
       } as ReactColumnOverlay<Row>,
     };
     render(
-      <BGridProvider value={{ api, customRenderers: {} } as never}>
+      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
         <Cell
           api={api}
           rowId="r1"
@@ -368,7 +370,7 @@ describe("<Cell> render precedence", () => {
           interactions={interactions}
           rangeMembershipPredicates={[]}
         />
-      </BGridProvider>,
+      </HBFSGridProvider>,
     );
     expect(seen[0]).toEqual({ previousValue: 5, value: 12, direction: "up" });
   });
@@ -446,7 +448,7 @@ describe("<Cell> render precedence", () => {
       };
       const snapshot = makeSnapshot();
       const { rerender } = render(
-        <BGridProvider value={{ api, customRenderers: {} } as never}>
+        <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
           <Cell
             api={api}
             rowId="r1"
@@ -457,7 +459,7 @@ describe("<Cell> render precedence", () => {
             interactions={interactions}
             rangeMembershipPredicates={[]}
           />
-        </BGridProvider>,
+        </HBFSGridProvider>,
       );
       const cell = screen.getByRole("gridcell");
 
@@ -472,7 +474,7 @@ describe("<Cell> render precedence", () => {
       currentRow = r2;
       act(() =>
         rerender(
-          <BGridProvider value={{ api, customRenderers: {} } as never}>
+          <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
             <Cell
               api={api}
               rowId="r2"
@@ -483,7 +485,7 @@ describe("<Cell> render precedence", () => {
               interactions={interactions}
               rangeMembershipPredicates={[]}
             />
-          </BGridProvider>,
+          </HBFSGridProvider>,
         ),
       );
 
@@ -543,7 +545,7 @@ describe("<Cell> actions column", () => {
     } as never;
     const api = makeApi();
     render(
-      <BGridProvider value={{ api, customRenderers: {} } as never}>
+      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
         <Cell
           api={api}
           rowId="r1"
@@ -555,7 +557,7 @@ describe("<Cell> actions column", () => {
           rangeMembershipPredicates={[]}
           requestConfirm={confirm}
         />
-      </BGridProvider>,
+      </HBFSGridProvider>,
     );
     act(() => screen.getByRole("button", { name: "Delete" }).click());
     expect(confirm).toHaveBeenCalledWith(

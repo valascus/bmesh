@@ -274,7 +274,7 @@ const afterBuild = (name: string): (() => Promise<void>) | undefined => {
 ```
 
 - [x] Set `onSuccess: afterBuild(name)` in the tsdown config.
-- [x] Run `BGRID_TSDOWN_PACKAGE=themes bun run build:packages`.
+- [x] Run `HBFS_GRID_TSDOWN_PACKAGE=themes bun run build:packages`.
 - [x] Confirm the build completes before theme CSS files exist; Task 4 verifies copied theme CSS outputs after creating the files.
 - [x] Commit with `build: copy package css assets`.
 
@@ -395,7 +395,7 @@ const afterBuild = (name: string): (() => Promise<void>) | undefined => {
 }
 ```
 
-- [x] Run `BGRID_TSDOWN_PACKAGE=themes bun run build:packages`.
+- [x] Run `HBFS_GRID_TSDOWN_PACKAGE=themes bun run build:packages`.
 - [x] Commit with `feat(themes): add scoped light dark density and print css`.
 
 ### Task 5: Add Column Type Markers In React
@@ -596,7 +596,7 @@ await expect(page.locator('[role="gridcell"][data-hbfs-grid-column-id="amount"]'
 - [x] Run `rg '\\[data-hbfs-grid-theme' packages/themes/src` and inspect every match; each selector containing `[data-hbfs-grid-theme` must be wrapped in `:where(...)`.
 - [x] Run `rg '\\[data-hbfs-grid-density' packages/themes/src` and inspect every match; each selector containing `[data-hbfs-grid-density` must be wrapped in `:where(...)`.
 - [x] Run `rg ':where\\(\\.hbfs-grid\\).*--hbfs-grid-' packages/themes/src/tokens.css` and confirm it returns no matches.
-- [x] Run `BGRID_TSDOWN_PACKAGE=themes bun run build:packages`.
+- [x] Run `HBFS_GRID_TSDOWN_PACKAGE=themes bun run build:packages`.
 - [x] Confirm these files exist:
   - `packages/themes/dist/tokens.css`
   - `packages/themes/dist/light.css`

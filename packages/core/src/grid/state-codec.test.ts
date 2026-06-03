@@ -255,7 +255,11 @@ describe("state-codec special-value envelope safety", () => {
     state.filter = {
       kind: "predicate",
       // A user-supplied object value that happens to carry a `$hbfs-gridDate` key.
-      predicate: { field: "amount", op: "eq", value: { "$hbfs-gridDate": "2020", note: "hi" } as never },
+      predicate: {
+        field: "amount",
+        op: "eq",
+        value: { "$hbfs-gridDate": "2020", note: "hi" } as never,
+      },
     };
     const result = deserializeState<Row>(serializeState(state));
     expect(result.ok).toBe(true);
@@ -273,7 +277,11 @@ describe("state-codec special-value envelope safety", () => {
     const state = baseState();
     state.filter = {
       kind: "predicate",
-      predicate: { field: "amount", op: "eq", value: { "$hbfs-gridBigInt": "5", label: 1 } as never },
+      predicate: {
+        field: "amount",
+        op: "eq",
+        value: { "$hbfs-gridBigInt": "5", label: 1 } as never,
+      },
     };
     const result = deserializeState<Row>(serializeState(state));
     expect(result.ok).toBe(true);

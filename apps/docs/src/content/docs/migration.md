@@ -16,7 +16,7 @@ seam, so an existing DevExtreme backend keeps working without server changes.
 
 1. Describe columns with `ColumnDef`.
 2. Wrap your data source in `InMemoryAdapter` (client data) or a kit-built adapter (server data).
-3. Render `<BGrid api={api} />` and opt into themes and controls.
+3. Render `<HBFSGrid api={api} />` and opt into themes and controls.
 
 The grid is headless first: step 3 already gives you sorting, filtering, virtualization, and
 keyboard navigation. Themes and BaseUI controls are additive — see

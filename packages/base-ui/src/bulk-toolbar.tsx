@@ -1,10 +1,10 @@
 import type { GridToolbarContext } from "@hbfs-grid/react";
 
-export interface BGridBulkToolbarProps<TRow> {
+export interface HBFSGridBulkToolbarProps<TRow> {
   context: GridToolbarContext<TRow>;
 }
 
-export const BGridBulkToolbar = <TRow,>({ context }: BGridBulkToolbarProps<TRow>) => {
+export const HBFSGridBulkToolbar = <TRow,>({ context }: HBFSGridBulkToolbarProps<TRow>) => {
   const {
     selection,
     bulkActions,

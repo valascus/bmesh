@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot, NormalizedColumn } from "@hbfs-grid/core";
-import { BGridProvider } from "../hooks/use-grid-api-context";
+import { HBFSGridProvider } from "../hooks/use-grid-api-context";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import { RowElementMapProvider } from "../intent/row-element-map";
 import { RowPool } from "./row-pool";
@@ -85,11 +85,11 @@ describe("<RowPool>", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <BGridProvider value={{ api, customRenderers: {} } as never}>
+      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
           <RowPool<Row> interactions={interactions} />
         </RowElementMapProvider>
-      </BGridProvider>,
+      </HBFSGridProvider>,
     );
 
     const row = screen.getByRole("row");
@@ -148,7 +148,7 @@ describe("<RowPool>", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <BGridProvider value={{ api, customRenderers: {} } as never}>
+      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
           <RowPool<Row>
             interactions={interactions}
@@ -158,7 +158,7 @@ describe("<RowPool>", () => {
             detailRowMaxHeight={240}
           />
         </RowElementMapProvider>
-      </BGridProvider>,
+      </HBFSGridProvider>,
     );
 
     const rows = screen.getAllByRole("row");
@@ -204,11 +204,11 @@ describe("<RowPool>", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <BGridProvider value={{ api, customRenderers: {} } as never}>
+      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
           <RowPool<Row> interactions={interactions} />
         </RowElementMapProvider>
-      </BGridProvider>,
+      </HBFSGridProvider>,
     );
 
     const positioner = document.querySelector(".hbfs-grid-row-positioner") as HTMLElement;
@@ -246,11 +246,11 @@ describe("<RowPool>", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <BGridProvider value={{ api, customRenderers: {} } as never}>
+      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
           <RowPool<Row> interactions={interactions} renderDetail={() => <span>Audit</span>} />
         </RowElementMapProvider>
-      </BGridProvider>,
+      </HBFSGridProvider>,
     );
 
     expect(screen.getByRole("row").getAttribute("aria-expanded")).toBe("true");

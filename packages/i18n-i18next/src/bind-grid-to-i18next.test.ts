@@ -5,7 +5,7 @@ import {
   defaultMessages,
   InMemoryAdapter,
   resolveMessage,
-  type BGridMessages,
+  type HBFSGridMessages,
   type GridApi,
 } from "@hbfs-grid/core";
 import { bindGridToI18next, mapLanguageToLocale } from "./index";
@@ -127,7 +127,7 @@ describe("bindGridToI18next", () => {
       "grid.loadedRows_other": "{rowCount} Zeilen geladen",
     });
     bindGridToI18next(api, i18n);
-    const pushed = setMessages.mock.calls[0]?.[0] as BGridMessages;
+    const pushed = setMessages.mock.calls[0]?.[0] as HBFSGridMessages;
     const loaded = pushed["grid.loadedRows"];
     // It must be a variant record, NOT a flattened single string.
     expect(typeof loaded).toBe("object");
@@ -149,7 +149,7 @@ describe("bindGridToI18next", () => {
       "grid.loadedRows_other": "{rowCount} wiersza",
     });
     bindGridToI18next(api, i18n);
-    const pushed = setMessages.mock.calls[0]?.[0] as BGridMessages;
+    const pushed = setMessages.mock.calls[0]?.[0] as HBFSGridMessages;
     expect(resolveMessage(pushed, "grid.loadedRows", "pl", 1)).toBe("{rowCount} wiersz");
     expect(resolveMessage(pushed, "grid.loadedRows", "pl", 2)).toBe("{rowCount} wiersze");
     expect(resolveMessage(pushed, "grid.loadedRows", "pl", 5)).toBe("{rowCount} wierszy");
@@ -163,7 +163,7 @@ describe("bindGridToI18next", () => {
     // pushed values equal the catalog default, NOT the bare key string.
     const i18n = makeFakeI18n("en", {});
     bindGridToI18next(api, i18n);
-    const pushed = setMessages.mock.calls[0]?.[0] as BGridMessages;
+    const pushed = setMessages.mock.calls[0]?.[0] as HBFSGridMessages;
     expect(pushed["filter.apply"]).toBe(defaultMessages["filter.apply"]);
     expect(pushed["filter.apply"]).not.toBe("filter.apply");
     // Variant-record default must also survive intact.

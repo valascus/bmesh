@@ -14,7 +14,9 @@ test("renders themed grid from dist exports and reacts to live patches", async (
   await waitForGridApi(page);
 
   await expect(page.locator("[data-hbfs-grid-root]")).toBeVisible();
-  await expect(page.locator('[role="columnheader"][data-hbfs-grid-column-id="amount"]')).toBeVisible();
+  await expect(
+    page.locator('[role="columnheader"][data-hbfs-grid-column-id="amount"]'),
+  ).toBeVisible();
   await expect(
     page.locator('[role="columnheader"][data-hbfs-grid-column-id="amount"]'),
   ).toHaveAttribute("data-hbfs-grid-column-type", "currency");
@@ -38,7 +40,9 @@ test("renders themed grid from dist exports and reacts to live patches", async (
     .allTextContents();
   await page.getByRole("button", { name: "Patch random cell" }).click();
   await expect
-    .poll(() => page.locator('[role="gridcell"][data-hbfs-grid-column-id="amount"]').allTextContents())
+    .poll(() =>
+      page.locator('[role="gridcell"][data-hbfs-grid-column-id="amount"]').allTextContents(),
+    )
     .not.toEqual(before);
 });
 

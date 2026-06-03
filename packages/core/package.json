@@ -3,8 +3,8 @@
   "version": "0.0.0",
   "description": "Framework-agnostic, headless data-grid contracts and runtime for large datasets and finance workflows.",
   "keywords": [
-    "hbfs-grid",
     "data-grid",
+    "hbfs-grid",
     "headless",
     "account",
     "table",

@@ -967,7 +967,7 @@ it("threads lastChange into the custom renderer RenderContext", () => {
     },
   };
   render(
-    <BGridProvider api={api}>
+    <HBFSGridProvider api={api}>
       <Cell
         api={api}
         rowId="r1"
@@ -978,7 +978,7 @@ it("threads lastChange into the custom renderer RenderContext", () => {
         interactions={{} as GridInteractionHandlers}
         rangeMembershipPredicates={[] as RangeMembershipPredicate[]}
       />
-    </BGridProvider>,
+    </HBFSGridProvider>,
   );
   expect(seen[0]).toEqual({ previousValue: 5, value: 12, direction: "up" });
 });
@@ -1408,5 +1408,5 @@ Expected:
 - **T0.4 consumed, not owned:** The host/box split and composer scaffolding are Phase 10's deliverables. The flash *value* and *coalesced suppression* are Phase 13's; they ride the public `.hbfs-grid-cell` box via `data-hbfs-grid-cell-flash`, never the positioner host. The plan flags the integration seam (Task 6 preamble) so the flash logic lands in Phase 10's composer module if it exists.
 - **Net-change rule:** `mergeLastChange` keeps the first `previousValue` and last `value`; equal net values clear the entry (`10→20→10` → no flash; `10→20→30` → single "up"), matching design §5 Phase 13 edge (b). Verified by `last-change.test.ts` and `create-grid.patches.test.ts`.
 - **Recycle safety:** The cell flash timer is stored in a ref cleared in the layout-effect cleanup (deps include `rowId`), so an index-keyed pooled node (`row-pool.tsx:319`) never flashes for the wrong rowId — design §5 Phase 13 edge (c).
-- **Message keys:** Phase 13 introduces no new *core message catalog* keys — the "Catching up…" copy is example/base-ui-side UI text, not a `BGridMessageKey`. The DoD "register new message keys" item is therefore satisfied vacuously (no new core keys); recorded explicitly here so a reviewer does not expect a catalog change.
+- **Message keys:** Phase 13 introduces no new *core message catalog* keys — the "Catching up…" copy is example/base-ui-side UI text, not a `HBFSGridMessageKey`. The DoD "register new message keys" item is therefore satisfied vacuously (no new core keys); recorded explicitly here so a reviewer does not expect a catalog change.
 - **No placeholders:** every step shows real code keyed to verified file/line anchors. Remaining uncertainties (test-fixture reuse in `events.test.ts`, the exact custom-renderer column shape in `cell.test.tsx`, the `AxeBuilder` import form, and whether Phase 10 has extracted a standalone composer module) are surfaced in the RETURN gaps list rather than left as in-plan placeholders.

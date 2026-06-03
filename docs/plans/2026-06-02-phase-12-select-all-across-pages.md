@@ -4,7 +4,7 @@
 
 **Goal:** Ship Gmail-style select-all-across-pages — a precision-driven banner, all-matching-aware click reducer, and pre-selected rendering of scrolled-in rows — on top of the owned `applyState` partial-patch contract (T0.1) and the selection lifecycle invariant (T0.3).
 
-**Architecture:** Core owns the partial `applyState` overload + derived `ClearableGridStatePatch<TRow>` type, the `onUnknownRef` field-class split, and the selection lifecycle (row-delete prune, view-change auto-clear, all-matching filter-equality validation at every ingress, and the extended `selectionChange.source`). React owns the all-matching-aware selection reducer, render-selected via the consumed core `isRowSelected` helper, and a neutral `SelectionBannerContext` via `useSelectionBanner`. `@hbfs-grid/base-ui` mounts the styled `BGridSelectAllBanner`; `@hbfs-grid/themes` ships banner visuals.
+**Architecture:** Core owns the partial `applyState` overload + derived `ClearableGridStatePatch<TRow>` type, the `onUnknownRef` field-class split, and the selection lifecycle (row-delete prune, view-change auto-clear, all-matching filter-equality validation at every ingress, and the extended `selectionChange.source`). React owns the all-matching-aware selection reducer, render-selected via the consumed core `isRowSelected` helper, and a neutral `SelectionBannerContext` via `useSelectionBanner`. `@hbfs-grid/base-ui` mounts the styled `HBFSGridSelectAllBanner`; `@hbfs-grid/themes` ships banner visuals.
 
 **Tech Stack:** TypeScript strict mode (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Bun workspace, Vitest (+ happy-dom for `*.test.tsx`), React 19, Playwright + `@axe-core/playwright` in `apps/examples`, oxfmt formatting, oxlint.
 
@@ -67,9 +67,9 @@ React (Phase 12 feature):
 
 base-ui + themes:
 
-- Create: `packages/base-ui/src/select-all-banner.tsx` — `BGridSelectAllBanner`.
+- Create: `packages/base-ui/src/select-all-banner.tsx` — `HBFSGridSelectAllBanner`.
 - Create: `packages/base-ui/src/select-all-banner.test.tsx`.
-- Modify: `packages/base-ui/src/index.ts` — export `BGridSelectAllBanner`.
+- Modify: `packages/base-ui/src/index.ts` — export `HBFSGridSelectAllBanner`.
 - Modify: `packages/react/src/styles.css` — structural `.hbfs-grid-select-all-banner` rules.
 - Modify: `packages/themes/src/*` (the existing theme stylesheet) — banner colors.
 
@@ -1422,7 +1422,7 @@ export type { SelectionBannerContext, SelectionBannerCopy } from "./selection/us
 
 - [ ] **Step 5: Register message keys in the core catalog**
 
-In `@hbfs-grid/core`'s message catalog (T0.6 `defaultMessages` record + `BGridMessageKey` union — owned by Phase 18/20's T0.6, already landed per sequencing if executed in order; if not yet present, add the keys to the catalog file the catalog lives in):
+In `@hbfs-grid/core`'s message catalog (T0.6 `defaultMessages` record + `HBFSGridMessageKey` union — owned by Phase 18/20's T0.6, already landed per sequencing if executed in order; if not yet present, add the keys to the catalog file the catalog lives in):
 
 ```ts
 "grid.selectAllExact": "Select all {count}",
@@ -1445,7 +1445,7 @@ Expected: PASS.
 
 ---
 
-### Task 12 (Phase 12): `BGridSelectAllBanner` (base-ui) + structural + theme CSS
+### Task 12 (Phase 12): `HBFSGridSelectAllBanner` (base-ui) + structural + theme CSS
 
 **Files:**
 
@@ -1462,7 +1462,7 @@ Create `packages/base-ui/src/select-all-banner.test.tsx`:
 ```tsx
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { BGridSelectAllBanner } from "./select-all-banner";
+import { HBFSGridSelectAllBanner } from "./select-all-banner";
 
 const ctx = {
   visible: true,
@@ -1475,9 +1475,9 @@ const ctx = {
   clear: vi.fn(),
 };
 
-describe("BGridSelectAllBanner", () => {
+describe("HBFSGridSelectAllBanner", () => {
   it("renders the precision-driven select-all action and calls selectAll on click", () => {
-    render(<BGridSelectAllBanner context={ctx} />);
+    render(<HBFSGridSelectAllBanner context={ctx} />);
     const button = screen.getByRole("button", { name: "Select all 1000" });
     button.click();
     expect(ctx.selectAll).toHaveBeenCalledTimes(1);
@@ -1485,7 +1485,7 @@ describe("BGridSelectAllBanner", () => {
 
   it("renders nothing when not visible", () => {
     const { container } = render(
-      <BGridSelectAllBanner context={{ ...ctx, visible: false }} />,
+      <HBFSGridSelectAllBanner context={{ ...ctx, visible: false }} />,
     );
     expect(container.firstChild).toBeNull();
   });
@@ -1504,11 +1504,11 @@ Create `packages/base-ui/src/select-all-banner.tsx`:
 ```tsx
 import type { SelectionBannerContext } from "@hbfs-grid/react";
 
-export interface BGridSelectAllBannerProps {
+export interface HBFSGridSelectAllBannerProps {
   context: SelectionBannerContext;
 }
 
-export const BGridSelectAllBanner = ({ context }: BGridSelectAllBannerProps) => {
+export const HBFSGridSelectAllBanner = ({ context }: HBFSGridSelectAllBannerProps) => {
   if (!context.visible) return null;
   return (
     <div className="hbfs-grid-select-all-banner" role="status" aria-live="polite">
@@ -1538,8 +1538,8 @@ export const BGridSelectAllBanner = ({ context }: BGridSelectAllBannerProps) => 
 Add to `packages/base-ui/src/index.ts`:
 
 ```ts
-export { BGridSelectAllBanner } from "./select-all-banner";
-export type { BGridSelectAllBannerProps } from "./select-all-banner";
+export { HBFSGridSelectAllBanner } from "./select-all-banner";
+export type { HBFSGridSelectAllBannerProps } from "./select-all-banner";
 ```
 
 - [ ] **Step 4: Add structural CSS (no colors) to `packages/react/src/styles.css`**
@@ -1587,7 +1587,7 @@ Expected: PASS.
 
 - [ ] **Step 7: Commit**
 
-`git commit -am "feat(base-ui,themes): BGridSelectAllBanner with structural and theme styles"`
+`git commit -am "feat(base-ui,themes): HBFSGridSelectAllBanner with structural and theme styles"`
 
 ---
 
@@ -1606,13 +1606,13 @@ Expected: PASS.
 In `apps/examples/src/basic.tsx`, ensure the adapter declares `selectAllAcrossPages: true` (InMemory default already does — confirm `defaultInMemoryCapabilities` at `capabilities.ts:78`), and render the banner above the grid:
 
 ```tsx
-import { BGridSelectAllBanner } from "@hbfs-grid/base-ui";
+import { HBFSGridSelectAllBanner } from "@hbfs-grid/base-ui";
 import { useSelectionBanner } from "@hbfs-grid/react";
 
 // inside the component, with `api` already created:
 const banner = useSelectionBanner(api);
 // ...
-<BGridSelectAllBanner context={banner} />
+<HBFSGridSelectAllBanner context={banner} />
 ```
 
 Seed the example with enough rows (e.g. 1000) so `totalCount > loaded` and the banner appears once a loaded row is selected.
@@ -1673,7 +1673,7 @@ ClearableGridStatePatch and onUnknownRef field-class split (T0.1); selection
 lifecycle invariant — row-delete prune by kind, view-change auto-clear,
 all-matching filter-equality validation at every ingress, and an extended
 selectionChange.source (T0.3); a precision-driven select-all banner via
-useSelectionBanner + BGridSelectAllBanner; and all-matching-aware selection
+useSelectionBanner + HBFSGridSelectAllBanner; and all-matching-aware selection
 rendering and Ctrl/Cmd+A escalation.
 ```
 

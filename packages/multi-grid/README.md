@@ -42,7 +42,7 @@ npm install @hbfs-grid/multi-grid @hbfs-grid/react @hbfs-grid/core react react-d
 
 ```tsx
 import { createMatchSet, MultiGrid } from "@hbfs-grid/multi-grid";
-import { BGrid, useGridApi } from "@hbfs-grid/react";
+import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
 import "@hbfs-grid/themes/light.css"; // ships the .hbfs-grid-paired-highlight colors
 
 const bankApi = useGridApi({ adapter: bankAdapter, getRowId });
@@ -56,7 +56,7 @@ const matchSet = createMatchSet([{ leftIds: ["B0"], rightIds: ["G0", "G1"] }]);
   ]}
   matchSet={matchSet}
 >
-  {[<BGrid key="b" api={bankApi} />, <BGrid key="l" api={ledgerApi} />]}
+  {[<HBFSGrid key="b" api={bankApi} />, <HBFSGrid key="l" api={ledgerApi} />]}
 </MultiGrid>;
 ```
 

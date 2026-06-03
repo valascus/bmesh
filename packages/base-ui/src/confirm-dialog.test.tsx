@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BGridConfirmDialog } from "./confirm-dialog";
+import { HBFSGridConfirmDialog } from "./confirm-dialog";
 
 afterEach(() => cleanup());
 
-describe("BGridConfirmDialog", () => {
+describe("HBFSGridConfirmDialog", () => {
   it("renders the request label and routes confirm/cancel through state", () => {
     const resolve = vi.fn();
     render(
-      <BGridConfirmDialog
+      <HBFSGridConfirmDialog
         state={{
           pending: { actionId: "delete", label: "Delete row" },
           request: vi.fn(),
@@ -27,7 +27,7 @@ describe("BGridConfirmDialog", () => {
 
   it("renders nothing when there is no pending request", () => {
     const { container } = render(
-      <BGridConfirmDialog
+      <HBFSGridConfirmDialog
         state={{ pending: undefined, request: vi.fn(), resolve: vi.fn(), dismiss: vi.fn() }}
       />,
     );

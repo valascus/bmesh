@@ -3,8 +3,8 @@
   "version": "0.0.0",
   "description": "Cross-grid coordination for hbfs-grid finance views (paired highlight, scroll sync).",
   "keywords": [
-    "hbfs-grid",
     "data-grid",
+    "hbfs-grid",
     "multi-grid",
     "react",
     "account",
@@ -38,7 +38,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "cd ../.. && BGRID_TSDOWN_PACKAGE=multi-grid bun run build:packages"
+    "build": "cd ../.. && HBFS_GRID_TSDOWN_PACKAGE=multi-grid bun run build:packages"
   },
   "peerDependencies": {
     "@hbfs-grid/core": "*",

@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot, NormalizedColumn } from "@hbfs-grid/core";
-import { BGridToolbar } from "./grid-toolbar";
+import { HBFSGridToolbar } from "./grid-toolbar";
 
 interface Row {
   id: string;
@@ -45,7 +45,7 @@ const makeSnapshot = (active: boolean): GridSnapshot<Row> => ({
 
 afterEach(() => cleanup());
 
-describe("BGridToolbar", () => {
+describe("HBFSGridToolbar", () => {
   it("subscribes to snapshots and routes clear-all through the api", () => {
     let snapshot = makeSnapshot(true);
     let listener: (() => void) | undefined;
@@ -61,7 +61,7 @@ describe("BGridToolbar", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <BGridToolbar
+      <HBFSGridToolbar
         api={api}
         renderStart={(context) => (
           <>
@@ -99,7 +99,7 @@ describe("BGridToolbar", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <BGridToolbar
+      <HBFSGridToolbar
         api={api}
         renderEnd={(context) => (
           <>
@@ -131,7 +131,7 @@ describe("BGridToolbar", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <BGridToolbar
+      <HBFSGridToolbar
         api={api}
         bulkActions={[{ id: "writeOff", label: "Write off", scope: "bulk", onClick }]}
         renderEnd={(context) => (
@@ -163,7 +163,7 @@ describe("BGridToolbar", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <BGridToolbar
+      <HBFSGridToolbar
         api={api}
         onAnnounce={onAnnounce}
         bulkActions={[{ id: "writeOff", label: "Write off", scope: "bulk", onClick: vi.fn() }]}
@@ -199,7 +199,7 @@ describe("BGridToolbar", () => {
 
     const onClick = vi.fn(() => Promise.reject(new Error("boom")));
     render(
-      <BGridToolbar
+      <HBFSGridToolbar
         api={api}
         onAnnounce={onAnnounce}
         bulkActions={[{ id: "writeOff", label: "Write off", scope: "bulk", onClick }]}
@@ -237,7 +237,7 @@ describe("BGridToolbar", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <BGridToolbar
+      <HBFSGridToolbar
         api={api}
         onAnnounce={onAnnounce}
         bulkActions={[{ id: "writeOff", label: "Write off", scope: "bulk", onClick: vi.fn() }]}

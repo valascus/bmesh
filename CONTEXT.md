@@ -185,7 +185,7 @@ The single imperative writer (ADR-0014) that, on the subscription tick, writes b
 `hbfs-grid-cell-tone-*` / `hbfs-grid-row-tone-*` — the stable, additive class-name contract paired with ADR-0010 **Tone** tokens. Structural (no color) in `@hbfs-grid/react`; colored in `@hbfs-grid/themes`.
 
 **Message Catalog / Message Key**:
-`defaultMessages` + the typed `BGridMessageKey` union in `@hbfs-grid/core`. Count-bearing keys accept CLDR variant records (only `other` required) resolved via `Intl.PluralRules`. `setMessages`/`setLocale` push runtime updates without recreating the **Grid**.
+`defaultMessages` + the typed `HBFSGridMessageKey` union in `@hbfs-grid/core`. Count-bearing keys accept CLDR variant records (only `other` required) resolved via `Intl.PluralRules`. `setMessages`/`setLocale` push runtime updates without recreating the **Grid**.
 
 **Clearable Grid State Patch**:
 `ClearableGridStatePatch<TRow>` — a derived mapped type (the persisted state minus `version`, all keys optional and explicit-`undefined`-able) accepted by `applyState(patch, { partial: true })`. A present key (incl. `undefined`) clears to default; an absent key is untouched.

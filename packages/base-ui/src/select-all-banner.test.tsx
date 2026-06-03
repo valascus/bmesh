@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BGridSelectAllBanner } from "./select-all-banner";
+import { HBFSGridSelectAllBanner } from "./select-all-banner";
 
 afterEach(() => cleanup());
 
@@ -16,22 +16,22 @@ const ctx = {
   clear: vi.fn(),
 };
 
-describe("BGridSelectAllBanner", () => {
+describe("HBFSGridSelectAllBanner", () => {
   it("renders the precision-driven select-all action and calls selectAll on click", () => {
-    render(<BGridSelectAllBanner context={ctx} />);
+    render(<HBFSGridSelectAllBanner context={ctx} />);
     const button = screen.getByRole("button", { name: "Select all 1000" });
     button.click();
     expect(ctx.selectAll).toHaveBeenCalledTimes(1);
   });
 
   it("renders nothing when not visible", () => {
-    const { container } = render(<BGridSelectAllBanner context={{ ...ctx, visible: false }} />);
+    const { container } = render(<HBFSGridSelectAllBanner context={{ ...ctx, visible: false }} />);
     expect(container.firstChild).toBeNull();
   });
 
   it("renders a clear action when the selection is already all-matching", () => {
     const clearCtx = { ...ctx, isAllMatching: true, clear: vi.fn() };
-    render(<BGridSelectAllBanner context={clearCtx} />);
+    render(<HBFSGridSelectAllBanner context={clearCtx} />);
     const button = screen.getByRole("button", { name: "Clear selection" });
     button.click();
     expect(clearCtx.clear).toHaveBeenCalledTimes(1);
