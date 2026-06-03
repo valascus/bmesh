@@ -5,7 +5,7 @@
       "path": "./packages/adapter-kit"
     },
     {
-      "path": "./packages/adapter-devextreme"
+      "path": "./packages/adapter-devextreme-datasource-loader"
     },
     {
       "path": "./packages/adapter-rest"

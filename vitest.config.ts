@@ -13,7 +13,9 @@ const workspaceAlias = {
   "@bgrid/adapter-kit/testing": resolve("packages/adapter-kit/src/testing/index.ts"),
   "@bgrid/adapter-kit": resolve("packages/adapter-kit/src/index.ts"),
   "@bgrid/adapter-rest": resolve("packages/adapter-rest/src/index.ts"),
-  "@bgrid/adapter-devextreme": resolve("packages/adapter-devextreme/src/index.ts"),
+  "@bgrid/adapter-devextreme-datasource-loader": resolve(
+    "packages/adapter-devextreme-datasource-loader/src/index.ts",
+  ),
   "@bgrid/finance": resolve("packages/finance/src/index.ts"),
   "@bgrid/multi-grid": resolve("packages/multi-grid/src/index.ts"),
   "@bgrid/i18n-i18next": resolve("packages/i18n-i18next/src/index.ts"),
@@ -65,8 +67,16 @@ export default defineConfig({
           // DOM-bearing leaf tests (.test.tsx). Pure-logic leaf .test.ts files
           // are covered by the node project.
           include: [
-            "packages/{adapter-kit,adapter-rest,adapter-devextreme,finance,multi-grid,i18n-i18next}/**/*.test.tsx",
+            "packages/{adapter-kit,adapter-rest,adapter-devextreme-datasource-loader,finance,multi-grid,i18n-i18next}/**/*.test.tsx",
           ],
+        },
+      },
+      {
+        resolve: { alias: workspaceAlias },
+        test: {
+          name: "scripts",
+          environment: "node",
+          include: ["scripts/**/*.test.ts"],
         },
       },
     ],

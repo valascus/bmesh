@@ -4,17 +4,17 @@
 
 ## Packages
 
-| Package                     | Purpose                                                     |
-| --------------------------- | ----------------------------------------------------------- |
-| `@bgrid/core`               | Framework-agnostic grid contracts and runtime.              |
-| `@bgrid/react`              | React shell and future BaseUI-backed subpath primitives.    |
-| `@bgrid/themes`             | Standalone visual themes and print CSS.                     |
-| `@bgrid/multi-grid`         | Cross-grid coordination for finance views.           |
-| `@bgrid/finance`              | Account-focused helpers and cell renderers.          |
-| `@bgrid/export-excel`       | Excel export integration with ExcelJS as a peer dependency. |
-| `@bgrid/adapter-rest`       | REST adapter package.                                       |
-| `@bgrid/adapter-devextreme` | DevExtreme-compatible adapter package.                      |
-| `@bgrid/i18n-i18next`       | i18next bridge package.                                     |
+| Package                                       | Purpose                                                     |
+| --------------------------------------------- | ----------------------------------------------------------- |
+| `@bgrid/core`                                 | Framework-agnostic grid contracts and runtime.              |
+| `@bgrid/react`                                | React shell and future BaseUI-backed subpath primitives.    |
+| `@bgrid/themes`                               | Standalone visual themes and print CSS.                     |
+| `@bgrid/multi-grid`                           | Cross-grid coordination for finance views.           |
+| `@bgrid/finance`                                | Account-focused helpers and cell renderers.          |
+| `@bgrid/export-excel`                         | Excel export integration with ExcelJS as a peer dependency. |
+| `@bgrid/adapter-rest`                         | REST adapter package.                                       |
+| `@bgrid/adapter-devextreme-datasource-loader` | DevExtreme DataSource-loader adapter package.               |
+| `@bgrid/i18n-i18next`                         | i18next bridge package.                                     |
 
 ## Apps
 

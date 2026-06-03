@@ -1,4 +1,4 @@
-# @bgrid/adapter-devextreme
+# @bgrid/adapter-devextreme-datasource-loader
 
 DevExtreme DataSource-loader adapter for `@bgrid`, built on `@bgrid/adapter-kit`.
 It is a wire-agnostic `Query ⇄ LoadOptions` translator behind a structural
@@ -18,7 +18,7 @@ never `@bgrid/react`.
 import {
   createDataSourceLoaderAdapter,
   createHttpDataSourceLoaderStore,
-} from "@bgrid/adapter-devextreme";
+} from "@bgrid/adapter-devextreme-datasource-loader";
 
 const store = createHttpDataSourceLoaderStore({ url: "/api/load" });
 

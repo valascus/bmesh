@@ -56,8 +56,8 @@
         "vite": "^7.0.0",
       },
     },
-    "packages/adapter-devextreme": {
-      "name": "@bgrid/adapter-devextreme",
+    "packages/adapter-devextreme-datasource-loader": {
+      "name": "@bgrid/adapter-devextreme-datasource-loader",
       "version": "0.0.0",
       "dependencies": {
         "@bgrid/adapter-kit": "workspace:*",
@@ -232,7 +232,7 @@
 
     "@bcoe/v8-coverage": ["@bcoe/v8-coverage@1.0.2", "", {}, "sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA=="],
 
-    "@bgrid/adapter-devextreme": ["@bgrid/adapter-devextreme@workspace:packages/adapter-devextreme"],
+    "@bgrid/adapter-devextreme-datasource-loader": ["@bgrid/adapter-devextreme-datasource-loader@workspace:packages/adapter-devextreme-datasource-loader"],
 
     "@bgrid/adapter-kit": ["@bgrid/adapter-kit@workspace:packages/adapter-kit"],
 

@@ -2,7 +2,21 @@
   "$schema": "https://unpkg.com/@changesets/config@3.1.1/schema.json",
   "changelog": "@changesets/cli/changelog",
   "commit": false,
-  "fixed": [],
+  "fixed": [
+    [
+      "@bgrid/core",
+      "@bgrid/react",
+      "@bgrid/themes",
+      "@bgrid/base-ui",
+      "@bgrid/finance",
+      "@bgrid/export-excel",
+      "@bgrid/adapter-kit",
+      "@bgrid/adapter-rest",
+      "@bgrid/adapter-devextreme-datasource-loader",
+      "@bgrid/i18n-i18next",
+      "@bgrid/multi-grid"
+    ]
+  ],
   "linked": [],
   "access": "public",
   "baseBranch": "main",

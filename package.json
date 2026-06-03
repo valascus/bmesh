@@ -20,7 +20,8 @@
     "build:packages": "tsdown",
     "build": "bun run build:packages && bun --filter './apps/*' build",
     "ci": "bun run lint && bun run typecheck && bun run test && bun run build",
-    "changeset": "changeset"
+    "changeset": "changeset",
+    "release:list": "bun scripts/release/list-publishable-packages.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.0.0",
