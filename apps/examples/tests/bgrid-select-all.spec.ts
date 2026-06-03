@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 test("select-all banner escalates to all-matching and stays accessible", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=select-all");
 
   // The grid loads only a window of the 100k-row dataset, so totalCount > loaded.
   const grid = page.locator("[data-bgrid-root]");

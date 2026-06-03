@@ -2,14 +2,15 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 test("renders row actions and runs a bulk action with no axe violations", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=actions");
 
   const firstRow = page.locator("[data-bgrid-row-id]").first();
   await firstRow.locator("[data-bgrid-action-id]").first().waitFor();
 
-  // Select a row, run a bulk action from the toolbar.
-  await firstRow.click();
-  await expect(page.getByText(/selected/i)).toBeVisible();
+  // Select the row by clicking its first (always-visible) cell — clicking the row's geometric
+  // centre is unreliable on a wide grid whose centre falls in the horizontally-scrolled region.
+  await firstRow.locator('[role="gridcell"]').first().click();
+  await expect(page.locator(".bgrid-toolbar-selection")).toContainText(/selected/i);
   await page.locator('[data-bgrid-action-id="writeOff"]').first().click();
 
   const results = await new AxeBuilder({ page }).include(".bgrid").analyze();
@@ -17,15 +18,15 @@ test("renders row actions and runs a bulk action with no axe violations", async 
 });
 
 test("right-click opens the context menu and selects the row", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=actions");
   const firstRow = page.locator("[data-bgrid-row-id]").first();
-  await firstRow.click({ button: "right" });
+  await firstRow.locator('[role="gridcell"]').first().click({ button: "right" });
   await expect(page.locator("[data-bgrid-context-menu]")).toBeVisible();
   await expect(firstRow).toHaveAttribute("aria-selected", "true");
 });
 
 test("Shift+F10 opens the context menu from the keyboard", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=actions");
   const firstRow = page.locator("[data-bgrid-row-id]").first();
   await firstRow.locator('[role="gridcell"]').first().click();
   await page.keyboard.press("Shift+F10");
@@ -35,7 +36,7 @@ test("Shift+F10 opens the context menu from the keyboard", async ({ page }) => {
 test("a requiresConfirm row action opens the confirm dialog and only runs after confirming", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/?example=actions");
   const firstRow = page.locator("[data-bgrid-row-id]").first();
   await firstRow.locator('[data-bgrid-action-id="escalate"]').first().waitFor();
 
@@ -59,7 +60,7 @@ test("a requiresConfirm row action opens the confirm dialog and only runs after 
 });
 
 test("cancelling a requiresConfirm action does not run it", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=actions");
   const firstRow = page.locator("[data-bgrid-row-id]").first();
   await firstRow.locator('[data-bgrid-action-id="escalate"]').first().waitFor();
 
@@ -81,7 +82,7 @@ test("cancelling a requiresConfirm action does not run it", async ({ page }) => 
 test("right-clicking a header does not show an empty bgrid context menu (native menu fallback)", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/?example=actions");
   const header = page.locator('[role="columnheader"][data-bgrid-column-id]').first();
   await header.waitFor();
   await header.click({ button: "right" });

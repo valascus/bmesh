@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("a cell-update patch mutates exactly one DOM text node", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=live");
   await page.waitForFunction(() => "patchRow" in window, undefined, { timeout: 10_000 });
   await expect(page.locator('[role="row"]').first()).toBeVisible();
 
@@ -51,7 +51,7 @@ test("a cell-update patch mutates exactly one DOM text node", async ({ page }) =
 });
 
 test("patch random cell button remains responsive on the 100k row demo", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=live");
   await page.waitForFunction(() => "patchRow" in window, undefined, { timeout: 10_000 });
   await expect(page.locator("[data-bgrid-root]")).toBeVisible();
 

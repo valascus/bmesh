@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("a patched cell receives a direction-aware flash attribute that clears", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=live");
   await page.waitForFunction(() => "patchRow" in window, undefined, { timeout: 10_000 });
   await expect(page.locator("[data-bgrid-root]")).toBeVisible();
 
@@ -23,7 +23,7 @@ test("a patched cell receives a direction-aware flash attribute that clears", as
 });
 
 test("a downward patch flashes the cell down", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=live");
   await page.waitForFunction(() => "patchRow" in window, undefined, { timeout: 10_000 });
   await expect(page.locator("[data-bgrid-root]")).toBeVisible();
 
@@ -44,7 +44,7 @@ test("a downward patch flashes the cell down", async ({ page }) => {
 });
 
 test("the ticker drives repeated flashes without crashing the grid", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=live");
   await page.waitForFunction(() => "patchRow" in window, undefined, { timeout: 10_000 });
   await expect(page.locator("[data-bgrid-root]")).toBeVisible();
 

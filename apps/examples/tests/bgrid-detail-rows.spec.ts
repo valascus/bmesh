@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("expands and collapses detail rows from keyboard focus", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=detail");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
   await expect(page.locator("[data-bgrid-root]")).toBeVisible();
   await expect(page.locator('[data-bgrid-row-id="0"]')).toBeVisible();

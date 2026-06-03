@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 test.use({ colorScheme: "light" });
 
 const waitForGrid = async (page: Page): Promise<void> => {
-  await page.goto("/");
+  await page.goto("/?example=basic");
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
   await expect(page.locator("[data-bgrid-root]")).toBeVisible();

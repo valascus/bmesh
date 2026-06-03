@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 const waitForGrid = async (page: Page): Promise<void> => {
-  await page.goto("/");
+  await page.goto("/?example=interactions");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
   await expect(page.locator("[data-bgrid-root]")).toBeVisible();
   await expect(page.locator('[data-bgrid-row-id="0"]')).toBeVisible();

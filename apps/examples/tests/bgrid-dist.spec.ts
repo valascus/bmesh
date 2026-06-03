@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("loads the examples harness against package dist exports", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=basic");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
 
   await expect(page.locator("[data-bgrid-root]")).toBeVisible();

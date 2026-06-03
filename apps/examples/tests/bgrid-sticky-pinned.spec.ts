@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("header and pinned cells remain anchored while scrolling", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=sticky-pinned");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
   await expect(page.locator("[data-bgrid-root]")).toBeVisible();
 

@@ -1,0 +1,35 @@
+import { useEffect, useState } from "react";
+import { BGrid, useGridApi } from "@bgrid/react";
+import "./styles";
+import {
+  columnOverlays,
+  columns,
+  getRowId,
+  makeAdapter,
+  rowClassRules,
+  sampleRows,
+  type Row,
+} from "./fixtures";
+import { ExampleShell, GridFrame } from "./example-shell";
+
+/**
+ * Conditional: cell/row conditional formatting via `cellClassRules` / `rowClassRules` / `cellStyle`.
+ * `rowClassRules` tones `status === "hold"` rows danger; the column overlays tone negative amounts
+ * and low scores. Tone classes live in conditional.css (imported by ./styles).
+ */
+export const ConditionalExample = () => {
+  const [adapter] = useState(() => makeAdapter({ rows: sampleRows, columns }));
+  const api = useGridApi<Row>({ adapter, getRowId, rowClassRules });
+
+  useEffect(() => {
+    api.setColumnOverlays(columnOverlays as never);
+  }, [api]);
+
+  return (
+    <ExampleShell title="bgrid — conditional formatting">
+      <GridFrame>
+        <BGrid api={api} />
+      </GridFrame>
+    </ExampleShell>
+  );
+};

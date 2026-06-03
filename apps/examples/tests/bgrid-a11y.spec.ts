@@ -2,16 +2,17 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 test("grid has zero axe violations on initial render", async ({ page }) => {
-  await page.goto("/");
-  await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
+  await page.goto("/?example=basic");
+  // The plain basic example does not install the DEV gridApi global; wait for the rendered grid.
   await expect(page.locator("[data-bgrid-root]")).toBeVisible();
+  await expect(page.locator('[data-bgrid-row-id="0"]')).toBeVisible();
 
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
 });
 
 test("no axe violations while the live ticker runs", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=live");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
   await expect(page.locator("[data-bgrid-root]")).toBeVisible();
 
@@ -23,7 +24,7 @@ test("no axe violations while the live ticker runs", async ({ page }) => {
 });
 
 test("grid has zero axe violations after focus and range selection", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=interactions");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
   await expect(page.locator('[data-bgrid-row-id="0"]')).toBeVisible();
 

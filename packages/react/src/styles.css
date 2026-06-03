@@ -84,7 +84,11 @@
   min-block-size: 0;
   min-inline-size: 0;
   overflow: auto;
-  contain: strict;
+  /* `layout paint` (NOT `strict`): strict adds `size` containment, which forces the viewport's
+     intrinsic size to 0 so it fails to fill its track in flex/grid-sized containers (the common
+     consumer layout) — collapsing the rows. The viewport's height comes from its container, not
+     its content, so size containment is wrong here; layout+paint still isolates virtualization. */
+  contain: layout paint;
 }
 
 .bgrid-viewport-spacer {

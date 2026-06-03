@@ -27,7 +27,7 @@ const sortByAmount = (page: Page) =>
     .click();
 
 test("persists a sort to the URL hash and restores it on reload", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=url-state");
   await waitForGrid(page);
 
   await sortByAmount(page);
@@ -54,7 +54,7 @@ test("persists a sort to the URL hash and restores it on reload", async ({ page 
 // malformed-hash recovery) is covered by the two browser tests here.
 
 test("recovers from a malformed hash without crashing", async ({ page }) => {
-  await page.goto("/#demo=not-valid-base64url!!!");
+  await page.goto("/?example=url-state#demo=not-valid-base64url!!!");
   await waitForGrid(page);
 
   // Grid still renders rows and the bad hash is dropped.

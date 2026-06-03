@@ -1,0 +1,43 @@
+import { useEffect, useRef, useState } from "react";
+import { BGrid, useGridApi } from "@bgrid/react";
+import "./styles";
+import {
+  columns,
+  getRowId,
+  installDevGlobals,
+  largeRows,
+  makeAdapter,
+  pinnedBottomRows,
+  pinnedTopRows,
+  type Row,
+} from "./fixtures";
+import { ExampleShell, GridFrame } from "./example-shell";
+
+/**
+ * Sticky pinned: pinned start/end columns (id / status / actions) plus pinned summary rows
+ * top and bottom. bgrid-sticky-pinned.spec scrolls the viewport and asserts the header row and
+ * the pinned cell stay anchored. Uses the large dataset so vertical/horizontal scroll is real.
+ */
+export const StickyPinnedExample = () => {
+  const [adapter] = useState(() => makeAdapter({ rows: largeRows, columns }));
+  const rowsRef = useRef<readonly Row[]>(largeRows);
+  const api = useGridApi<Row>({
+    adapter,
+    getRowId,
+    pinnedTop: pinnedTopRows,
+    pinnedBottom: pinnedBottomRows,
+  });
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    return installDevGlobals(api, adapter, rowsRef);
+  }, [api, adapter]);
+
+  return (
+    <ExampleShell title="bgrid — sticky & pinned">
+      <GridFrame>
+        <BGrid api={api} />
+      </GridFrame>
+    </ExampleShell>
+  );
+};

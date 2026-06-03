@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
 test("loads the examples harness", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=basic");
   await expect(page.getByText("bgrid examples")).toBeVisible();
 });

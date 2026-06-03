@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("groups, expands, and renders pinned summary rows", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=grouping");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
   await expect(page.locator("[data-bgrid-root]")).toBeVisible();
 

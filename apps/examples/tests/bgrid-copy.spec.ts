@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("copies the selected cell range as TSV", async ({ context, page }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto("/");
+  await page.goto("/?example=interactions");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
   await expect(page.locator('[data-bgrid-row-id="0"]')).toBeVisible();
 
@@ -25,7 +25,7 @@ test("copies the selected cell range as TSV", async ({ context, page }) => {
 });
 
 test("announces Ctrl+C when no cell or range is selected", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=interactions");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
   await expect(page.locator('[data-bgrid-row-id="0"]')).toBeVisible();
 

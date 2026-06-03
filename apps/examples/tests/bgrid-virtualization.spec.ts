@@ -5,7 +5,7 @@ const waitForGridApi = async (page: import("@playwright/test").Page): Promise<vo
 };
 
 test("renders bounded DOM count for 100k rows", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=virtualization");
   await waitForGridApi(page);
   await expect(page.locator("[data-bgrid-root]")).toBeVisible();
   await expect(page.locator('[role="row"]').first()).toBeVisible();
@@ -15,7 +15,7 @@ test("renders bounded DOM count for 100k rows", async ({ page }) => {
 });
 
 test("scrollToRow places a loaded requested row in the viewport", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?example=virtualization");
   await waitForGridApi(page);
   await expect(page.locator('[role="row"]').first()).toBeVisible();
 

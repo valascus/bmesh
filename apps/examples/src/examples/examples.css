@@ -1,0 +1,11 @@
+/* Example-app layout only (not part of any shipped package).
+ *
+ * GridFrame gives the grid an 80vh track. The grid root's own viewport track is `minmax(0, 1fr)`,
+ * which only grows against a DEFINITE height — a height obtained purely via grid `stretch` is
+ * treated as indefinite, collapsing the viewport (and the rows) to 0. Forcing an explicit
+ * block-size: 100% makes the height definite so the viewport fills the frame and rows are
+ * rendered at their real, interactable positions. */
+.examples-grid-frame > .bgrid {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
