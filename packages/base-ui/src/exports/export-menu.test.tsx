@@ -1,0 +1,103 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { GridApi } from "@bgrid/core";
+import { BGridExportMenu } from "./export-menu";
+
+const downloadBlob = vi.fn((..._args: unknown[]) => {});
+const printGrid = vi.fn((..._args: unknown[]) => () => {});
+
+vi.mock("@bgrid/react", () => ({
+  downloadBlob: (...args: unknown[]) => downloadBlob(...args),
+  printGrid: (...args: unknown[]) => printGrid(...args),
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+interface Row {
+  id: string;
+}
+
+const makeApi = (
+  content: string | Uint8Array = "status\r\nbreak",
+  messages?: Readonly<Record<string, string>>,
+): GridApi<Row> =>
+  ({
+    exportData: vi.fn(async () => ({
+      ok: true as const,
+      value: { format: "csv" as const, content, rowCount: 1 },
+    })),
+    getSnapshot: () => ({ focusedCell: undefined, messages }),
+    setViewport: vi.fn(),
+    focusCell: vi.fn(),
+  }) as unknown as GridApi<Row>;
+
+describe("BGridExportMenu", () => {
+  it("invokes exportData(csv, all-filtered) and downloads when Export CSV is chosen", async () => {
+    const api = makeApi();
+    render(<BGridExportMenu api={api} fileName="rows" />);
+
+    fireEvent.click(screen.getByRole("button", { name: /export/i }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /csv/i }));
+
+    expect(api.exportData).toHaveBeenCalledWith(
+      expect.objectContaining({ format: "csv", scope: "all-filtered" }),
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(downloadBlob).toHaveBeenCalledWith(
+      "status\r\nbreak",
+      "rows.csv",
+      "text/csv;charset=utf-8",
+    );
+  });
+
+  it("omits the Excel item when no xlsxBuilder is supplied", () => {
+    render(<BGridExportMenu api={makeApi()} />);
+    fireEvent.click(screen.getByRole("button", { name: /export/i }));
+    expect(screen.queryByRole("menuitem", { name: /excel/i })).toBeNull();
+  });
+
+  it("renders an Excel item when an xlsxBuilder is supplied", () => {
+    const xlsxBuilder = vi.fn(async () => new Uint8Array([1, 2, 3]));
+    render(<BGridExportMenu api={makeApi()} xlsxBuilder={xlsxBuilder} />);
+    fireEvent.click(screen.getByRole("button", { name: /export/i }));
+    expect(screen.getByRole("menuitem", { name: /excel/i })).toBeTruthy();
+  });
+
+  it("passes the xlsxBuilder as buildContent when Export Excel is chosen", async () => {
+    const xlsxBuilder = vi.fn(async () => new Uint8Array([1, 2, 3]));
+    const api = makeApi();
+    render(<BGridExportMenu api={api} xlsxBuilder={xlsxBuilder} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /export/i }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /excel/i }));
+
+    expect(api.exportData).toHaveBeenCalledWith(
+      expect.objectContaining({ format: "xlsx", scope: "all-filtered", buildContent: xlsxBuilder }),
+    );
+  });
+
+  it("calls printGrid when Print is chosen", async () => {
+    const api = makeApi();
+    render(<BGridExportMenu api={api} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /export/i }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /print/i }));
+
+    expect(printGrid).toHaveBeenCalledWith(api);
+  });
+
+  it("reads item labels through the grid message catalog with fallbacks", async () => {
+    const api = makeApi("status\r\nbreak", {
+      "bgrid.export.menuLabel": "Téléverser",
+      "bgrid.export.csv": "CSV export",
+    });
+    render(<BGridExportMenu api={api} />);
+    expect(screen.getByRole("button", { name: "Téléverser" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Téléverser" }));
+    expect(await screen.findByRole("menuitem", { name: "CSV export" })).toBeTruthy();
+  });
+});

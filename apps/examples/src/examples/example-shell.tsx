@@ -36,7 +36,11 @@ const labelStyle: React.CSSProperties = {
  * selectors, and a content region. The shell fills the viewport so examples can give their grid a
  * tall, comfortably interactable height (see `GridFrame`).
  */
-export const ExampleShell = ({ title = "bgrid examples", toolbarExtras, children }: ExampleShellProps) => {
+export const ExampleShell = ({
+  title = "bgrid examples",
+  toolbarExtras,
+  children,
+}: ExampleShellProps) => {
   const [theme, setTheme] = useState<ShellTheme>("light");
   const [density, setDensity] = useState<ShellDensity>("normal");
   const [direction, setDirection] = useState<ShellDirection>("ltr");
@@ -57,7 +61,10 @@ export const ExampleShell = ({ title = "bgrid examples", toolbarExtras, children
         <h1 style={{ fontSize: 18, margin: 0 }}>{title}</h1>
         <label style={labelStyle}>
           Theme
-          <select value={theme} onChange={(event) => setTheme(event.currentTarget.value as ShellTheme)}>
+          <select
+            value={theme}
+            onChange={(event) => setTheme(event.currentTarget.value as ShellTheme)}
+          >
             <option value="light">Light</option>
             <option value="dark">Dark</option>
           </select>
@@ -94,7 +101,13 @@ export const ExampleShell = ({ title = "bgrid examples", toolbarExtras, children
  * A tall wrapper that gives the grid adequate height so rows are comfortably interactable and
  * sticky pinned panels never overlap data rows. Examples render their `<BGrid/>` inside this.
  */
-export const GridFrame = ({ children, style }: { children: ReactNode; style?: React.CSSProperties }) => (
+export const GridFrame = ({
+  children,
+  style,
+}: {
+  children: ReactNode;
+  style?: React.CSSProperties;
+}) => (
   <div
     className="examples-grid-frame"
     style={{

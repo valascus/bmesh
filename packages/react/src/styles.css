@@ -276,3 +276,15 @@
 .bgrid-select-all-banner-action {
   cursor: pointer;
 }
+/* Print mode: structural only. Relaxes the viewport's scroll clip and intrinsic height so
+   the printer can paginate the devirtualized rows; adds no consumer-facing colors. */
+.bgrid-print-mode .bgrid-viewport {
+  overflow: visible;
+  block-size: auto;
+}
+@media print {
+  .bgrid-print-mode .bgrid-viewport {
+    overflow: visible;
+    block-size: auto;
+  }
+}

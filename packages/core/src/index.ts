@@ -33,6 +33,8 @@ export type {
   Range,
   SortClause,
 } from "./adapter/query";
+export type { ExportRequest, ExportSelectionPayload } from "./adapter/export-request";
+export { isAllFilteredRequest, isSelectionRequest } from "./adapter/export-request";
 export type {
   Action,
   ActionBase,
@@ -112,6 +114,15 @@ export type {
 } from "./grid/conditional-format";
 export { createGrid, GridConfigError } from "./grid/create-grid";
 export { defaultFormatValue } from "./grid/default-format-value";
+export {
+  extractColumnHeader,
+  extractExportColumns,
+  extractRowValueRaw,
+  extractRowValuesRaw,
+} from "./export/extract-row-values";
+export { buildCsv } from "./export/build-csv";
+export type { BuildCsvInput, CsvBuilderOptions } from "./export/build-csv";
+export { sanitizeFormula } from "./export/sanitize-formula";
 export type { GridDiagnosticEvent } from "./grid/diagnostic";
 export { computeChangeDirection, mergeLastChange } from "./grid/last-change";
 export type {
@@ -133,7 +144,15 @@ export type {
   SelectionChangeEvent,
   SortChangeEvent,
 } from "./grid/events";
-export type { ApplyStateOptions, CreateGridOptions, GridApi } from "./grid/grid-api";
+export type {
+  ApplyStateOptions,
+  CreateGridOptions,
+  ExportContentBuilder,
+  ExportContentInput,
+  ExportDataOptions,
+  ExportResult,
+  GridApi,
+} from "./grid/grid-api";
 export type {
   ClearableGridStatePatch,
   GridState,

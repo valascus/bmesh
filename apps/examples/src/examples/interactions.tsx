@@ -1,14 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BGrid, useGridApi } from "@bgrid/react";
 import "./styles";
-import {
-  columns,
-  getRowId,
-  installDevGlobals,
-  largeRows,
-  makeAdapter,
-  type Row,
-} from "./fixtures";
+import { columns, getRowId, installDevGlobals, largeRows, makeAdapter, type Row } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
 
 /**

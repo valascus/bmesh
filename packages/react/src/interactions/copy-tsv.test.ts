@@ -170,6 +170,32 @@ describe("buildTsvForRange", () => {
     expect(getFormattedCellValue).not.toHaveBeenCalledWith(group.id, "account");
   });
 
+  it("formula-quotes formatted cells that begin with = + - or @", () => {
+    const getFormattedCellValue = vi.fn((rowId: string, columnId: string) => {
+      const values: Record<string, string> = {
+        "r2:account": "=2+2",
+        "r2:amount": "+1",
+        "r2:status": "-cmd",
+        "r2:computed": "@user",
+      };
+      return values[`${rowId}:${columnId}`] ?? "";
+    });
+    const api = { getFormattedCellValue } as unknown as GridApi<Row>;
+
+    const result = buildTsvForRange({
+      api,
+      snapshot: snapshot(),
+      range: range(["r2", "account"], ["r2", "computed"]),
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      // actions column is non-copyable -> empty; numbers stay native elsewhere but these are
+      // formatted strings, so each formula-like leading char is prefix-quoted.
+      expect(result.tsv).toBe("'=2+2\t'+1\t\t'-cmd\t'@user");
+    }
+  });
+
   it("skips detail rows inside a mixed copied range", () => {
     const getFormattedCellValue = vi.fn(
       (rowId: string, columnId: string) => `${rowId}:${columnId}`,

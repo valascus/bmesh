@@ -10,6 +10,13 @@ import type {
   SortClause,
 } from "../adapter/query";
 import { getColumnValue } from "../columns/column-def";
+import type { ExportRequest, ExportSelectionPayload } from "../adapter/export-request";
+import { buildCsv } from "../export/build-csv";
+import {
+  extractColumnHeader,
+  extractExportColumns,
+  extractRowValuesRaw,
+} from "../export/extract-row-values";
 import type { ColumnFilterModel, ColumnFiltersState } from "../filtering/column-filter-model";
 import {
   getColumnFilterOperators,
@@ -50,7 +57,7 @@ import {
   type SelectionChangeEvent,
   type SortChangeEvent,
 } from "./events";
-import type { ApplyStateOptions, CreateGridOptions, GridApi } from "./grid-api";
+import type { ApplyStateOptions, CreateGridOptions, ExportResult, GridApi } from "./grid-api";
 import type { GridSnapshot } from "./grid-snapshot";
 import {
   migrateGridState,
@@ -1885,6 +1892,44 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     return ok(undefined);
   };
 
+  const formatRowForExport = (row: TRow): readonly string[] => {
+    const rowId = getRowId(row);
+    return extractExportColumns(adapter.columns).map((column) =>
+      api.getFormattedCellValue(rowId, column.id),
+    );
+  };
+
+  const buildExportSelectionPayload = (
+    effectiveFilter: FilterExpr<TRow> | undefined,
+  ): AdapterResult<ExportSelectionPayload> => {
+    const selection = subscriptionsStore.getSnapshot().selection;
+    if (selection.kind === "explicit") {
+      return ok({ kind: "explicit", rowIds: [...selection.rowIds] });
+    }
+    // All-matching: the matched set is defined by request.filter; assert the originating
+    // selection scope filter canonically equals the effective filter (T0.8 invariant).
+    const selectionFilter = selection.scope.filter;
+    const left = canonicalizeViewQuery({
+      range: { kind: "offset", offset: 0, limit: 1 },
+      ...(selectionFilter !== undefined ? { filter: selectionFilter } : {}),
+    });
+    const right = canonicalizeViewQuery({
+      range: { kind: "offset", offset: 0, limit: 1 },
+      ...(effectiveFilter !== undefined ? { filter: effectiveFilter } : {}),
+    });
+    if (!left.ok) return left;
+    if (!right.ok) return right;
+    if (left.value !== right.value) {
+      return err(
+        gridError(
+          "validation",
+          "Export selection scope filter does not match the active view filter.",
+        ),
+      );
+    }
+    return ok({ kind: "all-matching", excludedRowIds: [...selection.excludedRowIds] });
+  };
+
   // ─── API ────────────────────────────────────────────────────────────────────
   const api: GridApi<TRow> = {
     subscribe(listener) {
@@ -1923,6 +1968,95 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     },
     getRenderRow(rowId) {
       return renderRowById.get(rowId);
+    },
+    getLoadedRows() {
+      return [...rowById.values()];
+    },
+    getLoadedRowIds() {
+      return [...rowById.keys()];
+    },
+    async exportData(opts) {
+      const guard = ensureNotDestroyed();
+      if (guard && !guard.ok) return guard;
+      if (opts.signal?.aborted) {
+        return err(gridError("aborted", "The export was aborted."));
+      }
+
+      const scope = opts.scope ?? "all-filtered";
+      const exportColumns = extractExportColumns(adapter.columns);
+      const header = exportColumns.map(extractColumnHeader);
+      const values = opts.values ?? "raw";
+
+      const finishWithRows = async (
+        dataRows: readonly TRow[],
+      ): Promise<AdapterResult<ExportResult>> => {
+        if (opts.signal?.aborted) {
+          return err(gridError("aborted", "The export was aborted."));
+        }
+        const rawValues = dataRows.map((row) => extractRowValuesRaw(row, exportColumns));
+        opts.onProgress?.({ exported: dataRows.length, total: dataRows.length });
+
+        if (opts.buildContent) {
+          const formattedValues = values === "formatted" ? dataRows.map(formatRowForExport) : [];
+          const content = await opts.buildContent({
+            columns: exportColumns,
+            header,
+            rows: dataRows,
+            rawValues,
+            formattedValues,
+          });
+          return ok({ format: opts.format, content, rowCount: dataRows.length });
+        }
+
+        if (opts.format !== "csv") {
+          return err(
+            gridError("validation", `Export format "${opts.format}" requires a content builder.`),
+          );
+        }
+
+        const csvRows = values === "formatted" ? dataRows.map(formatRowForExport) : rawValues;
+        const content = buildCsv({
+          header,
+          rows: csvRows,
+          ...(opts.csv !== undefined ? { options: opts.csv } : {}),
+        });
+        return ok({ format: opts.format, content, rowCount: dataRows.length });
+      };
+
+      if (scope === "loaded") {
+        return finishWithRows(api.getLoadedRows());
+      }
+
+      if (!adapter.exportRows) {
+        return err(gridError("validation", "Adapter does not support server-side export."));
+      }
+
+      const request: ExportRequest<TRow> = {
+        scope: scope === "selection" ? "selection" : "all-filtered",
+        format: opts.format,
+        ...(currentViewQuery.filter !== undefined ? { filter: currentViewQuery.filter } : {}),
+        ...(currentViewQuery.sort !== undefined ? { sort: currentViewQuery.sort } : {}),
+        ...(currentViewQuery.groupBy !== undefined ? { groupBy: currentViewQuery.groupBy } : {}),
+        ...(currentViewQuery.aggregations !== undefined
+          ? { aggregations: currentViewQuery.aggregations }
+          : {}),
+        ...(opts.includePinned !== undefined ? { includePinned: opts.includePinned } : {}),
+      };
+
+      if (scope === "selection") {
+        const selectionPayload = buildExportSelectionPayload(currentViewQuery.filter);
+        if (!selectionPayload.ok) return selectionPayload;
+        request.selection = selectionPayload.value;
+      }
+
+      const exportResult = await adapter.exportRows(
+        request,
+        opts.signal !== undefined ? { signal: opts.signal } : {},
+      );
+      if (!exportResult.ok) return exportResult;
+      // Adapter returns serialized content directly; the client cannot know the server-side
+      // row count, so report -1 (callers treat a negative count as "unknown").
+      return ok({ format: opts.format, content: exportResult.value, rowCount: -1 });
     },
     getFormattedCellValue(rowId, columnId) {
       const row = rowById.get(rowId);

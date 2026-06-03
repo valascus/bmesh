@@ -6,7 +6,8 @@ import {
   type PaginationMode,
 } from "../adapter/capabilities";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
-import type { Query, SortClause } from "../adapter/query";
+import type { ExportRequest } from "../adapter/export-request";
+import type { Query, Range, SortClause } from "../adapter/query";
 import {
   getColumnValue,
   isFieldBackedColumn,
@@ -240,35 +241,87 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   }
 
   async exportRows(
-    query: Query<TRow>,
-    format: ExportFormat,
+    request: ExportRequest<TRow>,
     ctx: { signal?: AbortSignal } = {},
   ): Promise<AdapterResult<string>> {
     if (ctx.signal?.aborted) {
       return err(gridError("aborted", "The export was aborted."));
     }
 
-    const rangeValidation = this.#validateRange(query);
-    if (!rangeValidation.ok) {
-      return rangeValidation;
+    if (request.format !== "csv" || !this.capabilities.exportFormats.includes(request.format)) {
+      return err(gridError("validation", `Export format "${request.format}" is not supported.`));
     }
 
-    // Phase 1 implements CSV only; later export packages/adapters can add xlsx/pdf implementations.
-    if (format !== "csv" || !this.capabilities.exportFormats.includes(format)) {
-      return err(gridError("validation", `Export format "${format}" is not supported.`));
-    }
+    // ExportRequest omits range; reuse the view-shaping query fields with a full-extent range
+    // so #materialize validates filter/sort/groupBy but we keep ALL matching rows (no #paginate).
+    const query: Query<TRow> = {
+      range: this.#fullRange(),
+      ...(request.filter !== undefined ? { filter: request.filter } : {}),
+      ...(request.sort !== undefined ? { sort: request.sort } : {}),
+      ...(request.groupBy !== undefined ? { groupBy: request.groupBy } : {}),
+      ...(request.aggregations !== undefined ? { aggregations: request.aggregations } : {}),
+    };
 
     const materialized = this.#materialize(query);
     if (!materialized.ok) {
       return materialized;
     }
 
-    const paginated = this.#paginate(materialized.value.rows, query);
-    if (!paginated.ok) {
-      return paginated;
+    // Grouped views export LEAF ROWS IN GROUP ORDER: flatten the grouped tree depth-first so
+    // leaves stay clustered by group even when the active sort would interleave them globally
+    // (design §5 Phase 15 / T0.8). Flat views export the sorted flat rows.
+    let rows = query.groupBy?.length
+      ? this.#flattenGroupLeaves(materialized.value.groupedRows)
+      : materialized.value.rows;
+    if (request.scope === "selection" && request.selection) {
+      rows = this.#applySelection(rows, request.selection);
     }
 
-    return ok(exportCsv(paginated.value.rows, this.columns));
+    if (ctx.signal?.aborted) {
+      return err(gridError("aborted", "The export was aborted."));
+    }
+
+    const exportRows = request.includePinned
+      ? [...this.#pinnedTop, ...rows, ...this.#pinnedBottom]
+      : rows;
+
+    return ok(exportCsv(exportRows, this.columns));
+  }
+
+  #fullRange(): Range {
+    return this.capabilities.pagination === "offset"
+      ? { kind: "offset", offset: 0, limit: Number.MAX_SAFE_INTEGER }
+      : { kind: "cursor", direction: "next", limit: Number.MAX_SAFE_INTEGER };
+  }
+
+  /** Depth-first flatten of a grouped tree to its leaf rows, preserving group clustering. */
+  #flattenGroupLeaves(groups: readonly GroupRow<TRow>[]): readonly TRow[] {
+    const leaves: TRow[] = [];
+    const visit = (nodes: readonly GroupRow<TRow>[]): void => {
+      for (const node of nodes) {
+        const children = node.children;
+        if (!children) continue;
+        if (children.kind === "groups") {
+          visit(children.groups);
+        } else {
+          leaves.push(...children.rows);
+        }
+      }
+    };
+    visit(groups);
+    return leaves;
+  }
+
+  #applySelection(
+    rows: readonly TRow[],
+    selection: NonNullable<ExportRequest<TRow>["selection"]>,
+  ): readonly TRow[] {
+    if (selection.kind === "explicit") {
+      const ids = new Set(selection.rowIds);
+      return rows.filter((row) => ids.has(this.#getRowId(row)));
+    }
+    const excluded = new Set(selection.excludedRowIds);
+    return rows.filter((row) => !excluded.has(this.#getRowId(row)));
   }
 
   #materialize(query: Query<TRow>): AdapterResult<MaterializedRows<TRow>> {

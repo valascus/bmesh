@@ -566,17 +566,15 @@ describe("InMemoryAdapter", () => {
 
   it("exports filtered and sorted CSV without actions columns", async () => {
     const adapter = createAdapter();
-    const result = await adapter.exportRows(
-      {
-        range: { kind: "offset", offset: 0, limit: 10 },
-        filter: {
-          kind: "predicate",
-          predicate: { field: "status", op: Operator.Eq, value: "break" },
-        },
-        sort: [{ field: "amount", direction: "asc" }],
+    const result = await adapter.exportRows({
+      scope: "all-filtered",
+      format: "csv",
+      filter: {
+        kind: "predicate",
+        predicate: { field: "status", op: Operator.Eq, value: "break" },
       },
-      "csv",
-    );
+      sort: [{ field: "amount", direction: "asc" }],
+    });
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -584,24 +582,91 @@ describe("InMemoryAdapter", () => {
     }
   });
 
-  it("exports only the requested range to CSV", async () => {
-    const adapter = createAdapter();
-    const result = await adapter.exportRows(
-      {
-        range: { kind: "offset", offset: 1, limit: 1 },
-        filter: {
-          kind: "predicate",
-          predicate: { field: "status", op: Operator.Eq, value: "break" },
-        },
-        sort: [{ field: "amount", direction: "asc" }],
+  it("exportRows(all-filtered) exports every matching row, not just one page", async () => {
+    const adapter = new InMemoryAdapter({
+      rows: [
+        { id: "1", status: "break", amount: 30 },
+        { id: "2", status: "matched", amount: 10 },
+        { id: "3", status: "break", amount: 20 },
+      ],
+      columns: [
+        { id: "status", field: "status", type: "string" },
+        { id: "amount", field: "amount", type: "number" },
+      ],
+      getRowId: (row) => row.id,
+    });
+
+    const result = await adapter.exportRows({
+      scope: "all-filtered",
+      format: "csv",
+      filter: {
+        kind: "predicate",
+        predicate: { field: "status", op: Operator.Eq, value: "break" },
       },
-      "csv",
-    );
+      sort: [{ field: "amount", direction: "asc" }],
+    });
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value).toBe("Status,Amount,Note\r\nbreak,20,two");
+      expect(result.value).toBe("status,amount\r\nbreak,20\r\nbreak,30");
     }
+  });
+
+  it("exportRows(grouped) emits leaf rows in GROUP order even when sort interleaves groups", async () => {
+    // Group by status; sort by amount ascending. A globally-sorted flat export interleaves the
+    // two groups (matched 5, break 10, matched 25, break 30). The grouped export must instead
+    // cluster all of one group's leaves together, then the next group — each group's leaves
+    // staying amount-sorted within the group. Group order follows the first sorted leaf seen
+    // (amount 5 is matched), so matched precedes break here; the load-bearing fact is the
+    // clustering, NOT a globally-sorted interleave.
+    const adapter = new InMemoryAdapter({
+      rows: [
+        { id: "1", status: "break", amount: 30 },
+        { id: "2", status: "matched", amount: 5 },
+        { id: "3", status: "break", amount: 10 },
+        { id: "4", status: "matched", amount: 25 },
+      ],
+      columns: [
+        { id: "status", field: "status", type: "string" },
+        { id: "amount", field: "amount", type: "number" },
+      ],
+      getRowId: (row) => row.id,
+      capabilities: { grouping: { enabled: true, maxDepth: 4 } },
+    });
+
+    const result = await adapter.exportRows({
+      scope: "all-filtered",
+      format: "csv",
+      groupBy: [{ field: "status" }],
+      sort: [{ field: "amount", direction: "asc" }],
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      // Clustered by group: both matched leaves, then both break leaves (each amount-sorted).
+      expect(result.value).toBe("status,amount\r\nmatched,5\r\nmatched,25\r\nbreak,10\r\nbreak,30");
+      // A globally-sorted (non-grouped) export would interleave the groups, e.g. matched,5 /
+      // break,10 / matched,25 / break,30 — proving the fix clusters rather than sorts globally.
+      expect(result.value).not.toBe(
+        "status,amount\r\nmatched,5\r\nbreak,10\r\nmatched,25\r\nbreak,30",
+      );
+    }
+  });
+
+  it("exportRows aborts when the signal is already aborted", async () => {
+    const adapter = new InMemoryAdapter({
+      rows: [{ id: "1", status: "break", amount: 30 }],
+      columns: [{ id: "amount", field: "amount", type: "number" }],
+      getRowId: (row) => row.id,
+    });
+    const controller = new AbortController();
+    controller.abort();
+    const result = await adapter.exportRows(
+      { scope: "all-filtered", format: "csv" },
+      { signal: controller.signal },
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.kind).toBe("aborted");
   });
 
   it("prefixes formula-like CSV values", async () => {
@@ -609,10 +674,7 @@ describe("InMemoryAdapter", () => {
       rows: [{ id: "x", status: "break", amount: 1, note: "=cmd" }],
     });
 
-    const result = await adapter.exportRows(
-      { range: { kind: "offset", offset: 0, limit: 1 } },
-      "csv",
-    );
+    const result = await adapter.exportRows({ scope: "all-filtered", format: "csv" });
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -638,10 +700,7 @@ describe("InMemoryAdapter", () => {
       getRowId: (row) => row.id,
     });
 
-    const result = await adapter.exportRows(
-      { range: { kind: "offset", offset: 0, limit: 1 } },
-      "csv",
-    );
+    const result = await adapter.exportRows({ scope: "all-filtered", format: "csv" });
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -653,20 +712,14 @@ describe("InMemoryAdapter", () => {
 
   it("validates export format and aborts export through GridError", async () => {
     const adapter = createAdapter();
-    const unsupported = await adapter.exportRows(
-      { range: { kind: "offset", offset: 0, limit: 10 } },
-      "xlsx",
-    );
+    const unsupported = await adapter.exportRows({ scope: "all-filtered", format: "xlsx" });
     expect(unsupported.ok).toBe(false);
 
     const controller = new AbortController();
     controller.abort();
     const aborted = await adapter.exportRows(
-      { range: { kind: "offset", offset: 0, limit: 10 } },
-      "csv",
-      {
-        signal: controller.signal,
-      },
+      { scope: "all-filtered", format: "csv" },
+      { signal: controller.signal },
     );
     expect(aborted.ok).toBe(false);
     if (!aborted.ok) {
@@ -677,10 +730,7 @@ describe("InMemoryAdapter", () => {
   it("rejects xlsx export even if capabilities are overridden to include it", async () => {
     const adapter = createAdapter({ capabilities: { exportFormats: ["csv", "xlsx"] } });
 
-    const result = await adapter.exportRows(
-      { range: { kind: "offset", offset: 0, limit: 10 } },
-      "xlsx",
-    );
+    const result = await adapter.exportRows({ scope: "all-filtered", format: "xlsx" });
 
     expect(adapter.capabilities.exportFormats).toEqual(["csv"]);
     expect(result.ok).toBe(false);
@@ -689,39 +739,20 @@ describe("InMemoryAdapter", () => {
     }
   });
 
-  it("returns validation and adapter errors from export before CSV generation", async () => {
+  it("returns query-validation errors from export before CSV generation", async () => {
     const offsetAdapter = createAdapter();
-    const rangeError = await offsetAdapter.exportRows(
-      { range: { kind: "cursor", direction: "next", limit: 1 } },
-      "csv",
-    );
-    expect(rangeError.ok).toBe(false);
-
-    const queryError = await offsetAdapter.exportRows(
-      {
-        range: { kind: "offset", offset: 0, limit: 1 },
-        filter: {
-          kind: "predicate",
-          predicate: { field: "amount", op: Operator.Contains, value: "20" },
-        },
+    const queryError = await offsetAdapter.exportRows({
+      scope: "all-filtered",
+      format: "csv",
+      filter: {
+        kind: "predicate",
+        predicate: { field: "amount", op: Operator.Contains, value: "20" },
       },
-      "csv",
-    );
+    });
     expect(queryError.ok).toBe(false);
-
-    const cursorAdapter = createAdapter({ pagination: "cursor" });
-    const cursorError = await cursorAdapter.exportRows(
-      {
-        range: {
-          kind: "cursor",
-          cursor: btoa(JSON.stringify({ offset: -1 })),
-          direction: "next",
-          limit: 1,
-        },
-      },
-      "csv",
-    );
-    expect(cursorError.ok).toBe(false);
+    if (!queryError.ok) {
+      expect(queryError.error.kind).toBe("validation");
+    }
   });
 
   it("invalidates grouped subscribers on setData", async () => {

@@ -163,5 +163,41 @@ export const adapterContract = (
         }
       });
     }
+
+    it("exportRows honors all-filtered scope without slicing when export is supported", async () => {
+      const adapter = createAdapter();
+      if (!adapter.exportRows || adapter.capabilities.exportFormats.length === 0) return;
+
+      const result = await adapter.exportRows({
+        scope: "all-filtered",
+        format: "csv",
+        filter: {
+          kind: "predicate",
+          predicate: { field: "status", op: Operator.Eq, value: "break" },
+        },
+        sort: [{ field: "amount", direction: "asc" }],
+      });
+
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        // Both "break" rows must be present (no pagination slice to 1).
+        const text = typeof result.value === "string" ? result.value : "";
+        expect(text).toContain("20");
+        expect(text).toContain("30");
+      }
+    });
+
+    it("exportRows returns an aborted error for a pre-aborted signal", async () => {
+      const adapter = createAdapter();
+      if (!adapter.exportRows) return;
+      const controller = new AbortController();
+      controller.abort();
+      const result = await adapter.exportRows(
+        { scope: "all-filtered", format: "csv" },
+        { signal: controller.signal },
+      );
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.kind).toBe("aborted");
+    });
   });
 };

@@ -1,6 +1,8 @@
 import type { Adapter } from "../adapter/adapter";
-import type { AdapterCapabilities } from "../adapter/capabilities";
+import type { AdapterCapabilities, ExportFormat } from "../adapter/capabilities";
 import type { AdapterResult } from "../adapter/errors";
+import type { ColumnDef } from "../columns/column-def";
+import type { CsvBuilderOptions } from "../export/build-csv";
 import type {
   AggregationClause,
   FilterExpr,
@@ -72,6 +74,38 @@ export interface CreateGridOptions<TRow> {
   };
 }
 
+export interface ExportDataOptions<TRow> {
+  format: ExportFormat;
+  /** "all-filtered"/"selection" go through the adapter; "loaded" is client-side. Default "all-filtered". */
+  scope?: "all-filtered" | "selection" | "loaded";
+  /** "raw" (default) emits native values; "formatted" emits display strings. */
+  values?: "raw" | "formatted";
+  includePinned?: boolean;
+  signal?: AbortSignal;
+  onProgress?: (progress: { exported: number; total?: number }) => void;
+  csv?: CsvBuilderOptions;
+  /** Reserved for non-CSV writers (e.g. an injected workbook builder from @bgrid/export-excel). */
+  buildContent?: ExportContentBuilder<TRow>;
+}
+
+export interface ExportResult {
+  format: ExportFormat;
+  content: string | Blob | Uint8Array;
+  rowCount: number;
+}
+
+export interface ExportContentInput<TRow> {
+  columns: readonly ColumnDef<TRow>[];
+  header: readonly string[];
+  rows: readonly TRow[];
+  rawValues: readonly (readonly unknown[])[];
+  formattedValues: readonly (readonly string[])[];
+}
+
+export type ExportContentBuilder<TRow> = (
+  input: ExportContentInput<TRow>,
+) => Promise<string | Blob | Uint8Array> | string | Blob | Uint8Array;
+
 export interface ApplyStateOptions {
   partial?: boolean;
   /**
@@ -96,6 +130,9 @@ export interface GridApi<TRow> {
   getRowId(row: TRow): string;
   getRenderRow(rowId: string): RenderRow<TRow> | undefined;
   getFormattedCellValue(rowId: string, columnId: string): string;
+  getLoadedRows(): readonly TRow[];
+  getLoadedRowIds(): readonly string[];
+  exportData(opts: ExportDataOptions<TRow>): Promise<AdapterResult<ExportResult>>;
   getLastChange(rowId: string, columnId: string): LastChange | undefined;
 
   events: {

@@ -2,13 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { BGridSelectAllBanner } from "@bgrid/base-ui";
 import { BGrid, useGridApi, useSelectionBanner } from "@bgrid/react";
 import "./styles";
-import {
-  getRowId,
-  installDevGlobals,
-  largeRows,
-  makeSelectAllAdapter,
-  type Row,
-} from "./fixtures";
+import { getRowId, installDevGlobals, largeRows, makeSelectAllAdapter, type Row } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
 
 /**

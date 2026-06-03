@@ -4,6 +4,7 @@ import { BasicExample } from "./basic";
 import { ColumnUiExample } from "./column-ui";
 import { ConditionalExample } from "./conditional";
 import { DetailExample } from "./detail";
+import { ExportExample } from "./export";
 import { FilteringExample } from "./filtering";
 import { GroupingExample } from "./grouping";
 import { InteractionsExample } from "./interactions";
@@ -28,6 +29,7 @@ export const exampleRegistry: Record<string, ComponentType> = {
   "column-ui": ColumnUiExample,
   "sticky-pinned": StickyPinnedExample,
   interactions: InteractionsExample,
+  export: ExportExample,
   virtualization: VirtualizationExample,
   "url-state": UrlStateExample,
   // The themes visual-regression target reuses the plain basic grid (stable pixels).

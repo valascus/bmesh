@@ -1,4 +1,4 @@
-import type { GridApi, GridSnapshot, RangeSelection } from "@bgrid/core";
+import { sanitizeFormula, type GridApi, type GridSnapshot, type RangeSelection } from "@bgrid/core";
 
 export type CopyTsvResult =
   | {
@@ -89,7 +89,9 @@ export const buildTsvForRange = <TRow>({
         return { ok: false, reason: "missing-column", columnId: "" };
       }
       fields.push(
-        column.copyable ? sanitizeTsvValue(api.getFormattedCellValue(rowId, column.id)) : "",
+        column.copyable
+          ? sanitizeTsvValue(sanitizeFormula(api.getFormattedCellValue(rowId, column.id)))
+          : "",
       );
     }
     rows.push(fields.join("\t"));

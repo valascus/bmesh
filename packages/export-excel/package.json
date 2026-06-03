@@ -16,6 +16,12 @@
   "scripts": {
     "build": "tsdown src/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap"
   },
+  "dependencies": {
+    "@bgrid/core": "workspace:*"
+  },
+  "devDependencies": {
+    "exceljs": "^4.4.0"
+  },
   "peerDependencies": {
     "exceljs": "^4.4.0"
   }

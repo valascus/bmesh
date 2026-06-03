@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { BGridColumnFilterControl, BGridColumnHeaderControls, DefaultFilterChipBar } from "@bgrid/base-ui";
+import {
+  BGridColumnFilterControl,
+  BGridColumnHeaderControls,
+  DefaultFilterChipBar,
+} from "@bgrid/base-ui";
 import {
   BGrid,
   BGridToolbar,
@@ -35,7 +39,10 @@ export const FilteringExample = () => {
 
   return (
     <ExampleShell title="bgrid — column filters">
-      <BGridToolbar api={api} renderStart={(context) => <DefaultFilterChipBar context={context} />} />
+      <BGridToolbar
+        api={api}
+        renderStart={(context) => <DefaultFilterChipBar context={context} />}
+      />
       <GridFrame>
         <BGrid
           api={api}

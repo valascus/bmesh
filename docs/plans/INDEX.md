@@ -44,7 +44,7 @@
 | 12 | Select-all-across-pages | - [x] | - [x] |
 | 13 | Live updates | - [x] | - [x] |
 | 14 | State persistence + URL sync | - [x] | - [x] |
-| 15 | Export + print | - [x] | - [ ] |
+| 15 | Export + print | - [x] | - [x] |
 | 16 | Adapter kit + REST adapter | - [x] | - [ ] |
 | 17 | DevExtreme DataSourceLoader adapter | - [x] | - [ ] |
 | 18 | Finance helpers | - [x] | - [ ] |
@@ -348,9 +348,9 @@
 
 ## Phase 15 — Export + print
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ☑ complete · **Plan file:** `docs/plans/2026-06-02-phase-15-export-print.md`
 
-**Scope.** CSV in `@bgrid/core`: streaming row → field formatter → CSV escaping → Blob. Scopes `all` / `loaded` / `selected` / `filtered`. Adapter `exportRows(query, format)` slot used for `all` scope; client-side for others. `@bgrid/export-excel` separate package wrapping ExcelJS (peer dep); preserves conditional formatting class names → cell colors via a config function. `gridApi.print()` prepares print mode (uses print CSS shipped in `@bgrid/themes`) and calls `window.print()` then restores.
+**Scope.** Viewport-independent `ExportRequest<TRow>` (T0.8) and an `exportRows?(request, ctx?)` adapter seam (InMemory stops slicing — `all-filtered` exports every matching row). A single shared native-value extractor (numbers/Dates stay typed), an RFC-4180 CSV builder (delimiter-aware quoting, UTF-8 BOM option, configurable delimiter) and a downstream `^[=+\-@]` formula-injection sanitizer applied only to string/formatted output. Abortable `api.exportData({ format, scope, values, includePinned, signal, onProgress, csv, buildContent })` with `all-filtered` / `selection` / `loaded` scopes, plus `getLoadedRows` / `getLoadedRowIds`. React `downloadBlob` and an idempotent `printGrid` (devirtualize → print → restore on `afterprint`, with a restore guard). `@bgrid/export-excel` (ExcelJS peer) ships `buildExcelWorkbook` + pure `styleCell` + tone→fill map (native typed cells). `@bgrid/base-ui` adds the Export menu / Print button. Guide: `docs/guides/export-print.md`. Deferred (§9): client PDF (routes via `adapter.exportRows(...,'pdf')`), round-trip import, and group header/summary export rows (v1 exports leaf rows in group order).
 
 **Packages touched.** `@bgrid/core` (CSV), `@bgrid/export-excel` (new), `@bgrid/themes` (print CSS already there from Phase 6, just verified).
 

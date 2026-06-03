@@ -1,5 +1,6 @@
-import type { AdapterCapabilities, ExportFormat } from "./capabilities";
+import type { AdapterCapabilities } from "./capabilities";
 import type { AdapterResult } from "./errors";
+import type { ExportRequest } from "./export-request";
 import type { Query } from "./query";
 import type { ColumnDef } from "../columns/column-def";
 import type { GroupRow } from "../grouping/group-rows";
@@ -38,8 +39,7 @@ export interface Adapter<TRow> {
   getRows(query: Query<TRow>, ctx?: { signal?: AbortSignal }): Promise<GetRowsResult<TRow>>;
   subscribe?(observer: PatchObserver<TRow>): () => void;
   exportRows?(
-    query: Query<TRow>,
-    format: ExportFormat,
+    request: ExportRequest<TRow>,
     ctx?: { signal?: AbortSignal },
   ): Promise<AdapterResult<Blob | string | Uint8Array>>;
 }
