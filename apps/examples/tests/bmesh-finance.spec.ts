@@ -3,11 +3,11 @@ import { expect, test } from "@playwright/test";
 
 test("renders finance status, delta, and confidence cells", async ({ page }) => {
   await page.goto("/?example=finance");
-  await expect(page.locator("[data-hbfs-grid-root]")).toBeVisible();
-  await expect(page.locator('[data-hbfs-grid-row-id="0"]')).toBeVisible();
+  await expect(page.locator("[data-bmesh-root]")).toBeVisible();
+  await expect(page.locator('[data-bmesh-row-id="0"]')).toBeVisible();
 
   // The status / delta badges expose the styling/test hook on their content element.
-  const financeBadge = page.locator("[data-hbfs-grid-cell-finance-state]").first();
+  const financeBadge = page.locator("[data-bmesh-cell-finance-state]").first();
   await expect(financeBadge).toBeVisible();
 
   // The confidence bar is an accessible role="img" with a percentage label.
@@ -17,9 +17,9 @@ test("renders finance status, delta, and confidence cells", async ({ page }) => 
 
 test("finance example has no accessibility violations", async ({ page }) => {
   await page.goto("/?example=finance");
-  await expect(page.locator("[data-hbfs-grid-root]")).toBeVisible();
-  await expect(page.locator('[data-hbfs-grid-row-id="0"]')).toBeVisible();
+  await expect(page.locator("[data-bmesh-root]")).toBeVisible();
+  await expect(page.locator('[data-bmesh-row-id="0"]')).toBeVisible();
 
-  const results = await new AxeBuilder({ page }).include(".hbfs-grid").analyze();
+  const results = await new AxeBuilder({ page }).include(".bmesh").analyze();
   expect(results.violations).toEqual([]);
 });

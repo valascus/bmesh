@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { HBFSGridColumnHeaderControls } from "@hbfs-grid/base-ui";
-import { HBFSGrid, useGridApi, type ColumnHeaderSlotContext } from "@hbfs-grid/react";
+import { BMeshColumnHeaderControls } from "@bmesh/base-ui";
+import { BMesh, useGridApi, type ColumnHeaderSlotContext } from "@bmesh/react";
 import "./styles";
 import {
   columns,
@@ -16,7 +16,7 @@ import { ExampleShell, GridFrame } from "./example-shell";
 
 /**
  * Grouping: grouping enabled via the column menu plus an aggregation summary (sum of amount) and
- * pinned summary rows top/bottom. hbfs-grid-grouping.spec groups by Status from the column menu,
+ * pinned summary rows top/bottom. bmesh-grouping.spec groups by Status from the column menu,
  * expands the group, and asserts pinned summary rows are present.
  */
 export const GroupingExample = () => {
@@ -39,12 +39,12 @@ export const GroupingExample = () => {
   }, [api, adapter]);
 
   return (
-    <ExampleShell title="hbfs-grid — grouping & aggregation">
+    <ExampleShell title="bmesh — grouping & aggregation">
       <GridFrame>
-        <HBFSGrid
+        <BMesh
           api={api}
           renderColumnHeaderControls={(context: ColumnHeaderSlotContext<Row>) => (
-            <HBFSGridColumnHeaderControls context={context} />
+            <BMeshColumnHeaderControls context={context} />
           )}
         />
       </GridFrame>

@@ -14,7 +14,7 @@ import type {
   Selection,
   SortClause,
   TotalCountPrecision,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 import type { ReactNode } from "react";
 import type { CustomRendererRegistry, ReactColumnOverlay } from "./react-column-overlay";
 import type { RequestConfirm } from "../interactions/run-row-action";
@@ -101,7 +101,7 @@ export interface DetailRendererContext<TRow> {
   expanded: boolean;
 }
 
-export interface HBFSGridSlots<_TRow> {
+export interface BMeshSlots<_TRow> {
   renderLoading?: () => ReactNode;
   renderError?: (error: GridError) => ReactNode;
   renderEmpty?: () => ReactNode;
@@ -119,7 +119,7 @@ export interface HBFSGridSlots<_TRow> {
   requestConfirm?: RequestConfirm<_TRow>;
 }
 
-interface HBFSGridControlledProps<TRow> extends HBFSGridSlots<TRow> {
+interface BMeshControlledProps<TRow> extends BMeshSlots<TRow> {
   api: GridApi<TRow>;
   customRenderers?: CustomRendererRegistry<TRow>;
   prefetchColumns?: number;
@@ -129,9 +129,9 @@ interface HBFSGridControlledProps<TRow> extends HBFSGridSlots<TRow> {
   getRowId?: never;
 }
 
-interface HBFSGridInlineProps<TRow>
+interface BMeshInlineProps<TRow>
   extends
-    HBFSGridSlots<TRow>,
+    BMeshSlots<TRow>,
     Pick<CreateGridOptions<TRow>, "rowClassName" | "rowClassRules" | "rowStyle"> {
   adapter: Adapter<TRow>;
   getRowId: (row: TRow) => string;
@@ -142,7 +142,7 @@ interface HBFSGridInlineProps<TRow>
   api?: never;
 }
 
-export type HBFSGridProps<TRow> = HBFSGridControlledProps<TRow> | HBFSGridInlineProps<TRow>;
+export type BMeshProps<TRow> = BMeshControlledProps<TRow> | BMeshInlineProps<TRow>;
 
 export type {
   CellRendererProps,

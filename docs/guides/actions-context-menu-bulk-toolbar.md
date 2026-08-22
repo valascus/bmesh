@@ -1,8 +1,8 @@
 # Actions, context menu, and bulk toolbar
 
-hbfs-grid ships row actions, three context-menu event channels, and a selection-aware bulk
-toolbar. As with the rest of the grid, the logic and contracts live in `@hbfs-grid/core`,
-`@hbfs-grid/react` exposes neutral slots/hooks (and never imports BaseUI), and `@hbfs-grid/base-ui`
+bmesh ships row actions, three context-menu event channels, and a selection-aware bulk
+toolbar. As with the rest of the grid, the logic and contracts live in `@bmesh/core`,
+`@bmesh/react` exposes neutral slots/hooks (and never imports BaseUI), and `@bmesh/base-ui`
 mounts the BaseUI-backed defaults. Everything works headless with zero optional packages.
 
 ## The actions column
@@ -38,7 +38,7 @@ Both extend `ActionBase` (`id`, `label`, optional `icon`, `tone`, `requiresConfi
 | `onClick` | `(row, ctx) => void \| Promise<void>` | `(selection, ctx) => void \| Promise<void>` |
 
 `tone` is the reserved five-tone set (`danger`, `success`, `warning`, `info`, `neutral`) and
-maps to the `hbfs-grid-cell-tone-*` class names styled by `@hbfs-grid/themes/conditional.css`.
+maps to the `bmesh-cell-tone-*` class names styled by `@bmesh/themes/conditional.css`.
 
 ### `ActionContext`
 
@@ -55,9 +55,9 @@ interface ActionContext<TRow> {
 ### Inline-vs-kebab layout (`actionsDisplayMax`)
 
 The grid renders up to `actionsDisplayMax` inline buttons (default **2**); beyond that it
-collapses to a neutral kebab disclosure. Override the threshold through the `HBFSGrid`
+collapses to a neutral kebab disclosure. Override the threshold through the `BMesh`
 `actionsDisplayMax` slot prop. Pure `resolveRowActionState` / `resolveBulkActionState`
-helpers in `@hbfs-grid/core` decide visibility and enablement.
+helpers in `@bmesh/core` decide visibility and enablement.
 
 ### Async affordances
 
@@ -71,8 +71,8 @@ React `createActionRunner`.
 
 `requiresConfirm` is the **only** confirmation layer (ADR-0007). When an `ActionsCell` is
 given a `requestConfirm` callback, a `requiresConfirm` action awaits the user's choice and
-only runs on `true`. Pair it with `useConfirmDialogState` and `@hbfs-grid/base-ui`'s
-`HBFSGridConfirmDialog`. If the target row is removed while the dialog is open,
+only runs on `true`. Pair it with `useConfirmDialogState` and `@bmesh/base-ui`'s
+`BMeshConfirmDialog`. If the target row is removed while the dialog is open,
 `dismiss()` resolves the request as `false` so the action never fires; the consuming mount
 emits a `GridWarningEvent` of `kind: "action-confirm-dismissed"` (`reason: "target-removed"`).
 
@@ -91,10 +91,10 @@ a `preventDefault` flag a listener can set to suppress the native browser menu:
 first; a row that already belongs to an all-matching selection is **left untouched** so the
 bulk scope is not demoted.
 
-> **Header context menu (follow-up).** The headless `HBFSGridContextMenu` renders a surface only
+> **Header context menu (follow-up).** The headless `BMeshContextMenu` renders a surface only
 > for `row` and `cell` targets. `useContextMenuState` records the `header` target descriptor but
 > does **not** call `preventDefault` for it, so the browser's native menu still appears when you
-> right-click a header. Reusing the Phase 5 column menu (`HBFSGridColumnMenu`) as a controlled,
+> right-click a header. Reusing the Phase 5 column menu (`BMeshColumnMenu`) as a controlled,
 > anchor-positioned surface for the `header` target is a documented follow-up; until then,
 > right-clicking a header falls back to the native menu rather than showing nothing.
 
@@ -105,7 +105,7 @@ the focused cell, so the menu is reachable without a pointer.
 
 ### React hooks
 
-`@hbfs-grid/react` exposes two neutral hooks:
+`@bmesh/react` exposes two neutral hooks:
 
 - `useContextMenuState(api)` → `{ menu, close }`. Subscribes to all three channels and stores
   the open `OpenContextMenu` descriptor. It sets `preventDefault` for `row`/`cell` targets (whose
@@ -119,7 +119,7 @@ the focused cell, so the menu is reachable without a pointer.
 
 ## Selection-aware bulk toolbar
 
-`HBFSGridToolbar` (in `@hbfs-grid/react`) exposes a `GridToolbarContext` to its `renderStart` /
+`BMeshToolbar` (in `@bmesh/react`) exposes a `GridToolbarContext` to its `renderStart` /
 `renderEnd` slots. The `selection` sub-context is **selection-kind-agnostic** from day one:
 
 ```ts
@@ -155,30 +155,30 @@ produces it from the effective view filter (`gridApi.getEffectiveFilter()`). Pur
 drive membership and count; membership is enforced over **data rows only** at the cell and
 row call sites.
 
-## Headless vs `@hbfs-grid/base-ui`
+## Headless vs `@bmesh/base-ui`
 
 The shell works with zero optional packages — actions render as bare `<button>`s, the kebab
 is a bare disclosure, and you can subscribe to the context-menu events to mount your own
-menu. Or install `@hbfs-grid/base-ui` for the batteries-included BaseUI defaults:
+menu. Or install `@bmesh/base-ui` for the batteries-included BaseUI defaults:
 
-- `HBFSGridContextMenu` — BaseUI `Menu` mounted at the event's anchor rect for `row`/`cell`
+- `BMeshContextMenu` — BaseUI `Menu` mounted at the event's anchor rect for `row`/`cell`
   targets (returns nothing for `header`). Pass `requestConfirm` so menu-triggered actions that
   declare `requiresConfirm` gate on the confirm dialog, exactly like the inline action buttons.
-- `HBFSGridConfirmDialog` — BaseUI `AlertDialog` driven by `useConfirmDialogState`.
-- `HBFSGridBulkToolbar` — styled selection toolbar with per-action buttons (each `aria-busy` while
+- `BMeshConfirmDialog` — BaseUI `AlertDialog` driven by `useConfirmDialogState`.
+- `BMeshBulkToolbar` — styled selection toolbar with per-action buttons (each `aria-busy` while
   pending) and a clear button.
 
 To gate `requiresConfirm` row actions on the dialog, pass the same `requestConfirm` callback to
-both `<HBFSGrid requestConfirm={confirm.request} />` (the inline action buttons / kebab) and
-`<HBFSGridContextMenu requestConfirm={confirm.request} />` (the right-click menu), where
+both `<BMesh requestConfirm={confirm.request} />` (the inline action buttons / kebab) and
+`<BMeshContextMenu requestConfirm={confirm.request} />` (the right-click menu), where
 `confirm = useConfirmDialogState(api)`.
 
-`@hbfs-grid/react` never depends on BaseUI; only `@hbfs-grid/base-ui` carries the BaseUI peer.
+`@bmesh/react` never depends on BaseUI; only `@bmesh/base-ui` carries the BaseUI peer.
 
 ## Worked example
 
 `apps/examples/src/basic.tsx` wires all of the above: a `review` + `escalate` (confirm) row
 action set, a `writeOff` bulk action, `useContextMenuState`/`useConfirmDialogState`, the
-`HBFSGridContextMenu`/`HBFSGridConfirmDialog`/`HBFSGridBulkToolbar` defaults, and a live region for
+`BMeshContextMenu`/`BMeshConfirmDialog`/`BMeshBulkToolbar` defaults, and a live region for
 bulk-action announcements. Playwright + axe coverage lives in
-`apps/examples/tests/hbfs-grid-actions.spec.ts`.
+`apps/examples/tests/bmesh-actions.spec.ts`.

@@ -18,29 +18,29 @@ const declarationsFor = (css: string, selector: string): Map<string, string> => 
   return declarations;
 };
 
-describe("@hbfs-grid/themes baseline CSS", () => {
+describe("@bmesh/themes baseline CSS", () => {
   it("keeps reusable layout and focus baseline rules outside color theme scopes", () => {
     const tokensCss = readThemeCss("tokens.css");
-    const label = declarationsFor(tokensCss, ":where(.hbfs-grid-header-cell-label)");
+    const label = declarationsFor(tokensCss, ":where(.bmesh-header-cell-label)");
     expect(label.get("flex")).toBe("1 1 auto");
     expect(label.get("min-inline-size")).toBe("0");
     expect(label.get("overflow")).toBe("hidden");
     expect(label.get("text-overflow")).toBe("ellipsis");
     expect(label.get("white-space")).toBe("nowrap");
-    const headerCell = declarationsFor(tokensCss, ":where(.hbfs-grid-header-cell)");
+    const headerCell = declarationsFor(tokensCss, ":where(.bmesh-header-cell)");
     expect(headerCell.get("display")).toBe("flex");
     expect(headerCell.get("align-items")).toBe("center");
-    expect(declarationsFor(tokensCss, ":where(.hbfs-grid-row)").get("min-block-size")).toBe(
-      "var(--hbfs-grid-row-height)",
+    expect(declarationsFor(tokensCss, ":where(.bmesh-row)").get("min-block-size")).toBe(
+      "var(--bmesh-row-height)",
     );
     const cellPadding = declarationsFor(
       tokensCss,
-      ":where(.hbfs-grid-header-cell),\n:where(.hbfs-grid-cell)",
+      ":where(.bmesh-header-cell),\n:where(.bmesh-cell)",
     );
-    expect(cellPadding.get("padding-block")).toBe("var(--hbfs-grid-row-padding-block)");
-    expect(cellPadding.get("padding-inline")).toBe("var(--hbfs-grid-cell-padding-inline)");
-    expect(declarationsFor(tokensCss, ":where(.hbfs-grid-cell-focused)").get("outline")).toBe(
-      "var(--hbfs-grid-cell-focus-outline-width) solid var(--hbfs-grid-cell-focus-outline-color)",
+    expect(cellPadding.get("padding-block")).toBe("var(--bmesh-row-padding-block)");
+    expect(cellPadding.get("padding-inline")).toBe("var(--bmesh-cell-padding-inline)");
+    expect(declarationsFor(tokensCss, ":where(.bmesh-cell-focused)").get("outline")).toBe(
+      "var(--bmesh-cell-focus-outline-width) solid var(--bmesh-cell-focus-outline-color)",
     );
   });
 
@@ -49,29 +49,29 @@ describe("@hbfs-grid/themes baseline CSS", () => {
     const darkCss = readThemeCss("dark.css");
 
     for (const css of [lightCss, darkCss]) {
-      expect(css).not.toContain(".hbfs-grid-header-cell-label");
-      expect(css).not.toContain("padding-block: var(--hbfs-grid-row-padding-block)");
-      expect(css).not.toContain("min-block-size: var(--hbfs-grid-row-height)");
-      expect(css).not.toContain("outline: var(--hbfs-grid-cell-focus-outline-width)");
+      expect(css).not.toContain(".bmesh-header-cell-label");
+      expect(css).not.toContain("padding-block: var(--bmesh-row-padding-block)");
+      expect(css).not.toContain("min-block-size: var(--bmesh-row-height)");
+      expect(css).not.toContain("outline: var(--bmesh-cell-focus-outline-width)");
     }
   });
 
   it("defines the flash duration token in tokens.css and not in theme files", () => {
     const tokensCss = readThemeCss("tokens.css");
-    expect(declarationsFor(tokensCss, ":where(:root)").get("--hbfs-grid-cell-flash-duration")).toBe(
+    expect(declarationsFor(tokensCss, ":where(:root)").get("--bmesh-cell-flash-duration")).toBe(
       "600ms",
     );
     for (const file of ["light.css", "dark.css"]) {
-      expect(readThemeCss(file)).not.toContain("--hbfs-grid-cell-flash-duration:");
+      expect(readThemeCss(file)).not.toContain("--bmesh-cell-flash-duration:");
     }
   });
 
   it("defines up/down flash colors and a reduced-motion guard in each theme scope", () => {
     for (const file of ["light.css", "dark.css"]) {
       const css = readThemeCss(file);
-      expect(css).toContain('[data-hbfs-grid-cell-flash="up"]');
-      expect(css).toContain('[data-hbfs-grid-cell-flash="down"]');
-      expect(css).toContain('[data-hbfs-grid-cell-flash="neutral"]');
+      expect(css).toContain('[data-bmesh-cell-flash="up"]');
+      expect(css).toContain('[data-bmesh-cell-flash="down"]');
+      expect(css).toContain('[data-bmesh-cell-flash="neutral"]');
       expect(css).toContain("@keyframes");
       expect(css).toContain("prefers-reduced-motion");
     }
@@ -81,8 +81,8 @@ describe("@hbfs-grid/themes baseline CSS", () => {
     const tokensCss = readThemeCss("tokens.css");
     const root = declarationsFor(tokensCss, ":where(:root)");
     // The unstyled baseline must not paint striping or dividers — only theme scopes opt in.
-    expect(root.get("--hbfs-grid-row-stripe-bg")).toBe("transparent");
-    expect(root.get("--hbfs-grid-column-divider-color")).toBe("transparent");
+    expect(root.get("--bmesh-row-stripe-bg")).toBe("transparent");
+    expect(root.get("--bmesh-column-divider-color")).toBe("transparent");
   });
 
   it("gives each color theme a concrete (non-transparent) zebra and divider token value", () => {
@@ -90,10 +90,10 @@ describe("@hbfs-grid/themes baseline CSS", () => {
       const css = readThemeCss(file);
       const scope = declarationsFor(
         css,
-        `:where([data-hbfs-grid-theme="${file === "light.css" ? "light" : "dark"}"])`,
+        `:where([data-bmesh-theme="${file === "light.css" ? "light" : "dark"}"])`,
       );
-      const stripe = scope.get("--hbfs-grid-row-stripe-bg");
-      const divider = scope.get("--hbfs-grid-column-divider-color");
+      const stripe = scope.get("--bmesh-row-stripe-bg");
+      const divider = scope.get("--bmesh-column-divider-color");
       expect(stripe).toBeDefined();
       expect(stripe).not.toBe("transparent");
       expect(divider).toBeDefined();
@@ -106,8 +106,8 @@ describe("@hbfs-grid/themes baseline CSS", () => {
       const css = readThemeCss(file);
       // Striping must key off a parity attribute (rows are virtualized + absolutely positioned,
       // so :nth-child cannot drive it).
-      expect(css).toContain('data-hbfs-grid-row-parity="odd"');
-      expect(css).toContain("var(--hbfs-grid-row-stripe-bg)");
+      expect(css).toContain('data-bmesh-row-parity="odd"');
+      expect(css).toContain("var(--bmesh-row-stripe-bg)");
     }
   });
 
@@ -117,8 +117,8 @@ describe("@hbfs-grid/themes baseline CSS", () => {
     for (const file of ["light.css", "dark.css"]) {
       const css = readThemeCss(file);
       const theme = file === "light.css" ? "light" : "dark";
-      expect(css).toContain(`[data-hbfs-grid-theme="${theme}"] .hbfs-grid-row-selected`);
-      expect(css).toContain(`[data-hbfs-grid-theme="${theme}"] .hbfs-grid-row:hover`);
+      expect(css).toContain(`[data-bmesh-theme="${theme}"] .bmesh-row-selected`);
+      expect(css).toContain(`[data-bmesh-theme="${theme}"] .bmesh-row:hover`);
     }
   });
 
@@ -126,7 +126,7 @@ describe("@hbfs-grid/themes baseline CSS", () => {
     for (const file of ["light.css", "dark.css"]) {
       const css = readThemeCss(file);
       expect(css).toContain("border-inline-end");
-      expect(css).toContain("var(--hbfs-grid-column-divider-color)");
+      expect(css).toContain("var(--bmesh-column-divider-color)");
     }
   });
 
@@ -135,9 +135,9 @@ describe("@hbfs-grid/themes baseline CSS", () => {
     // ensures the selected background also covers pinned rows.
     for (const file of ["light.css", "dark.css"]) {
       const css = readThemeCss(file);
-      expect(css).toContain(".hbfs-grid-row-selected");
+      expect(css).toContain(".bmesh-row-selected");
       // Selected styling must also reach pinned rows so the band is consistent across panes.
-      expect(css).toContain(".hbfs-grid-pinned-row.hbfs-grid-row-selected");
+      expect(css).toContain(".bmesh-pinned-row.bmesh-row-selected");
     }
   });
 });

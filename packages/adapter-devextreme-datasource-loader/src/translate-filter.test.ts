@@ -1,4 +1,4 @@
-import { Operator, type FilterExpr } from "@hbfs-grid/core";
+import { Operator, type FilterExpr } from "@bmesh/core";
 import { describe, expect, it } from "vitest";
 import { translateFilter } from "./translate-filter";
 

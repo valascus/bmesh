@@ -1,14 +1,14 @@
 import { Menu } from "@base-ui/react/menu";
-import type { GridApi, RowAction } from "@hbfs-grid/core";
+import type { GridApi, RowAction } from "@bmesh/core";
 import {
   createActionRunner,
   runRowActionWithConfirm,
   type OpenContextMenu,
   type RequestConfirm,
-} from "@hbfs-grid/react";
+} from "@bmesh/react";
 import { useMemo, useRef } from "react";
 
-export interface HBFSGridContextMenuProps<TRow> {
+export interface BMeshContextMenuProps<TRow> {
   api: GridApi<TRow>;
   menu: OpenContextMenu;
   close: () => void;
@@ -21,13 +21,13 @@ export interface HBFSGridContextMenuProps<TRow> {
   requestConfirm?: RequestConfirm<TRow>;
 }
 
-export const HBFSGridContextMenu = <TRow,>({
+export const BMeshContextMenu = <TRow,>({
   api,
   menu,
   close,
   resolveRowActions,
   requestConfirm,
-}: HBFSGridContextMenuProps<TRow>) => {
+}: BMeshContextMenuProps<TRow>) => {
   const runner = useMemo(() => createActionRunner<TRow>({ api, onPendingChange: () => {} }), [api]);
   const confirmingRef = useRef<Set<string>>(new Set());
   if (menu.target !== "row" && menu.target !== "cell") return null;
@@ -57,11 +57,11 @@ export const HBFSGridContextMenu = <TRow,>({
               }) as DOMRect,
           }}
         >
-          <Menu.Popup data-hbfs-grid-context-menu="">
+          <Menu.Popup data-bmesh-context-menu="">
             {actions.map((action) => (
               <Menu.Item
                 key={action.id}
-                data-hbfs-grid-action-id={action.id}
+                data-bmesh-action-id={action.id}
                 onClick={() => {
                   runRowActionWithConfirm({
                     runner,

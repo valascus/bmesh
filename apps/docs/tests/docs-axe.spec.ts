@@ -1,12 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-const pages = [
-  "/hbfs-grid/",
-  "/hbfs-grid/getting-started",
-  "/hbfs-grid/faq",
-  "/hbfs-grid/headless-vs-batteries",
-];
+const pages = ["/bmesh/", "/bmesh/getting-started", "/bmesh/faq", "/bmesh/headless-vs-batteries"];
 
 for (const path of pages) {
   test(`${path} has zero axe violations`, async ({ page }) => {
@@ -16,7 +11,7 @@ for (const path of pages) {
       // Both rules below fire only on the @pagefind/default-ui search widget, whose markup
       // (`<input class="pagefind-ui__search-input" title="Search">`) is generated client-side
       // by the dependency with no prop/markup seam to inject a visible label or landmark.
-      // They are scoped out so the budget stays at zero violations for hbfs-grid-authored content.
+      // They are scoped out so the budget stays at zero violations for bmesh-authored content.
       .disableRules(["region", "label-title-only"])
       .analyze();
     expect(results.violations).toEqual([]);

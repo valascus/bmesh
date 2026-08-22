@@ -1,25 +1,25 @@
 {
-  "name": "@hbfs-grid/react",
+  "name": "@bmesh/react",
   "version": "0.0.0",
-  "description": "React shell for hbfs-grid: structural-CSS-only rendering with neutral slots, hooks, and events. Peer-deps React only.",
+  "description": "React shell for bmesh: structural-CSS-only rendering with neutral slots, hooks, and events. Peer-deps React only.",
   "keywords": [
+    "bmesh",
     "data-grid",
-    "hbfs-grid",
     "headless",
     "react",
     "table",
     "typescript",
     "virtualization"
   ],
-  "homepage": "https://github.com/hbfs-grid-io/hbfs-grid#readme",
+  "homepage": "https://github.com/valascus/bmesh#readme",
   "bugs": {
-    "url": "https://github.com/hbfs-grid-io/hbfs-grid/issues"
+    "url": "https://github.com/valascus/bmesh/issues"
   },
   "license": "MIT",
-  "author": "hbfs-grid contributors",
+  "author": "bmesh contributors",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/hbfs-grid-io/hbfs-grid.git",
+    "url": "git+https://github.com/valascus/bmesh.git",
     "directory": "packages/react"
   },
   "files": [
@@ -41,10 +41,10 @@
     "access": "public"
   },
   "scripts": {
-    "build": "cd ../.. && HBFS_GRID_TSDOWN_PACKAGE=react bun run build:packages"
+    "build": "cd ../.. && BMESH_TSDOWN_PACKAGE=react bun run build:packages"
   },
   "dependencies": {
-    "@hbfs-grid/core": "workspace:*"
+    "@bmesh/core": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

@@ -30,7 +30,7 @@ export const listPublishablePackages = (): readonly PublishablePackage[] => {
       continue;
     }
     if (raw.private === true) continue;
-    if (typeof raw.name !== "string" || !raw.name.startsWith("@hbfs-grid/")) continue;
+    if (typeof raw.name !== "string" || !raw.name.startsWith("@bmesh/")) continue;
     result.push({ name: raw.name, dir, version: raw.version ?? "0.0.0" });
   }
   return result.sort((a, b) => a.name.localeCompare(b.name));

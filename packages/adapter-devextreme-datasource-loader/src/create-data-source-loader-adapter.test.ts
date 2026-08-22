@@ -1,4 +1,4 @@
-import { type ColumnDef, Operator } from "@hbfs-grid/core";
+import { type ColumnDef, Operator } from "@bmesh/core";
 import { describe, expect, it, vi } from "vitest";
 import { createDataSourceLoaderAdapter } from "./create-data-source-loader-adapter";
 import type { DataSourceLoaderStore, LoadOptions, LoadResultObject } from "./load-options";

@@ -8,12 +8,12 @@ Ship `createGrid({ adapter, columns, initialState, ... }) → GridApi<TRow>`: a 
 
 ## Architecture
 
-- Respect ADR-0001: keep `@hbfs-grid/core` framework-agnostic. No DOM, no React, no browser globals are imported at module load. A `Scheduler` abstraction allows the runtime to schedule frame and timer work without depending on `requestAnimationFrame`/`setTimeout` directly; a default scheduler exposes those when present.
+- Respect ADR-0001: keep `@bmesh/core` framework-agnostic. No DOM, no React, no browser globals are imported at module load. A `Scheduler` abstraction allows the runtime to schedule frame and timer work without depending on `requestAnimationFrame`/`setTimeout` directly; a default scheduler exposes those when present.
 - Respect ADR-0002 (and its Phase 2 Refinements): the grid is a pull-model consumer of `Adapter`; the range planner is selected by `(pagination + totalCount)`; the query state machine preserves `lastGood` on `error`/`refreshing`; aborts caused by query supersession are transparent; `gridApi.invalidate()` and `gridApi.refetch()` are first-class.
 - Respect ADR-0003: live updates flow through a single patch queue, coalesced by `(rowId, field)` for `cell-update`, never coalesced for structural patches; `onInvalidate` wins over co-emitted patches.
 - Respect ADR-0006: surface `events.rowClick`, `events.rowFocus`, `events.scroll`, plus imperative `scrollToRow`, `focusRow`, `highlight`, `clearHighlight`. These are zero-cost when no subscriber is attached.
 - Respect ADR-0008: `Adapter.columns` is the schema authority; the grid declares a single `columns` array of `ColumnOverlay` entries; normalization runs at construction; saved state referencing View-only Columns is rejected.
-- Respect ADR-0009: introduce the generic `ColumnOverlay` type in `@hbfs-grid/core` carrying `formatValue` and per-type display config; the React-specific `renderCell` extension lands in Phase 3 (`@hbfs-grid/react`).
+- Respect ADR-0009: introduce the generic `ColumnOverlay` type in `@bmesh/core` carrying `formatValue` and per-type display config; the React-specific `renderCell` extension lands in Phase 3 (`@bmesh/react`).
 - Phase 2 incremental cursor mode is forward-only. The runtime stores `prevCursor` returned by adapters, but it does not issue backward cursor requests until a later phase with explicit restore/back-walk safeguards.
 
 ## Tech Stack
@@ -22,8 +22,8 @@ Ship `createGrid({ adapter, columns, initialState, ... }) → GridApi<TRow>`: a 
 - Language: TypeScript strict mode (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`).
 - Tests: Vitest with `environment: "node"` for core tests.
 - Coverage target: greater than 90 % statements on `src/grid/**`.
-- Build: `tsdown` (must learn to also build `src/testing/index.ts` so `@hbfs-grid/core/testing` ships).
-- Public subpath export: `@hbfs-grid/core/testing` for the manual scheduler.
+- Build: `tsdown` (must learn to also build `src/testing/index.ts` so `@bmesh/core/testing` ships).
+- Public subpath export: `@bmesh/core/testing` for the manual scheduler.
 
 ## Required Sub-Skill
 
@@ -42,16 +42,16 @@ If the superpowers workflow is available, use `executing-plans` (or `subagent-dr
 
 ## Public API Scope
 
-Add to `@hbfs-grid/core`'s public surface (from `src/index.ts`):
+Add to `@bmesh/core`'s public surface (from `src/index.ts`):
 
 - `createGrid<TRow>(options: CreateGridOptions<TRow>) → GridApi<TRow>` (throws `GridConfigError` on fatal configuration validation)
 - `GridConfigError` class (extends `Error`, carries a typed `GridError` on `.gridError`)
 - Types: `GridApi`, `GridSnapshot`, `GridQueryState`, `LastGoodSnapshot`, `CreateGridOptions`, `ColumnOverlay`, `NormalizedColumn`, `ViewportState`, `ColumnLayoutState`, `Scheduler`, `Observable`, `RowClickEvent`, `RowFocusEvent`, `GridScrollEvent`, `GridDiagnosticEvent`, `ScrollToRowOptions`, `FormatContext`.
 - Functions: `createDefaultScheduler()`, `canonicalizeQuery()`, `canonicalizeViewQuery()`, `canonicalizeRange()`, `validateSerializableValue()`, `normalizeColumns()`, `defaultFormatValue()`. (`selectPlanner` / `planRanges` / `computeTotalForScrollExtent` / `computeVisibleRange` / `computeColumnLayout` stay internal — used by `createGrid` only.)
-- `defaultFormatValue` lives in `@hbfs-grid/core` because ADR-0009 reserves human-readable string formatting for paths the React shell does not own (ARIA, copy-as-TSV, Excel display formatting, future non-React shells). The React renderer imports it; it never reaches back into the shell.
+- `defaultFormatValue` lives in `@bmesh/core` because ADR-0009 reserves human-readable string formatting for paths the React shell does not own (ARIA, copy-as-TSV, Excel display formatting, future non-React shells). The React renderer imports it; it never reaches back into the shell.
 - Update: `GridErrorKind` adds `"lifecycle"`.
 
-Add a new subpath `@hbfs-grid/core/testing` exporting:
+Add a new subpath `@bmesh/core/testing` exporting:
 
 - `createManualScheduler() → ManualScheduler` (with `tick()`, `advance(ms)`, `pendingFrameCount()`, `pendingTimerCount()`).
 
@@ -3023,7 +3023,7 @@ export default defineConfig(
 
 - [ ] **Step 5: Run `bun run build` and `bun run typecheck`**
 
-Expected: clean build emits `dist/index.js` and `dist/testing/index.js` for `@hbfs-grid/core`; typecheck passes for every package referencing the new exports.
+Expected: clean build emits `dist/index.js` and `dist/testing/index.js` for `@bmesh/core`; typecheck passes for every package referencing the new exports.
 
 - [ ] **Step 6: Commit**
 
@@ -3048,7 +3048,7 @@ bun run test:coverage
 bun run build
 ```
 
-Expected: lint clean, typecheck clean, all unit and contract tests green, coverage > 90 % on `src/grid/**`, build emits both dist bundles for `@hbfs-grid/core`.
+Expected: lint clean, typecheck clean, all unit and contract tests green, coverage > 90 % on `src/grid/**`, build emits both dist bundles for `@bmesh/core`.
 
 - [ ] **Step 3: Update `docs/plans/INDEX.md`** — flip Phase 2's status row to `⌛ plan written, implementation underway` (or `☑` after merge).
 
@@ -3070,15 +3070,15 @@ git commit -m "chore(core): finalize phase 2 api"
 - [ ] Per-range cache entries observe `loading | success | error`; grid-level `queryState` synthesizes `idle | loading | success | refreshing | error`; `lastGood` preserved on `error`/`refreshing`; aborted-by-supersession transitions are not surfaced.
 - [ ] During `refreshing` and `error`, `snapshot.rows` / `snapshot.rowsStartIndex` / `snapshot.rowIdByIndex` continue to reflect the previously rendered range until a new range's `commitSuccess` replaces them. Renderers read those three fields uniformly regardless of `queryState.kind`; `lastGood` is metadata, not a parallel render source.
 - [ ] `gridApi.getRow(rowId)` returns the row from the row cache (or `undefined` when not loaded); `gridApi.getFormattedCellValue(rowId, columnId)` resolves overlay `formatValue` (or `defaultFormatValue` for the schema type) and reads fresh state at call time so cell-update patches reflect immediately. Both are first-class Phase 2 methods.
-- [ ] `defaultFormatValue` is exported from `@hbfs-grid/core` with per-`ColumnType` defaults (Intl-cached number/currency/date, enum labels, boolean labels). The React shell imports it; core consumers (Phase 4 copy-as-TSV, Phase 15 Excel display mode, future non-React shells) reuse it.
+- [ ] `defaultFormatValue` is exported from `@bmesh/core` with per-`ColumnType` defaults (Intl-cached number/currency/date, enum labels, boolean labels). The React shell imports it; core consumers (Phase 4 copy-as-TSV, Phase 15 Excel display mode, future non-React shells) reuse it.
 - [ ] Patch queue coalesces cell/row patches correctly; structural patches preserve order; sparse-cache structural application either applies-locally or invalidates the affected range; backpressure triggers `onInvalidate` + diagnostic.
 - [ ] `onInvalidate` co-emitted with patches discards the patches and transitions to `refreshing`.
 - [ ] Multi-grid headless events (`events.rowClick`/`rowFocus`/`scroll`/`diagnostic`) deliver per-channel; `scrollToRow`/`focusRow` write intent to snapshot and respect strict "row must be loaded" semantics; `highlight`/`clearHighlight` round-trip through `snapshot.highlights`.
 - [ ] Query canonicalization is pure, rejects empty `and`/`or`, sorts+dedupes `in`/`notIn` arrays, preserves `between` order, encodes `Date`/`NaN`/`Infinity`, validates serializable values.
 - [ ] Column normalization rejects schema overrides, view-only `field` references, the three duplicate-id cases, and saved-state references to View-only Columns.
-- [ ] `@hbfs-grid/core/testing` exports `createManualScheduler` and the existing `adapterContract`; both packages build cleanly.
+- [ ] `@bmesh/core/testing` exports `createManualScheduler` and the existing `adapterContract`; both packages build cleanly.
 - [ ] Coverage > 90 % on `packages/core/src/grid/**`.
-- [ ] No DOM, React, or browser globals at module load (test by importing `@hbfs-grid/core` in a `node --experimental-vm-modules` script in CI; covered by Vitest's `node` environment).
+- [ ] No DOM, React, or browser globals at module load (test by importing `@bmesh/core` in a `node --experimental-vm-modules` script in CI; covered by Vitest's `node` environment).
 
 ## Risks And Mitigations
 

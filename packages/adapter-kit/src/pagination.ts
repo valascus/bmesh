@@ -5,7 +5,7 @@ import {
   type AdapterResult,
   type CursorRange,
   type OffsetRange,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 
 interface CursorPayload {
   offset: number;

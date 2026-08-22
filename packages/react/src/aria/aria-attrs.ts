@@ -1,4 +1,4 @@
-import type { SortClause } from "@hbfs-grid/core";
+import type { SortClause } from "@bmesh/core";
 
 export type AriaSortValue = "ascending" | "descending" | "none";
 

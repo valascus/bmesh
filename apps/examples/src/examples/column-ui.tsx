@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { HBFSGridColumnHeaderControls } from "@hbfs-grid/base-ui";
-import { HBFSGrid, useGridApi, type ColumnHeaderSlotContext } from "@hbfs-grid/react";
+import { BMeshColumnHeaderControls } from "@bmesh/base-ui";
+import { BMesh, useGridApi, type ColumnHeaderSlotContext } from "@bmesh/react";
 import "./styles";
 import {
   columns,
@@ -14,8 +14,8 @@ import { ExampleShell, GridFrame } from "./example-shell";
 
 /**
  * Column UI: column menu (pin / unpin / hide / group), header sort + multi-sort, resize, autosize,
- * and drag reorder affordances rendered via `HBFSGridColumnHeaderControls`. Covered by
- * hbfs-grid-column-ui.spec. DEV globals exposed for state assertions.
+ * and drag reorder affordances rendered via `BMeshColumnHeaderControls`. Covered by
+ * bmesh-column-ui.spec. DEV globals exposed for state assertions.
  */
 export const ColumnUiExample = () => {
   const [adapter] = useState(() => makeAdapter({ rows: sampleRows, columns }));
@@ -28,12 +28,12 @@ export const ColumnUiExample = () => {
   }, [api, adapter]);
 
   return (
-    <ExampleShell title="hbfs-grid — column UI">
+    <ExampleShell title="bmesh — column UI">
       <GridFrame>
-        <HBFSGrid
+        <BMesh
           api={api}
           renderColumnHeaderControls={(context: ColumnHeaderSlotContext<Row>) => (
-            <HBFSGridColumnHeaderControls context={context} />
+            <BMeshColumnHeaderControls context={context} />
           )}
         />
       </GridFrame>

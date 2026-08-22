@@ -1,18 +1,18 @@
-import type { GridApi } from "@hbfs-grid/core";
+import type { GridApi } from "@bmesh/core";
 
 export interface PrintGridOptions {
-  /** The element carrying the `hbfs-grid` class to flag for print. Defaults to the closest .hbfs-grid. */
+  /** The element carrying the `bmesh` class to flag for print. Defaults to the closest .bmesh. */
   root?: HTMLElement | null;
   /** Class toggled on the root during print. */
   printClassName?: string;
 }
 
-const DEFAULT_PRINT_CLASS = "hbfs-grid-print-mode";
+const DEFAULT_PRINT_CLASS = "bmesh-print-mode";
 
 const resolveRoot = (root: HTMLElement | null | undefined): HTMLElement | undefined => {
   if (root) return root;
   if (typeof document === "undefined") return undefined;
-  const found = document.querySelector<HTMLElement>(".hbfs-grid");
+  const found = document.querySelector<HTMLElement>(".bmesh");
   return found ?? undefined;
 };
 

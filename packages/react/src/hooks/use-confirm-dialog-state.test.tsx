@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { GridApi, GridWarningEvent } from "@hbfs-grid/core";
+import type { GridApi, GridWarningEvent } from "@bmesh/core";
 import { useConfirmDialogState } from "./use-confirm-dialog-state";
 
 interface Row {

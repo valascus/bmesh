@@ -1,9 +1,9 @@
-import { Operator, type FilterExpr, type Predicate } from "@hbfs-grid/core";
+import { Operator, type FilterExpr, type Predicate } from "@bmesh/core";
 import type { LoadFilter } from "./load-options";
 
 /**
  * Operator → DevExtreme loadOptions token. Mirrors the fixture's reverse
- * translator (`@hbfs-grid/core/testing` `operatorByLoadToken`): the supported set is
+ * translator (`@bmesh/core/testing` `operatorByLoadToken`): the supported set is
  * `= <> > >= < <= contains startswith endswith` plus the null forms below.
  * Operators outside this set (Between, In, NotIn) are intentionally absent so the
  * adapter only advertises what the loadOptions DSL can round-trip.

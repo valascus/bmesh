@@ -20,17 +20,17 @@ describe("deriveCellClasses", () => {
   it("returns static cellClassName plus matched cellClassRules in declaration order", () => {
     const classes = deriveCellClasses<Row>(
       {
-        cellClassName: "hbfs-grid-cell-tone-neutral",
+        cellClassName: "bmesh-cell-tone-neutral",
         cellClassRules: {
-          "hbfs-grid-cell-tone-danger": (value) => (value as number) < 0,
-          "hbfs-grid-cell-tone-success": (value) => (value as number) >= 0,
+          "bmesh-cell-tone-danger": (value) => (value as number) < 0,
+          "bmesh-cell-tone-success": (value) => (value as number) >= 0,
         },
       },
       -5,
       row,
       ctx,
     );
-    expect(classes).toEqual(["hbfs-grid-cell-tone-neutral", "hbfs-grid-cell-tone-danger"]);
+    expect(classes).toEqual(["bmesh-cell-tone-neutral", "bmesh-cell-tone-danger"]);
   });
 
   it("supports cellClassName as a callback receiving the raw value", () => {
@@ -108,13 +108,13 @@ describe("deriveRowClasses / deriveRowStyle", () => {
     expect(
       deriveRowClasses<Row>(
         {
-          rowClassName: "hbfs-grid-row-tone-neutral",
-          rowClassRules: { "hbfs-grid-row-tone-danger": (r) => r.amount < 0 },
+          rowClassName: "bmesh-row-tone-neutral",
+          rowClassRules: { "bmesh-row-tone-danger": (r) => r.amount < 0 },
         },
         row,
         ctx,
       ),
-    ).toEqual(["hbfs-grid-row-tone-neutral", "hbfs-grid-row-tone-danger"]);
+    ).toEqual(["bmesh-row-tone-neutral", "bmesh-row-tone-danger"]);
   });
 
   it("derives row style from a callback receiving the row", () => {

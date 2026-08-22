@@ -3,8 +3,8 @@ import {
   type ColumnFilterModel,
   type FormatContext,
   type NormalizedColumn,
-} from "@hbfs-grid/core";
-import type { MessageReader } from "../types/hbfs-grid-props";
+} from "@bmesh/core";
+import type { MessageReader } from "../types/bmesh-props";
 
 export interface FormatChipLabelInput<TRow> {
   column: NormalizedColumn<TRow>;

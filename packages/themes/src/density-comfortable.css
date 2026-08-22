@@ -1,6 +1,6 @@
-:where([data-hbfs-grid-density="comfortable"]) {
-  --hbfs-grid-row-height: 40px;
-  --hbfs-grid-row-padding-block: 8px;
-  --hbfs-grid-cell-padding-inline: 12px;
-  --hbfs-grid-font-size: var(--hbfs-grid-font-size-comfortable);
+:where([data-bmesh-density="comfortable"]) {
+  --bmesh-row-height: 40px;
+  --bmesh-row-padding-block: 8px;
+  --bmesh-cell-padding-inline: 12px;
+  --bmesh-font-size: var(--bmesh-font-size-comfortable);
 }

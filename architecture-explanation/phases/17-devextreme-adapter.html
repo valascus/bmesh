@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Phase 17 · DevExtreme adapter — bgrid Broadside</title>
+<title>Phase 17 · DevExtreme adapter — bmesh Broadside</title>
 <link rel="stylesheet" href="../assets/styles.css">
 </head>
 <body>
@@ -23,7 +23,7 @@
     <p class="kicker">Phase 17 of 22 · A migration path</p>
     <h1 class="article__hed">A drop-in for shops migrating from <em>DevExtreme</em> DataGrid.</h1>
     <p class="article__deck">
-      <code>@bgrid/adapter-devextreme</code> translates a <code>Query</code> into DevExtreme
+      <code>@bmesh/adapter-devextreme</code> translates a <code>Query</code> into DevExtreme
       <code>LoadOptions</code> — <code>skip</code>, <code>take</code>, <code>sort</code>,
       <code>filter</code>, <code>group</code>, <code>totalSummary</code>, <code>groupSummary</code>
       — and translates the response back into our row shape. Two flavors: CustomStore and
@@ -32,7 +32,7 @@
 
     <div class="article__byline">
       <span class="stamp">UPCOMING</span>
-      <span><b>Touches</b> — @bgrid/adapter-devextreme (new)</span>
+      <span><b>Touches</b> — @bmesh/adapter-devextreme (new)</span>
       <span><b>Prerequisites</b> — Phases 01, 08</span>
     </div>
 
@@ -45,9 +45,9 @@
 
     <p class="dropcap">
       DevExtreme is a long-running grid product in financial-services tooling. A drop-in
-      adapter shortens the migration to bgrid considerably. Filter operators map directly
+      adapter shortens the migration to bmesh considerably. Filter operators map directly
       (<code>eq</code> → <code>=</code>, <code>gt</code> → <code>&gt;</code>, etc.). Grouped
-      responses unwrap into bgrid's group-row shape; aggregates surface through the same
+      responses unwrap into bmesh's group-row shape; aggregates surface through the same
       paths used by <code>InMemoryAdapter</code> grouping.
     </p>
 
@@ -57,7 +57,7 @@
       <li>Response shape translation back to <code>GetRowsResponse</code>.</li>
       <li>CustomStore and ODataStore flavors via strategy.</li>
       <li>Filter operator mapping.</li>
-      <li>Group response unwrapping into the bgrid group-row shape.</li>
+      <li>Group response unwrapping into the bmesh group-row shape.</li>
     </ul>
 
     <h2><span class="num">§2</span>Exit criteria</h2>

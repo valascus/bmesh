@@ -4,10 +4,10 @@ import type {
   GroupChildren,
   GroupRow,
   GroupScopePart,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 
 /**
- * A server-emitted group node. Mirrors the shape `@hbfs-grid/core` projects but is
+ * A server-emitted group node. Mirrors the shape `@bmesh/core` projects but is
  * declared locally so adapter authors can hand the kit a plain tree without
  * importing the internal `GroupRow` constructors.
  */
@@ -21,7 +21,7 @@ export interface GroupNode {
 }
 
 /**
- * Encode a single group key. Matches `@hbfs-grid/core`'s `group-rows.ts` encoder for
+ * Encode a single group key. Matches `@bmesh/core`'s `group-rows.ts` encoder for
  * `undefined`, `NaN`, `bigint`, `Date`, and primitive keys. Adapters that emit
  * exotic keys (e.g. unregistered symbols) must pre-stringify them; the kit does
  * not reproduce the per-encoder symbol-id counter.
@@ -90,7 +90,7 @@ const buildLevel = <TRow>(
 
 /**
  * Reconstruct an adapter's server group tree into the core {@link GroupRow}
- * projection, assigning levels, composite ids (matching `@hbfs-grid/core`'s encoder
+ * projection, assigning levels, composite ids (matching `@bmesh/core`'s encoder
  * for primitive keys), paths, and aggregation records keyed by the requested
  * aggregation `as` names.
  */

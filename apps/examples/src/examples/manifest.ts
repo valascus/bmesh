@@ -26,15 +26,15 @@ import { VirtualizationExample } from "./virtualization";
  * (`apps/docs`, via `getExampleById`) consume this manifest, so a doc page and its Playwright
  * fixture render byte-identical UI. Every existing `?example=<id>` fixture id is preserved here.
  *
- * `usesBatteries` marks entries that mount the optional batteries (`@hbfs-grid/themes` /
- * `@hbfs-grid/base-ui`). `batteries-basic` is the default; `headless-unstyled` is the deliberately
+ * `usesBatteries` marks entries that mount the optional batteries (`@bmesh/themes` /
+ * `@bmesh/base-ui`). `batteries-basic` is the default; `headless-unstyled` is the deliberately
  * unstyled, structural-CSS-only baseline.
  */
 export const examples: ExampleManifest = [
   {
     id: "batteries-basic",
     title: "Batteries-included grid",
-    summary: "The full grid with @hbfs-grid/themes and @hbfs-grid/base-ui controls mounted.",
+    summary: "The full grid with @bmesh/themes and @bmesh/base-ui controls mounted.",
     usesBatteries: true,
     component: BatteriesExample,
   },
@@ -148,7 +148,7 @@ export const examples: ExampleManifest = [
   {
     id: "finance",
     title: "Finance cells",
-    summary: "Status badges, signed deltas, and confidence bars from @hbfs-grid/finance.",
+    summary: "Status badges, signed deltas, and confidence bars from @bmesh/finance.",
     usesBatteries: true,
     component: FinanceExample,
   },
@@ -160,11 +160,11 @@ export const examples: ExampleManifest = [
     component: MultiGridExample,
   },
   // A dedicated themes demo (the pixel-stable VR fixture stays `basic`). This entry surfaces the
-  // active theme/density/direction so the @hbfs-grid/themes switching is visibly demonstrated.
+  // active theme/density/direction so the @bmesh/themes switching is visibly demonstrated.
   {
     id: "themes",
     title: "Themes",
-    summary: "Theme, density, and direction switching across the @hbfs-grid/themes stylesheets.",
+    summary: "Theme, density, and direction switching across the @bmesh/themes stylesheets.",
     usesBatteries: true,
     component: ThemesExample,
   },

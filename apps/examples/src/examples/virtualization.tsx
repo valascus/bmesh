@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
+import { BMesh, useGridApi } from "@bmesh/react";
 import "./styles";
 import { columns, getRowId, installDevGlobals, largeRows, makeAdapter, type Row } from "./fixtures";
 import { ExampleShell, GridFrame } from "./example-shell";
 
 /**
  * Virtualization: the 100k-row dataset to exercise windowed rendering and programmatic scrolling.
- * hbfs-grid-virtualization.spec asserts a bounded DOM row count and that `setViewport` / `scrollToRow`
+ * bmesh-virtualization.spec asserts a bounded DOM row count and that `setViewport` / `scrollToRow`
  * land the requested row in view. DEV globals exposed.
  */
 export const VirtualizationExample = () => {
@@ -20,9 +20,9 @@ export const VirtualizationExample = () => {
   }, [api, adapter]);
 
   return (
-    <ExampleShell title="hbfs-grid — virtualization">
+    <ExampleShell title="bmesh — virtualization">
       <GridFrame>
-        <HBFSGrid api={api} />
+        <BMesh api={api} />
       </GridFrame>
     </ExampleShell>
   );

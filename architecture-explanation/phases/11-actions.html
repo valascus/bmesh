@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Phase 11 · Actions, context menu, bulk toolbar — bgrid Broadside</title>
+<title>Phase 11 · Actions, context menu, bulk toolbar — bmesh Broadside</title>
 <link rel="stylesheet" href="../assets/styles.css">
 </head>
 <body>
@@ -31,7 +31,7 @@
 
     <div class="article__byline">
       <span class="stamp">UPCOMING</span>
-      <span><b>Touches</b> — @bgrid/react</span>
+      <span><b>Touches</b> — @bmesh/react</span>
       <span><b>Prerequisites</b> — Phases 04, 05, 06</span>
     </div>
 
@@ -55,7 +55,7 @@
     <ul>
       <li><strong>Actions column</strong> (<code>type: "actions"</code>): renders <code>actions[]</code> per row with <code>display=auto</code> — inline buttons up to a threshold, kebab menu beyond.</li>
       <li>Context-menu events: <code>onCellContextMenu</code>, <code>onRowContextMenu</code>, <code>onHeaderContextMenu</code> — all with anchor rects.</li>
-      <li><code>@bgrid/react/base-ui/context-menu</code> and <code>@bgrid/react/base-ui/confirm-dialog</code> subpath exports — BaseUI as a peer dep, no separate <code>@bgrid/base-ui</code> package.</li>
+      <li><code>@bmesh/react/base-ui/context-menu</code> and <code>@bmesh/react/base-ui/confirm-dialog</code> subpath exports — BaseUI as a peer dep, no separate <code>@bmesh/base-ui</code> package.</li>
       <li><strong><code>&lt;GridToolbar /&gt;</code></strong> component: declarative <code>bulkActions</code>, selection count display, clear button, <code>auto</code> button-vs-menu layout.</li>
       <li>All handlers receive <code>{ gridApi, refresh, closeMenu }</code>.</li>
     </ul>

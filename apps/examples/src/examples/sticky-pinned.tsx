@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
+import { BMesh, useGridApi } from "@bmesh/react";
 import "./styles";
 import {
   columns,
@@ -15,7 +15,7 @@ import { ExampleShell, GridFrame } from "./example-shell";
 
 /**
  * Sticky pinned: pinned start/end columns (id / status / actions) plus pinned summary rows
- * top and bottom. hbfs-grid-sticky-pinned.spec scrolls the viewport and asserts the header row and
+ * top and bottom. bmesh-sticky-pinned.spec scrolls the viewport and asserts the header row and
  * the pinned cell stay anchored. Uses the large dataset so vertical/horizontal scroll is real.
  */
 export const StickyPinnedExample = () => {
@@ -34,9 +34,9 @@ export const StickyPinnedExample = () => {
   }, [api, adapter]);
 
   return (
-    <ExampleShell title="hbfs-grid — sticky & pinned">
+    <ExampleShell title="bmesh — sticky & pinned">
       <GridFrame>
-        <HBFSGrid api={api} />
+        <BMesh api={api} />
       </GridFrame>
     </ExampleShell>
   );

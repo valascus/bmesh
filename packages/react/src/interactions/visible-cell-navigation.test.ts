@@ -1,4 +1,4 @@
-import type { GridSnapshot, NormalizedColumn } from "@hbfs-grid/core";
+import type { GridSnapshot, NormalizedColumn } from "@bmesh/core";
 import { describe, expect, it } from "vitest";
 import {
   getVisibleCellNavigationTarget,

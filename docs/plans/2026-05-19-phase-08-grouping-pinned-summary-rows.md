@@ -189,7 +189,7 @@ React:
 - Modify: `packages/react/src/interactions/use-grid-interactions.ts`
 - Modify: `packages/react/src/interactions/use-grid-interactions.test.tsx`
 - Modify: `packages/react/src/interactions/visible-cell-navigation.ts`
-- Modify: `packages/react/src/types/hbfs-grid-props.ts`
+- Modify: `packages/react/src/types/bmesh-props.ts`
 - Modify: `packages/react/src/index.ts`
 - Modify: `packages/react/src/styles.css`
 - Modify: `packages/react/src/styles.css.audit.test.ts`
@@ -203,7 +203,7 @@ BaseUI:
 Examples and docs:
 
 - Modify: `apps/examples/src/basic.tsx`
-- Create: `apps/examples/tests/hbfs-grid-grouping.spec.ts`
+- Create: `apps/examples/tests/bmesh-grouping.spec.ts`
 - Modify: `docs/plans/INDEX.md`
 
 ## Implementation Tasks
@@ -1005,7 +1005,7 @@ The group row renders:
 - `role="row"`
 - `aria-level={group.level + 1}`
 - `aria-expanded`
-- `data-hbfs-grid-row-id`
+- `data-bmesh-row-id`
 - a chevron button in the first visible column
 - group label as formatted key text
 - aggregate values in matching columns when `aggregation.as` matches a visible column id
@@ -1023,7 +1023,7 @@ Do not call `api.getRow` for group rows.
 
 Render `snapshot.pinnedTop` above the viewport and `snapshot.pinnedBottom` below it. Pinned rows use normal cells but do not receive selection handlers or range selection membership.
 
-Use `.hbfs-grid-pinned-top` / `.hbfs-grid-pinned-bottom` on the panels and `data-hbfs-grid-pinned-position="top|bottom"` for stable tests, matching the existing `data-hbfs-grid-*` selector convention. Pinned rows use `data-hbfs-grid-pinned-row-id`; they intentionally do not expose the generic `data-hbfs-grid-row-id` selector because pinned rows are outside the body row model and do not participate in row focus, selection, or scroll targeting.
+Use `.bmesh-pinned-top` / `.bmesh-pinned-bottom` on the panels and `data-bmesh-pinned-position="top|bottom"` for stable tests, matching the existing `data-bmesh-*` selector convention. Pinned rows use `data-bmesh-pinned-row-id`; they intentionally do not expose the generic `data-bmesh-row-id` selector because pinned rows are outside the body row model and do not participate in row focus, selection, or scroll targeting.
 
 - [x] **Step 6: Update ARIA row index accounting**
 
@@ -1097,7 +1097,7 @@ Expected: PASS.
 
 **Files:**
 
-- Modify: `packages/react/src/types/hbfs-grid-props.ts`
+- Modify: `packages/react/src/types/bmesh-props.ts`
 - Modify: `packages/react/src/column-ui/column-actions.ts`
 - Modify: `packages/react/src/column-ui/column-actions.test.ts`
 - Modify: `packages/react/src/components/header-cell.tsx`
@@ -1111,14 +1111,14 @@ Add to `packages/base-ui/src/column-menu.test.tsx`:
 
 ```tsx
 it("shows group-by when grouping is supported and the column is field-backed", async () => {
-  render(<HBFSGridColumnMenu context={makeContext({ canGroup: true, grouped: false })} defaultOpen />);
+  render(<BMeshColumnMenu context={makeContext({ canGroup: true, grouped: false })} defaultOpen />);
 
   expect(screen.getByRole("menuitem", { name: "Group by Status" })).toBeInTheDocument();
 });
 
 it("hides group-by when grouping is unsupported", () => {
   render(
-    <HBFSGridColumnMenu context={makeContext({ canGroup: false, grouped: false })} defaultOpen />,
+    <BMeshColumnMenu context={makeContext({ canGroup: false, grouped: false })} defaultOpen />,
   );
 
   expect(screen.queryByRole("menuitem", { name: /Group by/i })).not.toBeInTheDocument();
@@ -1171,7 +1171,7 @@ Expected: PASS.
 **Files:**
 
 - Modify: `apps/examples/src/basic.tsx`
-- Create: `apps/examples/tests/hbfs-grid-grouping.spec.ts`
+- Create: `apps/examples/tests/bmesh-grouping.spec.ts`
 - Modify: `docs/plans/INDEX.md`
 
 - [x] **Step 1: Add a grouped example scenario**
@@ -1192,7 +1192,7 @@ Add visible data that demonstrates:
 
 - [x] **Step 2: Write Playwright tests**
 
-Create `apps/examples/tests/hbfs-grid-grouping.spec.ts`:
+Create `apps/examples/tests/bmesh-grouping.spec.ts`:
 
 ```ts
 import { expect, test } from "@playwright/test";
@@ -1203,13 +1203,13 @@ test("groups, expands, and renders pinned summary rows", async ({ page }) => {
   await page.getByRole("button", { name: /Column menu: Status/i }).click();
   await page.getByRole("menuitem", { name: /Group by Status/i }).click();
 
-  const groupRow = page.locator('[data-hbfs-grid-row-id^="group:"]').first();
+  const groupRow = page.locator('[data-bmesh-row-id^="group:"]').first();
   await expect(groupRow).toHaveAttribute("aria-expanded", "false");
   await groupRow.getByRole("button").click();
   await expect(groupRow).toHaveAttribute("aria-expanded", "true");
 
-  await expect(page.locator('[data-hbfs-grid-pinned-position="top"]')).toBeVisible();
-  await expect(page.locator('[data-hbfs-grid-pinned-position="bottom"]')).toBeVisible();
+  await expect(page.locator('[data-bmesh-pinned-position="top"]')).toBeVisible();
+  await expect(page.locator('[data-bmesh-pinned-position="bottom"]')).toBeVisible();
 });
 ```
 

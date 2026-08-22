@@ -6,7 +6,7 @@ import {
   type GridApi,
   type GridWarningEvent,
   type StateFieldKey,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 
 // The library tsconfig does not pull in `vite/client`, so augment `import.meta.env`
 // locally. Vite (and Vitest) statically replace the literal `import.meta.env.DEV`
@@ -121,7 +121,7 @@ export const useUrlState = <TRow>(api: GridApi<TRow>, opts?: UseUrlStateOptions)
             sensitiveWarnedRef.current = true;
             // eslint-disable-next-line no-console
             console.warn(
-              `[hbfs-grid] useUrlState is serializing a filter value for sensitive column(s): ${leaked.join(
+              `[bmesh] useUrlState is serializing a filter value for sensitive column(s): ${leaked.join(
                 ", ",
               )}. The value is written to the URL without redaction.`,
             );

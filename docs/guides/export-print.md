@@ -1,9 +1,9 @@
 # Export & print
 
-hbfs-grid exports the data you are looking at — not just the current virtual page — and
+bmesh exports the data you are looking at — not just the current virtual page — and
 prints the full grid by temporarily devirtualizing it. Export logic lives in
-`@hbfs-grid/core`; `downloadBlob` and `printGrid` live in `@hbfs-grid/react`; the optional
-`@hbfs-grid/export-excel` package wraps ExcelJS; `@hbfs-grid/base-ui` ships an Export menu.
+`@bmesh/core`; `downloadBlob` and `printGrid` live in `@bmesh/react`; the optional
+`@bmesh/export-excel` package wraps ExcelJS; `@bmesh/base-ui` ships an Export menu.
 
 ## The export request
 
@@ -81,7 +81,7 @@ written as `-5`, never `'-5`. The same sanitizer backs copy-as-TSV string cells.
 ## Downloading
 
 ```ts
-import { downloadBlob } from "@hbfs-grid/react";
+import { downloadBlob } from "@bmesh/react";
 
 if (result.ok) {
   downloadBlob(result.value.content, "export.csv", "text/csv;charset=utf-8");
@@ -91,15 +91,15 @@ if (result.ok) {
 `downloadBlob` accepts a `string`, `Blob`, or `Uint8Array`, creates an object URL,
 clicks a transient anchor, and revokes the URL.
 
-## Excel (optional `@hbfs-grid/export-excel`)
+## Excel (optional `@bmesh/export-excel`)
 
-ExcelJS is a **peer dependency** of `@hbfs-grid/export-excel`; install it alongside. Excel
+ExcelJS is a **peer dependency** of `@bmesh/export-excel`; install it alongside. Excel
 cells are written **native-typed** (numbers/Dates stay typed; only string cells are
 formula-sanitized). Wire the workbook builder through the `buildContent` seam so
-`@hbfs-grid/react` never imports the Excel package:
+`@bmesh/react` never imports the Excel package:
 
 ```ts
-import { buildExcelWorkbook } from "@hbfs-grid/export-excel";
+import { buildExcelWorkbook } from "@bmesh/export-excel";
 
 const result = await api.exportData({
   format: "xlsx",
@@ -123,33 +123,33 @@ workbook.
 ## Printing
 
 ```ts
-import { printGrid } from "@hbfs-grid/react";
+import { printGrid } from "@bmesh/react";
 
 const restore = printGrid(api); // returns an idempotent manual restore()
 ```
 
-`printGrid` devirtualizes the grid (adds the `hbfs-grid-print-mode` class, expands the
+`printGrid` devirtualizes the grid (adds the `bmesh-print-mode` class, expands the
 viewport to its full extent so the row pool mounts every loaded row), calls
 `window.print()`, then **restores** print-mode/scroll/focused-cell state on the one-shot
 `afterprint` event. Restoration is **idempotent** (guarded so the `try/finally` path and
 the `afterprint` listener cannot restore twice) and runs even if printing is unavailable
 or throws — a cancelled or failed print never leaves the grid devirtualized.
 
-The print stylesheet ships from `@hbfs-grid/themes/print.css`.
+The print stylesheet ships from `@bmesh/themes/print.css`.
 
 ## Base-UI Export menu
 
-`@hbfs-grid/base-ui` provides a ready-made menu bound to `exportData` / `printGrid`:
+`@bmesh/base-ui` provides a ready-made menu bound to `exportData` / `printGrid`:
 
 ```tsx
-import { HBFSGridExportMenu } from "@hbfs-grid/base-ui";
+import { BMeshExportMenu } from "@bmesh/base-ui";
 
-<HBFSGridExportMenu api={api} fileName="rows" xlsxBuilder={buildExcelWorkbook} />;
+<BMeshExportMenu api={api} fileName="rows" xlsxBuilder={buildExcelWorkbook} />;
 ```
 
 The CSV and Print items always render; the Excel item appears only when an
-`xlsxBuilder` is supplied (the menu itself never imports `@hbfs-grid/export-excel`). Item
-labels read from the grid's message catalog (`hbfs-grid.export.{menuLabel,csv,excel,print}`)
+`xlsxBuilder` is supplied (the menu itself never imports `@bmesh/export-excel`). Item
+labels read from the grid's message catalog (`bmesh.export.{menuLabel,csv,excel,print}`)
 with English fallbacks.
 
 ## Deferred

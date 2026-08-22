@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ADR-0007 · v1 scope — finance-ready, with seams for the rest — bgrid Broadside</title>
+<title>ADR-0007 · v1 scope — finance-ready, with seams for the rest — bmesh Broadside</title>
 <link rel="stylesheet" href="../assets/styles.css">
 </head>
 <body>
@@ -23,7 +23,7 @@
     <p class="kicker">Decision Record · No. 7</p>
     <h1 class="article__hed">v1 is <em>finance-ready</em>; the bigger finance dreams are <em>seamed in</em>, not in scope.</h1>
     <p class="article__deck">
-      A finance platform can be built on top of bgrid v1 without reinventing
+      A finance platform can be built on top of bmesh v1 without reinventing
       grid-shaped infrastructure. Bigger workloads — pivot tables, regulatory blotters,
       derivatives risk grids, OMS — will eventually want features we are deliberately
       deferring. Each deferred feature has a documented seam already in v1, so it
@@ -71,26 +71,26 @@
           </tr>
         </thead>
         <tbody style="font-size:14.5px;">
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Pull-model adapter contract with capability negotiation</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Tree filter expressions, multi-sort, server-side grouping &amp; aggregations</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Live updates via mixed <code>Patch</code> types</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Fixed-height DOM rendering, virtualization, sticky header, pinned columns</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/react</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Bounded variable-height Detail Rows</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/react</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Row multi-select + Excel-style range selection + copy-as-TSV</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/react</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">All-Matching Selection (select-all-across-pages)</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">GridToolbar with declarative bulk actions, BaseUI confirm dialog</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/react</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Actions column + row context menu</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core + @bgrid/react</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Conditional formatting (cellClassRules, rowClassRules)</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Pinned Summary Rows (top &amp; bottom)</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">CSV export + adapter export</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Excel export</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/export-excel</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Print stylesheet</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/themes</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Multi-grid coordinator with M:N MatchSet, partner-row highlight</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/multi-grid</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Finance cell renderers (Status Badge, Confidence, Delta)</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/finance + @bgrid/themes</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">WAI-ARIA grid pattern, keyboard map, live announcements</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/react</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><code>Intl.*</code> value formatting, flat <code>messages</code> map, RTL</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core + @bgrid/react</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Versioned JSON Grid State + <code>useUrlState</code> hook</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bgrid/core + @bgrid/react</td></tr>
-          <tr><td style="padding:10px 14px;">AbortSignal-threaded queries with typed GridError</td><td style="padding:10px 14px;font-family:var(--mono);font-size:12px;">@bgrid/core</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Pull-model adapter contract with capability negotiation</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/core</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Tree filter expressions, multi-sort, server-side grouping &amp; aggregations</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/core</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Live updates via mixed <code>Patch</code> types</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/core</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Fixed-height DOM rendering, virtualization, sticky header, pinned columns</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/react</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Bounded variable-height Detail Rows</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/react</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Row multi-select + Excel-style range selection + copy-as-TSV</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/react</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">All-Matching Selection (select-all-across-pages)</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/core</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">GridToolbar with declarative bulk actions, BaseUI confirm dialog</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/react</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Actions column + row context menu</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/core + @bmesh/react</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Conditional formatting (cellClassRules, rowClassRules)</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/core</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Pinned Summary Rows (top &amp; bottom)</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/core</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">CSV export + adapter export</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/core</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Excel export</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/export-excel</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Print stylesheet</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/themes</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Multi-grid coordinator with M:N MatchSet, partner-row highlight</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/multi-grid</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Finance cell renderers (Status Badge, Confidence, Delta)</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/finance + @bmesh/themes</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">WAI-ARIA grid pattern, keyboard map, live announcements</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/react</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><code>Intl.*</code> value formatting, flat <code>messages</code> map, RTL</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/core + @bmesh/react</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);">Versioned JSON Grid State + <code>useUrlState</code> hook</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);font-family:var(--mono);font-size:12px;">@bmesh/core + @bmesh/react</td></tr>
+          <tr><td style="padding:10px 14px;">AbortSignal-threaded queries with typed GridError</td><td style="padding:10px 14px;font-family:var(--mono);font-size:12px;">@bmesh/core</td></tr>
         </tbody>
       </table>
     </div>
@@ -132,8 +132,8 @@
           <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>Variable-height-default rendering</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">MVP picked fixed-height for perf and predictable scroll</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Renderer Mode abstraction; <code>MeasuredHeightDomRenderer</code> is a known future mode</td></tr>
           <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>Canvas rendering</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Reserved for million-row extreme density</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Renderer Mode abstraction; <code>CanvasRenderer</code> is a known future mode</td></tr>
           <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>Multi-user collaboration / presence</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">App territory, mostly</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);"><code>subscribe()</code> Patch model can be extended with presence events</td></tr>
-          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>GraphQL adapter</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Cursor pagination is in the contract; we just don't ship the package</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Pagination contract handles cursor mode; <code>@bgrid/adapter-graphql</code> is a known future package</td></tr>
-          <tr><td style="padding:10px 14px;"><b>OData adapter</b></td><td style="padding:10px 14px;color:var(--ink-mid);">Same</td><td style="padding:10px 14px;color:var(--ink-mid);">Same. <code>@bgrid/adapter-odata</code> known.</td></tr>
+          <tr><td style="padding:10px 14px;border-bottom:1px solid var(--rule);"><b>GraphQL adapter</b></td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Cursor pagination is in the contract; we just don't ship the package</td><td style="padding:10px 14px;border-bottom:1px solid var(--rule);color:var(--ink-mid);">Pagination contract handles cursor mode; <code>@bmesh/adapter-graphql</code> is a known future package</td></tr>
+          <tr><td style="padding:10px 14px;"><b>OData adapter</b></td><td style="padding:10px 14px;color:var(--ink-mid);">Same</td><td style="padding:10px 14px;color:var(--ink-mid);">Same. <code>@bmesh/adapter-odata</code> known.</td></tr>
         </tbody>
       </table>
     </div>
@@ -160,7 +160,7 @@
       <li>
         <span class="strike">"Finance-only library, drop the 'generic grid' framing"</span>
         <span>Rejected. The abstractions — Adapter, Capabilities, column types —
-          are generic on purpose. <code>@bgrid/finance</code> and <code>@bgrid/multi-grid</code>
+          are generic on purpose. <code>@bmesh/finance</code> and <code>@bmesh/multi-grid</code>
           are add-ons, not the core identity.</span>
       </li>
     </ul>

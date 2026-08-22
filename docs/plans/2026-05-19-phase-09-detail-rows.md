@@ -23,7 +23,7 @@
 - `packages/react/src/components/row-pool.tsx`
 - `packages/react/src/components/viewport.tsx`
 - `packages/react/src/interactions/use-grid-interactions.ts`
-- `packages/react/src/types/hbfs-grid-props.ts`
+- `packages/react/src/types/bmesh-props.ts`
 
 ## Prerequisites
 
@@ -94,7 +94,7 @@ Detail row ids use:
 export const getDetailRowId = (parentRowId: string): string => `detail:${parentRowId}`;
 ```
 
-Add to `HBFSGridProps<TRow>`:
+Add to `BMeshProps<TRow>`:
 
 ```ts
 renderDetail?: (context: DetailRendererContext<TRow>) => ReactNode;
@@ -141,14 +141,14 @@ React:
 - Modify: `packages/react/src/interactions/use-grid-interactions.test.tsx`
 - Modify: `packages/react/src/interactions/copy-tsv.ts`
 - Modify: `packages/react/src/interactions/copy-tsv.test.ts`
-- Modify: `packages/react/src/types/hbfs-grid-props.ts`
+- Modify: `packages/react/src/types/bmesh-props.ts`
 - Modify: `packages/react/src/index.ts`
 - Modify: `packages/react/src/styles.css`
 
 Examples:
 
 - Modify: `apps/examples/src/basic.tsx`
-- Create: `apps/examples/tests/hbfs-grid-detail-rows.spec.ts`
+- Create: `apps/examples/tests/bmesh-detail-rows.spec.ts`
 - Modify: `docs/plans/INDEX.md`
 
 ## Implementation Tasks
@@ -317,7 +317,7 @@ Expected: PASS.
 
 - Create: `packages/react/src/components/detail-row.tsx`
 - Create: `packages/react/src/components/detail-row.test.tsx`
-- Modify: `packages/react/src/types/hbfs-grid-props.ts`
+- Modify: `packages/react/src/types/bmesh-props.ts`
 - Modify: `packages/react/src/components/row-pool.tsx`
 - Modify: `packages/react/src/index.ts`
 - Modify: `packages/react/src/styles.css`
@@ -337,7 +337,7 @@ it("renders detail content in a full-width grid row", () => {
     />,
   );
 
-  expect(screen.getByRole("row")).toHaveAttribute("data-hbfs-grid-row-id", "detail:a");
+  expect(screen.getByRole("row")).toHaveAttribute("data-bmesh-row-id", "detail:a");
   expect(screen.getByRole("gridcell")).toHaveTextContent("Audit trail");
 });
 ```
@@ -350,7 +350,7 @@ Expected: FAIL because `DetailRow` does not exist.
 
 - [ ] **Step 3: Add React props**
 
-Add `renderDetail`, `detailRowEstimatedHeight`, `detailRowMinHeight`, and `detailRowMaxHeight` to controlled and inline `HBFSGridProps`.
+Add `renderDetail`, `detailRowEstimatedHeight`, `detailRowMinHeight`, and `detailRowMaxHeight` to controlled and inline `BMeshProps`.
 
 - [ ] **Step 4: Render detail rows in `RowPool`**
 
@@ -475,7 +475,7 @@ Expected: PASS.
 **Files:**
 
 - Modify: `apps/examples/src/basic.tsx`
-- Create: `apps/examples/tests/hbfs-grid-detail-rows.spec.ts`
+- Create: `apps/examples/tests/bmesh-detail-rows.spec.ts`
 - Modify: `docs/plans/INDEX.md`
 
 - [ ] **Step 1: Add detail content to the example**
@@ -484,7 +484,7 @@ Expected: PASS.
 
 - [ ] **Step 2: Write Playwright coverage**
 
-Create `apps/examples/tests/hbfs-grid-detail-rows.spec.ts`:
+Create `apps/examples/tests/bmesh-detail-rows.spec.ts`:
 
 ```ts
 import { expect, test } from "@playwright/test";
@@ -492,15 +492,15 @@ import { expect, test } from "@playwright/test";
 test("expands, measures, and collapses detail rows", async ({ page }) => {
   await page.goto("/");
 
-  const firstRow = page.locator("[data-hbfs-grid-row-id]").first();
+  const firstRow = page.locator("[data-bmesh-row-id]").first();
   await firstRow.focus();
   await page.keyboard.press("ArrowRight");
 
-  await expect(page.locator('[data-hbfs-grid-row-id^="detail:"]').first()).toBeVisible();
+  await expect(page.locator('[data-bmesh-row-id^="detail:"]').first()).toBeVisible();
   await expect(firstRow).toHaveAttribute("aria-expanded", "true");
 
   await page.keyboard.press("ArrowLeft");
-  await expect(page.locator('[data-hbfs-grid-row-id^="detail:"]')).toHaveCount(0);
+  await expect(page.locator('[data-bmesh-row-id^="detail:"]')).toHaveCount(0);
 });
 ```
 

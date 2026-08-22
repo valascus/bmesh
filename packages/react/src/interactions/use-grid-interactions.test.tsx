@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot, GroupRow, NormalizedColumn, Selection } from "@hbfs-grid/core";
+import type { GridApi, GridSnapshot, GroupRow, NormalizedColumn, Selection } from "@bmesh/core";
 import { useGridInteractions } from "./use-grid-interactions";
 
 interface Row {
@@ -107,7 +107,8 @@ const makeApi = (initialSnapshot: GridSnapshot<Row> = baseSnapshot()) => {
     // Cache-wide range resolver: spans rowRange when present (a logical id set wider than the
     // mounted rowIdByIndex window), otherwise the visible window. Mirrors api.getRowRangeIds.
     getRowRangeIds: vi.fn((anchorId: string, focusId: string): readonly string[] | undefined => {
-      const order = (snapshot as { rowRange?: readonly string[] }).rowRange ?? snapshot.rowIdByIndex;
+      const order =
+        (snapshot as { rowRange?: readonly string[] }).rowRange ?? snapshot.rowIdByIndex;
       const anchorIndex = order.indexOf(anchorId);
       const focusIndex = order.indexOf(focusId);
       if (anchorIndex === -1 || focusIndex === -1) return undefined;
@@ -536,17 +537,17 @@ describe("useGridInteractions", () => {
       const interactions = useGridInteractions(api);
       return (
         <div data-testid="viewport" onKeyDown={interactions.onViewportKeyDown}>
-          <div data-hbfs-grid-row-id="r1">
+          <div data-bmesh-row-id="r1">
             <div
-              data-hbfs-grid-column-id="id:1"
+              data-bmesh-column-id="id:1"
               ref={(el) => {
                 if (el) el.getBoundingClientRect = () => rectFor("r1-cell");
               }}
             />
           </div>
-          <div data-hbfs-grid-row-id="r2">
+          <div data-bmesh-row-id="r2">
             <div
-              data-hbfs-grid-column-id="id:1"
+              data-bmesh-column-id="id:1"
               ref={(el) => {
                 if (el) el.getBoundingClientRect = () => rectFor("r2-cell");
               }}

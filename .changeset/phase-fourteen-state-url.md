@@ -1,6 +1,6 @@
 ---
-"@hbfs-grid/core": minor
-"@hbfs-grid/react": minor
+"@bmesh/core": minor
+"@bmesh/react": minor
 ---
 
 Add state persistence + URL sync: a base64url Date/bigint state codec

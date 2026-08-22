@@ -1,4 +1,4 @@
-import type { GridApi } from "@hbfs-grid/core";
+import type { GridApi } from "@bmesh/core";
 import { buildMatchIndex } from "./match-set";
 import type {
   CreateMultiGridOptions,
@@ -9,8 +9,8 @@ import type {
 } from "./types";
 
 // A classList token (no leading dot). The T0.7 composer applies it verbatim to the public
-// `.hbfs-grid-row` box; the CSS selector in @hbfs-grid/themes is `.hbfs-grid-paired-highlight`.
-const DEFAULT_HIGHLIGHT_CLASS = "hbfs-grid-paired-highlight";
+// `.bmesh-row` box; the CSS selector in @bmesh/themes is `.bmesh-paired-highlight`.
+const DEFAULT_HIGHLIGHT_CLASS = "bmesh-paired-highlight";
 
 /**
  * Classifies a partner row by render tier using public API only:

@@ -1,10 +1,10 @@
-import type { GroupNode } from "@hbfs-grid/adapter-kit";
-import { err, gridError, ok, type AdapterResult, type Query } from "@hbfs-grid/core";
+import type { GroupNode } from "@bmesh/adapter-kit";
+import { err, gridError, ok, type AdapterResult, type Query } from "@bmesh/core";
 
 /**
  * Normalized REST envelope the adapter feeds into the kit's `buildGroupRows` /
  * flat-row projection. A flat query expects `rows`; a grouped query expects
- * `groups` (each a {@link GroupNode}). Mirrors the `@hbfs-grid/core/testing` fixture's
+ * `groups` (each a {@link GroupNode}). Mirrors the `@bmesh/core/testing` fixture's
  * `POST /rest/rows` response shape: `{ rows | groups, totalCount?, groupCount? }`.
  */
 export interface RestResponseEnvelope<TRow> {

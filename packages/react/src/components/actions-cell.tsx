@@ -1,6 +1,6 @@
 import { useMemo, useReducer, useRef, useState } from "react";
-import type { ActionContext, GridApi, RowAction } from "@hbfs-grid/core";
-import { resolveRowActionState } from "@hbfs-grid/core";
+import type { ActionContext, GridApi, RowAction } from "@bmesh/core";
+import { resolveRowActionState } from "@bmesh/core";
 import { createActionRunner } from "../interactions/action-runner";
 import { runRowActionWithConfirm, type RequestConfirm } from "../interactions/run-row-action";
 
@@ -66,8 +66,8 @@ export const ActionsCell = <TRow,>({
       <button
         key={action.id}
         type="button"
-        className={`hbfs-grid-action-button${action.tone ? ` hbfs-grid-cell-tone-${action.tone}` : ""}`}
-        data-hbfs-grid-action-id={action.id}
+        className={`bmesh-action-button${action.tone ? ` bmesh-cell-tone-${action.tone}` : ""}`}
+        data-bmesh-action-id={action.id}
         disabled={disabled || pending}
         aria-busy={pending ? "true" : undefined}
         onClick={() => run(action)}
@@ -78,22 +78,22 @@ export const ActionsCell = <TRow,>({
   };
 
   if (visible.length <= displayMax) {
-    return <div className="hbfs-grid-actions-cell">{visible.map(renderButton)}</div>;
+    return <div className="bmesh-actions-cell">{visible.map(renderButton)}</div>;
   }
 
   if (renderKebab) {
     return (
-      <div className="hbfs-grid-actions-cell">
+      <div className="bmesh-actions-cell">
         {renderKebab({ actions: visible, run, isPending: (id) => runner.isPending(id) })}
       </div>
     );
   }
 
   return (
-    <div className="hbfs-grid-actions-cell">
+    <div className="bmesh-actions-cell">
       <button
         type="button"
-        className="hbfs-grid-actions-kebab"
+        className="bmesh-actions-kebab"
         aria-label="More actions"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -102,7 +102,7 @@ export const ActionsCell = <TRow,>({
         &#8942;
       </button>
       {open ? (
-        <div role="menu" className="hbfs-grid-actions-kebab-menu">
+        <div role="menu" className="bmesh-actions-kebab-menu">
           {visible.map((action) => {
             const { disabled } = resolveRowActionState(action, row, ctx);
             return (
@@ -110,7 +110,7 @@ export const ActionsCell = <TRow,>({
                 key={action.id}
                 type="button"
                 role="menuitem"
-                data-hbfs-grid-action-id={action.id}
+                data-bmesh-action-id={action.id}
                 disabled={disabled || runner.isPending(action.id)}
                 aria-busy={runner.isPending(action.id) ? "true" : undefined}
                 onClick={() => run(action)}

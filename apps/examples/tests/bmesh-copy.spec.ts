@@ -4,9 +4,9 @@ test("copies the selected cell range as TSV", async ({ context, page }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/?example=interactions");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
-  await expect(page.locator('[data-hbfs-grid-row-id="0"]')).toBeVisible();
+  await expect(page.locator('[data-bmesh-row-id="0"]')).toBeVisible();
 
-  await page.locator(".hbfs-grid-viewport").focus();
+  await page.locator(".bmesh-viewport").focus();
   await page.evaluate(() => {
     (
       window as unknown as {
@@ -27,10 +27,10 @@ test("copies the selected cell range as TSV", async ({ context, page }) => {
 test("announces Ctrl+C when no cell or range is selected", async ({ page }) => {
   await page.goto("/?example=interactions");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
-  await expect(page.locator('[data-hbfs-grid-row-id="0"]')).toBeVisible();
+  await expect(page.locator('[data-bmesh-row-id="0"]')).toBeVisible();
 
-  await page.locator(".hbfs-grid-viewport").focus();
+  await page.locator(".bmesh-viewport").focus();
   await page.keyboard.press("Control+C");
 
-  await expect(page.locator(".hbfs-grid-status")).toHaveText("Nothing selected to copy.");
+  await expect(page.locator(".bmesh-status")).toHaveText("Nothing selected to copy.");
 });

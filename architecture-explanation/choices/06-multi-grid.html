@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ADR-0006 · Multi-grid coordination as an external package — bgrid Broadside</title>
+<title>ADR-0006 · Multi-grid coordination as an external package — bmesh Broadside</title>
 <link rel="stylesheet" href="../assets/styles.css">
 </head>
 <body>
@@ -24,7 +24,7 @@
     <h1 class="article__hed">Account lives in <em>its own package</em> — not in the core.</h1>
     <p class="article__deck">
       Two grids that need to agree on what matches what — that's account, the
-      defining workflow of finance back-offices. A separate package, <code>@bgrid/multi-grid</code>,
+      defining workflow of finance back-offices. A separate package, <code>@bmesh/multi-grid</code>,
       pairs the grids, owns the matches, syncs scroll, and highlights partner rows —
       without bloating the single-grid bundle for the 95 %.
     </p>
@@ -32,7 +32,7 @@
     <div class="article__byline">
       <span class="stamp">ADOPTED</span>
       <span><b>Status</b> — Load-bearing</span>
-      <span><b>Touches</b> — @bgrid/multi-grid, @bgrid/core</span>
+      <span><b>Touches</b> — @bmesh/multi-grid, @bmesh/core</span>
       <span><b>See also</b> — ADR-0007</span>
     </div>
 
@@ -143,7 +143,7 @@
       equals three internal ledger entries.)
     </p>
     <p>
-      The coordinator wires into a tiny observable surface that <code>@bgrid/core</code>
+      The coordinator wires into a tiny observable surface that <code>@bmesh/core</code>
       exposes on every grid: <code>onRowClick</code>, <code>onRowFocus</code>,
       <code>onScroll</code>, plus the imperative methods <code>scrollToRow</code>,
       <code>focusCell</code>, and <code>highlight(rowIds, className)</code>. When no
@@ -157,7 +157,7 @@
       <div class="matrix__cell matrix__cell--picked">
         <h4>Does (defaults)</h4>
         <p><b>Scroll by-pair.</b> Clicking a left row scrolls its partner(s) into view on the right.</p>
-        <p><b>Highlight as a CSS class</b>, not selection state. <code>.bgrid-paired-highlight</code> on partner rows.</p>
+        <p><b>Highlight as a CSS class</b>, not selection state. <code>.bmesh-paired-highlight</code> on partner rows.</p>
         <p><b>Side-by-side or stacked</b> layout — user's choice.</p>
         <p><b>Filter and sort stay independent</b> per grid. They have different schemas, different sort priorities, different lifecycles.</p>
       </div>
@@ -183,18 +183,18 @@
       plumbing lived in the base bundle, the 95 % of consumers who never need it would
       pay for it on every page load. As a separate, optional package, the coordinator
       pattern can also evolve independently — drag-and-drop matching, N > 2 grids, custom
-      highlight strategies — without touching <code>@bgrid/core</code>.
+      highlight strategies — without touching <code>@bmesh/core</code>.
     </p>
 
     <h2><span class="num">§4</span>What we ruled out</h2>
 
     <ul class="rejected">
       <li>
-        <span class="strike">Multi-grid as a feature of @bgrid/core</span>
+        <span class="strike">Multi-grid as a feature of @bmesh/core</span>
         <span>Rejected. Taxes every base bundle for a minority feature. Couples core lifecycle to a finance-shaped concept.</span>
       </li>
       <li>
-        <span class="strike">Coordinator built into @bgrid/react</span>
+        <span class="strike">Coordinator built into @bmesh/react</span>
         <span>Rejected for the same reason. The coordinator is its own concept and deserves its own package.</span>
       </li>
       <li>

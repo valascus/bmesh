@@ -1,22 +1,22 @@
-import type { GridError, GridQueryState } from "@hbfs-grid/core";
-import type { HBFSGridSlots } from "../types/hbfs-grid-props";
+import type { GridError, GridQueryState } from "@bmesh/core";
+import type { BMeshSlots } from "../types/bmesh-props";
 
 export const LoadingSkeleton = () => (
-  <div className="hbfs-grid-loading-skeleton" aria-hidden="true">
+  <div className="bmesh-loading-skeleton" aria-hidden="true">
     {Array.from({ length: 10 }, (_, index) => (
-      <div key={index} className="hbfs-grid-loading-skeleton-row" />
+      <div key={index} className="bmesh-loading-skeleton-row" />
     ))}
   </div>
 );
 
 export const ErrorBanner = ({ error }: { error: GridError }) => (
-  <div role="alert" className="hbfs-grid-error-banner">
+  <div role="alert" className="bmesh-error-banner">
     {error.message}
   </div>
 );
 
 export const EmptyState = () => (
-  <div role="status" className="hbfs-grid-empty-state">
+  <div role="status" className="bmesh-empty-state">
     No rows match.
   </div>
 );
@@ -27,7 +27,7 @@ export const isGridBusy = <TRow,>(queryState: GridQueryState<TRow>): boolean =>
 export const renderGridOverlay = <TRow,>(input: {
   queryState: GridQueryState<TRow>;
   rowCount: number;
-  slots?: HBFSGridSlots<TRow>;
+  slots?: BMeshSlots<TRow>;
 }) => {
   const { queryState, rowCount, slots } = input;
   if (queryState.kind === "loading" && rowCount === 0) {

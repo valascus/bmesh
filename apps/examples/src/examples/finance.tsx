@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { InMemoryAdapter, type ColumnDef, type GridApi } from "@hbfs-grid/core";
-import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
-import { defineConfidenceColumn, defineDeltaColumn, defineStatusColumn } from "@hbfs-grid/finance";
+import { InMemoryAdapter, type ColumnDef, type GridApi } from "@bmesh/core";
+import { BMesh, useGridApi } from "@bmesh/react";
+import { defineConfidenceColumn, defineDeltaColumn, defineStatusColumn } from "@bmesh/finance";
 import "./styles";
-import "@hbfs-grid/themes/finance.css";
+import "@bmesh/themes/finance.css";
 import { ExampleShell, GridFrame } from "./example-shell";
 
 // A self-contained finance dataset so the finance cells (status badge, signed delta with a
@@ -61,7 +61,7 @@ declare global {
 
 /**
  * Finance cells: status badge, signed delta with a direction arrow, and a [0,1] confidence bar from
- * `@hbfs-grid/finance`, styled by `@hbfs-grid/themes/finance.css`. The factories attach via `setColumnOverlays`
+ * `@bmesh/finance`, styled by `@bmesh/themes/finance.css`. The factories attach via `setColumnOverlays`
  * so both the displayed badge text and the column's `formatValue` (copy-TSV / CSV / ARIA) stay in
  * lockstep. Doubles as the Playwright + axe fixture (`?example=finance`).
  */
@@ -89,9 +89,9 @@ export const FinanceExample = () => {
   }, [api]);
 
   return (
-    <ExampleShell title="hbfs-grid — finance cells">
+    <ExampleShell title="bmesh — finance cells">
       <GridFrame>
-        <HBFSGrid api={api} />
+        <BMesh api={api} />
       </GridFrame>
     </ExampleShell>
   );

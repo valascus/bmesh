@@ -1,5 +1,5 @@
-import type { NormalizedColumn } from "@hbfs-grid/core";
-import type { CellRendererProps, RenderContext } from "@hbfs-grid/react";
+import type { NormalizedColumn } from "@bmesh/core";
+import type { CellRendererProps, RenderContext } from "@bmesh/react";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { defineConfidenceColumn, defineDeltaColumn, defineStatusColumn } from "./define-columns";
@@ -44,9 +44,7 @@ describe("defineStatusColumn", () => {
 
   it("renders the StatusCell through renderCell", () => {
     render(<>{overlay.renderCell?.(renderProps("matched"))}</>);
-    expect(screen.getByText("Matched").classList.contains("hbfs-grid-cell-tone-success")).toBe(
-      true,
-    );
+    expect(screen.getByText("Matched").classList.contains("bmesh-cell-tone-success")).toBe(true);
   });
 });
 
@@ -61,7 +59,7 @@ describe("defineDeltaColumn", () => {
 
   it("renders the DeltaCell through renderCell", () => {
     render(<>{overlay.renderCell?.(renderProps(-4))}</>);
-    expect(screen.getByLabelText("Down -4").classList.contains("hbfs-grid-cell-tone-danger")).toBe(
+    expect(screen.getByLabelText("Down -4").classList.contains("bmesh-cell-tone-danger")).toBe(
       true,
     );
   });

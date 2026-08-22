@@ -3,8 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 const waitForGrid = async (page: Page): Promise<void> => {
   await page.goto("/?example=column-ui");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
-  await expect(page.locator("[data-hbfs-grid-root]")).toBeVisible();
-  await expect(page.locator('[data-hbfs-grid-row-id="0"]')).toBeVisible();
+  await expect(page.locator("[data-bmesh-root]")).toBeVisible();
+  await expect(page.locator('[data-bmesh-row-id="0"]')).toBeVisible();
 };
 
 const gridState = async (page: Page) =>
@@ -28,7 +28,7 @@ const gridState = async (page: Page) =>
   });
 
 const header = (page: Page, columnId: string) =>
-  page.locator(`[role="columnheader"][data-hbfs-grid-column-id="${columnId}"]`);
+  page.locator(`[role="columnheader"][data-bmesh-column-id="${columnId}"]`);
 
 const menuButton = (page: Page, label: string) =>
   page.getByRole("button", { name: `Column menu: ${label}` });
@@ -36,20 +36,20 @@ const menuButton = (page: Page, label: string) =>
 test("column headers sort, multi-sort, resize, autosize, and reorder", async ({ page }) => {
   await waitForGrid(page);
 
-  await header(page, "amount").locator(".hbfs-grid-header-cell-label").click();
+  await header(page, "amount").locator(".bmesh-header-cell-label").click();
   await expect
     .poll(async () => (await gridState(page)).sort)
     .toEqual([{ field: "amount", direction: "asc" }]);
-  await header(page, "amount").locator(".hbfs-grid-header-cell-label").click();
+  await header(page, "amount").locator(".bmesh-header-cell-label").click();
   await expect
     .poll(async () => (await gridState(page)).sort)
     .toEqual([{ field: "amount", direction: "desc" }]);
-  await header(page, "amount").locator(".hbfs-grid-header-cell-label").click();
+  await header(page, "amount").locator(".bmesh-header-cell-label").click();
   await expect.poll(async () => (await gridState(page)).sort).toBeUndefined();
 
-  await header(page, "account").locator(".hbfs-grid-header-cell-label").click();
+  await header(page, "account").locator(".bmesh-header-cell-label").click();
   await header(page, "amount")
-    .locator(".hbfs-grid-header-cell-label")
+    .locator(".bmesh-header-cell-label")
     .click({ modifiers: ["Shift"] });
   await expect
     .poll(async () => (await gridState(page)).sort)
@@ -81,14 +81,14 @@ test("column headers sort, multi-sort, resize, autosize, and reorder", async ({ 
 
   await waitForGrid(page);
   const accountBox = await header(page, "account")
-    .locator(".hbfs-grid-header-cell-label")
+    .locator(".bmesh-header-cell-label")
     .boundingBox();
   const amountBox = await header(page, "amount").boundingBox();
   if (!accountBox || !amountBox) throw new Error("header bounds not available");
   await page.evaluate(
     ({ startX, startY, endX, endY }) => {
       const source = document.querySelector(
-        '[role="columnheader"][data-hbfs-grid-column-id="account"]',
+        '[role="columnheader"][data-bmesh-column-id="account"]',
       );
       if (!(source instanceof HTMLElement)) throw new Error("account header not found");
       source.dispatchEvent(
@@ -141,7 +141,7 @@ test("column headers sort, multi-sort, resize, autosize, and reorder", async ({ 
 test("cross-zone column reorder announces why the drop was ignored", async ({ page }) => {
   await waitForGrid(page);
   const accountBox = await header(page, "account")
-    .locator(".hbfs-grid-header-cell-label")
+    .locator(".bmesh-header-cell-label")
     .boundingBox();
   const idBox = await header(page, "id").boundingBox();
   if (!accountBox || !idBox) throw new Error("header bounds not available");
@@ -149,7 +149,7 @@ test("cross-zone column reorder announces why the drop was ignored", async ({ pa
   await page.evaluate(
     ({ startX, startY, endX, endY }) => {
       const source = document.querySelector(
-        '[role="columnheader"][data-hbfs-grid-column-id="account"]',
+        '[role="columnheader"][data-bmesh-column-id="account"]',
       );
       if (!(source instanceof HTMLElement)) throw new Error("account header not found");
       source.dispatchEvent(

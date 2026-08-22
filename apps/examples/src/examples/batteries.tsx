@@ -1,24 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  HBFSGridBulkToolbar,
-  HBFSGridColumnFilterControl,
-  HBFSGridColumnHeaderControls,
-  HBFSGridConfirmDialog,
-  HBFSGridContextMenu,
-  HBFSGridExportMenu,
-  HBFSGridSelectAllBanner,
+  BMeshBulkToolbar,
+  BMeshColumnFilterControl,
+  BMeshColumnHeaderControls,
+  BMeshConfirmDialog,
+  BMeshContextMenu,
+  BMeshExportMenu,
+  BMeshSelectAllBanner,
   DefaultFilterChipBar,
-} from "@hbfs-grid/base-ui";
+} from "@bmesh/base-ui";
 import {
-  HBFSGrid,
-  HBFSGridToolbar,
+  BMesh,
+  BMeshToolbar,
   useConfirmDialogState,
   useContextMenuState,
   useGridApi,
   useSelectionBanner,
   type ColumnFilterSlotContext,
   type ColumnHeaderSlotContext,
-} from "@hbfs-grid/react";
+} from "@bmesh/react";
 import "./styles";
 import {
   bulkActions,
@@ -33,17 +33,17 @@ import {
 import { ExampleShell, GridFrame, visuallyHiddenLiveStyle } from "./example-shell";
 
 /**
- * Batteries-included: the finished-product demo that mounts the full `@hbfs-grid/base-ui` control
- * suite on top of the `@hbfs-grid/themes` stylesheets. Unlike the deliberately minimal `basic`
+ * Batteries-included: the finished-product demo that mounts the full `@bmesh/base-ui` control
+ * suite on top of the `@bmesh/themes` stylesheets. Unlike the deliberately minimal `basic`
  * (the themes visual-regression target), this is the entry the manifest's `batteries-basic` id
  * points at, so the default route ("/") shows a grid with every battery wired:
  *
- *  - `HBFSGridToolbar` with the filter chip bar (`renderStart`) and bulk toolbar (`renderEnd`),
- *  - a top-level `HBFSGridExportMenu` (CSV + Print),
- *  - the `HBFSGridSelectAllBanner` (escalate the loaded selection to all-matching),
- *  - per-column header controls (`HBFSGridColumnHeaderControls` — the ⋮ column menu) plus the
- *    per-column filter popover (`HBFSGridColumnFilterControl`),
- *  - the right-click / keyboard `HBFSGridContextMenu` and the `HBFSGridConfirmDialog` wired to
+ *  - `BMeshToolbar` with the filter chip bar (`renderStart`) and bulk toolbar (`renderEnd`),
+ *  - a top-level `BMeshExportMenu` (CSV + Print),
+ *  - the `BMeshSelectAllBanner` (escalate the loaded selection to all-matching),
+ *  - per-column header controls (`BMeshColumnHeaderControls` — the ⋮ column menu) plus the
+ *    per-column filter popover (`BMeshColumnFilterControl`),
+ *  - the right-click / keyboard `BMeshContextMenu` and the `BMeshConfirmDialog` wired to
  *    `useConfirmDialogState().request` so the confirm flow works for destructive actions.
  */
 export const BatteriesExample = () => {
@@ -65,31 +65,31 @@ export const BatteriesExample = () => {
 
   return (
     <ExampleShell
-      title="hbfs-grid — batteries-included"
-      toolbarExtras={<HBFSGridExportMenu api={api} fileName="rows" />}
+      title="bmesh — batteries-included"
+      toolbarExtras={<BMeshExportMenu api={api} fileName="rows" />}
     >
-      <HBFSGridToolbar
+      <BMeshToolbar
         api={api}
         bulkActions={bulkActions}
         onAnnounce={setLiveMessage}
         renderStart={(context) => <DefaultFilterChipBar context={context} />}
-        renderEnd={(context) => <HBFSGridBulkToolbar context={context} />}
+        renderEnd={(context) => <BMeshBulkToolbar context={context} />}
       />
-      <HBFSGridSelectAllBanner context={selectionBanner} />
+      <BMeshSelectAllBanner context={selectionBanner} />
       <GridFrame>
-        <HBFSGrid
+        <BMesh
           api={api}
           requestConfirm={confirm.request}
           renderColumnHeaderControls={(context: ColumnHeaderSlotContext<Row>) => (
-            <HBFSGridColumnHeaderControls context={context} />
+            <BMeshColumnHeaderControls context={context} />
           )}
           renderColumnFilterControl={(context: ColumnFilterSlotContext<Row>) => (
-            <HBFSGridColumnFilterControl context={context} />
+            <BMeshColumnFilterControl context={context} />
           )}
         />
       </GridFrame>
       {menu ? (
-        <HBFSGridContextMenu
+        <BMeshContextMenu
           api={api}
           menu={menu}
           close={close}
@@ -97,7 +97,7 @@ export const BatteriesExample = () => {
           requestConfirm={confirm.request}
         />
       ) : null}
-      <HBFSGridConfirmDialog state={confirm} />
+      <BMeshConfirmDialog state={confirm} />
       <div aria-live="polite" style={visuallyHiddenLiveStyle}>
         {liveMessage}
       </div>

@@ -1,10 +1,10 @@
-import type { GridToolbarContext } from "@hbfs-grid/react";
+import type { GridToolbarContext } from "@bmesh/react";
 
-export interface HBFSGridBulkToolbarProps<TRow> {
+export interface BMeshBulkToolbarProps<TRow> {
   context: GridToolbarContext<TRow>;
 }
 
-export const HBFSGridBulkToolbar = <TRow,>({ context }: HBFSGridBulkToolbarProps<TRow>) => {
+export const BMeshBulkToolbar = <TRow,>({ context }: BMeshBulkToolbarProps<TRow>) => {
   const {
     selection,
     bulkActions,
@@ -16,16 +16,16 @@ export const HBFSGridBulkToolbar = <TRow,>({ context }: HBFSGridBulkToolbarProps
   if (!selection.isAllMatching && (selection.count ?? 0) === 0) return null;
 
   const countLabel = selection.isAllMatching
-    ? messages("hbfs-grid.bulk.allMatching", "All matching rows selected")
-    : messages("hbfs-grid.bulk.count", `${selection.count ?? 0} selected`);
+    ? messages("bmesh.bulk.allMatching", "All matching rows selected")
+    : messages("bmesh.bulk.count", `${selection.count ?? 0} selected`);
 
   return (
     <div
-      className="hbfs-grid-bulk-toolbar"
+      className="bmesh-bulk-toolbar"
       role="region"
-      aria-label={messages("hbfs-grid.bulk.label", "Bulk actions")}
+      aria-label={messages("bmesh.bulk.label", "Bulk actions")}
     >
-      <span className="hbfs-grid-toolbar-selection">{countLabel}</span>
+      <span className="bmesh-toolbar-selection">{countLabel}</span>
       {bulkActions.map((action) => {
         const { visible, disabled } = resolveBulkAction(action);
         if (!visible) return null;
@@ -34,8 +34,8 @@ export const HBFSGridBulkToolbar = <TRow,>({ context }: HBFSGridBulkToolbarProps
           <button
             key={action.id}
             type="button"
-            data-hbfs-grid-action-id={action.id}
-            className={action.tone ? `hbfs-grid-cell-tone-${action.tone}` : undefined}
+            data-bmesh-action-id={action.id}
+            className={action.tone ? `bmesh-cell-tone-${action.tone}` : undefined}
             disabled={disabled || pending}
             aria-busy={pending ? "true" : undefined}
             onClick={() => runBulkAction(action)}
@@ -44,8 +44,8 @@ export const HBFSGridBulkToolbar = <TRow,>({ context }: HBFSGridBulkToolbarProps
           </button>
         );
       })}
-      <button type="button" className="hbfs-grid-bulk-clear" onClick={() => selection.clear()}>
-        {messages("hbfs-grid.bulk.clear", "Clear")}
+      <button type="button" className="bmesh-bulk-clear" onClick={() => selection.clear()}>
+        {messages("bmesh.bulk.clear", "Clear")}
       </button>
     </div>
   );

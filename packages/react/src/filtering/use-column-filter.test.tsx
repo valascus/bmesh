@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot, NormalizedColumn } from "@hbfs-grid/core";
+import type { GridApi, GridSnapshot, NormalizedColumn } from "@bmesh/core";
 import { useColumnFilter } from "./use-column-filter";
 
 interface Row {

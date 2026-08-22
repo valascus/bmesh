@@ -1,8 +1,8 @@
 # State persistence & URL sync
 
-hbfs-grid serializes grid state to a compact, URL-safe string and can keep it in the
+bmesh serializes grid state to a compact, URL-safe string and can keep it in the
 page URL hash so a view is shareable and survives reloads. The codec lives in
-`@hbfs-grid/core`; the `useUrlState` hook lives in `@hbfs-grid/react` and has no visual
+`@bmesh/core`; the `useUrlState` hook lives in `@bmesh/react` and has no visual
 output — it is pure URL plumbing.
 
 ## Codec
@@ -16,7 +16,7 @@ A malformed, oversized, wrong-version, or non-JSON payload returns a typed
 base64 input.
 
 ```ts
-import { serializeState, deserializeState } from "@hbfs-grid/core";
+import { serializeState, deserializeState } from "@bmesh/core";
 
 const hash = serializeState(api.getState());
 const restored = deserializeState(hash);

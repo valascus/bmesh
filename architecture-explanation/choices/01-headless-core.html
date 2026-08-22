@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ADR-0001 · A headless core, with framework shells — bgrid Broadside</title>
+<title>ADR-0001 · A headless core, with framework shells — bmesh Broadside</title>
 <link rel="stylesheet" href="../assets/styles.css">
 </head>
 <body>
@@ -31,28 +31,28 @@
     <div class="article__byline">
       <span class="stamp">ADOPTED</span>
       <span><b>Status</b> — Load-bearing</span>
-      <span><b>Touches</b> — @bgrid/core, @bgrid/react</span>
+      <span><b>Touches</b> — @bmesh/core, @bmesh/react</span>
       <span><b>See also</b> — ADR-0005, ADR-0006</span>
     </div>
 
     <div class="tags">
       <span class="tag tag--accent">Framework-agnostic</span>
       <span class="tag">TypeScript</span>
-      <span class="tag">@bgrid/core</span>
-      <span class="tag">@bgrid/react</span>
+      <span class="tag">@bmesh/core</span>
+      <span class="tag">@bmesh/react</span>
       <span class="tag tag--gold">Optionality</span>
     </div>
 
     <p class="dropcap">
-      The package is split in two pieces. <strong>@bgrid/core</strong> is a vanilla TypeScript
+      The package is split in two pieces. <strong>@bmesh/core</strong> is a vanilla TypeScript
       library — no React, no DOM, no Svelte. It holds the state, the layout math, the
       contract for talking to a backend, the built-in in-memory adapter, and the
       abstraction for "how we draw a row." It is, by design, the kind of package
       you could call from a Node script and get answers from.
-      <strong>@bgrid/react</strong> is a thin shell of components and hooks — a translator
+      <strong>@bmesh/react</strong> is a thin shell of components and hooks — a translator
       that lets a React application read from and write to the core. v1 only ships the
-      React shell, but the seam is real: another team can write <code>@bgrid/svelte</code>,
-      <code>@bgrid/solid</code>, or <code>@bgrid/vue</code> without touching anything in core.
+      React shell, but the seam is real: another team can write <code>@bmesh/svelte</code>,
+      <code>@bmesh/solid</code>, or <code>@bmesh/vue</code> without touching anything in core.
     </p>
 
     <div class="diagram full-bleed">
@@ -66,7 +66,7 @@
         <!-- core -->
         <g transform="translate(540,90)">
           <rect x="0" y="0" width="320" height="300" fill="#0e1a2a"/>
-          <text x="160" y="40" text-anchor="middle" font-family="JetBrains Mono" font-size="12" letter-spacing="3" fill="#d2a59a">@BGRID / CORE</text>
+          <text x="160" y="40" text-anchor="middle" font-family="JetBrains Mono" font-size="12" letter-spacing="3" fill="#d2a59a">@BMESH / CORE</text>
           <text x="160" y="92" text-anchor="middle" font-family="Fraunces" font-size="26" fill="#f2ecdf" font-style="italic">The brain</text>
           <line x1="40" y1="120" x2="280" y2="120" stroke="#a8341b" stroke-width="1"/>
           <text x="160" y="158" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="#f2ecdf">State · Layout math</text>
@@ -80,7 +80,7 @@
         <!-- shells -->
         <g transform="translate(80,90)">
           <rect x="0" y="0" width="200" height="120" fill="#f2ecdf" stroke="#0e1a2a" stroke-width="1.5"/>
-          <text x="100" y="32" text-anchor="middle" font-family="JetBrains Mono" font-size="10" letter-spacing="2.5" fill="#a8341b">@BGRID / REACT</text>
+          <text x="100" y="32" text-anchor="middle" font-family="JetBrains Mono" font-size="10" letter-spacing="2.5" fill="#a8341b">@BMESH / REACT</text>
           <text x="100" y="68" text-anchor="middle" font-family="Fraunces" font-size="18" fill="#0e1a2a">Shell · React</text>
           <text x="100" y="92" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#687385">hooks · components</text>
           <text x="100" y="106" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#687385">useSyncExternalStore</text>
@@ -88,7 +88,7 @@
 
         <g transform="translate(80,260)">
           <rect x="0" y="0" width="200" height="120" fill="url(#hatch)" stroke="#0e1a2a" stroke-width="1.5" stroke-dasharray="6 4"/>
-          <text x="100" y="32" text-anchor="middle" font-family="JetBrains Mono" font-size="10" letter-spacing="2.5" fill="#687385">@BGRID / SVELTE</text>
+          <text x="100" y="32" text-anchor="middle" font-family="JetBrains Mono" font-size="10" letter-spacing="2.5" fill="#687385">@BMESH / SVELTE</text>
           <text x="100" y="68" text-anchor="middle" font-family="Fraunces" font-size="18" fill="#0e1a2a" font-style="italic">Future shell</text>
           <text x="100" y="92" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#687385">stores · components</text>
           <text x="100" y="106" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#687385">enabled, not committed</text>
@@ -97,7 +97,7 @@
         <!-- adapters -->
         <g transform="translate(1120,90)">
           <rect x="0" y="0" width="200" height="120" fill="#f2ecdf" stroke="#0e1a2a" stroke-width="1.5"/>
-          <text x="100" y="32" text-anchor="middle" font-family="JetBrains Mono" font-size="10" letter-spacing="2.5" fill="#a8341b">@BGRID / ADAPTER-REST</text>
+          <text x="100" y="32" text-anchor="middle" font-family="JetBrains Mono" font-size="10" letter-spacing="2.5" fill="#a8341b">@BMESH / ADAPTER-REST</text>
           <text x="100" y="68" text-anchor="middle" font-family="Fraunces" font-size="18" fill="#0e1a2a">Adapter</text>
           <text x="100" y="92" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#687385">REST · GraphQL · OData</text>
           <text x="100" y="106" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#687385">DevExtreme · SQL · custom</text>
@@ -105,7 +105,7 @@
 
         <g transform="translate(1120,260)">
           <rect x="0" y="0" width="200" height="120" fill="#f2ecdf" stroke="#0e1a2a" stroke-width="1.5"/>
-          <text x="100" y="32" text-anchor="middle" font-family="JetBrains Mono" font-size="10" letter-spacing="2.5" fill="#a8341b">@BGRID / MULTI-GRID</text>
+          <text x="100" y="32" text-anchor="middle" font-family="JetBrains Mono" font-size="10" letter-spacing="2.5" fill="#a8341b">@BMESH / MULTI-GRID</text>
           <text x="100" y="68" text-anchor="middle" font-family="Fraunces" font-size="18" fill="#0e1a2a">Coordinator</text>
           <text x="100" y="92" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#687385">finance pairing</text>
           <text x="100" y="106" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="#687385">add-on, never required</text>
@@ -129,7 +129,7 @@
       but the engine doesn't care, because it never assumed it was bolted to a particular body.
     </p>
     <p>
-      bgrid's core is that engine. It does the demanding work: it knows what rows the user
+      bmesh's core is that engine. It does the demanding work: it knows what rows the user
       wants to see, what filter is active, where the scroll position is, how to sort
       a million rows without locking the browser. The <em>React shell</em> is the bodywork.
       The shell knows how to render the engine's output as DOM nodes that React can manage.
@@ -200,7 +200,7 @@
 
     <p>What lives in the <strong>React shell</strong>:</p>
     <ul>
-      <li>Components: <code>&lt;BGrid /&gt;</code>, <code>&lt;GridToolbar /&gt;</code>.</li>
+      <li>Components: <code>&lt;BMesh /&gt;</code>, <code>&lt;GridToolbar /&gt;</code>.</li>
       <li>Hooks: <code>useUrlState</code>, <code>useGridApi</code>.</li>
       <li>Mounting React's lifecycle onto the core's pub/sub model.</li>
       <li>The first concrete <code>FixedHeightDomRenderer</code> implementation.</li>

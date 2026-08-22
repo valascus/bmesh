@@ -1,5 +1,5 @@
 import type { FocusedCell, Selection } from "../selection/selection";
-import type { HBFSGridMessages } from "../i18n/messages";
+import type { BMeshMessages } from "../i18n/messages";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
 import type { ColumnLayoutState } from "./column-layout";
 import type { RowFormatConfig } from "./conditional-format";
@@ -43,7 +43,7 @@ export interface GridSnapshot<TRow> {
   viewport: ViewportState;
   columnLayout: ColumnLayoutState<TRow>;
   highlights: ReadonlyMap<string, ReadonlySet<string>>;
-  messages?: HBFSGridMessages;
+  messages?: BMeshMessages;
   rowFormat?: RowFormatConfig<TRow>;
   columnFilters?: ColumnFiltersState;
   pendingScrollRequest?: PendingScrollRequest;

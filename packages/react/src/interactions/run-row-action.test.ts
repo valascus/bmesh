@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { RowAction } from "@hbfs-grid/core";
+import type { RowAction } from "@bmesh/core";
 import type { ActionRunner } from "./action-runner";
 import { runRowActionWithConfirm } from "./run-row-action";
 

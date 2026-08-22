@@ -3,8 +3,8 @@ import {
   createCallbackAdapter,
   mapHttpError,
   type CallbackCapabilitiesInput,
-} from "@hbfs-grid/adapter-kit";
-import { err, gridError, type Adapter, type ColumnDef, type GetRowsResult } from "@hbfs-grid/core";
+} from "@bmesh/adapter-kit";
+import { err, gridError, type Adapter, type ColumnDef, type GetRowsResult } from "@bmesh/core";
 import { DataSourceLoaderHttpError } from "./http-store";
 import type { DataSourceLoaderStore, LoadOptions } from "./load-options";
 import { mapResult } from "./map-result";
@@ -19,7 +19,7 @@ export interface DataSourceLoaderAdapterConfig<TRow> {
 
 /**
  * Build a DevExtreme DataSource-loader {@link Adapter} on top of
- * `@hbfs-grid/adapter-kit`. Each `getRows` translates the core `Query` into
+ * `@bmesh/adapter-kit`. Each `getRows` translates the core `Query` into
  * `LoadOptions` (a translation failure — e.g. an unsupported operator — surfaces
  * as a `validation` error), calls the structural {@link DataSourceLoaderStore}
  * seam, and maps the `LoadResultObject` back through `mapResult` (carrying the

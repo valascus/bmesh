@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { GridApi } from "@hbfs-grid/core";
+import type { GridApi } from "@bmesh/core";
 import { computeAriaColCount, gridAriaAttrs, resolveGridRole } from "../aria/aria-attrs";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import {
@@ -15,7 +15,7 @@ import { useGridInteractions } from "../interactions/use-grid-interactions";
 import { getVisibleColumnIds } from "../interactions/visible-cell-navigation";
 import { RowElementMapProvider } from "../intent/row-element-map";
 import { usePendingIntents } from "../intent/pending-intents";
-import type { HBFSGridSlots } from "../types/hbfs-grid-props";
+import type { BMeshSlots } from "../types/bmesh-props";
 import { Header } from "./header";
 import { PinnedRowPanel } from "./pinned-row-panel";
 import { isGridBusy, renderGridOverlay } from "./slots";
@@ -23,7 +23,7 @@ import { Viewport } from "./viewport";
 
 export interface GridViewProps<TRow> {
   api: GridApi<TRow>;
-  slots: HBFSGridSlots<TRow>;
+  slots: BMeshSlots<TRow>;
   prefetchColumns?: number | undefined;
 }
 
@@ -135,7 +135,7 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
 
   // Root role is derived from the stable row model, not from currently-mounted rows: a grid with
   // grouping active or detail rows configured is a treegrid (so row aria-expanded/aria-level are
-  // valid ARIA); a flat grid stays a grid. data-hbfs-grid-root is the stable internal root selector.
+  // valid ARIA); a flat grid stays a grid. data-bmesh-root is the stable internal root selector.
   const role = resolveGridRole({
     hasDetailRows: slots.renderDetail !== undefined,
     grouped: (api.getState().groupBy?.length ?? 0) > 0,
@@ -145,9 +145,9 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
     <RowElementMapProvider value={rowMap}>
       <>
         <div
-          className="hbfs-grid"
+          className="bmesh"
           role={role}
-          data-hbfs-grid-root=""
+          data-bmesh-root=""
           {...gridAriaAttrs({
             totalCount: snapshot.totalCount,
             colCount,
@@ -189,7 +189,7 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
           />
           {overlay}
         </div>
-        <div className="hbfs-grid-status" role="status" aria-live="polite">
+        <div className="bmesh-status" role="status" aria-live="polite">
           {liveMessage}
         </div>
       </>

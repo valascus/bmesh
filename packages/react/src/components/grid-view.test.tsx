@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot } from "@hbfs-grid/core";
-import { HBFSGridProvider } from "../hooks/use-grid-api-context";
+import type { GridApi, GridSnapshot } from "@bmesh/core";
+import { BMeshProvider } from "../hooks/use-grid-api-context";
 import { GridView } from "./grid-view";
 
 interface Row {
@@ -75,9 +75,9 @@ describe("<GridView>", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
+      <BMeshProvider value={{ api, customRenderers: {} } as never}>
         <GridView<Row> api={api} slots={{}} />
-      </HBFSGridProvider>,
+      </BMeshProvider>,
     );
 
     expect(screen.getByRole("grid").getAttribute("aria-rowcount")).toBe("5");
@@ -112,9 +112,9 @@ describe("<GridView>", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
+      <BMeshProvider value={{ api, customRenderers: {} } as never}>
         <GridView<Row> api={api} slots={{}} />
-      </HBFSGridProvider>,
+      </BMeshProvider>,
     );
 
     expect(screen.getByRole("status").textContent).toBe("1 row loaded");
@@ -156,11 +156,11 @@ describe("<GridView>", () => {
 
     const roleOf = (api: GridApi<Row>, slots: Parameters<typeof GridView<Row>>[0]["slots"]) => {
       const { container } = render(
-        <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
+        <BMeshProvider value={{ api, customRenderers: {} } as never}>
           <GridView<Row> api={api} slots={slots} />
-        </HBFSGridProvider>,
+        </BMeshProvider>,
       );
-      const root = container.querySelector("[data-hbfs-grid-root]");
+      const root = container.querySelector("[data-bmesh-root]");
       const role = root?.getAttribute("role");
       cleanup();
       return role;

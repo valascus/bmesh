@@ -5,17 +5,17 @@ import { createStyleComposer } from "./style-composer";
 describe("createStyleComposer", () => {
   it("adds composed classes and removes ones it previously added without touching foreign classes", () => {
     const el = document.createElement("div");
-    el.className = "hbfs-grid-row hbfs-grid-row-selected";
+    el.className = "bmesh-row bmesh-row-selected";
     const composer = createStyleComposer(el);
 
-    composer.apply({ classes: ["hbfs-grid-row-tone-danger"], style: undefined });
-    expect(el.classList.contains("hbfs-grid-row-tone-danger")).toBe(true);
-    expect(el.classList.contains("hbfs-grid-row-selected")).toBe(true);
+    composer.apply({ classes: ["bmesh-row-tone-danger"], style: undefined });
+    expect(el.classList.contains("bmesh-row-tone-danger")).toBe(true);
+    expect(el.classList.contains("bmesh-row-selected")).toBe(true);
 
-    composer.apply({ classes: ["hbfs-grid-row-tone-success"], style: undefined });
-    expect(el.classList.contains("hbfs-grid-row-tone-danger")).toBe(false);
-    expect(el.classList.contains("hbfs-grid-row-tone-success")).toBe(true);
-    expect(el.classList.contains("hbfs-grid-row-selected")).toBe(true);
+    composer.apply({ classes: ["bmesh-row-tone-success"], style: undefined });
+    expect(el.classList.contains("bmesh-row-tone-danger")).toBe(false);
+    expect(el.classList.contains("bmesh-row-tone-success")).toBe(true);
+    expect(el.classList.contains("bmesh-row-selected")).toBe(true);
   });
 
   it("sets composed inline style props and clears props it no longer emits", () => {
@@ -37,9 +37,9 @@ describe("createStyleComposer", () => {
       const el = document.createElement("div");
       const composer = createStyleComposer(el);
       composer.flash("up", 400);
-      expect(el.getAttribute("data-hbfs-grid-cell-flash")).toBe("up");
+      expect(el.getAttribute("data-bmesh-cell-flash")).toBe("up");
       vi.advanceTimersByTime(400);
-      expect(el.hasAttribute("data-hbfs-grid-cell-flash")).toBe(false);
+      expect(el.hasAttribute("data-bmesh-cell-flash")).toBe(false);
     } finally {
       vi.useRealTimers();
     }
@@ -49,16 +49,16 @@ describe("createStyleComposer", () => {
     vi.useFakeTimers();
     try {
       const el = document.createElement("div");
-      el.className = "hbfs-grid-row";
+      el.className = "bmesh-row";
       const composer = createStyleComposer(el);
-      composer.apply({ classes: ["hbfs-grid-row-tone-info"], style: { opacity: 0.4 } });
+      composer.apply({ classes: ["bmesh-row-tone-info"], style: { opacity: 0.4 } });
       composer.flash("down", 400);
       composer.recycle();
-      expect(el.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
-      expect(el.classList.contains("hbfs-grid-row-tone-info")).toBe(false);
+      expect(el.getAttribute("data-bmesh-cell-flash")).toBeNull();
+      expect(el.classList.contains("bmesh-row-tone-info")).toBe(false);
       expect(el.style.opacity).toBe("");
       vi.advanceTimersByTime(400);
-      expect(el.hasAttribute("data-hbfs-grid-cell-flash")).toBe(false);
+      expect(el.hasAttribute("data-bmesh-cell-flash")).toBe(false);
     } finally {
       vi.useRealTimers();
     }
@@ -76,10 +76,10 @@ describe("createStyleComposer", () => {
   it("passes CSS custom properties through untouched and clears them when dropped", () => {
     const el = document.createElement("div");
     const composer = createStyleComposer(el);
-    composer.apply({ classes: [], style: { "--hbfs-grid-accent": "red" } });
-    expect(el.style.getPropertyValue("--hbfs-grid-accent")).toBe("red");
+    composer.apply({ classes: [], style: { "--bmesh-accent": "red" } });
+    expect(el.style.getPropertyValue("--bmesh-accent")).toBe("red");
     composer.apply({ classes: [], style: undefined });
-    expect(el.style.getPropertyValue("--hbfs-grid-accent")).toBe("");
+    expect(el.style.getPropertyValue("--bmesh-accent")).toBe("");
   });
 
   it("does not flash a recycled node reused for a different row", () => {
@@ -93,9 +93,9 @@ describe("createStyleComposer", () => {
       const second = createStyleComposer(el);
       vi.advanceTimersByTime(400);
       // The first row's queued flash must never fire on the reused node.
-      expect(el.hasAttribute("data-hbfs-grid-cell-flash")).toBe(false);
+      expect(el.hasAttribute("data-bmesh-cell-flash")).toBe(false);
       second.apply({ classes: [], style: undefined });
-      expect(el.hasAttribute("data-hbfs-grid-cell-flash")).toBe(false);
+      expect(el.hasAttribute("data-bmesh-cell-flash")).toBe(false);
     } finally {
       vi.useRealTimers();
     }

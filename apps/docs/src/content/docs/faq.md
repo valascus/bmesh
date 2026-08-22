@@ -5,19 +5,19 @@ group: start
 order: 2
 ---
 
-## Is hbfs-grid usable without any styling?
+## Is bmesh usable without any styling?
 
-Yes. `@hbfs-grid/core` + `@hbfs-grid/react` render a fully functional grid with structural CSS only.
+Yes. `@bmesh/core` + `@bmesh/react` render a fully functional grid with structural CSS only.
 See the [headless example](./headless-vs-batteries).
 
 ## Do I have to use BaseUI?
 
-No. `@hbfs-grid/base-ui` is an optional battery. `@hbfs-grid/react` never imports BaseUI.
+No. `@bmesh/base-ui` is an optional battery. `@bmesh/react` never imports BaseUI.
 
 ## How do I connect my own backend?
 
-Implement the `Adapter` contract from `@hbfs-grid/core`, or use `@hbfs-grid/adapter-kit` to do the
-plumbing. The shipped `@hbfs-grid/adapter-rest` and `@hbfs-grid/adapter-devextreme-datasource-loader`
+Implement the `Adapter` contract from `@bmesh/core`, or use `@bmesh/adapter-kit` to do the
+plumbing. The shipped `@bmesh/adapter-rest` and `@bmesh/adapter-devextreme-datasource-loader`
 adapters are built on the kit.
 
 ## Is the grid accessible?

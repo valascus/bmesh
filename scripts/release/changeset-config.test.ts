@@ -5,17 +5,17 @@ import { describe, expect, it } from "vitest";
 const repoRoot = join(import.meta.dirname, "..", "..");
 
 const SHIPPED = [
-  "@hbfs-grid/core",
-  "@hbfs-grid/react",
-  "@hbfs-grid/themes",
-  "@hbfs-grid/base-ui",
-  "@hbfs-grid/finance",
-  "@hbfs-grid/export-excel",
-  "@hbfs-grid/adapter-kit",
-  "@hbfs-grid/adapter-rest",
-  "@hbfs-grid/adapter-devextreme-datasource-loader",
-  "@hbfs-grid/i18n-i18next",
-  "@hbfs-grid/multi-grid",
+  "@bmesh/core",
+  "@bmesh/react",
+  "@bmesh/themes",
+  "@bmesh/base-ui",
+  "@bmesh/finance",
+  "@bmesh/export-excel",
+  "@bmesh/adapter-kit",
+  "@bmesh/adapter-rest",
+  "@bmesh/adapter-devextreme-datasource-loader",
+  "@bmesh/i18n-i18next",
+  "@bmesh/multi-grid",
 ] as const;
 
 describe("changeset config", () => {

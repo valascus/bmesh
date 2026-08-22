@@ -36,18 +36,15 @@ export const ExamplesNav = ({ examples, activeId }: ExamplesNavProps) => {
   const groups = groupExamples(examples);
   return (
     <nav className="examples-nav" aria-label="Examples">
-      {/* Distinct from the ExampleShell <h1> "hbfs-grid examples" so the smoke spec's
-          getByText("hbfs-grid examples") stays a single, unambiguous match. */}
-      <p className="examples-nav-title">hbfs-grid demos</p>
+      {/* Distinct from the ExampleShell <h1> "bmesh examples" so the smoke spec's
+          getByText("bmesh examples") stays a single, unambiguous match. */}
+      <p className="examples-nav-title">bmesh demos</p>
       {groups.map((group) => (
         <div key={group.heading} className="examples-nav-group">
           <p className="examples-nav-group-heading" id={`examples-nav-${group.heading}`}>
             {group.heading}
           </p>
-          <ul
-            className="examples-nav-list"
-            aria-labelledby={`examples-nav-${group.heading}`}
-          >
+          <ul className="examples-nav-list" aria-labelledby={`examples-nav-${group.heading}`}>
             {group.items.map((example) => {
               const isActive = example.id === activeId;
               return (

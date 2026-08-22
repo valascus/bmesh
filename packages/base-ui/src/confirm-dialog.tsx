@@ -1,19 +1,19 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
-import type { ConfirmDialogState } from "@hbfs-grid/react";
+import type { ConfirmDialogState } from "@bmesh/react";
 
-export interface HBFSGridConfirmDialogProps {
+export interface BMeshConfirmDialogProps {
   state: ConfirmDialogState;
   title?: string;
   confirmLabel?: string;
   cancelLabel?: string;
 }
 
-export const HBFSGridConfirmDialog = ({
+export const BMeshConfirmDialog = ({
   state,
   title = "Confirm action",
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
-}: HBFSGridConfirmDialogProps) => {
+}: BMeshConfirmDialogProps) => {
   const open = state.pending !== undefined;
   return (
     <AlertDialog.Root
@@ -23,19 +23,17 @@ export const HBFSGridConfirmDialog = ({
       }}
     >
       <AlertDialog.Portal>
-        <AlertDialog.Backdrop data-hbfs-grid-confirm-backdrop="" />
-        <AlertDialog.Popup data-hbfs-grid-confirm-dialog="">
+        <AlertDialog.Backdrop data-bmesh-confirm-backdrop="" />
+        <AlertDialog.Popup data-bmesh-confirm-dialog="">
           <AlertDialog.Title>{title}</AlertDialog.Title>
           <AlertDialog.Description>{state.pending?.label}</AlertDialog.Description>
-          <div className="hbfs-grid-confirm-actions">
+          <div className="bmesh-confirm-actions">
             <button type="button" onClick={() => state.resolve(false)}>
               {cancelLabel}
             </button>
             <button
               type="button"
-              className={
-                state.pending?.tone ? `hbfs-grid-cell-tone-${state.pending.tone}` : undefined
-              }
+              className={state.pending?.tone ? `bmesh-cell-tone-${state.pending.tone}` : undefined}
               onClick={() => state.resolve(true)}
             >
               {confirmLabel}

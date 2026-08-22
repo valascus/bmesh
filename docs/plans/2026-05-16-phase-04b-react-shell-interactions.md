@@ -4,7 +4,7 @@
 
 **Goal:** Add keyboard navigation, pointer selection, range selection, copy-as-TSV, and live announcements to the React shell using the Phase 4A core interaction surface.
 
-**Architecture:** `@hbfs-grid/react` remains structural and design-system-neutral. Interaction state flows through `GridApi`; React owns DOM event handling, focus movement, clipboard writes, and live-region message formatting. Row selection and cell range selection are independent state slots.
+**Architecture:** `@bmesh/react` remains structural and design-system-neutral. Interaction state flows through `GridApi`; React owns DOM event handling, focus movement, clipboard writes, and live-region message formatting. Row selection and cell range selection are independent state slots.
 
 **Tech Stack:** React 19, TypeScript strict mode, Vitest + happy-dom for component/unit tests, Playwright + axe for browser/a11y tests.
 
@@ -142,12 +142,12 @@
 - Modify: `packages/react/src/aria/aria-attrs.ts`
 - Modify tests for row/cell rendering.
 
-- [ ] Rename the existing `data-row-id` row marker to `data-hbfs-grid-row-id="<rowId>"`.
-- [ ] Add `data-hbfs-grid-column-id="<columnId>"` to every cell, including default text cells.
+- [ ] Rename the existing `data-row-id` row marker to `data-bmesh-row-id="<rowId>"`.
+- [ ] Add `data-bmesh-column-id="<columnId>"` to every cell, including default text cells.
 - [ ] Add ARIA selected/focused attributes derived from `snapshot.selection` and `snapshot.focusedCell`.
 - [ ] Add structural class hooks for focused, selected, and range-selected cells without colors or borders.
 - [ ] Ensure ARIA attributes and structural class hooks update correctly on recycled row-pool DOM nodes when selection/focus changes. Use the row-pool's existing mutation/recycling path rather than relying on stale attributes from a previous row occupying the same pool slot.
-- [ ] Test row and cell data attributes and ARIA attributes. Select cells in Playwright with `[data-hbfs-grid-row-id="r1"] [data-hbfs-grid-column-id="amount"]`, not a combined row/column string.
+- [ ] Test row and cell data attributes and ARIA attributes. Select cells in Playwright with `[data-bmesh-row-id="r1"] [data-bmesh-column-id="amount"]`, not a combined row/column string.
 - [ ] Run `bun run test packages/react/src/components/row-pool.test.tsx packages/react/src/components/cell.test.tsx packages/react/src/components/default-text-cell.test.tsx`.
 - [ ] Commit with `feat(react): mark interactive rows and cells`.
 
@@ -171,13 +171,13 @@
 ### Task 8: Browser And A11y Coverage
 
 **Files:**
-- Modify/Create: `apps/examples/tests/hbfs-grid-interactions.spec.ts`
-- Modify/Create: `apps/examples/tests/hbfs-grid-copy.spec.ts`
-- Modify: `apps/examples/tests/hbfs-grid-a11y.spec.ts`
+- Modify/Create: `apps/examples/tests/bmesh-interactions.spec.ts`
+- Modify/Create: `apps/examples/tests/bmesh-copy.spec.ts`
+- Modify: `apps/examples/tests/bmesh-a11y.spec.ts`
 
 - [ ] Add Playwright coverage for arrow navigation, Home/End, PageUp/PageDown, Shift+arrows, Ctrl/Cmd+A, Esc, row click, Ctrl/Meta-click, Shift-click, drag range, and copy TSV.
 - [ ] Add an axe check after a focused cell and range selection are present.
-- [ ] Ensure selectors use `data-hbfs-grid-row-id` and `data-hbfs-grid-column-id`, not class names.
+- [ ] Ensure selectors use `data-bmesh-row-id` and `data-bmesh-column-id`, not class names.
 - [ ] Run `bun run test:browser`.
 - [ ] Commit with `test(react): cover grid interactions in browser`.
 

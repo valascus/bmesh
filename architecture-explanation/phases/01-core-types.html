@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Phase 01 · Core types + InMemoryAdapter — bgrid Broadside</title>
+<title>Phase 01 · Core types + InMemoryAdapter — bmesh Broadside</title>
 <link rel="stylesheet" href="../assets/styles.css">
 </head>
 <body>
@@ -23,7 +23,7 @@
     <p class="kicker">Phase 01 of 22 · The contract takes shape</p>
     <h1 class="article__hed">Write the <em>contract</em> down — and a reference implementation that obeys it.</h1>
     <p class="article__deck">
-      Every public type from the glossary turns into TypeScript inside <code>@bgrid/core</code>:
+      Every public type from the glossary turns into TypeScript inside <code>@bmesh/core</code>:
       <code>Adapter</code>, <code>Query</code>, <code>Range</code>, <code>FilterExpr</code>,
       <code>Patch</code>, <code>GridState</code> — the whole vocabulary. Then we build the
       <strong>InMemoryAdapter</strong>: a reference implementation that satisfies the entire
@@ -33,7 +33,7 @@
     <div class="article__byline">
       <span class="stamp">PLANNED</span>
       <span><b>Status</b> — Plan written</span>
-      <span><b>Touches</b> — @bgrid/core only</span>
+      <span><b>Touches</b> — @bmesh/core only</span>
       <span><b>Prerequisites</b> — Phase 00</span>
     </div>
 
@@ -47,7 +47,7 @@
 
     <p class="dropcap">
       An adapter author should, by the end of this phase, be able to write a complete
-      backend integration knowing only what's exported from <code>@bgrid/core</code> and
+      backend integration knowing only what's exported from <code>@bmesh/core</code> and
       what the shared contract tests assert. No React, no DOM, no browser globals, no
       CSS — none of that exists in core. Just types, a tested reference implementation,
       and the discipline to make them lock-step.
@@ -57,7 +57,7 @@
 
     <div class="preview">
       <div class="preview__lbl">
-        <span>The public surface of @bgrid/core after Phase 01</span>
+        <span>The public surface of @bmesh/core after Phase 01</span>
         <span>typed · serializable · framework-free</span>
       </div>
 <pre style="font-family:var(--mono);font-size:12.5px;line-height:1.65;margin:0;padding:18px 22px;background:var(--paper);border:1px solid var(--rule);overflow:auto;color:var(--ink);">// Adapter contract
@@ -114,7 +114,7 @@ InMemoryAdapter&lt;TRow&gt;</pre>
       <cite>— Phase 01 · CONTEXT.md notes</cite>
     </blockquote>
 
-    <h2><span class="num">§3</span>File layout in @bgrid/core</h2>
+    <h2><span class="num">§3</span>File layout in @bmesh/core</h2>
 
 <div class="preview">
 <pre style="font-family:var(--mono);font-size:12.5px;line-height:1.6;margin:0;padding:18px 22px;background:var(--paper);border:1px solid var(--rule);color:var(--ink);">packages/core/src/
@@ -156,7 +156,7 @@ InMemoryAdapter&lt;TRow&gt;</pre>
       <span class="lbl">A clear separation, established here</span>
       <p>
         <code>Match</code> and <code>MatchSet</code> — the finance vocabulary — do <em>not</em>
-        live in <code>@bgrid/core</code>. They belong to <code>@bgrid/multi-grid</code>.
+        live in <code>@bmesh/core</code>. They belong to <code>@bmesh/multi-grid</code>.
         Keeping them out of core preserves the core contract for the 95 % of consumers
         who only ever use a single grid.
       </p>

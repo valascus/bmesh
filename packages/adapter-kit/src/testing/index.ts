@@ -1,13 +1,13 @@
 /**
- * Test-only surface for `@hbfs-grid/adapter-kit`. Re-exports the capability-gated
+ * Test-only surface for `@bmesh/adapter-kit`. Re-exports the capability-gated
  * adapter-contract suite and the reusable Hono fixture server (both live in
- * `@hbfs-grid/core/testing`, T0.5) so adapter authors can validate their adapter
+ * `@bmesh/core/testing`, T0.5) so adapter authors can validate their adapter
  * against the bare `Adapter` contract and an in-process HTTP fixture without
- * reaching into `@hbfs-grid/core` internals. Never imported by the runtime entry.
+ * reaching into `@bmesh/core` internals. Never imported by the runtime entry.
  */
-export { adapterContract, contractColumns, contractRows } from "@hbfs-grid/core/testing";
-export type { AdapterContractOptions, ContractRow } from "@hbfs-grid/core/testing";
-export { createContractServer } from "@hbfs-grid/core/testing";
+export { adapterContract, contractColumns, contractRows } from "@bmesh/core/testing";
+export type { AdapterContractOptions, ContractRow } from "@bmesh/core/testing";
+export { createContractServer } from "@bmesh/core/testing";
 export type {
   ContractServer,
   ContractServerOptions,
@@ -21,4 +21,4 @@ export type {
   RestGroupEnvelope,
   RestRowsRequest,
   RestRowsResponse,
-} from "@hbfs-grid/core/testing";
+} from "@bmesh/core/testing";

@@ -2,11 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import {
   deriveCellClasses,
   deriveCellStyle,
-  type HBFSGridMessages,
+  type BMeshMessages,
   type CellFormatConfig,
   type FormatContext,
   type GridApi,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 import { createStyleComposer, type StyleComposer } from "./style-composer";
 
 export interface UseCellFormatComposerInput<TRow> {
@@ -14,11 +14,11 @@ export interface UseCellFormatComposerInput<TRow> {
   rowId: string;
   columnId: string;
   locale: string | undefined;
-  messages: HBFSGridMessages | undefined;
+  messages: BMeshMessages | undefined;
   config: CellFormatConfig<TRow> | undefined;
 }
 
-/** Direction-aware flash on the public `.hbfs-grid-cell` box. Delegates to the composer's `flash`
+/** Direction-aware flash on the public `.bmesh-cell` box. Delegates to the composer's `flash`
  *  (T0.4), so the auto-clear timer is cancelled by the composer's `recycle()` when the pooled
  *  node is detached/reused — an index-keyed node never flashes for the wrong rowId. */
 export type CellFlash = (direction: "up" | "down" | "neutral", durationMs: number) => void;

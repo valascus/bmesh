@@ -7,7 +7,7 @@ import {
   type NormalizedColumn,
   type SortClause,
   ok,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 
 export interface CycleColumnSortOptions {
   multi?: boolean;

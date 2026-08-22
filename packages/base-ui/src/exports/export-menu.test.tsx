@@ -1,12 +1,12 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi } from "@hbfs-grid/core";
-import { HBFSGridExportMenu } from "./export-menu";
+import type { GridApi } from "@bmesh/core";
+import { BMeshExportMenu } from "./export-menu";
 
 const downloadBlob = vi.fn((..._args: unknown[]) => {});
 const printGrid = vi.fn((..._args: unknown[]) => () => {});
 
-vi.mock("@hbfs-grid/react", () => ({
+vi.mock("@bmesh/react", () => ({
   downloadBlob: (...args: unknown[]) => downloadBlob(...args),
   printGrid: (...args: unknown[]) => printGrid(...args),
 }));
@@ -34,10 +34,10 @@ const makeApi = (
     focusCell: vi.fn(),
   }) as unknown as GridApi<Row>;
 
-describe("HBFSGridExportMenu", () => {
+describe("BMeshExportMenu", () => {
   it("invokes exportData(csv, all-filtered) and downloads when Export CSV is chosen", async () => {
     const api = makeApi();
-    render(<HBFSGridExportMenu api={api} fileName="rows" />);
+    render(<BMeshExportMenu api={api} fileName="rows" />);
 
     fireEvent.click(screen.getByRole("button", { name: /export/i }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /csv/i }));
@@ -55,14 +55,14 @@ describe("HBFSGridExportMenu", () => {
   });
 
   it("omits the Excel item when no xlsxBuilder is supplied", () => {
-    render(<HBFSGridExportMenu api={makeApi()} />);
+    render(<BMeshExportMenu api={makeApi()} />);
     fireEvent.click(screen.getByRole("button", { name: /export/i }));
     expect(screen.queryByRole("menuitem", { name: /excel/i })).toBeNull();
   });
 
   it("renders an Excel item when an xlsxBuilder is supplied", () => {
     const xlsxBuilder = vi.fn(async () => new Uint8Array([1, 2, 3]));
-    render(<HBFSGridExportMenu api={makeApi()} xlsxBuilder={xlsxBuilder} />);
+    render(<BMeshExportMenu api={makeApi()} xlsxBuilder={xlsxBuilder} />);
     fireEvent.click(screen.getByRole("button", { name: /export/i }));
     expect(screen.getByRole("menuitem", { name: /excel/i })).toBeTruthy();
   });
@@ -70,7 +70,7 @@ describe("HBFSGridExportMenu", () => {
   it("passes the xlsxBuilder as buildContent when Export Excel is chosen", async () => {
     const xlsxBuilder = vi.fn(async () => new Uint8Array([1, 2, 3]));
     const api = makeApi();
-    render(<HBFSGridExportMenu api={api} xlsxBuilder={xlsxBuilder} />);
+    render(<BMeshExportMenu api={api} xlsxBuilder={xlsxBuilder} />);
 
     fireEvent.click(screen.getByRole("button", { name: /export/i }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /excel/i }));
@@ -82,7 +82,7 @@ describe("HBFSGridExportMenu", () => {
 
   it("calls printGrid when Print is chosen", async () => {
     const api = makeApi();
-    render(<HBFSGridExportMenu api={api} />);
+    render(<BMeshExportMenu api={api} />);
 
     fireEvent.click(screen.getByRole("button", { name: /export/i }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /print/i }));
@@ -92,10 +92,10 @@ describe("HBFSGridExportMenu", () => {
 
   it("reads item labels through the grid message catalog with fallbacks", async () => {
     const api = makeApi("status\r\nbreak", {
-      "hbfs-grid.export.menuLabel": "Téléverser",
-      "hbfs-grid.export.csv": "CSV export",
+      "bmesh.export.menuLabel": "Téléverser",
+      "bmesh.export.csv": "CSV export",
     });
-    render(<HBFSGridExportMenu api={api} />);
+    render(<BMeshExportMenu api={api} />);
     expect(screen.getByRole("button", { name: "Téléverser" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Téléverser" }));
     expect(await screen.findByRole("menuitem", { name: "CSV export" })).toBeTruthy();

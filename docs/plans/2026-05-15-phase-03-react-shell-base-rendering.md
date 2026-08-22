@@ -4,31 +4,31 @@
 
 ## Goal
 
-Ship the first visible browser grid. `<HBFSGrid adapter={…} columns={…} />` (or `<HBFSGrid api={useGridApi(…)} />`) renders flat rows in a vertical + horizontal virtualized viewport with sticky header, read-only left/right pinned columns, default text cells, and overlay/registry-driven cell renderers. Live cell updates apply via imperative DOM mutation without React diffing. ARIA Phase 3 minimum (role grid/row/columnheader/gridcell, aria-rowcount/colcount/rowindex/colindex/sort/busy, minimal aria-live status region) ships. Loading/refreshing/error/empty UX uses slot props with structural-only defaults. The examples app demos 100 000 in-memory rows with a "patch random cell" button; Playwright CI asserts bounded DOM count, `scrollToRow` correctness, single-cell-patch isolation, sticky pinned columns, and an axe smoke pass.
+Ship the first visible browser grid. `<BMesh adapter={…} columns={…} />` (or `<BMesh api={useGridApi(…)} />`) renders flat rows in a vertical + horizontal virtualized viewport with sticky header, read-only left/right pinned columns, default text cells, and overlay/registry-driven cell renderers. Live cell updates apply via imperative DOM mutation without React diffing. ARIA Phase 3 minimum (role grid/row/columnheader/gridcell, aria-rowcount/colcount/rowindex/colindex/sort/busy, minimal aria-live status region) ships. Loading/refreshing/error/empty UX uses slot props with structural-only defaults. The examples app demos 100 000 in-memory rows with a "patch random cell" button; Playwright CI asserts bounded DOM count, `scrollToRow` correctness, single-cell-patch isolation, sticky pinned columns, and an axe smoke pass.
 
 Full keyboard map, column resize/reorder/pin UI, conditional formatting, grouping, detail rows, filtering chips, themes, and finance cell renderers are explicitly out of scope (Phases 4–18 cover them).
 
 ## Architecture
 
-- ADR-0001: keep the React shell thin; consume `@hbfs-grid/core` only through `GridApi` + `getSnapshot`/`subscribe` rather than reaching into internals.
+- ADR-0001: keep the React shell thin; consume `@bmesh/core` only through `GridApi` + `getSnapshot`/`subscribe` rather than reaching into internals.
 - ADR-0004: `FixedHeightDomRenderer` is the only renderer mode. Aggressive row recycling: a fixed-size pool of `<div role="row">` elements gets reused across scroll; cells receive new `textContent` rather than being unmounted. Measured-height (`Detail Rows`) and canvas rendering land in later phases through the same `Renderer` seam.
-- ADR-0005: structural CSS only. `@hbfs-grid/react` ships `styles.css` containing positioning, scroll-container overflow, sticky behaviour, grid layout — **zero colors, borders, fonts, paddings beyond what's structurally required**. Visual themes are Phase 6 in `@hbfs-grid/themes`.
+- ADR-0005: structural CSS only. `@bmesh/react` ships `styles.css` containing positioning, scroll-container overflow, sticky behaviour, grid layout — **zero colors, borders, fonts, paddings beyond what's structurally required**. Visual themes are Phase 6 in `@bmesh/themes`.
 - ADR-0006: the shell forwards DOM events to the core via `gridApi._notifyRowClick` / `_notifyRowFocus`; reads `pendingScrollRequest` / `pendingFocusRequest` from the snapshot and fulfils them with `Element.scrollIntoView` / `focus()`; calls `_ackScrollRequest(id)` / `_ackFocusRequest(id)` to clear the intent.
-- ADR-0009: introduce `ReactColumnOverlay<TRow>` extending the core's `ColumnOverlay<TRow>` with `renderCell`. `<HBFSGrid>` accepts a `customRenderers` prop registry keyed by `subtype`. Render precedence per cell: **overlay `renderCell` → registered `customRenderers[subtype]` → default text cell using `formatValue`**. Default text cells subscribe to per-cell patches via the renderer's imperative DOM mutator (no React diffing). Overlay `renderCell` and registry components re-render through React; registry components may call `useCellValue(rowId, columnId)` for fine-grained per-cell subscription.
+- ADR-0009: introduce `ReactColumnOverlay<TRow>` extending the core's `ColumnOverlay<TRow>` with `renderCell`. `<BMesh>` accepts a `customRenderers` prop registry keyed by `subtype`. Render precedence per cell: **overlay `renderCell` → registered `customRenderers[subtype]` → default text cell using `formatValue`**. Default text cells subscribe to per-cell patches via the renderer's imperative DOM mutator (no React diffing). Overlay `renderCell` and registry components re-render through React; registry components may call `useCellValue(rowId, columnId)` for fine-grained per-cell subscription.
 - Cell-update ordering: `gridApi`'s patch queue updates the row cache **before** notifying cell subscribers (Phase 2 Task 20). The renderer's imperative DOM mutator therefore reads a consistent value via `gridApi.getCellValue(rowId, columnId)` regardless of whether React re-renders the row at the same time.
 
 ## Tech Stack
 
 - Package: `packages/react`
 - App: `apps/examples` (Vite dev server, Playwright target)
-- React: `react@^19` (peer dep already declared in `@hbfs-grid/react/package.json`)
+- React: `react@^19` (peer dep already declared in `@bmesh/react/package.json`)
 - Component tests: Vitest + `@testing-library/react` under `happy-dom` (the `vitest.config.ts` `environmentMatchGlobs` for `packages/react/**/*.test.tsx` is already in place; we add the missing `*.test.tsx` glob to `test.include`).
 - Browser tests: Playwright (existing config) + `@axe-core/playwright` for the a11y smoke.
-- Build: `tsdown` already targets `packages/react/src/index.ts`. Phase 3 wires React Compiler into the `@hbfs-grid/react` library build and adds a `styles.css` asset that ships verbatim into `packages/react/dist/styles.css`.
+- Build: `tsdown` already targets `packages/react/src/index.ts`. Phase 3 wires React Compiler into the `@bmesh/react` library build and adds a `styles.css` asset that ships verbatim into `packages/react/dist/styles.css`.
 
 ## React Compiler Policy
 
-`@hbfs-grid/react` is a React Compiler-first package. We distribute compiler-transformed output, so the React package source must not use manual memoization APIs:
+`@bmesh/react` is a React Compiler-first package. We distribute compiler-transformed output, so the React package source must not use manual memoization APIs:
 
 - No `useMemo`.
 - No `useCallback`.
@@ -52,12 +52,12 @@ If the superpowers workflow is available, use `executing-plans` (or `subagent-dr
 
 ## Public API Scope
 
-Add to `@hbfs-grid/react`'s public surface (from `src/index.ts`):
+Add to `@bmesh/react`'s public surface (from `src/index.ts`):
 
-- Component: `<HBFSGrid<TRow>>` (XOR-typed props, see Type Design)
+- Component: `<BMesh<TRow>>` (XOR-typed props, see Type Design)
 - Hooks: `useGridApi<TRow>(options)`, `useCellValue(rowId, columnId)`
-- Types: `HBFSGridProps<TRow>`, `HBFSGridSlots<TRow>`, `ReactColumnOverlay<TRow>`, `CellRendererProps<TRow>`, `RenderContext<TRow>`, `CustomRendererRegistry<TRow>`
-- CSS asset (separate import): `@hbfs-grid/react/styles.css`
+- Types: `BMeshProps<TRow>`, `BMeshSlots<TRow>`, `ReactColumnOverlay<TRow>`, `CellRendererProps<TRow>`, `RenderContext<TRow>`, `CustomRendererRegistry<TRow>`
+- CSS asset (separate import): `@bmesh/react/styles.css`
 
 No exports leak from internal modules (renderer plumbing, intl cache, default slot components).
 
@@ -69,7 +69,7 @@ packages/react/src/
 ├── styles.css                                # structural CSS (zero visual opinions)
 ├── types/
 │   ├── react-column-overlay.ts               # ReactColumnOverlay, CellRendererProps, CustomRendererRegistry
-│   └── hbfs-grid-props.ts                        # HBFSGridProps XOR, HBFSGridSlots, RenderContext
+│   └── bmesh-props.ts                        # BMeshProps XOR, BMeshSlots, RenderContext
 ├── hooks/
 │   ├── use-grid-api.ts                       # useGridApi (identity-driven recreate + destroy)
 │   ├── use-cell-value.ts                     # useCellValue (subscribeCell + getCellValue)
@@ -77,7 +77,7 @@ packages/react/src/
 ├── format/
 │   └── default-format-value.ts               # per-type Intl-cached default formatters
 ├── components/
-│   ├── hbfs-grid.tsx                             # <HBFSGrid> wrapper (inline ↔ controlled)
+│   ├── bmesh.tsx                             # <BMesh> wrapper (inline ↔ controlled)
 │   ├── grid-view.tsx                         # internal layout shell (header + viewport + panes + slots)
 │   ├── header.tsx                            # sticky header row
 │   ├── viewport.tsx                          # scroll container + setViewport plumbing
@@ -94,7 +94,7 @@ packages/react/src/
 
 External workspace changes:
 
-- `apps/examples/package.json`: add `react`, `react-dom`, `@hbfs-grid/react`, `@hbfs-grid/core`, `@vitejs/plugin-react` deps. Switch `main.ts` to `main.tsx`.
+- `apps/examples/package.json`: add `react`, `react-dom`, `@bmesh/react`, `@bmesh/core`, `@vitejs/plugin-react` deps. Switch `main.ts` to `main.tsx`.
 - `apps/examples/vite.config.ts`: register `@vitejs/plugin-react` with `babel-plugin-react-compiler` enabled.
 - `apps/examples/index.html`: point script tag to `/src/main.tsx`.
 - `vitest.config.ts`: extend `test.include` to `["packages/**/*.test.ts", "packages/**/*.test.tsx"]`.
@@ -107,7 +107,7 @@ External workspace changes:
 ### `ReactColumnOverlay`
 
 ```ts
-import type { ColumnOverlay, NormalizedColumn, FormatContext } from "@hbfs-grid/core";
+import type { ColumnOverlay, NormalizedColumn, FormatContext } from "@bmesh/core";
 import type { ReactNode } from "react";
 
 export interface CellRendererProps<TRow> {
@@ -131,7 +131,7 @@ export type CustomRendererRegistry<TRow> = Readonly<
 ### `RenderContext`
 
 ```ts
-import type { GridApi } from "@hbfs-grid/core";
+import type { GridApi } from "@bmesh/core";
 
 export interface RenderContext<TRow> extends FormatContext {
   gridApi: GridApi<TRow>;
@@ -141,19 +141,19 @@ export interface RenderContext<TRow> extends FormatContext {
 }
 ```
 
-### `HBFSGridProps`
+### `BMeshProps`
 
 ```ts
-import type { Adapter, GridApi, GridError, GridState } from "@hbfs-grid/core";
+import type { Adapter, GridApi, GridError, GridState } from "@bmesh/core";
 import type { ReactNode } from "react";
 
-export interface HBFSGridSlots<TRow> {
+export interface BMeshSlots<TRow> {
   renderLoading?: () => ReactNode;
   renderError?: (error: GridError) => ReactNode;
   renderEmpty?: () => ReactNode;
 }
 
-interface HBFSGridControlledProps<TRow> extends HBFSGridSlots<TRow> {
+interface BMeshControlledProps<TRow> extends BMeshSlots<TRow> {
   api: GridApi<TRow>;
   customRenderers?: CustomRendererRegistry<TRow>;
   /** Horizontal virtualization prefetch margin (cells beyond the visible window). Default 3. */
@@ -165,7 +165,7 @@ interface HBFSGridControlledProps<TRow> extends HBFSGridSlots<TRow> {
   getRowId?: never;
 }
 
-interface HBFSGridInlineProps<TRow> extends HBFSGridSlots<TRow> {
+interface BMeshInlineProps<TRow> extends BMeshSlots<TRow> {
   adapter: Adapter<TRow>;
   getRowId: (row: TRow) => string;
   columns?: readonly ReactColumnOverlay<TRow>[];
@@ -176,7 +176,7 @@ interface HBFSGridInlineProps<TRow> extends HBFSGridSlots<TRow> {
   api?: never;
 }
 
-export type HBFSGridProps<TRow> = HBFSGridControlledProps<TRow> | HBFSGridInlineProps<TRow>;
+export type BMeshProps<TRow> = BMeshControlledProps<TRow> | BMeshInlineProps<TRow>;
 ```
 
 ### `useCellValue`
@@ -227,8 +227,8 @@ Add dependencies:
 ```json
 {
   "dependencies": {
-    "@hbfs-grid/core": "workspace:*",
-    "@hbfs-grid/react": "workspace:*",
+    "@bmesh/core": "workspace:*",
+    "@bmesh/react": "workspace:*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
@@ -265,7 +265,7 @@ import { createRoot } from "react-dom/client";
 
 const container = document.getElementById("app");
 if (!container) throw new Error("#app not found");
-createRoot(container).render(<main>hbfs-grid examples</main>);
+createRoot(container).render(<main>bmesh examples</main>);
 ```
 
 - [ ] **Step 4: Point `index.html` at the renamed entry**
@@ -301,7 +301,7 @@ bun run typecheck
 bun run test:browser
 ```
 
-Expected: the smoke test still passes — it asserts `"hbfs-grid examples"` is visible, which the new `<main>` element renders identically.
+Expected: the smoke test still passes — it asserts `"bmesh examples"` is visible, which the new `<main>` element renders identically.
 
 - [ ] **Step 7: Commit**
 
@@ -356,7 +356,7 @@ Create `packages/react/src/index.test.tsx` (temporary smoke; gets replaced/expan
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
 
-describe("@hbfs-grid/react test harness", () => {
+describe("@bmesh/react test harness", () => {
   it("renders an element via testing-library", () => {
     const { getByText } = render(<div>hello</div>);
     expect(getByText("hello")).toBeTruthy();
@@ -379,7 +379,7 @@ git add package.json vitest.config.ts packages/react/src/index.test.tsx bun.lock
 git commit -m "test: enable react testing library + tsx vitest include"
 ```
 
-### Task 3: `@hbfs-grid/react` package config (CSS export, sideEffects, React Compiler)
+### Task 3: `@bmesh/react` package config (CSS export, sideEffects, React Compiler)
 
 **Files:**
 
@@ -390,7 +390,7 @@ git commit -m "test: enable react testing library + tsx vitest include"
 
 ```json
 {
-  "name": "@hbfs-grid/react",
+  "name": "@bmesh/react",
   "version": "0.0.0",
   "files": [
     "dist",
@@ -413,7 +413,7 @@ git commit -m "test: enable react testing library + tsx vitest include"
     "react-dom": "^19.0.0"
   },
   "dependencies": {
-    "@hbfs-grid/core": "workspace:*"
+    "@bmesh/core": "workspace:*"
   }
 }
 ```
@@ -424,16 +424,16 @@ Update the root `tsdown.config.ts` so the `packages/react` build runs `babel-plu
 
 - `bun run build` produces `packages/react/dist/index.js` from compiler-transformed output.
 - `packages/react/src/**` contains no manual memoization APIs (`useMemo`, `useCallback`, `React.memo`, `memo`).
-- Consumers do not need to enable React Compiler to get `@hbfs-grid/react`'s compiled library output.
+- Consumers do not need to enable React Compiler to get `@bmesh/react`'s compiled library output.
 
 - [ ] **Step 3: Add a structural CSS placeholder**
 
 Create `packages/react/src/styles.css`:
 
 ```css
-/* @hbfs-grid/react structural styles. No visual opinions — themes live in @hbfs-grid/themes. */
+/* @bmesh/react structural styles. No visual opinions — themes live in @bmesh/themes. */
 
-.hbfs-grid {
+.bmesh {
   position: relative;
   display: grid;
   grid-template-rows: auto 1fr;
@@ -455,25 +455,25 @@ git add packages/react/package.json packages/react/src/styles.css tsdown.config.
 git commit -m "chore(react): add structural css export and compiler build"
 ```
 
-### Task 4: `ReactColumnOverlay`, `CellRendererProps`, `RenderContext`, `HBFSGridProps`
+### Task 4: `ReactColumnOverlay`, `CellRendererProps`, `RenderContext`, `BMeshProps`
 
 **Files:**
 
 - Create: `packages/react/src/types/react-column-overlay.ts`
-- Create: `packages/react/src/types/hbfs-grid-props.ts`
+- Create: `packages/react/src/types/bmesh-props.ts`
 - Test: `packages/react/src/types/types.test.tsx`
 
 - [ ] **Step 1: Write failing compile-focused tests**
 
 ```tsx
 import { describe, expect, it } from "vitest";
-import type { ColumnOverlay } from "@hbfs-grid/core";
+import type { ColumnOverlay } from "@bmesh/core";
 import type {
-  HBFSGridProps,
+  BMeshProps,
   CellRendererProps,
   ReactColumnOverlay,
   RenderContext,
-} from "./hbfs-grid-props";
+} from "./bmesh-props";
 
 interface Row { id: string; amount: number }
 
@@ -495,20 +495,20 @@ describe("ReactColumnOverlay", () => {
   });
 });
 
-describe("HBFSGridProps XOR typing", () => {
+describe("BMeshProps XOR typing", () => {
   it("controlled mode forbids inline fields", () => {
     /* @ts-expect-error: cannot supply `adapter` / `getRowId` when `api` is supplied */
-    const bad: HBFSGridProps<Row> = { api: {} as never, adapter: {} as never, getRowId: () => "" };
+    const bad: BMeshProps<Row> = { api: {} as never, adapter: {} as never, getRowId: () => "" };
     expect(bad).toBeTruthy();
   });
   it("inline mode forbids api", () => {
     /* @ts-expect-error: cannot supply `api` when `adapter` is supplied */
-    const bad: HBFSGridProps<Row> = { adapter: {} as never, getRowId: () => "", api: {} as never };
+    const bad: BMeshProps<Row> = { adapter: {} as never, getRowId: () => "", api: {} as never };
     expect(bad).toBeTruthy();
   });
   it("inline mode requires getRowId", () => {
     /* @ts-expect-error: `getRowId` is required in inline mode */
-    const bad: HBFSGridProps<Row> = { adapter: {} as never };
+    const bad: BMeshProps<Row> = { adapter: {} as never };
     expect(bad).toBeTruthy();
   });
 });
@@ -516,7 +516,7 @@ describe("HBFSGridProps XOR typing", () => {
 
 - [ ] **Step 2: Run tests red**
 
-- [ ] **Step 3: Implement** `types/react-column-overlay.ts` and `types/hbfs-grid-props.ts` exactly per the Type Design section above.
+- [ ] **Step 3: Implement** `types/react-column-overlay.ts` and `types/bmesh-props.ts` exactly per the Type Design section above.
 
 - [ ] **Step 4: Run tests green**
 
@@ -524,23 +524,23 @@ describe("HBFSGridProps XOR typing", () => {
 
 ```sh
 git add packages/react/src/types
-git commit -m "feat(react): add ReactColumnOverlay and HBFSGridProps types"
+git commit -m "feat(react): add ReactColumnOverlay and BMeshProps types"
 ```
 
-### Task 5: Wire `defaultFormatValue` from `@hbfs-grid/core`
+### Task 5: Wire `defaultFormatValue` from `@bmesh/core`
 
 **Files:**
 
-- (No new file in `@hbfs-grid/react` — `defaultFormatValue` ships in `@hbfs-grid/core` per Phase 2 Task 5 and ADR-0009.)
+- (No new file in `@bmesh/react` — `defaultFormatValue` ships in `@bmesh/core` per Phase 2 Task 5 and ADR-0009.)
 - Test: `packages/react/src/format/default-format-value.test.ts` (sanity-only — exercises the React-side wiring, not the core algorithm)
 
-`defaultFormatValue` lives in `@hbfs-grid/core` because ADR-0009 reserves it for paths the React shell does not own (ARIA, copy-as-TSV, Phase 15 Excel display formatting, future non-React shells). Phase 3 imports it; this task adds no new formatter code, only a sanity test that catches packaging regressions.
+`defaultFormatValue` lives in `@bmesh/core` because ADR-0009 reserves it for paths the React shell does not own (ARIA, copy-as-TSV, Phase 15 Excel display formatting, future non-React shells). Phase 3 imports it; this task adds no new formatter code, only a sanity test that catches packaging regressions.
 
 - [ ] **Step 1: Write sanity test**
 
 ```ts
 import { describe, expect, it } from "vitest";
-import { defaultFormatValue } from "@hbfs-grid/core";
+import { defaultFormatValue } from "@bmesh/core";
 
 describe("React wiring: defaultFormatValue", () => {
   it("imports and resolves at runtime", () => {
@@ -565,7 +565,7 @@ describe("React wiring: defaultFormatValue", () => {
 
 - [ ] **Step 2: Run test red**
 
-Expected: fails if `@hbfs-grid/core` does not export `defaultFormatValue` yet — confirms Phase 2 Task 5 shipped before Phase 3 Task 5 can pass.
+Expected: fails if `@bmesh/core` does not export `defaultFormatValue` yet — confirms Phase 2 Task 5 shipped before Phase 3 Task 5 can pass.
 
 - [ ] **Step 3: Run test green**
 
@@ -590,7 +590,7 @@ git commit -m "test(react): sanity-check core defaultFormatValue export"
 ```tsx
 import { describe, expect, it } from "vitest";
 import { renderHook } from "@testing-library/react";
-import { InMemoryAdapter } from "@hbfs-grid/core";
+import { InMemoryAdapter } from "@bmesh/core";
 import { useGridApi } from "./use-grid-api";
 
 interface Row { id: string; amount: number }
@@ -665,7 +665,7 @@ describe("useGridApi", () => {
 
 ```ts
 import { useLayoutEffect, useState } from "react";
-import { createGrid, type Adapter, type GridApi, type GridState } from "@hbfs-grid/core";
+import { createGrid, type Adapter, type GridApi, type GridState } from "@bmesh/core";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 
 export interface UseGridApiOptions<TRow> {
@@ -741,11 +741,11 @@ git add packages/react/src/hooks/use-grid-api.ts packages/react/src/hooks/use-gr
 git commit -m "feat(react): add useGridApi hook with identity-driven recreate"
 ```
 
-### Task 7: `HBFSGridProvider` context + `useGridSnapshot` + `useCellValue` hooks
+### Task 7: `BMeshProvider` context + `useGridSnapshot` + `useCellValue` hooks
 
 **Files:**
 
-- Create: `packages/react/src/hooks/use-grid-api-context.ts` (the `HBFSGridProvider` + `useGridApiContext` + `useCustomRenderers` that the rest of the shell consumes)
+- Create: `packages/react/src/hooks/use-grid-api-context.ts` (the `BMeshProvider` + `useGridApiContext` + `useCustomRenderers` that the rest of the shell consumes)
 - Create: `packages/react/src/hooks/use-grid-snapshot.ts`
 - Create: `packages/react/src/hooks/use-cell-value.ts`
 - Test: `packages/react/src/hooks/use-cell-value.test.tsx`
@@ -756,21 +756,21 @@ git commit -m "feat(react): add useGridApi hook with identity-driven recreate"
 import { describe, expect, it } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { InMemoryAdapter } from "@hbfs-grid/core";
+import { InMemoryAdapter } from "@bmesh/core";
 import { useGridApi } from "./use-grid-api";
 import { useCellValue } from "./use-cell-value";
-import { HBFSGridProvider } from "./use-grid-api-context";
+import { BMeshProvider } from "./use-grid-api-context";
 
 interface Row { id: string; amount: number }
 
 const getRowId = (r: Row) => r.id;
 
-// The hook reads from HBFSGridProvider context. The test wraps with a provider so the hook
-// resolves the same way it would inside a <HBFSGrid> subtree at runtime.
+// The hook reads from BMeshProvider context. The test wraps with a provider so the hook
+// resolves the same way it would inside a <BMesh> subtree at runtime.
 const makeWrapper = (adapter: InMemoryAdapter<Row>) => {
   const Wrapper = ({ children }: { children: ReactNode }) => {
     const api = useGridApi<Row>({ adapter, getRowId });
-    return <HBFSGridProvider value={{ api, customRenderers: {} } as never}>{children}</HBFSGridProvider>;
+    return <BMeshProvider value={{ api, customRenderers: {} } as never}>{children}</BMeshProvider>;
   };
   return Wrapper;
 };
@@ -799,8 +799,8 @@ describe("useCellValue", () => {
     /* spy on render count via useRef; mutate a different (rowId, columnId); assert render count unchanged */
   });
 
-  it("throws a clear error when called outside any HBFSGrid subtree", () => {
-    expect(() => renderHook(() => useCellValue("r1", "amount"))).toThrow(/HBFSGrid context is missing/);
+  it("throws a clear error when called outside any BMesh subtree", () => {
+    expect(() => renderHook(() => useCellValue("r1", "amount"))).toThrow(/BMesh context is missing/);
   });
 });
 ```
@@ -809,31 +809,31 @@ describe("useCellValue", () => {
 
 - [ ] **Step 3: Implement** `use-grid-api-context.ts`
 
-The provider is created here (not in Task 8) so the hooks below have a real context to read from. Task 8 will *use* this provider when constructing `<HBFSGrid>`; this task *defines* it.
+The provider is created here (not in Task 8) so the hooks below have a real context to read from. Task 8 will *use* this provider when constructing `<BMesh>`; this task *defines* it.
 
 ```ts
 import { createContext, useContext } from "react";
-import type { GridApi } from "@hbfs-grid/core";
+import type { GridApi } from "@bmesh/core";
 import type { CustomRendererRegistry } from "../types/react-column-overlay";
 
-interface HBFSGridContextValue<TRow> {
+interface BMeshContextValue<TRow> {
   api: GridApi<TRow>;
   customRenderers: CustomRendererRegistry<TRow>;
 }
 
-const HBFSGridContext = createContext<HBFSGridContextValue<unknown> | null>(null);
+const BMeshContext = createContext<BMeshContextValue<unknown> | null>(null);
 
-export const HBFSGridProvider = HBFSGridContext.Provider;
+export const BMeshProvider = BMeshContext.Provider;
 
 export const useGridApiContext = <TRow,>(): GridApi<TRow> => {
-  const ctx = useContext(HBFSGridContext);
-  if (!ctx) throw new Error("<HBFSGrid> context is missing — call this hook inside a <HBFSGrid> subtree.");
+  const ctx = useContext(BMeshContext);
+  if (!ctx) throw new Error("<BMesh> context is missing — call this hook inside a <BMesh> subtree.");
   return ctx.api as GridApi<TRow>;
 };
 
 export const useCustomRenderers = <TRow,>(): CustomRendererRegistry<TRow> => {
-  const ctx = useContext(HBFSGridContext);
-  if (!ctx) throw new Error("<HBFSGrid> context is missing.");
+  const ctx = useContext(BMeshContext);
+  if (!ctx) throw new Error("<BMesh> context is missing.");
   return ctx.customRenderers as CustomRendererRegistry<TRow>;
 };
 ```
@@ -842,7 +842,7 @@ export const useCustomRenderers = <TRow,>(): CustomRendererRegistry<TRow> => {
 
 ```ts
 import { useSyncExternalStore } from "react";
-import type { GridApi, GridSnapshot } from "@hbfs-grid/core";
+import type { GridApi, GridSnapshot } from "@bmesh/core";
 
 export const useGridSnapshot = <TRow>(api: GridApi<TRow>): GridSnapshot<TRow> =>
   useSyncExternalStore(api.subscribe, api.getSnapshot, api.getSnapshot);
@@ -870,38 +870,38 @@ export const useCellValue = (rowId: string, columnId: string): unknown => {
 
 ```sh
 git add packages/react/src/hooks/use-grid-api-context.ts packages/react/src/hooks/use-grid-snapshot.ts packages/react/src/hooks/use-cell-value.ts packages/react/src/hooks/use-cell-value.test.tsx
-git commit -m "feat(react): add HBFSGrid context provider with snapshot and cell-value hooks"
+git commit -m "feat(react): add BMesh context provider with snapshot and cell-value hooks"
 ```
 
-### Task 8: `<HBFSGrid>` shell with XOR props
+### Task 8: `<BMesh>` shell with XOR props
 
-`HBFSGridProvider` / `useGridApiContext` / `useCustomRenderers` already exist (Task 7). This task wires `<HBFSGrid>` to construct or consume the api and wrap children in the provider.
+`BMeshProvider` / `useGridApiContext` / `useCustomRenderers` already exist (Task 7). This task wires `<BMesh>` to construct or consume the api and wrap children in the provider.
 
 **Files:**
 
-- Create: `packages/react/src/components/hbfs-grid.tsx`
+- Create: `packages/react/src/components/bmesh.tsx`
 - Create: `packages/react/src/components/grid-view.tsx`
-- Test: `packages/react/src/components/hbfs-grid.test.tsx`
+- Test: `packages/react/src/components/bmesh.test.tsx`
 
 - [ ] **Step 1: Write failing tests**
 
 ```tsx
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
-import { InMemoryAdapter } from "@hbfs-grid/core";
-import { HBFSGrid } from "./hbfs-grid";
+import { InMemoryAdapter } from "@bmesh/core";
+import { BMesh } from "./bmesh";
 
 interface Row { id: string; amount: number }
 const getRowId = (r: Row) => r.id;
 
-describe("<HBFSGrid>", () => {
+describe("<BMesh>", () => {
   it("renders a container with role='grid' in inline mode", () => {
     const adapter = new InMemoryAdapter<Row>({
       rows: [{ id: "1", amount: 10 }],
       columns: [{ id: "amount", field: "amount", type: "number" }],
       getRowId,
     });
-    const { container } = render(<HBFSGrid adapter={adapter} getRowId={getRowId} />);
+    const { container } = render(<BMesh adapter={adapter} getRowId={getRowId} />);
     expect(container.querySelector('[role="grid"]')).toBeTruthy();
   });
 
@@ -918,41 +918,41 @@ describe("<HBFSGrid>", () => {
 
 - [ ] **Step 2: Run tests red**
 
-- [ ] **Step 3: Implement** `hbfs-grid.tsx`
+- [ ] **Step 3: Implement** `bmesh.tsx`
 
 ```tsx
 import { useGridApi } from "../hooks/use-grid-api";
-import { HBFSGridProvider } from "../hooks/use-grid-api-context";
+import { BMeshProvider } from "../hooks/use-grid-api-context";
 import { GridView } from "./grid-view";
-import type { HBFSGridProps } from "../types/hbfs-grid-props";
-import type { GridApi } from "@hbfs-grid/core";
+import type { BMeshProps } from "../types/bmesh-props";
+import type { GridApi } from "@bmesh/core";
 
-export const HBFSGrid = <TRow,>(props: HBFSGridProps<TRow>) => {
+export const BMesh = <TRow,>(props: BMeshProps<TRow>) => {
   // Dispatch on the discriminator. Each branch is its own component so each has a stable
   // hook-call order; Rules of Hooks are not violated by the conditional return because the
-  // hooks live inside the child components, not in HBFSGrid itself.
+  // hooks live inside the child components, not in BMesh itself.
   if ("api" in props && props.api) {
-    return <HBFSGridControlled {...props} />;
+    return <BMeshControlled {...props} />;
   }
-  return <HBFSGridInline {...(props as Extract<HBFSGridProps<TRow>, { adapter: unknown }>)} />;
+  return <BMeshInline {...(props as Extract<BMeshProps<TRow>, { adapter: unknown }>)} />;
 };
 
-const HBFSGridControlled = <TRow,>(props: Extract<HBFSGridProps<TRow>, { api: GridApi<TRow> }>) => {
+const BMeshControlled = <TRow,>(props: Extract<BMeshProps<TRow>, { api: GridApi<TRow> }>) => {
   const customRenderers = props.customRenderers ?? {};
   return (
-    <HBFSGridProvider value={{ api: props.api, customRenderers } as never}>
+    <BMeshProvider value={{ api: props.api, customRenderers } as never}>
       <GridView api={props.api} slots={props} />
-    </HBFSGridProvider>
+    </BMeshProvider>
   );
 };
 
-const HBFSGridInline = <TRow,>(props: Extract<HBFSGridProps<TRow>, { adapter: unknown }>) => {
+const BMeshInline = <TRow,>(props: Extract<BMeshProps<TRow>, { adapter: unknown }>) => {
   const api = useGridApi<TRow>(props);
   const customRenderers = props.customRenderers ?? {};
   return (
-    <HBFSGridProvider value={{ api, customRenderers } as never}>
+    <BMeshProvider value={{ api, customRenderers } as never}>
       <GridView api={api} slots={props} />
-    </HBFSGridProvider>
+    </BMeshProvider>
   );
 };
 ```
@@ -962,12 +962,12 @@ Note: switching between controlled and inline at runtime remounts the subtree (R
 `grid-view.tsx` returns the skeleton DOM with `role="grid"` plus a content container; subsequent tasks fill in header + viewport + slots.
 
 ```tsx
-import type { GridApi } from "@hbfs-grid/core";
-import type { HBFSGridSlots } from "../types/hbfs-grid-props";
+import type { GridApi } from "@bmesh/core";
+import type { BMeshSlots } from "../types/bmesh-props";
 
-export const GridView = <TRow,>({ api, slots }: { api: GridApi<TRow>; slots: HBFSGridSlots<TRow> }) => {
+export const GridView = <TRow,>({ api, slots }: { api: GridApi<TRow>; slots: BMeshSlots<TRow> }) => {
   return (
-    <div className="hbfs-grid" role="grid">
+    <div className="bmesh" role="grid">
       {/* Header row added in Task 9, viewport in Task 10 */}
     </div>
   );
@@ -979,8 +979,8 @@ export const GridView = <TRow,>({ api, slots }: { api: GridApi<TRow>; slots: HBF
 - [ ] **Step 5: Commit**
 
 ```sh
-git add packages/react/src/components/hbfs-grid.tsx packages/react/src/components/grid-view.tsx packages/react/src/components/hbfs-grid.test.tsx
-git commit -m "feat(react): add HBFSGrid shell with XOR props"
+git add packages/react/src/components/bmesh.tsx packages/react/src/components/grid-view.tsx packages/react/src/components/bmesh.test.tsx
+git commit -m "feat(react): add BMesh shell with XOR props"
 ```
 
 ### Task 9: Sticky header row
@@ -1027,7 +1027,7 @@ export const Header = <TRow,>() => {
         role="columnheader"
         aria-colindex={colIndex + 1}
         aria-sort={ariaSort}
-        className="hbfs-grid-header-cell"
+        className="bmesh-header-cell"
         style={{ width: columnLayout.widths[col.id] }}
       >
         {overlay?.header ?? col.id}
@@ -1035,7 +1035,7 @@ export const Header = <TRow,>() => {
     );
   };
   return (
-    <div role="row" aria-rowindex={1} className="hbfs-grid-header">
+    <div role="row" aria-rowindex={1} className="bmesh-header">
       {columnLayout.visibleStart.map((c, i) => renderColumn(c, i))}
       {columnLayout.visibleMain.map((c, i) => renderColumn(c, columnLayout.visibleStart.length + i))}
       {columnLayout.visibleEnd.map((c, i) =>
@@ -1051,13 +1051,13 @@ export const Header = <TRow,>() => {
 `styles.css` adds:
 
 ```css
-.hbfs-grid-header {
+.bmesh-header {
   position: sticky;
   top: 0;
   display: flex;
   z-index: 1;
 }
-.hbfs-grid-header-cell {
+.bmesh-header-cell {
   display: flex;
   align-items: center;
   box-sizing: border-box;
@@ -1134,11 +1134,11 @@ export const Viewport = <TRow,>() => {
   return (
     <div
       ref={containerRef}
-      className="hbfs-grid-viewport"
+      className="bmesh-viewport"
       role="rowgroup"
       onScroll={onScroll}
     >
-      <div className="hbfs-grid-viewport-spacer" style={{ height: innerHeight }}>
+      <div className="bmesh-viewport-spacer" style={{ height: innerHeight }}>
         <RowPool<TRow> />
       </div>
     </div>
@@ -1151,12 +1151,12 @@ export const Viewport = <TRow,>() => {
 `styles.css` adds:
 
 ```css
-.hbfs-grid-viewport {
+.bmesh-viewport {
   position: relative;
   overflow: auto;
   contain: strict;
 }
-.hbfs-grid-viewport-spacer {
+.bmesh-viewport-spacer {
   position: relative;
   width: 100%;
 }
@@ -1210,7 +1210,7 @@ describe("<RowPool>", () => {
 
 ```tsx
 import { useLayoutEffect, useRef } from "react";
-import type { GridApi } from "@hbfs-grid/core";
+import type { GridApi } from "@bmesh/core";
 
 export interface DefaultTextCellProps<TRow> {
   api: GridApi<TRow>;
@@ -1245,7 +1245,7 @@ export const DefaultTextCell = <TRow,>({ api, rowId, columnId, crossField }: Def
       ? api.subscribeRow(rowId, update)         // overlay formatter may depend on other fields
       : api.subscribeCell(rowId, columnId, update); // default formatter — own value only
   }, [api, rowId, columnId, crossField]);
-  return <div ref={ref} role="gridcell" className="hbfs-grid-cell" />;
+  return <div ref={ref} role="gridcell" className="bmesh-cell" />;
 };
 ```
 
@@ -1274,7 +1274,7 @@ export const RowPool = <TRow,>() => {
             data-row-id={rowId}
             role="row"
             aria-rowindex={absoluteIndex + 2}
-            className="hbfs-grid-row"
+            className="bmesh-row"
             style={{
               position: "absolute",
               top: absoluteIndex * viewport.rowHeight,
@@ -1355,7 +1355,7 @@ describe("<Cell> live updates", () => {
 
 ```tsx
 import { useEffect, useReducer } from "react";
-import type { GridApi, NormalizedColumn, CustomColumnDef } from "@hbfs-grid/core";
+import type { GridApi, NormalizedColumn, CustomColumnDef } from "@bmesh/core";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import { useCustomRenderers } from "../hooks/use-grid-api-context";
 import { DefaultTextCell } from "./default-text-cell";
@@ -1415,7 +1415,7 @@ export const Cell = <TRow,>({ api, rowId, row, column }: CellProps<TRow>) => {
   };
   if (overlay?.renderCell) {
     return (
-      <div role="gridcell" className="hbfs-grid-cell">
+      <div role="gridcell" className="bmesh-cell">
         {overlay.renderCell({ value, row: currentRow, rowId, column, ctx })}
       </div>
     );
@@ -1428,7 +1428,7 @@ export const Cell = <TRow,>({ api, rowId, row, column }: CellProps<TRow>) => {
       // `useGridSnapshot` themselves for fine-grained subscription. We pass the current value
       // as a prop, and the component decides whether to subscribe further.
       return (
-        <div role="gridcell" className="hbfs-grid-cell">
+        <div role="gridcell" className="bmesh-cell">
           <Registered value={value} row={currentRow} rowId={rowId} column={column} ctx={ctx} />
         </div>
       );
@@ -1485,15 +1485,15 @@ The header and row-pool render three column slices: `visibleStart` (left pinned)
 
 ```css
 /* styles.css additions */
-.hbfs-grid-pane-start, .hbfs-grid-pane-end {
+.bmesh-pane-start, .bmesh-pane-end {
   position: sticky;
   z-index: 1;
 }
-.hbfs-grid-pane-start { inset-inline-start: 0; }
-.hbfs-grid-pane-end   { inset-inline-end: 0; }
+.bmesh-pane-start { inset-inline-start: 0; }
+.bmesh-pane-end   { inset-inline-end: 0; }
 ```
 
-`<Header>` and `<RowPool>` each render `visibleStart` inside a `.hbfs-grid-pane-start` sub-row, `visibleMain` inline, and `visibleEnd` inside a `.hbfs-grid-pane-end` sub-row. Cells maintain their absolute `aria-colindex` (1-based across the entire normalized column list) regardless of which pane they live in.
+`<Header>` and `<RowPool>` each render `visibleStart` inside a `.bmesh-pane-start` sub-row, `visibleMain` inline, and `visibleEnd` inside a `.bmesh-pane-end` sub-row. Cells maintain their absolute `aria-colindex` (1-based across the entire normalized column list) regardless of which pane they live in.
 
 - [ ] **Step 4: Run tests green**
 
@@ -1626,7 +1626,7 @@ Both components compute `computeHorizontalWindow` from `snapshot.viewport.scroll
 - Only `order.slice(firstIndex, lastIndex + 1)` cells, each absolutely positioned at `left: offsets[id]`.
 - Pinned panes (Task 13) are unchanged — pinned columns always render in full.
 
-Add `prefetchColumns?: number` to `CreateGridOptions` reference? It's a renderer concern, not a core concern — keep it as a prop on `<HBFSGrid>` instead (default 3). The shell stores it in component state, not in `GridApi`.
+Add `prefetchColumns?: number` to `CreateGridOptions` reference? It's a renderer concern, not a core concern — keep it as a prop on `<BMesh>` instead (default 3). The shell stores it in component state, not in `GridApi`.
 
 **Important alignment**: the same `computeHorizontalWindow` result must feed `<Header>` and `<RowPool>` for a given snapshot. Compute it in their nearest shared parent and pass the result down, or compute it in a pure helper from identical inputs. Do not add manual memo hooks; React Compiler owns render-expression optimization.
 
@@ -1648,7 +1648,7 @@ it("header columns align horizontally with their body cells", async () => {
 - [ ] **Step 6: Update `styles.css`**
 
 ```css
-.hbfs-grid-row-inner, .hbfs-grid-header-inner {
+.bmesh-row-inner, .bmesh-header-inner {
   position: relative;
   /* Width is set inline from horizontal window totalWidth. */
 }
@@ -1675,7 +1675,7 @@ git commit -m "feat(react): add horizontal column virtualization"
 - [ ] **Step 1: Write failing tests**
 
 ```tsx
-describe("HBFSGrid slots", () => {
+describe("BMesh slots", () => {
   it("renders the default skeleton when queryState is 'loading' with no lastGood", async () => { /* … */ });
   it("renders the default error banner when queryState is 'error'", async () => { /* … */ });
   it("renders the default empty state when rows are empty and queryState is 'success'", async () => { /* … */ });
@@ -1689,24 +1689,24 @@ describe("HBFSGrid slots", () => {
 - [ ] **Step 3: Implement** `slots.tsx`:
 
 ```tsx
-import type { GridError } from "@hbfs-grid/core";
+import type { GridError } from "@bmesh/core";
 
 export const LoadingSkeleton = () => (
-  <div className="hbfs-grid-loading-skeleton" aria-hidden="true">
+  <div className="bmesh-loading-skeleton" aria-hidden="true">
     {Array.from({ length: 10 }).map((_, i) => (
-      <div key={i} className="hbfs-grid-loading-skeleton-row" />
+      <div key={i} className="bmesh-loading-skeleton-row" />
     ))}
   </div>
 );
 
 export const ErrorBanner = ({ error }: { error: GridError }) => (
-  <div role="alert" className="hbfs-grid-error-banner">
+  <div role="alert" className="bmesh-error-banner">
     {error.message}
   </div>
 );
 
 export const EmptyState = () => (
-  <div role="status" className="hbfs-grid-empty-state">
+  <div role="status" className="bmesh-empty-state">
     No rows match.
   </div>
 );
@@ -1750,7 +1750,7 @@ describe("aria-attrs helpers", () => {
   it("emits aria-sort='ascending' | 'descending' | 'none'", () => { /* … */ });
 });
 
-describe("<HBFSGrid> ARIA shape", () => {
+describe("<BMesh> ARIA shape", () => {
   it("has role='grid' with aria-colcount equal to visible-column count", async () => { /* … */ });
   it("omits aria-rowcount in incremental-window mode when totalCount is absent", async () => { /* … */ });
   it("sets aria-busy='true' during loading and refreshing", async () => { /* … */ });
@@ -1824,7 +1824,7 @@ export const useRowElementMap = (): RowElementMap => {
 ```tsx
 // pending-intents.ts
 import { useEffect } from "react";
-import type { GridApi } from "@hbfs-grid/core";
+import type { GridApi } from "@bmesh/core";
 import type { RowElementMap } from "./row-element-map";
 
 export const usePendingIntents = <TRow,>(
@@ -1875,7 +1875,7 @@ return rows.map((row, i) => (
 
 `onClick` / `onFocus` handlers on the row element call `api._notifyRowClick(rowId, { shift: e.shiftKey, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey })` and `api._notifyRowFocus(rowId, "mouse")`.
 
-The map lives in `<HBFSGridProvider>` (or a child provider in `GridView`), created once per grid mount. Rows register/unregister via ref callbacks; lookups are O(1) and safe for any row id string.
+The map lives in `<BMeshProvider>` (or a child provider in `GridView`), created once per grid mount. Rows register/unregister via ref callbacks; lookups are O(1) and safe for any row id string.
 
 - [ ] **Step 4: Run tests green**
 
@@ -1898,17 +1898,17 @@ Create `packages/react/src/exports.test.ts`:
 
 ```ts
 import { describe, expect, it } from "vitest";
-import * as HbfsGrid from "./index";
+import * as BMesh from "./index";
 
-describe("@hbfs-grid/react public exports", () => {
-  it("exports HBFSGrid, useGridApi, useCellValue", () => {
-    expect(typeof HbfsGrid.HBFSGrid).toBe("function");
-    expect(typeof HbfsGrid.useGridApi).toBe("function");
-    expect(typeof HbfsGrid.useCellValue).toBe("function");
+describe("@bmesh/react public exports", () => {
+  it("exports BMesh, useGridApi, useCellValue", () => {
+    expect(typeof BMesh.BMesh).toBe("function");
+    expect(typeof BMesh.useGridApi).toBe("function");
+    expect(typeof BMesh.useCellValue).toBe("function");
   });
   it("does not export internal renderer plumbing", () => {
-    expect("DefaultTextCell" in HbfsGrid).toBe(false);
-    expect("RowPool" in HbfsGrid).toBe(false);
+    expect("DefaultTextCell" in BMesh).toBe(false);
+    expect("RowPool" in BMesh).toBe(false);
   });
 });
 ```
@@ -1918,14 +1918,14 @@ describe("@hbfs-grid/react public exports", () => {
 - [ ] **Step 3: Implement** `index.ts`:
 
 ```ts
-export { HBFSGrid } from "./components/hbfs-grid";
+export { BMesh } from "./components/bmesh";
 export { useGridApi } from "./hooks/use-grid-api";
 export { useCellValue } from "./hooks/use-cell-value";
 export type {
-  HBFSGridProps,
-  HBFSGridSlots,
+  BMeshProps,
+  BMeshSlots,
   RenderContext,
-} from "./types/hbfs-grid-props";
+} from "./types/bmesh-props";
 export type {
   ReactColumnOverlay,
   CellRendererProps,
@@ -1950,14 +1950,14 @@ git commit -m "feat(react): finalize public exports"
 - Create: `apps/examples/src/basic.tsx`
 - Modify: `apps/examples/index.html` (page title only)
 
-- [ ] **Step 1: Write the example** — render a `<HBFSGrid>` against an in-memory adapter with 100 000 rows, plus a "Patch random cell" button that calls `adapter.setData` on a clone of the dataset with one mutated cell
+- [ ] **Step 1: Write the example** — render a `<BMesh>` against an in-memory adapter with 100 000 rows, plus a "Patch random cell" button that calls `adapter.setData` on a clone of the dataset with one mutated cell
 
 ```tsx
 // basic.tsx
 import { useEffect, useRef, useState } from "react";
-import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
-import "@hbfs-grid/react/styles.css";
-import { InMemoryAdapter } from "@hbfs-grid/core";
+import { BMesh, useGridApi } from "@bmesh/react";
+import "@bmesh/react/styles.css";
+import { InMemoryAdapter } from "@bmesh/core";
 
 interface Row { id: string; amount: number; status: "ok" | "break" }
 
@@ -1993,7 +1993,7 @@ export const BasicExample = () => {
   const api = useGridApi<Row>({ adapter, getRowId });
 
   // Dev-only globals for Playwright. `patchRow(rowId, fieldUpdates)` is the deterministic
-  // entry point the hbfs-grid-patches spec uses — it locates the row by id, applies a partial
+  // entry point the bmesh-patches spec uses — it locates the row by id, applies a partial
   // update, and emits patches through the existing adapter subscription. We never expose
   // `rowsRef` directly because tests should drive through a stable contract, not internal state.
   useEffect(() => {
@@ -2029,7 +2029,7 @@ export const BasicExample = () => {
       >
         Patch random cell
       </button>
-      <HBFSGrid api={api} />
+      <BMesh api={api} />
     </div>
   );
 };
@@ -2051,7 +2051,7 @@ createRoot(container).render(<BasicExample />);
 
 ```sh
 git add apps/examples
-git commit -m "feat(examples): add 100k-row basic HBFSGrid demo with patch button"
+git commit -m "feat(examples): add 100k-row basic BMesh demo with patch button"
 ```
 
 ### Task 20: Playwright CI assertions (no FPS gate)
@@ -2059,14 +2059,14 @@ git commit -m "feat(examples): add 100k-row basic HBFSGrid demo with patch butto
 **Files:**
 
 - Modify: `apps/examples/tests/smoke.spec.ts` (or split into multiple specs)
-- Create: `apps/examples/tests/hbfs-grid-virtualization.spec.ts`
-- Create: `apps/examples/tests/hbfs-grid-patches.spec.ts`
-- Create: `apps/examples/tests/hbfs-grid-a11y.spec.ts`
+- Create: `apps/examples/tests/bmesh-virtualization.spec.ts`
+- Create: `apps/examples/tests/bmesh-patches.spec.ts`
+- Create: `apps/examples/tests/bmesh-a11y.spec.ts`
 
 - [ ] **Step 1: Write tests**
 
 ```ts
-// hbfs-grid-virtualization.spec.ts
+// bmesh-virtualization.spec.ts
 import { expect, test } from "@playwright/test";
 
 test("renders bounded DOM count for 100k rows", async ({ page }) => {
@@ -2087,7 +2087,7 @@ test("scrollToRow places the requested row in the viewport", async ({ page }) =>
 ```
 
 ```ts
-// hbfs-grid-patches.spec.ts
+// bmesh-patches.spec.ts
 import { expect, test } from "@playwright/test";
 
 test("a cell-update patch mutates exactly one DOM text node", async ({ page }) => {
@@ -2151,7 +2151,7 @@ test("a cell-update patch mutates exactly one DOM text node", async ({ page }) =
 ```
 
 ```ts
-// hbfs-grid-a11y.spec.ts
+// bmesh-a11y.spec.ts
 import AxeBuilder from "@axe-core/playwright";
 
 test("grid has zero axe violations on initial render", async ({ page }) => {
@@ -2188,11 +2188,11 @@ Scan for `color:`, `background-color:`, `border:`, `font-family:`, `font-size:`,
 ! rg -n "\buseMemo\b|\buseCallback\b|\bReact\.memo\b|\bmemo\(" packages/react/src
 ```
 
-Expected: no matches. `@hbfs-grid/react` relies on React Compiler and ships compiled output.
+Expected: no matches. `@bmesh/react` relies on React Compiler and ships compiled output.
 
 - [ ] **Step 4: Verify React Compiler is wired for the library build**
 
-Review `tsdown.config.ts` / `packages/react/package.json` and confirm `bun run build` emits compiler-transformed `packages/react/dist/index.js`. Consumers must not have to configure React Compiler just to receive the compiled `@hbfs-grid/react` package output.
+Review `tsdown.config.ts` / `packages/react/package.json` and confirm `bun run build` emits compiler-transformed `packages/react/dist/index.js`. Consumers must not have to configure React Compiler just to receive the compiled `@bmesh/react` package output.
 
 - [ ] **Step 5: Lint, typecheck, test, coverage, build, browser**
 
@@ -2218,41 +2218,41 @@ git commit -m "chore(react): finalize phase 3 api"
 
 ## Exit Criteria
 
-- [ ] `<HBFSGrid adapter={…} columns={…} getRowId={…} />` renders against an `InMemoryAdapter`; `<HBFSGrid api={useGridApi(…)} />` works identically in controlled mode.
+- [ ] `<BMesh adapter={…} columns={…} getRowId={…} />` renders against an `InMemoryAdapter`; `<BMesh api={useGridApi(…)} />` works identically in controlled mode.
 - [ ] Vertical virtualization keeps `[role="row"]` count bounded by `(visible viewport / rowHeight) + 2 * prefetchRows + header` even on a 100 000-row dataset.
 - [ ] Horizontal column virtualization keeps `[role="gridcell"]` count per row bounded by `(visible main columns + 2 * prefetchColumns + pinned)` regardless of the total number of unpinned columns. Pinned panes (start/end) render in full; the main pane slices via `computeHorizontalWindow` against `viewport.scrollLeft`. Header and body cells of the same column id align horizontally within 1 px.
 - [ ] Sticky header stays in place during vertical scroll; pinned columns (left/right) stay in place during horizontal scroll; RTL flips the panes via logical CSS properties.
 - [ ] A `cell-update` patch mutates exactly one retained text node for default text cells; React diffing is not triggered for the row component. Verified by both the row-pool unit test and a Playwright spec that uses a `MutationObserver` to count `characterData` and `childList` mutations within the grid root.
 - [ ] `useCellValue(rowId, columnId)` re-renders only the calling component on a `cell-update` for that key, never on cell-updates for other keys.
 - [ ] Overlay `renderCell` cells re-render on any patch affecting their row (cell-update for any field, row-update, or structural patch). `<Cell>` auto-subscribes via `gridApi.subscribeRow` whenever an overlay `renderCell` is supplied; consumers do not need to call any hooks inside their `renderCell` function. Registered `customRenderers[subtype]` components remain free to use `useCellValue` or `useGridSnapshot` for finer-grained subscriptions.
-- [ ] `<HBFSGrid>` cell-render precedence is exactly **overlay `renderCell` → registered `customRenderers[subtype]` → `<DefaultTextCell>`**, asserted by tests.
+- [ ] `<BMesh>` cell-render precedence is exactly **overlay `renderCell` → registered `customRenderers[subtype]` → `<DefaultTextCell>`**, asserted by tests.
 - [ ] Loading / refreshing / error / empty states render via the configured slot props with structural-only defaults; `aria-busy="true"` during loading and refreshing.
 - [ ] ARIA Phase 3 minimum: `role="grid"`, `aria-colcount`, `aria-rowcount` (when known — omitted when adapter declares `totalCount: "none"`), header `aria-rowindex="1"`, body `aria-rowindex=dataIndex + 2`, `aria-colindex` absolute, `aria-sort` reflects `GridState.sort`, single `aria-live` status region announces "N rows loaded" once on first success.
 - [ ] `pendingScrollRequest` / `pendingFocusRequest` intents are fulfilled by the shell and acked via `_ackScrollRequest` / `_ackFocusRequest`.
 - [ ] DOM event bridges `_notifyRowClick` / `_notifyRowFocus` are called from the shell with DOM-free payloads.
 - [ ] `useGridApi` recreates the `GridApi` (calling `destroy()` on the previous instance) when `adapter` / `getRowId` / `columns` / `initialState` identity changes; cleans up on unmount.
-- [ ] `@hbfs-grid/react/styles.css` ships structural rules only — no `color`, no `border`, no `font-family` (audit step in Task 21).
+- [ ] `@bmesh/react/styles.css` ships structural rules only — no `color`, no `border`, no `font-family` (audit step in Task 21).
 - [ ] `apps/examples` renders a 100 000-row in-memory grid against a *stable* `InMemoryAdapter` instance. The "Patch random cell" button calls `adapter.setData(next)` only — it does not recreate the adapter, the grid, or React state for the row set. The cell mutation flows through the existing adapter subscription, exercising the live-patch path end-to-end. `window.gridApi` and `window.adapter` are exposed in dev for Playwright.
 - [ ] Playwright asserts bounded DOM, `scrollToRow` correctness, single-cell-patch mutation, sticky pinned columns, and axe smoke pass.
 - [ ] No 60fps FPS gate in CI (local-only target; documented in Risks).
 
 ## Risks And Mitigations
 
-- **`<HBFSGrid>` Rules-of-Hooks risk when toggling between inline and controlled modes.** Mitigation: `<HBFSGrid>` early-returns into one of two distinct child components (`<HBFSGridInline>` / `<HBFSGridControlled>`), each with a stable hook-call order. Switching at runtime remounts the subtree — acceptable because consumers pick one mode and stick with it.
+- **`<BMesh>` Rules-of-Hooks risk when toggling between inline and controlled modes.** Mitigation: `<BMesh>` early-returns into one of two distinct child components (`<BMeshInline>` / `<BMeshControlled>`), each with a stable hook-call order. Switching at runtime remounts the subtree — acceptable because consumers pick one mode and stick with it.
 - **Concurrent-render construction leaks.** React may discard render work while `useGridApi` is transitioning identities. Mitigation: the hook constructs all replacement grids with `enabled: false` (Phase 2 guarantees no I/O effects under that flag — no scheduled fetch, no `adapter.subscribe` call, no scheduler tasks); `useLayoutEffect` calls `api.start()` only for the committed entry. Discarded `createGrid` instances are inert allocations that get GC'd. Tested via a renderHook that triggers a deliberate React abort and asserts `pendingFrameCount` / `pendingTimerCount` are 0 on the committed instance.
 - **Cross-field formatter staleness.** An overlay `formatValue(value, row, …)` that reads other row fields would miss patches to those fields under a per-cell subscription. Mitigation: `<DefaultTextCell>` chooses `subscribeRow` whenever the overlay supplies a `formatValue`, falling back to the perf-friendly `subscribeCell` only when the core's value-only `defaultFormatValue` is in use. Tested in Task 11 with the "re-formats on adjacent field patch" and "does NOT re-format value-only cells on adjacent field patch" cases.
 - **Row ids with selector-significant characters.** Mitigation: pending-intent fulfilment uses a `Map<rowId, HTMLElement>` populated via row pool `ref` callbacks, not a CSS selector. Quotes, brackets, backslashes, colons in row ids are safe. Tested explicitly in `pending-intents.test.tsx`.
 - **Imperative DOM mutation desyncs with React diffing.** Mitigation: default text cells own their own `useLayoutEffect` subscription, mutate a retained `Text` node, and read fresh display text through `getFormattedCellValue`. When React does re-render the row (e.g. scroll moves the row to a different pool slot), the layout effect re-runs and rebinds; the value is read fresh, so there's no possibility of stale text.
 - **`subscribeCell` storms from per-cell hooks in registered renderers.** Mitigation: registered renderers opt in to `useCellValue`. Default text cells use the imperative path and never trigger React diffing. Subscriptions per cell are bounded by `(visibleRows × visibleColumns)` ≈ 200, well within React's per-component subscription cost budget.
 - **Happy-dom missing `ResizeObserver` / `Element.scrollIntoView`.** Mitigation: stub minimal implementations in a `vitest.setup.ts` only for the React test environment; Playwright runs against real Chromium for the high-fidelity assertions.
-- **CSS modules vs plain class names.** Mitigation: plain class names (`.hbfs-grid`, `.hbfs-grid-row`, `.hbfs-grid-cell`, etc.) so the Phase 6 themes package can target them. No CSS Modules anywhere in `@hbfs-grid/react`.
+- **CSS modules vs plain class names.** Mitigation: plain class names (`.bmesh`, `.bmesh-row`, `.bmesh-cell`, etc.) so the Phase 6 themes package can target them. No CSS Modules anywhere in `@bmesh/react`.
 - **60fps regressions invisible without a CI gate.** Mitigation: ship a `bun run perf` local script (deferred — not part of Phase 3 scope) that uses `performance.mark` for manual checking. CI gates on bounded DOM count and patch isolation, which are more stable signals of "we're not accidentally re-rendering the whole grid."
 - **Snapshot alignment invariant.** `snapshot.rows`, `snapshot.rowsStartIndex`, and `snapshot.rowIdByIndex` must stay aligned at all times (`rowIdByIndex[i]` belongs to `rows[i]`; absolute index of `rows[i]` is `rowsStartIndex + i`). Phase 2 owns the contract; Phase 3 trusts it. Mitigation: Task 11's row-pool tests assert per-row consistency, and the row-pool only ever reads via `rowIdByIndex[i]` / `rowsStartIndex + i` — never by computing row ids from the row payload.
 - **`createRoot` re-entry in tests.** Mitigation: each `renderHook` / `render` call from `@testing-library/react` creates and tears down its own root; we never mount the same root twice in a test.
 
 ## Implementation Notes
 
-- React Compiler is applied in the root `tsdown.config.ts` `onSuccess` hook for `packages/react/dist/*.js`, and `@hbfs-grid/react/styles.css` is copied into `dist/styles.css`. The emitted package output imports `react/compiler-runtime`, so consumers do not need to configure the compiler to consume `@hbfs-grid/react`.
-- Vitest aliases `@hbfs-grid/core` and `@hbfs-grid/core/testing` to source files so unit and coverage runs do not depend on previously generated `dist` artifacts.
+- React Compiler is applied in the root `tsdown.config.ts` `onSuccess` hook for `packages/react/dist/*.js`, and `@bmesh/react/styles.css` is copied into `dist/styles.css`. The emitted package output imports `react/compiler-runtime`, so consumers do not need to configure the compiler to consume `@bmesh/react`.
+- Vitest aliases `@bmesh/core` and `@bmesh/core/testing` to source files so unit and coverage runs do not depend on previously generated `dist` artifacts.
 - The examples app keeps a stable `InMemoryAdapter` and `GridApi`; the patch button mutates a currently rendered row so the live-patch path is visibly exercised in the preview while still calling only `adapter.setData(next)`.
 - The in-memory adapter skips active-view rematerialization for unfiltered, unsorted flat views during `setData`; sparse updates in the 100k-row demo avoid unnecessary active-view merge work while shaped views still compute view-aware insert/delete/move patches.

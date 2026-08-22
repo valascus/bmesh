@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add column sorting, resize, reorder, visibility, pinning, autosize, and accessible default column menus while keeping `@hbfs-grid/react` as a neutral shell and putting BaseUI-backed defaults in `@hbfs-grid/base-ui`.
+**Goal:** Add column sorting, resize, reorder, visibility, pinning, autosize, and accessible default column menus while keeping `@bmesh/react` as a neutral shell and putting BaseUI-backed defaults in `@bmesh/base-ui`.
 
-**Architecture:** `@hbfs-grid/react` owns structural header extension points and mutation hooks, but no BaseUI dependency. `@hbfs-grid/base-ui` depends on `@hbfs-grid/react` plus `@base-ui/react` and provides default menu/header controls. Every UI affordance mutates state through `GridApi` and re-renders from snapshots.
+**Architecture:** `@bmesh/react` owns structural header extension points and mutation hooks, but no BaseUI dependency. `@bmesh/base-ui` depends on `@bmesh/react` plus `@base-ui/react` and provides default menu/header controls. Every UI affordance mutates state through `GridApi` and re-renders from snapshots.
 
-**Tech Stack:** React 19, TypeScript strict mode, BaseUI in `@hbfs-grid/base-ui`, Vitest + happy-dom, Playwright browser tests.
+**Tech Stack:** React 19, TypeScript strict mode, BaseUI in `@bmesh/base-ui`, Vitest + happy-dom, Playwright browser tests.
 
 ---
 
@@ -21,9 +21,9 @@
 
 ## File Structure
 
-`@hbfs-grid/react` shell changes:
+`@bmesh/react` shell changes:
 
-- Modify: `packages/react/src/types/hbfs-grid-props.ts`
+- Modify: `packages/react/src/types/bmesh-props.ts`
 - Modify: `packages/react/src/types/react-column-overlay.ts`
 - Modify: `packages/react/src/components/header.tsx`
 - Create: `packages/react/src/components/header-cell.tsx`
@@ -52,13 +52,13 @@ Workspace:
 
 ## Package Boundary
 
-- `@hbfs-grid/react` must not list `@base-ui/react` in `dependencies`, `peerDependencies`, or `peerDependenciesMeta`.
-- `@hbfs-grid/base-ui` lists:
-  - `@hbfs-grid/react` as `workspace:*` dependency
-  - `@hbfs-grid/core` as `workspace:*` dependency
+- `@bmesh/react` must not list `@base-ui/react` in `dependencies`, `peerDependencies`, or `peerDependenciesMeta`.
+- `@bmesh/base-ui` lists:
+  - `@bmesh/react` as `workspace:*` dependency
+  - `@bmesh/core` as `workspace:*` dependency
   - `@base-ui/react` as a peer dependency
   - `react` and `react-dom` as peer dependencies
-- `@hbfs-grid/base-ui` exports components only; it does not ship visual theme CSS beyond structural hooks required by BaseUI positioning.
+- `@bmesh/base-ui` exports components only; it does not ship visual theme CSS beyond structural hooks required by BaseUI positioning.
 
 ## UX Rules
 
@@ -76,11 +76,11 @@ Workspace:
 - Ignored cross-zone drops announce: `Cannot drop here. Use the column menu to change pinning.`
 - When the resize handle has focus, ArrowLeft and ArrowRight shrink/grow by 10px, Shift+ArrowLeft and Shift+ArrowRight shrink/grow by 50px, clamped to 40-1000px.
 - BaseUI menu labels come from a messages reader prop supplied by the React header slot context; default English labels are fallbacks only.
-- Verify the `@hbfs-grid/base-ui` package only bundles the imported BaseUI surfaces.
+- Verify the `@bmesh/base-ui` package only bundles the imported BaseUI surfaces.
 
 ## Implementation Tasks
 
-### Task 1: Create `@hbfs-grid/base-ui` Package Skeleton
+### Task 1: Create `@bmesh/base-ui` Package Skeleton
 
 **Files:**
 - Create: `packages/base-ui/package.json`
@@ -90,18 +90,18 @@ Workspace:
 - Modify: `tsconfig.json`
 - Run: `bun install`
 
-- [ ] Add the package with `name: "@hbfs-grid/base-ui"`, `type: "module"`, build script `cd ../.. && HBFS_GRID_TSDOWN_PACKAGE=base-ui bun run build:packages`, and exports for `"."`.
+- [ ] Add the package with `name: "@bmesh/base-ui"`, `type: "module"`, build script `cd ../.. && BMESH_TSDOWN_PACKAGE=base-ui bun run build:packages`, and exports for `"."`.
 - [ ] Add peer dependencies for `@base-ui/react`, `react`, and `react-dom`.
-- [ ] Add `@hbfs-grid/react` and `@hbfs-grid/core` as `workspace:*` dependencies immediately.
+- [ ] Add `@bmesh/react` and `@bmesh/core` as `workspace:*` dependencies immediately.
 - [ ] Add the root TypeScript project reference.
 - [ ] Run `bun install`.
 - [ ] Run `bun run typecheck`.
 - [ ] Commit with `chore: add base-ui package skeleton`.
 
-### Task 2: Expose Header Extension Points In `@hbfs-grid/react`
+### Task 2: Expose Header Extension Points In `@bmesh/react`
 
 **Files:**
-- Modify: `packages/react/src/types/hbfs-grid-props.ts`
+- Modify: `packages/react/src/types/bmesh-props.ts`
 - Create: `packages/react/src/components/header-cell.tsx`
 - Modify: `packages/react/src/components/header.tsx`
 - Modify: `packages/react/src/index.ts`
@@ -111,7 +111,7 @@ Workspace:
 - [ ] Extract current header-cell markup into `HeaderCell`.
 - [ ] `HeaderCell` receives `column`, `ariaColIndex`, `sortDirection`, `sortIndex`, width, and action callbacks.
 - [ ] Preserve current structural markup when no custom/default controls are provided.
-- [ ] Export public types needed by `@hbfs-grid/base-ui`.
+- [ ] Export public types needed by `@bmesh/base-ui`.
 - [ ] Run `bun run test packages/react/src/components/header.test.tsx packages/react/src/components/header-cell.test.tsx`.
 - [ ] Commit with `feat(react): expose column header extension points`.
 
@@ -124,7 +124,7 @@ Workspace:
 
 - [ ] Implement helpers that call `GridApi` for sort cycle, clear sort for a column, clear all sorts, pin start, pin end, unpin, hide, set width, and autosize result application.
 - [ ] When hiding a column referenced by `snapshot.focusedCell.columnId`, clear focus or move focus to the next visible column.
-- [ ] Use `cycleSort` from `@hbfs-grid/core`; do not duplicate sort-cycle logic.
+- [ ] Use `cycleSort` from `@bmesh/core`; do not duplicate sort-cycle logic.
 - [ ] Return typed `AdapterResult<void>` from helpers that call `GridApi`.
 - [ ] Test helper calls against a mocked `GridApi`.
 - [ ] Run `bun run test packages/react/src/column-ui/column-actions.test.ts`.
@@ -189,11 +189,11 @@ Workspace:
 
 - [ ] Build a default column menu using BaseUI primitives.
 - [ ] Menu actions: sort ascending, sort descending, clear column sort, clear all sorts, pin start, pin end, unpin, hide, autosize.
-- [ ] Read menu labels through the messages reader prop; ship default English fallbacks from `@hbfs-grid/base-ui`.
+- [ ] Read menu labels through the messages reader prop; ship default English fallbacks from `@bmesh/base-ui`.
 - [ ] Disable hide when the core validation would reject hiding the last visible column.
 - [ ] Test hide on the currently focused column and assert focus is cleared or moved according to the React column-action helper.
 - [ ] Display multi-sort sequence number when present.
-- [ ] Export a default header controls component that plugs into `@hbfs-grid/react` header slots.
+- [ ] Export a default header controls component that plugs into `@bmesh/react` header slots.
 - [ ] Run `bun run test packages/base-ui/src/column-menu.test.tsx`.
 - [ ] Commit with `feat(base-ui): add default column menu`.
 
@@ -202,13 +202,13 @@ Workspace:
 **Files:**
 - Modify: `apps/examples/package.json`
 - Modify: `apps/examples/src/basic.tsx`
-- Modify: `apps/examples/tests/hbfs-grid-sticky-pinned.spec.ts`
-- Create: `apps/examples/tests/hbfs-grid-column-ui.spec.ts`
+- Modify: `apps/examples/tests/bmesh-sticky-pinned.spec.ts`
+- Create: `apps/examples/tests/bmesh-column-ui.spec.ts`
 
-- [ ] Add `@hbfs-grid/base-ui` to the examples app.
+- [ ] Add `@bmesh/base-ui` to the examples app.
 - [ ] Use the default BaseUI header controls in the example grid.
 - [ ] Add Playwright tests for sort click cycle, Shift-click multi-sort, resize, autosize, reorder within current zone, pin/unpin through menu, hide, and blocked hide-last-column.
-- [ ] Keep tests selecting controls by accessible role/name or stable `data-hbfs-grid-*` attributes.
+- [ ] Keep tests selecting controls by accessible role/name or stable `data-bmesh-*` attributes.
 - [ ] Run `bun run test:browser`.
 - [ ] Commit with `test(examples): cover column ui defaults`.
 
@@ -228,8 +228,8 @@ Workspace:
 
 ## Exit Criteria
 
-- `@hbfs-grid/react` has no BaseUI dependency or peer dependency.
-- `@hbfs-grid/base-ui` exists and owns BaseUI-backed defaults.
+- `@bmesh/react` has no BaseUI dependency or peer dependency.
+- `@bmesh/base-ui` exists and owns BaseUI-backed defaults.
 - Header controls work without holding authoritative column state in React-only refs.
 - Column mutations round-trip through `GridApi` and survive `getState`/`applyState`.
 - `bun run lint`

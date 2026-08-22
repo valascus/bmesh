@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot, NormalizedColumn, Selection } from "@hbfs-grid/core";
-import { HBFSGridProvider } from "../hooks/use-grid-api-context";
+import type { GridApi, GridSnapshot, NormalizedColumn, Selection } from "@bmesh/core";
+import { BMeshProvider } from "../hooks/use-grid-api-context";
 import type { RangeMembershipPredicate } from "../interactions/selection-reducer";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import type { CellRendererProps, ReactColumnOverlay } from "../types/react-column-overlay";
@@ -97,7 +97,7 @@ const renderCell = (
   rangeMembershipPredicates: readonly RangeMembershipPredicate[] = [],
 ) =>
   render(
-    <HBFSGridProvider value={{ api, customRenderers } as never}>
+    <BMeshProvider value={{ api, customRenderers } as never}>
       <Cell
         api={api}
         rowId="r1"
@@ -108,7 +108,7 @@ const renderCell = (
         interactions={interactions}
         rangeMembershipPredicates={rangeMembershipPredicates}
       />
-    </HBFSGridProvider>,
+    </BMeshProvider>,
   );
 
 describe("<Cell> render precedence", () => {
@@ -126,7 +126,7 @@ describe("<Cell> render precedence", () => {
 
     expect(screen.getByTestId("overlay").textContent).toBe("10");
     expect(screen.queryByTestId("registry")).toBeNull();
-    expect(screen.getByRole("gridcell").getAttribute("data-hbfs-grid-column-type")).toBe("number");
+    expect(screen.getByRole("gridcell").getAttribute("data-bmesh-column-type")).toBe("number");
   });
 
   it("preserves the overlay column type marker for overlay-rendered cells", () => {
@@ -147,9 +147,7 @@ describe("<Cell> render precedence", () => {
     renderCell(api, column);
 
     expect(screen.getByTestId("overlay").textContent).toBe("10");
-    expect(screen.getByRole("gridcell").getAttribute("data-hbfs-grid-column-type")).toBe(
-      "currency",
-    );
+    expect(screen.getByRole("gridcell").getAttribute("data-bmesh-column-type")).toBe("currency");
   });
 
   it("falls back to customRenderers[subtype] for custom columns", () => {
@@ -166,7 +164,7 @@ describe("<Cell> render precedence", () => {
     });
 
     expect(screen.getByTestId("registry").textContent).toBe("10");
-    expect(screen.getByRole("gridcell").getAttribute("data-hbfs-grid-column-type")).toBe("custom");
+    expect(screen.getByRole("gridcell").getAttribute("data-bmesh-column-type")).toBe("custom");
   });
 
   it("preserves registered custom cell markers", () => {
@@ -183,14 +181,14 @@ describe("<Cell> render precedence", () => {
     });
 
     expect(screen.getByTestId("registry").textContent).toBe("10");
-    expect(screen.getByRole("gridcell").getAttribute("data-hbfs-grid-column-type")).toBe("custom");
+    expect(screen.getByRole("gridcell").getAttribute("data-bmesh-column-type")).toBe("custom");
   });
 
   it("falls back to the default text cell when no overlay or registry matches", () => {
     renderCell(makeApi(), schemaColumn);
 
     expect(screen.getByRole("gridcell").textContent).toBe("10");
-    expect(screen.getByRole("gridcell").getAttribute("data-hbfs-grid-column-type")).toBe("number");
+    expect(screen.getByRole("gridcell").getAttribute("data-bmesh-column-type")).toBe("number");
   });
 
   it("marks focused and selected cells with structural DOM hooks", () => {
@@ -216,14 +214,14 @@ describe("<Cell> render precedence", () => {
     ]);
 
     const cell = screen.getByRole("gridcell");
-    expect(cell.getAttribute("data-hbfs-grid-column-id")).toBe("amount");
-    expect(cell.getAttribute("data-hbfs-grid-column-type")).toBe("number");
-    expect(cell.getAttribute("data-hbfs-grid-focused")).toBe("true");
+    expect(cell.getAttribute("data-bmesh-column-id")).toBe("amount");
+    expect(cell.getAttribute("data-bmesh-column-type")).toBe("number");
+    expect(cell.getAttribute("data-bmesh-focused")).toBe("true");
     expect(cell.getAttribute("aria-current")).toBe("true");
     expect(cell.getAttribute("aria-selected")).toBe("true");
-    expect(cell.className).toContain("hbfs-grid-cell-focused");
-    expect(cell.className).toContain("hbfs-grid-cell-selected");
-    expect(cell.className).toContain("hbfs-grid-cell-range-selected");
+    expect(cell.className).toContain("bmesh-cell-focused");
+    expect(cell.className).toContain("bmesh-cell-selected");
+    expect(cell.className).toContain("bmesh-cell-range-selected");
   });
 
   it("marks a cell selected when an all-matching selection includes its data row", () => {
@@ -232,7 +230,7 @@ describe("<Cell> render precedence", () => {
     });
     const api = makeApi({ getSnapshot: () => snapshot });
     renderCell(api, schemaColumn, {}, snapshot);
-    expect(screen.getByRole("gridcell").className).toContain("hbfs-grid-cell-selected");
+    expect(screen.getByRole("gridcell").className).toContain("bmesh-cell-selected");
   });
 
   it("lets DefaultTextCell own per-cell subscriptions for default rendering", () => {
@@ -290,7 +288,7 @@ describe("<Cell> render precedence", () => {
     };
     const snapshot = makeSnapshot({ locale: "fr-FR", messages: { k: "salut" } } as never);
     render(
-      <HBFSGridProvider
+      <BMeshProvider
         value={{ api: makeApi({ getSnapshot: () => snapshot }), customRenderers: {} } as never}
       >
         <Cell
@@ -303,13 +301,13 @@ describe("<Cell> render precedence", () => {
           interactions={interactions}
           rangeMembershipPredicates={[]}
         />
-      </HBFSGridProvider>,
+      </BMeshProvider>,
     );
     expect(seenLocale).toBe("fr-FR");
     expect(screen.getByText("salut")).not.toBeNull();
   });
 
-  it("composes cell tone classes from cellClassRules onto the public .hbfs-grid-cell box", () => {
+  it("composes cell tone classes from cellClassRules onto the public .bmesh-cell box", () => {
     const column: NormalizedColumn<Row> = {
       kind: "schema",
       id: "amount",
@@ -317,12 +315,12 @@ describe("<Cell> render precedence", () => {
       column: { id: "amount", field: "amount", type: "number" },
       overlay: {
         id: "amount",
-        cellClassRules: { "hbfs-grid-cell-tone-danger": (value) => (value as number) < 0 },
+        cellClassRules: { "bmesh-cell-tone-danger": (value) => (value as number) < 0 },
       },
     };
     const api = makeApi({ getCellValue: () => -5, getFormattedCellValue: () => "-5" });
     render(
-      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
+      <BMeshProvider value={{ api, customRenderers: {} } as never}>
         <Cell
           api={api}
           rowId="r1"
@@ -333,10 +331,10 @@ describe("<Cell> render precedence", () => {
           interactions={interactions}
           rangeMembershipPredicates={[]}
         />
-      </HBFSGridProvider>,
+      </BMeshProvider>,
     );
     const cell = screen.getByRole("gridcell");
-    expect(cell.classList.contains("hbfs-grid-cell-tone-danger")).toBe(true);
+    expect(cell.classList.contains("bmesh-cell-tone-danger")).toBe(true);
   });
 
   it("threads lastChange into the custom renderer RenderContext", () => {
@@ -359,7 +357,7 @@ describe("<Cell> render precedence", () => {
       } as ReactColumnOverlay<Row>,
     };
     render(
-      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
+      <BMeshProvider value={{ api, customRenderers: {} } as never}>
         <Cell
           api={api}
           rowId="r1"
@@ -370,7 +368,7 @@ describe("<Cell> render precedence", () => {
           interactions={interactions}
           rangeMembershipPredicates={[]}
         />
-      </HBFSGridProvider>,
+      </BMeshProvider>,
     );
     expect(seen[0]).toEqual({ previousValue: 5, value: 12, direction: "up" });
   });
@@ -402,14 +400,14 @@ describe("<Cell> render precedence", () => {
       };
       renderCell(api, column);
       const cell = screen.getByRole("gridcell");
-      expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
+      expect(cell.getAttribute("data-bmesh-cell-flash")).toBeNull();
 
       currentRow = { ...row, amount: 12 };
       act(() => rowListeners[0]?.());
-      expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBe("up");
+      expect(cell.getAttribute("data-bmesh-cell-flash")).toBe("up");
 
       act(() => vi.advanceTimersByTime(700));
-      expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
+      expect(cell.getAttribute("data-bmesh-cell-flash")).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -448,7 +446,7 @@ describe("<Cell> render precedence", () => {
       };
       const snapshot = makeSnapshot();
       const { rerender } = render(
-        <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
+        <BMeshProvider value={{ api, customRenderers: {} } as never}>
           <Cell
             api={api}
             rowId="r1"
@@ -459,14 +457,14 @@ describe("<Cell> render precedence", () => {
             interactions={interactions}
             rangeMembershipPredicates={[]}
           />
-        </HBFSGridProvider>,
+        </BMeshProvider>,
       );
       const cell = screen.getByRole("gridcell");
 
       // Patch row "r1" -> flash starts but the auto-clear timer has NOT fired yet.
       currentRow = { ...row, amount: 12 };
       act(() => rowListeners[0]?.());
-      expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBe("up");
+      expect(cell.getAttribute("data-bmesh-cell-flash")).toBe("up");
 
       // Recycle the SAME pooled node to a different rowId mid-flash. The effect
       // cleanup must cancel the pending flash so it never lingers on the wrong row.
@@ -474,7 +472,7 @@ describe("<Cell> render precedence", () => {
       currentRow = r2;
       act(() =>
         rerender(
-          <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
+          <BMeshProvider value={{ api, customRenderers: {} } as never}>
             <Cell
               api={api}
               rowId="r2"
@@ -485,15 +483,15 @@ describe("<Cell> render precedence", () => {
               interactions={interactions}
               rangeMembershipPredicates={[]}
             />
-          </HBFSGridProvider>,
+          </BMeshProvider>,
         ),
       );
 
-      expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
+      expect(cell.getAttribute("data-bmesh-cell-flash")).toBeNull();
 
       // The cancelled timer must not fire later and re-add the attribute for the old row.
       act(() => vi.advanceTimersByTime(700));
-      expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
+      expect(cell.getAttribute("data-bmesh-cell-flash")).toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -545,7 +543,7 @@ describe("<Cell> actions column", () => {
     } as never;
     const api = makeApi();
     render(
-      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
+      <BMeshProvider value={{ api, customRenderers: {} } as never}>
         <Cell
           api={api}
           rowId="r1"
@@ -557,7 +555,7 @@ describe("<Cell> actions column", () => {
           rangeMembershipPredicates={[]}
           requestConfirm={confirm}
         />
-      </HBFSGridProvider>,
+      </BMeshProvider>,
     );
     act(() => screen.getByRole("button", { name: "Delete" }).click());
     expect(confirm).toHaveBeenCalledWith(

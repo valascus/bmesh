@@ -1,4 +1,4 @@
-import type { CellRef, Selection } from "@hbfs-grid/core";
+import type { CellRef, Selection } from "@bmesh/core";
 import { describe, expect, it } from "vitest";
 import {
   clearRangeSelection,

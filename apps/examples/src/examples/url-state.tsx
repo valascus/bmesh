@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { HBFSGrid, useGridApi, useUrlState } from "@hbfs-grid/react";
+import { BMesh, useGridApi, useUrlState } from "@bmesh/react";
 import "./styles";
 import {
   columns,
@@ -15,7 +15,7 @@ import { ExampleShell, GridFrame } from "./example-shell";
  * URL state: `useUrlState(api, { namespace: "demo" })` persists the grid view (sort / filter /
  * columns / grouping) to the URL hash under `#demo=`, so the view is shareable and survives
  * reloads. The hash is orthogonal to the `?example=` query param the router reads. Clicking a
- * sortable header lands the sort in the hash. Covered by hbfs-grid-url-state.spec. DEV globals exposed
+ * sortable header lands the sort in the hash. Covered by bmesh-url-state.spec. DEV globals exposed
  * (incl. `patchRow`).
  */
 export const UrlStateExample = () => {
@@ -32,9 +32,9 @@ export const UrlStateExample = () => {
   }, [api, adapter]);
 
   return (
-    <ExampleShell title="hbfs-grid — URL state">
+    <ExampleShell title="bmesh — URL state">
       <GridFrame>
-        <HBFSGrid api={api} />
+        <BMesh api={api} />
       </GridFrame>
     </ExampleShell>
   );

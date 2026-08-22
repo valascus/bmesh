@@ -8,7 +8,7 @@ import {
   type GetRowsResult,
   type PatchObserver,
   type Query,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 import { resolveCapabilities, type CallbackCapabilitiesInput } from "./capabilities";
 
 export interface CallbackAdapterConfig<TRow> {

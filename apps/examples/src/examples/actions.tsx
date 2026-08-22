@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  HBFSGridBulkToolbar,
-  HBFSGridConfirmDialog,
-  HBFSGridContextMenu,
-  HBFSGridSelectAllBanner,
+  BMeshBulkToolbar,
+  BMeshConfirmDialog,
+  BMeshContextMenu,
+  BMeshSelectAllBanner,
   DefaultFilterChipBar,
-} from "@hbfs-grid/base-ui";
+} from "@bmesh/base-ui";
 import {
-  HBFSGrid,
-  HBFSGridToolbar,
+  BMesh,
+  BMeshToolbar,
   useConfirmDialogState,
   useContextMenuState,
   useGridApi,
   useSelectionBanner,
-} from "@hbfs-grid/react";
+} from "@bmesh/react";
 import "./styles";
 import {
   bulkActions,
@@ -30,7 +30,7 @@ import { ExampleShell, GridFrame, visuallyHiddenLiveStyle } from "./example-shel
 /**
  * Actions: the actions column + right-click/keyboard context menu + bulk toolbar + a confirm
  * dialog wired to `useConfirmDialogState().request`, plus the GridToolbar. Selecting a row and
- * running a bulk action, and the requiresConfirm flow, are exercised by hbfs-grid-actions.spec.
+ * running a bulk action, and the requiresConfirm flow, are exercised by bmesh-actions.spec.
  */
 export const ActionsExample = () => {
   const [adapter] = useState(() => makeAdapter({ rows: sampleRows, columns }));
@@ -50,20 +50,20 @@ export const ActionsExample = () => {
   }, [api, adapter]);
 
   return (
-    <ExampleShell title="hbfs-grid — actions, context menu & bulk">
-      <HBFSGridToolbar
+    <ExampleShell title="bmesh — actions, context menu & bulk">
+      <BMeshToolbar
         api={api}
         bulkActions={bulkActions}
         onAnnounce={setLiveMessage}
         renderStart={(context) => <DefaultFilterChipBar context={context} />}
-        renderEnd={(context) => <HBFSGridBulkToolbar context={context} />}
+        renderEnd={(context) => <BMeshBulkToolbar context={context} />}
       />
-      <HBFSGridSelectAllBanner context={selectionBanner} />
+      <BMeshSelectAllBanner context={selectionBanner} />
       <GridFrame>
-        <HBFSGrid api={api} requestConfirm={confirm.request} />
+        <BMesh api={api} requestConfirm={confirm.request} />
       </GridFrame>
       {menu ? (
-        <HBFSGridContextMenu
+        <BMeshContextMenu
           api={api}
           menu={menu}
           close={close}
@@ -71,7 +71,7 @@ export const ActionsExample = () => {
           requestConfirm={confirm.request}
         />
       ) : null}
-      <HBFSGridConfirmDialog state={confirm} />
+      <BMeshConfirmDialog state={confirm} />
       <div aria-live="polite" style={visuallyHiddenLiveStyle}>
         {liveMessage}
       </div>

@@ -1,25 +1,25 @@
 {
-  "name": "@hbfs-grid/adapter-kit",
+  "name": "@bmesh/adapter-kit",
   "version": "0.0.0",
-  "description": "Authoring kit for hbfs-grid adapters: createCallbackAdapter, base plumbing, and a re-exported capability-gated contract suite.",
+  "description": "Authoring kit for bmesh adapters: createCallbackAdapter, base plumbing, and a re-exported capability-gated contract suite.",
   "keywords": [
     "adapter",
     "adapter-kit",
     "authoring",
+    "bmesh",
     "contract",
     "data-grid",
-    "hbfs-grid",
     "typescript"
   ],
-  "homepage": "https://github.com/hbfs-grid-io/hbfs-grid#readme",
+  "homepage": "https://github.com/valascus/bmesh#readme",
   "bugs": {
-    "url": "https://github.com/hbfs-grid-io/hbfs-grid/issues"
+    "url": "https://github.com/valascus/bmesh/issues"
   },
   "license": "MIT",
-  "author": "hbfs-grid contributors",
+  "author": "bmesh contributors",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/hbfs-grid-io/hbfs-grid.git",
+    "url": "git+https://github.com/valascus/bmesh.git",
     "directory": "packages/adapter-kit"
   },
   "files": [
@@ -45,7 +45,7 @@
     "build": "tsdown src/index.ts src/testing/index.ts --format esm --platform neutral --dts --clean --out-dir dist --sourcemap"
   },
   "dependencies": {
-    "@hbfs-grid/core": "workspace:*"
+    "@bmesh/core": "workspace:*"
   },
   "peerDependencies": {
     "hono": "^4.0.0"

@@ -1,9 +1,9 @@
 import type { ReactNode, SyntheticEvent } from "react";
 import { useLayoutEffect, useRef } from "react";
-import type { GridApi } from "@hbfs-grid/core";
+import type { GridApi } from "@bmesh/core";
 import { useMeasuredRowHeight } from "../hooks/use-measured-row-height";
 import type { RowElementMap } from "../intent/row-element-map";
-import type { DetailRendererContext } from "../types/hbfs-grid-props";
+import type { DetailRendererContext } from "../types/bmesh-props";
 
 export interface DetailRowProps<TRow> {
   api: GridApi<TRow>;
@@ -57,7 +57,7 @@ export const DetailRow = <TRow,>({
 
   return (
     <div
-      className="hbfs-grid-row-positioner"
+      className="bmesh-row-positioner"
       style={{
         position: "absolute",
         insetInlineStart: 0,
@@ -74,13 +74,13 @@ export const DetailRow = <TRow,>({
         aria-level={ariaLevel}
         aria-posinset={ariaLevel === undefined ? undefined : 1}
         aria-setsize={ariaLevel === undefined ? undefined : 1}
-        data-hbfs-grid-row-id={rowId}
-        data-hbfs-grid-parent-row-id={parentRowId}
-        className="hbfs-grid-row hbfs-grid-detail-row"
+        data-bmesh-row-id={rowId}
+        data-bmesh-parent-row-id={parentRowId}
+        className="bmesh-row bmesh-detail-row"
       >
         <div
           role="gridcell"
-          className="hbfs-grid-detail-cell"
+          className="bmesh-detail-cell"
           onClick={stopRowEvent}
           onDoubleClick={stopRowEvent}
           onPointerDown={stopRowEvent}
@@ -89,7 +89,7 @@ export const DetailRow = <TRow,>({
           onPointerCancel={stopRowEvent}
           onKeyDown={stopRowEvent}
         >
-          <div ref={measuredHeight.ref} className="hbfs-grid-detail-content">
+          <div ref={measuredHeight.ref} className="bmesh-detail-content">
             {renderDetail({
               api,
               row,

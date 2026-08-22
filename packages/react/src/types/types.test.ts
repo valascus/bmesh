@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
-import type { Adapter, ColumnOverlay, GridApi } from "@hbfs-grid/core";
-import type { HBFSGridProps, CellRendererProps, ReactColumnOverlay } from "./hbfs-grid-props";
+import type { Adapter, ColumnOverlay, GridApi } from "@bmesh/core";
+import type { BMeshProps, CellRendererProps, ReactColumnOverlay } from "./bmesh-props";
 
 interface Row {
   id: string;
@@ -29,10 +29,10 @@ describe("ReactColumnOverlay", () => {
   });
 });
 
-describe("HBFSGridProps XOR typing", () => {
+describe("BMeshProps XOR typing", () => {
   it("controlled mode forbids inline fields", () => {
     /* @ts-expect-error: cannot supply adapter/getRowId when api is supplied */
-    const bad: HBFSGridProps<Row> = {
+    const bad: BMeshProps<Row> = {
       api: {} as GridApi<Row>,
       adapter: {} as Adapter<Row>,
       getRowId: () => "",
@@ -43,7 +43,7 @@ describe("HBFSGridProps XOR typing", () => {
 
   it("inline mode forbids api", () => {
     /* @ts-expect-error: cannot supply api when adapter is supplied */
-    const bad: HBFSGridProps<Row> = {
+    const bad: BMeshProps<Row> = {
       adapter: {} as Adapter<Row>,
       getRowId: () => "",
       api: {} as GridApi<Row>,
@@ -54,17 +54,17 @@ describe("HBFSGridProps XOR typing", () => {
 
   it("inline mode requires getRowId", () => {
     /* @ts-expect-error: getRowId is required in inline mode */
-    const bad: HBFSGridProps<Row> = { adapter: {} as Adapter<Row> };
+    const bad: BMeshProps<Row> = { adapter: {} as Adapter<Row> };
 
     expect(bad).toBeTruthy();
   });
 
   it("inline mode accepts row-level conditional formatting", () => {
-    const good: HBFSGridProps<Row> = {
+    const good: BMeshProps<Row> = {
       adapter: {} as Adapter<Row>,
       getRowId: () => "",
-      rowClassName: "hbfs-grid-row-tone-neutral",
-      rowClassRules: { "hbfs-grid-row-tone-danger": (row) => row.amount < 0 },
+      rowClassName: "bmesh-row-tone-neutral",
+      rowClassRules: { "bmesh-row-tone-danger": (row) => row.amount < 0 },
       rowStyle: (row) => (row.amount < 0 ? { opacity: 0.6 } : {}),
     };
 

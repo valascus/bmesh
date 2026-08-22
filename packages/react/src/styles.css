@@ -1,4 +1,4 @@
-.hbfs-grid {
+.bmesh {
   position: relative;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
@@ -7,7 +7,7 @@
   contain: content;
 }
 
-.hbfs-grid-header {
+.bmesh-header {
   position: sticky;
   inset-block-start: 0;
   z-index: 2;
@@ -16,75 +16,75 @@
   inline-size: 100%;
 }
 
-.hbfs-grid-header-main,
-.hbfs-grid-row-main {
+.bmesh-header-main,
+.bmesh-row-main {
   position: relative;
   min-inline-size: 0;
   overflow: hidden;
 }
 
-.hbfs-grid-header-inner,
-.hbfs-grid-row-inner {
+.bmesh-header-inner,
+.bmesh-row-inner {
   position: relative;
   block-size: 100%;
 }
 
-.hbfs-grid-header-cell,
-.hbfs-grid-cell {
+.bmesh-header-cell,
+.bmesh-cell {
   box-sizing: border-box;
   flex: 0 0 auto;
   min-inline-size: 0;
   overflow: hidden;
   contain: content;
   /* Pointer range/shift selection (and header drag-reorder/resize) must not drag a native text
-     highlight. Data-row cells already inherit this from .hbfs-grid-row; setting it here also
-     covers header cells and any cell rendered outside a .hbfs-grid-row (e.g. group cells). */
+     highlight. Data-row cells already inherit this from .bmesh-row; setting it here also
+     covers header cells and any cell rendered outside a .bmesh-row (e.g. group cells). */
   user-select: none;
   -webkit-user-select: none;
 }
 
-.hbfs-grid-header-cell {
+.bmesh-header-cell {
   position: relative;
 }
 
-.hbfs-grid-header-cell-label {
+.bmesh-header-cell-label {
   min-inline-size: 0;
 }
 
-.hbfs-grid-header-cell-controls {
+.bmesh-header-cell-controls {
   display: inline-flex;
 }
 
-.hbfs-grid-header-sort-index {
+.bmesh-header-sort-index {
   display: inline-flex;
 }
 
-.hbfs-grid-column-resize-handle {
+.bmesh-column-resize-handle {
   position: absolute;
   inset-block: 0;
   inset-inline-end: 0;
-  inline-size: var(--hbfs-grid-column-resize-handle-width, 8px);
+  inline-size: var(--bmesh-column-resize-handle-width, 8px);
   touch-action: none;
   cursor: col-resize;
 }
 
-.hbfs-grid-header-cell-drop-before::before,
-.hbfs-grid-header-cell-drop-after::after {
+.bmesh-header-cell-drop-before::before,
+.bmesh-header-cell-drop-after::after {
   content: "";
   position: absolute;
   inset-block: 0;
-  inline-size: var(--hbfs-grid-column-drop-indicator-width, 2px);
+  inline-size: var(--bmesh-column-drop-indicator-width, 2px);
 }
 
-.hbfs-grid-header-cell-drop-before::before {
+.bmesh-header-cell-drop-before::before {
   inset-inline-start: 0;
 }
 
-.hbfs-grid-header-cell-drop-after::after {
+.bmesh-header-cell-drop-after::after {
   inset-inline-end: 0;
 }
 
-.hbfs-grid-viewport {
+.bmesh-viewport {
   position: relative;
   min-block-size: 0;
   min-inline-size: 0;
@@ -96,12 +96,12 @@
   contain: layout paint;
 }
 
-.hbfs-grid-viewport-spacer {
+.bmesh-viewport-spacer {
   position: relative;
   inline-size: 100%;
 }
 
-.hbfs-grid-row-positioner {
+.bmesh-row-positioner {
   position: absolute;
   inset-inline-start: 0;
   inset-block-start: 0;
@@ -109,7 +109,7 @@
   contain: layout;
 }
 
-.hbfs-grid-row {
+.bmesh-row {
   box-sizing: border-box;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -122,36 +122,36 @@
   -webkit-user-select: none;
 }
 
-.hbfs-grid-pane {
+.bmesh-pane {
   display: flex;
   position: sticky;
   z-index: 1;
   min-inline-size: 0;
 }
 
-.hbfs-grid-pane-start {
+.bmesh-pane-start {
   inset-inline-start: 0;
 }
 
-.hbfs-grid-pane-end {
+.bmesh-pane-end {
   inset-inline-end: 0;
 }
 
-.hbfs-grid-cell-positioner {
+.bmesh-cell-positioner {
   block-size: 100%;
 }
 
-.hbfs-grid-row-selected {
-  --hbfs-grid-row-selected: 1;
+.bmesh-row-selected {
+  --bmesh-row-selected: 1;
 }
 
-.hbfs-grid-detail-row {
+.bmesh-detail-row {
   box-sizing: border-box;
   display: block;
   overflow: visible;
 }
 
-.hbfs-grid-detail-cell {
+.bmesh-detail-cell {
   box-sizing: border-box;
   min-inline-size: 0;
   inline-size: 100%;
@@ -159,13 +159,13 @@
   overflow: visible;
 }
 
-.hbfs-grid-detail-content {
+.bmesh-detail-content {
   box-sizing: border-box;
   inline-size: 100%;
 }
 
-.hbfs-grid-group-row,
-.hbfs-grid-pinned-row {
+.bmesh-group-row,
+.bmesh-pinned-row {
   box-sizing: border-box;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -175,61 +175,61 @@
   -webkit-user-select: none;
 }
 
-.hbfs-grid-pinned-row-positioner {
+.bmesh-pinned-row-positioner {
   position: relative;
   inline-size: 100%;
 }
 
-.hbfs-grid-pinned-row {
+.bmesh-pinned-row {
   block-size: 100%;
 }
 
-.hbfs-grid-group-cell,
-.hbfs-grid-group-toggle {
+.bmesh-group-cell,
+.bmesh-group-toggle {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.hbfs-grid-pinned-panel {
+.bmesh-pinned-panel {
   position: sticky;
   z-index: 2;
   inline-size: 100%;
 }
 
-.hbfs-grid-pinned-top {
+.bmesh-pinned-top {
   inset-block-start: 0;
 }
 
-.hbfs-grid-pinned-bottom {
+.bmesh-pinned-bottom {
   inset-block-end: 0;
 }
 
-.hbfs-grid-cell-focused {
-  --hbfs-grid-cell-focused: 1;
+.bmesh-cell-focused {
+  --bmesh-cell-focused: 1;
   /* Themes provide the outline; structural CSS only sets the offset. */
-  outline-offset: var(--hbfs-grid-cell-focus-outline-offset, -2px);
+  outline-offset: var(--bmesh-cell-focus-outline-offset, -2px);
 }
 
-.hbfs-grid-cell-selected {
-  --hbfs-grid-cell-selected: 1;
+.bmesh-cell-selected {
+  --bmesh-cell-selected: 1;
 }
 
-.hbfs-grid-cell-range-selected {
-  --hbfs-grid-cell-range-selected: 1;
+.bmesh-cell-range-selected {
+  --bmesh-cell-range-selected: 1;
 }
 
-.hbfs-grid-loading-skeleton,
-.hbfs-grid-error-banner,
-.hbfs-grid-empty-state {
+.bmesh-loading-skeleton,
+.bmesh-error-banner,
+.bmesh-empty-state {
   position: relative;
 }
 
-.hbfs-grid-loading-skeleton-row {
-  block-size: var(--hbfs-grid-row-height, 32px);
+.bmesh-loading-skeleton-row {
+  block-size: var(--bmesh-row-height, 32px);
 }
 
-.hbfs-grid-status {
+.bmesh-status {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -240,35 +240,35 @@
   white-space: nowrap;
 }
 
-.hbfs-grid-actions-cell {
+.bmesh-actions-cell {
   display: flex;
   align-items: center;
-  gap: var(--hbfs-grid-actions-gap, 4px);
+  gap: var(--bmesh-actions-gap, 4px);
   inline-size: 100%;
   block-size: 100%;
 }
-.hbfs-grid-actions-kebab {
+.bmesh-actions-kebab {
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
-.hbfs-grid-actions-kebab-menu {
+.bmesh-actions-kebab-menu {
   position: absolute;
   z-index: 1;
 }
-.hbfs-grid-toolbar-selection {
+.bmesh-toolbar-selection {
   display: inline-flex;
   align-items: center;
 }
 /* Confirm dialog overlay: structural only. The BaseUI AlertDialog renders a modal inert
    backdrop; the popup must be a positioned element stacked above it so it can receive clicks.
    Colors/shadow/padding are a themes concern. */
-[data-hbfs-grid-confirm-backdrop] {
+[data-bmesh-confirm-backdrop] {
   position: fixed;
   inset: 0;
   z-index: 1000;
 }
-[data-hbfs-grid-confirm-dialog] {
+[data-bmesh-confirm-dialog] {
   position: fixed;
   inset-block-start: 50%;
   inset-inline-start: 50%;
@@ -276,30 +276,30 @@
   z-index: 1001;
   max-inline-size: min(90vw, 28rem);
 }
-.hbfs-grid-confirm-actions {
+.bmesh-confirm-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
 }
-/* Select-all banner: structural only. Layout/sizing/flex; colors live in @hbfs-grid/themes. */
-.hbfs-grid-select-all-banner {
+/* Select-all banner: structural only. Layout/sizing/flex; colors live in @bmesh/themes. */
+.bmesh-select-all-banner {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   inline-size: 100%;
   box-sizing: border-box;
 }
-.hbfs-grid-select-all-banner-action {
+.bmesh-select-all-banner-action {
   cursor: pointer;
 }
 /* Print mode: structural only. Relaxes the viewport's scroll clip and intrinsic height so
    the printer can paginate the devirtualized rows; adds no consumer-facing colors. */
-.hbfs-grid-print-mode .hbfs-grid-viewport {
+.bmesh-print-mode .bmesh-viewport {
   overflow: visible;
   block-size: auto;
 }
 @media print {
-  .hbfs-grid-print-mode .hbfs-grid-viewport {
+  .bmesh-print-mode .bmesh-viewport {
     overflow: visible;
     block-size: auto;
   }

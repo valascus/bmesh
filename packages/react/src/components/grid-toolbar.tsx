@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useMemo, useReducer } from "react";
-import type { BulkAction, GridApi } from "@hbfs-grid/core";
-import { getSelectedRowCount, resolveBulkActionState } from "@hbfs-grid/core";
+import type { BulkAction, GridApi } from "@bmesh/core";
+import { getSelectedRowCount, resolveBulkActionState } from "@bmesh/core";
 import { createActionRunner } from "../interactions/action-runner";
 import { readMessage } from "../i18n/read-message";
 import { formatLiveAnnouncement } from "../interactions/live-announcements";
@@ -10,9 +10,9 @@ import type {
   GridToolbarContext,
   GridToolbarSelectionContext,
   MessageReader,
-} from "../types/hbfs-grid-props";
+} from "../types/bmesh-props";
 
-export interface HBFSGridToolbarProps<TRow> {
+export interface BMeshToolbarProps<TRow> {
   api: GridApi<TRow>;
   bulkActions?: readonly BulkAction<TRow>[];
   /** When supplied, a bulk action's completion is announced through this live-region setter. */
@@ -21,13 +21,13 @@ export interface HBFSGridToolbarProps<TRow> {
   renderEnd?: (context: GridToolbarContext<TRow>) => ReactNode;
 }
 
-export const HBFSGridToolbar = <TRow,>({
+export const BMeshToolbar = <TRow,>({
   api,
   bulkActions = [],
   onAnnounce,
   renderStart,
   renderEnd,
-}: HBFSGridToolbarProps<TRow>) => {
+}: BMeshToolbarProps<TRow>) => {
   const snapshot = useGridSnapshot(api);
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const runner = useMemo(
@@ -76,12 +76,12 @@ export const HBFSGridToolbar = <TRow,>({
 
   return (
     <div
-      className="hbfs-grid-toolbar"
+      className="bmesh-toolbar"
       role="toolbar"
       aria-label={messages("toolbar.label", "Grid toolbar")}
     >
-      <div className="hbfs-grid-toolbar-start">{renderStart?.(context)}</div>
-      <div className="hbfs-grid-toolbar-end">{renderEnd?.(context)}</div>
+      <div className="bmesh-toolbar-start">{renderStart?.(context)}</div>
+      <div className="bmesh-toolbar-end">{renderEnd?.(context)}</div>
     </div>
   );
 };

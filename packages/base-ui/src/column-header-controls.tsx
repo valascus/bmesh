@@ -1,18 +1,18 @@
-import type { ColumnFilterSlotContext, ColumnHeaderSlotContext } from "@hbfs-grid/react";
-import { HBFSGridColumnFilterControl } from "./column-filter-control";
-import { HBFSGridColumnMenu } from "./column-menu";
+import type { ColumnFilterSlotContext, ColumnHeaderSlotContext } from "@bmesh/react";
+import { BMeshColumnFilterControl } from "./column-filter-control";
+import { BMeshColumnMenu } from "./column-menu";
 
-export interface HBFSGridColumnHeaderControlsProps<TRow> {
+export interface BMeshColumnHeaderControlsProps<TRow> {
   context: ColumnHeaderSlotContext<TRow>;
   filterContext?: ColumnFilterSlotContext<TRow>;
 }
 
-export const HBFSGridColumnHeaderControls = <TRow,>({
+export const BMeshColumnHeaderControls = <TRow,>({
   context,
   filterContext,
-}: HBFSGridColumnHeaderControlsProps<TRow>) => (
+}: BMeshColumnHeaderControlsProps<TRow>) => (
   <>
-    <HBFSGridColumnMenu context={context} />
-    {filterContext ? <HBFSGridColumnFilterControl context={filterContext} /> : null}
+    <BMeshColumnMenu context={context} />
+    {filterContext ? <BMeshColumnFilterControl context={filterContext} /> : null}
   </>
 );

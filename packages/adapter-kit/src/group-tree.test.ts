@@ -66,7 +66,7 @@ describe("buildGroupRows", () => {
     expect(rows[0]?.aggregations).toEqual({ sum: null });
   });
 
-  it("encodes special keys to match @hbfs-grid/core's group-row encoder", () => {
+  it("encodes special keys to match @bmesh/core's group-row encoder", () => {
     const date = new Date("2020-01-01T00:00:00.000Z");
     const nodes: GroupNode[] = [
       { field: "amount", key: undefined, rowCount: 1 },

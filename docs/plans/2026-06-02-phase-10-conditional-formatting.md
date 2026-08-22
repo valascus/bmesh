@@ -4,7 +4,7 @@
 
 **Goal:** Ship class-based (`cellClassName`/`cellClassRules`/`rowClassName`/`rowClassRules`) and inline (`cellStyle`/`rowStyle`) conditional formatting, applied to public semantic boxes through one imperative composer with host/box separation (no denylist), reusing pure core derivation in export/copy paths.
 
-**Architecture:** Phase 10 is the first consumer of ADR-0014. Core gains pure, framework-neutral derivation (`deriveCellClasses`/`deriveRowClasses`/`deriveCellStyle`/`deriveRowStyle`) plus the config types on `ColumnOverlay` (cell-level) and `CreateGridOptions` (row-level). React adds a `.hbfs-grid-row-positioner`/`.hbfs-grid-pinned-row-positioner` host that owns virtualization geometry while `.hbfs-grid-row`/`.hbfs-grid-pinned-row`/`.hbfs-grid-group-row`/`.hbfs-grid-detail-row` become public semantic boxes that the imperative composer writes classes/styles/highlights/flash-attribute to. `@hbfs-grid/themes` ships colors for the reserved `hbfs-grid-cell-tone-*`/`hbfs-grid-row-tone-*` class names; `@hbfs-grid/react` ships only the structural class-name contract.
+**Architecture:** Phase 10 is the first consumer of ADR-0014. Core gains pure, framework-neutral derivation (`deriveCellClasses`/`deriveRowClasses`/`deriveCellStyle`/`deriveRowStyle`) plus the config types on `ColumnOverlay` (cell-level) and `CreateGridOptions` (row-level). React adds a `.bmesh-row-positioner`/`.bmesh-pinned-row-positioner` host that owns virtualization geometry while `.bmesh-row`/`.bmesh-pinned-row`/`.bmesh-group-row`/`.bmesh-detail-row` become public semantic boxes that the imperative composer writes classes/styles/highlights/flash-attribute to. `@bmesh/themes` ships colors for the reserved `bmesh-cell-tone-*`/`bmesh-row-tone-*` class names; `@bmesh/react` ships only the structural class-name contract.
 
 **Tech Stack:** TypeScript strict mode (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Bun workspaces, Vitest (`happy-dom` for React DOM tests), React 19, Playwright + `@axe-core/playwright` in `apps/examples`, oxlint, oxfmt, tsgo project references, Changesets.
 
@@ -19,13 +19,13 @@
 - `docs/adr/0005-structural-css-with-separate-themes-package.md`
 - `docs/STRUCTURAL-CSS-ALLOWLIST.md`
 - Core: `packages/core/src/grid/column-overlay.ts`, `grid-api.ts`, `grid-snapshot.ts`, `create-grid.ts`, `highlights.ts`, `index.ts`
-- React: `packages/react/src/components/row-pool.tsx`, `group-row.tsx`, `detail-row.tsx`, `pinned-row-panel.tsx`, `cell.tsx`, `default-text-cell.tsx`, `styles.css`, `types/hbfs-grid-props.ts`, `types/react-column-overlay.ts`, `interactions/copy-tsv.ts`, `index.ts`
+- React: `packages/react/src/components/row-pool.tsx`, `group-row.tsx`, `detail-row.tsx`, `pinned-row-panel.tsx`, `cell.tsx`, `default-text-cell.tsx`, `styles.css`, `types/bmesh-props.ts`, `types/react-column-overlay.ts`, `interactions/copy-tsv.ts`, `index.ts`
 
 ## Scope Commitments (from §5 Phase 10)
 
 - Class rules **and** inline styles, applied to **public semantic boxes** via the composer; no runtime denylist.
 - Callbacks/rules receive the **raw** value + `FormatContext` (not the formatted string).
-- Reserve `hbfs-grid-cell-tone-*` / `hbfs-grid-row-tone-*` class-name contract (ADR-0010 tones). React ships names with zero color; themes ship colors.
+- Reserve `bmesh-cell-tone-*` / `bmesh-row-tone-*` class-name contract (ADR-0010 tones). React ships names with zero color; themes ship colors.
 - Capability-free (pure client-side, no adapter capability gate).
 - Exported pure `deriveCellClasses`/`deriveRowClasses`/`deriveCellStyle`/`deriveRowStyle` reused by copy-TSV (and Phase 15 Excel export later).
 - **Edge (a):** `now()`-based rules re-derive **only on the subscription tick** — no wall-clock timer.
@@ -34,8 +34,8 @@
 
 ## Owned Task-0 Contracts (implement FIRST, Tasks 1–4)
 
-- **T0.4** — class/attribute/STYLE composer + `.hbfs-grid-row-positioner` / `.hbfs-grid-pinned-row-positioner` host-box split across data/group/detail/pinned rows (ADR-0014).
-- **T0.7** — render `snapshot.highlights` onto the public `.hbfs-grid-row` box via the composer.
+- **T0.4** — class/attribute/STYLE composer + `.bmesh-row-positioner` / `.bmesh-pinned-row-positioner` host-box split across data/group/detail/pinned rows (ADR-0014).
+- **T0.7** — render `snapshot.highlights` onto the public `.bmesh-row` box via the composer.
 - **T0.6 (cell-ctx bugfix ONLY)** — thread `snapshot.locale`/`snapshot.messages` into `cell.tsx` custom/registered-renderer `RenderContext` (replacing the hardcoded `locale:"en-US"`/`messages:{}` at `cell.tsx:102-103`). The full i18n catalog / `setMessages` / `setLocale` / plurals are Phase 20 and are OUT of scope here.
 
 This phase CONSUMES nothing from earlier phases (it is the first consumer of T0.4/T0.7).
@@ -56,25 +56,25 @@ React (`packages/react/src/`):
 - Create: `rendering/style-composer.test.tsx` — composer DOM tests (happy-dom).
 - Create: `rendering/use-format-composer.ts` — React hook wiring the composer to `subscribeRow` + `snapshot.highlights`, returning a `ref` callback for the public box.
 - Create: `rendering/use-format-composer.test.tsx` — hook integration tests.
-- Modify: `components/row-pool.tsx` — wrap `VirtualRow` body in `.hbfs-grid-row-positioner`; move geometry to host; attach composer to `.hbfs-grid-row`.
-- Modify: `components/group-row.tsx` — wrap in `.hbfs-grid-row-positioner`; move geometry to host. (No conditional formatting; geometry split only, per ADR-0014.)
-- Modify: `components/detail-row.tsx` — wrap in `.hbfs-grid-row-positioner`; move geometry to host.
-- Modify: `components/pinned-row-panel.tsx` — wrap each pinned row in `.hbfs-grid-pinned-row-positioner`; move height to host; attach composer to `.hbfs-grid-pinned-row` + its `.hbfs-grid-cell` boxes.
-- Modify: `components/cell.tsx` — attach cell composer to `.hbfs-grid-cell`; thread `snapshot.locale`/`snapshot.messages` into `RenderContext` (T0.6 bugfix).
+- Modify: `components/row-pool.tsx` — wrap `VirtualRow` body in `.bmesh-row-positioner`; move geometry to host; attach composer to `.bmesh-row`.
+- Modify: `components/group-row.tsx` — wrap in `.bmesh-row-positioner`; move geometry to host. (No conditional formatting; geometry split only, per ADR-0014.)
+- Modify: `components/detail-row.tsx` — wrap in `.bmesh-row-positioner`; move geometry to host.
+- Modify: `components/pinned-row-panel.tsx` — wrap each pinned row in `.bmesh-pinned-row-positioner`; move height to host; attach composer to `.bmesh-pinned-row` + its `.bmesh-cell` boxes.
+- Modify: `components/cell.tsx` — attach cell composer to `.bmesh-cell`; thread `snapshot.locale`/`snapshot.messages` into `RenderContext` (T0.6 bugfix).
 - Modify: `components/default-text-cell.tsx` — accept a composer `ref`/derive hook so default cells get conditional classes/styles.
 - Modify: `interactions/copy-tsv.ts` — (no behavior change here; pure derivation is reused by Phase 15 — covered by a re-export assertion test only).
-- Modify: `types/hbfs-grid-props.ts` — surface `rowClassName`/`rowClassRules`/`rowStyle` on inline `HBFSGridProps` (forward to `createGrid`).
-- Modify: `styles.css` — add `.hbfs-grid-row-positioner` / `.hbfs-grid-pinned-row-positioner` structural rules; demote `.hbfs-grid-row`.
+- Modify: `types/bmesh-props.ts` — surface `rowClassName`/`rowClassRules`/`rowStyle` on inline `BMeshProps` (forward to `createGrid`).
+- Modify: `styles.css` — add `.bmesh-row-positioner` / `.bmesh-pinned-row-positioner` structural rules; demote `.bmesh-row`.
 - Modify: `index.ts` — export tone class-name constants + composer hook if public.
 
 Themes (`packages/themes/src/`):
-- Create: `conditional.css` — colors for `hbfs-grid-cell-tone-*` / `hbfs-grid-row-tone-*` via tone tokens; flash neutrality.
+- Create: `conditional.css` — colors for `bmesh-cell-tone-*` / `bmesh-row-tone-*` via tone tokens; flash neutrality.
 - Modify: `packages/themes/package.json` — add `./conditional.css` export.
 
 Docs / examples / changeset:
-- Modify: `docs/STRUCTURAL-CSS-ALLOWLIST.md` — add `.hbfs-grid-row-positioner` / `.hbfs-grid-pinned-row-positioner` (no new banned-property changes).
+- Modify: `docs/STRUCTURAL-CSS-ALLOWLIST.md` — add `.bmesh-row-positioner` / `.bmesh-pinned-row-positioner` (no new banned-property changes).
 - Modify: `apps/examples/src/basic.tsx` — add `cellClassRules`/`cellStyle` + `rowClassRules` config.
-- Create: `apps/examples/tests/hbfs-grid-conditional-formatting.spec.ts` — Playwright + axe.
+- Create: `apps/examples/tests/bmesh-conditional-formatting.spec.ts` — Playwright + axe.
 - Modify: `docs/plans/INDEX.md` — Phase 10 status.
 - Create: `.changeset/phase-ten-conditional-formatting.md`.
 - Create: `docs/guides/conditional-formatting.md` — docs section (per-phase DoD).
@@ -114,17 +114,17 @@ describe("deriveCellClasses", () => {
   it("returns static cellClassName plus matched cellClassRules in declaration order", () => {
     const classes = deriveCellClasses<Row>(
       {
-        cellClassName: "hbfs-grid-cell-tone-neutral",
+        cellClassName: "bmesh-cell-tone-neutral",
         cellClassRules: {
-          "hbfs-grid-cell-tone-danger": (value) => (value as number) < 0,
-          "hbfs-grid-cell-tone-success": (value) => (value as number) >= 0,
+          "bmesh-cell-tone-danger": (value) => (value as number) < 0,
+          "bmesh-cell-tone-success": (value) => (value as number) >= 0,
         },
       },
       -5,
       row,
       ctx,
     );
-    expect(classes).toEqual(["hbfs-grid-cell-tone-neutral", "hbfs-grid-cell-tone-danger"]);
+    expect(classes).toEqual(["bmesh-cell-tone-neutral", "bmesh-cell-tone-danger"]);
   });
 
   it("supports cellClassName as a callback receiving the raw value", () => {
@@ -165,13 +165,13 @@ describe("deriveRowClasses / deriveRowStyle", () => {
     expect(
       deriveRowClasses<Row>(
         {
-          rowClassName: "hbfs-grid-row-tone-neutral",
-          rowClassRules: { "hbfs-grid-row-tone-danger": (r) => r.amount < 0 },
+          rowClassName: "bmesh-row-tone-neutral",
+          rowClassRules: { "bmesh-row-tone-danger": (r) => r.amount < 0 },
         },
         row,
         ctx,
       ),
-    ).toEqual(["hbfs-grid-row-tone-neutral", "hbfs-grid-row-tone-danger"]);
+    ).toEqual(["bmesh-row-tone-neutral", "bmesh-row-tone-danger"]);
   });
 
   it("derives row style from a callback receiving the row", () => {
@@ -329,7 +329,7 @@ import type { CellFormatConfig } from "./conditional-format";
 Then add the config fields inside the `ColumnOverlay<TRow>` interface, immediately after the `booleanLabels` line (line 27):
 
 ```ts
-  // Conditional formatting (Phase 10). Applied to the public .hbfs-grid-cell box only (ADR-0014).
+  // Conditional formatting (Phase 10). Applied to the public .bmesh-cell box only (ADR-0014).
   cellClassName?: CellFormatConfig<TRow>["cellClassName"];
   cellClassRules?: CellFormatConfig<TRow>["cellClassRules"];
   cellStyle?: CellFormatConfig<TRow>["cellStyle"];
@@ -376,8 +376,8 @@ export type {
 ```ts
 it("exposes row-level conditional-format config on the snapshot", () => {
   const rowFormat = {
-    rowClassName: "hbfs-grid-row-tone-neutral",
-    rowClassRules: { "hbfs-grid-row-tone-danger": (r: { amount: number }) => r.amount < 0 },
+    rowClassName: "bmesh-row-tone-neutral",
+    rowClassRules: { "bmesh-row-tone-danger": (r: { amount: number }) => r.amount < 0 },
   };
   const grid = createGrid({
     adapter,
@@ -386,7 +386,7 @@ it("exposes row-level conditional-format config on the snapshot", () => {
     rowClassName: rowFormat.rowClassName,
     rowClassRules: rowFormat.rowClassRules,
   });
-  expect(grid.getSnapshot().rowFormat?.rowClassName).toBe("hbfs-grid-row-tone-neutral");
+  expect(grid.getSnapshot().rowFormat?.rowClassName).toBe("bmesh-row-tone-neutral");
   expect(grid.getSnapshot().rowFormat?.rowClassRules).toBe(rowFormat.rowClassRules);
 });
 ```
@@ -470,17 +470,17 @@ import { createStyleComposer } from "./style-composer";
 describe("createStyleComposer", () => {
   it("adds composed classes and removes ones it previously added without touching foreign classes", () => {
     const el = document.createElement("div");
-    el.className = "hbfs-grid-row hbfs-grid-row-selected";
+    el.className = "bmesh-row bmesh-row-selected";
     const composer = createStyleComposer(el);
 
-    composer.apply({ classes: ["hbfs-grid-row-tone-danger"], style: undefined });
-    expect(el.classList.contains("hbfs-grid-row-tone-danger")).toBe(true);
-    expect(el.classList.contains("hbfs-grid-row-selected")).toBe(true);
+    composer.apply({ classes: ["bmesh-row-tone-danger"], style: undefined });
+    expect(el.classList.contains("bmesh-row-tone-danger")).toBe(true);
+    expect(el.classList.contains("bmesh-row-selected")).toBe(true);
 
-    composer.apply({ classes: ["hbfs-grid-row-tone-success"], style: undefined });
-    expect(el.classList.contains("hbfs-grid-row-tone-danger")).toBe(false);
-    expect(el.classList.contains("hbfs-grid-row-tone-success")).toBe(true);
-    expect(el.classList.contains("hbfs-grid-row-selected")).toBe(true);
+    composer.apply({ classes: ["bmesh-row-tone-success"], style: undefined });
+    expect(el.classList.contains("bmesh-row-tone-danger")).toBe(false);
+    expect(el.classList.contains("bmesh-row-tone-success")).toBe(true);
+    expect(el.classList.contains("bmesh-row-selected")).toBe(true);
   });
 
   it("sets composed inline style props and clears props it no longer emits", () => {
@@ -502,9 +502,9 @@ describe("createStyleComposer", () => {
       const el = document.createElement("div");
       const composer = createStyleComposer(el);
       composer.flash("up", 400);
-      expect(el.getAttribute("data-hbfs-grid-cell-flash")).toBe("up");
+      expect(el.getAttribute("data-bmesh-cell-flash")).toBe("up");
       vi.advanceTimersByTime(400);
-      expect(el.hasAttribute("data-hbfs-grid-cell-flash")).toBe(false);
+      expect(el.hasAttribute("data-bmesh-cell-flash")).toBe(false);
     } finally {
       vi.useRealTimers();
     }
@@ -514,16 +514,16 @@ describe("createStyleComposer", () => {
     vi.useFakeTimers();
     try {
       const el = document.createElement("div");
-      el.className = "hbfs-grid-row";
+      el.className = "bmesh-row";
       const composer = createStyleComposer(el);
-      composer.apply({ classes: ["hbfs-grid-row-tone-info"], style: { opacity: 0.4 } });
+      composer.apply({ classes: ["bmesh-row-tone-info"], style: { opacity: 0.4 } });
       composer.flash("down", 400);
       composer.recycle();
-      expect(el.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
-      expect(el.classList.contains("hbfs-grid-row-tone-info")).toBe(false);
+      expect(el.getAttribute("data-bmesh-cell-flash")).toBeNull();
+      expect(el.classList.contains("bmesh-row-tone-info")).toBe(false);
       expect(el.style.opacity).toBe("");
       vi.advanceTimersByTime(400);
-      expect(el.hasAttribute("data-hbfs-grid-cell-flash")).toBe(false);
+      expect(el.hasAttribute("data-bmesh-cell-flash")).toBe(false);
     } finally {
       vi.useRealTimers();
     }
@@ -536,7 +536,7 @@ describe("createStyleComposer", () => {
 - [ ] **Step 3: Implement the composer.** Create `packages/react/src/rendering/style-composer.ts`:
 
 ```ts
-import type { CellStyleObject } from "@hbfs-grid/core";
+import type { CellStyleObject } from "@bmesh/core";
 
 export interface ComposerInput {
   classes: readonly string[];
@@ -554,7 +554,7 @@ export interface StyleComposer {
   recycle(): void;
 }
 
-const FLASH_ATTR = "data-hbfs-grid-cell-flash";
+const FLASH_ATTR = "data-bmesh-cell-flash";
 
 export const createStyleComposer = (element: HTMLElement): StyleComposer => {
   let ownedClasses = new Set<string>();
@@ -625,7 +625,7 @@ const toCssProp = (key: string): string =>
 - Create: `packages/react/src/rendering/use-format-composer.ts`
 - Create: `packages/react/src/rendering/use-format-composer.test.tsx`
 
-This hook returns a `ref` callback that the public box (`.hbfs-grid-row` or a cell) mounts on, builds a `FormatContext` from `snapshot.locale`/`snapshot.messages` (`now: () => Date.now()`), derives classes/styles via the Task-1 core helpers, and unions in `snapshot.highlights` for the row (T0.7). It re-derives on `subscribeRow` ticks (edge a: `now()` rules re-run only on the tick).
+This hook returns a `ref` callback that the public box (`.bmesh-row` or a cell) mounts on, builds a `FormatContext` from `snapshot.locale`/`snapshot.messages` (`now: () => Date.now()`), derives classes/styles via the Task-1 core helpers, and unions in `snapshot.highlights` for the row (T0.7). It re-derives on `subscribeRow` ticks (edge a: `now()` rules re-run only on the tick).
 
 - [ ] **Step 1: Write failing hook tests.** Create `packages/react/src/rendering/use-format-composer.test.tsx`:
 
@@ -633,7 +633,7 @@ This hook returns a `ref` callback that the public box (`.hbfs-grid-row` or a ce
 // @vitest-environment happy-dom
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { GridApi } from "@hbfs-grid/core";
+import type { GridApi } from "@bmesh/core";
 import { useRowFormatComposer } from "./use-format-composer";
 
 afterEach(() => cleanup());
@@ -659,22 +659,22 @@ const Harness = ({
     messages: {},
     highlights,
     rowFormat: {
-      rowClassName: "hbfs-grid-row-tone-neutral",
-      rowClassRules: { "hbfs-grid-row-tone-danger": (r) => r.amount < 0 },
+      rowClassName: "bmesh-row-tone-neutral",
+      rowClassRules: { "bmesh-row-tone-danger": (r) => r.amount < 0 },
     },
   });
-  return <div ref={ref} className="hbfs-grid-row" data-testid="row" />;
+  return <div ref={ref} className="bmesh-row" data-testid="row" />;
 };
 
 describe("useRowFormatComposer", () => {
   it("applies derived row classes and highlight classes to the public box", () => {
     const { getByTestId } = render(
-      <Harness api={makeApi()} highlights={new Map([["a", new Set(["hbfs-grid-paired-highlight"])]])} />,
+      <Harness api={makeApi()} highlights={new Map([["a", new Set(["bmesh-paired-highlight"])]])} />,
     );
     const el = getByTestId("row");
-    expect(el.classList.contains("hbfs-grid-row-tone-neutral")).toBe(true);
-    expect(el.classList.contains("hbfs-grid-row-tone-danger")).toBe(true);
-    expect(el.classList.contains("hbfs-grid-paired-highlight")).toBe(true);
+    expect(el.classList.contains("bmesh-row-tone-neutral")).toBe(true);
+    expect(el.classList.contains("bmesh-row-tone-danger")).toBe(true);
+    expect(el.classList.contains("bmesh-paired-highlight")).toBe(true);
   });
 
   it("re-derives on a subscribeRow tick", () => {
@@ -689,10 +689,10 @@ describe("useRowFormatComposer", () => {
     });
     const { getByTestId } = render(<Harness api={api} highlights={new Map()} />);
     const el = getByTestId("row");
-    expect(el.classList.contains("hbfs-grid-row-tone-danger")).toBe(true);
+    expect(el.classList.contains("bmesh-row-tone-danger")).toBe(true);
     amount = 5;
     fire?.();
-    expect(el.classList.contains("hbfs-grid-row-tone-danger")).toBe(false);
+    expect(el.classList.contains("bmesh-row-tone-danger")).toBe(false);
   });
 });
 ```
@@ -709,7 +709,7 @@ import {
   type FormatContext,
   type GridApi,
   type RowFormatConfig,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 import { createStyleComposer, type StyleComposer } from "./style-composer";
 
 export interface UseRowFormatComposerInput<TRow> {
@@ -799,10 +799,10 @@ it("splits geometry onto a positioner host and composes row classes on the publi
   let snapshot = makeSnapshot({ id: "r1", amount: -5, status: "open" }, 0);
   snapshot = {
     ...snapshot,
-    highlights: new Map([["r1", new Set(["hbfs-grid-paired-highlight"])]]),
+    highlights: new Map([["r1", new Set(["bmesh-paired-highlight"])]]),
     rowFormat: {
-      rowClassName: "hbfs-grid-row-tone-neutral",
-      rowClassRules: { "hbfs-grid-row-tone-danger": (r: Row) => r.amount < 0 },
+      rowClassName: "bmesh-row-tone-neutral",
+      rowClassRules: { "bmesh-row-tone-danger": (r: Row) => r.amount < 0 },
     },
   };
   const api = {
@@ -820,27 +820,27 @@ it("splits geometry onto a positioner host and composes row classes on the publi
   } as unknown as GridApi<Row>;
 
   render(
-    <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
+    <BMeshProvider value={{ api, customRenderers: {} } as never}>
       <RowElementMapProvider value={new Map()}>
         <RowPool<Row> interactions={interactions} />
       </RowElementMapProvider>
-    </HBFSGridProvider>,
+    </BMeshProvider>,
   );
 
-  const positioner = document.querySelector(".hbfs-grid-row-positioner") as HTMLElement;
+  const positioner = document.querySelector(".bmesh-row-positioner") as HTMLElement;
   expect(positioner).not.toBeNull();
   expect(positioner.style.transform).toBe("translateY(0px)");
 
   const row = screen.getByRole("row");
-  expect(row.classList.contains("hbfs-grid-row")).toBe(true);
-  expect(row.classList.contains("hbfs-grid-row-tone-neutral")).toBe(true);
-  expect(row.classList.contains("hbfs-grid-row-tone-danger")).toBe(true);
-  expect(row.classList.contains("hbfs-grid-paired-highlight")).toBe(true);
+  expect(row.classList.contains("bmesh-row")).toBe(true);
+  expect(row.classList.contains("bmesh-row-tone-neutral")).toBe(true);
+  expect(row.classList.contains("bmesh-row-tone-danger")).toBe(true);
+  expect(row.classList.contains("bmesh-paired-highlight")).toBe(true);
   expect(row.style.transform).toBe(""); // geometry lives on the host, not the public box
 });
 ```
 
-- [ ] **Step 2: Run and verify FAIL.** Run: `bun run test -- packages/react/src/components/row-pool.test.tsx`. Expected: FAIL (no `.hbfs-grid-row-positioner`; row has the transform style and no composed classes).
+- [ ] **Step 2: Run and verify FAIL.** Run: `bun run test -- packages/react/src/components/row-pool.test.tsx`. Expected: FAIL (no `.bmesh-row-positioner`; row has the transform style and no composed classes).
 
 - [ ] **Step 3: Refactor `VirtualRow` to host/box + wire composer.** In `packages/react/src/components/row-pool.tsx`, add the import near line 23 (do NOT re-import `useLayoutEffect`/`useRef`/`useMemo` — they are already imported from `"react"` on line 2; reuse them):
 
@@ -867,7 +867,7 @@ Change `VirtualRow`'s render so the outer element is the positioner host and the
 
   return (
     <div
-      className="hbfs-grid-row-positioner"
+      className="bmesh-row-positioner"
       style={{
         position: "absolute",
         insetInlineStart: 0,
@@ -887,18 +887,18 @@ Change `VirtualRow`'s render so the outer element is the positioner host and the
         aria-selected={isSelected ? true : undefined}
         aria-expanded={hasDetailRenderer ? Boolean(detailExpanded) : undefined}
         tabIndex={-1}
-        data-hbfs-grid-row-id={rowId}
-        className={isSelected ? "hbfs-grid-row hbfs-grid-row-selected" : "hbfs-grid-row"}
+        data-bmesh-row-id={rowId}
+        className={isSelected ? "bmesh-row bmesh-row-selected" : "bmesh-row"}
         onClick={(event) => interactions.onRowClick(rowId, event)}
         onFocus={notifyFocus}
       >
-        {/* PinnedColumnPane start, hbfs-grid-row-main, PinnedColumnPane end — unchanged from current body */}
+        {/* PinnedColumnPane start, bmesh-row-main, PinnedColumnPane end — unchanged from current body */}
       </div>
     </div>
   );
 ```
 
-Keep the existing `PinnedColumnPane`/`hbfs-grid-row-main`/`hbfs-grid-row-inner`/`PinnedColumnPane` children verbatim inside the new public box (move them, do not rewrite them). The `.hbfs-grid-row` no longer carries the `style` geometry — it is just the public box; the composer applies `hbfs-grid-row-selected`/tone/highlight classes (the static `hbfs-grid-row-selected` stays in `className` so SSR/first-paint is correct, and the composer treats foreign classes as untouched).
+Keep the existing `PinnedColumnPane`/`bmesh-row-main`/`bmesh-row-inner`/`PinnedColumnPane` children verbatim inside the new public box (move them, do not rewrite them). The `.bmesh-row` no longer carries the `style` geometry — it is just the public box; the composer applies `bmesh-row-selected`/tone/highlight classes (the static `bmesh-row-selected` stays in `className` so SSR/first-paint is correct, and the composer treats foreign classes as untouched).
 
 Force re-derivation on re-render (snapshot/highlight change without remount) by adding, just before the `return`:
 
@@ -912,10 +912,10 @@ Force re-derivation on re-render (snapshot/highlight change without remount) by 
 
 (If re-attaching the ref each render is undesirable, instead expose a `rederive()` from the hook and call it here; for this plan the ref-callback re-attach is acceptable since `useRowFormatComposer` unsubscribes+recycles cleanly on each call. Prefer adding a dedicated `rederive` — see Gap note.)
 
-- [ ] **Step 4: Add structural CSS.** In `packages/react/src/styles.css`, add the positioner host rule and demote `.hbfs-grid-row` (which currently owns `position: absolute; inset-inline-start: 0`). Replace the `.hbfs-grid-row` block (lines 95–102) with:
+- [ ] **Step 4: Add structural CSS.** In `packages/react/src/styles.css`, add the positioner host rule and demote `.bmesh-row` (which currently owns `position: absolute; inset-inline-start: 0`). Replace the `.bmesh-row` block (lines 95–102) with:
 
 ```css
-.hbfs-grid-row-positioner {
+.bmesh-row-positioner {
   position: absolute;
   inset-inline-start: 0;
   inset-block-start: 0;
@@ -923,7 +923,7 @@ Force re-derivation on re-render (snapshot/highlight change without remount) by 
   contain: layout;
 }
 
-.hbfs-grid-row {
+.bmesh-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   inline-size: 100%;
@@ -931,15 +931,15 @@ Force re-derivation on re-render (snapshot/highlight change without remount) by 
 }
 ```
 
-- [ ] **Step 5: Add the positioner to the structural allowlist doc.** In `docs/STRUCTURAL-CSS-ALLOWLIST.md`, under the "Allowed structural properties" section add `.hbfs-grid-row-positioner` and `.hbfs-grid-pinned-row-positioner` to the documented host classes. Append after line 88 (`outline-offset` note):
+- [ ] **Step 5: Add the positioner to the structural allowlist doc.** In `docs/STRUCTURAL-CSS-ALLOWLIST.md`, under the "Allowed structural properties" section add `.bmesh-row-positioner` and `.bmesh-pinned-row-positioner` to the documented host classes. Append after line 88 (`outline-offset` note):
 
 ```
 ## Positioner hosts (ADR-0014)
 
-`.hbfs-grid-row-positioner` and `.hbfs-grid-pinned-row-positioner` are private virtualization hosts.
+`.bmesh-row-positioner` and `.bmesh-pinned-row-positioner` are private virtualization hosts.
 They own `transform`/`block-size`/`position`/`inset` (some via inline style in JSX) and receive
-no consumer classes/styles. The public semantic boxes (`.hbfs-grid-row`, `.hbfs-grid-pinned-row`,
-`.hbfs-grid-group-row`, `.hbfs-grid-detail-row`, `.hbfs-grid-cell`) carry conditional classes/styles.
+no consumer classes/styles. The public semantic boxes (`.bmesh-row`, `.bmesh-pinned-row`,
+`.bmesh-group-row`, `.bmesh-detail-row`, `.bmesh-cell`) carry conditional classes/styles.
 ```
 
 - [ ] **Step 6: Run row-pool + audit tests.** Run: `bun run test -- packages/react/src/components/row-pool.test.tsx packages/react/src/styles.css.audit.test.ts`. Expected: PASS (the audit test allows the structural props used).
@@ -982,15 +982,15 @@ it("renders geometry on a positioner host, not the public group box", () => {
       onToggle={() => {}}
     />,
   );
-  const host = document.querySelector(".hbfs-grid-row-positioner") as HTMLElement;
+  const host = document.querySelector(".bmesh-row-positioner") as HTMLElement;
   expect(host.style.transform).toBe("translateY(64px)");
   const box = screen.getByRole("row");
-  expect(box.classList.contains("hbfs-grid-group-row")).toBe(true);
+  expect(box.classList.contains("bmesh-group-row")).toBe(true);
   expect(box.style.transform).toBe("");
 });
 ```
 
-Add the analogous test to `packages/react/src/components/detail-row.test.tsx` (the existing test renders `<DetailRow ... offset height>`; assert `.hbfs-grid-row-positioner` carries `translateY` and the `.hbfs-grid-detail-row` box does not).
+Add the analogous test to `packages/react/src/components/detail-row.test.tsx` (the existing test renders `<DetailRow ... offset height>`; assert `.bmesh-row-positioner` carries `translateY` and the `.bmesh-detail-row` box does not).
 
 - [ ] **Step 2: Run and verify FAIL.** Run: `bun run test -- packages/react/src/components/group-row.test.tsx packages/react/src/components/detail-row.test.tsx`. Expected: FAIL.
 
@@ -999,7 +999,7 @@ Add the analogous test to `packages/react/src/components/detail-row.test.tsx` (t
 ```tsx
   return (
     <div
-      className="hbfs-grid-row-positioner"
+      className="bmesh-row-positioner"
       style={{
         position: "absolute",
         insetInlineStart: 0,
@@ -1014,21 +1014,21 @@ Add the analogous test to `packages/react/src/components/detail-row.test.tsx` (t
         aria-rowindex={ariaRowIndex}
         aria-level={level + 1}
         aria-expanded={expanded}
-        data-hbfs-grid-row-id={rowId}
-        className="hbfs-grid-row hbfs-grid-group-row"
+        data-bmesh-row-id={rowId}
+        className="bmesh-row bmesh-group-row"
       >
-        {/* existing PinnedColumnPane / hbfs-grid-row-main / PinnedColumnPane children unchanged */}
+        {/* existing PinnedColumnPane / bmesh-row-main / PinnedColumnPane children unchanged */}
       </div>
     </div>
   );
 ```
 
-- [ ] **Step 4: Wrap `DetailRow` in a positioner host.** In `packages/react/src/components/detail-row.tsx`, replace the outer `<div ref={rowRef} role="row" ... style={{ insetBlockStart, height, transform }}>` (lines 57–69) and its closing `</div>` (line 90). Move geometry to a host; keep `rowRef` on the public `.hbfs-grid-detail-row` box (it must stay the measured/mapped element):
+- [ ] **Step 4: Wrap `DetailRow` in a positioner host.** In `packages/react/src/components/detail-row.tsx`, replace the outer `<div ref={rowRef} role="row" ... style={{ insetBlockStart, height, transform }}>` (lines 57–69) and its closing `</div>` (line 90). Move geometry to a host; keep `rowRef` on the public `.bmesh-detail-row` box (it must stay the measured/mapped element):
 
 ```tsx
   return (
     <div
-      className="hbfs-grid-row-positioner"
+      className="bmesh-row-positioner"
       style={{
         position: "absolute",
         insetInlineStart: 0,
@@ -1042,17 +1042,17 @@ Add the analogous test to `packages/react/src/components/detail-row.test.tsx` (t
         ref={rowRef}
         role="row"
         aria-rowindex={ariaRowIndex}
-        data-hbfs-grid-row-id={rowId}
-        data-hbfs-grid-parent-row-id={parentRowId}
-        className="hbfs-grid-row hbfs-grid-detail-row"
+        data-bmesh-row-id={rowId}
+        data-bmesh-parent-row-id={parentRowId}
+        className="bmesh-row bmesh-detail-row"
       >
-        {/* existing hbfs-grid-detail-cell child unchanged */}
+        {/* existing bmesh-detail-cell child unchanged */}
       </div>
     </div>
   );
 ```
 
-Note: `.hbfs-grid-detail-row` currently sets `display: block; overflow: visible` in styles.css and `.hbfs-grid-row` now sets `block-size: 100%`. Because detail rows are measured (variable height), the host must NOT force `block-size: 100%` to collapse the measured content. Keep `height` on the host as the allocated box, and ensure `.hbfs-grid-detail-row` keeps `min-block-size: 100%` via its existing rule so measured content can exceed the estimate. Verify the existing detail-row Playwright spec still passes in Final Verification.
+Note: `.bmesh-detail-row` currently sets `display: block; overflow: visible` in styles.css and `.bmesh-row` now sets `block-size: 100%`. Because detail rows are measured (variable height), the host must NOT force `block-size: 100%` to collapse the measured content. Keep `height` on the host as the allocated box, and ensure `.bmesh-detail-row` keeps `min-block-size: 100%` via its existing rule so measured content can exceed the estimate. Verify the existing detail-row Playwright spec still passes in Final Verification.
 
 - [ ] **Step 5: Run group/detail tests.** Run: `bun run test -- packages/react/src/components/group-row.test.tsx packages/react/src/components/detail-row.test.tsx`. Expected: PASS.
 
@@ -1069,7 +1069,7 @@ Note: `.hbfs-grid-detail-row` currently sets `display: block; overflow: visible`
 - Modify: `packages/react/src/components/default-text-cell.test.tsx`
 - Create: `packages/react/src/rendering/use-cell-format-composer.ts`
 
-The cell composer derives cell classes/styles from the column's overlay config (`cellClassName`/`cellClassRules`/`cellStyle`) against the raw `api.getCellValue(rowId, columnId)` and applies them to the public `.hbfs-grid-cell` box. It must run for default text cells, overlay-`renderCell` cells, and registered-renderer cells. The T0.6 bugfix threads `snapshot.locale`/`snapshot.messages` into the `RenderContext`.
+The cell composer derives cell classes/styles from the column's overlay config (`cellClassName`/`cellClassRules`/`cellStyle`) against the raw `api.getCellValue(rowId, columnId)` and applies them to the public `.bmesh-cell` box. It must run for default text cells, overlay-`renderCell` cells, and registered-renderer cells. The T0.6 bugfix threads `snapshot.locale`/`snapshot.messages` into the `RenderContext`.
 
 - [ ] **Step 1: Write failing cell tests.** Add to `packages/react/src/components/cell.test.tsx` (reuse `makeApi`/`makeSnapshot`):
 
@@ -1092,7 +1092,7 @@ it("threads snapshot.locale and snapshot.messages into the renderCell RenderCont
   };
   const snapshot = makeSnapshot({ locale: "fr-FR", messages: { k: "salut" } } as never);
   render(
-    <HBFSGridProvider value={{ api: makeApi({ getSnapshot: () => snapshot }), customRenderers: {} } as never}>
+    <BMeshProvider value={{ api: makeApi({ getSnapshot: () => snapshot }), customRenderers: {} } as never}>
       <Cell
         api={makeApi({ getSnapshot: () => snapshot })}
         rowId="r1"
@@ -1103,13 +1103,13 @@ it("threads snapshot.locale and snapshot.messages into the renderCell RenderCont
         interactions={interactionsStub}
         rangeMembershipPredicates={[]}
       />
-    </HBFSGridProvider>,
+    </BMeshProvider>,
   );
   expect(seenLocale).toBe("fr-FR");
   expect(screen.getByText("salut")).toBeInTheDocument();
 });
 
-it("composes cell tone classes from cellClassRules onto the public .hbfs-grid-cell box", () => {
+it("composes cell tone classes from cellClassRules onto the public .bmesh-cell box", () => {
   const column: NormalizedColumn<Row> = {
     kind: "schema",
     id: "amount",
@@ -1117,12 +1117,12 @@ it("composes cell tone classes from cellClassRules onto the public .hbfs-grid-ce
     column: { id: "amount", field: "amount", type: "number" },
     overlay: {
       id: "amount",
-      cellClassRules: { "hbfs-grid-cell-tone-danger": (value) => (value as number) < 0 },
+      cellClassRules: { "bmesh-cell-tone-danger": (value) => (value as number) < 0 },
     },
   };
   const api = makeApi({ getCellValue: () => -5, getFormattedCellValue: () => "-5" });
   render(
-    <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
+    <BMeshProvider value={{ api, customRenderers: {} } as never}>
       <Cell
         api={api}
         rowId="r1"
@@ -1133,10 +1133,10 @@ it("composes cell tone classes from cellClassRules onto the public .hbfs-grid-ce
         interactions={interactionsStub}
         rangeMembershipPredicates={[]}
       />
-    </HBFSGridProvider>,
+    </BMeshProvider>,
   );
   const cell = screen.getByRole("gridcell");
-  expect(cell.classList.contains("hbfs-grid-cell-tone-danger")).toBe(true);
+  expect(cell.classList.contains("bmesh-cell-tone-danger")).toBe(true);
 });
 ```
 
@@ -1154,7 +1154,7 @@ import {
   type CellFormatConfig,
   type FormatContext,
   type GridApi,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 import { createStyleComposer, type StyleComposer } from "./style-composer";
 
 export interface UseCellFormatComposerInput<TRow> {
@@ -1225,7 +1225,7 @@ Add the import near line 9:
 
 ```ts
 import { useCellFormatComposer } from "../rendering/use-cell-format-composer";
-import type { CellFormatConfig } from "@hbfs-grid/core";
+import type { CellFormatConfig } from "@bmesh/core";
 ```
 
 Fix the `RenderContext` (lines 101–103) — replace the hardcoded `locale: "en-US"` / `messages: {}` with the snapshot values:
@@ -1259,7 +1259,7 @@ Build the cell-composer ref inside the `Cell` body (after `const overlay = overl
   });
 ```
 
-Attach `ref={cellFormatRef}` to the public `.hbfs-grid-cell` element in BOTH renderer branches (the overlay `renderCell` `<div>` at line 117 and the registered-renderer `<div>` at line 139). For the default text cell, pass `cellFormatRef` down to `DefaultTextCell` (Step 5). After the cell-format hook re-derives on `subscribeRow`, add a `useLayoutEffect` re-derive identical to the row case is NOT needed for cells because the ref re-attaches per render; however since these branches mount a fresh `<div>` only on first render, add a render-time re-derive by calling the ref again is unsafe (it remounts the composer). Instead expose `cellConfig` through the ref's `inputs` (already done) and rely on the `subscribeRow` tick + the natural cell `bump` re-render from `useRowVersionTrigger` for overlay cells. (See Gap note for cell re-derivation on pure snapshot-only changes.)
+Attach `ref={cellFormatRef}` to the public `.bmesh-cell` element in BOTH renderer branches (the overlay `renderCell` `<div>` at line 117 and the registered-renderer `<div>` at line 139). For the default text cell, pass `cellFormatRef` down to `DefaultTextCell` (Step 5). After the cell-format hook re-derives on `subscribeRow`, add a `useLayoutEffect` re-derive identical to the row case is NOT needed for cells because the ref re-attaches per render; however since these branches mount a fresh `<div>` only on first render, add a render-time re-derive by calling the ref again is unsafe (it remounts the composer). Instead expose `cellConfig` through the ref's `inputs` (already done) and rely on the `subscribeRow` tick + the natural cell `bump` re-render from `useRowVersionTrigger` for overlay cells. (See Gap note for cell re-derivation on pure snapshot-only changes.)
 
 - [ ] **Step 5: Forward the composer ref to `DefaultTextCell`.** In `packages/react/src/components/default-text-cell.tsx`, add an optional `composerRef` prop and attach it alongside the existing text `ref`. Change the props interface (add after `interactions` at line 21):
 
@@ -1293,7 +1293,7 @@ it("invokes the composerRef with the mounted element", () => {
       ariaColIndex={2}
       ariaSelected={false}
       ariaCurrent={false}
-      className="hbfs-grid-cell"
+      className="bmesh-cell"
       dataFocused={false}
       interactions={{}}
       composerRef={(el) => {
@@ -1315,14 +1315,14 @@ it("invokes the composerRef with the mounted element", () => {
 
 ## Task 8 (T0.4 react) — Pinned data rows: host/box split + composer
 
-Pinned data rows are in scope (edge c). The pinned path is `pinned-row-panel.tsx` and uses its own DOM. Wrap each pinned row in `.hbfs-grid-pinned-row-positioner` (owns `height`) and compose row + cell formatting on `.hbfs-grid-pinned-row` / its `.hbfs-grid-cell` boxes.
+Pinned data rows are in scope (edge c). The pinned path is `pinned-row-panel.tsx` and uses its own DOM. Wrap each pinned row in `.bmesh-pinned-row-positioner` (owns `height`) and compose row + cell formatting on `.bmesh-pinned-row` / its `.bmesh-cell` boxes.
 
 **Files:**
 - Modify: `packages/react/src/components/pinned-row-panel.tsx` (each pinned row, lines 88–158)
 - Modify: `packages/react/src/components/pinned-row-panel.test.tsx`
-- Modify: `packages/react/src/styles.css` (add `.hbfs-grid-pinned-row-positioner`)
+- Modify: `packages/react/src/styles.css` (add `.bmesh-pinned-row-positioner`)
 
-Note: `PinnedRowPanel` does not currently receive `rowFormat`/cell overlays via the snapshot path the same way `RowPool` does — it gets `snapshot` (which now carries `rowFormat` after Task 2) and reads columns from `snapshot.columnLayout`. The pinned cells already render directly as `.hbfs-grid-cell`. Use the `snapshot.rowFormat` plus per-column overlay config (read from `column.overlay`/`column.kind === "schema" ? column.overlay : column.overlay`) for cell config.
+Note: `PinnedRowPanel` does not currently receive `rowFormat`/cell overlays via the snapshot path the same way `RowPool` does — it gets `snapshot` (which now carries `rowFormat` after Task 2) and reads columns from `snapshot.columnLayout`. The pinned cells already render directly as `.bmesh-cell`. Use the `snapshot.rowFormat` plus per-column overlay config (read from `column.overlay`/`column.kind === "schema" ? column.overlay : column.overlay`) for cell config.
 
 - [ ] **Step 1: Write failing pinned-row test.** Add to `packages/react/src/components/pinned-row-panel.test.tsx`:
 
@@ -1332,8 +1332,8 @@ it("wraps pinned rows in a positioner host and composes row tone classes", () =>
   const withFormat = {
     ...snapshot,
     rowFormat: {
-      rowClassName: "hbfs-grid-row-tone-neutral",
-      rowClassRules: { "hbfs-grid-row-tone-danger": (r: PinnedRow) => r.amount < 0 },
+      rowClassName: "bmesh-row-tone-neutral",
+      rowClassRules: { "bmesh-row-tone-danger": (r: PinnedRow) => r.amount < 0 },
     },
   };
   render(
@@ -1344,11 +1344,11 @@ it("wraps pinned rows in a positioner host and composes row tone classes", () =>
       getRowId={(r) => (r as PinnedRow).id}
     />,
   );
-  const host = document.querySelector(".hbfs-grid-pinned-row-positioner") as HTMLElement;
+  const host = document.querySelector(".bmesh-pinned-row-positioner") as HTMLElement;
   expect(host).not.toBeNull();
   expect(host.style.height).toBe("32px");
-  const row = document.querySelector(".hbfs-grid-pinned-row") as HTMLElement;
-  expect(row.classList.contains("hbfs-grid-row-tone-danger")).toBe(true);
+  const row = document.querySelector(".bmesh-pinned-row") as HTMLElement;
+  expect(row.classList.contains("bmesh-row-tone-danger")).toBe(true);
 });
 ```
 
@@ -1364,7 +1364,7 @@ import {
   deriveCellStyle,
   deriveRowClasses,
   deriveRowStyle,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 ```
 
 Pinned rows are static (passed as props) and never patch, so derive directly (no composer/subscription) and pass the result to `className`/`style`. Build a helper inside the component:
@@ -1402,8 +1402,8 @@ Change `renderGridCell` (lines 61–72) to derive cell classes/styles from `cell
         key={column.id}
         role="gridcell"
         aria-colindex={ariaColIndex}
-        className={["hbfs-grid-cell", ...cellClasses].join(" ")}
-        data-hbfs-grid-column-id={column.id}
+        className={["bmesh-cell", ...cellClasses].join(" ")}
+        data-bmesh-column-id={column.id}
         style={{ width: columnLayout.widths[column.id] ?? 120, ...cellStyle }}
       >
         {renderCell?.(row, column.id) ?? cellText(row, column, formatContext)}
@@ -1412,7 +1412,7 @@ Change `renderGridCell` (lines 61–72) to derive cell classes/styles from `cell
   };
 ```
 
-Wrap each pinned row (lines 88–158) in a positioner host and move `height` there; derive row classes/style for the public `.hbfs-grid-pinned-row` box:
+Wrap each pinned row (lines 88–158) in a positioner host and move `height` there; derive row classes/style for the public `.bmesh-pinned-row` box:
 
 ```tsx
         const rowClasses = snapshot.rowFormat
@@ -1424,32 +1424,32 @@ Wrap each pinned row (lines 88–158) in a positioner host and move `height` the
         return (
           <div
             key={rowId}
-            className="hbfs-grid-pinned-row-positioner"
+            className="bmesh-pinned-row-positioner"
             style={{ position: "relative", height: viewport.rowHeight, width: "100%" }}
           >
             <div
               role="row"
               aria-rowindex={ariaRowIndex}
-              data-hbfs-grid-pinned-row-id={rowId}
-              className={["hbfs-grid-pinned-row", ...rowClasses].join(" ")}
+              data-bmesh-pinned-row-id={rowId}
+              className={["bmesh-pinned-row", ...rowClasses].join(" ")}
               style={rowStyle}
             >
-              {/* existing PinnedColumnPane / hbfs-grid-row-main / PinnedColumnPane children unchanged */}
+              {/* existing PinnedColumnPane / bmesh-row-main / PinnedColumnPane children unchanged */}
             </div>
           </div>
         );
 ```
 
-- [ ] **Step 4: Add the pinned positioner CSS.** In `packages/react/src/components/../styles.css`, add to the `.hbfs-grid-group-row, .hbfs-grid-pinned-row` block area:
+- [ ] **Step 4: Add the pinned positioner CSS.** In `packages/react/src/components/../styles.css`, add to the `.bmesh-group-row, .bmesh-pinned-row` block area:
 
 ```css
-.hbfs-grid-pinned-row-positioner {
+.bmesh-pinned-row-positioner {
   position: relative;
   inline-size: 100%;
 }
 ```
 
-And ensure `.hbfs-grid-pinned-row` keeps `block-size: 100%` (add to the existing `.hbfs-grid-group-row, .hbfs-grid-pinned-row` rule or a dedicated rule).
+And ensure `.bmesh-pinned-row` keeps `block-size: 100%` (add to the existing `.bmesh-group-row, .bmesh-pinned-row` rule or a dedicated rule).
 
 - [ ] **Step 5: Run pinned-row + audit tests.** Run: `bun run test -- packages/react/src/components/pinned-row-panel.test.tsx packages/react/src/styles.css.audit.test.ts`. Expected: PASS.
 
@@ -1463,45 +1463,45 @@ And ensure `.hbfs-grid-pinned-row` keeps `block-size: 100%` (add to the existing
 - Create: `packages/themes/src/conditional.css`
 - Modify: `packages/themes/package.json` (add `./conditional.css` export)
 
-`@hbfs-grid/react` ships only the class-name contract (zero color). Themes ship the colors via the ADR-0010 tone tokens. (The audit-test in `@hbfs-grid/react` would FAIL if any color landed in `styles.css`, so all color lives here.)
+`@bmesh/react` ships only the class-name contract (zero color). Themes ship the colors via the ADR-0010 tone tokens. (The audit-test in `@bmesh/react` would FAIL if any color landed in `styles.css`, so all color lives here.)
 
 - [ ] **Step 1: Create the theme CSS.** Create `packages/themes/src/conditional.css`:
 
 ```css
-:where(.hbfs-grid-cell-tone-danger) {
-  background-color: var(--hbfs-grid-tone-danger-bg);
-  color: var(--hbfs-grid-tone-danger-fg);
+:where(.bmesh-cell-tone-danger) {
+  background-color: var(--bmesh-tone-danger-bg);
+  color: var(--bmesh-tone-danger-fg);
 }
-:where(.hbfs-grid-cell-tone-success) {
-  background-color: var(--hbfs-grid-tone-success-bg);
-  color: var(--hbfs-grid-tone-success-fg);
+:where(.bmesh-cell-tone-success) {
+  background-color: var(--bmesh-tone-success-bg);
+  color: var(--bmesh-tone-success-fg);
 }
-:where(.hbfs-grid-cell-tone-warning) {
-  background-color: var(--hbfs-grid-tone-warning-bg);
-  color: var(--hbfs-grid-tone-warning-fg);
+:where(.bmesh-cell-tone-warning) {
+  background-color: var(--bmesh-tone-warning-bg);
+  color: var(--bmesh-tone-warning-fg);
 }
-:where(.hbfs-grid-cell-tone-info) {
-  background-color: var(--hbfs-grid-tone-info-bg);
-  color: var(--hbfs-grid-tone-info-fg);
+:where(.bmesh-cell-tone-info) {
+  background-color: var(--bmesh-tone-info-bg);
+  color: var(--bmesh-tone-info-fg);
 }
-:where(.hbfs-grid-cell-tone-neutral) {
-  background-color: var(--hbfs-grid-tone-neutral-bg);
-  color: var(--hbfs-grid-tone-neutral-fg);
+:where(.bmesh-cell-tone-neutral) {
+  background-color: var(--bmesh-tone-neutral-bg);
+  color: var(--bmesh-tone-neutral-fg);
 }
-:where(.hbfs-grid-row-tone-danger) {
-  background-color: var(--hbfs-grid-tone-danger-bg);
+:where(.bmesh-row-tone-danger) {
+  background-color: var(--bmesh-tone-danger-bg);
 }
-:where(.hbfs-grid-row-tone-success) {
-  background-color: var(--hbfs-grid-tone-success-bg);
+:where(.bmesh-row-tone-success) {
+  background-color: var(--bmesh-tone-success-bg);
 }
-:where(.hbfs-grid-row-tone-warning) {
-  background-color: var(--hbfs-grid-tone-warning-bg);
+:where(.bmesh-row-tone-warning) {
+  background-color: var(--bmesh-tone-warning-bg);
 }
-:where(.hbfs-grid-row-tone-info) {
-  background-color: var(--hbfs-grid-tone-info-bg);
+:where(.bmesh-row-tone-info) {
+  background-color: var(--bmesh-tone-info-bg);
 }
-:where(.hbfs-grid-row-tone-neutral) {
-  background-color: var(--hbfs-grid-tone-neutral-bg);
+:where(.bmesh-row-tone-neutral) {
+  background-color: var(--bmesh-tone-neutral-bg);
 }
 ```
 
@@ -1511,7 +1511,7 @@ And ensure `.hbfs-grid-pinned-row` keeps `block-size: 100%` (add to the existing
     "./conditional.css": "./dist/conditional.css"
 ```
 
-- [ ] **Step 3: Verify the build copies the new CSS.** Run: `bun --filter @hbfs-grid/themes run build` and confirm `packages/themes/dist/conditional.css` exists (the `tsdown.config.ts` `copyPackageStyles("themes")` step copies all `src/*.css`).
+- [ ] **Step 3: Verify the build copies the new CSS.** Run: `bun --filter @bmesh/themes run build` and confirm `packages/themes/dist/conditional.css` exists (the `tsdown.config.ts` `copyPackageStyles("themes")` step copies all `src/*.css`).
 
 - [ ] **Step 4: Run theme tests.** Run: `bun run test -- packages/themes/src/theme-css.test.ts`. Expected: PASS (no new baseline duplication introduced).
 
@@ -1521,7 +1521,7 @@ And ensure `.hbfs-grid-pinned-row` keeps `block-size: 100%` (add to the existing
 
 ## Task 10 — Reuse pure derivation in copy-TSV path (cross-package contract)
 
-The design names copy-TSV as a derivation reuse site. Copy-TSV emits a value string (no styling), but the *exported pure derivation* must be usable from `@hbfs-grid/react`. This task adds a focused contract test proving the helpers are importable from `@hbfs-grid/core` into the react package and produce stable class output, so Phase 15 export/Excel can rely on it without drift.
+The design names copy-TSV as a derivation reuse site. Copy-TSV emits a value string (no styling), but the *exported pure derivation* must be usable from `@bmesh/react`. This task adds a focused contract test proving the helpers are importable from `@bmesh/core` into the react package and produce stable class output, so Phase 15 export/Excel can rely on it without drift.
 
 **Files:**
 - Create: `packages/react/src/rendering/derive-classes.contract.test.ts`
@@ -1530,25 +1530,25 @@ The design names copy-TSV as a derivation reuse site. Copy-TSV emits a value str
 
 ```ts
 import { describe, expect, it } from "vitest";
-import { deriveCellClasses, deriveRowClasses, type FormatContext } from "@hbfs-grid/core";
+import { deriveCellClasses, deriveRowClasses, type FormatContext } from "@bmesh/core";
 
 const ctx: FormatContext = { locale: "en-US", messages: {}, now: () => 0 };
 
-describe("conditional-format derivation reuse from @hbfs-grid/react", () => {
+describe("conditional-format derivation reuse from @bmesh/react", () => {
   it("derives the same tone classes that the composer applies (stable for export reuse)", () => {
     const cell = deriveCellClasses<{ amount: number }>(
-      { cellClassRules: { "hbfs-grid-cell-tone-danger": (v) => (v as number) < 0 } },
+      { cellClassRules: { "bmesh-cell-tone-danger": (v) => (v as number) < 0 } },
       -1,
       { amount: -1 },
       ctx,
     );
-    expect(cell).toEqual(["hbfs-grid-cell-tone-danger"]);
+    expect(cell).toEqual(["bmesh-cell-tone-danger"]);
     const rowClasses = deriveRowClasses<{ amount: number }>(
-      { rowClassRules: { "hbfs-grid-row-tone-danger": (r) => r.amount < 0 } },
+      { rowClassRules: { "bmesh-row-tone-danger": (r) => r.amount < 0 } },
       { amount: -1 },
       ctx,
     );
-    expect(rowClasses).toEqual(["hbfs-grid-row-tone-danger"]);
+    expect(rowClasses).toEqual(["bmesh-row-tone-danger"]);
   });
 });
 ```
@@ -1563,25 +1563,25 @@ describe("conditional-format derivation reuse from @hbfs-grid/react", () => {
 
 **Files:**
 - Modify: `apps/examples/src/basic.tsx` (add `cellClassRules`/`cellStyle` to a column + `rowClassRules` to the grid)
-- Create: `apps/examples/tests/hbfs-grid-conditional-formatting.spec.ts`
-- Modify: `apps/examples/src/basic.tsx` to import `@hbfs-grid/themes/conditional.css`
+- Create: `apps/examples/tests/bmesh-conditional-formatting.spec.ts`
+- Modify: `apps/examples/src/basic.tsx` to import `@bmesh/themes/conditional.css`
 
 - [ ] **Step 1: Add formatting config to the example.** In `apps/examples/src/basic.tsx`:
 
-Add the theme import after `import "@hbfs-grid/themes/print.css";` (line 21):
+Add the theme import after `import "@bmesh/themes/print.css";` (line 21):
 
 ```ts
-import "@hbfs-grid/themes/conditional.css";
+import "@bmesh/themes/conditional.css";
 ```
 
-Add `cellClassRules` + `cellStyle` to the `amount` column overlay. Because `columns` is typed `ColumnDef<Row>[]` (schema), pass the conditional config via a `columns` overlay prop on `<HBFSGrid>` OR add overlay fields on the schema column (the schema `ColumnDef` does not carry overlay-only formatting). The cleanest path: pass column overlays through `<HBFSGrid>`'s `columns` prop (`ReactColumnOverlay<Row>[]`). Add near the existing `columns` constant:
+Add `cellClassRules` + `cellStyle` to the `amount` column overlay. Because `columns` is typed `ColumnDef<Row>[]` (schema), pass the conditional config via a `columns` overlay prop on `<BMesh>` OR add overlay fields on the schema column (the schema `ColumnDef` does not carry overlay-only formatting). The cleanest path: pass column overlays through `<BMesh>`'s `columns` prop (`ReactColumnOverlay<Row>[]`). Add near the existing `columns` constant:
 
 ```ts
 const columnOverlays = [
   {
     id: "amount",
     cellClassRules: {
-      "hbfs-grid-cell-tone-danger": (value: unknown) => typeof value === "number" && value < 0,
+      "bmesh-cell-tone-danger": (value: unknown) => typeof value === "number" && value < 0,
     },
     cellStyle: (value: unknown) =>
       typeof value === "number" && value > 100_000 ? { fontWeight: 700 } : {},
@@ -1589,7 +1589,7 @@ const columnOverlays = [
   {
     id: "score",
     cellClassRules: {
-      "hbfs-grid-cell-tone-warning": (value: unknown) => typeof value === "number" && value < 20,
+      "bmesh-cell-tone-warning": (value: unknown) => typeof value === "number" && value < 20,
     },
   },
 ] as const;
@@ -1605,22 +1605,22 @@ Add `rowClassRules` to `useGridApi` options (line 205):
     pinnedTop: pinnedTopRows,
     pinnedBottom: pinnedBottomRows,
     rowClassRules: {
-      "hbfs-grid-row-tone-danger": (row: Row) => row.status === "hold",
+      "bmesh-row-tone-danger": (row: Row) => row.status === "hold",
     },
   });
 ```
 
-Pass the overlays to `<HBFSGrid>`:
+Pass the overlays to `<BMesh>`:
 
 ```tsx
-      <HBFSGrid
+      <BMesh
         {...detailSlots}
         api={api}
         columns={columnOverlays}
         ...
 ```
 
-(Note: when `api` is supplied, `<HBFSGrid>` is the controlled variant — confirm `columns` is accepted by the controlled props or applied via `api.setColumnOverlays(columnOverlays)` in a `useEffect`. Controlled `HBFSGridControlledProps` sets `columns?: never`, so use `api.setColumnOverlays` in a `useEffect` instead — see the existing `api.setAggregations` effect pattern at line 213.)
+(Note: when `api` is supplied, `<BMesh>` is the controlled variant — confirm `columns` is accepted by the controlled props or applied via `api.setColumnOverlays(columnOverlays)` in a `useEffect`. Controlled `BMeshControlledProps` sets `columns?: never`, so use `api.setColumnOverlays` in a `useEffect` instead — see the existing `api.setAggregations` effect pattern at line 213.)
 
 Replace with the effect approach:
 
@@ -1630,7 +1630,7 @@ Replace with the effect approach:
   }, [api]);
 ```
 
-- [ ] **Step 2: Write Playwright + axe spec.** Create `apps/examples/tests/hbfs-grid-conditional-formatting.spec.ts`:
+- [ ] **Step 2: Write Playwright + axe spec.** Create `apps/examples/tests/bmesh-conditional-formatting.spec.ts`:
 
 ```ts
 import AxeBuilder from "@axe-core/playwright";
@@ -1638,32 +1638,32 @@ import { expect, test } from "@playwright/test";
 
 test("applies conditional cell tone classes on negative amounts", async ({ page }) => {
   await page.goto("/");
-  await page.locator("[data-hbfs-grid-row-id]").first().waitFor();
+  await page.locator("[data-bmesh-row-id]").first().waitFor();
   // The seeded data has hold rows (status === "hold"); they get a row tone class.
-  const tonedRow = page.locator(".hbfs-grid-row.hbfs-grid-row-tone-danger").first();
+  const tonedRow = page.locator(".bmesh-row.bmesh-row-tone-danger").first();
   await expect(tonedRow).toBeVisible();
 });
 
 test("positioner host carries geometry; public row box does not", async ({ page }) => {
   await page.goto("/");
-  const host = page.locator(".hbfs-grid-row-positioner").first();
+  const host = page.locator(".bmesh-row-positioner").first();
   await expect(host).toBeVisible();
   const hostTransform = await host.evaluate((el) => getComputedStyle(el).transform);
   expect(hostTransform).not.toBe("none");
-  const box = page.locator(".hbfs-grid-row").first();
+  const box = page.locator(".bmesh-row").first();
   const boxTransform = await box.evaluate((el) => el.style.transform);
   expect(boxTransform).toBe("");
 });
 
 test("has no axe violations with conditional formatting active", async ({ page }) => {
   await page.goto("/");
-  await page.locator("[data-hbfs-grid-row-id]").first().waitFor();
-  const results = await new AxeBuilder({ page }).include(".hbfs-grid").analyze();
+  await page.locator("[data-bmesh-row-id]").first().waitFor();
+  const results = await new AxeBuilder({ page }).include(".bmesh").analyze();
   expect(results.violations).toEqual([]);
 });
 ```
 
-- [ ] **Step 3: Run the browser spec before/after.** Run: `bun run test:browser -- --grep "conditional"`. Expected: PASS after implementation. (If `@axe-core/playwright` is not yet a dev dep, confirm it via `apps/examples/tests/hbfs-grid-a11y.spec.ts` which already uses it; reuse the same import.)
+- [ ] **Step 3: Run the browser spec before/after.** Run: `bun run test:browser -- --grep "conditional"`. Expected: PASS after implementation. (If `@axe-core/playwright` is not yet a dev dep, confirm it via `apps/examples/tests/bmesh-a11y.spec.ts` which already uses it; reuse the same import.)
 
 - [ ] **Step 4: Commit.** `git commit -am "feat(examples): demonstrate conditional cell/row formatting + a11y spec"`
 
@@ -1676,7 +1676,7 @@ test("has no axe violations with conditional formatting active", async ({ page }
 - Modify: `docs/plans/INDEX.md` (Phase 10 status)
 - Create: `.changeset/phase-ten-conditional-formatting.md`
 
-- [ ] **Step 1: Write the docs guide.** Create `docs/guides/conditional-formatting.md` describing: the four cell config fields on a column overlay (`cellClassName`, `cellClassRules`, `cellStyle`) and the three row-level options on `createGrid`/`useGridApi` (`rowClassName`, `rowClassRules`, `rowStyle`); that callbacks receive the **raw** value + `FormatContext` (not the formatted string); the reserved tone class names (`hbfs-grid-cell-tone-{danger,success,warning,info,neutral}` / `hbfs-grid-row-tone-*`) and that `@hbfs-grid/themes/conditional.css` supplies their colors; and the host/box boundary verbatim from ADR-0014:
+- [ ] **Step 1: Write the docs guide.** Create `docs/guides/conditional-formatting.md` describing: the four cell config fields on a column overlay (`cellClassName`, `cellClassRules`, `cellStyle`) and the three row-level options on `createGrid`/`useGridApi` (`rowClassName`, `rowClassRules`, `rowStyle`); that callbacks receive the **raw** value + `FormatContext` (not the formatted string); the reserved tone class names (`bmesh-cell-tone-{danger,success,warning,info,neutral}` / `bmesh-row-tone-*`) and that `@bmesh/themes/conditional.css` supplies their colors; and the host/box boundary verbatim from ADR-0014:
 
 > Conditional styles target the allocated presentation box. They may change appearance and inner layout, but do not resize virtual rows or columns. Use grid sizing APIs, detail rows, or a custom renderer for geometry changes.
 
@@ -1688,12 +1688,12 @@ Include a worked example mirroring `apps/examples/src/basic.tsx` and a note that
 
 ```md
 ---
-"@hbfs-grid/core": minor
-"@hbfs-grid/react": minor
-"@hbfs-grid/themes": minor
+"@bmesh/core": minor
+"@bmesh/react": minor
+"@bmesh/themes": minor
 ---
 
-Add conditional formatting: class rules and inline styles on cells (`cellClassName`/`cellClassRules`/`cellStyle` overlay fields) and rows (`rowClassName`/`rowClassRules`/`rowStyle` grid options), applied to public semantic boxes via a single imperative composer with host/box separation (no denylist). Render `snapshot.highlights` on the row box. Thread `snapshot.locale`/`snapshot.messages` into the custom-renderer cell context. Reserve `hbfs-grid-cell-tone-*` / `hbfs-grid-row-tone-*` class names; themes ship their colors.
+Add conditional formatting: class rules and inline styles on cells (`cellClassName`/`cellClassRules`/`cellStyle` overlay fields) and rows (`rowClassName`/`rowClassRules`/`rowStyle` grid options), applied to public semantic boxes via a single imperative composer with host/box separation (no denylist). Render `snapshot.highlights` on the row box. Thread `snapshot.locale`/`snapshot.messages` into the custom-renderer cell context. Reserve `bmesh-cell-tone-*` / `bmesh-row-tone-*` class names; themes ship their colors.
 ```
 
 - [ ] **Step 4: Commit.** `git commit -am "docs: add conditional-formatting guide, changeset, and roadmap status"`
@@ -1727,4 +1727,4 @@ Expected:
 - **Owned Task-0:** T0.4 composer + positioner hosts across data/group/detail/pinned (Tasks 3,5,6,8); T0.7 highlights on the row box (Task 4); T0.6 cell-ctx bugfix only (Task 7 Step 4). Full i18n catalog/setters/plurals intentionally NOT implemented here (Phase 20).
 - **No placeholders:** every step carries real code or a precise edit location; uncertainties are surfaced in the return "gaps" list, not left as TODOs in the plan.
 - **Type consistency:** `CellStyleObject`/`CellFormatConfig`/`RowFormatConfig` defined in Task 1 and consumed by Tasks 2,4,7,8; `StyleComposer` defined Task 3 and consumed by Tasks 4,7; snapshot `rowFormat` defined Task 2 and read in Tasks 5,8.
-- **ADR-0005:** all color lives in `@hbfs-grid/themes/conditional.css`; `@hbfs-grid/react` `styles.css` keeps only structural props (audit test green). Inline consumer styles ride consumer config, not the shipped stylesheet.
+- **ADR-0005:** all color lives in `@bmesh/themes/conditional.css`; `@bmesh/react` `styles.css` keeps only structural props (audit test green). Inline consumer styles ride consumer config, not the shipped stylesheet.

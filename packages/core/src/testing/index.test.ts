@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as testingEntry from "./index";
 
-describe("@hbfs-grid/core/testing entrypoint", () => {
+describe("@bmesh/core/testing entrypoint", () => {
   it("re-exports the capability-gated adapter-contract suite and fixtures", () => {
     expect(typeof testingEntry.adapterContract).toBe("function");
     expect(Array.isArray(testingEntry.contractRows)).toBe(true);

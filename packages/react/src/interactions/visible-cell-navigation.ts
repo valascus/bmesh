@@ -1,4 +1,4 @@
-import type { CellRef, GridSnapshot } from "@hbfs-grid/core";
+import type { CellRef, GridSnapshot } from "@bmesh/core";
 
 export type NavigationKey =
   | "ArrowUp"

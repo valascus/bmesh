@@ -1,4 +1,4 @@
-import type { CellRef, GridApi, RangeSelection, Selection } from "@hbfs-grid/core";
+import type { CellRef, GridApi, RangeSelection, Selection } from "@bmesh/core";
 import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { useRef } from "react";
 import { buildTsvForRange } from "./copy-tsv";
@@ -195,10 +195,10 @@ export const useGridInteractions = <TRow>(
         const target = event.currentTarget;
         // Scope the lookup to the focused row so the anchor is the focused cell, not the first
         // row's cell for that column. Escape both ids since row/column ids are user-controlled.
-        const rowSelector = `[data-hbfs-grid-row-id="${cssEscape(focused.rowId)}"]`;
+        const rowSelector = `[data-bmesh-row-id="${cssEscape(focused.rowId)}"]`;
         const cellElement =
           target.querySelector<HTMLElement>(
-            `${rowSelector} [data-hbfs-grid-column-id="${cssEscape(focused.columnId)}"]`,
+            `${rowSelector} [data-bmesh-column-id="${cssEscape(focused.columnId)}"]`,
           ) ?? target.querySelector<HTMLElement>(rowSelector);
         const rect = (cellElement ?? target).getBoundingClientRect();
         api._notifyContextMenu({

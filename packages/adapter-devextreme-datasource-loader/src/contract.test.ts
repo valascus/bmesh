@@ -3,8 +3,8 @@ import {
   contractColumns,
   createContractServer,
   type ContractRow,
-} from "@hbfs-grid/adapter-kit/testing";
-import { type ColumnDef } from "@hbfs-grid/core";
+} from "@bmesh/adapter-kit/testing";
+import { type ColumnDef } from "@bmesh/core";
 import { createDataSourceLoaderAdapter } from "./create-data-source-loader-adapter";
 import { DataSourceLoaderHttpError } from "./http-store";
 import type { DataSourceLoaderStore, LoadOptions, LoadResultObject } from "./load-options";

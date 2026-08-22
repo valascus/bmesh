@@ -1,10 +1,10 @@
 import type { ColumnDef, RowAction, ValueGetter } from "../columns/column-def";
-import type { HBFSGridMessages } from "../i18n/messages";
+import type { BMeshMessages } from "../i18n/messages";
 import type { CellFormatConfig } from "./conditional-format";
 
 export interface FormatContext {
   locale: string;
-  messages: HBFSGridMessages;
+  messages: BMeshMessages;
   now(): number;
 }
 
@@ -28,7 +28,7 @@ export interface ColumnOverlay<TRow> {
   enumLabels?: Record<string, string>;
   booleanLabels?: { true: string; false: string };
 
-  // Conditional formatting (Phase 10). Applied to the public .hbfs-grid-cell box only (ADR-0014).
+  // Conditional formatting (Phase 10). Applied to the public .bmesh-cell box only (ADR-0014).
   cellClassName?: CellFormatConfig<TRow>["cellClassName"];
   cellClassRules?: CellFormatConfig<TRow>["cellClassRules"];
   cellStyle?: CellFormatConfig<TRow>["cellStyle"];

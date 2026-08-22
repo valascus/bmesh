@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Phase 06 · Themes — bgrid Broadside</title>
+<title>Phase 06 · Themes — bmesh Broadside</title>
 <link rel="stylesheet" href="../assets/styles.css">
 </head>
 <body>
@@ -23,16 +23,16 @@
     <p class="kicker">Phase 06 of 22 · The grid acquires taste</p>
     <h1 class="article__hed">Beautiful by default — <em>light, dark, compact, comfortable, print</em>.</h1>
     <p class="article__deck">
-      <code>@bgrid/themes</code> becomes real. Light and dark themes set the full
-      <code>--bgrid-*</code> token vocabulary — including the tone tokens
-      <code>@bgrid/finance</code> will lean on. A print stylesheet repeats <code>&lt;thead&gt;</code>,
+      <code>@bmesh/themes</code> becomes real. Light and dark themes set the full
+      <code>--bmesh-*</code> token vocabulary — including the tone tokens
+      <code>@bmesh/finance</code> will lean on. A print stylesheet repeats <code>&lt;thead&gt;</code>,
       respects page breaks, and expands pinned rows. Compact and comfortable density.
       Tabular numerics automatic on the right columns.
     </p>
 
     <div class="article__byline">
       <span class="stamp">UPCOMING</span>
-      <span><b>Touches</b> — @bgrid/themes (new) · @bgrid/react (audit only)</span>
+      <span><b>Touches</b> — @bmesh/themes (new) · @bmesh/react (audit only)</span>
       <span><b>Prerequisites</b> — Phase 03</span>
     </div>
 
@@ -45,18 +45,18 @@
     </div>
 
     <p class="dropcap">
-      First an <strong>audit</strong>: confirm that <code>@bgrid/react</code> has zero
+      First an <strong>audit</strong>: confirm that <code>@bmesh/react</code> has zero
       visual rules in its structural CSS — no color, no border, no font. Then build out
-      <code>@bgrid/themes</code> with <code>light.css</code> and <code>dark.css</code>
-      that set every <code>--bgrid-*</code> token, including the
-      <code>--bgrid-tone-{danger,success,warning,info,neutral}-{bg,fg,border}</code>
+      <code>@bmesh/themes</code> with <code>light.css</code> and <code>dark.css</code>
+      that set every <code>--bmesh-*</code> token, including the
+      <code>--bmesh-tone-{danger,success,warning,info,neutral}-{bg,fg,border}</code>
       family the finance renderers will paint with.
     </p>
 
     <h2><span class="num">§1</span>What ships</h2>
     <ul>
       <li><code>light.css</code> and <code>dark.css</code> as standalone stylesheets you import.</li>
-      <li>The full <code>--bgrid-*</code> token vocabulary, including tone tokens.</li>
+      <li>The full <code>--bmesh-*</code> token vocabulary, including tone tokens.</li>
       <li>A print stylesheet: removes virtualization, repeats <code>&lt;thead&gt;</code>, breaks pages between rows (not inside them), expands pinned summary rows, hides the actions column.</li>
       <li><strong>Compact</strong> and <strong>comfortable</strong> density variants.</li>
       <li>Automatic <code>font-variant-numeric: tabular-nums</code> on number, currency, percent, and date cells.</li>
@@ -74,7 +74,7 @@
       <li>Visual regression suite (Playwright screenshots) for light, dark, compact, comfortable in <code>apps/examples</code>.</li>
       <li>Print preview screenshot verified.</li>
       <li>RTL screenshot verified.</li>
-      <li>Audit confirms zero visual rules in <code>@bgrid/react</code>'s structural CSS.</li>
+      <li>Audit confirms zero visual rules in <code>@bmesh/react</code>'s structural CSS.</li>
     </ul>
 
     <h2><span class="num">§3</span>Relevant decisions</h2>

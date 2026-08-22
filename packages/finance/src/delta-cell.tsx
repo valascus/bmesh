@@ -25,12 +25,12 @@ export const DeltaCell = ({ value, invert, tone, text }: DeltaCellProps) => {
     resolved.direction === "none" && resolved.kind === "empty" ? "empty" : resolved.direction;
   return (
     <span
-      className={`hbfs-grid-cell-finance hbfs-grid-cell-finance-delta ${toneClassName(resolved.tone)}`}
-      data-hbfs-grid-cell-finance-state={state}
+      className={`bmesh-cell-finance bmesh-cell-finance-delta ${toneClassName(resolved.tone)}`}
+      data-bmesh-cell-finance-state={state}
       aria-label={resolved.ariaLabel}
     >
       {resolved.direction === "up" || resolved.direction === "down" ? (
-        <span className="hbfs-grid-cell-finance-arrow" aria-hidden="true">
+        <span className="bmesh-cell-finance-arrow" aria-hidden="true">
           {ARROW[resolved.direction]}
         </span>
       ) : null}

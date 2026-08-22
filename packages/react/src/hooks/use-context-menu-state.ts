@@ -5,7 +5,7 @@ import type {
   GridApi,
   HeaderContextMenuEvent,
   RowContextMenuEvent,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 
 export type OpenContextMenu =
   | { target: "cell"; rowId: string; columnId: string; anchor: ContextMenuAnchor }

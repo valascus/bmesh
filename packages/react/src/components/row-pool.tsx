@@ -8,7 +8,7 @@ import {
   type NormalizedColumn,
   type RangeSelection,
   type RenderRow,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 import { computeAriaColIndex, computeAriaRowIndex, resolveGridRole } from "../aria/aria-attrs";
 import { handleRowContextMenu } from "../interactions/context-menu-events";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
@@ -26,7 +26,7 @@ import { computeHorizontalWindow } from "./horizontal-window";
 import { DetailRow } from "./detail-row";
 import { GroupRow } from "./group-row";
 import { PinnedColumnPane } from "./pinned-column-pane";
-import type { HBFSGridSlots, DetailRendererContext } from "../types/hbfs-grid-props";
+import type { BMeshSlots, DetailRendererContext } from "../types/bmesh-props";
 
 export interface RowPoolProps<TRow = unknown> {
   interactions: GridInteractionHandlers;
@@ -36,7 +36,7 @@ export interface RowPoolProps<TRow = unknown> {
   detailRowMinHeight?: number | undefined;
   detailRowMaxHeight?: number | undefined;
   actionsDisplayMax?: number | undefined;
-  requestConfirm?: HBFSGridSlots<TRow>["requestConfirm"] | undefined;
+  requestConfirm?: BMeshSlots<TRow>["requestConfirm"] | undefined;
 }
 
 interface VirtualRowProps<TRow> {
@@ -67,7 +67,7 @@ interface VirtualRowProps<TRow> {
   ariaPosInSet?: number | undefined;
   ariaSetSize?: number | undefined;
   actionsDisplayMax?: number | undefined;
-  requestConfirm?: HBFSGridSlots<TRow>["requestConfirm"] | undefined;
+  requestConfirm?: BMeshSlots<TRow>["requestConfirm"] | undefined;
 }
 
 const VirtualRow = <TRow,>({
@@ -131,7 +131,7 @@ const VirtualRow = <TRow,>({
 
   return (
     <div
-      className="hbfs-grid-row-positioner"
+      className="bmesh-row-positioner"
       style={{
         position: "absolute",
         insetInlineStart: 0,
@@ -151,9 +151,9 @@ const VirtualRow = <TRow,>({
         aria-posinset={ariaPosInSet}
         aria-setsize={ariaSetSize}
         tabIndex={-1}
-        data-hbfs-grid-row-id={rowId}
-        data-hbfs-grid-row-parity={absoluteIndex % 2 === 0 ? "even" : "odd"}
-        className={isSelected ? "hbfs-grid-row hbfs-grid-row-selected" : "hbfs-grid-row"}
+        data-bmesh-row-id={rowId}
+        data-bmesh-row-parity={absoluteIndex % 2 === 0 ? "even" : "odd"}
+        className={isSelected ? "bmesh-row bmesh-row-selected" : "bmesh-row"}
         onClick={(event) => interactions.onRowClick(rowId, event)}
         onContextMenu={(event) => handleRowContextMenu(api, rowId, event)}
         onFocus={notifyFocus}
@@ -180,16 +180,16 @@ const VirtualRow = <TRow,>({
             />
           ))}
         </PinnedColumnPane>
-        <div className="hbfs-grid-row-main">
+        <div className="bmesh-row-main">
           <div
-            className="hbfs-grid-row-inner"
+            className="bmesh-row-inner"
             style={{ width: horizontalTotalWidth, transform: `translateX(${-scrollLeft}px)` }}
           >
             {columns.main.map((column, index) => {
               return (
                 <div
                   key={column.id}
-                  className="hbfs-grid-cell-positioner"
+                  className="bmesh-cell-positioner"
                   style={{
                     position: "absolute",
                     insetInlineStart: horizontalOffsets[column.id] ?? 0,

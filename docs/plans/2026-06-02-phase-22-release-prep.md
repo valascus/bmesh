@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. TDD throughout: write the failing check/test, run it and confirm it fails, write the minimal implementation, run it and confirm it passes, then commit with a Conventional Commit message.
 
-**Goal:** Ship hbfs-grid's first public 0.1.0 release as a fixed-lockstep group of real `@hbfs-grid/*` packages via tokenless npm Trusted Publishing (GitHub Actions OIDC), gated by `publint` + `@arethetypeswrong/cli` + a fresh-tarball install smoke and the dist Playwright suite, with full publish metadata, tier-framed READMEs, and contributor/security governance files.
+**Goal:** Ship bmesh's first public 0.1.0 release as a fixed-lockstep group of real `@bmesh/*` packages via tokenless npm Trusted Publishing (GitHub Actions OIDC), gated by `publint` + `@arethetypeswrong/cli` + a fresh-tarball install smoke and the dist Playwright suite, with full publish metadata, tier-framed READMEs, and contributor/security governance files.
 
-**Architecture:** Phase 22 is the release capstone. **Part A (Pre-21 "Release foundation")** lands *before* Phase 21 and prepares the publishable surface: it locks the canonical `@hbfs-grid` npm scope (fallback `@hbfs-grid-io`), wires the Changesets fixed-lockstep group, and documents the one-time trusted-publishing bootstrap (initial `npm publish --access public` per scoped package + per-package trusted-publisher config). **Part B (the release itself)** adds tokenless Trusted Publishing via `.github/workflows/release.yml` (OIDC, `id-token: write` + `contents: write`, **no `NPM_TOKEN`, no `--provenance`**), publish metadata + `private: true` on non-shipped packages, per-package + root README tier framing, the publint/attw/fresh-tarball-install release gate, a `bun run release` script, and the `CONTRIBUTING.md` / `SECURITY.md` / `CODEOWNERS` / CI `changeset status` dry-run governance.
+**Architecture:** Phase 22 is the release capstone. **Part A (Pre-21 "Release foundation")** lands *before* Phase 21 and prepares the publishable surface: it locks the canonical `@bmesh` npm scope (fallback `@bmesh-io`), wires the Changesets fixed-lockstep group, and documents the one-time trusted-publishing bootstrap (initial `npm publish --access public` per scoped package + per-package trusted-publisher config). **Part B (the release itself)** adds tokenless Trusted Publishing via `.github/workflows/release.yml` (OIDC, `id-token: write` + `contents: write`, **no `NPM_TOKEN`, no `--provenance`**), publish metadata + `private: true` on non-shipped packages, per-package + root README tier framing, the publint/attw/fresh-tarball-install release gate, a `bun run release` script, and the `CONTRIBUTING.md` / `SECURITY.md` / `CODEOWNERS` / CI `changeset status` dry-run governance.
 
 **Tech Stack:** TypeScript strict mode (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Bun workspaces, Vitest (release-gate scripts are tested as `*.test.ts`), Node.js (release runner pinned to **Node 24** so npm ships at **≥ 11.5.1**; floor is **Node ≥ 22.14.0 / npm ≥ 11.5.1**; **npm ≥ 11.10.0** only if using `npm trust github`), `@changesets/cli`, `publint`, `@arethetypeswrong/cli`, GitHub Actions OIDC, oxlint + oxfmt, Conventional Commits, Changesets.
 
@@ -22,21 +22,21 @@
 - `packages/*/package.json` — current state: all `version: 0.0.0`, no `description`/`license`/`repository`/`publishConfig`/`private`, `files: ["dist", "README.md"]`.
 - `packages/*/README.md` — current state: Phase-0 skeleton stubs.
 - `README.md` (root) — stale package map (lists `adapter-devextreme`, 9 packages).
-- `playwright.dist.config.ts` + `apps/examples/tests/hbfs-grid-dist.spec.ts` — the existing dist Playwright suite (`test:browser:dist`) reused as a release gate.
+- `playwright.dist.config.ts` + `apps/examples/tests/bmesh-dist.spec.ts` — the existing dist Playwright suite (`test:browser:dist`) reused as a release gate.
 
 ## Prerequisites
 
 - **All earlier phases (0–20) have landed**, plus **Phase 21** (docs site infra) for Part B. Specifically:
-  - **Phase 16** created `packages/adapter-kit` (`@hbfs-grid/adapter-kit`, with a `./testing` subpath export).
-  - **Phase 17** renamed/replaced `packages/adapter-devextreme` → `packages/adapter-devextreme-datasource-loader` (`@hbfs-grid/adapter-devextreme-datasource-loader`). **This plan assumes that rename is already done** and never references the old `adapter-devextreme` directory except to assert its absence.
-  - Phases 18/19/20 shipped `@hbfs-grid/finance`, `@hbfs-grid/multi-grid`, `@hbfs-grid/i18n-i18next` with real implementations.
+  - **Phase 16** created `packages/adapter-kit` (`@bmesh/adapter-kit`, with a `./testing` subpath export).
+  - **Phase 17** renamed/replaced `packages/adapter-devextreme` → `packages/adapter-devextreme-datasource-loader` (`@bmesh/adapter-devextreme-datasource-loader`). **This plan assumes that rename is already done** and never references the old `adapter-devextreme` directory except to assert its absence.
+  - Phases 18/19/20 shipped `@bmesh/finance`, `@bmesh/multi-grid`, `@bmesh/i18n-i18next` with real implementations.
 - **Part A (Tasks 1–4) executes before Phase 21**, because Phase 21's install/import doc copy and Astro `site`/`base` depend on the locked scope. Part B (Tasks 5+) executes after Phase 21.
 - This phase **consumes** all earlier phases' public APIs and **does not re-implement** any feature. It owns only release tooling, metadata, governance, and the publish workflow.
 
 ## Scope Commitments
 
 - **OWNED — Part A (Pre-21, lands before Phase 21):**
-  - Lock the canonical npm scope (`@hbfs-grid`, fallback `@hbfs-grid-io`) with a recorded verification + a `docs/RELEASING.md` decision note.
+  - Lock the canonical npm scope (`@bmesh`, fallback `@bmesh-io`) with a recorded verification + a `docs/RELEASING.md` decision note.
   - Changesets **fixed lockstep** group covering every shipped package (`config.json` `fixed`).
   - Document the **trusted-publishing bootstrap**: one-time `npm publish --access public` per scoped package, then per-package trusted-publisher config (`npm trust github` needs npm ≥ 11.10.0).
 - **OWNED — Part B (the release):**
@@ -48,9 +48,9 @@
   - `CONTRIBUTING.md`, `SECURITY.md`, `.github/CODEOWNERS`.
   - CI `changeset status` dry-run on PRs.
   - `bun run release` script.
-  - **Peer-dep boundary release gate**: assert no neutral package (`@hbfs-grid/core`, `@hbfs-grid/react`) pulls a design-system/vendor dep into its required path.
+  - **Peer-dep boundary release gate**: assert no neutral package (`@bmesh/core`, `@bmesh/react`) pulls a design-system/vendor dep into its required path.
 - **Standard DoD additions:** a docs section (`apps/docs`), a runnable example acknowledgement (release prep ships no new UI; the gate *reuses* the existing examples dist build), no new core message keys (release prep adds none), and a Changeset.
-- **NOT in scope (deferred / owned elsewhere):** `@hbfs-grid/adapter-devextreme-odata` (v2, no stub published); the docs *site* deploy workflow (owned by Phase 21, deliberately separate from release); any feature code.
+- **NOT in scope (deferred / owned elsewhere):** `@bmesh/adapter-devextreme-odata` (v2, no stub published); the docs *site* deploy workflow (owned by Phase 21, deliberately separate from release); any feature code.
 
 ---
 
@@ -95,35 +95,35 @@
 
 - [ ] **Step 1: Run the scope-availability check (record the result)**
 
-Run both candidate scopes; the canonical scope is the first that is unowned (404) or already owned by the hbfs-grid org:
+Run both candidate scopes; the canonical scope is the first that is unowned (404) or already owned by the bmesh org:
 
 ```bash
-npm view @hbfs-grid/core 2>&1 | head -5; echo "---"; npm view @hbfs-grid-io/core 2>&1 | head -5
+npm view @bmesh/core 2>&1 | head -5; echo "---"; npm view @bmesh-io/core 2>&1 | head -5
 ```
 
-Expected: a `404`/`E404 Not Found` for the chosen canonical scope's probe (unclaimed). If `@hbfs-grid` is taken by an unrelated owner, fall back to `@hbfs-grid-io` and treat every `@hbfs-grid/*` reference in this plan as `@hbfs-grid-io/*`. Record the literal command output verbatim in Step 2.
+Expected: a `404`/`E404 Not Found` for the chosen canonical scope's probe (unclaimed). If `@bmesh` is taken by an unrelated owner, fall back to `@bmesh-io` and treat every `@bmesh/*` reference in this plan as `@bmesh-io/*`. Record the literal command output verbatim in Step 2.
 
 - [ ] **Step 2: Write `docs/RELEASING.md` with the locked decision + bootstrap runbook**
 
 Create `docs/RELEASING.md`:
 
 ```markdown
-# Releasing hbfs-grid
+# Releasing bmesh
 
 ## Canonical npm scope (locked Pre-21)
 
-- **Canonical scope:** `@hbfs-grid` (fallback `@hbfs-grid-io` if `@hbfs-grid` becomes unavailable).
-- **Verification (2026-06-02):** `npm view @hbfs-grid/core` returned `404 Not Found` (scope unclaimed and reservable by the hbfs-grid org). Re-run `npm view @hbfs-grid/core` before the first publish to reconfirm.
+- **Canonical scope:** `@bmesh` (fallback `@bmesh-io` if `@bmesh` becomes unavailable).
+- **Verification (2026-06-02):** `npm view @bmesh/core` returned `404 Not Found` (scope unclaimed and reservable by the bmesh org). Re-run `npm view @bmesh/core` before the first publish to reconfirm.
 - This scope gates Phase 21's install/import doc copy and the Astro `site`/`base`, and Phase 22's publish workflow. Do **not** change it after 0.1.0 without a coordinated rename across every `package.json`, README, and doc.
 
 ## Versioning policy
 
-- **Fixed lockstep at 0.x.** Every shipped `@hbfs-grid/*` package bumps to the same version on every release (Changesets `fixed` group). At 0.x a breaking change is a minor bump; we reserve `1.0.0` for "the adapter contract is stable and all v1 packages are published."
+- **Fixed lockstep at 0.x.** Every shipped `@bmesh/*` package bumps to the same version on every release (Changesets `fixed` group). At 0.x a breaking change is a minor bump; we reserve `1.0.0` for "the adapter contract is stable and all v1 packages are published."
 
 ## Shipped vs private packages
 
-- **Published at 0.1.0:** `@hbfs-grid/core`, `@hbfs-grid/react`, `@hbfs-grid/themes`, `@hbfs-grid/base-ui`, `@hbfs-grid/finance`, `@hbfs-grid/export-excel`, `@hbfs-grid/adapter-kit`, `@hbfs-grid/adapter-rest`, `@hbfs-grid/adapter-devextreme-datasource-loader`, `@hbfs-grid/i18n-i18next`, `@hbfs-grid/multi-grid` (~11 packages).
-- **Not published:** any package marked `private: true` (apps, and any future stub such as `@hbfs-grid/adapter-devextreme-odata`, which is **deferred to v2 with no published stub**).
+- **Published at 0.1.0:** `@bmesh/core`, `@bmesh/react`, `@bmesh/themes`, `@bmesh/base-ui`, `@bmesh/finance`, `@bmesh/export-excel`, `@bmesh/adapter-kit`, `@bmesh/adapter-rest`, `@bmesh/adapter-devextreme-datasource-loader`, `@bmesh/i18n-i18next`, `@bmesh/multi-grid` (~11 packages).
+- **Not published:** any package marked `private: true` (apps, and any future stub such as `@bmesh/adapter-devextreme-odata`, which is **deferred to v2 with no published stub**).
 
 ## One-time trusted-publishing bootstrap (manual, before the first CI release)
 
@@ -137,7 +137,7 @@ A new scoped package cannot have package-level trust configured until the packag
 2. Build all packages: `bun run build`.
 3. For each shipped package, publish the initial public version once (creates the package so trust can be attached):
    ```bash
-   npm publish --workspace @hbfs-grid/core --access public
+   npm publish --workspace @bmesh/core --access public
    # ...repeat per shipped package, or loop over `bun run release:list`
    ```
 4. In the npm web UI (or `npm trust github` if on npm ≥ 11.10.0), configure a **per-package trusted publisher** for each shipped package pointing at this repo's `.github/workflows/release.yml` (GitHub Actions OIDC). After this, CI publishes tokenlessly — no `NPM_TOKEN`.
@@ -154,7 +154,7 @@ A new scoped package cannot have package-level trust configured until the packag
 Run:
 
 ```bash
-grep -c "@hbfs-grid/" docs/RELEASING.md && ! grep -q "adapter-devextreme\b" docs/RELEASING.md && echo "RUNBOOK-OK"
+grep -c "@bmesh/" docs/RELEASING.md && ! grep -q "adapter-devextreme\b" docs/RELEASING.md && echo "RUNBOOK-OK"
 ```
 
 Expected: a non-zero count and `RUNBOOK-OK` (no reference to the renamed-away bare `adapter-devextreme`).
@@ -163,7 +163,7 @@ Expected: a non-zero count and `RUNBOOK-OK` (no reference to the renamed-away ba
 
 Run: `bun run format:write` then commit.
 
-Commit: `docs(release): lock @hbfs-grid npm scope and add release runbook`
+Commit: `docs(release): lock @bmesh npm scope and add release runbook`
 
 ### Task 2: Register the scripts test project, then wire the Changesets fixed-lockstep group
 
@@ -204,17 +204,17 @@ import { describe, expect, it } from "vitest";
 const repoRoot = join(import.meta.dirname, "..", "..");
 
 const SHIPPED = [
-  "@hbfs-grid/core",
-  "@hbfs-grid/react",
-  "@hbfs-grid/themes",
-  "@hbfs-grid/base-ui",
-  "@hbfs-grid/finance",
-  "@hbfs-grid/export-excel",
-  "@hbfs-grid/adapter-kit",
-  "@hbfs-grid/adapter-rest",
-  "@hbfs-grid/adapter-devextreme-datasource-loader",
-  "@hbfs-grid/i18n-i18next",
-  "@hbfs-grid/multi-grid",
+  "@bmesh/core",
+  "@bmesh/react",
+  "@bmesh/themes",
+  "@bmesh/base-ui",
+  "@bmesh/finance",
+  "@bmesh/export-excel",
+  "@bmesh/adapter-kit",
+  "@bmesh/adapter-rest",
+  "@bmesh/adapter-devextreme-datasource-loader",
+  "@bmesh/i18n-i18next",
+  "@bmesh/multi-grid",
 ] as const;
 
 describe("changeset config", () => {
@@ -246,17 +246,17 @@ Replace `"fixed": [],` with the lockstep group:
 ```json
   "fixed": [
     [
-      "@hbfs-grid/core",
-      "@hbfs-grid/react",
-      "@hbfs-grid/themes",
-      "@hbfs-grid/base-ui",
-      "@hbfs-grid/finance",
-      "@hbfs-grid/export-excel",
-      "@hbfs-grid/adapter-kit",
-      "@hbfs-grid/adapter-rest",
-      "@hbfs-grid/adapter-devextreme-datasource-loader",
-      "@hbfs-grid/i18n-i18next",
-      "@hbfs-grid/multi-grid"
+      "@bmesh/core",
+      "@bmesh/react",
+      "@bmesh/themes",
+      "@bmesh/base-ui",
+      "@bmesh/finance",
+      "@bmesh/export-excel",
+      "@bmesh/adapter-kit",
+      "@bmesh/adapter-rest",
+      "@bmesh/adapter-devextreme-datasource-loader",
+      "@bmesh/i18n-i18next",
+      "@bmesh/multi-grid"
     ]
   ],
 ```
@@ -291,18 +291,18 @@ import { describe, expect, it } from "vitest";
 import { listPublishablePackages } from "./list-publishable-packages.ts";
 
 describe("listPublishablePackages", () => {
-  it("returns all shipped @hbfs-grid packages and excludes private ones", () => {
+  it("returns all shipped @bmesh packages and excludes private ones", () => {
     const pkgs = listPublishablePackages();
     const names = pkgs.map((p) => p.name).sort();
 
-    expect(names).toContain("@hbfs-grid/core");
-    expect(names).toContain("@hbfs-grid/react");
-    expect(names).toContain("@hbfs-grid/adapter-kit");
-    expect(names).toContain("@hbfs-grid/adapter-devextreme-datasource-loader");
+    expect(names).toContain("@bmesh/core");
+    expect(names).toContain("@bmesh/react");
+    expect(names).toContain("@bmesh/adapter-kit");
+    expect(names).toContain("@bmesh/adapter-devextreme-datasource-loader");
 
     // apps are private and never publish
-    expect(names).not.toContain("@hbfs-grid/examples");
-    expect(names).not.toContain("@hbfs-grid/docs");
+    expect(names).not.toContain("@bmesh/examples");
+    expect(names).not.toContain("@bmesh/docs");
     // a package marked private:true is excluded
     expect(pkgs.every((p) => p.private !== true)).toBe(true);
   });
@@ -310,7 +310,7 @@ describe("listPublishablePackages", () => {
   it("returns absolute directories that contain a package.json", () => {
     for (const pkg of listPublishablePackages()) {
       expect(pkg.dir.startsWith("/")).toBe(true);
-      expect(pkg.name.startsWith("@hbfs-grid/")).toBe(true);
+      expect(pkg.name.startsWith("@bmesh/")).toBe(true);
     }
   });
 });
@@ -359,7 +359,7 @@ export const listPublishablePackages = (): readonly PublishablePackage[] => {
       continue;
     }
     if (raw.private === true) continue;
-    if (typeof raw.name !== "string" || !raw.name.startsWith("@hbfs-grid/")) continue;
+    if (typeof raw.name !== "string" || !raw.name.startsWith("@bmesh/")) continue;
     result.push({ name: raw.name, dir, version: raw.version ?? "0.0.0" });
   }
   return result.sort((a, b) => a.name.localeCompare(b.name));
@@ -390,7 +390,7 @@ In root `package.json` `scripts`, add:
 
 Run: `bun run release:list`
 
-Expected: one `@hbfs-grid/*` name per line, no `@hbfs-grid/examples`/`@hbfs-grid/docs`, no bare `@hbfs-grid/adapter-devextreme`.
+Expected: one `@bmesh/*` name per line, no `@bmesh/examples`/`@bmesh/docs`, no bare `@bmesh/adapter-devextreme`.
 
 - [ ] **Step 7: Format and commit**
 
@@ -400,7 +400,7 @@ Commit: `chore(release): add publishable-package source of truth`
 
 ### Task 4: Mark non-shipped packages private and confirm Part A foundation
 
-Apps are already `private: true`. Any deferred stub (e.g. a future `@hbfs-grid/adapter-devextreme-odata`) must be `private: true` if it exists. This task confirms the publishable set is exactly the ~11 shipped packages.
+Apps are already `private: true`. Any deferred stub (e.g. a future `@bmesh/adapter-devextreme-odata`) must be `private: true` if it exists. This task confirms the publishable set is exactly the ~11 shipped packages.
 
 **Files:**
 
@@ -412,19 +412,19 @@ Append to `scripts/release/list-publishable-packages.test.ts`:
 
 ```ts
 describe("publishable set is exactly the shipped roster", () => {
-  it("publishes exactly the 11 shipped @hbfs-grid packages", () => {
+  it("publishes exactly the 11 shipped @bmesh packages", () => {
     const expected = [
-      "@hbfs-grid/adapter-devextreme-datasource-loader",
-      "@hbfs-grid/adapter-kit",
-      "@hbfs-grid/adapter-rest",
-      "@hbfs-grid/base-ui",
-      "@hbfs-grid/core",
-      "@hbfs-grid/export-excel",
-      "@hbfs-grid/i18n-i18next",
-      "@hbfs-grid/multi-grid",
-      "@hbfs-grid/react",
-      "@hbfs-grid/finance",
-      "@hbfs-grid/themes",
+      "@bmesh/adapter-devextreme-datasource-loader",
+      "@bmesh/adapter-kit",
+      "@bmesh/adapter-rest",
+      "@bmesh/base-ui",
+      "@bmesh/core",
+      "@bmesh/export-excel",
+      "@bmesh/i18n-i18next",
+      "@bmesh/multi-grid",
+      "@bmesh/react",
+      "@bmesh/finance",
+      "@bmesh/themes",
     ].sort();
     expect(listPublishablePackages().map((p) => p.name).sort()).toEqual(expected);
   });
@@ -459,7 +459,7 @@ Commit: `test(release): assert the publishable set is the shipped roster`
 
 ### Task 5: Add per-package publish metadata
 
-Bring every shipped package's `package.json` up to publish-ready: `description`, `license`, `repository` (with `directory`), `homepage`, `bugs`, `author`, `keywords`, `engines`, and `publishConfig.access`. Versions stay `0.0.0` here; the release Changeset (Task 13) bumps them in lockstep to `0.1.0`. Use the locked scope from Task 1 (`@hbfs-grid`; substitute `@hbfs-grid-io` if that was the fallback).
+Bring every shipped package's `package.json` up to publish-ready: `description`, `license`, `repository` (with `directory`), `homepage`, `bugs`, `author`, `keywords`, `engines`, and `publishConfig.access`. Versions stay `0.0.0` here; the release Changeset (Task 13) bumps them in lockstep to `0.1.0`. Use the locked scope from Task 1 (`@bmesh`; substitute `@bmesh-io` if that was the fallback).
 
 **Files:**
 
@@ -565,7 +565,7 @@ Insert these fields after `"version": "0.0.0",` (keep existing `files`/`type`/`s
 ```json
   "description": "Framework-agnostic, headless data-grid contracts and runtime for large datasets and finance workflows.",
   "keywords": [
-    "hbfs-grid",
+    "bmesh",
     "data-grid",
     "headless",
     "table",
@@ -574,15 +574,15 @@ Insert these fields after `"version": "0.0.0",` (keep existing `files`/`type`/`s
     "typescript"
   ],
   "license": "MIT",
-  "author": "hbfs-grid contributors",
-  "homepage": "https://github.com/hbfs-grid-io/hbfs-grid#readme",
+  "author": "bmesh contributors",
+  "homepage": "https://github.com/valascus/bmesh#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/hbfs-grid-io/hbfs-grid.git",
+    "url": "git+https://github.com/valascus/bmesh.git",
     "directory": "packages/core"
   },
   "bugs": {
-    "url": "https://github.com/hbfs-grid-io/hbfs-grid/issues"
+    "url": "https://github.com/valascus/bmesh/issues"
   },
   "engines": {
     "node": ">=20.0.0"
@@ -592,22 +592,22 @@ Insert these fields after `"version": "0.0.0",` (keep existing `files`/`type`/`s
   },
 ```
 
-> If the repo's real GitHub slug differs from `hbfs-grid-io/hbfs-grid`, substitute it consistently across all packages and the root README. There is no git remote configured yet (verified); the slug is recorded in `docs/RELEASING.md` and must match the trusted-publisher config from Task 1.
+> If the repo's real GitHub slug differs from `valascus/bmesh`, substitute it consistently across all packages and the root README. There is no git remote configured yet (verified); the slug is recorded in `docs/RELEASING.md` and must match the trusted-publisher config from Task 1.
 
 - [ ] **Step 5: Add the same block (with per-package `description`/`keywords`/`directory`) to the remaining ten packages**
 
 For each, copy the block from Step 4 and change `description`, `keywords` (add the package's distinctive terms), and `repository.directory`:
 
-- `packages/react/package.json` → `directory: "packages/react"`; description: `"React shell for hbfs-grid: structural-CSS-only rendering with neutral slots, hooks, and events. Peer-deps React only."`
-- `packages/themes/package.json` → `directory: "packages/themes"`; description: `"Standalone visual themes, density, and print CSS for hbfs-grid."`
-- `packages/base-ui/package.json` → `directory: "packages/base-ui"`; description: `"BaseUI-backed default controls for hbfs-grid (column menus, dialogs, toolbars). Optional battery."`
-- `packages/finance/package.json` → `directory: "packages/finance"`; description: `"Account-focused presentational cells and column builders for hbfs-grid (status, confidence, delta)."`
-- `packages/export-excel/package.json` → `directory: "packages/export-excel"`; description: `"Excel (XLSX) export for hbfs-grid via ExcelJS. Optional battery (ExcelJS peer dependency)."`
-- `packages/adapter-kit/package.json` → `directory: "packages/adapter-kit"`; description: `"Authoring kit for hbfs-grid adapters: createCallbackAdapter, base plumbing, and a re-exported capability-gated contract suite."`
-- `packages/adapter-rest/package.json` → `directory: "packages/adapter-rest"`; description: `"Generic REST adapter for hbfs-grid, built on @hbfs-grid/adapter-kit."`
-- `packages/adapter-devextreme-datasource-loader/package.json` → `directory: "packages/adapter-devextreme-datasource-loader"`; description: `"DevExtreme DataSourceLoader (loadOptions-over-HTTP) adapter for hbfs-grid, built on @hbfs-grid/adapter-kit."`
-- `packages/i18n-i18next/package.json` → `directory: "packages/i18n-i18next"`; description: `"i18next bridge for hbfs-grid: syncs messages and locale. Optional battery (i18next peer dependency)."`
-- `packages/multi-grid/package.json` → `directory: "packages/multi-grid"`; description: `"Cross-grid coordination for hbfs-grid finance views (paired highlight, scroll sync)."`
+- `packages/react/package.json` → `directory: "packages/react"`; description: `"React shell for bmesh: structural-CSS-only rendering with neutral slots, hooks, and events. Peer-deps React only."`
+- `packages/themes/package.json` → `directory: "packages/themes"`; description: `"Standalone visual themes, density, and print CSS for bmesh."`
+- `packages/base-ui/package.json` → `directory: "packages/base-ui"`; description: `"BaseUI-backed default controls for bmesh (column menus, dialogs, toolbars). Optional battery."`
+- `packages/finance/package.json` → `directory: "packages/finance"`; description: `"Account-focused presentational cells and column builders for bmesh (status, confidence, delta)."`
+- `packages/export-excel/package.json` → `directory: "packages/export-excel"`; description: `"Excel (XLSX) export for bmesh via ExcelJS. Optional battery (ExcelJS peer dependency)."`
+- `packages/adapter-kit/package.json` → `directory: "packages/adapter-kit"`; description: `"Authoring kit for bmesh adapters: createCallbackAdapter, base plumbing, and a re-exported capability-gated contract suite."`
+- `packages/adapter-rest/package.json` → `directory: "packages/adapter-rest"`; description: `"Generic REST adapter for bmesh, built on @bmesh/adapter-kit."`
+- `packages/adapter-devextreme-datasource-loader/package.json` → `directory: "packages/adapter-devextreme-datasource-loader"`; description: `"DevExtreme DataSourceLoader (loadOptions-over-HTTP) adapter for bmesh, built on @bmesh/adapter-kit."`
+- `packages/i18n-i18next/package.json` → `directory: "packages/i18n-i18next"`; description: `"i18next bridge for bmesh: syncs messages and locale. Optional battery (i18next peer dependency)."`
+- `packages/multi-grid/package.json` → `directory: "packages/multi-grid"`; description: `"Cross-grid coordination for bmesh finance views (paired highlight, scroll sync)."`
 
 - [ ] **Step 6: Add the missing runtime dependency declarations**
 
@@ -616,8 +616,8 @@ Verified-missing declarations the published graph needs (current `package.json`s
 - `packages/finance/package.json` — add a `dependencies` block (finance peer-deps core+react per the roster):
   ```json
   "peerDependencies": {
-    "@hbfs-grid/core": "workspace:*",
-    "@hbfs-grid/react": "workspace:*",
+    "@bmesh/core": "workspace:*",
+    "@bmesh/react": "workspace:*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
@@ -625,19 +625,19 @@ Verified-missing declarations the published graph needs (current `package.json`s
 - `packages/multi-grid/package.json` — add (multi-grid peer-deps core+react):
   ```json
   "peerDependencies": {
-    "@hbfs-grid/core": "workspace:*",
-    "@hbfs-grid/react": "workspace:*",
+    "@bmesh/core": "workspace:*",
+    "@bmesh/react": "workspace:*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   ```
-- `packages/export-excel/package.json` — add `@hbfs-grid/core` to deps (it imports core types):
+- `packages/export-excel/package.json` — add `@bmesh/core` to deps (it imports core types):
   ```json
   "dependencies": {
-    "@hbfs-grid/core": "workspace:*"
+    "@bmesh/core": "workspace:*"
   },
   ```
-- `packages/adapter-kit/package.json`, `packages/adapter-rest/package.json`, `packages/adapter-devextreme-datasource-loader/package.json`, `packages/i18n-i18next/package.json` — confirm `"@hbfs-grid/core": "workspace:*"` is in `dependencies`; add it if absent (adapters depend on core types; the i18next bridge depends on the core messages contract).
+- `packages/adapter-kit/package.json`, `packages/adapter-rest/package.json`, `packages/adapter-devextreme-datasource-loader/package.json`, `packages/i18n-i18next/package.json` — confirm `"@bmesh/core": "workspace:*"` is in `dependencies`; add it if absent (adapters depend on core types; the i18next bridge depends on the core messages contract).
 
 > Changesets rewrites `workspace:*` to the concrete published version on `changeset publish`, so `workspace:*` is correct in source. If a package genuinely imports nothing from core at runtime (types-only), it may be a `peerDependency` instead — match what the package's `src/index.ts` actually imports. Record any package where the import graph is unclear in the gaps list rather than guessing.
 
@@ -667,7 +667,7 @@ Commit: `chore(release): add publish metadata to all shipped packages`
 
 ### Task 6: Add the peer-dependency boundary gate
 
-Assert no neutral required-path package (`@hbfs-grid/core`, `@hbfs-grid/react`) declares a design-system/vendor dependency (BaseUI, ExcelJS, i18next, DevExtreme) in its `dependencies` or `peerDependencies`. This is the release gate the design calls out under "Peer-dep boundary as a release gate."
+Assert no neutral required-path package (`@bmesh/core`, `@bmesh/react`) declares a design-system/vendor dependency (BaseUI, ExcelJS, i18next, DevExtreme) in its `dependencies` or `peerDependencies`. This is the release gate the design calls out under "Peer-dep boundary as a release gate."
 
 **Files:**
 
@@ -698,7 +698,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { listPublishablePackages } from "./list-publishable-packages.ts";
 
-const NEUTRAL_PACKAGES = new Set(["@hbfs-grid/core", "@hbfs-grid/react"]);
+const NEUTRAL_PACKAGES = new Set(["@bmesh/core", "@bmesh/react"]);
 
 // Vendor/design-system deps that must never enter the required neutral path.
 const FORBIDDEN_PATTERNS = [/^@base-ui\//, /^exceljs$/, /^i18next$/, /^devextreme/];
@@ -742,7 +742,7 @@ if (import.meta.main) {
 
 Run: `bun run test -- scripts/release/check-peer-boundary.test.ts`
 
-Expected: PASS — `@hbfs-grid/core` declares no deps; `@hbfs-grid/react` peer-deps React only. (This test passes immediately because the boundary already holds; it is a *regression guard* that fails the moment a future edit slips a vendor dep into the neutral path.)
+Expected: PASS — `@bmesh/core` declares no deps; `@bmesh/react` peer-deps React only. (This test passes immediately because the boundary already holds; it is a *regression guard* that fails the moment a future edit slips a vendor dep into the neutral path.)
 
 - [ ] **Step 4: Prove the gate bites (temporary negative check)**
 
@@ -829,7 +829,7 @@ Run: `bun run build && bun run publint`
 
 Expected: the gate prints each package and ends with `publint/attw gate OK`. If a package reports a problem (e.g. a missing `types` condition or an unresolved subpath), fix that package's `exports`/`files` and re-run. Record any package that needs a non-obvious `exports` change in the gaps list.
 
-> The `@hbfs-grid/core` `./testing` subpath and `@hbfs-grid/react` `./styles.css` subpath are real export conditions (verified in their `package.json`s); `publint --strict` will validate both. The kit's `@hbfs-grid/adapter-kit/testing` subpath (created in Phase 16) is also validated here.
+> The `@bmesh/core` `./testing` subpath and `@bmesh/react` `./styles.css` subpath are real export conditions (verified in their `package.json`s); `publint --strict` will validate both. The kit's `@bmesh/adapter-kit/testing` subpath (created in Phase 16) is also validated here.
 
 - [ ] **Step 5: Format and commit**
 
@@ -866,7 +866,7 @@ const sh = (command: string, args: readonly string[], cwd: string): void => {
 
 const main = (): void => {
   const packages = listPublishablePackages();
-  const workdir = mkdtempSync(join(tmpdir(), "hbfs-grid-smoke-"));
+  const workdir = mkdtempSync(join(tmpdir(), "bmesh-smoke-"));
   process.stdout.write(`smoke dir: ${workdir}\n`);
 
   // 1. Pack each package into the temp dir; collect tarball paths.
@@ -881,7 +881,7 @@ const main = (): void => {
   // 2. A minimal ESM consumer project so `node` resolves bare specifiers.
   writeFileSync(
     join(workdir, "package.json"),
-    `${JSON.stringify({ name: "hbfs-grid-smoke-consumer", private: true, type: "module" }, null, 2)}\n`,
+    `${JSON.stringify({ name: "bmesh-smoke-consumer", private: true, type: "module" }, null, 2)}\n`,
   );
 
   // 3. Install every packed tarball plus the React peers, in the temp dir.
@@ -903,7 +903,7 @@ const main = (): void => {
 main();
 ```
 
-> Note on imports: `@hbfs-grid/react`, `@hbfs-grid/base-ui`, `@hbfs-grid/finance`, `@hbfs-grid/multi-grid` are ESM that import `react`/`react-dom` at module load only if their entry has top-level React imports. The smoke installs `react`/`react-dom` into the temp project so `await import("@hbfs-grid/react")` resolves its peers. Packages whose entry is pure type re-exports import cleanly with no runtime peers. If a particular package's top-level import requires a peer not installed here (e.g. `exceljs`, `i18next`, `@base-ui/react`), add that peer to the install list in Step 1 of this task and record it in the gaps list — the smoke only needs the import to resolve, not to execute feature code.
+> Note on imports: `@bmesh/react`, `@bmesh/base-ui`, `@bmesh/finance`, `@bmesh/multi-grid` are ESM that import `react`/`react-dom` at module load only if their entry has top-level React imports. The smoke installs `react`/`react-dom` into the temp project so `await import("@bmesh/react")` resolves its peers. Packages whose entry is pure type re-exports import cleanly with no runtime peers. If a particular package's top-level import requires a peer not installed here (e.g. `exceljs`, `i18next`, `@base-ui/react`), add that peer to the install list in Step 1 of this task and record it in the gaps list — the smoke only needs the import to resolve, not to execute feature code.
 
 - [ ] **Step 2: Add the `smoke-install` script**
 
@@ -1265,9 +1265,9 @@ Expected: FAIL — none of the three files exist.
 - [ ] **Step 3: Create `CONTRIBUTING.md`**
 
 ```markdown
-# Contributing to hbfs-grid
+# Contributing to bmesh
 
-Thanks for helping build hbfs-grid. This is a Bun-workspace TypeScript monorepo.
+Thanks for helping build bmesh. This is a Bun-workspace TypeScript monorepo.
 
 ## Setup
 
@@ -1294,12 +1294,12 @@ bun install
    ```bash
    bun run changeset
    ```
-   Pick the affected packages and a bump. All `@hbfs-grid/*` packages release in lockstep (see `docs/RELEASING.md`), so a single changeset versions the whole set.
+   Pick the affected packages and a bump. All `@bmesh/*` packages release in lockstep (see `docs/RELEASING.md`), so a single changeset versions the whole set.
 5. Open a PR. CI runs lint/typecheck/test/build and a `changeset status` dry-run; a package change without a changeset turns the PR red.
 
 ## Architecture
 
-Respect the ADRs in `docs/adr` and the plans in `docs/plans` before changing architecture. `@hbfs-grid/core` and `@hbfs-grid/react` are the neutral required path and must never depend on a design-system or vendor package — the release gate enforces this.
+Respect the ADRs in `docs/adr` and the plans in `docs/plans` before changing architecture. `@bmesh/core` and `@bmesh/react` are the neutral required path and must never depend on a design-system or vendor package — the release gate enforces this.
 ```
 
 - [ ] **Step 4: Create `SECURITY.md`**
@@ -1309,11 +1309,11 @@ Respect the ADRs in `docs/adr` and the plans in `docs/plans` before changing arc
 
 ## Supported versions
 
-hbfs-grid is pre-1.0. Security fixes target the latest published `0.x` release.
+bmesh is pre-1.0. Security fixes target the latest published `0.x` release.
 
 ## Reporting a vulnerability
 
-Please report security issues privately. Use GitHub's **"Report a vulnerability"** (Security Advisories) on this repository, or email the maintainers at `security@hbfs-grid.dev`. Do **not** open a public issue for an undisclosed vulnerability.
+Please report security issues privately. Use GitHub's **"Report a vulnerability"** (Security Advisories) on this repository, or email the maintainers at `security@bmesh.dev`. Do **not** open a public issue for an undisclosed vulnerability.
 
 We aim to acknowledge a report within 5 business days and to ship a fix or mitigation in a coordinated release. Once a fix is published we will credit reporters who wish to be named.
 ```
@@ -1324,16 +1324,16 @@ We aim to acknowledge a report within 5 business days and to ship a fix or mitig
 
 ```
 # Default owners for everything in the repo.
-*                                   @hbfs-grid-io/maintainers
+*                                   @valascus
 
 # Release tooling and governance require maintainer review.
-/.github/workflows/release.yml      @hbfs-grid-io/maintainers
-/.changeset/config.json             @hbfs-grid-io/maintainers
-/scripts/release/                   @hbfs-grid-io/maintainers
-/docs/adr/                          @hbfs-grid-io/maintainers
+/.github/workflows/release.yml      @valascus
+/.changeset/config.json             @valascus
+/scripts/release/                   @valascus
+/docs/adr/                          @valascus
 ```
 
-> Substitute the real GitHub team/owner handle for `@hbfs-grid-io/maintainers` if it differs (match the slug recorded in `docs/RELEASING.md`).
+> Substitute the real GitHub team/owner handle for `@valascus` if it differs (match the slug recorded in `docs/RELEASING.md`).
 
 - [ ] **Step 6: Run the test and confirm it passes**
 
@@ -1387,7 +1387,7 @@ describe("README tier framing", () => {
     const root = readFileSync(join(repoRoot, "README.md"), "utf8");
     expect(root).toContain("Required, neutral core");
     expect(root).toContain("Optional");
-    expect(root).not.toContain("@hbfs-grid/adapter-devextreme`"); // no bare-name renamed-away package
+    expect(root).not.toContain("@bmesh/adapter-devextreme`"); // no bare-name renamed-away package
   });
 });
 ```
@@ -1396,25 +1396,25 @@ describe("README tier framing", () => {
 
 Run: `bun run test -- scripts/release/readme-tier.test.ts`
 
-Expected: FAIL — READMEs are the Phase-0 skeleton; root README lists the stale bare `@hbfs-grid/adapter-devextreme`.
+Expected: FAIL — READMEs are the Phase-0 skeleton; root README lists the stale bare `@bmesh/adapter-devextreme`.
 
 - [ ] **Step 3: Rewrite `packages/core/README.md`**
 
 ```markdown
-# @hbfs-grid/core
+# @bmesh/core
 
-**Tier: Required neutral core.** Framework-agnostic, headless grid contracts and runtime. Peer-deps nothing — this is the pure-logic foundation every other `@hbfs-grid/*` package builds on.
+**Tier: Required neutral core.** Framework-agnostic, headless grid contracts and runtime. Peer-deps nothing — this is the pure-logic foundation every other `@bmesh/*` package builds on.
 
 ## Install
 
 ```sh
-npm install @hbfs-grid/core
+npm install @bmesh/core
 ```
 
 ## Minimal example
 
 ```ts
-import { createGrid, InMemoryAdapter } from "@hbfs-grid/core";
+import { createGrid, InMemoryAdapter } from "@bmesh/core";
 
 const adapter = new InMemoryAdapter({ rows: [{ id: "1", amount: 42 }] });
 const grid = createGrid({ adapter, getRowId: (row) => row.id });
@@ -1423,7 +1423,7 @@ grid.start();
 
 ## Docs
 
-See the [hbfs-grid documentation](https://hbfs-grid-io.github.io/hbfs-grid/) and the [headless vs batteries-included](https://hbfs-grid-io.github.io/hbfs-grid/concepts/headless-vs-batteries/) guide.
+See the [bmesh documentation](https://valascus.github.io/bmesh/) and the [headless vs batteries-included](https://valascus.github.io/bmesh/concepts/headless-vs-batteries/) guide.
 ```
 
 > If `createGrid`/`InMemoryAdapter` import names differ from the real `packages/core/src/index.ts` exports, use the actual exported names. Verify with `grep -n "export" packages/core/src/index.ts` before writing the snippet, and record any mismatch in the gaps list rather than shipping a wrong import.
@@ -1432,12 +1432,12 @@ See the [hbfs-grid documentation](https://hbfs-grid-io.github.io/hbfs-grid/) and
 
 Use these tier lines and one-paragraph purposes; keep install + a minimal, real-import example + the docs link:
 
-- `packages/react/README.md` — **Tier: Required neutral core.** React shell (structural CSS only; peer-deps React, never BaseUI). *Keep the existing "React Compiler Policy" section.* Example imports the grid component from `@hbfs-grid/react` plus `@hbfs-grid/react/styles.css`.
-- `packages/themes/README.md` — **Tier: Optional UI default.** Standalone themes/density/print CSS. Example imports `@hbfs-grid/themes/light.css`.
+- `packages/react/README.md` — **Tier: Required neutral core.** React shell (structural CSS only; peer-deps React, never BaseUI). *Keep the existing "React Compiler Policy" section.* Example imports the grid component from `@bmesh/react` plus `@bmesh/react/styles.css`.
+- `packages/themes/README.md` — **Tier: Optional UI default.** Standalone themes/density/print CSS. Example imports `@bmesh/themes/light.css`.
 - `packages/base-ui/README.md` — **Tier: Optional UI default.** BaseUI-backed controls (peer: `@base-ui/react`). Example mounts a BaseUI-backed slot.
 - `packages/finance/README.md` — **Tier: Optional UI default.** Finance cells + column builders. Example uses a `defineStatusColumn`-style builder (use the real exported name).
 - `packages/export-excel/README.md` — **Tier: Optional integration.** XLSX export (peer: `exceljs`). Example builds a workbook from an `ExportRequest`.
-- `packages/adapter-kit/README.md` — **Tier: Optional adapter.** Authoring kit + `createCallbackAdapter`; suite re-exported from `@hbfs-grid/adapter-kit/testing`. Example wraps a function in `createCallbackAdapter`.
+- `packages/adapter-kit/README.md` — **Tier: Optional adapter.** Authoring kit + `createCallbackAdapter`; suite re-exported from `@bmesh/adapter-kit/testing`. Example wraps a function in `createCallbackAdapter`.
 - `packages/adapter-rest/README.md` — **Tier: Optional adapter.** REST adapter on the kit. Example creates a REST adapter with a base URL.
 - `packages/adapter-devextreme-datasource-loader/README.md` — **Tier: Optional adapter.** DevExtreme DataSourceLoader (loadOptions-over-HTTP) on the kit. Example creates the adapter against an HTTP store. *Keep/add the migration note from Phase 17.*
 - `packages/i18n-i18next/README.md` — **Tier: Optional integration.** i18next bridge (peer: `i18next`). Example calls `bindGridToI18next(api, i18n)`.
@@ -1450,9 +1450,9 @@ Use these tier lines and one-paragraph purposes; keep install + a minimal, real-
 Replace the `## Packages` table with tier-grouped tables and update the intro line (drop the "preparing the Phase 3 React rendering shell" sentence — the project is releasing 0.1.0):
 
 ```markdown
-# hbfs-grid
+# bmesh
 
-`hbfs-grid` is an opinionated, framework-agnostic TypeScript data-grid for large datasets and finance workflows. It is usable **fully headless** (`@hbfs-grid/core` + `@hbfs-grid/react`) with **optional batteries** for default UI, themes, adapters, and integrations.
+`bmesh` is an opinionated, framework-agnostic TypeScript data-grid for large datasets and finance workflows. It is usable **fully headless** (`@bmesh/core` + `@bmesh/react`) with **optional batteries** for default UI, themes, adapters, and integrations.
 
 ## Packages
 
@@ -1460,32 +1460,32 @@ Replace the `## Packages` table with tier-grouped tables and update the intro li
 
 | Package | Purpose |
 | --- | --- |
-| `@hbfs-grid/core` | Framework-agnostic grid contracts and runtime. |
-| `@hbfs-grid/react` | React shell: structural CSS only, neutral slots/hooks/events. Peer-deps React. |
+| `@bmesh/core` | Framework-agnostic grid contracts and runtime. |
+| `@bmesh/react` | React shell: structural CSS only, neutral slots/hooks/events. Peer-deps React. |
 
 ### Optional UI defaults
 
 | Package | Purpose |
 | --- | --- |
-| `@hbfs-grid/base-ui` | BaseUI-backed default controls (menus, dialogs, toolbars). |
-| `@hbfs-grid/themes` | Visual themes, density, and print CSS. |
-| `@hbfs-grid/finance` | Finance cells and column builders. |
+| `@bmesh/base-ui` | BaseUI-backed default controls (menus, dialogs, toolbars). |
+| `@bmesh/themes` | Visual themes, density, and print CSS. |
+| `@bmesh/finance` | Finance cells and column builders. |
 
 ### Optional adapters
 
 | Package | Purpose |
 | --- | --- |
-| `@hbfs-grid/adapter-kit` | Adapter authoring kit + `createCallbackAdapter` + contract suite. |
-| `@hbfs-grid/adapter-rest` | Generic REST adapter, built on the kit. |
-| `@hbfs-grid/adapter-devextreme-datasource-loader` | DevExtreme DataSourceLoader (loadOptions-over-HTTP) adapter. |
+| `@bmesh/adapter-kit` | Adapter authoring kit + `createCallbackAdapter` + contract suite. |
+| `@bmesh/adapter-rest` | Generic REST adapter, built on the kit. |
+| `@bmesh/adapter-devextreme-datasource-loader` | DevExtreme DataSourceLoader (loadOptions-over-HTTP) adapter. |
 
 ### Optional integrations
 
 | Package | Purpose |
 | --- | --- |
-| `@hbfs-grid/export-excel` | Excel (XLSX) export via ExcelJS. |
-| `@hbfs-grid/i18n-i18next` | i18next bridge for messages and locale. |
-| `@hbfs-grid/multi-grid` | Cross-grid coordination for finance views. |
+| `@bmesh/export-excel` | Excel (XLSX) export via ExcelJS. |
+| `@bmesh/i18n-i18next` | i18next bridge for messages and locale. |
+| `@bmesh/multi-grid` | Cross-grid coordination for finance views. |
 ```
 
 Then keep the existing `## Apps`, `## Commands`, and `## Architecture` sections (the Architecture section may add a link to `docs/RELEASING.md`).
@@ -1521,7 +1521,7 @@ title: Releasing & versioning
 
 # Releasing & versioning
 
-hbfs-grid ships all `@hbfs-grid/*` packages together at the same version (**fixed lockstep**, currently `0.x`). A single Changeset versions the whole set.
+bmesh ships all `@bmesh/*` packages together at the same version (**fixed lockstep**, currently `0.x`). A single Changeset versions the whole set.
 
 ## How a release happens
 
@@ -1531,10 +1531,10 @@ hbfs-grid ships all `@hbfs-grid/*` packages together at the same version (**fixe
 
 ## Package tiers
 
-- **Required, neutral core:** `@hbfs-grid/core`, `@hbfs-grid/react` — never depend on a design-system/vendor package (enforced by a release gate).
-- **Optional batteries:** UI defaults (`@hbfs-grid/base-ui`, `@hbfs-grid/themes`, `@hbfs-grid/finance`), adapters (`@hbfs-grid/adapter-kit`, `@hbfs-grid/adapter-rest`, `@hbfs-grid/adapter-devextreme-datasource-loader`), and integrations (`@hbfs-grid/export-excel`, `@hbfs-grid/i18n-i18next`, `@hbfs-grid/multi-grid`).
+- **Required, neutral core:** `@bmesh/core`, `@bmesh/react` — never depend on a design-system/vendor package (enforced by a release gate).
+- **Optional batteries:** UI defaults (`@bmesh/base-ui`, `@bmesh/themes`, `@bmesh/finance`), adapters (`@bmesh/adapter-kit`, `@bmesh/adapter-rest`, `@bmesh/adapter-devextreme-datasource-loader`), and integrations (`@bmesh/export-excel`, `@bmesh/i18n-i18next`, `@bmesh/multi-grid`).
 
-See [`docs/RELEASING.md`](https://github.com/hbfs-grid-io/hbfs-grid/blob/main/docs/RELEASING.md) for the maintainer runbook.
+See [`docs/RELEASING.md`](https://github.com/valascus/bmesh/blob/main/docs/RELEASING.md) for the maintainer runbook.
 ```
 
 - [ ] **Step 2: Confirm the docs build picks up the page**
@@ -1555,17 +1555,17 @@ Create `.changeset/phase-twenty-two-release-prep.md`:
 
 ```markdown
 ---
-"@hbfs-grid/core": minor
-"@hbfs-grid/react": minor
-"@hbfs-grid/themes": minor
-"@hbfs-grid/base-ui": minor
-"@hbfs-grid/finance": minor
-"@hbfs-grid/export-excel": minor
-"@hbfs-grid/adapter-kit": minor
-"@hbfs-grid/adapter-rest": minor
-"@hbfs-grid/adapter-devextreme-datasource-loader": minor
-"@hbfs-grid/i18n-i18next": minor
-"@hbfs-grid/multi-grid": minor
+"@bmesh/core": minor
+"@bmesh/react": minor
+"@bmesh/themes": minor
+"@bmesh/base-ui": minor
+"@bmesh/finance": minor
+"@bmesh/export-excel": minor
+"@bmesh/adapter-kit": minor
+"@bmesh/adapter-rest": minor
+"@bmesh/adapter-devextreme-datasource-loader": minor
+"@bmesh/i18n-i18next": minor
+"@bmesh/multi-grid": minor
 ---
 
 Initial public release: publish metadata, tier-framed READMEs, fixed-lockstep versioning, and tokenless npm Trusted Publishing.
@@ -1619,5 +1619,5 @@ Do **not** run `bun run release` locally — publishing is CI-only over OIDC aft
 - **Tokenless by construction.** Task 10's test asserts no `NPM_TOKEN` and no `--provenance` in the workflow, plus `id-token: write` + `contents: write` and Node 24, exactly matching the design's floor (npm ≥ 11.5.1).
 - **Publishable set is data-driven.** A single `listPublishablePackages()` (Task 3) feeds metadata, peer-boundary, publint, smoke, and the count assertion — gates can't drift from the workflow.
 - **No feature code.** Release prep ships tooling, metadata, governance, and CI only; it consumes every earlier phase and re-implements nothing. No new core message keys are introduced (the DoD message-key item is N/A and recorded as such).
-- **Renamed-away package.** Several tasks assert `packages/adapter-devextreme` is absent and that the publishable set uses `@hbfs-grid/adapter-devextreme-datasource-loader`, matching Phase 17.
-- **Deferred respected.** `@hbfs-grid/adapter-devextreme-odata` is never published (no stub); any such package must be `private: true` and is excluded by the lister.
+- **Renamed-away package.** Several tasks assert `packages/adapter-devextreme` is absent and that the publishable set uses `@bmesh/adapter-devextreme-datasource-loader`, matching Phase 17.
+- **Deferred respected.** `@bmesh/adapter-devextreme-odata` is never published (no stub); any such package must be `private: true` and is excluded by the lister.

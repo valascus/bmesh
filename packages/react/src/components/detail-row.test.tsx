@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi } from "@hbfs-grid/core";
+import type { GridApi } from "@bmesh/core";
 import { DetailRow } from "./detail-row";
 
 interface Row {
@@ -33,10 +33,10 @@ describe("<DetailRow>", () => {
     );
 
     const row = screen.getByRole("row");
-    expect(row.getAttribute("data-hbfs-grid-row-id")).toBe("detail:a");
+    expect(row.getAttribute("data-bmesh-row-id")).toBe("detail:a");
     expect(row.getAttribute("aria-rowindex")).toBe("3");
     // Geometry now lives on the positioner host (ADR-0014), not the public detail box.
-    const host = document.querySelector(".hbfs-grid-row-positioner") as HTMLElement;
+    const host = document.querySelector(".bmesh-row-positioner") as HTMLElement;
     expect(host.style.transform).toBe("translateY(32px)");
     expect(row.style.transform).toBe("");
     expect(screen.getByRole("gridcell").textContent).toBe("Audit trail");

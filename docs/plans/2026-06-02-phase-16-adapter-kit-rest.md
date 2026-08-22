@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. TDD throughout: write the failing test, run it and confirm it fails, write the minimal implementation, run it and confirm it passes, then commit.
 
-**Goal:** Ship `@hbfs-grid/adapter-kit` (an optional authoring kit with `createCallbackAdapter` + base plumbing helpers and a re-exported capability-gated contract suite) and `@hbfs-grid/adapter-rest` (a generic REST adapter built on the kit), proving the third-party adapter path against the bare `Adapter` contract.
+**Goal:** Ship `@bmesh/adapter-kit` (an optional authoring kit with `createCallbackAdapter` + base plumbing helpers and a re-exported capability-gated contract suite) and `@bmesh/adapter-rest` (a generic REST adapter built on the kit), proving the third-party adapter path against the bare `Adapter` contract.
 
-**Architecture:** The kit owns the repetitive plumbing every adapter author re-writes — capability defaulting, `AbortSignal` composition, HTTP-error→`GridError` mapping, group-tree→`GroupRow` reconstruction, aggregation re-keying, and offset/cursor pagination math — exposed as pure helpers plus a `createCallbackAdapter` factory. The capability-gated contract suite (refactored out of `@hbfs-grid/core`'s hard-coded assertions) and a reusable Hono fixture server over `contractRows` are re-exported only from `@hbfs-grid/adapter-kit/testing` so Vitest + Hono stay test-only. `@hbfs-grid/adapter-rest` is built entirely on the kit: it translates a `Query` into a `RequestPlan`, calls `fetch`, normalizes the response, and feeds the kit helpers — proving the kit is honest.
+**Architecture:** The kit owns the repetitive plumbing every adapter author re-writes — capability defaulting, `AbortSignal` composition, HTTP-error→`GridError` mapping, group-tree→`GroupRow` reconstruction, aggregation re-keying, and offset/cursor pagination math — exposed as pure helpers plus a `createCallbackAdapter` factory. The capability-gated contract suite (refactored out of `@bmesh/core`'s hard-coded assertions) and a reusable Hono fixture server over `contractRows` are re-exported only from `@bmesh/adapter-kit/testing` so Vitest + Hono stay test-only. `@bmesh/adapter-rest` is built entirely on the kit: it translates a `Query` into a `RequestPlan`, calls `fetch`, normalizes the response, and feeds the kit helpers — proving the kit is honest.
 
 **Tech Stack:** TypeScript strict mode (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`), Bun workspaces, Vitest, Hono (test-only fixture server), `AbortSignal.any`/`AbortSignal.timeout` (Node 24 / modern DOM), tsdown build, oxlint + oxfmt, Conventional Commits, Changesets.
 
@@ -26,7 +26,7 @@
 
 ## Prerequisites
 
-- **Phase 15 has landed T0.8** — `ExportRequest<TRow>` is exported from `@hbfs-grid/core`, and `Adapter.exportRows` has the seam `exportRows?(request: ExportRequest<TRow>, ctx?: { signal? })`. This phase **consumes** that type; it does not define it. (Task 9 references it; if Phase 15 has not landed it yet, that task records the gap and the kit ships `exportRows` passthrough typed against `@hbfs-grid/core`'s `ExportRequest<TRow>`.)
+- **Phase 15 has landed T0.8** — `ExportRequest<TRow>` is exported from `@bmesh/core`, and `Adapter.exportRows` has the seam `exportRows?(request: ExportRequest<TRow>, ctx?: { signal? })`. This phase **consumes** that type; it does not define it. (Task 9 references it; if Phase 15 has not landed it yet, that task records the gap and the kit ships `exportRows` passthrough typed against `@bmesh/core`'s `ExportRequest<TRow>`.)
 - Phases 1 and 2 complete: `Adapter` contract, `Query`, `GetRowsResponse`, `InMemoryAdapter`, and the existing contract test exist.
 - T0.9 (`GetRowsResponse.groupCount`) is **owned by Phase 17/8, not this phase.** The kit's group helpers pass `groupCount` through when an adapter supplies it but this phase does not implement the runtime row/group count split.
 
@@ -34,15 +34,15 @@
 
 - **OWNED (Task 0, opening tasks):**
   - T0.5: refactor `packages/core/src/testing/adapter-contract.ts` into capability-gated blocks (drop the unconditional `filtering.enabled` assertion) + ship a reusable Hono fixture server over `contractRows`.
-  - `@hbfs-grid/adapter-kit`: `createCallbackAdapter` + base helpers (capability defaulting, `AbortSignal.any`/`.timeout`, `mapHttpError → GridError`, group-tree→`GroupRow`, aggregation re-keying, offset/cursor pagination); suite re-exported from `@hbfs-grid/adapter-kit/testing` only.
-- **THEN:** `@hbfs-grid/adapter-rest` built on the kit — `RequestPlan` strategy, default `encodeFilter` (verbatim JSON tree in POST body), `mapResponse` normalizer, `fetch` override + headers resolver, offset default + configurable cursor mode.
+  - `@bmesh/adapter-kit`: `createCallbackAdapter` + base helpers (capability defaulting, `AbortSignal.any`/`.timeout`, `mapHttpError → GridError`, group-tree→`GroupRow`, aggregation re-keying, offset/cursor pagination); suite re-exported from `@bmesh/adapter-kit/testing` only.
+- **THEN:** `@bmesh/adapter-rest` built on the kit — `RequestPlan` strategy, default `encodeFilter` (verbatim JSON tree in POST body), `mapResponse` normalizer, `fetch` override + headers resolver, offset default + configurable cursor mode.
 - **CONSUMED (not re-implemented):** T0.8 `ExportRequest<TRow>` from Phase 15.
-- Both new packages depend on `@hbfs-grid/core` **types only**; neither imports `@hbfs-grid/react`. The kit's main entry imports **no** Vitest/Hono.
+- Both new packages depend on `@bmesh/core` **types only**; neither imports `@bmesh/react`. The kit's main entry imports **no** Vitest/Hono.
 - DoD additions: docs section, runnable `apps/examples` example (REST against the Hono fixture), Changeset. No new core message keys are introduced by this phase (adapters are headless plumbing); the message-catalog DoD is satisfied as a no-op and noted in the final review.
 
 ## Public API Shape
 
-New `@hbfs-grid/adapter-kit` exports (`packages/adapter-kit/src/index.ts`):
+New `@bmesh/adapter-kit` exports (`packages/adapter-kit/src/index.ts`):
 
 ```ts
 // Capability defaulting
@@ -85,16 +85,16 @@ export interface CallbackAdapterConfig<TRow> {
 export const createCallbackAdapter: <TRow>(config: CallbackAdapterConfig<TRow>) => Adapter<TRow>;
 ```
 
-New `@hbfs-grid/adapter-kit/testing` exports (`packages/adapter-kit/src/testing/index.ts`):
+New `@bmesh/adapter-kit/testing` exports (`packages/adapter-kit/src/testing/index.ts`):
 
 ```ts
-export { adapterContract, contractRows, contractColumns } from "@hbfs-grid/core/testing";
-export type { AdapterContractOptions, ContractRow } from "@hbfs-grid/core/testing";
+export { adapterContract, contractRows, contractColumns } from "@bmesh/core/testing";
+export type { AdapterContractOptions, ContractRow } from "@bmesh/core/testing";
 export { createContractServer } from "./contract-server"; // Hono fixture server
 export type { ContractServer } from "./contract-server";
 ```
 
-New `@hbfs-grid/adapter-rest` exports (`packages/adapter-rest/src/index.ts`):
+New `@bmesh/adapter-rest` exports (`packages/adapter-rest/src/index.ts`):
 
 ```ts
 export interface RequestPlan { method: "GET" | "POST"; url: string; headers?: Record<string, string>; body?: string; }
@@ -142,7 +142,7 @@ Adapter Kit (new package):
 
 Adapter REST (build out the existing stub):
 
-- Modify: `packages/adapter-rest/package.json` — add `@hbfs-grid/core`/`@hbfs-grid/adapter-kit` deps + `./testing` not needed.
+- Modify: `packages/adapter-rest/package.json` — add `@bmesh/core`/`@bmesh/adapter-kit` deps + `./testing` not needed.
 - Modify: `packages/adapter-rest/tsconfig.json` — unchanged structurally (already composite).
 - Modify: `packages/adapter-rest/README.md`
 - Modify: `packages/adapter-rest/src/index.ts` — public re-exports.
@@ -155,10 +155,10 @@ Workspace + DoD:
 
 - Modify: `tsconfig.json` — add `./packages/adapter-kit` reference.
 - Modify: `package.json` (root) — add `hono` dev dependency.
-- Modify: `apps/examples/package.json` — add `@hbfs-grid/adapter-kit` + `@hbfs-grid/adapter-rest` workspace deps; add `hono` dev dep.
+- Modify: `apps/examples/package.json` — add `@bmesh/adapter-kit` + `@bmesh/adapter-rest` workspace deps; add `hono` dev dep.
 - Create: `apps/examples/src/rest.tsx` — REST adapter against an in-process Hono fixture.
 - Modify: `apps/examples/src/main.tsx` — register the `rest` route (if a router exists) or export it.
-- Create: `apps/examples/tests/hbfs-grid-adapter-rest.spec.ts` — Playwright coverage.
+- Create: `apps/examples/tests/bmesh-adapter-rest.spec.ts` — Playwright coverage.
 - Create: `apps/docs/src/content/adapter-kit-and-rest.md` — docs section.
 - Modify: `docs/plans/INDEX.md` — set Phase 16 plan written.
 - Create: `.changeset/phase-sixteen-adapter-kit-rest.md`
@@ -175,7 +175,7 @@ Workspace + DoD:
 - Modify: `packages/core/src/testing/index.ts`
 - Test: `packages/core/src/testing/adapter-contract.test.ts`
 
-- [ ] **Step 0: Export the contract fixtures as values from `@hbfs-grid/core/testing`.**
+- [ ] **Step 0: Export the contract fixtures as values from `@bmesh/core/testing`.**
 
 The fixture server (Task 11) and the kit's testing re-export (Task 12) import `contractRows`/`contractColumns` by package path. Today `packages/core/src/testing/index.ts` exports only `adapterContract` + the `ContractRow`/`AdapterContractOptions` types. Add the value exports:
 
@@ -333,7 +333,7 @@ Commit: `test(core): capability-gate the adapter-contract suite`
 
 ---
 
-### Task 2: Scaffold the `@hbfs-grid/adapter-kit` package
+### Task 2: Scaffold the `@bmesh/adapter-kit` package
 
 **Files:**
 
@@ -347,7 +347,7 @@ Commit: `test(core): capability-gate the adapter-contract suite`
 
 ```json
 {
-  "name": "@hbfs-grid/adapter-kit",
+  "name": "@bmesh/adapter-kit",
   "version": "0.0.0",
   "files": [
     "dist",
@@ -366,10 +366,10 @@ Commit: `test(core): capability-gate the adapter-contract suite`
     }
   },
   "scripts": {
-    "build": "cd ../.. && HBFS_GRID_TSDOWN_PACKAGE=adapter-kit bun run build:packages"
+    "build": "cd ../.. && BMESH_TSDOWN_PACKAGE=adapter-kit bun run build:packages"
   },
   "dependencies": {
-    "@hbfs-grid/core": "workspace:*"
+    "@bmesh/core": "workspace:*"
   },
   "peerDependencies": {
     "hono": "^4.0.0"
@@ -399,17 +399,17 @@ Commit: `test(core): capability-gate the adapter-contract suite`
 - [ ] **Step 3: Create `packages/adapter-kit/README.md`.**
 
 ```md
-# @hbfs-grid/adapter-kit
+# @bmesh/adapter-kit
 
-Optional authoring kit for writing `@hbfs-grid` adapters against the bare `Adapter`
-contract in `@hbfs-grid/core`. Ships `createCallbackAdapter` plus pure plumbing
+Optional authoring kit for writing `@bmesh` adapters against the bare `Adapter`
+contract in `@bmesh/core`. Ships `createCallbackAdapter` plus pure plumbing
 helpers (capability defaulting, `AbortSignal` composition, HTTP-error mapping,
 group-tree reconstruction, aggregation re-keying, pagination math). The
 capability-gated contract suite and a reusable Hono fixture server are
-re-exported from `@hbfs-grid/adapter-kit/testing` only, so Vitest and Hono stay
+re-exported from `@bmesh/adapter-kit/testing` only, so Vitest and Hono stay
 out of the runtime entry.
 
-Tier: optional adapter. Depends on `@hbfs-grid/core` types only; never `@hbfs-grid/react`.
+Tier: optional adapter. Depends on `@bmesh/core` types only; never `@bmesh/react`.
 ```
 
 - [ ] **Step 4: Create a placeholder `packages/adapter-kit/src/index.ts`.**
@@ -432,7 +432,7 @@ In `tsconfig.json`, add to the `references` array (keep alphabetical with the ex
 
 Run: `bun install`
 
-Expected: lockfile updates; `@hbfs-grid/adapter-kit` symlinked into `node_modules`.
+Expected: lockfile updates; `@bmesh/adapter-kit` symlinked into `node_modules`.
 
 - [ ] **Step 7: Typecheck + commit.**
 
@@ -508,7 +508,7 @@ import type {
   PaginationMode,
   SortingCapabilities,
   TotalCountPrecision,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 
 export interface CallbackCapabilitiesInput {
   pagination?: PaginationMode;
@@ -720,7 +720,7 @@ Expected: FAIL — `./http-error` does not exist.
 Create `packages/adapter-kit/src/http-error.ts`:
 
 ```ts
-import { gridError, type GridError } from "@hbfs-grid/core";
+import { gridError, type GridError } from "@bmesh/core";
 
 export interface HttpErrorResponse {
   status: number;
@@ -823,7 +823,7 @@ import {
   type AggregationClause,
   type AggregationResult,
   type AggregationValue,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 
 const isAggregationValue = (value: unknown): value is AggregationValue =>
   value === null ||
@@ -942,7 +942,7 @@ describe("buildGroupRows", () => {
 });
 ```
 
-The `id` encoding mirrors `@hbfs-grid/core`'s `group-rows.ts` (`group:` prefix, `field:JSON.stringify(key)` parts joined by `|`, with date/bigint/number forms left as `${typeof}:${JSON.stringify(key)}` for primitives). The kit's encoder reproduces the primitive branch only; adapters that emit exotic keys (symbol) must pre-stringify (documented in §9-style deferral note).
+The `id` encoding mirrors `@bmesh/core`'s `group-rows.ts` (`group:` prefix, `field:JSON.stringify(key)` parts joined by `|`, with date/bigint/number forms left as `${typeof}:${JSON.stringify(key)}` for primitives). The kit's encoder reproduces the primitive branch only; adapters that emit exotic keys (symbol) must pre-stringify (documented in §9-style deferral note).
 
 - [ ] **Step 2: Run and confirm FAIL.**
 
@@ -955,7 +955,7 @@ Expected: FAIL — `./group-tree` does not exist.
 Create `packages/adapter-kit/src/group-tree.ts`:
 
 ```ts
-import type { AggregationResult, AggregationValue, GroupChildren, GroupRow, GroupScopePart } from "@hbfs-grid/core";
+import type { AggregationResult, AggregationValue, GroupChildren, GroupRow, GroupScopePart } from "@bmesh/core";
 
 export interface GroupNode {
   field: string;
@@ -1026,7 +1026,7 @@ const buildLevel = <TRow>(
 
 /**
  * Reconstruct an adapter's server group tree into the core GroupRow projection,
- * assigning levels, composite ids (matching @hbfs-grid/core's encoder for primitive
+ * assigning levels, composite ids (matching @bmesh/core's encoder for primitive
  * keys), paths, and aggregation records keyed by the requested aggregation `as` names.
  */
 export const buildGroupRows = <TRow>(
@@ -1127,7 +1127,7 @@ Expected: FAIL — `./pagination` does not exist.
 Create `packages/adapter-kit/src/pagination.ts`:
 
 ```ts
-import { err, gridError, ok, type AdapterResult, type CursorRange, type OffsetRange } from "@hbfs-grid/core";
+import { err, gridError, ok, type AdapterResult, type CursorRange, type OffsetRange } from "@bmesh/core";
 
 interface CursorPayload {
   offset: number;
@@ -1192,7 +1192,7 @@ Commit: `feat(adapter-kit): add offset/cursor pagination helpers`
 Create `packages/adapter-kit/src/create-callback-adapter.test.ts`:
 
 ```ts
-import { ok, type ColumnDef, type GetRowsResult } from "@hbfs-grid/core";
+import { ok, type ColumnDef, type GetRowsResult } from "@bmesh/core";
 import { describe, expect, it, vi } from "vitest";
 import { createCallbackAdapter } from "./create-callback-adapter";
 
@@ -1285,7 +1285,7 @@ import {
   type GetRowsResult,
   type PatchObserver,
   type Query,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 import { resolveCapabilities, type CallbackCapabilitiesInput } from "./capabilities";
 
 export interface CallbackAdapterConfig<TRow> {
@@ -1337,13 +1337,13 @@ export const createCallbackAdapter = <TRow>(
 };
 ```
 
-Note: `adapter.getRows`/`adapter.subscribe`/`adapter.exportRows` are assigned on a mutable `Adapter<TRow>` object; `subscribe`/`exportRows` are added conditionally so `exactOptionalPropertyTypes` never sees an explicit `undefined`. The `exportRows` signature is the **T0.8** seam consumed from `@hbfs-grid/core` (Phase 15).
+Note: `adapter.getRows`/`adapter.subscribe`/`adapter.exportRows` are assigned on a mutable `Adapter<TRow>` object; `subscribe`/`exportRows` are added conditionally so `exactOptionalPropertyTypes` never sees an explicit `undefined`. The `exportRows` signature is the **T0.8** seam consumed from `@bmesh/core` (Phase 15).
 
 - [ ] **Step 4: Run and confirm PASS.**
 
 Run: `bun run test -- packages/adapter-kit/src/create-callback-adapter.test.ts`
 
-Expected: PASS. *(If `@hbfs-grid/core` does not yet export `ExportRequest` because Phase 15 has not landed, this step blocks on Phase 15 — record it in the return gaps and do not stub the type.)*
+Expected: PASS. *(If `@bmesh/core` does not yet export `ExportRequest` because Phase 15 has not landed, this step blocks on Phase 15 — record it in the return gaps and do not stub the type.)*
 
 - [ ] **Step 5: Commit.**
 
@@ -1415,8 +1415,8 @@ Expected: `hono` appears under `devDependencies` in the root `package.json` and 
 Create `packages/adapter-kit/src/testing/contract-server.test.ts`:
 
 ```ts
-import { Operator } from "@hbfs-grid/core";
-import { contractRows } from "@hbfs-grid/core/testing";
+import { Operator } from "@bmesh/core";
+import { contractRows } from "@bmesh/core/testing";
 import { describe, expect, it } from "vitest";
 import { createContractServer } from "./contract-server";
 
@@ -1489,8 +1489,8 @@ Expected: FAIL — `./contract-server` does not exist.
 Create `packages/adapter-kit/src/testing/contract-server.ts`:
 
 ```ts
-import { InMemoryAdapter, type GroupRow, type Query } from "@hbfs-grid/core";
-import { contractColumns, contractRows, type ContractRow } from "@hbfs-grid/core/testing";
+import { InMemoryAdapter, type GroupRow, type Query } from "@bmesh/core";
+import { contractColumns, contractRows, type ContractRow } from "@bmesh/core/testing";
 import { Hono } from "hono";
 
 export interface ContractServer {
@@ -1571,7 +1571,7 @@ Commit: `feat(adapter-kit): add Hono contract fixture server`
 
 ---
 
-### Task 12: Re-export the suite + fixture from `@hbfs-grid/adapter-kit/testing`
+### Task 12: Re-export the suite + fixture from `@bmesh/adapter-kit/testing`
 
 **Files:**
 
@@ -1582,8 +1582,8 @@ Commit: `feat(adapter-kit): add Hono contract fixture server`
 Create `packages/adapter-kit/src/testing/index.ts`:
 
 ```ts
-export { adapterContract, contractColumns, contractRows } from "@hbfs-grid/core/testing";
-export type { AdapterContractOptions, ContractRow } from "@hbfs-grid/core/testing";
+export { adapterContract, contractColumns, contractRows } from "@bmesh/core/testing";
+export type { AdapterContractOptions, ContractRow } from "@bmesh/core/testing";
 export { createContractServer } from "./contract-server";
 export type { ContractServer } from "./contract-server";
 ```
@@ -1610,20 +1610,20 @@ adapterContract(
 );
 ```
 
-Add `import { contractColumns } from "@hbfs-grid/core/testing";` and `import { InMemoryAdapter, type ContractRow } from "@hbfs-grid/core";` as needed (note: `ContractRow` comes from `@hbfs-grid/core/testing`, `InMemoryAdapter` from `@hbfs-grid/core`).
+Add `import { contractColumns } from "@bmesh/core/testing";` and `import { InMemoryAdapter, type ContractRow } from "@bmesh/core";` as needed (note: `ContractRow` comes from `@bmesh/core/testing`, `InMemoryAdapter` from `@bmesh/core`).
 
-- [ ] **Step 3: Add the `@hbfs-grid/adapter-kit/testing` alias to `vitest.config.ts`.**
+- [ ] **Step 3: Add the `@bmesh/adapter-kit/testing` alias to `vitest.config.ts`.**
 
-In `vitest.config.ts`, extend `workspaceAlias` (the consumer-facing path `@hbfs-grid/adapter-kit/testing` must resolve in tests that import it by package name; intra-package tests use relative paths so this is forward-looking for REST):
+In `vitest.config.ts`, extend `workspaceAlias` (the consumer-facing path `@bmesh/adapter-kit/testing` must resolve in tests that import it by package name; intra-package tests use relative paths so this is forward-looking for REST):
 
 ```ts
 const workspaceAlias = {
-  "@hbfs-grid/core/testing": resolve("packages/core/src/testing/index.ts"),
-  "@hbfs-grid/core": resolve("packages/core/src/index.ts"),
-  "@hbfs-grid/react": resolve("packages/react/src/index.ts"),
-  "@hbfs-grid/base-ui": resolve("packages/base-ui/src/index.ts"),
-  "@hbfs-grid/adapter-kit/testing": resolve("packages/adapter-kit/src/testing/index.ts"),
-  "@hbfs-grid/adapter-kit": resolve("packages/adapter-kit/src/index.ts"),
+  "@bmesh/core/testing": resolve("packages/core/src/testing/index.ts"),
+  "@bmesh/core": resolve("packages/core/src/index.ts"),
+  "@bmesh/react": resolve("packages/react/src/index.ts"),
+  "@bmesh/base-ui": resolve("packages/base-ui/src/index.ts"),
+  "@bmesh/adapter-kit/testing": resolve("packages/adapter-kit/src/testing/index.ts"),
+  "@bmesh/adapter-kit": resolve("packages/adapter-kit/src/index.ts"),
 };
 ```
 
@@ -1662,43 +1662,43 @@ Add a `dependencies` block (the existing build script stays):
 
 ```json
   "dependencies": {
-    "@hbfs-grid/adapter-kit": "workspace:*",
-    "@hbfs-grid/core": "workspace:*"
+    "@bmesh/adapter-kit": "workspace:*",
+    "@bmesh/core": "workspace:*"
   }
 ```
 
-Change the `build` script to match the HBFS_GRID_TSDOWN_PACKAGE convention so dts builds against workspace deps:
+Change the `build` script to match the BMESH_TSDOWN_PACKAGE convention so dts builds against workspace deps:
 
 ```json
-    "build": "cd ../.. && HBFS_GRID_TSDOWN_PACKAGE=adapter-rest bun run build:packages"
+    "build": "cd ../.. && BMESH_TSDOWN_PACKAGE=adapter-rest bun run build:packages"
 ```
 
 - [ ] **Step 2: Update `packages/adapter-rest/README.md`.**
 
 ```md
-# @hbfs-grid/adapter-rest
+# @bmesh/adapter-rest
 
-Generic REST adapter for `@hbfs-grid`, built on `@hbfs-grid/adapter-kit`. Translates a
+Generic REST adapter for `@bmesh`, built on `@bmesh/adapter-kit`. Translates a
 `Query` into a `RequestPlan` (GET for offset/sort, POST when a filter is present
 or the URL exceeds a configurable cap), calls `fetch`, and normalizes the
 response. The filter encoder, request planner, response mapper, `fetch`
 implementation, and header resolver are all overridable seams.
 
-Tier: optional adapter. Depends on `@hbfs-grid/core` + `@hbfs-grid/adapter-kit` types only.
+Tier: optional adapter. Depends on `@bmesh/core` + `@bmesh/adapter-kit` types only.
 ```
 
 - [ ] **Step 3: Run install.**
 
 Run: `bun install`
 
-Expected: `@hbfs-grid/adapter-rest` now resolves `@hbfs-grid/adapter-kit`.
+Expected: `@bmesh/adapter-rest` now resolves `@bmesh/adapter-kit`.
 
 - [ ] **Step 4: Write failing request-plan tests.**
 
 Create `packages/adapter-rest/src/request-plan.test.ts`:
 
 ```ts
-import { Operator, type FilterExpr, type Query } from "@hbfs-grid/core";
+import { Operator, type FilterExpr, type Query } from "@bmesh/core";
 import { describe, expect, it } from "vitest";
 import { defaultEncodeFilter, flattenFilterParams, planRequest } from "./request-plan";
 
@@ -1774,7 +1774,7 @@ Expected: FAIL — `./request-plan` does not exist.
 Create `packages/adapter-rest/src/request-plan.ts`:
 
 ```ts
-import type { FilterExpr, Predicate, Query, SortClause } from "@hbfs-grid/core";
+import type { FilterExpr, Predicate, Query, SortClause } from "@bmesh/core";
 
 export interface RequestPlan {
   method: "GET" | "POST";
@@ -1894,7 +1894,7 @@ Commit: `feat(adapter-rest): add RequestPlan strategy + filter encoders`
 Create `packages/adapter-rest/src/map-response.test.ts`:
 
 ```ts
-import type { Query } from "@hbfs-grid/core";
+import type { Query } from "@bmesh/core";
 import { describe, expect, it } from "vitest";
 import { defaultMapResponse } from "./map-response";
 
@@ -1953,8 +1953,8 @@ Expected: FAIL — `./map-response` does not exist.
 Create `packages/adapter-rest/src/map-response.ts`:
 
 ```ts
-import { err, gridError, ok, type AdapterResult, type Query } from "@hbfs-grid/core";
-import type { GroupNode } from "@hbfs-grid/adapter-kit";
+import { err, gridError, ok, type AdapterResult, type Query } from "@bmesh/core";
+import type { GroupNode } from "@bmesh/adapter-kit";
 
 export interface RestResponseEnvelope<TRow> {
   rows?: readonly TRow[];
@@ -2030,7 +2030,7 @@ Commit: `feat(adapter-rest): add default response normalizer`
 Create `packages/adapter-rest/src/create-rest-adapter.test.ts`:
 
 ```ts
-import { Operator, type ColumnDef } from "@hbfs-grid/core";
+import { Operator, type ColumnDef } from "@bmesh/core";
 import { describe, expect, it, vi } from "vitest";
 import { createRestAdapter } from "./create-rest-adapter";
 
@@ -2157,7 +2157,7 @@ import {
   createCallbackAdapter,
   mapHttpError,
   type CallbackCapabilitiesInput,
-} from "@hbfs-grid/adapter-kit";
+} from "@bmesh/adapter-kit";
 import {
   err,
   gridError,
@@ -2169,7 +2169,7 @@ import {
   type GetRowsResponse,
   type GetRowsResult,
   type Query,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 import { defaultMapResponse, type RestResponseEnvelope } from "./map-response";
 import { defaultEncodeFilter, planRequest, type PlanRequestContext, type RequestPlan } from "./request-plan";
 
@@ -2301,12 +2301,12 @@ export { defaultMapResponse } from "./map-response";
 export type { RestResponseEnvelope } from "./map-response";
 ```
 
-- [ ] **Step 2: Add the `@hbfs-grid/adapter-rest` alias to `vitest.config.ts`.**
+- [ ] **Step 2: Add the `@bmesh/adapter-rest` alias to `vitest.config.ts`.**
 
 Extend `workspaceAlias`:
 
 ```ts
-  "@hbfs-grid/adapter-rest": resolve("packages/adapter-rest/src/index.ts"),
+  "@bmesh/adapter-rest": resolve("packages/adapter-rest/src/index.ts"),
 ```
 
 - [ ] **Step 3: Typecheck.**
@@ -2332,8 +2332,8 @@ Commit: `feat(adapter-rest): export public surface`
 Create `packages/adapter-rest/src/contract.test.ts`:
 
 ```ts
-import { Operator, type ColumnDef } from "@hbfs-grid/core";
-import { adapterContract, contractColumns, createContractServer, type ContractRow } from "@hbfs-grid/adapter-kit/testing";
+import { Operator, type ColumnDef } from "@bmesh/core";
+import { adapterContract, contractColumns, createContractServer, type ContractRow } from "@bmesh/adapter-kit/testing";
 import { createRestAdapter } from "./index";
 
 const server = createContractServer();
@@ -2417,13 +2417,13 @@ Commit: `test(adapter-rest): run kit contract suite over Hono fixture`
 
 - [ ] **Step 1: Build the two adapter packages.**
 
-Run: `HBFS_GRID_TSDOWN_PACKAGE=adapter-kit bun run build:packages`
+Run: `BMESH_TSDOWN_PACKAGE=adapter-kit bun run build:packages`
 
 Expected: `packages/adapter-kit/dist/index.{js,d.ts}` and `packages/adapter-kit/dist/testing/index.{js,d.ts}` produced (tsdown auto-detects the `testing/index.ts` entry via `entriesFor`).
 
 - [ ] **Step 2: Build REST.**
 
-Run: `HBFS_GRID_TSDOWN_PACKAGE=adapter-rest bun run build:packages`
+Run: `BMESH_TSDOWN_PACKAGE=adapter-rest bun run build:packages`
 
 Expected: `packages/adapter-rest/dist/index.{js,d.ts}` produced; no Vitest/Hono bundled into the kit's main `dist/index.js` (Hono only appears under `dist/testing/`).
 
@@ -2458,8 +2458,8 @@ Commit: `build(adapter-kit,adapter-rest): wire package builds`
 Add to `dependencies`:
 
 ```json
-    "@hbfs-grid/adapter-kit": "workspace:*",
-    "@hbfs-grid/adapter-rest": "workspace:*",
+    "@bmesh/adapter-kit": "workspace:*",
+    "@bmesh/adapter-rest": "workspace:*",
     "hono": "^4.0.0",
 ```
 
@@ -2474,9 +2474,9 @@ Expected: examples resolves the new packages.
 This mounts a Grid backed by the REST adapter, whose `fetch` is wired to the in-process Hono fixture so the demo runs with no network. Read `apps/examples/src/basic.tsx` first to match the existing Grid mounting/props pattern, then mirror it. The load-bearing parts are:
 
 ```tsx
-import { createContractServer, type ContractRow } from "@hbfs-grid/adapter-kit/testing";
-import { createRestAdapter } from "@hbfs-grid/adapter-rest";
-import { Operator, type ColumnDef } from "@hbfs-grid/core";
+import { createContractServer, type ContractRow } from "@bmesh/adapter-kit/testing";
+import { createRestAdapter } from "@bmesh/adapter-rest";
+import { Operator, type ColumnDef } from "@bmesh/core";
 
 const server = createContractServer();
 const fetchAgainstFixture: typeof globalThis.fetch = (input, init) =>
@@ -2523,11 +2523,11 @@ Commit: `feat(examples): add REST adapter example over Hono fixture`
 
 **Files:**
 
-- Create: `apps/examples/tests/hbfs-grid-adapter-rest.spec.ts`
+- Create: `apps/examples/tests/bmesh-adapter-rest.spec.ts`
 
 - [ ] **Step 1: Write the spec.**
 
-Read an existing spec (e.g. `apps/examples/tests/hbfs-grid-grouping.spec.ts`) for the row-locator + navigation conventions, then create `apps/examples/tests/hbfs-grid-adapter-rest.spec.ts`:
+Read an existing spec (e.g. `apps/examples/tests/bmesh-grouping.spec.ts`) for the row-locator + navigation conventions, then create `apps/examples/tests/bmesh-adapter-rest.spec.ts`:
 
 ```ts
 import { expect, test } from "@playwright/test";
@@ -2538,12 +2538,12 @@ test("renders rows fetched through the REST adapter", async ({ page }) => {
   const grid = page.getByTestId("rest-example");
   await expect(grid).toBeVisible();
 
-  const rows = grid.locator("[data-hbfs-grid-row-id]");
+  const rows = grid.locator("[data-bmesh-row-id]");
   await expect(rows).toHaveCount(3);
 });
 ```
 
-Adjust the row count/selectors to match the actual DOM if `basic.tsx` reveals a different `data-hbfs-grid-row-id` convention.
+Adjust the row count/selectors to match the actual DOM if `basic.tsx` reveals a different `data-bmesh-row-id` convention.
 
 - [ ] **Step 2: Run and confirm it exercises the example.**
 
@@ -2570,9 +2570,9 @@ Create `apps/docs/src/content/adapter-kit-and-rest.md`:
 ```md
 # Adapter Kit & REST Adapter
 
-`hbfs-grid` adapters are written against the bare `Adapter` contract in `@hbfs-grid/core`.
-The optional **`@hbfs-grid/adapter-kit`** package supplies the repetitive plumbing so
-you don't re-implement it per adapter, and **`@hbfs-grid/adapter-rest`** is a generic
+`bmesh` adapters are written against the bare `Adapter` contract in `@bmesh/core`.
+The optional **`@bmesh/adapter-kit`** package supplies the repetitive plumbing so
+you don't re-implement it per adapter, and **`@bmesh/adapter-rest`** is a generic
 REST adapter built on top of the kit.
 
 ## The kit
@@ -2597,13 +2597,13 @@ Pure helpers (each independently usable):
   `decodeOffsetCursor` — pagination math.
 
 The capability-gated contract suite and a reusable Hono fixture server over
-`contractRows` are re-exported from `@hbfs-grid/adapter-kit/testing` only — they
+`contractRows` are re-exported from `@bmesh/adapter-kit/testing` only — they
 never load from the runtime entry, keeping Vitest and Hono test-only.
 
 ## The REST adapter
 
 ```ts
-import { createRestAdapter } from "@hbfs-grid/adapter-rest";
+import { createRestAdapter } from "@bmesh/adapter-rest";
 
 const adapter = createRestAdapter({
   url: "/api/rows",
@@ -2639,17 +2639,17 @@ Create `.changeset/phase-sixteen-adapter-kit-rest.md`:
 
 ```md
 ---
-"@hbfs-grid/adapter-kit": minor
-"@hbfs-grid/adapter-rest": minor
-"@hbfs-grid/core": minor
+"@bmesh/adapter-kit": minor
+"@bmesh/adapter-rest": minor
+"@bmesh/core": minor
 ---
 
-Add `@hbfs-grid/adapter-kit` (createCallbackAdapter + capability defaulting, AbortSignal composition, HTTP-error mapping, group-tree reconstruction, aggregation re-keying, and offset/cursor pagination helpers, with the capability-gated contract suite + Hono fixture server re-exported from `@hbfs-grid/adapter-kit/testing`) and `@hbfs-grid/adapter-rest` (a generic REST adapter built on the kit with an overridable RequestPlan/encodeFilter/mapResponse/fetch/headers strategy). Capability-gate the core adapter-contract suite so it runs each block only when the adapter declares the capability, and export `contractRows`/`contractColumns` as values from `@hbfs-grid/core/testing`.
+Add `@bmesh/adapter-kit` (createCallbackAdapter + capability defaulting, AbortSignal composition, HTTP-error mapping, group-tree reconstruction, aggregation re-keying, and offset/cursor pagination helpers, with the capability-gated contract suite + Hono fixture server re-exported from `@bmesh/adapter-kit/testing`) and `@bmesh/adapter-rest` (a generic REST adapter built on the kit with an overridable RequestPlan/encodeFilter/mapResponse/fetch/headers strategy). Capability-gate the core adapter-contract suite so it runs each block only when the adapter declares the capability, and export `contractRows`/`contractColumns` as values from `@bmesh/core/testing`.
 ```
 
 - [ ] **Step 2: Update `docs/plans/INDEX.md`.**
 
-In the status table, set Phase 16 "Plan written" to `- [x]`. Update the package-roster note if it still lists `@hbfs-grid/adapter-devextreme`/`@hbfs-grid/adapter-rest` only — the kit is now a real package. (Read the relevant rows first; make the minimal edit.)
+In the status table, set Phase 16 "Plan written" to `- [x]`. Update the package-roster note if it still lists `@bmesh/adapter-devextreme`/`@bmesh/adapter-rest` only — the kit is now a real package. (Read the relevant rows first; make the minimal edit.)
 
 - [ ] **Step 3: Run the full CI gate.**
 
@@ -2685,8 +2685,8 @@ bun run format
 bun run typecheck
 bun run test
 bun run test:browser -- --grep "REST adapter"
-HBFS_GRID_TSDOWN_PACKAGE=adapter-kit bun run build:packages
-HBFS_GRID_TSDOWN_PACKAGE=adapter-rest bun run build:packages
+BMESH_TSDOWN_PACKAGE=adapter-kit bun run build:packages
+BMESH_TSDOWN_PACKAGE=adapter-rest bun run build:packages
 grep -rl "hono" packages/adapter-kit/dist/index.js || echo "kit main entry is hono-free"
 ```
 
@@ -2701,13 +2701,13 @@ Expected:
 
 ## Phase 16 Self-Review Notes
 
-- **T0.5 owned and implemented:** the contract suite is refactored into capability-gated blocks (Task 1, dropping the unconditional `filtering.enabled` assertion at the old line 35), and a reusable Hono fixture server over `contractRows` (Task 11) backs both the REST contract test (Task 17) and the `apps/examples` demo (Task 19). The suite is re-exported from `@hbfs-grid/adapter-kit/testing` only (Task 12), never the main entry (verified hono-free in Task 18).
+- **T0.5 owned and implemented:** the contract suite is refactored into capability-gated blocks (Task 1, dropping the unconditional `filtering.enabled` assertion at the old line 35), and a reusable Hono fixture server over `contractRows` (Task 11) backs both the REST contract test (Task 17) and the `apps/examples` demo (Task 19). The suite is re-exported from `@bmesh/adapter-kit/testing` only (Task 12), never the main entry (verified hono-free in Task 18).
 - **Kit owned and implemented:** `createCallbackAdapter` (Task 9) + capability defaulting (Task 3), `AbortSignal.any`/`.timeout` composition (Task 4), `mapHttpError` (Task 5), aggregation re-keying (Task 6), group-tree→`GroupRow` (Task 7), and offset/cursor pagination (Task 8).
 - **REST built on the kit:** `createRestAdapter` (Task 15) composes `createCallbackAdapter`, `composeSignals`, `mapHttpError`, and `buildGroupRows`; it adds `RequestPlan` (Task 13, GET-for-offset/sort, POST-on-filter/URL-cap), default verbatim-JSON `encodeFilter` + opt-in `flattenFilterParams` (Task 13), `mapResponse` (Task 14), `fetch` override + headers resolver, and `offset` default with configurable `cursor` mode (Task 15 `mode`).
-- **T0.8 consumed, not re-implemented:** `ExportRequest<TRow>` is imported from `@hbfs-grid/core` in the kit's `createCallbackAdapter` `exportRows` seam (Task 9); the type itself is Phase 15's. If Phase 15 has not landed, Task 9 Step 4 is the blocking point and is recorded as a gap.
+- **T0.8 consumed, not re-implemented:** `ExportRequest<TRow>` is imported from `@bmesh/core` in the kit's `createCallbackAdapter` `exportRows` seam (Task 9); the type itself is Phase 15's. If Phase 15 has not landed, Task 9 Step 4 is the blocking point and is recorded as a gap.
 - **T0.9 deliberately not implemented here:** `GetRowsResponse.groupCount` runtime split is owned by Phase 17/8; the kit's group helpers and REST `mapResponse`/fixture *carry* `groupCount` through without depending on a core runtime change.
 - **Deferred-discipline honored:** dotted fields via `mapRow` (not in scope — left to userland `mapResponse`), XLSX/PDF via `exportRows` seam, retry/backoff via the `fetch` seam, all documented in the docs section (Task 21) rather than implemented.
-- **Message-catalog DoD:** this phase introduces no new `HBFSGridMessageKey`s (adapters are headless plumbing with no UI strings), so the catalog-registration DoD is a verified no-op.
+- **Message-catalog DoD:** this phase introduces no new `BMeshMessageKey`s (adapters are headless plumbing with no UI strings), so the catalog-registration DoD is a verified no-op.
 - **Placeholder scan:** every code step shows real, compilable code keyed to actual exported symbols (`Adapter`, `Query`, `GetRowsResponse`, `GroupRow`, `GroupChildren`, `GroupScopePart`, `AggregationResult`, `AggregationValue`, `AggregationClause`, `gridError`, `ok`, `err`, `Operator`, `contractRows`, `contractColumns`, `ContractRow`, `InMemoryAdapter`); no "TODO"/"similar to"/"add error handling".
 ```
 

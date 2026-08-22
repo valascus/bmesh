@@ -1,4 +1,4 @@
-:where(.hbfs-grid-cell-finance) {
+:where(.bmesh-cell-finance) {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -8,91 +8,91 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   border-radius: 4px;
-  font-size: var(--hbfs-grid-font-size);
+  font-size: var(--bmesh-font-size);
   line-height: 1.2;
 }
 
-:where(.hbfs-grid-cell-finance-status),
-:where(.hbfs-grid-cell-finance-delta) {
+:where(.bmesh-cell-finance-status),
+:where(.bmesh-cell-finance-delta) {
   padding-block: 1px;
   padding-inline: 6px;
 }
 
-:where(.hbfs-grid-cell-tone-danger) {
-  background: var(--hbfs-grid-tone-danger-bg);
-  color: var(--hbfs-grid-tone-danger-fg);
-  border: 1px solid var(--hbfs-grid-tone-danger-border);
+:where(.bmesh-cell-tone-danger) {
+  background: var(--bmesh-tone-danger-bg);
+  color: var(--bmesh-tone-danger-fg);
+  border: 1px solid var(--bmesh-tone-danger-border);
 }
 
-:where(.hbfs-grid-cell-tone-success) {
-  background: var(--hbfs-grid-tone-success-bg);
-  color: var(--hbfs-grid-tone-success-fg);
-  border: 1px solid var(--hbfs-grid-tone-success-border);
+:where(.bmesh-cell-tone-success) {
+  background: var(--bmesh-tone-success-bg);
+  color: var(--bmesh-tone-success-fg);
+  border: 1px solid var(--bmesh-tone-success-border);
 }
 
-:where(.hbfs-grid-cell-tone-warning) {
-  background: var(--hbfs-grid-tone-warning-bg);
-  color: var(--hbfs-grid-tone-warning-fg);
-  border: 1px solid var(--hbfs-grid-tone-warning-border);
+:where(.bmesh-cell-tone-warning) {
+  background: var(--bmesh-tone-warning-bg);
+  color: var(--bmesh-tone-warning-fg);
+  border: 1px solid var(--bmesh-tone-warning-border);
 }
 
-:where(.hbfs-grid-cell-tone-info) {
-  background: var(--hbfs-grid-tone-info-bg);
-  color: var(--hbfs-grid-tone-info-fg);
-  border: 1px solid var(--hbfs-grid-tone-info-border);
+:where(.bmesh-cell-tone-info) {
+  background: var(--bmesh-tone-info-bg);
+  color: var(--bmesh-tone-info-fg);
+  border: 1px solid var(--bmesh-tone-info-border);
 }
 
-:where(.hbfs-grid-cell-tone-neutral) {
-  background: var(--hbfs-grid-tone-neutral-bg);
-  color: var(--hbfs-grid-tone-neutral-fg);
-  border: 1px solid var(--hbfs-grid-tone-neutral-border);
+:where(.bmesh-cell-tone-neutral) {
+  background: var(--bmesh-tone-neutral-bg);
+  color: var(--bmesh-tone-neutral-fg);
+  border: 1px solid var(--bmesh-tone-neutral-border);
 }
 
-:where(.hbfs-grid-cell-finance-arrow) {
+:where(.bmesh-cell-finance-arrow) {
   font-size: 0.85em;
   line-height: 1;
 }
 
-:where(.hbfs-grid-cell-finance-confidence) {
+:where(.bmesh-cell-finance-confidence) {
   gap: 6px;
 }
 
-:where(.hbfs-grid-cell-finance-confidence-track) {
+:where(.bmesh-cell-finance-confidence-track) {
   position: relative;
   flex: 1 1 auto;
   block-size: 6px;
   min-inline-size: 32px;
   border-radius: 3px;
-  background: var(--hbfs-grid-tone-neutral-bg);
+  background: var(--bmesh-tone-neutral-bg);
   overflow: hidden;
 }
 
-:where(.hbfs-grid-cell-finance-confidence-fill) {
+:where(.bmesh-cell-finance-confidence-fill) {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
-  inline-size: calc(clamp(0, var(--hbfs-grid-confidence-value, 0), 1) * 100%);
-  background: var(--hbfs-grid-color-accent);
+  inline-size: calc(clamp(0, var(--bmesh-confidence-value, 0), 1) * 100%);
+  background: var(--bmesh-color-accent);
 }
 
-:where(.hbfs-grid-cell-finance-confidence-text) {
+:where(.bmesh-cell-finance-confidence-text) {
   flex: 0 0 auto;
-  color: var(--hbfs-grid-color-muted);
-  font-variant-numeric: var(--hbfs-grid-numeric-font-variant);
+  color: var(--bmesh-color-muted);
+  font-variant-numeric: var(--bmesh-numeric-font-variant);
 }
 
-:where(.hbfs-grid-row-break) {
-  background: var(--hbfs-grid-tone-danger-bg);
+:where(.bmesh-row-break) {
+  background: var(--bmesh-tone-danger-bg);
 }
 
-:where(.hbfs-grid-row-matched) {
-  background: var(--hbfs-grid-tone-success-bg);
+:where(.bmesh-row-matched) {
+  background: var(--bmesh-tone-success-bg);
 }
 
-:where(.hbfs-grid-row-pending) {
-  background: var(--hbfs-grid-tone-warning-bg);
+:where(.bmesh-row-pending) {
+  background: var(--bmesh-tone-warning-bg);
 }
 
-:where(.hbfs-grid-row-escalated) {
-  background: var(--hbfs-grid-tone-info-bg);
+:where(.bmesh-row-escalated) {
+  background: var(--bmesh-tone-info-bg);
 }

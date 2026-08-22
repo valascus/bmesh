@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { HBFS_GRID_MESSAGE_KEYS, defaultMessages } from "./messages";
+import { BMESH_MESSAGE_KEYS, defaultMessages } from "./messages";
 
 describe("message catalog", () => {
-  it("HBFS_GRID_MESSAGE_KEYS lists exactly the keys of defaultMessages", () => {
-    expect([...HBFS_GRID_MESSAGE_KEYS].sort()).toEqual(Object.keys(defaultMessages).sort());
+  it("BMESH_MESSAGE_KEYS lists exactly the keys of defaultMessages", () => {
+    expect([...BMESH_MESSAGE_KEYS].sort()).toEqual(Object.keys(defaultMessages).sort());
   });
 
   it("includes the live-announcement keys", () => {
@@ -15,7 +15,7 @@ describe("message catalog", () => {
     expect(defaultMessages["filter.clearAll"]).toBe("Clear all filters");
     expect(defaultMessages["toolbar.label"]).toBe("Grid toolbar");
     expect(defaultMessages["column.groupBy"]).toBe("Group by {label}");
-    expect(defaultMessages["hbfs-grid.columnMenu.open"]).toBe("Column menu");
+    expect(defaultMessages["bmesh.columnMenu.open"]).toBe("Column menu");
   });
 
   it("includes the selection-banner and bulk-action keys consumers resolve", () => {

@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import type { GridApi } from "@hbfs-grid/core";
+import type { GridApi } from "@bmesh/core";
 
 type MeasuredRowHeightApi<TRow> = GridApi<TRow> & {
   setRenderRowHeight?: (rowId: string, height: number) => unknown;

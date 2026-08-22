@@ -1,11 +1,11 @@
-import { createCallbackAdapter } from "@hbfs-grid/adapter-kit";
+import { createCallbackAdapter } from "@bmesh/adapter-kit";
 import {
   adapterContract,
   contractColumns,
   createContractServer,
   type ContractRow,
-} from "@hbfs-grid/adapter-kit/testing";
-import { ok, Operator, type Adapter, type ColumnDef, type Query } from "@hbfs-grid/core";
+} from "@bmesh/adapter-kit/testing";
+import { ok, Operator, type Adapter, type ColumnDef, type Query } from "@bmesh/core";
 import { createRestAdapter, type PlanRequestContext, type RequestPlan } from "./index";
 
 const server = createContractServer();

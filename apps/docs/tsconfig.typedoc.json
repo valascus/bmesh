@@ -4,9 +4,9 @@
     "composite": false,
     "noEmit": true,
     "paths": {
-      "@hbfs-grid/core": ["../../packages/core/src/index.ts"],
-      "@hbfs-grid/react": ["../../packages/react/src/index.ts"],
-      "@hbfs-grid/react/styles.css": ["../../packages/react/src/styles.css"]
+      "@bmesh/core": ["../../packages/core/src/index.ts"],
+      "@bmesh/react": ["../../packages/react/src/index.ts"],
+      "@bmesh/react/styles.css": ["../../packages/react/src/styles.css"]
     }
   },
   "include": ["../../packages/core/src", "../../packages/react/src"]

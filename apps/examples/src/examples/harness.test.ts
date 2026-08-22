@@ -3,9 +3,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 // The examples nav (`.examples-nav*`) is harness chrome rendered OUTSIDE the themed
-// `[data-hbfs-grid-theme]` subtree (it sits above `<main>` at `.examples-layout` level). Outside
-// that subtree the `--hbfs-grid-color-*` tokens resolve through `@hbfs-grid/themes/tokens.css`
-// `:root`, where `--hbfs-grid-color-muted: GrayText` (~#808080 ≈ 3.9:1 on the nav surface — below
+// `[data-bmesh-theme]` subtree (it sits above `<main>` at `.examples-layout` level). Outside
+// that subtree the `--bmesh-color-*` tokens resolve through `@bmesh/themes/tokens.css`
+// `:root`, where `--bmesh-color-muted: GrayText` (~#808080 ≈ 3.9:1 on the nav surface — below
 // WCAG AA 4.5:1). The fix is to give every nav TEXT element an explicit, theme-independent color
 // that meets AA. This test reads the app stylesheet and guards that regression.
 const css = readFileSync(fileURLToPath(new URL("./harness.css", import.meta.url)), "utf8");
@@ -50,7 +50,7 @@ describe("examples harness nav contrast", () => {
   it("group headings use an explicit AA-passing color, not the muted theme token", () => {
     const body = ruleBody(".examples-nav-group-heading");
     // Must NOT lean on the muted token, which falls back to GrayText (sub-AA) outside the theme.
-    expect(body).not.toMatch(/var\(\s*--hbfs-grid-color-muted/);
+    expect(body).not.toMatch(/var\(\s*--bmesh-color-muted/);
     const color = hexProp(body, "color");
     expect(color, "explicit heading color").toBeDefined();
     expect(contrast(color as string, NAV_BG)).toBeGreaterThanOrEqual(4.5);
@@ -78,7 +78,7 @@ describe("examples harness nav contrast", () => {
   it("the active link color meets AA on its (white) active background", () => {
     const body = ruleBody(".examples-nav-link[data-active]");
     // Must not resolve through the accent token (system Highlight outside the theme).
-    expect(body).not.toMatch(/var\(\s*--hbfs-grid-color-accent/);
+    expect(body).not.toMatch(/var\(\s*--bmesh-color-accent/);
     const color = hexProp(body, "color");
     expect(color, "explicit active link color").toBeDefined();
     // The active link paints on the explicit white surface background.
@@ -95,7 +95,7 @@ describe("examples harness nav contrast", () => {
       ".examples-nav-link",
       ".examples-nav-link[data-active]",
     ]) {
-      expect(ruleBody(selector), selector).not.toMatch(/color:\s*var\(--hbfs-grid-color-muted/);
+      expect(ruleBody(selector), selector).not.toMatch(/color:\s*var\(--bmesh-color-muted/);
     }
   });
 });

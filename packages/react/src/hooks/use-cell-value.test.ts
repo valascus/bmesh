@@ -3,10 +3,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { createElement, useRef, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
-import { InMemoryAdapter } from "@hbfs-grid/core";
+import { InMemoryAdapter } from "@bmesh/core";
 import { useCellValue } from "./use-cell-value";
 import { useGridApi } from "./use-grid-api";
-import { HBFSGridProvider } from "./use-grid-api-context";
+import { BMeshProvider } from "./use-grid-api-context";
 import { useGridSnapshot } from "./use-grid-snapshot";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -53,11 +53,7 @@ const makeWrapper = (adapter: InMemoryAdapter<Row>) => {
   const Wrapper = ({ children }: { children: ReactNode }): ReactNode => {
     const api = useGridApi<Row>({ adapter, getRowId });
     useGridSnapshot(api);
-    return createElement(
-      HBFSGridProvider,
-      { value: { api, customRenderers: {} } as never },
-      children,
-    );
+    return createElement(BMeshProvider, { value: { api, customRenderers: {} } as never }, children);
   };
   return Wrapper;
 };
@@ -119,7 +115,7 @@ describe("useCellValue", () => {
     expect(renderCount.current).toBe(rendersAfterInitialLoad);
   });
 
-  it("throws a clear error when called outside a HBFSGrid subtree", () => {
+  it("throws a clear error when called outside a BMesh subtree", () => {
     expect(() => renderHook(() => useCellValue("r1", "amount"))).toThrow(/context is missing/);
   });
 });

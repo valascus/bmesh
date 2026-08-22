@@ -1,10 +1,10 @@
 # Select-all-across-pages
 
-hbfs-grid ships a Gmail-style "select all across pages" flow: a precision-driven banner, an
+bmesh ships a Gmail-style "select all across pages" flow: a precision-driven banner, an
 all-matching-aware click reducer, and pre-selected rendering of rows scrolled into view. As
-with the rest of the grid, the contracts and lifecycle invariants live in `@hbfs-grid/core`,
-`@hbfs-grid/react` exposes neutral hooks (and never imports BaseUI), and `@hbfs-grid/base-ui` mounts
-the BaseUI-backed default banner. `@hbfs-grid/themes` ships the banner colors. Everything works
+with the rest of the grid, the contracts and lifecycle invariants live in `@bmesh/core`,
+`@bmesh/react` exposes neutral hooks (and never imports BaseUI), and `@bmesh/base-ui` mounts
+the BaseUI-backed default banner. `@bmesh/themes` ships the banner colors. Everything works
 headless with zero optional packages.
 
 This feature is governed by [ADR-0011 — State and selection contract](../adr/0011-state-and-selection-contract.md).
@@ -39,28 +39,28 @@ all-matching, or there is a non-empty loaded explicit selection that does not ye
 full matching set (`totalCount > loaded`). When all-matching, the banner offers **Clear
 selection** instead.
 
-`SelectionBannerContext` reserves `selectedAggregates?: undefined` — hbfs-grid never computes a
+`SelectionBannerContext` reserves `selectedAggregates?: undefined` — bmesh never computes a
 client-side partial sum over a selection (deferred-discipline; aggregates over selections are
 out of scope).
 
 ### Wiring the default banner
 
 ```tsx
-import { HBFSGridSelectAllBanner } from "@hbfs-grid/base-ui";
-import { useSelectionBanner } from "@hbfs-grid/react";
+import { BMeshSelectAllBanner } from "@bmesh/base-ui";
+import { useSelectionBanner } from "@bmesh/react";
 
 const banner = useSelectionBanner(api);
 // render above the grid:
-<HBFSGridSelectAllBanner context={banner} />;
+<BMeshSelectAllBanner context={banner} />;
 ```
 
 The banner renders inside the grid/toolbar surface, so it is reachable by the theme's
-`:where([data-hbfs-grid-theme=...] .hbfs-grid-select-all-banner)` selectors. Structural layout lives in
-`@hbfs-grid/react`'s `styles.css`; colors live in `@hbfs-grid/themes`' `light.css` / `dark.css`.
+`:where([data-bmesh-theme=...] .bmesh-select-all-banner)` selectors. Structural layout lives in
+`@bmesh/react`'s `styles.css`; colors live in `@bmesh/themes`' `light.css` / `dark.css`.
 
 ## The click model
 
-The selection reducer applies these rules (see `@hbfs-grid/react`'s `selection-reducer.ts`):
+The selection reducer applies these rules (see `@bmesh/react`'s `selection-reducer.ts`):
 
 - **Plain click** demotes any all-matching selection to a single explicit row.
 - **Ctrl/Cmd-click** on an all-matching selection toggles the row's membership in

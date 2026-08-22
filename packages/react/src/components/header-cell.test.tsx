@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { NormalizedColumn } from "@hbfs-grid/core";
+import type { NormalizedColumn } from "@bmesh/core";
 import { HeaderCell } from "./header-cell";
 
 interface Row {
@@ -34,9 +34,9 @@ describe("<HeaderCell>", () => {
     const header = screen.getByRole("columnheader");
     expect(header.getAttribute("aria-colindex")).toBe("2");
     expect(header.getAttribute("aria-sort")).toBe("descending");
-    expect(header.getAttribute("data-hbfs-grid-column-id")).toBe("amount");
-    expect(header.getAttribute("data-hbfs-grid-column-type")).toBe("number");
-    expect(header.getAttribute("data-hbfs-grid-sort-direction")).toBe("desc");
+    expect(header.getAttribute("data-bmesh-column-id")).toBe("amount");
+    expect(header.getAttribute("data-bmesh-column-type")).toBe("number");
+    expect(header.getAttribute("data-bmesh-sort-direction")).toBe("desc");
     expect((header as HTMLElement).style.width).toBe("160px");
     expect(screen.getByLabelText("Sort priority 2").textContent).toBe("2");
     const resize = screen.getByRole("separator", { name: "Resize Amount" });
@@ -55,7 +55,7 @@ describe("<HeaderCell>", () => {
 
     render(<HeaderCell<Row> column={currencyColumn} ariaColIndex={1} label="Amount" width={120} />);
 
-    expect(screen.getByRole("columnheader").getAttribute("data-hbfs-grid-column-type")).toBe(
+    expect(screen.getByRole("columnheader").getAttribute("data-bmesh-column-type")).toBe(
       "currency",
     );
   });

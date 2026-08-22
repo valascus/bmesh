@@ -1,18 +1,18 @@
-# @hbfs-grid/export-excel
+# @bmesh/export-excel
 
-**Tier: Optional integration.** Excel (XLSX) export for hbfs-grid via ExcelJS. ExcelJS is a **peer dependency** — install it alongside this package.
+**Tier: Optional integration.** Excel (XLSX) export for bmesh via ExcelJS. ExcelJS is a **peer dependency** — install it alongside this package.
 
 ## Install
 
 ```sh
-npm install @hbfs-grid/export-excel @hbfs-grid/core exceljs
+npm install @bmesh/export-excel @bmesh/core exceljs
 ```
 
 ## Minimal example
 
 ```ts
-import { buildExcelWorkbook } from "@hbfs-grid/export-excel";
-import { downloadBlob } from "@hbfs-grid/react";
+import { buildExcelWorkbook } from "@bmesh/export-excel";
+import { downloadBlob } from "@bmesh/react";
 
 const result = await api.exportData({
   format: "xlsx",
@@ -33,5 +33,5 @@ Numbers and Dates are written as native typed cells; only string cells are formu
 
 ## Docs
 
-See the [hbfs-grid documentation](https://hbfs-grid-io.github.io/hbfs-grid/) and the
-[export & print](https://hbfs-grid-io.github.io/hbfs-grid/export-print/) guide.
+See the [bmesh documentation](https://valascus.github.io/bmesh/) and the
+[export & print](https://valascus.github.io/bmesh/export-print/) guide.

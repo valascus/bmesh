@@ -1,4 +1,4 @@
-import type { AggregationResult, NormalizedColumn } from "@hbfs-grid/core";
+import type { AggregationResult, NormalizedColumn } from "@bmesh/core";
 import { computeAriaColIndex } from "../aria/aria-attrs";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
@@ -53,19 +53,15 @@ export const GroupRow = <TRow,>({
         key={column.id}
         role="gridcell"
         aria-colindex={ariaColIndex}
-        className={
-          groupCell
-            ? "hbfs-grid-cell hbfs-grid-group-cell"
-            : "hbfs-grid-cell hbfs-grid-group-aggregation"
-        }
-        data-hbfs-grid-column-id={column.id}
+        className={groupCell ? "bmesh-cell bmesh-group-cell" : "bmesh-cell bmesh-group-aggregation"}
+        data-bmesh-column-id={column.id}
         style={{ width: widths[column.id] ?? 120 }}
       >
         {groupCell ? (
           <>
             <button
               type="button"
-              className="hbfs-grid-group-toggle"
+              className="bmesh-group-toggle"
               aria-expanded={expanded}
               aria-label={`${expanded ? "Collapse" : "Expand"} group ${label}`}
               onClick={onToggle}
@@ -73,7 +69,7 @@ export const GroupRow = <TRow,>({
               <span aria-hidden="true">{expanded ? "▾" : "▸"}</span>
               <span>{label}</span>
             </button>
-            <span className="hbfs-grid-group-count">{rowCount}</span>
+            <span className="bmesh-group-count">{rowCount}</span>
           </>
         ) : hasAggregation ? (
           String(aggregation)
@@ -84,7 +80,7 @@ export const GroupRow = <TRow,>({
 
   return (
     <div
-      className="hbfs-grid-row-positioner"
+      className="bmesh-row-positioner"
       style={{
         position: "absolute",
         insetInlineStart: 0,
@@ -99,8 +95,8 @@ export const GroupRow = <TRow,>({
         aria-rowindex={ariaRowIndex}
         aria-level={level + 1}
         aria-expanded={expanded}
-        data-hbfs-grid-row-id={rowId}
-        className="hbfs-grid-row hbfs-grid-group-row"
+        data-bmesh-row-id={rowId}
+        className="bmesh-row bmesh-group-row"
       >
         <PinnedColumnPane side="start">
           {columns.start.map((column, index) =>
@@ -116,15 +112,15 @@ export const GroupRow = <TRow,>({
             ),
           )}
         </PinnedColumnPane>
-        <div className="hbfs-grid-row-main hbfs-grid-group-row-main">
+        <div className="bmesh-row-main bmesh-group-row-main">
           <div
-            className="hbfs-grid-row-inner"
+            className="bmesh-row-inner"
             style={{ width: horizontalTotalWidth, transform: `translateX(${-scrollLeft}px)` }}
           >
             {columns.main.map((column, index) => (
               <div
                 key={column.id}
-                className="hbfs-grid-cell-positioner"
+                className="bmesh-cell-positioner"
                 style={{
                   position: "absolute",
                   insetInlineStart: horizontalOffsets[column.id] ?? 0,

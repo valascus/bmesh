@@ -1,25 +1,25 @@
 {
-  "name": "@hbfs-grid/finance",
+  "name": "@bmesh/finance",
   "version": "0.0.0",
-  "description": "Account-focused presentational cells and column builders for hbfs-grid (status, confidence, delta).",
+  "description": "Account-focused presentational cells and column builders for bmesh (status, confidence, delta).",
   "keywords": [
+    "bmesh",
     "cells",
     "columns",
     "data-grid",
-    "hbfs-grid",
     "react",
     "account",
     "typescript"
   ],
-  "homepage": "https://github.com/hbfs-grid-io/hbfs-grid#readme",
+  "homepage": "https://github.com/valascus/bmesh#readme",
   "bugs": {
-    "url": "https://github.com/hbfs-grid-io/hbfs-grid/issues"
+    "url": "https://github.com/valascus/bmesh/issues"
   },
   "license": "MIT",
-  "author": "hbfs-grid contributors",
+  "author": "bmesh contributors",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/hbfs-grid-io/hbfs-grid.git",
+    "url": "git+https://github.com/valascus/bmesh.git",
     "directory": "packages/finance"
   },
   "files": [
@@ -38,11 +38,11 @@
     "access": "public"
   },
   "scripts": {
-    "build": "cd ../.. && HBFS_GRID_TSDOWN_PACKAGE=finance bun run build:packages"
+    "build": "cd ../.. && BMESH_TSDOWN_PACKAGE=finance bun run build:packages"
   },
   "peerDependencies": {
-    "@hbfs-grid/core": "*",
-    "@hbfs-grid/react": "*",
+    "@bmesh/core": "*",
+    "@bmesh/react": "*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

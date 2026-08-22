@@ -7,7 +7,7 @@ import { defineConfig } from "tsdown";
 
 const rootDir = dirname(fileURLToPath(import.meta.url));
 const fromRoot = (...segments: string[]): string => join(rootDir, ...segments);
-const packageFilter = process.env.HBFS_GRID_TSDOWN_PACKAGE;
+const packageFilter = process.env.BMESH_TSDOWN_PACKAGE;
 
 const packageNames = readdirSync(fromRoot("packages"), { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
@@ -77,8 +77,8 @@ export default defineConfig(
     platform: "neutral",
     deps: {
       neverBundle: [
-        "@hbfs-grid/core",
-        "@hbfs-grid/react",
+        "@bmesh/core",
+        "@bmesh/react",
         // Externalize the whole BaseUI scope (every `@base-ui/react/*` subpath
         // plus its internals such as `@base-ui/utils`) so its transitive
         // CJS-only dep `use-sync-external-store` is never bundled into our ESM
@@ -87,11 +87,11 @@ export default defineConfig(
         /^@base-ui\//,
         "use-sync-external-store",
         /^use-sync-external-store\//,
-        // ExcelJS is a peer dependency of @hbfs-grid/export-excel; bundling it
+        // ExcelJS is a peer dependency of @bmesh/export-excel; bundling it
         // inlines its CJS `require("crypto")`/Node built-ins, which throw under
         // pure ESM. Keep it external so the consumer's own copy resolves.
         "exceljs",
-        // i18next is a peer dependency of @hbfs-grid/i18n-i18next (type-only today,
+        // i18next is a peer dependency of @bmesh/i18n-i18next (type-only today,
         // externalized defensively so a future runtime import is never bundled).
         "i18next",
         "react",

@@ -58,8 +58,8 @@ const projectState = <TRow>(
   return out;
 };
 
-const DATE_TAG = "$hbfs-gridDate";
-const BIGINT_TAG = "$hbfs-gridBigInt";
+const DATE_TAG = "$bmeshDate";
+const BIGINT_TAG = "$bmeshBigInt";
 
 const replacer = (_key: string, value: unknown): unknown => {
   if (typeof value === "bigint") {
@@ -92,7 +92,7 @@ const tagSpecialValues = (value: unknown): unknown => {
 
 // Revive Date / bigint envelopes. An object is only treated as a tag when it has
 // EXACTLY ONE own key equal to the tag — otherwise a user value such as
-// `{ $hbfs-gridDate: "x", label: 1 }` would be silently corrupted. May throw (e.g.
+// `{ $bmeshDate: "x", label: 1 }` would be silently corrupted. May throw (e.g.
 // `BigInt("not-a-number")`); callers run it inside a try/catch.
 const reviveSpecialValues = (value: unknown): unknown => {
   if (Array.isArray(value)) {
@@ -144,7 +144,7 @@ export const serializeState = <TRow>(
   const projected = projectState(state, opts);
   const tagged = tagSpecialValues(projected);
   // tagSpecialValues already converted the contract's only non-plain values (Date, bigint)
-  // into plain `{ $hbfs-gridDate }` / `{ $hbfs-gridBigInt }` envelopes, so anything still rejected
+  // into plain `{ $bmeshDate }` / `{ $bmeshBigInt }` envelopes, so anything still rejected
   // here (function, symbol, undefined) is a genuinely non-serializable value smuggled into a
   // filter/value. Fail loudly with a typed error rather than emitting silently-dropped output.
   const valid = validateSerializableValue(tagged);

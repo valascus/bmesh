@@ -1,6 +1,6 @@
-import type { ColumnOverlay, NormalizedColumn } from "@hbfs-grid/core";
+import type { ColumnOverlay, NormalizedColumn } from "@bmesh/core";
 import type { ReactNode } from "react";
-import type { RenderContext } from "./hbfs-grid-props";
+import type { RenderContext } from "./bmesh-props";
 
 export interface CellRendererProps<TRow> {
   value: unknown;

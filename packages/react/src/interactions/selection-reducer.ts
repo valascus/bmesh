@@ -1,4 +1,4 @@
-import type { CellRef, RangeSelection, Selection } from "@hbfs-grid/core";
+import type { CellRef, RangeSelection, Selection } from "@bmesh/core";
 
 export type ExplicitSelection<TRow> = Extract<Selection<TRow>, { kind: "explicit" }>;
 

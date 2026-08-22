@@ -1,4 +1,4 @@
-import { getSelectedRowCount, type GridApi, type Selection } from "@hbfs-grid/core";
+import { getSelectedRowCount, type GridApi, type Selection } from "@bmesh/core";
 import { readMessage } from "../i18n/read-message";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 

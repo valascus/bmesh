@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultMessages } from "@hbfs-grid/core";
+import { defaultMessages } from "@bmesh/core";
 import { defaultFilterMessages } from "./filter-messages";
 import { columnMenuMessageFallbacks } from "./column-menu";
 
@@ -12,11 +12,11 @@ describe("base-ui catalog-derived fallbacks", () => {
     }
   });
 
-  it("columnMenuMessageFallbacks match the core catalog under the hbfs-grid.columnMenu prefix", () => {
+  it("columnMenuMessageFallbacks match the core catalog under the bmesh.columnMenu prefix", () => {
     for (const key of Object.keys(
       columnMenuMessageFallbacks,
     ) as (keyof typeof columnMenuMessageFallbacks)[]) {
-      expect(columnMenuMessageFallbacks[key]).toBe(defaultMessages[`hbfs-grid.columnMenu.${key}`]);
+      expect(columnMenuMessageFallbacks[key]).toBe(defaultMessages[`bmesh.columnMenu.${key}`]);
     }
   });
 });

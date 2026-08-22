@@ -1,6 +1,6 @@
 export { ActionsCell } from "./components/actions-cell";
-export { HBFSGrid } from "./components/hbfs-grid";
-export { HBFSGridToolbar } from "./components/grid-toolbar";
+export { BMesh } from "./components/bmesh";
+export { BMeshToolbar } from "./components/grid-toolbar";
 export {
   clearAllSorts,
   clearColumnSort,
@@ -44,11 +44,11 @@ export { useSelectionBanner } from "./selection/use-selection-banner";
 export type { SelectionBannerContext, SelectionBannerCopy } from "./selection/use-selection-banner";
 export type { ActionsCellProps } from "./components/actions-cell";
 export type { CycleColumnSortOptions } from "./column-ui/column-actions";
-export type { HBFSGridToolbarProps } from "./components/grid-toolbar";
+export type { BMeshToolbarProps } from "./components/grid-toolbar";
 export type { FormatChipLabelInput } from "./filtering/format-chip-label";
 export type {
-  HBFSGridProps,
-  HBFSGridSlots,
+  BMeshProps,
+  BMeshSlots,
   ColumnFilterSlotContext,
   ColumnHeaderSlotContext,
   DetailRendererContext,
@@ -56,7 +56,7 @@ export type {
   GridToolbarSelectionContext,
   MessageReader,
   RenderContext,
-} from "./types/hbfs-grid-props";
+} from "./types/bmesh-props";
 export type {
   CellRendererProps,
   CustomRendererRegistry,

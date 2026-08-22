@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultFormatValue } from "@hbfs-grid/core";
+import { defaultFormatValue } from "@bmesh/core";
 
 describe("React wiring: defaultFormatValue", () => {
   it("imports and resolves at runtime", () => {

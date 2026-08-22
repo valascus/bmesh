@@ -1,25 +1,25 @@
 {
-  "name": "@hbfs-grid/core",
+  "name": "@bmesh/core",
   "version": "0.0.0",
   "description": "Framework-agnostic, headless data-grid contracts and runtime for large datasets and finance workflows.",
   "keywords": [
+    "bmesh",
     "data-grid",
-    "hbfs-grid",
     "headless",
     "account",
     "table",
     "typescript",
     "virtualization"
   ],
-  "homepage": "https://github.com/hbfs-grid-io/hbfs-grid#readme",
+  "homepage": "https://github.com/valascus/bmesh#readme",
   "bugs": {
-    "url": "https://github.com/hbfs-grid-io/hbfs-grid/issues"
+    "url": "https://github.com/valascus/bmesh/issues"
   },
   "license": "MIT",
-  "author": "hbfs-grid contributors",
+  "author": "bmesh contributors",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/hbfs-grid-io/hbfs-grid.git",
+    "url": "git+https://github.com/valascus/bmesh.git",
     "directory": "packages/core"
   },
   "files": [

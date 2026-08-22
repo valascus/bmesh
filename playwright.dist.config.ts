@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "apps/examples/tests",
-  testMatch: /hbfs-grid-dist\.spec\.ts/,
+  testMatch: /bmesh-dist\.spec\.ts/,
   reporter: "list",
   use: {
     baseURL: "http://127.0.0.1:48318",

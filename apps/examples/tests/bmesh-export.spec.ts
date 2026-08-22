@@ -3,8 +3,8 @@ import { expect, test } from "@playwright/test";
 
 test("exports the full filtered set to CSV with RFC-4180 CRLF rows", async ({ page }) => {
   await page.goto("/?example=export");
-  await expect(page.locator("[data-hbfs-grid-root]")).toBeVisible();
-  await expect(page.locator('[data-hbfs-grid-row-id="0"]')).toBeVisible();
+  await expect(page.locator("[data-bmesh-root]")).toBeVisible();
+  await expect(page.locator('[data-bmesh-row-id="0"]')).toBeVisible();
 
   await page.getByTestId("export-csv").click();
 
@@ -24,18 +24,18 @@ test("print mode devirtualizes then restores", async ({ page }) => {
     window.print = () => window.dispatchEvent(new Event("afterprint"));
   });
   await page.goto("/?example=export");
-  await expect(page.locator("[data-hbfs-grid-root]")).toBeVisible();
+  await expect(page.locator("[data-bmesh-root]")).toBeVisible();
 
   await page.getByTestId("print-grid").click();
 
   // After restore, the transient print-mode class must be gone and rows still render.
-  await expect(page.locator(".hbfs-grid.hbfs-grid-print-mode")).toHaveCount(0);
-  await expect(page.locator("[data-hbfs-grid-row-id]").first()).toBeVisible();
+  await expect(page.locator(".bmesh.bmesh-print-mode")).toHaveCount(0);
+  await expect(page.locator("[data-bmesh-row-id]").first()).toBeVisible();
 });
 
 test("the export menu has no accessibility violations when open", async ({ page }) => {
   await page.goto("/?example=export");
-  await expect(page.locator("[data-hbfs-grid-root]")).toBeVisible();
+  await expect(page.locator("[data-bmesh-root]")).toBeVisible();
 
   await page
     .getByRole("button", { name: /export/i })
@@ -46,7 +46,7 @@ test("the export menu has no accessibility violations when open", async ({ page 
   // Scope the scan to the menu subtree: this test verifies the export menu's own accessibility
   // (roles, names, contrast, states). A full-page scan instead flags BaseUI's portal patterns —
   // the menu is portaled outside <main> (axe `region`) and BaseUI adds aria-hidden focus-guard
-  // sentinels (axe `aria-hidden-focus`) — both upstream implementation details, not hbfs-grid markup.
-  const results = await new AxeBuilder({ page }).include("[data-hbfs-grid-export-menu]").analyze();
+  // sentinels (axe `aria-hidden-focus`) — both upstream implementation details, not bmesh markup.
+  const results = await new AxeBuilder({ page }).include("[data-bmesh-export-menu]").analyze();
   expect(results.violations).toEqual([]);
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
+import { BMesh, useGridApi } from "@bmesh/react";
 import "./styles";
 import {
   columnOverlays,
@@ -26,9 +26,9 @@ export const ConditionalExample = () => {
   }, [api]);
 
   return (
-    <ExampleShell title="hbfs-grid — conditional formatting">
+    <ExampleShell title="bmesh — conditional formatting">
       <GridFrame>
-        <HBFSGrid api={api} />
+        <BMesh api={api} />
       </GridFrame>
     </ExampleShell>
   );

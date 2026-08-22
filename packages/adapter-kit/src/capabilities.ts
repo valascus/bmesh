@@ -8,7 +8,7 @@ import type {
   PaginationMode,
   SortingCapabilities,
   TotalCountPrecision,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 
 /**
  * Deep-partial input describing the capabilities an adapter honors. Every field

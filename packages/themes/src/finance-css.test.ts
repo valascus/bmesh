@@ -14,7 +14,7 @@ const selectors = (): string[] => {
   return found;
 };
 
-describe("@hbfs-grid/themes finance.css", () => {
+describe("@bmesh/themes finance.css", () => {
   it("uses only zero-specificity :where() selectors", () => {
     const found = selectors();
     expect(found.length).toBeGreaterThan(0);
@@ -28,34 +28,34 @@ describe("@hbfs-grid/themes finance.css", () => {
 
   it("defines a tone badge rule for every finance tone", () => {
     for (const tone of ["danger", "success", "warning", "info", "neutral"]) {
-      expect(css).toContain(`.hbfs-grid-cell-tone-${tone}`);
-      expect(css).toContain(`var(--hbfs-grid-tone-${tone}-bg)`);
-      expect(css).toContain(`var(--hbfs-grid-tone-${tone}-fg)`);
-      expect(css).toContain(`var(--hbfs-grid-tone-${tone}-border)`);
+      expect(css).toContain(`.bmesh-cell-tone-${tone}`);
+      expect(css).toContain(`var(--bmesh-tone-${tone}-bg)`);
+      expect(css).toContain(`var(--bmesh-tone-${tone}-fg)`);
+      expect(css).toContain(`var(--bmesh-tone-${tone}-border)`);
     }
   });
 
-  it("binds the confidence fill to --hbfs-grid-confidence-value", () => {
-    expect(css).toContain("--hbfs-grid-confidence-value");
-    expect(css).toContain(".hbfs-grid-cell-finance-confidence-fill");
+  it("binds the confidence fill to --bmesh-confidence-value", () => {
+    expect(css).toContain("--bmesh-confidence-value");
+    expect(css).toContain(".bmesh-cell-finance-confidence-fill");
   });
 
   it("defines the four row-convention classes", () => {
     for (const state of ["break", "matched", "pending", "escalated"]) {
-      expect(css).toContain(`.hbfs-grid-row-${state}`);
+      expect(css).toContain(`.bmesh-row-${state}`);
     }
   });
 
   it("carries no raw hex colors — all colors resolve through tokens", () => {
-    // Every color value must come from a --hbfs-grid-* token (var(...)), never a literal hex.
+    // Every color value must come from a --bmesh-* token (var(...)), never a literal hex.
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 
-  it("references only --hbfs-grid-* custom properties", () => {
+  it("references only --bmesh-* custom properties", () => {
     const vars = css.match(/var\((--[a-z0-9-]+)/gi) ?? [];
     expect(vars.length).toBeGreaterThan(0);
     for (const reference of vars) {
-      expect(reference.startsWith("var(--hbfs-grid-")).toBe(true);
+      expect(reference.startsWith("var(--bmesh-")).toBe(true);
     }
   });
 });

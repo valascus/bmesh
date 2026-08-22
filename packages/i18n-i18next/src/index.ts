@@ -1,11 +1,11 @@
 import {
-  HBFS_GRID_MESSAGE_KEYS,
+  BMESH_MESSAGE_KEYS,
   defaultMessages,
-  type HBFSGridMessages,
-  type HBFSGridMessageValue,
+  type BMeshMessages,
+  type BMeshMessageValue,
   type CldrVariantRecord,
   type GridApi,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 import type { TFunction } from "i18next";
 
 /**
@@ -30,7 +30,7 @@ export interface I18nextLike {
 export interface BindGridToI18nextOptions {
   /** i18next namespace; prefixed as `${namespace}:${key}` when reading. */
   namespace?: string;
-  /** Key prefix applied before the namespace separator, e.g. "hbfs-grid". */
+  /** Key prefix applied before the namespace separator, e.g. "bmesh". */
   keyPrefix?: string;
   /** Sync the grid locale from `i18n.language`. Default true. */
   syncLocale?: boolean;
@@ -69,7 +69,7 @@ const buildKey = (key: string, opts: BindGridToI18nextOptions): string => {
   return opts.namespace ? `${opts.namespace}:${prefixed}` : prefixed;
 };
 
-const isVariantRecord = (value: HBFSGridMessageValue): value is CldrVariantRecord =>
+const isVariantRecord = (value: BMeshMessageValue): value is CldrVariantRecord =>
   typeof value === "object" && value !== null;
 
 /**
@@ -154,15 +154,15 @@ const sync = <TRow>(
 ): void => {
   const map = opts.mapLanguageToLocale ?? mapLanguageToLocale;
   const locale = map(language);
-  const messages: Record<string, HBFSGridMessageValue> = {};
-  for (const key of HBFS_GRID_MESSAGE_KEYS) {
-    const fallback: HBFSGridMessageValue = defaultMessages[key];
+  const messages: Record<string, BMeshMessageValue> = {};
+  for (const key of BMESH_MESSAGE_KEYS) {
+    const fallback: BMeshMessageValue = defaultMessages[key];
     const i18nextKey = buildKey(key, opts);
     messages[key] = isVariantRecord(fallback)
       ? buildVariantRecord(i18n, i18nextKey, fallback, locale)
       : translate(i18n, i18nextKey, fallback);
   }
-  const setResult = api.setMessages(messages as HBFSGridMessages);
+  const setResult = api.setMessages(messages as BMeshMessages);
   if (!setResult.ok) throw setResult.error;
   if (opts.syncLocale !== false) {
     const localeResult = api.setLocale(locale);

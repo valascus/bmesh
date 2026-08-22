@@ -8,8 +8,8 @@ import type {
   GridSnapshot,
   NormalizedColumn,
   RowAction,
-} from "@hbfs-grid/core";
-import { isRowSelected as isDataRowSelected } from "@hbfs-grid/core";
+} from "@bmesh/core";
+import { isRowSelected as isDataRowSelected } from "@bmesh/core";
 import { useCustomRenderers } from "../hooks/use-grid-api-context";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import type { RangeMembershipPredicate } from "../interactions/selection-reducer";
@@ -19,7 +19,7 @@ import { handleCellContextMenu } from "../interactions/context-menu-events";
 import { ActionsCell } from "./actions-cell";
 import { DefaultTextCell, FLASH_DURATION_MS } from "./default-text-cell";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
-import type { HBFSGridSlots, RenderContext } from "../types/hbfs-grid-props";
+import type { BMeshSlots, RenderContext } from "../types/bmesh-props";
 
 const DEFAULT_ACTIONS_DISPLAY_MAX = 2;
 
@@ -47,7 +47,7 @@ export interface CellProps<TRow> {
   interactions: GridInteractionHandlers;
   rangeMembershipPredicates: readonly RangeMembershipPredicate[];
   actionsDisplayMax?: number | undefined;
-  requestConfirm?: HBFSGridSlots<TRow>["requestConfirm"];
+  requestConfirm?: BMeshSlots<TRow>["requestConfirm"];
 }
 
 const subtypeOf = <TRow,>(column: NormalizedColumn<TRow>): string | undefined => {
@@ -170,10 +170,10 @@ export const Cell = <TRow,>({
     rangeMembershipPredicates.some((isInRange) => isInRange({ rowId, columnId: column.id }));
   const isSelected = isRowSelected || isInRangeSelection;
   const className = [
-    "hbfs-grid-cell",
-    isFocused ? "hbfs-grid-cell-focused" : "",
-    isRowSelected ? "hbfs-grid-cell-selected" : "",
-    isInRangeSelection ? "hbfs-grid-cell-range-selected" : "",
+    "bmesh-cell",
+    isFocused ? "bmesh-cell-focused" : "",
+    isRowSelected ? "bmesh-cell-selected" : "",
+    isInRangeSelection ? "bmesh-cell-range-selected" : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -225,9 +225,9 @@ export const Cell = <TRow,>({
         aria-current={isFocused ? "true" : undefined}
         tabIndex={isFocused ? -1 : undefined}
         className={className}
-        data-hbfs-grid-column-id={column.id}
-        data-hbfs-grid-column-type={columnTypeOf(column)}
-        data-hbfs-grid-focused={isFocused ? "true" : undefined}
+        data-bmesh-column-id={column.id}
+        data-bmesh-column-type={columnTypeOf(column)}
+        data-bmesh-focused={isFocused ? "true" : undefined}
         {...interactionAttrs}
       >
         {overlay.renderCell({ value, row: currentRow, rowId, column, ctx })}
@@ -246,9 +246,9 @@ export const Cell = <TRow,>({
         aria-current={isFocused ? "true" : undefined}
         tabIndex={isFocused ? -1 : undefined}
         className={className}
-        data-hbfs-grid-column-id={column.id}
-        data-hbfs-grid-column-type={columnTypeOf(column)}
-        data-hbfs-grid-focused={isFocused ? "true" : undefined}
+        data-bmesh-column-id={column.id}
+        data-bmesh-column-type={columnTypeOf(column)}
+        data-bmesh-focused={isFocused ? "true" : undefined}
         {...interactionAttrs}
       >
         <Registered value={value} row={currentRow} rowId={rowId} column={column} ctx={ctx} />
@@ -264,8 +264,8 @@ export const Cell = <TRow,>({
         role="gridcell"
         aria-colindex={ariaColIndex}
         className={className}
-        data-hbfs-grid-column-id={column.id}
-        data-hbfs-grid-column-type={columnTypeOf(column)}
+        data-bmesh-column-id={column.id}
+        data-bmesh-column-type={columnTypeOf(column)}
         {...interactionAttrs}
       >
         <ActionsCell

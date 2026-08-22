@@ -1,16 +1,16 @@
-# hbfs-grid
+# bmesh
 
 > A framework-agnostic, headless TypeScript data grid for large datasets and account
-> workflows. Required neutral packages: @hbfs-grid/core (pure logic) and @hbfs-grid/react (structural
-> CSS-only React shell). Optional batteries: @hbfs-grid/themes, @hbfs-grid/base-ui, @hbfs-grid/finance,
-> @hbfs-grid/adapter-kit, @hbfs-grid/adapter-rest, @hbfs-grid/adapter-devextreme-datasource-loader,
-> @hbfs-grid/export-excel, @hbfs-grid/i18n-i18next, @hbfs-grid/multi-grid.
+> workflows. Required neutral packages: @bmesh/core (pure logic) and @bmesh/react (structural
+> CSS-only React shell). Optional batteries: @bmesh/themes, @bmesh/base-ui, @bmesh/finance,
+> @bmesh/adapter-kit, @bmesh/adapter-rest, @bmesh/adapter-devextreme-datasource-loader,
+> @bmesh/export-excel, @bmesh/i18n-i18next, @bmesh/multi-grid.
 
 ## Docs
 
-- [Getting started](https://server-solutions.github.io/hbfs-grid/getting-started): Install and render a grid.
-- [Headless vs batteries-included](https://server-solutions.github.io/hbfs-grid/headless-vs-batteries): What runs without any styling and what each battery adds.
-- [FAQ](https://server-solutions.github.io/hbfs-grid/faq): Scope, batteries, adapters, accessibility.
-- [Migration](https://server-solutions.github.io/hbfs-grid/migration): From DevExtreme or a hand-rolled table.
-- [Recipes](https://server-solutions.github.io/hbfs-grid/recipes): Task-oriented snippets.
-- [API reference](https://server-solutions.github.io/hbfs-grid/api): Generated TypeDoc appendix for @hbfs-grid/core and @hbfs-grid/react.
+- [Getting started](https://valascus.github.io/bmesh/getting-started): Install and render a grid.
+- [Headless vs batteries-included](https://valascus.github.io/bmesh/headless-vs-batteries): What runs without any styling and what each battery adds.
+- [FAQ](https://valascus.github.io/bmesh/faq): Scope, batteries, adapters, accessibility.
+- [Migration](https://valascus.github.io/bmesh/migration): From DevExtreme or a hand-rolled table.
+- [Recipes](https://valascus.github.io/bmesh/recipes): Task-oriented snippets.
+- [API reference](https://valascus.github.io/bmesh/api): Generated TypeDoc appendix for @bmesh/core and @bmesh/react.

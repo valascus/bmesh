@@ -1,4 +1,4 @@
-import { Operator, type ColumnDef } from "@hbfs-grid/core";
+import { Operator, type ColumnDef } from "@bmesh/core";
 import { describe, expect, it, vi } from "vitest";
 import { createRestAdapter } from "./create-rest-adapter";
 

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { CellFormatConfig, GridApi } from "@hbfs-grid/core";
+import type { CellFormatConfig, GridApi } from "@bmesh/core";
 import { useCellFormatComposer } from "./use-cell-format-composer";
 
 afterEach(() => cleanup());
@@ -25,7 +25,7 @@ const makeApi = (overrides: Partial<GridApi<Row>> = {}) =>
   }) as unknown as GridApi<Row>;
 
 const dangerConfig: CellFormatConfig<Row> = {
-  cellClassRules: { "hbfs-grid-cell-tone-danger": (value) => (value as number) < 0 },
+  cellClassRules: { "bmesh-cell-tone-danger": (value) => (value as number) < 0 },
 };
 
 const Harness = ({
@@ -45,13 +45,13 @@ const Harness = ({
     messages: {},
     config,
   });
-  return <div ref={ref} className="hbfs-grid-cell" data-testid="cell" />;
+  return <div ref={ref} className="bmesh-cell" data-testid="cell" />;
 };
 
 describe("useCellFormatComposer", () => {
   it("applies the derived cell tone class on mount", () => {
     const { getByTestId } = render(<Harness api={makeApi()} rowId="a" config={dangerConfig} />);
-    expect(getByTestId("cell").classList.contains("hbfs-grid-cell-tone-danger")).toBe(true);
+    expect(getByTestId("cell").classList.contains("bmesh-cell-tone-danger")).toBe(true);
   });
 
   it("re-derives on a subscribeRow tick", () => {
@@ -67,10 +67,10 @@ describe("useCellFormatComposer", () => {
     });
     const { getByTestId } = render(<Harness api={api} rowId="a" config={dangerConfig} />);
     const el = getByTestId("cell");
-    expect(el.classList.contains("hbfs-grid-cell-tone-danger")).toBe(true);
+    expect(el.classList.contains("bmesh-cell-tone-danger")).toBe(true);
     amount = 5;
     fire?.();
-    expect(el.classList.contains("hbfs-grid-cell-tone-danger")).toBe(false);
+    expect(el.classList.contains("bmesh-cell-tone-danger")).toBe(false);
   });
 
   it("re-derives for the new row when a pooled node's rowId changes (no stale tone)", () => {
@@ -78,9 +78,9 @@ describe("useCellFormatComposer", () => {
     const api = makeApi();
     const { getByTestId, rerender } = render(<Harness api={api} rowId="a" config={dangerConfig} />);
     const el = getByTestId("cell");
-    expect(el.classList.contains("hbfs-grid-cell-tone-danger")).toBe(true);
+    expect(el.classList.contains("bmesh-cell-tone-danger")).toBe(true);
     rerender(<Harness api={api} rowId="b" config={dangerConfig} />);
-    expect(el.classList.contains("hbfs-grid-cell-tone-danger")).toBe(false);
+    expect(el.classList.contains("bmesh-cell-tone-danger")).toBe(false);
   });
 
   it("does not subscribe when there is no format config", () => {

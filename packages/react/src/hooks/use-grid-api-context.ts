@@ -1,28 +1,28 @@
 import { createContext, useContext } from "react";
-import type { GridApi } from "@hbfs-grid/core";
+import type { GridApi } from "@bmesh/core";
 import type { CustomRendererRegistry } from "../types/react-column-overlay";
 
-interface HBFSGridContextValue<TRow> {
+interface BMeshContextValue<TRow> {
   api: GridApi<TRow>;
   customRenderers: CustomRendererRegistry<TRow>;
 }
 
-const HBFSGridContext = createContext<HBFSGridContextValue<unknown> | null>(null);
+const BMeshContext = createContext<BMeshContextValue<unknown> | null>(null);
 
-export const HBFSGridProvider = HBFSGridContext.Provider;
+export const BMeshProvider = BMeshContext.Provider;
 
 export const useGridApiContext = <TRow>(): GridApi<TRow> => {
-  const ctx = useContext(HBFSGridContext);
+  const ctx = useContext(BMeshContext);
   if (!ctx) {
-    throw new Error("<HBFSGrid> context is missing - call this hook inside a <HBFSGrid> subtree.");
+    throw new Error("<BMesh> context is missing - call this hook inside a <BMesh> subtree.");
   }
   return ctx.api as GridApi<TRow>;
 };
 
 export const useCustomRenderers = <TRow>(): CustomRendererRegistry<TRow> => {
-  const ctx = useContext(HBFSGridContext);
+  const ctx = useContext(BMeshContext);
   if (!ctx) {
-    throw new Error("<HBFSGrid> context is missing.");
+    throw new Error("<BMesh> context is missing.");
   }
   return ctx.customRenderers as CustomRendererRegistry<TRow>;
 };

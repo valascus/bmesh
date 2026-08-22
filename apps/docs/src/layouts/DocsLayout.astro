@@ -7,7 +7,7 @@ interface Props {
   description?: string;
 }
 
-const { title, description = "hbfs-grid documentation" } = Astro.props;
+const { title, description = "bmesh documentation" } = Astro.props;
 const base = import.meta.env.BASE_URL;
 const docs = (await getCollection("docs")).sort((a, b) => a.data.order - b.data.order);
 const groups = [
@@ -24,14 +24,14 @@ const groupHref = (id: string): string => `${base.replace(/\/$/, "")}/${id}`;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title} · hbfs-grid</title>
+    <title>{title} · bmesh</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
   </head>
   <body>
     <a href="#main" class="skip-link">Skip to content</a>
     <header class="docs-header">
-      <a href={base} class="docs-brand"><strong>hbfs-grid</strong></a>
+      <a href={base} class="docs-brand"><strong>bmesh</strong></a>
       <Search id="search" className="docs-search" data-pagefind-ui />
     </header>
     <div class="docs-shell">

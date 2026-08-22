@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
+import { BMesh, useGridApi } from "@bmesh/react";
 import "./styles";
 import {
   columns,
@@ -16,7 +16,7 @@ import { ExampleShell, GridFrame } from "./example-shell";
  * Live: a Start/Stop ticker that mutates a window of visible rows' amounts on an interval and
  * re-publishes via `adapter.setData`, producing direction-aware cell flashes. A "Catching up…"
  * indicator reflects the core `events.liveBackpressure` signal. DEV globals (incl. `patchRow`)
- * are exposed for hbfs-grid-live-flash.spec.
+ * are exposed for bmesh-live-flash.spec.
  */
 export const LiveExample = () => {
   const [adapter] = useState(() => makeAdapter({ rows: sampleRows, columns }));
@@ -75,7 +75,7 @@ export const LiveExample = () => {
 
   return (
     <ExampleShell
-      title="hbfs-grid — live updates"
+      title="bmesh — live updates"
       toolbarExtras={
         <>
           <button type="button" onClick={patchRandomCell}>
@@ -91,7 +91,7 @@ export const LiveExample = () => {
       }
     >
       <GridFrame>
-        <HBFSGrid api={api} />
+        <BMesh api={api} />
       </GridFrame>
     </ExampleShell>
   );

@@ -1,27 +1,27 @@
-# @hbfs-grid/i18n-i18next
+# @bmesh/i18n-i18next
 
 **Tier: Optional integration.** A thin bridge between
-[i18next](https://www.i18next.com/) and a `@hbfs-grid/core` grid. It resolves the core
-message catalog (`HBFS_GRID_MESSAGE_KEYS`) through an i18next instance, pushes the
+[i18next](https://www.i18next.com/) and a `@bmesh/core` grid. It resolves the core
+message catalog (`BMESH_MESSAGE_KEYS`) through an i18next instance, pushes the
 resolved strings into the grid with `GridApi.setMessages`, maps the active i18next
 language to a BCP-47 locale with `GridApi.setLocale`, and keeps both in sync as the
 user switches languages — without recreating the grid.
 
-`i18next` is a **peer dependency** of this package only; `@hbfs-grid/core`,
-`@hbfs-grid/react`, and `@hbfs-grid/base-ui` never import it.
+`i18next` is a **peer dependency** of this package only; `@bmesh/core`,
+`@bmesh/react`, and `@bmesh/base-ui` never import it.
 
 ## Install
 
 ```sh
-bun add @hbfs-grid/i18n-i18next i18next
+bun add @bmesh/i18n-i18next i18next
 ```
 
 ## Usage
 
 ```ts
 import i18next from "i18next";
-import { createGrid } from "@hbfs-grid/core";
-import { bindGridToI18next } from "@hbfs-grid/i18n-i18next";
+import { createGrid } from "@bmesh/core";
+import { bindGridToI18next } from "@bmesh/i18n-i18next";
 
 await i18next.init({
   lng: "de",
@@ -46,7 +46,7 @@ On `languageChanged`, the bridge re-resolves the catalog and re-applies the new
 locale. Mounted cells re-format imperatively via the core format-epoch fan-out.
 
 Each lookup passes the core English default as i18next's `defaultValue`, so a key
-your i18next resources do not define falls back to the `@hbfs-grid/core` catalog
+your i18next resources do not define falls back to the `@bmesh/core` catalog
 default instead of leaking the raw key string into the grid.
 
 If `i18next.language` is still undefined when you bind (e.g. before `init()`
@@ -87,14 +87,14 @@ contract just as well.
 
 Count-bearing keys (`grid.loadedRows`, `grid.selectedRows`, `grid.rangeSelected`,
 `grid.copiedCells`, `grid.copiedCellsWithSkipped`, `grid.bulkActionRun`) ship in
-`@hbfs-grid/core` as CLDR variant records. Rather than flattening them with a single
+`@bmesh/core` as CLDR variant records. Rather than flattening them with a single
 `i18next.t(key)` call — which would permanently collapse every plural to one
 form and defeat core's `Intl.PluralRules` resolution — the bridge resolves each
 CLDR category active for the locale (via `Intl.PluralRules`) through
 `i18next.t(key, { count })` and assembles a core variant record
 (`{ one?, few?, many?, other, … }`). Placeholder tokens (`{rowCount}` etc.) are
 **not** interpolated by the bridge: `count` selects the plural form while the
-token survives for `@hbfs-grid/core` to interpolate at announcement time.
+token survives for `@bmesh/core` to interpolate at announcement time.
 
 The result keeps core's `Intl.PluralRules` path active, so both i18next users and
 non-i18next consumers (which read the pushed variant records directly via
@@ -103,5 +103,5 @@ all can instead store core CLDR variant records via `setMessages` directly.
 
 ## Docs
 
-See the [hbfs-grid documentation](https://hbfs-grid-io.github.io/hbfs-grid/) and the
-[i18n](https://hbfs-grid-io.github.io/hbfs-grid/i18n/) guide.
+See the [bmesh documentation](https://valascus.github.io/bmesh/) and the
+[i18n](https://valascus.github.io/bmesh/i18n/) guide.

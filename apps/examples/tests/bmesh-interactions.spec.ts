@@ -3,14 +3,14 @@ import { expect, test, type Page } from "@playwright/test";
 const waitForGrid = async (page: Page): Promise<void> => {
   await page.goto("/?example=interactions");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
-  await expect(page.locator("[data-hbfs-grid-root]")).toBeVisible();
-  await expect(page.locator('[data-hbfs-grid-row-id="0"]')).toBeVisible();
+  await expect(page.locator("[data-bmesh-root]")).toBeVisible();
+  await expect(page.locator('[data-bmesh-row-id="0"]')).toBeVisible();
 };
 
-const row = (page: Page, rowId: string) => page.locator(`[data-hbfs-grid-row-id="${rowId}"]`);
+const row = (page: Page, rowId: string) => page.locator(`[data-bmesh-row-id="${rowId}"]`);
 
 const cell = (page: Page, rowId: string, columnId: string) =>
-  page.locator(`[data-hbfs-grid-row-id="${rowId}"] [data-hbfs-grid-column-id="${columnId}"]`);
+  page.locator(`[data-bmesh-row-id="${rowId}"] [data-bmesh-column-id="${columnId}"]`);
 
 const gridState = async (page: Page) =>
   page.evaluate(() => {
@@ -48,7 +48,7 @@ test("keyboard navigation, range selection, select-all, and Escape update grid s
   page,
 }) => {
   await waitForGrid(page);
-  const viewport = page.locator(".hbfs-grid-viewport");
+  const viewport = page.locator(".bmesh-viewport");
   await viewport.focus();
 
   await page.keyboard.press("ArrowRight");
@@ -58,19 +58,17 @@ test("keyboard navigation, range selection, select-all, and Escape update grid s
       rowId: "0",
       columnId: "account",
     });
-  await expect(cell(page, "0", "account")).toHaveAttribute("data-hbfs-grid-focused", "true");
+  await expect(cell(page, "0", "account")).toHaveAttribute("data-bmesh-focused", "true");
   await cell(page, "0", "account").focus();
   await expect
-    .poll(() =>
-      page.evaluate(() => document.activeElement?.getAttribute("data-hbfs-grid-column-id")),
-    )
+    .poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-bmesh-column-id")))
     .toBe("account");
   await page.keyboard.press("Tab");
   await expect
     .poll(() =>
       page.evaluate(() => {
         const active = document.activeElement;
-        return active instanceof HTMLElement && active.closest("[data-hbfs-grid-root]") !== null;
+        return active instanceof HTMLElement && active.closest("[data-bmesh-root]") !== null;
       }),
     )
     .toBe(false);
@@ -159,5 +157,5 @@ test("row click modifiers and pointer drag update selection", async ({ page }) =
     .toEqual([
       { anchor: { rowId: "0", columnId: "account" }, focus: { rowId: "2", columnId: "amount" } },
     ]);
-  await expect(cell(page, "2", "amount")).toHaveClass(/hbfs-grid-cell-range-selected/);
+  await expect(cell(page, "2", "amount")).toHaveClass(/bmesh-cell-range-selected/);
 });

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("header and pinned cells remain anchored while scrolling", async ({ page }) => {
   await page.goto("/?example=sticky-pinned");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
-  await expect(page.locator("[data-hbfs-grid-root]")).toBeVisible();
+  await expect(page.locator("[data-bmesh-root]")).toBeVisible();
 
   const header = page.locator('[role="columnheader"]').first();
   const pinnedCell = page.locator('[role="row"][aria-rowindex="2"] [role="gridcell"]').first();
@@ -15,7 +15,7 @@ test("header and pinned cells remain anchored while scrolling", async ({ page })
   expect(before.pinnedLeft).toBeDefined();
 
   await page.evaluate(() => {
-    const grid = document.querySelector("[data-hbfs-grid-root]");
+    const grid = document.querySelector("[data-bmesh-root]");
     if (!grid) throw new Error("grid root not found");
     const elements = [grid, ...Array.from(grid.querySelectorAll("*"))];
     const scrollable = elements.find((element) => element.scrollWidth > element.clientWidth + 1);

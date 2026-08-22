@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Phase 00 · Bootstrap — bgrid Broadside</title>
+<title>Phase 00 · Bootstrap — bmesh Broadside</title>
 <link rel="stylesheet" href="../assets/styles.css">
 </head>
 <body>
@@ -122,7 +122,7 @@
 
     <ul>
       <li>Every package is ESM, declares <code>sideEffects: false</code> (except
-        <code>@bgrid/themes</code>, which ships CSS).</li>
+        <code>@bmesh/themes</code>, which ships CSS).</li>
       <li>Every package builds from <code>src/index.ts</code>; export maps point at
         <code>dist</code>.</li>
       <li>TypeScript strict, plus <code>noUncheckedIndexedAccess</code> and
@@ -135,8 +135,8 @@
     <div class="note">
       <span class="lbl">A decision settled here, never relitigated</span>
       <p>
-        v1 has <b>nine</b> named packages — not ten. No separate <code>@bgrid/base-ui</code>
-        package: BaseUI-backed primitives ship as <code>@bgrid/react/base-ui/*</code> subpath
+        v1 has <b>nine</b> named packages — not ten. No separate <code>@bmesh/base-ui</code>
+        package: BaseUI-backed primitives ship as <code>@bmesh/react/base-ui/*</code> subpath
         exports later. Keeping the package count honest avoids a UI package that cannot
         be framework-agnostic.
       </p>
@@ -145,7 +145,7 @@
     <h2><span class="num">§4</span>Relevant decisions</h2>
     <ul>
       <li><a href="../choices/01-headless-core.html">ADR-0001</a> — headless core + framework shells (drives the package split).</li>
-      <li><a href="../choices/05-structural-css.html">ADR-0005</a> — separate <code>@bgrid/themes</code> package (drives the package count).</li>
+      <li><a href="../choices/05-structural-css.html">ADR-0005</a> — separate <code>@bmesh/themes</code> package (drives the package count).</li>
       <li><a href="../choices/07-v1-scope.html">ADR-0007</a> — v1 finance-readiness (drives which packages exist).</li>
     </ul>
 

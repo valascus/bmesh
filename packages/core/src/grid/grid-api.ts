@@ -11,7 +11,7 @@ import type {
   SortClause,
 } from "../adapter/query";
 import type { ColumnFilterModel } from "../filtering/column-filter-model";
-import type { HBFSGridMessages } from "../i18n/messages";
+import type { BMeshMessages } from "../i18n/messages";
 import type { Selection } from "../selection/selection";
 import type { ColumnOverlay, NormalizedColumn } from "./column-overlay";
 import type { RowFormatConfig } from "./conditional-format";
@@ -49,7 +49,7 @@ export interface CreateGridOptions<TRow> {
   initialState?: PersistedGridState<TRow>;
   enabled?: boolean;
   locale?: string;
-  messages?: HBFSGridMessages;
+  messages?: BMeshMessages;
   rowClassName?: RowFormatConfig<TRow>["rowClassName"];
   rowClassRules?: RowFormatConfig<TRow>["rowClassRules"];
   rowStyle?: RowFormatConfig<TRow>["rowStyle"];
@@ -85,7 +85,7 @@ export interface ExportDataOptions<TRow> {
   signal?: AbortSignal;
   onProgress?: (progress: { exported: number; total?: number }) => void;
   csv?: CsvBuilderOptions;
-  /** Reserved for non-CSV writers (e.g. an injected workbook builder from @hbfs-grid/export-excel). */
+  /** Reserved for non-CSV writers (e.g. an injected workbook builder from @bmesh/export-excel). */
   buildContent?: ExportContentBuilder<TRow>;
 }
 
@@ -180,7 +180,7 @@ export interface GridApi<TRow> {
   setDetailExpansion(expanded: readonly string[]): AdapterResult<void>;
   setRenderRowHeight(rowId: string, height: number): AdapterResult<void>;
 
-  setMessages(messages: HBFSGridMessages): AdapterResult<void>;
+  setMessages(messages: BMeshMessages): AdapterResult<void>;
   setLocale(locale: string): AdapterResult<void>;
 
   setColumnOverlays(overlays: readonly ColumnOverlay<TRow>[]): AdapterResult<void>;

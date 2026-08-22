@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Phase 03 · React shell, base rendering — bgrid Broadside</title>
+<title>Phase 03 · React shell, base rendering — bmesh Broadside</title>
 <link rel="stylesheet" href="../assets/styles.css">
 </head>
 <body>
@@ -23,7 +23,7 @@
     <p class="kicker">Phase 03 of 22 · The grid becomes visible</p>
     <h1 class="article__hed">The first <em>pixels</em> — virtualized, sticky, structurally plain.</h1>
     <p class="article__deck">
-      <code>&lt;BGrid /&gt;</code> mounts. The <strong>FixedHeightDomRenderer</strong> ships.
+      <code>&lt;BMesh /&gt;</code> mounts. The <strong>FixedHeightDomRenderer</strong> ships.
       Rows and columns are both virtualized; the DOM node count stays bounded as you scroll
       a hundred thousand rows. Only structural CSS — no colors, no fonts. The grid functions;
       it doesn't look like much yet. That's the point.
@@ -31,7 +31,7 @@
 
     <div class="article__byline">
       <span class="stamp">UPCOMING</span>
-      <span><b>Touches</b> — @bgrid/react</span>
+      <span><b>Touches</b> — @bmesh/react</span>
       <span><b>Prerequisites</b> — Phase 02</span>
     </div>
 
@@ -44,7 +44,7 @@
     </div>
 
     <p class="dropcap">
-      <code>@bgrid/react</code> mounts a <code>&lt;BGrid /&gt;</code> component that reads
+      <code>@bmesh/react</code> mounts a <code>&lt;BMesh /&gt;</code> component that reads
       from the core's snapshot via <code>useSyncExternalStore</code>. Virtualization runs
       on both axes — rows and columns. An aggressive row pool recycles DOM nodes:
       instead of unmounting and remounting on every scroll tick, the renderer mutates
@@ -55,7 +55,7 @@
 
     <h2><span class="num">§1</span>What ships in this phase</h2>
     <ul>
-      <li>The <code>&lt;BGrid /&gt;</code> component.</li>
+      <li>The <code>&lt;BMesh /&gt;</code> component.</li>
       <li><strong>FixedHeightDomRenderer</strong>: the concrete implementation of the
         renderer mode for fixed-height rows.</li>
       <li>Row virtualization (vertical) and column virtualization (horizontal).</li>
@@ -74,7 +74,7 @@
 
     <h2><span class="num">§2</span>Exit criteria</h2>
     <ul>
-      <li>A Vite dev page renders <code>&lt;BGrid adapter={inMemory(rows)} columns={...} /&gt;</code>.</li>
+      <li>A Vite dev page renders <code>&lt;BMesh adapter={inMemory(rows)} columns={...} /&gt;</code>.</li>
       <li>Scrolling through 100k rows stays at 60 fps.</li>
       <li>Cells update via patches with no full re-renders of the grid.</li>
       <li>Column virtualization keeps DOM node count bounded.</li>

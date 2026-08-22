@@ -1,4 +1,4 @@
-import type { GridApi } from "@hbfs-grid/core";
+import type { GridApi } from "@bmesh/core";
 import type { ReactNode } from "react";
 
 export interface GridMatch {

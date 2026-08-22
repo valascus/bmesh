@@ -7,7 +7,7 @@ export interface ExampleDefinition {
   readonly title: string;
   /** One-sentence description rendered above the example. */
   readonly summary: string;
-  /** True when the example mounts optional batteries (@hbfs-grid/themes, @hbfs-grid/base-ui). */
+  /** True when the example mounts optional batteries (@bmesh/themes, @bmesh/base-ui). */
   readonly usesBatteries: boolean;
   /** The React component rendered by both apps/examples and apps/docs. */
   readonly component: ComponentType;

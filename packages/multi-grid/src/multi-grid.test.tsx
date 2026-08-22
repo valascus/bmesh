@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { createGrid, InMemoryAdapter, type GridApi } from "@hbfs-grid/core";
-import { createManualScheduler, type ManualScheduler } from "@hbfs-grid/core/testing";
+import { createGrid, InMemoryAdapter, type GridApi } from "@bmesh/core";
+import { createManualScheduler, type ManualScheduler } from "@bmesh/core/testing";
 import { createMatchSet } from "./match-set";
 import { MultiGrid } from "./multi-grid";
 
@@ -49,9 +49,9 @@ describe("<MultiGrid>", () => {
         {[<div key="l">left-grid</div>, <div key="r">right-grid</div>]}
       </MultiGrid>,
     );
-    const root = container.querySelector(".hbfs-grid-multi-grid") as HTMLElement;
+    const root = container.querySelector(".bmesh-multi-grid") as HTMLElement;
     expect(root).not.toBeNull();
-    expect(root.getAttribute("data-hbfs-grid-multi-grid-layout")).toBe("side-by-side");
+    expect(root.getAttribute("data-bmesh-multi-grid-layout")).toBe("side-by-side");
     expect(root.style.flexDirection).toBe("row");
     expect(root.textContent).toContain("left-grid");
     expect(root.textContent).toContain("right-grid");
@@ -72,8 +72,8 @@ describe("<MultiGrid>", () => {
         {[<div key="l">left</div>, <div key="r">right</div>]}
       </MultiGrid>,
     );
-    const root = container.querySelector(".hbfs-grid-multi-grid") as HTMLElement;
-    expect(root.getAttribute("data-hbfs-grid-multi-grid-layout")).toBe("stacked");
+    const root = container.querySelector(".bmesh-multi-grid") as HTMLElement;
+    expect(root.getAttribute("data-bmesh-multi-grid-layout")).toBe("stacked");
     expect(root.style.flexDirection).toBe("column");
   });
 
@@ -96,7 +96,7 @@ describe("<MultiGrid>", () => {
     );
 
     left._notifyRowClick("L1", { shift: false, ctrl: false, meta: false, alt: false });
-    expect(highlightSpy).toHaveBeenCalledWith(["R1"], "hbfs-grid-paired-highlight");
+    expect(highlightSpy).toHaveBeenCalledWith(["R1"], "bmesh-paired-highlight");
 
     highlightSpy.mockClear();
     unmount();

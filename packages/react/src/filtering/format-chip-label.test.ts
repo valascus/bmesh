@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { FormatContext, NormalizedColumn } from "@hbfs-grid/core";
+import type { FormatContext, NormalizedColumn } from "@bmesh/core";
 import { formatChipLabel } from "./format-chip-label";
 
 interface Row {

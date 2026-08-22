@@ -5,7 +5,7 @@ import {
   type AdapterResult,
   type AggregationResult,
   type AggregationValue,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 
 /**
  * The only field of an aggregation clause this helper reads. Declared structurally

@@ -1,15 +1,15 @@
 import { Menu } from "@base-ui/react/menu";
-import type { ExportContentBuilder, ExportFormat, GridApi } from "@hbfs-grid/core";
-import { downloadBlob, printGrid } from "@hbfs-grid/react";
+import type { ExportContentBuilder, ExportFormat, GridApi } from "@bmesh/core";
+import { downloadBlob, printGrid } from "@bmesh/react";
 import { useCallback } from "react";
 
-export interface HBFSGridExportMenuProps<TRow> {
+export interface BMeshExportMenuProps<TRow> {
   api: GridApi<TRow>;
   /** Base file name (extension is added per format). Default "export". */
   fileName?: string;
   /** Export scope passed to `api.exportData`. Default "all-filtered". */
   scope?: "all-filtered" | "selection" | "loaded";
-  /** Supply to enable an Excel item; e.g. `buildExcelWorkbook` from @hbfs-grid/export-excel. */
+  /** Supply to enable an Excel item; e.g. `buildExcelWorkbook` from @bmesh/export-excel. */
   xlsxBuilder?: ExportContentBuilder<TRow>;
 }
 
@@ -28,15 +28,15 @@ export const exportMenuMessageFallbacks = {
   print: "Print",
 } as const;
 
-export const HBFSGridExportMenu = <TRow,>({
+export const BMeshExportMenu = <TRow,>({
   api,
   fileName,
   scope,
   xlsxBuilder,
-}: HBFSGridExportMenuProps<TRow>) => {
+}: BMeshExportMenuProps<TRow>) => {
   const messages = api.getSnapshot().messages;
   const readLabel = (key: keyof typeof exportMenuMessageFallbacks): string => {
-    const value = messages?.[`hbfs-grid.export.${key}`];
+    const value = messages?.[`bmesh.export.${key}`];
     if (value === undefined) return exportMenuMessageFallbacks[key];
     return typeof value === "string" ? value : value.other;
   };
@@ -61,12 +61,12 @@ export const HBFSGridExportMenu = <TRow,>({
 
   return (
     <Menu.Root modal={false}>
-      <Menu.Trigger type="button" data-hbfs-grid-export-menu-trigger="">
+      <Menu.Trigger type="button" data-bmesh-export-menu-trigger="">
         {readLabel("menuLabel")}
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner side="bottom" align="start">
-          <Menu.Popup data-hbfs-grid-export-menu="">
+          <Menu.Popup data-bmesh-export-menu="">
             <Menu.Item onClick={() => void runExport("csv")}>{readLabel("csv")}</Menu.Item>
             {xlsxBuilder ? (
               <Menu.Item onClick={() => void runExport("xlsx")}>{readLabel("excel")}</Menu.Item>

@@ -1,6 +1,6 @@
 ---
 title: Headless vs batteries-included
-summary: How hbfs-grid stays usable headless and what each optional battery adds.
+summary: How bmesh stays usable headless and what each optional battery adds.
 group: concepts
 order: 5
 ---

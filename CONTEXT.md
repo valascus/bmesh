@@ -1,4 +1,4 @@
-# hbfs-grid
+# bmesh
 
 An opinionated, framework-agnostic data-grid for large datasets, especially finance. Ships a headless TypeScript core plus a React shell, with separately-installable backend "adapters." v1 targets readiness for finance platforms, with architectural seams for larger financial-services workloads.
 
@@ -81,11 +81,11 @@ A variable-height **Synthetic Row** inserted below a data row to display detail 
 Any row inserted by the grid that is not a record returned by an **Adapter** — currently **Group Rows**, **Detail Rows**, and **Pinned Summary Rows**.
 
 **Render Row**:
-The discriminated union used by renderers for body rows. Its top-level `kind` field is reserved by hbfs-grid (`"data"`, `"group"`, and later `"detail"`); application row data may still contain its own `kind` property inside the nested `row` value.
+The discriminated union used by renderers for body rows. Its top-level `kind` field is reserved by bmesh (`"data"`, `"group"`, and later `"detail"`); application row data may still contain its own `kind` property inside the nested `row` value.
 
 **Pinned Summary Row**:
 A row anchored to the top or bottom of the viewport, supplied by `adapter.getRows(...).pinnedTop` / `pinnedBottom` or by app-supplied static config. Does not participate in selection, sort, filter, group, or live **Patches**.
-Pinned rows are not body render rows and are not addressable through body-row APIs or the generic `data-hbfs-grid-row-id` selector; React panels expose `data-hbfs-grid-pinned-row-id` for pinned-row-specific tests and styling.
+Pinned rows are not body render rows and are not addressable through body-row APIs or the generic `data-bmesh-row-id` selector; React panels expose `data-bmesh-pinned-row-id` for pinned-row-specific tests and styling.
 _Avoid_: "totals row" (too narrow — pinned rows aren't only totals).
 
 ### Live updates
@@ -132,12 +132,12 @@ A column rendered in a sticky scroll container anchored to inline-start or inlin
 A semantic visual category — `danger | success | warning | info | neutral` — used by **Finance Cell Renderers** and theme tokens. Decouples meaning from specific colors so different **Themes** can paint tones differently.
 
 **Finance Cell Renderer**:
-A built-in cell renderer shipped in `@hbfs-grid/finance` for common finance patterns — **Status Badge**, **Confidence Cell**, **Delta Cell**. Each maps configuration to a **Tone** and a layout.
+A built-in cell renderer shipped in `@bmesh/finance` for common finance patterns — **Status Badge**, **Confidence Cell**, **Delta Cell**. Each maps configuration to a **Tone** and a layout.
 
 ### Multi-grid coordination
 
 **MultiGrid Coordinator**:
-An external object (in `@hbfs-grid/multi-grid`) that synchronizes 2+ **Grid** instances. Owns the **MatchSet** and propagates scroll, focus, and partner-row highlighting between grids. Layout options: side-by-side or stacked.
+An external object (in `@bmesh/multi-grid`) that synchronizes 2+ **Grid** instances. Owns the **MatchSet** and propagates scroll, focus, and partner-row highlighting between grids. Layout options: side-by-side or stacked.
 
 **Match**:
 A recorded link between rows in two **Grids** within a finance view. Shape: `{ id, leftIds: string[], rightIds: string[], confidence?, status, reason? }`. Supports 1:1, 1:N, N:1, and N:M cardinalities.
@@ -154,20 +154,20 @@ The CSS class applied by the coordinator to rows on the opposite grid that are p
 A versioned JSON snapshot of all user-facing grid configuration — columns (order, widths, visibility, pinning), sort, filter, groupBy, expandedGroups, expandedDetail, selection. Serializable for saved views and URL sync. Excludes transient state (focus, scroll, loading).
 
 **Theme**:
-A CSS file that styles the structural class names by setting `--hbfs-grid-*` design tokens. Lives in `@hbfs-grid/themes`. Multiple themes can coexist; user themes override token values.
+A CSS file that styles the structural class names by setting `--bmesh-*` design tokens. Lives in `@bmesh/themes`. Multiple themes can coexist; user themes override token values.
 
 ### Phases 10–22 vocabulary
 
 Terms introduced by the Phases 10–22 design (`docs/plans/2026-06-02-phases-10-22-design.md`; ADR-0011..0014).
 
 **Adapter Kit**:
-Optional `@hbfs-grid/adapter-kit` — base helpers (capability defaulting, `AbortSignal` wiring, HTTP-error→`GridError`, group-tree→**Group Row** reconstruction, aggregation re-keying, pagination) plus `createCallbackAdapter`. The shipped adapters build on it; the contract test suite is re-exported from `@hbfs-grid/adapter-kit/testing`.
+Optional `@bmesh/adapter-kit` — base helpers (capability defaulting, `AbortSignal` wiring, HTTP-error→`GridError`, group-tree→**Group Row** reconstruction, aggregation re-keying, pagination) plus `createCallbackAdapter`. The shipped adapters build on it; the contract test suite is re-exported from `@bmesh/adapter-kit/testing`.
 
 **Callback Adapter**:
 An **Adapter** produced by supplying a function per operation via `createCallbackAdapter`. The backend-agnostic escape hatch.
 
 **DataSourceLoader Adapter**:
-`@hbfs-grid/adapter-devextreme-datasource-loader` — speaks the `DevExtreme.AspNet.Data` `DataSourceLoader` `loadOptions`-over-HTTP protocol through a structural `DataSourceLoaderStore` seam. The OData wire flavor (`@hbfs-grid/adapter-devextreme-odata`) is deferred to v2.
+`@bmesh/adapter-devextreme-datasource-loader` — speaks the `DevExtreme.AspNet.Data` `DataSourceLoader` `loadOptions`-over-HTTP protocol through a structural `DataSourceLoaderStore` seam. The OData wire flavor (`@bmesh/adapter-devextreme-odata`) is deferred to v2.
 
 **Export Request**:
 A viewport-independent export descriptor: **Query** fields minus `range`, plus `scope`, optional `selection` payload, `format`, `includePinned?`. For an all-matching selection the payload carries only `excludedRowIds`; the matched set is `request.filter`, which adapters treat as authoritative.
@@ -176,16 +176,16 @@ A viewport-independent export descriptor: **Query** fields minus `range`, plus `
 `GetRowsResponse.groupCount` — count of top-level groups, distinct from `totalCount` (logical leaf rows). Drives grouped pagination and scroll extent; both counts are scoped to the parent in a child query.
 
 **Positioner Host / Semantic Box**:
-Virtualization geometry lives on private hbfs-grid-owned **positioner hosts** (`.hbfs-grid-row-positioner`, `.hbfs-grid-pinned-row-positioner`, and the main-cell `.hbfs-grid-cell-positioner`); the public **semantic boxes** (`.hbfs-grid-row`, `.hbfs-grid-pinned-row`, `.hbfs-grid-cell`) receive consumer `rowStyle`/`cellStyle`, classes, and highlights. Pinned-column cells are direct semantic cells (no positioner). Virtualization safety holds by construction — no style denylist.
+Virtualization geometry lives on private bmesh-owned **positioner hosts** (`.bmesh-row-positioner`, `.bmesh-pinned-row-positioner`, and the main-cell `.bmesh-cell-positioner`); the public **semantic boxes** (`.bmesh-row`, `.bmesh-pinned-row`, `.bmesh-cell`) receive consumer `rowStyle`/`cellStyle`, classes, and highlights. Pinned-column cells are direct semantic cells (no positioner). Virtualization safety holds by construction — no style denylist.
 
 **Class/Attribute/Style Composer**:
-The single imperative writer (ADR-0014) that, on the subscription tick, writes built-in → conditional → highlight classes and consumer styles to the **semantic box** (never the host), sets the flash `data-hbfs-grid-cell-flash` attribute, and clears stale style keys on recycle.
+The single imperative writer (ADR-0014) that, on the subscription tick, writes built-in → conditional → highlight classes and consumer styles to the **semantic box** (never the host), sets the flash `data-bmesh-cell-flash` attribute, and clears stale style keys on recycle.
 
 **Tone Class**:
-`hbfs-grid-cell-tone-*` / `hbfs-grid-row-tone-*` — the stable, additive class-name contract paired with ADR-0010 **Tone** tokens. Structural (no color) in `@hbfs-grid/react`; colored in `@hbfs-grid/themes`.
+`bmesh-cell-tone-*` / `bmesh-row-tone-*` — the stable, additive class-name contract paired with ADR-0010 **Tone** tokens. Structural (no color) in `@bmesh/react`; colored in `@bmesh/themes`.
 
 **Message Catalog / Message Key**:
-`defaultMessages` + the typed `HBFSGridMessageKey` union in `@hbfs-grid/core`. Count-bearing keys accept CLDR variant records (only `other` required) resolved via `Intl.PluralRules`. `setMessages`/`setLocale` push runtime updates without recreating the **Grid**.
+`defaultMessages` + the typed `BMeshMessageKey` union in `@bmesh/core`. Count-bearing keys accept CLDR variant records (only `other` required) resolved via `Intl.PluralRules`. `setMessages`/`setLocale` push runtime updates without recreating the **Grid**.
 
 **Clearable Grid State Patch**:
 `ClearableGridStatePatch<TRow>` — a derived mapped type (the persisted state minus `version`, all keys optional and explicit-`undefined`-able) accepted by `applyState(patch, { partial: true })`. A present key (incl. `undefined`) clears to default; an absent key is untouched.
@@ -208,7 +208,7 @@ The single imperative writer (ADR-0014) that, on the subscription tick, writes b
 - A **Match** belongs to exactly one **MatchSet** and references rows in two **Grids** by **Row ID**.
 - A **Row Action** is bound to one row; a **Bulk Action** is bound to a **Selection**.
 - **Grid State** is independent of the **Adapter** — applying a state to a new adapter instance is valid; restoring across adapters is the caller's problem.
-- A **Theme** styles **Grid** instances; structural CSS in `@hbfs-grid/react` ships visual-opinion-free.
+- A **Theme** styles **Grid** instances; structural CSS in `@bmesh/react` ships visual-opinion-free.
 
 ## Example dialogue
 
@@ -229,7 +229,7 @@ The single imperative writer (ADR-0014) that, on the subscription tick, writes b
 - **"field"** was overloaded across "key" and "computed value." Resolved: **Field** is `keyof TRow` (server-translatable); computed values use **ValueGetter** (client-only unless `dottedPaths` capability).
 - **"page"** was used informally. Resolved: the contract speaks in **Range** (offset/limit or cursor). "Page" is a UI concept that doesn't survive viewports showing fractional rows.
 - **"selected cell"** ambiguous between focused and selected. Resolved: **Focused Cell** = keyboard focus owner; **Range Selection** = visually highlighted area. A focused cell may or may not be selected.
-- **"theme"** vs "design system": **Theme** is a CSS file; "design system" is informal shorthand for the visual conventions encoded by `@hbfs-grid/themes`.
+- **"theme"** vs "design system": **Theme** is a CSS file; "design system" is informal shorthand for the visual conventions encoded by `@bmesh/themes`.
 - **"action"** ambiguous between row-scoped and selection-scoped. Resolved: **Row Action** vs **Bulk Action**, both built from the same **Action** data shape.
 - **"sync selection"** in multi-grid was ambiguous between "selecting on one side also selects on the other" and "visual indication only." Resolved: default is **Partner Row Highlight** (visual class, not selection state). Cross-grid bulk-action targeting is not a v1 feature.
 - **"totals row"** is too narrow. Resolved: **Pinned Summary Row** — pinned rows aren't only totals (could be disclaimers, headers, alerts).

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Phase 15 · Export + print — bgrid Broadside</title>
+<title>Phase 15 · Export + print — bmesh Broadside</title>
 <link rel="stylesheet" href="../assets/styles.css">
 </head>
 <body>
@@ -23,15 +23,15 @@
     <p class="kicker">Phase 15 of 22 · Getting data out</p>
     <h1 class="article__hed">CSV from the grid, <em>Excel</em> from a peer-dep package, print from a stylesheet.</h1>
     <p class="article__deck">
-      CSV streaming lives in <code>@bgrid/core</code>: row → field formatter → CSV
+      CSV streaming lives in <code>@bmesh/core</code>: row → field formatter → CSV
       escape → Blob, with scopes <em>all / loaded / selected / filtered</em>. Excel
-      ships separately as <code>@bgrid/export-excel</code> wrapping ExcelJS (peer dep).
-      Print mode uses the stylesheet from <code>@bgrid/themes</code>.
+      ships separately as <code>@bmesh/export-excel</code> wrapping ExcelJS (peer dep).
+      Print mode uses the stylesheet from <code>@bmesh/themes</code>.
     </p>
 
     <div class="article__byline">
       <span class="stamp">UPCOMING</span>
-      <span><b>Touches</b> — @bgrid/core (CSV) · @bgrid/export-excel (new) · @bgrid/themes (verify)</span>
+      <span><b>Touches</b> — @bmesh/core (CSV) · @bmesh/export-excel (new) · @bmesh/themes (verify)</span>
       <span><b>Prerequisites</b> — Phases 06, 10</span>
     </div>
 
@@ -52,10 +52,10 @@
 
     <h2><span class="num">§1</span>What ships</h2>
     <ul>
-      <li>CSV streaming in <code>@bgrid/core</code> with the four scopes.</li>
+      <li>CSV streaming in <code>@bmesh/core</code> with the four scopes.</li>
       <li>Adapter <code>exportRows(query, format)</code> slot used for the <code>all</code> scope.</li>
-      <li><code>@bgrid/export-excel</code> wrapping ExcelJS (peer dep); preserves class-name → cell-color via a config function.</li>
-      <li><code>gridApi.print()</code> applies print mode using the print stylesheet from <code>@bgrid/themes</code> and calls <code>window.print()</code>.</li>
+      <li><code>@bmesh/export-excel</code> wrapping ExcelJS (peer dep); preserves class-name → cell-color via a config function.</li>
+      <li><code>gridApi.print()</code> applies print mode using the print stylesheet from <code>@bmesh/themes</code> and calls <code>window.print()</code>.</li>
     </ul>
 
     <h2><span class="num">§2</span>Exit criteria</h2>

@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "hbfs-grid-workspace",
+      "name": "bmesh-workspace",
       "devDependencies": {
         "@arethetypeswrong/cli": "^0.18.0",
         "@axe-core/playwright": "^4.0.0",
@@ -32,18 +32,18 @@
       },
     },
     "apps/docs": {
-      "name": "@hbfs-grid/docs",
+      "name": "@bmesh/docs",
       "dependencies": {
         "@astrojs/mdx": "^4.0.0",
         "@astrojs/react": "^4.0.0",
         "@base-ui/react": "^1.4.1",
-        "@hbfs-grid/base-ui": "workspace:*",
-        "@hbfs-grid/core": "workspace:*",
-        "@hbfs-grid/examples": "workspace:*",
-        "@hbfs-grid/multi-grid": "workspace:*",
-        "@hbfs-grid/react": "workspace:*",
-        "@hbfs-grid/finance": "workspace:*",
-        "@hbfs-grid/themes": "workspace:*",
+        "@bmesh/base-ui": "workspace:*",
+        "@bmesh/core": "workspace:*",
+        "@bmesh/examples": "workspace:*",
+        "@bmesh/multi-grid": "workspace:*",
+        "@bmesh/react": "workspace:*",
+        "@bmesh/finance": "workspace:*",
+        "@bmesh/themes": "workspace:*",
         "astro": "^5.0.0",
         "astro-pagefind": "^1.6.0",
         "pagefind": "^1.3.0",
@@ -57,15 +57,15 @@
       },
     },
     "apps/examples": {
-      "name": "@hbfs-grid/examples",
+      "name": "@bmesh/examples",
       "dependencies": {
         "@base-ui/react": "^1.4.1",
-        "@hbfs-grid/base-ui": "workspace:*",
-        "@hbfs-grid/core": "workspace:*",
-        "@hbfs-grid/multi-grid": "workspace:*",
-        "@hbfs-grid/react": "workspace:*",
-        "@hbfs-grid/finance": "workspace:*",
-        "@hbfs-grid/themes": "workspace:*",
+        "@bmesh/base-ui": "workspace:*",
+        "@bmesh/core": "workspace:*",
+        "@bmesh/multi-grid": "workspace:*",
+        "@bmesh/react": "workspace:*",
+        "@bmesh/finance": "workspace:*",
+        "@bmesh/themes": "workspace:*",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
       },
@@ -78,18 +78,18 @@
       },
     },
     "packages/adapter-devextreme-datasource-loader": {
-      "name": "@hbfs-grid/adapter-devextreme-datasource-loader",
+      "name": "@bmesh/adapter-devextreme-datasource-loader",
       "version": "0.0.0",
       "dependencies": {
-        "@hbfs-grid/adapter-kit": "workspace:*",
-        "@hbfs-grid/core": "workspace:*",
+        "@bmesh/adapter-kit": "workspace:*",
+        "@bmesh/core": "workspace:*",
       },
     },
     "packages/adapter-kit": {
-      "name": "@hbfs-grid/adapter-kit",
+      "name": "@bmesh/adapter-kit",
       "version": "0.0.0",
       "dependencies": {
-        "@hbfs-grid/core": "workspace:*",
+        "@bmesh/core": "workspace:*",
       },
       "peerDependencies": {
         "hono": "^4.0.0",
@@ -99,19 +99,19 @@
       ],
     },
     "packages/adapter-rest": {
-      "name": "@hbfs-grid/adapter-rest",
+      "name": "@bmesh/adapter-rest",
       "version": "0.0.0",
       "dependencies": {
-        "@hbfs-grid/adapter-kit": "workspace:*",
-        "@hbfs-grid/core": "workspace:*",
+        "@bmesh/adapter-kit": "workspace:*",
+        "@bmesh/core": "workspace:*",
       },
     },
     "packages/base-ui": {
-      "name": "@hbfs-grid/base-ui",
+      "name": "@bmesh/base-ui",
       "version": "0.0.0",
       "dependencies": {
-        "@hbfs-grid/core": "workspace:*",
-        "@hbfs-grid/react": "workspace:*",
+        "@bmesh/core": "workspace:*",
+        "@bmesh/react": "workspace:*",
       },
       "peerDependencies": {
         "@base-ui/react": "^1.4.1",
@@ -120,7 +120,7 @@
       },
     },
     "packages/core": {
-      "name": "@hbfs-grid/core",
+      "name": "@bmesh/core",
       "version": "0.0.0",
       "peerDependencies": {
         "hono": "^4.0.0",
@@ -132,10 +132,10 @@
       ],
     },
     "packages/export-excel": {
-      "name": "@hbfs-grid/export-excel",
+      "name": "@bmesh/export-excel",
       "version": "0.0.0",
       "dependencies": {
-        "@hbfs-grid/core": "workspace:*",
+        "@bmesh/core": "workspace:*",
       },
       "devDependencies": {
         "exceljs": "^4.4.0",
@@ -145,30 +145,30 @@
       },
     },
     "packages/i18n-i18next": {
-      "name": "@hbfs-grid/i18n-i18next",
+      "name": "@bmesh/i18n-i18next",
       "version": "0.0.0",
       "dependencies": {
-        "@hbfs-grid/core": "workspace:*",
+        "@bmesh/core": "workspace:*",
       },
       "peerDependencies": {
         "i18next": "^26.3.0",
       },
     },
     "packages/multi-grid": {
-      "name": "@hbfs-grid/multi-grid",
+      "name": "@bmesh/multi-grid",
       "version": "0.0.0",
       "peerDependencies": {
-        "@hbfs-grid/core": "*",
-        "@hbfs-grid/react": "*",
+        "@bmesh/core": "*",
+        "@bmesh/react": "*",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
       },
     },
     "packages/react": {
-      "name": "@hbfs-grid/react",
+      "name": "@bmesh/react",
       "version": "0.0.0",
       "dependencies": {
-        "@hbfs-grid/core": "workspace:*",
+        "@bmesh/core": "workspace:*",
       },
       "peerDependencies": {
         "react": "^19.0.0",
@@ -176,17 +176,17 @@
       },
     },
     "packages/finance": {
-      "name": "@hbfs-grid/finance",
+      "name": "@bmesh/finance",
       "version": "0.0.0",
       "peerDependencies": {
-        "@hbfs-grid/core": "*",
-        "@hbfs-grid/react": "*",
+        "@bmesh/core": "*",
+        "@bmesh/react": "*",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
       },
     },
     "packages/themes": {
-      "name": "@hbfs-grid/themes",
+      "name": "@bmesh/themes",
       "version": "0.0.0",
     },
   },
@@ -260,6 +260,32 @@
     "@base-ui/utils": ["@base-ui/utils@0.2.8", "", { "dependencies": { "@babel/runtime": "^7.29.2", "@floating-ui/utils": "^0.2.11", "reselect": "^5.1.1", "use-sync-external-store": "^1.6.0" }, "peerDependencies": { "@types/react": "^17 || ^18 || ^19", "react": "^17 || ^18 || ^19", "react-dom": "^17 || ^18 || ^19" }, "optionalPeers": ["@types/react"] }, "sha512-jvOi+c+ftGlGotNcKnzPVg2IhCaDTB6/6R3JeqdjdXktuAJi3wKH9T7+svuaKh1mmfVU11UWzUZVH74JDfi/wQ=="],
 
     "@bcoe/v8-coverage": ["@bcoe/v8-coverage@1.0.2", "", {}, "sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA=="],
+
+    "@bmesh/adapter-devextreme-datasource-loader": ["@bmesh/adapter-devextreme-datasource-loader@workspace:packages/adapter-devextreme-datasource-loader"],
+
+    "@bmesh/adapter-kit": ["@bmesh/adapter-kit@workspace:packages/adapter-kit"],
+
+    "@bmesh/adapter-rest": ["@bmesh/adapter-rest@workspace:packages/adapter-rest"],
+
+    "@bmesh/base-ui": ["@bmesh/base-ui@workspace:packages/base-ui"],
+
+    "@bmesh/core": ["@bmesh/core@workspace:packages/core"],
+
+    "@bmesh/docs": ["@bmesh/docs@workspace:apps/docs"],
+
+    "@bmesh/examples": ["@bmesh/examples@workspace:apps/examples"],
+
+    "@bmesh/export-excel": ["@bmesh/export-excel@workspace:packages/export-excel"],
+
+    "@bmesh/i18n-i18next": ["@bmesh/i18n-i18next@workspace:packages/i18n-i18next"],
+
+    "@bmesh/multi-grid": ["@bmesh/multi-grid@workspace:packages/multi-grid"],
+
+    "@bmesh/react": ["@bmesh/react@workspace:packages/react"],
+
+    "@bmesh/finance": ["@bmesh/finance@workspace:packages/finance"],
+
+    "@bmesh/themes": ["@bmesh/themes@workspace:packages/themes"],
 
     "@braidai/lang": ["@braidai/lang@1.1.2", "", {}, "sha512-qBcknbBufNHlui137Hft8xauQMTZDKdophmLFv05r2eNmdIv/MlPuP4TdUknHG68UdWLgVZwgxVe735HzJNIwA=="],
 
@@ -372,32 +398,6 @@
     "@floating-ui/utils": ["@floating-ui/utils@0.2.11", "", {}, "sha512-RiB/yIh78pcIxl6lLMG0CgBXAZ2Y0eVHqMPYugu+9U0AeT6YBeiJpf7lbdJNIugFP5SIjwNRgo4DhR1Qxi26Gg=="],
 
     "@gerrit0/mini-shiki": ["@gerrit0/mini-shiki@3.23.0", "", { "dependencies": { "@shikijs/engine-oniguruma": "^3.23.0", "@shikijs/langs": "^3.23.0", "@shikijs/themes": "^3.23.0", "@shikijs/types": "^3.23.0", "@shikijs/vscode-textmate": "^10.0.2" } }, "sha512-bEMORlG0cqdjVyCEuU0cDQbORWX+kYCeo0kV1lbxF5bt4r7SID2l9bqsxJEM0zndaxpOUT7riCyIVEuqq/Ynxg=="],
-
-    "@hbfs-grid/adapter-devextreme-datasource-loader": ["@hbfs-grid/adapter-devextreme-datasource-loader@workspace:packages/adapter-devextreme-datasource-loader"],
-
-    "@hbfs-grid/adapter-kit": ["@hbfs-grid/adapter-kit@workspace:packages/adapter-kit"],
-
-    "@hbfs-grid/adapter-rest": ["@hbfs-grid/adapter-rest@workspace:packages/adapter-rest"],
-
-    "@hbfs-grid/base-ui": ["@hbfs-grid/base-ui@workspace:packages/base-ui"],
-
-    "@hbfs-grid/core": ["@hbfs-grid/core@workspace:packages/core"],
-
-    "@hbfs-grid/docs": ["@hbfs-grid/docs@workspace:apps/docs"],
-
-    "@hbfs-grid/examples": ["@hbfs-grid/examples@workspace:apps/examples"],
-
-    "@hbfs-grid/export-excel": ["@hbfs-grid/export-excel@workspace:packages/export-excel"],
-
-    "@hbfs-grid/i18n-i18next": ["@hbfs-grid/i18n-i18next@workspace:packages/i18n-i18next"],
-
-    "@hbfs-grid/multi-grid": ["@hbfs-grid/multi-grid@workspace:packages/multi-grid"],
-
-    "@hbfs-grid/react": ["@hbfs-grid/react@workspace:packages/react"],
-
-    "@hbfs-grid/finance": ["@hbfs-grid/finance@workspace:packages/finance"],
-
-    "@hbfs-grid/themes": ["@hbfs-grid/themes@workspace:packages/themes"],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 

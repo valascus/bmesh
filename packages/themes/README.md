@@ -1,11 +1,11 @@
-# @hbfs-grid/themes
+# @bmesh/themes
 
-**Tier: Optional UI default.** Standalone visual themes for hbfs-grid. Provides CSS theme tokens, color schemes, density settings, and print styling via subpath exports. The grid is fully usable unthemed; install this for a pretty-out-of-the-box look.
+**Tier: Optional UI default.** Standalone visual themes for bmesh. Provides CSS theme tokens, color schemes, density settings, and print styling via subpath exports. The grid is fully usable unthemed; install this for a pretty-out-of-the-box look.
 
 ## Install
 
 ```sh
-npm install @hbfs-grid/themes
+npm install @bmesh/themes
 ```
 
 ## Minimal example
@@ -13,17 +13,17 @@ npm install @hbfs-grid/themes
 Import theme CSS subpaths to apply styles:
 
 ```ts
-import "@hbfs-grid/themes/tokens.css";
-import "@hbfs-grid/themes/light.css";
-import "@hbfs-grid/themes/density-compact.css";
+import "@bmesh/themes/tokens.css";
+import "@bmesh/themes/light.css";
+import "@bmesh/themes/density-compact.css";
 ```
 
 ## Scoped Themes
 
-Apply themes to specific container elements using `data-hbfs-grid-theme` and `data-hbfs-grid-density` attributes:
+Apply themes to specific container elements using `data-bmesh-theme` and `data-bmesh-density` attributes:
 
 ```html
-<div data-hbfs-grid-theme="light" data-hbfs-grid-density="compact">
+<div data-bmesh-theme="light" data-bmesh-density="compact">
   <!-- grid here -->
 </div>
 ```
@@ -37,8 +37,8 @@ Apply themes to specific container elements using `data-hbfs-grid-theme` and `da
 - `./density-comfortable.css` - Comfortable density settings
 - `./print.css` - Print-specific styles
 - `./conditional.css` - Conditional-formatting tone classes
-- `./finance.css` - Account cell tone colors (pair with `@hbfs-grid/finance`)
+- `./finance.css` - Account cell tone colors (pair with `@bmesh/finance`)
 
 ## Docs
 
-See the [hbfs-grid documentation](https://hbfs-grid-io.github.io/hbfs-grid/) and the [getting started](https://hbfs-grid-io.github.io/hbfs-grid/getting-started/) guide.
+See the [bmesh documentation](https://valascus.github.io/bmesh/) and the [getting started](https://valascus.github.io/bmesh/getting-started/) guide.

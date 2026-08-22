@@ -1,14 +1,14 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ColumnHeaderSlotContext } from "@hbfs-grid/react";
+import type { ColumnHeaderSlotContext } from "@bmesh/react";
 import type {
   AdapterResult,
   GridApi,
   GridSnapshot,
   GridState,
   NormalizedColumn,
-} from "@hbfs-grid/core";
-import { HBFSGridColumnMenu } from "./column-menu";
+} from "@bmesh/core";
+import { BMeshColumnMenu } from "./column-menu";
 
 interface Row {
   id: string;
@@ -113,9 +113,9 @@ const makeContext = (
   };
 };
 
-describe("HBFSGridColumnMenu", () => {
+describe("BMeshColumnMenu", () => {
   it("renders default BaseUI menu actions with fallback labels", () => {
-    render(<HBFSGridColumnMenu context={makeContext()} defaultOpen />);
+    render(<BMeshColumnMenu context={makeContext()} defaultOpen />);
 
     expect(screen.getByRole("button", { name: "Column menu: Amount" })).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Sort ascending" })).toBeTruthy();
@@ -132,7 +132,7 @@ describe("HBFSGridColumnMenu", () => {
 
   it("omits column sort actions when the column is not sortable", () => {
     render(
-      <HBFSGridColumnMenu
+      <BMeshColumnMenu
         context={makeContext({
           canSort: false,
           sortDirection: undefined,
@@ -150,17 +150,17 @@ describe("HBFSGridColumnMenu", () => {
 
   it("reads labels through the messages reader", () => {
     const context = makeContext({
-      messages: (key, fallback) => (key === "hbfs-grid.columnMenu.hide" ? "Remove" : fallback),
+      messages: (key, fallback) => (key === "bmesh.columnMenu.hide" ? "Remove" : fallback),
     });
 
-    render(<HBFSGridColumnMenu context={context} defaultOpen />);
+    render(<BMeshColumnMenu context={context} defaultOpen />);
 
     expect(screen.getByRole("menuitem", { name: "Remove" })).toBeTruthy();
   });
 
   it("shows group-by when grouping is supported and the column is field-backed", () => {
     render(
-      <HBFSGridColumnMenu context={makeContext({ canGroup: true, grouped: false })} defaultOpen />,
+      <BMeshColumnMenu context={makeContext({ canGroup: true, grouped: false })} defaultOpen />,
     );
 
     expect(screen.getByRole("menuitem", { name: "Group by Amount" })).toBeTruthy();
@@ -169,7 +169,7 @@ describe("HBFSGridColumnMenu", () => {
   it("shows ungroup when the column is already grouped", () => {
     const context = makeContext({ canGroup: true, grouped: true });
 
-    render(<HBFSGridColumnMenu context={context} defaultOpen />);
+    render(<BMeshColumnMenu context={context} defaultOpen />);
     fireEvent.click(screen.getByRole("menuitem", { name: "Ungroup Amount" }));
 
     expect(screen.queryByRole("menuitem", { name: "Group by Amount" })).toBeNull();
@@ -178,7 +178,7 @@ describe("HBFSGridColumnMenu", () => {
 
   it("hides group-by when grouping is unsupported", () => {
     render(
-      <HBFSGridColumnMenu context={makeContext({ canGroup: false, grouped: false })} defaultOpen />,
+      <BMeshColumnMenu context={makeContext({ canGroup: false, grouped: false })} defaultOpen />,
     );
 
     expect(screen.queryByRole("menuitem", { name: /Group by/i })).toBeNull();
@@ -186,7 +186,7 @@ describe("HBFSGridColumnMenu", () => {
   });
 
   it("disables hide when it would hide the last visible column", () => {
-    render(<HBFSGridColumnMenu context={makeContext({ canHide: false })} defaultOpen />);
+    render(<BMeshColumnMenu context={makeContext({ canHide: false })} defaultOpen />);
 
     expect(
       screen.getByRole("menuitem", { name: "Hide column" }).getAttribute("aria-disabled"),
@@ -196,7 +196,7 @@ describe("HBFSGridColumnMenu", () => {
   it("routes hide through the React column action helper so focus moves", () => {
     const context = makeContext();
 
-    render(<HBFSGridColumnMenu context={context} defaultOpen />);
+    render(<BMeshColumnMenu context={context} defaultOpen />);
     fireEvent.click(screen.getByRole("menuitem", { name: "Hide column" }));
 
     expect(context.actions.hide).toHaveBeenCalled();

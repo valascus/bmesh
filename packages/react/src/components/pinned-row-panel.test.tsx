@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { GridSnapshot, NormalizedColumn } from "@hbfs-grid/core";
+import type { GridSnapshot, NormalizedColumn } from "@bmesh/core";
 import { PinnedRowPanel } from "./pinned-row-panel";
 
 afterEach(() => cleanup());
@@ -72,9 +72,9 @@ describe("<PinnedRowPanel>", () => {
       />,
     );
 
-    expect(screen.getByRole("rowgroup").getAttribute("data-hbfs-grid-pinned-position")).toBe("top");
-    expect(screen.getByRole("row").getAttribute("data-hbfs-grid-pinned-row-id")).toBe("top");
-    expect(document.querySelector('[data-hbfs-grid-row-id="top"]')).toBeNull();
+    expect(screen.getByRole("rowgroup").getAttribute("data-bmesh-pinned-position")).toBe("top");
+    expect(screen.getByRole("row").getAttribute("data-bmesh-pinned-row-id")).toBe("top");
+    expect(document.querySelector('[data-bmesh-row-id="top"]')).toBeNull();
     expect(screen.getByText("top")).toBeTruthy();
   });
 
@@ -119,11 +119,11 @@ describe("<PinnedRowPanel>", () => {
     expect(document.querySelector('[data-pinned-pane="start"]')).toBeTruthy();
     expect(document.querySelector('[data-pinned-pane="end"]')).toBeTruthy();
     expect(
-      document.querySelector<HTMLElement>(".hbfs-grid-pinned-row-main .hbfs-grid-row-inner")?.style
+      document.querySelector<HTMLElement>(".bmesh-pinned-row-main .bmesh-row-inner")?.style
         .transform,
     ).toBe("translateX(-16px)");
     expect(
-      document.querySelector<HTMLElement>('[data-hbfs-grid-column-id="amount"]')?.style.width,
+      document.querySelector<HTMLElement>('[data-bmesh-column-id="amount"]')?.style.width,
     ).toBe("120px");
   });
 
@@ -171,8 +171,8 @@ describe("<PinnedRowPanel>", () => {
     const withFormat: GridSnapshot<Row> = {
       ...snapshot,
       rowFormat: {
-        rowClassName: "hbfs-grid-row-tone-neutral",
-        rowClassRules: { "hbfs-grid-row-tone-danger": (r: Row) => (r.amount ?? 0) < 0 },
+        rowClassName: "bmesh-row-tone-neutral",
+        rowClassRules: { "bmesh-row-tone-danger": (r: Row) => (r.amount ?? 0) < 0 },
       },
     };
     render(
@@ -183,18 +183,18 @@ describe("<PinnedRowPanel>", () => {
         getRowId={(r) => r.id}
       />,
     );
-    const host = document.querySelector(".hbfs-grid-pinned-row-positioner") as HTMLElement;
+    const host = document.querySelector(".bmesh-pinned-row-positioner") as HTMLElement;
     expect(host).not.toBeNull();
     expect(host.style.height).toBe("32px");
-    const row = document.querySelector(".hbfs-grid-pinned-row") as HTMLElement;
-    expect(row.classList.contains("hbfs-grid-row-tone-danger")).toBe(true);
+    const row = document.querySelector(".bmesh-pinned-row") as HTMLElement;
+    expect(row.classList.contains("bmesh-row-tone-danger")).toBe(true);
   });
 
   it("composes cell tone classes and inline styles on pinned cells", () => {
     const amountWithFormat = {
       ...amountColumn,
       overlay: {
-        cellClassRules: { "hbfs-grid-cell-tone-danger": (value: unknown) => (value as number) < 0 },
+        cellClassRules: { "bmesh-cell-tone-danger": (value: unknown) => (value as number) < 0 },
         cellStyle: (value: unknown) => ((value as number) < 0 ? { fontWeight: 700 } : {}),
       },
     } as never as NormalizedColumn<Row>;
@@ -214,8 +214,8 @@ describe("<PinnedRowPanel>", () => {
         getRowId={(r) => r.id}
       />,
     );
-    const cell = document.querySelector(".hbfs-grid-pinned-row .hbfs-grid-cell") as HTMLElement;
-    expect(cell.classList.contains("hbfs-grid-cell-tone-danger")).toBe(true);
+    const cell = document.querySelector(".bmesh-pinned-row .bmesh-cell") as HTMLElement;
+    expect(cell.classList.contains("bmesh-cell-tone-danger")).toBe(true);
     expect(cell.style.fontWeight).toBe("700");
   });
 
@@ -235,7 +235,7 @@ describe("<PinnedRowPanel>", () => {
         getRowId={(r) => r.id}
       />,
     );
-    const cell = document.querySelector(".hbfs-grid-pinned-row .hbfs-grid-cell") as HTMLElement;
-    expect(cell.className).toBe("hbfs-grid-cell");
+    const cell = document.querySelector(".bmesh-pinned-row .bmesh-cell") as HTMLElement;
+    expect(cell.className).toBe("bmesh-cell");
   });
 });

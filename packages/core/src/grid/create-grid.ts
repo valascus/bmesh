@@ -23,7 +23,7 @@ import {
   normalizeColumnFilterModel,
 } from "../filtering/column-filter-model";
 import { processColumnFilters, type ColumnFilterWarning } from "../filtering/column-filter-process";
-import type { HBFSGridMessages } from "../i18n/messages";
+import type { BMeshMessages } from "../i18n/messages";
 import type { LastChange, Patch, PatchObserver } from "../live/patch";
 import type { GroupChildren, GroupRow } from "../grouping/group-rows";
 import {
@@ -350,7 +350,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const getRowId = options.getRowId;
   const enabled = options.enabled !== false;
   let locale = options.locale ?? "en-US";
-  let messages: HBFSGridMessages = options.messages ?? {};
+  let messages: BMeshMessages = options.messages ?? {};
   const rowFormat: RowFormatConfig<TRow> | undefined =
     options.rowClassName !== undefined ||
     options.rowClassRules !== undefined ||

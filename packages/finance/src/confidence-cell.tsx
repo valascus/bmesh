@@ -7,19 +7,19 @@ export interface ConfidenceCellProps {
 
 export const ConfidenceCell = ({ value }: ConfidenceCellProps) => {
   const resolved = resolveConfidence(value);
-  const style = { "--hbfs-grid-confidence-value": resolved.value } as CSSProperties;
+  const style = { "--bmesh-confidence-value": resolved.value } as CSSProperties;
   return (
     <span
-      className="hbfs-grid-cell-finance hbfs-grid-cell-finance-confidence"
+      className="bmesh-cell-finance bmesh-cell-finance-confidence"
       role="img"
       aria-label={resolved.ariaLabel}
-      data-hbfs-grid-cell-finance-state={resolved.kind}
+      data-bmesh-cell-finance-state={resolved.kind}
       style={style}
     >
-      <span className="hbfs-grid-cell-finance-confidence-track" aria-hidden="true">
-        <span className="hbfs-grid-cell-finance-confidence-fill" />
+      <span className="bmesh-cell-finance-confidence-track" aria-hidden="true">
+        <span className="bmesh-cell-finance-confidence-fill" />
       </span>
-      <span className="hbfs-grid-cell-finance-confidence-text">{resolved.text}</span>
+      <span className="bmesh-cell-finance-confidence-text">{resolved.text}</span>
     </span>
   );
 };

@@ -1,4 +1,4 @@
-import type { Query } from "@hbfs-grid/core";
+import type { Query } from "@bmesh/core";
 import { describe, expect, it } from "vitest";
 import type { LoadResultObject } from "./load-options";
 import { mapResult } from "./map-result";

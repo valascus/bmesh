@@ -2,13 +2,13 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderGridOverlay } from "./slots";
 
-describe("HBFSGrid slots", () => {
+describe("BMesh slots", () => {
   it("renders the default skeleton when loading without rows", () => {
     render(
       <>{renderGridOverlay({ queryState: { kind: "loading", viewQueryKey: "v" }, rowCount: 0 })}</>,
     );
 
-    expect(document.querySelector(".hbfs-grid-loading-skeleton")).toBeTruthy();
+    expect(document.querySelector(".bmesh-loading-skeleton")).toBeTruthy();
   });
 
   it("renders the default error banner when the grid has no rows", () => {

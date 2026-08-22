@@ -1,19 +1,13 @@
-import { HBFSGridToolbar, type HBFSGridToolbarProps } from "@hbfs-grid/react";
+import { BMeshToolbar, type BMeshToolbarProps } from "@bmesh/react";
 import { DefaultFilterChipBar } from "./filter-chip-bar";
 
-export type DefaultHBFSGridToolbarProps<TRow> = Pick<
-  HBFSGridToolbarProps<TRow>,
-  "api" | "renderEnd"
->;
+export type DefaultBMeshToolbarProps<TRow> = Pick<BMeshToolbarProps<TRow>, "api" | "renderEnd">;
 
-export const DefaultHBFSGridToolbar = <TRow,>({
-  api,
-  renderEnd,
-}: DefaultHBFSGridToolbarProps<TRow>) => {
-  const props: HBFSGridToolbarProps<TRow> = {
+export const DefaultBMeshToolbar = <TRow,>({ api, renderEnd }: DefaultBMeshToolbarProps<TRow>) => {
+  const props: BMeshToolbarProps<TRow> = {
     api,
     renderStart: (context) => <DefaultFilterChipBar context={context} />,
   };
   if (renderEnd) props.renderEnd = renderEnd;
-  return <HBFSGridToolbar {...props} />;
+  return <BMeshToolbar {...props} />;
 };

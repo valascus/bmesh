@@ -1,11 +1,11 @@
-import { defaultMessages, resolveMessage } from "@hbfs-grid/core";
+import { defaultMessages, resolveMessage } from "@bmesh/core";
 import type {
-  HBFSGridMessageKey,
-  HBFSGridMessages,
+  BMeshMessageKey,
+  BMeshMessages,
   RangeSelection,
   Selection,
   SortClause,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 
 // Sourced from the core catalog so the inline announcements cannot drift from the defaults.
 export const blockedCopyAnnouncement: string = defaultMessages["grid.copyBlocked"];
@@ -30,7 +30,7 @@ export type AnnouncementKey =
   | "grid.bulkActionRunNoCount";
 
 export interface AnnouncementFormatInput {
-  messages?: HBFSGridMessages | undefined;
+  messages?: BMeshMessages | undefined;
   locale?: string | undefined;
 }
 
@@ -46,8 +46,8 @@ export type LiveAnnouncement<TRow> =
   | { kind: "bulkActionRun"; label: string; rowCount: number | undefined };
 
 const message = (
-  messages: HBFSGridMessages | undefined,
-  key: HBFSGridMessageKey,
+  messages: BMeshMessages | undefined,
+  key: BMeshMessageKey,
   count?: number,
   locale = "en-US",
 ): string => resolveMessage(messages ?? {}, key, locale, count);

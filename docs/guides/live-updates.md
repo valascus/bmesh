@@ -1,11 +1,11 @@
 # Live updates
 
-hbfs-grid applies adapter patches on an animation-frame batch. Cell updates coalesce
+bmesh applies adapter patches on an animation-frame batch. Cell updates coalesce
 per `(rowId, field)`; structural patches (`row-insert | row-delete | row-move`)
 preserve order and never silently reorder rows — the adapter is authoritative
 (ADR-0003). The patch queue, RAF batching, coalescing, and structural ordering are
-owned by `@hbfs-grid/core`; the per-cell flash and `RenderContext.lastChange` are
-applied by `@hbfs-grid/react`; the flash colors and `@keyframes` live in `@hbfs-grid/themes`.
+owned by `@bmesh/core`; the per-cell flash and `RenderContext.lastChange` are
+applied by `@bmesh/react`; the flash colors and `@keyframes` live in `@bmesh/themes`.
 
 ## Driving updates
 
@@ -24,12 +24,12 @@ node is mutated in place on the `(rowId, field)` subscription tick.
 
 ## Flash on change
 
-When a cell value changes via a patch, `@hbfs-grid/react` writes a
-`data-hbfs-grid-cell-flash="up" | "down" | "neutral"` attribute on the public
-`.hbfs-grid-cell` box (via the T0.4 imperative composer). `@hbfs-grid/themes` animates it
+When a cell value changes via a patch, `@bmesh/react` writes a
+`data-bmesh-cell-flash="up" | "down" | "neutral"` attribute on the public
+`.bmesh-cell` box (via the T0.4 imperative composer). `@bmesh/themes` animates it
 (up = success tone, down = danger tone, neutral = accent) and disables the animation
 under `prefers-reduced-motion`. The animation timing is the structural
-`--hbfs-grid-cell-flash-duration` token (600ms default) in `tokens.css`; the colors live
+`--bmesh-cell-flash-duration` token (600ms default) in `tokens.css`; the colors live
 in `light.css` / `dark.css`.
 
 The direction is the **net** change of a coalesced burst: `10 → 20 → 10` produces

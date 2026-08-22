@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { listPublishablePackages } from "./list-publishable-packages.ts";
 
-const NEUTRAL_PACKAGES = new Set(["@hbfs-grid/core", "@hbfs-grid/react"]);
+const NEUTRAL_PACKAGES = new Set(["@bmesh/core", "@bmesh/react"]);
 
 // Vendor/design-system deps that must never enter the required neutral path.
 const FORBIDDEN_PATTERNS = [/^@base-ui\//, /^exceljs$/, /^i18next$/, /^devextreme/];

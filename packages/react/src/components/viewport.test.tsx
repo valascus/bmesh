@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot } from "@hbfs-grid/core";
-import { HBFSGridProvider } from "../hooks/use-grid-api-context";
+import type { GridApi, GridSnapshot } from "@bmesh/core";
+import { BMeshProvider } from "../hooks/use-grid-api-context";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import { RowElementMapProvider } from "../intent/row-element-map";
 import { Viewport } from "./viewport";
@@ -61,11 +61,11 @@ describe("<Viewport>", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
+      <BMeshProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
           <Viewport<Row> interactions={interactions} />
         </RowElementMapProvider>
-      </HBFSGridProvider>,
+      </BMeshProvider>,
     );
 
     const viewport = screen.getByRole("rowgroup");
@@ -90,14 +90,14 @@ describe("<Viewport>", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
+      <BMeshProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
           <Viewport<Row> interactions={interactions} />
         </RowElementMapProvider>
-      </HBFSGridProvider>,
+      </BMeshProvider>,
     );
 
-    const container = document.querySelector(".hbfs-grid-viewport") as HTMLElement;
+    const container = document.querySelector(".bmesh-viewport") as HTMLElement;
     expect(container.scrollTop).toBe(320);
   });
 
@@ -111,11 +111,11 @@ describe("<Viewport>", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
+      <BMeshProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
           <Viewport<Row> interactions={interactions} />
         </RowElementMapProvider>
-      </HBFSGridProvider>,
+      </BMeshProvider>,
     );
 
     const spacer = screen.getByRole("rowgroup").firstElementChild as HTMLElement | null;
@@ -155,11 +155,11 @@ describe("<Viewport>", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
+      <BMeshProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
           <Viewport<Row> interactions={interactions} detailRowEstimatedHeight={80} />
         </RowElementMapProvider>
-      </HBFSGridProvider>,
+      </BMeshProvider>,
     );
 
     const spacer = screen.getByRole("rowgroup").firstElementChild as HTMLElement | null;
@@ -197,11 +197,11 @@ describe("<Viewport>", () => {
     } as unknown as GridApi<Row>;
 
     render(
-      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
+      <BMeshProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
           <Viewport<Row> interactions={interactions} />
         </RowElementMapProvider>
-      </HBFSGridProvider>,
+      </BMeshProvider>,
     );
 
     const spacer = screen.getByRole("rowgroup").firstElementChild as HTMLElement | null;

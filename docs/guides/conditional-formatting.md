@@ -1,9 +1,9 @@
 # Conditional formatting
 
-hbfs-grid lets you drive cell and row appearance from data — without a renderer — using
+bmesh lets you drive cell and row appearance from data — without a renderer — using
 class rules and inline styles. The logic is pure and framework-neutral (it lives in
-`@hbfs-grid/core`); `@hbfs-grid/react` applies the result to the public semantic boxes; and
-`@hbfs-grid/themes` ships the colors for the reserved tone class names.
+`@bmesh/core`); `@bmesh/react` applies the result to the public semantic boxes; and
+`@bmesh/themes` ships the colors for the reserved tone class names.
 
 ## Cell-level config (column overlay)
 
@@ -22,7 +22,7 @@ All callbacks receive the **raw** cell value (not the formatted display string),
 ## Row-level config (`createGrid` / `useGridApi`)
 
 Row-level formatting is set on the grid options at creation (`createGrid`, `useGridApi`, or
-the inline `<HBFSGrid>` props):
+the inline `<BMesh>` props):
 
 | Option | Type | Notes |
 | --- | --- | --- |
@@ -34,19 +34,19 @@ Row callbacks receive the `row` and the `FormatContext` (no per-cell value).
 
 ## Reserved tone class names
 
-hbfs-grid reserves a closed five-tone set of class names for both cells and rows:
+bmesh reserves a closed five-tone set of class names for both cells and rows:
 
-- `hbfs-grid-cell-tone-danger`, `hbfs-grid-cell-tone-success`, `hbfs-grid-cell-tone-warning`,
-  `hbfs-grid-cell-tone-info`, `hbfs-grid-cell-tone-neutral`
-- `hbfs-grid-row-tone-danger`, `hbfs-grid-row-tone-success`, `hbfs-grid-row-tone-warning`,
-  `hbfs-grid-row-tone-info`, `hbfs-grid-row-tone-neutral`
+- `bmesh-cell-tone-danger`, `bmesh-cell-tone-success`, `bmesh-cell-tone-warning`,
+  `bmesh-cell-tone-info`, `bmesh-cell-tone-neutral`
+- `bmesh-row-tone-danger`, `bmesh-row-tone-success`, `bmesh-row-tone-warning`,
+  `bmesh-row-tone-info`, `bmesh-row-tone-neutral`
 
-`@hbfs-grid/react` ships **only** these class names (zero color). Import
-`@hbfs-grid/themes/conditional.css` to supply their colors via the ADR-0010 tone tokens
-(`--hbfs-grid-tone-{danger,success,warning,info,neutral}-{bg,fg}`):
+`@bmesh/react` ships **only** these class names (zero color). Import
+`@bmesh/themes/conditional.css` to supply their colors via the ADR-0010 tone tokens
+(`--bmesh-tone-{danger,success,warning,info,neutral}-{bg,fg}`):
 
 ```ts
-import "@hbfs-grid/themes/conditional.css";
+import "@bmesh/themes/conditional.css";
 ```
 
 You are free to use your own class names instead and style them yourself; the tone names
@@ -54,9 +54,9 @@ are simply the batteries-included default.
 
 ## The host/box boundary (ADR-0014)
 
-Conditional classes and styles are written to the **public semantic box** (`.hbfs-grid-row`,
-`.hbfs-grid-pinned-row`, `.hbfs-grid-cell`), never to the private `.hbfs-grid-row-positioner` /
-`.hbfs-grid-pinned-row-positioner` virtualization hosts that own `transform`/`block-size`/
+Conditional classes and styles are written to the **public semantic box** (`.bmesh-row`,
+`.bmesh-pinned-row`, `.bmesh-cell`), never to the private `.bmesh-row-positioner` /
+`.bmesh-pinned-row-positioner` virtualization hosts that own `transform`/`block-size`/
 `position`/`inset`. Because the public box never holds virtualization geometry, arbitrary
 consumer styles cannot corrupt scroll offsets or row reuse — there is no runtime denylist
 and no silent property dropping. From ADR-0014:
@@ -70,14 +70,14 @@ and no silent property dropping. From ADR-0014:
 This mirrors `apps/examples/src/basic.tsx`:
 
 ```ts
-import "@hbfs-grid/themes/conditional.css";
+import "@bmesh/themes/conditional.css";
 
 // Cell-level: column overlays applied via api.setColumnOverlays(...) in an effect.
 const columnOverlays = [
   {
     id: "amount",
     cellClassRules: {
-      "hbfs-grid-cell-tone-danger": (value: unknown) => typeof value === "number" && value < 0,
+      "bmesh-cell-tone-danger": (value: unknown) => typeof value === "number" && value < 0,
     },
     cellStyle: (value: unknown) =>
       typeof value === "number" && value > 100_000 ? { fontWeight: 700 } : {},
@@ -85,7 +85,7 @@ const columnOverlays = [
   {
     id: "score",
     cellClassRules: {
-      "hbfs-grid-cell-tone-warning": (value: unknown) => typeof value === "number" && value < 20,
+      "bmesh-cell-tone-warning": (value: unknown) => typeof value === "number" && value < 20,
     },
   },
 ] as const;
@@ -95,7 +95,7 @@ const api = useGridApi<Row>({
   adapter,
   getRowId,
   rowClassRules: {
-    "hbfs-grid-row-tone-danger": (row: Row) => row.status === "hold",
+    "bmesh-row-tone-danger": (row: Row) => row.status === "hold",
   },
 });
 
@@ -113,8 +113,8 @@ useEffect(() => {
   normal React diffing each time the pinned panel re-renders (no per-row subscription),
   which keeps them outside the live-patch tick path while still honoring conditional rules.
 - **Group and detail row tinting** is a finance row-convention-class concern (e.g.
-  `hbfs-grid-row-{break,matched,pending,escalated}`), not a cell/row-rule concern. Conditional
+  `bmesh-row-{break,matched,pending,escalated}`), not a cell/row-rule concern. Conditional
   cell/row rules apply to data rows and pinned summary rows.
 - The exported pure helpers (`deriveCellClasses`, `deriveRowClasses`, `deriveCellStyle`,
-  `deriveRowStyle` from `@hbfs-grid/core`) produce the same class/style output that the React
+  `deriveRowStyle` from `@bmesh/core`) produce the same class/style output that the React
   composer applies, so export/Excel paths (Phase 15) can reuse them without drift.

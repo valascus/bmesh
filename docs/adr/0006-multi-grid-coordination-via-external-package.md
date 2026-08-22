@@ -1,20 +1,20 @@
-# Multi-grid coordination via external @hbfs-grid/multi-grid package
+# Multi-grid coordination via external @bmesh/multi-grid package
 
-Multi-grid coordination ships as a separate package `@hbfs-grid/multi-grid` rather than as a feature of `@hbfs-grid/core` or `@hbfs-grid/react`. The package exposes a `MultiGrid Coordinator` that takes a pair of `Grid` instances (two grids in v1; see Amendment below), owns a `MatchSet` (matches with `leftIds: string[]` + `rightIds: string[]` to support 1:1, 1:N, N:1, and N:M cardinalities), and synchronizes scroll, focus, and *visual* partner-row highlighting. To enable this, `@hbfs-grid/core` exposes a minimal observable surface on `gridApi` — `onRowClick`, `onRowFocus`, `onScroll`, `scrollToRow`, `focusCell`, `highlight(rowIds, className)`. Default behaviors: scroll syncs **by-pair** (selecting a row scrolls its partner into view) not locked; selection syncs **as a highlight CSS class** (`.hbfs-grid-paired-highlight`) not as actual selection state; filter and sort remain independent per grid; layout is side-by-side or stacked, user-chosen.
+Multi-grid coordination ships as a separate package `@bmesh/multi-grid` rather than as a feature of `@bmesh/core` or `@bmesh/react`. The package exposes a `MultiGrid Coordinator` that takes a pair of `Grid` instances (two grids in v1; see Amendment below), owns a `MatchSet` (matches with `leftIds: string[]` + `rightIds: string[]` to support 1:1, 1:N, N:1, and N:M cardinalities), and synchronizes scroll, focus, and *visual* partner-row highlighting. To enable this, `@bmesh/core` exposes a minimal observable surface on `gridApi` — `onRowClick`, `onRowFocus`, `onScroll`, `scrollToRow`, `focusCell`, `highlight(rowIds, className)`. Default behaviors: scroll syncs **by-pair** (selecting a row scrolls its partner into view) not locked; selection syncs **as a highlight CSS class** (`.bmesh-paired-highlight`) not as actual selection state; filter and sort remain independent per grid; layout is side-by-side or stacked, user-chosen.
 
 We picked external coordinator over building multi-grid into core because the dominant use case is single-grid; carrying multi-grid plumbing in every base bundle would tax the 95%. Keeping it in a separate package also lets the coordinator pattern evolve independently — drag-and-drop matching, N>2 grids, custom highlight strategies, all without touching core. The "highlight not selection" choice is deliberate: if selecting a row on the left also selected the partner on the right, bulk actions would silently target both grids' data, which corrupts the semantics of "selection = what the user picked." Visual-only highlight preserves clean bulk-action semantics. Independent filter/sort matches finance reality: the two sides of a match almost always have different schemas, different orderings, and different lifecycles.
 
 ## Considered Options
 
-- Multi-grid as a feature of `@hbfs-grid/core` — rejected; bloats every base bundle for a minority feature.
-- Coordinator built into `@hbfs-grid/react` — rejected for the same reason; coordinator is its own concept worth its own package.
+- Multi-grid as a feature of `@bmesh/core` — rejected; bloats every base bundle for a minority feature.
+- Coordinator built into `@bmesh/react` — rejected for the same reason; coordinator is its own concept worth its own package.
 - 1:1 matches only — rejected; cash finance routinely has 1:N (one bank credit = three internal entries).
 - Locked scroll (row 1 left = row 1 right) — rejected; the two sides have different row counts and orderings in nearly every real finance scenario.
 - Selection truly synced across grids — rejected; corrupts bulk-action targeting.
 
 ## Consequences
 
-- `@hbfs-grid/core` must expose row-click / row-focus / scroll events as observable channels, plus `scrollToRow` / `focusCell` / `highlight` imperative methods. These are zero-cost when no coordinator is attached.
+- `@bmesh/core` must expose row-click / row-focus / scroll events as observable channels, plus `scrollToRow` / `focusCell` / `highlight` imperative methods. These are zero-cost when no coordinator is attached.
 - The coordinator can be reimplemented or replaced by users — the public API is the only contract. We may ship variants later (e.g., a drag-and-drop matching coordinator).
 - Drag-and-drop manual matching, N-grid coordination (N > 2), and cross-grid bulk action targeting are explicitly out of v1 scope but are additive on top of the same surface.
 

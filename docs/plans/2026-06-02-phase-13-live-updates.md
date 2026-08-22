@@ -4,7 +4,7 @@
 
 **Goal:** Surface per-cell live-update change deltas (`lastChange { previousValue, value, direction }`) and a direction-aware flash on the public cell box, plus a `liveBackpressure` event, on top of the already-built RAF-batched patch pipeline.
 
-**Architecture:** The patch queue, RAF batching, cell-update coalescing, structural-patch ordering, and `InMemoryAdapter.setData` patch emission already exist (`patch-queue.ts`, `create-grid.ts` `applyPatchToCache`, `in-memory-adapter.ts` `setData`). Phase 13 adds a transient per-cell `lastChange` ledger in the `createGrid` closure (populated on cell-update / row-update flush with the coalesced net-change rule), exposes it via `GridApi.getLastChange` + a new `events.liveBackpressure` channel fed by the existing patch-queue overwhelmed diagnostic, threads it into `RenderContext.lastChange`, and toggles `data-hbfs-grid-cell-flash` on the public `.hbfs-grid-cell` box via the Phase-10/T0.4 composer (here: an imperative cell effect) with flash-timer cancel on recycle. Themes own the `@keyframes`, up/down colors, and `prefers-reduced-motion`.
+**Architecture:** The patch queue, RAF batching, cell-update coalescing, structural-patch ordering, and `InMemoryAdapter.setData` patch emission already exist (`patch-queue.ts`, `create-grid.ts` `applyPatchToCache`, `in-memory-adapter.ts` `setData`). Phase 13 adds a transient per-cell `lastChange` ledger in the `createGrid` closure (populated on cell-update / row-update flush with the coalesced net-change rule), exposes it via `GridApi.getLastChange` + a new `events.liveBackpressure` channel fed by the existing patch-queue overwhelmed diagnostic, threads it into `RenderContext.lastChange`, and toggles `data-bmesh-cell-flash` on the public `.bmesh-cell` box via the Phase-10/T0.4 composer (here: an imperative cell effect) with flash-timer cancel on recycle. Themes own the `@keyframes`, up/down colors, and `prefers-reduced-motion`.
 
 **Tech Stack:** TypeScript strict (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Bun workspace, Vitest, React 19, happy-dom for DOM tests, Playwright + `@axe-core/playwright` in `apps/examples`, oxlint/oxfmt, Conventional Commits, Changesets.
 
@@ -15,7 +15,7 @@
 - `CONTEXT.md` (glossary: Patch, Backpressure Coalescing, Class/Attribute/Style Composer, Positioner Host vs Semantic Box)
 - `docs/adr/0003-live-updates-via-mixed-patches-server-authoritative.md`
 - `docs/adr/0011-state-and-selection-contract.md` (T0.3 selection lifecycle + `selectionChange.source`)
-- `docs/adr/0014-render-composition-host-box-separation.md` (T0.4 composer + `data-hbfs-grid-cell-flash`)
+- `docs/adr/0014-render-composition-host-box-separation.md` (T0.4 composer + `data-bmesh-cell-flash`)
 - `docs/plans/2026-06-02-phases-10-22-design.md` §3 (T0.3, T0.4), §5 Phase 13, §6 sequencing, §8 glossary, §9 deferred
 - `packages/core/src/live/patch.ts`
 - `packages/core/src/grid/patch-queue.ts`
@@ -25,7 +25,7 @@
 - `packages/core/src/grid/grid-api.ts`
 - `packages/core/src/in-memory-adapter/in-memory-adapter.ts` (`setData` `:201-240`)
 - `packages/react/src/components/cell.tsx`, `default-text-cell.tsx`, `row-pool.tsx`
-- `packages/react/src/types/hbfs-grid-props.ts` (`RenderContext` `:16-21`)
+- `packages/react/src/types/bmesh-props.ts` (`RenderContext` `:16-21`)
 - `packages/themes/src/tokens.css`, `light.css`, `dark.css`, `print.css`
 
 ## Task-0 Ownership for this phase
@@ -33,9 +33,9 @@
 - **OWNS (foundational):** nothing. Phase 13 implements only feature work.
 - **CONSUMES — reference, do NOT re-implement:**
   - **T0.3 (Phase 12 / ADR-0011):** selection prune-on-`row-delete` (prune `explicit.rowIds` + all-matching `excludedRowIds`), focus-follows-rowId on delete of the focused row, and `selectionChange.source` extended to `'api' | 'state' | 'patch' | 'view-change'`. Phase 13 assumes these exist; the flash/`lastChange` work never touches selection or focus state. The only Phase-13 interaction is that a `row-delete` flash-timer must be cancelled on recycle (Task 6), which is independent of selection pruning.
-  - **T0.4 (Phase 10 / ADR-0014):** the imperative class/attribute/style composer that writes to the public `.hbfs-grid-cell` / `.hbfs-grid-row` semantic boxes (never the private `.hbfs-grid-cell-positioner` / `.hbfs-grid-row-positioner` hosts), including the rule that **flash is written as a `data-hbfs-grid-cell-flash` attribute** and that pending flash timers are cancelled on recycle. Phase 13 supplies the flash *value* (`up` / `down` / `neutral`) and the coalesced net-change suppression; it does not build the host/box split or the composer scaffolding.
+  - **T0.4 (Phase 10 / ADR-0014):** the imperative class/attribute/style composer that writes to the public `.bmesh-cell` / `.bmesh-row` semantic boxes (never the private `.bmesh-cell-positioner` / `.bmesh-row-positioner` hosts), including the rule that **flash is written as a `data-bmesh-cell-flash` attribute** and that pending flash timers are cancelled on recycle. Phase 13 supplies the flash *value* (`up` / `down` / `neutral`) and the coalesced net-change suppression; it does not build the host/box split or the composer scaffolding.
 
-> If, at implementation time, Phase 10's composer is a separate module (e.g. `packages/react/src/components/cell-composer.ts`), the flash logic in Task 6 lands inside that module. If Phase 10 has not yet extracted a standalone composer, Task 6 implements the flash effect directly in the cell render path (`default-text-cell.tsx` and the custom/registered branches of `cell.tsx`) writing to the same public `.hbfs-grid-cell` box. Either way the attribute name and recycle-cancel rule are the T0.4 contract.
+> If, at implementation time, Phase 10's composer is a separate module (e.g. `packages/react/src/components/cell-composer.ts`), the flash logic in Task 6 lands inside that module. If Phase 10 has not yet extracted a standalone composer, Task 6 implements the flash effect directly in the cell render path (`default-text-cell.tsx` and the custom/registered branches of `cell.tsx`) writing to the same public `.bmesh-cell` box. Either way the attribute name and recycle-cancel rule are the T0.4 contract.
 
 ---
 
@@ -55,12 +55,12 @@ Core:
 
 React:
 
-- Modify: `packages/react/src/types/hbfs-grid-props.ts` — add `lastChange?: LastChange` to `RenderContext`.
+- Modify: `packages/react/src/types/bmesh-props.ts` — add `lastChange?: LastChange` to `RenderContext`.
 - Modify: `packages/react/src/components/cell.tsx` — thread `api.getLastChange(rowId, column.id)` into `RenderContext` for the custom/registered paths; pass flash data to `DefaultTextCell`.
 - Modify: `packages/react/src/components/cell.test.tsx` — assert `lastChange` is threaded.
-- Modify: `packages/react/src/components/default-text-cell.tsx` — on each cell-update tick, toggle `data-hbfs-grid-cell-flash` on the public box (direction-aware), with a flash timeout that is cancelled on recycle/unmount.
+- Modify: `packages/react/src/components/default-text-cell.tsx` — on each cell-update tick, toggle `data-bmesh-cell-flash` on the public box (direction-aware), with a flash timeout that is cancelled on recycle/unmount.
 - Modify: `packages/react/src/components/default-text-cell.test.tsx` — assert the flash attribute appears with the right direction, clears after the timeout, and is cancelled when `rowId` changes (recycle).
-- Modify: `packages/react/src/index.ts` — re-export `LastChange` type if not already surfaced through `@hbfs-grid/core`.
+- Modify: `packages/react/src/index.ts` — re-export `LastChange` type if not already surfaced through `@bmesh/core`.
 
 Themes:
 
@@ -72,8 +72,8 @@ Themes:
 Examples + docs:
 
 - Modify: `apps/examples/src/basic.tsx` — a "Start ticker" control driving `InMemoryAdapter.setData` and a "catching up" indicator bound to `events.liveBackpressure`.
-- Create: `apps/examples/tests/hbfs-grid-live-flash.spec.ts` — Playwright: a ticker burst flashes cells up/down and the flash clears.
-- Modify: `apps/examples/tests/hbfs-grid-a11y.spec.ts` — axe scan while the ticker is running (no new violations).
+- Create: `apps/examples/tests/bmesh-live-flash.spec.ts` — Playwright: a ticker burst flashes cells up/down and the flash clears.
+- Modify: `apps/examples/tests/bmesh-a11y.spec.ts` — axe scan while the ticker is running (no new violations).
 - Modify: `docs/plans/INDEX.md` — Phase 13 status + plan-file link.
 - Create: `docs/adr/0014-render-composition-host-box-separation.md` is already present — add a docs note section under `apps/docs` is Phase 21; for Phase 13 DoD the docs section is a `## Live updates` block authored in the per-phase docs file (see Task 9).
 
@@ -699,7 +699,7 @@ Expected: PASS (Task 4 implemented the emission); this task is a dedicated unsub
 
 ---
 
-### Task 6: React — `data-hbfs-grid-cell-flash` direction-aware flash on the public cell box
+### Task 6: React — `data-bmesh-cell-flash` direction-aware flash on the public cell box
 
 **Files:**
 
@@ -707,7 +707,7 @@ Expected: PASS (Task 4 implemented the emission); this task is a dedicated unsub
 - Modify: `packages/react/src/components/default-text-cell.test.tsx`
 - Modify: `packages/react/src/components/cell.tsx` (pass flash props into `DefaultTextCell` — `:156-170`)
 
-> The flash is written to the **public `.hbfs-grid-cell` box** per T0.4. `default-text-cell.tsx` already owns the imperative cell update via `useLayoutEffect` + `api.subscribeCell` (`:40-59`). Phase 13 extends that effect: after each value update, read `api.getLastChange(rowId, columnId)` and toggle `data-hbfs-grid-cell-flash`. The flash timer is stored in a ref and cancelled on the effect cleanup (recycle/unmount) — this satisfies the T0.4 "cancel any pending flash timer on recycle" contract for the imperative cell path.
+> The flash is written to the **public `.bmesh-cell` box** per T0.4. `default-text-cell.tsx` already owns the imperative cell update via `useLayoutEffect` + `api.subscribeCell` (`:40-59`). Phase 13 extends that effect: after each value update, read `api.getLastChange(rowId, columnId)` and toggle `data-bmesh-cell-flash`. The flash timer is stored in a ref and cancelled on the effect cleanup (recycle/unmount) — this satisfies the T0.4 "cancel any pending flash timer on recycle" contract for the imperative cell path.
 
 - [ ] **Step 1: Write failing component tests**
 
@@ -716,13 +716,13 @@ Add to `packages/react/src/components/default-text-cell.test.tsx` (reuse the fil
 ```ts
 import { act } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
-import type { LastChange } from "@hbfs-grid/core";
+import type { LastChange } from "@bmesh/core";
 
 describe("DefaultTextCell flash", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("sets data-hbfs-grid-cell-flash=up on an upward change tick then clears it", () => {
+  it("sets data-bmesh-cell-flash=up on an upward change tick then clears it", () => {
     let listener: (() => void) | undefined;
     let change: LastChange | undefined;
     const api = makeApi({
@@ -744,21 +744,21 @@ describe("DefaultTextCell flash", () => {
         ariaColIndex={1}
         ariaSelected={false}
         ariaCurrent={false}
-        className="hbfs-grid-cell"
+        className="bmesh-cell"
         dataFocused={false}
         interactions={{}}
       />,
     );
 
-    const cell = document.querySelector(".hbfs-grid-cell") as HTMLElement;
-    expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
+    const cell = document.querySelector(".bmesh-cell") as HTMLElement;
+    expect(cell.getAttribute("data-bmesh-cell-flash")).toBeNull();
 
     change = { previousValue: 10, value: 42, direction: "up" };
     act(() => listener?.());
-    expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBe("up");
+    expect(cell.getAttribute("data-bmesh-cell-flash")).toBe("up");
 
     act(() => vi.advanceTimersByTime(700));
-    expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
+    expect(cell.getAttribute("data-bmesh-cell-flash")).toBeNull();
   });
 
   it("does not flash when getLastChange is undefined (net-zero burst)", () => {
@@ -781,15 +781,15 @@ describe("DefaultTextCell flash", () => {
         ariaColIndex={1}
         ariaSelected={false}
         ariaCurrent={false}
-        className="hbfs-grid-cell"
+        className="bmesh-cell"
         dataFocused={false}
         interactions={{}}
       />,
     );
 
-    const cell = document.querySelector(".hbfs-grid-cell") as HTMLElement;
+    const cell = document.querySelector(".bmesh-cell") as HTMLElement;
     act(() => listener?.());
-    expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
+    expect(cell.getAttribute("data-bmesh-cell-flash")).toBeNull();
   });
 
   it("cancels a pending flash timer when the cell recycles to a new rowId", () => {
@@ -812,14 +812,14 @@ describe("DefaultTextCell flash", () => {
         ariaColIndex={1}
         ariaSelected={false}
         ariaCurrent={false}
-        className="hbfs-grid-cell"
+        className="bmesh-cell"
         dataFocused={false}
         interactions={{}}
       />,
     );
     act(() => listener?.());
-    const cell = document.querySelector(".hbfs-grid-cell") as HTMLElement;
-    expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBe("up");
+    const cell = document.querySelector(".bmesh-cell") as HTMLElement;
+    expect(cell.getAttribute("data-bmesh-cell-flash")).toBe("up");
 
     // Recycle this pooled node to a different rowId before the flash timer fires.
     rerender(
@@ -832,13 +832,13 @@ describe("DefaultTextCell flash", () => {
         ariaColIndex={1}
         ariaSelected={false}
         ariaCurrent={false}
-        className="hbfs-grid-cell"
+        className="bmesh-cell"
         dataFocused={false}
         interactions={{}}
       />,
     );
     // The stale flash attribute must be gone after recycle.
-    expect(cell.getAttribute("data-hbfs-grid-cell-flash")).toBeNull();
+    expect(cell.getAttribute("data-bmesh-cell-flash")).toBeNull();
   });
 });
 ```
@@ -864,7 +864,7 @@ const clearFlash = (element: HTMLElement) => {
     clearTimeout(flashTimerRef.current);
     flashTimerRef.current = null;
   }
-  element.removeAttribute("data-hbfs-grid-cell-flash");
+  element.removeAttribute("data-bmesh-cell-flash");
 };
 
 useLayoutEffect(() => {
@@ -883,10 +883,10 @@ useLayoutEffect(() => {
     const change = api.getLastChange(rowId, columnId);
     if (change === undefined) return;
     if (flashTimerRef.current !== null) clearTimeout(flashTimerRef.current);
-    element.setAttribute("data-hbfs-grid-cell-flash", change.direction);
+    element.setAttribute("data-bmesh-cell-flash", change.direction);
     flashTimerRef.current = setTimeout(() => {
       flashTimerRef.current = null;
-      element.removeAttribute("data-hbfs-grid-cell-flash");
+      element.removeAttribute("data-bmesh-cell-flash");
     }, FLASH_DURATION_MS);
   };
   update();
@@ -932,7 +932,7 @@ Expected: PASS.
 
 - [ ] **Step 6: Commit**
 
-`git commit -am "feat(react): flash cells direction-aware via data-hbfs-grid-cell-flash on live updates"`
+`git commit -am "feat(react): flash cells direction-aware via data-bmesh-cell-flash on live updates"`
 
 ---
 
@@ -940,7 +940,7 @@ Expected: PASS.
 
 **Files:**
 
-- Modify: `packages/react/src/types/hbfs-grid-props.ts` (`RenderContext` `:16-21`)
+- Modify: `packages/react/src/types/bmesh-props.ts` (`RenderContext` `:16-21`)
 - Modify: `packages/react/src/components/cell.test.tsx`
 
 - [ ] **Step 1: Write failing render-context test**
@@ -967,7 +967,7 @@ it("threads lastChange into the custom renderer RenderContext", () => {
     },
   };
   render(
-    <HBFSGridProvider api={api}>
+    <BMeshProvider api={api}>
       <Cell
         api={api}
         rowId="r1"
@@ -978,7 +978,7 @@ it("threads lastChange into the custom renderer RenderContext", () => {
         interactions={{} as GridInteractionHandlers}
         rangeMembershipPredicates={[] as RangeMembershipPredicate[]}
       />
-    </HBFSGridProvider>,
+    </BMeshProvider>,
   );
   expect(seen[0]).toEqual({ previousValue: 5, value: 12, direction: "up" });
 });
@@ -994,7 +994,7 @@ Expected: FAIL — `ctx.lastChange` is `undefined` typed off `RenderContext` (ty
 
 - [ ] **Step 3: Add `lastChange` to `RenderContext`**
 
-In `packages/react/src/types/hbfs-grid-props.ts`, add `LastChange` to the `@hbfs-grid/core` import (`:1-12`):
+In `packages/react/src/types/bmesh-props.ts`, add `LastChange` to the `@bmesh/core` import (`:1-12`):
 
 ```ts
 import type {
@@ -1009,7 +1009,7 @@ import type {
   NormalizedColumn,
   PersistedGridState,
   SortClause,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 ```
 
 Extend `RenderContext` (`:16-21`):
@@ -1046,7 +1046,7 @@ Expected: PASS.
 - Modify: `packages/themes/src/dark.css` (animation + colors in the dark scope)
 - Modify: `packages/themes/src/theme-css.test.ts`
 
-> Per ADR-0005, the flash *animation timing* (a structural token) lives in `tokens.css`; the up/down/neutral *colors* live in the theme scopes. The flash attribute is `data-hbfs-grid-cell-flash="up|down|neutral"` written on `.hbfs-grid-cell`.
+> Per ADR-0005, the flash *animation timing* (a structural token) lives in `tokens.css`; the up/down/neutral *colors* live in the theme scopes. The flash attribute is `data-bmesh-cell-flash="up|down|neutral"` written on `.bmesh-cell`.
 
 - [ ] **Step 1: Write failing theme-CSS tests**
 
@@ -1055,7 +1055,7 @@ Add to `packages/themes/src/theme-css.test.ts` (it already has `declarationsFor`
 ```ts
 it("defines the flash duration token in tokens.css and not in theme files", () => {
   const tokensCss = readThemeCss("tokens.css");
-  expect(declarationsFor(tokensCss, ":where(:root)").get("--hbfs-grid-cell-flash-duration")).toBe(
+  expect(declarationsFor(tokensCss, ":where(:root)").get("--bmesh-cell-flash-duration")).toBe(
     "600ms",
   );
 });
@@ -1063,8 +1063,8 @@ it("defines the flash duration token in tokens.css and not in theme files", () =
 it("defines up/down flash colors and a reduced-motion guard in each theme scope", () => {
   for (const file of ["light.css", "dark.css"]) {
     const css = readThemeCss(file);
-    expect(css).toContain('[data-hbfs-grid-cell-flash="up"]');
-    expect(css).toContain('[data-hbfs-grid-cell-flash="down"]');
+    expect(css).toContain('[data-bmesh-cell-flash="up"]');
+    expect(css).toContain('[data-bmesh-cell-flash="down"]');
     expect(css).toContain("@keyframes");
     expect(css).toContain("prefers-reduced-motion");
   }
@@ -1079,10 +1079,10 @@ Expected: FAIL — no flash tokens/keyframes exist.
 
 - [ ] **Step 3: Add the flash duration token**
 
-In `packages/themes/src/tokens.css`, inside the `:where(:root)` block (after `--hbfs-grid-numeric-font-variant`, `:40`):
+In `packages/themes/src/tokens.css`, inside the `:where(:root)` block (after `--bmesh-numeric-font-variant`, `:40`):
 
 ```css
-  --hbfs-grid-cell-flash-duration: 600ms;
+  --bmesh-cell-flash-duration: 600ms;
 ```
 
 - [ ] **Step 4: Add light-theme flash colors + keyframes + reduced-motion**
@@ -1090,47 +1090,47 @@ In `packages/themes/src/tokens.css`, inside the `:where(:root)` block (after `--
 Append to `packages/themes/src/light.css`:
 
 ```css
-@keyframes hbfs-grid-cell-flash-up-light {
+@keyframes bmesh-cell-flash-up-light {
   from {
-    background-color: color-mix(in srgb, var(--hbfs-grid-tone-success-bg) 70%, transparent);
+    background-color: color-mix(in srgb, var(--bmesh-tone-success-bg) 70%, transparent);
   }
   to {
     background-color: transparent;
   }
 }
 
-@keyframes hbfs-grid-cell-flash-down-light {
+@keyframes bmesh-cell-flash-down-light {
   from {
-    background-color: color-mix(in srgb, var(--hbfs-grid-tone-danger-bg) 70%, transparent);
+    background-color: color-mix(in srgb, var(--bmesh-tone-danger-bg) 70%, transparent);
   }
   to {
     background-color: transparent;
   }
 }
 
-@keyframes hbfs-grid-cell-flash-neutral-light {
+@keyframes bmesh-cell-flash-neutral-light {
   from {
-    background-color: color-mix(in srgb, var(--hbfs-grid-color-accent) 30%, transparent);
+    background-color: color-mix(in srgb, var(--bmesh-color-accent) 30%, transparent);
   }
   to {
     background-color: transparent;
   }
 }
 
-:where([data-hbfs-grid-theme="light"] .hbfs-grid-cell[data-hbfs-grid-cell-flash="up"]) {
-  animation: hbfs-grid-cell-flash-up-light var(--hbfs-grid-cell-flash-duration) ease-out;
+:where([data-bmesh-theme="light"] .bmesh-cell[data-bmesh-cell-flash="up"]) {
+  animation: bmesh-cell-flash-up-light var(--bmesh-cell-flash-duration) ease-out;
 }
 
-:where([data-hbfs-grid-theme="light"] .hbfs-grid-cell[data-hbfs-grid-cell-flash="down"]) {
-  animation: hbfs-grid-cell-flash-down-light var(--hbfs-grid-cell-flash-duration) ease-out;
+:where([data-bmesh-theme="light"] .bmesh-cell[data-bmesh-cell-flash="down"]) {
+  animation: bmesh-cell-flash-down-light var(--bmesh-cell-flash-duration) ease-out;
 }
 
-:where([data-hbfs-grid-theme="light"] .hbfs-grid-cell[data-hbfs-grid-cell-flash="neutral"]) {
-  animation: hbfs-grid-cell-flash-neutral-light var(--hbfs-grid-cell-flash-duration) ease-out;
+:where([data-bmesh-theme="light"] .bmesh-cell[data-bmesh-cell-flash="neutral"]) {
+  animation: bmesh-cell-flash-neutral-light var(--bmesh-cell-flash-duration) ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :where([data-hbfs-grid-theme="light"] .hbfs-grid-cell[data-hbfs-grid-cell-flash]) {
+  :where([data-bmesh-theme="light"] .bmesh-cell[data-bmesh-cell-flash]) {
     animation: none;
   }
 }
@@ -1138,7 +1138,7 @@ Append to `packages/themes/src/light.css`:
 
 - [ ] **Step 5: Add dark-theme flash colors + keyframes + reduced-motion**
 
-Append the same block to `packages/themes/src/dark.css`, replacing `light` with `dark` in the `@keyframes` names, the `data-hbfs-grid-theme="dark"` selector scope, and the `hbfs-grid-cell-flash-*-dark` animation references.
+Append the same block to `packages/themes/src/dark.css`, replacing `light` with `dark` in the `@keyframes` names, the `data-bmesh-theme="dark"` selector scope, and the `bmesh-cell-flash-*-dark` animation references.
 
 - [ ] **Step 6: Run and verify PASS**
 
@@ -1214,16 +1214,16 @@ Create `docs/live-updates.md`:
 ```md
 # Live updates
 
-hbfs-grid applies adapter patches on an animation-frame batch. Cell updates coalesce
+bmesh applies adapter patches on an animation-frame batch. Cell updates coalesce
 per `(rowId, field)`; structural patches (`row-insert | row-delete | row-move`)
 preserve order and never silently reorder rows — the adapter is authoritative
 (ADR-0003).
 
 ## Flash on change
 
-When a cell value changes via a patch, `@hbfs-grid/react` writes a
-`data-hbfs-grid-cell-flash="up" | "down" | "neutral"` attribute on the public
-`.hbfs-grid-cell` box. `@hbfs-grid/themes` animates it (up = success tone, down = danger
+When a cell value changes via a patch, `@bmesh/react` writes a
+`data-bmesh-cell-flash="up" | "down" | "neutral"` attribute on the public
+`.bmesh-cell` box. `@bmesh/themes` animates it (up = success tone, down = danger
 tone) and disables the animation under `prefers-reduced-motion`. The direction is
 the *net* change of a coalesced burst: `10 → 20 → 10` produces no flash, while
 `10 → 20 → 30` produces a single "up" flash.
@@ -1263,12 +1263,12 @@ In `docs/plans/INDEX.md`, set the Phase 13 status line (`:315`) plan-file link t
 
 **Files:**
 
-- Create: `apps/examples/tests/hbfs-grid-live-flash.spec.ts`
-- Modify: `apps/examples/tests/hbfs-grid-a11y.spec.ts`
+- Create: `apps/examples/tests/bmesh-live-flash.spec.ts`
+- Modify: `apps/examples/tests/bmesh-a11y.spec.ts`
 
 - [ ] **Step 1: Write the flash Playwright spec**
 
-Create `apps/examples/tests/hbfs-grid-live-flash.spec.ts`:
+Create `apps/examples/tests/bmesh-live-flash.spec.ts`:
 
 ```ts
 import { expect, test } from "@playwright/test";
@@ -1278,7 +1278,7 @@ test("a patched cell receives a direction-aware flash attribute that clears", as
   await page.waitForFunction(() => "patchRow" in window, undefined, { timeout: 10_000 });
   await expect(page.locator('[role="grid"]')).toBeVisible();
 
-  const cell = page.locator('[role="row"][aria-rowindex="2"] [data-hbfs-grid-column-id="amount"]');
+  const cell = page.locator('[role="row"][aria-rowindex="2"] [data-bmesh-column-id="amount"]');
   await expect(cell).toBeVisible();
   const before = Number((await cell.textContent())?.replace(/[^0-9.-]/g, "") ?? "0");
 
@@ -1289,16 +1289,16 @@ test("a patched cell receives a direction-aware flash attribute that clears", as
     );
   }, before + 100);
 
-  await expect(cell).toHaveAttribute("data-hbfs-grid-cell-flash", "up");
+  await expect(cell).toHaveAttribute("data-bmesh-cell-flash", "up");
   // The flash clears after the themed duration (600ms) + a margin.
-  await expect(cell).not.toHaveAttribute("data-hbfs-grid-cell-flash", /.*/, { timeout: 2_000 });
+  await expect(cell).not.toHaveAttribute("data-bmesh-cell-flash", /.*/, { timeout: 2_000 });
 });
 
 test("the ticker drives repeated flashes without crashing the grid", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator('[role="grid"]')).toBeVisible();
   await page.getByRole("button", { name: "Start ticker" }).click();
-  await expect(page.locator("[data-hbfs-grid-cell-flash]").first()).toBeVisible({ timeout: 3_000 });
+  await expect(page.locator("[data-bmesh-cell-flash]").first()).toBeVisible({ timeout: 3_000 });
   await page.getByRole("button", { name: "Stop ticker" }).click();
   await expect(page.locator('[role="grid"]')).toBeVisible();
 });
@@ -1306,7 +1306,7 @@ test("the ticker drives repeated flashes without crashing the grid", async ({ pa
 
 - [ ] **Step 2: Add an axe scan during ticking**
 
-Append to `apps/examples/tests/hbfs-grid-a11y.spec.ts` (it already has `import AxeBuilder from "@axe-core/playwright";` and uses `new AxeBuilder({ page }).analyze()`):
+Append to `apps/examples/tests/bmesh-a11y.spec.ts` (it already has `import AxeBuilder from "@axe-core/playwright";` and uses `new AxeBuilder({ page }).analyze()`):
 
 ```ts
 test("no axe violations while the live ticker runs", async ({ page }) => {
@@ -1347,18 +1347,18 @@ Expected: PASS.
 
 Run: `bun run changeset`
 
-Select `@hbfs-grid/core`, `@hbfs-grid/react`, and `@hbfs-grid/themes` as **minor** (new public API: `getLastChange`, `events.liveBackpressure`, `RenderContext.lastChange`, `data-hbfs-grid-cell-flash` styling). Summary:
+Select `@bmesh/core`, `@bmesh/react`, and `@bmesh/themes` as **minor** (new public API: `getLastChange`, `events.liveBackpressure`, `RenderContext.lastChange`, `data-bmesh-cell-flash` styling). Summary:
 
 ```md
 ---
-"@hbfs-grid/core": minor
-"@hbfs-grid/react": minor
-"@hbfs-grid/themes": minor
+"@bmesh/core": minor
+"@bmesh/react": minor
+"@bmesh/themes": minor
 ---
 
 Live updates: surface coalesced per-cell `lastChange { previousValue, value, direction }`
 via `GridApi.getLastChange` and `RenderContext.lastChange`, add `events.liveBackpressure`,
-and flash changed cells (`data-hbfs-grid-cell-flash="up|down|neutral"`) with reduced-motion-aware
+and flash changed cells (`data-bmesh-cell-flash="up|down|neutral"`) with reduced-motion-aware
 theme animations.
 ```
 
@@ -1405,8 +1405,8 @@ Expected:
 
 - **Pipeline reuse:** The patch queue, RAF batching, cell coalescing, structural ordering, grouped-view invalidate-only (`in-memory-adapter.ts:208-213`), and `setData` patch emission already exist. Phase 13 adds no new patch-application path — it observes the existing flush and records deltas. The plan does **not** re-implement any of those.
 - **T0.3 consumed, not owned:** Selection prune-on-delete, focus-follows-rowId, and `selectionChange.source` `'patch'`/`'view-change'` are Phase 12's deliverables. This plan does not touch selection or focus state; the only delete-time work is the per-row `lastChange` ledger clear (Task 4 Step 5) and the per-cell flash-timer cancel on recycle (Task 6 Step 3), both independent of selection.
-- **T0.4 consumed, not owned:** The host/box split and composer scaffolding are Phase 10's deliverables. The flash *value* and *coalesced suppression* are Phase 13's; they ride the public `.hbfs-grid-cell` box via `data-hbfs-grid-cell-flash`, never the positioner host. The plan flags the integration seam (Task 6 preamble) so the flash logic lands in Phase 10's composer module if it exists.
+- **T0.4 consumed, not owned:** The host/box split and composer scaffolding are Phase 10's deliverables. The flash *value* and *coalesced suppression* are Phase 13's; they ride the public `.bmesh-cell` box via `data-bmesh-cell-flash`, never the positioner host. The plan flags the integration seam (Task 6 preamble) so the flash logic lands in Phase 10's composer module if it exists.
 - **Net-change rule:** `mergeLastChange` keeps the first `previousValue` and last `value`; equal net values clear the entry (`10→20→10` → no flash; `10→20→30` → single "up"), matching design §5 Phase 13 edge (b). Verified by `last-change.test.ts` and `create-grid.patches.test.ts`.
 - **Recycle safety:** The cell flash timer is stored in a ref cleared in the layout-effect cleanup (deps include `rowId`), so an index-keyed pooled node (`row-pool.tsx:319`) never flashes for the wrong rowId — design §5 Phase 13 edge (c).
-- **Message keys:** Phase 13 introduces no new *core message catalog* keys — the "Catching up…" copy is example/base-ui-side UI text, not a `HBFSGridMessageKey`. The DoD "register new message keys" item is therefore satisfied vacuously (no new core keys); recorded explicitly here so a reviewer does not expect a catalog change.
+- **Message keys:** Phase 13 introduces no new *core message catalog* keys — the "Catching up…" copy is example/base-ui-side UI text, not a `BMeshMessageKey`. The DoD "register new message keys" item is therefore satisfied vacuously (no new core keys); recorded explicitly here so a reviewer does not expect a catalog change.
 - **No placeholders:** every step shows real code keyed to verified file/line anchors. Remaining uncertainties (test-fixture reuse in `events.test.ts`, the exact custom-renderer column shape in `cell.test.tsx`, the `AxeBuilder` import form, and whether Phase 10 has extracted a standalone composer module) are surfaced in the RETURN gaps list rather than left as in-plan placeholders.

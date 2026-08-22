@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
+import { BMesh, useGridApi } from "@bmesh/react";
 import "./styles";
 import {
   dataColumns,
@@ -12,7 +12,7 @@ import {
 import { ExampleShell, GridFrame } from "./example-shell";
 
 /**
- * Themes: a dedicated demo for the `@hbfs-grid/themes` Theme / Density / Direction switching. The
+ * Themes: a dedicated demo for the `@bmesh/themes` Theme / Density / Direction switching. The
  * plain `basic` example stays the pixel-stable visual-regression target; this entry instead makes
  * the switching obvious — it surfaces the active appearance as a live caption so flipping Theme
  * (light surface vs the dark `rgb(23,27,32)` surface), Density (the row height shrinks under
@@ -31,7 +31,7 @@ export const ThemesExample = () => {
 
   return (
     <ExampleShell
-      title="hbfs-grid — themes"
+      title="bmesh — themes"
       renderAppearanceStatus={({ theme, density, direction }) => (
         <span data-testid="appearance-status">
           {theme} · {density} · {direction}
@@ -39,7 +39,7 @@ export const ThemesExample = () => {
       )}
     >
       <GridFrame>
-        <HBFSGrid api={api} />
+        <BMesh api={api} />
       </GridFrame>
     </ExampleShell>
   );

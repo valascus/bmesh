@@ -4,7 +4,7 @@
 
 **Goal:** Deliver viewport-independent data export (CSV native, Excel via an optional ExcelJS package) and an idempotent `print()` orchestration, built on the new `ExportRequest<TRow>` adapter seam and a single shared raw-value extractor.
 
-**Architecture:** Core owns the `ExportRequest<TRow>` contract, a shared raw/formatted value extractor, an RFC-4180 CSV builder with a downstream formula-injection sanitizer, the scope resolver, and the abortable `exportData` orchestrator plus `getLoadedRows`/`getLoadedRowIds`. React owns `downloadBlob` and the idempotent `print()` devirtualize→print→restore flow. `@hbfs-grid/export-excel` is an optional ExcelJS-peer package providing the workbook builder, a pure `styleCell` mapper, and a default tone-token→fill map. `@hbfs-grid/base-ui` adds the Export menu / Print button.
+**Architecture:** Core owns the `ExportRequest<TRow>` contract, a shared raw/formatted value extractor, an RFC-4180 CSV builder with a downstream formula-injection sanitizer, the scope resolver, and the abortable `exportData` orchestrator plus `getLoadedRows`/`getLoadedRowIds`. React owns `downloadBlob` and the idempotent `print()` devirtualize→print→restore flow. `@bmesh/export-excel` is an optional ExcelJS-peer package providing the workbook builder, a pure `styleCell` mapper, and a default tone-token→fill map. `@bmesh/base-ui` adds the Export menu / Print button.
 
 **Tech Stack:** TypeScript strict mode (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), Bun workspace, Vitest (`node` + `happy-dom` projects), React 19, ExcelJS (peer of `export-excel` only), Playwright + `@axe-core/playwright` in `apps/examples`, oxlint/oxfmt, Changesets.
 
@@ -45,7 +45,7 @@
 - `api.getLoadedRows()` / `api.getLoadedRowIds()` for the client-side `loaded` scope.
 - Abortable `api.exportData` with optional `onProgress`.
 - React `downloadBlob` + idempotent `print()` (try/finally + one-shot `afterprint`, restore guard).
-- `@hbfs-grid/export-excel` (ExcelJS peer): workbook builder + pure `styleCell` + default tone-token→fill mapper. Does **not** block on Phase 10.
+- `@bmesh/export-excel` (ExcelJS peer): workbook builder + pure `styleCell` + default tone-token→fill mapper. Does **not** block on Phase 10.
 - base-ui Export menu / Print button.
 - **Deferred (§9):** no client PDF (PDF routes via `adapter.exportRows(...,'pdf')`); no round-trip import; group header/summary rows in export (v1 exports leaf rows in group order).
 
@@ -124,7 +124,7 @@ export const downloadBlob = (content: Blob | string | Uint8Array, fileName: stri
 export const printGrid = <TRow>(api: GridApi<TRow>, opts?: PrintGridOptions): () => void;
 ```
 
-Excel (`@hbfs-grid/export-excel`):
+Excel (`@bmesh/export-excel`):
 
 ```ts
 export const buildExcelWorkbook: <TRow>(input: ExcelExportInput<TRow>) => Promise<Uint8Array>;
@@ -161,19 +161,19 @@ React:
 - Create: `packages/react/src/exports/print-grid.test.ts`
 - Modify: `packages/react/src/interactions/copy-tsv.ts` — reuse the shared sanitizer for copy-TSV.
 - Modify: `packages/react/src/interactions/copy-tsv.test.ts`
-- Modify: `packages/react/src/styles.css` — `hbfs-grid-print-mode` class.
+- Modify: `packages/react/src/styles.css` — `bmesh-print-mode` class.
 - Modify: `packages/react/src/index.ts` — export `downloadBlob`, `printGrid`, `PrintGridOptions`.
 
 Excel:
 
-- Modify: `packages/export-excel/package.json` — add `@hbfs-grid/core` dep + `exceljs` devDependency.
+- Modify: `packages/export-excel/package.json` — add `@bmesh/core` dep + `exceljs` devDependency.
 - Modify: `packages/export-excel/src/index.ts` — real exports.
 - Create: `packages/export-excel/src/build-excel-workbook.ts`
 - Create: `packages/export-excel/src/build-excel-workbook.test.ts`
 - Create: `packages/export-excel/src/style-cell.ts`
 - Create: `packages/export-excel/src/style-cell.test.ts`
 - Modify: `packages/export-excel/README.md`
-- Modify: `vitest.config.ts` — add `@hbfs-grid/export-excel` workspace alias.
+- Modify: `vitest.config.ts` — add `@bmesh/export-excel` workspace alias.
 
 base-ui:
 
@@ -184,7 +184,7 @@ base-ui:
 Docs / examples / changeset:
 
 - Modify: `apps/examples/src/basic.tsx` — export/print controls.
-- Create: `apps/examples/tests/hbfs-grid-export-print.spec.ts`
+- Create: `apps/examples/tests/bmesh-export-print.spec.ts`
 - Create: `docs/guides/export-print.md` (per-phase docs section)
 - Modify: `docs/plans/INDEX.md`
 - Create: `.changeset/phase-15-export-print.md`
@@ -1004,7 +1004,7 @@ export interface ExportDataOptions<TRow> {
   signal?: AbortSignal;
   onProgress?: (progress: { exported: number; total?: number }) => void;
   csv?: CsvBuilderOptions;
-  /** Reserved for non-CSV writers (e.g. an injected workbook builder from @hbfs-grid/export-excel). */
+  /** Reserved for non-CSV writers (e.g. an injected workbook builder from @bmesh/export-excel). */
   buildContent?: ExportContentBuilder<TRow>;
 }
 
@@ -1415,7 +1415,7 @@ Create `packages/react/src/exports/print-grid.test.ts`. The test uses a fake `Gr
 
 ```ts
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot } from "@hbfs-grid/core";
+import type { GridApi, GridSnapshot } from "@bmesh/core";
 import { printGrid } from "./print-grid";
 
 const makeSnapshot = (overrides?: Partial<GridSnapshot<unknown>>): GridSnapshot<unknown> =>
@@ -1459,7 +1459,7 @@ describe("printGrid", () => {
 
   it("adds the print-mode class, widens the viewport, prints, then restores once", () => {
     const root = document.createElement("div");
-    root.className = "hbfs-grid";
+    root.className = "bmesh";
     document.body.appendChild(root);
     const snapshot = makeSnapshot();
     const { api, setViewport } = makeApi(snapshot);
@@ -1467,7 +1467,7 @@ describe("printGrid", () => {
 
     const restore = printGrid(api, { root });
 
-    expect(root.classList.contains("hbfs-grid-print-mode")).toBe(true);
+    expect(root.classList.contains("bmesh-print-mode")).toBe(true);
     // Widened to cover the full scroll extent so the row pool mounts everything.
     expect(setViewport).toHaveBeenCalledWith(
       expect.objectContaining({ containerHeight: expect.any(Number), scrollTop: 0 }),
@@ -1478,7 +1478,7 @@ describe("printGrid", () => {
     window.dispatchEvent(new Event("afterprint"));
     restore();
 
-    expect(root.classList.contains("hbfs-grid-print-mode")).toBe(false);
+    expect(root.classList.contains("bmesh-print-mode")).toBe(false);
     // Original viewport restored exactly once after the two restore triggers.
     const restoreCalls = setViewport.mock.calls.filter(
       ([arg]) => (arg as { scrollTop?: number }).scrollTop === 120,
@@ -1489,7 +1489,7 @@ describe("printGrid", () => {
 
   it("still restores when window.print throws", () => {
     const root = document.createElement("div");
-    root.className = "hbfs-grid";
+    root.className = "bmesh";
     document.body.appendChild(root);
     const { api } = makeApi(makeSnapshot());
     vi.spyOn(window, "print").mockImplementation(() => {
@@ -1497,7 +1497,7 @@ describe("printGrid", () => {
     });
 
     expect(() => printGrid(api, { root })).toThrow("print failed");
-    expect(root.classList.contains("hbfs-grid-print-mode")).toBe(false);
+    expect(root.classList.contains("bmesh-print-mode")).toBe(false);
     root.remove();
   });
 });
@@ -1514,21 +1514,21 @@ Expected: FAIL — module missing.
 Create `packages/react/src/exports/print-grid.ts`:
 
 ```ts
-import type { GridApi } from "@hbfs-grid/core";
+import type { GridApi } from "@bmesh/core";
 
 export interface PrintGridOptions {
-  /** The element carrying the `hbfs-grid` class to flag for print. Defaults to the closest .hbfs-grid. */
+  /** The element carrying the `bmesh` class to flag for print. Defaults to the closest .bmesh. */
   root?: HTMLElement | null;
   /** Class toggled on the root during print. */
   printClassName?: string;
 }
 
-const DEFAULT_PRINT_CLASS = "hbfs-grid-print-mode";
+const DEFAULT_PRINT_CLASS = "bmesh-print-mode";
 
 const resolveRoot = (root: HTMLElement | null | undefined): HTMLElement | undefined => {
   if (root) return root;
   if (typeof document === "undefined") return undefined;
-  const found = document.querySelector<HTMLElement>(".hbfs-grid");
+  const found = document.querySelector<HTMLElement>(".bmesh");
   return found ?? undefined;
 };
 
@@ -1596,13 +1596,13 @@ export const printGrid = <TRow>(api: GridApi<TRow>, opts: PrintGridOptions = {})
 Append to `packages/react/src/styles.css`:
 
 ```css
-.hbfs-grid-print-mode .hbfs-grid-viewport {
+.bmesh-print-mode .bmesh-viewport {
   overflow: visible;
   height: auto;
 }
 
 @media print {
-  .hbfs-grid-print-mode .hbfs-grid-viewport {
+  .bmesh-print-mode .bmesh-viewport {
     overflow: visible;
     height: auto;
   }
@@ -1624,7 +1624,7 @@ export type { PrintGridOptions } from "./exports/print-grid";
 
 Run: `bun run test -- packages/react/src/exports/print-grid.test.ts packages/react/src/styles.css.audit.test.ts`
 
-Expected: PASS. If the styles audit test enumerates an allowlist, add `hbfs-grid-print-mode` to the audit's known-class set per that test's mechanism (read the test first; do not guess the allowlist shape).
+Expected: PASS. If the styles audit test enumerates an allowlist, add `bmesh-print-mode` to the audit's known-class set per that test's mechanism (read the test first; do not guess the allowlist shape).
 
 - [ ] **Step 7: Commit**
 
@@ -1669,7 +1669,7 @@ Expected: FAIL — copy-TSV does not formula-quote.
 In `packages/react/src/interactions/copy-tsv.ts`, import the shared sanitizer and compose it with the existing TSV whitespace sanitizer (TSV keeps its own newline/tab substitution; the formula prefix is applied once on the already-formatted string):
 
 ```ts
-import { sanitizeFormula } from "@hbfs-grid/core";
+import { sanitizeFormula } from "@bmesh/core";
 ```
 
 Update the value push (lines 91–93) so copyable cells run through both: `sanitizeFormula` first (prefix-quote), then `sanitizeTsvValue` (tab/newline → space):
@@ -1694,7 +1694,7 @@ Expected: PASS.
 
 Commit: `fix(react): formula-quote copy-TSV string cells via the shared sanitizer`
 
-### Task 10: `@hbfs-grid/export-excel` — `styleCell` + tone→fill mapper
+### Task 10: `@bmesh/export-excel` — `styleCell` + tone→fill mapper
 
 **Files:**
 
@@ -1709,7 +1709,7 @@ In `packages/export-excel/package.json`, add a workspace dependency on core and 
 
 ```json
   "dependencies": {
-    "@hbfs-grid/core": "workspace:*"
+    "@bmesh/core": "workspace:*"
   },
   "devDependencies": {
     "exceljs": "^4.4.0"
@@ -1722,7 +1722,7 @@ In `packages/export-excel/package.json`, add a workspace dependency on core and 
 In `vitest.config.ts`, add to `workspaceAlias`:
 
 ```ts
-  "@hbfs-grid/export-excel": resolve("packages/export-excel/src/index.ts"),
+  "@bmesh/export-excel": resolve("packages/export-excel/src/index.ts"),
 ```
 
 Run `bun install` so the workspace dep resolves.
@@ -1815,7 +1815,7 @@ Expected: PASS.
 
 Commit: `feat(export-excel): add pure styleCell and tone-token to ARGB fill mapper`
 
-### Task 11: `@hbfs-grid/export-excel` — workbook builder
+### Task 11: `@bmesh/export-excel` — workbook builder
 
 **Files:**
 
@@ -1880,7 +1880,7 @@ Create `packages/export-excel/src/build-excel-workbook.ts`:
 
 ```ts
 import ExcelJS from "exceljs";
-import { sanitizeFormula } from "@hbfs-grid/core";
+import { sanitizeFormula } from "@bmesh/core";
 import { styleCell } from "./style-cell";
 
 export interface ExcelExportInput {
@@ -1900,7 +1900,7 @@ const toCellValue = (value: unknown): ExcelJS.CellValue => {
   return sanitizeFormula(String(value));
 };
 
-/** Builds an .xlsx as bytes. ExcelJS is a peer dependency of @hbfs-grid/export-excel. */
+/** Builds an .xlsx as bytes. ExcelJS is a peer dependency of @bmesh/export-excel. */
 export const buildExcelWorkbook = async (input: ExcelExportInput): Promise<Uint8Array> => {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet(input.sheetName ?? "Sheet1");
@@ -1940,14 +1940,14 @@ export type { ExcelCellStyle } from "./style-cell";
 Replace `packages/export-excel/README.md` body with a tier note + usage:
 
 ```md
-# @hbfs-grid/export-excel
+# @bmesh/export-excel
 
-Optional Excel export for hbfs-grid. ExcelJS is a **peer dependency** — install it alongside this package.
+Optional Excel export for bmesh. ExcelJS is a **peer dependency** — install it alongside this package.
 
 ```ts
-import { createGrid } from "@hbfs-grid/core";
-import { buildExcelWorkbook } from "@hbfs-grid/export-excel";
-import { downloadBlob } from "@hbfs-grid/react";
+import { createGrid } from "@bmesh/core";
+import { buildExcelWorkbook } from "@bmesh/export-excel";
+import { downloadBlob } from "@bmesh/react";
 
 const result = await api.exportData({
   format: "xlsx",
@@ -1970,7 +1970,7 @@ Expected: PASS.
 
 - [ ] **Step 7: Add tsconfig reference if needed**
 
-The export-excel package already has a `composite` tsconfig and is referenced from the root `tsconfig.json`. Add `{ "path": "../core" }` to `packages/export-excel/tsconfig.json` references so type-only `@hbfs-grid/core` imports resolve under project references:
+The export-excel package already has a `composite` tsconfig and is referenced from the root `tsconfig.json`. Add `{ "path": "../core" }` to `packages/export-excel/tsconfig.json` references so type-only `@bmesh/core` imports resolve under project references:
 
 ```json
 {
@@ -2005,7 +2005,7 @@ Commit: `feat(export-excel): add ExcelJS workbook builder with native typed cell
 
 - [ ] **Step 1: Read base-ui conventions**
 
-Read `packages/base-ui/src/index.ts` and one existing component (e.g. the column menu) to match the BaseUI mounting pattern, prop naming, and test harness. The Export menu must depend only on `@hbfs-grid/react` (`downloadBlob`, `printGrid`) and `@hbfs-grid/core` (`GridApi`, `ExportFormat`), plus BaseUI for the menu chrome — never import `@hbfs-grid/export-excel` (xlsx is wired by the consumer via `buildContent`).
+Read `packages/base-ui/src/index.ts` and one existing component (e.g. the column menu) to match the BaseUI mounting pattern, prop naming, and test harness. The Export menu must depend only on `@bmesh/react` (`downloadBlob`, `printGrid`) and `@bmesh/core` (`GridApi`, `ExportFormat`), plus BaseUI for the menu chrome — never import `@bmesh/export-excel` (xlsx is wired by the consumer via `buildContent`).
 
 - [ ] **Step 2: Write failing test**
 
@@ -2014,8 +2014,8 @@ Create `packages/base-ui/src/exports/export-menu.test.tsx`:
 ```tsx
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { GridApi } from "@hbfs-grid/core";
-import { HBFSGridExportMenu } from "./export-menu";
+import type { GridApi } from "@bmesh/core";
+import { BMeshExportMenu } from "./export-menu";
 
 const makeApi = (content = "status\r\nbreak") =>
   ({
@@ -2025,10 +2025,10 @@ const makeApi = (content = "status\r\nbreak") =>
     focusCell: vi.fn(),
   }) as unknown as GridApi<unknown>;
 
-describe("HBFSGridExportMenu", () => {
+describe("BMeshExportMenu", () => {
   it("invokes exportData(csv) and downloads when Export CSV is chosen", async () => {
     const api = makeApi();
-    render(<HBFSGridExportMenu api={api} fileName="rows" />);
+    render(<BMeshExportMenu api={api} fileName="rows" />);
     fireEvent.click(screen.getByRole("button", { name: /export/i }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /csv/i }));
     expect(api.exportData).toHaveBeenCalledWith(
@@ -2052,14 +2052,14 @@ Create `packages/base-ui/src/exports/export-menu.tsx` providing a BaseUI `Menu` 
 
 ```tsx
 import { useCallback } from "react";
-import type { ExportContentBuilder, ExportFormat, GridApi } from "@hbfs-grid/core";
-import { downloadBlob, printGrid } from "@hbfs-grid/react";
+import type { ExportContentBuilder, ExportFormat, GridApi } from "@bmesh/core";
+import { downloadBlob, printGrid } from "@bmesh/react";
 
-export interface HBFSGridExportMenuProps<TRow> {
+export interface BMeshExportMenuProps<TRow> {
   api: GridApi<TRow>;
   fileName?: string;
   scope?: "all-filtered" | "selection" | "loaded";
-  /** Supply to enable an Excel item; e.g. buildExcelWorkbook from @hbfs-grid/export-excel. */
+  /** Supply to enable an Excel item; e.g. buildExcelWorkbook from @bmesh/export-excel. */
   xlsxBuilder?: ExportContentBuilder<TRow>;
 }
 
@@ -2099,8 +2099,8 @@ Render a BaseUI menu trigger labelled "Export" (`aria-haspopup="menu"`), a "CSV"
 In `packages/base-ui/src/index.ts`, add:
 
 ```ts
-export { HBFSGridExportMenu } from "./exports/export-menu";
-export type { HBFSGridExportMenuProps } from "./exports/export-menu";
+export { BMeshExportMenu } from "./exports/export-menu";
+export type { BMeshExportMenuProps } from "./exports/export-menu";
 ```
 
 - [ ] **Step 6: Run and verify PASS**
@@ -2117,14 +2117,14 @@ Commit: `feat(base-ui): add Export menu and Print button bound to exportData/pri
 
 **Files:**
 
-- Modify: the core message catalog (the `HBFSGridMessageKey` union + `defaultMessages` from T0.6/ADR-0012)
+- Modify: the core message catalog (the `BMeshMessageKey` union + `defaultMessages` from T0.6/ADR-0012)
 - Modify: the catalog's checked-in `en.json` resource template + its no-orphan-keys completeness test
 
 - [ ] **Step 1: Locate the catalog**
 
 Run: `bun run test` is not needed yet. First locate the catalog with:
 
-Run: `grep -rn "HBFSGridMessageKey\|defaultMessages" packages/core/src | grep -v ".test."`
+Run: `grep -rn "BMeshMessageKey\|defaultMessages" packages/core/src | grep -v ".test."`
 
 If the catalog exists (T0.6/ADR-0012 owned by the i18n phase), open it; if it does not yet exist in the tree, **record this as a gap** and skip Steps 2–4 (the phase still ships; message registration lands when the catalog lands). Do not invent a catalog file.
 
@@ -2147,7 +2147,7 @@ Expected: FAIL — keys missing.
 
 - [ ] **Step 4: Add the keys**
 
-Add `export.menuLabel` ("Export"), `export.csv` ("Export CSV"), `export.excel` ("Export Excel"), and `export.print` ("Print") to both `defaultMessages` and the checked-in `en.json`, and add the four keys to the `HBFSGridMessageKey` union. Then update `HBFSGridExportMenu` (Task 12) to read its item labels via the grid's message reader rather than hard-coded strings.
+Add `export.menuLabel` ("Export"), `export.csv` ("Export CSV"), `export.excel` ("Export Excel"), and `export.print` ("Print") to both `defaultMessages` and the checked-in `en.json`, and add the four keys to the `BMeshMessageKey` union. Then update `BMeshExportMenu` (Task 12) to read its item labels via the grid's message reader rather than hard-coded strings.
 
 - [ ] **Step 5: Run and verify PASS**
 
@@ -2164,15 +2164,15 @@ Commit: `feat(core): register export and print message keys in the catalog`
 **Files:**
 
 - Modify: `apps/examples/src/basic.tsx`
-- Create: `apps/examples/tests/hbfs-grid-export-print.spec.ts`
+- Create: `apps/examples/tests/bmesh-export-print.spec.ts`
 
 - [ ] **Step 1: Add export/print controls to the example**
 
-In `apps/examples/src/basic.tsx`, render the `HBFSGridExportMenu` (or, if base-ui chrome is heavy for the harness, two bare buttons) wired to the example grid `api`: one triggering `api.exportData({ format: "csv", scope: "all-filtered" })` → `downloadBlob`, one triggering `printGrid(api)`. Add stable test hooks: `data-testid="export-csv"` and `data-testid="print-grid"`. For the CSV button, also write the resulting CSV string into a hidden `<pre data-testid="export-output">` so Playwright can assert content without intercepting a download.
+In `apps/examples/src/basic.tsx`, render the `BMeshExportMenu` (or, if base-ui chrome is heavy for the harness, two bare buttons) wired to the example grid `api`: one triggering `api.exportData({ format: "csv", scope: "all-filtered" })` → `downloadBlob`, one triggering `printGrid(api)`. Add stable test hooks: `data-testid="export-csv"` and `data-testid="print-grid"`. For the CSV button, also write the resulting CSV string into a hidden `<pre data-testid="export-output">` so Playwright can assert content without intercepting a download.
 
 - [ ] **Step 2: Write Playwright coverage**
 
-Create `apps/examples/tests/hbfs-grid-export-print.spec.ts`:
+Create `apps/examples/tests/bmesh-export-print.spec.ts`:
 
 ```ts
 import { expect, test } from "@playwright/test";
@@ -2196,9 +2196,9 @@ test("print mode devirtualizes then restores", async ({ page }) => {
   await page.reload();
   await page.getByTestId("print-grid").click();
   // After restore, the print-mode class must be gone.
-  await expect(page.locator(".hbfs-grid.hbfs-grid-print-mode")).toHaveCount(0);
+  await expect(page.locator(".bmesh.bmesh-print-mode")).toHaveCount(0);
   // Grid still renders rows after restore.
-  await expect(page.locator("[data-hbfs-grid-row-id]").first()).toBeVisible();
+  await expect(page.locator("[data-bmesh-row-id]").first()).toBeVisible();
 });
 ```
 
@@ -2222,11 +2222,11 @@ Commit: `test(examples): add export/print example controls and Playwright covera
 
 **Files:**
 
-- Modify: `apps/examples/tests/hbfs-grid-export-print.spec.ts`
+- Modify: `apps/examples/tests/bmesh-export-print.spec.ts`
 
 - [ ] **Step 1: Add an axe assertion on the opened menu**
 
-Append an `@axe-core/playwright` scan to the export spec, asserting no violations when the export menu is open (mirror the existing `apps/examples/tests/hbfs-grid-a11y.spec.ts` import and `AxeBuilder` usage — read it first to match the exact import):
+Append an `@axe-core/playwright` scan to the export spec, asserting no violations when the export menu is open (mirror the existing `apps/examples/tests/bmesh-a11y.spec.ts` import and `AxeBuilder` usage — read it first to match the exact import):
 
 ```ts
 import AxeBuilder from "@axe-core/playwright";
@@ -2234,7 +2234,7 @@ import AxeBuilder from "@axe-core/playwright";
 test("export menu has no accessibility violations", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /export/i }).click();
-  const results = await new AxeBuilder({ page }).include(".hbfs-grid").analyze();
+  const results = await new AxeBuilder({ page }).include(".bmesh").analyze();
   expect(results.violations).toEqual([]);
 });
 ```
@@ -2261,7 +2261,7 @@ Commit: `test(examples): add axe coverage for the export menu`
 
 - [ ] **Step 1: Write the docs guide**
 
-Create `docs/guides/export-print.md` covering: the `ExportRequest` contract; `api.exportData({ format, scope, values, includePinned, signal, onProgress, csv, buildContent })`; the three scopes (`all-filtered`, `selection`, `loaded`); CSV defaults raw (ADR-0009) and RFC-4180 quoting + BOM/delimiter options; the formula-injection guard applies only to string/formatted output (native numbers never quoted); Excel via the optional `@hbfs-grid/export-excel` `buildContent` seam (native typed cells, tone fills); `downloadBlob`; idempotent `printGrid`; and the deferred items (client PDF → `adapter.exportRows(...,'pdf')`; no round-trip import; group header/summary rows in export deferred to v2).
+Create `docs/guides/export-print.md` covering: the `ExportRequest` contract; `api.exportData({ format, scope, values, includePinned, signal, onProgress, csv, buildContent })`; the three scopes (`all-filtered`, `selection`, `loaded`); CSV defaults raw (ADR-0009) and RFC-4180 quoting + BOM/delimiter options; the formula-injection guard applies only to string/formatted output (native numbers never quoted); Excel via the optional `@bmesh/export-excel` `buildContent` seam (native typed cells, tone fills); `downloadBlob`; idempotent `printGrid`; and the deferred items (client PDF → `adapter.exportRows(...,'pdf')`; no round-trip import; group header/summary rows in export deferred to v2).
 
 - [ ] **Step 2: Update the roadmap index**
 
@@ -2273,16 +2273,16 @@ Create `.changeset/phase-15-export-print.md`:
 
 ```md
 ---
-"@hbfs-grid/core": minor
-"@hbfs-grid/react": minor
-"@hbfs-grid/export-excel": minor
-"@hbfs-grid/base-ui": minor
+"@bmesh/core": minor
+"@bmesh/react": minor
+"@bmesh/export-excel": minor
+"@bmesh/base-ui": minor
 ---
 
 Add export and print: viewport-independent `ExportRequest` and `exportRows` adapter seam,
 shared native-value extractor, RFC-4180 CSV builder + formula sanitizer, abortable
 `api.exportData` (all-filtered/selection/loaded scopes), `getLoadedRows`/`getLoadedRowIds`,
-React `downloadBlob` and idempotent `printGrid`, the `@hbfs-grid/export-excel` workbook builder
+React `downloadBlob` and idempotent `printGrid`, the `@bmesh/export-excel` workbook builder
 (`styleCell` + tone→fill), and a base-ui Export menu / Print button.
 ```
 
@@ -2312,7 +2312,7 @@ Expected:
 
 ## Phase 15 Self-Review Notes
 
-- **T0.8 fully owned here:** `ExportRequest<TRow>` (Task 1), adapter seam change (Task 1), InMemory stops slicing (Task 3), scope/selection/abort behaviors (Tasks 3 + 5), one shared raw extractor (Task 2), downstream formula sanitizer for string output only (Task 3, reused by copy-TSV in Task 9 and XLSX string cells in Task 11), `values: raw | formatted` (Task 5). `print()` idempotent restore (Task 8), RFC-4180 CSV (Task 3), `getLoadedRows` (Task 4), `downloadBlob` (Task 7), and the `@hbfs-grid/export-excel` skeleton with `styleCell` + tone→fill (Tasks 10–11).
+- **T0.8 fully owned here:** `ExportRequest<TRow>` (Task 1), adapter seam change (Task 1), InMemory stops slicing (Task 3), scope/selection/abort behaviors (Tasks 3 + 5), one shared raw extractor (Task 2), downstream formula sanitizer for string output only (Task 3, reused by copy-TSV in Task 9 and XLSX string cells in Task 11), `values: raw | formatted` (Task 5). `print()` idempotent restore (Task 8), RFC-4180 CSV (Task 3), `getLoadedRows` (Task 4), `downloadBlob` (Task 7), and the `@bmesh/export-excel` skeleton with `styleCell` + tone→fill (Tasks 10–11).
 - **Consumes, not re-implements:** the Phase-14 Date/bigint state codec (referenced in Prerequisites; no direct import). The T0.2 all-matching `AllMatchingScope`/selection payload is referenced through a defensive `getSelectionScopeFilter` shim (Task 5) so Phase 15 compiles on either side of the T0.2 merge — recorded as a gap.
 - **Scope invariant:** `exportData` asserts the originating all-matching `scope.filter` canonically equals the effective active filter (`currentViewQuery.filter`) before building the request, and adapters treat `request.filter` as authoritative; the `loaded` scope is client-only and absent from the adapter request.
 - **Formula safety boundary:** native numbers/dates flow untouched through the extractor and into CSV/XLSX as typed values; only string/formatted cells get the `^[=+\-@]` prefix-quote — a raw numeric `-5` is never mis-quoted (asserted in Tasks 3 and 11).

@@ -1,14 +1,10 @@
 import { Popover } from "@base-ui/react/popover";
-import type {
-  ColumnFilterModel,
-  ColumnFilterValue,
-  ScalarColumnFilterOperator,
-} from "@hbfs-grid/core";
-import type { ColumnFilterSlotContext } from "@hbfs-grid/react";
+import type { ColumnFilterModel, ColumnFilterValue, ScalarColumnFilterOperator } from "@bmesh/core";
+import type { ColumnFilterSlotContext } from "@bmesh/react";
 import { useEffect, useRef, useState } from "react";
 import { defaultFilterMessages } from "./filter-messages";
 
-export interface HBFSGridColumnFilterControlProps<TRow> {
+export interface BMeshColumnFilterControlProps<TRow> {
   context: ColumnFilterSlotContext<TRow>;
   defaultOpen?: boolean;
 }
@@ -95,10 +91,10 @@ const useDebouncedCommit = (commit: () => void, delay: number, deps: readonly un
   }, deps);
 };
 
-export const HBFSGridColumnFilterControl = <TRow,>({
+export const BMeshColumnFilterControl = <TRow,>({
   context,
   defaultOpen,
-}: HBFSGridColumnFilterControlProps<TRow>) => {
+}: BMeshColumnFilterControlProps<TRow>) => {
   const operators = defaultControlOperators(context);
   const operatorsKey = operators.join("\0");
   const initialOp =
@@ -284,7 +280,7 @@ export const HBFSGridColumnFilterControl = <TRow,>({
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start">
           <Popover.Popup
-            data-hbfs-grid-column-filter-popover=""
+            data-bmesh-column-filter-popover=""
             role="region"
             aria-label={`Filter: ${context.label}`}
             initialFocus

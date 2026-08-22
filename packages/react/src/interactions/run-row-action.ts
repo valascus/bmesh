@@ -1,11 +1,11 @@
-import type { RowAction } from "@hbfs-grid/core";
+import type { RowAction } from "@bmesh/core";
 import type { ActionRunner } from "./action-runner";
 
 /** Tone presented to a confirm dialog; mirrors `ActionBase.tone` but as a closed union. */
 export type ConfirmTone = "danger" | "success" | "warning" | "info" | "neutral";
 
 /**
- * Slot signature shared by `HBFSGridSlots.requestConfirm` and `ActionsCell`/`HBFSGridContextMenu`.
+ * Slot signature shared by `BMeshSlots.requestConfirm` and `ActionsCell`/`BMeshContextMenu`.
  * `TRow` is retained for call-site symmetry even though the request shape does not depend on it.
  */
 export type RequestConfirm<_TRow> = (request: {
@@ -33,7 +33,7 @@ export interface RunRowActionOptions<TRow> {
 /**
  * Run a row action through the runner, gating it behind `requestConfirm` when the action declares
  * `requiresConfirm` and a `requestConfirm` callback is provided (ADR-0007). Shared by `ActionsCell`
- * (inline buttons / kebab) and `HBFSGridContextMenu` (right-click menu) so both confirm consistently.
+ * (inline buttons / kebab) and `BMeshContextMenu` (right-click menu) so both confirm consistently.
  */
 export const runRowActionWithConfirm = <TRow>({
   runner,

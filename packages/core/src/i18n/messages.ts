@@ -8,9 +8,9 @@ export interface CldrVariantRecord {
   other: string;
 }
 
-export type HBFSGridMessageValue = string | CldrVariantRecord;
+export type BMeshMessageValue = string | CldrVariantRecord;
 
-export type HBFSGridMessages = Readonly<Record<string, HBFSGridMessageValue>>;
+export type BMeshMessages = Readonly<Record<string, BMeshMessageValue>>;
 
 export const defaultMessages = {
   // Live-region announcements (react: live-announcements.ts).
@@ -68,18 +68,18 @@ export const defaultMessages = {
   "column.ungroup": "Ungroup {label}",
 
   // Column menu (base-ui: column-menu.tsx).
-  "hbfs-grid.columnMenu.open": "Column menu",
-  "hbfs-grid.columnMenu.sortAsc": "Sort ascending",
-  "hbfs-grid.columnMenu.sortDesc": "Sort descending",
-  "hbfs-grid.columnMenu.clearSort": "Clear column sort",
-  "hbfs-grid.columnMenu.clearAllSorts": "Clear all sorts",
-  "hbfs-grid.columnMenu.pinStart": "Pin start",
-  "hbfs-grid.columnMenu.pinEnd": "Pin end",
-  "hbfs-grid.columnMenu.unpin": "Unpin",
-  "hbfs-grid.columnMenu.hide": "Hide column",
-  "hbfs-grid.columnMenu.autosize": "Autosize column",
-} as const satisfies Record<string, HBFSGridMessageValue>;
+  "bmesh.columnMenu.open": "Column menu",
+  "bmesh.columnMenu.sortAsc": "Sort ascending",
+  "bmesh.columnMenu.sortDesc": "Sort descending",
+  "bmesh.columnMenu.clearSort": "Clear column sort",
+  "bmesh.columnMenu.clearAllSorts": "Clear all sorts",
+  "bmesh.columnMenu.pinStart": "Pin start",
+  "bmesh.columnMenu.pinEnd": "Pin end",
+  "bmesh.columnMenu.unpin": "Unpin",
+  "bmesh.columnMenu.hide": "Hide column",
+  "bmesh.columnMenu.autosize": "Autosize column",
+} as const satisfies Record<string, BMeshMessageValue>;
 
-export type HBFSGridMessageKey = keyof typeof defaultMessages;
+export type BMeshMessageKey = keyof typeof defaultMessages;
 
-export const HBFS_GRID_MESSAGE_KEYS = Object.keys(defaultMessages) as readonly HBFSGridMessageKey[];
+export const BMESH_MESSAGE_KEYS = Object.keys(defaultMessages) as readonly BMeshMessageKey[];

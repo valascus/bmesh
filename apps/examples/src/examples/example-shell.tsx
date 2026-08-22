@@ -11,7 +11,7 @@ export interface ShellAppearance {
 }
 
 export interface ExampleShellProps {
-  /** Heading shown in the toolbar (defaults to "hbfs-grid examples"). */
+  /** Heading shown in the toolbar (defaults to "bmesh examples"). */
   title?: string;
   /** Extra toolbar controls rendered after the theme/density/direction selectors. */
   toolbarExtras?: ReactNode;
@@ -29,9 +29,9 @@ const toolbarStyle: React.CSSProperties = {
   alignItems: "center",
   gap: 12,
   padding: "8px 12px",
-  borderBlockEnd: "1px solid var(--hbfs-grid-color-border, #d8dee8)",
-  background: "var(--hbfs-grid-color-surface, #fff)",
-  color: "var(--hbfs-grid-color-text, #1d2433)",
+  borderBlockEnd: "1px solid var(--bmesh-color-border, #d8dee8)",
+  background: "var(--bmesh-color-surface, #fff)",
+  color: "var(--bmesh-color-text, #1d2433)",
   flexWrap: "wrap",
 };
 
@@ -48,7 +48,7 @@ const labelStyle: React.CSSProperties = {
  * tall, comfortably interactable height (see `GridFrame`).
  */
 export const ExampleShell = ({
-  title = "hbfs-grid examples",
+  title = "bmesh examples",
   toolbarExtras,
   renderAppearanceStatus,
   children,
@@ -60,8 +60,8 @@ export const ExampleShell = ({
   return (
     <div
       className="examples-shell"
-      data-hbfs-grid-theme={theme}
-      data-hbfs-grid-density={density === "normal" ? undefined : density}
+      data-bmesh-theme={theme}
+      data-bmesh-density={density === "normal" ? undefined : density}
       dir={direction}
       style={{
         minHeight: "100vh",
@@ -116,7 +116,7 @@ export const ExampleShell = ({
 
 /**
  * A tall wrapper that gives the grid adequate height so rows are comfortably interactable and
- * sticky pinned panels never overlap data rows. Examples render their `<HBFSGrid/>` inside this.
+ * sticky pinned panels never overlap data rows. Examples render their `<BMesh/>` inside this.
  */
 export const GridFrame = ({
   children,

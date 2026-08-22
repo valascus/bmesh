@@ -5,7 +5,7 @@ import type {
   Field,
   NormalizedColumn,
   SortClause,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 import { computeAriaColIndex } from "../aria/aria-attrs";
 import { autosizeColumn } from "../column-ui/autosize";
 import {
@@ -35,11 +35,11 @@ import { readMessage } from "../i18n/read-message";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 import type {
-  HBFSGridSlots,
+  BMeshSlots,
   ColumnFilterSlotContext,
   ColumnHeaderSlotContext,
   MessageReader,
-} from "../types/hbfs-grid-props";
+} from "../types/bmesh-props";
 import { HeaderCell, type HeaderReorderEvent } from "./header-cell";
 import { computeHorizontalWindow } from "./horizontal-window";
 import { PinnedColumnPane } from "./pinned-column-pane";
@@ -47,7 +47,7 @@ import { PinnedColumnPane } from "./pinned-column-pane";
 export interface HeaderProps<TRow> {
   prefetchColumns?: number | undefined;
   slots?:
-    | Pick<HBFSGridSlots<TRow>, "renderColumnHeaderControls" | "renderColumnFilterControl">
+    | Pick<BMeshSlots<TRow>, "renderColumnHeaderControls" | "renderColumnFilterControl">
     | undefined;
   onAnnounce?: ((message: string) => void) | undefined;
 }
@@ -82,7 +82,7 @@ const sortForColumn = <TRow,>(
 };
 
 const isHeaderControlTarget = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.closest("[data-hbfs-grid-header-control]") !== null;
+  target instanceof Element && target.closest("[data-bmesh-header-control]") !== null;
 
 const zoneForColumn = <TRow,>(
   columnLayout: ColumnLayoutState<TRow>,
@@ -165,14 +165,14 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
       setWidth: (width) => announceResult(setColumnWidth(api, column.id, width)),
       autosize: () => {
         const gridRoot: ParentNode =
-          headerRootRef.current?.closest("[data-hbfs-grid-root]") ?? document;
+          headerRootRef.current?.closest("[data-bmesh-root]") ?? document;
         const header = gridRoot.querySelector<HTMLElement>(
-          `[role="columnheader"][data-hbfs-grid-column-id="${cssEscape(column.id)}"] .hbfs-grid-header-cell-label`,
+          `[role="columnheader"][data-bmesh-column-id="${cssEscape(column.id)}"] .bmesh-header-cell-label`,
         );
         if (!header) return;
         const visibleRows = Array.from(
           gridRoot.querySelectorAll<HTMLElement>(
-            `[role="gridcell"][data-hbfs-grid-column-id="${cssEscape(column.id)}"]`,
+            `[role="gridcell"][data-bmesh-column-id="${cssEscape(column.id)}"]`,
           ),
         );
         autosizeColumn({
@@ -191,12 +191,12 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     const root = headerRootRef.current;
     if (!root) return [];
     return Array.from(
-      root.querySelectorAll<HTMLElement>("[role='columnheader'][data-hbfs-grid-reorder-zone]"),
+      root.querySelectorAll<HTMLElement>("[role='columnheader'][data-bmesh-reorder-zone]"),
     ).map((element) => {
       const rect = element.getBoundingClientRect();
       return {
-        columnId: element.dataset.hbfsGridColumnId ?? "",
-        zone: element.dataset.hbfsGridReorderZone as ColumnReorderZone,
+        columnId: element.dataset.bmeshColumnId ?? "",
+        zone: element.dataset.bmeshReorderZone as ColumnReorderZone,
         left: rect.left,
         right: rect.right,
       };
@@ -352,7 +352,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
   };
 
   return (
-    <div ref={headerRootRef} role="row" aria-rowindex={1} className="hbfs-grid-header">
+    <div ref={headerRootRef} role="row" aria-rowindex={1} className="bmesh-header">
       <PinnedColumnPane side="start">
         {columnLayout.visibleStart.map((column, index) =>
           renderCell(
@@ -366,9 +366,9 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
           ),
         )}
       </PinnedColumnPane>
-      <div className="hbfs-grid-header-main">
+      <div className="bmesh-header-main">
         <div
-          className="hbfs-grid-header-inner"
+          className="bmesh-header-inner"
           style={{
             width: horizontalWindow.totalWidth,
             transform: `translateX(${-viewport.scrollLeft}px)`,

@@ -235,7 +235,7 @@ describe("state-codec special-value envelope safety", () => {
       version: 3,
       filter: {
         kind: "predicate",
-        predicate: { field: "amount", op: "eq", value: { "$hbfs-gridBigInt": "not-a-number" } },
+        predicate: { field: "amount", op: "eq", value: { $bmeshBigInt: "not-a-number" } },
       },
     });
     let result: ReturnType<typeof deserializeState<Row>>;
@@ -254,11 +254,11 @@ describe("state-codec special-value envelope safety", () => {
     const state = baseState();
     state.filter = {
       kind: "predicate",
-      // A user-supplied object value that happens to carry a `$hbfs-gridDate` key.
+      // A user-supplied object value that happens to carry a `$bmeshDate` key.
       predicate: {
         field: "amount",
         op: "eq",
-        value: { "$hbfs-gridDate": "2020", note: "hi" } as never,
+        value: { $bmeshDate: "2020", note: "hi" } as never,
       },
     };
     const result = deserializeState<Row>(serializeState(state));
@@ -270,7 +270,7 @@ describe("state-codec special-value envelope safety", () => {
         : undefined;
     const value = predicate?.value as Record<string, unknown> | undefined;
     expect(value).not.toBeInstanceOf(Date);
-    expect(value).toEqual({ "$hbfs-gridDate": "2020", note: "hi" });
+    expect(value).toEqual({ $bmeshDate: "2020", note: "hi" });
   });
 
   it("does not treat a user object with extra keys as a bigint envelope", () => {
@@ -280,7 +280,7 @@ describe("state-codec special-value envelope safety", () => {
       predicate: {
         field: "amount",
         op: "eq",
-        value: { "$hbfs-gridBigInt": "5", label: 1 } as never,
+        value: { $bmeshBigInt: "5", label: 1 } as never,
       },
     };
     const result = deserializeState<Row>(serializeState(state));
@@ -292,7 +292,7 @@ describe("state-codec special-value envelope safety", () => {
         : undefined;
     const value = predicate?.value;
     expect(typeof value).toBe("object");
-    expect(value).toEqual({ "$hbfs-gridBigInt": "5", label: 1 });
+    expect(value).toEqual({ $bmeshBigInt: "5", label: 1 });
   });
 });
 

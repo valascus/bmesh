@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { defaultInMemoryCapabilities, InMemoryAdapter, type GridApi } from "@hbfs-grid/core";
-import { HBFSGrid } from "./hbfs-grid";
+import { defaultInMemoryCapabilities, InMemoryAdapter, type GridApi } from "@bmesh/core";
+import { BMesh } from "./bmesh";
 
 interface Row {
   id: string;
@@ -100,16 +100,16 @@ const makeApi = (): GridApi<Row> => {
   } as never;
 };
 
-describe("<HBFSGrid>", () => {
+describe("<BMesh>", () => {
   it("renders a grid in controlled mode", () => {
-    render(<HBFSGrid api={makeApi()} />);
+    render(<BMesh api={makeApi()} />);
 
     expect(screen.getByRole("grid")).toBeTruthy();
   });
 
   it("forwards customRenderers to the cell dispatcher", () => {
     render(
-      <HBFSGrid
+      <BMesh
         api={makeApi()}
         customRenderers={{
           money: ({ value }) => <span data-testid="money-cell">{String(value)}</span>,
@@ -127,7 +127,7 @@ describe("<HBFSGrid>", () => {
       getRowId,
     });
 
-    render(<HBFSGrid adapter={adapter} getRowId={getRowId} />);
+    render(<BMesh adapter={adapter} getRowId={getRowId} />);
 
     expect(screen.getByRole("grid")).toBeTruthy();
   });

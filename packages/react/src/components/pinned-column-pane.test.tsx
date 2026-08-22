@@ -11,7 +11,7 @@ describe("<PinnedColumnPane>", () => {
     );
 
     const pane = screen.getByText("start").parentElement;
-    expect(pane?.className).toContain("hbfs-grid-pane-start");
+    expect(pane?.className).toContain("bmesh-pane-start");
     expect(pane?.getAttribute("data-pinned-pane")).toBe("start");
   });
 
@@ -23,7 +23,7 @@ describe("<PinnedColumnPane>", () => {
     );
 
     const pane = screen.getByText("end").parentElement;
-    expect(pane?.className).toContain("hbfs-grid-pane-end");
+    expect(pane?.className).toContain("bmesh-pane-end");
     expect(pane?.getAttribute("data-pinned-pane")).toBe("end");
   });
 });

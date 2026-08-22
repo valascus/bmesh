@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot } from "@hbfs-grid/core";
+import type { GridApi, GridSnapshot } from "@bmesh/core";
 import { printGrid } from "./print-grid";
 
 // happy-dom does not implement window.print, so vi.spyOn(window, "print")
@@ -53,7 +53,7 @@ describe("printGrid", () => {
 
   it("adds the print-mode class, widens the viewport, prints, then restores once", () => {
     const root = document.createElement("div");
-    root.className = "hbfs-grid";
+    root.className = "bmesh";
     document.body.appendChild(root);
     const snapshot = makeSnapshot();
     const { api, setViewport } = makeApi(snapshot);
@@ -61,7 +61,7 @@ describe("printGrid", () => {
 
     const restore = printGrid(api, { root });
 
-    expect(root.classList.contains("hbfs-grid-print-mode")).toBe(true);
+    expect(root.classList.contains("bmesh-print-mode")).toBe(true);
     // Widened to cover the full scroll extent so the row pool mounts everything.
     expect(setViewport).toHaveBeenCalledWith(
       expect.objectContaining({ containerHeight: expect.any(Number), scrollTop: 0 }),
@@ -72,7 +72,7 @@ describe("printGrid", () => {
     window.dispatchEvent(new Event("afterprint"));
     restore();
 
-    expect(root.classList.contains("hbfs-grid-print-mode")).toBe(false);
+    expect(root.classList.contains("bmesh-print-mode")).toBe(false);
     // Original viewport restored exactly once after the two restore triggers.
     const restoreCalls = setViewport.mock.calls.filter(
       ([arg]) => (arg as { scrollTop?: number }).scrollTop === 120,
@@ -83,7 +83,7 @@ describe("printGrid", () => {
 
   it("restores the focused cell when one was active before printing", () => {
     const root = document.createElement("div");
-    root.className = "hbfs-grid";
+    root.className = "bmesh";
     document.body.appendChild(root);
     const snapshot = makeSnapshot({ focusedCell: { rowId: "r1", columnId: "amount" } });
     const { api, focusCell } = makeApi(snapshot);
@@ -102,7 +102,7 @@ describe("printGrid", () => {
 
   it("fully restores exactly once when window.print throws, ignoring a stray afterprint", () => {
     const root = document.createElement("div");
-    root.className = "hbfs-grid";
+    root.className = "bmesh";
     document.body.appendChild(root);
     const snapshot = makeSnapshot({ focusedCell: { rowId: "r1", columnId: "amount" } });
     const { api, setViewport, focusCell } = makeApi(snapshot);
@@ -113,7 +113,7 @@ describe("printGrid", () => {
     expect(() => printGrid(api, { root })).toThrow("print failed");
 
     // The finally branch restored eagerly because print could not complete.
-    expect(root.classList.contains("hbfs-grid-print-mode")).toBe(false);
+    expect(root.classList.contains("bmesh-print-mode")).toBe(false);
     const restoreCalls = setViewport.mock.calls.filter(
       ([arg]) => (arg as { scrollTop?: number }).scrollTop === 120,
     );

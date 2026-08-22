@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { NormalizedColumn } from "@hbfs-grid/core";
+import type { NormalizedColumn } from "@bmesh/core";
 import { GroupRow } from "./group-row";
 
 afterEach(() => cleanup());
@@ -98,12 +98,12 @@ describe("<GroupRow>", () => {
     expect(
       screen
         .getByText("30")
-        .closest("[data-hbfs-grid-column-id]")
-        ?.getAttribute("data-hbfs-grid-column-id"),
+        .closest("[data-bmesh-column-id]")
+        ?.getAttribute("data-bmesh-column-id"),
     ).toBe("amount");
     expect(screen.queryByText("10")).toBeNull();
     expect(
-      document.querySelector<HTMLElement>(".hbfs-grid-group-row-main .hbfs-grid-row-inner")?.style
+      document.querySelector<HTMLElement>(".bmesh-group-row-main .bmesh-row-inner")?.style
         .transform,
     ).toBe("translateX(-8px)");
   });
@@ -129,10 +129,10 @@ describe("<GroupRow>", () => {
         onToggle={() => {}}
       />,
     );
-    const host = document.querySelector(".hbfs-grid-row-positioner") as HTMLElement;
+    const host = document.querySelector(".bmesh-row-positioner") as HTMLElement;
     expect(host.style.transform).toBe("translateY(64px)");
     const box = screen.getByRole("row");
-    expect(box.classList.contains("hbfs-grid-group-row")).toBe(true);
+    expect(box.classList.contains("bmesh-group-row")).toBe(true);
     expect(box.style.transform).toBe("");
   });
 });

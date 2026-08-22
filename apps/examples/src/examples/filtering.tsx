@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  HBFSGridColumnFilterControl,
-  HBFSGridColumnHeaderControls,
+  BMeshColumnFilterControl,
+  BMeshColumnHeaderControls,
   DefaultFilterChipBar,
-} from "@hbfs-grid/base-ui";
+} from "@bmesh/base-ui";
 import {
-  HBFSGrid,
-  HBFSGridToolbar,
+  BMesh,
+  BMeshToolbar,
   useGridApi,
   type ColumnFilterSlotContext,
   type ColumnHeaderSlotContext,
-} from "@hbfs-grid/react";
+} from "@bmesh/react";
 import "./styles";
 import {
   columns,
@@ -24,7 +24,7 @@ import { ExampleShell, GridFrame } from "./example-shell";
 
 /**
  * Filtering: per-column filter controls (text/number/enum) + the filter chip bar in the toolbar.
- * hbfs-grid-filtering.spec drives the `Filter: <label>` popovers, asserts `columnFilters` state and
+ * bmesh-filtering.spec drives the `Filter: <label>` popovers, asserts `columnFilters` state and
  * AND-merged adapter queries (via `queryLog`), and clears all chips. DEV globals exposed.
  */
 export const FilteringExample = () => {
@@ -38,19 +38,19 @@ export const FilteringExample = () => {
   }, [api, adapter]);
 
   return (
-    <ExampleShell title="hbfs-grid — column filters">
-      <HBFSGridToolbar
+    <ExampleShell title="bmesh — column filters">
+      <BMeshToolbar
         api={api}
         renderStart={(context) => <DefaultFilterChipBar context={context} />}
       />
       <GridFrame>
-        <HBFSGrid
+        <BMesh
           api={api}
           renderColumnHeaderControls={(context: ColumnHeaderSlotContext<Row>) => (
-            <HBFSGridColumnHeaderControls context={context} />
+            <BMeshColumnHeaderControls context={context} />
           )}
           renderColumnFilterControl={(context: ColumnFilterSlotContext<Row>) => (
-            <HBFSGridColumnFilterControl context={context} />
+            <BMeshColumnFilterControl context={context} />
           )}
         />
       </GridFrame>

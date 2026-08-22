@@ -1,4 +1,4 @@
-import type { FilterExpr, Predicate, Query } from "@hbfs-grid/core";
+import type { FilterExpr, Predicate, Query } from "@bmesh/core";
 
 export interface RequestPlan {
   method: "GET" | "POST";

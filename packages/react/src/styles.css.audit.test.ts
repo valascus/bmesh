@@ -104,10 +104,10 @@ const isZeroPadding = (value: string): boolean => {
 
 const isAllowedDeclaration = (decl: Declaration): boolean => {
   const property = decl.prop.toLowerCase();
-  if (property.startsWith("--hbfs-grid-")) return true;
+  if (property.startsWith("--bmesh-")) return true;
   if (paddingProperties.has(property)) return isZeroPadding(decl.value);
   if (property === "outline-offset") {
-    return /^var\(--hbfs-grid-[^)]+\)$/.test(decl.value.trim());
+    return /^var\(--bmesh-[^)]+\)$/.test(decl.value.trim());
   }
   return allowedStructuralProperties.has(property) && !bannedVisualProperties.has(property);
 };
@@ -160,36 +160,36 @@ describe("structural row box-model", () => {
   // selected-row-visual: the painted row must absorb the themed 1px border-block-end inside the
   // positioner's exact row height instead of adding it on top (content-box -> 33px in a 32px slot).
   it("border-boxes the data row so the themed border fits inside the row height", () => {
-    const rule = collectRule(".hbfs-grid-row");
+    const rule = collectRule(".bmesh-row");
     expect(rule["box-sizing"]).toBe("border-box");
     expect(rule["block-size"]).toBe("100%");
   });
 
   it("border-boxes the group and pinned row variants", () => {
-    const rule = collectRule(".hbfs-grid-group-row");
+    const rule = collectRule(".bmesh-group-row");
     expect(rule["box-sizing"]).toBe("border-box");
   });
 
   it("border-boxes the detail row variant", () => {
-    const rule = collectRule(".hbfs-grid-detail-row");
+    const rule = collectRule(".bmesh-detail-row");
     expect(rule["box-sizing"]).toBe("border-box");
   });
 
   // shift-text-select: pointer range/shift selection must not drag a native text highlight.
   it("suppresses native text selection on the row body", () => {
-    const rule = collectRule(".hbfs-grid-row");
+    const rule = collectRule(".bmesh-row");
     expect(rule["user-select"]).toBe("none");
     expect(rule["-webkit-user-select"]).toBe("none");
   });
 
   it("suppresses native text selection on cells and header cells", () => {
-    const rule = collectRule(".hbfs-grid-cell");
+    const rule = collectRule(".bmesh-cell");
     expect(rule["user-select"]).toBe("none");
     expect(rule["-webkit-user-select"]).toBe("none");
   });
 
   it("suppresses native text selection on group and pinned rows", () => {
-    const rule = collectRule(".hbfs-grid-group-row");
+    const rule = collectRule(".bmesh-group-row");
     expect(rule["user-select"]).toBe("none");
     expect(rule["-webkit-user-select"]).toBe("none");
   });

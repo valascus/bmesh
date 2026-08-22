@@ -1,13 +1,13 @@
-# @hbfs-grid/multi-grid
+# @bmesh/multi-grid
 
-**Tier: Optional integration.** Pair-only cross-grid coordination for `hbfs-grid`
-finance workflows. An optional package that peer-depends on `@hbfs-grid/core`
-and `@hbfs-grid/react`; the base bundle never carries multi-grid plumbing.
+**Tier: Optional integration.** Pair-only cross-grid coordination for `bmesh`
+finance workflows. An optional package that peer-depends on `@bmesh/core`
+and `@bmesh/react`; the base bundle never carries multi-grid plumbing.
 
 ## Install
 
 ```sh
-npm install @hbfs-grid/multi-grid @hbfs-grid/react @hbfs-grid/core react react-dom
+npm install @bmesh/multi-grid @bmesh/react @bmesh/core react react-dom
 ```
 
 ## What it ships
@@ -25,8 +25,8 @@ npm install @hbfs-grid/multi-grid @hbfs-grid/react @hbfs-grid/core react react-d
 ## Behavior
 
 - **Replace-on-interaction, per-direction highlight.** Each new interaction clears the
-  previous `.hbfs-grid-paired-highlight` before applying the next, so only one pairing is lit at
-  a time. The class lands on the public `.hbfs-grid-row` box via the T0.7 highlight path.
+  previous `.bmesh-paired-highlight` before applying the next, so only one pairing is lit at
+  a time. The class lands on the public `.bmesh-row` box via the T0.7 highlight path.
 - **Three partner render tiers** (classified with public API only):
   - `in-window` — the partner is in the current visible projection (`snapshot.rowIdByIndex`).
   - `cached` — resolvable via `getRow` but off the visible projection.
@@ -41,9 +41,9 @@ npm install @hbfs-grid/multi-grid @hbfs-grid/react @hbfs-grid/core react react-d
 ## Usage
 
 ```tsx
-import { createMatchSet, MultiGrid } from "@hbfs-grid/multi-grid";
-import { HBFSGrid, useGridApi } from "@hbfs-grid/react";
-import "@hbfs-grid/themes/light.css"; // ships the .hbfs-grid-paired-highlight colors
+import { createMatchSet, MultiGrid } from "@bmesh/multi-grid";
+import { BMesh, useGridApi } from "@bmesh/react";
+import "@bmesh/themes/light.css"; // ships the .bmesh-paired-highlight colors
 
 const bankApi = useGridApi({ adapter: bankAdapter, getRowId });
 const ledgerApi = useGridApi({ adapter: ledgerAdapter, getRowId });
@@ -56,14 +56,14 @@ const matchSet = createMatchSet([{ leftIds: ["B0"], rightIds: ["G0", "G1"] }]);
   ]}
   matchSet={matchSet}
 >
-  {[<HBFSGrid key="b" api={bankApi} />, <HBFSGrid key="l" api={ledgerApi} />]}
+  {[<BMesh key="b" api={bankApi} />, <BMesh key="l" api={ledgerApi} />]}
 </MultiGrid>;
 ```
 
 The headless coordinator is also exported for non-React hosts:
 
 ```ts
-import { createMatchSet, createMultiGrid } from "@hbfs-grid/multi-grid";
+import { createMatchSet, createMultiGrid } from "@bmesh/multi-grid";
 
 const coordinator = createMultiGrid({
   grids: [
@@ -87,5 +87,5 @@ coordinator.destroy();
 
 ## Docs
 
-See the [hbfs-grid documentation](https://hbfs-grid-io.github.io/hbfs-grid/) and the
-[multi-grid](https://hbfs-grid-io.github.io/hbfs-grid/multi-grid/) guide.
+See the [bmesh documentation](https://valascus.github.io/bmesh/) and the
+[multi-grid](https://valascus.github.io/bmesh/multi-grid/) guide.

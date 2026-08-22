@@ -1,30 +1,26 @@
-import type { SelectionBannerContext } from "@hbfs-grid/react";
+import type { SelectionBannerContext } from "@bmesh/react";
 
-export interface HBFSGridSelectAllBannerProps {
+export interface BMeshSelectAllBannerProps {
   context: SelectionBannerContext;
 }
 
-export const HBFSGridSelectAllBanner = ({ context }: HBFSGridSelectAllBannerProps) => {
+export const BMeshSelectAllBanner = ({ context }: BMeshSelectAllBannerProps) => {
   if (!context.visible) return null;
   return (
-    <div className="hbfs-grid-select-all-banner" role="status" aria-live="polite">
-      <span className="hbfs-grid-select-all-banner-summary">
+    <div className="bmesh-select-all-banner" role="status" aria-live="polite">
+      <span className="bmesh-select-all-banner-summary">
         {context.isAllMatching
           ? "All matching rows selected"
           : `${context.selectedCount ?? 0} selected`}
       </span>
       {context.isAllMatching ? (
-        <button
-          type="button"
-          className="hbfs-grid-select-all-banner-action"
-          onClick={context.clear}
-        >
+        <button type="button" className="bmesh-select-all-banner-action" onClick={context.clear}>
           Clear selection
         </button>
       ) : context.canSelectAll ? (
         <button
           type="button"
-          className="hbfs-grid-select-all-banner-action"
+          className="bmesh-select-all-banner-action"
           onClick={context.selectAll}
         >
           {context.selectAllLabel}

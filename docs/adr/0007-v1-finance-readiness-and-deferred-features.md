@@ -1,36 +1,36 @@
 # v1 scope: finance platform-ready, with architectural seams for big-finance features
 
-v1 is scoped to land a finance platform on top of hbfs-grid without forcing the finance app to reinvent grid-shaped infrastructure. Features that finance teams *need* are in v1; features that *advanced financial workloads* (regulatory blotters, derivatives risk grids, multi-venue OMS) will eventually want are deferred but have the architectural seams in place so they ship later as additive packages, not rewrites.
+v1 is scoped to land a finance platform on top of bmesh without forcing the finance app to reinvent grid-shaped infrastructure. Features that finance teams *need* are in v1; features that *advanced financial workloads* (regulatory blotters, derivatives risk grids, multi-venue OMS) will eventually want are deferred but have the architectural seams in place so they ship later as additive packages, not rewrites.
 
 This ADR exists to record (a) what v1 commits to, (b) what v1 deliberately defers, and (c) which seam each deferred feature will plug into. A future reader picking up "add pivot" or "add drag-and-drop matching" should be able to consult this list and confirm the architecture already supports it.
 
 ## In v1 (finance-ready)
 
-Phase 4-5 planning updates the initial package map: BaseUI-backed defaults live in a separate optional `@hbfs-grid/base-ui` package introduced in Phase 5. `@hbfs-grid/react` remains the structural React shell and must not depend on BaseUI. This changes v1 from the original 9 package skeletons to 10 named packages once Phase 5 lands.
+Phase 4-5 planning updates the initial package map: BaseUI-backed defaults live in a separate optional `@bmesh/base-ui` package introduced in Phase 5. `@bmesh/react` remains the structural React shell and must not depend on BaseUI. This changes v1 from the original 9 package skeletons to 10 named packages once Phase 5 lands.
 
 | Capability | Package |
 |---|---|
-| Pull-model adapter contract with capability negotiation | `@hbfs-grid/core` |
-| Tree filter expressions, multi-sort, server-side grouping & aggregations | `@hbfs-grid/core` |
-| Live updates via mixed `Patch` types (cell-update / row-update / row-insert / row-delete / row-move) | `@hbfs-grid/core` |
-| Fixed-height DOM rendering, horizontal column virtualization, sticky header, L/R pinned columns | `@hbfs-grid/react` |
-| Bounded variable-height **Detail Rows** with `detailRenderer` / `detailExpanded` | `@hbfs-grid/react` |
-| Row multi-select + Excel-style range selection + copy-as-TSV | `@hbfs-grid/react` |
-| **All-Matching Selection** (select-all-across-pages, Gmail pattern) with adapter capability gate | `@hbfs-grid/core` |
-| `<GridToolbar>` with declarative `bulkActions`, confirm-dialog slot, and optional BaseUI default | `@hbfs-grid/react` + `@hbfs-grid/base-ui` |
-| **Actions Column** type + row-context-menu events | `@hbfs-grid/core` + `@hbfs-grid/react` |
-| BaseUI-backed default column menu, context-menu, and confirm-dialog components | `@hbfs-grid/base-ui` (optional package introduced in Phase 5; BaseUI peer dep) |
-| `cellClassName` / `rowClassName` + `cellClassRules` / `rowClassRules` conditional formatting | `@hbfs-grid/core` |
-| **Pinned Summary Rows** from adapter response or static config | `@hbfs-grid/core` |
-| CSV export (loaded / filtered / selected) + adapter export for "all" scope | `@hbfs-grid/core` |
-| Excel export | `@hbfs-grid/export-excel` (ExcelJS peer dep) |
-| Print stylesheet | `@hbfs-grid/themes` |
-| **MultiGrid Coordinator** with M:N `MatchSet`, by-pair scroll, partner-row highlight, side-by-side or stacked layout | `@hbfs-grid/multi-grid` |
-| Finance cell renderers (Status Badge, Confidence, Delta) + Tone tokens (danger/success/warning/info/neutral) | `@hbfs-grid/finance` + `@hbfs-grid/themes` |
-| WAI-ARIA grid **or treegrid** pattern (treegrid when grouping is active or detail rows are configured; the keyboard map is shared) + AG-Grid-style keyboard map + live announcements | `@hbfs-grid/react` |
-| `Intl.*` value formatting + flat `messages` map + RTL via CSS logical properties | `@hbfs-grid/core` + `@hbfs-grid/react` |
-| Versioned JSON **Grid State** + `useUrlState` hook | `@hbfs-grid/core` + `@hbfs-grid/react` |
-| `AbortSignal`-threaded queries with typed `GridError` in state machine | `@hbfs-grid/core` |
+| Pull-model adapter contract with capability negotiation | `@bmesh/core` |
+| Tree filter expressions, multi-sort, server-side grouping & aggregations | `@bmesh/core` |
+| Live updates via mixed `Patch` types (cell-update / row-update / row-insert / row-delete / row-move) | `@bmesh/core` |
+| Fixed-height DOM rendering, horizontal column virtualization, sticky header, L/R pinned columns | `@bmesh/react` |
+| Bounded variable-height **Detail Rows** with `detailRenderer` / `detailExpanded` | `@bmesh/react` |
+| Row multi-select + Excel-style range selection + copy-as-TSV | `@bmesh/react` |
+| **All-Matching Selection** (select-all-across-pages, Gmail pattern) with adapter capability gate | `@bmesh/core` |
+| `<GridToolbar>` with declarative `bulkActions`, confirm-dialog slot, and optional BaseUI default | `@bmesh/react` + `@bmesh/base-ui` |
+| **Actions Column** type + row-context-menu events | `@bmesh/core` + `@bmesh/react` |
+| BaseUI-backed default column menu, context-menu, and confirm-dialog components | `@bmesh/base-ui` (optional package introduced in Phase 5; BaseUI peer dep) |
+| `cellClassName` / `rowClassName` + `cellClassRules` / `rowClassRules` conditional formatting | `@bmesh/core` |
+| **Pinned Summary Rows** from adapter response or static config | `@bmesh/core` |
+| CSV export (loaded / filtered / selected) + adapter export for "all" scope | `@bmesh/core` |
+| Excel export | `@bmesh/export-excel` (ExcelJS peer dep) |
+| Print stylesheet | `@bmesh/themes` |
+| **MultiGrid Coordinator** with M:N `MatchSet`, by-pair scroll, partner-row highlight, side-by-side or stacked layout | `@bmesh/multi-grid` |
+| Finance cell renderers (Status Badge, Confidence, Delta) + Tone tokens (danger/success/warning/info/neutral) | `@bmesh/finance` + `@bmesh/themes` |
+| WAI-ARIA grid **or treegrid** pattern (treegrid when grouping is active or detail rows are configured; the keyboard map is shared) + AG-Grid-style keyboard map + live announcements | `@bmesh/react` |
+| `Intl.*` value formatting + flat `messages` map + RTL via CSS logical properties | `@bmesh/core` + `@bmesh/react` |
+| Versioned JSON **Grid State** + `useUrlState` hook | `@bmesh/core` + `@bmesh/react` |
+| `AbortSignal`-threaded queries with typed `GridError` in state machine | `@bmesh/core` |
 
 ## Deferred — architectural seams in place
 
@@ -57,17 +57,17 @@ Phase 4-5 planning updates the initial package map: BaseUI-backed defaults live 
 | **Aggregates-over-selection** | (See above) | (See above) |
 | **Saved views catalog UX** (named views, sharing) | App territory; we provide primitives | **Grid State** is JSON, `useUrlState` ships, serializer is in core. |
 | **Permission-driven column/cell visibility** | App territory | Column visibility is in `Grid State`; conditional formatting can hide cells. |
-| **GraphQL adapter** | Real cursor pagination is in the contract; we just don't ship the package yet | Pagination contract handles cursor mode. `@hbfs-grid/adapter-graphql` is a known future package. |
-| **OData adapter** (standalone, hand-rolled OData client) | Same | Same. `@hbfs-grid/adapter-odata` known. **Distinct** from configuring DevExtreme's own `ODataStore` behind `@hbfs-grid/adapter-devextreme-datasource-loader`'s wire-agnostic translator — that is `@hbfs-grid/adapter-devextreme-odata`, also v2 (ADR-0013). |
-| **Custom column-type registry** | `type: "custom"` with `subtype: string` is enough for v1 extensions like `@hbfs-grid/finance` | Hybrid registry pattern can layer on without breaking the closed-union discriminator. |
+| **GraphQL adapter** | Real cursor pagination is in the contract; we just don't ship the package yet | Pagination contract handles cursor mode. `@bmesh/adapter-graphql` is a known future package. |
+| **OData adapter** (standalone, hand-rolled OData client) | Same | Same. `@bmesh/adapter-odata` known. **Distinct** from configuring DevExtreme's own `ODataStore` behind `@bmesh/adapter-devextreme-datasource-loader`'s wire-agnostic translator — that is `@bmesh/adapter-devextreme-odata`, also v2 (ADR-0013). |
+| **Custom column-type registry** | `type: "custom"` with `subtype: string` is enough for v1 extensions like `@bmesh/finance` | Hybrid registry pattern can layer on without breaking the closed-union discriminator. |
 | **Schema-aware adapter caching** (e.g. `staleTime`, optimistic invalidation) | Out of scope; `AbortSignal` + manual `invalidate` is enough for v1 | Capability slot can be added; adapter authors implement their own caching today. |
 
 ## Considered Options for v1 scope
 
 - "Generic finance grid, finance as a later concern" — rejected; the finance use case forced clarity on multi-grid, pinned rows, conditional formatting, bulk actions, and detail rows that would otherwise be unprincipled.
 - "Full AG-Grid-Enterprise parity in v1" — rejected; pivot, fill handle, editing, undo/redo, and tree-data each take weeks. Finance-ready is a tighter, more honest milestone.
-- "Finance-only library, drop the 'generic grid' framing" — rejected; the abstractions (Adapter, Capabilities, Column types) are generic on purpose. `@hbfs-grid/finance` and `@hbfs-grid/multi-grid` are add-ons, not the core identity.
+- "Finance-only library, drop the 'generic grid' framing" — rejected; the abstractions (Adapter, Capabilities, Column types) are generic on purpose. `@bmesh/finance` and `@bmesh/multi-grid` are add-ons, not the core identity.
 
 ## Amendment (2026-06-02, Phases 10–22 planning)
 
-The package roster is updated by ADR-0013: the adapters become `@hbfs-grid/adapter-kit` (authoring base + `createCallbackAdapter`), `@hbfs-grid/adapter-rest`, and `@hbfs-grid/adapter-devextreme-datasource-loader`, taking the published v1 set to ~11 packages (the "10 named packages" above is superseded). `@hbfs-grid/adapter-devextreme-odata` is a v2 package. The conditional-formatting row also gains arbitrary inline `cellStyle`/`rowStyle` (ADR-0014), and CSV export gains a viewport-independent `ExportRequest` (ADR-0013). The canonical roster and per-phase scope live in `docs/plans/2026-06-02-phases-10-22-design.md` §4–§5.
+The package roster is updated by ADR-0013: the adapters become `@bmesh/adapter-kit` (authoring base + `createCallbackAdapter`), `@bmesh/adapter-rest`, and `@bmesh/adapter-devextreme-datasource-loader`, taking the published v1 set to ~11 packages (the "10 named packages" above is superseded). `@bmesh/adapter-devextreme-odata` is a v2 package. The conditional-formatting row also gains arbitrary inline `cellStyle`/`rowStyle` (ADR-0014), and CSV export gains a viewport-independent `ExportRequest` (ADR-0013). The canonical roster and per-phase scope live in `docs/plans/2026-06-02-phases-10-22-design.md` §4–§5.

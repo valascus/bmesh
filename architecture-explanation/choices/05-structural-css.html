@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ADR-0005 · Structural CSS, themes in a separate package — bgrid Broadside</title>
+<title>ADR-0005 · Structural CSS, themes in a separate package — bmesh Broadside</title>
 <link rel="stylesheet" href="../assets/styles.css">
 </head>
 <body>
@@ -25,20 +25,20 @@
     <p class="article__deck">
       The React shell ships only the CSS the grid needs to <em>work</em> — sticky positioning,
       scroll containers, overflow rules. No colors. No borders. No fonts. The looks live
-      in a separate package, <code>@bgrid/themes</code>, as plain stylesheets you import alongside.
+      in a separate package, <code>@bmesh/themes</code>, as plain stylesheets you import alongside.
     </p>
 
     <div class="article__byline">
       <span class="stamp">ADOPTED</span>
       <span><b>Status</b> — Load-bearing</span>
-      <span><b>Touches</b> — @bgrid/react, @bgrid/themes</span>
+      <span><b>Touches</b> — @bmesh/react, @bmesh/themes</span>
       <span><b>See also</b> — ADR-0001</span>
     </div>
 
     <div class="tags">
       <span class="tag tag--accent">Structural CSS only</span>
       <span class="tag">No CSS-in-JS</span>
-      <span class="tag">--bgrid-* tokens</span>
+      <span class="tag">--bmesh-* tokens</span>
       <span class="tag tag--gold">Beautiful by default</span>
     </div>
 
@@ -47,31 +47,31 @@
       ten thousand per second in a ticker feed — must paint in micro-budget. CSS-in-JS,
       where styles are computed and emitted per render, would impose a tax on every cell.
       So we don't use it. Visual styling is plain CSS, applied to semantic class names like
-      <code>.bgrid-row</code> and <code>.bgrid-cell</code>, parameterized by <code>--bgrid-*</code>
+      <code>.bmesh-row</code> and <code>.bmesh-cell</code>, parameterized by <code>--bmesh-*</code>
       custom properties.
     </p>
 
     <!-- preview: two stylesheets side by side -->
     <div class="matrix">
       <div class="matrix__cell">
-        <h4>@bgrid/react · structural.css</h4>
+        <h4>@bmesh/react · structural.css</h4>
 <pre style="font-family:var(--mono);font-size:12.5px;line-height:1.55;margin:0;color:var(--ink);">/* the grid must function */
-.bgrid {
+.bmesh {
   display: grid;
   grid-template-rows: auto 1fr auto;
   position: relative;
   overflow: hidden;
 }
-.bgrid-viewport {
+.bmesh-viewport {
   overflow: auto;
   contain: strict;
 }
-.bgrid-header {
+.bmesh-header {
   position: sticky;
   top: 0;
   z-index: 2;
 }
-.bgrid-col-pinned-left {
+.bmesh-col-pinned-left {
   position: sticky;
   inset-inline-start: 0;
   z-index: 1;
@@ -79,22 +79,22 @@
 /* NO color · NO border · NO font */</pre>
       </div>
       <div class="matrix__cell matrix__cell--picked">
-        <h4>@bgrid/themes · light.css</h4>
+        <h4>@bmesh/themes · light.css</h4>
 <pre style="font-family:var(--mono);font-size:12.5px;line-height:1.55;margin:0;color:var(--paper);">/* the grid must look good */
-.bgrid {
-  --bgrid-bg:        #fbfaf7;
-  --bgrid-row-alt:   #f3eee2;
-  --bgrid-text:      #0e1a2a;
-  --bgrid-rule:      #d8d2c1;
-  --bgrid-tone-danger-bg:  #fbe5dd;
-  --bgrid-tone-success-bg: #dfeae3;
+.bmesh {
+  --bmesh-bg:        #fbfaf7;
+  --bmesh-row-alt:   #f3eee2;
+  --bmesh-text:      #0e1a2a;
+  --bmesh-rule:      #d8d2c1;
+  --bmesh-tone-danger-bg:  #fbe5dd;
+  --bmesh-tone-success-bg: #dfeae3;
 }
-.bgrid-row    { color: var(--bgrid-text); }
-.bgrid-row:nth-child(even) {
-  background: var(--bgrid-row-alt);
+.bmesh-row    { color: var(--bmesh-text); }
+.bmesh-row:nth-child(even) {
+  background: var(--bmesh-row-alt);
 }
-.bgrid-cell   { border-right: 1px solid var(--bgrid-rule); }
-.bgrid-header { font-variant-numeric: tabular-nums; }</pre>
+.bmesh-cell   { border-right: 1px solid var(--bmesh-rule); }
+.bmesh-header { font-variant-numeric: tabular-nums; }</pre>
       </div>
     </div>
 
@@ -106,7 +106,7 @@
     </p>
     <ul>
       <li>The <strong>pretty-out-of-the-box</strong> consumer imports
-        <code>@bgrid/themes/light.css</code> and gets a finished-looking grid in two lines
+        <code>@bmesh/themes/light.css</code> and gets a finished-looking grid in two lines
         of code.</li>
       <li>The <strong>pure-headless</strong> consumer skips the themes package entirely and
         writes their own stylesheet against the same class names and tokens. No fight
@@ -127,18 +127,18 @@
     <h2><span class="num">§2</span>The token system</h2>
 
     <p>
-      Themes don't paint cells directly. They set design tokens — <code>--bgrid-*</code>
+      Themes don't paint cells directly. They set design tokens — <code>--bmesh-*</code>
       custom properties — that the structural class names read. A theme is therefore
       a vocabulary, not a rendering. You can:
     </p>
     <ul>
       <li>Import a theme as-is.</li>
-      <li>Override individual tokens (<code>:root { --bgrid-tone-danger-bg: #ffd6c2; }</code>).</li>
+      <li>Override individual tokens (<code>:root { --bmesh-tone-danger-bg: #ffd6c2; }</code>).</li>
       <li>Write your own theme entirely.</li>
     </ul>
     <p>
-      Tone tokens — <code>--bgrid-tone-{danger,success,warning,info,neutral}-{bg,fg,border}</code>
-      — are the bridge to the finance cell renderers in <code>@bgrid/finance</code>. A finance
+      Tone tokens — <code>--bmesh-tone-{danger,success,warning,info,neutral}-{bg,fg,border}</code>
+      — are the bridge to the finance cell renderers in <code>@bmesh/finance</code>. A finance
       <em>Status Badge</em> doesn't care about red or green; it knows it has a <em>tone</em>,
       and the theme paints the tone.
     </p>
@@ -180,7 +180,7 @@
     <div class="note">
       <span class="lbl">A consequence to live with</span>
       <p>
-        <code>@bgrid/themes</code> may end up co-versioned with <code>@bgrid/react</code> to
+        <code>@bmesh/themes</code> may end up co-versioned with <code>@bmesh/react</code> to
         prevent class-name mismatches between releases. That's a small price for the
         clean separation. Third-party themes can ship as their own packages.
       </p>

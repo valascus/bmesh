@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defaultInMemoryCapabilities } from "@hbfs-grid/core";
-import type { GridApi, GridSnapshot, NormalizedColumn } from "@hbfs-grid/core";
-import { HBFSGridProvider } from "../hooks/use-grid-api-context";
-import type { HBFSGridSlots } from "../types/hbfs-grid-props";
+import { defaultInMemoryCapabilities } from "@bmesh/core";
+import type { GridApi, GridSnapshot, NormalizedColumn } from "@bmesh/core";
+import { BMeshProvider } from "../hooks/use-grid-api-context";
+import type { BMeshSlots } from "../types/bmesh-props";
 import { Header } from "./header";
 
 interface Row {
@@ -85,9 +85,9 @@ const api = makeApi([{ field: "amount", direction: "desc" }]);
 describe("<Header>", () => {
   it("uses the shared aria-colindex calculation across pinned and main panes", () => {
     render(
-      <HBFSGridProvider value={{ api, customRenderers: {} } as never}>
+      <BMeshProvider value={{ api, customRenderers: {} } as never}>
         <Header<Row> />
-      </HBFSGridProvider>,
+      </BMeshProvider>,
     );
 
     const headers = screen.getAllByRole("columnheader");
@@ -99,9 +99,9 @@ describe("<Header>", () => {
 
   it("marks unsorted columns with aria-sort none", () => {
     render(
-      <HBFSGridProvider value={{ api: makeApi([]), customRenderers: {} } as never}>
+      <BMeshProvider value={{ api: makeApi([]), customRenderers: {} } as never}>
         <Header<Row> />
-      </HBFSGridProvider>,
+      </BMeshProvider>,
     );
 
     expect(
@@ -111,16 +111,14 @@ describe("<Header>", () => {
 
   it("passes header slot context with a messages reader", () => {
     const slotApi = makeApi([]);
-    const renderColumnHeaderControls: NonNullable<
-      HBFSGridSlots<Row>["renderColumnHeaderControls"]
-    > = (context) => (
-      <button type="button">{context.messages("hbfs-grid.columnMenu.open", "Open menu")}</button>
-    );
+    const renderColumnHeaderControls: NonNullable<BMeshSlots<Row>["renderColumnHeaderControls"]> = (
+      context,
+    ) => <button type="button">{context.messages("bmesh.columnMenu.open", "Open menu")}</button>;
 
     render(
-      <HBFSGridProvider value={{ api: slotApi, customRenderers: {} } as never}>
+      <BMeshProvider value={{ api: slotApi, customRenderers: {} } as never}>
         <Header<Row> slots={{ renderColumnHeaderControls }} />
-      </HBFSGridProvider>,
+      </BMeshProvider>,
     );
 
     expect(screen.getAllByRole("button", { name: "Open menu" })).toHaveLength(3);
@@ -128,14 +126,14 @@ describe("<Header>", () => {
 
   it("renders a filter control slot for filterable schema columns only", () => {
     const slotApi = makeApi([]);
-    const renderColumnFilterControl: NonNullable<
-      HBFSGridSlots<Row>["renderColumnFilterControl"]
-    > = (context) => <button type="button">Filter {context.label}</button>;
+    const renderColumnFilterControl: NonNullable<BMeshSlots<Row>["renderColumnFilterControl"]> = (
+      context,
+    ) => <button type="button">Filter {context.label}</button>;
 
     render(
-      <HBFSGridProvider value={{ api: slotApi, customRenderers: {} } as never}>
+      <BMeshProvider value={{ api: slotApi, customRenderers: {} } as never}>
         <Header<Row> slots={{ renderColumnFilterControl }} />
-      </HBFSGridProvider>,
+      </BMeshProvider>,
     );
 
     expect(screen.getByRole("button", { name: "Filter amount" })).toBeTruthy();
@@ -148,17 +146,17 @@ describe("<Header>", () => {
     const secondApi = makeApi([]);
     render(
       <>
-        <div role="grid" data-hbfs-grid-root="" data-testid="first-grid">
-          <HBFSGridProvider value={{ api: firstApi, customRenderers: {} } as never}>
+        <div role="grid" data-bmesh-root="" data-testid="first-grid">
+          <BMeshProvider value={{ api: firstApi, customRenderers: {} } as never}>
             <Header<Row> />
-          </HBFSGridProvider>
-          <div role="gridcell" data-hbfs-grid-column-id="amount" data-testid="first-cell" />
+          </BMeshProvider>
+          <div role="gridcell" data-bmesh-column-id="amount" data-testid="first-cell" />
         </div>
-        <div role="grid" data-hbfs-grid-root="" data-testid="second-grid">
-          <HBFSGridProvider value={{ api: secondApi, customRenderers: {} } as never}>
+        <div role="grid" data-bmesh-root="" data-testid="second-grid">
+          <BMeshProvider value={{ api: secondApi, customRenderers: {} } as never}>
             <Header<Row> />
-          </HBFSGridProvider>
-          <div role="gridcell" data-hbfs-grid-column-id="amount" data-testid="second-cell" />
+          </BMeshProvider>
+          <div role="gridcell" data-bmesh-column-id="amount" data-testid="second-cell" />
         </div>
       </>,
     );
@@ -208,9 +206,9 @@ describe("<Header>", () => {
     const dragApi = makeApi([], dragSnapshot);
     render(
       <div role="grid">
-        <HBFSGridProvider value={{ api: dragApi, customRenderers: {} } as never}>
+        <BMeshProvider value={{ api: dragApi, customRenderers: {} } as never}>
           <Header<Row> />
-        </HBFSGridProvider>
+        </BMeshProvider>
       </div>,
     );
     const amountHeader = screen.getByText("amount").closest('[role="columnheader"]');

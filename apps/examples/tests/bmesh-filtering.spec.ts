@@ -4,8 +4,8 @@ import { expect, test, type Page } from "@playwright/test";
 const waitForGrid = async (page: Page): Promise<void> => {
   await page.goto("/?example=filtering");
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
-  await expect(page.locator("[data-hbfs-grid-root]")).toBeVisible();
-  await expect(page.locator('[data-hbfs-grid-row-id="0"]')).toBeVisible();
+  await expect(page.locator("[data-bmesh-root]")).toBeVisible();
+  await expect(page.locator('[data-bmesh-row-id="0"]')).toBeVisible();
 };
 
 const gridState = async (page: Page) =>
@@ -123,12 +123,12 @@ test("filter popover is non-modal and passes axe", async ({ page }) => {
   await waitForGrid(page);
 
   await filterButton(page, "Account").click();
-  const popover = page.locator("[data-hbfs-grid-column-filter-popover]");
+  const popover = page.locator("[data-bmesh-column-filter-popover]");
 
   await expect(popover).toBeVisible();
   await expect(popover).not.toHaveAttribute("role", "dialog");
   await expect(popover).not.toHaveAttribute("aria-modal", /.*/);
-  await expect(page.locator("[data-hbfs-grid-root]")).not.toHaveAttribute("aria-hidden", "true");
+  await expect(page.locator("[data-bmesh-root]")).not.toHaveAttribute("aria-hidden", "true");
 
   const focusTrace: { inPopover: boolean; isFocusGuard: boolean }[] = [];
   for (let i = 0; i < 6; i += 1) {
@@ -137,7 +137,7 @@ test("filter popover is non-modal and passes axe", async ({ page }) => {
       await page.evaluate(() => {
         const active = document.activeElement as HTMLElement | null;
         return {
-          inPopover: active?.closest("[data-hbfs-grid-column-filter-popover]") !== null,
+          inPopover: active?.closest("[data-bmesh-column-filter-popover]") !== null,
           isFocusGuard: active?.hasAttribute("data-base-ui-focus-guard") ?? false,
         };
       }),

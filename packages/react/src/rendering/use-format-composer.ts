@@ -2,18 +2,18 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import {
   deriveRowClasses,
   deriveRowStyle,
-  type HBFSGridMessages,
+  type BMeshMessages,
   type FormatContext,
   type GridApi,
   type RowFormatConfig,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 import { createStyleComposer, type StyleComposer } from "./style-composer";
 
 export interface UseRowFormatComposerInput<TRow> {
   api: GridApi<TRow>;
   rowId: string;
   locale: string | undefined;
-  messages: HBFSGridMessages | undefined;
+  messages: BMeshMessages | undefined;
   highlights: ReadonlyMap<string, ReadonlySet<string>>;
   rowFormat: RowFormatConfig<TRow> | undefined;
 }

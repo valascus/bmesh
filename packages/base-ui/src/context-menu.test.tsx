@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, RowAction } from "@hbfs-grid/core";
-import type { OpenContextMenu } from "@hbfs-grid/react";
-import { HBFSGridContextMenu } from "./context-menu";
+import type { GridApi, RowAction } from "@bmesh/core";
+import type { OpenContextMenu } from "@bmesh/react";
+import { BMeshContextMenu } from "./context-menu";
 
 interface Row {
   id: string;
@@ -18,13 +18,13 @@ const menu: OpenContextMenu = {
 
 afterEach(() => cleanup());
 
-describe("HBFSGridContextMenu", () => {
+describe("BMeshContextMenu", () => {
   it("renders one menu item per resolved row action and runs it on click", () => {
     const onClick = vi.fn();
     const actions: RowAction<Row>[] = [{ id: "open", label: "Open", scope: "row", onClick }];
     const close = vi.fn();
     render(
-      <HBFSGridContextMenu api={api} menu={menu} close={close} resolveRowActions={() => actions} />,
+      <BMeshContextMenu api={api} menu={menu} close={close} resolveRowActions={() => actions} />,
     );
     screen.getByRole("menuitem", { name: "Open" }).click();
     expect(onClick).toHaveBeenCalled();
@@ -37,7 +37,7 @@ describe("HBFSGridContextMenu", () => {
     ];
     const requestConfirm = vi.fn(() => Promise.resolve(true));
     render(
-      <HBFSGridContextMenu
+      <BMeshContextMenu
         api={api}
         menu={menu}
         close={vi.fn()}
@@ -61,7 +61,7 @@ describe("HBFSGridContextMenu", () => {
       { id: "delete", label: "Delete", scope: "row", requiresConfirm: true, onClick },
     ];
     render(
-      <HBFSGridContextMenu
+      <BMeshContextMenu
         api={api}
         menu={menu}
         close={vi.fn()}

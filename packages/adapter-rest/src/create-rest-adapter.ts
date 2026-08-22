@@ -4,7 +4,7 @@ import {
   createCallbackAdapter,
   mapHttpError,
   type CallbackCapabilitiesInput,
-} from "@hbfs-grid/adapter-kit";
+} from "@bmesh/adapter-kit";
 import {
   err,
   gridError,
@@ -15,7 +15,7 @@ import {
   type GetRowsResponse,
   type GetRowsResult,
   type Query,
-} from "@hbfs-grid/core";
+} from "@bmesh/core";
 import { defaultMapResponse, type RestResponseEnvelope } from "./map-response";
 import {
   defaultEncodeFilter,
@@ -64,7 +64,7 @@ const toResponse = <TRow>(
 };
 
 /**
- * Build a generic REST {@link Adapter} on top of `@hbfs-grid/adapter-kit`. Translates
+ * Build a generic REST {@link Adapter} on top of `@bmesh/adapter-kit`. Translates
  * a `Query` into a {@link RequestPlan} (POST a serialized query to `config.url`),
  * calls `fetch`, maps non-OK HTTP statuses to typed `GridError`s, and normalizes
  * the JSON body through `mapResponse` + the kit's group-tree reconstruction.

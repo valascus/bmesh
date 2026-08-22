@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vitest/config";
 
 // The examples manifest is pure, but importing it transitively pulls in every example component
-// module, which import CSS side effects (`@hbfs-grid/react/styles.css`, `@hbfs-grid/themes/*.css`). The
+// module, which import CSS side effects (`@bmesh/react/styles.css`, `@bmesh/themes/*.css`). The
 // node-environment `examples` project has no CSS pipeline, so stub `.css` imports to empty modules.
 const stubCss = (): Plugin => ({
   name: "stub-css",
@@ -16,23 +16,23 @@ const stubCss = (): Plugin => ({
 });
 
 const workspaceAlias = {
-  "@hbfs-grid/core/testing": resolve("packages/core/src/testing/index.ts"),
-  "@hbfs-grid/core": resolve("packages/core/src/index.ts"),
-  "@hbfs-grid/react": resolve("packages/react/src/index.ts"),
-  "@hbfs-grid/base-ui": resolve("packages/base-ui/src/index.ts"),
-  "@hbfs-grid/export-excel": resolve("packages/export-excel/src/index.ts"),
+  "@bmesh/core/testing": resolve("packages/core/src/testing/index.ts"),
+  "@bmesh/core": resolve("packages/core/src/index.ts"),
+  "@bmesh/react": resolve("packages/react/src/index.ts"),
+  "@bmesh/base-ui": resolve("packages/base-ui/src/index.ts"),
+  "@bmesh/export-excel": resolve("packages/export-excel/src/index.ts"),
   // Leaf packages. Place "/testing" (and longer) keys before their shorter
   // prefix so the most specific subpath wins (Vite does not guarantee
-  // longest-match), mirroring how "@hbfs-grid/core/testing" precedes "@hbfs-grid/core".
-  "@hbfs-grid/adapter-kit/testing": resolve("packages/adapter-kit/src/testing/index.ts"),
-  "@hbfs-grid/adapter-kit": resolve("packages/adapter-kit/src/index.ts"),
-  "@hbfs-grid/adapter-rest": resolve("packages/adapter-rest/src/index.ts"),
-  "@hbfs-grid/adapter-devextreme-datasource-loader": resolve(
+  // longest-match), mirroring how "@bmesh/core/testing" precedes "@bmesh/core".
+  "@bmesh/adapter-kit/testing": resolve("packages/adapter-kit/src/testing/index.ts"),
+  "@bmesh/adapter-kit": resolve("packages/adapter-kit/src/index.ts"),
+  "@bmesh/adapter-rest": resolve("packages/adapter-rest/src/index.ts"),
+  "@bmesh/adapter-devextreme-datasource-loader": resolve(
     "packages/adapter-devextreme-datasource-loader/src/index.ts",
   ),
-  "@hbfs-grid/finance": resolve("packages/finance/src/index.ts"),
-  "@hbfs-grid/multi-grid": resolve("packages/multi-grid/src/index.ts"),
-  "@hbfs-grid/i18n-i18next": resolve("packages/i18n-i18next/src/index.ts"),
+  "@bmesh/finance": resolve("packages/finance/src/index.ts"),
+  "@bmesh/multi-grid": resolve("packages/multi-grid/src/index.ts"),
+  "@bmesh/i18n-i18next": resolve("packages/i18n-i18next/src/index.ts"),
 };
 
 export default defineConfig({
@@ -52,7 +52,7 @@ export default defineConfig({
           environment: "node",
           include: ["packages/**/*.test.ts"],
           // The explicit `exclude` replaces Vitest's defaults, so re-add `**/node_modules/**`
-          // to keep workspace symlinks (e.g. base-ui's @hbfs-grid/react) from leaking DOM `.test.ts`
+          // to keep workspace symlinks (e.g. base-ui's @bmesh/react) from leaking DOM `.test.ts`
           // files into the no-DOM node project.
           exclude: ["**/node_modules/**", "packages/react/**/*.test.ts"],
         },

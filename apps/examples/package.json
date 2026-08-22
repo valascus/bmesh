@@ -1,5 +1,5 @@
 {
-  "name": "@hbfs-grid/examples",
+  "name": "@bmesh/examples",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,12 +11,12 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",
-    "@hbfs-grid/base-ui": "workspace:*",
-    "@hbfs-grid/core": "workspace:*",
-    "@hbfs-grid/multi-grid": "workspace:*",
-    "@hbfs-grid/react": "workspace:*",
-    "@hbfs-grid/finance": "workspace:*",
-    "@hbfs-grid/themes": "workspace:*",
+    "@bmesh/base-ui": "workspace:*",
+    "@bmesh/core": "workspace:*",
+    "@bmesh/multi-grid": "workspace:*",
+    "@bmesh/react": "workspace:*",
+    "@bmesh/finance": "workspace:*",
+    "@bmesh/themes": "workspace:*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

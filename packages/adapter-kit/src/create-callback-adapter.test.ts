@@ -1,4 +1,4 @@
-import { ok, type AdapterResult, type ColumnDef, type GetRowsResult } from "@hbfs-grid/core";
+import { ok, type AdapterResult, type ColumnDef, type GetRowsResult } from "@bmesh/core";
 import { describe, expect, it, vi } from "vitest";
 import { createCallbackAdapter } from "./create-callback-adapter";
 
