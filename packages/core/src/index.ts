@@ -318,3 +318,33 @@ export { buildAllMatchingScope } from "./selection/all-matching-scope";
 export type { AllMatchingScopeInput } from "./selection/all-matching-scope";
 export { createRequestScheduler, SchedulerCancelledError } from "./fetch/request-scheduler";
 export type { RequestScheduler, ScheduleOptions } from "./fetch/request-scheduler";
+/**
+ * Pure block cache (master plan §7.3, D-7): block-aligned slices keyed by
+ * `(canonicalQueryKey, scope, blockIndex)` with epochs (INV-3), pinning, LRU, stale marks,
+ * INV-8-safe eviction, `lastGood` display and an O(1) row patch map. No timers, no adapter calls.
+ */
+export {
+  DEFAULT_BLOCK_CACHE_POLICY,
+  blockIndexOf,
+  blockRange,
+  blocksForWindow,
+  createBlockCache,
+  keepAliveSet,
+  prefetchBlocks,
+  resolveBlockCachePolicy,
+} from "./fetch/block-cache";
+export type {
+  Block,
+  BlockCache,
+  BlockCacheCounters,
+  BlockCachePolicy,
+  BlockKey,
+  BlockRange,
+  BlockScope,
+  BlockSettleOutcome,
+  BlockState,
+  BlocksForWindowInput,
+  CreateBlockCacheOptions,
+  PrefetchDirection,
+  ResolveBlockCachePolicyContext,
+} from "./fetch/block-cache";
