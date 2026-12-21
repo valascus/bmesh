@@ -524,6 +524,7 @@ const Grid = <TRow,>({
         data-testid={gridTestId}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
+        aria-multiselectable={true}
         {...gridAriaAttrs({
           totalCount: chrome.totalCount,
           colCount,

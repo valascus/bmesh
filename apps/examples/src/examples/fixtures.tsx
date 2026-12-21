@@ -1,9 +1,11 @@
 import {
   InMemoryAdapter,
+  interactionOf,
   type AdapterCapabilities,
   type BulkAction,
   type ColumnDef,
   type GridApi,
+  type InteractionHost,
   type Query,
   type RowAction,
 } from "@bmesh/core";
@@ -294,6 +296,8 @@ declare global {
     adapter?: InMemoryAdapter<Row>;
     queryLog?: Query<Row>[];
     patchRow?: (rowId: string, fieldUpdates: Partial<Row>) => void;
+    /** The open-row host (`interactionOf(api)`): `setOpenRow` for the a11y and open-row specs. */
+    interactionHost?: InteractionHost<Row>;
   }
 }
 
@@ -310,6 +314,7 @@ export const installDevGlobals = (
   rowsRef: { current: readonly Row[] },
 ): (() => void) => {
   window.gridApi = api;
+  window.interactionHost = interactionOf(api);
   window.adapter = adapter;
   window.queryLog = [];
   const originalGetRows = adapter.getRows.bind(adapter);
@@ -331,5 +336,6 @@ export const installDevGlobals = (
     if (window.adapter === adapter) delete window.adapter;
     delete window.queryLog;
     delete window.patchRow;
+    delete window.interactionHost;
   };
 };
