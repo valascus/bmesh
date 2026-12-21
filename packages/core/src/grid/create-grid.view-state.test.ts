@@ -78,7 +78,7 @@ const setup = async (opts?: { detailRows?: boolean }) => {
 };
 
 const view =
-  (patch: Partial<ViewState> & { columns?: Partial<ViewState["columns"]> }) =>
+  (patch: Omit<Partial<ViewState>, "columns"> & { columns?: Partial<ViewState["columns"]> }) =>
   (base: ViewState): ViewState => ({
     ...base,
     ...patch,
@@ -240,7 +240,9 @@ describe("createGrid view state", () => {
       predicate: { field: "amount", op: Operator.Gt, value: 5 },
     } as const;
     expect(t.api.setFilter(programmatic).ok).toBe(true);
-    expect(t.api.setAggregations([{ field: "amount", function: "sum" }]).ok).toBe(true);
+    expect(t.api.setAggregations([{ field: "amount", function: "sum", as: "total" }]).ok).toBe(
+      true,
+    );
     await t.drain();
     expect(t.api.setSelection({ kind: "explicit", rowIds: new Set(["1"]) }).ok).toBe(true);
     expect(t.api.toggleDetail("2").ok).toBe(true);

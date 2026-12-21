@@ -39,6 +39,8 @@ export { formatChipLabel } from "./filtering/format-chip-label";
 export { useColumnFilter } from "./filtering/use-column-filter";
 export { useGridApi } from "./hooks/use-grid-api";
 export { useUrlState } from "./hooks/use-url-state";
+export { useViewState } from "./hooks/use-view-state";
+export type { UseViewStateResult } from "./hooks/use-view-state";
 export type { UseUrlStateOptions } from "./hooks/use-url-state";
 export { useSelectionBanner } from "./selection/use-selection-banner";
 export type { SelectionBannerContext, SelectionBannerCopy } from "./selection/use-selection-banner";
