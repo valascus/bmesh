@@ -16,6 +16,8 @@ export interface PatchQueue<TRow> {
   enqueue(patch: Patch<TRow>): void;
   enqueueInvalidate(reason: string): void;
   flushNow(): void;
+  /** Drop every queued patch and cancel the pending flush; the queue stays usable (grid stop/setAdapter). */
+  discard(): void;
   dispose(): void;
 }
 
@@ -231,6 +233,11 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
       if (pendingFlushCancel) pendingFlushCancel();
       pendingFlushCancel = undefined;
       flush();
+    },
+    discard() {
+      if (pendingFlushCancel) pendingFlushCancel();
+      pendingFlushCancel = undefined;
+      resetTick();
     },
     dispose() {
       disposed = true;
