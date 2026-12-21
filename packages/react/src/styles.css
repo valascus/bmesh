@@ -399,4 +399,46 @@
   position: absolute;
   z-index: 1;
 }
+
+/* Header height follows the density (`setDensity` writes --bmesh-header-height on Root). */
+.bmesh-header {
+  block-size: var(--bmesh-header-height, auto);
+}
+
+/* Row actions (R-PRO-14, R-NFR-09): always in the DOM; revealed on row :hover, :focus-within or
+   while a menu is open. Clipped, never `display: none`/`visibility: hidden`, so the controls stay
+   focusable and in the accessibility tree. */
+.bmesh-row:not(:hover):not(:focus-within):not(:has(.bmesh-actions-cell [aria-expanded="true"])):not(
+    :has(.bmesh-actions-cell [data-popup-open])
+  )
+  .bmesh-actions-cell {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+/* Coarse pointers: actions are always visible and touch-sized; a long-press opens the menu. */
+@media (pointer: coarse) {
+  .bmesh-row .bmesh-actions-cell {
+    clip-path: none;
+    pointer-events: auto;
+  }
+
+  .bmesh-action-button,
+  .bmesh-actions-kebab {
+    min-inline-size: 24px;
+    min-block-size: 24px;
+  }
+
+  .bmesh-row {
+    touch-action: pan-y pinch-zoom;
+  }
+}
+
+/* Truncation tooltip (R-PRO-02): one delegated, aria-hidden element; hoverable (WCAG 1.4.13). */
+.bmesh-truncation-tooltip {
+  position: fixed;
+  z-index: 1002;
+  max-inline-size: min(32rem, 90vw);
+  pointer-events: auto;
+}
 /* ==== END section (d) ==== */

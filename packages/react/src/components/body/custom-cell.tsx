@@ -12,6 +12,7 @@ import type {
 import { handleCellContextMenu } from "../../interactions/context-menu-events";
 import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
 import { useCellFormatComposer } from "../../rendering/use-cell-format-composer";
+import { isTruncateColumn } from "../../interactions/truncation-tooltip";
 import type { CellFormatComposer } from "../../rendering/use-cell-format-composer";
 import { gridSourceOf } from "../../store/grid-source";
 import type { BMeshSlots, RenderContext } from "../../types/bmesh-props";
@@ -254,6 +255,7 @@ const CustomCellImpl = <TRow,>({
     style,
     "data-bmesh-column-id": column.id,
     "data-bmesh-column-type": columnTypeOf(column),
+    ...(isTruncateColumn(column) ? { "data-bmesh-truncate": "" } : {}),
     ...portalAttrs,
   } as const;
 

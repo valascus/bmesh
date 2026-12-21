@@ -471,7 +471,7 @@ export type {
   GridLayout,
   GridRect,
 } from "./geometry/geometry-host";
-/** Density and look host (ง8.15, D-26): runtime row height and look options, 0 fetches. */
+/** Density and look host (ยง8.15, D-26): runtime row height and look options, 0 fetches. */
 export { createDensityHost, defaultHeaderHeight, densityOf } from "./view/density";
 export type {
   DensityHost,

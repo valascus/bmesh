@@ -137,7 +137,7 @@ export const createDensityHost = <TRow>(api: GridApi<TRow>): DensityHost => {
     };
     const before = resolved;
     const next = resolve();
-    if (next !== before) for (const listener of [...densityListeners]) listener(next);
+    if (next !== before) for (const listener of densityListeners) listener(next);
     return ok(undefined);
   };
 
@@ -150,7 +150,7 @@ export const createDensityHost = <TRow>(api: GridApi<TRow>): DensityHost => {
     };
     if (next.banded === look.banded && next.lines === look.lines) return ok(undefined);
     look = Object.freeze(next);
-    for (const listener of [...lookListeners]) listener(look);
+    for (const listener of lookListeners) listener(look);
     return ok(undefined);
   };
 
