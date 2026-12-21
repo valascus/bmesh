@@ -1,12 +1,22 @@
 import type { AggregationClause, FilterExpr, GroupClause, SortClause } from "../../adapter/query";
 import type { ColumnFilterModel, ColumnFiltersState } from "../../filtering/column-filter-model";
 import type { AllMatchingScope, RangeSelection, Selection } from "../../selection/selection";
-import { canonicalFilterKey } from "../../query/canonical-key";
+import {
+  canonicalFilterKey,
+  encodeAggregations,
+  encodeGroupBy,
+  encodeSort,
+} from "../../query/canonical-key";
 
 /**
  * Equality helpers shared by the grid regions (P1.0: moved verbatim out of `create-grid.ts`).
  * Pure functions; no grid state.
  */
+
+// The sort, groupBy and aggregations helpers compare the per-facet canonical segments of the
+// query key (`query/canonical-key.ts`), so the change events and the diagnostics facets fire
+// exactly when the key changes: a missing sort `nulls` equals "last", a missing group
+// `direction` equals "asc", aggregation `by` is normalised and aggregations are order-free.
 
 export const sortClausesEqual = <TRow>(
   a: readonly SortClause<TRow>[] | undefined,
@@ -14,13 +24,7 @@ export const sortClausesEqual = <TRow>(
 ): boolean => {
   if (a === b) return true;
   if (!a || !b) return a === b;
-  if (a.length !== b.length) return false;
-  return a.every((clause, index) => {
-    const other = b[index];
-    return (
-      other !== undefined && clause.field === other.field && clause.direction === other.direction
-    );
-  });
+  return a.length === b.length && encodeSort(a) === encodeSort(b);
 };
 
 export const groupClausesEqual = <TRow>(
@@ -29,11 +33,7 @@ export const groupClausesEqual = <TRow>(
 ): boolean => {
   if (a === b) return true;
   if (!a || !b) return a === b;
-  if (a.length !== b.length) return false;
-  return a.every((clause, index) => {
-    const other = b[index];
-    return other !== undefined && clause.field === other.field;
-  });
+  return a.length === b.length && encodeGroupBy(a) === encodeGroupBy(b);
 };
 
 export const groupClausesPrefix = <TRow>(
@@ -50,16 +50,7 @@ export const aggregationClausesEqual = <TRow>(
 ): boolean => {
   if (a === b) return true;
   if (!a || !b) return a === b;
-  if (a.length !== b.length) return false;
-  return a.every((clause, index) => {
-    const other = b[index];
-    return (
-      other !== undefined &&
-      clause.field === other.field &&
-      clause.function === other.function &&
-      clause.as === other.as
-    );
-  });
+  return a.length === b.length && encodeAggregations(a) === encodeAggregations(b);
 };
 
 export const stringArraysEqual = (a: readonly string[], b: readonly string[]): boolean => {

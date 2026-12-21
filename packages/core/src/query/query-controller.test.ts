@@ -58,6 +58,7 @@ const setup = (filterDebounceMs = 150) => {
   const commits: QueryCommit[] = [];
   const resets: string[] = [];
   let publishes = 0;
+  let groupByChanges = 0;
   const query = createQueryController<Row>({
     ctx,
     columns,
@@ -72,7 +73,7 @@ const setup = (filterDebounceMs = 150) => {
     },
     fetch: { noteReason: (r) => void reasons.push(r), demand: () => void (demands += 1) },
     selection: { onQueryCommitted: (c) => void commits.push(c) },
-    groupTree: { onGroupByChanged: () => {} },
+    groupTree: { onGroupByChanged: () => void (groupByChanges += 1) },
     resetForQuery: (key) => void resets.push(key),
     isDestroyed: () => false,
   });
@@ -85,6 +86,8 @@ const setup = (filterDebounceMs = 150) => {
     resets,
     demands: () => demands,
     publishes: () => publishes,
+    groupByChanges: () => groupByChanges,
+    events: ctx.events,
   };
 };
 
@@ -183,5 +186,42 @@ describe("query controller (P1 b2)", () => {
       range: { kind: "offset", offset: 0, limit: 10 },
       sort: [{ field: "amount", direction: "desc" }],
     });
+  });
+  // DV-P1 review finding 3: the facets and the change events match the canonical key.
+  it("sort nulls, group direction and aggregation by changes emit their facet and event", () => {
+    const t = setup(0);
+    const events: string[] = [];
+    t.events.sortChange.observable.subscribe(() => void events.push("sort"));
+    t.events.groupByChange.observable.subscribe(() => void events.push("groupBy"));
+    t.events.aggregationsChange.observable.subscribe(() => void events.push("aggregations"));
+    t.query.api.setSort([{ field: "amount", direction: "asc" }]);
+    t.query.api.setGroupBy([{ field: "region" }]);
+    t.query.api.setAggregations([{ function: "sum", field: "amount", as: "total", by: "region" }]);
+    t.reasons.length = 0;
+    events.length = 0;
+    const groupByChanges = t.groupByChanges();
+
+    t.query.api.setSort([{ field: "amount", direction: "asc", nulls: "first" }]);
+    t.query.api.setGroupBy([{ field: "region", direction: "desc" }]);
+    t.query.api.setAggregations([
+      { function: "sum", field: "amount", as: "total", by: ["region", "amount"] },
+    ]);
+    expect(t.reasons).toEqual([
+      { kind: "query-changed", facets: ["sort"] },
+      { kind: "query-changed", facets: ["groupBy"] },
+      { kind: "query-changed", facets: ["aggregations"] },
+    ]);
+    expect(events).toEqual(["sort", "groupBy", "aggregations"]);
+    expect(t.groupByChanges()).toBe(groupByChanges + 1);
+
+    // A canonically equal value (a fresh object) emits nothing.
+    t.reasons.length = 0;
+    events.length = 0;
+    t.query.api.setGroupBy([{ field: "region", direction: "desc" }]);
+    t.query.api.setAggregations([
+      { function: "sum", field: "amount", as: "total", by: ["region", "amount"] },
+    ]);
+    expect(t.reasons).toEqual([]);
+    expect(events).toEqual([]);
   });
 });

@@ -142,4 +142,36 @@ describe("internal/equality", () => {
     expect(selectionsEqual(all(eq("amount", 1)), all())).toBe(false);
     expect(selectionsEqual(a, all())).toBe(false);
   });
+  it("clause helpers match the canonical key: nulls, group direction, aggregation by", () => {
+    expect(
+      sortClausesEqual<Row>(
+        [{ field: "amount", direction: "asc" }],
+        [{ field: "amount", direction: "asc", nulls: "last" }],
+      ),
+    ).toBe(true);
+    expect(
+      sortClausesEqual<Row>(
+        [{ field: "amount", direction: "asc" }],
+        [{ field: "amount", direction: "asc", nulls: "first" }],
+      ),
+    ).toBe(false);
+    expect(groupClausesEqual<Row>([{ field: "name" }], [{ field: "name", direction: "asc" }])).toBe(
+      true,
+    );
+    expect(
+      groupClausesEqual<Row>([{ field: "name" }], [{ field: "name", direction: "desc" }]),
+    ).toBe(false);
+    expect(
+      aggregationClausesEqual<Row>(
+        [{ function: "sum", field: "amount", as: "t", by: "name" }],
+        [{ function: "sum", field: "amount", as: "t", by: ["name"] }],
+      ),
+    ).toBe(true);
+    expect(
+      aggregationClausesEqual<Row>(
+        [{ function: "sum", field: "amount", as: "t", by: "name" }],
+        [{ function: "sum", field: "amount", as: "t" }],
+      ),
+    ).toBe(false);
+  });
 });

@@ -68,11 +68,11 @@ export const canonicalFilterKey = <TRow>(
 
 // Sort order is semantic (first clause wins), so clauses keep their order. D-23: a missing `nulls`
 // is "last", so `{ nulls: "last" }` and absent produce the same segment.
-const encodeSort = <TRow>(clauses: readonly SortClause<TRow>[]): string =>
+export const encodeSort = <TRow>(clauses: readonly SortClause<TRow>[]): string =>
   clauses.map((c) => `${String(c.field)}:${c.direction}:${c.nulls ?? "last"}`).join(",");
 
 // Group levels are ordered; a missing `direction` is "asc".
-const encodeGroupBy = <TRow>(clauses: readonly GroupClause<TRow>[]): string =>
+export const encodeGroupBy = <TRow>(clauses: readonly GroupClause<TRow>[]): string =>
   clauses.map((c) => `${String(c.field)}:${c.direction ?? "asc"}`).join(",");
 
 // `by` is a string or a list; both normalise to a bracketed list. The order of dimensions inside
@@ -82,7 +82,7 @@ const encodeAggregation = <TRow>(c: AggregationClause<TRow>): string => {
   return `${c.function}:${c.field === undefined ? "" : String(c.field)}:${JSON.stringify(c.as)}:[${by.map((d) => JSON.stringify(d)).join(",")}]`;
 };
 
-const encodeAggregations = <TRow>(clauses: readonly AggregationClause<TRow>[]): string =>
+export const encodeAggregations = <TRow>(clauses: readonly AggregationClause<TRow>[]): string =>
   clauses.map(encodeAggregation).sort(compare).join(",");
 
 const encodeSearch = (search: SearchSpec): string => {
