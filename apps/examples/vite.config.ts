@@ -12,6 +12,7 @@ export default defineConfig({
   ],
   resolve: {
     alias: [
+      { find: "@bmesh/adapter-kit", replacement: fromRoot("packages/adapter-kit/src/index.ts") },
       { find: "@bmesh/base-ui", replacement: fromRoot("packages/base-ui/src/index.ts") },
       { find: "@bmesh/finance", replacement: fromRoot("packages/finance/src/index.ts") },
       {
