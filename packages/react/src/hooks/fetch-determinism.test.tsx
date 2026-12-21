@@ -104,3 +104,11 @@ describe("fetch determinism (INV-1, D-3)", () => {
     // the diagnostics module lands; the swap fetch should carry FetchReason "adapter-swap".
   });
 });
+
+// Phase v2-02 Step 0 placeholders (allowed by PENDING_TODO_IDS in scripts/lint/check-invariants.ts).
+describe("P2 fetch determinism (pending)", () => {
+  it.todo("T-FD-06 container resize fetches only new blocks");
+  it.todo(
+    "T-FD-13 inline interaction, density, totals, live objects recreated x100 -> 0 fetches, 0 setter calls",
+  );
+});

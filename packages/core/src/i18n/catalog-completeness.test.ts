@@ -11,3 +11,7 @@ describe("en.json catalog completeness", () => {
     expect(en).toEqual(defaultMessages);
   });
 });
+
+describe("P2 i18n (pending)", () => {
+  it.todo("T-I18N-01 no hard-coded user-facing strings in @bmesh/react; every key in the catalog");
+});

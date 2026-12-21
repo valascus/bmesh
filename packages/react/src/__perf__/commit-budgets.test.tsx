@@ -456,3 +456,18 @@ describe("render budgets (deterministic, happy-dom)", () => {
     }
   });
 });
+
+// Phase v2-02 Step 0 placeholders (allowed by PENDING_TODO_IDS in scripts/lint/check-invariants.ts).
+describe("P2 render layer gates (pending)", () => {
+  it.todo(
+    "T-RN-01 a 1-row scroll renders only entered rows, ≤ visible columns each; mounted ≤ visible + 20 + retained",
+  );
+  it.todo("T-RN-02 drag-select commits ≤ 1 per frame; a same-window scroll commits 0");
+  it.todo("T-RN-03 the header and chrome never re-render on vertical scroll");
+  it.todo("T-RN-04 horizontal scroll inside the column window renders 0 rows and 0 cells");
+  it.todo("T-RN-05 a focus move re-renders ≤ 2 cells");
+  it.todo("T-RN-07 live patches re-render only the patched cells");
+  it.todo("T-RN-09 row styling through the composer leaves no recycle leaks");
+  it.todo("T-RN-10 pinned columns render one row element per row");
+  it.todo("T-RN-11 custom cell renderers do not remount on parent identity changes");
+});
