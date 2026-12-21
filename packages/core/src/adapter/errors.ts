@@ -4,12 +4,23 @@ export type GridErrorKind =
   | "validation"
   | "aborted"
   | "unknown"
-  | "lifecycle";
+  | "lifecycle"
+  // D-28 additions (master plan §5 D-28, §7.17).
+  | "timeout"
+  | "auth"
+  | "forbidden"
+  | "not-found";
 
 export interface GridError {
   kind: GridErrorKind;
   message: string;
   cause?: unknown;
+  /** Transport/HTTP status when one exists (master plan §5 D-28). */
+  status?: number;
+  /** Stable machine-readable error code, e.g. a backend error code (master plan §5 D-28). */
+  code?: string;
+  /** Whether retrying the same request may succeed; retries happen only in the transport (master plan §5 D-28). */
+  retryable?: boolean;
 }
 
 export const gridError = (kind: GridErrorKind, message: string, cause?: unknown): GridError => {

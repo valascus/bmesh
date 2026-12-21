@@ -16,7 +16,48 @@ export type Field<TRow> = Extract<keyof TRow, string>;
 
 export type ValueGetter<TRow> = (row: TRow) => unknown;
 
-export interface ColumnBase<TRow> {
+/** Where a column's value comes from; absent = a plain field/valueGetter column (master plan §5 D-17). */
+export type ColumnSource = { readonly kind: "computed"; readonly expression: string };
+
+/**
+ * Per-role value accessors and column flags (master plan §7.15, D-24). Every member is optional.
+ * The plan's row-level `currency?: (row) => string | null` is deferred: it conflicts with the
+ * existing static `CurrencyColumnDef.currency: string` and belongs to the "money" column type.
+ */
+export interface ColumnValueModel<TRow> {
+  /** In-memory sort key (default: field value); nulls per `SortClause.nulls` (master plan §7.15, D-24). */
+  sortValue?: (row: TRow) => string | number | bigint | null;
+  /** In-memory filter value (default: field value) (master plan §7.15, D-24). */
+  filterValue?: (row: TRow) => unknown;
+  /** Quick-search text (default: formatted string); `false` = not searchable (master plan §7.15, D-24). */
+  searchText?: ((row: TRow) => string | null) | false;
+  /** CSV/XLSX value (default: raw value) (master plan §7.15, D-24, D-29). */
+  exportValue?: (row: TRow) => string | number | boolean | Date | null;
+  /** TSV clipboard value (default: `exportValue`) (master plan §7.15, D-24, D-29). */
+  copyValue?: (row: TRow) => string | number | null;
+  /** Field or computed column id a remote adapter sorts/filters/searches on (master plan §7.15, D-24). */
+  serverKey?: string;
+  /** Unit shown on range labels and chips, e.g. "%" (master plan §7.15). */
+  filterUnit?: string;
+  /** Column can be grouped by (default: not amount/custom/progress) (master plan §7.15). */
+  groupable?: boolean;
+  /** Ellipsis plus delegated tooltip (master plan §7.15). */
+  truncate?: boolean;
+  /** Column cannot be hidden by the user (master plan §7.15). */
+  lockVisible?: boolean;
+  /** Selection/actions/marker column: excluded from view state, chooser and menus (master plan §7.15). */
+  system?: boolean;
+  /** Cell editability gate (master plan §7.15, D-18). */
+  editable?: boolean | ((row: TRow) => boolean);
+  /** Create-item behaviour for draft rows (master plan §7.15, D-18). */
+  creatable?: { readonly required?: boolean; readonly fixedBy?: string } | false;
+  /** Re-render mounted cells at the clock's midnight tick; 0 fetches (master plan §7.15, §8.18.3). */
+  usesClock?: boolean;
+}
+
+export interface ColumnBase<TRow> extends ColumnValueModel<TRow> {
+  /** Computed (virtual) column definition (master plan §5 D-17). */
+  source?: ColumnSource;
   id: string;
   header?: string;
   width?: number;

@@ -121,7 +121,7 @@ const extractStateRefs = <TRow>(state?: PersistedGridState<TRow>): ExtractedStat
       return;
     }
     if (expr.kind === "not") visit(expr.child);
-    else for (const c of expr.children) visit(c);
+    else if (expr.kind === "and" || expr.kind === "or") for (const c of expr.children) visit(c);
   };
   visit(state.filter);
   for (const columnId of Object.keys("columnFilters" in state ? (state.columnFilters ?? {}) : {})) {
@@ -146,7 +146,7 @@ const programmaticFilterFieldIds = <TRow>(
       return;
     }
     if (expr.kind === "not") visit(expr.child);
-    else for (const c of expr.children) visit(c);
+    else if (expr.kind === "and" || expr.kind === "or") for (const c of expr.children) visit(c);
   };
   visit(filter);
   return ids;

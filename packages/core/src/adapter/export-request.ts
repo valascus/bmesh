@@ -1,5 +1,14 @@
 import type { ExportFormat } from "./capabilities";
-import type { AggregationClause, FilterExpr, GroupClause, SortClause } from "./query";
+import type {
+  AggregationClause,
+  ComputedColumnRequest,
+  FilterExpr,
+  GroupClause,
+  JsonValue,
+  SearchSpec,
+  SortClause,
+} from "./query";
+import type { SelectionFilter } from "./selection-filter";
 
 export type ExportSelectionPayload =
   | { kind: "explicit"; rowIds: readonly string[] }
@@ -20,7 +29,45 @@ export interface ExportRequest<TRow> {
   selection?: ExportSelectionPayload;
   /** Default false: pinned rows are excluded unless explicitly requested. */
   includePinned?: boolean;
+  /** Ordered column ids to export (master plan §7.17, D-29). */
+  columns?: readonly string[];
+  /** Quick search to apply, kept separate from `filter` (master plan §7.17, §7.11). */
+  search?: SearchSpec;
+  /** Query-shaping parameters of the exported view (master plan §7.17, §7.11). */
+  params?: Readonly<Record<string, JsonValue>>;
+  /** Computed columns the export must evaluate (master plan §7.17, D-17). */
+  computedColumns?: readonly ComputedColumnRequest[];
+  /**
+   * v2 selection filter; the plan's `selection?: SelectionFilter` replaces `ExportSelectionPayload`
+   * later, so it lives under its own name until that migration (master plan §7.17).
+   */
+  selectionFilter?: SelectionFilter<TRow>;
 }
+
+/** Result of a server-side `Adapter.exportRows`: a file now, or a queued job (master plan §7.17, D-29). */
+export type AdapterExportResult =
+  | {
+      readonly kind: "download";
+      readonly data: Blob | string | Uint8Array;
+      readonly fileName?: string;
+    }
+  | { readonly kind: "job"; readonly status: "queued"; readonly jobId?: string };
+
+/** Result of `api.exportData` in v2: a file now, or a queued job (master plan §7.17, D-29). */
+export type ExportDataResult =
+  | {
+      readonly kind: "download";
+      readonly format: ExportFormat;
+      readonly content: string | Blob | Uint8Array;
+      readonly rowCount: number;
+      readonly fileName?: string;
+    }
+  | {
+      readonly kind: "job";
+      readonly format: ExportFormat;
+      readonly status: "queued";
+      readonly jobId?: string;
+    };
 
 export const isAllFilteredRequest = <TRow>(
   request: ExportRequest<TRow>,

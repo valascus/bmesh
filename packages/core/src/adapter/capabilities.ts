@@ -13,6 +13,8 @@ export interface FilteringCapabilities {
 export interface SortingCapabilities {
   enabled: boolean;
   multi: boolean;
+  /** "last" honours `SortClause.nulls`; "db-default" never claims always-last (master plan §7.11, D-23, INV-23). */
+  nulls?: "last" | "db-default";
 }
 
 export interface GroupingCapabilities {
@@ -23,6 +25,16 @@ export interface GroupingCapabilities {
 export interface AggregationCapabilities {
   enabled: boolean;
   functions: readonly AggregationFunction[];
+  /** Per-dimension aggregation (`AggregationClause.by`) supported (master plan §7.10, D-20). */
+  byDimension?: boolean;
+  /** "inline": aggregates arrive with getRows block 0; "aux": one separate request per query key (master plan §7.10). */
+  totalsDelivery?: "inline" | "aux";
+}
+
+/** Server-side quick search support (master plan §7.11, D-16). */
+export interface SearchCapabilities {
+  /** Searchable fields: any schema column, or an explicit list (master plan §7.11). */
+  readonly fields: "any" | readonly string[];
 }
 
 export interface MutationCapabilities {
@@ -44,6 +56,12 @@ export interface AdapterCapabilities {
   pinnedRows: boolean;
   exportFormats: readonly ExportFormat[];
   selectAllAcrossPages: boolean;
+  /** Present when the adapter executes `Query.search` itself; absent = grid lowers search into a filter (master plan §7.11). */
+  search?: SearchCapabilities;
+  /** "all": rows carry every field; "visible": `Query.projection` is honoured and keyed (master plan §7.11, D-17). */
+  projection?: "all" | "visible";
+  /** Adapter evaluates `Query.computedColumns` (master plan §7.11, D-17). */
+  computedColumns?: boolean;
 }
 
 export const defaultInMemoryCapabilities = (

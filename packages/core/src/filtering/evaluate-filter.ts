@@ -12,6 +12,8 @@ import { Operator, isOperatorValidForColumnType } from "./operators";
 export interface FilterContext<TRow> {
   columns: readonly ColumnDef<TRow>[];
   capabilities: AdapterCapabilities;
+  /** Row id accessor for `id-in` nodes; without it `id-in` matches nothing (master plan §7.1). */
+  getRowId?: (row: TRow) => string;
 }
 
 const comparableValue = (value: unknown): number | string | boolean | null | undefined => {
@@ -165,6 +167,9 @@ export const validateFilter = <TRow>(
       return ok(undefined);
     case "not":
       return validateFilter(expression.child, context);
+    case "false":
+    case "id-in":
+      return ok(undefined);
     case "predicate": {
       const result = validatePredicate(expression.predicate, context);
       return result.ok ? ok(undefined) : result;
@@ -188,6 +193,10 @@ export const evaluateFilter = <TRow>(
       return expression.children.some((child) => evaluateFilter(child, row, context));
     case "not":
       return !evaluateFilter(expression.child, row, context);
+    case "false":
+      return false;
+    case "id-in":
+      return context.getRowId !== undefined && expression.ids.includes(context.getRowId(row));
     case "predicate": {
       const column = findColumn(context.columns, expression.predicate.field);
       if (!column) {

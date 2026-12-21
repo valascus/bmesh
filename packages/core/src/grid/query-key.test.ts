@@ -289,3 +289,25 @@ describe("canonicalizeQuery", () => {
     expect(a.ok && b.ok && a.value !== b.value).toBe(true);
   });
 });
+
+describe("canonicalizeViewQuery selection nodes (master plan §7.1)", () => {
+  type Row = { id: string };
+
+  it("keys id-in independently of id order and duplicates", () => {
+    const a = canonicalizeViewQuery<Row>({ filter: { kind: "id-in", ids: ["b", "a", "b"] } });
+    const b = canonicalizeViewQuery<Row>({ filter: { kind: "id-in", ids: ["a", "b"] } });
+    expect(a.ok && b.ok && a.value === b.value).toBe(true);
+  });
+
+  it("distinguishes false, id-in and not(id-in)", () => {
+    const keys = [
+      canonicalizeViewQuery<Row>({ filter: { kind: "false" } }),
+      canonicalizeViewQuery<Row>({ filter: { kind: "id-in", ids: ["a"] } }),
+      canonicalizeViewQuery<Row>({
+        filter: { kind: "not", child: { kind: "id-in", ids: ["a"] } },
+      }),
+    ].map((key) => (key.ok ? key.value : "error"));
+    expect(new Set(keys).size).toBe(3);
+    expect(keys).not.toContain("error");
+  });
+});

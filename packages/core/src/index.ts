@@ -16,6 +16,7 @@ export type {
   GroupingCapabilities,
   MutationCapabilities,
   PaginationMode,
+  SearchCapabilities,
   SortingCapabilities,
   TotalCountPrecision,
 } from "./adapter/capabilities";
@@ -24,16 +25,34 @@ export type { AdapterResult, GridError, GridErrorKind } from "./adapter/errors";
 export { err, gridError, ok } from "./adapter/errors";
 export type {
   AggregationClause,
+  ComputedColumnRequest,
   CursorRange,
+  FalseFilterExpr,
   FilterExpr,
+  FilterSlotName,
   GroupClause,
+  IdInFilterExpr,
+  JsonValue,
   OffsetRange,
   Predicate,
   Query,
   Range,
+  SearchSpec,
   SortClause,
 } from "./adapter/query";
-export type { ExportRequest, ExportSelectionPayload } from "./adapter/export-request";
+export type {
+  AdapterExportResult,
+  ExportDataResult,
+  ExportRequest,
+  ExportSelectionPayload,
+} from "./adapter/export-request";
+export type {
+  Precision,
+  RowIdResolverCapability,
+  SelectionFilter,
+  SelectionSummary,
+} from "./adapter/selection-filter";
+export type { AggregateValue, DecimalString, DimensionedAggregate } from "./aggregates/aggregates";
 export { isAllFilteredRequest, isSelectionRequest } from "./adapter/export-request";
 export type {
   Action,
@@ -43,7 +62,9 @@ export type {
   BooleanColumnDef,
   BulkAction,
   ColumnDef,
+  ColumnSource,
   ColumnType,
+  ColumnValueModel,
   CurrencyColumnDef,
   CustomColumnDef,
   DateColumnDef,

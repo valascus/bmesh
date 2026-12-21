@@ -1,7 +1,9 @@
 import { type AdapterResult, err, gridError, ok } from "../adapter/errors";
 import type {
   AggregationClause,
+  FalseFilterExpr,
   FilterExpr,
+  IdInFilterExpr,
   GroupClause,
   Predicate,
   Query,
@@ -104,7 +106,9 @@ type NormalizedFilter<TRow> =
   | { kind: "and"; children: readonly NormalizedFilter<TRow>[] }
   | { kind: "or"; children: readonly NormalizedFilter<TRow>[] }
   | { kind: "not"; child: NormalizedFilter<TRow> }
-  | { kind: "predicate"; predicate: NormalizedPredicate<TRow> };
+  | { kind: "predicate"; predicate: NormalizedPredicate<TRow> }
+  | FalseFilterExpr
+  | IdInFilterExpr;
 
 const normalizePredicate = <TRow>(
   predicate: Predicate<TRow>,
@@ -174,6 +178,19 @@ const normalizeFilter = <TRow>(filter: FilterExpr<TRow>): AdapterResult<Normaliz
     return ok({ kind: "predicate", predicate: normalized.value });
   }
 
+  if (filter.kind === "false") {
+    return ok({ kind: "false" });
+  }
+
+  if (filter.kind === "id-in") {
+    for (const id of filter.ids) {
+      if (typeof id !== "string") {
+        return err(gridError("validation", "id-in ids must be strings"));
+      }
+    }
+    return ok({ kind: "id-in", ids: [...new Set(filter.ids)].sort() });
+  }
+
   if (filter.kind === "not") {
     const child = normalizeFilter(filter.child);
     if (!child.ok) {
@@ -220,6 +237,12 @@ const encodeFilter = <TRow>(filter: NormalizedFilter<TRow>): string => {
   }
   if (filter.kind === "not") {
     return `not(${encodeFilter(filter.child)})`;
+  }
+  if (filter.kind === "false") {
+    return "false";
+  }
+  if (filter.kind === "id-in") {
+    return `id-in(${canonicalRepr(filter.ids)})`;
   }
   return `${filter.kind}(${filter.children.map(encodeFilter).join(",")})`;
 };

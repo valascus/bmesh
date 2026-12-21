@@ -75,5 +75,9 @@ export const translateFilter = <TRow>(filter: FilterExpr<TRow>): LoadFilter | un
       const child = translateFilter(filter.child);
       return child === undefined ? undefined : ["!", child];
     }
+    case "false":
+    case "id-in":
+      // Selection-only nodes (master plan §7.1); this adapter has no id selector to lower them onto.
+      throw new Error(`Unsupported loadOptions filter node "${filter.kind}".`);
   }
 };

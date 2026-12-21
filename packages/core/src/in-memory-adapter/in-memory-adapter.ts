@@ -372,6 +372,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
             evaluateFilter(query.filter, row, {
               columns: this.columns,
               capabilities: this.capabilities,
+              getRowId: this.#getRowId,
             }),
           );
     rows = query.sort?.length ? this.#sortRows(rows, query.sort) : rows;

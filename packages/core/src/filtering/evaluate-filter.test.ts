@@ -411,3 +411,45 @@ describe("evaluateFilter", () => {
     ).toBe(true);
   });
 });
+
+describe("selection filter nodes (master plan §7.1)", () => {
+  const rows: Row[] = [
+    { id: "a", amount: 1, status: "open", active: true },
+    { id: "b", amount: 2, status: "open", active: true },
+    { id: "c", amount: 3, status: "open", active: true },
+  ];
+  const withIds = { ...context, getRowId: (row: Row) => row.id };
+  const matching = (expr: Parameters<typeof evaluateFilter<Row>>[0]) =>
+    rows.filter((row) => evaluateFilter(expr, row, withIds)).map((row) => row.id);
+
+  it("false matches no row", () => {
+    expect(matching({ kind: "false" })).toEqual([]);
+  });
+
+  it("id-in matches by row id, and not(id-in) excludes them", () => {
+    expect(matching({ kind: "id-in", ids: ["a", "c"] })).toEqual(["a", "c"]);
+    expect(matching({ kind: "not", child: { kind: "id-in", ids: ["a", "c"] } })).toEqual(["b"]);
+    expect(
+      matching({
+        kind: "and",
+        children: [
+          { kind: "predicate", predicate: { field: "amount", op: Operator.Gte, value: 2 } },
+          { kind: "not", child: { kind: "id-in", ids: ["c"] } },
+        ],
+      }),
+    ).toEqual(["b"]);
+  });
+
+  it("id-in matches nothing without a getRowId accessor", () => {
+    expect(
+      rows.filter((row) => evaluateFilter({ kind: "id-in", ids: ["a"] }, row, context)),
+    ).toEqual([]);
+  });
+
+  it("validates false and id-in nodes", () => {
+    expect(validateFilter({ kind: "false" }, context).ok).toBe(true);
+    expect(validateFilter({ kind: "not", child: { kind: "id-in", ids: ["a"] } }, context).ok).toBe(
+      true,
+    );
+  });
+});

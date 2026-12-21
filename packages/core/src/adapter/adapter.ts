@@ -1,3 +1,4 @@
+import type { AggregateValue } from "../aggregates/aggregates";
 import type { AdapterCapabilities } from "./capabilities";
 import type { AdapterResult } from "./errors";
 import type { ExportRequest } from "./export-request";
@@ -20,6 +21,8 @@ export interface GetRowsResponseBase<TRow> {
   prevCursor?: string;
   pinnedTop?: readonly TRow[];
   pinnedBottom?: readonly TRow[];
+  /** Aggregates over the FULL match (not the page), keyed by `AggregationClause.as` (master plan §7.10, D-20). */
+  aggregates?: Readonly<Record<string, AggregateValue>>;
 }
 
 export interface FlatGetRowsResponse<TRow> extends GetRowsResponseBase<TRow> {
