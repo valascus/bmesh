@@ -15,13 +15,14 @@ import {
   normalizeColumnFilterModel,
 } from "../filtering/column-filter-model";
 import { processColumnFilters, type ColumnFilterWarning } from "../filtering/column-filter-process";
-import type { GroupChildren, GroupRow } from "../grouping/group-rows";
+import type { GroupRow } from "../grouping/group-rows";
 import {
   deserializeSelection,
   serializeSelection,
   type GridStateSelection,
   type Selection,
 } from "../selection/selection";
+import { createLegacyGroupTree } from "../group-tree/legacy-group-tree";
 import { createSelectionStore, emptySelection } from "../selection/selection-store";
 import type { ColumnLayoutState } from "./column-layout";
 import type { NormalizedColumn } from "./column-overlay";
@@ -38,7 +39,6 @@ import { createTaskScope } from "./internal/task-scope";
 import type {
   BlockCacheView,
   FetchScheduler,
-  GroupTree,
   LiveController,
   GridContext,
   QueryController,
@@ -54,11 +54,10 @@ import {
   type PersistedGridState,
 } from "./grid-state";
 import type { StateEvent } from "./grid-state-machine";
-import { buildGroupScopeFilter, remainingGroupClauses } from "./group-scope";
 import { createGridExport } from "../export/grid-export";
 import { createColumnValues, visibleColumnCount } from "../values/column-values";
 import { createLiveController, type LiveProjection } from "../live/live-controller";
-import { canonicalizeQuery, canonicalizeRange, canonicalizeViewQuery } from "./query-key";
+import { canonicalizeRange, canonicalizeViewQuery } from "./query-key";
 import {
   computeTotalForScrollExtent,
   planRanges,
@@ -99,7 +98,6 @@ import {
   columnFiltersEqual,
   filtersCanonicallyEqual,
   groupClausesEqual,
-  groupClausesPrefix,
   selectionsEqual,
   sortClausesEqual,
   stringArraysEqual,
@@ -555,21 +553,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   // Latest top-level group count sourced from grouped adapter responses (T0.9).
   // Drives the grouped scroll extent independently of the leaf totalCount.
   let latestGroupCount: number | undefined;
-  let expandedGroups: readonly string[] = [...(initialState?.expandedGroups ?? [])];
   let expandedDetail = uniqueStrings(initialState?.expandedDetail ?? []);
   const measuredRenderRowHeights = new Map<string, number>();
-  const childGroupCache = new Map<string, GroupChildren<TRow>>();
-  /** Group expansions requested while not running (INV-2); loaded on start(). */
-  const deferredGroupLoads = new Map<
-    string,
-    { group: GroupRow<TRow>; childQuery: Query<TRow>; cacheKey: string }
-  >();
-  const childGroupInFlight = new Map<string, AbortController>();
-  const abortChildGroupRequests = (): void => {
-    childGroupInFlight.forEach((controller) => controller.abort());
-    childGroupInFlight.clear();
-  };
-
   // rowId → row map for O(1) getRow lookups.
   /**
    * Live scroll offsets (council item 6). `setViewport` writes here and schedules one frame; the
@@ -603,8 +588,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   /** Bumped on every measured-height change; part of the projection memo key. */
   let measuredHeightsVersion = 0;
-  /** Bumped whenever cached group objects gain children in place (attachGroupChildren). */
-  let groupChildrenVersion = 0;
   const setMeasuredRenderRowHeight = (rowId: string, height: number): void => {
     measuredRenderRowHeights.set(rowId, height);
     measuredHeightsVersion += 1;
@@ -975,100 +958,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     return all;
   };
 
-  const findGroupInGroups = (
-    groups: readonly GroupRow<TRow>[],
-    groupId: string,
-  ): GroupRow<TRow> | undefined => {
-    for (const group of groups) {
-      if (group.id === groupId) return group;
-      if (group.children?.kind === "groups") {
-        const found = findGroupInGroups(group.children.groups, groupId);
-        if (found) return found;
-      }
-    }
-    return undefined;
-  };
-
-  const collectGroupIds = (
-    groups: readonly GroupRow<TRow>[],
-    ids: Set<string>,
-    groupsWithLoadedChildren: Set<string>,
-  ): void => {
-    for (const group of groups) {
-      ids.add(group.id);
-      if (group.children) groupsWithLoadedChildren.add(group.id);
-      if (group.children?.kind === "groups") {
-        collectGroupIds(group.children.groups, ids, groupsWithLoadedChildren);
-      }
-    }
-  };
-
-  const parentGroupId = (groupId: string): string | undefined => {
-    const lastSeparator = groupId.lastIndexOf("|");
-    if (lastSeparator === -1) return undefined;
-    return groupId.slice(0, lastSeparator);
-  };
-
-  const shouldKeepExpandedGroupId = (
-    groupId: string,
-    loadedGroupIds: ReadonlySet<string>,
-    groupsWithLoadedChildren: ReadonlySet<string>,
-  ): boolean => {
-    if (loadedGroupIds.has(groupId)) return true;
-    let ancestor = parentGroupId(groupId);
-    while (ancestor !== undefined) {
-      if (groupsWithLoadedChildren.has(ancestor)) return false;
-      if (loadedGroupIds.has(ancestor)) return true;
-      ancestor = parentGroupId(ancestor);
-    }
-    return false;
-  };
-
-  const pruneExpandedGroupsToLoadedGroups = (): void => {
-    if (expandedGroups.length === 0) return;
-    const loadedGroupIds = new Set<string>();
-    const groupsWithLoadedChildren = new Set<string>();
-    let sawGroups = false;
-    fetch.cache.forEach(query.rowKey(), (_rangeKey, entry) => {
-      if (entry.state !== "success" || !entry.groups) return;
-      sawGroups = true;
-      collectGroupIds(entry.groups, loadedGroupIds, groupsWithLoadedChildren);
-    });
-    if (!sawGroups) return;
-    const previousExpandedGroups = expandedGroups;
-    expandedGroups = expandedGroups.filter((groupId) =>
-      shouldKeepExpandedGroupId(groupId, loadedGroupIds, groupsWithLoadedChildren),
-    );
-    if (stringArraysEqual(previousExpandedGroups, expandedGroups)) return;
-    events.groupExpansionChange.emit({
-      expandedGroups,
-      previousExpandedGroups,
-      source: "state",
-    });
-    refreshProjectionMetadata();
-  };
-
-  const findCachedGroup = (groupId: string): GroupRow<TRow> | undefined => {
-    let found: GroupRow<TRow> | undefined;
-    fetch.cache.forEach(query.rowKey(), (_rangeKey, entry) => {
-      if (found || entry.state !== "success" || !entry.groups) return;
-      found = findGroupInGroups(entry.groups, groupId);
-    });
-    return found;
-  };
-
-  const emitGroupExpansionIfChanged = (
-    previousExpandedGroups: readonly string[],
-    source: "api" | "state",
-  ): void => {
-    if (stringArraysEqual(previousExpandedGroups, expandedGroups)) return;
-    events.groupExpansionChange.emit({
-      expandedGroups,
-      previousExpandedGroups,
-      source,
-    });
-  };
-
   const reprojectAfterGroupExpansionChange = (): void => {
     refreshDetailRuntimeFromCache();
     subscriptionsStore.update((s) => projectVisibleRange(s));
@@ -1091,164 +980,19 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     subscriptionsStore.update((s) => projectVisibleRange(s));
   };
 
-  const childCacheKey = (groupId: string, childQuery: Query<TRow>): AdapterResult<string> => {
-    const key = canonicalizeQuery(childQuery);
-    if (!key.ok) return key;
-    return ok(`${query.rowKey()}|${groupId}|${key.value}`);
-  };
-
-  const attachGroupChildren = (groupId: string, children: GroupChildren<TRow>): boolean => {
-    const group = findCachedGroup(groupId);
-    if (!group) return false;
-    group.children = children;
-    groupChildrenVersion += 1;
-    return true;
-  };
-
-  const loadGroupChildren = (
-    group: GroupRow<TRow>,
-    childQuery: Query<TRow>,
-    cacheKey: string,
-  ): void => {
-    if (childGroupInFlight.has(cacheKey)) return;
-    const controller = new AbortController();
-    childGroupInFlight.set(cacheKey, controller);
-    const requestForViewKey = query.rowKey();
-    const { request, result: pending } = fetch.request(
-      {
-        reason: { kind: "group-expand", pathKey: group.id },
-        queryKey: requestForViewKey,
-        scope: group.id,
-        block: childQuery.range.kind === "offset" ? childQuery.range.offset : null,
-        priority: "group-expand",
-        dedupeKey: cacheKey,
-      },
-      childQuery,
-      controller.signal,
-    );
-    void pending.then((result) => {
-      if (childGroupInFlight.get(cacheKey) === controller) childGroupInFlight.delete(cacheKey);
-      const stale = destroyed || controller.signal.aborted || requestForViewKey !== query.rowKey();
-      diagnostics.endRequest(request, stale ? staleOutcome(result) : fetchOutcome(result));
-      if (stale) return;
-      if (!result.ok) {
-        events.diagnostic.emit({
-          kind: "query-result-dropped-stale",
-          details: { viewQueryKey: requestForViewKey, rangeKey: cacheKey },
-        });
-        return;
-      }
-      const response = result.value;
-      const expectsGrouped = !!childQuery.groupBy?.length;
-      if (expectsGrouped && response.kind !== "grouped") return;
-      if (!expectsGrouped && response.kind !== "flat") return;
-      const children: GroupChildren<TRow> =
-        response.kind === "grouped"
-          ? { kind: "groups", groups: response.groups }
-          : { kind: "rows", rows: response.rows };
-      childGroupCache.set(cacheKey, children);
-      if (!expandedGroups.includes(group.id)) return;
-      if (attachGroupChildren(group.id, children)) {
-        pruneExpandedGroupsToLoadedGroups();
-        reprojectAfterGroupExpansionChange();
-      }
-    });
-  };
-
-  // ─── Group tree facade (P1.0 seam: GroupTree interface over the legacy tree) ─────
-  const groupTree: GroupTree<TRow> = {
-    expanded: () => expandedGroups,
-    version: () => groupChildrenVersion,
-    findLoaded: (id) => findCachedGroup(id),
-    prune: () => pruneExpandedGroupsToLoadedGroups(),
-    onGroupByChanged(prev, next) {
-      const previousExpandedGroups = expandedGroups;
-      if (!groupClausesPrefix(prev, next)) expandedGroups = [];
-      emitGroupExpansionIfChanged(previousExpandedGroups, "api");
-    },
-    setExpanded(ids, source) {
-      const previousExpandedGroups = expandedGroups;
-      expandedGroups = [...ids];
-      emitGroupExpansionIfChanged(previousExpandedGroups, source);
-    },
-    assign(ids) {
-      const previousExpandedGroups = expandedGroups;
-      expandedGroups = ids;
-      return previousExpandedGroups;
-    },
-    start() {
-      for (const [groupId, pending] of deferredGroupLoads) {
-        if (expandedGroups.includes(groupId) && !childGroupCache.has(pending.cacheKey)) {
-          loadGroupChildren(pending.group, pending.childQuery, pending.cacheKey);
-        }
-      }
-      deferredGroupLoads.clear();
-    },
-    halt: () => abortChildGroupRequests(),
-    reset: (kind) => groupTreeReset(kind),
-    dispose: () => deferredGroupLoads.clear(),
-    api: {
-      toggleGroup(groupId) {
-        const guard = ensureNotDestroyed();
-        if (guard) return guard;
-        const group = findCachedGroup(groupId);
-        if (!group) {
-          return err(
-            gridError("validation", `toggleGroup: group "${groupId}" is not in the loaded window.`),
-          );
-        }
-        const previousExpandedGroups = expandedGroups;
-        if (expandedGroups.includes(groupId)) {
-          expandedGroups = expandedGroups.filter((id) => id !== groupId);
-          emitGroupExpansionIfChanged(previousExpandedGroups, "api");
-          reprojectAfterGroupExpansionChange();
-          return ok(undefined);
-        }
-
-        if (group.children) {
-          expandedGroups = [...expandedGroups, groupId];
-          emitGroupExpansionIfChanged(previousExpandedGroups, "api");
-          reprojectAfterGroupExpansionChange();
-          return ok(undefined);
-        }
-
-        const remainingGroups = remainingGroupClauses(query.committed().groupBy, group.level);
-        const childQuery: Query<TRow> = {
-          range: { kind: "offset", offset: 0, limit: maxRowsPerRequest },
-          groupBy: remainingGroups,
-          ...(query.committed().sort !== undefined ? { sort: query.committed().sort } : {}),
-          ...(query.committed().aggregations !== undefined
-            ? { aggregations: query.committed().aggregations }
-            : {}),
-        };
-        const scopedFilter = buildGroupScopeFilter(query.committed().filter, group.path);
-        if (!scopedFilter.ok) return scopedFilter;
-        if (scopedFilter.value !== undefined) childQuery.filter = scopedFilter.value;
-        const cacheKey = childCacheKey(groupId, childQuery);
-        if (!cacheKey.ok) return cacheKey;
-        expandedGroups = [...expandedGroups, groupId];
-        emitGroupExpansionIfChanged(previousExpandedGroups, "api");
-        const cachedChildren = childGroupCache.get(cacheKey.value);
-        if (cachedChildren) {
-          attachGroupChildren(groupId, cachedChildren);
-          pruneExpandedGroupsToLoadedGroups();
-          reprojectAfterGroupExpansionChange();
-          return ok(undefined);
-        }
-        reprojectAfterGroupExpansionChange();
-        // INV-2: a created/stopped grid records the expansion but never fetches; start() loads it.
-        if (lifecycle.isRunning()) loadGroupChildren(group, childQuery, cacheKey.value);
-        else deferredGroupLoads.set(groupId, { group, childQuery, cacheKey: cacheKey.value });
-        return ok(undefined);
-      },
-      setGroupExpansion(expanded) {
-        const guard = ensureNotDestroyed();
-        if (guard) return guard;
-        groupTree.setExpanded(expanded, "api");
-        return ok(undefined);
-      },
-    },
-  };
+  // ─── Group tree (stream a: createLegacyGroupTree) ──────────────────────────────
+  const groupTree = createLegacyGroupTree<TRow>({
+    ctx,
+    cache: blockCache,
+    query,
+    fetch: { request: (init, rowQuery, signal) => fetch.request(init, rowQuery, signal) },
+    maxRowsPerRequest,
+    initialExpanded: initialState?.expandedGroups,
+    isRunning: () => lifecycle.isRunning(),
+    isDestroyed: () => destroyed,
+    refreshMetadata: () => refreshProjectionMetadata(),
+    reproject: () => reprojectAfterGroupExpansionChange(),
+  });
 
   const updateAdapterPinnedRows = (response: GetRowsResponse<TRow>): void => {
     const hasPinnedRows =
@@ -1583,11 +1327,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     }
   };
   const heightsReset = (): void => clearMeasuredRenderRowHeights();
-  const groupTreeReset = (kind: ResetKind): void => {
-    childGroupCache.clear();
-    // On an adapter swap `haltActivity` has already aborted the group requests.
-    if (kind !== "adapter-swap") abortChildGroupRequests();
-  };
   const projectionReset = (): void => {
     clearAdapterPinnedRows();
     clearRowMaps();
