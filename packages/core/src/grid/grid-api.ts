@@ -145,6 +145,17 @@ export interface GridApi<TRow> extends LifecycleApi<TRow> {
   subscribeCell(rowId: string, columnId: string, listener: () => void): () => void;
   subscribeRow(rowId: string, listener: () => void): () => void;
   subscribeViewport(listener: () => void): () => void;
+  /**
+   * Scroll channel (phase v2-01 stream c): the live scroll offsets in physical px — what the
+   * scroll container should show. It runs ahead of `snapshot.viewport`, which is published with
+   * the next row window (≤ 1 frame later). Corrections made by core (anchor restore after a
+   * density change or a height-estimate correction, total-shrink clamp, `scrollToRow`, a
+   * scaled-domain rebase) also arrive here. The returned object is identity-stable while the
+   * offsets are unchanged.
+   */
+  getScroll(): { readonly top: number; readonly left: number };
+  /** Notified when {@link GridApi.getScroll} changes. Returns the unsubscribe function. */
+  subscribeScroll(listener: () => void): () => void;
   getCellValue(rowId: string, columnId: string): unknown;
   getRow(rowId: string): TRow | undefined;
   getRowId(row: TRow): string;
