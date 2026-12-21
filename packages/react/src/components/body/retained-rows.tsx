@@ -1,44 +1,36 @@
-import { memo, useContext, useLayoutEffect } from "react";
+import { useLayoutEffect } from "react";
 import type { GridApi, GridSnapshot } from "@bmesh/core";
 import { computeAriaRowIndex } from "../../aria/aria-attrs";
 import { useSnapshotSelector } from "../../hooks/use-grid-selector";
 import { focusedRowIndexOf } from "../../interactions/focus-controller";
-import { BodyContext, VirtualRow } from "./virtual-row";
+import type { RowRegistration } from "./virtual-row";
 
-export interface RetainedRowsProps<TRow> {
-  api: GridApi<TRow>;
-  windowRowIds: readonly string[];
-  rowHeight: number;
-  columnLayoutVersion: number;
-  columnWindow: readonly [number, number];
-  pinnedTopCount: number;
-}
-
-interface Retained {
+export interface RetainedRow {
   readonly rowId: string;
   readonly index: number;
 }
 
-const sameRetained = (a: Retained | undefined, b: Retained | undefined): boolean =>
+const sameRetained = (a: RetainedRow | undefined, b: RetainedRow | undefined): boolean =>
   a === b || (a !== undefined && b !== undefined && a.rowId === b.rowId && a.index === b.index);
 
 /**
  * The retained slot (INV-12, E-31, RK-5): the focused row stays mounted while it is outside the
  * virtual window, at its natural offset, so focus and the key handler survive scrolling it away.
- * Rows with an open editor join in P12 (INV-20). Row elements are never cached: a row that
- * re-enters the window is the window's row again (same key, React moves it).
+ * Rows with an open editor join in P12 (INV-20). Row elements are never cached.
+ *
+ * The caller renders the retained row in the SAME keyed array as the window rows, so a row that
+ * re-enters the window (or leaves it) is the same element: React moves it by key instead of
+ * unmounting it, and DOM focus is never dropped to `<body>` on the way (INV-12).
  */
-const RetainedRowsImpl = <TRow,>({
-  api,
-  windowRowIds,
-  rowHeight,
-  columnLayoutVersion,
-  columnWindow,
-  pinnedTopCount,
-}: RetainedRowsProps<TRow>) => {
+export const useRetainedRow = <TRow,>(
+  api: GridApi<TRow>,
+  windowRowIds: readonly string[],
+  rowRegistry: ReadonlyMap<string, RowRegistration>,
+  pinnedTopCount: number,
+): RetainedRow | undefined => {
   const retained = useSnapshotSelector(
     api,
-    (snapshot: GridSnapshot<TRow>): Retained | undefined => {
+    (snapshot: GridSnapshot<TRow>): RetainedRow | undefined => {
       const rowId = snapshot.focusedCell?.rowId;
       if (rowId === undefined || windowRowIds.includes(rowId)) return undefined;
       const index = snapshot.rowIdByIndex.indexOf(rowId);
@@ -52,28 +44,14 @@ const RetainedRowsImpl = <TRow,>({
     },
     sameRetained,
   );
-  const ctx = useContext(BodyContext);
   // The retained row is outside the structure, so its aria comes from here (after the row's own
   // layout effect registered it).
   useLayoutEffect(() => {
     if (retained === undefined) return;
-    ctx?.rowRegistry.get(retained.rowId)?.aria({
+    rowRegistry.get(retained.rowId)?.aria({
       rowIndex: computeAriaRowIndex(retained.index, pinnedTopCount),
       displayIndex: retained.index,
     });
-  }, [ctx, retained, pinnedTopCount]);
-  if (retained === undefined) return null;
-  return (
-    <VirtualRow
-      key={retained.rowId}
-      rowId={retained.rowId}
-      top={retained.index * rowHeight}
-      height={rowHeight}
-      columnLayoutVersion={columnLayoutVersion}
-      columnWindow={columnWindow}
-    />
-  );
+  }, [rowRegistry, retained, pinnedTopCount]);
+  return retained;
 };
-
-(RetainedRowsImpl as { displayName?: string }).displayName = "RetainedRows";
-export const RetainedRows = memo(RetainedRowsImpl) as typeof RetainedRowsImpl;

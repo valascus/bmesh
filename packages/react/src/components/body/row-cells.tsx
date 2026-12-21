@@ -38,7 +38,8 @@ export const renderPaneCells = <TRow,>(
             inlineSize: ctx.widths[column.id],
             blockSize: "100%",
           }
-        : undefined;
+        : // Pinned panes are flex rows: each cell carries its column width, like the header's.
+          { inlineSize: ctx.widths[column.id] };
     if (isComponentColumn(column, ctx.registry)) {
       const cell = (
         <CustomCell
@@ -48,7 +49,7 @@ export const renderPaneCells = <TRow,>(
           column={column}
           ariaColIndex={ariaColIndex}
           left={undefined}
-          width={undefined}
+          width={pane === "main" ? undefined : ctx.widths[column.id]}
           interactions={ctx.interactions}
           registry={ctx.registry}
           locale={ctx.locale}

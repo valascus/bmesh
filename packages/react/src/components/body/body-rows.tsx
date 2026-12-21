@@ -25,7 +25,7 @@ import type { BMeshSlots, DetailRendererContext } from "../../types/bmesh-props"
 import { DetailRow } from "../detail-row";
 import { GroupRow, type GroupRowProps } from "../group-row";
 import { useHorizontalColumnWindow } from "../horizontal-window";
-import { RetainedRows } from "./retained-rows";
+import { useRetainedRow } from "./retained-rows";
 import {
   BodyContext,
   VirtualRow,
@@ -221,75 +221,83 @@ const BodyRowsImpl = <TRow,>({
     [layout, mainColumns],
   );
 
-  return (
-    <BodyContext.Provider value={ctx as BodyContextValue<unknown>}>
-      {rows.map((row, index) => {
-        const absoluteIndex = firstIndex + index;
-        const top = startOffset + (rowMetrics.offsets[index] ?? 0);
-        const height = rowMetrics.heights[index] ?? rowHeight;
-        if (row.kind === "group") {
-          return (
-            <GroupRowItem
-              key={row.rowId}
-              api={api}
-              rowId={row.rowId}
-              level={row.group.level}
-              expanded={row.expanded}
-              label={String(row.group.key)}
-              rowCount={row.group.rowCount}
-              aggregations={row.group.aggregations}
-              ariaRowIndex={computeAriaRowIndex(absoluteIndex, pinnedTopCount)}
-              offset={top}
-              height={height}
-              columns={groupColumns}
-              widths={layout.widths}
-              horizontalOffsets={columnWindow.offsets}
-              horizontalTotalWidth={columnWindow.totalWidth}
-              mainFirstIndex={columnWindow.firstIndex}
-            />
-          );
-        }
-        if (row.kind === "detail") {
-          if (!renderDetail) return null;
-          return (
-            <DetailRow
-              key={row.rowId}
-              api={api}
-              row={row.row}
-              rowId={row.rowId}
-              parentRowId={row.parentRowId}
-              ariaRowIndex={computeAriaRowIndex(absoluteIndex, pinnedTopCount)}
-              offset={top}
-              height={height}
-              minHeight={detailRowMinHeight}
-              maxHeight={detailRowMaxHeight}
-              ariaLevel={(row.level ?? 1) + 1}
-              renderDetail={renderDetail as (context: DetailRendererContext<TRow>) => ReactNode}
-              rowMap={rowMap}
-            />
-          );
-        }
-        if (row.rowId === undefined) return null;
-        return (
-          <VirtualRow
-            key={row.rowId}
-            rowId={row.rowId}
-            top={top}
-            height={height}
-            columnLayoutVersion={structure.columnLayoutVersion}
-            columnWindow={columnWindowTuple}
-          />
-        );
-      })}
-      <RetainedRows
-        api={api}
-        windowRowIds={structure.windowRowIds}
-        rowHeight={rowHeight}
+  const retained = useRetainedRow(api, structure.windowRowIds, rowRegistry, pinnedTopCount);
+
+  // One keyed array for window rows AND the retained row: a focused row crossing the window edge
+  // keeps its element (React moves it by key), so DOM focus survives (INV-12).
+  const items: ReactNode[] = rows.map((row, index) => {
+    const absoluteIndex = firstIndex + index;
+    const top = startOffset + (rowMetrics.offsets[index] ?? 0);
+    const height = rowMetrics.heights[index] ?? rowHeight;
+    if (row.kind === "group") {
+      return (
+        <GroupRowItem
+          key={row.rowId}
+          api={api}
+          rowId={row.rowId}
+          level={row.group.level}
+          expanded={row.expanded}
+          label={String(row.group.key)}
+          rowCount={row.group.rowCount}
+          aggregations={row.group.aggregations}
+          ariaRowIndex={computeAriaRowIndex(absoluteIndex, pinnedTopCount)}
+          offset={top}
+          height={height}
+          columns={groupColumns}
+          widths={layout.widths}
+          horizontalOffsets={columnWindow.offsets}
+          horizontalTotalWidth={columnWindow.totalWidth}
+          mainFirstIndex={columnWindow.firstIndex}
+        />
+      );
+    }
+    if (row.kind === "detail") {
+      if (!renderDetail) return null;
+      return (
+        <DetailRow
+          key={row.rowId}
+          api={api}
+          row={row.row}
+          rowId={row.rowId}
+          parentRowId={row.parentRowId}
+          ariaRowIndex={computeAriaRowIndex(absoluteIndex, pinnedTopCount)}
+          offset={top}
+          height={height}
+          minHeight={detailRowMinHeight}
+          maxHeight={detailRowMaxHeight}
+          ariaLevel={(row.level ?? 1) + 1}
+          renderDetail={renderDetail as (context: DetailRendererContext<TRow>) => ReactNode}
+          rowMap={rowMap}
+        />
+      );
+    }
+    if (row.rowId === undefined) return null;
+    return (
+      <VirtualRow
+        key={row.rowId}
+        rowId={row.rowId}
+        top={top}
+        height={height}
         columnLayoutVersion={structure.columnLayoutVersion}
         columnWindow={columnWindowTuple}
-        pinnedTopCount={pinnedTopCount}
       />
-    </BodyContext.Provider>
+    );
+  });
+  if (retained !== undefined) {
+    items.push(
+      <VirtualRow
+        key={retained.rowId}
+        rowId={retained.rowId}
+        top={retained.index * rowHeight}
+        height={rowHeight}
+        columnLayoutVersion={structure.columnLayoutVersion}
+        columnWindow={columnWindowTuple}
+      />,
+    );
+  }
+
+  return (
+    <BodyContext.Provider value={ctx as BodyContextValue<unknown>}>{items}</BodyContext.Provider>
   );
 };
 

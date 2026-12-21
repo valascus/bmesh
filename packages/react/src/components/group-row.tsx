@@ -1,6 +1,5 @@
 import type { AggregationResult, NormalizedColumn } from "@bmesh/core";
 import { computeAriaColIndex } from "../aria/aria-attrs";
-import { useScrollXStrip } from "./horizontal-window";
 import { useGridMessages } from "../i18n/use-grid-messages";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
@@ -46,7 +45,6 @@ export const GroupRow = <TRow,>({
   mainFirstIndex,
   onToggle,
 }: GroupRowProps<TRow>) => {
-  const scrollXStrip = useScrollXStrip();
   const format = useGridMessages();
   const firstCellId = columns.start[0]?.id ?? columns.main[0]?.id ?? columns.end[0]?.id;
   const renderCell = (column: NormalizedColumn<TRow>, ariaColIndex: number, groupCell: boolean) => {
@@ -124,11 +122,7 @@ export const GroupRow = <TRow,>({
           )}
         </PinnedColumnPane>
         <div className="bmesh-row-main bmesh-group-row-main">
-          <div
-            ref={scrollXStrip}
-            className="bmesh-row-inner"
-            style={{ width: horizontalTotalWidth }}
-          >
+          <div className="bmesh-row-inner bmesh-row-strip" style={{ width: horizontalTotalWidth }}>
             {columns.main.map((column, index) => (
               <div
                 key={column.id}

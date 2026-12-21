@@ -245,7 +245,9 @@ const CustomCellImpl = <TRow,>({
 
   const style: CSSProperties | undefined =
     left === undefined
-      ? undefined
+      ? width === undefined
+        ? undefined
+        : { inlineSize: width }
       : { position: "absolute", insetInlineStart: left, inlineSize: width, blockSize: "100%" };
   const common = {
     ref: composer.ref,
