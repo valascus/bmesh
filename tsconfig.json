@@ -20,6 +20,9 @@
       "path": "./packages/core"
     },
     {
+      "path": "./packages/editing"
+    },
+    {
       "path": "./packages/export-excel"
     },
     {

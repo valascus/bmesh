@@ -1,0 +1,48 @@
+{
+  "name": "@bmesh/editing",
+  "version": "0.0.0",
+  "description": "Headless editing for bmesh: paste parsing, per-cell normalisers, commit-time validators and the draft store behind create-items.",
+  "keywords": [
+    "bmesh",
+    "data-grid",
+    "drafts",
+    "editing",
+    "paste",
+    "typescript"
+  ],
+  "homepage": "https://github.com/valascus/bmesh#readme",
+  "bugs": {
+    "url": "https://github.com/valascus/bmesh/issues"
+  },
+  "license": "MIT",
+  "author": "bmesh contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/valascus/bmesh.git",
+    "directory": "packages/editing"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "cd ../.. && BMESH_TSDOWN_PACKAGE=editing bun run build:packages"
+  },
+  "dependencies": {
+    "@bmesh/core": "workspace:*"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

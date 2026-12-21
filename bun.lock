@@ -141,6 +141,13 @@
         "vitest",
       ],
     },
+    "packages/editing": {
+      "name": "@bmesh/editing",
+      "version": "0.0.0",
+      "dependencies": {
+        "@bmesh/core": "workspace:*",
+      },
+    },
     "packages/export-excel": {
       "name": "@bmesh/export-excel",
       "version": "0.0.0",
@@ -284,6 +291,8 @@
     "@bmesh/core": ["@bmesh/core@workspace:packages/core"],
 
     "@bmesh/docs": ["@bmesh/docs@workspace:apps/docs"],
+
+    "@bmesh/editing": ["@bmesh/editing@workspace:packages/editing"],
 
     "@bmesh/examples": ["@bmesh/examples@workspace:apps/examples"],
 

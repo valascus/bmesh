@@ -32,6 +32,7 @@ const workspaceAlias = {
     "packages/adapter-devextreme-datasource-loader/src/index.ts",
   ),
   "@bmesh/finance": resolve("packages/finance/src/index.ts"),
+  "@bmesh/editing": resolve("packages/editing/src/index.ts"),
   "@bmesh/multi-grid": resolve("packages/multi-grid/src/index.ts"),
   "@bmesh/i18n-i18next": resolve("packages/i18n-i18next/src/index.ts"),
 };
@@ -94,7 +95,7 @@ export default defineConfig({
           // DOM-bearing leaf tests (.test.tsx). Pure-logic leaf .test.ts files
           // are covered by the node project.
           include: [
-            "packages/{adapter-kit,adapter-rest,adapter-server,adapter-devextreme-datasource-loader,finance,multi-grid,i18n-i18next}/**/*.test.tsx",
+            "packages/{adapter-kit,adapter-rest,adapter-server,adapter-devextreme-datasource-loader,finance,editing,multi-grid,i18n-i18next}/**/*.test.tsx",
           ],
         },
       },

@@ -14,7 +14,8 @@
       "@bmesh/adapter-rest",
       "@bmesh/adapter-devextreme-datasource-loader",
       "@bmesh/i18n-i18next",
-      "@bmesh/multi-grid"
+      "@bmesh/multi-grid",
+      "@bmesh/editing"
     ]
   ],
   "linked": [],
