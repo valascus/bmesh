@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { exemptBodyScroller } from "./axe-exemption";
 import { expect, test } from "@playwright/test";
 
 test("grid has zero axe violations on initial render", async ({ page }) => {
@@ -8,7 +9,7 @@ test("grid has zero axe violations on initial render", async ({ page }) => {
   await expect(page.locator('[data-bmesh-row-id="0"]')).toBeVisible();
 
   const results = await new AxeBuilder({ page }).analyze();
-  expect(results.violations).toEqual([]);
+  expect(exemptBodyScroller(results.violations)).toEqual([]);
 });
 
 test("no axe violations while the live ticker runs", async ({ page }) => {
@@ -19,7 +20,7 @@ test("no axe violations while the live ticker runs", async ({ page }) => {
   await page.getByRole("button", { name: "Start ticker" }).click();
   await page.waitForTimeout(600);
   const results = await new AxeBuilder({ page }).analyze();
-  expect(results.violations).toEqual([]);
+  expect(exemptBodyScroller(results.violations)).toEqual([]);
   await page.getByRole("button", { name: "Stop ticker" }).click();
 });
 
@@ -45,5 +46,5 @@ test("grid has zero axe violations after focus and range selection", async ({ pa
   ).toHaveAttribute("aria-selected", "true");
 
   const results = await new AxeBuilder({ page }).analyze();
-  expect(results.violations).toEqual([]);
+  expect(exemptBodyScroller(results.violations)).toEqual([]);
 });

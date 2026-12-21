@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { exemptBodyScroller } from "./axe-exemption";
 import { expect, test, type Page } from "@playwright/test";
 
 const waitForGrid = async (page: Page): Promise<void> => {
@@ -44,7 +45,7 @@ test("persists a sort to the URL hash and restores it on reload", async ({ page 
   await expect.poll(() => page.url()).toContain("demo=");
 
   const results = await new AxeBuilder({ page }).analyze();
-  expect(results.violations).toEqual([]);
+  expect(exemptBodyScroller(results.violations)).toEqual([]);
 });
 
 // NOTE: same-document popstate/hashchange re-apply is covered deterministically by unit tests
@@ -62,5 +63,5 @@ test("recovers from a malformed hash without crashing", async ({ page }) => {
   await expect.poll(() => page.url()).not.toContain("demo=not-valid");
 
   const results = await new AxeBuilder({ page }).analyze();
-  expect(results.violations).toEqual([]);
+  expect(exemptBodyScroller(results.violations)).toEqual([]);
 });

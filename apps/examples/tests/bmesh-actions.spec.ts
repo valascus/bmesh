@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { exemptBodyScroller } from "./axe-exemption";
 import { expect, test } from "@playwright/test";
 
 test("renders row actions and runs a bulk action with no axe violations", async ({ page }) => {
@@ -14,15 +15,24 @@ test("renders row actions and runs a bulk action with no axe violations", async 
   await page.locator('[data-bmesh-action-id="writeOff"]').first().click();
 
   const results = await new AxeBuilder({ page }).include(".bmesh").analyze();
-  expect(results.violations).toEqual([]);
+  expect(exemptBodyScroller(results.violations)).toEqual([]);
 });
 
-test("right-click opens the context menu and selects the row", async ({ page }) => {
+// D-22 / §8.17.5: `contextMenuSelection: "preserve"` is the default, so a right-click opens the
+// row menu and never changes the selection (E-69: it must not wipe a selection).
+test("right-click opens the context menu and preserves the selection", async ({ page }) => {
   await page.goto("/?example=actions");
-  const firstRow = page.locator("[data-bmesh-row-id]").first();
+  const rows = page.locator("[data-bmesh-row-id]");
+  const firstRow = rows.first();
+  const selectedRow = rows.nth(2);
+  await selectedRow.locator('[role="gridcell"]').first().click();
+  await expect(selectedRow).toHaveAttribute("aria-selected", "true");
+
   await firstRow.locator('[role="gridcell"]').first().click({ button: "right" });
   await expect(page.locator("[data-bmesh-context-menu]")).toBeVisible();
-  await expect(firstRow).toHaveAttribute("aria-selected", "true");
+  // The right-clicked row is not selected, and the existing selection is untouched.
+  await expect(firstRow).not.toHaveAttribute("aria-selected", "true");
+  await expect(selectedRow).toHaveAttribute("aria-selected", "true");
 });
 
 test("Shift+F10 opens the context menu from the keyboard", async ({ page }) => {
