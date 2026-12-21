@@ -52,6 +52,7 @@ import type {
   BlockCacheView,
   FetchScheduler,
   GroupTree,
+  LiveController,
   SelectionStore,
   GridContext,
   QueryController,
@@ -1674,7 +1675,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     diagnostics.bumpEpoch();
     fetchReset(kind, opts);
     heightsReset();
-    liveReset(kind, opts);
+    if (!opts.fromApplyState) live.reset(kind);
     groupTree.reset(kind);
     projectionReset();
   };
@@ -1710,8 +1711,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     inFlight.clear();
     rowCache.dropLoading();
     groupTree.halt();
-    detachAdapterSubscribe();
-    patchQueue.discard();
+    live.detach();
   };
 
   /** First fetch after start / adapter swap: the initial range when nothing is cached, else a plan. */
@@ -1984,6 +1984,21 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const detachAdapterSubscribe = (): void => {
     adapterUnsubscribe?.();
     adapterUnsubscribe = undefined;
+  };
+  // ─── Live facade (P1.0 seam: LiveController) ──────────────────────────────────────
+  const live: LiveController<TRow> = {
+    attach: () => attachAdapterSubscribe(),
+    detach() {
+      detachAdapterSubscribe();
+      patchQueue.discard();
+    },
+    lastChange: (rowId, col) => lastChangeByCell.get(lastChangeKey(rowId, col)),
+    flushNow: () => patchQueue.flushNow(),
+    reset: (kind) => liveReset(kind, {}),
+    dispose() {
+      lastChangeByCell.clear();
+      patchQueue.dispose();
+    },
   };
 
   const emitColumnFilterWarnings = (warnings: readonly ColumnFilterWarning[]): void => {
@@ -2633,7 +2648,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       return defaultFormatValue(readColumnValue(col, row), row, col, formatContext);
     },
     getLastChange(rowId, columnId) {
-      return lastChangeByCell.get(lastChangeKey(rowId, columnId));
+      return live.lastChange(rowId, columnId);
     },
     diagnostics: diagnostics.api,
     events: gridEventObservables(events),
@@ -3208,7 +3223,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         dispatchQueryEvent({ kind: "start-query", viewQueryKey: query.rowKey() });
       }
       scheduleStartFetch();
-      attachAdapterSubscribe();
+      live.attach();
       groupTree.start();
       return ok(undefined);
     },
@@ -3331,7 +3346,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       selection.set(emptySelection(), "api");
 
       if (started) {
-        attachAdapterSubscribe();
+        live.attach();
         scheduleStartFetch();
       }
       return ok(undefined);
@@ -3371,8 +3386,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       // Aborts row-range AND group-children requests (childGroupInFlight leak fix, INV-13).
       haltActivity();
       clearMeasuredRenderRowHeights();
-      lastChangeByCell.clear();
-      patchQueue.dispose();
+      live.dispose();
       subscriptionsStore.destroy();
       groupTree.dispose();
       diagnostics.dispose(); // INV-13: 0 listeners after destroy
