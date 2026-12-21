@@ -155,3 +155,79 @@ describe("resolveViewStateRefs", () => {
     });
   });
 });
+
+describe("full §7.13 facets", () => {
+  it("diffViewState: auto equals only auto; absent facets equal their empty value", () => {
+    const withAuto: ViewState = {
+      ...base,
+      columns: { ...base.columns, widths: { a: "auto", b: 200 } },
+    };
+    expect(diffViewState(withAuto, { ...withAuto })).toEqual([]);
+    expect(
+      diffViewState(withAuto, {
+        ...withAuto,
+        columns: { ...withAuto.columns, widths: { b: 200, a: "auto" } },
+      }),
+    ).toEqual([]);
+    expect(
+      diffViewState(withAuto, {
+        ...withAuto,
+        columns: { ...withAuto.columns, widths: { a: 100, b: 200 } },
+      }),
+    ).toEqual(["widths"]);
+    expect(diffViewState(base, { ...base, expansionDefaults: [], filterSlots: {} })).toEqual([]);
+  });
+
+  it("diffViewState reports labels, computedColumns, groupBy direction, expansion, slots, density", () => {
+    const next: ViewState = {
+      ...base,
+      columns: { ...base.columns, labels: { a: "Alpha" } },
+      computedColumns: [{ id: "net", expression: "x", dataType: "number" }],
+      groupBy: [{ columnId: "a", direction: "desc" }],
+      expansionDefaults: ["expanded"],
+      filterSlots: { user: { kind: "and", children: [] } },
+      density: { rowHeight: 40 },
+    };
+    expect(diffViewState(base, next)).toEqual([
+      "labels",
+      "computedColumns",
+      "groupBy",
+      "expansionDefaults",
+      "filterSlots",
+      "density",
+    ]);
+    // A missing direction is "asc".
+    expect(
+      diffViewState(base, { ...base, groupBy: [{ columnId: "a", direction: "asc" }] }),
+    ).toEqual([]);
+  });
+
+  it("round-trips the new facets through the JSON codec", () => {
+    const full: ViewState = {
+      ...base,
+      columns: { ...base.columns, widths: { a: "auto" }, labels: { a: "Alpha" } },
+      computedColumns: [{ id: "net", expression: "x", dataType: "number" }],
+      groupBy: [{ columnId: "a", direction: "desc" }],
+      expansionDefaults: ["collapsed", "expanded"],
+      filterSlots: { user: { kind: "and", children: [] } },
+      density: { rowHeight: 40 },
+    };
+    const decoded = decodeViewState(encodeViewState(full));
+    expect(decoded.ok && decoded.value.state).toEqual(full);
+    expect(decoded.ok && decoded.value.droppedKeys).toEqual([]);
+  });
+
+  it("rejects malformed new facets and keeps dropping a non-object density", () => {
+    for (const bad of [
+      { columns: { widths: { a: "wide" } } },
+      { groupBy: [{ columnId: "a", direction: "up" }] },
+      { expansionDefaults: ["open"] },
+      { filterSlots: [] },
+      { computedColumns: [{ id: "x" }] },
+    ]) {
+      expect(decodeViewState({ version: 1, ...bad }).ok).toBe(false);
+    }
+    const dropped = decodeViewState({ version: 1, density: "Comfortable" });
+    expect(dropped.ok && dropped.value.droppedKeys).toEqual(["density"]);
+  });
+});
