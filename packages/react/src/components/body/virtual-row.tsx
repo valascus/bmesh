@@ -1,17 +1,5 @@
-import type { MouseEvent, PointerEvent } from "react";
-import {
-  createContext,
-  memo,
-  useCallback,
-  useContext,
-  useLayoutEffect,
-  useRef,
-} from "react";
+import { createContext, memo, useCallback, useContext, useLayoutEffect, useRef } from "react";
 import type { BMeshMessages, GridApi, NormalizedColumn, RowFormatConfig } from "@bmesh/core";
-import {
-  handleCellContextMenu,
-  handleRowContextMenu,
-} from "../../interactions/context-menu-events";
 import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
 import type { RowElementMap } from "../../intent/row-element-map";
 import { createRowComposer, type RowAria, type RowComposer } from "../../rendering/row-composer";
@@ -78,25 +66,6 @@ export interface VirtualRowProps {
   readonly columnWindow: readonly [number, number];
 }
 
-const CELL_SELECTOR = "[data-bmesh-column-id]";
-
-/** The cell of THIS row that contains the event target (skips grids nested inside a cell). */
-const cellElementOf = (event: {
-  target: EventTarget;
-  currentTarget: Element;
-}): { element: Element; columnId: string } | undefined => {
-  const row = event.currentTarget;
-  let element = event.target instanceof Element ? event.target.closest(CELL_SELECTOR) : null;
-  while (element !== null) {
-    if (element.closest("[data-bmesh-row-id]") === row) {
-      const columnId = element.getAttribute("data-bmesh-column-id");
-      return columnId === null ? undefined : { element, columnId };
-    }
-    element = element.parentElement?.closest(CELL_SELECTOR) ?? null;
-  }
-  return undefined;
-};
-
 const NO_HIGHLIGHTS: ReadonlyMap<string, ReadonlySet<string>> = new Map();
 
 /**
@@ -114,7 +83,7 @@ const VirtualRowImpl = ({
   columnWindow,
 }: VirtualRowProps) => {
   const ctx = useBodyContext<unknown>();
-  const { api, source, layoutColumns, rowMap, interactions } = ctx;
+  const { api, source, layoutColumns, rowMap } = ctx;
   const ref = useRef<HTMLDivElement>(null);
   const composerRef = useRef<RowComposer | undefined>(undefined);
   const ariaRef = useRef<RowAria | undefined>(undefined);
@@ -182,67 +151,12 @@ const VirtualRowImpl = ({
     composerRef.current?.refreshCells();
   }, [columnLayoutVersion, columnWindow, ctx]);
 
-  const onClick = useCallback(
-    (event: Parameters<GridInteractionHandlers["onRowClick"]>[1]) =>
-      interactions.onRowClick(rowId, event),
-    [interactions, rowId],
-  );
-  // Pointer and context-menu handling delegated per row (stream (c) moves it to the Grid element).
-  const onPointerDown = useCallback(
-    (event: PointerEvent<HTMLDivElement>) => {
-      const cell = cellElementOf(event);
-      if (cell) interactions.onCellPointerDown({ rowId, columnId: cell.columnId }, event);
-    },
-    [interactions, rowId],
-  );
-  const onPointerMove = useCallback(
-    (event: PointerEvent<HTMLDivElement>) => {
-      const cell = cellElementOf(event);
-      if (cell) interactions.onCellPointerMove({ rowId, columnId: cell.columnId }, event);
-    },
-    [interactions, rowId],
-  );
-  const onPointerUp = useCallback(
-    (event: PointerEvent<HTMLDivElement>) => {
-      const cell = cellElementOf(event);
-      if (cell) interactions.onCellPointerUp({ rowId, columnId: cell.columnId }, event);
-    },
-    [interactions, rowId],
-  );
-  const onPointerCancel = useCallback(
-    (event: PointerEvent<HTMLDivElement>) => {
-      if (cellElementOf(event)) interactions.onCellPointerCancel();
-    },
-    [interactions],
-  );
-  const onContextMenu = useCallback(
-    (event: MouseEvent<HTMLDivElement>) => {
-      const cell = cellElementOf(event);
-      if (cell) handleCellContextMenu(api, rowId, cell.columnId, event, cell.element);
-      else handleRowContextMenu(api, rowId, event);
-    },
-    [api, rowId],
-  );
-  const onFocus = useCallback(() => {
-    api._notifyRowFocus(rowId, "mouse");
-  }, [api, rowId]);
+  // Pointer, click, context-menu and focus handling are delegated on the Grid element
+  // (P2 stream (c), `interactions/delegated-events.ts`).
 
   return (
     <div className="bmesh-row-positioner" style={{ height, transform: `translateY(${top}px)` }}>
-      <div
-        ref={setRef}
-        role="row"
-        tabIndex={-1}
-        data-bmesh-row-id={rowId}
-        className="bmesh-row"
-        onClick={onClick}
-        onContextMenu={onContextMenu}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerCancel}
-        onFocus={onFocus}
-      >
+      <div ref={setRef} role="row" tabIndex={-1} data-bmesh-row-id={rowId} className="bmesh-row">
         <PinnedColumnPane side="start">
           {renderPaneCells(ctx, rowId, "start", layoutColumns.start)}
         </PinnedColumnPane>

@@ -248,7 +248,8 @@ describe("<Cell> render precedence", () => {
     expect(cell.getAttribute("data-bmesh-column-id")).toBe("amount");
     expect(cell.getAttribute("data-bmesh-column-type")).toBe("number");
     expect(cell.getAttribute("data-bmesh-focused")).toBe("true");
-    expect(cell.getAttribute("aria-current")).toBe("true");
+    // §8.17: aria-current marks the open row only, never the focused cell.
+    expect(cell.getAttribute("aria-current")).toBeNull();
     expect(cell.getAttribute("aria-selected")).toBe("true");
     expect(cell.className).toContain("bmesh-cell-focused");
     expect(cell.className).toContain("bmesh-cell-selected");

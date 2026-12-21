@@ -62,15 +62,12 @@ const applyCell = (cell: HTMLElement, state: RowState | undefined): void => {
   toggle(cell, "bmesh-cell-selected", selected);
   toggle(cell, "bmesh-cell-range-selected", ranged);
   setAttr(cell, "aria-selected", selected || ranged ? "true" : undefined);
-  setAttr(cell, "aria-current", focused ? "true" : undefined);
+  // `aria-current` belongs to the open row only (§8.17); the focus controller owns `tabIndex=0`.
   setAttr(cell, "data-bmesh-focused", focused ? "true" : undefined);
   if (focused) {
-    if (cell.tabIndex !== -1 || !cell.hasAttribute("tabindex")) cell.tabIndex = -1;
-  } else if (
-    cell.hasAttribute("tabindex") &&
-    cell.getAttribute("data-bmesh-own-tabindex") === null
-  ) {
-    cell.removeAttribute("tabindex");
+    if (!cell.hasAttribute("tabindex")) cell.tabIndex = -1;
+  } else if (cell.tabIndex === 0 && cell.ownerDocument.activeElement !== cell) {
+    cell.tabIndex = -1;
   }
 };
 

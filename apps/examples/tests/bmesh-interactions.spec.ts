@@ -44,66 +44,82 @@ const gridState = async (page: Page) =>
     };
   });
 
+const activeCell = (page: Page) =>
+  page.evaluate(() => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || active.closest("[data-bmesh-root]") === null) {
+      return undefined;
+    }
+    return {
+      rowId: active.closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id") ?? null,
+      columnId: active.getAttribute("data-bmesh-column-id"),
+      role: active.getAttribute("role"),
+      tabIndex: active.tabIndex,
+    };
+  });
+
+const tabStopCount = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.querySelectorAll('[data-bmesh-root] [tabindex="0"], [data-bmesh-root][tabindex="0"]')
+        .length,
+  );
+
+// §8.20 / INV-12: the Grid is one tab stop with roving focus (initially the first header cell; the
+// header row is row −1). D-22: Escape clears the cell range only, never the row selection.
 test("keyboard navigation, range selection, select-all, and Escape update grid state", async ({
   page,
 }) => {
   await waitForGrid(page);
-  const viewport = page.locator(".bmesh-viewport");
-  await viewport.focus();
+  expect(await tabStopCount(page)).toBe(1);
+  const stop = page.locator('[data-bmesh-root] [tabindex="0"]');
+  await expect(stop).toHaveAttribute("role", "columnheader");
+  await expect(stop).toHaveAttribute("data-bmesh-column-id", "id");
+  await stop.focus();
 
+  // Header row is in the navigation: Down enters row 0, Right moves along it.
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowRight");
   await expect
     .poll(async () => (await gridState(page)).focusedCell)
-    .toEqual({
-      rowId: "0",
-      columnId: "account",
-    });
+    .toEqual({ rowId: "0", columnId: "account" });
   await expect(cell(page, "0", "account")).toHaveAttribute("data-bmesh-focused", "true");
-  await cell(page, "0", "account").focus();
-  await expect
-    .poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-bmesh-column-id")))
-    .toBe("account");
+  // Real DOM focus moved with the roving stop, and the stop is still unique.
+  expect(await activeCell(page)).toEqual({
+    rowId: "0",
+    columnId: "account",
+    role: "gridcell",
+    tabIndex: 0,
+  });
+  expect(await tabStopCount(page)).toBe(1);
+
+  // Tab leaves the grid (no nested control such as a row-action button is a stop) ...
   await page.keyboard.press("Tab");
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const active = document.activeElement;
-        return active instanceof HTMLElement && active.closest("[data-bmesh-root]") !== null;
-      }),
-    )
-    .toBe(false);
-  await viewport.focus();
+  expect(await activeCell(page)).toBeUndefined();
+  // ... and Shift+Tab comes back to the same roving stop.
+  await page.keyboard.press("Shift+Tab");
+  expect(await activeCell(page)).toMatchObject({ rowId: "0", columnId: "account" });
 
   await page.keyboard.press("End");
   await expect
     .poll(async () => (await gridState(page)).focusedCell)
-    .toEqual({
-      rowId: "0",
-      columnId: "actions",
-    });
+    .toEqual({ rowId: "0", columnId: "actions" });
   await page.keyboard.press("Home");
   await expect
     .poll(async () => (await gridState(page)).focusedCell)
-    .toEqual({
-      rowId: "0",
-      columnId: "id",
-    });
+    .toEqual({ rowId: "0", columnId: "id" });
 
-  const visibleRowCount = (await gridState(page)).visibleRowCount;
+  // PageDown steps max(1, floor(viewport / rowHeight) − 2) rows (§8.20).
+  const { visibleRowCount } = await gridState(page);
+  const step = Math.max(1, visibleRowCount - 2);
   await page.keyboard.press("PageDown");
   await expect
     .poll(async () => (await gridState(page)).focusedCell)
-    .toEqual({
-      rowId: String(visibleRowCount),
-      columnId: "id",
-    });
+    .toEqual({ rowId: String(step), columnId: "id" });
   await page.keyboard.press("PageUp");
   await expect
     .poll(async () => (await gridState(page)).focusedCell)
-    .toEqual({
-      rowId: "0",
-      columnId: "id",
-    });
+    .toEqual({ rowId: "0", columnId: "id" });
 
   await page.keyboard.press("Shift+ArrowDown");
   await page.keyboard.press("Shift+ArrowRight");
@@ -118,12 +134,13 @@ test("keyboard navigation, range selection, select-all, and Escape update grid s
   const selected = await gridState(page);
   expect(selected.selectedRowIds).toEqual(selected.loadedRowIds);
 
+  // D-22 `escape: "clear-range"` (default): the first Escape clears the range ...
   await page.keyboard.press("Escape");
   await expect.poll(async () => (await gridState(page)).ranges).toBeUndefined();
-  expect((await gridState(page)).selectedRowIds.length).toBeGreaterThan(0);
-
+  expect((await gridState(page)).selectedRowIds).toEqual(selected.loadedRowIds);
+  // ... and a second Escape never clears the row selection.
   await page.keyboard.press("Escape");
-  await expect.poll(async () => (await gridState(page)).selectedRowIds).toEqual([]);
+  expect((await gridState(page)).selectedRowIds).toEqual(selected.loadedRowIds);
 });
 
 test("row click modifiers and pointer drag update selection", async ({ page }) => {

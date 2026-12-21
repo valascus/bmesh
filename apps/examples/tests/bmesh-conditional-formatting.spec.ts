@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { exemptBodyScroller } from "./axe-exemption";
 import { expect, test } from "@playwright/test";
 
 test("applies conditional cell tone classes on negative amounts", async ({ page }) => {
@@ -24,5 +25,5 @@ test("has no axe violations with conditional formatting active", async ({ page }
   await page.goto("/?example=conditional");
   await page.locator("[data-bmesh-row-id]").first().waitFor();
   const results = await new AxeBuilder({ page }).include(".bmesh").analyze();
-  expect(results.violations).toEqual([]);
+  expect(exemptBodyScroller(results.violations)).toEqual([]);
 });

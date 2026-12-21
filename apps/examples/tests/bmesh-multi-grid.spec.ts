@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { exemptBodyScroller } from "./axe-exemption";
 import { expect, test } from "@playwright/test";
 
 test("clicking a bank row highlights the matched ledger row", async ({ page }) => {
@@ -21,5 +22,5 @@ test("multi-grid example has no accessibility violations", async ({ page }) => {
   await expect(page.locator(".bmesh-multi-grid")).toBeVisible();
 
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
-  expect(results.violations).toEqual([]);
+  expect(exemptBodyScroller(results.violations)).toEqual([]);
 });

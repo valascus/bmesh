@@ -1,11 +1,11 @@
 /**
- * Editing render seams (master plan §7.16, phase v2-02). TYPES ONLY: the contract P2 stream (c)
- * and the editing package code against. Not exported from the package index yet; the runtime
- * (`createEditSeams`) and the `GridApi` wiring land with stream (c).
- *
- * On GridApi, so `api.startEdit` = `EditSeams.startEdit`.
+ * Editing render seams (master plan §7.16, phase v2-02): the contract the editing package codes
+ * against, plus the runtime (`createEditSeams`, attached from outside via `editSeamsOf(api)` like
+ * `geometryOf`). `GridApi` gains `startEdit` = `EditSeams.startEdit` when create-grid wires it.
  */
-import type { AdapterResult } from "../adapter/errors";
+import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import type { GridApi } from "../grid/grid-api";
+import { interactionOf } from "../interaction/open-row";
 
 export type EditTrigger = "enter" | "f2" | "dblclick" | "double-tap" | "type" | "delete" | "api";
 export type EditPhase = "editing" | "saving" | "error"; // no state = idle
@@ -86,3 +86,174 @@ export interface DraftSource<TRow> {
   /** min/max rows (form tables). */
   readonly limits?: { readonly min?: number; readonly max?: number };
 }
+
+// ─── Runtime ──────────────────────────────────────────────────────────────────
+
+export interface EditSeamsRuntime<TRow> extends EditSeams<TRow> {
+  /** The row-lock predicate from `InteractionOptions.isRowLocked` (shared with actions/bulk). */
+  setRowLockedPredicate(predicate: ((row: TRow) => boolean) | undefined): void;
+  /** Why the gate refuses, or undefined when the cell can be edited. */
+  rejectReason(rowId: string, columnId: string): EditRejectReason | undefined;
+  /**
+   * The shell's activation path (Enter, F2, double-click, typing). Same gate as `startEdit`; on
+   * failure emits `editRejected` with the trigger. Returns true when an editor opened.
+   */
+  activate(rowId: string, columnId: string, trigger: EditTrigger, seed?: string): boolean;
+  hasController(): boolean;
+  getDraftSource(): DraftSource<TRow> | undefined;
+}
+
+const cellKey = (rowId: string, columnId: string): string => `${rowId}\u0000${columnId}`;
+
+export const createEditSeams = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow> => {
+  const states = new Map<string, CellEditState>();
+  const listeners = new Map<string, Set<() => void>>();
+  const retained = new Map<string, number>();
+  let retainedView: ReadonlySet<string> = new Set();
+  let controller: EditController<TRow> | undefined;
+  let draftSource: DraftSource<TRow> | undefined;
+  let isRowLocked: ((row: TRow) => boolean) | undefined;
+
+  const notifyCell = (key: string): void => {
+    const set = listeners.get(key);
+    if (set === undefined) return;
+    for (const listener of Array.from(set)) listener();
+  };
+
+  const columnEditable = (columnId: string, row: TRow): boolean => {
+    const column = api.getNormalizedColumns().find((c) => c.id === columnId);
+    if (column === undefined || column.kind !== "schema") return false;
+    const editable = column.column.editable;
+    if (typeof editable === "function") return editable(row);
+    return editable === true;
+  };
+
+  const rejectReason = (rowId: string, columnId: string): EditRejectReason | undefined => {
+    const renderRow = api.getRenderRow(rowId);
+    const row = api.getRow(rowId);
+    if ((renderRow !== undefined && renderRow.kind !== "data") || row === undefined) {
+      return "not-a-data-row";
+    }
+    if (!columnEditable(columnId, row)) return "column-not-editable";
+    if (isRowLocked?.(row) === true) return "row-locked";
+    if (controller === undefined) return "no-controller";
+    if (!controller.canEdit(rowId, columnId)) return "controller-declined";
+    return undefined;
+  };
+
+  const activate = (
+    rowId: string,
+    columnId: string,
+    trigger: EditTrigger,
+    seed?: string,
+  ): boolean => {
+    const reason = rejectReason(rowId, columnId);
+    if (reason !== undefined || controller === undefined) {
+      interactionOf(api).emitEditRejected({
+        rowId,
+        columnId,
+        reason: reason ?? "no-controller",
+        trigger,
+      });
+      return false;
+    }
+    const consumed = controller.activate(rowId, columnId, trigger, seed);
+    if (consumed) interactionOf(api).emitCellActivate({ rowId, columnId, trigger });
+    else {
+      interactionOf(api).emitEditRejected({
+        rowId,
+        columnId,
+        reason: "controller-declined",
+        trigger,
+      });
+    }
+    return consumed;
+  };
+
+  return {
+    getCellEditState: (rowId, columnId) => states.get(cellKey(rowId, columnId)),
+    subscribeCellEdit(rowId, columnId, cb) {
+      const key = cellKey(rowId, columnId);
+      let set = listeners.get(key);
+      if (set === undefined) {
+        set = new Set();
+        listeners.set(key, set);
+      }
+      set.add(cb);
+      return () => {
+        set.delete(cb);
+        if (set.size === 0) listeners.delete(key);
+      };
+    },
+    setCellEditState(rowId, columnId, state) {
+      // Single writer: only an attached controller edits cell state.
+      if (controller === undefined) return;
+      const key = cellKey(rowId, columnId);
+      const previous = states.get(key);
+      if (state === undefined) {
+        if (previous === undefined) return;
+        states.delete(key);
+      } else {
+        states.set(key, { ...state, rowId, columnId });
+      }
+      const wasOpen = previous !== undefined;
+      const isOpen = state !== undefined;
+      if (wasOpen !== isOpen) {
+        const count = (retained.get(rowId) ?? 0) + (isOpen ? 1 : -1);
+        if (count > 0) retained.set(rowId, count);
+        else retained.delete(rowId);
+        retainedView = new Set(retained.keys());
+      }
+      notifyCell(key);
+    },
+    attachEditController(next) {
+      if (controller !== undefined) {
+        return err(gridError("validation", "An edit controller is already attached to this grid."));
+      }
+      controller = next;
+      return ok(() => {
+        if (controller !== next) return;
+        controller = undefined;
+        const keys = Array.from(states.keys());
+        states.clear();
+        retained.clear();
+        retainedView = new Set();
+        for (const key of keys) notifyCell(key);
+      });
+    },
+    canEdit: (rowId, columnId) => rejectReason(rowId, columnId) === undefined,
+    startEdit(rowId, columnId) {
+      const reason = rejectReason(rowId, columnId);
+      if (reason !== undefined) {
+        interactionOf(api).emitEditRejected({ rowId, columnId, reason, trigger: "api" });
+        return err(gridError("validation", `Cannot edit ${columnId} of ${rowId}: ${reason}.`));
+      }
+      return activate(rowId, columnId, "api")
+        ? ok(undefined)
+        : err(gridError("validation", `Cannot edit ${columnId} of ${rowId}: controller-declined.`));
+    },
+    getRetainedRowIds: () => retainedView,
+    attachDraftSource(source) {
+      draftSource = source;
+    },
+    setRowLockedPredicate(predicate) {
+      isRowLocked = predicate;
+    },
+    rejectReason,
+    activate,
+    hasController: () => controller !== undefined,
+    getDraftSource: () => draftSource,
+  };
+};
+
+const seams = new WeakMap<object, EditSeamsRuntime<unknown>>();
+
+/** The edit seams of an api (created on first use; collected with the api). */
+export const editSeamsOf = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow> => {
+  let runtime = seams.get(api) as EditSeamsRuntime<TRow> | undefined;
+  if (runtime === undefined) {
+    runtime = createEditSeams(api);
+    seams.set(api, runtime as EditSeamsRuntime<unknown>);
+  }
+  return runtime;
+};

@@ -444,6 +444,15 @@ const Grid = <TRow,>({
     hasDetailRows,
     onAnnounce: (message: string) => announce(message),
   });
+  // One Grid element ref for (d)'s tooltip/long-press and (c)'s delegated events; both are stable per api.
+  const attachGrid = interactions.attachGrid;
+  const setGridElement = useCallback(
+    (element: HTMLDivElement | null) => {
+      gridRef.current = element;
+      attachGrid(element);
+    },
+    [attachGrid],
+  );
   usePendingIntents(api, rowMap);
   useAnnouncements(api, chrome, announce);
 
@@ -503,7 +512,7 @@ const Grid = <TRow,>({
   return (
     <GridRuntimeContext.Provider value={runtime}>
       <div
-        ref={gridRef}
+        ref={setGridElement}
         className="bmesh"
         role={role}
         data-bmesh-root=""

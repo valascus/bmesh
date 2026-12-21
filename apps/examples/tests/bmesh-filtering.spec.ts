@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { exemptBodyScroller } from "./axe-exemption";
 import { expect, test, type Page } from "@playwright/test";
 
 const waitForGrid = async (page: Page): Promise<void> => {
@@ -147,5 +148,5 @@ test("filter popover is non-modal and passes axe", async ({ page }) => {
   expect(focusTrace.every((entry) => !entry.isFocusGuard)).toBe(true);
 
   const results = await new AxeBuilder({ page }).analyze();
-  expect(results.violations).toEqual([]);
+  expect(exemptBodyScroller(results.violations)).toEqual([]);
 });

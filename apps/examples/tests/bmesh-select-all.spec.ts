@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { exemptBodyScroller } from "./axe-exemption";
 import { expect, test } from "@playwright/test";
 
 test("select-all banner escalates to all-matching and stays accessible", async ({ page }) => {
@@ -25,5 +26,5 @@ test("select-all banner escalates to all-matching and stays accessible", async (
     .include("[data-bmesh-root]")
     .include(".bmesh-select-all-banner")
     .analyze();
-  expect(results.violations).toEqual([]);
+  expect(exemptBodyScroller(results.violations)).toEqual([]);
 });

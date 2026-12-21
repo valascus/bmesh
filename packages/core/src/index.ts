@@ -484,3 +484,41 @@ export type {
 // P2 (a) row-state channel; internal to the React layer until core wires `api.subscribeRowState`.
 export { createRowStateChannel } from "./store/row-state";
 export type { RowState, RowStateChannel, RowStateExtras } from "./store/row-state";
+/** Interaction policy and open row (§7.7, §8.17, D-22); attached from outside like geometry. */
+export {
+  DEFAULT_INTERACTION_OPTIONS,
+  DEFAULT_INTERACTIVE_SELECTOR,
+  resolveInteractionOptions,
+} from "./interaction/interaction-options";
+export type {
+  ContextMenuSelectionPolicy,
+  EscapePolicy,
+  InteractionOptions,
+  ResolvedInteractionOptions,
+  RowClickPolicy,
+  SelectionColumnOptions,
+} from "./interaction/interaction-options";
+export { createInteractionHost, interactionOf } from "./interaction/open-row";
+export type {
+  CellActivateEvent,
+  EditRejectedEvent,
+  InteractionEventsHost,
+  InteractionHost,
+  OpenRowApi,
+  OpenRowEvent,
+  OpenRowSource,
+  RowDoubleClickEvent,
+} from "./interaction/open-row";
+/** Editing render seams (§7.16): the single-writer cell edit state and the one `canEdit` gate. */
+export { createEditSeams, editSeamsOf } from "./editing/edit-seams";
+export type {
+  CellEditState,
+  DraftSource,
+  EditController,
+  EditorBinding,
+  EditPhase,
+  EditRejectReason,
+  EditSeams,
+  EditSeamsRuntime,
+  EditTrigger,
+} from "./editing/edit-seams";

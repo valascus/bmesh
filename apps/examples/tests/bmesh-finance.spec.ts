@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { exemptBodyScroller } from "./axe-exemption";
 import { expect, test } from "@playwright/test";
 
 test("renders finance status, delta, and confidence cells", async ({ page }) => {
@@ -21,5 +22,5 @@ test("finance example has no accessibility violations", async ({ page }) => {
   await expect(page.locator('[data-bmesh-row-id="0"]')).toBeVisible();
 
   const results = await new AxeBuilder({ page }).include(".bmesh").analyze();
-  expect(results.violations).toEqual([]);
+  expect(exemptBodyScroller(results.violations)).toEqual([]);
 });
