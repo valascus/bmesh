@@ -461,6 +461,8 @@ export const createFetchScheduler = <TRow>(
 
   /** Removes evicted blocks' rows from the materialized entries and notes them (refetchAfterEviction). */
   const evictBlocks = (): void => {
+    // `evict` asks `retained` for every row of every candidate: only when over the cap.
+    if (blockCache.getCounters().resident <= policy.maxBlocks) return;
     for (const block of blockCache.evict()) {
       const b = block.key.blockIndex;
       rowCache.delete(block.key.queryKey, blockRangeKey(b));
