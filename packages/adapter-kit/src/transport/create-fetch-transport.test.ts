@@ -1,0 +1,245 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { GridError } from "@bmesh/core";
+import { createFetchTransport, mapServerHttpError } from "./create-fetch-transport";
+import type { GridTransportRequest } from "./grid-transport";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const mkReq = (over: Partial<GridTransportRequest> = {}): GridTransportRequest => ({
+  url: "/x",
+  method: "POST",
+  signal: new AbortController().signal,
+  ...over,
+});
+
+const httpFail = (status: number, body?: unknown) => Object.assign(new Error(`HTTP ${status}`), { status, body });
+
+describe("T-AU-12 error mapping", () => {
+  const cases: [number, unknown, string, boolean][] = [
+    [401, undefined, "auth", false],
+    [403, undefined, "forbidden", false],
+    [404, undefined, "not-found", false],
+    [400, undefined, "adapter", false],
+    [422, undefined, "adapter", false],
+    [500, undefined, "network", true],
+    [503, undefined, "network", true],
+  ];
+  it.each(cases)("maps %i to %s", async (status, body, kind, retryable) => {
+    const t = createFetchTransport({ execute: () => Promise.reject(httpFail(status, body)) });
+    const r = await t.send(mkReq());
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.error.kind).toBe(kind);
+      expect(r.error.status).toBe(status);
+      expect(r.error.retryable).toBe(retryable);
+    }
+  });
+
+  it("maps 422 ABP body to validation with code", async () => {
+    const t = createFetchTransport({
+      execute: () =>
+        Promise.reject(
+          httpFail(422, { error: { code: "ORGANIZATION_UNIT_ACCESS_DENIED", message: "nope" } }),
+        ),
+    });
+    const r = await t.send(mkReq());
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.error).toMatchObject({
+        kind: "validation",
+        code: "ORGANIZATION_UNIT_ACCESS_DENIED",
+        message: "nope",
+        status: 422,
+        retryable: false,
+      });
+    }
+    expect(mapServerHttpError(422, { error: { code: "TenantLimitReached" } }).code).toBe("TenantLimitReached");
+  });
+
+  it("maps non-HTTP failures to retryable network", async () => {
+    const t = createFetchTransport({ execute: () => Promise.reject(new TypeError("fetch failed")) });
+    const r = await t.send(mkReq());
+    expect(!r.ok && r.error).toMatchObject({ kind: "network", retryable: true });
+    expect(!r.ok && r.error.status).toBeUndefined();
+  });
+
+  it("distinguishes timeout from caller abort and never throws", async () => {
+    vi.useFakeTimers();
+    const hang = (_: GridTransportRequest, s: AbortSignal) =>
+      new Promise<never>((_res, rej) => s.addEventListener("abort", () => rej(s.reason)));
+    const t = createFetchTransport({ execute: hang });
+    const p1 = t.send(mkReq({ timeoutMs: 100 }));
+    await vi.advanceTimersByTimeAsync(100);
+    const r1 = await p1;
+    expect(!r1.ok && r1.error).toMatchObject({ kind: "timeout", retryable: true });
+
+    const ctl = new AbortController();
+    const p2 = t.send(mkReq({ signal: ctl.signal, timeoutMs: 100 }));
+    ctl.abort();
+    const r2 = await p2;
+    expect(!r2.ok && r2.error).toMatchObject({ kind: "aborted", retryable: false });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("returns aborted without calling execute when already aborted", async () => {
+    const execute = vi.fn();
+    const ctl = new AbortController();
+    ctl.abort();
+    const r = await createFetchTransport({ execute }).send(mkReq({ signal: ctl.signal }));
+    expect(!r.ok && r.error.kind).toBe("aborted");
+    expect(execute).not.toHaveBeenCalled();
+  });
+});
+
+describe("T-AU-17 transport behaviour", () => {
+  it("passes headers and body through to execute and returns data", async () => {
+    vi.useFakeTimers();
+    const execute = vi.fn(() => Promise.resolve({ status: 200, data: { a: 1 } }));
+    const req = mkReq({ timeoutMs: 1000, headers: { Authorization: "Bearer t", __divisionId: "d1" }, body: { q: 1 } });
+    const r = await createFetchTransport({ execute }).send(req);
+    expect(r).toEqual({ ok: true, status: 200, data: { a: 1 } });
+    expect(execute).toHaveBeenCalledTimes(1);
+    const call = execute.mock.calls[0] as unknown as [GridTransportRequest, AbortSignal];
+    expect(call[0].headers).toEqual({ Authorization: "Bearer t", __divisionId: "d1" });
+    expect(call[0].body).toEqual({ q: 1 });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("uses defaultTimeoutMs when req.timeoutMs is absent", async () => {
+    vi.useFakeTimers();
+    const t = createFetchTransport({
+      defaultTimeoutMs: 50,
+      execute: (_r, s) => new Promise<never>((_a, rej) => s.addEventListener("abort", () => rej(s.reason))),
+    });
+    const p = t.send(mkReq());
+    await vi.advanceTimersByTimeAsync(50);
+    expect(!(await p).ok).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("retries retryable errors with exponential backoff, then succeeds", async () => {
+    vi.useFakeTimers();
+    const execute = vi
+      .fn()
+      .mockRejectedValueOnce(httpFail(503))
+      .mockRejectedValueOnce(httpFail(503))
+      .mockResolvedValueOnce({ status: 200, data: "ok" });
+    const onFailure = vi.fn();
+    const t = createFetchTransport({ execute, onFailure, retry: { maxRetries: 3, baseDelayMs: 100 } });
+    const p = t.send(mkReq());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(execute).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(99);
+    expect(execute).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(execute).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(199);
+    expect(execute).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(execute).toHaveBeenCalledTimes(3);
+    expect(await p).toEqual({ ok: true, status: 200, data: "ok" });
+    expect(onFailure).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("stops after maxRetries and reports onFailure once", async () => {
+    vi.useFakeTimers();
+    const execute = vi.fn(() => Promise.reject(httpFail(500)));
+    const onFailure = vi.fn<(e: GridError, r: GridTransportRequest) => void>();
+    const req = mkReq();
+    const p = createFetchTransport({ execute, onFailure, retry: { maxRetries: 2, baseDelayMs: 10 } }).send(req);
+    await vi.advanceTimersByTimeAsync(1000);
+    const r = await p;
+    expect(execute).toHaveBeenCalledTimes(3);
+    expect(!r.ok && r.error.kind).toBe("network");
+    expect(onFailure).toHaveBeenCalledTimes(1);
+    expect(onFailure.mock.calls[0]?.[1]).toBe(req);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not retry non-retryable errors by default, honours shouldRetry", async () => {
+    const execute = vi.fn(() => Promise.reject(httpFail(404)));
+    const onFailure = vi.fn();
+    await createFetchTransport({ execute, onFailure, retry: { maxRetries: 3, baseDelayMs: 1 } }).send(mkReq());
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(onFailure).toHaveBeenCalledTimes(1);
+
+    vi.useFakeTimers();
+    const ex2 = vi.fn(() => Promise.reject(httpFail(404)));
+    const p = createFetchTransport({
+      execute: ex2,
+      retry: { maxRetries: 1, baseDelayMs: 1, shouldRetry: (e, n) => e.kind === "not-found" && n === 1 },
+    }).send(mkReq());
+    await vi.advanceTimersByTimeAsync(10);
+    await p;
+    expect(ex2).toHaveBeenCalledTimes(2);
+  });
+
+  it("aborting during backoff stops retrying, reports aborted, no telemetry, no timers", async () => {
+    vi.useFakeTimers();
+    const execute = vi.fn(() => Promise.reject(httpFail(503)));
+    const onFailure = vi.fn();
+    const ctl = new AbortController();
+    const p = createFetchTransport({ execute, onFailure, retry: { maxRetries: 3, baseDelayMs: 1000 } }).send(
+      mkReq({ signal: ctl.signal }),
+    );
+    await vi.advanceTimersByTimeAsync(10);
+    expect(vi.getTimerCount()).toBe(1);
+    ctl.abort();
+    const r = await p;
+    expect(!r.ok && r.error.kind).toBe("aborted");
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(onFailure).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not report caller aborts to onFailure", async () => {
+    const onFailure = vi.fn();
+    const ctl = new AbortController();
+    const t = createFetchTransport({
+      onFailure,
+      execute: (_r, s) => new Promise<never>((_a, rej) => s.addEventListener("abort", () => rej(s.reason))),
+    });
+    const p = t.send(mkReq({ signal: ctl.signal }));
+    ctl.abort();
+    expect((await p).ok).toBe(false);
+    expect(onFailure).not.toHaveBeenCalled();
+  });
+
+  it("reports timeouts to onFailure and uses a custom normalizeError", async () => {
+    vi.useFakeTimers();
+    const onFailure = vi.fn();
+    const normalizeError = vi.fn((_c: unknown, ctx: { timedOut: boolean }): GridError => ({
+      kind: ctx.timedOut ? "timeout" : "unknown",
+      message: "custom",
+      retryable: ctx.timedOut,
+    }));
+    const t = createFetchTransport({
+      onFailure,
+      normalizeError,
+      execute: (_r, s) => new Promise<never>((_a, rej) => s.addEventListener("abort", () => rej(s.reason))),
+    });
+    const p = t.send(mkReq({ timeoutMs: 20 }));
+    await vi.advanceTimersByTimeAsync(20);
+    const r = await p;
+    expect(!r.ok && r.error.message).toBe("custom");
+    expect(normalizeError.mock.calls[0]?.[1]).toEqual({ callerAborted: false, timedOut: true });
+    expect(onFailure).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("never throws when execute throws synchronously or onFailure throws", async () => {
+    const t = createFetchTransport({
+      onFailure: () => {
+        throw new Error("telemetry");
+      },
+      execute: () => {
+        throw new Error("boom");
+      },
+    });
+    const r = await t.send(mkReq());
+    expect(!r.ok && r.error.kind).toBe("network");
+  });
+});
