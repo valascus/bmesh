@@ -3,8 +3,9 @@
  * render rows and the published window.
  *
  * Owns the pinned bands, `rowById`/`renderRowById`, the per-entry flatten memo, the detail
- * expansion, the scroll-extent and logical-total helpers and the window projection. The offset
- * math lives in `legacy-offsets.ts` until stream (c) wires in the Virtualizer.
+ * expansion, the scroll-extent and logical-total helpers and the window projection. Pixel offsets
+ * come from the Virtualizer through the viewport controller (stream c): the projection supplies
+ * the row count and the height overrides and takes the rows of the returned window.
  *
  * Memo keying: `BlockCacheView` entries have no `version` yet (b2 adds it), so the memo keys on
  * the entry object plus the identity of its `rows`/`groups` arrays, the expansion arrays and
@@ -35,13 +36,8 @@ import {
   type RenderRow,
   type RenderRowMetrics,
 } from "../grid/render-row";
-import { computeVisibleRange } from "../grid/viewport";
-import {
-  findProjected,
-  loadedDetailHeightDelta,
-  walkWindow,
-  type EntryProjector,
-} from "./legacy-offsets";
+import type { RowCacheEntry } from "../grid/row-cache";
+import type { ViewportState } from "../grid/viewport";
 
 type EntryLike<TRow> = { rows?: readonly TRow[]; groups?: readonly GroupRow<TRow>[] };
 
@@ -60,22 +56,27 @@ export interface ProjectionDeps<TRow> {
   readonly query: Pick<QueryController<TRow>, "rowKey" | "isGrouped">;
   readonly fetch: Pick<FetchScheduler<TRow>, "plannerMode" | "totals">;
   readonly groupTree: Pick<GroupTree<TRow>, "expanded" | "version">;
-  /** Measured render-row heights (owned by the viewport region until stream c's HeightModel). */
+  /** Measured render-row heights (the viewport controller's `HeightModel`). */
   readonly heights: {
     heightOf(row: RenderRow<TRow>): number;
     version(): number;
     deleteMeasured(rowId: string): void;
   };
-  /** The scroll offsets written by `setViewport` and published with the next window. */
+  /** The viewport controller: live scroll offsets, the base row height and the window. */
   readonly viewport: {
     withLive(snap: GridSnapshot<TRow>): GridSnapshot<TRow>;
     clearPending(): void;
+    rowHeight(): number;
+    frame(
+      viewport: ViewportState,
+      count: number,
+      overrides: ReadonlyMap<number, number>,
+    ): { viewport: ViewportState; window: VirtualWindow };
   };
   readonly store: {
     getSnapshot(): GridSnapshot<TRow>;
     update(updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
   };
-  readonly rowHeight: number;
   readonly detailRowsEnabled: boolean;
   readonly prefetchRows: number;
   readonly overscanRows: number;
@@ -99,8 +100,8 @@ export interface LegacyProjection<TRow>
   refreshMetadata(): void;
   /** `refreshMetadata` + rebuild `rowById`/`renderRowById` from the cache. */
   refresh(): void;
-  /** Projected index and pixel top of a cached row (scrollToRow). */
-  resolveScroll(rowId: string): { index: number; top: number } | undefined;
+  /** Rows the scroll extent covers and the height overrides, for the viewport controller. */
+  geometry(snap: GridSnapshot<TRow>): { count: number; overrides: ReadonlyMap<number, number> };
   pinnedTop(): readonly TRow[];
   pinnedBottom(): readonly TRow[];
   hasRow(rowId: string): boolean;
@@ -164,7 +165,7 @@ export const reuseProjection = <TRow>(
 };
 
 export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjection<TRow> => {
-  const { ctx, cache, query, fetch, groupTree, heights, rowHeight, detailRowsEnabled } = deps;
+  const { ctx, cache, query, fetch, groupTree, heights, detailRowsEnabled } = deps;
   const getRowId = ctx.getRowId;
 
   // ─── pinned bands ────────────────────────────────────────────────────────────
@@ -263,7 +264,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     }
     return projection.metrics;
   };
-  const projector: EntryProjector<TRow> = { rows: getEntryRenderRows, metrics: getEntryMetrics };
 
   const refreshProjectionMetadata = (): void => {
     cache.forEach(query.rowKey(), (_rangeKey, entry) => {
@@ -346,31 +346,90 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     if (known !== undefined) return known > 0 ? known : undefined;
     return loadedOrUndefined();
   };
-  const detailHeightDelta = (): number =>
-    detailRowsEnabled
-      ? loadedDetailHeightDelta<TRow>(
-          (cb) => cache.forEach(query.rowKey(), (_k, entry) => cb(entry)),
-          rowHeight,
-          projector,
-        )
-      : 0;
-
   // ─── window ──────────────────────────────────────────────────────────────────
+  /**
+   * Walks the cached entries in start-index order and calls `visit` with each entry's projected
+   * (detail-inclusive) start index; an entry's start is shifted by the render rows inserted
+   * before it. `visit` returns `false` to stop.
+   */
+  const walkEntries = (
+    visit: (entry: RowCacheEntry<TRow>, rows: RenderRow<TRow>[], start: number) => boolean | void,
+  ): void => {
+    let projectedIndexDelta = 0;
+    for (const entry of cache.entries(query.rowKey())) {
+      if (entry.state !== "success") continue;
+      const rows = getEntryRenderRows(entry);
+      if (rows.length === 0) continue;
+      if (visit(entry, rows, entry.startIndex + projectedIndexDelta) === false) return;
+      projectedIndexDelta += rows.length - entry.length;
+    }
+  };
+
+  /** The contiguous projected rows in `[firstIndex, lastIndex]` (empty at a leading hole). */
+  const windowRows = (window: Pick<VirtualWindow, "firstIndex" | "lastIndex">) => {
+    const rows: RenderRow<TRow>[] = [];
+    const rowIds: string[] = [];
+    let cursor = window.firstIndex;
+    walkEntries((_entry, entryRows, start) => {
+      const end = start + entryRows.length - 1;
+      if (end < cursor) return true;
+      if (start > cursor) return false;
+      const take = Math.min(end, window.lastIndex) - cursor + 1;
+      if (take <= 0) return true;
+      const offset = cursor - start;
+      for (let i = offset; i < offset + take; i += 1) {
+        const row = entryRows[i]!;
+        rows.push(row);
+        rowIds.push(getRenderRowId(row));
+      }
+      cursor += take;
+      return cursor <= window.lastIndex;
+    });
+    return { rows, rowIds };
+  };
+
+  const EMPTY_OVERRIDES: ReadonlyMap<number, number> = new Map();
+  /** Projected index → height of every loaded row whose height differs from the base height. */
+  const heightOverrides = (): ReadonlyMap<number, number> => {
+    if (!detailRowsEnabled) return EMPTY_OVERRIDES;
+    const rowHeight = deps.viewport.rowHeight();
+    const overrides = new Map<number, number>();
+    walkEntries((entry, rows, start) => {
+      const metrics = getEntryMetrics(entry);
+      if (metrics.totalHeight === rows.length * rowHeight) return true;
+      metrics.heights.forEach((h, i) => {
+        if (h !== rowHeight) overrides.set(start + i, h);
+      });
+      return true;
+    });
+    return overrides.size === 0 ? EMPTY_OVERRIDES : overrides;
+  };
+
+  const indexOf = (rowId: string): number | undefined => {
+    let found: number | undefined;
+    walkEntries((_entry, rows, start) => {
+      const local = rows.findIndex((row) => getRenderRowId(row) === rowId);
+      if (local === -1) return true;
+      found = start + local;
+      return false;
+    });
+    return found;
+  };
+
   const buildWindow = (
     current: GridSnapshot<TRow>,
     snap: GridSnapshot<TRow>,
-    window: Pick<VirtualWindow, "firstIndex" | "lastIndex">,
-    scrollHeight: number,
+    window: VirtualWindow,
   ): GridSnapshot<TRow> => {
     const logicalTotalCount = logicalTotal();
-    const walk = walkWindow(cache.entries(query.rowKey()), window, rowHeight, projector);
+    const walk = windowRows(window);
     const empty = walk.rows.length === 0;
     const next: GridSnapshot<TRow> = {
       ...snap,
       rows: walk.rows,
       rowsStartIndex: empty ? 0 : window.firstIndex,
-      rowsStartOffset: empty ? 0 : walk.startOffset,
-      scrollHeight,
+      rowsStartOffset: empty ? 0 : window.startOffset,
+      scrollHeight: window.scrollHeight,
       rowIdByIndex: walk.rowIds,
       renderRowMetrics: getRenderRowMetrics(walk.rows),
       pinnedTop: mergedPinnedTop(),
@@ -383,15 +442,15 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
 
   const project = (current: GridSnapshot<TRow>): GridSnapshot<TRow> => {
     // Publishes the live viewport together with the window (one publication per frame).
-    const snap = deps.viewport.withLive(current);
+    const live = deps.viewport.withLive(current);
     deps.viewport.clearPending();
-    const totalRows = scrollExtent(snap);
-    const scrollHeight = Math.max(0, totalRows * rowHeight + detailHeightDelta());
-    const visible = computeVisibleRange(snap.viewport, {
-      totalRows,
-      prefetchRows: deps.overscanRows,
-    });
-    return buildWindow(current, snap, visible, scrollHeight);
+    const { viewport, window } = deps.viewport.frame(
+      live.viewport,
+      scrollExtent(live),
+      heightOverrides(),
+    );
+    const snap = viewport === live.viewport ? live : { ...live, viewport };
+    return buildWindow(current, snap, window);
   };
 
   /** Every loaded projected render row in absolute (detail-inclusive) index order. */
@@ -488,8 +547,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       const rows = all().slice(first, last + 1);
       return { rows, ids: rows.map(getRenderRowId) };
     },
-    indexOf: (rowId) =>
-      findProjected(cache.entries(query.rowKey()), rowId, rowHeight, projector)?.index,
+    indexOf,
     all,
     row: (id) => rowById.get(id),
     renderRow: (id) => renderRowById.get(id),
@@ -498,14 +556,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       const renderRow = renderRowById.get(rowId);
       if (renderRow?.kind === "data") renderRowById.set(rowId, { ...renderRow, row });
     },
-    heightOverrides() {
-      const overrides = new Map<number, number>();
-      all().forEach((row, index) => {
-        const h = heights.heightOf(row);
-        if (h !== rowHeight) overrides.set(index, h);
-      });
-      return overrides;
-    },
+    heightOverrides,
     markStructureChanged: () => {
       structureVersion += 1;
     },
@@ -528,19 +579,14 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       adapterPinnedTop = [...(response.pinnedTop ?? [])];
       adapterPinnedBottom = [...(response.pinnedBottom ?? [])];
     },
-    buildWindow(prev, w) {
-      const snap = deps.viewport.withLive(prev);
-      const scrollHeight = Math.max(0, scrollExtent(snap) * rowHeight + detailHeightDelta());
-      return buildWindow(prev, snap, w, scrollHeight);
-    },
+    buildWindow: (prev, w) => buildWindow(prev, deps.viewport.withLive(prev), w),
     project,
     republish,
     scrollExtent,
     entryRenderRows: getEntryRenderRows,
     refreshMetadata: refreshProjectionMetadata,
     refresh,
-    resolveScroll: (rowId) =>
-      findProjected(cache.entries(query.rowKey()), rowId, rowHeight, projector),
+    geometry: (snap) => ({ count: scrollExtent(snap), overrides: heightOverrides() }),
     pinnedTop: mergedPinnedTop,
     pinnedBottom: mergedPinnedBottom,
     hasRow: (rowId) => rowById.has(rowId),

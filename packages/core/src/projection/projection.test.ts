@@ -12,7 +12,7 @@ import {
   type RenderRow,
 } from "../grid/render-row";
 import { createRowCache } from "../grid/row-cache";
-import { computeVisibleRange } from "../grid/viewport";
+import { createVirtualizer } from "../virtualizer/virtualizer";
 import { createProjection } from "./projection";
 
 interface Row {
@@ -64,7 +64,11 @@ const setup = (seed: number) => {
 const heightOf = (measured: ReadonlyMap<string, number>) => (row: RenderRow<Row>) =>
   row.kind === "detail" ? (measured.get(row.rowId) ?? DETAIL_HEIGHT) : ROW_HEIGHT;
 
-/** The pre-extraction `projectVisibleRange` (create-grid.ts @ P1.0), flat + detail rows. */
+/**
+ * The pre-extraction `projectVisibleRange` (create-grid.ts @ P1.0), flat + detail rows, with the
+ * window chosen by pixel (stream c: the Virtualizer windows by offset, not `scrollTop / rowHeight`).
+ * The entry walk's legacy offsets must equal the Virtualizer's Fenwick offsets.
+ */
 const oracle = (
   ctx: ReturnType<typeof setup>,
   snap: GridSnapshot<Row>,
@@ -90,7 +94,36 @@ const oracle = (
     detailDelta += m.totalHeight - m.heights.length * ROW_HEIGHT;
   });
   const scrollHeight = Math.max(0, totalRows * ROW_HEIGHT + detailDelta);
-  const visible = computeVisibleRange(snap.viewport, { totalRows, prefetchRows: 10 });
+  // Pixel window over the full projected height list (linear scan, independent of the Fenwick).
+  const overrides = new Map<number, number>();
+  let walkDelta = 0;
+  for (const entry of rowCache.entriesByStartIndex(KEY)) {
+    if (entry.state !== "success") continue;
+    const rr = flatten(entry.rows ?? []);
+    if (rr.length === 0) continue;
+    rr.forEach((row, i) => {
+      const height = h(row);
+      if (height !== ROW_HEIGHT) overrides.set(entry.startIndex + walkDelta + i, height);
+    });
+    walkDelta += rr.length - entry.length;
+  }
+  const offsetOf = (i: number): number => {
+    let top = i * ROW_HEIGHT;
+    for (const [k, height] of overrides) if (k < i) top += height - ROW_HEIGHT;
+    return top;
+  };
+  const { containerHeight } = snap.viewport;
+  const scrollTop = Math.min(snap.viewport.scrollTop, Math.max(0, scrollHeight - containerHeight));
+  let firstVisible = 0;
+  while (firstVisible < totalRows - 1 && offsetOf(firstVisible + 1) <= scrollTop) firstVisible += 1;
+  let lastVisible = firstVisible;
+  while (lastVisible < totalRows - 1 && offsetOf(lastVisible + 1) < scrollTop + containerHeight) {
+    lastVisible += 1;
+  }
+  const visible = {
+    firstIndex: Math.max(0, firstVisible - 10),
+    lastIndex: Math.min(totalRows - 1, lastVisible + 10),
+  };
   const ids: string[] = [];
   let cursor = visible.firstIndex;
   let idxDelta = 0;
@@ -138,6 +171,7 @@ const makeProjection = (ctx: ReturnType<typeof setup>, snapRef: { current: GridS
     applyStructural: () => ({ invalidatedRangeKeys: [] }),
     clear: (k) => rowCache.clear(k),
   };
+  const virtualizer = createVirtualizer({ rowHeight: ROW_HEIGHT, viewportHeight: 640 });
   const projection = createProjection<Row>({
     ctx: {
       capabilities: () => ({ totalCount: "exact", pinnedRows: false }) as AdapterCapabilities,
@@ -149,14 +183,24 @@ const makeProjection = (ctx: ReturnType<typeof setup>, snapRef: { current: GridS
     fetch: { plannerMode: "random-access", totals: () => ({ estimated: total }) },
     groupTree: { expanded: () => NO_GROUPS, version: () => 0 },
     heights: { heightOf: heightOf(measured), version: () => 0, deleteMeasured: () => {} },
-    viewport: { withLive: (s) => s, clearPending: () => {} },
+    viewport: {
+      withLive: (s) => s,
+      clearPending: () => {},
+      rowHeight: () => ROW_HEIGHT,
+      frame(viewport, count, overrides) {
+        virtualizer.setCount(count);
+        virtualizer.setOverrides(overrides);
+        virtualizer.setViewportHeight(viewport.containerHeight);
+        virtualizer.setScrollTop(viewport.scrollTop);
+        return { viewport, window: virtualizer.window(10) };
+      },
+    },
     store: {
       getSnapshot: () => snapRef.current,
       update: (u) => {
         snapRef.current = u(snapRef.current);
       },
     },
-    rowHeight: ROW_HEIGHT,
     detailRowsEnabled: true,
     prefetchRows: 50,
     overscanRows: 10,
@@ -214,14 +258,22 @@ describe("createProjection (differential vs the pre-extraction projectVisibleRan
     expect(projection.project(first)).toBe(first);
   });
 
-  it("resolveScroll and indexOf agree on the projected index", () => {
+  it("indexOf agrees with the projected order of all()", () => {
     const ctx = setup(3);
     const snapRef = { current: baseSnapshot(0) };
     const projection = makeProjection(ctx, snapRef);
     const loaded = projection.all();
     const target = loaded[Math.floor(loaded.length / 2)]!;
-    const resolved = projection.resolveScroll(target.rowId)!;
-    expect(projection.indexOf(target.rowId)).toBe(resolved.index);
+    const index = projection.indexOf(target.rowId)!;
+    // Window the target in by pixel and find it at its projected index.
+    let found: string | undefined;
+    for (let scrollTop = index * ROW_HEIGHT; found === undefined; scrollTop += 320) {
+      const snap = projection.project(baseSnapshot(scrollTop));
+      if (snap.rowsStartIndex > index) break;
+      const at = index - snap.rowsStartIndex;
+      if (snap.rowIdByIndex.length > at) found = snap.rowIdByIndex[at];
+    }
+    expect(found).toBe(target.rowId);
     expect(projection.renderRow(target.rowId)).toBe(target);
   });
 });

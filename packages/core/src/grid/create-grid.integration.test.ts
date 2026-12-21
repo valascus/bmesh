@@ -338,7 +338,8 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     expect(grid.getSnapshot().rowIdByIndex).toEqual(["0", "1", "2", "3", "4"]);
     expect(grid.toggleDetail("0").ok).toBe(true);
 
-    grid.setViewport({ scrollTop: 5 * 32 });
+    // The Virtualizer windows by pixel: row "4" sits below "0" + its 96 px detail + "1".."3".
+    grid.setViewport({ scrollTop: 32 + 96 + 3 * 32 });
     await drain(scheduler);
 
     expect(grid.getSnapshot().rowIdByIndex).toEqual(["4", "5", "6", "7", "8"]);
@@ -360,7 +361,8 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     expect(grid.toggleDetail("0").ok).toBe(true);
     expect(grid.setRenderRowHeight("detail:0", 96).ok).toBe(true);
 
-    grid.setViewport({ scrollTop: 5 * 32 });
+    // Pixel top of row "4": "0" (32) + measured detail (96) + "1".."3" (3 × 32).
+    grid.setViewport({ scrollTop: 224 });
     await drain(scheduler);
 
     expect(grid.getSnapshot().rowIdByIndex[0]).toBe("4");
@@ -375,7 +377,9 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
       getRowId: (r) => r.id,
       scheduler,
       maxRowsPerRequest: 2,
-      maxCachedRanges: 1,
+      // Two ranges: the pixel-accurate plan around the expanded detail row fetches two ranges
+      // at scrollTop 640, which still evicts the parent range of row "0".
+      maxCachedRanges: 2,
       prefetchRows: 0,
       detailRows: true,
       initialViewport: { containerHeight: 2 * 32, rowHeight: 32 },

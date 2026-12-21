@@ -22,7 +22,7 @@ import {
   type Selection,
 } from "../selection/selection";
 import { createLegacyGroupTree } from "../group-tree/legacy-group-tree";
-import { createProjection } from "../projection/projection";
+import { createProjection, type LegacyProjection } from "../projection/projection";
 import { createSelectionStore, emptySelection } from "../selection/selection-store";
 import type { ColumnLayoutState } from "./column-layout";
 import type { NormalizedColumn } from "./column-overlay";
@@ -70,7 +70,11 @@ import {
 } from "../store/grid-store";
 import { validateAggregations, validateGroupBy } from "./group-validation";
 import { computeRenderRowMetrics, getRenderRowId, type RenderRow } from "./render-row";
-import { computeVisibleRange, type ViewportState } from "./viewport";
+import type { ViewportState } from "./viewport";
+import {
+  createViewportController,
+  type ViewportController,
+} from "../virtualizer/viewport-controller";
 import {
   type ViewState,
   type ViewStateListener,
@@ -411,8 +415,29 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     resolvedInitialSelection = { kind: "explicit", rowIds: new Set<string>() };
   }
 
+  // ─── Viewport (stream c: createViewportController over the Virtualizer) ─────────
+  const viewportTasks = createTaskScope(scheduler);
+  const viewport: ViewportController<TRow> = createViewportController<TRow>({
+    store: {
+      getSnapshot: () => subscriptionsStore.getSnapshot(),
+      update: (updater) => subscriptionsStore.update(updater),
+      subscribe: (listener) => subscriptionsStore.subscribe(listener),
+      notifyViewport: () => subscriptionsStore.notifyViewport(),
+      nextIntentId: () => subscriptionsStore.nextIntentId(),
+    },
+    events,
+    tasks: viewportTasks,
+    projection: () => projection,
+    fetch: () => fetch,
+    initialViewport,
+    detailRowsEnabled,
+    detailRowEstimatedHeight,
+    overscanRows,
+    isDestroyed: () => destroyed,
+  });
+
   // ─── Projection (stream a: createProjection) ───────────────────────────────────
-  const projection = createProjection<TRow>({
+  const projection: LegacyProjection<TRow> = createProjection<TRow>({
     ctx,
     cache: blockCache,
     query,
@@ -423,22 +448,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       totals: () => fetch.totals(),
     },
     groupTree: { expanded: () => groupTree.expanded(), version: () => groupTree.version() },
-    heights: {
-      heightOf: (row) => getRenderRowHeight(row),
-      version: () => measuredHeightsVersion,
-      deleteMeasured: (rowId) => deleteMeasuredRenderRowHeight(rowId),
-    },
-    viewport: {
-      withLive: (snap) => withLiveViewport(snap),
-      clearPending: () => {
-        pendingViewport = undefined;
-      },
-    },
+    heights: viewport.heights,
+    viewport,
     store: {
       getSnapshot: () => subscriptionsStore.getSnapshot(),
       update: (updater) => subscriptionsStore.update(updater),
     },
-    rowHeight,
     detailRowsEnabled,
     prefetchRows,
     overscanRows,
@@ -455,7 +470,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     rowsStartIndex: 0,
     rowsStartOffset: 0,
     rowIdByIndex: [],
-    renderRowMetrics: computeRenderRowMetrics([], () => rowHeight),
+    renderRowMetrics: computeRenderRowMetrics([], () => initialViewport.rowHeight),
     pinnedTop: projection.pinnedTop(),
     pinnedBottom: projection.pinnedBottom(),
     viewport: initialViewport,
@@ -526,10 +541,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   // Per-region frame/timer scopes (P1.0 seam); `haltActivity` cancels them all.
   const queryTasks = createTaskScope(scheduler);
   const fetchTasks = createTaskScope(scheduler);
-  const viewportTasks = createTaskScope(scheduler);
   let pendingDebounceCancel: (() => void) | undefined;
-  let pendingScrollEmitCancel: (() => void) | undefined;
-  let nextScrollEmitSource: "user" | "api" = "user";
   let pendingPlanCancel: (() => void) | undefined;
 
   // Latest totalCount sourced from adapter responses.
@@ -538,40 +550,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   // Latest top-level group count sourced from grouped adapter responses (T0.9).
   // Drives the grouped scroll extent independently of the leaf totalCount.
   let latestGroupCount: number | undefined;
-  const measuredRenderRowHeights = new Map<string, number>();
-  // rowId → row map for O(1) getRow lookups.
-  /**
-   * Live scroll offsets (council item 6). `setViewport` writes here and schedules one frame; the
-   * frame's projection publishes it into `snapshot.viewport` together with the row window, so a
-   * scroll costs at most one store publication per frame (and none for an unchanged window and
-   * offsets). Geometry changes (container size, row height) still publish immediately.
-   */
-  let pendingViewport: ViewportState | undefined;
-  const liveViewport = (snap: GridSnapshot<TRow>): ViewportState =>
-    pendingViewport ?? snap.viewport;
   const withLiveViewport = (snap: GridSnapshot<TRow>): GridSnapshot<TRow> =>
-    pendingViewport && pendingViewport !== snap.viewport
-      ? { ...snap, viewport: pendingViewport }
-      : snap;
-
-  const getRenderRowHeight = (row: RenderRow<TRow>): number =>
-    row.kind === "detail"
-      ? (measuredRenderRowHeights.get(row.rowId) ?? detailRowEstimatedHeight)
-      : rowHeight;
-
-  /** Bumped on every measured-height change; part of the projection memo key. */
-  let measuredHeightsVersion = 0;
-  const setMeasuredRenderRowHeight = (rowId: string, height: number): void => {
-    measuredRenderRowHeights.set(rowId, height);
-    measuredHeightsVersion += 1;
-  };
-  const deleteMeasuredRenderRowHeight = (rowId: string): void => {
-    if (measuredRenderRowHeights.delete(rowId)) measuredHeightsVersion += 1;
-  };
-  const clearMeasuredRenderRowHeights = (): void => {
-    measuredRenderRowHeights.clear();
-    measuredHeightsVersion += 1;
-  };
+    viewport.withLive(snap);
 
   const resetTotalTracking = (): void => {
     latestEstimatedTotalCount = undefined;
@@ -611,7 +591,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     // provision enough rows to issue the first visible request.
     const totalRows = projection.scrollExtent(snap, { provisional: true });
 
-    const visible = computeVisibleRange(snap.viewport, { totalRows, prefetchRows });
+    const visible = viewport.planRange(snap.viewport, totalRows, prefetchRows);
 
     // FetchReason for every request of this plan (INV-1).
     const scrollTop = snap.viewport.scrollTop;
@@ -826,12 +806,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     publishPendingViewport();
   };
 
-  const publishPendingViewport = (): void => {
-    if (!pendingViewport) return;
-    const viewport = pendingViewport;
-    pendingViewport = undefined;
-    subscriptionsStore.update((s) => (s.viewport === viewport ? s : { ...s, viewport }));
-  };
+  const publishPendingViewport = (): void => viewport.publishPending();
 
   const schedulePlanAndFetch = (): void => {
     if (destroyed || !started) return;
@@ -839,29 +814,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     pendingPlanCancel = fetchTasks.frame(() => {
       pendingPlanCancel = undefined;
       planAndFetch();
-    });
-  };
-
-  const scheduleScrollEmit = (): void => {
-    if (destroyed) return;
-    if (pendingScrollEmitCancel) return;
-    if (!events.scroll.hasSubscribers()) return;
-    pendingScrollEmitCancel = viewportTasks.frame(() => {
-      pendingScrollEmitCancel = undefined;
-      const source = nextScrollEmitSource;
-      nextScrollEmitSource = "user";
-      const snap = withLiveViewport(subscriptionsStore.getSnapshot());
-      const totalRows = fetch.cache.loadedRowCount(query.rowKey()) || 0;
-      const visible = computeVisibleRange(snap.viewport, {
-        totalRows: Math.max(totalRows, 1),
-        prefetchRows: 0,
-      });
-      events.scroll.emit({
-        scrollTop: snap.viewport.scrollTop,
-        scrollLeft: snap.viewport.scrollLeft,
-        viewportRows: { firstIndex: visible.firstIndex, lastIndex: visible.lastIndex },
-        source,
-      });
     });
   };
 
@@ -910,7 +862,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       pendingPlanCancel = undefined;
     }
   };
-  const heightsReset = (): void => clearMeasuredRenderRowHeights();
+  const heightsReset = (): void => viewport.reset();
   const resetData = (kind: ResetKind, opts: ResetOptions = {}): void => {
     // Every data reset starts a new fetch epoch (INV-3): re-fetching afterwards is never a duplicate.
     diagnostics.bumpEpoch();
@@ -946,7 +898,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     viewportTasks.cancelAll();
     fetchTasks.cancelAll();
     pendingDebounceCancel = undefined;
-    pendingScrollEmitCancel = undefined;
+    viewport.halt();
     pendingPlanCancel = undefined;
     for (const controller of inFlight.values()) controller.abort();
     inFlight.clear();
@@ -1531,20 +1483,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       return result;
     },
     ...groupTree.api,
-    setRenderRowHeight(rowId, height) {
-      const guard = ensureNotDestroyed();
-      if (guard) return guard;
-      if (!detailRowsEnabled) {
-        return err(gridError("validation", "Detail rows are not enabled for this grid."));
-      }
-      if (!Number.isFinite(height) || height <= 0) {
-        return err(gridError("validation", "setRenderRowHeight: height must be finite and > 0."));
-      }
-      if (measuredRenderRowHeights.get(rowId) === height) return ok(undefined);
-      setMeasuredRenderRowHeight(rowId, height);
-      projection.republish();
-      return ok(undefined);
-    },
     applyState(
       state: PersistedGridState<TRow> | ClearableGridStatePatch<TRow>,
       opts?: ApplyStateOptions,
@@ -1986,7 +1924,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           rowsStartIndex: 0,
           rowsStartOffset: 0,
           rowIdByIndex: [],
-          renderRowMetrics: computeRenderRowMetrics([], () => rowHeight),
+          renderRowMetrics: computeRenderRowMetrics([], () => viewport.rowHeight()),
           pinnedTop: projection.pinnedTop(),
           pinnedBottom: projection.pinnedBottom(),
           viewport: { ...s.viewport, scrollTop: 0 },
@@ -2034,86 +1972,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       started = false;
       // Aborts row-range AND group-children requests (childGroupInFlight leak fix, INV-13).
       haltActivity();
-      clearMeasuredRenderRowHeights();
+      viewport.dispose();
       live.dispose();
       subscriptionsStore.destroy();
       groupTree.dispose();
       diagnostics.dispose(); // INV-13: 0 listeners after destroy
     },
-    setViewport(viewport) {
-      const guard = ensureNotDestroyed();
-      if (guard) return guard;
-      const base = liveViewport(subscriptionsStore.getSnapshot());
-      const next: ViewportState = { ...base, ...viewport };
-      if (
-        next.scrollTop === base.scrollTop &&
-        next.scrollLeft === base.scrollLeft &&
-        next.containerHeight === base.containerHeight &&
-        next.containerWidth === base.containerWidth &&
-        next.rowHeight === base.rowHeight
-      ) {
-        return ok(undefined);
-      }
-      const geometryChanged =
-        next.containerHeight !== base.containerHeight ||
-        next.containerWidth !== base.containerWidth ||
-        next.rowHeight !== base.rowHeight;
-      if (geometryChanged) {
-        pendingViewport = undefined;
-        subscriptionsStore.update((s) => ({ ...s, viewport: next }));
-      } else {
-        // Scroll offsets: published by this frame's projection (≤ 1 publication per frame).
-        pendingViewport = next;
-      }
-      subscriptionsStore.notifyViewport();
-      scheduleScrollEmit();
-      fetch.demand();
-      return ok(undefined);
-    },
-    scrollToRow(rowId, opts) {
-      const guard = ensureNotDestroyed();
-      if (guard) return guard;
-      const id = subscriptionsStore.nextIntentId();
-      const request = opts !== undefined ? { id, rowId, opts } : { id, rowId };
-      const snap = subscriptionsStore.getSnapshot();
-
-      // In-projection (already in the visible window): a mounted node exists; usePendingIntents
-      // DOM-refines it. `rowIdByIndex` is the visible projection, not the whole cache.
-      if (snap.rowIdByIndex.includes(rowId)) {
-        subscriptionsStore.update((s) => ({ ...s, pendingScrollRequest: request }));
-        return ok(undefined);
-      }
-
-      // Cached off-projection: resolve the projected (detail-inclusive) pixel top by mirroring
-      // projectVisibleRange's entry walk, set scrollTop so the row mounts, then DOM-refine via the
-      // pending request. Mapping through the same projection absorbs inserted detail rows (which
-      // findAbsoluteIndexByRowId's leaf coordinates miss for flat entries) and variable detail-row
-      // heights, so the target reliably lands inside the projected window before the DOM refine.
-      const projected = projection.resolveScroll(rowId);
-      if (projected === undefined) {
-        return err(
-          gridError("validation", `scrollToRow: row "${rowId}" is not in the loaded window.`),
-        );
-      }
-      // computeVisibleRange recovers the first visible row as floor(scrollTop / rowHeight) in
-      // PROJECTED-index space (uniform rowHeight). Anchoring on the projected index — not the leaf
-      // index, and not the raw pixel top (which detail-row heights would overshoot) — lands the
-      // target inside the projected window so it mounts; the pending request's scrollIntoView then
-      // pixel-refines for variable detail-row heights.
-      const targetScrollTop = Math.max(0, projected.index * snap.viewport.rowHeight);
-      nextScrollEmitSource = "api";
-      const scrolledViewport = { ...liveViewport(snap), scrollTop: targetScrollTop };
-      pendingViewport = undefined;
-      subscriptionsStore.update((s) => ({
-        ...s,
-        viewport: scrolledViewport,
-        pendingScrollRequest: request,
-      }));
-      subscriptionsStore.notifyViewport();
-      scheduleScrollEmit();
-      fetch.demand();
-      return ok(undefined);
-    },
+    ...viewport.api,
   };
 
   // No gridKey exists before the P0 lifecycle work; the grid id stands in for it.
