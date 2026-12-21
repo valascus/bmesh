@@ -1,12 +1,7 @@
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, Predicate } from "../adapter/query";
-import {
-  getColumnValue,
-  isFieldBackedColumn,
-  type ColumnDef,
-  type FieldBackedColumnDef,
-} from "../columns/column-def";
+import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
 import { Operator, isOperatorValidForColumnType } from "./operators";
 
 export interface FilterContext<TRow> {
@@ -100,19 +95,29 @@ const evaluatePredicateValue = (left: unknown, predicate: Predicate<unknown>): b
   }
 };
 
+/**
+ * The column a predicate targets: a field-backed column by field, else a derived column by id when
+ * it declares `filterValue` (master plan §7.15, D-24).
+ */
 const findColumn = <TRow>(
   columns: readonly ColumnDef<TRow>[],
-  field: keyof TRow & string,
-): FieldBackedColumnDef<TRow> | undefined =>
+  field: string,
+): ColumnDef<TRow> | undefined =>
+  columns.find((column) => isFieldBackedColumn(column) && column.field === field) ??
   columns.find(
-    (column): column is FieldBackedColumnDef<TRow> =>
-      isFieldBackedColumn(column) && column.field === field,
+    (column) => !isFieldBackedColumn(column) && column.id === field && !!column.filterValue,
   );
+
+/** In-memory filter value: `filterValue` when declared, else the field value (D-24). */
+const filterValueOf = <TRow>(column: ColumnDef<TRow>, row: TRow): unknown => {
+  if (column.filterValue) return column.filterValue(row);
+  return isFieldBackedColumn(column) ? row[column.field] : undefined;
+};
 
 const validatePredicate = <TRow>(
   predicate: Predicate<TRow>,
   context: FilterContext<TRow>,
-): AdapterResult<FieldBackedColumnDef<TRow>> => {
+): AdapterResult<ColumnDef<TRow>> => {
   if (!context.capabilities.filtering.enabled) {
     return err({ kind: "validation", message: "Filtering is not supported by this adapter." });
   }
@@ -203,7 +208,7 @@ export const evaluateFilter = <TRow>(
         return false;
       }
       return evaluatePredicateValue(
-        getColumnValue(column, row),
+        filterValueOf(column, row),
         expression.predicate as Predicate<unknown>,
       );
     }

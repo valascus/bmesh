@@ -1,8 +1,14 @@
 import type { AggregationClause } from "../adapter/query";
+import type { DimensionedAggregate } from "../aggregates/aggregates";
 import { getColumnValue, isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
+import { aggregateByDimension } from "./aggregate-by-dimension";
 
 export type AggregationValue = number | string | boolean | Date | null;
-export type AggregationResult = Record<string, AggregationValue>;
+/**
+ * Aggregates keyed by `AggregationClause.as`: a scalar, or a per-dimension list when the clause
+ * has `by` (master plan §7.10, D-20).
+ */
+export type AggregationResult = Record<string, AggregationValue | readonly DimensionedAggregate[]>;
 
 const numeric = (value: unknown): number | undefined =>
   typeof value === "number" && Number.isFinite(value) ? value : undefined;
@@ -28,6 +34,10 @@ export const aggregateRows = <TRow>(
   const result: AggregationResult = {};
 
   for (const aggregation of aggregations) {
+    if (aggregation.by !== undefined) {
+      result[aggregation.as] = aggregateByDimension(rows, aggregation, columns);
+      continue;
+    }
     if (aggregation.function === "count") {
       result[aggregation.as] = rows.length;
       continue;

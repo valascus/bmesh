@@ -53,6 +53,49 @@ export type {
   SelectionSummary,
 } from "./adapter/selection-filter";
 export type { AggregateValue, DecimalString, DimensionedAggregate } from "./aggregates/aggregates";
+/** Exact money helpers: BigInt minor units, currency scales, display formatting (master plan §7.10, INV-10). */
+export {
+  compareDimensions,
+  currencyScale,
+  DecimalAccumulator,
+  EMPTY_MONEY,
+  formatDecimal,
+  formatMoney,
+  MAX_DECIMAL_SCALE,
+  MONEY_MINUS,
+  parseDecimal,
+  rescaleMinor,
+  splitMoney,
+  sumByDimension,
+} from "./values/money";
+export type {
+  DecimalParts,
+  DimensionSum,
+  FormatMoneyOptions,
+  SplitMoneyOptions,
+  SumByDimensionOptions,
+} from "./values/money";
+/** Per-column value roles (sort, filter, search, export, copy, server key) with §7.15 defaults (D-24). */
+export {
+  compareSortKeys,
+  createColumnValuesModel,
+  createSearchPredicate,
+  normalizeSortKey,
+  remoteColumnCapability,
+  resolveColumnValues,
+  resolveSortClauses,
+  searchableColumnIds,
+  sortRowsByKeys,
+} from "./values/column-values-model";
+export type {
+  ColumnValuesModel,
+  RemoteColumnCapability,
+  ResolvedColumnValues,
+  ResolvedSortClause,
+  SortKey,
+} from "./values/column-values-model";
+/** One `AggregationClause` with `by`, per dimension combination, exact for money (D-20). */
+export { aggregateByDimension } from "./grouping/aggregate-by-dimension";
 export { isAllFilteredRequest, isSelectionRequest } from "./adapter/export-request";
 export type {
   Action,

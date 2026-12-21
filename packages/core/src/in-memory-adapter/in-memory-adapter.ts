@@ -7,13 +7,9 @@ import {
 } from "../adapter/capabilities";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { ExportRequest } from "../adapter/export-request";
-import type { Query, Range, SortClause } from "../adapter/query";
-import {
-  getColumnValue,
-  isFieldBackedColumn,
-  type ColumnDef,
-  type FieldBackedColumnDef,
-} from "../columns/column-def";
+import type { AggregateValue } from "../aggregates/aggregates";
+import type { Query, Range, SearchSpec, SortClause } from "../adapter/query";
+import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
 import { evaluateFilter, validateFilter } from "../filtering/evaluate-filter";
 import { aggregateRows } from "../grouping/aggregate";
 import { groupRows, type GroupRow } from "../grouping/group-rows";
@@ -22,8 +18,23 @@ import { decodeCursor, encodeCursor } from "./cursor";
 import { diffRows } from "./diff-rows";
 import { exportCsv } from "./export-csv";
 import { canonicalizeViewQuery } from "../grid/query-key";
+import {
+  createColumnValuesModel,
+  createSearchPredicate,
+  sortRowsByKeys,
+  type ColumnValuesModel,
+  type ResolvedSortClause,
+} from "../values/column-values-model";
 
-export type NullSortPolicy = "nulls-last-asc" | "nulls-first";
+/**
+ * Default null placement for sort clauses without `nulls` (master plan §8.1.4, D-23):
+ * - `"nulls-last"` (default): null, undefined and "" last in both directions;
+ * - `"nulls-first"`: first in both directions;
+ * - `"nulls-last-asc"` (legacy v1): last ascending, first descending. The adapter then declares
+ *   `sorting.nulls: "db-default"`, so the grid never claims always-last (INV-23).
+ * `SortClause.nulls` always wins over the policy (except under the legacy policy).
+ */
+export type NullSortPolicy = "nulls-last" | "nulls-last-asc" | "nulls-first";
 
 export interface InMemoryAdapterOptions<TRow> {
   rows: readonly TRow[];
@@ -39,6 +50,8 @@ export interface InMemoryAdapterOptions<TRow> {
 interface MaterializedRows<TRow> {
   rows: readonly TRow[];
   groupedRows: readonly GroupRow<TRow>[];
+  /** Top-level aggregates over the full match (master plan §7.10, D-20). */
+  aggregates?: Readonly<Record<string, AggregateValue>>;
   /** Row ids of `rows`, computed lazily once per materialised view. */
   ids?: readonly string[];
 }
@@ -69,6 +82,9 @@ const mergeCapabilities = (
     ...override,
     filtering: { ...defaults.filtering, ...override?.filtering },
     sorting: { ...defaults.sorting, ...override?.sorting },
+    ...(override?.search !== undefined || defaults.search !== undefined
+      ? { search: override?.search ?? defaults.search }
+      : {}),
     grouping: { ...defaults.grouping, ...override?.grouping },
     aggregations: { ...defaults.aggregations, ...override?.aggregations },
     mutations: { ...defaults.mutations, ...override?.mutations },
@@ -78,35 +94,6 @@ const mergeCapabilities = (
     ...merged,
     exportFormats: merged.exportFormats.filter((format) => supportedExportFormats.has(format)),
   };
-};
-
-const compareValues = (
-  left: unknown,
-  right: unknown,
-  direction: "asc" | "desc",
-  nullSortPolicy: NullSortPolicy,
-): number => {
-  const leftNull = left == null;
-  const rightNull = right == null;
-
-  if (leftNull || rightNull) {
-    if (leftNull && rightNull) {
-      return 0;
-    }
-    const nullRank = nullSortPolicy === "nulls-first" ? -1 : direction === "asc" ? 1 : -1;
-    return leftNull ? nullRank : -nullRank;
-  }
-
-  const normalizedLeft = left instanceof Date ? left.getTime() : left;
-  const normalizedRight = right instanceof Date ? right.getTime() : right;
-
-  if (normalizedLeft < normalizedRight) {
-    return direction === "asc" ? -1 : 1;
-  }
-  if (normalizedLeft > normalizedRight) {
-    return direction === "asc" ? 1 : -1;
-  }
-  return 0;
 };
 
 export class InMemoryAdapter<TRow> implements Adapter<TRow> {
@@ -126,7 +113,9 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   readonly #pinnedTop: readonly TRow[];
   readonly #pinnedBottom: readonly TRow[];
   readonly #nullSortPolicy: NullSortPolicy;
-  readonly #fieldColumnsByField: Map<keyof TRow & string, FieldBackedColumnDef<TRow>>;
+  /** Resolved value roles per column (master plan §7.15, D-24). */
+  readonly #values: ColumnValuesModel<TRow>;
+  readonly #fieldColumns: Set<string>;
 
   constructor(options: InMemoryAdapterOptions<TRow>) {
     this.#rows = [...options.rows];
@@ -134,17 +123,22 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     this.#getRowId = options.getRowId;
     this.#pinnedTop = [...(options.pinnedTop ?? [])];
     this.#pinnedBottom = [...(options.pinnedBottom ?? [])];
-    this.#nullSortPolicy = options.nullSortPolicy ?? "nulls-last-asc";
-    this.#fieldColumnsByField = new Map(
-      this.columns
-        .filter(isFieldBackedColumn)
-        .map((column) => [
-          column.field as keyof TRow & string,
-          column as FieldBackedColumnDef<TRow>,
-        ]),
+    this.#nullSortPolicy = options.nullSortPolicy ?? "nulls-last";
+    this.#values = createColumnValuesModel(this.columns);
+    this.#fieldColumns = new Set(
+      this.columns.filter(isFieldBackedColumn).map((column) => column.field as string),
     );
+    const defaults = defaultInMemoryCapabilities(options.pagination);
     this.capabilities = mergeCapabilities(
-      defaultInMemoryCapabilities(options.pagination),
+      {
+        ...defaults,
+        sorting: {
+          ...defaults.sorting,
+          nulls: this.#nullSortPolicy === "nulls-last-asc" ? "db-default" : "last",
+        },
+        aggregations: { ...defaults.aggregations, byDimension: true, totalsDelivery: "inline" },
+        search: { fields: "any" },
+      },
       options.capabilities,
     );
   }
@@ -186,6 +180,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       }
       const { rows: _window, ...page } = paginated.value;
       const groups = groupWindow;
+      if (materialized.value.aggregates) base.aggregates = materialized.value.aggregates;
       const response: GetRowsResponse<TRow> = {
         kind: "grouped",
         ...base,
@@ -205,6 +200,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     if (this.capabilities.totalCount !== "none") {
       base.totalCount = materialized.value.rows.length;
     }
+    if (materialized.value.aggregates) base.aggregates = materialized.value.aggregates;
 
     this.#lastQuery = query;
     this.#lastViewIds = this.#queryShapesRows(query)
@@ -283,6 +279,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       ...(request.sort !== undefined ? { sort: request.sort } : {}),
       ...(request.groupBy !== undefined ? { groupBy: request.groupBy } : {}),
       ...(request.aggregations !== undefined ? { aggregations: request.aggregations } : {}),
+      ...(request.search !== undefined ? { search: request.search } : {}),
     };
 
     const materialized = this.#materialize(query);
@@ -375,11 +372,18 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
               getRowId: this.#getRowId,
             }),
           );
+    const search = this.#searchPredicate(query.search);
+    if (search) rows = rows.filter(search);
     rows = query.sort?.length ? this.#sortRows(rows, query.sort) : rows;
     const groupedRows = query.groupBy?.length
       ? groupRows(rows, query.groupBy, query.aggregations, this.columns)
       : [];
     const value: MaterializedRows<TRow> = { rows, groupedRows };
+    if (query.aggregations?.length) {
+      value.aggregates = aggregateRows(rows, query.aggregations, this.columns) as Readonly<
+        Record<string, AggregateValue>
+      >;
+    }
     if (cacheKey !== undefined) {
       this.#materializeCache.unshift({ key: cacheKey, version: this.#dataVersion, value });
       this.#materializeCache.length = Math.min(
@@ -390,13 +394,40 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     return ok(value);
   }
 
-  /** Canonical view key (filter, sort, groupBy, aggregations), or undefined when not cacheable. */
+  /**
+   * Canonical view key (filter, sort incl. nulls, groupBy, aggregations incl. `by`, search), or
+   * undefined when not cacheable.
+   */
   #materializeKey(query: Query<TRow>): string | undefined {
     const view = canonicalizeViewQuery(query);
     if (!view.ok) return undefined;
     // The canonical form sorts aggregations; their order shapes the result objects, so keep it.
-    const aggregations = query.aggregations?.map((a) => `${a.function}:${a.field ?? ""}:${a.as}`);
-    return `${view.value}|${aggregations?.join(",") ?? ""}`;
+    const aggregations = query.aggregations?.map(
+      (a) => `${a.function}:${a.field ?? ""}:${a.as}:${JSON.stringify(a.by ?? null)}`,
+    );
+    const nulls = query.sort?.map((clause) => clause.nulls ?? "").join(",") ?? "";
+    const search = this.#activeSearch(query.search);
+    const searchKey = search ? JSON.stringify([search.text, [...search.fields]]) : "";
+    return `${view.value}|${aggregations?.join(",") ?? ""}|${nulls}|${searchKey}`;
+  }
+
+  /** The search to apply, or undefined when absent or blank after trim (master plan §8.2.1). */
+  #activeSearch(search: SearchSpec | undefined): SearchSpec | undefined {
+    return search && search.text.trim() !== "" ? search : undefined;
+  }
+
+  /**
+   * Case-insensitive substring over the query's fields (master plan §8.2, OD-13). The adapter has
+   * no notion of visibility: hidden searchable columns are searched when the query names them.
+   */
+  #searchPredicate(search: SearchSpec | undefined): ((row: TRow) => boolean) | undefined {
+    const active = this.#activeSearch(search);
+    if (!active) return undefined;
+    const fields = active.fields.flatMap((field) => {
+      const searchText = this.#values.get(field)?.searchText;
+      return searchText ? [searchText] : [];
+    });
+    return createSearchPredicate(active.text, fields);
   }
 
   #viewIds(view: MaterializedRows<TRow>): readonly string[] {
@@ -404,31 +435,34 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     return view.ids;
   }
 
+  /**
+   * Sorts by each clause's resolved `sortValue` (master plan §7.15), keys precomputed once per
+   * (rows, sort) (RK-16); nulls per `SortClause.nulls`, default last in both directions; ties by
+   * row id (master plan §8.1.4, D-23).
+   */
   #sortRows(rows: readonly TRow[], sort: readonly SortClause<TRow>[] = []): readonly TRow[] {
     if (sort.length === 0) return rows;
-
-    return rows
-      .map((row, index) => ({ row, index }))
-      .sort((left, right) => {
-        for (const clause of sort) {
-          const column = this.#fieldColumnsByField.get(clause.field);
-          const comparison = compareValues(
-            getColumnValue(column as FieldBackedColumnDef<TRow>, left.row),
-            getColumnValue(column as FieldBackedColumnDef<TRow>, right.row),
-            clause.direction,
-            this.#nullSortPolicy,
-          );
-          if (comparison !== 0) {
-            return comparison;
-          }
-        }
-        return left.index - right.index;
-      })
-      .map((entry) => entry.row);
+    const clauses = sort.map((clause): ResolvedSortClause<TRow> => {
+      const sortValue = this.#values.get(clause.field)
+        ?.sortValue as ResolvedSortClause<TRow>["sortValue"];
+      const nulls =
+        this.#nullSortPolicy === "nulls-last-asc"
+          ? clause.direction === "asc"
+            ? "last"
+            : "first"
+          : (clause.nulls ?? (this.#nullSortPolicy === "nulls-first" ? "first" : "last"));
+      return { sortValue, direction: clause.direction, nulls };
+    });
+    return sortRowsByKeys(rows, clauses, this.#getRowId);
   }
 
   #queryShapesRows(query: Query<TRow>): boolean {
-    return query.filter !== undefined || !!query.sort?.length || !!query.groupBy?.length;
+    return (
+      query.filter !== undefined ||
+      !!query.sort?.length ||
+      !!query.groupBy?.length ||
+      this.#activeSearch(query.search) !== undefined
+    );
   }
 
   #paginate<TItem>(
@@ -479,8 +513,31 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         return err(gridError("validation", "Multi-sort is not supported by this adapter."));
       }
       for (const clause of query.sort) {
-        if (!this.#fieldColumnsByField.has(clause.field)) {
+        if (!this.#values.get(clause.field)?.sortValue) {
           return err(gridError("validation", `Unknown sort field "${clause.field}".`));
+        }
+        if (clause.nulls === "first" && this.capabilities.sorting.nulls === "db-default") {
+          return err(gridError("validation", "This adapter does not honour SortClause.nulls."));
+        }
+      }
+    }
+
+    const search = this.#activeSearch(query.search);
+    if (search) {
+      const supported = this.capabilities.search;
+      if (!supported) {
+        return err(gridError("validation", "Search is not supported by this adapter."));
+      }
+      for (const field of search.fields) {
+        const resolved = this.#values.get(field);
+        if (!resolved) {
+          return err(gridError("validation", `Unknown search field "${field}".`));
+        }
+        if (!resolved.searchText) {
+          return err(gridError("validation", `Field "${field}" is not searchable.`));
+        }
+        if (supported.fields !== "any" && !supported.fields.includes(field)) {
+          return err(gridError("validation", `Search on "${field}" is not supported.`));
         }
       }
     }
@@ -496,7 +553,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         return err(gridError("validation", "Grouping depth exceeds adapter capabilities."));
       }
       for (const clause of query.groupBy) {
-        if (!this.#fieldColumnsByField.has(clause.field)) {
+        if (!this.#fieldColumns.has(clause.field)) {
           return err(gridError("validation", `Unknown group field "${clause.field}".`));
         }
       }
@@ -514,11 +571,27 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         }
         if (
           aggregation.function !== "count" &&
-          (!aggregation.field || !this.#fieldColumnsByField.has(aggregation.field))
+          (!aggregation.field || !this.#fieldColumns.has(aggregation.field))
         ) {
           return err(
             gridError("validation", `Unknown aggregation field "${aggregation.field ?? ""}".`),
           );
+        }
+        if (aggregation.by !== undefined) {
+          if (!this.capabilities.aggregations.byDimension) {
+            return err(
+              gridError(
+                "validation",
+                "Per-dimension aggregation is not supported by this adapter.",
+              ),
+            );
+          }
+          const dimensions = typeof aggregation.by === "string" ? [aggregation.by] : aggregation.by;
+          for (const dimension of dimensions) {
+            if (!this.#values.get(dimension)) {
+              return err(gridError("validation", `Unknown aggregation dimension "${dimension}".`));
+            }
+          }
         }
       }
     }
