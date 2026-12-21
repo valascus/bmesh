@@ -130,6 +130,153 @@ describe("createPatchQueue (coalescing within a tick)", () => {
   });
 });
 
+describe("createPatchQueue (coalescing order and barriers)", () => {
+  const collect = () => {
+    const scheduler = createManualScheduler();
+    const flushed: Patch<Row>[] = [];
+    const q = createPatchQueue<Row>({ scheduler, onFlush: (p) => flushed.push(...p) });
+    return { scheduler, flushed, q };
+  };
+  const cell = (rowId: string, value: number, previousValue: number): Patch<Row> => ({
+    kind: "cell-update",
+    rowId,
+    field: "amount",
+    value,
+    previousValue,
+  });
+
+  it("moves a coalesced cell-update to the queue tail", () => {
+    const { scheduler, flushed, q } = collect();
+    q.enqueue(cell("a", 1, 0));
+    q.enqueue(cell("b", 1, 0));
+    q.enqueue(cell("a", 2, 1));
+    scheduler.tick();
+    expect(
+      flushed.map((p) => (p.kind === "cell-update" ? [p.rowId, p.value, p.previousValue] : p)),
+    ).toEqual([
+      ["b", 1, 0],
+      ["a", 2, 0],
+    ]);
+  });
+
+  it("does not merge a cell-update into slots before a structural patch for the same row", () => {
+    const { scheduler, flushed, q } = collect();
+    q.enqueue(cell("a", 1, 0));
+    q.enqueue({ kind: "row-move", rowId: "a", fromIndex: 0, toIndex: 3 });
+    q.enqueue(cell("a", 2, 1));
+    q.enqueue(cell("a", 3, 2));
+    scheduler.tick();
+    expect(flushed.map((p) => p.kind)).toEqual(["cell-update", "row-move", "cell-update"]);
+    expect(flushed[0]).toMatchObject({ value: 1, previousValue: 0 });
+    expect(flushed[2]).toMatchObject({ value: 3, previousValue: 1 });
+  });
+
+  it("a structural patch for another row is not a barrier", () => {
+    const { scheduler, flushed, q } = collect();
+    q.enqueue(cell("a", 1, 0));
+    q.enqueue({ kind: "row-move", rowId: "b", fromIndex: 0, toIndex: 3 });
+    q.enqueue(cell("a", 2, 1));
+    scheduler.tick();
+    expect(flushed.map((p) => p.kind)).toEqual(["row-move", "cell-update"]);
+    expect(flushed[1]).toMatchObject({ value: 2, previousValue: 0 });
+  });
+
+  it("row-update is a barrier for later cell-updates and supersedes earlier ones", () => {
+    const { scheduler, flushed, q } = collect();
+    const row = (amount: number): Row => ({ id: "a", amount });
+    q.enqueue(cell("a", 1, 0));
+    q.enqueue({ kind: "row-update", rowId: "a", row: row(5), previousRow: row(1) });
+    q.enqueue(cell("a", 6, 5));
+    q.enqueue(cell("a", 7, 6));
+    scheduler.tick();
+    expect(flushed.map((p) => p.kind)).toEqual(["row-update", "cell-update"]);
+    expect(flushed[1]).toMatchObject({ value: 7, previousValue: 5 });
+  });
+
+  it("row-update does not remove patches queued before a structural patch", () => {
+    const { scheduler, flushed, q } = collect();
+    const row = (amount: number): Row => ({ id: "a", amount });
+    q.enqueue(cell("a", 1, 0));
+    q.enqueue({ kind: "row-insert", rowId: "a", row: row(1), index: 0 });
+    q.enqueue(cell("a", 2, 1));
+    q.enqueue({ kind: "row-update", rowId: "a", row: row(3), previousRow: row(2) });
+    scheduler.tick();
+    expect(flushed.map((p) => p.kind)).toEqual(["cell-update", "row-insert", "row-update"]);
+  });
+
+  it("matches a reference backward-scan implementation on random patch streams", () => {
+    // Reference: the original O(K^2) algorithm, kept here to pin the exact semantics.
+    const isStructural = (p: Patch<Row>): boolean =>
+      p.kind === "row-insert" || p.kind === "row-delete" || p.kind === "row-move";
+    const referenceEnqueue = (queue: Patch<Row>[], patch: Patch<Row>): void => {
+      const compactBefore = (rowId: string): void => {
+        for (let i = queue.length - 1; i >= 0; i -= 1) {
+          const p = queue[i]!;
+          if (isStructural(p) && "rowId" in p && p.rowId === rowId) break;
+          if (p.kind === "row-update" && p.rowId === rowId) queue.splice(i, 1);
+          else if (p.kind === "cell-update" && p.rowId === rowId) queue.splice(i, 1);
+        }
+      };
+      if (patch.kind === "cell-update") {
+        let coalesced: Patch<Row> = patch;
+        for (let i = queue.length - 1; i >= 0; i -= 1) {
+          const p = queue[i]!;
+          if (isStructural(p) && "rowId" in p && p.rowId === patch.rowId) break;
+          if (p.kind === "row-update" && p.rowId === patch.rowId) break;
+          if (p.kind === "cell-update" && p.rowId === patch.rowId && p.field === patch.field) {
+            coalesced = { ...patch, previousValue: p.previousValue };
+            queue.splice(i, 1);
+            break;
+          }
+        }
+        queue.push(coalesced);
+      } else if (patch.kind === "row-update" || patch.kind === "row-delete") {
+        compactBefore(patch.rowId);
+        queue.push(patch);
+      } else {
+        queue.push(patch);
+      }
+    };
+
+    let seed = 12345;
+    const random = (n: number): number => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed % n;
+    };
+    const rowIds = ["a", "b", "c"];
+    for (let round = 0; round < 200; round += 1) {
+      const { scheduler, flushed, q } = collect();
+      const expected: Patch<Row>[] = [];
+      const length = 1 + random(40);
+      for (let i = 0; i < length; i += 1) {
+        const rowId = rowIds[random(rowIds.length)]!;
+        const r: Row = { id: rowId, amount: i };
+        const roll = random(10);
+        const patch: Patch<Row> =
+          roll < 6
+            ? {
+                kind: "cell-update",
+                rowId,
+                field: random(2) ? "amount" : "id",
+                value: i,
+                previousValue: i - 1,
+              }
+            : roll < 7
+              ? { kind: "row-update", rowId, row: r, previousRow: r }
+              : roll < 8
+                ? { kind: "row-delete", rowId, row: r, index: i }
+                : roll < 9
+                  ? { kind: "row-insert", rowId, row: r, index: i }
+                  : { kind: "row-move", rowId, fromIndex: i, toIndex: i + 1 };
+        referenceEnqueue(expected, patch);
+        q.enqueue(patch);
+      }
+      scheduler.tick();
+      expect(flushed).toEqual(expected);
+    }
+  });
+});
+
 describe("createPatchQueue (backpressure)", () => {
   it("triggers internal invalidate and emits diagnostic when maxQueueSize is exceeded", () => {
     const scheduler = createManualScheduler();
