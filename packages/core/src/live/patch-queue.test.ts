@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Patch } from "../live/patch";
-import type { GridDiagnosticEvent } from "./diagnostic";
+import type { Patch } from "./patch";
+import type { GridDiagnosticEvent } from "../grid/diagnostic";
 import { createManualScheduler } from "../testing/manual-scheduler";
 import { createPatchQueue } from "./patch-queue";
 
