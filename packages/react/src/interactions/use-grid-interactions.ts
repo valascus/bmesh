@@ -22,6 +22,8 @@ import { cssEscape } from "./css-escape";
 import { attachDelegatedEvents } from "./delegated-events";
 import {
   createFocusController,
+  focusedRowIndexOf,
+  rememberFocusedRowIndex,
   targetOfElement,
   type FocusControllerRuntime,
 } from "./focus-controller";
@@ -214,6 +216,9 @@ export const createGridInteractions = <TRow>(
     rowIds: () => getNavigableRowIds(api.getSnapshot()),
     columnIds: () => getVisibleColumnIds(api.getSnapshot()),
     onCellFocus: (rowId, columnId) => {
+      const model = bodyModelOf(api, api.getSnapshot());
+      const index = model.absolute ? model.indexOf(rowId) : -1;
+      if (index >= 0) rememberFocusedRowIndex(api, rowId, index);
       const focused = api.getSnapshot().focusedCell;
       if (focused?.rowId === rowId && focused.columnId === columnId) return;
       api.focusCell(rowId, columnId);
@@ -345,9 +350,18 @@ export const createGridInteractions = <TRow>(
     if (rowId === undefined) return;
     const { columnId } = pendingMove;
     pendingMove = undefined;
-    focus.moveTo({ kind: "cell", rowId, columnId }, { focus: false });
-    focus.setAwaiting(true);
+    const keyboardInGrid = focus.hasFocus();
+    if (!focus.moveTo({ kind: "cell", rowId, columnId }, { focus: keyboardInGrid })) {
+      focus.setAwaiting(true);
+    }
     api._notifyRowFocus(rowId, "keyboard");
+  };
+
+  /** A row's body index; a retained row outside the loaded window uses its remembered index. */
+  const bodyIndexOf = (model: BodyModel, rowId: string): number => {
+    const index = model.indexOf(rowId);
+    if (index >= 0 || !model.absolute) return index;
+    return focusedRowIndexOf(api, rowId) ?? -1;
   };
 
   const runCommand = (command: GridCommand, target: FocusTarget, event: KeyEventLike): void => {
@@ -536,8 +550,8 @@ export const createGridInteractions = <TRow>(
         ? -1
         : target.kind === "control-row"
           ? Math.max(0, controls.indexOf(target.rowKey))
-          : controls.length + model.indexOf(target.rowId);
-    if (target.kind === "cell" && model.indexOf(target.rowId) < 0) return;
+          : controls.length + bodyIndexOf(model, target.rowId);
+    if (target.kind === "cell" && bodyIndexOf(model, target.rowId) < 0) return;
     const grid = focus.grid();
     const renderRow = target.kind === "cell" ? api.getRenderRow(target.rowId) : undefined;
     const editState =
@@ -698,7 +712,7 @@ export const createGridInteractions = <TRow>(
         focus.sweepNested();
       }
       settlePendingMove();
-      if (hadFocus) focus.restoreAfterStructureChange();
+      if (hadFocus || focus.hasFocus()) focus.restoreAfterStructureChange();
       else focus.ensureTabStop();
     });
   };
@@ -797,6 +811,9 @@ export const createGridInteractions = <TRow>(
         if (element === null) return;
         const target = focus.adopt(element);
         if (target?.kind === "cell") {
+          const model = bodyModelOf(api, api.getSnapshot());
+          const index = model.absolute ? model.indexOf(target.rowId) : -1;
+          if (index >= 0) rememberFocusedRowIndex(api, target.rowId, index);
           const focused = api.getSnapshot().focusedCell;
           if (focused?.rowId !== target.rowId || focused.columnId !== target.columnId) {
             if (isDataRow(target.rowId) || api.getRenderRow(target.rowId) !== undefined) {
@@ -827,7 +844,22 @@ export const createGridInteractions = <TRow>(
       },
     });
     const unsubscribe = api.subscribe(scheduleRestore);
+    // Rows mount after the publication (React commits, the row pool's frame): sweep each added
+    // subtree so a nested control never becomes a second tab stop (INV-12).
+    const observer =
+      typeof MutationObserver === "undefined"
+        ? undefined
+        : new MutationObserver((records) => {
+            const added: Node[] = [];
+            for (const record of records) for (const node of record.addedNodes) added.push(node);
+            if (added.length === 0) return;
+            focus.sweepNested(added);
+            // A keyboard target that waited for its row: focus it as soon as it mounts.
+            if (pendingMove !== undefined || focus.isAwaiting()) scheduleRestore();
+          });
+    observer?.observe(element, { childList: true, subtree: true });
     detach = () => {
+      observer?.disconnect();
       detachEvents();
       unsubscribe();
     };
