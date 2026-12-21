@@ -1,0 +1,134 @@
+# P2 perf push — production-React timing, gates, and what is left
+
+Phase v2-02 §4 gates, measured after the harness-fidelity work. Chromium (Playwright), CDP CPU
+throttle 4×, viewport 1600×1000, 100k flat synthetic rows, zero-latency adapter, this laptop.
+Timing runs on the **production** React build; commit counts come from a second, untimed pass on
+the profiling build (`dist-perf/profiling/`). "Now" is the median of 5 runs of
+`PERF_HOSTS=bmesh bun run test:perf:browser` (`perf/median.ts`; each run ~1.5 min). Deterministic
+counts are from `bun run test:perf:commits` (happy-dom).
+
+## Table
+
+| Metric                       |        P0 baseline | After grind (brief) |                                                                Now (median of 5) |                      Budget | Gate                                               |
+| ---------------------------- | -----------------: | ------------------: | -------------------------------------------------------------------------------: | --------------------------: | -------------------------------------------------- |
+| PF-SCROLL p95 (1 row/frame)  |           655.4 ms |             28.8 ms |                                                     37.4 ms (p50 28.2, p99 47.9) |                       12 ms | red, non-gating                                    |
+| PF-HSCROLL p95 (12 px/frame) |           278.2 ms |             38.0 ms |                                                               55.1 ms (p50 32.9) |                       10 ms | red, non-gating                                    |
+| PF-MOUNT (flat 100k)         |         509.6 ms ¹ |            164 ms ¹ |                                        152.4 ms ² (first-rows commit at 65.9 ms) |                       60 ms | red, council (D-31)                                |
+| PF-DOM (per grid)            |            8,083 ³ |             2,331 ³ |                                                                            1,339 |                       2,500 | **green, gating**                                  |
+| PF-COMMITS                   |  2 / window change |                   1 |                       1 per window change, 0 same window, 1/frame in the browser |                     ≤ 1 / 0 | **green, gating**                                  |
+| PF-CELLS                     |                  — |                   — | 2 renders per entered row (app renderers only; host cells 0), 0 for staying rows |           ≤ visible columns | **green, gating**                                  |
+| PF-OVERSCAN                  |                  — |                   — |                                49 mounted after a 1-row scroll (29 visible + 20) |   ≤ visible + 20 + retained | **green, gating**                                  |
+| PF-DRAG                      |                  — |                   — |                                                              0.8 commits / frame |                         ≤ 1 | **green, gating**                                  |
+| PF-FOCUS                     | 5,372 cell renders |                   — |                                           0 cell renders; 23.5 ms dispatch→paint | ≤ 2 cells; ≤ 3 ms scripting | renders green; scripting ms unmeasured, non-gating |
+| PF-SELECT                    |            51.5 ms |                   — |                     17.7 ms toggle, 24.8 ms select-all (to paint); 0 row renders |                ≤ 8 ms paint | red, non-gating                                    |
+
+¹ Profiling React, `root.render` → rAF-polled paint. ² Production React, `performance.measure` from
+`useGridApi` construction to the paint after the first data-row commit. ³ Whole document
+(`Memory.getDOMCounters`); "now" counts elements under the grid root, as §10.2 defines it (the
+document count is 2,339).
+
+The scroll and h-scroll numbers are **higher** than the brief's "now" column. Run-to-run spread on
+this laptop is large (single runs ranged 32–37 ms p95 for vertical and 48–55 ms for horizontal), and
+the absolute-offset driver (no `scrollTop +=` forced layout) plus the production build changed what
+is measured. Treat the brief's column as a different harness, not as a regression.
+
+### Reference workload (`perf-finance-split`, informational)
+
+`perf/browser/finance-split.perf.spec.ts`, two grids, 200k rows each, 120 ± 40 ms latency, production
+React, median of 5 runs:
+
+| Measure                                                |                           Value |
+| ------------------------------------------------------ | ------------------------------: |
+| Mount wall time (both grids painted, network included) |                        743.8 ms |
+| Main-thread busy during that window (network excluded) | 656.8 ms, about 328 ms per grid |
+| DOM nodes per grid                                     |                   2,038 / 2,039 |
+| Vertical scroll 1 row/frame, left grid                 |       p50 22.0 ms, p95 107.1 ms |
+| Horizontal scroll 12 px/frame, left grid               |          p50 1.5 ms, p95 3.5 ms |
+
+The finance fixture's vertical p95 is dominated by frames that land new blocks (a 50-row request cap
+and 120 ms latency): it is a P3 block-cache workload as much as a render one. Its horizontal scroll
+is within budget. The flat page's is not, which points at the 34-column, all-text flat fixture: see
+below.
+
+## Fixes and their deltas
+
+| Change                                                                                             | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Harness: production React for timing                                                               | Mount 180.1 → 143.1 ms on the same code (single runs, profiling → production). This is the 21 % the Step 0 trace predicted.                                                                                                                                                                                                                                                                                                                                                                                    |
+| Harness: marks from `useGridApi` construction, MutationObserver for the first-rows commit          | Removes the rAF polling delay. Now reports the first-rows commit separately (≈ 55–66 ms).                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Harness: absolute scroll offsets in the driver                                                     | Removes the forced layout per frame that `scrollTop +=` charged to the run.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Header, group rows and pinned-row panels: one `--bmesh-scroll-x` write per pane container (D-P2-1) | H-scroll neutral within noise (48.5 → 55.1 ms p95, one run vs a median of 5). The per-strip `transform` writes are gone: one write for the header pane, one per pinned panel, and one for the body.                                                                                                                                                                                                                                                                                                            |
+| **H-scroll double movement (bug)**                                                                 | Confirmed with a screenshot pair and a probe. At `scrollLeft = 300`, the header cell moved 300 px but the body cell moved 600 px, because native scroll and the strip translate both applied. Fixed with a sticky rows layer that is as wide as the viewport's client box, so native x-scroll no longer moves rows. Only the pane variable moves them (D-5 kept, no native x-scroll adopted). After the fix, the header and body cell are both at 680 px. Body pinned panes no longer need `position: sticky`. |
+
+The §4.2 mount fixes were not done in this push. These are: Body measured in a layout effect before
+`start()`, the first response published in the same task, a first commit of the visible columns with
+overscan in the next frame, and lazy header controls. The 75-minute budget went to harness fidelity
+and the double-movement bug.
+
+## Where the remaining time goes
+
+### PF-MOUNT (D-31 evidence)
+
+- **Definition:** per grid, visible rows, production React, `performance.measure("bmesh:mount")`.
+  It runs from the `bmesh:mount:start` mark, set when `useGridApi` constructs the api, to the paint
+  after the first data-row commit. Flat 100k, 4×, median of 3 per run and of 5 runs.
+- **Number:** 152.4 ms.
+- **Breakdown:**
+  - start → first data-row commit: 65.9 ms. This is scripting: React render and commit of 39 rows ×
+    (3 + window) cells, host-text writes, and the composer.
+  - first-rows commit → painted frame: about 86 ms. This is style, layout, pre-paint and paint for
+    about 1,340 nodes, plus the passive-effect resize commit and the fill commits that React runs
+    before that frame. In the Step 0 trace, style, layout and paint together were 103 ms
+    (38 % of busy time).
+- **Estimated floor after §4.2:**
+  - Scripting: a single data commit and a first commit of visible columns only should cut it to
+    about 35–45 ms.
+  - Rendering pipeline: with no positioners and no sticky panes, about 40–50 ms remains for one
+    1600 × 1000 grid at 4×.
+  - Total floor: about 80–95 ms.
+- **Proposal for the council:** reopen PF-MOUNT at **floor + 15 % ≈ 95–110 ms** per grid at 4×, to
+  be confirmed by one trace after the §4.2 fixes land. Unthrottled, the same measure is roughly a
+  quarter of this.
+- **What would be needed for 60 ms:** cut the first frame's rendering pipeline to ≤ 20 ms at 4×.
+  That likely means a smaller first paint (visible rows only, about 30 instead of 39, and visible
+  columns only), with no overscan until the next frame.
+
+### PF-SCROLL (37 ms p95 vs 12)
+
+- Commits are already at 1 per window change.
+- Step 0's trace attributes half of each frame to paint and layerization.
+- Not done here: a fresh production-build trace of the p95 frames. Run
+  `PERF_TRACE=1 bun x playwright test --config playwright.perf.config.ts trace-breakdown` after
+  `bun --cwd apps/examples x vite build --config vite.perf.config.ts --minify false`.
+- Expected levers:
+  - remove `.bmesh-cell-positioner` for host cells (it still wraps component cells);
+  - the sticky-pane removal above, now that rows do not move sideways (fewer layers per row);
+  - one row-state listener.
+- Floor estimate: about 10–14 ms at 4×. That is reachable, but only with paint work.
+
+### PF-HSCROLL (55 ms p95 vs 10)
+
+- React does about 0.03 commits per frame, so h-scroll is not React work.
+- Each frame, the `--bmesh-scroll-x` change restyles every strip and **repaints** every visible
+  cell's text, because the strips are not composited.
+- The finance fixture's 12 visible main columns scroll at 3.5 ms p95. The flat fixture's 34 text
+  columns (about 1,300 cells) do not.
+- Next lever, which stays inside D-5: `will-change: transform` on the pane strips, so a frame is a
+  compositor-only move.
+  - It must be measured against layerization cost (39 layers).
+  - If it misses 10 ms, native x-scroll is the D-P2-1 fallback, which needs owner approval.
+
+### PF-SELECT (17.7 / 24.8 ms vs 8)
+
+- 0 row renders.
+- Select-all re-renders only the mounted rows' app-renderer cells (78 = 39 × 2).
+- The time to paint is mostly the paint of the selection style on all mounted rows at 4×.
+- Not traced in this push.
+
+## Gating set in `perf/budgets.ts`
+
+- **Gating** (green): PF-COMMITS, PF-CELLS, PF-OVERSCAN, PF-DOM and PF-DRAG.
+- **Non-gating:**
+  - PF-SCROLL, PF-HSCROLL and PF-SELECT: red, see above.
+  - PF-FOCUS: scripting ms is not measured yet.
+  - PF-MOUNT: council, D-31.

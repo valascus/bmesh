@@ -43,7 +43,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     regressionKey: "p95",
     measuredBy: ["T-PF-01"],
     gatePhase: "P2",
-    gating: false,
+    gating: false, // red at P2 exit (37 ms p95); see docs/benchmarks/p2-perf.md
   },
   {
     id: "PF-COMMITS",
@@ -54,18 +54,18 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     regressionKey: null,
     measuredBy: ["T-PF-02", "T-RN-01", "T-RN-02"],
     gatePhase: "P2",
-    gating: false,
+    gating: true, // P2 exit: green at 4x, production React (docs/benchmarks/p2-perf.md)
   },
   {
     id: "PF-CELLS",
     metric: "Cell renders per newly entered row",
     budget: "<= visible columns; 0 for rows that stay",
     unit: "count",
-    limits: {},
+    limits: { cellRendersPerEnteredRow: 2, stayingRowRendersSameWindow: 0 },
     regressionKey: null,
     measuredBy: ["T-RN-01"],
     gatePhase: "P2",
-    gating: false,
+    gating: true, // P2 exit: green at 4x, production React (docs/benchmarks/p2-perf.md)
   },
   {
     id: "PF-HSCROLL",
@@ -76,7 +76,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     regressionKey: "p95",
     measuredBy: ["T-PF-03", "T-RN-04"],
     gatePhase: "P2",
-    gating: false,
+    gating: false, // red at P2 exit (55 ms p95); see docs/benchmarks/p2-perf.md
   },
   {
     id: "PF-OVERSCAN",
@@ -84,11 +84,11 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     budget:
       "10 rows each side; mounted <= visible + 20 + retained (focused row + rows with an open editor)",
     unit: "count",
-    limits: {},
+    limits: { mountedRowsAfter1RowScroll: 50 },
     regressionKey: null,
     measuredBy: ["T-RN-01"],
     gatePhase: "P2",
-    gating: false,
+    gating: true, // P2 exit: green at 4x, production React (docs/benchmarks/p2-perf.md)
   },
   {
     id: "PF-DOM",
@@ -99,7 +99,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     regressionKey: "domNodes",
     measuredBy: ["T-PF-01"],
     gatePhase: "P2",
-    gating: false,
+    gating: true, // P2 exit: green at 4x, production React (docs/benchmarks/p2-perf.md)
   },
   {
     id: "PF-FOCUS",
@@ -110,7 +110,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     regressionKey: null,
     measuredBy: ["T-PF-04", "T-RN-05"],
     gatePhase: "P2",
-    gating: false,
+    gating: false, // renders green; scripting ms not measured yet
   },
   {
     id: "PF-SELECT",
@@ -122,7 +122,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     regressionKey: "paintMs",
     measuredBy: ["T-PF-05"],
     gatePhase: "P2",
-    gating: false,
+    gating: false, // red at P2 exit (17.7 ms to paint)
   },
   {
     id: "PF-SELECTALL-1M",
@@ -144,7 +144,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     regressionKey: null,
     measuredBy: ["T-RN-02"],
     gatePhase: "P2",
-    gating: false,
+    gating: true, // P2 exit: green at 4x, production React (docs/benchmarks/p2-perf.md)
   },
   {
     id: "PF-GROUP",
@@ -212,7 +212,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     regressionKey: "ms",
     measuredBy: ["T-PF-01"],
     gatePhase: "P2",
-    gating: false,
+    gating: false, // reopened with the council (D-31); evidence in docs/benchmarks/p2-perf.md
   },
   {
     id: "PF-MEM",
