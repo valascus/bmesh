@@ -14,8 +14,9 @@ import { dirname, resolve } from "node:path";
 import { act, cleanup, render } from "@testing-library/react";
 import { useLayoutEffect, useState } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createGrid, type GridApi } from "@bmesh/core";
+import { createGrid, interactionOf, type GridApi } from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
+import { mainPrefixOf, visibleColumnRange } from "../components/horizontal-window";
 import { useGridApi } from "../hooks/use-grid-api";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import {
@@ -144,7 +145,7 @@ const measure = async (
   name: string,
   adapter: SyntheticAdapter,
   action: () => void | Promise<void>,
-): Promise<void> => {
+): Promise<RenderTally> => {
   await settle();
   expectIdle(`${name} (before)`);
   resetTally();
@@ -155,7 +156,9 @@ const measure = async (
   });
   await settle();
   expectIdle(`${name} (after)`);
-  record(name, readTally(), adapter.calls - callsBefore, customCellRenders);
+  const tally = readTally();
+  record(name, tally, adapter.calls - callsBefore, customCellRenders);
+  return tally;
 };
 
 const scrollTo = (top: number, left?: number): void => {
@@ -457,17 +460,479 @@ describe("render budgets (deterministic, happy-dom)", () => {
   });
 });
 
-// Phase v2-02 Step 0 placeholders (allowed by PENDING_TODO_IDS in scripts/lint/check-invariants.ts).
-describe("P2 render layer gates (pending)", () => {
-  it.todo(
-    "T-RN-01 a 1-row scroll renders only entered rows, ≤ visible columns each; mounted ≤ visible + 20 + retained",
+// ── Phase v2-02 acceptance tests: INV-9 render budgets (T-RN-01..05, 07, 09..11) ──────────────
+
+/** Row elements of the Body (header and state rows excluded), in DOM order. */
+const bodyRows = (): HTMLElement[] =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>(".bmesh-viewport [role='row'][data-bmesh-row-id]"),
   );
-  it.todo("T-RN-02 drag-select commits ≤ 1 per frame; a same-window scroll commits 0");
-  it.todo("T-RN-03 the header and chrome never re-render on vertical scroll");
-  it.todo("T-RN-04 horizontal scroll inside the column window renders 0 rows and 0 cells");
-  it.todo("T-RN-05 a focus move re-renders ≤ 2 cells");
-  it.todo("T-RN-07 live patches re-render only the patched cells");
-  it.todo("T-RN-09 row styling through the composer leaves no recycle leaks");
-  it.todo("T-RN-10 pinned columns render one row element per row");
-  it.todo("T-RN-11 custom cell renderers do not remount on parent identity changes");
+const idOf = (row: HTMLElement): string => row.getAttribute("data-bmesh-row-id") ?? "";
+const mountedIds = (): string[] => bodyRows().map(idOf);
+const rowEl = (rowId: string): HTMLElement => {
+  const el = bodyRows().find((row) => idOf(row) === rowId);
+  if (!el) throw new Error(`row ${rowId} is not mounted`);
+  return el;
+};
+const cellEl = (rowId: string, columnId: string): HTMLElement => {
+  const el = rowEl(rowId).querySelector<HTMLElement>(`[data-bmesh-column-id="${columnId}"]`);
+  if (!el) throw new Error(`cell ${rowId}/${columnId} is not mounted`);
+  return el;
+};
+
+const VISIBLE_ROWS = Math.ceil(VIEWPORT_HEIGHT / ROW_HEIGHT);
+const PREFETCH_COLUMNS = 3;
+const CUSTOM_COLUMNS = overlays.length;
+
+/** Columns visible at `scrollLeft` (pinned panes + the main columns that intersect the viewport). */
+const visibleColumnCount = (api: GridApi<PerfRow>, scrollLeft = 0): number => {
+  const { columnLayout } = api.getSnapshot();
+  const [first, last] = visibleColumnRange(mainPrefixOf(columnLayout), scrollLeft, VIEWPORT_WIDTH);
+  return columnLayout.visibleStart.length + columnLayout.visibleEnd.length + (last - first + 1);
+};
+
+describe("P2 render layer gates (INV-9)", () => {
+  it("T-RN-01 a 1-row scroll renders only entered rows, ≤ visible columns each; mounted ≤ visible + 20 + retained", async () => {
+    const ctx = await mount();
+    const api = ctx.api();
+    const totalColumns = api.getSnapshot().columnLayout.visibleMain.length;
+    // The mounted column window is the visible columns plus the prefetch on each side.
+    const cellBudget = visibleColumnCount(api) + 2 * PREFETCH_COLUMNS;
+    expect(cellBudget).toBeLessThan(totalColumns);
+
+    // PF-OVERSCAN: visible + 10 rows each side (+ retained: none yet).
+    const bound = VISIBLE_ROWS + 20;
+    expect(mountedIds().length).toBeGreaterThan(VISIBLE_ROWS);
+    expect(mountedIds().length).toBeLessThanOrEqual(bound);
+
+    const before = new Set(mountedIds());
+    const tally = await measure("T-RN-01 scroll 1 row", ctx.adapter, () => scrollTo(ROW_HEIGHT));
+    const entered = mountedIds().filter((id) => !before.has(id));
+    expect(entered.length).toBe(1);
+    expect(mountedIds().length).toBeLessThanOrEqual(bound);
+
+    // PF-CELLS: only the entered row renders; rows that stay render 0 times.
+    expect(tally.renders.VirtualRow ?? 0).toBe(entered.length);
+    expect(tally.mounts.VirtualRow ?? 0).toBe(entered.length);
+    expect(customCellRenders).toBeLessThanOrEqual(entered.length * CUSTOM_COLUMNS);
+    expect(tally.renders.CustomCell ?? 0).toBeLessThanOrEqual(entered.length * CUSTOM_COLUMNS);
+    for (const id of entered) {
+      const cells = rowEl(id).querySelectorAll("[role='gridcell']").length;
+      expect(cells, `cells of ${id}`).toBeLessThanOrEqual(cellBudget);
+    }
+
+    // Ten more single-row steps: the bound holds at every step and each step enters one row.
+    for (let step = 2; step <= 11; step += 1) {
+      const seen = new Set(mountedIds());
+      resetTally();
+      await act(async () => scrollTo(ROW_HEIGHT * step));
+      await settle();
+      expect(mountedIds().length, `step ${step}`).toBeLessThanOrEqual(bound);
+      const fresh = mountedIds().filter((id) => !seen.has(id));
+      expect(readTally().renders.VirtualRow ?? 0, `step ${step}`).toBe(fresh.length);
+    }
+  });
+
+  it("T-RN-01 the focused row is retained outside the window and counts toward the bound", async () => {
+    const ctx = await mount();
+    const api = ctx.api();
+    const focusedId = api.getSnapshot().rows[0]!.rowId;
+    await act(async () => {
+      api.focusCell(focusedId, "amount");
+    });
+    await settle();
+    await act(async () => scrollTo(ROW_HEIGHT * 5_000));
+    await settle();
+    const ids = mountedIds();
+    expect(ids).toContain(focusedId); // E-31: retained
+    const retained = 1;
+    expect(ids.length).toBeLessThanOrEqual(VISIBLE_ROWS + 20 + retained);
+  });
+
+  it("T-RN-02 a same-window scroll commits 0; a window change commits ≤ 1 per frame", async () => {
+    const ctx = await mount();
+    await act(async () => scrollTo(ROW_HEIGHT * 20));
+    await settle();
+
+    // Same row window: 0 commits, 0 renders.
+    const same = await measure("T-RN-02 same window", ctx.adapter, () =>
+      scrollTo(ROW_HEIGHT * 20 + 5),
+    );
+    expect(same.commits).toBe(0);
+    expect(same.renders.VirtualRow ?? 0).toBe(0);
+
+    // One row per frame, and a wheel tick (100 px) per frame: ≤ 1 commit each.
+    let top = ROW_HEIGHT * 20;
+    for (const delta of [ROW_HEIGHT, ROW_HEIGHT, 100, 100, 100, ROW_HEIGHT]) {
+      top += delta;
+      resetTally();
+      await act(async () => scrollTo(top));
+      await settle();
+      expect(readTally().commits, `scroll to ${top}`).toBeLessThanOrEqual(1);
+    }
+
+    // Several scroll events inside one frame coalesce into one publication.
+    await settle();
+    resetTally();
+    await act(async () => {
+      for (let i = 1; i <= 5; i += 1) scrollTo(top + ROW_HEIGHT * i);
+    });
+    await settle();
+    expect(readTally().commits).toBeLessThanOrEqual(1);
+  });
+
+  it("T-RN-02 drag-select commits ≤ 1 per frame", async () => {
+    const ctx = await mount();
+    const api = ctx.api();
+    const [a, b, c] = api
+      .getSnapshot()
+      .rows.slice(3, 6)
+      .map((row) => row.rowId) as [string, string, string];
+    const fire = (type: string, el: Element, x: number, y: number): void => {
+      el.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX: x,
+          clientY: y,
+          pointerType: "mouse",
+        }),
+      );
+    };
+    await act(async () => fire("pointerdown", cellEl(a, "account"), 100, 100));
+    await settle();
+
+    // Frame 1..4: three pointermoves per frame (over different cells), one commit at most.
+    const targets = [cellEl(b, "account"), cellEl(c, "account"), cellEl(b, "amount")];
+    for (let frame = 1; frame <= 4; frame += 1) {
+      resetTally();
+      await act(async () => {
+        targets.forEach((target, i) => fire("pointermove", target, 100 + frame * 10 + i, 120 + i));
+      });
+      await settle();
+      expect(readTally().commits, `drag frame ${frame}`).toBeLessThanOrEqual(1);
+    }
+    // The drag did select a multi-cell range (the test is not vacuous).
+    const selection = api.getSnapshot().selection;
+    expect(selection.kind === "explicit" ? (selection.ranges?.length ?? 0) : 0).toBeGreaterThan(0);
+    await act(async () => fire("pointerup", cellEl(c, "account"), 150, 130));
+    await settle();
+  });
+
+  it("T-RN-03 the header and chrome never re-render on vertical scroll", async () => {
+    const adapter = createSyntheticAdapter({ rowCount: 100_000 });
+    const api = createGrid<PerfRow>({
+      adapter,
+      getRowId: perfGetRowId,
+      columns: overlays,
+      rowHeight: ROW_HEIGHT,
+      scheduler,
+      enabled: false,
+    });
+    let toolbarRenders = 0;
+    let bannerRenders = 0;
+    const Toolbar = () => {
+      toolbarRenders += 1;
+      return (
+        <div role="toolbar" aria-label="Tools">
+          <button type="button">Add</button>
+        </div>
+      );
+    };
+    const Chrome = () => {
+      useLayoutEffect(() => {
+        api.start();
+        return () => api.destroy();
+      }, []);
+      return (
+        <BMesh
+          api={api}
+          aria-label="Items"
+          toolbar={<Toolbar />}
+          footer="count"
+          overlay={<span>bulk</span>}
+          renderBanner={() => {
+            bannerRenders += 1;
+            return <span>stale</span>;
+          }}
+        />
+      );
+    };
+    render(<Chrome />);
+    await settle();
+    expect(document.querySelector("[role='columnheader']")).not.toBeNull();
+    expect(document.querySelector(".bmesh-footer")).not.toBeNull();
+
+    toolbarRenders = 0;
+    bannerRenders = 0;
+    const headerEl = document.querySelector(".bmesh-header");
+    const tally = await measure("T-RN-03 scroll 20 rows", adapter, () => scrollTo(ROW_HEIGHT * 20));
+    // The body did re-render (the scroll was real) ...
+    expect(tally.renders.VirtualRow ?? 0).toBeGreaterThan(0);
+    // ... and nothing outside it did: no header, header cell, footer, toolbar, overlay or banner.
+    const bodyComponents = new Set([
+      "VirtualRow",
+      "CustomCell",
+      "BodyRows",
+      "RetainedRows",
+      "GroupRow",
+      "GroupRowItem",
+      "DetailRow",
+      "PinnedColumnPane",
+      "Viewport",
+      "Bands",
+      "BMeshBody",
+      "Body",
+    ]);
+    const chrome = Object.keys(tally.renders).filter((name) => !bodyComponents.has(name));
+    expect(chrome, `components re-rendered on scroll: ${chrome.join(", ")}`).toEqual([]);
+    expect(toolbarRenders).toBe(0);
+    expect(bannerRenders).toBe(0);
+    expect(document.querySelector(".bmesh-header")).toBe(headerEl); // same element, never remounted
+  });
+
+  it("T-RN-04 a horizontal scroll inside the column window renders 0 rows and 0 cells", async () => {
+    const ctx = await mount();
+    const firstRow = bodyRows()[0]!;
+    const cellsBefore = Array.from(firstRow.querySelectorAll("[role='gridcell']"));
+    const pane = document.querySelector<HTMLElement>(".bmesh-viewport-spacer")!;
+
+    for (const left of [40, 120, 200]) {
+      const tally = await measure(`T-RN-04 h-scroll ${left}px`, ctx.adapter, () =>
+        scrollTo(0, left),
+      );
+      expect(tally.commits, `scrollLeft ${left}`).toBe(0);
+      expect(tally.renders.VirtualRow ?? 0).toBe(0);
+      expect(tally.renders.CustomCell ?? 0).toBe(0);
+      // One CSS-variable write on the pane moves every row (D-5), not one write per row.
+      expect(pane.style.getPropertyValue("--bmesh-scroll-x")).toBe(`${-left}px`);
+    }
+    // The very same cell elements are still mounted.
+    expect(Array.from(firstRow.querySelectorAll("[role='gridcell']"))).toEqual(cellsBefore);
+
+    // Crossing the window edge does re-window the columns (the test is not vacuous), and the
+    // mounted cell count stays within the column window.
+    const crossing = await measure("T-RN-04 h-scroll across the window", ctx.adapter, () =>
+      scrollTo(0, 1_500),
+    );
+    expect(crossing.renders.VirtualRow ?? 0).toBeGreaterThan(0);
+    const budget = visibleColumnCount(ctx.api(), 1_500) + 2 * PREFETCH_COLUMNS;
+    expect(firstRow.querySelectorAll("[role='gridcell']").length).toBeLessThanOrEqual(budget);
+  });
+
+  it("T-RN-05 a focus move re-renders ≤ 2 cells", async () => {
+    const ctx = await mount();
+    const api = ctx.api();
+    const [r0, r1, r2] = api.getSnapshot().rows.map((row) => row.rowId) as [string, string, string];
+    const down = (): void => {
+      viewportEl().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    };
+    // A host (default text) column, then an app-renderer column: both stay within the budget.
+    for (const columnId of ["amount", "status"]) {
+      await act(async () => {
+        api.focusCell(r0, columnId);
+      });
+      const tally = await measure(`T-RN-05 focus ${columnId}`, ctx.adapter, down);
+      const cellRenders = (tally.renders.CustomCell ?? 0) + (tally.renders.DefaultTextCell ?? 0);
+      expect(cellRenders, columnId).toBeLessThanOrEqual(2);
+      expect(tally.renders.VirtualRow ?? 0, columnId).toBeLessThanOrEqual(2);
+      expect(api.getSnapshot().focusedCell).toEqual({ rowId: r1, columnId });
+      expect(cellEl(r1, columnId).getAttribute("data-bmesh-focused")).toBe("true");
+      expect(cellEl(r0, columnId).hasAttribute("data-bmesh-focused")).toBe(false);
+      // Nothing else was touched: the row below the new focus kept its markers.
+      expect(cellEl(r2, columnId).hasAttribute("data-bmesh-focused")).toBe(false);
+    }
+  });
+
+  it("T-RN-07 an open-row change re-renders only the old and new rows", async () => {
+    const ctx = await mount();
+    const api = ctx.api();
+    const ids = api.getSnapshot().rows.map((row) => row.rowId);
+    const [oldId, newId] = [ids[4]!, ids[9]!];
+    const host = interactionOf(api);
+    const touched = new Set<string>();
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        const row = (record.target as Element).closest?.("[data-bmesh-row-id]");
+        if (row) touched.add(idOf(row as HTMLElement));
+      }
+    });
+    observer.observe(document.querySelector(".bmesh-viewport")!, {
+      attributes: true,
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+
+    const open = async (name: string, rowId: string): Promise<RenderTally> => {
+      touched.clear();
+      const tally = await measure(name, ctx.adapter, () => host.setOpenRow(rowId, "api"));
+      for (const record of observer.takeRecords()) {
+        const row = (record.target as Element).closest?.("[data-bmesh-row-id]");
+        if (row) touched.add(idOf(row as HTMLElement));
+      }
+      return tally;
+    };
+
+    const first = await open("T-RN-07 open row 1", oldId);
+    expect(first.renders.VirtualRow ?? 0).toBeLessThanOrEqual(1);
+    expect([...touched]).toEqual([oldId]);
+    expect(rowEl(oldId).getAttribute("aria-current")).toBe("true");
+    expect(rowEl(oldId).classList.contains("bmesh-row-open")).toBe(true);
+
+    const second = await open("T-RN-07 open row 2", newId);
+    expect(second.renders.VirtualRow ?? 0).toBeLessThanOrEqual(2);
+    expect(second.renders.CustomCell ?? 0).toBeLessThanOrEqual(2 * CUSTOM_COLUMNS);
+    expect([...touched].sort()).toEqual([newId, oldId].sort());
+    expect(rowEl(newId).getAttribute("aria-current")).toBe("true");
+    expect(rowEl(oldId).hasAttribute("aria-current")).toBe(false);
+    expect(rowEl(oldId).classList.contains("bmesh-row-open")).toBe(false);
+    // Exactly one open row in the whole DOM.
+    expect(document.querySelectorAll("[aria-current='true']")).toHaveLength(1);
+    observer.disconnect();
+  });
+
+  it("T-RN-09 row styling through the composer leaves no recycle leaks", async () => {
+    const ctx = await mount();
+    const api = ctx.api();
+    const ids = api.getSnapshot().rows.map((row) => row.rowId);
+    const styled = ids[3]!;
+    await act(async () => {
+      api.setSelection({ kind: "explicit", rowIds: new Set([styled]) });
+      api.highlight([styled], "side-token");
+      interactionOf(api).setOpenRow(styled, "api");
+    });
+    await settle();
+    const row = rowEl(styled);
+    expect(row.classList.contains("bmesh-row-selected")).toBe(true);
+    expect(row.classList.contains("bmesh-row-open")).toBe(true);
+    expect(row.classList.contains("side-token")).toBe(true);
+
+    // Scroll the styled row out of the window and back: it is remounted from scratch, and no
+    // other row (new ones included) carries its styling.
+    await act(async () => scrollTo(ROW_HEIGHT * 60_000));
+    await settle();
+    expect(mountedIds()).not.toContain(styled);
+    const leaked = (): string[] =>
+      bodyRows()
+        .filter(
+          (el) =>
+            idOf(el) !== styled &&
+            (el.classList.contains("bmesh-row-selected") ||
+              el.classList.contains("bmesh-row-open") ||
+              el.classList.contains("side-token") ||
+              el.hasAttribute("aria-selected") ||
+              el.hasAttribute("aria-current")),
+        )
+        .map(idOf);
+    expect(leaked()).toEqual([]);
+    await act(async () => scrollTo(0));
+    await settle();
+    expect(rowEl(styled).classList.contains("bmesh-row-selected")).toBe(true);
+    expect(leaked()).toEqual([]);
+
+    // Clearing every facet removes every owned class and attribute from the live row.
+    await act(async () => {
+      api.setSelection({ kind: "explicit", rowIds: new Set() });
+      api.clearHighlight("side-token");
+      interactionOf(api).setOpenRow(undefined, "api");
+    });
+    await settle();
+    for (const el of bodyRows()) {
+      expect(el.classList.contains("bmesh-row-selected"), idOf(el)).toBe(false);
+      expect(el.classList.contains("bmesh-row-open"), idOf(el)).toBe(false);
+      expect(el.classList.contains("side-token"), idOf(el)).toBe(false);
+      expect(el.hasAttribute("aria-current"), idOf(el)).toBe(false);
+      expect(el.hasAttribute("aria-selected"), idOf(el)).toBe(false);
+    }
+
+    // A re-sort moves row ids to other positions: every row's aria-rowindex follows its position.
+    await act(async () => {
+      api.setSort([{ field: "amount", direction: "desc" }]);
+    });
+    await settle();
+    const indices = bodyRows().map((el) => Number(el.getAttribute("aria-rowindex")));
+    expect(indices.length).toBeGreaterThan(0);
+    expect(new Set(indices).size).toBe(indices.length); // no two rows share an index
+    expect(indices).toEqual([...indices].sort((a, b) => a - b));
+  });
+
+  it("T-RN-10 pinned columns render one row element per row", async () => {
+    const ctx = await mount();
+    const api = ctx.api();
+    await act(async () => {
+      expect(api.setColumnPinning("account", "start").ok).toBe(true);
+      expect(api.setColumnPinning("status", "end").ok).toBe(true);
+    });
+    await settle();
+    const ids = mountedIds();
+    expect(ids.length).toBeGreaterThan(VISIBLE_ROWS);
+    expect(new Set(ids).size).toBe(ids.length);
+    // No duplicate row element for any id anywhere in the document (not one per pane).
+    for (const id of ids) {
+      expect(document.querySelectorAll(`[data-bmesh-row-id="${id}"]`), id).toHaveLength(1);
+    }
+    expect(document.querySelectorAll(".bmesh-viewport [role='row']")).toHaveLength(ids.length);
+    // The single row element holds its start pane, main strip and end pane, one cell per column.
+    const row = rowEl(ids[0]!);
+    expect(
+      row.querySelector("[data-pinned-pane='start'] [data-bmesh-column-id='account']"),
+    ).not.toBeNull();
+    expect(
+      row.querySelector("[data-pinned-pane='end'] [data-bmesh-column-id='status']"),
+    ).not.toBeNull();
+    expect(row.querySelectorAll("[data-bmesh-column-id='account']")).toHaveLength(1);
+    expect(row.querySelectorAll("[data-bmesh-column-id='status']")).toHaveLength(1);
+  });
+
+  it("T-RN-11 custom cell renderers do not remount on parent identity changes", async () => {
+    let mounts = 0;
+    let unmounts = 0;
+    const Probe = ({ value }: { value: unknown }) => {
+      useLayoutEffect(() => {
+        mounts += 1;
+        return () => {
+          unmounts += 1;
+        };
+      }, []);
+      return <span data-probe="">{String(value)}</span>;
+    };
+    const adapter = createSyntheticAdapter({ rowCount: 100_000 });
+    let api: GridApi<PerfRow> | undefined;
+    const Host = () => {
+      const [, setTick] = useState(0);
+      forceParentRender = () => setTick((tick) => tick + 1);
+      // Fresh overlay objects with fresh renderer closures on every render.
+      const columns: ReactColumnOverlay<PerfRow>[] = [
+        { id: "status", renderCell: ({ value }) => <Probe value={value} /> },
+        { id: "c06", renderCell: ({ value }) => <Probe value={value} /> },
+      ];
+      api = useGridApi<PerfRow>({
+        adapter,
+        getRowId: perfGetRowId,
+        columns,
+        rowHeight: ROW_HEIGHT,
+      });
+      return <BMesh api={api} aria-label="Items" />;
+    };
+    render(<Host />);
+    await settle();
+    const mountedBefore = mounts;
+    expect(mountedBefore).toBeGreaterThan(0);
+    const probes = Array.from(document.querySelectorAll("[data-probe]"));
+    expect(probes.length).toBe(mountedBefore);
+
+    resetTally();
+    for (let i = 0; i < 10; i += 1) {
+      await act(async () => {
+        forceParentRender?.();
+      });
+      await settle();
+    }
+    expect(mounts).toBe(mountedBefore);
+    expect(unmounts).toBe(0);
+    expect(readTally().mounts.CustomCell ?? 0).toBe(0);
+    // The very same DOM nodes: the cells were never replaced.
+    expect(Array.from(document.querySelectorAll("[data-probe]"))).toEqual(probes);
+  }, 30_000);
 });
