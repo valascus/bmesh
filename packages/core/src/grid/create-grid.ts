@@ -9,7 +9,6 @@ import type {
   Range,
   SortClause,
 } from "../adapter/query";
-import type { ExportSelectionPayload } from "../adapter/export-request";
 import type { ColumnFilterModel, ColumnFiltersState } from "../filtering/column-filter-model";
 import {
   getColumnFilterOperators,
@@ -23,7 +22,7 @@ import {
   type GridStateSelection,
   type Selection,
 } from "../selection/selection";
-import { buildAllMatchingScope } from "../selection/all-matching-scope";
+import { createSelectionStore, emptySelection } from "../selection/selection-store";
 import type { ColumnLayoutState } from "./column-layout";
 import type { NormalizedColumn } from "./column-overlay";
 import type { RowFormatConfig } from "./conditional-format";
@@ -41,7 +40,6 @@ import type {
   FetchScheduler,
   GroupTree,
   LiveController,
-  SelectionStore,
   GridContext,
   QueryController,
   ResetKind,
@@ -1646,100 +1644,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     });
   };
 
-  // ─── Selection facade (P1.0 seam: SelectionStore wrapper) ──────────────────────
-  const emptySelection = (): Selection<TRow> => ({ kind: "explicit", rowIds: new Set<string>() });
-  const selection: SelectionStore<TRow> = {
-    get: () => subscriptionsStore.getSnapshot().selection,
-    set(next, source) {
-      const previousSelection = subscriptionsStore.getSnapshot().selection;
-      if (selectionsEqual(previousSelection, next)) return;
-      subscriptionsStore.update((s) => ({ ...s, selection: next }));
-      events.selectionChange.emit({ selection: next, previousSelection, source });
-    },
-    pruneDeleted(deletedRowId) {
-      const current = subscriptionsStore.getSnapshot().selection;
-      if (current.kind === "explicit") {
-        if (!current.rowIds.has(deletedRowId) && current.rowAnchorId !== deletedRowId) return;
-        const rowIds = new Set(current.rowIds);
-        rowIds.delete(deletedRowId);
-        const next: Selection<TRow> = { kind: "explicit", rowIds };
-        if (current.ranges) next.ranges = current.ranges;
-        if (current.rowAnchorId !== undefined && current.rowAnchorId !== deletedRowId) {
-          next.rowAnchorId = current.rowAnchorId;
-        }
-        selection.set(next, "patch");
-        return;
-      }
-      if (!current.excludedRowIds.has(deletedRowId)) return;
-      const excludedRowIds = new Set(current.excludedRowIds);
-      excludedRowIds.delete(deletedRowId);
-      selection.set({ kind: "all-matching", scope: current.scope, excludedRowIds }, "patch");
-    },
-    // A view-query change auto-clears an all-matching selection ONLY when the effective filter
-    // actually changes (T0.3 / ADR-0011): the matched set depends solely on the effective filter,
-    // so sort/groupBy/aggregations changes must NOT drop a select-all-across-pages selection.
-    // Explicit selections are kept untouched.
-    onQueryCommitted(commit) {
-      if (commit.filterChanged && selection.get().kind === "all-matching") {
-        selection.set(emptySelection(), "view-change");
-      }
-    },
-    // All-matching ingress invariant (T0.3 + design §5 Phase 12 edge c): a restored all-matching
-    // scope is only honored when (1) the adapter supports `selectAllAcrossPages` AND (2) its
-    // filter canonically equals the effective filter; otherwise the restore auto-clears.
-    resolveRestored(restored, filter) {
-      if (
-        restored.kind === "all-matching" &&
-        (!ctx.capabilities().selectAllAcrossPages ||
-          !filtersCanonicallyEqual(restored.scope.filter, filter))
-      ) {
-        return emptySelection();
-      }
-      return restored;
-    },
-    api: {
-      setSelection(next) {
-        const guard = ensureNotDestroyed();
-        if (guard) return guard;
-        if (next.kind === "all-matching") {
-          if (!ctx.capabilities().selectAllAcrossPages) {
-            return err(
-              gridError(
-                "validation",
-                "Adapter does not support all-matching selection across pages.",
-              ),
-            );
-          }
-          if (!filtersCanonicallyEqual(next.scope.filter, query.committed().filter)) {
-            return err(
-              gridError(
-                "validation",
-                "All-matching selection scope filter must equal the active filter.",
-              ),
-            );
-          }
-        }
-        selection.set(next, "api");
-        return ok(undefined);
-      },
-      selectAllMatching() {
-        const guard = ensureNotDestroyed();
-        if (guard) return guard;
-        if (!ctx.capabilities().selectAllAcrossPages) {
-          return err(
-            gridError(
-              "validation",
-              "Adapter does not support all-matching selection across pages.",
-            ),
-          );
-        }
-        const scope = buildAllMatchingScope<TRow>({
-          getEffectiveFilter: () => query.committed().filter,
-        });
-        return api.setSelection({ kind: "all-matching", scope, excludedRowIds: new Set<string>() });
-      },
-    },
-  };
+  // ─── Selection (stream a: createSelectionStore, legacy wrapper) ─────────────────
+  const selection = createSelectionStore<TRow>({
+    ctx,
+    store: subscriptionsStore,
+    effectiveFilter: () => query.committed().filter,
+    isDestroyed: () => destroyed,
+  });
 
   // ─── Live (stream d: createLiveController) ─────────────────────────────────────
   // Projection writes live needs; stays a local facade until the projection module is extracted.
@@ -2130,37 +2041,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     return ok(undefined);
   };
 
-  const buildExportSelectionPayload = (
-    effectiveFilter: FilterExpr<TRow> | undefined,
-  ): AdapterResult<ExportSelectionPayload> => {
-    const current = selection.get();
-    if (current.kind === "explicit") {
-      return ok({ kind: "explicit", rowIds: [...current.rowIds] });
-    }
-    // All-matching: the matched set is defined by request.filter; assert the originating
-    // selection scope filter canonically equals the effective filter (T0.8 invariant).
-    const selectionFilter = current.scope.filter;
-    const left = canonicalizeViewQuery({
-      range: { kind: "offset", offset: 0, limit: 1 },
-      ...(selectionFilter !== undefined ? { filter: selectionFilter } : {}),
-    });
-    const right = canonicalizeViewQuery({
-      range: { kind: "offset", offset: 0, limit: 1 },
-      ...(effectiveFilter !== undefined ? { filter: effectiveFilter } : {}),
-    });
-    if (!left.ok) return left;
-    if (!right.ok) return right;
-    if (left.value !== right.value) {
-      return err(
-        gridError(
-          "validation",
-          "Export selection scope filter does not match the active view filter.",
-        ),
-      );
-    }
-    return ok({ kind: "all-matching", excludedRowIds: [...current.excludedRowIds] });
-  };
-
   // ─── Export (stream d: createGridExport) ───────────────────────────────────────
   const gridExport = createGridExport<TRow>({
     ctx,
@@ -2168,7 +2048,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     query,
     loadedRows: () => api.getLoadedRows(),
     formattedCellValue: (rowId, columnId) => api.getFormattedCellValue(rowId, columnId),
-    selectionPayload: buildExportSelectionPayload,
+    selectionPayload: (filter) => selection.exportPayload(filter),
   });
 
   // ─── API ────────────────────────────────────────────────────────────────────
@@ -2884,7 +2764,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       });
       subscriptionsStore.notifyViewport();
       // Selection belongs to the old dataset (D-4): clear it (emits selectionChange when non-empty).
-      selection.set(emptySelection(), "api");
+      selection.set(emptySelection<TRow>(), "api");
 
       if (started) {
         live.attach();
