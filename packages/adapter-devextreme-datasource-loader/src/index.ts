@@ -18,10 +18,16 @@ export { mapResult } from "./map-result";
 export { compactLoadFilter, loadFilterDepth } from "./compact-load-filter";
 export type { CompactLoadFilterOptions } from "./compact-load-filter";
 export {
+  combineLoweredFilters,
   defaultLoadFilterDialect,
   FilterTranslationError,
   joinLoadFilters,
+  materializeLoweredFilter,
   translateFilter,
 } from "./translate-filter";
-export type { LoadFilterDialect, LoadFilterLoweringContext } from "./translate-filter";
+export type {
+  LoadFilterDialect,
+  LoadFilterLoweringContext,
+  LoweredLoadFilter,
+} from "./translate-filter";
 export { translateQuery } from "./translate-query";
