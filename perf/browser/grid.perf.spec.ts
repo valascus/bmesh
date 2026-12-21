@@ -10,98 +10,26 @@
  *  - JS heap after scrolling 5,000 rows and listener/node counts after unmount;
  *  - live cell patch throughput; requests during a 1,000-row scroll at 100 ms latency.
  * Results: perf/results/browser-<host>.json. The report generator turns them into a table.
+ *
+ * Timing runs on the PRODUCTION React build (phase v2-02 §4). Mount is a `performance.measure` from
+ * the grid api's construction to the paint after the first data-row commit ("per grid, visible
+ * rows, production build, marks"). React commit counts come from a second pass over the same page
+ * built with the profiling React (`/profiling/bmesh.html`), written to
+ * perf/results/browser-<host>-commits.json.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { test, type CDPSession, type Page } from "@playwright/test";
+import { frameStats, median, percentile, startTrace } from "./cdp";
 
 const THROTTLE = Number(process.env.PERF_CPU_THROTTLE ?? 4);
 const HOSTS = (process.env.PERF_HOSTS ?? "bmesh,othergrid").split(",");
 const RESULTS_DIR = resolve(process.cwd(), "perf/results");
 const ROW_PX = 28;
 
-interface TraceEvent {
-  name: string;
-  ph: string;
-  ts: number;
-  dur?: number;
-  pid: number;
-  tid: number;
-  cat: string;
-  args?: { name?: string };
-}
-
-const percentile = (values: readonly number[], p: number): number => {
-  if (values.length === 0) return Number.NaN;
-  const sorted = [...values].sort((a, b) => a - b);
-  const index = Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1);
-  return Math.round(sorted[Math.max(0, index)]! * 100) / 100;
-};
-const median = (values: readonly number[]): number => percentile(values, 50);
-
-const startTrace = async (cdp: CDPSession): Promise<() => Promise<TraceEvent[]>> => {
-  const events: TraceEvent[] = [];
-  cdp.on("Tracing.dataCollected", (payload: { value: TraceEvent[] }) => {
-    events.push(...payload.value);
-  });
-  await cdp.send("Tracing.start", {
-    categories: "devtools.timeline,disabled-by-default-devtools.timeline.frame,toplevel",
-    transferMode: "ReportEvents",
-  });
-  return async () => {
-    const done = new Promise<void>((resolveDone) =>
-      cdp.once("Tracing.tracingComplete", () => resolveDone()),
-    );
-    await cdp.send("Tracing.end");
-    await done;
-    return events;
-  };
-};
-
-/** Per-frame main-thread busy time (ms) between BeginMainThreadFrame markers. */
-const frameStats = (events: readonly TraceEvent[]) => {
-  const mainThread = events.find(
-    (event) => event.name === "thread_name" && event.args?.name === "CrRendererMain",
-  );
-  if (!mainThread) return { frames: 0, p50: NaN, p95: NaN, p99: NaN, longTasks: 0 };
-  const onMain = (event: TraceEvent) =>
-    event.pid === mainThread.pid && event.tid === mainThread.tid;
-  const frameStarts = events
-    .filter((event) => onMain(event) && event.name === "BeginMainThreadFrame")
-    .map((event) => event.ts)
-    .sort((a, b) => a - b);
-  const tasks = events
-    .filter(
-      (event) =>
-        onMain(event) &&
-        event.ph === "X" &&
-        (event.name === "RunTask" || event.name === "ThreadControllerImpl::RunTask") &&
-        event.dur,
-    )
-    .sort((a, b) => a.ts - b.ts);
-  const busy: number[] = [];
-  let t = 0;
-  for (let f = 0; f + 1 < frameStarts.length; f += 1) {
-    const start = frameStarts[f]!;
-    const end = frameStarts[f + 1]!;
-    let total = 0;
-    while (t < tasks.length && tasks[t]!.ts < end) {
-      if (tasks[t]!.ts >= start) total += tasks[t]!.dur!;
-      t += 1;
-    }
-    busy.push(total / 1000);
-  }
-  const longTasks = tasks.filter((task) => task.dur! > 50_000).length;
-  return {
-    frames: busy.length,
-    p50: percentile(busy, 50),
-    p95: percentile(busy, 95),
-    p99: percentile(busy, 99),
-    longTasks,
-  };
-};
-
 type PerfApi = {
+  reactBuild: "production" | "profiling";
+  lastMount(): { ms: number; commitMs: number; preStartMs: number } | undefined;
   mount(options: unknown): Promise<number>;
   unmount(): Promise<void>;
   scrollRun(axis: "x" | "y", steps: number, delta: number): Promise<number[]>;
@@ -148,6 +76,65 @@ const gcAndHeap = async (
   };
 };
 
+const SCROLL_SCENARIOS = [
+  ["vertical 1 row/frame", "y", 120, ROW_PX],
+  ["vertical 10 rows/frame", "y", 60, ROW_PX * 10],
+  ["horizontal 12 px/frame", "x", 100, 12],
+] as const;
+const INTERACTIONS = [
+  "focusMove",
+  "toggleRowSelection",
+  "selectAll",
+  "resizeColumn",
+  "sortChange",
+  "filterChange",
+] as const;
+
+// React commit counts need <Profiler>, which only reports in the profiling build: a second, untimed
+// pass over the same page built with `react-dom/profiling`.
+test("perf commit counts: bmesh (profiling React)", async ({ page }) => {
+  test.skip(!HOSTS.includes("bmesh"), "bmesh not selected");
+  const response = await page.goto("/profiling/bmesh.html");
+  test.skip(!response?.ok(), "profiling page not built (PERF_REACT=profiling)");
+  await page.waitForFunction(() => "__perf" in window);
+  const out: Record<string, unknown> = { host: "bmesh", reactBuild: "profiling" };
+  const mount = (options: unknown) => perf(page, (api, o) => api.mount(o), options);
+  const mountCommits: Record<string, number> = {};
+  await mount({ rows: 100_000 });
+  mountCommits["flat 100k"] = await perf(page, (api) => api.commits());
+  out.mountCommits = mountCommits;
+  const scroll: Record<string, unknown> = {};
+  for (const [label, axis, steps, delta] of SCROLL_SCENARIOS) {
+    await mount({ rows: 100_000 });
+    if (axis === "y") await perf(page, (api) => api.scrollTo("y", 200 * 28));
+    await perf(page, (api) => api.resetCommits());
+    await perf(
+      page,
+      (api, a) => {
+        const [ax, s, d] = a as ["x" | "y", number, number];
+        return api.scrollRun(ax, s, d);
+      },
+      [axis, steps, delta],
+    );
+    const commits = await perf(page, (api) => api.commits());
+    scroll[label] = { commitsPerFrame: Math.round((commits / steps) * 100) / 100 };
+  }
+  out.scroll = scroll;
+  const interactions: Record<string, unknown> = {};
+  for (const name of INTERACTIONS) {
+    await mount({ rows: 100_000 });
+    const result = await perf(page, (api, n) => api.interact(n as string, 5), name);
+    interactions[name] = { commitsPerAction: result?.commitsPerAction ?? null };
+  }
+  out.interactions = interactions;
+  await perf(page, (api) => api.unmount());
+  mkdirSync(RESULTS_DIR, { recursive: true });
+  writeFileSync(
+    resolve(RESULTS_DIR, "browser-bmesh-commits.json"),
+    `${JSON.stringify(out, null, 2)}\n`,
+  );
+});
+
 for (const host of HOSTS) {
   test(`perf scenarios: ${host}`, async ({ page }) => {
     const response = await page.goto(`/${host}.html`);
@@ -160,6 +147,7 @@ for (const host of HOSTS) {
       host,
       cpuThrottle: THROTTLE,
       date: new Date().toISOString(),
+      reactBuild: await perf(page, (api) => api.reactBuild ?? "profiling"),
     };
 
     // Each section remounts, so one broken scenario cannot poison the next; failures are recorded.
@@ -179,6 +167,7 @@ for (const host of HOSTS) {
 
     // --- Load ---
     const mounts: Record<string, unknown> = {};
+    const mountDetail: Record<string, unknown> = {};
     for (const [label, options] of [
       ["flat 1k", { rows: 1_000 }],
       ["flat 100k", { rows: 100_000 }],
@@ -187,21 +176,24 @@ for (const host of HOSTS) {
     ] as const) {
       mounts[label] = await attempt(`mount ${label}`, async () => {
         const samples: number[] = [];
-        for (let i = 0; i < 3; i += 1) samples.push(await mount(options));
+        const commitSamples: number[] = [];
+        for (let i = 0; i < 3; i += 1) {
+          samples.push(await mount(options));
+          const detail = await perf(page, (api) => api.lastMount());
+          if (detail) commitSamples.push(detail.commitMs);
+        }
+        mountDetail[label] = { toFirstRowsCommitMs: Math.round(median(commitSamples) * 10) / 10 };
         return Math.round(median(samples) * 10) / 10;
       });
     }
     out.mountMs = mounts;
+    out.mountDetail = mountDetail;
     await perf(page, (api) => api.unmount());
     const baseline = await gcAndHeap(cdp);
 
     // --- Scroll (100k flat) ---
     const scroll: Record<string, unknown> = {};
-    for (const [label, axis, steps, delta] of [
-      ["vertical 1 row/frame", "y", 120, ROW_PX],
-      ["vertical 10 rows/frame", "y", 60, ROW_PX * 10],
-      ["horizontal 12 px/frame", "x", 100, 12],
-    ] as const) {
+    for (const [label, axis, steps, delta] of SCROLL_SCENARIOS) {
       scroll[label] = await attempt(`scroll ${label}`, async () => {
         await mount({ rows: 100_000 });
         if (axis === "y") await perf(page, (api) => api.scrollTo("y", 200 * 28));
@@ -227,7 +219,10 @@ for (const host of HOSTS) {
         return {
           ...frameStats(events),
           rafP95: percentile(rafDeltas, 95),
-          commitsPerFrame: Math.round((commits / steps) * 100) / 100,
+          // Production React reports no <Profiler> commits: counts come from the profiling pass.
+          ...(out.reactBuild === "profiling"
+            ? { commitsPerFrame: Math.round((commits / steps) * 100) / 100 }
+            : {}),
         };
       });
     }
@@ -235,14 +230,7 @@ for (const host of HOSTS) {
 
     // --- Interactions (100k flat; group toggle on grouped) ---
     const interactions: Record<string, unknown> = {};
-    for (const name of [
-      "focusMove",
-      "toggleRowSelection",
-      "selectAll",
-      "resizeColumn",
-      "sortChange",
-      "filterChange",
-    ]) {
+    for (const name of INTERACTIONS) {
       interactions[name] = await attempt(name, async () => {
         await mount({ rows: 100_000 });
         return perf(page, (api, n) => api.interact(n as string, 5), name);
@@ -267,6 +255,11 @@ for (const host of HOSTS) {
           await perf(page, (api, top) => api.scrollTo("y", top as number), i * 100 * ROW_PX);
         }
         const loaded = await gcAndHeap(cdp);
+        // PF-DOM is per grid: nodes under the grid's root (header + body + footer), not the page.
+        const domNodesPerGrid = await page.evaluate(() => {
+          const root = document.querySelector(".bmesh-root");
+          return root ? root.querySelectorAll("*").length + 1 : -1;
+        });
         await perf(page, (api) => api.unmount());
         const after = await gcAndHeap(cdp);
         return {
@@ -276,6 +269,7 @@ for (const host of HOSTS) {
           listenersLoaded: loaded.listeners,
           listenersAfterUnmount: after.listeners,
           nodesLoaded: loaded.nodes,
+          domNodesPerGrid,
           nodesAfterUnmount: after.nodes,
         };
       } finally {

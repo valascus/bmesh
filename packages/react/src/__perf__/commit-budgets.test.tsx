@@ -41,6 +41,10 @@ type Scenario = {
   totalRenders: number;
   adapterCalls: number;
   customCellRenders: number;
+  /** Data rows mounted after the scenario (PF-OVERSCAN). */
+  mountedRows?: number;
+  /** Frames the scenario spanned, when it is per-frame (PF-DRAG). */
+  frames?: number;
   /** Set when the scenario threw (e.g. the viewport unmounted mid-scroll). */
   failed?: string;
 };
@@ -156,6 +160,7 @@ const measure = async (
   await settle();
   expectIdle(`${name} (after)`);
   record(name, readTally(), adapter.calls - callsBefore, customCellRenders);
+  results[name]!.mountedRows = document.querySelectorAll("[data-bmesh-row-id]").length;
 };
 
 const scrollTo = (top: number, left?: number): void => {
@@ -294,6 +299,24 @@ type MountedGrid = { adapter: SyntheticAdapter; api: () => GridApi<PerfRow> };
 
 const focusRowId = (ctx: MountedGrid): string => ctx.api().getSnapshot().rows[10]?.rowId ?? "r10";
 
+const cellOf = (rowId: string, columnId: string): HTMLElement | null =>
+  document.querySelector<HTMLElement>(
+    `[data-bmesh-row-id="${rowId}"] [data-bmesh-column-id="${columnId}"]`,
+  );
+const pointer = (type: string, target: HTMLElement | null): void => {
+  target?.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      buttons: 1,
+      pointerId: 1,
+    }),
+  );
+};
+/** PF-DRAG: frames of a drag-select; 3 pointermoves per frame, each onto the next row. */
+const DRAG_FRAMES = 5;
+
 const scenarios: readonly ScenarioSpec[] = [
   { name: "vertical scroll: 1 row", action: () => scrollTo(ROW_HEIGHT * 20) },
   {
@@ -337,6 +360,25 @@ const scenarios: readonly ScenarioSpec[] = [
     action: (ctx) => {
       const row = document.querySelector<HTMLElement>(`[data-bmesh-row-id="${focusRowId(ctx)}"]`);
       row?.dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    },
+  },
+  {
+    name: "drag-select: 5 frames x 3 pointermoves",
+    action: async (ctx) => {
+      const ids = ctx
+        .api()
+        .getSnapshot()
+        .rows.map((row) => row.rowId);
+      pointer("pointerdown", cellOf(ids[2]!, "amount"));
+      let row = 3;
+      for (let frame = 0; frame < DRAG_FRAMES; frame += 1) {
+        for (let i = 0; i < 3; i += 1) {
+          pointer("pointermove", cellOf(ids[row]!, "amount"));
+          row += 1;
+        }
+        await settle();
+      }
+      pointer("pointerup", cellOf(ids[row - 1]!, "amount"));
     },
   },
   {
@@ -454,6 +496,50 @@ describe("render budgets (deterministic, happy-dom)", () => {
           .toBeLessThanOrEqual(limit as number);
       }
     }
+  });
+});
+
+/**
+ * P2 gates measured here (phase v2-02 §4, master plan §10.2), asserted as ≤ budget:
+ * - PF-FOCUS: an arrow-key focus move re-renders ≤ 2 cells.
+ * - PF-SELECT: a row toggle re-renders no row and only the toggled row's component cells; select
+ *   all re-renders only the mounted rows' component cells (≤ affected rows × app renderers).
+ * - PF-DRAG: a drag-select commits ≤ 1 per frame.
+ * - PF-CELLS / PF-OVERSCAN: a 1-row scroll renders ≤ visible columns per entered row and keeps
+ *   mounted ≤ visible + 20 + retained.
+ */
+describe("P2 render gates (PF-FOCUS, PF-SELECT, PF-DRAG, PF-CELLS, PF-OVERSCAN)", () => {
+  const visibleRows = Math.ceil(VIEWPORT_HEIGHT / ROW_HEIGHT);
+  it("PF-FOCUS: a focus move re-renders <= 2 cells", () => {
+    const focus = results["focus move: ArrowDown"];
+    expect(focus).toBeDefined();
+    expect(focus!.cellRenders).toBeLessThanOrEqual(2);
+  });
+  it("PF-SELECT: re-renders <= affected visible rows' cells, no row re-render", () => {
+    const toggle = results["selection toggle: ctrl+click row"];
+    const all = results["select all: Ctrl+A"];
+    expect(toggle).toBeDefined();
+    expect(all).toBeDefined();
+    expect(toggle!.rowRenders).toBe(0);
+    expect(toggle!.cellRenders).toBeLessThanOrEqual(1 * overlays.length);
+    expect(all!.rowRenders).toBe(0);
+    // Affected rows for select-all are every MOUNTED row (visible + overscan): overscan rows must
+    // show the new state when they scroll in, without a render.
+    expect(all!.cellRenders).toBeLessThanOrEqual((all!.mountedRows ?? 0) * overlays.length);
+  });
+  it("PF-DRAG: a drag-select commits <= 1 per frame", () => {
+    const drag = results["drag-select: 5 frames x 3 pointermoves"];
+    expect(drag).toBeDefined();
+    drag!.frames = DRAG_FRAMES;
+    expect(drag!.commits / DRAG_FRAMES).toBeLessThanOrEqual(1);
+  });
+  it("PF-CELLS / PF-OVERSCAN: a 1-row scroll stays in budget", () => {
+    const scroll = results["vertical scroll: 1 row"];
+    expect(scroll).toBeDefined();
+    const entered = Math.max(1, scroll!.rowRenders);
+    // Host cells: only app-renderer (component) cells render, never more than the visible columns.
+    expect(scroll!.cellRenders / entered).toBeLessThanOrEqual(overlays.length);
+    expect(scroll!.mountedRows ?? Infinity).toBeLessThanOrEqual(visibleRows + 20 + 1);
   });
 });
 

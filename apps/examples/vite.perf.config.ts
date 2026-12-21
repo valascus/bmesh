@@ -3,7 +3,10 @@
  * `vite preview --config vite.perf.config.ts`; the Playwright perf spec drives the built pages.
  *
  * - bmesh is compiled from source with babel-plugin-react-compiler, as the published dist is.
- * - React is the profiling build (`react-dom/profiling`) so <Profiler> counts commits in production.
+ * - React is the PRODUCTION build by default (timing runs, phase v2-02 §4). `PERF_REACT=profiling`
+ *   builds the same pages with `react-dom/profiling` into `dist-perf/profiling/`, used only for
+ *   <Profiler> commit counts (the profiling build's component tracks cost ~21% of mount; see
+ *   docs/benchmarks/p2-step0-trace.md).
  * - other-grid's page is added only when OTHER_GRID_ROOT (default ~/other-grid) has installed deps; its
  *   source is aliased as `@othergrid/grid`, styled with its own Tailwind theme, and shares bmesh's React.
  */
@@ -17,6 +20,7 @@ const fromRoot = (path: string): string => fileURLToPath(new URL(`../../${path}`
 const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 const otherGridRoot = (process.env.OTHER_GRID_ROOT ?? "~/other-grid").replaceAll("\\", "/");
 const hasOtherGrid = existsSync(`${otherGridRoot}/packages/grid/node_modules`);
+const profiling = process.env.PERF_REACT === "profiling";
 
 const otherGridCssPaths = (): Plugin => ({
   name: "perf-othergrid-css-root",
@@ -59,10 +63,14 @@ export default defineConfig(async () => ({
   resolve: {
     dedupe: ["react", "react-dom"],
     alias: [
-      { find: /^react-dom\/client$/, replacement: here("./node_modules/react-dom/profiling.js") },
+      {
+        find: /^react-dom\/client$/,
+        replacement: here(`./node_modules/react-dom/${profiling ? "profiling" : "client"}.js`),
+      },
       { find: /^react$/, replacement: here("./node_modules/react/index.js") },
       { find: /^react\/jsx-runtime$/, replacement: here("./node_modules/react/jsx-runtime.js") },
       { find: /^react-dom$/, replacement: here("./node_modules/react-dom/index.js") },
+      { find: "@bmesh/adapter-kit", replacement: fromRoot("packages/adapter-kit/src/index.ts") },
       { find: "@bmesh/react/styles.css", replacement: fromRoot("packages/react/src/styles.css") },
       { find: "@bmesh/react", replacement: fromRoot("packages/react/src/index.ts") },
       { find: "@bmesh/core/testing", replacement: fromRoot("packages/core/src/testing/index.ts") },
@@ -75,14 +83,16 @@ export default defineConfig(async () => ({
   },
   server: { fs: { allow: [fromRoot(""), otherGridRoot] } },
   preview: { port: 48318, host: "127.0.0.1", strictPort: true },
+  define: { __PERF_REACT__: JSON.stringify(profiling ? "profiling" : "production") },
   build: {
-    outDir: here("./dist-perf"),
+    outDir: here(profiling ? "./dist-perf/profiling" : "./dist-perf"),
     emptyOutDir: true,
     reportCompressedSize: false,
     rollupOptions: {
       input: {
         bmesh: here("./perf/bmesh.html"),
-        ...(hasOtherGrid ? { othergrid: here("./perf/othergrid.html") } : {}),
+        "finance-split": here("./perf/finance-split.html"),
+        ...(hasOtherGrid && !profiling ? { othergrid: here("./perf/othergrid.html") } : {}),
       },
     },
   },
