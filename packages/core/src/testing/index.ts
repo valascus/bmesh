@@ -17,3 +17,16 @@ export type {
 } from "./contract-server";
 export { createManualScheduler } from "./manual-scheduler";
 export type { ManualScheduler } from "./manual-scheduler";
+export { createSyntheticAdapter, perfColumns, perfGetRowId } from "./perf-adapter";
+export type { SyntheticAdapter, SyntheticAdapterOptions } from "./perf-adapter";
+export {
+  ALL_COLUMN_IDS,
+  EXTRA_COLUMN_IDS,
+  STATUS_VALUES,
+  accountKey,
+  makeGroupRow,
+  makeRow,
+  sourceIndexAt,
+  viewLength,
+} from "./perf-synthetic";
+export type { PerfRow } from "./perf-synthetic";

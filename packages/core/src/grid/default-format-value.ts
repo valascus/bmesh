@@ -1,7 +1,13 @@
 import type { NormalizedColumn, FormatContext } from "./column-overlay";
 
-const numberCache = new Map<string, Intl.NumberFormat>();
-const dateCache = new Map<string, Intl.DateTimeFormat>();
+/**
+ * Intl formatter caches, keyed by the options object's identity (a column's overlay options are
+ * stable objects) and then by locale/currency. Building a string key with `JSON.stringify(opts)`
+ * on every formatted cell was the dominant cost of `getFormattedCellValue`.
+ */
+const EMPTY_OPTIONS: Readonly<Record<string, never>> = Object.freeze({});
+let numberCache = new WeakMap<object, Map<string, Intl.NumberFormat>>();
+let dateCache = new WeakMap<object, Map<string, Intl.DateTimeFormat>>();
 
 /**
  * Drop the cached Intl.NumberFormat / Intl.DateTimeFormat instances. Called by GridApi.setLocale
@@ -9,16 +15,28 @@ const dateCache = new Map<string, Intl.DateTimeFormat>();
  * a memory reset, not a correctness fix — but it bounds cache growth across locale switches.
  */
 export const clearIntlFormatterCaches = (): void => {
-  numberCache.clear();
-  dateCache.clear();
+  numberCache = new WeakMap();
+  dateCache = new WeakMap();
 };
 
-const getNumberFormatter = (locale: string, opts: Intl.NumberFormatOptions): Intl.NumberFormat => {
-  const key = `${locale}|${JSON.stringify(opts)}`;
-  let fmt = numberCache.get(key);
+const getNumberFormatter = (
+  locale: string,
+  opts: Intl.NumberFormatOptions,
+  currency?: string,
+): Intl.NumberFormat => {
+  let byKey = numberCache.get(opts);
+  if (!byKey) {
+    byKey = new Map();
+    numberCache.set(opts, byKey);
+  }
+  const key = currency === undefined ? locale : `${locale}|${currency}`;
+  let fmt = byKey.get(key);
   if (!fmt) {
-    fmt = new Intl.NumberFormat(locale, opts);
-    numberCache.set(key, fmt);
+    fmt = new Intl.NumberFormat(
+      locale,
+      currency === undefined ? opts : { style: "currency", currency, ...opts },
+    );
+    byKey.set(key, fmt);
   }
   return fmt;
 };
@@ -27,11 +45,15 @@ const getDateFormatter = (
   locale: string,
   opts: Intl.DateTimeFormatOptions,
 ): Intl.DateTimeFormat => {
-  const key = `${locale}|${JSON.stringify(opts)}`;
-  let fmt = dateCache.get(key);
+  let byLocale = dateCache.get(opts);
+  if (!byLocale) {
+    byLocale = new Map();
+    dateCache.set(opts, byLocale);
+  }
+  let fmt = byLocale.get(locale);
   if (!fmt) {
     fmt = new Intl.DateTimeFormat(locale, opts);
-    dateCache.set(key, fmt);
+    byLocale.set(locale, fmt);
   }
   return fmt;
 };
@@ -54,16 +76,21 @@ export const defaultFormatValue = <TRow>(
 
   switch (schema.type) {
     case "number":
-      return getNumberFormatter(ctx.locale, overlay?.numberFormat ?? {}).format(Number(value));
+      return getNumberFormatter(ctx.locale, overlay?.numberFormat ?? EMPTY_OPTIONS).format(
+        Number(value),
+      );
     case "currency": {
       const currency = (schema as { currency?: string }).currency;
-      const opts: Intl.NumberFormatOptions = currency
-        ? { style: "currency", currency, ...overlay?.numberFormat }
-        : { ...overlay?.numberFormat };
-      return getNumberFormatter(ctx.locale, opts).format(Number(value));
+      return getNumberFormatter(
+        ctx.locale,
+        overlay?.numberFormat ?? EMPTY_OPTIONS,
+        currency || undefined,
+      ).format(Number(value));
     }
     case "date":
-      return getDateFormatter(ctx.locale, overlay?.dateFormat ?? {}).format(value as Date);
+      return getDateFormatter(ctx.locale, overlay?.dateFormat ?? EMPTY_OPTIONS).format(
+        value as Date,
+      );
     case "boolean": {
       const labels = overlay?.booleanLabels ?? { true: "Yes", false: "No" };
       return value ? labels.true : labels.false;

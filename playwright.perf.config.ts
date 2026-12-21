@@ -1,0 +1,27 @@
+import { defineConfig, devices } from "@playwright/test";
+
+// Browser perf harness (bmesh vs other-grid). Serves the BUILT perf pages (vite preview), one worker.
+// Build first: `bun --cwd apps/examples x vite build --config vite.perf.config.ts` (bun run test:perf:browser does both).
+export default defineConfig({
+  testDir: "perf/browser",
+  testMatch: /.*\.perf\.spec\.ts/,
+  fullyParallel: false,
+  workers: 1,
+  reporter: "list",
+  timeout: 600_000,
+  use: {
+    baseURL: "http://127.0.0.1:48318",
+    viewport: { width: 1600, height: 1000 },
+  },
+  webServer: {
+    command: "cd apps/examples && bun x vite preview --config vite.perf.config.ts",
+    url: "http://127.0.0.1:48318/bmesh.html",
+    reuseExistingServer: false,
+  },
+  projects: [
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1600, height: 1000 } },
+    },
+  ],
+});

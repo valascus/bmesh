@@ -345,6 +345,12 @@ const selectionsEqual = <TRow>(a: Selection<TRow>, b: Selection<TRow>): boolean 
   return false;
 };
 
+const readColumnValue = <TRow>(col: NormalizedColumn<TRow>, row: TRow): unknown => {
+  if (col.kind === "schema") return getColumnValue(col.column, row);
+  const valueGetter = col.overlay.valueGetter;
+  return valueGetter ? valueGetter(row) : undefined;
+};
+
 export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow> => {
   const adapter = options.adapter;
   const getRowId = options.getRowId;
@@ -398,6 +404,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   });
   if (!normalizeResult.ok) throw new GridConfigError(normalizeResult.error);
   let normalized = normalizeResult.value;
+  const indexColumns = (columns: readonly NormalizedColumn<TRow>[]) =>
+    new Map(columns.map((column) => [column.id, column] as const));
+  /** O(1) column lookup for the per-cell paths (getCellValue/getFormattedCellValue). */
+  let normalizedById = indexColumns(normalized);
 
   const plannerMode: PlannerMode = selectPlanner(capabilities);
 
@@ -2034,12 +2044,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     getCellValue(rowId, columnId) {
       const row = rowById.get(rowId);
       if (!row) return undefined;
-      const col = normalized.find((c) => c.id === columnId);
+      const col = normalizedById.get(columnId);
       if (!col) return undefined;
-      if (col.kind === "schema") return getColumnValue(col.column, row);
-      const valueGetter = col.overlay.valueGetter;
-      if (valueGetter) return valueGetter(row);
-      return undefined;
+      return readColumnValue(col, row);
     },
     getRow(rowId) {
       return rowById.get(rowId);
@@ -2162,10 +2169,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     getFormattedCellValue(rowId, columnId) {
       const row = rowById.get(rowId);
       if (!row) return "";
-      const col = normalized.find((c) => c.id === columnId);
+      const col = normalizedById.get(columnId);
       if (!col) return "";
-      const value = api.getCellValue(rowId, columnId);
-      return defaultFormatValue(value, row, col, formatContext);
+      return defaultFormatValue(readColumnValue(col, row), row, col, formatContext);
     },
     getLastChange(rowId, columnId) {
       return lastChangeByCell.get(lastChangeKey(rowId, columnId));
@@ -2197,7 +2203,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       } else {
         const normalizedModel = normalizeColumnFilterModel(model);
         if (normalizedModel) {
-          const column = normalized.find((candidate) => candidate.id === columnId);
+          const column = normalizedById.get(columnId);
           if (!column) {
             return err(gridError("validation", `Column "${columnId}" does not exist.`));
           }
@@ -2228,7 +2234,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       return setViewQuery({ columnFilters: undefined, hasColumnFilters: true }, "filter");
     },
     getEffectiveFilterOperators(columnId) {
-      const column = normalized.find((candidate) => candidate.id === columnId);
+      const column = normalizedById.get(columnId);
       if (!column) return [];
       return getColumnFilterOperators({
         column,
@@ -2424,6 +2430,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       });
       if (!result.ok) return err(result.error);
       normalized = result.value;
+      normalizedById = indexColumns(normalized);
       currentOverlays = newOverlays;
       rerenderColumnLayout();
       return ok(undefined);
