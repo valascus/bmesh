@@ -324,7 +324,11 @@ const sameQueryState = <TRow,>(a: GridQueryState<TRow>, b: GridQueryState<TRow>)
 const selectChrome = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
   queryState: snapshot.queryState,
   totalCount: snapshot.totalCount,
-  rowCount: snapshot.rows.length,
+  // Nothing in this slice may move with the scroll offset (R-PRO-19, T-RN-03): the mounted window
+  // length does (it grows and shrinks at the edges), so chrome reads emptiness and the loaded
+  // count instead.
+  hasRows: snapshot.rows.length > 0,
+  rowCount: snapshot.totalCount ?? snapshot.rowIdByIndex.length,
   startCount: snapshot.columnLayout.visibleStart.length,
   mainCount: snapshot.columnLayout.visibleMain.length,
   endCount: snapshot.columnLayout.visibleEnd.length,
@@ -463,7 +467,7 @@ const Grid = <TRow,>({
   useAnnouncements(api, chrome, announce);
 
   useEffect(() => {
-    if (chrome.queryState.kind !== "loading" || chrome.rowCount > 0) return;
+    if (chrome.queryState.kind !== "loading" || chrome.hasRows) return;
     const timer = setTimeout(
       () =>
         announce(
@@ -473,7 +477,7 @@ const Grid = <TRow,>({
       1_000,
     );
     return () => clearTimeout(timer);
-  }, [announce, chrome.queryState.kind, chrome.rowCount, chrome.messages, chrome.locale]);
+  }, [announce, chrome.queryState.kind, chrome.hasRows, chrome.messages, chrome.locale]);
 
   if (isDev()) {
     if (!ariaLabel && !ariaLabelledBy) {
@@ -526,6 +530,7 @@ const Grid = <TRow,>({
         data-testid={gridTestId}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
+        aria-multiselectable={true}
         {...gridAriaAttrs({
           totalCount: chrome.totalCount,
           colCount,
@@ -605,7 +610,7 @@ const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
   ];
   const resolved = resolveGridState<TRow>({
     queryState: chrome.queryState,
-    rowCount: chrome.rowCount,
+    rowCount: chrome.hasRows ? 1 : 0, // only emptiness matters to the state resolver
     slots: props,
     retry: () => void api.refetch(),
     empty: {

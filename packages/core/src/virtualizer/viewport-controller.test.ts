@@ -122,6 +122,55 @@ describe("viewport controller (P1 stream c)", () => {
     h.destroy();
   });
 
+  it("T-VZ-06 / E-11: a container resize keeps the anchor row (±1 px), grown and shrunk", async () => {
+    const h = createFetchHarness<Row>({
+      adapter: memoryAdapter(2_000),
+      getRowId: (r) => r.id,
+      initialViewport: VIEWPORT,
+    });
+    await h.settle();
+    h.grid.setViewport({ scrollTop: 100 * 32 + 10 });
+    await h.settle();
+    const anchor = firstFullyVisible(h.grid);
+    expect(anchor).toBe("101");
+    const before = topBelowViewport(h.grid, anchor)!;
+    const scrollTop = h.grid.getSnapshot().viewport.scrollTop;
+
+    for (const containerHeight of [1_280, 320, 960]) {
+      h.grid.setViewport({ containerHeight });
+      await h.settle();
+      expect(h.grid.getSnapshot().viewport.containerHeight).toBe(containerHeight);
+      expect(firstFullyVisible(h.grid), `${containerHeight}px`).toBe(anchor);
+      expect(Math.abs(topBelowViewport(h.grid, anchor)! - before)).toBeLessThanOrEqual(1);
+      expect(h.grid.getSnapshot().viewport.scrollTop).toBe(scrollTop);
+    }
+    h.destroy();
+  });
+
+  it("T-VZ-06: growing the container at the bottom edge keeps the last row mounted, with no blank space", async () => {
+    const h = createFetchHarness<Row>({
+      adapter: memoryAdapter(2_000),
+      getRowId: (r) => r.id,
+      initialViewport: VIEWPORT,
+    });
+    await h.settle();
+    const maxTop = (height: number): number => 2_000 * 32 - height;
+    h.grid.setViewport({ scrollTop: maxTop(640) });
+    await h.settle();
+    expect(h.grid.getSnapshot().rowIdByIndex).toContain("1999");
+
+    // The DOM clamps scrollTop to the new maximum when its box grows; the grid follows it.
+    h.grid.setViewport({ containerHeight: 1_280, scrollTop: maxTop(1_280) });
+    await h.settle();
+    const snap = h.grid.getSnapshot();
+    expect(snap.viewport.scrollTop).toBe(maxTop(1_280));
+    expect(snap.rowIdByIndex).toContain("1999");
+    // The rows exposed above the old top are mounted: every row from the new first visible one.
+    expect(snap.rowIdByIndex).toContain(firstFullyVisible(h.grid));
+    expect(snap.rowIdByIndex).toContain(String(2_000 - 1_280 / 32));
+    h.destroy();
+  });
+
   it("T-VZ-07 / E-24: a total shrink past the scroll position clamps to the last row", async () => {
     const adapter = memoryAdapter(300);
     const h = createFetchHarness<Row>({

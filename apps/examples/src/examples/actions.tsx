@@ -33,9 +33,22 @@ import { ExampleShell, GridFrame, visuallyHiddenLiveStyle } from "./example-shel
  * running a bulk action, and the requiresConfirm flow, are exercised by bmesh-actions.spec.
  */
 export const ActionsExample = () => {
-  const [adapter] = useState(() => makeAdapter({ rows: sampleRows, columns }));
+  // The account column ellipsises (`truncate`), so the delegated tooltip has something to show.
+  const [adapter] = useState(() =>
+    makeAdapter({
+      rows: sampleRows,
+      columns: columns.map((column) =>
+        column.id === "account" ? { ...column, truncate: true } : column,
+      ),
+    }),
+  );
   const rowsRef = useRef<readonly Row[]>(sampleRows);
-  const api = useGridApi<Row>({ adapter, getRowId });
+  // `rowName` labels the row actions "{Label}: {rowName}" (R-PRO-14, T-A11Y-05).
+  const api = useGridApi<Row>({
+    adapter,
+    getRowId,
+    interaction: { rowName: (row: Row) => row.account },
+  });
 
   const { menu, close } = useContextMenuState(api);
   // Pass `api` so the dialog auto-dismisses (and warns) if the target row is deleted while open.

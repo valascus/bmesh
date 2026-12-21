@@ -22,6 +22,12 @@ export interface ActionsCellProps<TRow> {
   }) => React.ReactNode;
   /** When supplied, `requiresConfirm` actions await this before running. Returns user's choice. */
   requestConfirm?: RequestConfirm<TRow>;
+  /**
+   * The row's accessible name (R-PRO-14): inline buttons are labelled "{Label}: {rowName}" and the
+   * kebab trigger "More actions: {rowName}", so a screen-reader user can tell the rows' identical
+   * buttons apart. Omitted: the bare label.
+   */
+  rowName?: string | undefined;
 }
 
 export const ActionsCell = <TRow,>({
@@ -32,6 +38,7 @@ export const ActionsCell = <TRow,>({
   displayMax,
   renderKebab,
   requestConfirm,
+  rowName,
 }: ActionsCellProps<TRow>) => {
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const [open, setOpen] = useState(false);
@@ -72,6 +79,7 @@ export const ActionsCell = <TRow,>({
         data-bmesh-action-id={action.id}
         disabled={disabled || pending}
         aria-busy={pending ? "true" : undefined}
+        aria-label={rowName === undefined ? undefined : `${action.label}: ${rowName}`}
         onClick={() => run(action)}
       >
         {action.label}
@@ -96,7 +104,11 @@ export const ActionsCell = <TRow,>({
       <button
         type="button"
         className="bmesh-actions-kebab"
-        aria-label={format("bmesh.actions.more")}
+        aria-label={
+          rowName === undefined
+            ? format("bmesh.actions.more")
+            : format("bmesh.actions.moreFor", { rowName })
+        }
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}

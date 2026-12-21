@@ -77,6 +77,8 @@
   "bmesh.header.sortPriority": "Sort priority {position}",
   "bmesh.header.resize": "Resize {label}",
   "bmesh.actions.more": "More actions",
+  "bmesh.actions.moreFor": "More actions: {rowName}",
+  "grid.rowNameFallback": "item without a reference",
   "bmesh.state.retry": "Try again",
   "bmesh.state.noRows": "No rows match.",
   "bmesh.state.clearFilters": "Clear filters",

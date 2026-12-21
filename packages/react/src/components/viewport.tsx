@@ -9,6 +9,7 @@ import {
 } from "react";
 import { computeRenderRowMetrics, type GridSnapshot, type RenderRow } from "@bmesh/core";
 import { effectiveLayout } from "../columns/money-floor";
+import { markViewportHost } from "../hooks/grid-options";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { shallowEqual, useSnapshotSelector } from "../hooks/use-grid-selector";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
@@ -100,9 +101,12 @@ export const Viewport = <TRow,>({
     | undefined
   >(undefined);
 
-  useEffect(() => {
+  // A layout effect: the first size is known before `useGridApi` starts the grid (its layout effect
+  // runs after this one), so `deferUntilSized` can hold `initial` back for a 0 px viewport (E-5).
+  useLayoutEffect(() => {
     const element = containerRef.current;
     if (!element) return;
+    const unmark = markViewportHost(api);
 
     const updateSize = () => {
       const layer = layerRef.current;
@@ -115,10 +119,13 @@ export const Viewport = <TRow,>({
 
     updateSize();
     scrollX?.set(element.scrollLeft);
-    if (typeof ResizeObserver === "undefined") return;
+    if (typeof ResizeObserver === "undefined") return unmark;
     const observer = new ResizeObserver(updateSize);
     observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      unmark();
+    };
   }, [api, scrollX]);
 
   // Core → DOM for programmatic scrolls, outside React. User scrolls already match (the element

@@ -453,7 +453,7 @@ describe("<Cell> actions column", () => {
     } as never;
     const api = makeApi();
     renderCell(api, column, {}, makeSnapshot(), [], confirm as never);
-    act(() => screen.getByRole("button", { name: "Delete" }).click());
+    act(() => screen.getByRole("button", { name: "Delete: item without a reference" }).click());
     expect(confirm).toHaveBeenCalledWith(
       expect.objectContaining({ actionId: "delete", label: "Delete", rowId: "r1" }),
     );

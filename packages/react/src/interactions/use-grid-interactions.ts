@@ -712,6 +712,13 @@ export const createGridInteractions = <TRow>(
         focus.sweepNested();
       }
       settlePendingMove();
+      // INV-12: a refresh or refetch empties the window for a moment. The rows that come back
+      // decide where focus lands (same row id, else the clamped index); falling back to the header
+      // now would answer a question that is not settled yet. An empty result (success, no rows)
+      // is not busy and does fall back (E-133).
+      const { queryState } = api.getSnapshot();
+      const busy = queryState.kind === "loading" || queryState.kind === "refreshing";
+      if (busy && rows.length === 0 && focus.active()?.kind === "cell") return;
       if (hadFocus || focus.hasFocus()) focus.restoreAfterStructureChange();
       else focus.ensureTabStop();
     });
