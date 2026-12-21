@@ -45,3 +45,39 @@ describe("createLiveRegion (DV-00-8)", () => {
     expect(region.current()).toBe("");
   });
 });
+
+describe("one shared region per document (D-35, E-134)", () => {
+  const mount = () => {
+    const element = document.createElement("div");
+    document.body.append(element);
+    return element;
+  };
+
+  it("two grids announce through the first region, once per message, and hand over on detach", () => {
+    const clock = createManualScheduler();
+    const left = createLiveRegion(clock);
+    const right = createLiveRegion(clock);
+    const leftEl = mount();
+    const rightEl = mount();
+    left.attach(leftEl);
+    right.attach(rightEl);
+
+    right.say("3 rows selected");
+    expect(leftEl.textContent).toBe("3 rows selected");
+    expect(rightEl.textContent).toBe("");
+    // The same text from the other grid in the same burst is not announced twice.
+    left.say("3 rows selected");
+    expect(leftEl.textContent).toBe("3 rows selected");
+
+    // The speaker unmounts: the other region takes over.
+    left.attach(null);
+    left.dispose();
+    right.say("Sorted by amount");
+    expect(rightEl.textContent).toBe("Sorted by amount");
+    right.dispose();
+    clock.advance(LIVE_REGION_CLEAR_MS);
+    expect(clock.pendingTimerCount()).toBe(0);
+    leftEl.remove();
+    rightEl.remove();
+  });
+});

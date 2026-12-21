@@ -211,7 +211,6 @@ describe("keyboard map (§8.20, unit)", () => {
 
 describe("P2 keyboard and focus (pending)", () => {
   it.todo("T-KB-01 one tab stop");
-  it.todo("T-KB-10 focused row retained");
   it.todo("T-KB-11 click/Enter open row and exclusions");
   it.todo("T-KB-12 focus restore by row id");
   it.todo("T-KB-14 focus after delete/refresh");

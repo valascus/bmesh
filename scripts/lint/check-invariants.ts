@@ -57,7 +57,6 @@ export const PENDING_TODO_IDS: ReadonlySet<string> = new Set([
   "T-LC-07",
   // P2 stream (c): keyboard
   "T-KB-01",
-  "T-KB-10",
   "T-KB-11",
   "T-KB-12",
   "T-KB-14",

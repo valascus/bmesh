@@ -2,6 +2,7 @@ import { memo, useContext, useLayoutEffect } from "react";
 import type { GridApi, GridSnapshot } from "@bmesh/core";
 import { computeAriaRowIndex } from "../../aria/aria-attrs";
 import { useSnapshotSelector } from "../../hooks/use-grid-selector";
+import { focusedRowIndexOf } from "../../interactions/focus-controller";
 import { BodyContext, VirtualRow } from "./virtual-row";
 
 export interface RetainedRowsProps<TRow> {
@@ -41,7 +42,13 @@ const RetainedRowsImpl = <TRow,>({
       const rowId = snapshot.focusedCell?.rowId;
       if (rowId === undefined || windowRowIds.includes(rowId)) return undefined;
       const index = snapshot.rowIdByIndex.indexOf(rowId);
-      return index === -1 ? undefined : { rowId, index };
+      if (index !== -1) return { rowId, index };
+      // Left the loaded window (a far scroll): keep it at its last known absolute index while its
+      // data is still cached (P2 stream (c) hook point; INV-12, E-31).
+      const remembered = focusedRowIndexOf(api, rowId);
+      return remembered === undefined || api.getRow(rowId) === undefined
+        ? undefined
+        : { rowId, index: remembered };
     },
     sameRetained,
   );

@@ -8,6 +8,22 @@
 import type { FocusTarget } from "./keyboard-map";
 import { cssEscape } from "./css-escape";
 
+const focusedRowIndex = new WeakMap<object, { readonly rowId: string; readonly index: number }>();
+
+/** Records the focused row's absolute display index (the retained slot uses it off-window). */
+export const rememberFocusedRowIndex = (api: object, rowId: string, index: number): void => {
+  focusedRowIndex.set(api, { rowId, index });
+};
+
+/**
+ * The focused row's last known absolute display index, so the retained slot can keep it mounted
+ * at its natural offset after it left the loaded window (INV-12, E-31).
+ */
+export const focusedRowIndexOf = (api: object, rowId: string): number | undefined => {
+  const entry = focusedRowIndex.get(api);
+  return entry?.rowId === rowId ? entry.index : undefined;
+};
+
 export interface FocusController {
   active(): FocusTarget | undefined;
   moveTo(
@@ -37,9 +53,10 @@ export interface FocusControllerRuntime extends FocusController {
   exitWidget(): void;
   inWidget(): boolean;
   /** Forces nested controls of newly mounted rows to `tabIndex=-1` (keeps one stop). */
-  sweepNested(): void;
+  sweepNested(roots?: Iterable<Node>): void;
   /** Marks an off-window move in flight (the target mounts after a fetch). */
   setAwaiting(value: boolean): void;
+  isAwaiting(): boolean;
 }
 
 /** Focusable descendants that the roving model forces to `tabIndex=-1` (§8.20). */
@@ -272,6 +289,9 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       const focused = hasFocus();
       const element = current === undefined ? null : elementOf(current);
       if (element !== null) {
+        // Only a keyboard move that waited for its row scrolls; a re-created element (a row that
+        // moved into the retained slot after a wheel scroll) keeps the user's scroll position.
+        const scrollIn = awaiting;
         awaiting = false;
         setStop(element);
         // Re-created element (same row id) or a target that just mounted (off-window move): DOM
@@ -280,7 +300,7 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
         const lost = active === null || active === gridElement.ownerDocument.body;
         if (lost || (focused && active !== null && !element.contains(active))) {
           element.focus({ preventScroll: true });
-          if (typeof element.scrollIntoView === "function") {
+          if (scrollIn && typeof element.scrollIntoView === "function") {
             element.scrollIntoView({ block: "nearest", inline: "nearest" });
           }
         }
@@ -324,11 +344,23 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       stop?.focus({ preventScroll: true });
     },
     inWidget: () => widget,
-    sweepNested() {
-      if (gridElement !== null) forceNested(gridElement);
+    sweepNested(roots) {
+      if (gridElement === null) return;
+      if (roots === undefined) {
+        forceNested(gridElement);
+        return;
+      }
+      for (const root of roots) {
+        if (!(root instanceof HTMLElement) || !gridElement.contains(root)) continue;
+        if (root !== stop && root.matches(NESTED_FOCUSABLE) && root.tabIndex !== -1) {
+          root.tabIndex = -1;
+        }
+        forceNested(root);
+      }
     },
     setAwaiting(value) {
       awaiting = value;
     },
+    isAwaiting: () => awaiting,
   };
 };

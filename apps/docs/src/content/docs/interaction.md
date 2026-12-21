@@ -1,0 +1,111 @@
+---
+title: Keyboard, focus and interaction policy
+summary: Interaction options (row click, context menu, Escape), the keyboard map, roving focus and the open row.
+group: features
+order: 5
+---
+
+## Interaction options
+
+`InteractionOptions` is a per-grid option (`useGridApi({ interaction })`, compared structurally, so an
+inline object recreated on every render costs nothing). Every field is optional; the library defaults
+(D-22) are in `DEFAULT_INTERACTION_OPTIONS`, and `resolveInteractionOptions(options)` applies them and
+returns a `ResolvedInteractionOptions`.
+
+```ts
+import {
+  DEFAULT_INTERACTION_OPTIONS,
+  DEFAULT_INTERACTIVE_SELECTOR,
+  resolveInteractionOptions,
+  type ContextMenuSelectionPolicy,
+  type EscapePolicy,
+  type InteractionOptions,
+  type ResolvedInteractionOptions,
+  type RowClickPolicy,
+  type SelectionColumnOptions,
+} from "@bmesh/core";
+
+const interaction: InteractionOptions<Row> = {
+  rowClick: "open", // RowClickPolicy: "open" | "replace" | "toggle" | "none" (default "replace")
+  contextMenuSelection: "preserve", // ContextMenuSelectionPolicy (default "preserve")
+  escape: "clear-range", // EscapePolicy (default "clear-range")
+  selectionColumn: { enabled: true, header: "checkbox", pin: "start" }, // SelectionColumnOptions
+  rangeLimit: 1000,
+  isRowLocked: (row) => row.status === "closed",
+  rowName: (row) => row.reference,
+};
+const resolved: ResolvedInteractionOptions<Row> = resolveInteractionOptions(interaction);
+```
+
+| Option                 | Default                        | Behaviour                                                                                                                                          |
+| ---------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rowClick`             | `"replace"`                    | `"open"` opens the row; `"replace"` selects it (Shift extends, Ctrl/Cmd toggles); `"toggle"` toggles; `"none"` does nothing.                       |
+| `contextMenuSelection` | `"preserve"`                   | A right-click or the ContextMenu key never changes the selection. `"select-if-unselected"` selects an unselected row first.                        |
+| `escape`               | `"clear-range"`                | Escape clears the cell range only, never the row selection. `"clear-range-then-selection"` clears rows on a second press; `"none"` ignores Escape. |
+| `interactiveSelector`  | `DEFAULT_INTERACTIVE_SELECTOR` | Targets that never trigger a row click: `button, input, a, label, select, textarea, [data-bmesh-interactive]`.                                     |
+
+## Keyboard map
+
+The Grid element is **one tab stop**. Exactly one element inside it has `tabIndex=0`: the active
+cell, initially the first header cell. Every other cell and every nested control (row-action
+buttons, checkboxes, links) is `tabIndex=-1`. The header row is part of the navigation. One set of
+listeners on the Grid element handles header and body keys.
+
+| Key                               | Header cell                                                   | Data cell                                                                      | Group row                     |
+| --------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------- |
+| Tab / Shift+Tab                   | leave the grid                                                | leave the grid                                                                 | leave the grid                |
+| Arrows                            | move (no wrap); Down enters the body                          | move; Up from the first row returns to the header                              | Left collapses, Right expands |
+| Home / End, Ctrl/Cmd+Home/End     | first/last column; first/last cell                            | same                                                                           | same                          |
+| PageUp / PageDown                 | —                                                             | ± `max(1, floor(viewport / rowHeight) − 2)` rows; an off-window row scrolls in | same                          |
+| Enter                             | sort (Shift = multi-sort); select all on the selection column | edit → inner control → open row                                                | fold                          |
+| F2                                | —                                                             | edit                                                                           | —                             |
+| Space / Shift+Space / Shift+Enter | select all on the selection column                            | toggle row / range from the anchor                                             | toggle group selection        |
+| Shift+navigation                  | —                                                             | extend the cell range                                                          | extend                        |
+| Ctrl/Cmd+A, Ctrl/Cmd+C            | select all matching                                           | select all matching; copy                                                      | same                          |
+| Escape                            | per `escape`                                                  | per `escape`                                                                   | per `escape`                  |
+| Alt+ArrowDown                     | open the column menu                                          | —                                                                              | —                             |
+| ContextMenu / Shift+F10           | header menu                                                   | row menu                                                                       | group menu                    |
+
+Banner, empty, no-results and error rows are one-cell rows in the order: arrow down from the header
+to reach them and press Enter to run their action (Try again, Clear filters). With more than one
+control, Enter enters **widget mode**, and Escape leaves it. An open editor takes every key first.
+`dir="rtl"` swaps Left and Right.
+
+## Open row
+
+The open row is the row whose details an app panel shows. It carries `aria-current="true"` and the
+class `bmesh-row-open`; the focused cell never uses `aria-current`. With `rowClick: "open"`, a click
+opens the row unless Shift is held, it is a double-click, the target matches `interactiveSelector`, or
+a multi-cell range exists. Enter on a non-editable cell without an inner control also opens it.
+
+`interactionOf(api)` returns the grid's `InteractionHost` (it implements `OpenRowApi`; a plain
+`createInteractionHost(api)` makes a detached one for tests). Its `events` (`InteractionEventsHost`)
+carry `OpenRowEvent` (with an `OpenRowSource`: `"click" | "enter" | "menu" | "api"`),
+`RowDoubleClickEvent`, `CellActivateEvent` and `EditRejectedEvent`.
+
+```ts
+import {
+  interactionOf,
+  type CellActivateEvent,
+  type EditRejectedEvent,
+  type InteractionEventsHost,
+  type InteractionHost,
+  type OpenRowApi,
+  type OpenRowEvent,
+  type OpenRowSource,
+  type RowDoubleClickEvent,
+} from "@bmesh/core";
+
+const host: InteractionHost<Row> = interactionOf(api);
+const events: InteractionEventsHost = host.events;
+events.openRow.subscribe((event: OpenRowEvent) => showPanel(event.rowId));
+events.rowDoubleClick.subscribe((event: RowDoubleClickEvent) => openDetails(event.rowId));
+
+const openRow: OpenRowApi<Row> = host;
+openRow.setOpenRow("row-42", "menu" satisfies OpenRowSource);
+openRow.getOpenRow(); // "row-42"
+openRow.getOpenRowData(); // captured at open, refreshed by every fetch carrying the id
+```
+
+The panel is app UI: close it when the row disappears, and return focus with
+`api.focusCell(openRowId)`. The finance pane keeps opening details on double-click (`rowDoubleClick`).

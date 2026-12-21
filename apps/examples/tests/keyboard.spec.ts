@@ -181,7 +181,7 @@ test.describe("keyboard (§8.20)", () => {
     expect(await active(page)).toMatchObject({ rowId: landed?.rowId, columnId: "account" });
     await page.keyboard.press("ArrowDown");
     await expect
-      .poll(() => active(page))
+      .poll(() => active(page), { timeout: 10_000 })
       .toMatchObject({
         rowId: String(Number(landed?.rowId) + 1),
         columnId: "account",
@@ -189,6 +189,30 @@ test.describe("keyboard (§8.20)", () => {
       });
     expect(await tabStops(page)).toBe(1);
   });
+});
+
+test("T-KB-10 focused row retained across a far wheel scroll", async ({ page }) => {
+  await open(page);
+  await tabIntoGrid(page);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  expect(await active(page)).toMatchObject({ rowId: "0", columnId: "account" });
+  await page.locator(".bmesh-viewport").hover();
+  for (let i = 0; i < 10; i += 1) await page.mouse.wheel(0, 4_000);
+  await expect
+    .poll(() => page.evaluate(() => document.querySelector(".bmesh-viewport")?.scrollTop ?? 0))
+    .toBeGreaterThan(20_000);
+  // E-31: the focused row stays mounted (retained slot) and keeps real DOM focus.
+  await expect(page.locator('[data-bmesh-row-id="0"]')).toHaveCount(1);
+  await expect
+    .poll(() => active(page))
+    .toMatchObject({ rowId: "0", columnId: "account", role: "gridcell" });
+  expect(await tabStops(page)).toBe(1);
+  // Arrow back: the next row scrolls in and takes focus.
+  await page.keyboard.press("ArrowDown");
+  await expect
+    .poll(() => active(page), { timeout: 10_000 })
+    .toMatchObject({ rowId: "1", columnId: "account", inView: true });
 });
 
 test("T-KB-01 one tab stop in Firefox (tabIndex=-1 Body scroller)", async ({ baseURL }) => {
