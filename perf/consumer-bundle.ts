@@ -1,0 +1,227 @@
+/**
+ * Consumer bundle-cost measurement (R-NFR-07, PF-BUNDLE context).
+ *
+ * `perf/check-bundle.ts` gzips the whole unminified dist entry plus its chunks, so it prices every
+ * export (and every JSDoc comment) whether or not a consumer imports it. This script measures what
+ * a consumer pays: each scenario is bundled with `Bun.build` (minified, tree-shaken,
+ * `NODE_ENV=production`, `react` / `react-dom` external) against the built `dist` of each package,
+ * and the output is gzipped (level 9) and brotli-compressed (quality 11).
+ *
+ *   bun perf/consumer-bundle.ts                    # table for the current checkout
+ *   bun perf/consumer-bundle.ts --root <dir>       # measure another checkout (e.g. a baseline worktree)
+ *   bun perf/consumer-bundle.ts --json <file>      # also write the result as JSON
+ *   bun perf/consumer-bundle.ts --breakdown        # per-source-subdir minified sizes (from src, not dist)
+ *   bun perf/consumer-bundle.ts --breakdown --by-file   # same, one row per source file
+ *
+ * Build first: `bun run build:packages`. Scenarios:
+ *   a-typical      createGrid + InMemoryAdapter (core) and BMesh + useGridApi (react), one grid rendered
+ *   b-core-only    createGrid + InMemoryAdapter
+ *   c-core-full    `export * from "@bmesh/core"` (every export kept alive)
+ *   c-react-full   `export * from "@bmesh/react"` (every export kept alive, core bundled in)
+ *
+ * Read-only with respect to budgets: it writes nothing but the optional `--json` file.
+ */
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve, sep } from "node:path";
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
+
+export interface ScenarioSize {
+  readonly scenario: string;
+  readonly minBytes: number;
+  readonly gzipBytes: number;
+  readonly brotliBytes: number;
+}
+
+const ENTRIES: Readonly<Record<string, string>> = {
+  "a-typical": `
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { createGrid, InMemoryAdapter } from "@bmesh/core";
+import { BMesh, useGridApi } from "@bmesh/react";
+
+const columns = [{ id: "id", field: "id", header: "Id" }, { id: "name", field: "name", header: "Name" }];
+const getRowId = (row) => String(row.id);
+const adapter = new InMemoryAdapter({ rows: [{ id: 1, name: "a" }], columns, getRowId });
+globalThis.__headless = createGrid({ adapter, getRowId });
+const App = () => createElement(BMesh, { api: useGridApi({ adapter, getRowId }) });
+createRoot(document.getElementById("app")).render(createElement(App));
+`,
+  "b-core-only": `
+import { createGrid, InMemoryAdapter } from "@bmesh/core";
+
+const columns = [{ id: "id", field: "id", header: "Id" }];
+const getRowId = (row) => String(row.id);
+const adapter = new InMemoryAdapter({ rows: [{ id: 1 }], columns, getRowId });
+globalThis.__grid = createGrid({ adapter, getRowId });
+`,
+  "c-core-full": `export * from "@bmesh/core";\n`,
+  "c-react-full": `export * from "@bmesh/react";\n`,
+};
+
+const EXTERNAL = ["react", "react-dom", "react/*", "react-dom/*"];
+
+const compress = (text: string, scenario: string, minBytes: number): ScenarioSize => ({
+  scenario,
+  minBytes,
+  gzipBytes: gzipSync(text, { level: 9 }).length,
+  brotliBytes: brotliCompressSync(text, {
+    params: { [constants.BROTLI_PARAM_QUALITY]: 11 },
+  }).length,
+});
+
+/** Source-entry resolution for the per-module breakdown builds only. */
+const srcPlugin = (root: string): Bun.BunPlugin => ({
+  name: "bmesh-src-resolve",
+  setup(build) {
+    build.onResolve({ filter: /^@bmesh\/(core|react)$/ }, (args) => ({
+      path: join(root, "packages", args.path.slice("@bmesh/".length), "src", "index.ts"),
+    }));
+  },
+});
+
+/**
+ * A scratch consumer project whose `node_modules/@bmesh/{core,react}` are junctions to the
+ * workspace packages, so `@bmesh/*` resolves as it does for an installed consumer: through each
+ * package's `exports` map to `dist`, with its `sideEffects` field honoured.
+ */
+const makeConsumerProject = (root: string): string => {
+  const dir = mkdtempSync(join(tmpdir(), "bmesh-consumer-"));
+  mkdirSync(join(dir, "node_modules", "@bmesh"), { recursive: true });
+  for (const pkg of ["core", "react"]) {
+    symlinkSync(join(root, "packages", pkg), join(dir, "node_modules", "@bmesh", pkg), "junction");
+  }
+  return dir;
+};
+
+const bundle = async (
+  entryFile: string,
+  srcRoot: string | undefined,
+  metafile: boolean,
+): Promise<{ text: string; metafile?: Bun.BuildMetafile }> => {
+  const result = await Bun.build({
+    entrypoints: [entryFile],
+    minify: true,
+    target: "browser",
+    format: "esm",
+    external: EXTERNAL,
+    define: { "process.env.NODE_ENV": JSON.stringify("production") },
+    plugins: srcRoot === undefined ? [] : [srcPlugin(srcRoot)],
+    metafile,
+  });
+  if (!result.success) {
+    throw new Error(`bundle failed: ${result.logs.map((log) => String(log)).join("\n")}`);
+  }
+  const output = result.outputs.find((o) => o.kind === "entry-point") ?? result.outputs[0]!;
+  return metafile
+    ? { text: await output.text(), metafile: result.metafile }
+    : { text: await output.text() };
+};
+
+export const measureConsumerBundles = async (root: string): Promise<readonly ScenarioSize[]> => {
+  const dir = makeConsumerProject(root);
+  try {
+    const sizes: ScenarioSize[] = [];
+    for (const [scenario, source] of Object.entries(ENTRIES)) {
+      const file = join(dir, `${scenario}.js`);
+      writeFileSync(file, source);
+      const { text } = await bundle(file, undefined, false);
+      sizes.push(compress(text, scenario, Buffer.byteLength(text)));
+    }
+    return sizes;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+export interface ModuleSize {
+  readonly module: string;
+  readonly minBytes: number;
+}
+
+/**
+ * Per-source-file minified bytes for one scenario, bundled from `src` (the dist is a single flat
+ * file, so a metafile of it carries no per-module information). Grouped to `packages/<pkg>/src/<dir>`.
+ * Source builds skip the React Compiler pass the react dist gets, so react totals differ slightly.
+ */
+export const measureBreakdown = async (
+  root: string,
+  scenario: string,
+  byFile = false,
+): Promise<readonly ModuleSize[]> => {
+  const dir = mkdtempSync(join(tmpdir(), "bmesh-consumer-"));
+  try {
+    const file = join(dir, `${scenario}.tsx`);
+    writeFileSync(file, ENTRIES[scenario]!);
+    const { metafile } = await bundle(file, root, true);
+    const groups = new Map<string, number>();
+    for (const output of Object.values(metafile!.outputs)) {
+      for (const [input, info] of Object.entries(output.inputs)) {
+        const abs = resolve(root, input);
+        const rel = relative(root, abs).split(sep).join("/");
+        const parts = rel.split("/");
+        let key = rel;
+        if (byFile) {
+          key = rel;
+        } else if (parts[0] === "packages" && parts[2] === "src") {
+          key =
+            parts.length > 4
+              ? parts.slice(0, 4).join("/")
+              : parts.slice(0, 3).join("/") + "/(root)";
+        } else if (parts[0] === "node_modules") {
+          key = parts.slice(0, 2).join("/");
+        }
+        groups.set(key, (groups.get(key) ?? 0) + info.bytesInOutput);
+      }
+    }
+    return [...groups.entries()]
+      .map(([module, minBytes]) => ({ module, minBytes }))
+      .sort((a, b) => b.minBytes - a.minBytes);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+const kb = (bytes: number): string => (bytes / 1024).toFixed(1);
+
+const main = async (): Promise<number> => {
+  const args = process.argv.slice(2);
+  const valueOf = (flag: string): string | undefined => {
+    const index = args.indexOf(flag);
+    return index >= 0 ? args[index + 1] : undefined;
+  };
+  const root = resolve(valueOf("--root") ?? process.cwd());
+  const sizes = await measureConsumerBundles(root);
+
+  process.stdout.write(`consumer bundle cost (minified, tree-shaken, production) for ${root}\n`);
+  process.stdout.write("scenario        min KB   gzip KB  brotli KB\n");
+  for (const s of sizes) {
+    process.stdout.write(
+      `${s.scenario.padEnd(14)} ${kb(s.minBytes).padStart(7)} ${kb(s.gzipBytes).padStart(9)} ${kb(s.brotliBytes).padStart(10)}\n`,
+    );
+  }
+
+  const jsonFile = valueOf("--json");
+  if (jsonFile !== undefined) {
+    mkdirSync(resolve(jsonFile, ".."), { recursive: true });
+    writeFileSync(jsonFile, `${JSON.stringify(sizes, null, 2)}\n`);
+  }
+
+  if (args.includes("--breakdown")) {
+    const byFile = args.includes("--by-file");
+    const limit = byFile ? 40 : 25;
+    for (const scenario of ["a-typical", "b-core-only", "c-core-full", "c-react-full"]) {
+      const modules = await measureBreakdown(root, scenario, byFile);
+      const total = modules.reduce((sum, m) => sum + m.minBytes, 0);
+      process.stdout.write(
+        `\nper-module minified bytes, ${scenario} (from src, total ${kb(total)} KB)\n`,
+      );
+      for (const m of modules.slice(0, limit)) {
+        process.stdout.write(`${kb(m.minBytes).padStart(8)} KB  ${m.module}\n`);
+      }
+    }
+  }
+  return 0;
+};
+
+if (import.meta.main) process.exit(await main());
