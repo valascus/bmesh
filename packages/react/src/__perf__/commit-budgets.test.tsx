@@ -232,8 +232,9 @@ const scenarios: readonly ScenarioSpec[] = [
   { name: "vertical scroll: 1 row", action: () => scrollTo(ROW_HEIGHT * 20) },
   {
     name: "vertical scroll: 10 steps of 1 row",
-    baselineBug:
-      "exact-gap planning + FIFO range eviction empties the window and the loading overlay unmounts the viewport",
+    // Was a baseline bug (exact-gap planning + FIFO eviction emptied the window and the loading
+    // overlay unmounted the viewport). The viewport now stays mounted while the window refills;
+    // the request count (adapterCalls) is P3's block-cache work.
     prepare: async () => {
       scrollTo(ROW_HEIGHT * 20);
       await settle();
