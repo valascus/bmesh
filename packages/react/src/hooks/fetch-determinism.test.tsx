@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { Adapter, GridApi } from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
+import { gridOptionsOf } from "./grid-options";
 import { useGridApi } from "./use-grid-api";
 import { makeCountingAdapter, settleReal, testGetRowId, type TestRow } from "./test-adapters";
 
@@ -108,7 +109,57 @@ describe("fetch determinism (INV-1, D-3)", () => {
 // Phase v2-02 Step 0 placeholders (allowed by PENDING_TODO_IDS in scripts/lint/check-invariants.ts).
 describe("P2 fetch determinism (pending)", () => {
   it.todo("T-FD-06 container resize fetches only new blocks");
-  it.todo(
-    "T-FD-13 inline interaction, density, totals, live objects recreated x100 -> 0 fetches, 0 setter calls",
-  );
+});
+
+let forceOptionsRender: (() => void) | undefined;
+
+const InlineOptionsParent = ({
+  adapter,
+  onApi,
+}: {
+  adapter: Adapter<TestRow>;
+  onApi: (api: GridApi<TestRow>) => void;
+}) => {
+  const [tick, setTick] = useState(0);
+  forceOptionsRender = () => setTick((t) => t + 1);
+  void tick;
+  const api = useGridApi<TestRow>({
+    adapter,
+    getRowId: testGetRowId,
+    // Inline every render: fresh objects with equal values and fresh function members.
+    interaction: { rowClick: "open", escape: "clear-range", rowName: (row) => row.id },
+    density: { rowHeight: 32, headerHeight: 36 },
+    totals: { columns: ["amount"] },
+    live: { mode: "manual" },
+    look: { banded: true, lines: "horizontal" },
+    selectionPolicy: { rangeMode: "ids" } as never,
+  });
+  onApi(api);
+  return <BMesh api={api} aria-label="Items" />;
+};
+
+describe("P2 controlled options", () => {
+  it("T-FD-13 inline interaction, density, totals, live objects recreated x100 -> 0 fetches, 0 setter calls", async () => {
+    const { adapter, stats } = makeCountingAdapter();
+    let api: GridApi<TestRow> | undefined;
+    render(<InlineOptionsParent adapter={adapter} onApi={(next) => (api = next)} />);
+    await act(async () => {
+      await settleReal();
+    });
+    const requestsAfterMount = stats.requests;
+    const channel = gridOptionsOf(api!);
+    expect(channel.stats.setterCalls).toBe(0);
+    for (let i = 0; i < 100; i += 1) {
+      act(() => {
+        forceOptionsRender?.();
+      });
+    }
+    await act(async () => {
+      await settleReal();
+    });
+    expect(stats.requests).toBe(requestsAfterMount);
+    expect(channel.stats.setterCalls).toBe(0);
+    // Function members are latest-ref: the newest closure is stored.
+    expect(channel.get("interaction")?.rowName?.({ id: "x", amount: 1 } as TestRow)).toBe("x");
+  });
 });

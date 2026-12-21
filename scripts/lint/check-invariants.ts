@@ -56,7 +56,6 @@ export const PENDING_TODO_IDS: ReadonlySet<string> = new Set([
   // P2 stream (b): parts, geometry
   "T-ST-06",
   "T-LC-07",
-  "T-FD-13",
   // P2 stream (c): keyboard
   ...Array.from({ length: 16 }, (_, i) => `T-KB-${String(i + 1).padStart(2, "0")}`),
   "T-KB-18",
