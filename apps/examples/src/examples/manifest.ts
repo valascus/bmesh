@@ -12,6 +12,7 @@ import { HeadlessUnstyledExample } from "./headless-unstyled";
 import { InteractionsExample } from "./interactions";
 import { LiveExample } from "./live";
 import { MultiGridExample } from "./multi-grid";
+import { PerfMemoryExample } from "./perf-memory";
 import { PerfFinanceSplitExample } from "./perf-finance-split";
 import { FinanceExample } from "./finance";
 import { SelectAllExample } from "./select-all";
@@ -146,6 +147,14 @@ export const examples: ExampleManifest = [
       "Master plan 10.1 reference workload: two 200k-row grids over a seeded 120 ms latency adapter.",
     usesBatteries: true,
     component: PerfFinanceSplitExample,
+  },
+  {
+    id: "perf-memory",
+    title: "Perf: mount/unmount memory",
+    summary:
+      "PF-LEAK fixture: mounts and unmounts a grid hundreds of times under StrictMode for heap/listener/timer checks.",
+    usesBatteries: true,
+    component: PerfMemoryExample,
   },
   {
     id: "url-state",
