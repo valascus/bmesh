@@ -51,3 +51,38 @@ The P0 baseline of today's code is **509.6 ms** at 4× throttle (flat 100k, `roo
 - Open item: **PF-MOUNT must be reopened with the council** (baseline 509.6 ms, after perf grind 231.7 ms, budget 60 ms) before P2 turns it into a gate. Owner: the v2-execution coordinator.
 - The 60 ms budget, the harness and `perf/baseline.json` are the only places the numbers live; docs link to them rather than copying them.
 - A future WASM, canvas or worker proposal must cite the revisit trigger above and a profile that meets it.
+
+## Amendment 2026-12-21 (council v2-budgets r2, owner sign-off)
+
+Council round 2 (Opus 5.5 high, Fable 5.2 high, Gemini Neon high) was unanimous on R2-1 to R2-3 and matched R2-4. D-31 delegates budget reopening to the council, so these amend Decision 3 and the PF-MOUNT section above. Record: `docs/benchmarks/council-v2-budgets/{brief,r2-proposal,r2-outcome}.md`. Master plan: R-NFR-07, D-31, §10.2, §10.6.
+
+### PF-BUNDLE: the consumer bundle, with caps and a ratchet
+
+- **Measurement.** `perf/consumer-bundle.ts`: Bun, minified, tree-shaken, `NODE_ENV=production`, gzip level 9, React and react-dom external. Three gating scenarios: (b) core-only, (a) typical (core + `<BMesh>` / `useGridApi`), and a canary (`useGridApi`-only import). The whole-dist gzip (`perf/check-bundle.ts`) and the full-namespace (c) figures are report-only. The "P0 + 15% / + 10%" budget is retired because it priced every export and JSDoc comment of the unminified dist, so it measured what a consumer never pays.
+- **Caps through P9 exit.** (b) ≤ 60 KB, (a) ≤ 110 KB, canary ≤ 5 KB. `@bmesh/editing` ≤ 14 kB, `@bmesh/multi-grid` ≤ 3 kB and `@bmesh/adapter-server` ≤ 16 kB are unchanged, measured as the bytes added on top of (a).
+- **Ratchet.** Baseline `perf/bundle-baseline.json` (v2), recorded at HEAD. A PR may add at most 2% unless it is a phase-landing PR. Each phase declares its byte allowance before work starts (`perf/bundle-allowances.json`, default ≤ 4 KB gzip on (a)); the baseline moves only in that phase's landing PR, within the allowance; the allowances sum to less than the caps. Exceeding an allowance or a cap reopens the council. Editing `perf/budgets.ts` to pass is never acceptable.
+- **Gating.** (a) and (b) gate from the PR that switches the measurement, so the gate is never off. The canary gates from P3 exit at the latest, with the React pure-annotation fix.
+- **Architecture rule.** Features only some grids use (P7 to P9 views, live, linking, output, the optional totals UI, the view token, money) ship as opt-in imports; a flat grid's (a) and (b) must not grow when they land. At P9 exit the baseline freezes and later growth is capped at +10%.
+
+### PF-MOUNT: definition, provisional gate and final lock
+
+- **Definition.** Per grid, flat-100k zero-latency page, production React, 4× CDP throttle, `performance.measure("bmesh:mount")` from `useGridApi` construction to the first painted frame where every viewport-visible row and column has data, median of 5, viewport fixed at **1440×900**, with a first-rows-commit sub-metric. The 1600×1000 P2 measurements are superseded.
+- **Provisional.** The absolute limit does not gate until the §4.2 fixes land. A 15% regression gate against the HEAD median at 1440×900 is active now.
+- **Final lock.** After all four §4.2 fixes and the h-scroll double-movement fix (`7ddc2f1` or its R2-4 replacement), M is the 5-run median with a production trace showing at most 1 data-row commit before first paint: M ≤ 52 ms → 60 ms; 52 < M ≤ 87 ms → min(100 ms, ceil5(M × 1.15)); M > 87 ms → the council reopens, never raised automatically. First-rows-commit sub-gate: min(45 ms, ceil5(measured × 1.15)). The lock lands before P2 closes and before P4 starts.
+- **Reference hardware.** CI (`ubuntu-latest`) is the reference. A laptop lock is provisional, and the same formula is re-applied to the first CI median, in either direction.
+- **Two clocks.** The absolute gate uses the marks above. The another grid comparison uses the host-neutral clock `root.render` to first painted rows.
+
+### PF-VS: never lose to another grid (new)
+
+Owner directive: bmesh never loses to another grid v3 in a shared benchmark. The gate is master plan §10.6, implemented by `perf/vs-server.ts`, with the current table in `docs/benchmarks/vs-server.md`.
+
+- **Scope.** Every scenario both hosts implement in `perf/browser/grid.perf.spec.ts`; another grid pinned at v3.2.1 and re-pinned at each phase exit in its own PR.
+- **Method.** Production React for both hosts, interleaved, 1440×900, 28 px rows, 32 columns, 4× throttle, 5 paired runs, host-neutral clock.
+- **Win rule.** Timings, heap, bytes: `median(bmesh) ≤ 0.85 × median(server)` and at least 4 of 5 paired wins. Counts: `bmesh ≤ server`; for requests also rows fetched and time to real rows. A tie is a loss. The owner's wording: "0.85x + 4/5 is the **minimum**; we should always try to go further ahead; where it can't be reached, each case is handled case by case."
+- **Gating.** At phase exits and nightly, not per PR (2 × 5 runs exceed the 10-minute job). Rows already won gate now as a ratchet; h-scroll, sort and filter at P2 exit; requests at P3 exit; grouped mount and group toggle at P4 exit; everything from P9 exit.
+- **Considered and rejected.** A per-PR PF-VS (over the job budget); a pure "bmesh ≤ server" rule (a tie or noise would pass and the owner's directive is "never lose"); profiling React for the comparison (it costs about 21% of mount and only on one side of a historical report).
+
+### Consequences of the amendment
+
+- The 60 ms mount target survives as a reported target; the gate is provisional until the lock rule runs.
+- PF-SCROLL, PF-HSCROLL and PF-SELECT stay red and non-gating, each with a dated fix task in the P2 plan, green or back to the council before P2 closes.
