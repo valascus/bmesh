@@ -45,6 +45,8 @@ export interface DensityHost {
   subscribeDensity(listener: (density: ResolvedDensity) => void): () => void;
   setLook(look: Partial<LookValue>): AdapterResult<void>;
   getLook(): LookValue;
+  /** True once a look was set (by the prop or the setter); until then the theme's own look applies. */
+  isLookExplicit(): boolean;
   subscribeLook(listener: (look: LookValue) => void): () => void;
   /**
    * Installs the controlled-option guard (the shell's options channel). While `isControlled(name)`
@@ -106,6 +108,7 @@ export const createDensityHost = <TRow>(api: GridApi<TRow>): DensityHost => {
   let explicit: DensityValue | undefined;
   let resolved: ResolvedDensity | undefined;
   let look: LookValue = DEFAULT_LOOK;
+  let lookExplicit = false;
   let guard: ((name: DensityOption) => boolean) | undefined;
   const densityListeners = new Set<(density: ResolvedDensity) => void>();
   const lookListeners = new Set<(look: LookValue) => void>();
@@ -148,7 +151,11 @@ export const createDensityHost = <TRow>(api: GridApi<TRow>): DensityHost => {
       banded: patch.banded ?? look.banded,
       lines: patch.lines ?? look.lines,
     };
-    if (next.banded === look.banded && next.lines === look.lines) return ok(undefined);
+    const wasExplicit = lookExplicit;
+    lookExplicit = true;
+    if (next.banded === look.banded && next.lines === look.lines && wasExplicit) {
+      return ok(undefined);
+    }
     look = Object.freeze(next);
     for (const listener of lookListeners) listener(look);
     return ok(undefined);
@@ -166,6 +173,7 @@ export const createDensityHost = <TRow>(api: GridApi<TRow>): DensityHost => {
     },
     setLook: (patch) => (guard?.("look") === true ? controlledError("look") : applyLook(patch)),
     getLook: () => look,
+    isLookExplicit: () => lookExplicit,
     subscribeLook(listener) {
       lookListeners.add(listener);
       return () => {

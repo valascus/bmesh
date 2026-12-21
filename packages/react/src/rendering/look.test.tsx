@@ -126,14 +126,15 @@ describe("runtime density and look (D-26, R-PRO-21)", () => {
     expect(rootOf(container).getAttribute("data-look-banded")).toBe("true");
   });
 
-  it("without a density the theme keeps the row height (no inline variable)", async () => {
+  it("without a density or look the theme keeps its row height and look (no inline variable, no attributes)", async () => {
     const { adapter } = makeCountingAdapter();
     const { container } = render(<Harness adapter={adapter} props={{}} onApi={() => undefined} />);
     await act(async () => {
       await settleReal();
     });
     expect(rootOf(container).style.getPropertyValue("--bmesh-row-height")).toBe("");
-    expect(rootOf(container).getAttribute("data-look-banded")).toBe("false");
-    expect(rootOf(container).getAttribute("data-look-lines")).toBe("horizontal");
+    // No look set: the theme keeps its own look (no attributes).
+    expect(rootOf(container).getAttribute("data-look-banded")).toBeNull();
+    expect(rootOf(container).getAttribute("data-look-lines")).toBeNull();
   });
 });

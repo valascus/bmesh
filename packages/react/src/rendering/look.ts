@@ -80,7 +80,8 @@ export const useRootDensityLook = <TRow>(
   }, [rootRef, density]);
 
   return {
-    ...rootLookAttributes(look),
+    // Until a look is set the theme keeps its own look (no attributes, no behavioural change).
+    ...(host.isLookExplicit() ? rootLookAttributes(look) : {}),
     ...(density.explicit ? { "data-density": String(density.rowHeight) } : {}),
   };
 };

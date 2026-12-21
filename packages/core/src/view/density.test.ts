@@ -129,11 +129,13 @@ describe("densityOf (P2 stream d)", () => {
     const off = density.subscribeLook(() => {
       calls += 1;
     });
+    expect(density.isLookExplicit()).toBe(false);
     density.setLook({ banded: true });
     density.setLook({ banded: true });
     density.setLook({ lines: "horizontal" });
     off();
     expect(calls).toBe(1);
+    expect(density.isLookExplicit()).toBe(true);
     h.destroy();
   });
 });

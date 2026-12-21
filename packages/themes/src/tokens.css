@@ -43,6 +43,7 @@
   --bmesh-cell-flash-duration: 600ms;
   /* P2 stream (d) tokens. `auto` keeps the header sized by its content until a density is set. */
   --bmesh-header-height: auto;
+  /* Opacity of rows shown stale while a refresh is in flight (applied by the refreshing state). */
   --bmesh-stale-opacity: 0.6;
   --bmesh-row-changed-accent: Highlight;
   --bmesh-editing-pending-color: GrayText;
@@ -105,11 +106,6 @@
 /* A row whose data changed since the last view: a start-edge accent (live output, P8). */
 :where(.bmesh-row-changed) {
   box-shadow: inset 2px 0 0 0 var(--bmesh-row-changed-accent);
-}
-
-/* Refreshing (stale) rows are dimmed; the header and toolbar stay live. */
-:where(.bmesh[aria-busy="true"] .bmesh-row) {
-  opacity: var(--bmesh-stale-opacity);
 }
 
 :where([data-bmesh-column-type="number"]),

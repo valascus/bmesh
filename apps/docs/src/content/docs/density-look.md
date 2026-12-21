@@ -50,12 +50,13 @@ The `@bmesh/core` surface is `densityOf`, `createDensityHost`, `defaultHeaderHei
 
 ```ts
 density.setLook({ banded: true, lines: "all" }); // or the `look` option of useGridApi
-density.getLook(); // { banded, lines }
+density.getLook(); // { banded, lines }; density.isLookExplicit() is false until a look is set
 ```
 
 `banded` stripes alternate rows (by absolute row index, so the stripe is stable while scrolling).
 `lines` is `"horizontal"` (default: row borders only), `"all"` (row borders and column dividers)
-or `"none"`. Root carries `data-look-banded` and `data-look-lines`; the themes style them
+or `"none"`. Once a look is set, Root carries `data-look-banded` and `data-look-lines` (until then the theme keeps
+its own look); the themes style them
 (`--bmesh-row-banded-bg`, `--bmesh-row-border-color`, `--bmesh-column-divider-color`). Look options
 are view-only and never reach the adapter.
 
