@@ -393,7 +393,7 @@ describe("T-KB-11 click and Enter open the row, with the exclusions (R-PRO-24, Â
     expect(rowOf("r3").getAttribute("aria-current")).toBe("true");
     expect(rowOf("r3").classList.contains("bmesh-row-open")).toBe(true);
     expect(api.getSnapshot().selection).toMatchObject({ kind: "explicit" });
-    expect((api.getSnapshot().selection as { rowIds: Set<string> }).rowIds.size).toBe(0);
+    expect((api.getSnapshot().selection as unknown as { rowIds: Set<string> }).rowIds.size).toBe(0);
     // Opening another row moves the marker.
     await act(async () => {
       fireEvent.click(cellOf("r5", "amount"), { detail: 1 });
@@ -470,9 +470,9 @@ describe("T-KB-11 click and Enter open the row, with the exclusions (R-PRO-24, Â
       fireEvent.click(cellOf("r2", "amount"), { detail: 1 });
     });
     expect(events).toEqual([]);
-    expect((mounted.api.getSnapshot().selection as { rowIds: Set<string> }).rowIds).toEqual(
-      new Set(["r2"]),
-    );
+    expect(
+      (mounted.api.getSnapshot().selection as unknown as { rowIds: Set<string> }).rowIds,
+    ).toEqual(new Set(["r2"]));
   });
 });
 

@@ -217,3 +217,21 @@ export const gridOptionsOf = <TRow>(api: GridApi<TRow>): GridOptionsChannel<TRow
 /** `${grid}-row-${absoluteRowIndex}-checkbox` part name (R-APP-38, T-CP-08). */
 export const rowCheckboxPart = (absoluteRowIndex: number): GridPart =>
   `row-${absoluteRowIndex}-checkbox`;
+
+const viewportHosts = new WeakMap<object, number>();
+
+/**
+ * Records that a Body viewport (the element that measures the grid) is mounted for `api`; returns
+ * the unmark. `useGridApi` defers `initial` only when such a host exists, so a headless api (no
+ * `<BMesh>`, nothing to measure) is never held back waiting for a size (T-LC-08, E-5).
+ */
+export const markViewportHost = (api: object): (() => void) => {
+  viewportHosts.set(api, (viewportHosts.get(api) ?? 0) + 1);
+  return () => {
+    const count = (viewportHosts.get(api) ?? 1) - 1;
+    if (count <= 0) viewportHosts.delete(api);
+    else viewportHosts.set(api, count);
+  };
+};
+
+export const hasViewportHost = (api: object): boolean => viewportHosts.has(api);

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { InMemoryAdapter, type Adapter, type GridApi } from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
-import { gridOptionsOf } from "./grid-options";
+import { stubViewportSize, type ViewportStub } from "./test-viewport";
 import { useGridApi } from "./use-grid-api";
 import { makeCountingAdapter, settleReal, testGetRowId, type TestRow } from "./test-adapters";
 
@@ -40,6 +40,16 @@ const Parent = ({
 };
 
 describe("fetch determinism (INV-1, D-3)", () => {
+  let viewportStub: ViewportStub;
+  beforeEach(() => {
+    cleanup();
+    viewportStub = stubViewportSize();
+  });
+  afterEach(() => {
+    cleanup();
+    viewportStub.restore();
+  });
+
   for (const count of [10, 100]) {
     it(`T-FD-05 parent re-render ×${count} with inline columns/callbacks → 0 extra adapter requests, same api, no throw`, async () => {
       const { adapter, stats } = makeCountingAdapter();
@@ -109,28 +119,13 @@ describe("fetch determinism (INV-1, D-3)", () => {
 describe("P2 fetch determinism: container resize (E-11, R-APP-28)", () => {
   type Observer = { callback: () => void };
   const observers = new Set<Observer>();
-  let viewportHeight = 640;
   const originalObserver = globalThis.ResizeObserver;
-  const heightDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
-  const widthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+  let stub: ViewportStub;
 
-  const isViewport = (el: Element): boolean => el.classList?.contains("bmesh-viewport") ?? false;
   beforeEach(() => {
     cleanup(); // earlier tests in this file leave their grids mounted
-    viewportHeight = 640;
+    stub = stubViewportSize(640, 900);
     observers.clear();
-    Object.defineProperty(HTMLElement.prototype, "clientHeight", {
-      configurable: true,
-      get(this: HTMLElement) {
-        return isViewport(this) ? viewportHeight : 0;
-      },
-    });
-    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
-      configurable: true,
-      get(this: HTMLElement) {
-        return isViewport(this) ? 900 : 0;
-      },
-    });
     globalThis.ResizeObserver = class {
       readonly #entry: Observer;
       constructor(callback: () => void) {
@@ -147,17 +142,14 @@ describe("P2 fetch determinism: container resize (E-11, R-APP-28)", () => {
   });
   afterEach(() => {
     cleanup();
-    if (heightDescriptor)
-      Object.defineProperty(HTMLElement.prototype, "clientHeight", heightDescriptor);
-    if (widthDescriptor)
-      Object.defineProperty(HTMLElement.prototype, "clientWidth", widthDescriptor);
+    stub.restore();
     globalThis.ResizeObserver = originalObserver;
   });
 
   const resizeTo = async (height: number): Promise<void> => {
-    viewportHeight = height;
+    stub.size.height = height;
     await act(async () => {
-      for (const observer of [...observers]) observer.callback();
+      for (const observer of observers) observer.callback();
       await settleReal(60);
     });
   };
