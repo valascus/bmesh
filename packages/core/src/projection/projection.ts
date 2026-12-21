@@ -1,0 +1,579 @@
+/**
+ * Projection (phase v2-01 §1 projection/projection.ts, stream a): turns the cached blocks into
+ * render rows and the published window.
+ *
+ * Owns the pinned bands, `rowById`/`renderRowById`, the per-entry flatten memo, the detail
+ * expansion, the scroll-extent and logical-total helpers and the window projection. The offset
+ * math lives in `legacy-offsets.ts` until stream (c) wires in the Virtualizer.
+ *
+ * Memo keying: `BlockCacheView` entries have no `version` yet (b2 adds it), so the memo keys on
+ * the entry object plus the identity of its `rows`/`groups` arrays, the expansion arrays and
+ * the group-children version — exactly as before the extraction.
+ */
+import type { GetRowsResponse } from "../adapter/adapter";
+import { err, gridError, ok } from "../adapter/errors";
+import type { GridApi } from "../grid/grid-api";
+import type { GridSnapshot } from "../grid/grid-snapshot";
+import type { GroupRow } from "../grouping/group-rows";
+import { stringArraysEqual, uniqueStrings } from "../grid/internal/equality";
+import type {
+  ApiFragment,
+  BlockCacheView,
+  FetchScheduler,
+  GridContext,
+  GroupTree,
+  Projection,
+  QueryController,
+  VirtualWindow,
+} from "../grid/internal/seams";
+import { computeTotalForScrollExtent } from "../grid/range-planner";
+import {
+  computeRenderRowMetrics,
+  flattenRenderRows,
+  getRenderRowId,
+  insertDetailRows,
+  type RenderRow,
+  type RenderRowMetrics,
+} from "../grid/render-row";
+import { computeVisibleRange } from "../grid/viewport";
+import {
+  findProjected,
+  loadedDetailHeightDelta,
+  walkWindow,
+  type EntryProjector,
+} from "./legacy-offsets";
+
+type EntryLike<TRow> = { rows?: readonly TRow[]; groups?: readonly GroupRow<TRow>[] };
+
+export type ProjectionApiKeys =
+  | "getRow"
+  | "getRenderRow"
+  | "getLoadedRows"
+  | "getLoadedRowIds"
+  | "getRowRangeIds"
+  | "toggleDetail"
+  | "setDetailExpansion";
+
+export interface ProjectionDeps<TRow> {
+  readonly ctx: Pick<GridContext<TRow>, "capabilities" | "getRowId" | "events">;
+  readonly cache: BlockCacheView<TRow>;
+  readonly query: Pick<QueryController<TRow>, "rowKey" | "isGrouped">;
+  readonly fetch: Pick<FetchScheduler<TRow>, "plannerMode" | "totals">;
+  readonly groupTree: Pick<GroupTree<TRow>, "expanded" | "version">;
+  /** Measured render-row heights (owned by the viewport region until stream c's HeightModel). */
+  readonly heights: {
+    heightOf(row: RenderRow<TRow>): number;
+    version(): number;
+    deleteMeasured(rowId: string): void;
+  };
+  /** The scroll offsets written by `setViewport` and published with the next window. */
+  readonly viewport: {
+    withLive(snap: GridSnapshot<TRow>): GridSnapshot<TRow>;
+    clearPending(): void;
+  };
+  readonly store: {
+    getSnapshot(): GridSnapshot<TRow>;
+    update(updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
+  };
+  readonly rowHeight: number;
+  readonly detailRowsEnabled: boolean;
+  readonly prefetchRows: number;
+  readonly overscanRows: number;
+  readonly pinnedTop?: readonly TRow[] | undefined;
+  readonly pinnedBottom?: readonly TRow[] | undefined;
+  readonly initialExpandedDetail?: readonly string[] | undefined;
+  isDestroyed(): boolean;
+}
+
+export interface LegacyProjection<TRow>
+  extends Projection<TRow>, ApiFragment<TRow, ProjectionApiKeys> {
+  /** Projects the visible window into `snap` (today's `projectVisibleRange`). */
+  project(snap: GridSnapshot<TRow>): GridSnapshot<TRow>;
+  /** `store.update(project)`. */
+  republish(): void;
+  /** Rows the scroll extent covers; `provisional` reserves rows for the first visible request. */
+  scrollExtent(snap: GridSnapshot<TRow>, opts?: { provisional?: boolean }): number;
+  /** The (memoised) flattened render rows of a cache entry or a fresh grouped response. */
+  entryRenderRows(entry: EntryLike<TRow>): RenderRow<TRow>[];
+  /** Recomputes grouped entries' lengths/ids after an expansion change. */
+  refreshMetadata(): void;
+  /** `refreshMetadata` + rebuild `rowById`/`renderRowById` from the cache. */
+  refresh(): void;
+  /** Projected index and pixel top of a cached row (scrollToRow). */
+  resolveScroll(rowId: string): { index: number; top: number } | undefined;
+  pinnedTop(): readonly TRow[];
+  pinnedBottom(): readonly TRow[];
+  hasRow(rowId: string): boolean;
+  expandedDetail(): readonly string[];
+  /** Silent replace (applyState emits); drops measured heights of collapsed details. */
+  assignExpandedDetail(ids: readonly string[]): readonly string[];
+  /** A row was deleted: drop its detail expansion and measured detail height. */
+  onRowDeleted(rowId: string): void;
+}
+
+interface EntryProjection<TRow> {
+  rows: readonly TRow[] | undefined;
+  groups: readonly GroupRow<TRow>[] | undefined;
+  expandedGroups: readonly string[];
+  expandedDetail: readonly string[];
+  childrenVersion: number;
+  renderRows: RenderRow<TRow>[];
+  metricsVersion: number;
+  metrics: RenderRowMetrics | undefined;
+}
+
+const sameRenderRows = <TRow>(
+  a: readonly RenderRow<TRow>[],
+  b: readonly RenderRow<TRow>[],
+): boolean => {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+  return true;
+};
+
+/**
+ * Keeps the previous snapshot's arrays (and the snapshot itself) when the projected window is
+ * unchanged, so subscribers selecting `rows` see the same identity and React does not commit.
+ */
+export const reuseProjection = <TRow>(
+  snap: GridSnapshot<TRow>,
+  next: GridSnapshot<TRow>,
+): GridSnapshot<TRow> => {
+  if (!sameRenderRows(snap.rows, next.rows)) return next;
+  const reused: GridSnapshot<TRow> = {
+    ...next,
+    rows: snap.rows,
+    rowIdByIndex: snap.rowIdByIndex,
+    ...(snap.renderRowMetrics !== undefined &&
+    next.renderRowMetrics !== undefined &&
+    snap.renderRowMetrics.totalHeight === next.renderRowMetrics.totalHeight
+      ? { renderRowMetrics: snap.renderRowMetrics }
+      : {}),
+  };
+  const unchanged =
+    reused.viewport === snap.viewport &&
+    reused.rowsStartIndex === snap.rowsStartIndex &&
+    reused.rowsStartOffset === snap.rowsStartOffset &&
+    reused.scrollHeight === snap.scrollHeight &&
+    reused.totalCount === snap.totalCount &&
+    reused.renderRowMetrics === snap.renderRowMetrics &&
+    reused.pinnedTop === snap.pinnedTop &&
+    reused.pinnedBottom === snap.pinnedBottom;
+  return unchanged ? snap : reused;
+};
+
+export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjection<TRow> => {
+  const { ctx, cache, query, fetch, groupTree, heights, rowHeight, detailRowsEnabled } = deps;
+  const getRowId = ctx.getRowId;
+
+  // ─── pinned bands ────────────────────────────────────────────────────────────
+  const staticPinnedTop = [...(deps.pinnedTop ?? [])];
+  const staticPinnedBottom = [...(deps.pinnedBottom ?? [])];
+  let adapterPinnedTop: readonly TRow[] = [];
+  let adapterPinnedBottom: readonly TRow[] = [];
+  let mergedPinnedTopCache: readonly TRow[] | undefined;
+  let mergedPinnedTopAdapterRef: readonly TRow[] | undefined;
+  let mergedPinnedBottomCache: readonly TRow[] | undefined;
+  let mergedPinnedBottomAdapterRef: readonly TRow[] | undefined;
+  const mergedPinnedTop = (): readonly TRow[] => {
+    if (mergedPinnedTopCache && mergedPinnedTopAdapterRef === adapterPinnedTop) {
+      return mergedPinnedTopCache;
+    }
+    mergedPinnedTopAdapterRef = adapterPinnedTop;
+    mergedPinnedTopCache =
+      staticPinnedTop.length === 0
+        ? adapterPinnedTop
+        : adapterPinnedTop.length === 0
+          ? staticPinnedTop
+          : [...staticPinnedTop, ...adapterPinnedTop];
+    return mergedPinnedTopCache;
+  };
+  const mergedPinnedBottom = (): readonly TRow[] => {
+    if (mergedPinnedBottomCache && mergedPinnedBottomAdapterRef === adapterPinnedBottom) {
+      return mergedPinnedBottomCache;
+    }
+    mergedPinnedBottomAdapterRef = adapterPinnedBottom;
+    mergedPinnedBottomCache =
+      adapterPinnedBottom.length === 0
+        ? staticPinnedBottom
+        : staticPinnedBottom.length === 0
+          ? adapterPinnedBottom
+          : [...adapterPinnedBottom, ...staticPinnedBottom];
+    return mergedPinnedBottomCache;
+  };
+
+  // ─── row maps, detail expansion ──────────────────────────────────────────────
+  const rowById = new Map<string, TRow>();
+  const renderRowById = new Map<string, RenderRow<TRow>>();
+  let expandedDetail = uniqueStrings(deps.initialExpandedDetail ?? []);
+  let structureVersion = 0;
+
+  const getRenderRowMetrics = (rows: readonly RenderRow<TRow>[]) =>
+    computeRenderRowMetrics(rows, heights.heightOf);
+
+  const flattenEntry = (entry: EntryLike<TRow>): RenderRow<TRow>[] => {
+    const bodyRows = flattenRenderRows({
+      ...(entry.rows !== undefined ? { rows: entry.rows } : {}),
+      ...(entry.groups !== undefined ? { groups: entry.groups } : {}),
+      expanded: new Set(groupTree.expanded()),
+      getRowId,
+    });
+    return detailRowsEnabled ? insertDetailRows(bodyRows, new Set(expandedDetail)) : bodyRows;
+  };
+
+  /**
+   * Projection memo (council item 4): an entry's flattened render rows and metrics are reused
+   * until something they depend on changes — the entry's rows/groups arrays, the expansion
+   * arrays (replaced, never mutated), children attached in place, or measured detail heights.
+   */
+  const entryProjections = new WeakMap<object, EntryProjection<TRow>>();
+  const projectEntry = (entry: EntryLike<TRow>): EntryProjection<TRow> => {
+    const cached = entryProjections.get(entry);
+    if (
+      cached &&
+      cached.rows === entry.rows &&
+      cached.groups === entry.groups &&
+      cached.expandedGroups === groupTree.expanded() &&
+      cached.expandedDetail === expandedDetail &&
+      cached.childrenVersion === groupTree.version()
+    ) {
+      return cached;
+    }
+    const projection: EntryProjection<TRow> = {
+      rows: entry.rows,
+      groups: entry.groups,
+      expandedGroups: groupTree.expanded(),
+      expandedDetail,
+      childrenVersion: groupTree.version(),
+      renderRows: flattenEntry(entry),
+      metricsVersion: -1,
+      metrics: undefined,
+    };
+    entryProjections.set(entry, projection);
+    return projection;
+  };
+  const getEntryRenderRows = (entry: EntryLike<TRow>): RenderRow<TRow>[] =>
+    projectEntry(entry).renderRows;
+  const getEntryMetrics = (entry: EntryLike<TRow>): RenderRowMetrics => {
+    const projection = projectEntry(entry);
+    if (projection.metrics === undefined || projection.metricsVersion !== heights.version()) {
+      projection.metrics = getRenderRowMetrics(projection.renderRows);
+      projection.metricsVersion = heights.version();
+    }
+    return projection.metrics;
+  };
+  const projector: EntryProjector<TRow> = { rows: getEntryRenderRows, metrics: getEntryMetrics };
+
+  const refreshProjectionMetadata = (): void => {
+    cache.forEach(query.rowKey(), (_rangeKey, entry) => {
+      if (entry.state !== "success" || !entry.groups) return;
+      const renderRows = getEntryRenderRows(entry);
+      entry.length = renderRows.length;
+      entry.rowIdByIndex = renderRows.map(getRenderRowId);
+    });
+  };
+  const refreshRowByIdFromCache = (): void => {
+    rowById.clear();
+    renderRowById.clear();
+    cache.forEach(query.rowKey(), (_key, entry) => {
+      if (entry.state !== "success") return;
+      for (const renderRow of getEntryRenderRows(entry)) {
+        renderRowById.set(renderRow.rowId, renderRow);
+        if (renderRow.kind === "data") rowById.set(renderRow.rowId, renderRow.row);
+      }
+    });
+  };
+  const refresh = (): void => {
+    structureVersion += 1;
+    refreshProjectionMetadata();
+    refreshRowByIdFromCache();
+  };
+
+  // ─── extents ─────────────────────────────────────────────────────────────────
+  const loadedExpandedDetailCount = (): number => {
+    let count = 0;
+    for (const rowId of expandedDetail) if (rowById.has(rowId)) count += 1;
+    return count;
+  };
+  const knownTotal = (): number | undefined => {
+    const totals = fetch.totals();
+    return computeTotalForScrollExtent({
+      precision: ctx.capabilities().totalCount,
+      ...(totals.estimated !== undefined ? { estimatedTotalCount: totals.estimated } : {}),
+      ...(totals.observedTerminal !== undefined
+        ? { observedTerminalCount: totals.observedTerminal }
+        : {}),
+    });
+  };
+  const scrollExtent = (snap: GridSnapshot<TRow>, opts?: { provisional?: boolean }): number => {
+    const provisionalRowsNeeded = (): number =>
+      Math.ceil(
+        (snap.viewport.scrollTop + snap.viewport.containerHeight) / snap.viewport.rowHeight,
+      ) + deps.prefetchRows;
+    if (query.isGrouped()) {
+      // Top-level group count reserves scroll space for not-yet-loaded top-level groups (T0.9),
+      // while the loaded projected row count accounts for expanded children and detail rows.
+      const groupCount = fetch.totals().groupCount;
+      const loaded = cache.loadedRowCount(query.rowKey());
+      const extent = groupCount !== undefined ? Math.max(groupCount, loaded) : loaded;
+      return opts?.provisional ? Math.max(extent, provisionalRowsNeeded()) : extent;
+    }
+    if (fetch.plannerMode !== "random-access") {
+      return cache.loadedRowCount(query.rowKey()) + loadedExpandedDetailCount();
+    }
+    const known = knownTotal();
+    if (known !== undefined) return known + loadedExpandedDetailCount();
+    const loaded = cache.loadedRowCount(query.rowKey());
+    if (!opts?.provisional) return loaded;
+    return Math.max(loaded, provisionalRowsNeeded());
+  };
+  const logicalTotal = (): number | undefined => {
+    if (ctx.capabilities().totalCount === "none") return undefined;
+    const loadedOrUndefined = (): number | undefined => {
+      const loaded = cache.loadedRowCount(query.rowKey());
+      return loaded > 0 ? loaded : undefined;
+    };
+    if (query.isGrouped()) {
+      // The logical count is the adapter's leaf totalCount (T0.9), not the projected
+      // group-row count. Selection counts target leaf rows.
+      const known = fetch.totals().estimated;
+      if (known !== undefined) return known > 0 ? known : undefined;
+      return loadedOrUndefined();
+    }
+    if (fetch.plannerMode !== "random-access") return loadedOrUndefined();
+    const known = knownTotal();
+    if (known !== undefined) return known > 0 ? known : undefined;
+    return loadedOrUndefined();
+  };
+  const detailHeightDelta = (): number =>
+    detailRowsEnabled
+      ? loadedDetailHeightDelta<TRow>(
+          (cb) => cache.forEach(query.rowKey(), (_k, entry) => cb(entry)),
+          rowHeight,
+          projector,
+        )
+      : 0;
+
+  // ─── window ──────────────────────────────────────────────────────────────────
+  const buildWindow = (
+    current: GridSnapshot<TRow>,
+    snap: GridSnapshot<TRow>,
+    window: Pick<VirtualWindow, "firstIndex" | "lastIndex">,
+    scrollHeight: number,
+  ): GridSnapshot<TRow> => {
+    const logicalTotalCount = logicalTotal();
+    const walk = walkWindow(cache.entries(query.rowKey()), window, rowHeight, projector);
+    const empty = walk.rows.length === 0;
+    const next: GridSnapshot<TRow> = {
+      ...snap,
+      rows: walk.rows,
+      rowsStartIndex: empty ? 0 : window.firstIndex,
+      rowsStartOffset: empty ? 0 : walk.startOffset,
+      scrollHeight,
+      rowIdByIndex: walk.rowIds,
+      renderRowMetrics: getRenderRowMetrics(walk.rows),
+      pinnedTop: mergedPinnedTop(),
+      pinnedBottom: mergedPinnedBottom(),
+    };
+    if (logicalTotalCount !== undefined) next.totalCount = logicalTotalCount;
+    else delete (next as { totalCount?: number }).totalCount;
+    return reuseProjection(current, next);
+  };
+
+  const project = (current: GridSnapshot<TRow>): GridSnapshot<TRow> => {
+    // Publishes the live viewport together with the window (one publication per frame).
+    const snap = deps.viewport.withLive(current);
+    deps.viewport.clearPending();
+    const totalRows = scrollExtent(snap);
+    const scrollHeight = Math.max(0, totalRows * rowHeight + detailHeightDelta());
+    const visible = computeVisibleRange(snap.viewport, {
+      totalRows,
+      prefetchRows: deps.overscanRows,
+    });
+    return buildWindow(current, snap, visible, scrollHeight);
+  };
+
+  /** Every loaded projected render row in absolute (detail-inclusive) index order. */
+  const all = (): RenderRow<TRow>[] => {
+    const out: RenderRow<TRow>[] = [];
+    for (const entry of cache.entries(query.rowKey())) {
+      if (entry.state !== "success") continue;
+      const entryRenderRows = getEntryRenderRows(entry);
+      if (entryRenderRows.length === 0) continue;
+      out.push(...entryRenderRows);
+    }
+    return out;
+  };
+
+  const republish = (): void => deps.store.update((s) => project(s));
+  const reprojectAfterDetailExpansionChange = (): void => {
+    refresh();
+    republish();
+  };
+  const emitDetailExpansionIfChanged = (previous: readonly string[], source: "api" | "state") => {
+    if (stringArraysEqual(previous, expandedDetail)) return;
+    ctx.events.detailExpansionChange.emit({
+      expandedDetail,
+      previousExpandedDetail: previous,
+      source,
+    });
+  };
+  const destroyedErr = () =>
+    deps.isDestroyed() ? err(gridError("lifecycle", "Grid has been destroyed.")) : undefined;
+  const detailDisabledErr = () =>
+    err(gridError("validation", "Detail rows are not enabled for this grid."));
+
+  const api: Pick<GridApi<TRow>, ProjectionApiKeys> = {
+    getRow: (rowId) => rowById.get(rowId),
+    getRenderRow: (rowId) => renderRowById.get(rowId),
+    getLoadedRows: () => [...rowById.values()],
+    getLoadedRowIds: () => [...rowById.keys()],
+    getRowRangeIds(anchorId, focusId) {
+      const projected = all();
+      let anchorIndex = -1;
+      let focusIndex = -1;
+      for (let i = 0; i < projected.length; i += 1) {
+        const id = getRenderRowId(projected[i]!);
+        if (id === anchorId) anchorIndex = i;
+        if (id === focusId) focusIndex = i;
+      }
+      if (anchorIndex === -1 || focusIndex === -1) return undefined;
+      const start = Math.min(anchorIndex, focusIndex);
+      const end = Math.max(anchorIndex, focusIndex);
+      const ids: string[] = [];
+      for (let i = start; i <= end; i += 1) {
+        const row = projected[i]!;
+        // Range row-selection targets data rows only; skip synthetic group/detail rows.
+        if (row.kind === "data") ids.push(row.rowId);
+      }
+      return ids;
+    },
+    toggleDetail(rowId) {
+      const guard = destroyedErr();
+      if (guard) return guard;
+      if (!detailRowsEnabled) return detailDisabledErr();
+      if (!rowById.has(rowId)) {
+        return err(
+          gridError("validation", `toggleDetail: row "${rowId}" is not in the loaded window.`),
+        );
+      }
+      const previousExpandedDetail = expandedDetail;
+      if (expandedDetail.includes(rowId)) {
+        expandedDetail = expandedDetail.filter((id) => id !== rowId);
+        heights.deleteMeasured(`detail:${rowId}`);
+      } else {
+        expandedDetail = [...expandedDetail, rowId];
+      }
+      emitDetailExpansionIfChanged(previousExpandedDetail, "api");
+      reprojectAfterDetailExpansionChange();
+      return ok(undefined);
+    },
+    setDetailExpansion(expanded) {
+      const guard = destroyedErr();
+      if (guard) return guard;
+      if (!detailRowsEnabled) return detailDisabledErr();
+      const previousExpandedDetail = projection.assignExpandedDetail(expanded);
+      emitDetailExpansionIfChanged(previousExpandedDetail, "api");
+      reprojectAfterDetailExpansionChange();
+      return ok(undefined);
+    },
+  };
+
+  const projection: LegacyProjection<TRow> = {
+    version: () => structureVersion,
+    count: (o) => scrollExtent(deps.viewport.withLive(deps.store.getSnapshot()), o),
+    logicalTotal,
+    slice(first, last) {
+      const rows = all().slice(first, last + 1);
+      return { rows, ids: rows.map(getRenderRowId) };
+    },
+    indexOf: (rowId) =>
+      findProjected(cache.entries(query.rowKey()), rowId, rowHeight, projector)?.index,
+    all,
+    row: (id) => rowById.get(id),
+    renderRow: (id) => renderRowById.get(id),
+    updateRow(rowId, row) {
+      rowById.set(rowId, row);
+      const renderRow = renderRowById.get(rowId);
+      if (renderRow?.kind === "data") renderRowById.set(rowId, { ...renderRow, row });
+    },
+    heightOverrides() {
+      const overrides = new Map<number, number>();
+      all().forEach((row, index) => {
+        const h = heights.heightOf(row);
+        if (h !== rowHeight) overrides.set(index, h);
+      });
+      return overrides;
+    },
+    markStructureChanged: () => {
+      structureVersion += 1;
+    },
+    setAdapterPinned(response: GetRowsResponse<TRow>) {
+      const hasPinnedRows =
+        (response.pinnedTop !== undefined && response.pinnedTop.length > 0) ||
+        (response.pinnedBottom !== undefined && response.pinnedBottom.length > 0);
+      if (!ctx.capabilities().pinnedRows) {
+        adapterPinnedTop = [];
+        adapterPinnedBottom = [];
+        if (hasPinnedRows) {
+          ctx.events.warning.emit({
+            kind: "adapter-pinned-rows-unsupported",
+            reason: "capability-disabled",
+            message: "Adapter returned pinned rows but pinnedRows capability is disabled.",
+          });
+        }
+        return;
+      }
+      adapterPinnedTop = [...(response.pinnedTop ?? [])];
+      adapterPinnedBottom = [...(response.pinnedBottom ?? [])];
+    },
+    buildWindow(prev, w) {
+      const snap = deps.viewport.withLive(prev);
+      const scrollHeight = Math.max(0, scrollExtent(snap) * rowHeight + detailHeightDelta());
+      return buildWindow(prev, snap, w, scrollHeight);
+    },
+    project,
+    republish,
+    scrollExtent,
+    entryRenderRows: getEntryRenderRows,
+    refreshMetadata: refreshProjectionMetadata,
+    refresh,
+    resolveScroll: (rowId) =>
+      findProjected(cache.entries(query.rowKey()), rowId, rowHeight, projector),
+    pinnedTop: mergedPinnedTop,
+    pinnedBottom: mergedPinnedBottom,
+    hasRow: (rowId) => rowById.has(rowId),
+    expandedDetail: () => expandedDetail,
+    assignExpandedDetail(ids) {
+      const previous = expandedDetail;
+      expandedDetail = uniqueStrings(ids);
+      for (const rowId of previous) {
+        if (expandedDetail.includes(rowId)) continue;
+        heights.deleteMeasured(`detail:${rowId}`);
+      }
+      return previous;
+    },
+    onRowDeleted(rowId) {
+      if (!expandedDetail.includes(rowId)) return;
+      const previousExpandedDetail = expandedDetail;
+      expandedDetail = expandedDetail.filter((id) => id !== rowId);
+      heights.deleteMeasured(`detail:${rowId}`);
+      ctx.events.detailExpansionChange.emit({
+        expandedDetail,
+        previousExpandedDetail,
+        source: "state",
+      });
+    },
+    reset() {
+      adapterPinnedTop = [];
+      adapterPinnedBottom = [];
+      rowById.clear();
+      renderRowById.clear();
+      structureVersion += 1;
+    },
+    dispose() {},
+    api,
+  };
+  return projection;
+};
