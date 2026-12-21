@@ -1,0 +1,5 @@
+---
+"@bmesh/core": minor
+---
+
+Add the compact view token codec and page view string (master plan §7.13). `encodeViewToken(state)` writes one grid's view as a versioned, human-readable `t1` string and returns `{ token, omitted }`, where `omitted` lists `labels`, `computedColumns`, `filterSlots` and any other facet the token cannot carry. `decodeViewToken(token, { knownColumns, lockVisible, minWidth })` never throws, caps input at 64 KiB, returns `err` for a malformed percent-escape, drops unknown columns into `dropped`, never hides a `lockVisible` column and ignores widths below `minWidth`. Ids and values are percent-encoded, so `!` and dotted ids such as `extraProperties.Currency` round-trip. `composeViewString` / `parseViewString` build and split the page string `v1!layout!linked!look!token[!token]`. `ViewState` grows additively toward §7.13: `columns.labels`, `computedColumns`, `expansionDefaults`, `filterSlots`, `density`, `"auto"` widths (`ColumnWidth`) and an optional `groupBy` `direction`; `ViewFacet` and `VIEW_FACETS` now list all 12 facets and `diffViewState` compares them.

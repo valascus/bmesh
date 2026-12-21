@@ -11,9 +11,13 @@ programmatic filter. See ADR-0023.
 
 ## ViewState
 
-`ViewState` is `{ version: 1, columns, sort, groupBy, filters }`. Its facets are named by
-`ViewFacet`, and `VIEW_FACETS` lists them: `order`, `widths`, `hidden`, `pinned`, `sort`,
-`groupBy`, `filters`.
+`ViewState` is `{ version: 1, columns, sort, groupBy, filters }` plus the optional facets
+`columns.labels`, `computedColumns`, `expansionDefaults`, `filterSlots` and `density`. A column
+width is a `ColumnWidth` (a number or `"auto"`; `"auto"` equals only `"auto"`) and a `groupBy` entry
+may carry a `direction` (missing means `"asc"`). `density` is a `ViewDensity` (`rowHeight`, optional
+`headerHeight` and `groupRowHeight`) and each `filterSlots` entry is a `SerializedFilterExpr`. Its facets are named by `ViewFacet`, and
+`VIEW_FACETS` lists all twelve: `order`, `widths`, `hidden`, `pinned`, `labels`,
+`computedColumns`, `sort`, `groupBy`, `expansionDefaults`, `filters`, `filterSlots`, `density`.
 
 ```ts
 const view: ViewState = api.getViewState();
@@ -34,6 +38,62 @@ const decoded = decodeViewState(json);
 if (decoded.ok) {
   const changed = diffViewState(api.getViewState(), decoded.value.state); // e.g. ["sort"]
 }
+```
+
+## View token and page string
+
+`encodeViewToken(state)` writes one grid's view as a compact, human-readable, versioned string and
+returns `{ token, omitted }`. `decodeViewToken(token, { knownColumns, lockVisible, minWidth })`
+reads it back as an `AdapterResult<{ state, dropped }>`; its second argument is a `ViewTokenContext`. It never throws: a token over
+`VIEW_TOKEN_MAX_LENGTH` (64 KiB), without the `t1` version, or with a malformed percent-escape is an
+`err`. Unknown columns are dropped and listed in `dropped` (one `DroppedRef` each, so
+`dropped.length` is the count), a `lockVisible` column is never hidden, a width below `minWidth`
+is ignored (both are reported in `dropped`), and columns the token omits are appended in schema
+order.
+
+```ts
+import { decodeViewToken, encodeViewToken } from "@bmesh/core";
+
+const { token, omitted } = encodeViewToken(api.getViewState());
+// t1;s=amount.d;f=status:open|pending;h=notes;p=id.s;g=status.a;x=ce;o=id,amount,status,notes;w=id.80,notes.auto;d=32
+const shareable = !omitted.includes("filterSlots") && !omitted.includes("computedColumns");
+
+const decoded = decodeViewToken(token, {
+  knownColumns: schemaColumnIds,
+  lockVisible: new Set(["id"]),
+  minWidth: 60,
+});
+if (decoded.ok) api.applyViewState(decoded.value.state);
+```
+
+The grammar is `;`-joined segments after `t1`, each omitted when empty except `o=`: `s=` sort
+(`id.a` or `id.d`), `f=` column filters (`id~text` contains, `id:v1|v2` set, `id>min<max` range,
+`id@from_to` dates; one bound may be empty), `h=` hidden, `p=` pinned (`id.s` or `id.e`), `g=`
+groupBy (`id.a` or `id.d`), `x=` expansion defaults (`c` or `e` per level), `o=` order, `w=` widths
+(`id.80` or `id.auto`) and `d=` row height. Ids matching `[A-Za-z0-9_-]+` are written as they are;
+every other id is percent-encoded, `.` included, so `extraProperties.Currency` becomes
+`extraProperties%2ECurrency`. Values use `encodeURIComponent` plus `%21` for `!`, so a token never
+contains the page separator `!`. Range and date bounds decode as strings; a one-sided range decodes
+to `gte` or `lte`.
+
+`omitted` lists the facets the token cannot carry: `labels`, `computedColumns` and `filterSlots`
+when non-empty, `density` when it has more than `rowHeight`, and `filters` when a column filter has
+no token form. A page must not offer the token as a share string while `omitted` contains
+`filterSlots` or `computedColumns`.
+
+`composeViewString({ version: "v1", shell, tokens })` builds the page string
+`v1!layout!linked!look!token[!token]` from app-owned shell fields and one token per grid.
+`parseViewString(s, expectedShellFields)` splits it again (an `err` for a wrong version, too few
+fields, a bad escape or a string over `VIEW_STRING_MAX_LENGTH`) and never splits inside a token. Shell fields are percent-encoded, so plain
+ones are unchanged.
+
+```ts
+const page = composeViewString({
+  version: "v1",
+  shell: ["split", "1", "compact.0.horizontal"],
+  tokens: [tokenA, tokenB],
+});
+const parsed = parseViewString(page, 3); // ok: { shell: [...], tokens: [tokenA, tokenB] }
 ```
 
 ## Applying a view

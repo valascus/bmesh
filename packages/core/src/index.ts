@@ -290,12 +290,24 @@ export {
 } from "./view-state/view-state";
 export type {
   ApplyViewStateOptions,
+  ColumnWidth,
   DroppedRef,
+  SerializedFilterExpr,
+  ViewDensity,
   ViewFacet,
   ViewState,
   ViewStateChange,
   ViewStateListener,
 } from "./view-state/view-state";
+export {
+  VIEW_STRING_MAX_LENGTH,
+  VIEW_TOKEN_MAX_LENGTH,
+  composeViewString,
+  decodeViewToken,
+  encodeViewToken,
+  parseViewString,
+} from "./view-state/view-token";
+export type { ViewTokenContext } from "./view-state/view-token";
 export { InMemoryAdapter, aggregateInMemoryRows } from "./in-memory-adapter/in-memory-adapter";
 export type { InMemoryAdapterOptions, NullSortPolicy } from "./in-memory-adapter/in-memory-adapter";
 export type { LastChange, Patch, PatchChangeDirection, PatchObserver } from "./live/patch";
