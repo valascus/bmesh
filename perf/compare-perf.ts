@@ -4,8 +4,8 @@
  *   bun perf/compare-perf.ts --baseline perf/baseline.json --current perf/results --max-regression 0.15
  *
  * For every §10.2 budget it checks the current results (extracted from the harness outputs in the
- * `--current` directory) against (1) the absolute limits, (2) the relative limits vs the baseline
- * and (3) the regression of the metric's p95 (or other `regressionKey`) vs the baseline. A failure
+ * `--current` directory) against (1) the absolute limits and the exact counts, (2) the relative limits
+ * vs the baseline and (3) the regression of the metric's p95 (or other `regressionKey`) vs the baseline. A failure
  * of a `gating` budget exits 1; non-gating budgets only warn. Prints a table.
  */
 import { readFileSync } from "node:fs";
@@ -49,6 +49,7 @@ const summarise = (budget: PerfBudget, entry: MetricEntry | undefined): string =
     ...new Set([
       ...(budget.regressionKey ? [budget.regressionKey] : []),
       ...Object.keys(budget.limits),
+      ...Object.keys(budget.exact ?? {}),
       ...Object.keys(budget.relativeLimits ?? {}),
     ]),
   ];
@@ -59,7 +60,10 @@ const summarise = (budget: PerfBudget, entry: MetricEntry | undefined): string =
 
 const budgetText = (budget: PerfBudget): string => {
   const parts = [
-    ...Object.entries(budget.limits).map(([key, limit]) => `${key}<=${fmt(limit)}`),
+    ...Object.entries(budget.limits)
+      .filter(([key]) => budget.exact?.[key] === undefined)
+      .map(([key, limit]) => `${key}<=${fmt(limit)}`),
+    ...Object.entries(budget.exact ?? {}).map(([key, expected]) => `${key}==${fmt(expected)}`),
     ...Object.entries(budget.relativeLimits ?? {}).map(
       ([key, rel]) => `${key}<=base+${fmt(rel * 100)}%`,
     ),
@@ -114,9 +118,20 @@ export const comparePerf = (
     let kind: "BREACH" | "REGRESSION" | undefined;
 
     for (const [key, limit] of Object.entries(budget.limits)) {
+      if (budget.exact?.[key] !== undefined) continue; // reported by the exact check below
       const value = cur.values[key];
       if (value !== undefined && value > limit) {
         problems.push(`${budget.id}: ${key} ${fmt(value)} exceeds budget ${fmt(limit)}`);
+        kind = "BREACH";
+      }
+    }
+    for (const [key, expected] of Object.entries(budget.exact ?? {})) {
+      const value = cur.values[key];
+      if (value === undefined) {
+        problems.push(`${budget.id}: ${key} was not measured (expected exactly ${fmt(expected)})`);
+        kind = "BREACH";
+      } else if (value !== expected) {
+        problems.push(`${budget.id}: ${key} ${fmt(value)} is not exactly ${fmt(expected)}`);
         kind = "BREACH";
       }
     }

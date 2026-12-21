@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ok, type ColumnDef, type GridApi } from "@bmesh/core";
+import { flushSync } from "react-dom";
+import { densityOf, ok, type ColumnDef, type GridApi } from "@bmesh/core";
 import {
   createCallbackAdapter,
   createLatencyAdapter,
@@ -8,6 +9,7 @@ import {
 import { BMesh, useGridApi, type CellRendererProps, type ReactColumnOverlay } from "@bmesh/react";
 import "./styles";
 import { ExampleShell, GridFrame } from "./example-shell";
+import { exposeDiagnostics } from "./perf-diagnostics";
 
 /**
  * `perf-finance-split`: the reference perf workload of master plan 10.1. Two grids side by side
@@ -21,7 +23,11 @@ import { ExampleShell, GridFrame } from "./example-shell";
  * exceeds the request cap and today's grid never leaves "Loading rows" (observed in P0; a finding for
  * the fetch-policy work, not worked around further). The shared
  * `RequestScheduler` (maxConcurrent 5) of the plan does not exist yet, so each grid fetches alone.
- * Both grids and their adapters are exposed on `window.__bmeshPerfSplit` for perf specs.
+ * Both grids and their adapters are exposed on `window.__bmeshPerfSplit` for perf specs, and each
+ * grid's diagnostics stream on `window.__bmeshDiagnostics` (`left`, `right`; dev and perf builds).
+ * `window.__bmeshPerfSplit.actions` drives the PF-FETCH-0 session of T-PF-10: parent re-renders,
+ * callback/column identity churn, density, column ops, selection, locale and one same-frame
+ * filter + sort change (PF-FETCH-QUERY).
  */
 
 export const PERF_SPLIT_ROW_COUNT = 200_000;
@@ -257,9 +263,34 @@ export interface PerfSplitHandle {
   adapter: LatencyAdapter<SplitRow>;
 }
 
+/** Scripted interactions for the T-PF-10 fetch-determinism session; each runs on both grids. */
+export interface PerfSplitActions {
+  /** Re-renders the parent `count` times (one synchronous commit each) with unchanged props. */
+  rerender(count: number): void;
+  /**
+   * Re-renders the parent `count` times, handing each grid a fresh `columns` array (fresh
+   * renderer components), fresh `announcer` and `getTestId` callbacks every time.
+   */
+  churn(count: number): void;
+  /** `densityOf(api).setDensity`, cycling through `rowHeights`. */
+  density(count: number, rowHeights: readonly number[]): void;
+  /** `count` column operations, cycling resize, reorder, pin and hide/show. */
+  columnOps(count: number): void;
+  /** `count` explicit row selection toggles through `Sel.toggleRow` + `api.setSelection`. */
+  selection(count: number): void;
+  /** `setLocale` through `locales`. */
+  locale(locales: readonly string[]): void;
+  /** One `setFilter` and one `setSort` in the same synchronous turn on each grid. */
+  filterAndSort(): void;
+}
+
 declare global {
   interface Window {
-    __bmeshPerfSplit?: { left: PerfSplitHandle; right: PerfSplitHandle };
+    __bmeshPerfSplit?: {
+      left: PerfSplitHandle;
+      right: PerfSplitHandle;
+      actions: PerfSplitActions;
+    };
   }
 }
 
@@ -267,19 +298,37 @@ const SplitGrid = ({
   adapter,
   label,
   onApi,
+  churn,
 }: {
   adapter: LatencyAdapter<SplitRow>;
   label: string;
   onApi: (api: GridApi<SplitRow>) => void;
+  /** 0 = stable identities (the default workload); > 0 = fresh identities on every render. */
+  churn: number;
 }) => {
+  // Fresh identities on every render once churn is on (T-FD-01/02 as a browser session).
+  const columns =
+    churn > 0
+      ? splitOverlays.map((overlay) => {
+          const Render = overlay.renderCell;
+          return Render === undefined
+            ? { ...overlay }
+            : {
+                ...overlay,
+                renderCell: (props: CellRendererProps<SplitRow>) => <Render {...props} />,
+              };
+        })
+      : splitOverlays;
   const api = useGridApi<SplitRow>({
     adapter,
     getRowId: getSplitRowId,
-    columns: splitOverlays,
+    columns,
     rowHeight: PERF_SPLIT_ROW_HEIGHT,
     maxRowsPerRequest: PERF_SPLIT_BLOCK_SIZE,
     prefetchRows: 30,
+    ...(churn > 0 ? { announcer: (_message: string) => {}, getTestId: () => undefined } : {}),
   });
+  exposeDiagnostics(label === "Left grid" ? "left" : "right", api);
   useEffect(() => {
     onApi(api);
   }, [api, onApi]);
@@ -292,16 +341,87 @@ const SplitGrid = ({
   );
 };
 
+const COLUMN_OPS = ["resize", "reorder", "pin", "hide"] as const;
+const REORDERABLE = ["ref", "account", "counterparty", "side", "status", "amount"] as const;
+const FILTER_SORT_FIELD = "status";
+
+const makeActions = (
+  getApis: () => readonly GridApi<SplitRow>[],
+  bump: (kind: "tick" | "churn") => void,
+): PerfSplitActions => ({
+  rerender(count) {
+    for (let i = 0; i < count; i += 1) flushSync(() => bump("tick"));
+  },
+  churn(count) {
+    for (let i = 0; i < count; i += 1) flushSync(() => bump("churn"));
+  },
+  density(count, rowHeights) {
+    for (let i = 0; i < count; i += 1) {
+      const rowHeight = rowHeights[i % rowHeights.length]!;
+      for (const api of getApis()) densityOf(api).setDensity({ rowHeight });
+    }
+  },
+  columnOps(count) {
+    for (let i = 0; i < count; i += 1) {
+      const op = COLUMN_OPS[i % COLUMN_OPS.length]!;
+      const round = Math.floor(i / COLUMN_OPS.length);
+      for (const api of getApis()) {
+        if (op === "resize") api.setColumnWidth("counterparty", 140 + (round % 2) * 20);
+        else if (op === "reorder") {
+          const order = [...REORDERABLE];
+          if (round % 2 === 0) order.reverse();
+          api.setColumnOrder(order);
+        } else if (op === "pin") api.setColumnPinning("owner", round % 2 === 0 ? "start" : null);
+        else api.setColumnVisibility("age", round % 2 === 1);
+      }
+    }
+  },
+  selection(count) {
+    // The grid's `setSelection` still takes the explicit/all-matching shape until P5 wires `Sel`.
+    for (const api of getApis()) {
+      const rowIds = api
+        .getSnapshot()
+        .rows.filter((row) => row.kind === "data")
+        .map((row) => row.rowId);
+      for (let i = 0; i < count; i += 1) {
+        const picked = rowIds.slice(0, 1 + (i % 5));
+        api.setSelection({ kind: "explicit", rowIds: new Set(i % 2 === 0 ? picked : []) });
+      }
+    }
+  },
+  locale(locales) {
+    for (const locale of locales) for (const api of getApis()) api.setLocale(locale);
+  },
+  filterAndSort() {
+    for (const api of getApis()) {
+      api.setFilter({
+        kind: "predicate",
+        predicate: { field: FILTER_SORT_FIELD, op: "eq", value: "matched" },
+      });
+      api.setSort([{ field: "score", direction: "desc" }]);
+    }
+  },
+});
+
 export const PerfFinanceSplitExample = () => {
   const [left] = useState(() => createSplitAdapter(0));
   const [right] = useState(() => createSplitAdapter(1));
   const [apis] = useState<{ left?: GridApi<SplitRow>; right?: GridApi<SplitRow> }>({});
+  const [, setTick] = useState(0);
+  const [churn, setChurn] = useState(0);
+  const [actions] = useState(() =>
+    makeActions(
+      () => [apis.left, apis.right].filter((api): api is GridApi<SplitRow> => api !== undefined),
+      (kind) => (kind === "tick" ? setTick((n) => n + 1) : setChurn((n) => n + 1)),
+    ),
+  );
 
   const publish = (): void => {
     if (apis.left && apis.right) {
       window.__bmeshPerfSplit = {
         left: { api: apis.left, adapter: left },
         right: { api: apis.right, adapter: right },
+        actions,
       };
     }
   };
@@ -322,8 +442,8 @@ export const PerfFinanceSplitExample = () => {
           gap: 8,
         }}
       >
-        <SplitGrid adapter={left} label="Left grid" onApi={onLeftApi} />
-        <SplitGrid adapter={right} label="Right grid" onApi={onRightApi} />
+        <SplitGrid adapter={left} label="Left grid" onApi={onLeftApi} churn={churn} />
+        <SplitGrid adapter={right} label="Right grid" onApi={onRightApi} churn={churn} />
       </div>
     </ExampleShell>
   );

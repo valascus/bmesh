@@ -1,8 +1,9 @@
 name: Perf Contract
 
-# Master plan 10.4. Non-gating in P0: every measurement step is `continue-on-error`, so the job only
-# fails on the bundle size gate (PF-BUNDLE, T-BN-07) or when a prerequisite step (checkout, setup,
-# install, build) fails. A metric becomes a gate in the phase that owns it (perf/budgets.ts).
+# Master plan 10.4. A metric becomes a gate in the phase that owns it (perf/budgets.ts). Gating from
+# P1: PF-BUNDLE (T-BN-07), PF-FETCH-0/DUP/QUERY (T-PF-10) and PF-BURST (T-BN-03 bench). The
+# measurement steps of metrics that do not gate yet stay `continue-on-error`; the compare step fails
+# the job on any gating breach or on a gating metric without data.
 
 on:
   push:
@@ -49,6 +50,11 @@ jobs:
         continue-on-error: true
         run: bunx playwright install --with-deps chromium firefox
 
+      # T-PF-10: browser fetch-determinism session (default Playwright config, dev server).
+      # Writes perf/results/fetch-*.json for the compare step; the spec itself asserts the gates.
+      - name: Fetch determinism (T-PF-10, PF-FETCH-0/DUP/QUERY)
+        run: bunx playwright test --grep "@perf fetch"
+
       # PERF_HOSTS=bmesh: the other-grid comparison host needs a sibling checkout that CI does not have.
       - name: Browser perf (Chromium, 4x CPU throttle)
         continue-on-error: true
@@ -57,7 +63,6 @@ jobs:
         run: bun run test:perf:browser
 
       - name: Compare against baseline
-        continue-on-error: true
         run: |
           set -o pipefail
           mkdir -p perf/results
