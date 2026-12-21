@@ -122,3 +122,11 @@ joinLoadFilters(
   "and",
 ); // [["a","=",1],"and",["b",">",2]]
 ```
+
+Dialect lowering is three-valued: a dialect node hook may return a wire filter, `true` (no restriction)
+or `false` (matches nothing). The result type is `LoweredLoadFilter`. `combineLoweredFilters(op, parts)`
+folds `and`/`or` over that lattice (any `false` in an `and` is `false`, any `true` in an `or` is `true`), and
+`materializeLoweredFilter(lowered, dialect)` turns the top-level value into a wire filter: `true` becomes no
+filter, and `false` becomes the dialect's `neverMatches` predicate, or a fail-closed `unsatisfiable` error when the
+dialect has none. This keeps a `not` over an always-true clause from widening the result (INV-5).
+
