@@ -59,11 +59,18 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
     patchQueue,
     query: { isGrouped: () => grouped, rowKey: () => "view" },
     cache: {
-      forEach(_view, cb) {
+      // The patch map (b2): one `locate` per coalesced cell application.
+      locate(rowId) {
         forEachCalls += 1;
-        cb("0", entry);
+        const index = (entry.rowIdByIndex ?? []).indexOf(rowId);
+        return index === -1 ? [] : [{ entry, index }];
       },
-      writeRow: () => false,
+      writeRow(rowId, row) {
+        const index = (entry.rowIdByIndex ?? []).indexOf(rowId);
+        if (index === -1) return false;
+        (entry.rows as Row[])[index] = row;
+        return true;
+      },
       applyStructural: () => ({ invalidatedRangeKeys: [] }),
     },
     projection: {

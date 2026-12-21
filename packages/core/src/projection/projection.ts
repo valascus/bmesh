@@ -7,9 +7,9 @@
  * come from the Virtualizer through the viewport controller (stream c): the projection supplies
  * the row count and the height overrides and takes the rows of the returned window.
  *
- * Memo keying: `BlockCacheView` entries have no `version` yet (b2 adds it), so the memo keys on
- * the entry object plus the identity of its `rows`/`groups` arrays, the expansion arrays and
- * the group-children version — exactly as before the extraction.
+ * Memo keying: the entry object, its `version` (bumped in place by `BlockCacheView.writeRow`, b2),
+ * the identity of its `rows`/`groups` arrays, the expansion arrays and the group-children
+ * version.
  */
 import type { GetRowsResponse } from "../adapter/adapter";
 import { err, gridError, ok } from "../adapter/errors";
@@ -39,7 +39,11 @@ import {
 import type { RowCacheEntry } from "../grid/row-cache";
 import type { ViewportState } from "../grid/viewport";
 
-type EntryLike<TRow> = { rows?: readonly TRow[]; groups?: readonly GroupRow<TRow>[] };
+type EntryLike<TRow> = {
+  rows?: readonly TRow[];
+  groups?: readonly GroupRow<TRow>[];
+  version?: number;
+};
 
 export type ProjectionApiKeys =
   | "getRow"
@@ -113,6 +117,7 @@ export interface LegacyProjection<TRow>
 }
 
 interface EntryProjection<TRow> {
+  version: number;
   rows: readonly TRow[] | undefined;
   groups: readonly GroupRow<TRow>[] | undefined;
   expandedGroups: readonly string[];
@@ -233,6 +238,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     const cached = entryProjections.get(entry);
     if (
       cached &&
+      cached.version === (entry.version ?? 0) &&
       cached.rows === entry.rows &&
       cached.groups === entry.groups &&
       cached.expandedGroups === groupTree.expanded() &&
@@ -242,6 +248,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       return cached;
     }
     const projection: EntryProjection<TRow> = {
+      version: entry.version ?? 0,
       rows: entry.rows,
       groups: entry.groups,
       expandedGroups: groupTree.expanded(),

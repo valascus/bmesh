@@ -60,6 +60,12 @@ export interface DiagnosticsController {
   endRequest(request: TrackedRequest, outcome: FetchOutcome): void;
   /** A refresh / invalidate / query reset: requests in flight before it are a previous epoch. */
   bumpEpoch(): void;
+  /**
+   * The current fetch epoch (INV-3, D-P1-1). Bumped only by `bumpEpoch` (invalidate, refresh,
+   * query change, stop/destroy, adapter swap), never by a plan: a response whose epoch differs
+   * from the current one is stale.
+   */
+  epoch(): number;
   emitLifecycle(event: LifecycleDiagnostic): void;
   /** Dev only; a no-op in production. */
   warn(warning: DevWarning): void;
@@ -140,6 +146,7 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
   let aborted = 0;
   let nextRequestId = 1;
   let epochStart = 1;
+  let epoch = 0;
   const blocks = new Map<string, number>();
   const noOpQueryChange = createNoOpQueryChangeDetector();
   const adapterChurn = createAdapterChurnDetector();
@@ -213,7 +220,11 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
         const state = blocks.get(r.dedupeKey);
         // Duplicate: in flight at the current epoch, or resident (completed ok, not evicted,
         // not invalidated by an epoch bump). EVICTED / older-epoch entries are legitimate re-fetches.
-        if (r.resident === true || state === RESIDENT || (state !== undefined && state >= epochStart)) {
+        if (
+          r.resident === true ||
+          state === RESIDENT ||
+          (state !== undefined && state >= epochStart)
+        ) {
           if (DEV) warn({ kind: "duplicate-fetch", queryKey: r.queryKey, block: r.block });
         } else if (state !== undefined) {
           refetchAfterEviction += 1;
@@ -247,7 +258,9 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
       listeners.clear();
       warningListeners.clear();
     },
+    epoch: () => epoch,
     bumpEpoch() {
+      epoch += 1;
       epochStart = nextRequestId;
       for (const [key, state] of blocks) if (state === RESIDENT) blocks.set(key, EVICTED);
     },

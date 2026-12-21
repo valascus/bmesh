@@ -1063,6 +1063,8 @@ describe("createGrid all-matching selection scope", () => {
     };
     // T0.3: an all-matching scope is only accepted when its filter equals the active filter.
     grid.setFilter(filter);
+    // b2: setFilter is input-driven and debounced; the effective filter commits after the debounce.
+    scheduler.advance(150);
     expect(
       grid.setSelection({ kind: "all-matching", scope: { filter }, excludedRowIds: new Set() }).ok,
     ).toBe(true);
@@ -1091,6 +1093,9 @@ describe("createGrid getEffectiveFilter", () => {
       predicate: { field: "amount" as const, op: Operator.Gt, value: 10 },
     };
     grid.setFilter(filter);
+    // b2: the effective (committed) filter changes when the debounce commits, not before.
+    expect(grid.getEffectiveFilter()).toBeUndefined();
+    scheduler.advance(150);
     expect(grid.getEffectiveFilter()).toEqual(filter);
     grid.destroy();
   });
@@ -1329,6 +1334,8 @@ describe("createGrid all-matching ingress filter equality (T0.3)", () => {
     const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
     await drain(scheduler);
     grid.setFilter(filterA);
+    // b2: setFilter is input-driven and debounced; the effective filter commits after the debounce.
+    scheduler.advance(150);
     const result = grid.setSelection({
       kind: "all-matching",
       scope: { filter: filterA },
