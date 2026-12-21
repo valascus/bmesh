@@ -21,6 +21,7 @@ import type { Patch, PatchObserver } from "../live/patch";
 import { decodeCursor, encodeCursor } from "./cursor";
 import { diffRows } from "./diff-rows";
 import { exportCsv } from "./export-csv";
+import { canonicalizeViewQuery } from "../grid/query-key";
 
 export type NullSortPolicy = "nulls-last-asc" | "nulls-first";
 
@@ -38,7 +39,18 @@ export interface InMemoryAdapterOptions<TRow> {
 interface MaterializedRows<TRow> {
   rows: readonly TRow[];
   groupedRows: readonly GroupRow<TRow>[];
+  /** Row ids of `rows`, computed lazily once per materialised view. */
+  ids?: readonly string[];
 }
+
+interface MaterializedCacheEntry<TRow> {
+  key: string;
+  version: number;
+  value: MaterializedRows<TRow>;
+}
+
+/** Current + previous view. */
+const MATERIALIZE_CACHE_CAPACITY = 2;
 
 interface PaginatedRows<TItem> {
   rows: readonly TItem[];
@@ -105,6 +117,10 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   #rows: readonly TRow[];
   #lastQuery: Query<TRow> | undefined;
   #lastViewIds: readonly string[] | undefined;
+  /** Bumped on every change to `#rows`; cached views are only valid for their own version. */
+  #dataVersion = 0;
+  /** Most recently used first. */
+  #materializeCache: MaterializedCacheEntry<TRow>[] = [];
   #observers = new Set<PatchObserver<TRow>>();
   readonly #getRowId: (row: TRow) => string;
   readonly #pinnedTop: readonly TRow[];
@@ -161,11 +177,15 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       if (!paginated.ok) {
         return paginated;
       }
+      // Group rows are shared with the cached view; hand out shallow copies so consumers that
+      // attach children to a group never write into the cache.
+      const groupWindow = paginated.value.rows.map((group) => ({ ...group }));
       if (this.capabilities.totalCount !== "none") {
         base.totalCount = materialized.value.rows.length;
         base.groupCount = materialized.value.groupedRows.length;
       }
-      const { rows: groups, ...page } = paginated.value;
+      const { rows: _window, ...page } = paginated.value;
+      const groups = groupWindow;
       const response: GetRowsResponse<TRow> = {
         kind: "grouped",
         ...base,
@@ -188,7 +208,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
 
     this.#lastQuery = query;
     this.#lastViewIds = this.#queryShapesRows(query)
-      ? materialized.value.rows.map(this.#getRowId)
+      ? this.#viewIds(materialized.value)
       : undefined;
     return ok({ kind: "flat", ...base, ...paginated.value });
   }
@@ -205,6 +225,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     const dataPatches = [...diffRows(previousRows, nextRows, this.columns, this.#getRowId)];
     let patches: Patch<TRow>[] = dataPatches;
     this.#rows = [...nextRows];
+    this.#dataVersion++;
+    this.#materializeCache = [];
 
     if (this.#lastQuery) {
       if (this.#lastQuery.groupBy?.length) {
@@ -217,7 +239,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         const view = this.#materialize(this.#lastQuery);
         if (view.ok) {
           const nextViewRows = view.value.rows;
-          const nextViewIds = nextViewRows.map(this.#getRowId);
+          const nextViewIds = this.#viewIds(view.value);
           const previousViewIds = this.#lastViewIds ?? previousRows.map(this.#getRowId);
           patches = this.#mergeActiveViewPatches(
             dataPatches,
@@ -331,6 +353,18 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       return validation;
     }
 
+    const cacheKey = this.#queryShapesRows(query) ? this.#materializeKey(query) : undefined;
+    if (cacheKey !== undefined) {
+      const index = this.#materializeCache.findIndex(
+        (entry) => entry.key === cacheKey && entry.version === this.#dataVersion,
+      );
+      if (index !== -1) {
+        const [hit] = this.#materializeCache.splice(index, 1);
+        this.#materializeCache.unshift(hit as MaterializedCacheEntry<TRow>);
+        return ok((hit as MaterializedCacheEntry<TRow>).value);
+      }
+    }
+
     let rows: readonly TRow[] =
       query.filter === undefined
         ? this.#rows
@@ -344,7 +378,29 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     const groupedRows = query.groupBy?.length
       ? groupRows(rows, query.groupBy, query.aggregations, this.columns)
       : [];
-    return ok({ rows, groupedRows });
+    const value: MaterializedRows<TRow> = { rows, groupedRows };
+    if (cacheKey !== undefined) {
+      this.#materializeCache.unshift({ key: cacheKey, version: this.#dataVersion, value });
+      this.#materializeCache.length = Math.min(
+        this.#materializeCache.length,
+        MATERIALIZE_CACHE_CAPACITY,
+      );
+    }
+    return ok(value);
+  }
+
+  /** Canonical view key (filter, sort, groupBy, aggregations), or undefined when not cacheable. */
+  #materializeKey(query: Query<TRow>): string | undefined {
+    const view = canonicalizeViewQuery(query);
+    if (!view.ok) return undefined;
+    // The canonical form sorts aggregations; their order shapes the result objects, so keep it.
+    const aggregations = query.aggregations?.map((a) => `${a.function}:${a.field ?? ""}:${a.as}`);
+    return `${view.value}|${aggregations?.join(",") ?? ""}`;
+  }
+
+  #viewIds(view: MaterializedRows<TRow>): readonly string[] {
+    view.ids ??= view.rows.map(this.#getRowId);
+    return view.ids;
   }
 
   #sortRows(rows: readonly TRow[], sort: readonly SortClause<TRow>[] = []): readonly TRow[] {

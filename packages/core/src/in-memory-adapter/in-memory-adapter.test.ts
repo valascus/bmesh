@@ -814,4 +814,89 @@ describe("InMemoryAdapter", () => {
     });
     expect(aggregated.ok).toBe(false);
   });
+
+  describe("materialised view cache", () => {
+    const makeCountingRows = (amounts: readonly number[]) => {
+      const counter = { reads: 0 };
+      const make = (id: string, amount: number): Row => {
+        const row = { id, status: "break", note: id } as Row;
+        Object.defineProperty(row, "amount", {
+          enumerable: true,
+          get: () => {
+            counter.reads++;
+            return amount;
+          },
+        });
+        return row;
+      };
+      return { counter, rows: amounts.map((amount, i) => make(`r${i}`, amount)), make };
+    };
+    const page = (offset: number, limit = 2) => ({
+      range: { kind: "offset" as const, offset, limit },
+      sort: [{ field: "amount" as const, direction: "asc" as const }],
+    });
+    const idsOf = (result: Awaited<ReturnType<InMemoryAdapter<Row>["getRows"]>>): string[] => {
+      if (!result.ok || result.value.kind !== "flat") throw new Error("expected flat rows");
+      return result.value.rows.map((row) => row.id);
+    };
+
+    it("reuses the sorted view across range requests with the same query", async () => {
+      const { counter, rows: counting } = makeCountingRows([5, 3, 9, 1, 7]);
+      const adapter = createAdapter({ rows: counting });
+
+      expect(idsOf(await adapter.getRows(page(0)))).toEqual(["r3", "r1"]);
+      const readsAfterFirst = counter.reads;
+      expect(readsAfterFirst).toBeGreaterThan(0);
+
+      expect(idsOf(await adapter.getRows(page(2)))).toEqual(["r0", "r4"]);
+      expect(idsOf(await adapter.getRows(page(4)))).toEqual(["r2"]);
+      expect(counter.reads).toBe(readsAfterFirst);
+    });
+
+    it("recomputes for a different query and keeps the previous view warm", async () => {
+      const { counter, rows: counting } = makeCountingRows([5, 3, 9]);
+      const adapter = createAdapter({ rows: counting });
+      const desc = { ...page(0), sort: [{ field: "amount" as const, direction: "desc" as const }] };
+
+      await adapter.getRows(page(0));
+      await adapter.getRows(desc);
+      const reads = counter.reads;
+      expect(idsOf(await adapter.getRows(desc))).toEqual(["r2", "r0"]);
+      expect(idsOf(await adapter.getRows(page(0)))).toEqual(["r1", "r0"]);
+      expect(counter.reads).toBe(reads);
+    });
+
+    it("invalidates the cache on setData", async () => {
+      const { counter, rows: counting, make } = makeCountingRows([5, 3, 9]);
+      const adapter = createAdapter({ rows: counting });
+
+      expect(idsOf(await adapter.getRows(page(0, 3)))).toEqual(["r1", "r0", "r2"]);
+      const reads = counter.reads;
+
+      adapter.setData([...counting, make("r3", 1)]);
+      const readsAfterSetData = counter.reads;
+      expect(readsAfterSetData).toBeGreaterThan(reads);
+
+      expect(idsOf(await adapter.getRows(page(0, 4)))).toEqual(["r3", "r1", "r0", "r2"]);
+    });
+
+    it("keeps live view patches correct while the cache is warm", async () => {
+      const adapter = createAdapter();
+      const onPatches = vi.fn();
+      adapter.subscribe({ onPatches });
+      await adapter.getRows(page(0, 10));
+      await adapter.getRows(page(0, 10));
+
+      const patches = adapter.setData([{ ...rows[0]!, amount: 5 }, rows[1]!, rows[2]!]);
+
+      expect(patches.map((patch) => patch.kind).sort()).toEqual([
+        "cell-update",
+        "row-move",
+        "row-move",
+      ]);
+      expect(onPatches).toHaveBeenCalledWith(patches);
+      const after = await adapter.getRows(page(0, 10));
+      expect(idsOf(after)).toEqual(["a", "c", "b"]);
+    });
+  });
 });
