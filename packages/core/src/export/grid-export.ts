@@ -21,7 +21,7 @@ export interface GridExportDeps<TRow> {
   readonly ctx: GridContext<TRow>;
   /** `ensureNotDestroyed() ?? ensureRunning("exportData")`. */
   guard(): AdapterResult<void> | undefined;
-  readonly query: { committed(): ViewQuery<TRow>; rowKey(): string };
+  readonly query: { committed(): ViewQuery<TRow>; rowKey(): string; flush(): void };
   readonly loadedRows: () => readonly TRow[];
   /** `getFormattedCellValue` (looks the row up by id in the loaded rows). */
   readonly formattedCellValue: (rowId: string, columnId: string) => string;
@@ -55,6 +55,8 @@ export const createGridExport = <TRow>(deps: GridExportDeps<TRow>): GridExport<T
         if (opts.signal?.aborted) {
           return err(gridError("aborted", "The export was aborted."));
         }
+        // The export reads the committed query: a pending debounced filter commits first.
+        query.flush();
 
         const currentAdapter = ctx.adapter();
         const scope = opts.scope ?? "all-filtered";

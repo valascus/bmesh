@@ -288,6 +288,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ctx,
     store,
     effectiveFilter: () => query.committed().filter,
+    flushQuery: () => query.flush(),
     isDestroyed,
   });
 

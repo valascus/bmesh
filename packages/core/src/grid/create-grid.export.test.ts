@@ -136,8 +136,6 @@ describe("exportData", () => {
       predicate: { field: "status", op: Operator.Eq, value: "break" },
     };
     grid.setFilter(filter);
-    // b2: setFilter is input-driven and debounced; the effective filter commits after the debounce.
-    scheduler.advance(150);
     await drain(scheduler);
     // Scope filter equals the active filter, so setSelection accepts the all-matching selection.
     const set = grid.setSelection({
@@ -173,8 +171,6 @@ describe("exportData", () => {
       predicate: { field: "status", op: Operator.Eq, value: "break" },
     };
     grid.setFilter(filterBreak);
-    // b2: setFilter is input-driven and debounced; the effective filter commits after the debounce.
-    scheduler.advance(150);
     await drain(scheduler);
     expect(grid.selectAllMatching().ok).toBe(true);
     expect(grid.getSnapshot().selection.kind).toBe("all-matching");
@@ -185,7 +181,6 @@ describe("exportData", () => {
       predicate: { field: "status", op: Operator.Eq, value: "matched" },
     };
     grid.setFilter(filterMatched);
-    scheduler.advance(150);
     await drain(scheduler);
     expect(grid.getSnapshot().selection.kind).toBe("explicit");
 
@@ -237,5 +232,46 @@ describe("exportData", () => {
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.value.content).toBe("status,amount\r\nbreak,30\r\nbreak,20");
     expect(grid.setSelection(current).ok).toBe(true);
+  });
+  // DV-P1 review finding 2: API calls are immediate (§6.4(b)); export and select-all flush a
+  // pending debounced (input) filter first, so they never act on a stale filter.
+  it("setFilter then exportData in the same tick exports the filtered rows", async () => {
+    const { grid } = await makeGrid();
+    const breakFilter: FilterExpr<Row> = {
+      kind: "predicate",
+      predicate: { field: "status", op: Operator.Eq, value: "break" },
+    };
+    grid.setFilter(breakFilter);
+    expect(grid.getEffectiveFilter()).toEqual(breakFilter);
+    const result = await grid.exportData({ format: "csv", scope: "all-filtered" });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.content).toBe("status,amount\r\nbreak,30\r\nbreak,20");
+  });
+
+  it("exportData and selectAllMatching flush a pending debounced filter", async () => {
+    const { grid, scheduler } = await makeGrid();
+    const breakFilter: FilterExpr<Row> = {
+      kind: "predicate",
+      predicate: { field: "status", op: Operator.Eq, value: "break" },
+    };
+    grid.setFilter(breakFilter, { debounce: true });
+    const exported = await grid.exportData({ format: "csv", scope: "all-filtered" });
+    expect(exported.ok).toBe(true);
+    if (exported.ok) {
+      expect(exported.value.content).toBe("status,amount\r\nbreak,30\r\nbreak,20");
+    }
+
+    const matched: FilterExpr<Row> = {
+      kind: "predicate",
+      predicate: { field: "status", op: Operator.Eq, value: "matched" },
+    };
+    grid.setFilter(matched, { debounce: true });
+    expect(grid.selectAllMatching().ok).toBe(true);
+    const selection = grid.getSnapshot().selection;
+    expect(selection.kind === "all-matching" && selection.scope.filter).toEqual(matched);
+    // The debounce has nothing left to commit: the selection survives it.
+    scheduler.advance(1_000);
+    await drain(scheduler);
+    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
   });
 });

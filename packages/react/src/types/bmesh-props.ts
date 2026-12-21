@@ -72,6 +72,7 @@ export interface ColumnFilterSlotContext<TRow> {
   portalContainer?: HTMLElement | null | undefined;
   operators: readonly ColumnFilterModel["op"][];
   messages: MessageReader;
+  /** Sets this column's filter through the debounced input path (`{ debounce: true }`). */
   setModel: (model: ColumnFilterModel | null) => AdapterResult<void>;
 }
 

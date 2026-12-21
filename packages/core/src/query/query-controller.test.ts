@@ -92,10 +92,26 @@ const setup = (filterDebounceMs = 150) => {
 };
 
 describe("query controller (P1 b2)", () => {
+  it("API filter setters commit immediately (§6.4(b)); only { debounce: true } waits", () => {
+    const t = setup();
+    expect(t.query.api.setFilter(eu).ok).toBe(true);
+    expect(t.query.hasPending()).toBe(false);
+    expect(t.query.committed().filter).toEqual(eu);
+    expect(t.reasons).toEqual([{ kind: "query-changed", facets: ["filter"] }]);
+    expect(t.query.api.clearAllColumnFilters({ debounce: true }).ok).toBe(true);
+    expect(t.query.api.setFilter(undefined, { debounce: true }).ok).toBe(true);
+    expect(t.query.hasPending()).toBe(true);
+    expect(t.query.committed().filter).toEqual(eu);
+    // getEffectiveFilter flushes the pending change.
+    expect(t.query.api.getEffectiveFilter()).toBeUndefined();
+    expect(t.query.hasPending()).toBe(false);
+    expect(t.demands()).toBe(2);
+  });
+
   it("a debounced change updates desired() only; the debounce commits it", () => {
     const t = setup();
     const before = t.query.rowKey();
-    expect(t.query.api.setFilter(eu).ok).toBe(true);
+    expect(t.query.api.setFilter(eu, { debounce: true }).ok).toBe(true);
     expect(t.query.desired().filter).toEqual(eu);
     expect(t.query.committed().filter).toBeUndefined();
     expect(t.query.rowKey()).toBe(before);
@@ -116,7 +132,7 @@ describe("query controller (P1 b2)", () => {
 
   it("an immediate change commits every pending facet at once", () => {
     const t = setup();
-    t.query.api.setFilter(eu);
+    t.query.api.setFilter(eu, { debounce: true });
     t.query.api.setSort([{ field: "amount", direction: "desc" }]);
     expect(t.query.hasPending()).toBe(false);
     expect(t.query.committed().filter).toEqual(eu);
@@ -129,7 +145,8 @@ describe("query controller (P1 b2)", () => {
 
   it("flush() commits a pending change", () => {
     const t = setup();
-    t.query.api.setFilter(eu);
+    t.query.api.setFilter(eu, { debounce: true });
+    expect(t.query.hasPending()).toBe(true);
     t.query.flush();
     expect(t.query.committed().filter).toEqual(eu);
     expect(t.demands()).toBe(1);
@@ -152,8 +169,8 @@ describe("query controller (P1 b2)", () => {
 
   it("typing and deleting within the debounce commits nothing", () => {
     const t = setup();
-    t.query.api.setFilter(eu);
-    t.query.api.setFilter(undefined);
+    t.query.api.setFilter(eu, { debounce: true });
+    t.query.api.setFilter(undefined, { debounce: true });
     t.scheduler.advance(150);
     expect(t.demands()).toBe(0);
     expect(t.warnings).toEqual([]);
@@ -171,7 +188,7 @@ describe("query controller (P1 b2)", () => {
 
   it("assign replaces the whole state silently and cancels a pending debounce", () => {
     const t = setup();
-    t.query.api.setFilter(eu);
+    t.query.api.setFilter(eu, { debounce: true });
     const result = t.query.assign({
       programmaticFilter: undefined,
       columnFilters: undefined,

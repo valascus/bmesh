@@ -246,6 +246,7 @@ export type {
   ExportContentInput,
   ExportDataOptions,
   ExportResult,
+  FilterChangeOptions,
   GridApi,
 } from "./grid/grid-api";
 export type {

@@ -21,6 +21,8 @@ export interface SelectionStoreDeps<TRow> {
   };
   /** The committed effective filter (programmatic + column filters). */
   effectiveFilter(): FilterExpr<TRow> | undefined;
+  /** Commits a pending debounced query change (before an all-matching scope is checked). */
+  flushQuery(): void;
   isDestroyed(): boolean;
 }
 
@@ -118,6 +120,8 @@ export const createSelectionStore = <TRow>(
         const guard = destroyedErr();
         if (guard) return guard;
         if (next.kind === "all-matching") {
+          // The scope must match the filter the caller sees: a pending debounced filter commits.
+          deps.flushQuery();
           if (!ctx.capabilities().selectAllAcrossPages) {
             return err(
               gridError(
@@ -149,6 +153,7 @@ export const createSelectionStore = <TRow>(
             ),
           );
         }
+        deps.flushQuery();
         const scope = buildAllMatchingScope<TRow>({
           getEffectiveFilter: () => deps.effectiveFilter(),
         });
