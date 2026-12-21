@@ -36,6 +36,10 @@ export interface FocusControllerRuntime extends FocusController {
   enterWidget(): boolean;
   exitWidget(): void;
   inWidget(): boolean;
+  /** Forces nested controls of newly mounted rows to `tabIndex=-1` (keeps one stop). */
+  sweepNested(): void;
+  /** Marks an off-window move in flight (the target mounts after a fetch). */
+  setAwaiting(value: boolean): void;
 }
 
 /** Focusable descendants that the roving model forces to `tabIndex=-1` (§8.20). */
@@ -117,6 +121,8 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
   let lastColumnId: string | undefined;
   let origin: HTMLElement | null = null;
   let widget = false;
+  /** A move to a cell that is not mounted yet (scrolled in, loading). */
+  let awaiting = false;
 
   const elementOf = (target: FocusTarget): HTMLElement | null => {
     const grid = gridElement;
@@ -177,10 +183,12 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       if (gridElement !== null) deps.scrollToRow?.(target.rowId);
       deps.onCellFocus?.(target.rowId, target.columnId);
       remember(target);
+      awaiting = gridElement !== null;
       return false;
     }
     if (element === null) return false;
     widget = false;
+    awaiting = false;
     remember(target);
     setStop(element);
     if (target.kind === "cell") deps.onCellFocus?.(target.rowId, target.columnId);
@@ -264,14 +272,22 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       const focused = hasFocus();
       const element = current === undefined ? null : elementOf(current);
       if (element !== null) {
+        awaiting = false;
         setStop(element);
-        // Re-created element (same row id): move DOM focus back if the grid had it.
+        // Re-created element (same row id) or a target that just mounted (off-window move): DOM
+        // focus follows the active target while the grid has focus, or if focus fell to <body>.
         const active = gridElement.ownerDocument.activeElement;
-        if (!focused && (active === null || active === gridElement.ownerDocument.body)) {
+        const lost = active === null || active === gridElement.ownerDocument.body;
+        if (lost || (focused && active !== null && !element.contains(active))) {
           element.focus({ preventScroll: true });
+          if (typeof element.scrollIntoView === "function") {
+            element.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }
         }
         return;
       }
+      // An off-window move is still loading: keep the current stop until the target mounts.
+      if (awaiting) return;
       const fallback = fallbackTarget();
       if (fallback === undefined) {
         ensureTabStop();
@@ -308,5 +324,11 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       stop?.focus({ preventScroll: true });
     },
     inWidget: () => widget,
+    sweepNested() {
+      if (gridElement !== null) forceNested(gridElement);
+    },
+    setAwaiting(value) {
+      awaiting = value;
+    },
   };
 };

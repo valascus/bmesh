@@ -108,6 +108,46 @@ const getNavigableRowIds = <TRow>(snapshot: GridSnapshot<TRow>): readonly string
   return snapshot.rows.filter((row) => row.kind !== "detail").map((row) => row.rowId);
 };
 
+/**
+ * The body's data-row index space. Flat data (no groups, no detail rows) uses absolute indices over
+ * `totalCount`, so Ctrl+End / PageDown reach rows outside the loaded window (§8.20: an off-window
+ * target scrolls in and fetches one window). Otherwise: the loaded rows.
+ */
+interface BodyModel {
+  readonly count: number;
+  readonly absolute: boolean;
+  indexOf(rowId: string): number;
+  idAt(index: number): string | undefined;
+}
+
+const bodyModelOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): BodyModel => {
+  const flat =
+    snapshot.totalCount !== undefined &&
+    snapshot.rows.every((row) => row.kind === "data") &&
+    (api.getState().groupBy?.length ?? 0) === 0;
+  if (!flat) {
+    const ids = getNavigableRowIds(snapshot);
+    return {
+      count: ids.length,
+      absolute: false,
+      indexOf: (rowId) => ids.indexOf(rowId),
+      idAt: (index) => ids[index],
+    };
+  }
+  const start = snapshot.rowsStartIndex ?? 0;
+  const ids =
+    snapshot.rows.length === 0 ? snapshot.rowIdByIndex : snapshot.rows.map((row) => row.rowId);
+  return {
+    count: Math.max(snapshot.totalCount ?? 0, start + ids.length),
+    absolute: true,
+    indexOf: (rowId) => {
+      const local = ids.indexOf(rowId);
+      return local < 0 ? -1 : start + local;
+    },
+    idAt: (index) => ids[index - start],
+  };
+};
+
 const selectableDataRowIds = <TRow>(api: GridApi<TRow>): string[] => {
   const snapshot = api.getSnapshot();
   if (snapshot.rows.length === 0) return [...snapshot.rowIdByIndex];
@@ -281,9 +321,38 @@ export const createGridInteractions = <TRow>(
     return "data";
   };
 
+  // ── Off-window moves (§8.20: the target scrolls in; one window is fetched) ──
+  let pendingMove: { readonly index: number; readonly columnId: string } | undefined;
+
+  const moveOffWindow = <T>(index: number, columnId: string, snapshot: GridSnapshot<T>): void => {
+    const scroller = focus.grid()?.querySelector<HTMLElement>(".bmesh-viewport");
+    if (!scroller) return;
+    const rowHeight = snapshot.viewport.rowHeight;
+    const start = snapshot.rowsStartIndex ?? 0;
+    const height = scroller.clientHeight || snapshot.viewport.containerHeight;
+    const top =
+      index >= start
+        ? Math.max(0, (index + 1) * rowHeight - height)
+        : Math.max(0, index * rowHeight);
+    pendingMove = { index, columnId };
+    focus.setAwaiting(true);
+    scroller.scrollTop = top;
+  };
+
+  const settlePendingMove = (): void => {
+    if (pendingMove === undefined) return;
+    const rowId = bodyModelOf(api, api.getSnapshot()).idAt(pendingMove.index);
+    if (rowId === undefined) return;
+    const { columnId } = pendingMove;
+    pendingMove = undefined;
+    focus.moveTo({ kind: "cell", rowId, columnId }, { focus: false });
+    focus.setAwaiting(true);
+    api._notifyRowFocus(rowId, "keyboard");
+  };
+
   const runCommand = (command: GridCommand, target: FocusTarget, event: KeyEventLike): void => {
     const snapshot = api.getSnapshot();
-    const rowIds = getNavigableRowIds(snapshot);
+    const model = bodyModelOf(api, snapshot);
     const columnIds = getVisibleColumnIds(snapshot);
     const controls = controlKeys();
     const element = focus.elementOf(target);
@@ -297,8 +366,13 @@ export const createGridInteractions = <TRow>(
           const rowKey = controls[command.row];
           if (rowKey !== undefined) next = { kind: "control-row", rowKey };
         } else {
-          const rowId = rowIds[command.row - controls.length];
+          const index = command.row - controls.length;
+          const rowId = model.idAt(index);
           const columnId = columnIds[command.column];
+          if (rowId === undefined && model.absolute && columnId !== undefined) {
+            moveOffWindow(index, columnId, snapshot);
+            return;
+          }
           if (rowId !== undefined && columnId !== undefined)
             next = { kind: "cell", rowId, columnId };
         }
@@ -451,7 +525,7 @@ export const createGridInteractions = <TRow>(
     const target = currentTarget(event.target);
     if (target === undefined) return;
     const snapshot = api.getSnapshot();
-    const rowIds = getNavigableRowIds(snapshot);
+    const model = bodyModelOf(api, snapshot);
     const columnIds = getVisibleColumnIds(snapshot);
     const controls = controlKeys();
     const rowKind = rowKindOf(target);
@@ -462,8 +536,8 @@ export const createGridInteractions = <TRow>(
         ? -1
         : target.kind === "control-row"
           ? Math.max(0, controls.indexOf(target.rowKey))
-          : controls.length + rowIds.indexOf(target.rowId);
-    if (target.kind === "cell" && rowIds.indexOf(target.rowId) < 0) return;
+          : controls.length + model.indexOf(target.rowId);
+    if (target.kind === "cell" && model.indexOf(target.rowId) < 0) return;
     const grid = focus.grid();
     const renderRow = target.kind === "cell" ? api.getRenderRow(target.rowId) : undefined;
     const editState =
@@ -485,7 +559,7 @@ export const createGridInteractions = <TRow>(
         rowKind,
         rowIndex,
         columnIndex: columnId === undefined ? 0 : Math.max(0, columnIds.indexOf(columnId)),
-        rowCount: controls.length + rowIds.length,
+        rowCount: controls.length + model.count,
         columnCount: columnIds.length,
         viewportHeight: snapshot.viewport.containerHeight,
         rowHeight: snapshot.viewport.rowHeight,
@@ -607,6 +681,7 @@ export const createGridInteractions = <TRow>(
   // Restore after structure changes (INV-12), coalesced to one check per frame.
   let restoreFrame: number | undefined;
   let hadFocus = false;
+  let sweptRows: unknown;
   const scheduleRestore = (): void => {
     if (restoreFrame !== undefined || focus.grid() === null) return;
     const raf =
@@ -616,6 +691,13 @@ export const createGridInteractions = <TRow>(
     restoreFrame = raf(() => {
       restoreFrame = undefined;
       if (focus.grid() === null) return;
+      // New rows (scroll, fetch) may bring nested controls: keep the Grid one tab stop.
+      const rows = api.getSnapshot().rows;
+      if (rows !== sweptRows) {
+        sweptRows = rows;
+        focus.sweepNested();
+      }
+      settlePendingMove();
       if (hadFocus) focus.restoreAfterStructureChange();
       else focus.ensureTabStop();
     });
@@ -726,11 +808,22 @@ export const createGridInteractions = <TRow>(
       },
       focusout(event) {
         const related = event.relatedTarget;
-        const target = asElement(event.target);
-        // Focus left the grid for good (not a removed element): stop restoring it.
-        if (related instanceof Node ? !element.contains(related) : target?.isConnected === true) {
-          hadFocus = false;
+        if (related instanceof Node) {
+          if (!element.contains(related)) hadFocus = false;
+          return;
         }
+        // No related target: focus went outside the document, or the focused element is being
+        // removed (a row left the window). Decide once the commit is done.
+        const target = asElement(event.target);
+        setTimeout(() => {
+          if (focus.grid() !== element) return;
+          if (target !== null && !target.isConnected) {
+            hadFocus = true;
+            scheduleRestore();
+          } else if (!focus.hasFocus()) {
+            hadFocus = false;
+          }
+        }, 0);
       },
     });
     const unsubscribe = api.subscribe(scheduleRestore);
