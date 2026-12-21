@@ -300,16 +300,10 @@ export const createFetchScheduler = <TRow>(
     const viewKey = query.rowKey();
     let ranges: Range[];
     if (plannerMode === "random-access") {
-      // Loaded AND in-flight blocks cover their rows: a plan inside a block that is still in
-      // flight at the current epoch requests nothing (D-P1-1; the response is never dropped
-      // for a later plan of the same key).
       const loadedRanges: { offset: number; length: number }[] = [];
-      rowCache.forEach(viewKey, (rangeKey, entry) => {
-        if (entry.range.kind !== "offset") return;
-        if (entry.state === "success") {
+      rowCache.forEach(viewKey, (_key, entry) => {
+        if (entry.state === "success" && entry.range.kind === "offset") {
           loadedRanges.push({ offset: entry.startIndex, length: entry.length });
-        } else if (entry.state === "loading" && inFlight.has(`${viewKey}|${rangeKey}`)) {
-          loadedRanges.push({ offset: entry.startIndex, length: entry.range.limit });
         }
       });
       ranges = planRanges("random-access", {
@@ -360,11 +354,30 @@ export const createFetchScheduler = <TRow>(
       return;
     }
 
+    // Offset ranges still in flight for this key at the current epoch. A planned range they
+    // contain requests nothing: its response lands and is never dropped for a later plan of the
+    // same key (D-P1-1).
+    let inFlightOffsets: { start: number; end: number }[] | undefined;
+    const coveredInFlight = (range: Range): boolean => {
+      if (range.kind !== "offset") return false;
+      if (inFlightOffsets === undefined) {
+        const found: { start: number; end: number }[] = [];
+        rowCache.forEach(viewKey, (rangeKey, entry) => {
+          if (entry.state !== "loading" || entry.range.kind !== "offset") return;
+          if (!inFlight.has(`${viewKey}|${rangeKey}`)) return;
+          found.push({ start: entry.range.offset, end: entry.range.offset + entry.range.limit });
+        });
+        inFlightOffsets = found;
+      }
+      const end = range.offset + range.limit;
+      return inFlightOffsets.some((f) => f.start <= range.offset && end <= f.end);
+    };
     for (const range of ranges) {
       const rangeKeyResult = canonicalizeRange(range);
       if (!rangeKeyResult.ok) continue;
       const rangeKey = rangeKeyResult.value;
       if (inFlight.has(`${viewKey}|${rangeKey}`)) continue;
+      if (coveredInFlight(range)) continue;
       if (rowCache.get(viewKey, rangeKey)?.state === "success") continue;
       const startIndex = range.kind === "offset" ? range.offset : rowCache.loadedRowCount(viewKey);
       issue(range, rangeKey, startIndex, planReason);
