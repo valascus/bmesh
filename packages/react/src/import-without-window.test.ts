@@ -10,5 +10,7 @@ describe("environment safety (INV-13, E-13)", () => {
     const react = await import("./index");
     expect(typeof core.createGrid).toBe("function");
     expect(typeof react.useGridApi).toBe("function");
-  });
+    // Cold transform of the whole package source under a parallel suite can exceed the 5 s default;
+    // the assertion is about module-scope safety, not import speed.
+  }, 30_000);
 });
