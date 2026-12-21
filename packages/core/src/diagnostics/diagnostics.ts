@@ -21,8 +21,7 @@ import {
 declare const process: { readonly env: Record<string, string | undefined> };
 
 /** True outside production builds. Bundlers fold this to a constant. */
-export const DEV: boolean =
-  typeof process !== "undefined" && process.env.NODE_ENV !== "production";
+export const DEV: boolean = typeof process !== "undefined" && process.env.NODE_ENV !== "production";
 
 /** One adapter request. The grid builds it; `reason` is required (INV-1). */
 export interface TrackedRequest {
@@ -78,8 +77,7 @@ const zeroByReason = (): Record<FetchReasonKind, number> => {
   return out;
 };
 
-const now = (): number =>
-  typeof performance !== "undefined" ? performance.now() : Date.now();
+const now = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 // ─── Pure detectors (unit-testable in isolation) ──────────────────────────────
 

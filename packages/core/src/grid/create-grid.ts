@@ -1311,7 +1311,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           scope: "root",
           block: range.kind === "offset" ? range.offset : null,
           priority: "visible",
-          dedupeKey: inFlightKey,
+          // Block proxy until P3: the range start (or the cursor range key).
+          dedupeKey: `${requestForViewKey}|root|${range.kind === "offset" ? range.offset : rangeKey}`,
         },
         query,
         controller.signal,
@@ -1957,7 +1958,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         scope: "root",
         block: initial.kind === "offset" ? initial.offset : null,
         priority: "visible",
-        dedupeKey: inFlightKey,
+        dedupeKey: `${requestForViewKey}|root|${initial.kind === "offset" ? initial.offset : rangeKey}`,
       },
       query,
       controller.signal,
