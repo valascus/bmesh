@@ -9,6 +9,11 @@ export interface GridTransportRequest {
   readonly signal: AbortSignal;
   /** Maps to `GridError.kind: "timeout"`, never "aborted" (INV-14). */
   readonly timeoutMs?: number;
+  /**
+   * Whether the request is safe to repeat. `false` (e.g. an export-job POST, which would create a duplicate
+   * job) means the transport never retries it, whatever the retry policy says. Default: retryable per policy.
+   */
+  readonly idempotent?: boolean;
 }
 
 export type GridTransportResponse<TBody = unknown> =

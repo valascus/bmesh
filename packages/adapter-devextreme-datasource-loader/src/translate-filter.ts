@@ -17,12 +17,22 @@ export class FilterTranslationError extends Error {
   }
 }
 
+/**
+ * The result of lowering one node: a wire filter, or a constant of the TRUE/FALSE lattice (INV-5).
+ * `true` = no restriction (matches every row), `false` = matches no row. Constants are propagated through
+ * `and`/`or`/`not` and are only materialised at the top: TRUE becomes "no filter", FALSE becomes the
+ * dialect's {@link LoadFilterDialect.neverMatches} predicate (or a fail-closed error when it has none).
+ * A TRUE child is never silently dropped from an `or` (that would narrow it) and a FALSE child is never
+ * dropped from an `and` (that would widen it).
+ */
+export type LoweredLoadFilter = LoadFilter | boolean;
+
 /** Context handed to {@link LoadFilterDialect.lowerNode}. */
 export interface LoadFilterLoweringContext {
-  /** Translate a child node with this same dialect (hook included). `undefined` = the child has no effect. */
-  readonly translate: (node: FilterExpr<unknown>) => LoadFilter | undefined;
+  /** Translate a child node with this same dialect (hook included). */
+  readonly translate: (node: FilterExpr<unknown>) => LoweredLoadFilter;
   /** The dialect's default translation of the current node (operator table, combinators, `"!"`). */
-  readonly fallback: () => LoadFilter | undefined;
+  readonly fallback: () => LoweredLoadFilter;
 }
 
 /**
@@ -35,13 +45,18 @@ export interface LoadFilterDialect {
   /** Whether the server accepts unary `["!", expr]`. Default true. */
   readonly unaryNot?: boolean;
   /**
-   * Optional per-node lowering. Return the wire filter for `node` (or `undefined` for "no effect"), or call
+   * A wire predicate that matches no row, used to materialise a top-level FALSE (`or []`, `not(and [])`,
+   * `{ kind: "false" }`, …). Without it a FALSE filter fails closed with `code: "unsatisfiable"`.
+   */
+  readonly neverMatches?: LoadFilter;
+  /**
+   * Optional per-node lowering. Return the wire filter for `node` (or a TRUE/FALSE constant), or call
    * `ctx.fallback()` to use the default translation. May throw {@link FilterTranslationError}.
    */
   readonly lowerNode?: (
     node: FilterExpr<unknown>,
     ctx: LoadFilterLoweringContext,
-  ) => LoadFilter | undefined;
+  ) => LoweredLoadFilter;
 }
 
 /**
@@ -107,26 +122,38 @@ export const joinLoadFilters = (
   ) as LoadFilter;
 };
 
+/**
+ * Combine lowered operands under the TRUE/FALSE lattice: `and` with any FALSE is FALSE, `and` of nothing is
+ * TRUE; `or` with any TRUE is TRUE, `or` of nothing is FALSE. The neutral constant is dropped.
+ */
+export const combineLoweredFilters = (
+  operands: readonly LoweredLoadFilter[],
+  combinator: "and" | "or",
+): LoweredLoadFilter => {
+  const absorbing = combinator === "or";
+  if (operands.includes(absorbing)) {
+    return absorbing;
+  }
+  const present = operands.filter((operand): operand is LoadFilter => typeof operand !== "boolean");
+  return joinLoadFilters(present, combinator) ?? !absorbing;
+};
+
 const translateWith = (
   filter: FilterExpr<unknown>,
   dialect: LoadFilterDialect,
-): LoadFilter | undefined => {
-  const translate = (node: FilterExpr<unknown>): LoadFilter | undefined =>
-    translateWith(node, dialect);
-  const fallback = (): LoadFilter | undefined => {
+): LoweredLoadFilter => {
+  const translate = (node: FilterExpr<unknown>): LoweredLoadFilter => translateWith(node, dialect);
+  const fallback = (): LoweredLoadFilter => {
     switch (filter.kind) {
       case "predicate":
         return translatePredicate(filter.predicate, dialect);
       case "and":
       case "or":
-        // Drop no-op children (themselves empty groups) before combining, so an
-        // and/or with no effective members collapses to a no-op rather than an
-        // invalid empty/sparse combinator array.
-        return joinLoadFilters(filter.children.map(translate), filter.kind);
+        return combineLoweredFilters(filter.children.map(translate), filter.kind);
       case "not": {
         const child = translate(filter.child);
-        if (child === undefined) {
-          return undefined;
+        if (typeof child === "boolean") {
+          return !child;
         }
         if (dialect.unaryNot === false) {
           throw new FilterTranslationError(
@@ -140,8 +167,9 @@ const translateWith = (
         return ["!", child];
       }
       case "false":
+        return false;
       case "id-in":
-        // Selection-only nodes (master plan §7.1); the default dialect has no id selector to lower them onto.
+        // Selection-only node (master plan §7.1); the default dialect has no id selector to lower it onto.
         throw new FilterTranslationError(`Unsupported loadOptions filter node "${filter.kind}".`, {
           code: "unsupported-node",
           node: filter,
@@ -152,14 +180,39 @@ const translateWith = (
 };
 
 /**
+ * Materialise a lowered top-level result: TRUE → `undefined` (no filter), FALSE → the dialect's
+ * never-matching predicate, or a fail-closed {@link FilterTranslationError} when the dialect has none.
+ */
+export const materializeLoweredFilter = (
+  lowered: LoweredLoadFilter,
+  dialect: LoadFilterDialect = defaultLoadFilterDialect,
+): LoadFilter | undefined => {
+  if (lowered === true) {
+    return undefined;
+  }
+  if (lowered === false) {
+    if (dialect.neverMatches === undefined) {
+      throw new FilterTranslationError(
+        "The filter matches no row and this loadOptions dialect cannot express that.",
+        { code: "unsatisfiable" },
+      );
+    }
+    return dialect.neverMatches;
+  }
+  return lowered;
+};
+
+/**
  * Translate a core {@link FilterExpr} into the DevExtreme loadOptions array filter
  * DSL: binary `[selector, token, value]`, combinator arrays
  * `[expr, "and"|"or", expr, ...]`, and the unary `["!", expr]` for negation.
- * Returns `undefined` for a filter that has no effect — an empty `and`/`or`
- * group, or a `not` wrapping such a group — so callers can omit `loadOptions.filter`.
+ * Constants follow the TRUE/FALSE lattice ({@link LoweredLoadFilter}): `undefined` is
+ * returned only for a filter that is TRUE as a whole (e.g. `and []`), so callers can omit
+ * `loadOptions.filter`; a FALSE filter (e.g. `or []`) lowers to `dialect.neverMatches`.
  * Throws {@link FilterTranslationError} for anything `dialect` cannot express.
  */
 export const translateFilter = <TRow>(
   filter: FilterExpr<TRow>,
   dialect: LoadFilterDialect = defaultLoadFilterDialect,
-): LoadFilter | undefined => translateWith(filter as FilterExpr<unknown>, dialect);
+): LoadFilter | undefined =>
+  materializeLoweredFilter(translateWith(filter as FilterExpr<unknown>, dialect), dialect);

@@ -174,7 +174,8 @@ export const createFetchTransport = (opts: CreateFetchTransportOptions): GridTra
   const send = async <TBody = unknown>(
     req: GridTransportRequest,
   ): Promise<GridTransportResponse<TBody>> => {
-    const maxRetries = Math.max(0, opts.retry?.maxRetries ?? 0);
+    // A non-idempotent request (e.g. an export-job POST) is never retried: a retry could duplicate it.
+    const maxRetries = req.idempotent === false ? 0 : Math.max(0, opts.retry?.maxRetries ?? 0);
     const base = opts.retry?.baseDelayMs ?? 0;
     const shouldRetry = opts.retry?.shouldRetry ?? ((e: GridError) => e.retryable === true);
     let attempt = 0;

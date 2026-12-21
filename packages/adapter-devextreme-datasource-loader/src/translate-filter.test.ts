@@ -1,6 +1,7 @@
 import { Operator, type FilterExpr } from "@bmesh/core";
 import { describe, expect, it } from "vitest";
-import { translateFilter } from "./translate-filter";
+import type { LoadFilter } from "./load-options";
+import { defaultLoadFilterDialect, translateFilter } from "./translate-filter";
 
 interface Row {
   status: string;
@@ -79,9 +80,58 @@ describe("translateFilter", () => {
     expect(translateFilter(filter)).toBeUndefined();
   });
 
-  it("returns a no-op (undefined) filter for an empty OR group", () => {
+  it("treats an empty OR group as FALSE: fails closed without a never-matching predicate (INV-5)", () => {
     const filter: FilterExpr<Row> = { kind: "or", children: [] };
-    expect(translateFilter(filter)).toBeUndefined();
+    expect(() => translateFilter(filter)).toThrow(/matches no row/);
+  });
+
+  describe("TRUE/FALSE lattice (INV-5)", () => {
+    const never: LoadFilter = ["id", "=", null];
+    const dialect = { ...defaultLoadFilterDialect, neverMatches: never };
+    const eq = (value: string): FilterExpr<Row> => ({
+      kind: "predicate",
+      predicate: { field: "status", op: Operator.Eq, value },
+    });
+    const TRUE: FilterExpr<Row> = { kind: "and", children: [] };
+    const FALSE: FilterExpr<Row> = { kind: "or", children: [] };
+
+    it("or([]) is FALSE and lowers to the dialect's never-matching predicate", () => {
+      expect(translateFilter(FALSE, dialect)).toEqual(never);
+    });
+
+    it("not(and []) is FALSE; not(or []) is TRUE", () => {
+      expect(translateFilter({ kind: "not", child: TRUE }, dialect)).toEqual(never);
+      expect(translateFilter({ kind: "not", child: FALSE }, dialect)).toBeUndefined();
+    });
+
+    it("or with a TRUE operand is TRUE instead of narrowing to the other operands", () => {
+      expect(translateFilter({ kind: "or", children: [TRUE, eq("x")] }, dialect)).toBeUndefined();
+    });
+
+    it("and with a FALSE operand is FALSE; not(or(TRUE, x)) is FALSE", () => {
+      expect(translateFilter({ kind: "and", children: [FALSE, eq("x")] }, dialect)).toEqual(never);
+      expect(
+        translateFilter({ kind: "not", child: { kind: "or", children: [TRUE, eq("x")] } }, dialect),
+      ).toEqual(never);
+    });
+
+    it("drops TRUE from and and FALSE from or", () => {
+      expect(translateFilter({ kind: "and", children: [TRUE, eq("x")] }, dialect)).toEqual([
+        "status",
+        "=",
+        "x",
+      ]);
+      expect(translateFilter({ kind: "or", children: [FALSE, eq("x")] }, dialect)).toEqual([
+        "status",
+        "=",
+        "x",
+      ]);
+    });
+
+    it("a false node is FALSE; not(false) is TRUE", () => {
+      expect(translateFilter({ kind: "false" }, dialect)).toEqual(never);
+      expect(translateFilter({ kind: "not", child: { kind: "false" } }, dialect)).toBeUndefined();
+    });
   });
 
   it("unwraps a single-child AND group to the child filter", () => {
