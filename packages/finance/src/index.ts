@@ -22,3 +22,4 @@ export type {
 } from "./finance-values";
 export { FINANCE_TONES, toneClassName } from "./tones";
 export type { FinanceTone } from "./tones";
+export * from "./progress/index";
