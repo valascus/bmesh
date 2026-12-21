@@ -34,7 +34,6 @@ import {
   type TrackedRequestInit,
 } from "../diagnostics/diagnostics";
 import type { FetchOutcome, FetchReason, QueryFacet } from "../diagnostics/fetch-reason";
-import type { CellContextMenuEvent, HeaderContextMenuEvent, RowContextMenuEvent } from "./events";
 import { createGridEventChannels, gridEventObservables } from "./internal/events";
 import { createTaskScope } from "./internal/task-scope";
 import type {
@@ -56,9 +55,8 @@ import {
   type GridState,
   type PersistedGridState,
 } from "./grid-state";
-import { reduceQueryState, type LastGoodSnapshot, type StateEvent } from "./grid-state-machine";
+import type { StateEvent } from "./grid-state-machine";
 import { buildGroupScopeFilter, remainingGroupClauses } from "./group-scope";
-import { createHighlightStore } from "./highlights";
 import { createGridExport } from "../export/grid-export";
 import { createColumnValues, visibleColumnCount } from "../values/column-values";
 import { createLiveController, type LiveProjection } from "../live/live-controller";
@@ -72,7 +70,12 @@ import {
 import { createRowCache, type RowCacheEntry } from "./row-cache";
 import { createDefaultScheduler } from "./scheduler";
 import { getDefaultState as buildDefaultState } from "./state-codec";
-import { createSubscriptionsStore } from "./subscriptions";
+import {
+  createGridStore,
+  createGridStoreApi,
+  invalidateQueryState,
+  startQueryState,
+} from "../store/grid-store";
 import { validateAggregations, validateGroupBy } from "./group-validation";
 import {
   computeRenderRowMetrics,
@@ -301,8 +304,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     clear: (viewKey) => rowCache.clear(viewKey),
   };
 
-  const highlights = createHighlightStore();
-
   // Build initial view query (filter/sort/groupBy/aggregations).
   let currentProgrammaticFilter: FilterExpr<TRow> | undefined = initialState?.filter;
   let currentColumnFilters: ColumnFiltersState | undefined = initialState?.columnFilters;
@@ -478,14 +479,15 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     pinnedBottom: mergedPinnedBottom(),
     viewport: initialViewport,
     columnLayout: initialColumnLayout,
-    highlights: highlights.snapshot(),
+    highlights: new Map(),
     messages: columns.messages(),
     ...(rowFormat !== undefined ? { rowFormat } : {}),
     selection: resolvedInitialSelection,
   };
   if (currentColumnFilters !== undefined) initialSnapshot.columnFilters = currentColumnFilters;
 
-  const subscriptionsStore = createSubscriptionsStore<GridSnapshot<TRow>>(initialSnapshot);
+  // ─── Store (stream a: createGridStore) ─────────────────────────────────────────
+  const subscriptionsStore = createGridStore<TRow>({ initial: initialSnapshot, scheduler });
 
   // Why the next planAndFetch runs. Unset means a viewport-driven `window` fetch.
   let pendingPlanReason: FetchReason | undefined;
@@ -548,7 +550,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   let pendingScrollEmitCancel: (() => void) | undefined;
   let nextScrollEmitSource: "user" | "api" = "user";
   let pendingPlanCancel: (() => void) | undefined;
-  let nextRequestId = 1;
 
   // Latest totalCount sourced from adapter responses.
   let latestEstimatedTotalCount: number | undefined;
@@ -722,23 +723,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const updateCachedDataRenderRow = (rowId: string, row: TRow): void => {
     const renderRow = renderRowById.get(rowId);
     if (renderRow?.kind === "data") renderRowById.set(rowId, { ...renderRow, row });
-  };
-
-  const buildLastGood = (snap: GridSnapshot<TRow>): LastGoodSnapshot<TRow> | undefined => {
-    const qs = snap.queryState;
-    if (qs.kind === "success") {
-      const lg: LastGoodSnapshot<TRow> = {
-        viewQueryKey: qs.viewQueryKey,
-        rows: snap.rows,
-        fetchedAt: qs.fetchedAt,
-      };
-      if (snap.totalCount !== undefined) lg.totalCount = snap.totalCount;
-      return lg;
-    }
-    if (qs.kind === "refreshing" || qs.kind === "error") {
-      return qs.lastGood;
-    }
-    return undefined;
   };
 
   const resetTotalTracking = (): void => {
@@ -1288,13 +1272,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     adapterPinnedBottom = [...(response.pinnedBottom ?? [])];
   };
 
-  const dispatchQueryEvent = (event: StateEvent<TRow>): void => {
-    subscriptionsStore.update((s) => {
-      const nextQuery = reduceQueryState(s.queryState, event);
-      if (nextQuery === s.queryState) return s;
-      return { ...s, queryState: nextQuery };
-    });
-  };
+  const dispatchQueryEvent = (event: StateEvent<TRow>): void =>
+    subscriptionsStore.queryState.dispatch(event);
 
   const planAndFetch = (): void => {
     if (destroyed || !started) return;
@@ -1892,19 +1871,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
     resetData("query");
 
-    subscriptionsStore.update((s) => {
-      const lastGood = buildLastGood(s);
-      const event: StateEvent<TRow> = lastGood
-        ? { kind: "start-query", viewQueryKey: nextKey, lastGood }
-        : { kind: "start-query", viewQueryKey: nextKey };
-      const nextQueryState = reduceQueryState(s.queryState, event);
-      return {
-        ...s,
-        queryState: nextQueryState,
-        pinnedTop: mergedPinnedTop(),
-        pinnedBottom: mergedPinnedBottom(),
-      };
-    });
+    subscriptionsStore.update((s) => ({
+      ...s,
+      queryState: startQueryState(s, nextKey),
+      pinnedTop: mergedPinnedTop(),
+      pinnedBottom: mergedPinnedBottom(),
+    }));
 
     pendingDebounceCancel?.();
     if (debounceMs === 0) {
@@ -2148,19 +2120,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     // adapter onInvalidate, the grouped-view live-patch route, and the patch-queue
     // backpressure/overwhelmed path).
     resetData("invalidate");
-    subscriptionsStore.update((s) => {
-      const lastGood = buildLastGood(s);
-      const event: StateEvent<TRow> = lastGood
-        ? { kind: "invalidate", lastGood }
-        : { kind: "invalidate" };
-      const nextQueryState = reduceQueryState(s.queryState, event);
-      return {
-        ...s,
-        queryState: nextQueryState,
-        pinnedTop: mergedPinnedTop(),
-        pinnedBottom: mergedPinnedBottom(),
-      };
-    });
+    subscriptionsStore.update((s) => ({
+      ...s,
+      queryState: invalidateQueryState(s),
+      pinnedTop: mergedPinnedTop(),
+      pinnedBottom: mergedPinnedBottom(),
+    }));
     schedulePlanAndFetch();
     return ok(undefined);
   };
@@ -2240,24 +2205,18 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     for (const listener of Array.from(viewStateListeners)) listener(next, change);
   };
 
+  const storeApi = createGridStoreApi<TRow>({
+    store: subscriptionsStore,
+    events,
+    isDestroyed: () => destroyed,
+    hasRow: (rowId) => rowById.has(rowId),
+    visibleColumns: () => columns.visibleColumns(),
+  });
+
   const api: GridApi<TRow> = {
-    subscribe(listener) {
-      return subscriptionsStore.subscribe(listener);
-    },
-    getSnapshot() {
-      return subscriptionsStore.getSnapshot();
-    },
+    ...storeApi.api,
     getCapabilities() {
       return ctx.capabilities();
-    },
-    subscribeCell(rowId, columnId, listener) {
-      return subscriptionsStore.subscribeCell(rowId, columnId, listener);
-    },
-    subscribeRow(rowId, listener) {
-      return subscriptionsStore.subscribeRow(rowId, listener);
-    },
-    subscribeViewport(listener) {
-      return subscriptionsStore.subscribeViewport(listener);
     },
     ...columns.api,
     ...gridExport.api,
@@ -2628,11 +2587,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         if (currentColumnFilters !== undefined) next.columnFilters = currentColumnFilters;
         else delete (next as { columnFilters?: ColumnFiltersState }).columnFilters;
         if (stateChangesViewQuery) {
-          const lastGood = buildLastGood(s);
-          const event: StateEvent<TRow> = lastGood
-            ? { kind: "start-query", viewQueryKey: query.rowKey(), lastGood }
-            : { kind: "start-query", viewQueryKey: query.rowKey() };
-          next.queryState = reduceQueryState(s.queryState, event);
+          next.queryState = startQueryState(s, query.rowKey());
           next.pinnedTop = mergedPinnedTop();
           next.pinnedBottom = mergedPinnedBottom();
         }
@@ -2944,18 +2899,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       diagnostics.bumpEpoch();
       notePlanReason({ kind: "refresh", mode: "reset", source: "api" });
       resetData("refresh");
-      subscriptionsStore.update((s) => {
-        const lastGood = buildLastGood(s);
-        const event: StateEvent<TRow> = lastGood
-          ? { kind: "invalidate", lastGood }
-          : { kind: "invalidate" };
-        return {
-          ...s,
-          queryState: reduceQueryState(s.queryState, event),
-          pinnedTop: mergedPinnedTop(),
-          pinnedBottom: mergedPinnedBottom(),
-        };
-      });
+      subscriptionsStore.update((s) => ({
+        ...s,
+        queryState: invalidateQueryState(s),
+        pinnedTop: mergedPinnedTop(),
+        pinnedBottom: mergedPinnedBottom(),
+      }));
       schedulePlanAndFetch();
       return ok(undefined);
     },
@@ -3010,7 +2959,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     scrollToRow(rowId, opts) {
       const guard = ensureNotDestroyed();
       if (guard) return guard;
-      const id = nextRequestId++;
+      const id = subscriptionsStore.nextIntentId();
       const request = opts !== undefined ? { id, rowId, opts } : { id, rowId };
       const snap = subscriptionsStore.getSnapshot();
 
@@ -3050,93 +2999,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       scheduleScrollEmit();
       fetch.demand();
       return ok(undefined);
-    },
-    focusCell(rowId, columnId) {
-      const guard = ensureNotDestroyed();
-      if (guard) return guard;
-      if (!rowById.has(rowId)) {
-        return err(
-          gridError("validation", `focusCell: row "${rowId}" is not in the loaded window.`),
-        );
-      }
-      const visibleColumns = columns.visibleColumns();
-      let resolvedColumnId = columnId;
-      if (!resolvedColumnId) {
-        resolvedColumnId = visibleColumns[0]?.id;
-      }
-      if (!resolvedColumnId || !visibleColumns.some((column) => column.id === resolvedColumnId)) {
-        return err(
-          gridError("validation", `focusCell: column "${resolvedColumnId ?? ""}" is not visible.`),
-        );
-      }
-      const id = nextRequestId++;
-      const request =
-        resolvedColumnId !== undefined ? { id, rowId, columnId: resolvedColumnId } : { id, rowId };
-      subscriptionsStore.update((s) => ({
-        ...s,
-        focusedCell: { rowId, columnId: resolvedColumnId },
-        pendingFocusRequest: request,
-      }));
-      return ok(undefined);
-    },
-    highlight(rowIds, className) {
-      if (destroyed) return;
-      highlights.add(rowIds, className);
-      subscriptionsStore.update((s) => ({ ...s, highlights: highlights.snapshot() }));
-    },
-    clearHighlight(className) {
-      if (destroyed) return;
-      highlights.clear(className);
-      subscriptionsStore.update((s) => ({ ...s, highlights: highlights.snapshot() }));
-    },
-    _notifyRowClick(rowId, modifiers) {
-      if (destroyed) return;
-      events.rowClick.emit({ rowId, modifiers });
-    },
-    _notifyRowFocus(rowId, source) {
-      if (destroyed) return;
-      events.rowFocus.emit({ rowId, source });
-    },
-    _notifyContextMenu(event) {
-      if (destroyed) return false;
-      const payloadBase = { anchor: event.anchor, preventDefault: false };
-      if (event.target === "cell") {
-        const payload: CellContextMenuEvent = {
-          ...payloadBase,
-          rowId: event.rowId,
-          columnId: event.columnId,
-        };
-        events.cellContextMenu.emit(payload);
-        return payload.preventDefault;
-      }
-      if (event.target === "row") {
-        const payload: RowContextMenuEvent = { ...payloadBase, rowId: event.rowId };
-        events.rowContextMenu.emit(payload);
-        return payload.preventDefault;
-      }
-      const payload: HeaderContextMenuEvent = { ...payloadBase, columnId: event.columnId };
-      events.headerContextMenu.emit(payload);
-      return payload.preventDefault;
-    },
-    _emitWarning(event) {
-      if (destroyed) return;
-      events.warning.emit(event);
-    },
-    _ackScrollRequest(id) {
-      subscriptionsStore.update((s) => {
-        if (s.pendingScrollRequest?.id !== id) return s;
-        const { pendingScrollRequest, ...rest } = s;
-        void pendingScrollRequest;
-        return rest as GridSnapshot<TRow>;
-      });
-    },
-    _ackFocusRequest(id) {
-      subscriptionsStore.update((s) => {
-        if (s.pendingFocusRequest?.id !== id) return s;
-        const { pendingFocusRequest, ...rest } = s;
-        void pendingFocusRequest;
-        return rest as GridSnapshot<TRow>;
-      });
     },
   };
 

@@ -91,12 +91,26 @@ export interface VersionedChannel<T> {
 
 // ─── Store ─────────────────────────────────────────────────────────────────────
 
+/**
+ * The window's structure (P2 `StructureView`). Identity is reused while the window ids, the
+ * non-data render rows, the offsets and the column layout are unchanged: a replaced DATA row
+ * object (a live patch) is a content change, read through the row/cell channels.
+ */
+export interface StructureView<TRow> {
+  readonly version: number;
+  readonly windowRowIds: readonly string[];
+  readonly rows: readonly RenderRow<TRow>[];
+  readonly firstIndex: number;
+  readonly startOffset: number;
+  readonly scrollHeight: number;
+  readonly columnLayout: ColumnLayoutState<TRow>;
+  readonly columnLayoutVersion: number;
+}
+
 export interface GridStore<TRow> extends Omit<SubscriptionsStore<GridSnapshot<TRow>>, "destroy"> {
+  /** Runs `fn`; grid listeners are notified at most once, at the end of the outermost batch. */
   batch<T>(fn: () => T): T;
-  readonly structure: VersionedChannel<{
-    windowRowIds: readonly string[];
-    columnLayout: ColumnLayoutState<TRow>;
-  }>;
+  readonly structure: VersionedChannel<StructureView<TRow>>;
   readonly chrome: VersionedChannel<{
     status: GridQueryState<TRow>["kind"];
     totalCount?: number;
