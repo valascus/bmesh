@@ -302,4 +302,10 @@ export interface GroupTree<TRow>
   prune(): void;
   onGroupByChanged(prev?: readonly GroupClause<TRow>[], next?: readonly GroupClause<TRow>[]): void;
   setExpanded(ids: readonly string[], source: "api" | "state"): void;
+  /** P1.0 addition: silent replace (applyState emits after its other events); returns the previous ids. */
+  assign(ids: readonly string[]): readonly string[];
+  /** P1.0 addition: loads the expansions deferred while not running (INV-2); called by start(). */
+  start(): void;
+  /** P1.0 addition: aborts in-flight child requests (stop / destroy / adapter swap). */
+  halt(): void;
 }
