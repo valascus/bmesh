@@ -25,3 +25,5 @@ export type {
   CreateFetchTransportOptions,
   FetchTransportNormalizeContext,
 } from "./transport/create-fetch-transport";
+export { createLatencyAdapter } from "./latency-adapter";
+export type { LatencyAdapter, LatencyAdapterOptions } from "./latency-adapter";

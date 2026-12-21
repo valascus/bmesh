@@ -1,0 +1,263 @@
+/**
+ * Maps the existing perf harness outputs (written to a results directory) onto the master plan
+ * §10.2 metric ids. The harness itself (perf/browser, packages/react/src/__perf__,
+ * packages/core/bench, perf/bundle-size.ts) is not touched; this file only reads its JSON.
+ *
+ * Inputs (all optional, a missing file leaves its metrics `not-measured-yet`):
+ *   core-bench.json      `bun run bench`
+ *   commit-counts.json   `bun run test:perf:commits`
+ *   browser-bmesh.json   `PERF_HOSTS=bmesh bun run test:perf:browser`
+ *   bundle-gzip.json     `bun perf/check-bundle.ts` ({ coreGzipBytes, reactGzipBytes })
+ */
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { PERF_BUDGETS, type PerfPhase } from "./budgets.ts";
+
+export interface MeasuredMetric {
+  readonly status: "measured";
+  readonly values: Readonly<Record<string, number>>;
+  /** Which harness result(s) the numbers come from. */
+  readonly source: string;
+  readonly notes?: string;
+  readonly flags?: readonly string[];
+}
+
+export interface NotMeasuredMetric {
+  readonly status: "not-measured-yet";
+  /** Phase that adds the measurement (the metric's gate phase). */
+  readonly phase: PerfPhase;
+  readonly reason?: string;
+}
+
+export type MetricEntry = MeasuredMetric | NotMeasuredMetric;
+
+export interface PerfSnapshot {
+  readonly schema: 1;
+  readonly commit?: string;
+  readonly runner?: string;
+  readonly cpu?: string;
+  readonly date?: string;
+  readonly cpuThrottle?: number;
+  readonly notes?: readonly string[];
+  readonly metrics: Readonly<Record<string, MetricEntry>>;
+}
+
+type Json = Record<string, unknown>;
+
+const readJson = (dir: string, name: string): Json | undefined => {
+  const file = join(dir, name);
+  if (!existsSync(file)) return undefined;
+  return JSON.parse(readFileSync(file, "utf8")) as Json;
+};
+
+const num = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) ? value : undefined;
+
+const round = (value: number, digits = 2): number => {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+};
+
+/** Drops `undefined` entries; returns undefined when nothing is left. */
+const compact = (
+  values: Record<string, number | undefined>,
+): Record<string, number> | undefined => {
+  const out: Record<string, number> = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined) out[key] = round(value);
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+};
+
+const asRecord = (value: unknown): Json | undefined =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Json)
+    : undefined;
+
+interface BenchStat {
+  readonly mean: number;
+  readonly p99: number;
+}
+
+/** Reads vitest's raw bench JSON or the reduced `{ group: { name: { meanMs, p99Ms } } }` form. */
+const readBench = (data: Json | undefined): Map<string, BenchStat> => {
+  const out = new Map<string, BenchStat>();
+  if (!data) return out;
+  const files = data.files;
+  if (Array.isArray(files)) {
+    for (const file of files as Json[]) {
+      for (const group of (file.groups as Json[] | undefined) ?? []) {
+        for (const bench of (group.benchmarks as Json[] | undefined) ?? []) {
+          const mean = num(bench.mean);
+          const p99 = num(bench.p99);
+          if (mean !== undefined && p99 !== undefined) {
+            out.set(String(bench.name), { mean, p99 });
+          }
+        }
+      }
+    }
+    return out;
+  }
+  for (const group of Object.values(data)) {
+    for (const [name, stat] of Object.entries(asRecord(group) ?? {})) {
+      const mean = num(asRecord(stat)?.meanMs);
+      const p99 = num(asRecord(stat)?.p99Ms);
+      if (mean !== undefined && p99 !== undefined) out.set(name, { mean, p99 });
+    }
+  }
+  return out;
+};
+
+/** Extracts every metric that the existing harness can produce from `dir`. */
+export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
+  const bench = readBench(readJson(dir, "core-bench.json"));
+  const counts = readJson(dir, "commit-counts.json");
+  const browser = readJson(dir, "browser-bmesh.json");
+  const bundle = readJson(dir, "bundle-gzip.json");
+
+  const scroll = asRecord(browser?.scroll);
+  const vertical = asRecord(scroll?.["vertical 1 row/frame"]);
+  const horizontal = asRecord(scroll?.["horizontal 12 px/frame"]);
+  const interactions = asRecord(browser?.interactions);
+  const memory = asRecord(browser?.memory);
+  const mounts = asRecord(browser?.mountMs);
+  const count = (scenario: string, key: string): number | undefined => {
+    const entry = asRecord(counts?.[scenario]);
+    const value = num(entry?.[key]);
+    return value !== undefined && value >= 0 ? value : undefined;
+  };
+  const median = (name: string): number | undefined =>
+    num(asRecord(interactions?.[name])?.medianMs);
+
+  const measured: Record<string, MeasuredMetric> = {};
+  const add = (
+    id: string,
+    values: Record<string, number | undefined>,
+    source: string,
+    extra: Pick<MeasuredMetric, "notes" | "flags"> = {},
+  ): void => {
+    const compacted = compact(values);
+    if (compacted) measured[id] = { status: "measured", values: compacted, source, ...extra };
+  };
+
+  add(
+    "PF-SCROLL",
+    {
+      p50: num(vertical?.p50),
+      p95: num(vertical?.p95),
+      p99: num(vertical?.p99),
+      longTasks: num(vertical?.longTasks),
+    },
+    "browser-bmesh.json scroll[vertical 1 row/frame] (CDP trace, per-frame main-thread busy ms)",
+    {
+      notes:
+        "100k flat synthetic rows, zero-latency adapter, 4x CPU throttle, not the finance fixture",
+    },
+  );
+  add(
+    "PF-COMMITS",
+    {
+      windowChangeCommits: count("vertical scroll: 1 row", "commits"),
+      sameWindowCommits: count("vertical scroll: 5 px (same rows)", "commits"),
+      browserCommitsPerFrame: num(vertical?.commitsPerFrame),
+    },
+    "commit-counts.json (happy-dom) + browser-bmesh.json scroll[vertical 1 row/frame].commitsPerFrame",
+  );
+  add(
+    "PF-HSCROLL",
+    {
+      p50: num(horizontal?.p50),
+      p95: num(horizontal?.p95),
+      p99: num(horizontal?.p99),
+      longTasks: num(horizontal?.longTasks),
+      rowRendersInSameColumnWindow: count("horizontal scroll: 40 px", "rowRenders"),
+    },
+    "browser-bmesh.json scroll[horizontal 12 px/frame] + commit-counts.json horizontal scroll",
+  );
+  add("PF-DOM", { domNodes: num(memory?.nodesLoaded) }, "browser-bmesh.json memory.nodesLoaded", {
+    notes:
+      "Document-wide Memory.getDOMCounters after scrolling 5,000 rows (upper bound for one grid)",
+  });
+  add(
+    "PF-FOCUS",
+    {
+      cellRenders: count("focus move: ArrowDown", "cellRenders"),
+      commits: count("focus move: ArrowDown", "commits"),
+      paintMedianMs: median("focusMove"),
+    },
+    "commit-counts.json focus move + browser-bmesh.json interactions.focusMove",
+    {
+      notes:
+        "scriptingMs (<= 3 ms) is not measured by the harness; paintMedianMs is dispatch to paint",
+    },
+  );
+  add(
+    "PF-SELECT",
+    {
+      paintMs: median("toggleRowSelection"),
+      selectAllPaintMs: median("selectAll"),
+      toggleCellRenders: count("selection toggle: ctrl+click row", "cellRenders"),
+    },
+    "browser-bmesh.json interactions.toggleRowSelection/selectAll + commit-counts.json selection toggle",
+    { notes: "scriptingMs (<= 4 ms) is not measured by the harness" },
+  );
+  add(
+    "PF-GROUP",
+    { ms: median("toggleGroup") },
+    "browser-bmesh.json interactions.toggleGroup (grouped 10k x 500, dispatch to paint)",
+  );
+  add(
+    "PF-PATCH",
+    { flushMsPerFrame: num(browser?.patchMsPerBurst) },
+    "browser-bmesh.json patchMsPerBurst (1,000 patches per batch, per batch ms)",
+    { notes: "reactRenders for default text cells not measured separately" },
+  );
+  const burst = bench.get("5,000 cell patches (visible rows) + flush");
+  add(
+    "PF-BURST",
+    { mean: burst?.mean, p99: burst?.p99 },
+    "core-bench.json live patches: 5,000 cell patches (visible rows) + flush",
+  );
+  const mountMs = num(mounts?.["flat 100k"]);
+  add(
+    "PF-MOUNT",
+    { ms: mountMs },
+    "browser-bmesh.json mountMs[flat 100k] (root.render to first data rows, median of 3, 4x throttle)",
+    mountMs !== undefined && mountMs > 60
+      ? {
+          flags: ["above-60ms-reopen-budget-with-council"],
+          notes:
+            "Above the 60 ms budget at 4x throttle: per master plan 10.5 / D-31 the budget is reopened with the council, not relaxed.",
+        }
+      : {},
+  );
+  const listenersBefore = num(memory?.listenersBefore);
+  const listenersAfter = num(memory?.listenersAfterUnmount);
+  add(
+    "PF-MEM",
+    {
+      heapDeltaMB: num(memory?.heapDeltaMB),
+      leakedListeners:
+        listenersBefore !== undefined && listenersAfter !== undefined
+          ? listenersAfter - listenersBefore
+          : undefined,
+      heapAfterUnmountDeltaMB: num(memory?.heapAfterUnmountDeltaMB),
+    },
+    "browser-bmesh.json memory (100k rows after scrolling ~5,000 rows, forced GC)",
+    { notes: "Approximation: not the 100-block x 50 x 30 cache-cap scenario of T-PF-11" },
+  );
+  add(
+    "PF-BUNDLE",
+    { coreGzipBytes: num(bundle?.coreGzipBytes), reactGzipBytes: num(bundle?.reactGzipBytes) },
+    "bundle-gzip.json (perf/check-bundle.ts over packages/{core,react}/dist/index.js)",
+  );
+
+  const metrics: Record<string, MetricEntry> = {};
+  for (const budget of PERF_BUDGETS) {
+    metrics[budget.id] = measured[budget.id] ?? {
+      status: "not-measured-yet",
+      phase: budget.gatePhase,
+    };
+  }
+  return metrics;
+};

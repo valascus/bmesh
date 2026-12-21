@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",
+    "@bmesh/adapter-kit": "workspace:*",
     "@bmesh/base-ui": "workspace:*",
     "@bmesh/core": "workspace:*",
     "@bmesh/multi-grid": "workspace:*",

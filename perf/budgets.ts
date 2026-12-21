@@ -1,0 +1,332 @@
+/**
+ * Master plan §10.2 as data: the single source for CI (`compare-perf.ts`) and docs.
+ *
+ * - `limits` are absolute upper bounds on named values of the metric (`values` in baseline/current
+ *   results). A value above its limit is a budget breach.
+ * - `relativeLimits` are allowed growth ratios against the committed baseline (PF-BUNDLE, R-NFR-07).
+ * - `regressionKey` is the value compared against the baseline with `--max-regression` (the p95 for
+ *   timing metrics). `null` means the metric is only checked against its absolute limits.
+ * - `gating` is false for everything in P0 except PF-BUNDLE (§10.5). A metric flips to `true` in the
+ *   phase named by `gatePhase`, by editing this file in that phase's PR.
+ */
+
+export type PerfPhase = "P0" | "P1" | "P2" | "P3" | "P4" | "P5" | "P8" | "P12";
+
+export interface PerfBudget {
+  /** Metric id, e.g. `PF-SCROLL`. */
+  readonly id: string;
+  readonly metric: string;
+  /** The §10.2 budget, verbatim in spirit; the numbers live in `limits`. */
+  readonly budget: string;
+  readonly unit: "ms" | "count" | "MB" | "bytes" | "mixed";
+  /** Upper bounds on named result values. */
+  readonly limits: Readonly<Record<string, number>>;
+  /** Allowed growth ratio vs. the baseline, per named value (0.15 = +15%). */
+  readonly relativeLimits?: Readonly<Record<string, number>>;
+  /** Value compared to the baseline for the regression check; `null` = absolute limits only. */
+  readonly regressionKey: string | null;
+  /** Test IDs (master plan §11) that measure this metric. */
+  readonly measuredBy: readonly string[];
+  /** Phase in which the metric becomes a gate (§10.5(2)). */
+  readonly gatePhase: PerfPhase;
+  /** Whether a breach or regression fails CI today. */
+  readonly gating: boolean;
+}
+
+export const PERF_BUDGETS: readonly PerfBudget[] = [
+  {
+    id: "PF-SCROLL",
+    metric: "Vertical scroll frame over cached rows",
+    budget: "p95 <= 12 ms, p99 <= 20 ms, 0 long tasks > 50 ms",
+    unit: "ms",
+    limits: { p95: 12, p99: 20, longTasks: 0 },
+    regressionKey: "p95",
+    measuredBy: ["T-PF-01"],
+    gatePhase: "P2",
+    gating: false,
+  },
+  {
+    id: "PF-COMMITS",
+    metric: "React commits per scroll frame",
+    budget: "<= 1 when the row window changes; 0 when it does not",
+    unit: "count",
+    limits: { windowChangeCommits: 1, sameWindowCommits: 0, browserCommitsPerFrame: 1 },
+    regressionKey: null,
+    measuredBy: ["T-PF-02", "T-RN-01", "T-RN-02"],
+    gatePhase: "P2",
+    gating: false,
+  },
+  {
+    id: "PF-CELLS",
+    metric: "Cell renders per newly entered row",
+    budget: "<= visible columns; 0 for rows that stay",
+    unit: "count",
+    limits: {},
+    regressionKey: null,
+    measuredBy: ["T-RN-01"],
+    gatePhase: "P2",
+    gating: false,
+  },
+  {
+    id: "PF-HSCROLL",
+    metric: "Horizontal scroll frame",
+    budget: "p95 <= 10 ms; 0 row/cell renders while the column window is unchanged",
+    unit: "ms",
+    limits: { p95: 10 },
+    regressionKey: "p95",
+    measuredBy: ["T-PF-03", "T-RN-04"],
+    gatePhase: "P2",
+    gating: false,
+  },
+  {
+    id: "PF-OVERSCAN",
+    metric: "Overscan / mounted rows per grid",
+    budget:
+      "10 rows each side; mounted <= visible + 20 + retained (focused row + rows with an open editor)",
+    unit: "count",
+    limits: {},
+    regressionKey: null,
+    measuredBy: ["T-RN-01"],
+    gatePhase: "P2",
+    gating: false,
+  },
+  {
+    id: "PF-DOM",
+    metric: "DOM nodes per grid (body + header + footer)",
+    budget: "<= 2,500 (excluding the Draft Band and keep-on-top band)",
+    unit: "count",
+    limits: { domNodes: 2500 },
+    regressionKey: "domNodes",
+    measuredBy: ["T-PF-01"],
+    gatePhase: "P2",
+    gating: false,
+  },
+  {
+    id: "PF-FOCUS",
+    metric: "Focus move (arrow key)",
+    budget: "<= 3 ms scripting; <= 2 cells re-rendered",
+    unit: "mixed",
+    limits: { scriptingMs: 3, cellRenders: 2 },
+    regressionKey: null,
+    measuredBy: ["T-PF-04", "T-RN-05"],
+    gatePhase: "P2",
+    gating: false,
+  },
+  {
+    id: "PF-SELECT",
+    metric: "Selection toggle (row, group, select-all)",
+    budget:
+      "<= 4 ms scripting, <= 8 ms to paint; re-renders <= affected visible rows + subscribed chrome; select-all O(1)",
+    unit: "ms",
+    limits: { scriptingMs: 4, paintMs: 8, selectAllPaintMs: 8 },
+    regressionKey: "paintMs",
+    measuredBy: ["T-PF-05"],
+    gatePhase: "P2",
+    gating: false,
+  },
+  {
+    id: "PF-SELECTALL-1M",
+    metric: "Sel.selectAll + count + toFilter at 1M rows",
+    budget: "<= 16 ms, O(1) memory",
+    unit: "ms",
+    limits: { ms: 16 },
+    regressionKey: "ms",
+    measuredBy: ["T-BN-02"],
+    gatePhase: "P5",
+    gating: false,
+  },
+  {
+    id: "PF-DRAG",
+    metric: "Drag-select / drag-range",
+    budget: "<= 1 commit per frame",
+    unit: "count",
+    limits: { commitsPerFrame: 1 },
+    regressionKey: null,
+    measuredBy: ["T-RN-02"],
+    gatePhase: "P2",
+    gating: false,
+  },
+  {
+    id: "PF-GROUP",
+    metric: "Group toggle with cached children",
+    budget: "<= 16 ms",
+    unit: "ms",
+    limits: { ms: 16 },
+    regressionKey: "ms",
+    measuredBy: ["T-PF-09"],
+    gatePhase: "P4",
+    gating: false,
+  },
+  {
+    id: "PF-EXPANDALL",
+    metric: "Expand-all (grouped variant, both grids)",
+    budget:
+      "O(1) state change; requests only for nodes in window + overscan; <= 5 in flight across both grids",
+    unit: "count",
+    limits: { maxInFlight: 5 },
+    regressionKey: null,
+    measuredBy: ["T-PF-09"],
+    gatePhase: "P4",
+    gating: false,
+  },
+  {
+    id: "PF-JUMP",
+    metric: "Scrollbar jump 0 -> 90% / fling",
+    budget:
+      "<= 6 requests reach the network per grid; off-window ones aborted; real rows <= latency + 1 frame after settle",
+    unit: "count",
+    limits: { networkRequestsPerGrid: 6 },
+    regressionKey: null,
+    measuredBy: ["T-PF-07"],
+    gatePhase: "P3",
+    gating: false,
+  },
+  {
+    id: "PF-PATCH",
+    metric: "Cell patches on visible rows",
+    budget: "1,000/s sustained, flush <= 4 ms/frame, 0 React renders for default text cells",
+    unit: "ms",
+    limits: { flushMsPerFrame: 4, reactRenders: 0 },
+    regressionKey: "flushMsPerFrame",
+    measuredBy: ["T-PF-06"],
+    gatePhase: "P8",
+    gating: false,
+  },
+  {
+    id: "PF-BURST",
+    metric: "5,000 cell patches in one frame",
+    budget: "coalesced in <= 16 ms, O(1) per enqueue",
+    unit: "ms",
+    limits: { p99: 16 },
+    regressionKey: "p99",
+    measuredBy: ["T-BN-03"],
+    gatePhase: "P1",
+    gating: false,
+  },
+  {
+    id: "PF-MOUNT",
+    metric: "Mount to first rows, excluding network",
+    budget: "<= 60 ms",
+    unit: "ms",
+    limits: { ms: 60 },
+    regressionKey: "ms",
+    measuredBy: ["T-PF-01"],
+    gatePhase: "P2",
+    gating: false,
+  },
+  {
+    id: "PF-MEM",
+    metric: "Heap delta per grid at the cache cap (100 blocks x 50 rows x 30 cols)",
+    budget: "<= 40 MB; 0 leaked listeners after destroy",
+    unit: "MB",
+    limits: { heapDeltaMB: 40, leakedListeners: 0 },
+    regressionKey: "heapDeltaMB",
+    measuredBy: ["T-PF-11"],
+    gatePhase: "P3",
+    gating: false,
+  },
+  {
+    id: "PF-LEAK",
+    metric: "200 StrictMode mount/unmount cycles",
+    budget: "heap delta < 1 MB; 0 listeners/timers",
+    unit: "MB",
+    limits: { heapDeltaMB: 1, leakedListeners: 0 },
+    regressionKey: null,
+    measuredBy: ["T-PF-12", "T-LC-06"],
+    gatePhase: "P3",
+    gating: false,
+  },
+  {
+    id: "PF-MAXROWS",
+    metric: "Scaled scroll",
+    budget: "2,000,000 rows at 32 px in Chromium and Firefox; bottom row exact",
+    unit: "count",
+    limits: {},
+    regressionKey: null,
+    measuredBy: ["T-PF-08"],
+    gatePhase: "P2",
+    gating: false,
+  },
+  {
+    id: "PF-FETCH-0",
+    metric: "Fetch determinism (churn session)",
+    budget:
+      "0 row/group adapter requests for parent re-render x100, identity churn x100, density x10, column ops x20, selection x100, locale x2",
+    unit: "count",
+    limits: { rowGroupRequests: 0 },
+    regressionKey: null,
+    measuredBy: ["T-PF-10", "T-FD-01", "T-FD-02", "T-FD-03", "T-FD-04", "T-FD-05"],
+    gatePhase: "P1",
+    gating: false,
+  },
+  {
+    id: "PF-FETCH-DUP",
+    metric: "Duplicate fetches during the scripted session",
+    budget: "0",
+    unit: "count",
+    limits: { duplicateFetches: 0 },
+    regressionKey: null,
+    measuredBy: ["T-PF-10"],
+    gatePhase: "P1",
+    gating: false,
+  },
+  {
+    id: "PF-FETCH-QUERY",
+    metric: "One filter change + one sort change in the same frame",
+    budget: "exactly 1 query-changed request per grid",
+    unit: "count",
+    limits: { queryChangedRequests: 1 },
+    regressionKey: null,
+    measuredBy: ["T-FD-09"],
+    gatePhase: "P1",
+    gating: false,
+  },
+  {
+    id: "PF-FETCH-REFRESH",
+    metric: "refresh() with 30 expanded groups, 8 visible",
+    budget: "requests = visible scopes' blocks only (<= 10)",
+    unit: "count",
+    limits: { requests: 10 },
+    regressionKey: null,
+    measuredBy: ["T-BC-13"],
+    gatePhase: "P3",
+    gating: false,
+  },
+  {
+    id: "PF-TYPE",
+    metric: "Editor keystroke",
+    budget: "<= 2 ms scripting; only the editor re-renders",
+    unit: "ms",
+    limits: { scriptingMs: 2 },
+    regressionKey: "scriptingMs",
+    measuredBy: ["T-ED-04"],
+    gatePhase: "P12",
+    gating: false,
+  },
+  {
+    id: "PF-PASTE",
+    metric: "Paste 500 rows x 10 columns into drafts",
+    budget: "one commit; <= 50 ms scripting",
+    unit: "ms",
+    limits: { commits: 1, scriptingMs: 50 },
+    regressionKey: "scriptingMs",
+    measuredBy: ["T-CR-05"],
+    gatePhase: "P12",
+    gating: false,
+  },
+  {
+    id: "PF-BUNDLE",
+    metric: "Gzip sizes per R-NFR-07",
+    budget: "@bmesh/core <= P0 baseline + 15%; @bmesh/react <= P0 baseline + 10%",
+    unit: "bytes",
+    limits: {},
+    relativeLimits: { coreGzipBytes: 0.15, reactGzipBytes: 0.1 },
+    regressionKey: null,
+    measuredBy: ["T-BN-07"],
+    gatePhase: "P0",
+    gating: true,
+  },
+];
+
+export const budgetById = (id: string): PerfBudget | undefined =>
+  PERF_BUDGETS.find((budget) => budget.id === id);

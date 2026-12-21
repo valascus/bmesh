@@ -12,6 +12,7 @@ import { HeadlessUnstyledExample } from "./headless-unstyled";
 import { InteractionsExample } from "./interactions";
 import { LiveExample } from "./live";
 import { MultiGridExample } from "./multi-grid";
+import { PerfFinanceSplitExample } from "./perf-finance-split";
 import { FinanceExample } from "./finance";
 import { SelectAllExample } from "./select-all";
 import { StickyPinnedExample } from "./sticky-pinned";
@@ -137,6 +138,14 @@ export const examples: ExampleManifest = [
     summary: "Row virtualization across a large, scrollable dataset.",
     usesBatteries: true,
     component: VirtualizationExample,
+  },
+  {
+    id: "perf-finance-split",
+    title: "Perf: finance split (2 x 200k)",
+    summary:
+      "Master plan 10.1 reference workload: two 200k-row grids over a seeded 120 ms latency adapter.",
+    usesBatteries: true,
+    component: PerfFinanceSplitExample,
   },
   {
     id: "url-state",
