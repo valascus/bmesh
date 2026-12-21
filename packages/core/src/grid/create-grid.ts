@@ -29,9 +29,7 @@ import type { GroupChildren, GroupRow } from "../grouping/group-rows";
 import {
   deserializeSelection,
   serializeSelection,
-  type AllMatchingScope,
   type GridStateSelection,
-  type RangeSelection,
   type Selection,
 } from "../selection/selection";
 import { buildAllMatchingScope } from "../selection/all-matching-scope";
@@ -40,7 +38,6 @@ import { normalizeColumns } from "./column-normalization";
 import type { FormatContext, NormalizedColumn } from "./column-overlay";
 import type { RowFormatConfig } from "./conditional-format";
 import { clearIntlFormatterCaches, defaultFormatValue } from "./default-format-value";
-import type { GridDiagnosticEvent } from "./diagnostic";
 import {
   createDiagnostics,
   trackedRequest,
@@ -48,23 +45,8 @@ import {
   type TrackedRequestInit,
 } from "../diagnostics/diagnostics";
 import type { FetchOutcome, FetchReason, QueryFacet } from "../diagnostics/fetch-reason";
-import {
-  createChannel,
-  type AggregationsChangeEvent,
-  type CellContextMenuEvent,
-  type DetailExpansionChangeEvent,
-  type GridWarningEvent,
-  type GroupByChangeEvent,
-  type GroupExpansionChangeEvent,
-  type GridScrollEvent,
-  type HeaderContextMenuEvent,
-  type LiveBackpressureEvent,
-  type RowClickEvent,
-  type RowContextMenuEvent,
-  type RowFocusEvent,
-  type SelectionChangeEvent,
-  type SortChangeEvent,
-} from "./events";
+import type { CellContextMenuEvent, HeaderContextMenuEvent, RowContextMenuEvent } from "./events";
+import { createGridEventChannels, gridEventObservables } from "./internal/events";
 import type { ApplyStateOptions, CreateGridOptions, ExportResult, GridApi } from "./grid-api";
 import type { GridSnapshot } from "./grid-snapshot";
 import {
@@ -109,6 +91,17 @@ import {
   viewStateToPatch,
 } from "../view-state/view-state";
 import { createLifecycleMachine, lifecycleErr } from "../lifecycle/lifecycle";
+import {
+  aggregationClausesEqual,
+  columnFiltersEqual,
+  filtersCanonicallyEqual,
+  groupClausesEqual,
+  groupClausesPrefix,
+  selectionsEqual,
+  sortClausesEqual,
+  stringArraysEqual,
+  uniqueStrings,
+} from "./internal/equality";
 
 const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
 
@@ -181,187 +174,6 @@ const defaultColumnsState = <TRow>(
 
 const visibleColumnCount = <TRow>(layout: ColumnLayoutState<TRow>): number =>
   layout.visibleStart.length + layout.visibleMain.length + layout.visibleEnd.length;
-
-const sortClausesEqual = <TRow>(
-  a: readonly SortClause<TRow>[] | undefined,
-  b: readonly SortClause<TRow>[] | undefined,
-): boolean => {
-  if (a === b) return true;
-  if (!a || !b) return a === b;
-  if (a.length !== b.length) return false;
-  return a.every((clause, index) => {
-    const other = b[index];
-    return (
-      other !== undefined && clause.field === other.field && clause.direction === other.direction
-    );
-  });
-};
-
-const groupClausesEqual = <TRow>(
-  a: readonly GroupClause<TRow>[] | undefined,
-  b: readonly GroupClause<TRow>[] | undefined,
-): boolean => {
-  if (a === b) return true;
-  if (!a || !b) return a === b;
-  if (a.length !== b.length) return false;
-  return a.every((clause, index) => {
-    const other = b[index];
-    return other !== undefined && clause.field === other.field;
-  });
-};
-
-const groupClausesPrefix = <TRow>(
-  prefix: readonly GroupClause<TRow>[] | undefined,
-  clauses: readonly GroupClause<TRow>[] | undefined,
-): boolean => {
-  if (!prefix || !clauses || prefix.length > clauses.length) return false;
-  return prefix.every((clause, index) => clauses[index]?.field === clause.field);
-};
-
-const aggregationClausesEqual = <TRow>(
-  a: readonly AggregationClause<TRow>[] | undefined,
-  b: readonly AggregationClause<TRow>[] | undefined,
-): boolean => {
-  if (a === b) return true;
-  if (!a || !b) return a === b;
-  if (a.length !== b.length) return false;
-  return a.every((clause, index) => {
-    const other = b[index];
-    return (
-      other !== undefined &&
-      clause.field === other.field &&
-      clause.function === other.function &&
-      clause.as === other.as
-    );
-  });
-};
-
-const stringArraysEqual = (a: readonly string[], b: readonly string[]): boolean => {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  return a.every((value, index) => value === b[index]);
-};
-
-const uniqueStrings = (values: readonly string[]): string[] => {
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const value of values) {
-    if (seen.has(value)) continue;
-    seen.add(value);
-    result.push(value);
-  }
-  return result;
-};
-
-const stringSetsEqual = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => {
-  if (a.size !== b.size) return false;
-  for (const value of a) {
-    if (!b.has(value)) return false;
-  }
-  return true;
-};
-
-const rangesEqual = (
-  a: readonly RangeSelection[] | undefined,
-  b: readonly RangeSelection[] | undefined,
-): boolean => {
-  const left = a ?? [];
-  const right = b ?? [];
-  if (left.length !== right.length) return false;
-  return left.every((range, index) => {
-    const other = right[index];
-    return (
-      other !== undefined &&
-      range.anchor.rowId === other.anchor.rowId &&
-      range.anchor.columnId === other.anchor.columnId &&
-      range.focus.rowId === other.focus.rowId &&
-      range.focus.columnId === other.focus.columnId
-    );
-  });
-};
-
-const columnFilterModelsEqual = (
-  a: ColumnFilterModel | undefined,
-  b: ColumnFilterModel | undefined,
-): boolean => {
-  if (a === b) return true;
-  if (!a || !b || a.op !== b.op) return false;
-  if ("values" in a || "values" in b) {
-    if (!("values" in a) || !("values" in b) || a.values.length !== b.values.length) return false;
-    return a.values.every((value, index) => Object.is(value, b.values[index]));
-  }
-  if ("value" in a || "value" in b) {
-    if (!("value" in a) || !("value" in b)) return false;
-    const leftValue = a.value;
-    const rightValue = b.value;
-    if (Array.isArray(leftValue) || Array.isArray(rightValue)) {
-      return (
-        Array.isArray(leftValue) &&
-        Array.isArray(rightValue) &&
-        leftValue.length === rightValue.length &&
-        leftValue.every((value, index) => Object.is(value, rightValue[index]))
-      );
-    }
-    return Object.is(leftValue, rightValue);
-  }
-  // Nullary operators (`isNull` / `isNotNull`) are equal once the op matches.
-  return true;
-};
-
-const columnFiltersEqual = (
-  a: ColumnFiltersState | undefined,
-  b: ColumnFiltersState | undefined,
-): boolean => {
-  if (a === b) return true;
-  const left = a ?? {};
-  const right = b ?? {};
-  const leftKeys = Object.keys(left);
-  const rightKeys = Object.keys(right);
-  if (leftKeys.length !== rightKeys.length) return false;
-  return leftKeys.every((key) => columnFilterModelsEqual(left[key], right[key]));
-};
-
-const allMatchingScopesEqual = <TRow>(
-  a: AllMatchingScope<TRow>,
-  b: AllMatchingScope<TRow>,
-): boolean => {
-  const left = canonicalizeViewQuery(a.filter !== undefined ? { filter: a.filter } : {});
-  const right = canonicalizeViewQuery(b.filter !== undefined ? { filter: b.filter } : {});
-  return left.ok && right.ok && left.value === right.value;
-};
-
-/**
- * Canonical filter equality for the all-matching ingress invariant (T0.3). An `undefined`
- * filter is canonically equal only to another `undefined` (an empty-string sentinel), so an
- * all-matching scope carrying a filter never matches an empty active filter and vice versa.
- */
-const filtersCanonicallyEqual = <TRow>(
-  a: FilterExpr<TRow> | undefined,
-  b: FilterExpr<TRow> | undefined,
-): boolean => {
-  if (a === b) return true;
-  const left = a === undefined ? ok("") : canonicalizeViewQuery({ filter: a });
-  const right = b === undefined ? ok("") : canonicalizeViewQuery({ filter: b });
-  return left.ok && right.ok && left.value === right.value;
-};
-
-const selectionsEqual = <TRow>(a: Selection<TRow>, b: Selection<TRow>): boolean => {
-  if (a === b) return true;
-  if (a.kind === "explicit" && b.kind === "explicit") {
-    return (
-      stringSetsEqual(a.rowIds, b.rowIds) &&
-      rangesEqual(a.ranges, b.ranges) &&
-      a.rowAnchorId === b.rowAnchorId
-    );
-  }
-  if (a.kind === "all-matching" && b.kind === "all-matching") {
-    return (
-      stringSetsEqual(a.excludedRowIds, b.excludedRowIds) &&
-      allMatchingScopesEqual(a.scope, b.scope)
-    );
-  }
-  return false;
-};
 
 const readColumnValue = <TRow>(col: NormalizedColumn<TRow>, row: TRow): unknown => {
   if (col.kind === "schema") return getColumnValue(col.column, row);
@@ -617,21 +429,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const subscriptionsStore = createSubscriptionsStore<GridSnapshot<TRow>>(initialSnapshot);
 
   // Event channels (zero-cost when no subscribers).
-  const rowClickChannel = createChannel<RowClickEvent>();
-  const rowFocusChannel = createChannel<RowFocusEvent<TRow>>();
-  const scrollChannel = createChannel<GridScrollEvent>();
-  const selectionChangeChannel = createChannel<SelectionChangeEvent<TRow>>();
-  const sortChangeChannel = createChannel<SortChangeEvent<TRow>>();
-  const groupByChangeChannel = createChannel<GroupByChangeEvent<TRow>>();
-  const aggregationsChangeChannel = createChannel<AggregationsChangeEvent<TRow>>();
-  const groupExpansionChangeChannel = createChannel<GroupExpansionChangeEvent>();
-  const detailExpansionChangeChannel = createChannel<DetailExpansionChangeEvent>();
-  const diagnosticChannel = createChannel<GridDiagnosticEvent>();
-  const warningChannel = createChannel<GridWarningEvent>();
-  const cellContextMenuChannel = createChannel<CellContextMenuEvent>();
-  const rowContextMenuChannel = createChannel<RowContextMenuEvent>();
-  const headerContextMenuChannel = createChannel<HeaderContextMenuEvent>();
-  const liveBackpressureChannel = createChannel<LiveBackpressureEvent>();
+  const events = createGridEventChannels<TRow>();
   // ─── Diagnostics (§7.4, INV-1) ──────────────────────────────────────────────
   const diagnostics = createDiagnostics();
   // Why the next planAndFetch runs. Unset means a viewport-driven `window` fetch.
@@ -1215,7 +1013,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       shouldKeepExpandedGroupId(groupId, loadedGroupIds, groupsWithLoadedChildren),
     );
     if (stringArraysEqual(previousExpandedGroups, expandedGroups)) return;
-    groupExpansionChangeChannel.emit({
+    events.groupExpansionChange.emit({
       expandedGroups,
       previousExpandedGroups,
       source: "state",
@@ -1237,7 +1035,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     source: "api" | "state",
   ): void => {
     if (stringArraysEqual(previousExpandedGroups, expandedGroups)) return;
-    groupExpansionChangeChannel.emit({
+    events.groupExpansionChange.emit({
       expandedGroups,
       previousExpandedGroups,
       source,
@@ -1254,7 +1052,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     source: "api" | "state",
   ): void => {
     if (stringArraysEqual(previousExpandedDetail, expandedDetail)) return;
-    detailExpansionChangeChannel.emit({
+    events.detailExpansionChange.emit({
       expandedDetail,
       previousExpandedDetail,
       source,
@@ -1304,7 +1102,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       diagnostics.endRequest(request, stale ? staleOutcome(result) : fetchOutcome(result));
       if (stale) return;
       if (!result.ok) {
-        diagnosticChannel.emit({
+        events.diagnostic.emit({
           kind: "query-result-dropped-stale",
           details: { viewQueryKey: requestForViewKey, rangeKey: cacheKey },
         });
@@ -1335,7 +1133,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       adapterPinnedTop = [];
       adapterPinnedBottom = [];
       if (hasPinnedRows) {
-        warningChannel.emit({
+        events.warning.emit({
           kind: "adapter-pinned-rows-unsupported",
           reason: "capability-disabled",
           message: "Adapter returned pinned rows but pinnedRows capability is disabled.",
@@ -1491,7 +1289,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         }
         if (localGen !== generation || requestForViewKey !== currentViewQueryKey) {
           diagnostics.endRequest(request, staleOutcome(result));
-          diagnosticChannel.emit({
+          events.diagnostic.emit({
             kind: "query-result-dropped-stale",
             details: { viewQueryKey: requestForViewKey, rangeKey },
           });
@@ -1610,7 +1408,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const scheduleScrollEmit = (): void => {
     if (destroyed) return;
     if (pendingScrollEmitCancel) return;
-    if (!scrollChannel.hasSubscribers()) return;
+    if (!events.scroll.hasSubscribers()) return;
     const cancel = scheduler.scheduleFrame(() => {
       frameCancels.delete(cancel);
       pendingScrollEmitCancel = undefined;
@@ -1622,7 +1420,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         totalRows: Math.max(totalRows, 1),
         prefetchRows: 0,
       });
-      scrollChannel.emit({
+      events.scroll.emit({
         scrollTop: snap.viewport.scrollTop,
         scrollLeft: snap.viewport.scrollLeft,
         viewportRows: { firstIndex: visible.firstIndex, lastIndex: visible.lastIndex },
@@ -1699,9 +1497,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       invalidate(reason, reason === "patch-queue-overwhelmed" ? "patch-backpressure" : "adapter");
     },
     onDiagnostic: (event) => {
-      diagnosticChannel.emit(event);
+      events.diagnostic.emit(event);
       if (event.kind === "patch-queue-overwhelmed") {
-        liveBackpressureChannel.emit({
+        events.liveBackpressure.emit({
           reason: "patch-queue-overwhelmed",
           rawCount: event.details.rawCount,
           coalescedCount: event.details.coalescedCount,
@@ -1733,7 +1531,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       }
       if (selectionsEqual(current, next)) return;
       subscriptionsStore.update((s) => ({ ...s, selection: next }));
-      selectionChangeChannel.emit({ selection: next, previousSelection: current, source: "patch" });
+      events.selectionChange.emit({ selection: next, previousSelection: current, source: "patch" });
       return;
     }
     if (!current.excludedRowIds.has(deletedRowId)) return;
@@ -1745,7 +1543,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       excludedRowIds,
     };
     subscriptionsStore.update((s) => ({ ...s, selection: next }));
-    selectionChangeChannel.emit({ selection: next, previousSelection: current, source: "patch" });
+    events.selectionChange.emit({ selection: next, previousSelection: current, source: "patch" });
   };
 
   const applyPatchToCache = (patch: Patch<TRow>): void => {
@@ -1783,7 +1581,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         subscriptionsStore.notifyCell(patch.rowId, patch.field);
         subscriptionsStore.notifyRow(patch.rowId);
       } else {
-        diagnosticChannel.emit({
+        events.diagnostic.emit({
           kind: "patch-dropped-unknown-row",
           details: { rowId: patch.rowId, patchKind: patch.kind },
         });
@@ -1807,7 +1605,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         touchedRow = true;
       });
       if (!touchedRow) {
-        diagnosticChannel.emit({
+        events.diagnostic.emit({
           kind: "patch-dropped-unknown-row",
           details: { rowId: patch.rowId, patchKind: patch.kind },
         });
@@ -1843,7 +1641,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         const previousExpandedDetail = expandedDetail;
         expandedDetail = expandedDetail.filter((rowId) => rowId !== patch.rowId);
         deleteMeasuredRenderRowHeight(`detail:${patch.rowId}`);
-        detailExpansionChangeChannel.emit({
+        events.detailExpansionChange.emit({
           expandedDetail,
           previousExpandedDetail,
           source: "state",
@@ -1853,7 +1651,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     refreshDetailRuntimeFromCache();
     if (result.invalidatedRangeKeys.length > 0) {
       for (const rangeKey of result.invalidatedRangeKeys) {
-        diagnosticChannel.emit({
+        events.diagnostic.emit({
           kind: "structural-patch-invalidated-range",
           details: { viewKey: currentViewQueryKey, rangeKey, patchKind: patch.kind },
         });
@@ -1886,7 +1684,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   const emitColumnFilterWarnings = (warnings: readonly ColumnFilterWarning[]): void => {
     for (const warning of warnings) {
-      warningChannel.emit({
+      events.warning.emit({
         kind: "column-filter-dropped",
         columnId: warning.columnId,
         reason: warning.kind,
@@ -1996,7 +1794,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     if (filterChanged && previousSelection.kind === "all-matching") {
       const cleared: Selection<TRow> = { kind: "explicit", rowIds: new Set<string>() };
       subscriptionsStore.update((s) => ({ ...s, selection: cleared }));
-      selectionChangeChannel.emit({
+      events.selectionChange.emit({
         selection: cleared,
         previousSelection,
         source: "view-change",
@@ -2188,7 +1986,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       }
       if (localGen !== generation || requestForViewKey !== currentViewQueryKey) {
         diagnostics.endRequest(request, staleOutcome(result));
-        diagnosticChannel.emit({
+        events.diagnostic.emit({
           kind: "query-result-dropped-stale",
           details: { viewQueryKey: requestForViewKey, rangeKey },
         });
@@ -2588,23 +2386,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       return lastChangeByCell.get(lastChangeKey(rowId, columnId));
     },
     diagnostics: diagnostics.api,
-    events: {
-      rowClick: rowClickChannel.observable,
-      rowFocus: rowFocusChannel.observable,
-      scroll: scrollChannel.observable,
-      selectionChange: selectionChangeChannel.observable,
-      sortChange: sortChangeChannel.observable,
-      groupByChange: groupByChangeChannel.observable,
-      aggregationsChange: aggregationsChangeChannel.observable,
-      groupExpansionChange: groupExpansionChangeChannel.observable,
-      detailExpansionChange: detailExpansionChangeChannel.observable,
-      liveBackpressure: liveBackpressureChannel.observable,
-      diagnostic: diagnosticChannel.observable,
-      warning: warningChannel.observable,
-      cellContextMenu: cellContextMenuChannel.observable,
-      rowContextMenu: rowContextMenuChannel.observable,
-      headerContextMenu: headerContextMenuChannel.observable,
-    },
+    events: gridEventObservables(events),
     setFilter(filter) {
       return setViewQuery({ programmaticFilter: filter, hasProgrammaticFilter: true }, "filter");
     },
@@ -2662,7 +2444,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const previousSort = currentViewQuery.sort;
       const result = setViewQuery({ sort, hasSort: true }, "sort");
       if (result.ok && !sortClausesEqual(previousSort, currentViewQuery.sort)) {
-        sortChangeChannel.emit({
+        events.sortChange.emit({
           sort: currentViewQuery.sort,
           previousSort,
           source: "api",
@@ -2685,7 +2467,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         if (previousExpandedGroups.length > 0) {
           emitGroupExpansionIfChanged(previousExpandedGroups, "api");
         }
-        groupByChangeChannel.emit({
+        events.groupByChange.emit({
           groupBy: currentViewQuery.groupBy,
           previousGroupBy,
           source: "api",
@@ -2708,7 +2490,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         result.ok &&
         !aggregationClausesEqual(previousAggregations, currentViewQuery.aggregations)
       ) {
-        aggregationsChangeChannel.emit({
+        events.aggregationsChange.emit({
           aggregations: currentViewQuery.aggregations,
           previousAggregations,
           source: "api",
@@ -2773,7 +2555,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const previousExpandedGroups = expandedGroups;
       expandedGroups = [...expanded];
       if (!stringArraysEqual(previousExpandedGroups, expandedGroups)) {
-        groupExpansionChangeChannel.emit({
+        events.groupExpansionChange.emit({
           expandedGroups,
           previousExpandedGroups,
           source: "api",
@@ -3072,28 +2854,28 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       emitColumnFilterWarnings(processed.value.warnings);
       if (stateChangesViewQuery) schedulePlanAndFetch();
       if (!sortClausesEqual(previousSort, currentViewQuery.sort)) {
-        sortChangeChannel.emit({
+        events.sortChange.emit({
           sort: currentViewQuery.sort,
           previousSort,
           source: "state",
         });
       }
       if (!groupClausesEqual(previousGroupBy, currentViewQuery.groupBy)) {
-        groupByChangeChannel.emit({
+        events.groupByChange.emit({
           groupBy: currentViewQuery.groupBy,
           previousGroupBy,
           source: "state",
         });
       }
       if (!aggregationClausesEqual(previousAggregations, currentViewQuery.aggregations)) {
-        aggregationsChangeChannel.emit({
+        events.aggregationsChange.emit({
           aggregations: currentViewQuery.aggregations,
           previousAggregations,
           source: "state",
         });
       }
       if (!stringArraysEqual(previousExpandedGroups, expandedGroups)) {
-        groupExpansionChangeChannel.emit({
+        events.groupExpansionChange.emit({
           expandedGroups,
           previousExpandedGroups,
           source: "state",
@@ -3101,14 +2883,14 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       }
       if (!stringArraysEqual(previousExpandedDetail, expandedDetail)) {
         reprojectAfterDetailExpansionChange();
-        detailExpansionChangeChannel.emit({
+        events.detailExpansionChange.emit({
           expandedDetail,
           previousExpandedDetail,
           source: "state",
         });
       }
       if (!selectionsEqual(previousSelection, resolvedSelection)) {
-        selectionChangeChannel.emit({
+        events.selectionChange.emit({
           selection: resolvedSelection,
           previousSelection,
           source: selectionAutoCleared ? "view-change" : "state",
@@ -3250,7 +3032,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const previousSelection = subscriptionsStore.getSnapshot().selection;
       if (selectionsEqual(previousSelection, selection)) return ok(undefined);
       subscriptionsStore.update((s) => ({ ...s, selection }));
-      selectionChangeChannel.emit({ selection, previousSelection, source: "api" });
+      events.selectionChange.emit({ selection, previousSelection, source: "api" });
       return ok(undefined);
     },
     selectAllMatching() {
@@ -3608,11 +3390,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     },
     _notifyRowClick(rowId, modifiers) {
       if (destroyed) return;
-      rowClickChannel.emit({ rowId, modifiers });
+      events.rowClick.emit({ rowId, modifiers });
     },
     _notifyRowFocus(rowId, source) {
       if (destroyed) return;
-      rowFocusChannel.emit({ rowId, source });
+      events.rowFocus.emit({ rowId, source });
     },
     _notifyContextMenu(event) {
       if (destroyed) return false;
@@ -3623,21 +3405,21 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           rowId: event.rowId,
           columnId: event.columnId,
         };
-        cellContextMenuChannel.emit(payload);
+        events.cellContextMenu.emit(payload);
         return payload.preventDefault;
       }
       if (event.target === "row") {
         const payload: RowContextMenuEvent = { ...payloadBase, rowId: event.rowId };
-        rowContextMenuChannel.emit(payload);
+        events.rowContextMenu.emit(payload);
         return payload.preventDefault;
       }
       const payload: HeaderContextMenuEvent = { ...payloadBase, columnId: event.columnId };
-      headerContextMenuChannel.emit(payload);
+      events.headerContextMenu.emit(payload);
       return payload.preventDefault;
     },
     _emitWarning(event) {
       if (destroyed) return;
-      warningChannel.emit(event);
+      events.warning.emit(event);
     },
     _ackScrollRequest(id) {
       subscriptionsStore.update((s) => {

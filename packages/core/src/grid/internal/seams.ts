@@ -1,0 +1,298 @@
+/**
+ * P1 module seams (phase v2-01 §3). Types only: the contract the P1 streams code against.
+ *
+ * P1.0 implements each interface as a local facade inside `create-grid.ts`; each stream then
+ * replaces its facade with a `createX(deps)` module. The names are the contract.
+ */
+import type { Adapter, GetRowsResponse, GetRowsResult } from "../../adapter/adapter";
+import type { AdapterCapabilities } from "../../adapter/capabilities";
+import type { AdapterResult } from "../../adapter/errors";
+import type {
+  AggregationClause,
+  FilterExpr,
+  GroupClause,
+  Query,
+  Range,
+  SortClause,
+} from "../../adapter/query";
+import type { ColumnDef } from "../../columns/column-def";
+import type {
+  DiagnosticsController,
+  TrackedRequest,
+  TrackedRequestInit,
+} from "../../diagnostics/diagnostics";
+import type { FetchReason, QueryFacet } from "../../diagnostics/fetch-reason";
+import type { ColumnFiltersState } from "../../filtering/column-filter-model";
+import type { GroupRow } from "../../grouping/group-rows";
+import type { LastChange, Patch } from "../../live/patch";
+import type { Selection } from "../../selection/selection";
+import type { ColumnLayoutState } from "../column-layout";
+import type { NormalizedColumn } from "../column-overlay";
+import type { SelectionChangeEvent } from "../events";
+import type { GridApi } from "../grid-api";
+import type { GridSnapshot } from "../grid-snapshot";
+import type { GridState } from "../grid-state";
+import type { GridQueryState, StateEvent } from "../grid-state-machine";
+import type { PlannerMode } from "../range-planner";
+import type { RenderRow } from "../render-row";
+import type { RowCacheEntry } from "../row-cache";
+import type { Scheduler } from "../scheduler";
+import type { SubscriptionsStore } from "../subscriptions";
+import type { GridEventChannels } from "./events";
+
+export type { GridEventChannels } from "./events";
+export type { TrackedRequest, TrackedRequestInit } from "../../diagnostics/diagnostics";
+
+// ─── Shared ────────────────────────────────────────────────────────────────────
+
+export type Cancel = () => void;
+
+/** Frames and timers owned by one module; `cancelAll` runs on stop / destroy / adapter swap. */
+export interface TaskScope {
+  frame(fn: () => void): Cancel;
+  after(ms: number, fn: () => void): Cancel;
+  cancelAll(): void;
+}
+
+/**
+ * Why a data reset happens. `query`: the view query key changed. `invalidate`: an adapter or
+ * live invalidation of the current key. `refresh`: `refetch()`. `adapter-swap`: `setAdapter`.
+ */
+export type ResetKind = "query" | "invalidate" | "refresh" | "adapter-swap";
+
+export interface Resettable {
+  reset(kind: ResetKind): void;
+  dispose(): void;
+}
+
+export interface GridContext<TRow> {
+  /** Never capture the result: P0's `setAdapter` swaps it in place. */
+  adapter(): Adapter<TRow>;
+  capabilities(): AdapterCapabilities;
+  readonly getRowId: (row: TRow) => string;
+  readonly scheduler: Scheduler;
+  readonly diagnostics: DiagnosticsController;
+  readonly events: GridEventChannels<TRow>;
+  /** `started && !destroyed`. */
+  isLive(): boolean;
+}
+
+export interface ApiFragment<TRow, K extends keyof GridApi<TRow>> {
+  readonly api: Pick<GridApi<TRow>, K>;
+}
+
+/** A value with a monotonically increasing version and change listeners. */
+export interface VersionedChannel<T> {
+  get(): T;
+  version(): number;
+  subscribe(listener: () => void): () => void;
+}
+
+// ─── Store ─────────────────────────────────────────────────────────────────────
+
+export interface GridStore<TRow> extends Omit<SubscriptionsStore<GridSnapshot<TRow>>, "destroy"> {
+  batch<T>(fn: () => T): T;
+  readonly structure: VersionedChannel<{
+    windowRowIds: readonly string[];
+    columnLayout: ColumnLayoutState<TRow>;
+  }>;
+  readonly chrome: VersionedChannel<{
+    status: GridQueryState<TRow>["kind"];
+    totalCount?: number;
+    selectionCount?: number;
+  }>;
+  subscribeGroup(pathKey: string, l: () => void): () => void;
+  notifyGroup(pathKey: string): void;
+  readonly queryState: {
+    start(key: string): void;
+    invalidate(): void;
+    dispatch(e: StateEvent<TRow>): void;
+  };
+  nextIntentId(): number;
+  destroy(): void;
+}
+
+// ─── Query ─────────────────────────────────────────────────────────────────────
+
+/** The committed view query (a `Query` without its range). */
+export type ViewQuery<TRow> = Omit<Query<TRow>, "range">;
+
+/** Input of a view-query change (today's `setViewQuery`). `hasX` marks a present facet. */
+export interface SetViewQueryInput<TRow> {
+  programmaticFilter?: FilterExpr<TRow> | undefined;
+  columnFilters?: ColumnFiltersState | undefined;
+  sort?: readonly SortClause<TRow>[] | undefined;
+  groupBy?: readonly GroupClause<TRow>[] | undefined;
+  aggregations?: readonly AggregationClause<TRow>[] | undefined;
+  hasProgrammaticFilter?: boolean;
+  hasColumnFilters?: boolean;
+  hasSort?: boolean;
+  hasGroupBy?: boolean;
+  hasAggregations?: boolean;
+}
+
+export type CanonicalQueryKey = <TRow>(
+  q: ViewQuery<TRow>,
+  o?: { for?: "rows" | "groups" | "totals" },
+) => AdapterResult<string>;
+
+export interface QueryCommit {
+  prevKey: string;
+  nextKey: string;
+  facets: readonly QueryFacet[];
+  filterChanged: boolean;
+}
+
+export interface QueryController<TRow> extends Resettable {
+  committed(): ViewQuery<TRow>;
+  desired(): ViewQuery<TRow>;
+  rowKey(): string;
+  isGrouped(): boolean;
+  toQuery(range: Range): Query<TRow>;
+  programmaticFilter(): FilterExpr<TRow> | undefined;
+  columnFilters(): ColumnFiltersState | undefined;
+  change(input: SetViewQueryInput<TRow>, o: { debounceMs: number }): AdapterResult<void>;
+  flush(): void;
+}
+
+// ─── Fetch ─────────────────────────────────────────────────────────────────────
+
+export interface BlockCacheView<TRow> {
+  entries(viewKey: string): readonly RowCacheEntry<TRow>[];
+  loadedRowCount(viewKey: string): number;
+  /** O(1) once the patch map lands (b2); a scan over the view's entries until then. */
+  locate(rowId: string): readonly { entry: RowCacheEntry<TRow>; index: number }[];
+  /** In place + `entry.version++` (b2). P1.0: copy-on-write of the entry's rows array. */
+  writeRow(rowId: string, row: TRow): boolean;
+  applyStructural(viewKey: string, p: Patch<TRow>): { invalidatedRangeKeys: readonly string[] };
+  clear(viewKey?: string): void;
+}
+
+export interface FetchScheduler<TRow> extends Resettable {
+  readonly cache: BlockCacheView<TRow>;
+  readonly plannerMode: PlannerMode;
+  demand(reason?: FetchReason): void;
+  initial(): void;
+  request(
+    init: TrackedRequestInit,
+    q: Query<TRow>,
+    signal: AbortSignal,
+  ): { request: TrackedRequest; result: Promise<GetRowsResult<TRow>> };
+  totals(): { estimated?: number; observedTerminal?: number; groupCount?: number };
+}
+
+// ─── Projection ────────────────────────────────────────────────────────────────
+
+export interface Projection<TRow> extends Resettable {
+  version(): number;
+  count(o?: { provisional?: boolean }): number;
+  logicalTotal(): number | undefined;
+  slice(first: number, last: number): { rows: readonly RenderRow<TRow>[]; ids: readonly string[] };
+  indexOf(rowId: string): number | undefined;
+  all(): readonly RenderRow<TRow>[];
+  row(id: string): TRow | undefined;
+  renderRow(id: string): RenderRow<TRow> | undefined;
+  updateRow(id: string, row: TRow): void;
+  heightOverrides(): ReadonlyMap<number, number>;
+  markStructureChanged(): void;
+  setAdapterPinned(r: GetRowsResponse<TRow>): void;
+  buildWindow(prev: GridSnapshot<TRow>, w: VirtualWindow): GridSnapshot<TRow>;
+}
+
+// ─── Virtualizer ───────────────────────────────────────────────────────────────
+
+export interface VirtualWindow {
+  firstIndex: number;
+  lastIndex: number;
+  firstVisibleIndex: number;
+  lastVisibleIndex: number;
+  startOffset: number;
+  scrollHeight: number;
+}
+
+export interface Anchor {
+  readonly index: number;
+  readonly delta: number;
+}
+
+export interface Virtualizer {
+  setCount(n: number): void;
+  setRowHeight(px: number): void;
+  setOverrides(o: ReadonlyMap<number, number>): void;
+  setViewportHeight(px: number): void;
+  setScrollTop(physical: number): void;
+  scrollTop(): number;
+  offsetOf(i: number): number;
+  indexAt(virtualPx: number): number;
+  totalHeight(): number;
+  scaled(): boolean;
+  window(overscan: number): VirtualWindow;
+  captureAnchor(): Anchor | undefined;
+  restoreAnchor(a: Anchor, newIndex: number): number;
+  scrollTopFor(i: number, align: "start" | "center" | "end" | "nearest"): number;
+}
+
+export interface HeightModel<TRow> {
+  heightOf(r: RenderRow<TRow>): number;
+  setMeasured(id: string, px: number): boolean;
+  deleteMeasured(id: string): void;
+  version(): number;
+}
+
+// ─── Columns ───────────────────────────────────────────────────────────────────
+
+export interface ColumnValues<TRow> extends ApiFragment<
+  TRow,
+  | "getCellValue"
+  | "getFormattedCellValue"
+  | "setColumnOverlays"
+  | "setColumnOrder"
+  | "setColumnWidth"
+  | "setColumnVisibility"
+  | "setColumnPinning"
+  | "getNormalizedColumns"
+  | "setLocale"
+  | "setMessages"
+> {
+  columns(): readonly NormalizedColumn<TRow>[];
+  byId(id: string): NormalizedColumn<TRow> | undefined;
+  columnsState(): GridState<TRow>["columns"];
+  setColumnsState(s: GridState<TRow>["columns"]): AdapterResult<void>;
+  value(row: TRow, columnId: string): unknown;
+  format(row: TRow, columnId: string): string;
+  renormalize(schema: readonly ColumnDef<TRow>[]): AdapterResult<void>;
+}
+
+// ─── Live ──────────────────────────────────────────────────────────────────────
+
+export interface LiveController<_TRow> extends Resettable {
+  attach(): void;
+  detach(): void;
+  lastChange(rowId: string, col: string): LastChange | undefined;
+  flushNow(): void;
+}
+
+// ─── Selection ─────────────────────────────────────────────────────────────────
+
+export interface SelectionStore<TRow> extends ApiFragment<
+  TRow,
+  "setSelection" | "selectAllMatching"
+> {
+  get(): Selection<TRow>;
+  set(s: Selection<TRow>, source: SelectionChangeEvent<TRow>["source"]): void;
+  pruneDeleted(rowId: string): void;
+  onQueryCommitted(c: QueryCommit): void;
+  resolveRestored(s: Selection<TRow>, filter: FilterExpr<TRow> | undefined): Selection<TRow>;
+}
+
+// ─── Group tree ────────────────────────────────────────────────────────────────
+
+export interface GroupTree<TRow>
+  extends Resettable, ApiFragment<TRow, "toggleGroup" | "setGroupExpansion"> {
+  expanded(): readonly string[];
+  version(): number;
+  findLoaded(id: string): GroupRow<TRow> | undefined;
+  prune(): void;
+  onGroupByChanged(prev?: readonly GroupClause<TRow>[], next?: readonly GroupClause<TRow>[]): void;
+  setExpanded(ids: readonly string[], source: "api" | "state"): void;
+}
