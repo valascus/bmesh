@@ -33,6 +33,7 @@ import { handleHeaderContextMenu } from "../interactions/context-menu-events";
 import { cssEscape } from "../interactions/css-escape";
 import { readMessage } from "../i18n/read-message";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
+import { usePortalContainer } from "../hooks/use-grid-options";
 import { shallowEqual, useGridSelector } from "../hooks/use-grid-selector";
 import type {
   BMeshSlots,
@@ -101,6 +102,7 @@ const layoutIds = <TRow,>(columnLayout: ColumnLayoutState<TRow>) => ({
 
 export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: HeaderProps<TRow>) => {
   const api = useGridApiContext<TRow>();
+  const portalContainer = usePortalContainer(api);
   // Re-render on layout, filters, messages and query-key (sort/group) changes only — never on
   // scroll offsets or selection (INV-9).
   useGridSelector(
@@ -303,6 +305,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
       snapshot,
       column,
       label,
+      portalContainer,
       sortDirection: sortForColumn(sort, column),
       sortIndex: sortIndexForColumn(sort, column),
       canSort: field !== undefined,
@@ -320,6 +323,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
       snapshot,
       column,
       label,
+      portalContainer,
       model: snapshot.columnFilters?.[column.id],
       operators,
       messages,

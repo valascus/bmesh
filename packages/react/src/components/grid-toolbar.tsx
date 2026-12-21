@@ -5,7 +5,8 @@ import { getSelectedRowCount, resolveBulkActionState } from "@bmesh/core";
 import { createActionRunner } from "../interactions/action-runner";
 import { readMessage } from "../i18n/read-message";
 import { formatLiveAnnouncement } from "../interactions/live-announcements";
-import { useGridSnapshot } from "../hooks/use-grid-snapshot";
+import { shallowEqual, useGridSelector } from "../hooks/use-grid-selector";
+import { usePortalContainer } from "../hooks/use-grid-options";
 import type {
   GridToolbarContext,
   GridToolbarSelectionContext,
@@ -28,7 +29,20 @@ export const BMeshToolbar = <TRow,>({
   renderStart,
   renderEnd,
 }: BMeshToolbarProps<TRow>) => {
-  const snapshot = useGridSnapshot(api);
+  // A slice, never the whole snapshot (§6.3): scroll and focus do not re-render the toolbar.
+  const snapshot = useGridSelector(
+    api,
+    (current) => ({
+      messages: current.messages,
+      locale: current.locale,
+      selection: current.selection,
+      totalCount: current.totalCount,
+      columnFilters: current.columnFilters,
+      columnLayout: current.columnLayout,
+    }),
+    shallowEqual,
+  );
+  const portalContainer = usePortalContainer(api);
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const runner = useMemo(
     () => createActionRunner<TRow>({ api, onPendingChange: () => bump() }),
@@ -49,8 +63,15 @@ export const BMeshToolbar = <TRow,>({
 
   const context: GridToolbarContext<TRow> = {
     api,
-    snapshot,
+    portalContainer,
     messages,
+    columnLayout: snapshot.columnLayout,
+    // TODO: the grid's clock option (§7.6) once chip formatters read ctx.now.
+    formatContext: {
+      locale: snapshot.locale ?? "en-US",
+      messages: snapshot.messages ?? {},
+      now: () => Date.now(),
+    },
     columnFilters: snapshot.columnFilters,
     clearAllColumnFilters: () => api.clearAllColumnFilters(),
     selection,

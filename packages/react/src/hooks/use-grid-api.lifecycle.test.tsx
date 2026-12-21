@@ -4,6 +4,7 @@ import { act, render, renderHook } from "@testing-library/react";
 import { Activity, StrictMode, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi } from "@bmesh/core";
+import { gridOptionsOf } from "./grid-options";
 import { useGridApi } from "./use-grid-api";
 import { makeCountingAdapter, settleReal, testGetRowId, type TestRow } from "./test-adapters";
 
@@ -250,6 +251,89 @@ describe("useGridApi lifecycle (INV-2, INV-13)", () => {
     expect(result.current).toBe(first);
     expect(first.status).toBe("stopped");
     expect(stats.observers).toBe(0);
+  });
+});
+
+describe("useGridApi option classes (§7.6)", () => {
+  it("T-LC-10 setters on a created and on a stopped api succeed with 0 requests", async () => {
+    const { adapter, stats } = makeCountingAdapter();
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) =>
+        useGridApi<TestRow>({
+          adapter,
+          getRowId: testGetRowId,
+          enabled,
+          density: { rowHeight: 28 },
+        }),
+      { initialProps: { enabled: false } },
+    );
+    const api = result.current;
+    const channel = gridOptionsOf(api);
+    const runSetters = (amount: number) => {
+      expect(api.setSort([{ field: "amount", direction: "desc" }]).ok).toBe(true);
+      expect(
+        api.setFilter({
+          kind: "predicate",
+          predicate: { field: "amount", op: "gt", value: amount },
+        } as never).ok,
+      ).toBe(true);
+      expect(api.setColumnWidth("amount", 120 + amount).ok).toBe(true);
+      expect(channel.set("look", { banded: amount % 2 === 0 }).ok).toBe(true);
+      expect(channel.set("totals", { columns: ["amount"] }).ok).toBe(true);
+      // Controlled-option precedence: the prop is the only writer.
+      const rejected = channel.set("density", { rowHeight: 40 });
+      expect(rejected.ok).toBe(false);
+      expect(!rejected.ok && rejected.error.kind).toBe("validation");
+      expect(!rejected.ok && rejected.error.code).toBe("controlled-option");
+    };
+    expect(api.status).toBe("created");
+    runSetters(1);
+    await act(async () => {
+      await settleReal();
+    });
+    expect(stats.requests).toBe(0);
+
+    rerender({ enabled: true });
+    await act(async () => {
+      await settleReal();
+    });
+    expect(api.status).toBe("running");
+    expect(stats.requests).toBe(1); // one fetch for the accumulated state
+
+    rerender({ enabled: false });
+    expect(api.status).toBe("stopped");
+    runSetters(2);
+    await act(async () => {
+      await settleReal();
+    });
+    expect(stats.requests).toBe(1);
+    expect(channel.get("density")).toEqual({ rowHeight: 28 });
+  });
+
+  it("an uncontrolled option accepts the setter; a read-once change warns once", async () => {
+    const { adapter } = makeCountingAdapter();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { result, rerender } = renderHook(
+      ({ cache }: { cache: number }) =>
+        useGridApi<TestRow>({
+          adapter,
+          getRowId: testGetRowId,
+          enabled: false,
+          blockCache: { blockSize: cache } as never,
+        }),
+      { initialProps: { cache: 100 } },
+    );
+    const channel = gridOptionsOf(result.current);
+    expect(channel.set("density", { rowHeight: 40 }).ok).toBe(true);
+    expect(channel.get("density")).toEqual({ rowHeight: 40 });
+    rerender({ cache: 100 });
+    expect(warn).not.toHaveBeenCalled();
+    rerender({ cache: 200 });
+    rerender({ cache: 300 });
+    expect(
+      warn.mock.calls.filter(([m]) => String(m).includes("option-ignored:blockCache")),
+    ).toHaveLength(1);
+    expect(channel.get("blockCache")).toEqual({ blockSize: 100 });
   });
 });
 

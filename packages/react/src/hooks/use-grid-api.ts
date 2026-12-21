@@ -1,6 +1,15 @@
 import { useLayoutEffect, useState } from "react";
 import { createGrid, type CreateGridOptions, type GridApi } from "@bmesh/core";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
+import {
+  CONTROLLED_OPTIONS,
+  LATEST_REF_OPTIONS,
+  READ_ONCE_OPTIONS,
+  gridOptionsOf,
+  initGridOptions,
+  structuralKey,
+  type GridOptionValues,
+} from "./grid-options";
 
 /**
  * Options of {@link useGridApi} (master plan §7.6). Option classes:
@@ -13,6 +22,15 @@ import type { ReactColumnOverlay } from "../types/react-column-overlay";
  *   warning).
  * - **Controlled by value**: `adapter` (by identity: a change is an in-place `setAdapter`, one
  *   fetch) and `enabled` (maps to `start()`/`stop()`).
+ *
+ * The §7.6 additions live in the internal options channel (`grid-options.ts`) until core grows
+ * the matching setters:
+ * - read once per `gridKey`: `initialViewState`, `requestScheduler`, `blockCache`, `deferUntilSized`;
+ * - latest-ref: `announcer`, `getTestId`, `portalContainer`, `clock`, and the function members of
+ *   `interaction`;
+ * - controlled by value (compared structurally; an equal value does nothing, a changed one is
+ *   applied in place): `density`, `look`, `live`, `totals`, `selectionPolicy`, and the scalar
+ *   members of `interaction`. While supplied, the setter returns `validation`/`controlled-option`.
  */
 export type UseGridApiOptions<TRow> = Omit<
   CreateGridOptions<TRow>,
@@ -24,7 +42,7 @@ export type UseGridApiOptions<TRow> = Omit<
   enabled?: boolean;
   /** The only lifecycle key. Default: one grid per mount. */
   gridKey?: string;
-};
+} & GridOptionValues<TRow>;
 
 /** Construction scalars that are read once per gridKey (compared by value for the dev warning). */
 const READ_ONCE_SCALARS = [
@@ -52,6 +70,8 @@ interface GridHolder<TRow> {
   readonly scalars: ReadonlyMap<string, unknown>;
   /** Overlays handed to the grid at construction. */
   readonly initialColumns: readonly ReactColumnOverlay<TRow>[] | undefined;
+  /** Structural keys of the read-once §7.6 options at construction. */
+  readonly readOnceKeys: ReadonlyMap<string, string>;
 }
 
 /** Mutable per-api bookkeeping, touched only from effects (never during render). */
@@ -102,18 +122,102 @@ const stableKey = (value: unknown): string | undefined => {
   }
 };
 
-const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> => {
-  const { gridKey, enabled, ...gridOptions } = options;
-  void enabled;
-  return {
+/** Splits the §7.6 channel options off the createGrid options. */
+const splitOptions = <TRow>(options: UseGridApiOptions<TRow>) => {
+  const {
     gridKey,
-    // Side-effect free (INV-2): the grid is started by the layout effect, never during render.
-    api: createGrid<TRow>({ ...gridOptions, enabled: false }),
+    enabled,
+    density,
+    look,
+    live,
+    totals,
+    selectionPolicy,
+    interaction,
+    clock,
+    announcer,
+    getTestId,
+    portalContainer,
+    initialViewState,
+    requestScheduler,
+    blockCache,
+    deferUntilSized,
+    ...gridOptions
+  } = options;
+  void gridKey;
+  void enabled;
+  const channel: GridOptionValues<TRow> = {
+    density,
+    look,
+    live,
+    totals,
+    selectionPolicy,
+    interaction,
+    clock,
+    announcer,
+    getTestId,
+    portalContainer,
+    initialViewState,
+    requestScheduler,
+    blockCache,
+    deferUntilSized,
+  };
+  return { gridOptions, channel };
+};
+
+const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> => {
+  const { gridOptions, channel } = splitOptions(options);
+  // Side-effect free (INV-2): the grid is started by the layout effect, never during render.
+  const api = createGrid<TRow>({ ...gridOptions, enabled: false });
+  initGridOptions(api, channel);
+  if (options.initialViewState !== undefined) {
+    // A created api records view state without fetching (INV-2); start() loads it.
+    const applied = api.applyViewState(options.initialViewState);
+    if (!applied.ok && isDev()) {
+      console.error(`[bmesh] initialViewState was rejected: ${applied.error.message}`);
+    }
+  }
+  return {
+    gridKey: options.gridKey,
+    api,
     getRowId: options.getRowId,
     initialStateKey: stableKey(options.initialState),
     scalars: new Map(READ_ONCE_SCALARS.map((name) => [name, options[name]] as const)),
     initialColumns: options.columns,
+    readOnceKeys: new Map(
+      READ_ONCE_OPTIONS.map((name) => [name, readOnceKey(options[name])] as const),
+    ),
   };
+};
+
+/** Read-once options compare structurally; a scheduler instance compares by identity. */
+const schedulerIds = new WeakMap<object, number>();
+let nextSchedulerId = 0;
+const readOnceKey = (value: unknown): string => {
+  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+    const hasFunction = Object.values(value).some((member) => typeof member === "function");
+    if (hasFunction) {
+      let id = schedulerIds.get(value);
+      if (id === undefined) {
+        nextSchedulerId += 1;
+        id = nextSchedulerId;
+        schedulerIds.set(value, id);
+      }
+      return `#instance:${id}`;
+    }
+  }
+  return structuralKey(value);
+};
+
+/**
+ * Applies the controlled §7.6 options (structurally compared: inline objects recreated every
+ * render cost 0 setter calls, T-FD-13) and stores the latest-ref ones.
+ */
+const syncChannelOptions = <TRow>(api: GridApi<TRow>, options: UseGridApiOptions<TRow>): void => {
+  const channel = gridOptionsOf(api);
+  for (const name of CONTROLLED_OPTIONS) channel.applyControlled(name, options[name] as never);
+  const latest: Record<string, unknown> = {};
+  for (const name of LATEST_REF_OPTIONS) latest[name] = options[name];
+  channel.setLatest(latest as never);
 };
 
 /** Applies `columns` in place unless they equal (shallowly) what the grid already has. */
@@ -202,6 +306,12 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
     }
   }, [api, options.adapter]);
 
+  // Controlled-by-value and latest-ref §7.6 options: every commit, structurally compared.
+  useLayoutEffect(() => {
+    if (api.status === "destroyed") return;
+    syncChannelOptions(api, options);
+  });
+
   // Latest-ref: columns are applied in place; identity alone never rebuilds or fetches.
   useLayoutEffect(() => {
     if (api.status === "destroyed") return;
@@ -239,6 +349,15 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
         "option-ignored:initialState",
         "initialState is read once per gridKey; the change is ignored. Change gridKey to rebuild.",
       );
+    }
+    for (const name of READ_ONCE_OPTIONS) {
+      if (readOnceKey(options[name]) !== holder.readOnceKeys.get(name)) {
+        warnOnce(
+          holder,
+          `option-ignored:${name}`,
+          `${name} is read once per gridKey; the change is ignored. Change gridKey to rebuild.`,
+        );
+      }
     }
     for (const name of READ_ONCE_SCALARS) {
       if (!Object.is(options[name], holder.scalars.get(name))) {

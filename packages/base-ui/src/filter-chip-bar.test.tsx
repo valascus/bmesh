@@ -75,7 +75,12 @@ const makeContext = () => {
   const snapshot = makeSnapshot();
   const context: GridToolbarContext<Row> = {
     api: { setColumnFilter } as unknown as GridApi<Row>,
-    snapshot,
+    columnLayout: snapshot.columnLayout,
+    formatContext: {
+      locale: snapshot.locale ?? "en-US",
+      messages: snapshot.messages ?? {},
+      now: () => Date.now(),
+    },
     messages: (_key, fallback) => fallback,
     columnFilters: snapshot.columnFilters,
     clearAllColumnFilters,
@@ -138,8 +143,8 @@ describe("DefaultFilterChipBar", () => {
 
   it("renders chips for hidden filtered columns", () => {
     const { context } = makeContext();
-    context.snapshot.columnLayout = {
-      ...context.snapshot.columnLayout,
+    context.columnLayout = {
+      ...context.columnLayout,
       visibleMain: [amountColumn, dateColumn],
       hidden: [statusColumn],
     };

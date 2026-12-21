@@ -7,10 +7,10 @@ export interface DefaultFilterChipBarProps<TRow> {
 }
 
 const allColumns = <TRow,>(context: GridToolbarContext<TRow>) => [
-  ...context.snapshot.columnLayout.visibleStart,
-  ...context.snapshot.columnLayout.visibleMain,
-  ...context.snapshot.columnLayout.visibleEnd,
-  ...context.snapshot.columnLayout.hidden,
+  ...context.columnLayout.visibleStart,
+  ...context.columnLayout.visibleMain,
+  ...context.columnLayout.visibleEnd,
+  ...context.columnLayout.hidden,
 ];
 
 export const DefaultFilterChipBar = <TRow,>({ context }: DefaultFilterChipBarProps<TRow>) => {
@@ -18,13 +18,7 @@ export const DefaultFilterChipBar = <TRow,>({ context }: DefaultFilterChipBarPro
   const columns = new Map(allColumns(context).map((column) => [column.id, column] as const));
   const entries = Object.entries(filters);
   if (entries.length === 0) return null;
-  // TODO: replace Date.now() with the grid's scheduler clock when a chip-reachable
-  // formatter starts reading ctx.now (relative time, "Today/Yesterday", etc.).
-  const formatContext = {
-    locale: context.snapshot.locale ?? "en-US",
-    messages: context.snapshot.messages ?? {},
-    now: () => Date.now(),
-  };
+  const { formatContext } = context;
 
   return (
     <div className="bmesh-filter-chip-bar">

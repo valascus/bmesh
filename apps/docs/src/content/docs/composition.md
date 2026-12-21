@@ -1,0 +1,92 @@
+---
+title: Composition parts and geometry
+summary: BMesh.Root, Grid, Header, Body, Footer and Overlay; the geometry API; useGridApi option classes.
+group: features
+order: 3
+---
+
+## Parts
+
+`<BMesh>` is a one-piece convenience built on compound parts. Compose the parts yourself when you
+need app chrome (toolbar, chips, bulk bar) next to the grid:
+
+```tsx
+import { BMesh, useGridApi, useGridSelector, useGridLayout } from "@bmesh/react";
+
+const api = useGridApi({ adapter, getRowId, density: { rowHeight: 32 } });
+
+<BMesh.Root api={api}>
+  <MyToolbar />                       {/* app chrome: inside Root, outside Grid */}
+  <BMesh.Grid aria-label="Transactions">
+    <BMesh.Header />
+    <BMesh.Body renderEmpty={({ reason, clearFilters }) => …} />
+    <BMesh.Footer mode="count" />
+  </BMesh.Grid>
+  <BMesh.Overlay reserve={{ bottom: true }}>
+    <BulkBar />
+  </BMesh.Overlay>
+</BMesh.Root>
+```
+
+- `BMesh.Root` (`BMeshRootProps`) has no ARIA role. It provides the context (`BMeshProvider`,
+  read with `useGridApiContext`), the stacking context, the shared live region, and the
+  `data-density` / `data-look-banded` / `data-look-lines` attributes.
+- `BMesh.Grid` (`BMeshGridProps`) is the only element with `role="grid"` or `role="treegrid"`. It
+  carries `aria-rowcount`, `aria-colcount`, `aria-multiselectable` and `aria-busy`. Either
+  `aria-label` or `aria-labelledby` is required: without one a dev build logs
+  `missing-accessible-name`. Its only children are `BMesh.Header` (`BMeshHeaderProps`),
+  `BMesh.Body` (`BMeshBodyProps`) and `BMesh.Footer` (`BMeshFooterProps`), so the Grid holds only
+  rows and rowgroups in every state.
+- `BMesh.Body` is always mounted. Loading, empty, no-results and error content render inside a
+  `role="row"` > `role="gridcell"` wrapper with `aria-colspan`; skeleton rows are `aria-hidden`.
+  The slot contexts are `GridErrorRenderContext` (`error`, `retry`, `hasRows`),
+  `GridEmptyRenderContext` (`reason`, `hasFilter`, `activeSlots`, `clearFilters`),
+  `GridBannerRenderContext` (a sticky banner row under the header), `GroupRowRenderContext` and
+  `ChildRowsStatusRenderContext` (both filled in by P4).
+- `BMesh.Footer` takes a `BMeshFooterMode` (`"auto" | "totals" | "count" | "none"`) or a
+  `renderFooter(ctx: FooterRenderContext)`.
+- `BMesh.Overlay` (`BMeshOverlayProps`) renders inside Root. With `reserve`, its measured size
+  becomes scroll padding on the Body, so the focused cell is never hidden behind it (WCAG 2.4.11).
+
+The one-piece `<BMesh>` accepts the same slots plus `toolbar`, `footer` and `overlay`
+(`BMeshChromeProps`).
+
+## Geometry
+
+Geometry lives on a host attached to the api: `geometryOf(api)` from `@bmesh/core` returns a
+`GridGeometryApi` with `getLayout()` (a `GridLayout` of Root-relative `GridRect`s, including
+`topBand`), `getColumnRect`, `getRowRect`, `onLayout`, `getRowElement`/`getCellElement` (nullable,
+never cache them), `scrollToRow` (a non-resident id is `not-found` and never fetches),
+`setScrollLeft(px, { origin })` and `getScrollLeft()`. The React Root attaches a DOM
+`GeometryProvider` that supplies `GeometryMeasurements`; `GeometryHost`, `createGeometryHost` and
+`sameLayout` are the framework-neutral pieces for other shells.
+
+```tsx
+const plusLeft = useGridLayout((layout) => layout.body.x + layout.pinnedStartWidth);
+// outside Root: useGridLayout(api, selector)
+const rect = geometryOf(api).getColumnRect("amount"); // position a floating "+" button
+```
+
+## useGridApi option classes
+
+`UseGridApiOptions` sorts every option into one class:
+
+| Class                   | Options                                                                                                        | Rule                                                                                               |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Read once per `gridKey` | `initialViewState`, `requestScheduler`, `blockCache`, `deferUntilSized`                                        | A later change is ignored with the dev warning `option-ignored`.                                   |
+| Latest-ref              | `getRowId`, `columns`, `announcer`, `getTestId`, `portalContainer`, `clock`, function members of `interaction` | Read at call time; identity never matters.                                                         |
+| Controlled by value     | `adapter`, `enabled`, `density`, `look`, `live`, `totals`, `selectionPolicy`, scalar members of `interaction`  | Compared structurally each render; a changed value is applied in place, an equal one does nothing. |
+
+While a controlled option is supplied, the prop is the only writer: the matching setter returns
+`validation` with code `controlled-option`. Leave the option `undefined` to drive it from the API.
+
+Menus and popovers render into `portalContainer`: it reaches header, filter and toolbar slot
+contexts as `portalContainer`, and `usePortalContainer(api)` reads it anywhere.
+
+Test ids come from `getTestId(part: GridPart)`. Use `useTestId(api, part)` to read one, and
+`rowCheckboxPart(absoluteRowIndex)` for row checkboxes:
+
+```ts
+useGridApi({ adapter, getRowId, getTestId: (part) => `orders-${part}` });
+// "orders-select-all", "orders-row-12-checkbox" (rowCheckboxPart(12))
+```

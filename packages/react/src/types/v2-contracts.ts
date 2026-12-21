@@ -50,7 +50,11 @@ export type AnnouncementKind =
   | "copy"
   | "action"
   | "error";
-/** Named parts for `getTestId` (T-CP-08; stream (b) finalises the list). */
+/**
+ * Named parts for `getTestId` (T-CP-08, R-APP-38). With `getTestId: (part) => \`${grid}-${part}\``
+ * the select-all checkbox is `${grid}-select-all` and a row checkbox is
+ * `${grid}-row-${absoluteRowIndex}-checkbox`.
+ */
 export type GridPart =
   | "root"
   | "grid"
@@ -61,7 +65,9 @@ export type GridPart =
   | "cell"
   | "footer"
   | "overlay"
-  | "status";
+  | "status"
+  | "select-all"
+  | `row-${number}-checkbox`;
 
 /**
  * Mirrors `packages/core/src/editing/edit-seams.ts` (core does not export it yet). Stream (c)

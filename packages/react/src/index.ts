@@ -1,5 +1,20 @@
 export { ActionsCell } from "./components/actions-cell";
 export { BMesh } from "./components/bmesh";
+export type {
+  BMeshBodyProps,
+  BMeshFooterProps,
+  BMeshGridProps,
+  BMeshHeaderProps,
+  BMeshOverlayProps,
+  BMeshRootProps,
+} from "./components/parts";
+export { BMeshProvider, useGridApiContext } from "./hooks/use-grid-api-context";
+export { useGridSelector } from "./hooks/use-grid-selector";
+export { useGridLayout } from "./hooks/use-grid-layout";
+export { usePortalContainer, useTestId } from "./hooks/use-grid-options";
+export { rowCheckboxPart } from "./hooks/grid-options";
+export type { UseGridApiOptions } from "./hooks/use-grid-api";
+export type { GridPart } from "./types/v2-contracts";
 export { BMeshToolbar } from "./components/grid-toolbar";
 export {
   clearAllSorts,
@@ -51,8 +66,16 @@ export type { CycleColumnSortOptions } from "./column-ui/column-actions";
 export type { BMeshToolbarProps } from "./components/grid-toolbar";
 export type { FormatChipLabelInput } from "./filtering/format-chip-label";
 export type {
+  BMeshChromeProps,
+  BMeshFooterMode,
   BMeshProps,
   BMeshSlots,
+  ChildRowsStatusRenderContext,
+  FooterRenderContext,
+  GridBannerRenderContext,
+  GridEmptyRenderContext,
+  GridErrorRenderContext,
+  GroupRowRenderContext,
   ColumnFilterSlotContext,
   ColumnHeaderSlotContext,
   DetailRendererContext,

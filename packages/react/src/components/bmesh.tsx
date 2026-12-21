@@ -1,42 +1,97 @@
-import { useMemo } from "react";
+/**
+ * The one-piece `<BMesh>` (master plan §7.8, D-14): built on the parts as
+ * Root > [toolbar] > Grid > Header/Body/[Footer] > [Overlay]. `aria-*` go to Grid.
+ */
+import type { ReactElement } from "react";
 import type { GridApi } from "@bmesh/core";
-import { BMeshProvider } from "../hooks/use-grid-api-context";
 import { useGridApi } from "../hooks/use-grid-api";
-import type { BMeshProps, CustomRendererRegistry } from "../types/bmesh-props";
-import { GridView } from "./grid-view";
+import type { BMeshChromeProps, BMeshProps } from "../types/bmesh-props";
+import { BMeshParts } from "./parts";
 
-const EMPTY_CUSTOM_RENDERERS = Object.freeze({}) as CustomRendererRegistry<never>;
-
-export const BMesh = <TRow,>(props: BMeshProps<TRow>) => {
-  if ("api" in props && props.api) {
-    return <BMeshControlled {...props} />;
-  }
-  return <BMeshInline {...(props as Extract<BMeshProps<TRow>, { adapter: unknown }>)} />;
-};
-
-const BMeshControlled = <TRow,>(props: Extract<BMeshProps<TRow>, { api: GridApi<TRow> }>) => {
-  const customRenderers =
-    props.customRenderers ?? (EMPTY_CUSTOM_RENDERERS as unknown as CustomRendererRegistry<TRow>);
-  // A stable context value: a parent re-render must not re-render every context consumer.
-  const context = useMemo(
-    () => ({ api: props.api, customRenderers }),
-    [props.api, customRenderers],
+const BMeshComposed = <TRow,>({
+  api,
+  props,
+}: {
+  api: GridApi<TRow>;
+  props: BMeshChromeProps<TRow>;
+}): ReactElement => {
+  const {
+    toolbar,
+    footer,
+    overlay,
+    "aria-label": ariaLabel,
+    "aria-labelledby": ariaLabelledBy,
+    renderColumnHeaderControls,
+    renderColumnFilterControl,
+    customRenderers,
+    prefetchColumns,
+    renderLoading,
+    renderError,
+    renderEmpty,
+    renderBanner,
+    renderGroupRow,
+    renderChildRowsStatus,
+    renderDetail,
+    detailRowEstimatedHeight,
+    detailRowMinHeight,
+    detailRowMaxHeight,
+    actionsDisplayMax,
+    requestConfirm,
+  } = props;
+  const gridAria = {
+    ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
+    ...(ariaLabelledBy !== undefined ? { "aria-labelledby": ariaLabelledBy } : {}),
+  };
+  const bodyProps = {
+    customRenderers,
+    prefetchColumns,
+    renderLoading,
+    renderError,
+    renderEmpty,
+    renderBanner,
+    renderGroupRow,
+    renderChildRowsStatus,
+    renderDetail,
+    detailRowEstimatedHeight,
+    detailRowMinHeight,
+    detailRowMaxHeight,
+    actionsDisplayMax,
+    requestConfirm,
+  };
+  // Drop undefined slots so `exactOptionalPropertyTypes` holds and Body sees only what was given.
+  const definedBodyProps = Object.fromEntries(
+    Object.entries(bodyProps).filter(([, value]) => value !== undefined),
   );
+  const headerProps = {
+    ...(renderColumnHeaderControls ? { renderColumnHeaderControls } : {}),
+    ...(renderColumnFilterControl ? { renderColumnFilterControl } : {}),
+  };
   return (
-    <BMeshProvider value={context as never}>
-      <GridView api={props.api} slots={props} prefetchColumns={props.prefetchColumns} />
-    </BMeshProvider>
+    <BMeshParts.Root api={api}>
+      {toolbar}
+      <BMeshParts.Grid {...gridAria}>
+        <BMeshParts.Header<TRow> {...headerProps} />
+        <BMeshParts.Body<TRow> {...definedBodyProps} />
+        {footer === undefined ? null : typeof footer === "function" ? (
+          <BMeshParts.Footer<TRow> renderFooter={footer} />
+        ) : (
+          <BMeshParts.Footer<TRow> mode={footer} />
+        )}
+      </BMeshParts.Grid>
+      {overlay === undefined ? null : <BMeshParts.Overlay>{overlay}</BMeshParts.Overlay>}
+    </BMeshParts.Root>
   );
 };
 
 const BMeshInline = <TRow,>(props: Extract<BMeshProps<TRow>, { adapter: unknown }>) => {
   const api = useGridApi<TRow>({ ...props, detailRows: props.renderDetail !== undefined });
-  const customRenderers =
-    props.customRenderers ?? (EMPTY_CUSTOM_RENDERERS as unknown as CustomRendererRegistry<TRow>);
-  const context = useMemo(() => ({ api, customRenderers }), [api, customRenderers]);
-  return (
-    <BMeshProvider value={context as never}>
-      <GridView api={api} slots={props} prefetchColumns={props.prefetchColumns} />
-    </BMeshProvider>
-  );
+  return <BMeshComposed api={api} props={props} />;
 };
+
+const BMeshOnePiece = <TRow,>(props: BMeshProps<TRow>): ReactElement => {
+  if ("api" in props && props.api) return <BMeshComposed api={props.api} props={props} />;
+  return <BMeshInline {...(props as Extract<BMeshProps<TRow>, { adapter: unknown }>)} />;
+};
+
+/** `<BMesh>` plus the compound parts `BMesh.Root` … `BMesh.Overlay`. */
+export const BMesh = Object.assign(BMeshOnePiece, BMeshParts);
