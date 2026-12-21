@@ -56,6 +56,19 @@
 
 ---
 
+## bmesh v2 (finance workspace) — phases
+
+**Authority:** [`2026-12-21-bmesh-finance-workspace-master-plan.md`](./2026-12-21-bmesh-finance-workspace-master-plan.md) (council FINAL). Phase plans use `YYYY-MM-DD-phase-v2-NN-<slug>.md`, record subagent model/effort and numbered deviations, and are executed on branch `feat/v2-execution`.
+
+| # | Phase | Plan | Status |
+|---|---|---|---|
+| P0 | Baseline, diagnostics, lifecycle | [phase-v2-00](./2026-12-21-phase-v2-00-baseline-diagnostics-lifecycle.md) | ☑ landed |
+| P1 | Core decomposition and seams | [phase-v2-01](./2026-12-21-phase-v2-01-core-decomposition.md) | ⌛ P1.0 partly landed |
+| P6 | Server adapter parity | [phase-v2-06](./2026-12-21-phase-v2-06-server-adapter.md) | ⌛ streams landed; review fixes in progress |
+| P2–P5, P7–P12 | see master plan §11 | — | ☐ |
+
+---
+
 ## Phase 0 — Bootstrap
 
 **Status:** ⌛ plan written · **Plan file:** [2026-05-15-phase-00-bootstrap.md](./2026-05-15-phase-00-bootstrap.md)
