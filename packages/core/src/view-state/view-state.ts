@@ -10,7 +10,7 @@ import type { Operator } from "../filtering/operators";
 import type { ClearableGridStatePatch, GridState } from "../grid/grid-state";
 
 /**
- * The part of a grid's state a saved view keeps (ADR-0015). A strict subset of `GridState`:
+ * The part of a grid's state a saved view keeps (ADR-0023). A strict subset of `GridState`:
  * column layout, sort, grouping and column filters. Session/app state (the programmatic
  * `filter`, aggregations, selection, expansion, scroll, focus) is deliberately not here.
  */

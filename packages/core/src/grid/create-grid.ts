@@ -2031,7 +2031,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   };
 
   // ─── API ────────────────────────────────────────────────────────────────────
-  // ─── View state (ADR-0015) ─────────────────────────────────────────────────────
+  // ─── View state (ADR-0023) ─────────────────────────────────────────────────────
   // Self-contained: reads the same fields getState() reads, caches the projection so it is
   // referentially stable between view changes, and derives change notifications from store
   // publications (no extra publish points).

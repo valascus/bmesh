@@ -206,7 +206,7 @@ export interface GridApi<TRow> {
   getState(): GridState<TRow>;
   getDefaultState(): GridState<TRow>;
   /**
-   * View state (ADR-0015): the saved-view subset of `GridState` (column layout, sort, groupBy,
+   * View state (ADR-0023): the saved-view subset of `GridState` (column layout, sort, groupBy,
    * column filters). Referentially stable until a view facet changes, so it is safe as a
    * `useSyncExternalStore` snapshot.
    */

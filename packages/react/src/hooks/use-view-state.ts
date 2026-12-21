@@ -23,7 +23,7 @@ export interface UseViewStateResult {
 }
 
 /**
- * Saved-view state for one grid (ADR-0015). Re-renders only when a view facet (column layout,
+ * Saved-view state for one grid (ADR-0023). Re-renders only when a view facet (column layout,
  * sort, groupBy, column filters) changes; never on scroll, selection, focus or data.
  */
 export const useViewState = <TRow>(api: GridApi<TRow>): UseViewStateResult => {
