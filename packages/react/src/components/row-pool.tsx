@@ -176,6 +176,7 @@ const VirtualRowImpl = <TRow,>(props: VirtualRowProps<TRow>) => {
     messages: env.messages,
     highlights,
     rowFormat,
+    row: props.row,
   });
   // Stable merged ref: feeds both the rowMap element ref and the (stable) format composer.
   const setBoxRef = useCallback(
