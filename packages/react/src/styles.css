@@ -89,6 +89,21 @@
   block-size: 100%;
 }
 
+/* The body rows layer: sticky at the scroller's inline start and as wide as its client box
+   (written on resize), so native horizontal scroll never moves rows; the strips follow the ONE
+   `--bmesh-scroll-x` write instead (D-5, D-P2-1). Rows do not move sideways, so their pinned panes
+   need no sticky positioning (no composited layer per pane per row). */
+.bmesh-rows-layer {
+  position: sticky;
+  inset-inline-start: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.bmesh-rows-layer .bmesh-pane {
+  position: relative;
+}
+
 /* Body rows' main-pane strip: follows the ONE `--bmesh-scroll-x` write on the body pane
    container (the viewport spacer) — no per-row transform write (D-5, D-P2-1). */
 .bmesh-row-strip {
