@@ -39,6 +39,14 @@ export const financeProgressMessages = {
   "finance.money.none": "–",
   "finance.variance.none": "—",
 
+  // Value cells (status, delta, confidence accessible names).
+  "finance.value.none": "No value",
+  "finance.delta.up": "Up {text}",
+  "finance.delta.down": "Down {text}",
+  "finance.delta.none": "No change {text}",
+  "finance.confidence.unknown": "Unknown confidence",
+  "finance.confidence.label": "Confidence {percent}%",
+
   // Legends (distinct accessible names, R-PRO-48).
   "finance.legend.matchBar": "Key to the match bar",
   "finance.legend.signOffSteps": "Key to the sign-off steps",

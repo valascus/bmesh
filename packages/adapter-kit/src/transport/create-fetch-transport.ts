@@ -60,7 +60,8 @@ export const mapServerHttpError = (status: number, body?: unknown, cause?: unkno
   const c = cause ?? body;
   const abp = readAbpError(body);
   const base = `Request failed with HTTP ${status}.`;
-  if (status === 401) return withMeta("auth", abp?.message ?? base, c, { status, retryable: false });
+  if (status === 401)
+    return withMeta("auth", abp?.message ?? base, c, { status, retryable: false });
   if (status === 403) {
     return withMeta("forbidden", abp?.message ?? base, c, {
       status,
@@ -68,7 +69,8 @@ export const mapServerHttpError = (status: number, body?: unknown, cause?: unkno
       retryable: false,
     });
   }
-  if (status === 404) return withMeta("not-found", abp?.message ?? base, c, { status, retryable: false });
+  if (status === 404)
+    return withMeta("not-found", abp?.message ?? base, c, { status, retryable: false });
   if (status === 422 && abp !== undefined) {
     return withMeta("validation", abp.message ?? base, c, {
       status,

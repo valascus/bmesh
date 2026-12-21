@@ -25,7 +25,13 @@ import {
   type ReactNode,
 } from "react";
 import { effectiveLayout } from "../columns/money-floor";
-import { geometryOf, type GridApi, type GridQueryState, type GridSnapshot } from "@bmesh/core";
+import {
+  formatMessage,
+  geometryOf,
+  type GridApi,
+  type GridQueryState,
+  type GridSnapshot,
+} from "@bmesh/core";
 import { computeAriaColCount, gridAriaAttrs, resolveGridRole } from "../aria/aria-attrs";
 import { bodyScrollerOf, createDomGeometryProvider } from "../geometry/dom-geometry";
 import { gridOptionsOf } from "../hooks/grid-options";
@@ -675,9 +681,12 @@ const Footer = <TRow,>({
   const count = chrome.totalCount ?? chrome.rowCount;
   const content =
     renderFooter?.(context) ??
-    messages("footer.count", "{count} rows").replace(
-      "{count}",
-      count.toLocaleString(chrome.locale),
+    formatMessage(
+      chrome.messages,
+      "footer.count",
+      chrome.locale ?? "en-US",
+      { count: count.toLocaleString(chrome.locale) },
+      count,
     );
   return (
     <div role="row" className="bmesh-footer" data-bmesh-part="footer" data-testid={testId}>

@@ -2,6 +2,7 @@ import { Popover } from "@base-ui/react/popover";
 import type { ColumnFilterModel, ColumnFilterValue, ScalarColumnFilterOperator } from "@bmesh/core";
 import type { ColumnFilterSlotContext } from "@bmesh/react";
 import { useEffect, useRef, useState } from "react";
+import { catalogText } from "./catalog-text";
 import { defaultFilterMessages } from "./filter-messages";
 
 export interface BMeshColumnFilterControlProps<TRow> {
@@ -188,14 +189,14 @@ export const BMeshColumnFilterControl = <TRow,>({
           }}
         >
           <option value="" />
-          <option value="true">True</option>
-          <option value="false">False</option>
+          <option value="true">{catalogText(context.messages, "filter.boolean.true")}</option>
+          <option value="false">{catalogText(context.messages, "filter.boolean.false")}</option>
         </select>
       );
     }
     if ((op === "in" || op === "notIn") && type === "enum") {
       if (values.length > 50) {
-        return <p>Supply a custom renderColumnFilterControl for more than 50 enum values.</p>;
+        return <p>{catalogText(context.messages, "filter.enumTooMany", { max: 50 })}</p>;
       }
       return (
         <div>
@@ -233,14 +234,16 @@ export const BMeshColumnFilterControl = <TRow,>({
       return (
         <>
           <input
-            aria-label={`${context.label} start`}
+            aria-label={catalogText(context.messages, "filter.rangeStart", {
+              label: context.label,
+            })}
             type={inputType}
             value={value}
             placeholder={type === "date" ? read(context, "filter.placeholder.date") : undefined}
             onChange={(event) => setValue(event.currentTarget.value)}
           />
           <input
-            aria-label={`${context.label} end`}
+            aria-label={catalogText(context.messages, "filter.rangeEnd", { label: context.label })}
             type={inputType}
             value={endValue}
             placeholder={type === "date" ? read(context, "filter.placeholder.date") : undefined}
@@ -274,15 +277,18 @@ export const BMeshColumnFilterControl = <TRow,>({
 
   return (
     <Popover.Root {...rootProps}>
-      <Popover.Trigger type="button" aria-label={`Filter: ${context.label}`}>
-        Filter
+      <Popover.Trigger
+        type="button"
+        aria-label={catalogText(context.messages, "filter.trigger", { label: context.label })}
+      >
+        {catalogText(context.messages, "filter.triggerText")}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start">
           <Popover.Popup
             data-bmesh-column-filter-popover=""
             role="region"
-            aria-label={`Filter: ${context.label}`}
+            aria-label={catalogText(context.messages, "filter.trigger", { label: context.label })}
             initialFocus
             finalFocus
             onKeyDown={(event) => {
@@ -292,7 +298,7 @@ export const BMeshColumnFilterControl = <TRow,>({
             <div>
               <span>{context.label}</span>
               <select
-                aria-label="Operator"
+                aria-label={catalogText(context.messages, "filter.operator")}
                 value={op}
                 onChange={(event) =>
                   handleOperatorChange(event.currentTarget.value as ColumnFilterModel["op"])

@@ -1,4 +1,5 @@
 import type { GridToolbarContext } from "@bmesh/react";
+import { catalogText } from "./catalog-text";
 
 export interface BMeshBulkToolbarProps<TRow> {
   context: GridToolbarContext<TRow>;
@@ -16,14 +17,14 @@ export const BMeshBulkToolbar = <TRow,>({ context }: BMeshBulkToolbarProps<TRow>
   if (!selection.isAllMatching && (selection.count ?? 0) === 0) return null;
 
   const countLabel = selection.isAllMatching
-    ? messages("bmesh.bulk.allMatching", "All matching rows selected")
-    : messages("bmesh.bulk.count", `${selection.count ?? 0} selected`);
+    ? catalogText(messages, "bmesh.bulk.allMatching")
+    : catalogText(messages, "bmesh.bulk.count", { count: selection.count ?? 0 });
 
   return (
     <div
       className="bmesh-bulk-toolbar"
       role="region"
-      aria-label={messages("bmesh.bulk.label", "Bulk actions")}
+      aria-label={catalogText(messages, "bmesh.bulk.label")}
     >
       <span className="bmesh-toolbar-selection">{countLabel}</span>
       {bulkActions.map((action) => {
@@ -45,7 +46,7 @@ export const BMeshBulkToolbar = <TRow,>({ context }: BMeshBulkToolbarProps<TRow>
         );
       })}
       <button type="button" className="bmesh-bulk-clear" onClick={() => selection.clear()}>
-        {messages("bmesh.bulk.clear", "Clear")}
+        {catalogText(messages, "bmesh.bulk.clear")}
       </button>
     </div>
   );

@@ -1,21 +1,22 @@
-import type { SelectionBannerContext } from "@bmesh/react";
+import { useGridMessages, type SelectionBannerContext } from "@bmesh/react";
 
 export interface BMeshSelectAllBannerProps {
   context: SelectionBannerContext;
 }
 
 export const BMeshSelectAllBanner = ({ context }: BMeshSelectAllBannerProps) => {
+  const format = useGridMessages();
   if (!context.visible) return null;
   return (
     <div className="bmesh-select-all-banner" role="status" aria-live="polite">
       <span className="bmesh-select-all-banner-summary">
         {context.isAllMatching
-          ? "All matching rows selected"
-          : `${context.selectedCount ?? 0} selected`}
+          ? format("bmesh.bulk.allMatching")
+          : format("bmesh.bulk.count", { count: context.selectedCount ?? 0 })}
       </span>
       {context.isAllMatching ? (
         <button type="button" className="bmesh-select-all-banner-action" onClick={context.clear}>
-          Clear selection
+          {format("bmesh.selection.clear")}
         </button>
       ) : context.canSelectAll ? (
         <button

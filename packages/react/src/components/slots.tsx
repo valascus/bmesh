@@ -5,6 +5,7 @@
  */
 import type { ReactNode } from "react";
 import type { GridError, GridQueryState } from "@bmesh/core";
+import { useGridMessages } from "../i18n/use-grid-messages";
 import type {
   BMeshSlots,
   GridEmptyRenderContext,
@@ -55,36 +56,42 @@ export const ErrorBanner = ({
 }: {
   error: GridError;
   retry?: (() => void) | undefined;
-}) => (
-  <div role="alert" className="bmesh-error-banner">
-    <span>{error.message}</span>
-    {retry ? (
-      <button type="button" className="bmesh-state-action" tabIndex={-1} onClick={retry}>
-        Try again
-      </button>
-    ) : null}
-  </div>
-);
-
-export const EmptyState = ({ context }: { context?: GridEmptyRenderContext }) => (
-  <div role="status" className="bmesh-empty-state">
-    {context?.reason === "no-results" ? (
-      <>
-        <span>No rows match.</span>
-        <button
-          type="button"
-          className="bmesh-state-action"
-          tabIndex={-1}
-          onClick={context.clearFilters}
-        >
-          Clear filters
+}) => {
+  const format = useGridMessages();
+  return (
+    <div role="alert" className="bmesh-error-banner">
+      <span>{error.message}</span>
+      {retry ? (
+        <button type="button" className="bmesh-state-action" tabIndex={-1} onClick={retry}>
+          {format("bmesh.state.retry")}
         </button>
-      </>
-    ) : (
-      "No rows match."
-    )}
-  </div>
-);
+      ) : null}
+    </div>
+  );
+};
+
+export const EmptyState = ({ context }: { context?: GridEmptyRenderContext }) => {
+  const format = useGridMessages();
+  return (
+    <div role="status" className="bmesh-empty-state">
+      {context?.reason === "no-results" ? (
+        <>
+          <span>{format("bmesh.state.noRows")}</span>
+          <button
+            type="button"
+            className="bmesh-state-action"
+            tabIndex={-1}
+            onClick={context.clearFilters}
+          >
+            {format("bmesh.state.clearFilters")}
+          </button>
+        </>
+      ) : (
+        format("bmesh.state.noRows")
+      )}
+    </div>
+  );
+};
 
 export const isGridBusy = <TRow,>(queryState: GridQueryState<TRow>): boolean =>
   queryState.kind === "loading" || queryState.kind === "refreshing";

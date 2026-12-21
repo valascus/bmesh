@@ -14,7 +14,8 @@ const mkReq = (over: Partial<GridTransportRequest> = {}): GridTransportRequest =
   ...over,
 });
 
-const httpFail = (status: number, body?: unknown) => Object.assign(new Error(`HTTP ${status}`), { status, body });
+const httpFail = (status: number, body?: unknown) =>
+  Object.assign(new Error(`HTTP ${status}`), { status, body });
 
 describe("T-AU-12 error mapping", () => {
   const cases: [number, unknown, string, boolean][] = [
@@ -55,11 +56,15 @@ describe("T-AU-12 error mapping", () => {
         retryable: false,
       });
     }
-    expect(mapServerHttpError(422, { error: { code: "TenantLimitReached" } }).code).toBe("TenantLimitReached");
+    expect(mapServerHttpError(422, { error: { code: "TenantLimitReached" } }).code).toBe(
+      "TenantLimitReached",
+    );
   });
 
   it("maps non-HTTP failures to retryable network", async () => {
-    const t = createFetchTransport({ execute: () => Promise.reject(new TypeError("fetch failed")) });
+    const t = createFetchTransport({
+      execute: () => Promise.reject(new TypeError("fetch failed")),
+    });
     const r = await t.send(mkReq());
     expect(!r.ok && r.error).toMatchObject({ kind: "network", retryable: true });
     expect(!r.ok && r.error.status).toBeUndefined();
@@ -97,7 +102,11 @@ describe("T-AU-17 transport behaviour", () => {
   it("passes headers and body through to execute and returns data", async () => {
     vi.useFakeTimers();
     const execute = vi.fn(() => Promise.resolve({ status: 200, data: { a: 1 } }));
-    const req = mkReq({ timeoutMs: 1000, headers: { Authorization: "Bearer t", __divisionId: "d1" }, body: { q: 1 } });
+    const req = mkReq({
+      timeoutMs: 1000,
+      headers: { Authorization: "Bearer t", __divisionId: "d1" },
+      body: { q: 1 },
+    });
     const r = await createFetchTransport({ execute }).send(req);
     expect(r).toEqual({ ok: true, status: 200, data: { a: 1 } });
     expect(execute).toHaveBeenCalledTimes(1);
@@ -111,7 +120,8 @@ describe("T-AU-17 transport behaviour", () => {
     vi.useFakeTimers();
     const t = createFetchTransport({
       defaultTimeoutMs: 50,
-      execute: (_r, s) => new Promise<never>((_a, rej) => s.addEventListener("abort", () => rej(s.reason))),
+      execute: (_r, s) =>
+        new Promise<never>((_a, rej) => s.addEventListener("abort", () => rej(s.reason))),
     });
     const p = t.send(mkReq());
     await vi.advanceTimersByTimeAsync(50);
@@ -127,7 +137,11 @@ describe("T-AU-17 transport behaviour", () => {
       .mockRejectedValueOnce(httpFail(503))
       .mockResolvedValueOnce({ status: 200, data: "ok" });
     const onFailure = vi.fn();
-    const t = createFetchTransport({ execute, onFailure, retry: { maxRetries: 3, baseDelayMs: 100 } });
+    const t = createFetchTransport({
+      execute,
+      onFailure,
+      retry: { maxRetries: 3, baseDelayMs: 100 },
+    });
     const p = t.send(mkReq());
     await vi.advanceTimersByTimeAsync(0);
     expect(execute).toHaveBeenCalledTimes(1);
@@ -176,7 +190,11 @@ describe("T-AU-17 transport behaviour", () => {
     const execute = vi.fn(() => Promise.reject(httpFail(500)));
     const onFailure = vi.fn<(e: GridError, r: GridTransportRequest) => void>();
     const req = mkReq();
-    const p = createFetchTransport({ execute, onFailure, retry: { maxRetries: 2, baseDelayMs: 10 } }).send(req);
+    const p = createFetchTransport({
+      execute,
+      onFailure,
+      retry: { maxRetries: 2, baseDelayMs: 10 },
+    }).send(req);
     await vi.advanceTimersByTimeAsync(1000);
     const r = await p;
     expect(execute).toHaveBeenCalledTimes(3);
@@ -189,7 +207,11 @@ describe("T-AU-17 transport behaviour", () => {
   it("does not retry non-retryable errors by default, honours shouldRetry", async () => {
     const execute = vi.fn(() => Promise.reject(httpFail(404)));
     const onFailure = vi.fn();
-    await createFetchTransport({ execute, onFailure, retry: { maxRetries: 3, baseDelayMs: 1 } }).send(mkReq());
+    await createFetchTransport({
+      execute,
+      onFailure,
+      retry: { maxRetries: 3, baseDelayMs: 1 },
+    }).send(mkReq());
     expect(execute).toHaveBeenCalledTimes(1);
     expect(onFailure).toHaveBeenCalledTimes(1);
 
@@ -197,7 +219,11 @@ describe("T-AU-17 transport behaviour", () => {
     const ex2 = vi.fn(() => Promise.reject(httpFail(404)));
     const p = createFetchTransport({
       execute: ex2,
-      retry: { maxRetries: 1, baseDelayMs: 1, shouldRetry: (e, n) => e.kind === "not-found" && n === 1 },
+      retry: {
+        maxRetries: 1,
+        baseDelayMs: 1,
+        shouldRetry: (e, n) => e.kind === "not-found" && n === 1,
+      },
     }).send(mkReq());
     await vi.advanceTimersByTimeAsync(10);
     await p;
@@ -209,9 +235,11 @@ describe("T-AU-17 transport behaviour", () => {
     const execute = vi.fn(() => Promise.reject(httpFail(503)));
     const onFailure = vi.fn();
     const ctl = new AbortController();
-    const p = createFetchTransport({ execute, onFailure, retry: { maxRetries: 3, baseDelayMs: 1000 } }).send(
-      mkReq({ signal: ctl.signal }),
-    );
+    const p = createFetchTransport({
+      execute,
+      onFailure,
+      retry: { maxRetries: 3, baseDelayMs: 1000 },
+    }).send(mkReq({ signal: ctl.signal }));
     await vi.advanceTimersByTimeAsync(10);
     expect(vi.getTimerCount()).toBe(1);
     ctl.abort();
@@ -227,7 +255,8 @@ describe("T-AU-17 transport behaviour", () => {
     const ctl = new AbortController();
     const t = createFetchTransport({
       onFailure,
-      execute: (_r, s) => new Promise<never>((_a, rej) => s.addEventListener("abort", () => rej(s.reason))),
+      execute: (_r, s) =>
+        new Promise<never>((_a, rej) => s.addEventListener("abort", () => rej(s.reason))),
     });
     const p = t.send(mkReq({ signal: ctl.signal }));
     ctl.abort();
@@ -238,15 +267,18 @@ describe("T-AU-17 transport behaviour", () => {
   it("reports timeouts to onFailure and uses a custom normalizeError", async () => {
     vi.useFakeTimers();
     const onFailure = vi.fn();
-    const normalizeError = vi.fn((_c: unknown, ctx: { timedOut: boolean }): GridError => ({
-      kind: ctx.timedOut ? "timeout" : "unknown",
-      message: "custom",
-      retryable: ctx.timedOut,
-    }));
+    const normalizeError = vi.fn(
+      (_c: unknown, ctx: { timedOut: boolean }): GridError => ({
+        kind: ctx.timedOut ? "timeout" : "unknown",
+        message: "custom",
+        retryable: ctx.timedOut,
+      }),
+    );
     const t = createFetchTransport({
       onFailure,
       normalizeError,
-      execute: (_r, s) => new Promise<never>((_a, rej) => s.addEventListener("abort", () => rej(s.reason))),
+      execute: (_r, s) =>
+        new Promise<never>((_a, rej) => s.addEventListener("abort", () => rej(s.reason))),
     });
     const p = t.send(mkReq({ timeoutMs: 20 }));
     await vi.advanceTimersByTimeAsync(20);

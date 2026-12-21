@@ -58,6 +58,7 @@
   "column.groupBy": "Group by {label}",
   "column.ungroup": "Ungroup {label}",
   "bmesh.columnMenu.open": "Column menu",
+  "bmesh.columnMenu.ariaLabel": "{menu}: {label}",
   "bmesh.columnMenu.sortAsc": "Sort ascending",
   "bmesh.columnMenu.sortDesc": "Sort descending",
   "bmesh.columnMenu.clearSort": "Clear column sort",
@@ -67,6 +68,44 @@
   "bmesh.columnMenu.unpin": "Unpin",
   "bmesh.columnMenu.hide": "Hide column",
   "bmesh.columnMenu.autosize": "Autosize column",
+  "bmesh.group.expand": "Expand group {label}",
+  "bmesh.group.collapse": "Collapse group {label}",
+  "bmesh.group.itemCount": {
+    "one": "{count} item",
+    "other": "{count} items"
+  },
+  "bmesh.header.sortPriority": "Sort priority {position}",
+  "bmesh.header.resize": "Resize {label}",
+  "bmesh.actions.more": "More actions",
+  "bmesh.state.retry": "Try again",
+  "bmesh.state.noRows": "No rows match.",
+  "bmesh.state.clearFilters": "Clear filters",
+  "footer.count": {
+    "one": "{count} row",
+    "other": "{count} rows"
+  },
+  "bmesh.action.failed": "Action \"{actionId}\" failed.",
+  "bmesh.action.confirmDismissed": "Action \"{actionId}\" was dismissed because its target row was removed.",
+  "bmesh.bulk.label": "Bulk actions",
+  "bmesh.bulk.allMatching": "All matching rows selected",
+  "bmesh.bulk.count": "{count} selected",
+  "bmesh.bulk.clear": "Clear",
+  "bmesh.selection.clear": "Clear selection",
+  "bmesh.confirm.title": "Confirm action",
+  "bmesh.confirm.confirm": "Confirm",
+  "bmesh.confirm.cancel": "Cancel",
+  "bmesh.export.menuLabel": "Export",
+  "bmesh.export.csv": "Export CSV",
+  "bmesh.export.excel": "Export Excel",
+  "bmesh.export.print": "Print",
+  "filter.operator": "Operator",
+  "filter.rangeStart": "{label} start",
+  "filter.rangeEnd": "{label} end",
+  "filter.trigger": "Filter: {label}",
+  "filter.triggerText": "Filter",
+  "filter.boolean.true": "True",
+  "filter.boolean.false": "False",
+  "filter.enumTooMany": "Supply a custom renderColumnFilterControl for more than {max} enum values.",
   "editing.invalidNumber": "Enter a valid number",
   "editing.wholeNumber": "Enter a whole number",
   "editing.decimalPlaces": {
@@ -84,5 +123,9 @@
   "editing.paste.unknownOption": "\"{value}\" is not one of the available options",
   "editing.paste.invalidNumber": "\"{value}\" is not a valid number",
   "editing.paste.invalidDate": "\"{value}\" is not a valid date",
-  "editing.paste.cellTooLong": "The pasted value is longer than {max} characters"
+  "editing.paste.cellTooLong": "The pasted value is longer than {max} characters",
+  "editing.maxDrafts": {
+    "one": "At most {max} draft can be created at once.",
+    "other": "At most {max} drafts can be created at once."
+  }
 }

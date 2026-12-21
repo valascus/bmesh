@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import type { GridApi, GridWarningEvent } from "@bmesh/core";
+import { formatApiMessage } from "../i18n/format-api-message";
 import type { ConfirmTone } from "../interactions/run-row-action";
 
 interface WarningEmitter {
@@ -67,7 +68,9 @@ export const useConfirmDialogState = <TRow = unknown>(api?: GridApi<TRow>): Conf
               kind: "action-confirm-dismissed",
               actionId: req.actionId,
               reason: "target-removed",
-              message: `Action "${req.actionId}" was dismissed because its target row was removed.`,
+              message: formatApiMessage(api, "bmesh.action.confirmDismissed", {
+                actionId: req.actionId,
+              }),
             });
             settle(false);
           }

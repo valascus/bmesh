@@ -1,3 +1,4 @@
+import { resolveFinanceMessage, type FinanceI18nOptions } from "./progress/messages";
 import type { FinanceTone } from "./tones";
 
 export interface StatusValueConfig {
@@ -14,9 +15,18 @@ export interface ResolvedStatus {
   ariaLabel: string;
 }
 
-export const resolveStatus = (value: unknown, values: StatusValues): ResolvedStatus => {
+export const resolveStatus = (
+  value: unknown,
+  values: StatusValues,
+  i18n: FinanceI18nOptions = {},
+): ResolvedStatus => {
   if (value == null) {
-    return { kind: "empty", tone: "neutral", text: "", ariaLabel: "No value" };
+    return {
+      kind: "empty",
+      tone: "neutral",
+      text: "",
+      ariaLabel: resolveFinanceMessage("finance.value.none", i18n),
+    };
   }
   const key = String(value);
   const match = values[key];
@@ -28,7 +38,7 @@ export const resolveStatus = (value: unknown, values: StatusValues): ResolvedSta
 
 export type DeltaDirection = "up" | "down" | "none";
 
-export interface ResolveDeltaOptions {
+export interface ResolveDeltaOptions extends FinanceI18nOptions {
   invert?: boolean;
   tone?: FinanceTone;
   /**
@@ -50,7 +60,13 @@ export const resolveDelta = (value: unknown, options: ResolveDeltaOptions = {}):
   // Number.isFinite rejects NaN and ±Infinity, so a non-finite number is treated as no value
   // rather than rendering a bogus "Infinity" delta.
   if (typeof value !== "number" || !Number.isFinite(value)) {
-    return { kind: "empty", tone: "neutral", direction: "none", text: "", ariaLabel: "No value" };
+    return {
+      kind: "empty",
+      tone: "neutral",
+      direction: "none",
+      text: "",
+      ariaLabel: resolveFinanceMessage("finance.value.none", options),
+    };
   }
   // Object.is(-0, 0) is false, so normalize -0 before sign checks.
   const normalized = Object.is(value, -0) ? 0 : value;
@@ -70,8 +86,15 @@ export const resolveDelta = (value: unknown, options: ResolveDeltaOptions = {}):
   // A caller-supplied display string (e.g. currency-formatted) drives both the visible text and the
   // aria-label so the badge, screen-reader announcement, and exported value never diverge.
   const text = options.display ?? String(normalized);
-  const ariaLabel =
-    direction === "up" ? `Up ${text}` : direction === "down" ? `Down ${text}` : `No change ${text}`;
+  const ariaLabel = resolveFinanceMessage(
+    direction === "up"
+      ? "finance.delta.up"
+      : direction === "down"
+        ? "finance.delta.down"
+        : "finance.delta.none",
+    options,
+    { text },
+  );
   return { kind: "value", tone, direction, text, ariaLabel };
 };
 
@@ -82,9 +105,17 @@ export interface ResolvedConfidence {
   ariaLabel: string;
 }
 
-export const resolveConfidence = (value: unknown): ResolvedConfidence => {
+export const resolveConfidence = (
+  value: unknown,
+  i18n: FinanceI18nOptions = {},
+): ResolvedConfidence => {
   if (typeof value !== "number" || Number.isNaN(value)) {
-    return { kind: "unknown", value: 0, text: "", ariaLabel: "Unknown confidence" };
+    return {
+      kind: "unknown",
+      value: 0,
+      text: "",
+      ariaLabel: resolveFinanceMessage("finance.confidence.unknown", i18n),
+    };
   }
   const clamped = Math.min(1, Math.max(0, value));
   const percent = Math.round(clamped * 100);
@@ -92,6 +123,6 @@ export const resolveConfidence = (value: unknown): ResolvedConfidence => {
     kind: "value",
     value: clamped,
     text: `${percent}%`,
-    ariaLabel: `Confidence ${percent}%`,
+    ariaLabel: resolveFinanceMessage("finance.confidence.label", i18n, { percent: String(percent) }),
   };
 };

@@ -69,6 +69,7 @@ export const defaultMessages = {
 
   // Column menu (base-ui: column-menu.tsx).
   "bmesh.columnMenu.open": "Column menu",
+  "bmesh.columnMenu.ariaLabel": "{menu}: {label}",
   "bmesh.columnMenu.sortAsc": "Sort ascending",
   "bmesh.columnMenu.sortDesc": "Sort descending",
   "bmesh.columnMenu.clearSort": "Clear column sort",
@@ -78,6 +79,54 @@ export const defaultMessages = {
   "bmesh.columnMenu.unpin": "Unpin",
   "bmesh.columnMenu.hide": "Hide column",
   "bmesh.columnMenu.autosize": "Autosize column",
+
+  // Group rows (react: group-row.tsx).
+  "bmesh.group.expand": "Expand group {label}",
+  "bmesh.group.collapse": "Collapse group {label}",
+  "bmesh.group.itemCount": { one: "{count} item", other: "{count} items" },
+
+  // Header cell and row actions (react: header-cell.tsx, actions-cell.tsx).
+  "bmesh.header.sortPriority": "Sort priority {position}",
+  "bmesh.header.resize": "Resize {label}",
+  "bmesh.actions.more": "More actions",
+
+  // Body states and footer (react: slots.tsx, parts.tsx).
+  "bmesh.state.retry": "Try again",
+  "bmesh.state.noRows": "No rows match.",
+  "bmesh.state.clearFilters": "Clear filters",
+  "footer.count": { one: "{count} row", other: "{count} rows" },
+
+  // Row-action warnings (react: action-runner.ts, use-confirm-dialog-state.ts).
+  "bmesh.action.failed": 'Action "{actionId}" failed.',
+  "bmesh.action.confirmDismissed":
+    'Action "{actionId}" was dismissed because its target row was removed.',
+
+  // Bulk toolbar, selection banner, confirm dialog (base-ui).
+  "bmesh.bulk.label": "Bulk actions",
+  "bmesh.bulk.allMatching": "All matching rows selected",
+  "bmesh.bulk.count": "{count} selected",
+  "bmesh.bulk.clear": "Clear",
+  "bmesh.selection.clear": "Clear selection",
+  "bmesh.confirm.title": "Confirm action",
+  "bmesh.confirm.confirm": "Confirm",
+  "bmesh.confirm.cancel": "Cancel",
+
+  // Export menu (base-ui: export-menu.tsx).
+  "bmesh.export.menuLabel": "Export",
+  "bmesh.export.csv": "Export CSV",
+  "bmesh.export.excel": "Export Excel",
+  "bmesh.export.print": "Print",
+
+  // Column filter control (base-ui: column-filter-control.tsx).
+  "filter.operator": "Operator",
+  "filter.rangeStart": "{label} start",
+  "filter.rangeEnd": "{label} end",
+  "filter.trigger": "Filter: {label}",
+  "filter.triggerText": "Filter",
+  "filter.boolean.true": "True",
+  "filter.boolean.false": "False",
+  "filter.enumTooMany":
+    "Supply a custom renderColumnFilterControl for more than {max} enum values.",
 
   // Editing validators and paste errors (editing: validators.ts, paste.ts).
   "editing.invalidNumber": "Enter a valid number",
@@ -98,6 +147,10 @@ export const defaultMessages = {
   "editing.paste.invalidNumber": '"{value}" is not a valid number',
   "editing.paste.invalidDate": '"{value}" is not a valid date',
   "editing.paste.cellTooLong": "The pasted value is longer than {max} characters",
+  "editing.maxDrafts": {
+    one: "At most {max} draft can be created at once.",
+    other: "At most {max} drafts can be created at once.",
+  },
 } as const satisfies Record<string, BMeshMessageValue>;
 
 export type BMeshMessageKey = keyof typeof defaultMessages;

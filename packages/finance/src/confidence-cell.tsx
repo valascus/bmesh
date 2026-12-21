@@ -1,12 +1,16 @@
 import type { CSSProperties } from "react";
+import type { FinanceI18nOptions } from "./progress/messages";
 import { resolveConfidence } from "./finance-values";
 
-export interface ConfidenceCellProps {
+export interface ConfidenceCellProps extends FinanceI18nOptions {
   value: unknown;
 }
 
-export const ConfidenceCell = ({ value }: ConfidenceCellProps) => {
-  const resolved = resolveConfidence(value);
+export const ConfidenceCell = ({ value, messages, locale }: ConfidenceCellProps) => {
+  const resolved = resolveConfidence(value, {
+    ...(messages === undefined ? {} : { messages }),
+    ...(locale === undefined ? {} : { locale }),
+  });
   const style = { "--bmesh-confidence-value": resolved.value } as CSSProperties;
   return (
     <span
