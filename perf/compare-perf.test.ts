@@ -54,10 +54,15 @@ const budgets: readonly PerfBudget[] = [
 const options = { maxRegression: 0.15, budgets };
 
 describe("budgets data", () => {
-  it("has unique ids and only PF-BUNDLE gating in P0", () => {
+  it("has unique ids and gates PF-BUNDLE (P0) plus the P2 metrics that are green", () => {
     const ids = PERF_BUDGETS.map((budget) => budget.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(PERF_BUDGETS.filter((budget) => budget.gating).map((budget) => budget.id)).toEqual([
+      "PF-COMMITS",
+      "PF-CELLS",
+      "PF-OVERSCAN",
+      "PF-DOM",
+      "PF-DRAG",
       "PF-BUNDLE",
     ]);
   });
