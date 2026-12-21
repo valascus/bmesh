@@ -129,4 +129,3 @@ folds `and`/`or` over that lattice (any `false` in an `and` is `false`, any `tru
 `materializeLoweredFilter(lowered, dialect)` turns the top-level value into a wire filter: `true` becomes no
 filter, and `false` becomes the dialect's `neverMatches` predicate, or a fail-closed `unsatisfiable` error when the
 dialect has none. This keeps a `not` over an always-true clause from widening the result (INV-5).
-

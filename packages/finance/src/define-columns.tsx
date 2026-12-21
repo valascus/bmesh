@@ -21,7 +21,9 @@ export const defineStatusColumn = <TRow,>(
   // ("cannot override schema type"). `type: "custom"` is only for view-only columns (which require
   // a valueGetter we intentionally do not provide here).
   formatValue: (value) => resolveStatus(value, config.values).text,
-  renderCell: ({ value }) => <StatusCell value={value} values={config.values} />,
+  renderCell: ({ value, ctx }) => (
+    <StatusCell value={value} values={config.values} messages={ctx.messages} locale={ctx.locale} />
+  ),
 });
 
 export interface DefineDeltaColumnConfig {
@@ -60,9 +62,11 @@ export const defineDeltaColumn = <TRow,>(
     id: config.id,
     ...(config.header === undefined ? {} : { header: config.header }),
     formatValue: (value) => resolve(value).text,
-    renderCell: ({ value }) => (
+    renderCell: ({ value, ctx }) => (
       <DeltaCell
         value={value}
+        messages={ctx.messages}
+        locale={ctx.locale}
         {...(config.invert === undefined ? {} : { invert: config.invert })}
         {...(config.tone === undefined ? {} : { tone: config.tone })}
         {...(config.format !== undefined && typeof value === "number" && Number.isFinite(value)
@@ -84,5 +88,7 @@ export const defineConfidenceColumn = <TRow,>(
   id: config.id,
   ...(config.header === undefined ? {} : { header: config.header }),
   formatValue: (value) => resolveConfidence(value).text,
-  renderCell: ({ value }) => <ConfidenceCell value={value} />,
+  renderCell: ({ value, ctx }) => (
+    <ConfidenceCell value={value} messages={ctx.messages} locale={ctx.locale} />
+  ),
 });

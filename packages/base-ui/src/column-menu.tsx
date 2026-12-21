@@ -2,6 +2,7 @@ import { Menu } from "@base-ui/react/menu";
 import { defaultMessages } from "@bmesh/core";
 import type { ColumnHeaderSlotContext } from "@bmesh/react";
 import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react";
+import { catalogText } from "./catalog-text";
 import { defaultFilterMessages } from "./filter-messages";
 
 export interface BMeshColumnMenuProps<TRow> {
@@ -91,7 +92,10 @@ export const BMeshColumnMenu = <TRow,>({ context, defaultOpen }: BMeshColumnMenu
     <Menu.Root {...rootProps}>
       <Menu.Trigger
         type="button"
-        aria-label={`${readLabel(context, "open")}: ${context.label}`}
+        aria-label={catalogText(context.messages, "bmesh.columnMenu.ariaLabel", {
+          menu: readLabel(context, "open"),
+          label: context.label,
+        })}
         data-bmesh-column-menu-trigger=""
       >
         {readLabel(context, "open")}

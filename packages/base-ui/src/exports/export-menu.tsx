@@ -1,5 +1,10 @@
 import { Menu } from "@base-ui/react/menu";
-import type { ExportContentBuilder, ExportFormat, GridApi } from "@bmesh/core";
+import {
+  defaultMessages,
+  type ExportContentBuilder,
+  type ExportFormat,
+  type GridApi,
+} from "@bmesh/core";
 import { downloadBlob, printGrid } from "@bmesh/react";
 import { useCallback } from "react";
 
@@ -21,11 +26,18 @@ const MIME: Record<ExportFormat, string> = {
 
 const EXT: Record<ExportFormat, string> = { csv: "csv", xlsx: "xlsx", pdf: "pdf" };
 
+const exportMenuKey = {
+  menuLabel: "bmesh.export.menuLabel",
+  csv: "bmesh.export.csv",
+  excel: "bmesh.export.excel",
+  print: "bmesh.export.print",
+} as const;
+
 export const exportMenuMessageFallbacks = {
-  menuLabel: "Export",
-  csv: "Export CSV",
-  excel: "Export Excel",
-  print: "Print",
+  menuLabel: defaultMessages[exportMenuKey.menuLabel],
+  csv: defaultMessages[exportMenuKey.csv],
+  excel: defaultMessages[exportMenuKey.excel],
+  print: defaultMessages[exportMenuKey.print],
 } as const;
 
 export const BMeshExportMenu = <TRow,>({
@@ -36,7 +48,7 @@ export const BMeshExportMenu = <TRow,>({
 }: BMeshExportMenuProps<TRow>) => {
   const messages = api.getSnapshot().messages;
   const readLabel = (key: keyof typeof exportMenuMessageFallbacks): string => {
-    const value = messages?.[`bmesh.export.${key}`];
+    const value = messages?.[exportMenuKey[key]];
     if (value === undefined) return exportMenuMessageFallbacks[key];
     return typeof value === "string" ? value : value.other;
   };

@@ -1,6 +1,7 @@
 import type { AggregationResult, NormalizedColumn } from "@bmesh/core";
 import { computeAriaColIndex } from "../aria/aria-attrs";
 import { useScrollXStrip } from "./horizontal-window";
+import { useGridMessages } from "../i18n/use-grid-messages";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
 export interface GroupRowProps<TRow = unknown> {
@@ -46,6 +47,7 @@ export const GroupRow = <TRow,>({
   onToggle,
 }: GroupRowProps<TRow>) => {
   const scrollXStrip = useScrollXStrip();
+  const format = useGridMessages();
   const firstCellId = columns.start[0]?.id ?? columns.main[0]?.id ?? columns.end[0]?.id;
   const renderCell = (column: NormalizedColumn<TRow>, ariaColIndex: number, groupCell: boolean) => {
     const hasAggregation = Object.prototype.hasOwnProperty.call(aggregations, column.id);
@@ -65,13 +67,20 @@ export const GroupRow = <TRow,>({
               type="button"
               className="bmesh-group-toggle"
               aria-expanded={expanded}
-              aria-label={`${expanded ? "Collapse" : "Expand"} group ${label}`}
+              aria-label={format(expanded ? "bmesh.group.collapse" : "bmesh.group.expand", {
+                label,
+              })}
               onClick={onToggle}
             >
               <span aria-hidden="true">{expanded ? "▾" : "▸"}</span>
               <span>{label}</span>
             </button>
-            <span className="bmesh-group-count">{rowCount}</span>
+            <span
+              className="bmesh-group-count"
+              title={format("bmesh.group.itemCount", { count: rowCount })}
+            >
+              {rowCount}
+            </span>
           </>
         ) : hasAggregation ? (
           String(aggregation)

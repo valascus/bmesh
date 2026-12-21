@@ -1,4 +1,5 @@
 import { err, gridError, ok, type AdapterResult } from "@bmesh/core";
+import { editingMessage, type EditingMessageOptions } from "./messages";
 import type { DraftSource, PasteGridResult } from "./types";
 
 export const DEFAULT_MAX_DRAFTS = 500;
@@ -8,7 +9,7 @@ export interface Draft<TRow> {
   readonly row: TRow;
 }
 
-export interface DraftStoreOptions<TRow> {
+export interface DraftStoreOptions<TRow> extends EditingMessageOptions {
   /** Total drafts the store holds (per grid). Default 500. */
   readonly maxDrafts?: number;
   /** A new empty row. Default `{}`. */
@@ -166,7 +167,12 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
 
     add: (seed) => {
       if (order.length >= maxDrafts) {
-        return err(gridError("validation", `At most ${maxDrafts} drafts can be created at once.`));
+        return err(
+          gridError(
+            "validation",
+            editingMessage("editing.maxDrafts", { max: maxDrafts }, options, maxDrafts),
+          ),
+        );
       }
       const id = newId();
       create(id, { ...makeEmpty(), ...seed }, order.length);

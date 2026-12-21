@@ -47,7 +47,10 @@ const hanging = (inner: Adapter<Row>): Adapter<Row> => ({
   getRows: (_query, ctx) =>
     new Promise((resolve) => {
       ctx?.signal?.addEventListener("abort", () =>
-        resolve({ ok: false, error: { kind: "aborted", message: "aborted" } } as GetRowsResult<Row>),
+        resolve({
+          ok: false,
+          error: { kind: "aborted", message: "aborted" },
+        } as GetRowsResult<Row>),
       );
     }),
 });

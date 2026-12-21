@@ -55,3 +55,25 @@ export const resolveMessage = (
   if (!isVariantRecord(fallback)) return fallback;
   return selectVariant(fallback, locale, count) ?? "";
 };
+
+export type MessageParams = Readonly<Record<string, string | number>>;
+
+/**
+ * Resolve a catalog message and fill its `{name}` placeholders. A variant record is picked by the
+ * CLDR plural category of `count`; when `count` is omitted a numeric `params.count` is used.
+ * Placeholders with no matching param are left verbatim.
+ */
+export const formatMessage = (
+  messages: BMeshMessages | undefined,
+  key: BMeshMessageKey,
+  locale: string,
+  params: MessageParams = {},
+  count?: number,
+): string => {
+  const plural = count ?? (typeof params.count === "number" ? params.count : undefined);
+  const text = resolveMessage(messages ?? {}, key, locale, plural);
+  return text.replace(/\{(\w+)\}/g, (whole, name: string) => {
+    const value = params[name];
+    return value === undefined ? whole : String(value);
+  });
+};

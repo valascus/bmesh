@@ -22,7 +22,9 @@ import {
   createRowStateChannel,
   type GridApi,
   type GridSnapshot,
-  type RenderRow, interactionOf } from "@bmesh/core";
+  type RenderRow,
+  interactionOf,
+} from "@bmesh/core";
 import type { GridSelectorState, GridSource, StructureView } from "./grid-source";
 
 const sameIds = (a: readonly string[], b: readonly string[]): boolean => {

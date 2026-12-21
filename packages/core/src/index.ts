@@ -187,7 +187,8 @@ export type {
   BMeshMessageValue,
   CldrVariantRecord,
 } from "./i18n/messages";
-export { resolveMessage } from "./i18n/resolve-message";
+export { formatMessage, resolveMessage } from "./i18n/resolve-message";
+export type { MessageParams } from "./i18n/resolve-message";
 export {
   extractColumnHeader,
   extractExportColumns,

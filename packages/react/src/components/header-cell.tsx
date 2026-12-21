@@ -9,6 +9,7 @@ import {
   minColumnWidth,
   type ColumnResizeSession,
 } from "../column-ui/resize";
+import { useGridMessages } from "../i18n/use-grid-messages";
 
 const columnTypeOf = <TRow,>(column: NormalizedColumn<TRow>): string => {
   if (column.kind === "schema") return column.column.type;
@@ -63,6 +64,7 @@ export const HeaderCell = <TRow,>({
   reorderZone,
   dropIndicator,
 }: HeaderCellProps<TRow>) => {
+  const format = useGridMessages();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const resizeSessionRef = useRef<ColumnResizeSession | undefined>(undefined);
 
@@ -172,7 +174,7 @@ export const HeaderCell = <TRow,>({
         <span
           id={`bmesh-sort-index-${column.id}`}
           className="bmesh-header-sort-index"
-          aria-label={`Sort priority ${sortIndex + 1}`}
+          aria-label={format("bmesh.header.sortPriority", { position: sortIndex + 1 })}
         >
           {sortIndex + 1}
         </span>
@@ -203,7 +205,7 @@ export const HeaderCell = <TRow,>({
         <span
           role="separator"
           aria-orientation="vertical"
-          aria-label={`Resize ${label}`}
+          aria-label={format("bmesh.header.resize", { label })}
           aria-valuemin={minColumnWidth}
           aria-valuemax={maxColumnWidth}
           aria-valuenow={width}

@@ -1,5 +1,5 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
-import type { ConfirmDialogState } from "@bmesh/react";
+import { useGridMessages, type ConfirmDialogState } from "@bmesh/react";
 
 export interface BMeshConfirmDialogProps {
   state: ConfirmDialogState;
@@ -10,10 +10,11 @@ export interface BMeshConfirmDialogProps {
 
 export const BMeshConfirmDialog = ({
   state,
-  title = "Confirm action",
-  confirmLabel = "Confirm",
-  cancelLabel = "Cancel",
+  title,
+  confirmLabel,
+  cancelLabel,
 }: BMeshConfirmDialogProps) => {
+  const format = useGridMessages();
   const open = state.pending !== undefined;
   return (
     <AlertDialog.Root
@@ -25,18 +26,18 @@ export const BMeshConfirmDialog = ({
       <AlertDialog.Portal>
         <AlertDialog.Backdrop data-bmesh-confirm-backdrop="" />
         <AlertDialog.Popup data-bmesh-confirm-dialog="">
-          <AlertDialog.Title>{title}</AlertDialog.Title>
+          <AlertDialog.Title>{title ?? format("bmesh.confirm.title")}</AlertDialog.Title>
           <AlertDialog.Description>{state.pending?.label}</AlertDialog.Description>
           <div className="bmesh-confirm-actions">
             <button type="button" onClick={() => state.resolve(false)}>
-              {cancelLabel}
+              {cancelLabel ?? format("bmesh.confirm.cancel")}
             </button>
             <button
               type="button"
               className={state.pending?.tone ? `bmesh-cell-tone-${state.pending.tone}` : undefined}
               onClick={() => state.resolve(true)}
             >
-              {confirmLabel}
+              {confirmLabel ?? format("bmesh.confirm.confirm")}
             </button>
           </div>
         </AlertDialog.Popup>

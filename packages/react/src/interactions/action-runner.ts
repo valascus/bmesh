@@ -6,6 +6,7 @@ import type {
   RowAction,
   Selection,
 } from "@bmesh/core";
+import { formatApiMessage } from "../i18n/format-api-message";
 
 interface WarningEmitter {
   _emitWarning?: (event: GridWarningEvent) => void;
@@ -59,7 +60,7 @@ export const createActionRunner = <TRow>(
         actionId: action.id,
         scope: action.scope,
         reason: "rejected",
-        message: `Action "${action.id}" failed.`,
+        message: formatApiMessage(options.api, "bmesh.action.failed", { actionId: action.id }),
       });
       return false;
     } finally {
