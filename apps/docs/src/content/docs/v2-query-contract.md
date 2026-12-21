@@ -119,3 +119,17 @@ const key = rowBlockKey({ groupBy: [{ field: "status" }], aggregations: [] }, tr
 ## View state options
 
 `ApplyViewStateOptions` is documented with [View state](/bmesh/view-state/).
+
+## Immediate API filters, debounced editor input
+
+API filter calls take effect at once (master plan §6.4(b)): `setFilter`, `setColumnFilter` and
+`clearAllColumnFilters` commit on the call, so an `exportData`, `selectAllMatching` or
+`getEffectiveFilter` in the same tick sees the new filter. Only input-driven changes are debounced.
+A filter editor passes `FilterChangeOptions` with `{ debounce: true }`, which waits `filterDebounceMs`
+before committing. An immediate change flushes any pending debounced change into the same
+`query-changed` fetch.
+
+```ts
+api.setColumnFilter("status", { op: "in", value: ["open"] });                  // commits now
+api.setColumnFilter("reference", { op: "contains", value: q }, { debounce: true }); // typing
+```
