@@ -22,8 +22,7 @@ import {
   createRowStateChannel,
   type GridApi,
   type GridSnapshot,
-  type RenderRow,
-} from "@bmesh/core";
+  type RenderRow, interactionOf } from "@bmesh/core";
 import type { GridSelectorState, GridSource, StructureView } from "./grid-source";
 
 const sameIds = (a: readonly string[], b: readonly string[]): boolean => {
@@ -44,9 +43,8 @@ const stableJson = (value: unknown): string => {
   }
 };
 
-/** The open row, once core exposes it (P2 (c) `interaction/open-row.ts`); feature-detected. */
-const openRowOf = (api: GridApi<unknown>): string | undefined =>
-  (api as { getOpenRow?: () => string | undefined }).getOpenRow?.();
+/** The open row from the core interaction host (`interactionOf(api)`, §7.7, R-PRO-24). */
+const openRowOf = (api: GridApi<unknown>): string | undefined => interactionOf(api).getOpenRow();
 
 export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow> => {
   type Snap = GridSnapshot<TRow>;
@@ -221,15 +219,22 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     for (const listener of pending) listener();
   };
 
+  let unsubscribeOpenRow: (() => void) | undefined;
   const retain = (): void => {
     listenerCount += 1;
-    if (unsubscribeApi === undefined) unsubscribeApi = api.subscribe(onSnapshot);
+    if (unsubscribeApi === undefined) {
+      unsubscribeApi = api.subscribe(onSnapshot);
+      // An open-row change re-publishes row state (only the old and new open rows re-render).
+      unsubscribeOpenRow = interactionOf(api).subscribeOpenRow(onSnapshot);
+    }
   };
   const release = (): void => {
     listenerCount -= 1;
     if (listenerCount === 0 && unsubscribeApi !== undefined) {
       unsubscribeApi();
       unsubscribeApi = undefined;
+      unsubscribeOpenRow?.();
+      unsubscribeOpenRow = undefined;
     }
   };
   const addTo = (set: Set<() => void>, cb: () => void, onEmpty?: () => void): (() => void) => {
