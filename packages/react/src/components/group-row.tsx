@@ -1,6 +1,6 @@
 import type { AggregationResult, NormalizedColumn } from "@bmesh/core";
 import { computeAriaColIndex } from "../aria/aria-attrs";
-import { SCROLL_X_TRANSFORM } from "./horizontal-window";
+import { useScrollXStrip } from "./horizontal-window";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
 export interface GroupRowProps<TRow = unknown> {
@@ -45,6 +45,7 @@ export const GroupRow = <TRow,>({
   mainFirstIndex,
   onToggle,
 }: GroupRowProps<TRow>) => {
+  const scrollXStrip = useScrollXStrip();
   const firstCellId = columns.start[0]?.id ?? columns.main[0]?.id ?? columns.end[0]?.id;
   const renderCell = (column: NormalizedColumn<TRow>, ariaColIndex: number, groupCell: boolean) => {
     const hasAggregation = Object.prototype.hasOwnProperty.call(aggregations, column.id);
@@ -115,8 +116,9 @@ export const GroupRow = <TRow,>({
         </PinnedColumnPane>
         <div className="bmesh-row-main bmesh-group-row-main">
           <div
+            ref={scrollXStrip}
             className="bmesh-row-inner"
-            style={{ width: horizontalTotalWidth, transform: SCROLL_X_TRANSFORM }}
+            style={{ width: horizontalTotalWidth }}
           >
             {columns.main.map((column, index) => (
               <div

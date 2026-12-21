@@ -1,24 +1,24 @@
 {
   "mount (100k rows)": {
-    "commits": 5,
-    "cellRenders": 2686,
-    "rowRenders": 79,
+    "commits": 4,
+    "cellRenders": 1326,
+    "rowRenders": 39,
     "adapterCalls": 2
   },
   "vertical scroll: 1 row": {
-    "commits": 2,
+    "commits": 1,
     "cellRenders": 680,
     "rowRenders": 20,
     "adapterCalls": 1
   },
   "vertical scroll: 5 px (same rows)": {
-    "commits": 2,
+    "commits": 1,
     "cellRenders": 0,
     "rowRenders": 0,
     "adapterCalls": 0
   },
   "horizontal scroll: 40 px": {
-    "commits": 1,
+    "commits": 0,
     "cellRenders": 0,
     "rowRenders": 0,
     "adapterCalls": 0
@@ -37,25 +37,25 @@
   },
   "select all: Ctrl+A": {
     "commits": 1,
-    "cellRenders": 2686,
-    "rowRenders": 79,
+    "cellRenders": 1326,
+    "rowRenders": 39,
     "adapterCalls": 0
   },
   "column resize: setColumnWidth": {
     "commits": 1,
     "cellRenders": 0,
-    "rowRenders": 79,
+    "rowRenders": 39,
     "adapterCalls": 0
   },
   "sort change: amount desc": {
     "commits": 2,
-    "cellRenders": 2686,
-    "rowRenders": 79,
+    "cellRenders": 1326,
+    "rowRenders": 39,
     "adapterCalls": 1
   },
   "live: 500 cell patches on visible rows": {
     "commits": 1,
-    "cellRenders": 158,
+    "cellRenders": 78,
     "rowRenders": 0,
     "adapterCalls": 0
   },

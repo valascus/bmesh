@@ -20,6 +20,7 @@ import type { BMeshSlots } from "../types/bmesh-props";
 import { Header } from "./header";
 import { PinnedRowPanel } from "./pinned-row-panel";
 import { isGridBusy, renderGridOverlay } from "./slots";
+import { createScrollXController, ScrollXProvider } from "./horizontal-window";
 import { Viewport } from "./viewport";
 
 export interface GridViewProps<TRow> {
@@ -86,6 +87,7 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
   // never on scroll offsets, selection or focus (INV-9).
   const snapshot = useGridSelector(api, selectChrome<TRow>, sameChrome);
   const [rowMap] = useState(() => new Map<string, HTMLElement>());
+  const [scrollX] = useState(createScrollXController);
   const [liveMessage, setLiveMessage] = useState("");
   const announcedInitialLoad = useRef(false);
   const interactions = useGridInteractions(api, {
@@ -199,52 +201,54 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
 
   return (
     <RowElementMapProvider value={rowMap}>
-      <>
-        <div
-          className="bmesh"
-          role={role}
-          data-bmesh-root=""
-          {...gridAriaAttrs({
-            totalCount: snapshot.totalCount,
-            colCount,
-            busy: isGridBusy(snapshot.queryState),
-            pinnedTopCount: snapshot.pinnedTop.length,
-            pinnedBottomCount: snapshot.pinnedBottom.length,
-          })}
-        >
-          <Header<TRow>
-            prefetchColumns={prefetchColumns}
-            slots={slots}
-            onAnnounce={setLiveMessage}
-          />
-          {snapshot.pinnedTop.length > 0 ? (
-            <ConnectedPinnedRowPanel api={api} position="top" prefetchColumns={prefetchColumns} />
-          ) : null}
-          {showViewport ? (
-            <Viewport<TRow>
-              interactions={interactions}
+      <ScrollXProvider value={scrollX}>
+        <>
+          <div
+            className="bmesh"
+            role={role}
+            data-bmesh-root=""
+            {...gridAriaAttrs({
+              totalCount: snapshot.totalCount,
+              colCount,
+              busy: isGridBusy(snapshot.queryState),
+              pinnedTopCount: snapshot.pinnedTop.length,
+              pinnedBottomCount: snapshot.pinnedBottom.length,
+            })}
+          >
+            <Header<TRow>
               prefetchColumns={prefetchColumns}
-              renderDetail={slots.renderDetail}
-              detailRowEstimatedHeight={slots.detailRowEstimatedHeight}
-              detailRowMinHeight={slots.detailRowMinHeight}
-              detailRowMaxHeight={slots.detailRowMaxHeight}
-              actionsDisplayMax={slots.actionsDisplayMax}
-              requestConfirm={slots.requestConfirm}
+              slots={slots}
+              onAnnounce={setLiveMessage}
             />
-          ) : null}
-          {snapshot.pinnedBottom.length > 0 ? (
-            <ConnectedPinnedRowPanel
-              api={api}
-              position="bottom"
-              prefetchColumns={prefetchColumns}
-            />
-          ) : null}
-          {overlay}
-        </div>
-        <div className="bmesh-status" role="status" aria-live="polite">
-          {liveMessage}
-        </div>
-      </>
+            {snapshot.pinnedTop.length > 0 ? (
+              <ConnectedPinnedRowPanel api={api} position="top" prefetchColumns={prefetchColumns} />
+            ) : null}
+            {showViewport ? (
+              <Viewport<TRow>
+                interactions={interactions}
+                prefetchColumns={prefetchColumns}
+                renderDetail={slots.renderDetail}
+                detailRowEstimatedHeight={slots.detailRowEstimatedHeight}
+                detailRowMinHeight={slots.detailRowMinHeight}
+                detailRowMaxHeight={slots.detailRowMaxHeight}
+                actionsDisplayMax={slots.actionsDisplayMax}
+                requestConfirm={slots.requestConfirm}
+              />
+            ) : null}
+            {snapshot.pinnedBottom.length > 0 ? (
+              <ConnectedPinnedRowPanel
+                api={api}
+                position="bottom"
+                prefetchColumns={prefetchColumns}
+              />
+            ) : null}
+            {overlay}
+          </div>
+          <div className="bmesh-status" role="status" aria-live="polite">
+            {liveMessage}
+          </div>
+        </>
+      </ScrollXProvider>
     </RowElementMapProvider>
   );
 };

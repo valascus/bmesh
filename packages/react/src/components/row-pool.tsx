@@ -23,7 +23,7 @@ import {
   type RowInteractionState,
 } from "../rendering/row-interaction-state";
 import { Cell } from "./cell";
-import { SCROLL_X_TRANSFORM, useHorizontalColumnWindow } from "./horizontal-window";
+import { useHorizontalColumnWindow, useScrollXStrip } from "./horizontal-window";
 import { DetailRow } from "./detail-row";
 import { GroupRow, type GroupRowProps } from "./group-row";
 import { PinnedColumnPane } from "./pinned-column-pane";
@@ -155,6 +155,7 @@ const VirtualRowImpl = <TRow,>(props: VirtualRowProps<TRow>) => {
   } = props;
   const ref = useRef<HTMLDivElement>(null);
   const state = useRowInteractionState(api, rowId);
+  const scrollXStrip = useScrollXStrip();
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -232,8 +233,9 @@ const VirtualRowImpl = <TRow,>(props: VirtualRowProps<TRow>) => {
         </PinnedColumnPane>
         <div className="bmesh-row-main">
           <div
+            ref={scrollXStrip}
             className="bmesh-row-inner"
-            style={{ width: horizontalTotalWidth, transform: SCROLL_X_TRANSFORM }}
+            style={{ width: horizontalTotalWidth }}
           >
             {renderCells(props, state, "main", columns.main)}
           </div>

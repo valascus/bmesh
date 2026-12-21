@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { createContext, createElement, useCallback, useContext, useMemo, useRef } from "react";
+import type { HTMLAttributes, ReactElement } from "react";
 import type { ColumnLayoutState, GridApi, NormalizedColumn } from "@bmesh/core";
 import { useGridSelector } from "../hooks/use-grid-selector";
 
@@ -99,12 +100,64 @@ export const useHorizontalColumnWindow = <TRow>(
   );
 };
 
-/** CSS custom property holding the main pane's horizontal scroll offset (e.g. `"240px"`). */
-export const SCROLL_X_VAR = "--bmesh-scroll-x";
-
 /**
- * Transform for every main-pane inner strip (header, rows, group rows, pinned rows). The viewport
- * writes `--bmesh-scroll-x` on the grid root on scroll, so a horizontal scroll moves all strips with
- * one style write and no React render (PF-HSCROLL).
+ * Horizontal scroll of the main-pane strips (header, rows, group rows, pinned rows), applied
+ * imperatively: the viewport's scroll handler writes one `transform` per mounted strip, and a strip
+ * that mounts mid-scroll picks up the current offset. No React render (PF-HSCROLL), and only the
+ * strips' own styles are invalidated (a CSS variable on the grid root invalidated every node).
  */
-export const SCROLL_X_TRANSFORM = `translateX(calc(var(${SCROLL_X_VAR}, 0px) * -1))`;
+export interface ScrollXController {
+  /** Ref callback target: registers a strip and applies the current offset. */
+  attach(element: HTMLElement): void;
+  detach(element: HTMLElement): void;
+  set(scrollLeft: number): void;
+  get(): number;
+}
+
+const transformFor = (scrollLeft: number): string =>
+  scrollLeft === 0 ? "" : `translateX(${-scrollLeft}px)`;
+
+export const createScrollXController = (): ScrollXController => {
+  let scrollLeft = 0;
+  const strips = new Set<HTMLElement>();
+  return {
+    attach(element) {
+      strips.add(element);
+      element.style.transform = transformFor(scrollLeft);
+    },
+    detach(element) {
+      strips.delete(element);
+    },
+    set(next) {
+      if (next === scrollLeft) return;
+      scrollLeft = next;
+      const transform = transformFor(next);
+      for (const element of strips) element.style.transform = transform;
+    },
+    get: () => scrollLeft,
+  };
+};
+
+const ScrollXContext = createContext<ScrollXController | null>(null);
+export const ScrollXProvider = ScrollXContext.Provider;
+export const useScrollXController = (): ScrollXController | null => useContext(ScrollXContext);
+
+/** Stable ref callback that keeps a main-pane strip aligned with the horizontal scroll. */
+export const useScrollXStrip = (): ((element: HTMLElement | null) => void) => {
+  const controller = useContext(ScrollXContext);
+  const current = useRef<HTMLElement | null>(null);
+  return useCallback(
+    (element: HTMLElement | null) => {
+      if (current.current && controller) controller.detach(current.current);
+      current.current = element;
+      if (element && controller) controller.attach(element);
+    },
+    [controller],
+  );
+};
+
+/** A `<div>` main-pane strip that follows the horizontal scroll (for rows rendered in loops). */
+export const ScrollXStripDiv = (props: HTMLAttributes<HTMLDivElement>): ReactElement => {
+  const ref = useScrollXStrip();
+  return createElement("div", { ...props, ref });
+};

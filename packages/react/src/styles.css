@@ -304,3 +304,10 @@
     block-size: auto;
   }
 }
+
+/* An empty pinned pane (no pinned columns on that side) must not be sticky: every sticky pane
+   is a composited layer, and two per mounted row made layerization the dominant scroll cost. */
+.bmesh-pane:empty {
+  position: static;
+  z-index: auto;
+}
