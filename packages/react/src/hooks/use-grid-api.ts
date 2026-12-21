@@ -239,10 +239,14 @@ const syncColumns = <TRow>(
   }
 };
 
-/** Whether the Body viewport reported a non-zero size (the grid has something to window over). */
+/**
+ * Whether the Body viewport has a box: a hidden element (a closed dialog, `display: none`) reports
+ * 0 × 0, while an auto-height grid in a block container has a width and grows with its rows, so
+ * either dimension counts (DV-02-3).
+ */
 const isSized = <TRow>(api: GridApi<TRow>): boolean => {
   const { viewport } = api.getSnapshot();
-  return viewport.containerHeight > 0 && viewport.containerWidth > 0;
+  return viewport.containerHeight > 0 || viewport.containerWidth > 0;
 };
 
 /**

@@ -413,8 +413,8 @@ describe("T-LC-08 deferUntilSized (E-5, R-APP-34)", () => {
     expect(api?.status).toBe("created");
     expect(stats.subscribes).toBe(0); // the live subscription attaches with the start
 
-    // Still zero in one dimension: not sized.
-    await resize(300, 0);
+    // Still a 0 x 0 box: not sized.
+    await resize(0, 0);
     expect(stats.requests).toBe(0);
     expect(api?.status).toBe("created");
 
@@ -426,6 +426,17 @@ describe("T-LC-08 deferUntilSized (E-5, R-APP-34)", () => {
     // Later size changes (including back to zero and up again) never issue another `initial`.
     await resize(0, 0);
     await resize(600, 800);
+    expect(stats.requests).toBe(1);
+  });
+
+  it("an auto-height grid (a width, no height yet) is sized and starts", async () => {
+    const { adapter, stats } = makeCountingAdapter();
+    render(<Host adapter={adapter} onApi={() => undefined} />);
+    await act(async () => {
+      await settleReal();
+    });
+    expect(stats.requests).toBe(0);
+    await resize(0, 800);
     expect(stats.requests).toBe(1);
   });
 

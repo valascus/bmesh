@@ -106,6 +106,21 @@ test.describe("P2 accessibility (R-NFR-02)", () => {
     await expect(page.locator('[data-bmesh-part="grid"]')).toHaveCount(2);
     // Every grid has its own live region element, but only one speaks (D-35, E-134).
     await expect(page.locator(".bmesh-status")).toHaveCount(2);
+    await expect(page.locator('[data-bmesh-row-id="B0"]')).toBeVisible();
+    await expect(page.locator('[data-bmesh-row-id="G0"]')).toBeVisible();
+    // Let the "rows loaded" announcement of the first load clear so the burst below is the only text.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(
+            () =>
+              Array.from(document.querySelectorAll(".bmesh-status")).filter(
+                (region) => (region.textContent ?? "") !== "",
+              ).length,
+          ),
+        { timeout: 8_000 },
+      )
+      .toBe(0);
     await page.evaluate(() => {
       const w = window as unknown as {
         bankApi: GridWindow["gridApi"];
@@ -143,7 +158,7 @@ test.describe("P2 accessibility (R-NFR-02)", () => {
       expect(regions.filter((text) => text !== "")).toHaveLength(1);
     }
     const lines = new Set(spoken.map((regions) => regions.find((text) => text !== "")));
-    expect(lines.size).toBe(1); // one announcement, not one per pane
+    expect([...lines], "announcement texts").toHaveLength(1); // one announcement, not one per pane
     // Both panes are still plain grids to axe.
     await axe(page);
   });
