@@ -12,6 +12,7 @@ import {
   getSelectedRowCount,
   rangeCellCount,
 } from "../interactions/live-announcements";
+import { createLiveRegion } from "../interactions/announcer";
 import { useGridInteractions } from "../interactions/use-grid-interactions";
 import { getVisibleColumnIds } from "../interactions/visible-cell-navigation";
 import { RowElementMapProvider } from "../intent/row-element-map";
@@ -88,42 +89,51 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
   const snapshot = useGridSelector(api, selectChrome<TRow>, sameChrome);
   const [rowMap] = useState(() => new Map<string, HTMLElement>());
   const [scrollX] = useState(createScrollXController);
-  const [liveMessage, setLiveMessage] = useState("");
+  // The live region is written imperatively (DV-00-8): announcements and their timers never
+  // commit React state, so they cannot add commits to an unrelated interaction.
+  const [liveRegion] = useState(createLiveRegion);
+  const announce = liveRegion.say;
   const announcedInitialLoad = useRef(false);
   const rowsShownForKeyRef = useRef<string | undefined>(undefined);
   const interactions = useGridInteractions(api, {
     hasDetailRows: slots.renderDetail !== undefined,
-    onAnnounce: setLiveMessage,
+    onAnnounce: announce,
   });
   usePendingIntents(api, rowMap);
 
+  useEffect(() => () => liveRegion.dispose(), [liveRegion]);
+
   useEffect(() => {
-    if (snapshot.queryState.kind === "loading" && !announcedInitialLoad.current) {
-      // Let the live region mount before the initial loading text is inserted.
-      const timeout = setTimeout(() => {
-        if (!announcedInitialLoad.current) {
-          setLiveMessage(
-            formatLoadingAnnouncement({ messages: snapshot.messages, locale: snapshot.locale }),
-          );
-        }
-      }, 0);
-      return () => clearTimeout(timeout);
+    if (announcedInitialLoad.current) return;
+    if (snapshot.queryState.kind === "loading") {
+      // Deferred so the region is in the accessibility tree before its text changes; the
+      // loading text stays until the first load completes.
+      liveRegion.say(
+        formatLoadingAnnouncement({ messages: snapshot.messages, locale: snapshot.locale }),
+        { defer: true, sticky: true },
+      );
+      return;
     }
-    if (snapshot.queryState.kind === "success" && !announcedInitialLoad.current) {
+    if (snapshot.queryState.kind === "success") {
       announcedInitialLoad.current = true;
       const rowCount = snapshot.totalCount ?? snapshot.rowCount;
-      setLiveMessage(
+      liveRegion.say(
         formatLoadedRowsAnnouncement(rowCount, {
           messages: snapshot.messages,
           locale: snapshot.locale,
         }),
       );
     }
-    return undefined;
-  }, [snapshot.messages, snapshot.queryState.kind, snapshot.rowCount, snapshot.totalCount]);
+  }, [
+    liveRegion,
+    snapshot.messages,
+    snapshot.queryState.kind,
+    snapshot.rowCount,
+    snapshot.totalCount,
+  ]);
 
   useEffect(() => {
-    const announcer = createDebouncedAnnouncer(250, setLiveMessage);
+    const announcer = createDebouncedAnnouncer(250, announce);
     const unsubscribeSort = api.events.sortChange.subscribe((event) => {
       const current = api.getSnapshot();
       announcer.announce(
@@ -165,20 +175,7 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
       unsubscribeSelection();
       announcer.cancel();
     };
-  }, [api]);
-
-  useEffect(() => {
-    if (
-      liveMessage === "" ||
-      (!announcedInitialLoad.current &&
-        liveMessage ===
-          formatLoadingAnnouncement({ messages: snapshot.messages, locale: snapshot.locale }))
-    ) {
-      return;
-    }
-    const timeout = setTimeout(() => setLiveMessage(""), 1_000);
-    return () => clearTimeout(timeout);
-  }, [liveMessage, snapshot.messages]);
+  }, [api, announce]);
 
   const colCount = computeAriaColCount({
     start: snapshot.startCount,
@@ -223,11 +220,7 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
               pinnedBottomCount: snapshot.pinnedBottom.length,
             })}
           >
-            <Header<TRow>
-              prefetchColumns={prefetchColumns}
-              slots={slots}
-              onAnnounce={setLiveMessage}
-            />
+            <Header<TRow> prefetchColumns={prefetchColumns} slots={slots} onAnnounce={announce} />
             {snapshot.pinnedTop.length > 0 ? (
               <ConnectedPinnedRowPanel api={api} position="top" prefetchColumns={prefetchColumns} />
             ) : null}
@@ -252,9 +245,7 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
             ) : null}
             {overlay}
           </div>
-          <div className="bmesh-status" role="status" aria-live="polite">
-            {liveMessage}
-          </div>
+          <div ref={liveRegion.attach} className="bmesh-status" role="status" aria-live="polite" />
         </>
       </ScrollXProvider>
     </RowElementMapProvider>

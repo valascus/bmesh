@@ -1,6 +1,6 @@
 {
   "mount (100k rows)": {
-    "commits": 4,
+    "commits": 3,
     "cellRenders": 1326,
     "rowRenders": 39,
     "adapterCalls": 2
