@@ -58,7 +58,9 @@ const isDev = (): boolean => import.meta.env.DEV;
 const warnOnce = <TRow>(holder: GridHolder<TRow>, code: string, message: string): void => {
   if (!isDev() || holder.warned.has(code)) return;
   holder.warned.add(code);
-  // TODO(P0 diagnostics stream): route through api.diagnostics.subscribeWarnings.
+  // NOT routed through api.diagnostics: `DiagnosticsApi` only exposes `subscribeWarnings` (listen);
+  // emitting a warning is `DiagnosticsController.warn`, which stays internal to the grid.
+  // Revisit when core exposes an emit path for shell-originated warnings.
   console.warn(`[bmesh] ${code}: ${message}`);
 };
 

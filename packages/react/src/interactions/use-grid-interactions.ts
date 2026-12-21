@@ -1,6 +1,6 @@
 import type { CellRef, GridApi, RangeSelection, Selection } from "@bmesh/core";
 import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { buildTsvForRange } from "./copy-tsv";
 import { cssEscape } from "./css-escape";
 import {
@@ -109,13 +109,23 @@ export const useGridInteractions = <TRow>(
   const optionsRef = useRef(options);
   optionsRef.current = options;
 
-  return useMemo(() => createHandlers(api, optionsRef, pendingPointerRangeRef), [api]);
+  // INV-13: async work (the clipboard promise) must not touch the app after unmount.
+  const disposedRef = useRef(false);
+  useEffect(() => {
+    disposedRef.current = false;
+    return () => {
+      disposedRef.current = true;
+    };
+  }, []);
+
+  return useMemo(() => createHandlers(api, optionsRef, pendingPointerRangeRef, disposedRef), [api]);
 };
 
 const createHandlers = <TRow>(
   api: GridApi<TRow>,
   optionsRef: { readonly current: UseGridInteractionsOptions },
   pendingPointerRangeRef: { current: PendingPointerRange | undefined },
+  disposedRef: { readonly current: boolean },
 ): GridInteractionHandlers => {
   const announce = (message: string): void => {
     optionsRef.current.onAnnounce?.(message);
@@ -144,16 +154,23 @@ const createHandlers = <TRow>(
       return;
     }
     if (navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(result.tsv).then(() => {
-        const copied = formatCopiedCellsAnnouncement(result.cellCount, {
-          messages: snapshot.messages,
-          locale: snapshot.locale,
-          ...(result.skippedRowCount !== undefined
-            ? { skippedRowCount: result.skippedRowCount }
-            : {}),
-        });
-        announce(copied);
-      });
+      navigator.clipboard.writeText(result.tsv).then(
+        () => {
+          if (disposedRef.current) return;
+          const copied = formatCopiedCellsAnnouncement(result.cellCount, {
+            messages: snapshot.messages,
+            locale: snapshot.locale,
+            ...(result.skippedRowCount !== undefined
+              ? { skippedRowCount: result.skippedRowCount }
+              : {}),
+          });
+          announce(copied);
+        },
+        () => {
+          // Clipboard permission denied or document not focused: nothing was copied, so there is
+          // nothing to announce. Swallowed so it never becomes an unhandled rejection.
+        },
+      );
     }
   };
 

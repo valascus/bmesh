@@ -443,6 +443,54 @@ describe("useGridInteractions", () => {
     expect(announce).toHaveBeenCalledWith("Copied 2 cells");
   });
 
+  it("does not announce a copy that resolves after unmount (INV-13)", async () => {
+    const { api } = makeApi();
+    let resolveWrite: () => void = () => {};
+    const writeText = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveWrite = resolve;
+        }),
+    );
+    Object.defineProperty(Navigator.prototype, "clipboard", {
+      configurable: true,
+      get: () => ({ writeText }),
+    });
+    const announce = vi.fn();
+    const { unmount } = render(<Harness api={api} onAnnounce={announce} />);
+
+    fireEvent.keyDown(screen.getByTestId("viewport"), { key: "ArrowRight", shiftKey: true });
+    fireEvent.keyDown(screen.getByTestId("viewport"), { key: "c", ctrlKey: true });
+    expect(writeText).toHaveBeenCalledTimes(1);
+    unmount();
+    resolveWrite();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it("swallows a rejected clipboard write without an unhandled rejection", async () => {
+    const { api } = makeApi();
+    const writeText = vi.fn(() => Promise.reject(new Error("denied")));
+    Object.defineProperty(Navigator.prototype, "clipboard", {
+      configurable: true,
+      get: () => ({ writeText }),
+    });
+    const announce = vi.fn();
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    render(<Harness api={api} onAnnounce={announce} />);
+
+    fireEvent.keyDown(screen.getByTestId("viewport"), { key: "ArrowRight", shiftKey: true });
+    fireEvent.keyDown(screen.getByTestId("viewport"), { key: "c", ctrlKey: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    process.off("unhandledRejection", unhandled);
+
+    expect(announce).not.toHaveBeenCalled();
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
   it("announces skipped detail rows when copying a mixed range", async () => {
     const { api } = makeApi({
       ...baseSnapshot(),

@@ -1,0 +1,74 @@
+import { expect, test, type CDPSession } from "@playwright/test";
+
+// T-LC-06 / PF-LEAK (master plan 10.2): 200 StrictMode mount/unmount cycles leave a heap delta
+// below 1 MB with 0 listeners and 0 timers. Chromium only (CDP). `playwright.perf.config.ts` reads
+// `perf/browser`, not this folder, so the default `playwright.config.ts` runs it; select it with
+// `--grep @perf`.
+const CYCLES = 200;
+const WARMUP_CYCLES = 10;
+const HEAP_BUDGET_MB = 1;
+
+interface MemoryHandle {
+  cycle(count: number): Promise<void>;
+  trackTimers(): void;
+  liveTimers(): number;
+}
+
+const gcAndMeasure = async (cdp: CDPSession) => {
+  for (let i = 0; i < 3; i += 1) await cdp.send("HeapProfiler.collectGarbage");
+  const heap = (await cdp.send("Runtime.getHeapUsage")) as { usedSize: number };
+  const dom = (await cdp.send("Memory.getDOMCounters")) as {
+    jsEventListeners: number;
+    nodes: number;
+  };
+  return { heapMB: heap.usedSize / 1024 / 1024, listeners: dom.jsEventListeners, nodes: dom.nodes };
+};
+
+test.describe("@perf memory", () => {
+  test.skip(({ browserName }) => browserName !== "chromium", "CDP heap APIs are Chromium-only");
+
+  test("@perf T-LC-06: 200 StrictMode mount/unmount cycles leak < 1 MB, 0 listeners/timers", async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    await page.goto("/?example=perf-memory");
+    await page.waitForFunction(() => window.__bmeshPerfMemory !== undefined);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("HeapProfiler.enable");
+
+    const run = (count: number) =>
+      page.evaluate(
+        (n) =>
+          (window as unknown as { __bmeshPerfMemory: MemoryHandle }).__bmeshPerfMemory.cycle(n),
+        count,
+      );
+
+    // Warm up so module-level caches, lazy chunks and JIT state are not counted as a leak.
+    await run(WARMUP_CYCLES);
+    await page.evaluate(() =>
+      (window as unknown as { __bmeshPerfMemory: MemoryHandle }).__bmeshPerfMemory.trackTimers(),
+    );
+    const before = await gcAndMeasure(cdp);
+
+    await run(CYCLES);
+    const after = await gcAndMeasure(cdp);
+    const liveTimers = await page.evaluate(() =>
+      (window as unknown as { __bmeshPerfMemory: MemoryHandle }).__bmeshPerfMemory.liveTimers(),
+    );
+
+    const heapDeltaMB = after.heapMB - before.heapMB;
+    const listenerDelta = after.listeners - before.listeners;
+    const nodeDelta = after.nodes - before.nodes;
+    console.log(
+      `PF-LEAK ${CYCLES} cycles: heapDelta=${heapDeltaMB.toFixed(3)} MB listenerDelta=${listenerDelta} nodeDelta=${nodeDelta} liveTimers=${liveTimers}`,
+    );
+    test.info().annotations.push({
+      type: "PF-LEAK",
+      description: `heapDelta=${heapDeltaMB.toFixed(3)}MB listeners=${listenerDelta} timers=${liveTimers}`,
+    });
+
+    expect(heapDeltaMB).toBeLessThan(HEAP_BUDGET_MB);
+    expect(listenerDelta).toBe(0);
+    expect(liveTimers).toBe(0);
+  });
+});
