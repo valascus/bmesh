@@ -344,6 +344,35 @@ export {
   ROOT_PATH_KEY,
 } from "./group-tree/path-key";
 export type { GroupKey, GroupPath, PathKey as GroupPathKey } from "./group-tree/path-key";
+/**
+ * Pure group tree (master plan §7.2, D-9): paged group nodes keyed by path key, per-level
+ * expansion with O(1) expand-all, `group-update` patches, count-0 removal (INV-16) and the slot
+ * index space (`locate`, `displayIndexOf`, `windowDemand`, INV-18 aria helpers). Not yet wired into
+ * `createGrid`. `GroupNode`/`NodeStatus` are exported as `GroupTreeNode`/`GroupTreeNodeStatus` to
+ * avoid the legacy `GroupRow` and adapter-kit `GroupNode` names.
+ */
+export {
+  compareGroupKeys,
+  createGroupTree,
+  groupTreeAriaRowIndex,
+  isExpandedIn,
+} from "./group-tree/group-tree";
+export type {
+  CreateGroupTreeOptions,
+  ExpansionDefault,
+  ExpansionState,
+  GroupNode as GroupTreeNode,
+  GroupTree,
+  GroupTreeAriaBands,
+  GroupTreeBlockDemand,
+  GroupTreeDisplayRow,
+  GroupTreeEntry,
+  GroupTreeNodeInput,
+  GroupTreePatchResult,
+  GroupTreeRowMove,
+  GroupUpdatePatch,
+  NodeStatus as GroupTreeNodeStatus,
+} from "./group-tree/group-tree";
 export type { AllMatchingScopeInput } from "./selection/all-matching-scope";
 export { createRequestScheduler, SchedulerCancelledError } from "./fetch/request-scheduler";
 export type { RequestScheduler, ScheduleOptions } from "./fetch/request-scheduler";
