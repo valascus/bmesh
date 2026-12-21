@@ -58,7 +58,10 @@ jobs:
 
       - name: Compare against baseline
         continue-on-error: true
-        run: bun perf/compare-perf.ts --baseline perf/baseline.json --current perf/results --max-regression 0.15 | tee perf/results/compare-perf.txt
+        run: |
+          set -o pipefail
+          mkdir -p perf/results
+          bun perf/compare-perf.ts --baseline perf/baseline.json --current perf/results --max-regression 0.15 | tee perf/results/compare-perf.txt
 
       - name: Upload perf report
         if: always()
