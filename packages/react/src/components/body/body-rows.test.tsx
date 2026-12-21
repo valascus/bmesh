@@ -301,7 +301,7 @@ describe("<BodyRows>", () => {
     expect(renderAt(253)).toBe("odd");
   });
 
-  it("delegates cell pointer and context-menu events from the row to the target cell", () => {
+  it("rows bind no pointer or context-menu handlers: the Grid element delegates them (P2 stream c)", () => {
     const snapshot = makeSnapshot({ id: "r1", amount: 10, status: "open" }, 0);
     const notified: unknown[] = [];
     const api = {
@@ -342,20 +342,13 @@ describe("<BodyRows>", () => {
     const amountCell = screen.getByRole("gridcell", { name: "r1:amount" });
     fireEvent.pointerDown(amountCell, { clientX: 1, clientY: 2 });
     fireEvent.pointerUp(amountCell);
-    expect(down).toHaveBeenCalledWith({ rowId: "r1", columnId: "amount" }, expect.anything());
-    expect(up).toHaveBeenCalledWith({ rowId: "r1", columnId: "amount" }, expect.anything());
-
-    // Events on the row's own area are not cell events.
     fireEvent.pointerDown(row);
     fireEvent.pointerCancel(row);
-    expect(down).toHaveBeenCalledTimes(1);
-    expect(cancel).not.toHaveBeenCalled();
-
     fireEvent.contextMenu(amountCell);
     fireEvent.contextMenu(row);
-    expect(notified).toEqual([
-      expect.objectContaining({ target: "cell", rowId: "r1", columnId: "amount" }),
-      expect.objectContaining({ target: "row", rowId: "r1" }),
-    ]);
+    expect(down).not.toHaveBeenCalled();
+    expect(up).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(notified).toEqual([]);
   });
 });

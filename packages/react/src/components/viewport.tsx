@@ -184,9 +184,8 @@ export const Viewport = <TRow,>({
       ref={containerRef}
       className="bmesh-viewport"
       role="rowgroup"
-      tabIndex={0}
+      tabIndex={-1}
       onScroll={handleScroll}
-      onKeyDown={interactions.onViewportKeyDown}
     >
       <Bands />
       <div

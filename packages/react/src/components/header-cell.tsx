@@ -161,6 +161,7 @@ export const HeaderCell = <TRow,>({
       data-bmesh-sort-direction={sortDirection}
       data-bmesh-reorder-zone={reorderZone}
       style={{ width, ...style }}
+      tabIndex={-1}
       onClick={handleClick}
       onContextMenu={onContextMenu}
       onPointerMove={(event) => onReorderPointerMove?.(column.id, event)}
@@ -206,7 +207,7 @@ export const HeaderCell = <TRow,>({
           aria-valuemin={minColumnWidth}
           aria-valuemax={maxColumnWidth}
           aria-valuenow={width}
-          tabIndex={0}
+          tabIndex={-1}
           className="bmesh-column-resize-handle"
           data-bmesh-header-control=""
           data-bmesh-resize-handle=""

@@ -199,10 +199,10 @@ const resolveBody = (ctx: KeyContext, chord: KeyChord, key: string): GridCommand
       }
     }
     if (kind === "data" && ctx.hasDetail && !chord.shift && !chord.mod) {
-      if (key === "ArrowRight" && !ctx.expanded && ctx.columnIndex === lastColumn(ctx)) {
+      if (key === "ArrowRight" && !ctx.expanded) {
         return { type: "toggle-detail" };
       }
-      if (key === "ArrowLeft" && ctx.expanded && ctx.columnIndex === 0) {
+      if (key === "ArrowLeft" && ctx.expanded) {
         return { type: "toggle-detail" };
       }
     }

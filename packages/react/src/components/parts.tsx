@@ -499,6 +499,7 @@ const Grid = <TRow,>({
   return (
     <GridRuntimeContext.Provider value={runtime}>
       <div
+        ref={interactions.attachGrid}
         className="bmesh"
         role={role}
         data-bmesh-root=""

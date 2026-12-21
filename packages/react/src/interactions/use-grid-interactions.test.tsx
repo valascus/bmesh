@@ -277,10 +277,11 @@ describe("useGridInteractions", () => {
       ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
     ]).toEqual(["r1", "r2", "r3"]);
 
+    // D-22 default `escape: "clear-range"`: Escape never clears the row selection.
     fireEvent.keyDown(viewport, { key: "Escape" });
     expect([
       ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
-    ]).toEqual([]);
+    ]).toEqual(["r1", "r2", "r3"]);
   });
 
   it("Ctrl/Cmd+A selects loaded rows; a second press escalates to all-matching when supported", () => {

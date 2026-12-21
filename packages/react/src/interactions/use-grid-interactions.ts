@@ -1,14 +1,44 @@
-import type { CellRef, GridApi, RangeSelection, Selection } from "@bmesh/core";
-import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
+/**
+ * The grid's command executor (master plan §8.17, §8.20, D-22). One set of delegated listeners on
+ * the Grid element (`delegated-events.ts`) feeds the pure key map (`keyboard-map.ts`) and the
+ * click policy; the roving focus controller (`focus-controller.ts`) moves focus imperatively.
+ */
+import {
+  editSeamsOf,
+  interactionOf,
+  resolveInteractionOptions,
+  type CellRef,
+  type GridApi,
+  type GridSnapshot,
+  type RangeSelection,
+  type ResolvedInteractionOptions,
+  type Selection,
+} from "@bmesh/core";
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { useEffect, useMemo, useRef } from "react";
+import { gridOptionsOf } from "../hooks/grid-options";
 import { buildTsvForRange } from "./copy-tsv";
 import { cssEscape } from "./css-escape";
+import { attachDelegatedEvents } from "./delegated-events";
+import {
+  createFocusController,
+  targetOfElement,
+  type FocusControllerRuntime,
+} from "./focus-controller";
+import {
+  chordOf,
+  resolveKey,
+  type FocusRowKind,
+  type FocusTarget,
+  type GridCommand,
+} from "./keyboard-map";
 import {
   formatBlockedCopyAnnouncement,
   formatCopiedCellsAnnouncement,
   formatLiveAnnouncement,
 } from "./live-announcements";
 import {
+  clearRangeSelection,
   clearSelectionWithEscape,
   dragRangeSelection,
   extendRangeSelection,
@@ -17,15 +47,43 @@ import {
   startRangeSelection,
   toggleRowSelection,
 } from "./selection-reducer";
-import { getVisibleCellNavigationTarget, getVisibleColumnIds } from "./visible-cell-navigation";
+import { getVisibleColumnIds } from "./visible-cell-navigation";
 
 export interface UseGridInteractionsOptions {
   hasDetailRows?: boolean;
   onAnnounce?: (message: string) => void;
 }
 
+interface KeyEventLike {
+  readonly key: string;
+  readonly shiftKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly altKey: boolean;
+  readonly target: EventTarget | null;
+  readonly defaultPrevented?: boolean;
+  readonly isComposing?: boolean;
+  preventDefault(): void;
+}
+
+interface ClickEventLike {
+  readonly shiftKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly metaKey: boolean;
+  readonly altKey: boolean;
+  readonly detail: number;
+  readonly target: EventTarget | null;
+}
+
+export interface GridInteractions extends GridInteractionHandlers {
+  /** Ref callback for the Grid element: attaches the delegated listeners and the roving focus. */
+  attachGrid(element: HTMLElement | null): void;
+  readonly focus: FocusControllerRuntime;
+}
+
+/** Entry points outside the Grid-element delegation (portal-rendered custom cells, tests). */
 export interface GridInteractionHandlers {
-  onViewportKeyDown(event: KeyboardEvent<HTMLElement>): void;
+  onViewportKeyDown(event: ReactKeyboardEvent<HTMLElement>): void;
   onRowClick(rowId: string, event: MouseEvent<HTMLElement>): void;
   onCellPointerDown(cell: CellRef, event: PointerEvent<HTMLElement>): void;
   onCellPointerMove(cell: CellRef, event: PointerEvent<HTMLElement>): void;
@@ -40,23 +98,15 @@ interface PendingPointerRange {
   dragging: boolean;
 }
 
-const interactiveSelector = ["button", "a", "input", "textarea", "select", '[role="button"]'].join(
-  ",",
-);
+/** Inner controls of a cell (also counted when forced to `tabIndex=-1`). */
+const INNER_CONTROL = "a[href],button,input,select,textarea,[data-bmesh-interactive]";
+const EDITOR = "[data-bmesh-editor]";
+const MENU = '[role="menu"],[role="dialog"],[role="listbox"]';
 
-const isInteractiveTarget = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.closest(interactiveSelector) !== null;
-
-const firstLoadedCell = <TRow>(api: GridApi<TRow>): CellRef | undefined => {
-  const snapshot = api.getSnapshot();
-  const rowId = snapshot.rowIdByIndex[0];
-  const columnId = getVisibleColumnIds(snapshot)[0];
-  if (rowId === undefined || columnId === undefined) return undefined;
-  return { rowId, columnId };
+const getNavigableRowIds = <TRow>(snapshot: GridSnapshot<TRow>): readonly string[] => {
+  if (snapshot.rows.length === 0) return snapshot.rowIdByIndex;
+  return snapshot.rows.filter((row) => row.kind !== "detail").map((row) => row.rowId);
 };
-
-const focusedOrFirstLoadedCell = <TRow>(api: GridApi<TRow>): CellRef | undefined =>
-  api.getSnapshot().focusedCell ?? firstLoadedCell(api);
 
 const selectableDataRowIds = <TRow>(api: GridApi<TRow>): string[] => {
   const snapshot = api.getSnapshot();
@@ -64,31 +114,11 @@ const selectableDataRowIds = <TRow>(api: GridApi<TRow>): string[] => {
   return snapshot.rows.flatMap((row) => (row.kind === "data" ? [row.rowId] : []));
 };
 
-type DetailInteractionApi<TRow> = GridApi<TRow> & {
-  toggleDetail?: (rowId: string) => unknown;
-};
+type DetailInteractionApi<TRow> = GridApi<TRow> & { toggleDetail?: (rowId: string) => unknown };
 
-const isDetailExpanded = <TRow>(api: GridApi<TRow>, rowId: string): boolean => {
-  const snapshot = api.getSnapshot();
-  if (
-    snapshot.rows.some((row) => row.kind === "detail" && row.parentRowId === rowId) ||
-    api.getState().expandedDetail.includes(rowId)
-  ) {
-    return true;
-  }
-  return false;
-};
-
-const toggleDetail = <TRow>(api: GridApi<TRow>, rowId: string): boolean => {
-  const detailApi = api as DetailInteractionApi<TRow>;
-  if (typeof detailApi.toggleDetail !== "function") return false;
-  detailApi.toggleDetail(rowId);
-  return true;
-};
-
-const setExplicitSelection = <TRow>(api: GridApi<TRow>, selection: Selection<TRow>): void => {
-  api.setSelection(selection);
-};
+const isDetailExpanded = <TRow>(api: GridApi<TRow>, rowId: string): boolean =>
+  api.getSnapshot().rows.some((row) => row.kind === "detail" && row.parentRowId === rowId) ||
+  api.getState().expandedDetail.includes(rowId);
 
 const selectedRangeForCopy = <TRow>(api: GridApi<TRow>): RangeSelection | undefined => {
   const snapshot = api.getSnapshot();
@@ -100,254 +130,626 @@ const selectedRangeForCopy = <TRow>(api: GridApi<TRow>): RangeSelection | undefi
   return { anchor: focused, focus: focused };
 };
 
+const hasMultiCellRange = <TRow>(selection: Selection<TRow>): boolean =>
+  selection.kind === "explicit" &&
+  (selection.ranges ?? []).some(
+    (range) =>
+      range.anchor.rowId !== range.focus.rowId || range.anchor.columnId !== range.focus.columnId,
+  );
+
+const asElement = (target: EventTarget | null): Element | null =>
+  target !== null && typeof (target as Element).closest === "function" ? (target as Element) : null;
+
+export const interactionPolicyOf = <TRow>(api: GridApi<TRow>): ResolvedInteractionOptions<TRow> =>
+  resolveInteractionOptions(gridOptionsOf(api).get("interaction"));
+
 export const useGridInteractions = <TRow>(
   api: GridApi<TRow>,
   options: UseGridInteractionsOptions = {},
-): GridInteractionHandlers => {
-  const pendingPointerRangeRef = useRef<PendingPointerRange | undefined>(undefined);
+): GridInteractions => {
   // Latest options without changing the handlers' identity: rows and cells are memoised on it.
   const optionsRef = useRef(options);
   optionsRef.current = options;
-
   // INV-13: async work (the clipboard promise) must not touch the app after unmount.
   const disposedRef = useRef(false);
+  const handlers = useMemo(() => createGridInteractions(api, optionsRef, disposedRef), [api]);
   useEffect(() => {
     disposedRef.current = false;
     return () => {
       disposedRef.current = true;
     };
   }, []);
-
-  return useMemo(() => createHandlers(api, optionsRef, pendingPointerRangeRef, disposedRef), [api]);
+  return handlers;
 };
 
-const createHandlers = <TRow>(
+export const createGridInteractions = <TRow>(
   api: GridApi<TRow>,
   optionsRef: { readonly current: UseGridInteractionsOptions },
-  pendingPointerRangeRef: { current: PendingPointerRange | undefined },
-  disposedRef: { readonly current: boolean },
-): GridInteractionHandlers => {
-  const announce = (message: string): void => {
-    optionsRef.current.onAnnounce?.(message);
-  };
+  disposedRef: { readonly current: boolean } = { current: false },
+): GridInteractions => {
+  let pending: PendingPointerRange | undefined;
+  let detach: (() => void) | undefined;
 
-  const copySelection = (event: KeyboardEvent<HTMLElement>): void => {
+  const focus = createFocusController({
+    rowIds: () => getNavigableRowIds(api.getSnapshot()),
+    columnIds: () => getVisibleColumnIds(api.getSnapshot()),
+    onCellFocus: (rowId, columnId) => {
+      const focused = api.getSnapshot().focusedCell;
+      if (focused?.rowId === rowId && focused.columnId === columnId) return;
+      api.focusCell(rowId, columnId);
+    },
+    scrollToRow: (rowId) => {
+      api.scrollToRow(rowId);
+    },
+  });
+
+  const announce = (message: string): void => optionsRef.current.onAnnounce?.(message);
+  const policy = (): ResolvedInteractionOptions<TRow> => interactionPolicyOf(api);
+
+  const copySelection = (): void => {
     const range = selectedRangeForCopy(api);
+    const snapshot = api.getSnapshot();
+    const format = { messages: snapshot.messages, locale: snapshot.locale };
     if (!range) {
-      event.preventDefault();
-      const emptySnapshot = api.getSnapshot();
-      announce(
-        formatLiveAnnouncement(
-          { kind: "copyEmpty" },
-          { messages: emptySnapshot.messages, locale: emptySnapshot.locale },
-        ),
-      );
+      announce(formatLiveAnnouncement({ kind: "copyEmpty" }, format));
       return;
     }
-    event.preventDefault();
-    const snapshot = api.getSnapshot();
     const result = buildTsvForRange({ api, snapshot, range });
     if (!result.ok) {
-      announce(
-        formatBlockedCopyAnnouncement({ messages: snapshot.messages, locale: snapshot.locale }),
-      );
+      announce(formatBlockedCopyAnnouncement(format));
       return;
     }
-    if (navigator.clipboard?.writeText) {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(result.tsv).then(
         () => {
           if (disposedRef.current) return;
-          const copied = formatCopiedCellsAnnouncement(result.cellCount, {
-            messages: snapshot.messages,
-            locale: snapshot.locale,
-            ...(result.skippedRowCount !== undefined
-              ? { skippedRowCount: result.skippedRowCount }
-              : {}),
-          });
-          announce(copied);
+          announce(
+            formatCopiedCellsAnnouncement(result.cellCount, {
+              ...format,
+              ...(result.skippedRowCount !== undefined
+                ? { skippedRowCount: result.skippedRowCount }
+                : {}),
+            }),
+          );
         },
         () => {
-          // Clipboard permission denied or document not focused: nothing was copied, so there is
-          // nothing to announce. Swallowed so it never becomes an unhandled rejection.
+          // Clipboard permission denied or document not focused: nothing was copied.
         },
       );
     }
   };
 
-  return {
-    onViewportKeyDown(event) {
-      if (event.target !== event.currentTarget && isInteractiveTarget(event.target)) return;
-      const isModifier = event.ctrlKey || event.metaKey;
-      const key = event.key;
+  const selectAllMatching = (): void => {
+    const snapshot = api.getSnapshot();
+    const rowIds = selectableDataRowIds(api);
+    const sel = snapshot.selection;
+    const allLoadedSelected =
+      sel.kind === "explicit" && rowIds.length > 0 && rowIds.every((id) => sel.rowIds.has(id));
+    if (allLoadedSelected || sel.kind === "all-matching") {
+      if (api.getCapabilities().selectAllAcrossPages) api.selectAllMatching();
+      return;
+    }
+    const current = sel.kind === "explicit" ? sel : undefined;
+    api.setSelection({
+      kind: "explicit",
+      rowIds: new Set(rowIds),
+      ...(current?.ranges ? { ranges: current.ranges } : {}),
+      ...(rowIds[0] ? { rowAnchorId: rowIds[0] } : {}),
+    });
+  };
 
-      if (isModifier && key.toLowerCase() === "a") {
-        event.preventDefault();
-        const snapshot = api.getSnapshot();
-        const rowIds = selectableDataRowIds(api);
-        const sel = snapshot.selection;
-        const allLoadedSelected =
-          sel.kind === "explicit" && rowIds.length > 0 && rowIds.every((id) => sel.rowIds.has(id));
-        const alreadyAllMatching = sel.kind === "all-matching";
-        if (allLoadedSelected || alreadyAllMatching) {
-          if (api.getCapabilities().selectAllAcrossPages) {
-            api.selectAllMatching();
-          }
-          // No capability: second press is a no-op (stay on the loaded explicit set).
+  // ── Focus context ──
+
+  const controlKeys = (): string[] => {
+    const grid = focus.grid();
+    if (grid === null) return [];
+    return Array.from(
+      grid.querySelectorAll<HTMLElement>("[data-bmesh-state]:not([data-bmesh-state='loading'])"),
+    ).flatMap((row) => {
+      const key = row.getAttribute("data-bmesh-state");
+      return key && row.querySelector("[data-bmesh-state-cell]") ? [key] : [];
+    });
+  };
+
+  /** The target a key acts on: the focused element, else the grid's focused cell. */
+  const currentTarget = (eventTarget: EventTarget | null): FocusTarget | undefined => {
+    const element = asElement(eventTarget);
+    if (element !== null) {
+      const adopted = targetOfElement(element);
+      if (adopted !== undefined) {
+        focus.adopt(element);
+        return adopted.target;
+      }
+    }
+    const active = focus.active();
+    if (active !== undefined && (element === null || focus.grid() === null)) return active;
+    const snapshot = api.getSnapshot();
+    const focused = snapshot.focusedCell;
+    if (focused) return { kind: "cell", ...focused };
+    const rowId = getNavigableRowIds(snapshot)[0];
+    const columnId = getVisibleColumnIds(snapshot)[0];
+    if (rowId !== undefined && columnId !== undefined) return { kind: "cell", rowId, columnId };
+    return active;
+  };
+
+  const rowKindOf = (target: FocusTarget): FocusRowKind => {
+    if (target.kind === "header") return "header";
+    if (target.kind === "control-row") return "control";
+    const kind = api.getRenderRow(target.rowId)?.kind as string | undefined;
+    if (kind === "group") return "group";
+    if (kind === "child") return "child";
+    return "data";
+  };
+
+  const runCommand = (command: GridCommand, target: FocusTarget, event: KeyEventLike): void => {
+    const snapshot = api.getSnapshot();
+    const rowIds = getNavigableRowIds(snapshot);
+    const columnIds = getVisibleColumnIds(snapshot);
+    const controls = controlKeys();
+    const element = focus.elementOf(target);
+    switch (command.type) {
+      case "move": {
+        let next: FocusTarget | undefined;
+        if (command.row < 0) {
+          const columnId = columnIds[command.column];
+          if (columnId !== undefined) next = { kind: "header", columnId };
+        } else if (command.row < controls.length) {
+          const rowKey = controls[command.row];
+          if (rowKey !== undefined) next = { kind: "control-row", rowKey };
+        } else {
+          const rowId = rowIds[command.row - controls.length];
+          const columnId = columnIds[command.column];
+          if (rowId !== undefined && columnId !== undefined)
+            next = { kind: "cell", rowId, columnId };
+        }
+        if (next === undefined) return;
+        if (command.extend && next.kind === "cell" && target.kind === "cell") {
+          api.setSelection(
+            extendRangeSelection(
+              snapshot.selection,
+              { rowId: next.rowId, columnId: next.columnId },
+              { rowId: target.rowId, columnId: target.columnId },
+            ),
+          );
+        }
+        if (!focus.moveTo(next) && next.kind === "cell") return;
+        if (next.kind === "cell") api._notifyRowFocus(next.rowId, "keyboard");
+        return;
+      }
+      case "sort":
+        element?.dispatchEvent(
+          new MouseEvent("click", { bubbles: true, cancelable: true, shiftKey: command.multi }),
+        );
+        return;
+      case "select-all": {
+        const checkbox = element?.querySelector<HTMLElement>('input[type="checkbox"]');
+        if (checkbox) checkbox.click();
+        else selectAllMatching();
+        return;
+      }
+      case "select-all-matching":
+        selectAllMatching();
+        return;
+      case "toggle-row-selection":
+        if (target.kind === "cell") {
+          api.setSelection(toggleRowSelection(snapshot.selection, target.rowId));
+        }
+        return;
+      case "toggle-group-selection":
+        element
+          ?.closest("[data-bmesh-row-id]")
+          ?.querySelector<HTMLElement>('input[type="checkbox"]')
+          ?.click();
+        return;
+      case "range-from-anchor":
+        if (target.kind === "cell") {
+          api.setSelection(
+            extendRowSelection(snapshot.selection, target.rowId, (anchorId, focusId) =>
+              api.getRowRangeIds(anchorId, focusId),
+            ),
+          );
+        }
+        return;
+      case "expand-group":
+      case "collapse-group":
+      case "toggle-group":
+        if (target.kind === "cell") api.toggleGroup(target.rowId);
+        return;
+      case "toggle-detail":
+        if (target.kind === "cell") {
+          (api as DetailInteractionApi<TRow>).toggleDetail?.(target.rowId);
+        }
+        return;
+      case "edit":
+        if (target.kind === "cell") {
+          editSeamsOf(api).activate(target.rowId, target.columnId, command.trigger);
+        }
+        return;
+      case "enter-widget":
+        focus.enterWidget();
+        return;
+      case "exit-widget":
+        focus.exitWidget();
+        return;
+      case "open-row":
+        if (target.kind === "cell") interactionOf(api).setOpenRow(target.rowId, "enter");
+        return;
+      case "run-control":
+        element?.querySelector<HTMLElement>(INNER_CONTROL)?.click();
+        return;
+      case "copy":
+        copySelection();
+        return;
+      case "escape": {
+        const selection = snapshot.selection;
+        if (command.clear === "range-then-selection") {
+          api.setSelection(clearSelectionWithEscape(selection));
+        } else if (selection.kind === "explicit" && (selection.ranges?.length ?? 0) > 0) {
+          api.setSelection(clearRangeSelection(selection));
+        }
+        return;
+      }
+      case "open-column-menu": {
+        const trigger =
+          element?.querySelector<HTMLElement>("[data-bmesh-header-control] [aria-haspopup]") ??
+          element?.querySelector<HTMLElement>("[data-bmesh-header-control] button");
+        if (trigger) {
+          focus.rememberOrigin();
+          trigger.click();
+        }
+        return;
+      }
+      case "context-menu": {
+        focus.rememberOrigin();
+        // Without an attached Grid element, resolve the cell from the event's scope.
+        const scope = asElement(event.target);
+        const fallback =
+          element === null && target.kind === "cell" && scope !== null
+            ? (scope.querySelector<HTMLElement>(
+                `[data-bmesh-row-id="${cssEscape(target.rowId)}"] [data-bmesh-column-id="${cssEscape(target.columnId)}"]`,
+              ) ??
+              scope.querySelector<HTMLElement>(`[data-bmesh-row-id="${cssEscape(target.rowId)}"]`))
+            : null;
+        const rect = (element ?? fallback ?? focus.grid() ?? scope)?.getBoundingClientRect();
+        const anchor = rect
+          ? { x: rect.left, y: rect.bottom, width: rect.width, height: rect.height }
+          : { x: 0, y: 0, width: 0, height: 0 };
+        if (target.kind === "header") {
+          element?.dispatchEvent(
+            new MouseEvent("contextmenu", {
+              bubbles: true,
+              cancelable: true,
+              clientX: anchor.x,
+              clientY: anchor.y,
+            }),
+          );
           return;
         }
-        const current = sel.kind === "explicit" ? sel : undefined;
-        setExplicitSelection(api, {
-          kind: "explicit",
-          rowIds: new Set(rowIds),
-          ...(current?.ranges ? { ranges: current.ranges } : {}),
-          ...(rowIds[0] ? { rowAnchorId: rowIds[0] } : {}),
-        });
-        return;
-      }
-
-      if (isModifier && key.toLowerCase() === "c") {
-        copySelection(event);
-        return;
-      }
-
-      if (key === "Escape") {
-        event.preventDefault();
-        setExplicitSelection(api, clearSelectionWithEscape(api.getSnapshot().selection));
-        return;
-      }
-
-      if (key === "ContextMenu" || (event.shiftKey && key === "F10")) {
-        event.preventDefault();
-        const focused = focusedOrFirstLoadedCell(api);
-        if (!focused) return;
-        const target = event.currentTarget;
-        // Scope the lookup to the focused row so the anchor is the focused cell, not the first
-        // row's cell for that column. Escape both ids since row/column ids are user-controlled.
-        const rowSelector = `[data-bmesh-row-id="${cssEscape(focused.rowId)}"]`;
-        const cellElement =
-          target.querySelector<HTMLElement>(
-            `${rowSelector} [data-bmesh-column-id="${cssEscape(focused.columnId)}"]`,
-          ) ?? target.querySelector<HTMLElement>(rowSelector);
-        const rect = (cellElement ?? target).getBoundingClientRect();
-        api._notifyContextMenu({
-          target: "cell",
-          rowId: focused.rowId,
-          columnId: focused.columnId,
-          anchor: { x: rect.left, y: rect.bottom, width: rect.width, height: rect.height },
-        });
-        return;
-      }
-
-      if (
-        key !== "ArrowUp" &&
-        key !== "ArrowDown" &&
-        key !== "ArrowLeft" &&
-        key !== "ArrowRight" &&
-        key !== "Home" &&
-        key !== "End" &&
-        key !== "PageUp" &&
-        key !== "PageDown"
-      ) {
-        return;
-      }
-
-      const current = focusedOrFirstLoadedCell(api);
-      if (!current) return;
-      const snapshot = api.getSnapshot();
-      const currentRenderRow = api.getRenderRow(current.rowId);
-      if (currentRenderRow?.kind === "group") {
-        const shouldExpand = key === "ArrowRight" && !currentRenderRow.expanded;
-        const shouldCollapse = key === "ArrowLeft" && currentRenderRow.expanded;
-        if (shouldExpand || shouldCollapse) {
-          event.preventDefault();
-          api.toggleGroup(current.rowId);
-          return;
+        if (target.kind === "cell") {
+          api._notifyContextMenu({
+            target: "cell",
+            rowId: target.rowId,
+            columnId: target.columnId,
+            anchor,
+          });
         }
+        return;
       }
-      if (currentRenderRow?.kind === "data") {
-        const detailExpanded = isDetailExpanded(api, current.rowId);
-        const shouldExpand =
-          key === "ArrowRight" && !detailExpanded && optionsRef.current.hasDetailRows;
-        const shouldCollapse = key === "ArrowLeft" && detailExpanded;
-        if ((shouldExpand || shouldCollapse) && toggleDetail(api, current.rowId)) {
-          event.preventDefault();
-          return;
-        }
-      }
-      const target = getVisibleCellNavigationTarget(snapshot, current, {
-        key,
-        ctrlKey: event.ctrlKey,
-        metaKey: event.metaKey,
-      });
-      if (!target) return;
+      case "none":
+      case "noop":
+        return;
+    }
+    void event;
+  };
 
-      event.preventDefault();
+  const handleKeyDown = (event: KeyEventLike): void => {
+    if (event.defaultPrevented) return;
+    const element = asElement(event.target);
+    if (element?.closest(EDITOR) || element?.closest(MENU)) return;
+    // A control outside any roving cell (app chrome, a portal) owns its keys.
+    if (element?.closest(INNER_CONTROL) && targetOfElement(element) === undefined) return;
+    const target = currentTarget(event.target);
+    if (target === undefined) return;
+    const snapshot = api.getSnapshot();
+    const rowIds = getNavigableRowIds(snapshot);
+    const columnIds = getVisibleColumnIds(snapshot);
+    const controls = controlKeys();
+    const rowKind = rowKindOf(target);
+    const cellElement = focus.elementOf(target);
+    const columnId = target.kind === "control-row" ? undefined : target.columnId;
+    const rowIndex =
+      target.kind === "header"
+        ? -1
+        : target.kind === "control-row"
+          ? Math.max(0, controls.indexOf(target.rowKey))
+          : controls.length + rowIds.indexOf(target.rowId);
+    if (target.kind === "cell" && rowIds.indexOf(target.rowId) < 0) return;
+    const grid = focus.grid();
+    const renderRow = target.kind === "cell" ? api.getRenderRow(target.rowId) : undefined;
+    const editState =
+      target.kind === "cell"
+        ? editSeamsOf(api).getCellEditState(target.rowId, target.columnId)
+        : undefined;
+    // Widget mode: focus is on a nested control of the active cell.
+    const widgetMode =
+      cellElement !== null &&
+      element !== null &&
+      element !== cellElement &&
+      cellElement.contains(element);
+    const column =
+      columnId === undefined || typeof api.getNormalizedColumns !== "function"
+        ? undefined
+        : api.getNormalizedColumns().find((candidate) => candidate.id === columnId);
+    const command = resolveKey(
+      {
+        rowKind,
+        rowIndex,
+        columnIndex: columnId === undefined ? 0 : Math.max(0, columnIds.indexOf(columnId)),
+        rowCount: controls.length + rowIds.length,
+        columnCount: columnIds.length,
+        viewportHeight: snapshot.viewport.containerHeight,
+        rowHeight: snapshot.viewport.rowHeight,
+        rtl: grid?.closest("[dir]")?.getAttribute("dir") === "rtl",
+        editorOpen: editState?.phase === "editing",
+        menuOpen: false,
+        widgetMode,
+        selectionColumn:
+          cellElement?.getAttribute("data-bmesh-column-type") === "selection" ||
+          (rowKind === "header" && cellElement?.querySelector('input[type="checkbox"]') != null),
+        sortable:
+          rowKind === "header" &&
+          column !== undefined &&
+          (column.kind !== "schema" ||
+            (column.column as { sortable?: boolean }).sortable !== false),
+        editable:
+          target.kind === "cell" && rowKind === "data" && editSeamsOf(api).hasController()
+            ? editSeamsOf(api).canEdit(target.rowId, target.columnId)
+            : false,
+        innerControls: cellElement?.querySelectorAll(INNER_CONTROL).length ?? 0,
+        expanded:
+          renderRow?.kind === "group"
+            ? renderRow.expanded
+            : target.kind === "cell"
+              ? isDetailExpanded(api, target.rowId)
+              : false,
+        hasDetail: optionsRef.current.hasDetailRows === true,
+        parentRowIndex: undefined,
+        escape: policy().escape,
+        composing: event.isComposing === true,
+      },
+      chordOf(event),
+    );
+    if (command.type === "none") {
+      // Tab leaves the grid: make sure no nested control is a stop before the browser moves on.
+      if (event.key === "Tab") focus.ensureTabStop();
+      return;
+    }
+    event.preventDefault();
+    runCommand(command, target, event);
+  };
+
+  // ── Pointer and click ──
+
+  const cellRefOf = (eventTarget: EventTarget | null): CellRef | undefined => {
+    const element = asElement(eventTarget);
+    const resolved = element === null ? undefined : targetOfElement(element);
+    return resolved?.target.kind === "cell"
+      ? { rowId: resolved.target.rowId, columnId: resolved.target.columnId }
+      : undefined;
+  };
+
+  const isInteractive = (eventTarget: EventTarget | null): boolean => {
+    const element = asElement(eventTarget);
+    return element !== null && element.closest(policy().interactiveSelector) !== null;
+  };
+
+  const isDataRow = (rowId: string): boolean => {
+    const kind = api.getRenderRow(rowId)?.kind as string | undefined;
+    return kind === undefined || kind === "data" || kind === "child";
+  };
+
+  const rowClick = (rowId: string, event: ClickEventLike): void => {
+    const snapshot = api.getSnapshot();
+    const mode = policy().rowClick;
+    if (mode === "open") {
+      // §8.17.1 exclusions: Shift, double-click, interactive target, a multi-cell range.
+      if (!event.shiftKey && event.detail <= 1 && !hasMultiCellRange(snapshot.selection)) {
+        interactionOf(api).setOpenRow(rowId, "click");
+      }
+    } else if (mode === "replace") {
       if (event.shiftKey) {
-        setExplicitSelection(api, extendRangeSelection(snapshot.selection, target, current));
-      }
-      api.focusCell(target.rowId, target.columnId);
-    },
-
-    onRowClick(rowId, event) {
-      const snapshot = api.getSnapshot();
-      if (event.shiftKey) {
-        setExplicitSelection(
-          api,
-          // Resolve the Shift-range against the full cache so the anchor can be outside the
-          // mounted window; fall back to single-row replace when an endpoint is unresolvable.
+        api.setSelection(
           extendRowSelection(snapshot.selection, rowId, (anchorId, focusId) =>
             api.getRowRangeIds(anchorId, focusId),
           ),
         );
       } else if (event.ctrlKey || event.metaKey) {
-        setExplicitSelection(api, toggleRowSelection(snapshot.selection, rowId));
+        api.setSelection(toggleRowSelection(snapshot.selection, rowId));
       } else {
-        setExplicitSelection(api, replaceRowSelection(snapshot.selection, rowId));
+        api.setSelection(replaceRowSelection(snapshot.selection, rowId));
       }
-      api._notifyRowClick(rowId, {
-        shift: event.shiftKey,
-        ctrl: event.ctrlKey,
-        meta: event.metaKey,
-        alt: event.altKey,
-      });
-    },
+    } else if (mode === "toggle") {
+      api.setSelection(toggleRowSelection(snapshot.selection, rowId));
+    }
+    api._notifyRowClick(rowId, {
+      shift: event.shiftKey,
+      ctrl: event.ctrlKey,
+      meta: event.metaKey,
+      alt: event.altKey,
+    });
+  };
 
-    onCellPointerDown(cell, event) {
-      if (event.pointerType === "touch" || isInteractiveTarget(event.target)) return;
-      pendingPointerRangeRef.current = {
-        anchor: cell,
-        startX: event.clientX,
-        startY: event.clientY,
-        dragging: false,
-      };
-    },
+  const pointerDown = (
+    cell: CellRef,
+    event: { pointerType: string; target: EventTarget | null; clientX: number; clientY: number },
+  ): void => {
+    if (event.pointerType === "touch" || isInteractive(event.target)) return;
+    pending = { anchor: cell, startX: event.clientX, startY: event.clientY, dragging: false };
+  };
+  const pointerMove = (cell: CellRef, event: { clientX: number; clientY: number }): void => {
+    if (!pending) return;
+    const dx = event.clientX - pending.startX;
+    const dy = event.clientY - pending.startY;
+    if (!pending.dragging && Math.hypot(dx, dy) <= 3) return;
+    pending.dragging = true;
+    api.setSelection(dragRangeSelection(api.getSnapshot().selection, pending.anchor, cell));
+  };
+  const pointerUp = (cell: CellRef): void => {
+    if (!pending) return;
+    const selection = pending.dragging
+      ? dragRangeSelection(api.getSnapshot().selection, pending.anchor, cell)
+      : startRangeSelection(api.getSnapshot().selection, pending.anchor);
+    pending = undefined;
+    api.setSelection(selection);
+    focus.moveTo({ kind: "cell", ...cell }, { scroll: false });
+  };
 
-    onCellPointerMove(cell, event) {
-      const pendingPointerRange = pendingPointerRangeRef.current;
-      if (!pendingPointerRange) return;
-      const dx = event.clientX - pendingPointerRange.startX;
-      const dy = event.clientY - pendingPointerRange.startY;
-      if (!pendingPointerRange.dragging && Math.hypot(dx, dy) <= 3) return;
-      pendingPointerRange.dragging = true;
-      setExplicitSelection(
-        api,
-        dragRangeSelection(api.getSnapshot().selection, pendingPointerRange.anchor, cell),
+  // Restore after structure changes (INV-12), coalesced to one check per frame.
+  let restoreFrame: number | undefined;
+  let hadFocus = false;
+  const scheduleRestore = (): void => {
+    if (restoreFrame !== undefined || focus.grid() === null) return;
+    const raf =
+      typeof requestAnimationFrame === "function"
+        ? requestAnimationFrame
+        : (cb: () => void) => setTimeout(cb, 16) as unknown as number;
+    restoreFrame = raf(() => {
+      restoreFrame = undefined;
+      if (focus.grid() === null) return;
+      if (hadFocus) focus.restoreAfterStructureChange();
+      else focus.ensureTabStop();
+    });
+  };
+
+  const attachGrid = (element: HTMLElement | null): void => {
+    detach?.();
+    detach = undefined;
+    if (restoreFrame !== undefined) {
+      (typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : clearTimeout)(
+        restoreFrame as never,
       );
-    },
+      restoreFrame = undefined;
+    }
+    focus.attach(element);
+    if (element === null) return;
+    const detachEvents = attachDelegatedEvents(element, {
+      keydown: handleKeyDown,
+      click(event) {
+        if (event.defaultPrevented) return;
+        const cell = cellRefOf(event.target);
+        const rowId =
+          cell?.rowId ??
+          asElement(event.target)
+            ?.closest("[data-bmesh-row-id]")
+            ?.getAttribute("data-bmesh-row-id");
+        if (rowId === undefined || rowId === null || !isDataRow(rowId)) return;
+        if (asElement(event.target)?.closest('[role="columnheader"]')) return;
+        if (isInteractive(event.target)) return;
+        rowClick(rowId, event);
+      },
+      dblclick(event) {
+        const cell = cellRefOf(event.target);
+        if (cell === undefined || !isDataRow(cell.rowId) || isInteractive(event.target)) return;
+        const seams = editSeamsOf(api);
+        if (seams.hasController() && seams.canEdit(cell.rowId, cell.columnId)) {
+          seams.activate(cell.rowId, cell.columnId, "dblclick");
+          return;
+        }
+        interactionOf(api).emitRowDoubleClick(cell);
+      },
+      contextmenu(event) {
+        const element = asElement(event.target);
+        if (element?.closest('[role="columnheader"]')) return; // the header cell handles it
+        const cell = cellRefOf(event.target);
+        if (cell === undefined || !isDataRow(cell.rowId)) return;
+        const selection = api.getSnapshot().selection;
+        if (
+          policy().contextMenuSelection === "select-if-unselected" &&
+          !(selection.kind === "explicit" ? selection.rowIds.has(cell.rowId) : true)
+        ) {
+          api.setSelection(replaceRowSelection(selection, cell.rowId));
+        }
+        const cellElement = focus.elementOf({ kind: "cell", ...cell });
+        const rect = cellElement?.getBoundingClientRect();
+        focus.moveTo({ kind: "cell", ...cell }, { scroll: false });
+        focus.rememberOrigin();
+        const handled = api._notifyContextMenu({
+          target: "cell",
+          rowId: cell.rowId,
+          columnId: cell.columnId,
+          anchor: {
+            x: event.clientX,
+            y: event.clientY,
+            width: rect?.width ?? 0,
+            height: rect?.height ?? 0,
+          },
+        });
+        if (handled) event.preventDefault();
+      },
+      pointerdown(event) {
+        const cell = cellRefOf(event.target);
+        if (cell) pointerDown(cell, event);
+      },
+      pointermove(event) {
+        if (!pending) return;
+        const cell = cellRefOf(event.target);
+        if (cell) pointerMove(cell, event);
+      },
+      pointerup(event) {
+        const cell = cellRefOf(event.target);
+        if (cell) pointerUp(cell);
+        else pending = undefined;
+      },
+      pointercancel() {
+        pending = undefined;
+      },
+      copy(event) {
+        const element = asElement(event.target);
+        if (element?.closest(`${EDITOR},input,textarea,[contenteditable="true"]`)) return;
+        event.preventDefault();
+        copySelection();
+      },
+      focusin(event) {
+        hadFocus = true;
+        const element = asElement(event.target);
+        if (element === null) return;
+        const target = focus.adopt(element);
+        if (target?.kind === "cell") {
+          const focused = api.getSnapshot().focusedCell;
+          if (focused?.rowId !== target.rowId || focused.columnId !== target.columnId) {
+            if (isDataRow(target.rowId) || api.getRenderRow(target.rowId) !== undefined) {
+              api.focusCell(target.rowId, target.columnId);
+            }
+          }
+          api._notifyRowFocus(target.rowId, "mouse");
+        }
+      },
+      focusout(event) {
+        const related = event.relatedTarget;
+        const target = asElement(event.target);
+        // Focus left the grid for good (not a removed element): stop restoring it.
+        if (related instanceof Node ? !element.contains(related) : target?.isConnected === true) {
+          hadFocus = false;
+        }
+      },
+    });
+    const unsubscribe = api.subscribe(scheduleRestore);
+    detach = () => {
+      detachEvents();
+      unsubscribe();
+    };
+  };
 
-    onCellPointerUp(cell) {
-      const pendingPointerRange = pendingPointerRangeRef.current;
-      if (!pendingPointerRange) return;
-      const rangeSelection = pendingPointerRange.dragging
-        ? dragRangeSelection(api.getSnapshot().selection, pendingPointerRange.anchor, cell)
-        : startRangeSelection(api.getSnapshot().selection, pendingPointerRange.anchor);
-      pendingPointerRangeRef.current = undefined;
-      setExplicitSelection(api, rangeSelection);
-      api.focusCell(cell.rowId, cell.columnId);
-    },
-
-    onCellPointerCancel() {
-      pendingPointerRangeRef.current = undefined;
+  return {
+    attachGrid,
+    focus,
+    onViewportKeyDown: (event) => handleKeyDown(event),
+    onRowClick: (rowId, event) => rowClick(rowId, event),
+    onCellPointerDown: (cell, event) => pointerDown(cell, event),
+    onCellPointerMove: (cell, event) => pointerMove(cell, event),
+    onCellPointerUp: (cell) => pointerUp(cell),
+    onCellPointerCancel: () => {
+      pending = undefined;
     },
   };
 };

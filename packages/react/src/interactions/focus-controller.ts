@@ -1,0 +1,312 @@
+/**
+ * Roving focus (master plan §8.20, INV-12, D-35). The Grid element is one tab stop: exactly one
+ * element inside it has `tabIndex=0` (the active cell, initially the first header cell); every
+ * other cell and nested control is `tabIndex=-1`. The controller writes `tabIndex` and focus
+ * imperatively, so a focus move costs 0 React renders. Elements are looked up on demand and never
+ * cached (RK-5).
+ */
+import type { FocusTarget } from "./keyboard-map";
+import { cssEscape } from "./css-escape";
+
+export interface FocusController {
+  active(): FocusTarget | undefined;
+  moveTo(
+    target: FocusTarget,
+    options?: { readonly scroll?: boolean; readonly focus?: boolean },
+  ): boolean;
+  /** INV-12: same row id, else the same index clamped, else the first header cell. */
+  restoreAfterStructureChange(): void;
+  retainedRowId(): string | undefined;
+}
+
+export interface FocusControllerRuntime extends FocusController {
+  attach(grid: HTMLElement | null): void;
+  grid(): HTMLElement | null;
+  elementOf(target: FocusTarget): HTMLElement | null;
+  /** Adopts a focused element (focusin / click) as the active stop; returns its target. */
+  adopt(element: Element): FocusTarget | undefined;
+  /** Makes sure one element holds `tabIndex=0` and nested controls are `-1`. */
+  ensureTabStop(): void;
+  /** Whether focus is currently inside the grid. */
+  hasFocus(): boolean;
+  /** Remembers the focused element as the return point for a menu or popover. */
+  rememberOrigin(): void;
+  /** Returns focus to the remembered origin (or the active stop). */
+  returnFocus(): void;
+  enterWidget(): boolean;
+  exitWidget(): void;
+  inWidget(): boolean;
+}
+
+/** Focusable descendants that the roving model forces to `tabIndex=-1` (§8.20). */
+export const NESTED_FOCUSABLE =
+  'a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"]),[contenteditable="true"]';
+
+const HEADER_CELL = '[role="columnheader"][data-bmesh-column-id]';
+const CONTROL_CELL = "[data-bmesh-state]:not([data-bmesh-state='loading']) [data-bmesh-state-cell]";
+
+export interface FocusControllerDeps {
+  /** Body rows in roving order: their ids (data/group/child rows). */
+  readonly rowIds: () => readonly string[];
+  /** Visible column ids in visual order. */
+  readonly columnIds: () => readonly string[];
+  /** Notifies the grid state of a body-cell focus (api.focusCell). */
+  readonly onCellFocus?: (rowId: string, columnId: string) => void;
+  /** Scrolls an off-window row in (api.scrollToRow). */
+  readonly scrollToRow?: (rowId: string) => void;
+}
+
+const rowElementIn = (grid: HTMLElement, rowId: string): HTMLElement | null =>
+  grid.querySelector<HTMLElement>(`[data-bmesh-row-id="${cssEscape(rowId)}"]`);
+
+const cellIn = (row: HTMLElement, columnId: string): HTMLElement | null => {
+  for (const cell of row.querySelectorAll<HTMLElement>(
+    `[data-bmesh-column-id="${cssEscape(columnId)}"]`,
+  )) {
+    if (cell.closest("[data-bmesh-row-id]") === row) return cell;
+  }
+  return null;
+};
+
+export const targetsEqual = (a: FocusTarget | undefined, b: FocusTarget | undefined): boolean => {
+  if (a === undefined || b === undefined) return a === b;
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "header" && b.kind === "header") return a.columnId === b.columnId;
+  if (a.kind === "cell" && b.kind === "cell")
+    return a.rowId === b.rowId && a.columnId === b.columnId;
+  if (a.kind === "control-row" && b.kind === "control-row") return a.rowKey === b.rowKey;
+  return false;
+};
+
+/** The focus target an element stands for (a cell, header cell or control cell), if any. */
+export const targetOfElement = (
+  element: Element,
+): { target: FocusTarget; cell: HTMLElement } | undefined => {
+  const control = element.closest<HTMLElement>("[data-bmesh-state-cell]");
+  if (control !== null) {
+    const row = control.closest<HTMLElement>("[data-bmesh-state]");
+    const key = row?.getAttribute("data-bmesh-state");
+    if (key && key !== "loading")
+      return { target: { kind: "control-row", rowKey: key }, cell: control };
+  }
+  const header = element.closest<HTMLElement>(HEADER_CELL);
+  if (header !== null) {
+    const columnId = header.getAttribute("data-bmesh-column-id") ?? "";
+    return { target: { kind: "header", columnId }, cell: header };
+  }
+  const cell = element.closest<HTMLElement>("[data-bmesh-column-id]");
+  const row = (cell ?? element).closest<HTMLElement>("[data-bmesh-row-id]");
+  if (cell !== null && row !== null && row.contains(cell)) {
+    return {
+      target: {
+        kind: "cell",
+        rowId: row.getAttribute("data-bmesh-row-id") ?? "",
+        columnId: cell.getAttribute("data-bmesh-column-id") ?? "",
+      },
+      cell,
+    };
+  }
+  return undefined;
+};
+
+export const createFocusController = (deps: FocusControllerDeps): FocusControllerRuntime => {
+  let gridElement: HTMLElement | null = null;
+  let current: FocusTarget | undefined;
+  let stop: HTMLElement | null = null;
+  let lastRowIndex = 0;
+  let lastColumnId: string | undefined;
+  let origin: HTMLElement | null = null;
+  let widget = false;
+
+  const elementOf = (target: FocusTarget): HTMLElement | null => {
+    const grid = gridElement;
+    if (grid === null) return null;
+    switch (target.kind) {
+      case "header":
+        return grid.querySelector<HTMLElement>(
+          `[role="columnheader"][data-bmesh-column-id="${cssEscape(target.columnId)}"]`,
+        );
+      case "control-row":
+        return grid.querySelector<HTMLElement>(
+          `[data-bmesh-state="${cssEscape(target.rowKey)}"] [data-bmesh-state-cell]`,
+        );
+      case "cell": {
+        const row = rowElementIn(grid, target.rowId);
+        return row === null ? null : cellIn(row, target.columnId);
+      }
+    }
+  };
+
+  const forceNested = (root: HTMLElement): void => {
+    for (const element of root.querySelectorAll<HTMLElement>(NESTED_FOCUSABLE)) {
+      if (element === stop) continue;
+      // Roving cells themselves carry -1 already; nested controls are forced to -1.
+      if (element.tabIndex !== -1) element.tabIndex = -1;
+    }
+  };
+
+  const setStop = (element: HTMLElement): void => {
+    if (stop !== null && stop !== element && stop.isConnected) stop.tabIndex = -1;
+    stop = element;
+    if (element.tabIndex !== 0) element.tabIndex = 0;
+  };
+
+  const firstHeader = (): HTMLElement | null =>
+    gridElement?.querySelector<HTMLElement>(HEADER_CELL) ?? null;
+
+  const remember = (target: FocusTarget): void => {
+    current = target;
+    if (target.kind === "cell") {
+      lastColumnId = target.columnId;
+      const index = deps.rowIds().indexOf(target.rowId);
+      if (index >= 0) lastRowIndex = index;
+    } else if (target.kind === "header") {
+      lastColumnId = target.columnId;
+    }
+  };
+
+  const hasFocus = (): boolean => {
+    const active = gridElement?.ownerDocument.activeElement ?? null;
+    return active !== null && gridElement !== null && gridElement.contains(active);
+  };
+
+  const moveTo: FocusController["moveTo"] = (target, options = {}) => {
+    let element = elementOf(target);
+    if (element === null && target.kind === "cell") {
+      // Off-window: scroll it in; the pending focus intent focuses it once mounted.
+      if (gridElement !== null) deps.scrollToRow?.(target.rowId);
+      deps.onCellFocus?.(target.rowId, target.columnId);
+      remember(target);
+      return false;
+    }
+    if (element === null) return false;
+    widget = false;
+    remember(target);
+    setStop(element);
+    if (target.kind === "cell") deps.onCellFocus?.(target.rowId, target.columnId);
+    if (options.focus !== false) {
+      element.focus({ preventScroll: true });
+      if (options.scroll !== false && typeof element.scrollIntoView === "function") {
+        element.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    }
+    return true;
+  };
+
+  const fallbackTarget = (): FocusTarget | undefined => {
+    const rowIds = deps.rowIds();
+    const columnIds = deps.columnIds();
+    const columnId =
+      lastColumnId !== undefined && columnIds.includes(lastColumnId) ? lastColumnId : columnIds[0];
+    if (rowIds.length > 0 && columnId !== undefined) {
+      const index = Math.min(Math.max(0, lastRowIndex), rowIds.length - 1);
+      const rowId = rowIds[index];
+      if (rowId !== undefined) return { kind: "cell", rowId, columnId };
+    }
+    const header = firstHeader();
+    const headerId = header?.getAttribute("data-bmesh-column-id");
+    return headerId ? { kind: "header", columnId: headerId } : undefined;
+  };
+
+  const ensureTabStop = (): void => {
+    const grid = gridElement;
+    if (grid === null) return;
+    let element = current === undefined ? null : elementOf(current);
+    if (element === null) {
+      // Not mounted (scrolled away, removed, or nothing focused yet): the first header cell
+      // holds the stop so the Grid stays exactly one tab stop.
+      element = firstHeader() ?? grid.querySelector<HTMLElement>(CONTROL_CELL);
+      if (current === undefined && element !== null) {
+        const adopted = targetOfElement(element);
+        if (adopted) current = adopted.target;
+      }
+    }
+    if (element === null) {
+      // Headless grid without cells: the Grid element itself is the stop.
+      if (grid.tabIndex !== 0) grid.tabIndex = 0;
+      stop = grid;
+      return;
+    }
+    if (stop === grid && grid !== element) grid.removeAttribute("tabindex");
+    setStop(element);
+    for (const other of grid.querySelectorAll<HTMLElement>('[tabindex="0"]')) {
+      if (other !== element) other.tabIndex = -1;
+    }
+    forceNested(grid);
+  };
+
+  return {
+    attach(grid) {
+      gridElement = grid;
+      if (grid === null) {
+        stop = null;
+        return;
+      }
+      ensureTabStop();
+    },
+    grid: () => gridElement,
+    active: () => current,
+    moveTo,
+    elementOf,
+    adopt(element) {
+      const resolved = targetOfElement(element);
+      if (resolved === undefined) return undefined;
+      // Focus landed on a nested control: widget mode inside that cell.
+      widget = element !== resolved.cell && resolved.cell.contains(element);
+      remember(resolved.target);
+      setStop(resolved.cell);
+      return resolved.target;
+    },
+    ensureTabStop,
+    hasFocus,
+    restoreAfterStructureChange() {
+      if (gridElement === null) return;
+      const focused = hasFocus();
+      const element = current === undefined ? null : elementOf(current);
+      if (element !== null) {
+        setStop(element);
+        // Re-created element (same row id): move DOM focus back if the grid had it.
+        const active = gridElement.ownerDocument.activeElement;
+        if (!focused && (active === null || active === gridElement.ownerDocument.body)) {
+          element.focus({ preventScroll: true });
+        }
+        return;
+      }
+      const fallback = fallbackTarget();
+      if (fallback === undefined) {
+        ensureTabStop();
+        return;
+      }
+      const active = gridElement.ownerDocument.activeElement;
+      const lostFocus = active === null || active === gridElement.ownerDocument.body;
+      moveTo(fallback, { focus: lostFocus, scroll: false });
+    },
+    retainedRowId: () => (current?.kind === "cell" ? current.rowId : undefined),
+    rememberOrigin() {
+      const active = gridElement?.ownerDocument.activeElement;
+      origin = active instanceof HTMLElement && gridElement?.contains(active) ? active : stop;
+    },
+    returnFocus() {
+      const target = origin !== null && origin.isConnected ? origin : stop;
+      origin = null;
+      target?.focus({ preventScroll: true });
+    },
+    enterWidget() {
+      if (stop === null) return false;
+      const control = Array.from(
+        stop.querySelectorAll<HTMLElement>(
+          NESTED_FOCUSABLE.replace(',[tabindex]:not([tabindex="-1"])', ",[tabindex]"),
+        ),
+      ).find((element) => element !== stop && !element.hasAttribute("disabled"));
+      if (control === undefined) return false;
+      widget = true;
+      control.focus();
+      return true;
+    },
+    exitWidget() {
+      widget = false;
+      stop?.focus({ preventScroll: true });
+    },
+    inWidget: () => widget,
+  };
+};
