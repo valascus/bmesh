@@ -827,6 +827,37 @@ describe("P2 render layer gates (INV-9)", () => {
     expect(firstRow.querySelectorAll("[role='gridcell']").length).toBeLessThanOrEqual(budget);
   });
 
+  it("T-RN-12 visible-first: a cold commit mounts visible columns; an h-scroll fills them first", async () => {
+    const ctx = await mount();
+    const cellsOf = (row: HTMLElement): number =>
+      row.querySelectorAll(".bmesh-row-inner > [role='gridcell']").length;
+    const full = cellsOf(bodyRows()[0]!);
+    const mountedBefore = bodyRows().length;
+    // A sort enters every row at once (cold): run the scheduler, but not the fill's timer.
+    await act(async () => {
+      ctx.api().setSort([{ field: "amount", direction: "desc" }]);
+    });
+    for (let i = 0; i < 20; i += 1) {
+      await act(async () => {
+        scheduler.tick();
+        await drainMicrotasks();
+      });
+    }
+    const cold = bodyRows();
+    expect(cold.length).toBeGreaterThan(0);
+    // Visible rows only (overscan waits for the fill), visible columns only.
+    expect(cold.length).toBeLessThan(mountedBefore);
+    for (const row of cold) expect(cellsOf(row)).toBeLessThan(full);
+
+    // The first horizontal scroll fills every row before the frame paints (no missing column).
+    await act(async () => {
+      scrollTo(viewportEl().scrollTop, 900);
+      await drainMicrotasks();
+    });
+    for (const row of bodyRows()) expect(cellsOf(row)).toBe(full);
+    expect(bodyRows().length).toBe(mountedBefore);
+  });
+
   it("T-RN-05 a focus move re-renders ≤ 2 cells", async () => {
     const ctx = await mount();
     const api = ctx.api();

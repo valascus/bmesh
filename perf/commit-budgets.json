@@ -1,8 +1,8 @@
 {
   "mount (100k rows)": {
-    "commits": 3,
+    "commits": 4,
     "cellRenders": 78,
-    "rowRenders": 39,
+    "rowRenders": 69,
     "adapterCalls": 2
   },
   "vertical scroll: 1 row": {
@@ -60,9 +60,9 @@
     "adapterCalls": 0
   },
   "sort change: amount desc": {
-    "commits": 2,
+    "commits": 3,
     "cellRenders": 78,
-    "rowRenders": 39,
+    "rowRenders": 69,
     "adapterCalls": 1
   },
   "live: 500 cell patches on visible rows": {

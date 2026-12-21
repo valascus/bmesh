@@ -71,12 +71,12 @@ const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
  * Visible-first commits (phase v2-02 §4.2, PF-MOUNT / PF-SCROLL). A row that enters the window
  * mounts only the columns the viewport shows (plus one each side); the rest of the column window
  * fills in ONE non-urgent commit once the window has been still for `FILL_DELAY_MS`. A "cold"
- * commit (mount, a query change, a jump: more than `COLD_ROWS` rows enter at once) also leaves out
+ * commit (mount, a query change, a jump: more than `COLD_ROWS` rows enter at once; a 1-row or 10-row scroll is never cold) also leaves out
  * the entering overscan rows until that fill. A horizontal scroll with unfilled rows fills them
  * synchronously, before the frame paints, so h-scroll never meets a missing column.
  */
 const FILL_DELAY_MS = 120;
-const COLD_ROWS = 15;
+const COLD_ROWS = 24;
 
 interface SeenRow {
   /** The fill epoch the row entered in: the row is filled once the epoch moves past it. */
