@@ -418,3 +418,13 @@ export type {
   PrefetchDirection,
   ResolveBlockCachePolicyContext,
 } from "./fetch/block-cache";
+/** Geometry host (§7.8): the shell attaches DOM measurements; rects derive from grid state. */
+export { createGeometryHost, geometryOf, sameLayout } from "./geometry/geometry-host";
+export type {
+  GeometryHost,
+  GeometryMeasurements,
+  GeometryProvider,
+  GridGeometryApi,
+  GridLayout,
+  GridRect,
+} from "./geometry/geometry-host";
