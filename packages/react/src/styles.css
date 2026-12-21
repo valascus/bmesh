@@ -1,21 +1,10 @@
-.bmesh {
-  position: relative;
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  min-block-size: 0;
-  min-inline-size: 0;
-  contain: content;
-}
+/*
+ * @bmesh/react structural CSS. Fenced per P2 stream (phase v2-02 §3) so streams edit disjoint
+ * sections. Within a section, rules keep their original relative order (same-specificity
+ * cascade); sections touch disjoint properties of shared elements, so their order is free.
+ */
 
-.bmesh-header {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 2;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  inline-size: 100%;
-}
-
+/* ==== BEGIN section (a): data path, rows, cells — owner: P2 stream (a) ==== */
 .bmesh-header-main,
 .bmesh-row-main {
   position: relative;
@@ -41,47 +30,6 @@
      covers header cells and any cell rendered outside a .bmesh-row (e.g. group cells). */
   user-select: none;
   -webkit-user-select: none;
-}
-
-.bmesh-header-cell {
-  position: relative;
-}
-
-.bmesh-header-cell-label {
-  min-inline-size: 0;
-}
-
-.bmesh-header-cell-controls {
-  display: inline-flex;
-}
-
-.bmesh-header-sort-index {
-  display: inline-flex;
-}
-
-.bmesh-column-resize-handle {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
-  inline-size: var(--bmesh-column-resize-handle-width, 8px);
-  touch-action: none;
-  cursor: col-resize;
-}
-
-.bmesh-header-cell-drop-before::before,
-.bmesh-header-cell-drop-after::after {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inline-size: var(--bmesh-column-drop-indicator-width, 2px);
-}
-
-.bmesh-header-cell-drop-before::before {
-  inset-inline-start: 0;
-}
-
-.bmesh-header-cell-drop-after::after {
-  inset-inline-end: 0;
 }
 
 .bmesh-viewport {
@@ -191,6 +139,88 @@
   gap: 0.5rem;
 }
 
+/* Print mode: structural only. Relaxes the viewport's scroll clip and intrinsic height so
+   the printer can paginate the devirtualized rows; adds no consumer-facing colors. */
+.bmesh-print-mode .bmesh-viewport {
+  overflow: visible;
+  block-size: auto;
+}
+
+@media print {
+  .bmesh-print-mode .bmesh-viewport {
+    overflow: visible;
+    block-size: auto;
+  }
+}
+
+/* An empty pinned pane (no pinned columns on that side) must not be sticky: every sticky pane
+   is a composited layer, and two per mounted row made layerization the dominant scroll cost. */
+.bmesh-pane:empty {
+  position: static;
+  z-index: auto;
+}
+/* ==== END section (a) ==== */
+
+/* ==== BEGIN section (b): parts, states, chrome — owner: P2 stream (b) ==== */
+.bmesh {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  min-block-size: 0;
+  min-inline-size: 0;
+  contain: content;
+}
+
+.bmesh-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  inline-size: 100%;
+}
+
+.bmesh-header-cell {
+  position: relative;
+}
+
+.bmesh-header-cell-label {
+  min-inline-size: 0;
+}
+
+.bmesh-header-cell-controls {
+  display: inline-flex;
+}
+
+.bmesh-header-sort-index {
+  display: inline-flex;
+}
+
+.bmesh-column-resize-handle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: var(--bmesh-column-resize-handle-width, 8px);
+  touch-action: none;
+  cursor: col-resize;
+}
+
+.bmesh-header-cell-drop-before::before,
+.bmesh-header-cell-drop-after::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inline-size: var(--bmesh-column-drop-indicator-width, 2px);
+}
+
+.bmesh-header-cell-drop-before::before {
+  inset-inline-start: 0;
+}
+
+.bmesh-header-cell-drop-after::after {
+  inset-inline-end: 0;
+}
+
 .bmesh-pinned-panel {
   position: sticky;
   z-index: 2;
@@ -205,6 +235,60 @@
   inset-block-end: 0;
 }
 
+.bmesh-loading-skeleton,
+.bmesh-error-banner,
+.bmesh-empty-state {
+  position: relative;
+}
+
+.bmesh-loading-skeleton-row {
+  block-size: var(--bmesh-row-height, 32px);
+}
+
+.bmesh-toolbar-selection {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Confirm dialog overlay: structural only. The BaseUI AlertDialog renders a modal inert
+   backdrop; the popup must be a positioned element stacked above it so it can receive clicks.
+   Colors/shadow/padding are a themes concern. */
+[data-bmesh-confirm-backdrop] {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+
+[data-bmesh-confirm-dialog] {
+  position: fixed;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1001;
+  max-inline-size: min(90vw, 28rem);
+}
+
+.bmesh-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Select-all banner: structural only. Layout/sizing/flex; colors live in @bmesh/themes. */
+.bmesh-select-all-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  inline-size: 100%;
+  box-sizing: border-box;
+}
+
+.bmesh-select-all-banner-action {
+  cursor: pointer;
+}
+/* ==== END section (b) ==== */
+
+/* ==== BEGIN section (c): focus, keyboard, announcer — owner: P2 stream (c) ==== */
 .bmesh-cell-focused {
   --bmesh-cell-focused: 1;
   /* Themes provide the outline; structural CSS only sets the offset. */
@@ -219,16 +303,6 @@
   --bmesh-cell-range-selected: 1;
 }
 
-.bmesh-loading-skeleton,
-.bmesh-error-banner,
-.bmesh-empty-state {
-  position: relative;
-}
-
-.bmesh-loading-skeleton-row {
-  block-size: var(--bmesh-row-height, 32px);
-}
-
 .bmesh-status {
   position: absolute;
   inline-size: 1px;
@@ -239,7 +313,9 @@
   overflow: hidden;
   white-space: nowrap;
 }
+/* ==== END section (c) ==== */
 
+/* ==== BEGIN section (d): density, look, actions, tooltip — owner: P2 stream (d) ==== */
 .bmesh-actions-cell {
   display: flex;
   align-items: center;
@@ -247,67 +323,15 @@
   inline-size: 100%;
   block-size: 100%;
 }
+
 .bmesh-actions-kebab {
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
+
 .bmesh-actions-kebab-menu {
   position: absolute;
   z-index: 1;
 }
-.bmesh-toolbar-selection {
-  display: inline-flex;
-  align-items: center;
-}
-/* Confirm dialog overlay: structural only. The BaseUI AlertDialog renders a modal inert
-   backdrop; the popup must be a positioned element stacked above it so it can receive clicks.
-   Colors/shadow/padding are a themes concern. */
-[data-bmesh-confirm-backdrop] {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-}
-[data-bmesh-confirm-dialog] {
-  position: fixed;
-  inset-block-start: 50%;
-  inset-inline-start: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 1001;
-  max-inline-size: min(90vw, 28rem);
-}
-.bmesh-confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-/* Select-all banner: structural only. Layout/sizing/flex; colors live in @bmesh/themes. */
-.bmesh-select-all-banner {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  inline-size: 100%;
-  box-sizing: border-box;
-}
-.bmesh-select-all-banner-action {
-  cursor: pointer;
-}
-/* Print mode: structural only. Relaxes the viewport's scroll clip and intrinsic height so
-   the printer can paginate the devirtualized rows; adds no consumer-facing colors. */
-.bmesh-print-mode .bmesh-viewport {
-  overflow: visible;
-  block-size: auto;
-}
-@media print {
-  .bmesh-print-mode .bmesh-viewport {
-    overflow: visible;
-    block-size: auto;
-  }
-}
-
-/* An empty pinned pane (no pinned columns on that side) must not be sticky: every sticky pane
-   is a composited layer, and two per mounted row made layerization the dominant scroll cost. */
-.bmesh-pane:empty {
-  position: static;
-  z-index: auto;
-}
+/* ==== END section (d) ==== */
