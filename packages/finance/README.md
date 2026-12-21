@@ -17,6 +17,7 @@ npm install @bmesh/finance @bmesh/react @bmesh/core react react-dom
   factories that co-produce a matching `formatValue` (so copy-as-TSV, ARIA, and
   CSV output never drift from the badge text), driven by the same pure resolvers
   (`resolveStatus` / `resolveDelta` / `resolveConfidence`).
+- Close-summary progress primitives: `SegmentBar`, `StepBar`, `matchCaption`, `signOffCaption`, Due helpers with an injected clock, `MoneyCell`, `VarianceList` (see the "Close summary progress cells" docs page).
 - A closed five-tone set (`danger | success | warning | info | neutral`, reusing
   the ADR-0010 tone tokens via `toneClassName`); finance never invents a sixth tone.
 
