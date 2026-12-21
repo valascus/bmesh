@@ -1,5 +1,7 @@
 # Pull-model adapter contract with capability negotiation
 
+> **Amended 2026-12-21 by [ADR-0015](0015-fetch-determinism-and-grid-lifecycle.md):** the "Adapter swap: construction-only" decision below is superseded. `GridApi.setAdapter` now swaps the adapter in place (abort in flight, clear cache and selection, keep view state, re-validate columns, one fetch).
+
 The grid owns all view state (filter, sort, group, selection, expanded groups, columns). The adapter is invoked via `getRows(query, { signal }) → Promise<GetRowsResult<TRow>>`, where a successful result wraps `{ rows, totalCount?, nextCursor?, prevCursor? }` and a failed result wraps a typed `GridError`. Query carries a `Range` that is either `{offset, limit}` or `{cursor, direction, limit}` — pagination mode is per-adapter, declared in `capabilities.pagination`. Filters are tree-shaped `and`/`or`/`not`/`predicate` expressions; columns are type-discriminated (`number`/`string`/`date`/`currency`/`boolean`/`enum`/`custom`). Adapters declare what they support — filter operators, random access, totalCount precision, grouping, aggregations, live updates — and the UI degrades honestly, hiding controls the adapter cannot honor. Errors are typed (`network` / `adapter` / `validation` / `aborted` / `unknown` / `lifecycle` — see Phase 2 refinements) and reduced into the grid's state machine rather than thrown through UI code.
 
 We picked this over a push model (reactive store as the source of truth) because pull matches every common backend shape (REST, GraphQL, OData, DevExtreme, SQL) and lets us keep view state serializable for saved views and URL sync. Capability negotiation is non-negotiable for finance: an adapter that can only `eq`/`neq` must not show a `between` operator. The "array passthrough" case is not a special path — it's an `InMemoryAdapter` implementing the same contract locally.
@@ -46,7 +48,7 @@ Aborts caused by query supersession are never surfaced as public state — the s
 
 ### Adapter swap
 
-Construction-only in v1. Adapter identity is fixed for the lifetime of a `GridApi`; to swap adapters, destroy and recreate the grid. A future `setAdapter` may layer on top, but only after the teardown/rebuild dance (abort inflight, clear cache, unsubscribe live, revalidate state, refetch) has been formalised.
+*Superseded by ADR-0015 (in-place `setAdapter`).* Construction-only in v1. Adapter identity is fixed for the lifetime of a `GridApi`; to swap adapters, destroy and recreate the grid. A future `setAdapter` may layer on top, but only after the teardown/rebuild dance (abort inflight, clear cache, unsubscribe live, revalidate state, refetch) has been formalised.
 
 ### Lifecycle error kind
 
