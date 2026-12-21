@@ -66,7 +66,10 @@
 | P1 | Core decomposition and seams | [phase-v2-01](./2026-12-21-phase-v2-01-core-decomposition.md) | ⌛ P1.0 partly landed |
 | P6 | Server adapter parity | [phase-v2-06](./2026-12-21-phase-v2-06-server-adapter.md) | ☑ landed |
 | P3 | Fetch policy, scheduler | [phase-v2-03](./2026-12-21-phase-v2-03-fetch-policy-scheduler.md) | ⌛ pure modules in progress |
-| P2, P4, P5, P7–P12 | see master plan §11 | — | ☐ |
+| P2 | Render layer, composition, interaction | [phase-v2-02](./2026-12-21-phase-v2-02-render-layer.md) | ⌛ step 0 |
+| P4 | Group tree | [phase-v2-04](./2026-12-21-phase-v2-04-group-tree.md) | ⌛ pure tree |
+| P5 | Selection | [phase-v2-05](./2026-12-21-phase-v2-05-selection.md) | ⌛ pure algebra landed |
+| P7–P12 | see master plan §11 | — | ☐ |
 
 ---
 
