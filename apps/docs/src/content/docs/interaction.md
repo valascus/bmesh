@@ -109,3 +109,42 @@ openRow.getOpenRowData(); // captured at open, refreshed by every fetch carrying
 
 The panel is app UI: close it when the row disappears, and return focus with
 `api.focusCell(openRowId)`. The finance pane keeps opening details on double-click (`rowDoubleClick`).
+
+## Row state channel
+
+A row's interaction state (selected, focused column, open, highlights, range spans, editing, band)
+reaches the DOM without a React render. `createRowStateChannel(getSnapshot, getExtras?)` builds a
+`RowStateChannel` over any snapshot getter. It keeps one entry per _subscribed_ row, so only mounted
+rows cost anything, and on each `publish()` it recomputes a primitive key for those rows and
+notifies only the rows whose state changed. `getRowState(rowId)` returns a `RowState` that keeps its
+identity while the row's key is unchanged.
+
+```ts
+import {
+  createRowStateChannel,
+  interactionOf,
+  type RowState,
+  type RowStateChannel,
+  type RowStateExtras,
+} from "@bmesh/core";
+
+// `RowStateExtras` carries inputs that are not on the snapshot yet, today the open row id.
+const extras = (): RowStateExtras => ({ openRowId: interactionOf(api).getOpenRow() });
+const channel: RowStateChannel = createRowStateChannel(() => api.getSnapshot(), extras);
+
+const off = channel.subscribeRowState("row-42", () => {
+  const state: RowState = channel.getRowState("row-42");
+  // state.selected, state.open, state.focusedColumnId, state.highlights, state.rangeSpans,
+  // state.editing, state.band ("data" | "keep-on-top" | "draft")
+  paintRow(state); // write classes and aria-* on the element; no render
+});
+
+api.subscribe(() => channel.publish()); // once per published snapshot
+channel.size(); // number of subscribed rows (diagnostics and tests)
+```
+
+`@bmesh/react` does this for you: its row composer writes `aria-selected`, `aria-current` (the open
+row only), `aria-rowindex`, and the selected, open, range and highlight classes onto the row
+element from this channel. A selection, focus or open-row change therefore re-renders no row, and a
+row that scrolls out of the window leaves nothing behind on another row. Build your own channel
+only when you render rows outside `@bmesh/react`.
