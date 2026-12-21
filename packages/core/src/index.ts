@@ -471,6 +471,16 @@ export type {
   GridLayout,
   GridRect,
 } from "./geometry/geometry-host";
+/** Density and look host (§8.15, D-26): runtime row height and look options, 0 fetches. */
+export { createDensityHost, defaultHeaderHeight, densityOf } from "./view/density";
+export type {
+  DensityHost,
+  DensityOption,
+  DensityValue,
+  LookLines,
+  LookValue,
+  ResolvedDensity,
+} from "./view/density";
 // P2 (a) row-state channel; internal to the React layer until core wires `api.subscribeRowState`.
 export { createRowStateChannel } from "./store/row-state";
 export type { RowState, RowStateChannel, RowStateExtras } from "./store/row-state";

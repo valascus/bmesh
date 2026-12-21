@@ -31,6 +31,11 @@
   --bmesh-header-border-block-end: #424d59;
   --bmesh-header-resize-handle-color: #7f8c99;
   --bmesh-paired-highlight-bg: #4d3a00;
+  --bmesh-row-banded-bg: var(--bmesh-row-stripe-bg);
+  --bmesh-row-changed-accent: #4fc3d4;
+  --bmesh-editing-pending-color: #d9b25f;
+  --bmesh-editing-error-color: #ff8a80;
+  --bmesh-draft-band-bg: #2a2410;
   --bmesh-paired-highlight-accent: #ffd43b;
 }
 
@@ -63,7 +68,7 @@
  * drive parity — the react row box emits data-bmesh-row-parity. Zero-specificity :where() keeps
  * the stripe below the selected/hover/paired rules (which use real class specificity below). */
 :where([data-bmesh-theme="dark"] .bmesh-row[data-bmesh-row-parity="odd"]) {
-  background: var(--bmesh-row-stripe-bg);
+  background: var(--bmesh-row-banded-bg);
 }
 
 /* Hover wins over the stripe: real class specificity (no :where()). */

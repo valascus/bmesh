@@ -24,12 +24,13 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { effectiveLayout } from "../columns/money-floor";
 import { geometryOf, type GridApi, type GridQueryState, type GridSnapshot } from "@bmesh/core";
 import { computeAriaColCount, gridAriaAttrs, resolveGridRole } from "../aria/aria-attrs";
 import { bodyScrollerOf, createDomGeometryProvider } from "../geometry/dom-geometry";
 import { gridOptionsOf } from "../hooks/grid-options";
 import { BMeshProvider, useGridApiContext } from "../hooks/use-grid-api-context";
-import { useGridOption, useTestId } from "../hooks/use-grid-options";
+import { useTestId } from "../hooks/use-grid-options";
 import { shallowEqual, useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
 import { readMessage } from "../i18n/read-message";
 import { createLiveRegion } from "../interactions/announcer";
@@ -42,8 +43,11 @@ import {
   getSelectedRowCount,
   rangeCellCount,
 } from "../interactions/live-announcements";
+import { useLongPressContextMenu } from "../interactions/long-press";
+import { useTruncationTooltip } from "../interactions/truncation-tooltip";
 import { useGridInteractions } from "../interactions/use-grid-interactions";
 import { getVisibleColumnIds } from "../interactions/visible-cell-navigation";
+import { useRootDensityLook } from "../rendering/look";
 import { usePendingIntents } from "../intent/pending-intents";
 import { RowElementMapProvider, type RowElementMap } from "../intent/row-element-map";
 import type {
@@ -179,8 +183,7 @@ const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactE
   // Imperative live region (DV-00-8): announcements never commit React state.
   const [liveRegion] = useState(createLiveRegion);
   const [reserves] = useState(() => new Map<symbol, Reserve>());
-  const density = useGridOption(api, "density");
-  const look = useGridOption(api, "look");
+  const densityLookAttributes = useRootDensityLook(api, rootRef);
   const rootTestId = useTestId(api, "root");
   const statusTestId = useTestId(api, "status");
 
@@ -280,9 +283,7 @@ const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactE
               className={className ? `bmesh-root ${className}` : "bmesh-root"}
               data-bmesh-part="root"
               data-testid={rootTestId}
-              data-density={density?.rowHeight}
-              data-look-banded={look?.banded === undefined ? undefined : String(look.banded)}
-              data-look-lines={look?.lines}
+              {...densityLookAttributes}
             >
               {children}
               <div
@@ -436,6 +437,9 @@ const Grid = <TRow,>({
   const gridTestId = useTestId(api, "grid");
   const body = childProps<BMeshBodyProps<TRow>>(children, Body);
   const hasDetailRows = body?.renderDetail !== undefined;
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  useTruncationTooltip(api, gridRef); // delegated tooltip on the Grid element (P2 stream d)
+  useLongPressContextMenu(gridRef); // coarse-pointer long-press -> contextmenu (P2 stream d)
   const interactions = useGridInteractions(api, {
     hasDetailRows,
     onAnnounce: (message: string) => announce(message),
@@ -499,6 +503,7 @@ const Grid = <TRow,>({
   return (
     <GridRuntimeContext.Provider value={runtime}>
       <div
+        ref={gridRef}
         className="bmesh"
         role={role}
         data-bmesh-root=""
@@ -524,10 +529,11 @@ const Grid = <TRow,>({
 
 const selectPinnedView = <TRow,>(
   snapshot: GridSnapshot<TRow>,
+  api: GridApi<TRow>,
 ): PinnedRowView<TRow> & {
   pinnedBottom: readonly TRow[];
 } => ({
-  columnLayout: snapshot.columnLayout,
+  columnLayout: effectiveLayout(api, snapshot), // money floor (P2 stream d)
   viewport: snapshot.viewport,
   locale: snapshot.locale,
   messages: snapshot.messages,
@@ -547,7 +553,11 @@ const ConnectedPinnedRowPanel = <TRow,>({
   position: "top" | "bottom";
   prefetchColumns: number;
 }) => {
-  const view = useGridSelector(api, selectPinnedView<TRow>, shallowEqual);
+  const select = useCallback(
+    (snapshot: GridSnapshot<TRow>) => selectPinnedView(snapshot, api),
+    [api],
+  );
+  const view = useGridSelector(api, select, shallowEqual);
   return (
     <PinnedRowPanel
       position={position}

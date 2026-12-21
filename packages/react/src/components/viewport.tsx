@@ -1,6 +1,14 @@
 import type { ReactNode, UIEvent } from "react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+} from "react";
 import { computeRenderRowMetrics, type GridSnapshot, type RenderRow } from "@bmesh/core";
+import { effectiveLayout } from "../columns/money-floor";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { shallowEqual, useSnapshotSelector } from "../hooks/use-grid-selector";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
@@ -57,7 +65,14 @@ export const Viewport = <TRow,>({
 }: ViewportProps<TRow>) => {
   const api = useGridApiContext<TRow>();
   const source = gridSourceOf(api);
-  const view = useSnapshotSelector(api, selectViewportSlice<TRow>, shallowEqual);
+  const selectSlice = useCallback(
+    (snapshot: GridSnapshot<TRow>) => ({
+      ...selectViewportSlice(snapshot),
+      totalWidth: effectiveLayout(api, snapshot).totalWidth, // money floor (P2 stream d)
+    }),
+    [api],
+  );
+  const view = useSnapshotSelector(api, selectSlice, shallowEqual);
   const structure = useSyncExternalStore(
     source.subscribeStructure,
     source.getStructure,

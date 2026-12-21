@@ -1,0 +1,162 @@
+// @vitest-environment happy-dom
+import { act, cleanup, render } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { createGrid, InMemoryAdapter, type GridApi } from "@bmesh/core";
+import { BMesh } from "../components/bmesh";
+import { settleReal } from "../hooks/test-adapters";
+import {
+  effectiveLayout,
+  effectiveWidth,
+  getMoneyFloor,
+  setMoneyFloorMeasure,
+} from "./money-floor";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
+  true;
+
+afterEach(cleanup);
+
+interface Row {
+  id: string;
+  amount: number;
+  name: string;
+}
+
+// 10 px per character: "1,234.00" is 8 chars -> 80 + 16 padding + 2 = 98.
+const measure = (text: string) => text.length * 10;
+
+const makeRows = (n: number, wideFrom = Infinity): Row[] =>
+  Array.from({ length: n }, (_, i) => ({
+    id: String(i),
+    amount: i >= wideFrom ? 123_456_789.5 : 12.5,
+    name: `n${i}`,
+  }));
+
+const makeApi = (rows: Row[]): GridApi<Row> => {
+  const adapter = new InMemoryAdapter<Row>({
+    rows,
+    columns: [
+      { id: "name", field: "name", type: "string" },
+      { id: "amount", field: "amount", type: "currency", currency: "GBP" },
+    ],
+    getRowId: (row) => row.id,
+  });
+  return createGrid<Row>({
+    adapter,
+    getRowId: (row) => row.id,
+    initialViewport: { containerHeight: 320, containerWidth: 800, rowHeight: 32 },
+  });
+};
+
+/** `columnsChange` lands with the column events (later phase); subscribe once it exists. */
+const watchColumnsChange = (api: GridApi<Row>, listener: () => void): void => {
+  const events = api.events as unknown as Record<string, { subscribe(l: () => void): unknown }>;
+  events.columnsChange?.subscribe(listener);
+};
+
+const settle = async () => {
+  await act(async () => {
+    await settleReal();
+  });
+};
+
+describe("effectiveWidth", () => {
+  it("raises a width below the floor and never lowers one above it", () => {
+    expect(effectiveWidth("amount", 60, 98)).toBe(98);
+    expect(effectiveWidth("amount", 200, 98)).toBe(200);
+    expect(effectiveWidth("amount", 60, undefined)).toBe(60);
+  });
+});
+
+describe("money width floor (R-PRO-02, E-158)", () => {
+  it("T-CP-16 a width applied below the floor renders at the floor; ViewState.widths and columnsChange are untouched", async () => {
+    const api = makeApi(makeRows(30));
+    setMoneyFloorMeasure(api, measure);
+    let columnsChanges = 0;
+    watchColumnsChange(api, () => {
+      columnsChanges += 1;
+    });
+    await settle();
+
+    // A width from applyViewState (the same path a token or a link takes) below the floor.
+    const applied = api.applyViewState({
+      version: 1,
+      columns: { order: ["name", "amount"], widths: { amount: 50 }, hidden: [] },
+    } as never);
+    expect(applied.ok).toBe(true);
+    await settle();
+    columnsChanges = 0;
+
+    const snapshot = api.getSnapshot();
+    expect(snapshot.columnLayout.widths.amount).toBe(50);
+    const layout = effectiveLayout(api, snapshot);
+    // "12.5" formats as a currency amount; the floor is its measured width plus the padding.
+    const floor = getMoneyFloor(api, "amount")!;
+    expect(floor).toBeGreaterThan(50);
+    expect(layout.widths.amount).toBe(floor);
+    expect(layout.widths.name).toBe(snapshot.columnLayout.widths.name);
+    expect(layout.totalWidth).toBe(layout.widths.name! + layout.widths.amount!);
+    // Core state is unchanged and nothing was emitted.
+    expect(api.getViewState().columns.widths.amount).toBe(50);
+    expect(columnsChanges).toBe(0);
+    // Same object while no floor binds: identity-based memoisation keeps working.
+    expect(effectiveLayout(api, snapshot)).toBe(layout);
+    api.destroy();
+  });
+
+  it("T-CP-16 a later block with a wider value grows the rendered width for the session", async () => {
+    const api = makeApi(makeRows(600, 400));
+    setMoneyFloorMeasure(api, measure);
+    let columnsChanges = 0;
+    watchColumnsChange(api, () => {
+      columnsChanges += 1;
+    });
+    await settle();
+    const before = effectiveLayout(api, api.getSnapshot()).widths.amount!;
+    expect(api.getSnapshot().rowIdByIndex).not.toContain("450");
+
+    api.setViewport({ scrollTop: 450 * 32 });
+    await settle();
+    const wide = effectiveLayout(api, api.getSnapshot());
+    expect(wide.widths.amount!).toBeGreaterThan(before);
+    expect(api.getViewState().columns.widths.amount ?? before).not.toBe(wide.widths.amount);
+
+    // Scrolling back: the floor never shrinks within the session.
+    api.setViewport({ scrollTop: 0 });
+    await settle();
+    expect(effectiveLayout(api, api.getSnapshot()).widths.amount).toBe(wide.widths.amount);
+    expect(columnsChanges).toBe(0);
+    api.destroy();
+  });
+
+  it("T-CP-16 the rendered header and rows use the floored width", async () => {
+    const api = makeApi(makeRows(30));
+    setMoneyFloorMeasure(api, measure);
+    api.applyViewState({
+      version: 1,
+      columns: { order: ["name", "amount"], widths: { amount: 50 }, hidden: [] },
+    } as never);
+    const { container } = render(<BMesh api={api} aria-label="Items" />);
+    await settle();
+    const floor = getMoneyFloor(api, "amount")!;
+    expect(floor).toBeGreaterThan(50);
+    const headerCell = container.querySelector<HTMLElement>(
+      '[role="columnheader"][data-bmesh-column-id="amount"]',
+    );
+    expect(headerCell).not.toBeNull();
+    expect(headerCell!.style.width).toBe(`${floor}px`);
+    const cell = container.querySelector<HTMLElement>(
+      '[role="gridcell"][data-bmesh-column-id="amount"]',
+    );
+    expect(cell?.style.inlineSize ?? cell?.parentElement?.style.inlineSize).toBe(`${floor}px`);
+    expect(api.getViewState().columns.widths.amount).toBe(50);
+  });
+
+  it("non-amount columns are never floored", async () => {
+    const api = makeApi(makeRows(10));
+    setMoneyFloorMeasure(api, measure);
+    await settle();
+    expect(getMoneyFloor(api, "name")).toBeUndefined();
+    api.destroy();
+  });
+});

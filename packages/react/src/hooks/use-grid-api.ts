@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from "react";
 import { createGrid, type CreateGridOptions, type GridApi } from "@bmesh/core";
+import { attachDensityLook } from "../rendering/look";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import {
   CONTROLLED_OPTIONS,
@@ -169,6 +170,7 @@ const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> 
   // Side-effect free (INV-2): the grid is started by the layout effect, never during render.
   const api = createGrid<TRow>({ ...gridOptions, enabled: false });
   initGridOptions(api, channel);
+  attachDensityLook(api); // controlled density/look -> core's density host (P2 stream d)
   if (options.initialViewState !== undefined) {
     // A created api records view state without fetching (INV-2); start() loads it.
     const applied = api.applyViewState(options.initialViewState);

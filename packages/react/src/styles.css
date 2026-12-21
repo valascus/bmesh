@@ -399,4 +399,32 @@
   position: absolute;
   z-index: 1;
 }
+
+/* Header height follows the density (`setDensity` writes --bmesh-header-height on Root). */
+.bmesh-header {
+  block-size: var(--bmesh-header-height, auto);
+}
+
+/* Row actions (R-PRO-14, R-NFR-09): always in the DOM. The reveal (`opacity`, a visual property)
+   is a theme rule (@bmesh/themes tokens.css), so the controls stay focusable, hit-testable and in
+   the accessibility tree. Coarse pointers get touch-sized targets. */
+@media (pointer: coarse) {
+  .bmesh-action-button,
+  .bmesh-actions-kebab {
+    min-inline-size: 24px;
+    min-block-size: 24px;
+  }
+
+  .bmesh-row {
+    touch-action: pan-y pinch-zoom;
+  }
+}
+
+/* Truncation tooltip (R-PRO-02): one delegated, aria-hidden element; hoverable (WCAG 1.4.13). */
+.bmesh-truncation-tooltip {
+  position: fixed;
+  z-index: 1002;
+  max-inline-size: min(32rem, 90vw);
+  pointer-events: auto;
+}
 /* ==== END section (d) ==== */

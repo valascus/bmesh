@@ -1,6 +1,7 @@
 import { createContext, createElement, useCallback, useContext, useMemo, useRef } from "react";
 import type { HTMLAttributes, ReactElement } from "react";
 import type { ColumnLayoutState, GridApi, GridSnapshot, NormalizedColumn } from "@bmesh/core";
+import { effectiveLayout } from "../columns/money-floor";
 import { useSnapshotSelector } from "../hooks/use-grid-selector";
 
 export interface HorizontalWindow {
@@ -127,7 +128,7 @@ export const useHorizontalColumnWindow = <TRow>(
   const previous = useRef<WindowSlice<TRow> | undefined>(undefined);
   const selector = useCallback(
     (snapshot: GridSnapshot<TRow>): WindowSlice<TRow> => {
-      const layout = snapshot.columnLayout;
+      const layout = effectiveLayout(api, snapshot); // money floor (P2 stream d)
       const prefix = mainPrefixOf(layout);
       const n = prefix.ids.length;
       const [first, last] = visibleColumnRange(
@@ -151,7 +152,7 @@ export const useHorizontalColumnWindow = <TRow>(
       previous.current = next;
       return next;
     },
-    [prefetchColumns],
+    [api, prefetchColumns],
   );
   const selected = useSnapshotSelector(
     api,

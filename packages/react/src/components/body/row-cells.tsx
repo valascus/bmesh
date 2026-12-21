@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { GridApi, NormalizedColumn } from "@bmesh/core";
 import { createStyleComposer, type StyleComposer } from "../../rendering/style-composer";
+import { isTruncateColumn } from "../../interactions/truncation-tooltip";
 import type { BodyContextValue } from "./virtual-row";
 import { columnTypeOf, CustomCell, FLASH_DURATION_MS, isComponentColumn } from "./custom-cell";
 
@@ -75,6 +76,7 @@ export const renderPaneCells = <TRow,>(
         style={style}
         data-bmesh-column-id={column.id}
         data-bmesh-column-type={columnTypeOf(column)}
+        data-bmesh-truncate={isTruncateColumn(column) ? "" : undefined}
         data-bmesh-host-text=""
       />
     );

@@ -41,6 +41,71 @@
   --bmesh-font-size-comfortable: 14px;
   --bmesh-numeric-font-variant: tabular-nums;
   --bmesh-cell-flash-duration: 600ms;
+  /* P2 stream (d) tokens. `auto` keeps the header sized by its content until a density is set. */
+  --bmesh-header-height: auto;
+  /* Opacity of rows shown stale while a refresh is in flight (applied by the refreshing state). */
+  --bmesh-stale-opacity: 0.6;
+  --bmesh-row-changed-accent: Highlight;
+  --bmesh-editing-pending-color: GrayText;
+  --bmesh-editing-error-color: CanvasText;
+  --bmesh-draft-band-bg: Canvas;
+}
+
+/* Look options (D-26): Root data attributes. Real specificity so they win over a theme scope
+ * that sits on the same element. Banded rows and line styles never reach the adapter. */
+[data-look-banded="false"] {
+  --bmesh-row-banded-bg: transparent;
+}
+
+[data-look-lines="horizontal"] {
+  --bmesh-column-divider-color: transparent;
+}
+
+[data-look-lines="none"] {
+  --bmesh-row-border-color: transparent;
+  --bmesh-column-divider-color: transparent;
+}
+
+/* Row actions (R-PRO-14, R-NFR-09): always in the DOM; revealed on row hover, focus-within or while
+ * a menu is open, and always on coarse pointers (a long-press opens the context menu). */
+:where(
+  .bmesh-row:not(:hover):not(:focus-within):not(
+      :has(.bmesh-actions-cell [aria-expanded="true"])
+    ):not(:has(.bmesh-actions-cell [data-popup-open]))
+    .bmesh-actions-cell
+) {
+  opacity: 0;
+}
+
+@media (pointer: coarse) {
+  :where(.bmesh-row .bmesh-actions-cell) {
+    opacity: 1;
+  }
+}
+
+/* Columns flagged `truncate` ellipsise (R-PRO-02); the delegated tooltip shows the full value. */
+:where([data-bmesh-truncate]) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:where(.bmesh-truncation-tooltip) {
+  box-sizing: border-box;
+  padding: 4px 8px;
+  border: 1px solid var(--bmesh-color-border);
+  border-radius: 4px;
+  background: var(--bmesh-color-surface-raised);
+  color: var(--bmesh-color-text);
+  font-family: var(--bmesh-font-family);
+  font-size: var(--bmesh-font-size);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A row whose data changed since the last view: a start-edge accent (live output, P8). */
+:where(.bmesh-row-changed) {
+  box-shadow: inset 2px 0 0 0 var(--bmesh-row-changed-accent);
 }
 
 :where([data-bmesh-column-type="number"]),

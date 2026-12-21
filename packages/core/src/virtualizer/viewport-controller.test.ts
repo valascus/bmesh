@@ -8,6 +8,7 @@ import type { Query } from "../adapter/query";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { createFetchHarness, expectRequests } from "../fetch/fetch-determinism.harness";
 import type { GridApi } from "../grid/grid-api";
+import { densityOf } from "../view/density";
 import { DEFAULT_SCALE_THRESHOLD_PX } from "./virtualizer";
 
 interface Row {
@@ -281,7 +282,15 @@ describe("viewport controller (P1 stream c)", () => {
     await h.settle();
     h.grid.setMessages({});
     await h.settle();
-    // Look options (banded, lines) are view-only React data attributes (P2); none reach core.
+    // Look options (banded, lines) are view-only state of the density host: 0 fetches.
+    const density = densityOf(h.grid);
+    expect(density.setDensity({ rowHeight: 36, headerHeight: 36 }).ok).toBe(true);
+    await h.settle();
+    expect(density.setLook({ banded: true }).ok).toBe(true);
+    expect(density.setLook({ lines: "all" }).ok).toBe(true);
+    expect(density.setLook({ lines: "none", banded: false }).ok).toBe(true);
+    await h.settle();
+    expect(density.getLook()).toEqual({ banded: false, lines: "none" });
     expectRequests(h.adapter, { rows: 0, groups: 0, reasons: [] });
     h.destroy();
   });
