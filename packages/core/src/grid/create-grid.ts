@@ -24,7 +24,6 @@ import {
 } from "../filtering/column-filter-model";
 import { processColumnFilters, type ColumnFilterWarning } from "../filtering/column-filter-process";
 import type { BMeshMessages } from "../i18n/messages";
-import type { LastChange, Patch, PatchObserver } from "../live/patch";
 import type { GroupChildren, GroupRow } from "../grouping/group-rows";
 import {
   deserializeSelection,
@@ -70,8 +69,7 @@ import {
 import { reduceQueryState, type LastGoodSnapshot, type StateEvent } from "./grid-state-machine";
 import { buildGroupScopeFilter, remainingGroupClauses } from "./group-scope";
 import { createHighlightStore } from "./highlights";
-import { mergeLastChange } from "./last-change";
-import { createPatchQueue } from "./patch-queue";
+import { createLiveController, type LiveProjection } from "../live/live-controller";
 import { canonicalizeQuery, canonicalizeRange, canonicalizeViewQuery } from "./query-key";
 import {
   computeTotalForScrollExtent,
@@ -570,16 +568,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     result.catch(() => diagnostics.endRequest(request, "error"));
     return { request, result };
   };
-  // Transient per-(rowId, field) live-update delta ledger. Never serialized.
-  const lastChangeByCell = new Map<string, LastChange>();
-  const lastChangeKey = (rowId: string, field: string): string => `${rowId}|${field}`;
-  const clearLastChangeForRow = (rowId: string): void => {
-    const prefix = `${rowId}|`;
-    for (const key of lastChangeByCell.keys()) {
-      if (key.startsWith(prefix)) lastChangeByCell.delete(key);
-    }
-  };
-
   // Mutable runtime state.
   // Lifecycle (INV-2). `destroyed`/`started` mirror the machine for the hot request paths:
   // `started` is true only while `running`.
@@ -597,7 +585,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   let pendingScrollEmitCancel: (() => void) | undefined;
   let nextScrollEmitSource: "user" | "api" = "user";
   let pendingPlanCancel: (() => void) | undefined;
-  let adapterUnsubscribe: (() => void) | undefined;
   let nextRequestId = 1;
 
   // Latest totalCount sourced from adapter responses.
@@ -1657,10 +1644,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     }
   };
   const heightsReset = (): void => clearMeasuredRenderRowHeights();
-  const liveReset = (kind: ResetKind, opts: ResetOptions): void => {
-    if (kind === "refresh" || opts.fromApplyState) return;
-    lastChangeByCell.clear();
-  };
   const groupTreeReset = (kind: ResetKind): void => {
     childGroupCache.clear();
     // On an adapter swap `haltActivity` has already aborted the group requests.
@@ -1721,46 +1704,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       else planAndFetch();
     });
   };
-
-  // ─── Adapter subscribe (live updates) ────────────────────────────────────────
-  const patchQueueOptions = options.patchQueue ?? {};
-  const patchQueue = createPatchQueue<TRow>({
-    scheduler,
-    onFlush: (patches) => {
-      if (destroyed) return;
-      // Each RAF/flush is its own flash window (ADR-0003 / design §5 Phase 13 edge a):
-      // the coalesced delta is first-previous vs last-value WITHIN a flush. Clear the
-      // ledger before applying so getLastChange only ever reflects this flush's patches
-      // and never a delta spanning earlier flush windows. (Per-(rowId,field) coalescing
-      // that preserves the earliest previousValue lives in the patch queue, not here.)
-      lastChangeByCell.clear();
-      for (const patch of patches) applyPatchToCache(patch);
-    },
-    onInvalidate: (reason) => {
-      if (destroyed) return;
-      invalidate(reason, reason === "patch-queue-overwhelmed" ? "patch-backpressure" : "adapter");
-    },
-    onDiagnostic: (event) => {
-      events.diagnostic.emit(event);
-      if (event.kind === "patch-queue-overwhelmed") {
-        events.liveBackpressure.emit({
-          reason: "patch-queue-overwhelmed",
-          rawCount: event.details.rawCount,
-          coalescedCount: event.details.coalescedCount,
-          structuralCount: event.details.structuralCount,
-        });
-      }
-    },
-    ...(patchQueueOptions.maxQueueSize !== undefined
-      ? { maxQueueSize: patchQueueOptions.maxQueueSize }
-      : {}),
-    ...(patchQueueOptions.maxQueueAge !== undefined
-      ? { maxQueueAge: patchQueueOptions.maxQueueAge }
-      : {}),
-    ...(patchQueueOptions.maxStructuralPerTick !== undefined
-      ? { maxStructuralPerTick: patchQueueOptions.maxStructuralPerTick }
-      : {}),
-  });
 
   // ─── Selection facade (P1.0 seam: SelectionStore wrapper) ──────────────────────
   const emptySelection = (): Selection<TRow> => ({ kind: "explicit", rowIds: new Set<string>() });
@@ -1857,149 +1800,39 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     },
   };
 
-  const applyPatchToCache = (patch: Patch<TRow>): void => {
-    // Grouped views cannot be patched in place — the group tree and aggregations
-    // are adapter-authoritative (ADR-0003/0007). Any live patch on a grouped view
-    // is invalidate-only: drop the patch and refetch the grouped result.
-    if (query.isGrouped()) {
-      invalidate("Live patch on a grouped view.", "grouped-row-move");
-      return;
-    }
-    if (patch.kind === "cell-update") {
-      // Mutate cached row.
-      let touchedRow = false;
-      fetch.cache.forEach(query.rowKey(), (_key, entry) => {
-        if (entry.state !== "success" || !entry.rows || !entry.rowIdByIndex) return;
-        const idx = entry.rowIdByIndex.indexOf(patch.rowId);
-        if (idx === -1) return;
-        const rows = [...entry.rows];
-        const existingRow = rows[idx];
-        if (existingRow === undefined) return;
-        rows[idx] = { ...existingRow, [patch.field]: patch.value } as TRow;
-        (entry as { rows?: readonly TRow[] }).rows = rows;
-        const newRow = rows[idx];
-        if (newRow !== undefined) {
-          rowById.set(patch.rowId, newRow);
-          updateCachedDataRenderRow(patch.rowId, newRow);
-        }
-        touchedRow = true;
+  // ─── Live (stream d: createLiveController) ─────────────────────────────────────
+  // Projection writes live needs; stays a local facade until the projection module is extracted.
+  const projection: LiveProjection<TRow> = {
+    updateRow(rowId, row) {
+      rowById.set(rowId, row);
+      updateCachedDataRenderRow(rowId, row);
+    },
+    onRowDeleted(rowId) {
+      if (!expandedDetail.includes(rowId)) return;
+      const previousExpandedDetail = expandedDetail;
+      expandedDetail = expandedDetail.filter((id) => id !== rowId);
+      deleteMeasuredRenderRowHeight(`detail:${rowId}`);
+      events.detailExpansionChange.emit({
+        expandedDetail,
+        previousExpandedDetail,
+        source: "state",
       });
-      if (touchedRow) {
-        const key = lastChangeKey(patch.rowId, patch.field);
-        const merged = mergeLastChange(lastChangeByCell.get(key), patch.previousValue, patch.value);
-        if (merged === undefined) lastChangeByCell.delete(key);
-        else lastChangeByCell.set(key, merged);
-        subscriptionsStore.notifyCell(patch.rowId, patch.field);
-        subscriptionsStore.notifyRow(patch.rowId);
-      } else {
-        events.diagnostic.emit({
-          kind: "patch-dropped-unknown-row",
-          details: { rowId: patch.rowId, patchKind: patch.kind },
-        });
-      }
-      return;
-    }
-
-    if (patch.kind === "row-update") {
-      const previousRow = patch.previousRow;
-      const newRow = patch.row;
-      const touchedRow = fetch.cache.writeRow(patch.rowId, newRow);
-      if (touchedRow) {
-        rowById.set(patch.rowId, newRow);
-        updateCachedDataRenderRow(patch.rowId, newRow);
-      }
-      if (!touchedRow) {
-        events.diagnostic.emit({
-          kind: "patch-dropped-unknown-row",
-          details: { rowId: patch.rowId, patchKind: patch.kind },
-        });
-        return;
-      }
-      // Diff fields to notify per-cell subscribers only on changed fields.
-      const prevRecord = previousRow as Record<string, unknown>;
-      const newRecord = newRow as Record<string, unknown>;
-      const keys = new Set([...Object.keys(prevRecord), ...Object.keys(newRecord)]);
-      for (const key of keys) {
-        if (prevRecord[key] !== newRecord[key]) {
-          const cellKey = lastChangeKey(patch.rowId, key);
-          const merged = mergeLastChange(
-            lastChangeByCell.get(cellKey),
-            prevRecord[key],
-            newRecord[key],
-          );
-          if (merged === undefined) lastChangeByCell.delete(cellKey);
-          else lastChangeByCell.set(cellKey, merged);
-          subscriptionsStore.notifyCell(patch.rowId, key);
-        }
-      }
-      subscriptionsStore.notifyRow(patch.rowId);
-      return;
-    }
-
-    // Structural patches.
-    const result = fetch.cache.applyStructural(query.rowKey(), patch);
-    if (patch.kind === "row-delete") {
-      clearLastChangeForRow(patch.rowId);
-      selection.pruneDeleted(patch.rowId);
-      if (expandedDetail.includes(patch.rowId)) {
-        const previousExpandedDetail = expandedDetail;
-        expandedDetail = expandedDetail.filter((rowId) => rowId !== patch.rowId);
-        deleteMeasuredRenderRowHeight(`detail:${patch.rowId}`);
-        events.detailExpansionChange.emit({
-          expandedDetail,
-          previousExpandedDetail,
-          source: "state",
-        });
-      }
-    }
-    refreshDetailRuntimeFromCache();
-    if (result.invalidatedRangeKeys.length > 0) {
-      for (const rangeKey of result.invalidatedRangeKeys) {
-        events.diagnostic.emit({
-          kind: "structural-patch-invalidated-range",
-          details: { viewKey: query.rowKey(), rangeKey, patchKind: patch.kind },
-        });
-      }
-      fetch.demand({ kind: "invalidate", source: "row", detail: patch.kind });
-    }
-    subscriptionsStore.notifyRow(patch.rowId);
-    // Structural changes affect row identity and visible window — emit a snapshot update.
-    subscriptionsStore.update((s) => projectVisibleRange(s));
-  };
-
-  const attachAdapterSubscribe = (): void => {
-    const currentAdapter = ctx.adapter();
-    if (adapterUnsubscribe || !currentAdapter.subscribe) return;
-    const observer: PatchObserver<TRow> = {
-      onPatches: (patches) => {
-        for (const p of patches) patchQueue.enqueue(p);
-      },
-      onInvalidate: (reason) => {
-        patchQueue.enqueueInvalidate(reason ?? "adapter-invalidate");
-      },
-    };
-    adapterUnsubscribe = currentAdapter.subscribe(observer);
-  };
-
-  const detachAdapterSubscribe = (): void => {
-    adapterUnsubscribe?.();
-    adapterUnsubscribe = undefined;
-  };
-  // ─── Live facade (P1.0 seam: LiveController) ──────────────────────────────────────
-  const live: LiveController<TRow> = {
-    attach: () => attachAdapterSubscribe(),
-    detach() {
-      detachAdapterSubscribe();
-      patchQueue.discard();
     },
-    lastChange: (rowId, col) => lastChangeByCell.get(lastChangeKey(rowId, col)),
-    flushNow: () => patchQueue.flushNow(),
-    reset: (kind) => liveReset(kind, {}),
-    dispose() {
-      lastChangeByCell.clear();
-      patchQueue.dispose();
-    },
+    refreshDetail: () => refreshDetailRuntimeFromCache(),
+    republish: () => subscriptionsStore.update((s) => projectVisibleRange(s)),
   };
+  const live: LiveController<TRow> = createLiveController<TRow>({
+    ctx,
+    isDestroyed: () => destroyed,
+    patchQueue: options.patchQueue,
+    query,
+    cache: fetch.cache,
+    projection,
+    selection,
+    store: subscriptionsStore,
+    invalidate: (reason, source) => invalidate(reason, source),
+    demand: (reason) => fetch.demand(reason),
+  });
 
   const emitColumnFilterWarnings = (warnings: readonly ColumnFilterWarning[]): void => {
     for (const warning of warnings) {
