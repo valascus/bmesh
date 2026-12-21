@@ -56,8 +56,12 @@ export const PENDING_TODO_IDS: ReadonlySet<string> = new Set([
   // P2 stream (b): parts, geometry
   "T-LC-07",
   // P2 stream (c): keyboard
-  ...Array.from({ length: 16 }, (_, i) => `T-KB-${String(i + 1).padStart(2, "0")}`),
-  "T-KB-18",
+  "T-KB-01",
+  "T-KB-10",
+  "T-KB-11",
+  "T-KB-12",
+  "T-KB-14",
+  "T-KB-16",
 ]);
 
 const FAMILIES = GUARDED_FAMILIES.join("|");
