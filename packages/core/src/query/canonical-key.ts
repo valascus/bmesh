@@ -2,6 +2,7 @@ import { type AdapterResult, err, gridError, ok } from "../adapter/errors";
 import type {
   AggregationClause,
   ComputedColumnRequest,
+  FilterExpr,
   GroupClause,
   Query,
   SearchSpec,
@@ -49,6 +50,20 @@ const encodeFilterOrderFree = <TRow>(filter: NormalizedFilter<TRow>): string => 
     return `${filter.kind}(${children.join(",")})`;
   }
   return encodeFilter(filter);
+};
+
+/**
+ * The canonical key of one filter: the `f=` segment of {@link canonicalQueryKey}, so "same
+ * filter" means the same thing for the query, the selection scope and the export scope checks.
+ * `undefined` encodes as `""`. Returns a `"validation"` error for an invalid filter.
+ */
+export const canonicalFilterKey = <TRow>(
+  filter: FilterExpr<TRow> | undefined,
+): AdapterResult<string> => {
+  if (filter === undefined) return ok("");
+  const normalized = normalizeFilter(filter);
+  if (!normalized.ok) return err(normalized.error);
+  return ok(encodeFilterOrderFree(normalized.value));
 };
 
 // Sort order is semantic (first clause wins), so clauses keep their order. D-23: a missing `nulls`
@@ -114,14 +129,11 @@ export const canonicalQueryKey = <TRow>(
 ): AdapterResult<string> => {
   const scope: CanonicalKeyScope = o?.for ?? "rows";
 
-  let filterRepr = "";
-  if (q.filter !== undefined) {
-    const normalized = normalizeFilter(q.filter);
-    if (!normalized.ok) {
-      return err(normalized.error);
-    }
-    filterRepr = encodeFilterOrderFree(normalized.value);
+  const filterKey = canonicalFilterKey(q.filter);
+  if (!filterKey.ok) {
+    return err(filterKey.error);
   }
+  const filterRepr = filterKey.value;
 
   let paramsRepr = "";
   if (q.params !== undefined) {

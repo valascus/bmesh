@@ -97,6 +97,37 @@ describe("internal/equality", () => {
     expect(filtersCanonicallyEqual<Row>(eq("amount", 1), eq("amount", 2))).toBe(false);
   });
 
+  it("filtersCanonicallyEqual: and/or children are order-free, like the canonical query key", () => {
+    const a = eq("amount", 1);
+    const b = eq("name", "x");
+    expect(
+      filtersCanonicallyEqual<Row>(
+        { kind: "or", children: [a, b] },
+        { kind: "or", children: [b, a] },
+      ),
+    ).toBe(true);
+    expect(
+      filtersCanonicallyEqual<Row>(
+        { kind: "and", children: [a, b] },
+        { kind: "and", children: [b, a] },
+      ),
+    ).toBe(true);
+    expect(
+      filtersCanonicallyEqual<Row>(
+        { kind: "or", children: [a, b] },
+        { kind: "and", children: [b, a] },
+      ),
+    ).toBe(false);
+    const all = (filter: FilterExpr<Row>): Selection<Row> => ({
+      kind: "all-matching",
+      scope: { filter },
+      excludedRowIds: new Set<string>(),
+    });
+    expect(
+      selectionsEqual(all({ kind: "or", children: [a, b] }), all({ kind: "or", children: [b, a] })),
+    ).toBe(true);
+  });
+
   it("selectionsEqual compares explicit and all-matching selections", () => {
     const a: Selection<Row> = { kind: "explicit", rowIds: new Set(["1", "2"]) };
     const b: Selection<Row> = { kind: "explicit", rowIds: new Set(["2", "1"]) };

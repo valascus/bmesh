@@ -198,4 +198,44 @@ describe("exportData", () => {
       expect(result.value.content).not.toContain("break");
     }
   });
+  // DV-P1 review finding 1: one order-free definition of "same filter". Reordering the children
+  // of an `or` is canonically the same filter: no fetch, the all-matching selection survives, and
+  // the export and setSelection scope checks agree with the query key.
+  it("selection scope survives reordering the children of an or filter", async () => {
+    const scheduler = createManualScheduler();
+    const adapter = new InMemoryAdapter<Row>({ rows, columns, getRowId: (row) => row.id });
+    let fetches = 0;
+    const getRows = adapter.getRows.bind(adapter);
+    adapter.getRows = (q, c) => {
+      fetches += 1;
+      return getRows(q, c);
+    };
+    const grid = createGrid<Row>({
+      adapter,
+      getRowId: (row) => row.id,
+      scheduler,
+      filterDebounceMs: 0,
+    });
+    grid.start();
+    await drain(scheduler);
+    const eq = (value: number): FilterExpr<Row> => ({
+      kind: "predicate",
+      predicate: { field: "amount", op: Operator.Eq, value },
+    });
+    grid.setFilter({ kind: "or", children: [eq(30), eq(20)] });
+    await drain(scheduler);
+    expect(grid.selectAllMatching().ok).toBe(true);
+
+    fetches = 0;
+    expect(grid.setFilter({ kind: "or", children: [eq(20), eq(30)] }).ok).toBe(true);
+    await drain(scheduler);
+    expect(fetches).toBe(0);
+    const current = grid.getSnapshot().selection;
+    expect(current.kind).toBe("all-matching");
+
+    const result = await grid.exportData({ format: "csv", scope: "selection" });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.content).toBe("status,amount\r\nbreak,30\r\nbreak,20");
+    expect(grid.setSelection(current).ok).toBe(true);
+  });
 });

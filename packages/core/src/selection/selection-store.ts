@@ -9,7 +9,7 @@ import type { FilterExpr } from "../adapter/query";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import { filtersCanonicallyEqual, selectionsEqual } from "../grid/internal/equality";
 import type { GridContext, SelectionStore } from "../grid/internal/seams";
-import { canonicalizeViewQuery } from "../grid/query-key";
+import { canonicalFilterKey } from "../query/canonical-key";
 import { buildAllMatchingScope } from "./all-matching-scope";
 import type { Selection } from "./selection";
 
@@ -98,15 +98,9 @@ export const createSelectionStore = <TRow>(
       }
       // All-matching: the matched set is defined by request.filter; assert the originating
       // selection scope filter canonically equals the effective filter (T0.8 invariant).
-      const selectionFilter = current.scope.filter;
-      const left = canonicalizeViewQuery({
-        range: { kind: "offset", offset: 0, limit: 1 },
-        ...(selectionFilter !== undefined ? { filter: selectionFilter } : {}),
-      });
-      const right = canonicalizeViewQuery({
-        range: { kind: "offset", offset: 0, limit: 1 },
-        ...(effectiveFilter !== undefined ? { filter: effectiveFilter } : {}),
-      });
+      // Same order-free definition as `filtersCanonicallyEqual`, but an invalid filter surfaces.
+      const left = canonicalFilterKey(current.scope.filter);
+      const right = canonicalFilterKey(effectiveFilter);
       if (!left.ok) return left;
       if (!right.ok) return right;
       if (left.value !== right.value) {

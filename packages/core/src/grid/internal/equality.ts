@@ -1,8 +1,7 @@
 import type { AggregationClause, FilterExpr, GroupClause, SortClause } from "../../adapter/query";
-import { ok } from "../../adapter/errors";
 import type { ColumnFilterModel, ColumnFiltersState } from "../../filtering/column-filter-model";
 import type { AllMatchingScope, RangeSelection, Selection } from "../../selection/selection";
-import { canonicalizeViewQuery } from "../query-key";
+import { canonicalFilterKey } from "../../query/canonical-key";
 
 /**
  * Equality helpers shared by the grid regions (P1.0: moved verbatim out of `create-grid.ts`).
@@ -148,29 +147,28 @@ export const columnFiltersEqual = (
   return leftKeys.every((key) => columnFilterModelsEqual(left[key], right[key]));
 };
 
-export const allMatchingScopesEqual = <TRow>(
-  a: AllMatchingScope<TRow>,
-  b: AllMatchingScope<TRow>,
-): boolean => {
-  const left = canonicalizeViewQuery(a.filter !== undefined ? { filter: a.filter } : {});
-  const right = canonicalizeViewQuery(b.filter !== undefined ? { filter: b.filter } : {});
-  return left.ok && right.ok && left.value === right.value;
-};
-
 /**
- * Canonical filter equality for the all-matching ingress invariant (T0.3). An `undefined`
- * filter is canonically equal only to another `undefined` (an empty-string sentinel), so an
- * all-matching scope carrying a filter never matches an empty active filter and vice versa.
+ * The one definition of "same filter" (query change detection, the all-matching ingress
+ * invariant T0.3, the export selection-scope check T0.8): the order-free filter segment of the
+ * canonical query key (`canonicalFilterKey`). `and` / `or` children are order-free. An
+ * `undefined` filter is canonically equal only to another `undefined` (an empty-string
+ * sentinel), so an all-matching scope carrying a filter never matches an empty active filter
+ * and vice versa. An invalid filter equals nothing.
  */
 export const filtersCanonicallyEqual = <TRow>(
   a: FilterExpr<TRow> | undefined,
   b: FilterExpr<TRow> | undefined,
 ): boolean => {
   if (a === b) return true;
-  const left = a === undefined ? ok("") : canonicalizeViewQuery({ filter: a });
-  const right = b === undefined ? ok("") : canonicalizeViewQuery({ filter: b });
+  const left = canonicalFilterKey(a);
+  const right = canonicalFilterKey(b);
   return left.ok && right.ok && left.value === right.value;
 };
+
+export const allMatchingScopesEqual = <TRow>(
+  a: AllMatchingScope<TRow>,
+  b: AllMatchingScope<TRow>,
+): boolean => filtersCanonicallyEqual(a.filter, b.filter);
 
 export const selectionsEqual = <TRow>(a: Selection<TRow>, b: Selection<TRow>): boolean => {
   if (a === b) return true;
