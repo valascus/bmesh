@@ -18,7 +18,7 @@ interface Row {
 const makeRows = (n: number): Row[] =>
   Array.from({ length: n }, (_, i) => ({ id: String(i), amount: i }));
 
-const columns = [{ id: "amount", field: "amount", type: "number" as const }];
+const columns = [{ id: "amount", field: "amount" as const, type: "number" as const }];
 
 const memoryAdapter = (n: number) =>
   new InMemoryAdapter<Row>({ rows: makeRows(n), columns, getRowId: (r) => r.id });
