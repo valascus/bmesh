@@ -58,6 +58,8 @@ export interface RowCache<TRow> {
   protect(viewKey: string, rangeKey: string): void;
   unprotect(viewKey: string, rangeKey: string): void;
   clear(viewKey?: string): void;
+  /** Remove entries still in `loading` state (their request was aborted, e.g. on grid stop). */
+  dropLoading(viewKey?: string): void;
   applyStructuralPatch(
     viewKey: string,
     patch: Patch<TRow>,
@@ -253,6 +255,15 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
     clear(viewKey) {
       if (viewKey === undefined) views.clear();
       else views.delete(viewKey);
+    },
+    dropLoading(viewKey) {
+      const buckets = viewKey === undefined ? [...views.values()] : [views.get(viewKey)];
+      for (const bucket of buckets) {
+        if (!bucket) continue;
+        for (const [key, e] of bucket.byKey) {
+          if (e.entry.state === "loading") bucket.byKey.delete(key);
+        }
+      }
     },
     applyStructuralPatch(viewKey, patch) {
       const bucket = views.get(viewKey);

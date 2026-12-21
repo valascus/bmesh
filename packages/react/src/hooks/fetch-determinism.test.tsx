@@ -1,0 +1,106 @@
+// @vitest-environment happy-dom
+
+import { act, render } from "@testing-library/react";
+import { useState } from "react";
+import { describe, expect, it } from "vitest";
+import type { Adapter, GridApi } from "@bmesh/core";
+import { BMesh } from "../components/bmesh";
+import type { ReactColumnOverlay } from "../types/react-column-overlay";
+import { useGridApi } from "./use-grid-api";
+import { makeCountingAdapter, settleReal, testGetRowId, type TestRow } from "./test-adapters";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
+  true;
+
+const overlays: ReactColumnOverlay<TestRow>[] = [
+  { id: "double", type: "custom", valueGetter: (row: TestRow) => row.amount * 2 },
+];
+
+let forceParentRender: (() => void) | undefined;
+
+const Parent = ({
+  adapter,
+  onApi,
+}: {
+  adapter: Adapter<TestRow>;
+  onApi: (api: GridApi<TestRow>) => void;
+}) => {
+  const [tick, setTick] = useState(0);
+  forceParentRender = () => setTick((t) => t + 1);
+  const api = useGridApi<TestRow>({
+    adapter,
+    getRowId: testGetRowId,
+    // Inline every render: a fresh columns array, fresh overlay objects and a fresh renderer.
+    columns: [...overlays, { id: "tick", type: "custom", valueGetter: () => tick }],
+    rowHeight: 32,
+  });
+  onApi(api);
+  return <BMesh api={api} />;
+};
+
+describe("fetch determinism (INV-1, D-3)", () => {
+  for (const count of [10, 100]) {
+    it(`T-FD-05 parent re-render ×${count} with inline columns/callbacks → 0 extra adapter requests, same api, no throw`, async () => {
+      const { adapter, stats } = makeCountingAdapter();
+      const apis = new Set<GridApi<TestRow>>();
+      render(<Parent adapter={adapter} onApi={(api) => apis.add(api)} />);
+      await act(async () => {
+        await settleReal();
+      });
+      const requestsAfterMount = stats.requests;
+      expect(requestsAfterMount).toBeGreaterThan(0);
+
+      for (let i = 0; i < count; i += 1) {
+        act(() => {
+          forceParentRender?.();
+        });
+      }
+      await act(async () => {
+        await settleReal();
+      });
+
+      expect(stats.requests).toBe(requestsAfterMount);
+      expect(apis.size).toBe(1);
+      const [api] = [...apis];
+      expect(api?.status).toBe("running");
+    }, 30_000);
+  }
+
+  it("T-FD-08 adapter identity churn → one in-place swap fetch per change, same api", async () => {
+    const adapters = Array.from({ length: 5 }, () => makeCountingAdapter());
+    let setAdapter: ((adapter: Adapter<TestRow>) => void) | undefined;
+    let currentApi: GridApi<TestRow> | undefined;
+    const apis = new Set<GridApi<TestRow>>();
+    const Host = () => {
+      const [adapter, set] = useState<Adapter<TestRow>>(adapters[0]!.adapter);
+      setAdapter = set;
+      const api = useGridApi<TestRow>({ adapter, getRowId: testGetRowId });
+      currentApi = api;
+      apis.add(api);
+      return null;
+    };
+    render(<Host />);
+    await act(async () => {
+      await settleReal();
+    });
+    expect(adapters[0]!.stats.requests).toBe(1);
+
+    for (const next of adapters.slice(1)) {
+      act(() => {
+        setAdapter?.(next.adapter);
+      });
+      await act(async () => {
+        await settleReal();
+      });
+    }
+
+    expect(apis.size).toBe(1);
+    expect(currentApi?.status).toBe("running");
+    for (const { stats } of adapters) {
+      expect(stats.requests).toBe(1); // initial for [0], one adapter-swap fetch for each other
+      expect(stats.observers).toBe(0 + (stats === adapters[4]!.stats ? 1 : 0));
+    }
+    // TODO(P0 diagnostics stream): assert the `adapter-churn` dev warning (> 1 swap/s) once
+    // the diagnostics module lands; the swap fetch should carry FetchReason "adapter-swap".
+  });
+});

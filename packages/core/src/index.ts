@@ -134,6 +134,8 @@ export type {
   RowStyleConfig,
 } from "./grid/conditional-format";
 export { createGrid, GridConfigError } from "./grid/create-grid";
+export type { GridLifecycleStatus, LifecycleApi, LifecycleMachine } from "./lifecycle/lifecycle";
+export { createLifecycleMachine, lifecycleError } from "./lifecycle/lifecycle";
 export { defaultFormatValue } from "./grid/default-format-value";
 export { BMESH_MESSAGE_KEYS, defaultMessages } from "./i18n/messages";
 export type {

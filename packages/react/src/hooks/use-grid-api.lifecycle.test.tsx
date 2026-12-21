@@ -1,0 +1,202 @@
+// @vitest-environment happy-dom
+
+import { act, render, renderHook } from "@testing-library/react";
+import { StrictMode, type ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { GridApi } from "@bmesh/core";
+import { useGridApi } from "./use-grid-api";
+import { makeCountingAdapter, settleReal, testGetRowId, type TestRow } from "./test-adapters";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
+  true;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+describe("useGridApi lifecycle (INV-2, INV-13)", () => {
+  it("T-LC-01 api is stable per gridKey (re-render ×100 with inline adapter-free props)", async () => {
+    const { adapter, stats } = makeCountingAdapter();
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { result, rerender } = renderHook(
+      ({ n }: { n: number }) =>
+        useGridApi<TestRow>({
+          adapter,
+          getRowId: testGetRowId,
+          gridKey: "orders",
+          // Inline on every render: columns, initial state.
+          columns: [
+            { id: "double", type: "custom", valueGetter: (row: TestRow) => row.amount * n },
+          ],
+          initialState: {
+            version: 1,
+            columns: { order: [], widths: {}, hidden: [], pinned: {} },
+            sort: [],
+            expandedGroups: [],
+            expandedDetail: [],
+            selection: { kind: "explicit", rowIds: [] },
+          },
+        }),
+      { initialProps: { n: 0 } },
+    );
+    const first = result.current;
+    await act(async () => {
+      await settleReal();
+    });
+    const requestsAfterMount = stats.requests;
+
+    for (let n = 1; n <= 100; n += 1) rerender({ n });
+    await act(async () => {
+      await settleReal();
+    });
+
+    expect(result.current).toBe(first);
+    expect(first.status).toBe("running");
+    expect(stats.requests).toBe(requestsAfterMount);
+  });
+
+  it("T-LC-02 a destroyed api returns the lifecycle error after unmount and never throws", async () => {
+    const { adapter } = makeCountingAdapter();
+    const { result, unmount } = renderHook(() =>
+      useGridApi<TestRow>({ adapter, getRowId: testGetRowId }),
+    );
+    const api = result.current;
+    unmount();
+    await Promise.resolve();
+    expect(api.status).toBe("destroyed");
+    for (const call of [
+      () => api.refetch(),
+      () => api.setSort([]),
+      () => api.setColumnWidth("amount", 10),
+      () => api.start(),
+      () => api.setAdapter(makeCountingAdapter().adapter),
+    ]) {
+      const outcome = call();
+      expect(outcome.ok).toBe(false);
+      if (!outcome.ok) expect(outcome.error.kind).toBe("lifecycle");
+    }
+  });
+
+  it("T-LC-03 <StrictMode> mount issues exactly one adapter request and never starts a destroyed api", async () => {
+    const { adapter, stats } = makeCountingAdapter();
+    const apis: GridApi<TestRow>[] = [];
+    const Probe = (): ReactNode => {
+      const api = useGridApi<TestRow>({ adapter, getRowId: testGetRowId });
+      apis.push(api);
+      return null;
+    };
+    render(
+      <StrictMode>
+        <Probe />
+      </StrictMode>,
+    );
+    await act(async () => {
+      await settleReal();
+    });
+
+    expect(stats.requests).toBe(1);
+    // StrictMode double-renders on mount; the committed api is the last one rendered.
+    const committed = apis[apis.length - 1]!;
+    // Regression (old use-grid-api.ts:54-60): the StrictMode cleanup destroyed the api and the
+    // re-mount then started the destroyed api.
+    expect(committed.status).toBe("running");
+    expect(committed.getSnapshot().queryState.kind).toBe("success");
+    expect(stats.observers).toBe(1);
+  });
+
+  it("T-LC-04 a getRowId change after start is ignored with a dev warning", async () => {
+    const { adapter, stats } = makeCountingAdapter();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const original = (row: TestRow): string => row.id;
+    const changed = (row: TestRow): string => `x-${row.id}`;
+    const { result, rerender } = renderHook(
+      ({ getRowId }) => useGridApi<TestRow>({ adapter, getRowId }),
+      { initialProps: { getRowId: original } },
+    );
+    const first = result.current;
+    await act(async () => {
+      await settleReal();
+    });
+    const requests = stats.requests;
+
+    rerender({ getRowId: changed });
+    rerender({ getRowId: (row: TestRow) => `y-${row.id}` });
+    await act(async () => {
+      await settleReal();
+    });
+
+    expect(result.current).toBe(first);
+    expect(first.getRowId({ id: "7", amount: 7 })).toBe("7");
+    expect(stats.requests).toBe(requests);
+    const messages = warn.mock.calls.map((call) => String(call[0]));
+    expect(messages.filter((m) => m.includes("getRowId-changed"))).toHaveLength(1);
+  });
+
+  it("T-LC-05 destroy aborts in-flight requests; 0 listeners and timers remain", async () => {
+    vi.useFakeTimers({
+      toFake: [
+        "setTimeout",
+        "clearTimeout",
+        "setInterval",
+        "clearInterval",
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+      ],
+    });
+    const { adapter, stats } = makeCountingAdapter({ hang: true });
+    const { result, unmount } = renderHook(() =>
+      useGridApi<TestRow>({ adapter, getRowId: testGetRowId, filterDebounceMs: 150 }),
+    );
+    act(() => {
+      vi.advanceTimersByTime(20); // run the start frame → initial request (hangs)
+    });
+    expect(stats.requests).toBe(1);
+    expect(stats.observers).toBe(1);
+    const api = result.current;
+    act(() => {
+      api.setSort([{ field: "amount", direction: "desc" }]);
+      api.setFilter({ kind: "predicate", predicate: { field: "amount", op: "gt", value: 3 } });
+    });
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+    unmount();
+    await Promise.resolve();
+
+    expect(api.status).toBe("destroyed");
+    expect(stats.aborted).toBeGreaterThanOrEqual(1);
+    expect(stats.observers).toBe(0);
+    expect(stats.unsubscribes).toBe(stats.subscribes);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("enabled maps to start/stop without recreating the api", async () => {
+    const { adapter, stats } = makeCountingAdapter();
+    const { result, rerender } = renderHook(
+      ({ enabled }) => useGridApi<TestRow>({ adapter, getRowId: testGetRowId, enabled }),
+      { initialProps: { enabled: false } },
+    );
+    const first = result.current;
+    await act(async () => {
+      await settleReal();
+    });
+    expect(first.status).toBe("created");
+    expect(stats.requests).toBe(0);
+
+    rerender({ enabled: true });
+    await act(async () => {
+      await settleReal();
+    });
+    expect(result.current).toBe(first);
+    expect(first.status).toBe("running");
+    expect(stats.requests).toBe(1);
+
+    rerender({ enabled: false });
+    await act(async () => {
+      await settleReal();
+    });
+    expect(result.current).toBe(first);
+    expect(first.status).toBe("stopped");
+    expect(stats.observers).toBe(0);
+  });
+});

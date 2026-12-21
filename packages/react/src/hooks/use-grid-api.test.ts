@@ -66,87 +66,64 @@ describe("useGridApi", () => {
     expect(result.current.getSnapshot().queryState.kind).toBe("idle");
   });
 
-  it("recreates the GridApi when adapter identity changes and destroys the old one", () => {
+  it("keeps the GridApi and swaps in place when adapter identity changes (D-4)", () => {
     const adapterA = makeAdapter();
     const { result, rerender } = renderHook(
       ({ adapter }) => useGridApi<Row>({ adapter, getRowId }),
       { initialProps: { adapter: adapterA } },
     );
     const first = result.current;
-    const adapterB = makeAdapter();
 
-    rerender({ adapter: adapterB });
+    rerender({ adapter: makeAdapter() });
 
-    expect(result.current).not.toBe(first);
-    const lifecycle = first.start();
-    expect(lifecycle.ok).toBe(false);
-    if (!lifecycle.ok) expect(lifecycle.error.kind).toBe("lifecycle");
+    expect(result.current).toBe(first);
+    expect(first.status).toBe("running");
   });
 
-  it("recreates the GridApi when getRowId identity changes", () => {
+  it("keeps the GridApi when columns or initialState identity changes", () => {
     const adapter = makeAdapter();
-    const getRowIdA = (row: Row): string => row.id;
-    const getRowIdB = (row: Row): string => row.id;
-    const { result, rerender } = renderHook(
-      ({ getRowId }) => useGridApi<Row>({ adapter, getRowId }),
-      { initialProps: { getRowId: getRowIdA } },
-    );
-    const first = result.current;
-
-    rerender({ getRowId: getRowIdB });
-
-    expect(result.current).not.toBe(first);
-  });
-
-  it("recreates the GridApi when columns identity changes", () => {
-    const adapter = makeAdapter();
-    const columnsA = [
+    const makeColumns = () => [
       { id: "computed", type: "custom" as const, valueGetter: (row: Row) => row.amount },
     ];
-    const columnsB = [
-      { id: "computed", type: "custom" as const, valueGetter: (row: Row) => row.amount },
-    ];
+    const makeState = () =>
+      ({
+        version: 1,
+        columns: { order: [], widths: {}, hidden: [], pinned: {} },
+        sort: [],
+        expandedGroups: [],
+        expandedDetail: [],
+        selection: { kind: "explicit", rowIds: [] },
+      }) as const;
     const { result, rerender } = renderHook(
-      ({ columns }) => useGridApi<Row>({ adapter, getRowId, columns }),
-      { initialProps: { columns: columnsA } },
+      ({ columns, initialState }) => useGridApi<Row>({ adapter, getRowId, columns, initialState }),
+      { initialProps: { columns: makeColumns(), initialState: makeState() } },
     );
     const first = result.current;
 
-    rerender({ columns: columnsB });
+    rerender({ columns: makeColumns(), initialState: makeState() });
 
-    expect(result.current).not.toBe(first);
+    expect(result.current).toBe(first);
   });
 
-  it("recreates the GridApi when initialState identity changes", () => {
+  it("recreates the GridApi only when gridKey changes", async () => {
     const adapter = makeAdapter();
-    const initialStateA = {
-      version: 1,
-      columns: { order: [], widths: {}, hidden: [], pinned: {} },
-      sort: [],
-      expandedGroups: [],
-      expandedDetail: [],
-      selection: { kind: "explicit", rowIds: [] },
-    } as const;
-    const initialStateB = {
-      version: 1,
-      columns: { order: [], widths: {}, hidden: [], pinned: {} },
-      sort: [],
-      expandedGroups: [],
-      expandedDetail: [],
-      selection: { kind: "explicit", rowIds: [] },
-    } as const;
     const { result, rerender } = renderHook(
-      ({ initialState }) => useGridApi<Row>({ adapter, getRowId, initialState }),
-      { initialProps: { initialState: initialStateA } },
+      ({ gridKey }) => useGridApi<Row>({ adapter, getRowId, gridKey }),
+      { initialProps: { gridKey: "a" } },
     );
     const first = result.current;
 
-    rerender({ initialState: initialStateB });
+    rerender({ gridKey: "b" });
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     expect(result.current).not.toBe(first);
+    expect(first.status).toBe("destroyed");
+    expect(result.current.status).toBe("running");
   });
 
-  it("destroys the GridApi on unmount", () => {
+  it("destroys the GridApi on unmount (after a microtask)", async () => {
     const adapter = makeAdapter();
     const { result, unmount } = renderHook(() => useGridApi<Row>({ adapter, getRowId }), {
       initialProps: undefined,
@@ -154,7 +131,9 @@ describe("useGridApi", () => {
     const api = result.current;
 
     unmount();
+    await Promise.resolve();
 
+    expect(api.status).toBe("destroyed");
     const lifecycle = api.refetch();
     expect(lifecycle.ok).toBe(false);
     if (!lifecycle.ok) expect(lifecycle.error.kind).toBe("lifecycle");

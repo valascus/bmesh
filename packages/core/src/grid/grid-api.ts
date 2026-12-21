@@ -48,12 +48,18 @@ import type {
   ViewState,
   ViewStateListener,
 } from "../view-state/view-state";
+import type { LifecycleApi } from "../lifecycle/lifecycle";
 
 export interface CreateGridOptions<TRow> {
   adapter: Adapter<TRow>;
   getRowId: (row: TRow) => string;
   columns?: readonly ColumnOverlay<TRow>[];
   initialState?: PersistedGridState<TRow>;
+  /**
+   * Auto-start on construction (default `true`, kept for backward compatibility). Pass `false`
+   * for a side-effect-free construction (INV-2): the grid stays `created` until `start()`.
+   * `useGridApi` always constructs with `false` and starts in a layout effect.
+   */
   enabled?: boolean;
   locale?: string;
   messages?: BMeshMessages;
@@ -131,7 +137,7 @@ export interface ApplyStateOptions {
   onUnknownRef?: "error" | "drop";
 }
 
-export interface GridApi<TRow> {
+export interface GridApi<TRow> extends LifecycleApi<TRow> {
   subscribe(listener: () => void): () => void;
   getSnapshot(): GridSnapshot<TRow>;
   getCapabilities(): AdapterCapabilities;
@@ -250,10 +256,11 @@ export interface GridApi<TRow> {
    */
   selectAllMatching(): AdapterResult<void>;
 
-  start(): AdapterResult<void>;
+  // Lifecycle (`start`, `stop`, `destroy`, `setAdapter`, `status`) comes from `LifecycleApi`.
+  /** Adapter-bound: returns `err({ kind: "lifecycle" })` unless the grid is `running`. */
   refetch(): AdapterResult<void>;
+  /** Adapter-bound: returns `err({ kind: "lifecycle" })` unless the grid is `running`. */
   invalidate(reason?: string): AdapterResult<void>;
-  destroy(): void;
 
   setViewport(viewport: Partial<ViewportState>): AdapterResult<void>;
 

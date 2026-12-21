@@ -108,6 +108,7 @@ import {
   viewStateFromGridState,
   viewStateToPatch,
 } from "../view-state/view-state";
+import { createLifecycleMachine, lifecycleErr } from "../lifecycle/lifecycle";
 
 const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
 
@@ -369,7 +370,8 @@ const readColumnValue = <TRow>(col: NormalizedColumn<TRow>, row: TRow): unknown 
 };
 
 export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow> => {
-  const adapter = options.adapter;
+  // `let`: replaced in place by `setAdapter` (D-4). Every closure reads the current binding.
+  let adapter = options.adapter;
   const getRowId = options.getRowId;
   const enabled = options.enabled !== false;
   let locale = options.locale ?? "en-US";
@@ -401,7 +403,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const scheduler = options.scheduler ?? createDefaultScheduler();
   let currentOverlays = options.columns ?? [];
   const initialState = options.initialState ? migrateGridState(options.initialState) : undefined;
-  const capabilities: AdapterCapabilities = adapter.capabilities;
+  let capabilities: AdapterCapabilities = adapter.capabilities;
 
   const initialGroupValidation = validateGroupBy(
     initialState?.groupBy,
@@ -431,14 +433,17 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   /** O(1) column lookup for the per-cell paths (getCellValue/getFormattedCellValue). */
   let normalizedById = indexColumns(normalized);
 
-  const plannerMode: PlannerMode = selectPlanner(capabilities);
+  let plannerMode: PlannerMode = selectPlanner(capabilities);
 
   const cacheMaxLoadedRows = options.maxLoadedRows;
-  const rowCache = createRowCache<TRow>(
-    cacheMaxLoadedRows !== undefined
-      ? { mode: plannerMode, maxCachedRanges, maxLoadedRows: cacheMaxLoadedRows }
-      : { mode: plannerMode, maxCachedRanges },
-  );
+  const buildRowCache = (mode: PlannerMode) =>
+    createRowCache<TRow>(
+      cacheMaxLoadedRows !== undefined
+        ? { mode, maxCachedRanges, maxLoadedRows: cacheMaxLoadedRows }
+        : { mode, maxCachedRanges },
+    );
+  // `let`: rebuilt by `setAdapter` when the new adapter selects a different planner mode.
+  let rowCache = buildRowCache(plannerMode);
 
   const highlights = createHighlightStore();
 
@@ -687,9 +692,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   };
 
   // Mutable runtime state.
+  // Lifecycle (INV-2). `destroyed`/`started` mirror the machine for the hot request paths:
+  // `started` is true only while `running`.
+  const lifecycle = createLifecycleMachine();
   let destroyed = false;
   let generation = 0;
   let started = false;
+  let startedOnce = false;
   const inFlight = new Map<string, AbortController>();
   const frameCancels = new Set<() => void>();
   const timerCancels = new Set<() => void>();
@@ -1289,8 +1298,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       controller.signal,
     );
     void pending.then((result) => {
-      childGroupInFlight.delete(cacheKey);
-      const stale = destroyed || requestForViewKey !== currentViewQueryKey;
+      if (childGroupInFlight.get(cacheKey) === controller) childGroupInFlight.delete(cacheKey);
+      const stale =
+        destroyed || controller.signal.aborted || requestForViewKey !== currentViewQueryKey;
       diagnostics.endRequest(request, stale ? staleOutcome(result) : fetchOutcome(result));
       if (stale) return;
       if (!result.ok) {
@@ -1474,7 +1484,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         controller.signal,
       );
       void pending.then((result) => {
-        inFlight.delete(inFlightKey);
+        if (inFlight.get(inFlightKey) === controller) inFlight.delete(inFlightKey);
         if (destroyed) {
           diagnostics.endRequest(request, "cancelled");
           return;
@@ -1626,6 +1636,48 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const ensureNotDestroyed = (): AdapterResult<void> | undefined => {
     if (destroyed) return err(gridError("lifecycle", "Grid has been destroyed."));
     return undefined;
+  };
+
+  /** Adapter-bound methods (INV-2): only a `running` grid may talk to the adapter. */
+  const ensureRunning = (operation: string): AdapterResult<void> | undefined => {
+    if (lifecycle.isRunning()) return undefined;
+    return lifecycleErr(lifecycle.status, operation);
+  };
+
+  /**
+   * Stop every side effect (stop/destroy/setAdapter): pending frames and timers, in-flight
+   * requests (row ranges and group children), the live subscription and queued live patches.
+   * State and cache are kept; `loading` cache entries of aborted requests are dropped so a later
+   * start re-requests them.
+   */
+  const haltActivity = (): void => {
+    generation += 1;
+    pendingDebounceCancel?.();
+    pendingScrollEmitCancel?.();
+    pendingPlanCancel?.();
+    pendingDebounceCancel = undefined;
+    pendingScrollEmitCancel = undefined;
+    pendingPlanCancel = undefined;
+    for (const cancel of frameCancels) cancel();
+    frameCancels.clear();
+    for (const cancel of timerCancels) cancel();
+    timerCancels.clear();
+    for (const controller of inFlight.values()) controller.abort();
+    inFlight.clear();
+    rowCache.dropLoading();
+    abortChildGroupRequests();
+    detachAdapterSubscribe();
+    patchQueue.discard();
+  };
+
+  /** First fetch after start / adapter swap: the initial range when nothing is cached, else a plan. */
+  const scheduleStartFetch = (): void => {
+    const cancel = scheduler.scheduleFrame(() => {
+      frameCancels.delete(cancel);
+      if (rowCache.entriesByStartIndex(currentViewQueryKey).length === 0) issueInitialFetch();
+      else planAndFetch();
+    });
+    frameCancels.add(cancel);
   };
 
   // ─── Adapter subscribe (live updates) ────────────────────────────────────────
@@ -2129,7 +2181,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       controller.signal,
     );
     void pending.then((result) => {
-      inFlight.delete(inFlightKey);
+      if (inFlight.get(inFlightKey) === controller) inFlight.delete(inFlightKey);
       if (destroyed) {
         diagnostics.endRequest(request, "cancelled");
         return;
@@ -2229,6 +2281,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     });
   };
 
+  // The reason for the next "first block" fetch: "initial" until an adapter swap (D-4, §7.4).
+  let firstFetchReason: FetchReason = { kind: "initial" };
   const issueInitialFetch = (): void => {
     if (destroyed) return;
     if (!started) return;
@@ -2237,7 +2291,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       (capabilities.pagination === "cursor"
         ? { kind: "cursor", direction: "next", limit: maxRowsPerRequest }
         : { kind: "offset", offset: 0, limit: maxRowsPerRequest });
-    fetchSingleRange(initial, { kind: "initial" });
+    const reason = firstFetchReason;
+    firstFetchReason = { kind: "initial" };
+    fetchSingleRange(initial, reason);
   };
 
   const invalidate = (
@@ -2417,7 +2473,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       return ids;
     },
     async exportData(opts) {
-      const guard = ensureNotDestroyed();
+      const guard = ensureNotDestroyed() ?? ensureRunning("exportData");
       if (guard && !guard.ok) return guard;
       if (opts.signal?.aborted) {
         return err(gridError("aborted", "The export was aborted."));
@@ -2553,6 +2609,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       return setViewQuery({ programmaticFilter: filter, hasProgrammaticFilter: true }, "filter");
     },
     setColumnFilter(columnId, model) {
+      const guard = ensureNotDestroyed();
+      if (guard) return guard;
       const nextFilters: Record<string, ColumnFilterModel> = { ...currentColumnFilters };
       if (model === null) {
         delete nextFilters[columnId];
@@ -3208,26 +3266,159 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       });
       return api.setSelection({ kind: "all-matching", scope, excludedRowIds: new Set<string>() });
     },
+    get status() {
+      return lifecycle.status;
+    },
     start() {
-      const guard = ensureNotDestroyed();
-      if (guard) return guard;
-      if (started) return ok(undefined);
+      if (lifecycle.isDestroyed()) return lifecycleErr(lifecycle.status, "start");
+      // The machine flips to `running` before any side effect, so a re-entrant start() is a no-op.
+      if (!lifecycle.start()) return ok(undefined);
       started = true;
-      emitColumnFilterWarnings(pendingInitialColumnFilterWarnings);
-      pendingInitialColumnFilterWarnings = [];
+      diagnostics.emitLifecycle({ kind: "started", gridId: diagnostics.gridId });
+      if (!startedOnce) {
+        startedOnce = true;
+        emitColumnFilterWarnings(pendingInitialColumnFilterWarnings);
+        pendingInitialColumnFilterWarnings = [];
+      }
       if (subscriptionsStore.getSnapshot().queryState.kind === "idle") {
         dispatchQueryEvent({ kind: "start-query", viewQueryKey: currentViewQueryKey });
       }
-      const cancel = scheduler.scheduleFrame(() => {
-        frameCancels.delete(cancel);
-        issueInitialFetch();
-      });
-      frameCancels.add(cancel);
+      scheduleStartFetch();
       attachAdapterSubscribe();
       return ok(undefined);
     },
+    stop() {
+      if (lifecycle.isDestroyed()) return lifecycleErr(lifecycle.status, "stop");
+      if (!lifecycle.stop()) return ok(undefined);
+      started = false;
+      diagnostics.emitLifecycle({ kind: "stopped", gridId: diagnostics.gridId });
+      haltActivity();
+      return ok(undefined);
+    },
+    setAdapter(next) {
+      if (lifecycle.isDestroyed()) return lifecycleErr(lifecycle.status, "setAdapter");
+      if (next === adapter) return ok(undefined);
+      const nextCapabilities = next.capabilities;
+
+      // Validate the current view state against the new schema before touching anything, so an
+      // incompatible adapter leaves the grid exactly as it was (D-4).
+      const groupValidation = validateGroupBy(
+        currentViewQuery.groupBy,
+        next.columns,
+        nextCapabilities.grouping,
+      );
+      if (!groupValidation.ok) return err(groupValidation.error);
+      const aggregationValidation = validateAggregations(
+        currentViewQuery.aggregations,
+        next.columns,
+        nextCapabilities.aggregations,
+      );
+      if (!aggregationValidation.ok) return err(aggregationValidation.error);
+      const renormalized = normalizeColumns<TRow>({
+        schema: next.columns,
+        overlays: currentOverlays,
+        stateRefs: extractStateRefs(api.getState()),
+      });
+      if (!renormalized.ok) return err(renormalized.error);
+      const nextNormalized = renormalized.value;
+      // Every query reference (sort/filter/group/aggregation) must resolve in the new schema.
+      const nextIds = new Set<string>(nextNormalized.map((column) => column.id));
+      for (const column of next.columns) {
+        if ("field" in column && typeof column.field === "string") nextIds.add(column.field);
+      }
+      const refs = extractStateRefs(api.getState());
+      const missing = [...refs.sortIds, ...refs.filterIds, ...refs.groupIds, ...refs.aggIds].find(
+        (id) => !nextIds.has(id),
+      );
+      if (missing !== undefined) {
+        return err(
+          gridError("validation", `setAdapter: the new schema has no column "${missing}".`),
+        );
+      }
+      const nextFilters = processColumnFilters({
+        columnFilters: currentColumnFilters,
+        programmaticFilter: currentProgrammaticFilter,
+        columns: nextNormalized,
+        capabilities: nextCapabilities,
+      });
+      if (!nextFilters.ok) return err(nextFilters.error);
+      const nextLayout = computeColumnLayout(nextNormalized, currentColumnsState, {
+        defaultWidth: 120,
+      });
+      if (visibleColumnCount(nextLayout) === 0) {
+        return err(gridError("validation", "At least one column must remain visible."));
+      }
+      const nextViewQuery: typeof currentViewQuery = { ...currentViewQuery };
+      if (nextFilters.value.filter !== undefined) nextViewQuery.filter = nextFilters.value.filter;
+      else delete nextViewQuery.filter;
+      let nextKey: string;
+      try {
+        nextKey = computeViewKey(nextViewQuery);
+      } catch (e) {
+        if (e instanceof GridConfigError) return err(e.gridError);
+        throw e;
+      }
+
+      // Commit: stop everything bound to the old adapter, then swap.
+      haltActivity();
+      diagnostics.bumpEpoch();
+      diagnostics.noteAdapterSwap();
+      diagnostics.emitLifecycle({ kind: "adapter-swapped", gridId: diagnostics.gridId });
+      firstFetchReason = { kind: "adapter-swap" };
+      adapter = next;
+      capabilities = nextCapabilities;
+      const nextMode = selectPlanner(nextCapabilities);
+      if (nextMode !== plannerMode) {
+        plannerMode = nextMode;
+        rowCache = buildRowCache(nextMode);
+      } else {
+        rowCache.clear();
+      }
+      normalized = nextNormalized;
+      normalizedById = indexColumns(normalized);
+      currentColumnFilters = nextFilters.value.columnFilters;
+      currentViewQuery = nextViewQuery;
+      currentViewQueryKey = nextKey;
+      resetTotalTracking();
+      clearMeasuredRenderRowHeights();
+      lastChangeByCell.clear();
+      childGroupCache.clear();
+      clearAdapterPinnedRows();
+      clearRowMaps();
+      emitColumnFilterWarnings(nextFilters.value.warnings);
+
+      subscriptionsStore.update((s) => {
+        const nextSnapshot: GridSnapshot<TRow> = {
+          ...s,
+          queryState: started
+            ? { kind: "loading", viewQueryKey: currentViewQueryKey }
+            : { kind: "idle" },
+          rows: [],
+          rowsStartIndex: 0,
+          rowsStartOffset: 0,
+          rowIdByIndex: [],
+          renderRowMetrics: computeRenderRowMetrics([], () => rowHeight),
+          pinnedTop: mergedPinnedTop(),
+          pinnedBottom: mergedPinnedBottom(),
+          viewport: { ...s.viewport, scrollTop: 0 },
+          columnLayout: nextLayout,
+        };
+        if (currentColumnFilters === undefined) delete nextSnapshot.columnFilters;
+        else nextSnapshot.columnFilters = currentColumnFilters;
+        return nextSnapshot;
+      });
+      subscriptionsStore.notifyViewport();
+      // Selection belongs to the old dataset (D-4): clear it (emits selectionChange when non-empty).
+      api.setSelection({ kind: "explicit", rowIds: new Set<string>() });
+
+      if (started) {
+        attachAdapterSubscribe();
+        scheduleStartFetch();
+      }
+      return ok(undefined);
+    },
     refetch() {
-      const guard = ensureNotDestroyed();
+      const guard = ensureNotDestroyed() ?? ensureRunning("refetch");
       if (guard) return guard;
       // Re-fetch currently visible/loaded ranges by clearing them and replanning.
       diagnostics.bumpEpoch();
@@ -3257,27 +3448,19 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       return ok(undefined);
     },
     invalidate(reason) {
+      const guard = ensureNotDestroyed() ?? ensureRunning("invalidate");
+      if (guard) return guard;
       return invalidate(reason);
     },
     destroy() {
-      if (destroyed) return;
+      if (!lifecycle.destroy()) return;
       destroyed = true;
-      generation += 1;
-      pendingDebounceCancel?.();
-      pendingScrollEmitCancel?.();
-      pendingPlanCancel?.();
-      pendingDebounceCancel = undefined;
-      pendingScrollEmitCancel = undefined;
-      pendingPlanCancel = undefined;
-      for (const cancel of frameCancels) cancel();
-      frameCancels.clear();
-      for (const cancel of timerCancels) cancel();
-      timerCancels.clear();
-      for (const controller of inFlight.values()) controller.abort();
-      inFlight.clear();
+      diagnostics.emitLifecycle({ kind: "destroyed", gridId: diagnostics.gridId });
+      started = false;
+      // Aborts row-range AND group-children requests (childGroupInFlight leak fix, INV-13).
+      haltActivity();
       clearMeasuredRenderRowHeights();
       lastChangeByCell.clear();
-      detachAdapterSubscribe();
       patchQueue.dispose();
       subscriptionsStore.destroy();
     },
@@ -3384,10 +3567,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       return ok(undefined);
     },
     highlight(rowIds, className) {
+      if (destroyed) return;
       highlights.add(rowIds, className);
       subscriptionsStore.update((s) => ({ ...s, highlights: highlights.snapshot() }));
     },
     clearHighlight(className) {
+      if (destroyed) return;
       highlights.clear(className);
       subscriptionsStore.update((s) => ({ ...s, highlights: highlights.snapshot() }));
     },
