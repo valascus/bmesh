@@ -10,7 +10,7 @@ const declarationsFor = (css: string, selector: string): Map<string, string> => 
   const declarations = new Map<string, string>();
   const root = postcss.parse(css);
   root.walkRules((rule) => {
-    if (rule.selector !== selector) return;
+    if (rule.selector.replace(/\r\n/g, "\n") !== selector) return;
     rule.walkDecls((decl: Declaration) => {
       declarations.set(decl.prop, decl.value);
     });

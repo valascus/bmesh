@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { listPublishablePackages } from "./list-publishable-packages.ts";
 
@@ -24,7 +24,7 @@ describe("listPublishablePackages", () => {
 
   it("returns absolute directories that contain a package.json", () => {
     for (const pkg of listPublishablePackages()) {
-      expect(pkg.dir.startsWith("/")).toBe(true);
+      expect(isAbsolute(pkg.dir)).toBe(true);
       expect(pkg.name.startsWith("@bmesh/")).toBe(true);
     }
   });

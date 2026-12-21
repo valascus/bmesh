@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { listPublishablePackages } from "./list-publishable-packages.ts";
 
 const REQUIRED_STRING_FIELDS = ["description", "license", "homepage", "author"] as const;
@@ -38,7 +38,7 @@ export const checkPackageMetadata = (): readonly string[] => {
     if (typeof manifest.repository?.url !== "string") {
       problems.push(`${pkg.name}: missing "repository.url"`);
     }
-    if (manifest.repository?.directory !== `packages/${pkg.dir.split("/").at(-1)}`) {
+    if (manifest.repository?.directory !== `packages/${basename(pkg.dir)}`) {
       problems.push(`${pkg.name}: "repository.directory" must point at its own folder`);
     }
     if (typeof manifest.bugs?.url !== "string") {
