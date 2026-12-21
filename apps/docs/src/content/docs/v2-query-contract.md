@@ -83,6 +83,39 @@ A server-side export resolves to an `AdapterExportResult` (`download` with `data
 const result: AdapterExportResult = { kind: "job", status: "queued", jobId: "exp-7" };
 ```
 
+## Canonical query key
+
+`canonicalQueryKey(query, { for, projection })` (options type `CanonicalQueryKeyOptions`;
+`for` is a `CanonicalKeyScope`: `"rows"`, `"groups"` or `"totals"`) returns an `AdapterResult<string>`: a pure,
+structural key of a `Query` without `range`. Two queries that differ only in an order-free part
+give the same key, so a filter set to a canonically equal expression is a no-op (E-9). The
+normalisation per facet:
+
+- `filter`: `and` / `or` children are sorted and de-duplicated; `in` values and `id-in` ids are
+  sorted; `false`, `id-in` and `not` nodes are covered.
+- `sort`: keeps clause order and includes `nulls`; a missing `nulls` equals `"last"`.
+- `groupBy`: keeps level order and includes `direction`; a missing `direction` equals `"asc"`.
+- `aggregations`: sorted, `by` normalised to a list. `for: "rows"` (the default) leaves them out;
+  `for: "groups"` and `for: "totals"` include them, so changing the aggregations never refetches
+  row blocks.
+- `search`: text is trimmed, empty text means no search, fields are sorted and unique.
+- `params`: keys sorted, values canonicalised recursively.
+- `computedColumns`: sorted by id, including expression and data type.
+- `projection`: only with `projection: "visible"`. Keep the list sticky: showing a column adds its
+  id and hiding a column never removes it, so hide/show never changes the key and never fetches.
+
+`rowBlockKey(query, isGrouped)` picks the `"groups"` key when the grid is grouped and the
+`"rows"` key otherwise.
+
+```ts
+import { canonicalQueryKey, rowBlockKey } from "@bmesh/core";
+
+const a = canonicalQueryKey({ sort: [{ field: "date", direction: "asc", nulls: "last" }] });
+const b = canonicalQueryKey({ sort: [{ field: "date", direction: "asc" }] });
+// a and b hold the same key.
+const key = rowBlockKey({ groupBy: [{ field: "status" }], aggregations: [] }, true);
+```
+
 ## View state options
 
 `ApplyViewStateOptions` is documented with [View state](/bmesh/view-state/).

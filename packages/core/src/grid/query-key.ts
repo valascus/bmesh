@@ -64,7 +64,7 @@ export const validateSerializableValue = (value: unknown): AdapterResult<void> =
   return err(gridError("validation", "value is not serializable"));
 };
 
-const canonicalRepr = (value: unknown): string => {
+export const canonicalRepr = (value: unknown): string => {
   if (value === null) {
     return "null";
   }
@@ -102,7 +102,7 @@ const canonicalRepr = (value: unknown): string => {
 
 type NormalizedPredicate<TRow> = Predicate<TRow> & { value?: unknown };
 
-type NormalizedFilter<TRow> =
+export type NormalizedFilter<TRow> =
   | { kind: "and"; children: readonly NormalizedFilter<TRow>[] }
   | { kind: "or"; children: readonly NormalizedFilter<TRow>[] }
   | { kind: "not"; child: NormalizedFilter<TRow> }
@@ -169,7 +169,9 @@ const normalizePredicate = <TRow>(
   return ok({ field, op, value });
 };
 
-const normalizeFilter = <TRow>(filter: FilterExpr<TRow>): AdapterResult<NormalizedFilter<TRow>> => {
+export const normalizeFilter = <TRow>(
+  filter: FilterExpr<TRow>,
+): AdapterResult<NormalizedFilter<TRow>> => {
   if (filter.kind === "predicate") {
     const normalized = normalizePredicate(filter.predicate);
     if (!normalized.ok) {
@@ -226,7 +228,7 @@ const normalizeFilter = <TRow>(filter: FilterExpr<TRow>): AdapterResult<Normaliz
   return ok({ kind: filter.kind, children: flattened });
 };
 
-const encodeFilter = <TRow>(filter: NormalizedFilter<TRow>): string => {
+export const encodeFilter = <TRow>(filter: NormalizedFilter<TRow>): string => {
   if (filter.kind === "predicate") {
     const { field, op, value } = filter.predicate;
     const base = `p:${String(field)}:${op}`;
