@@ -136,6 +136,8 @@ describe("exportData", () => {
       predicate: { field: "status", op: Operator.Eq, value: "break" },
     };
     grid.setFilter(filter);
+    // b2: setFilter is input-driven and debounced; the effective filter commits after the debounce.
+    scheduler.advance(150);
     await drain(scheduler);
     // Scope filter equals the active filter, so setSelection accepts the all-matching selection.
     const set = grid.setSelection({
@@ -171,6 +173,8 @@ describe("exportData", () => {
       predicate: { field: "status", op: Operator.Eq, value: "break" },
     };
     grid.setFilter(filterBreak);
+    // b2: setFilter is input-driven and debounced; the effective filter commits after the debounce.
+    scheduler.advance(150);
     await drain(scheduler);
     expect(grid.selectAllMatching().ok).toBe(true);
     expect(grid.getSnapshot().selection.kind).toBe("all-matching");
@@ -181,6 +185,7 @@ describe("exportData", () => {
       predicate: { field: "status", op: Operator.Eq, value: "matched" },
     };
     grid.setFilter(filterMatched);
+    scheduler.advance(150);
     await drain(scheduler);
     expect(grid.getSnapshot().selection.kind).toBe("explicit");
 

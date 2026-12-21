@@ -25,6 +25,11 @@ export interface RowCacheEntry<TRow> {
   terminal?: boolean;
   error?: GridError;
   fetchedAt?: number;
+  /**
+   * Bumped in place by `BlockCacheView.writeRow` (a live patch wrote a row of `rows`). Absent
+   * means 0. The projection memo keys on it, since the `rows` array is written in place.
+   */
+  version?: number;
 }
 
 export interface RowCache<TRow> {
@@ -67,6 +72,11 @@ export interface RowCache<TRow> {
   forEach(viewKey: string, cb: (rangeKey: string, entry: RowCacheEntry<TRow>) => void): void;
   /** Returns total number of rows in cache across all entries for a view (used by incremental planner). */
   loadedRowCount(viewKey: string): number;
+  /**
+   * Bumped by every change to the set of entries or to their row ids (set, evict, clear, drop,
+   * structural patch). In-place row writes do not bump it. The patch map rebuilds on a change.
+   */
+  structureVersion(): number;
 }
 
 export interface CreateRowCacheOptions {
@@ -98,6 +108,7 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
   const views = new Map<string, ViewBucket<TRow>>();
   let touchCounter = 0;
   let insertionCounter = 0;
+  let structureVersion = 0;
 
   const getBucket = (viewKey: string): ViewBucket<TRow> => {
     let bucket = views.get(viewKey);
@@ -150,6 +161,7 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
   };
 
   const setEntry = (viewKey: string, rangeKey: string, entry: RowCacheEntry<TRow>): void => {
+    structureVersion += 1;
     const bucket = getBucket(viewKey);
     const existing = bucket.byKey.get(rangeKey);
     touchCounter += 1;
@@ -257,10 +269,12 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
       if (e) e.protected = false;
     },
     clear(viewKey) {
+      structureVersion += 1;
       if (viewKey === undefined) views.clear();
       else views.delete(viewKey);
     },
     dropLoading(viewKey) {
+      structureVersion += 1;
       const buckets = viewKey === undefined ? [...views.values()] : [views.get(viewKey)];
       for (const bucket of buckets) {
         if (!bucket) continue;
@@ -270,6 +284,7 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
       }
     },
     applyStructuralPatch(viewKey, patch) {
+      structureVersion += 1;
       const bucket = views.get(viewKey);
       if (!bucket) return { applied: false, invalidatedRangeKeys: [] };
       const invalidated: string[] = [];
@@ -353,5 +368,6 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
       if (!bucket) return 0;
       return totalRowsInBucket(bucket);
     },
+    structureVersion: () => structureVersion,
   };
 };

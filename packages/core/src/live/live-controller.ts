@@ -41,7 +41,7 @@ export interface LiveControllerDeps<TRow> {
     isGrouped(): boolean;
     rowKey(): string;
   };
-  readonly cache: Pick<BlockCacheView<TRow>, "forEach" | "writeRow" | "applyStructural">;
+  readonly cache: Pick<BlockCacheView<TRow>, "locate" | "writeRow" | "applyStructural">;
   readonly projection: LiveProjection<TRow>;
   readonly selection: { pruneDeleted(rowId: string): void };
   readonly store: {
@@ -86,21 +86,15 @@ export const createLiveController = <TRow>(
       return;
     }
     if (patch.kind === "cell-update") {
-      // Mutate cached row.
+      // Patch map lookup (O(1)) and an in-place write: no copy of the block's rows array.
       let touchedRow = false;
-      cache.forEach(query.rowKey(), (_key, entry) => {
-        if (entry.state !== "success" || !entry.rows || !entry.rowIdByIndex) return;
-        const idx = entry.rowIdByIndex.indexOf(patch.rowId);
-        if (idx === -1) return;
-        const rows = [...entry.rows];
-        const existingRow = rows[idx];
-        if (existingRow === undefined) return;
-        rows[idx] = { ...existingRow, [patch.field]: patch.value } as TRow;
-        (entry as { rows?: readonly TRow[] }).rows = rows;
-        const newRow = rows[idx];
-        if (newRow !== undefined) projection.updateRow(patch.rowId, newRow);
-        touchedRow = true;
-      });
+      const located = cache.locate(patch.rowId)[0];
+      const existingRow = located?.entry.rows?.[located.index];
+      if (existingRow !== undefined) {
+        const newRow = { ...existingRow, [patch.field]: patch.value } as TRow;
+        touchedRow = cache.writeRow(patch.rowId, newRow);
+        if (touchedRow) projection.updateRow(patch.rowId, newRow);
+      }
       if (touchedRow) {
         recordChange(lastChangeKey(patch.rowId, patch.field), patch.previousValue, patch.value);
         store.notifyCell(patch.rowId, patch.field);

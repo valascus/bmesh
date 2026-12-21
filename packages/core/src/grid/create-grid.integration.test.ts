@@ -61,8 +61,10 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
       kind: "predicate",
       predicate: { field: "status", op: Operator.Eq, value: "open" },
     });
-    expect(grid.getSnapshot().queryState.kind).toBe("refreshing");
+    // b2: a debounced change commits (and starts refreshing) when the debounce fires.
+    expect(grid.getSnapshot().queryState.kind).toBe("success");
     scheduler.advance(150);
+    expect(grid.getSnapshot().queryState.kind).toBe("refreshing");
     await drain(scheduler);
     expect(grid.getSnapshot().queryState.kind).toBe("success");
     const filteredKey = (grid.getSnapshot().queryState as { viewQueryKey: string }).viewQueryKey;
