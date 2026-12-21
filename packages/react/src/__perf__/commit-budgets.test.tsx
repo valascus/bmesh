@@ -72,7 +72,7 @@ const record = (name: string, tally: RenderTally, adapterCalls: number, custom: 
   const total = Object.values(tally.renders).reduce((a, b) => a + b, 0);
   results[name] = {
     commits: tally.commits,
-    cellRenders: sum(tally.renders, ["Cell", "DefaultTextCell"]),
+    cellRenders: sum(tally.renders, ["Cell", "DefaultTextCell", "CustomCell"]),
     rowRenders: sum(tally.renders, ["VirtualRow", "GroupRow"]),
     totalRenders: total,
     adapterCalls,

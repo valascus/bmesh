@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { GridApi } from "@bmesh/core";
-import { useGridSelector } from "../hooks/use-grid-selector";
+import { useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
 import type { RowElementMap } from "./row-element-map";
 
 const columnSelector = (columnId: string): string => {

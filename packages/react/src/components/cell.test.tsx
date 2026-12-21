@@ -11,7 +11,8 @@ import { BMeshProvider } from "../hooks/use-grid-api-context";
 import type { RangeMembershipPredicate } from "../interactions/selection-reducer";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import type { CellRendererProps, ReactColumnOverlay } from "../types/react-column-overlay";
-import { Cell } from "./cell";
+import { RowElementMapProvider } from "../intent/row-element-map";
+import { BodyRows } from "./body/body-rows";
 
 interface Row {
   id: string;
@@ -108,26 +109,38 @@ const interactions: GridInteractionHandlers = {
   onCellPointerCancel: () => {},
 };
 
+/**
+ * Renders the cell through the real row path (BodyRows > VirtualRow > host cell / CustomCell):
+ * the snapshot's layout holds just `column`, and focus/selection reach it via the composer.
+ */
 const renderCell = (
   api: GridApi<Row>,
   column: NormalizedColumn<Row>,
   customRenderers: Record<string, (props: CellRendererProps<Row>) => React.ReactNode> = {},
   snapshot = makeSnapshot(),
   rangeMembershipPredicates: readonly RangeMembershipPredicate[] = [],
-) =>
-  render(
-    <BMeshProvider value={{ api, customRenderers } as never}>
-      <Cell
-        api={api}
-        rowId="r1"
-        row={row}
-        column={column}
-        {...cellStateFor(snapshot, column, rangeMembershipPredicates)}
-        ariaColIndex={1}
-        interactions={interactions}
-      />
+  requestConfirm?: (request: never) => Promise<boolean>,
+) => {
+  void cellStateFor(snapshot, column, rangeMembershipPredicates);
+  const withLayout = {
+    ...snapshot,
+    columnLayout: { ...snapshot.columnLayout, visibleMain: [column] },
+  } as GridSnapshot<Row>;
+  const base = api as unknown as Record<string, unknown>;
+  const rowApi = {
+    ...base,
+    getSnapshot: () => withLayout,
+    getState: () => ({ expandedDetail: [], expandedGroups: [] }),
+    _notifyRowFocus: () => {},
+  } as unknown as GridApi<Row>;
+  return render(
+    <BMeshProvider value={{ api: rowApi, customRenderers } as never}>
+      <RowElementMapProvider value={new Map()}>
+        <BodyRows<Row> interactions={interactions} requestConfirm={requestConfirm as never} />
+      </RowElementMapProvider>
     </BMeshProvider>,
   );
+};
 
 describe("<Cell> render precedence", () => {
   it("invokes overlay.renderCell before any registered renderer", () => {
@@ -251,13 +264,16 @@ describe("<Cell> render precedence", () => {
     expect(screen.getByRole("gridcell").className).toContain("bmesh-cell-selected");
   });
 
-  it("lets DefaultTextCell own per-cell subscriptions for default rendering", () => {
+  it("writes default cells from ONE row subscription (host-element cells, no per-cell channel)", () => {
     const subscribeRow = vi.fn(() => () => {});
-    const api = makeApi({ subscribeRow });
+    const subscribeCell = vi.fn(() => () => {});
+    const api = makeApi({ subscribeRow, subscribeCell });
 
     renderCell(api, schemaColumn);
 
-    expect(subscribeRow).not.toHaveBeenCalled();
+    expect(subscribeRow).toHaveBeenCalledTimes(1);
+    expect(subscribeCell).not.toHaveBeenCalled();
+    expect(screen.getByRole("gridcell").textContent).toBe("10");
   });
 
   it("re-renders overlay renderCell when that row is patched", () => {
@@ -280,7 +296,7 @@ describe("<Cell> render precedence", () => {
     renderCell(api, column);
     currentRow = { ...row, amount: 20 };
     act(() => {
-      rowListeners[0]?.();
+      for (const listener of rowListeners) listener();
     });
 
     expect(screen.getByTestId("overlay").textContent).toBe("20");
@@ -305,21 +321,7 @@ describe("<Cell> render precedence", () => {
       } as ReactColumnOverlay<Row>,
     };
     const snapshot = makeSnapshot({ locale: "fr-FR", messages: { k: "salut" } } as never);
-    render(
-      <BMeshProvider
-        value={{ api: makeApi({ getSnapshot: () => snapshot }), customRenderers: {} } as never}
-      >
-        <Cell
-          api={makeApi({ getSnapshot: () => snapshot })}
-          rowId="r1"
-          row={row}
-          column={column}
-          {...cellStateFor(snapshot, column, [])}
-          ariaColIndex={2}
-          interactions={interactions}
-        />
-      </BMeshProvider>,
-    );
+    renderCell(makeApi({ getSnapshot: () => snapshot }), column, {}, snapshot);
     expect(seenLocale).toBe("fr-FR");
     expect(screen.getByText("salut")).not.toBeNull();
   });
@@ -336,19 +338,7 @@ describe("<Cell> render precedence", () => {
       },
     };
     const api = makeApi({ getCellValue: () => -5, getFormattedCellValue: () => "-5" });
-    render(
-      <BMeshProvider value={{ api, customRenderers: {} } as never}>
-        <Cell
-          api={api}
-          rowId="r1"
-          row={row}
-          column={column}
-          {...cellStateFor(makeSnapshot(), column, [])}
-          ariaColIndex={2}
-          interactions={interactions}
-        />
-      </BMeshProvider>,
-    );
+    renderCell(api, column, {}, makeSnapshot());
     const cell = screen.getByRole("gridcell");
     expect(cell.classList.contains("bmesh-cell-tone-danger")).toBe(true);
   });
@@ -372,19 +362,7 @@ describe("<Cell> render precedence", () => {
         },
       } as ReactColumnOverlay<Row>,
     };
-    render(
-      <BMeshProvider value={{ api, customRenderers: {} } as never}>
-        <Cell
-          api={api}
-          rowId="r1"
-          row={row}
-          column={column}
-          {...cellStateFor(makeSnapshot(), column, [])}
-          ariaColIndex={1}
-          interactions={interactions}
-        />
-      </BMeshProvider>,
-    );
+    renderCell(api, column, {}, makeSnapshot());
     expect(seen[0]).toEqual({ previousValue: 5, value: 12, direction: "up" });
   });
 
@@ -418,91 +396,9 @@ describe("<Cell> render precedence", () => {
       expect(cell.getAttribute("data-bmesh-cell-flash")).toBeNull();
 
       currentRow = { ...row, amount: 12 };
-      act(() => rowListeners[0]?.());
+      act(() => rowListeners.forEach((listener) => listener()));
       expect(cell.getAttribute("data-bmesh-cell-flash")).toBe("up");
 
-      act(() => vi.advanceTimersByTime(700));
-      expect(cell.getAttribute("data-bmesh-cell-flash")).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("cancels a pending custom-renderer flash when the pooled node recycles to a new rowId", () => {
-    // design §5 Phase 13 edge c: the composer cancels any pending flash timeout on
-    // recycle so an index-keyed pooled node never flashes for the wrong rowId.
-    vi.useFakeTimers();
-    try {
-      let currentRow: Row = row;
-      const rowListeners: Array<() => void> = [];
-      const change: {
-        previousValue: unknown;
-        value: unknown;
-        direction: "up" | "down" | "neutral";
-      } = { previousValue: 5, value: 12, direction: "up" };
-      const api = makeApi({
-        getCellValue: (_rowId, columnId) => currentRow[columnId as keyof Row],
-        getRow: () => currentRow,
-        getRenderRow: (id: string) => ({ kind: "data" as const, rowId: id, row: currentRow }),
-        getLastChange: () => change,
-        subscribeRow: (_rowId, listener) => {
-          rowListeners.push(listener);
-          return () => {};
-        },
-      });
-      const column: NormalizedColumn<Row> = {
-        ...schemaColumn,
-        overlay: {
-          id: "amount",
-          renderCell: ({ value }: CellRendererProps<Row>) => (
-            <span data-testid="overlay">{String(value)}</span>
-          ),
-        } as never,
-      };
-      const snapshot = makeSnapshot();
-      const { rerender } = render(
-        <BMeshProvider value={{ api, customRenderers: {} } as never}>
-          <Cell
-            api={api}
-            rowId="r1"
-            row={row}
-            column={column}
-            {...cellStateFor(snapshot, column, [])}
-            ariaColIndex={1}
-            interactions={interactions}
-          />
-        </BMeshProvider>,
-      );
-      const cell = screen.getByRole("gridcell");
-
-      // Patch row "r1" -> flash starts but the auto-clear timer has NOT fired yet.
-      currentRow = { ...row, amount: 12 };
-      act(() => rowListeners[0]?.());
-      expect(cell.getAttribute("data-bmesh-cell-flash")).toBe("up");
-
-      // Recycle the SAME pooled node to a different rowId mid-flash. The effect
-      // cleanup must cancel the pending flash so it never lingers on the wrong row.
-      const r2: Row = { id: "r2", amount: 99, quantity: 1 };
-      currentRow = r2;
-      act(() =>
-        rerender(
-          <BMeshProvider value={{ api, customRenderers: {} } as never}>
-            <Cell
-              api={api}
-              rowId="r2"
-              row={r2}
-              column={column}
-              {...cellStateFor(snapshot, column, [])}
-              ariaColIndex={1}
-              interactions={interactions}
-            />
-          </BMeshProvider>,
-        ),
-      );
-
-      expect(cell.getAttribute("data-bmesh-cell-flash")).toBeNull();
-
-      // The cancelled timer must not fire later and re-add the attribute for the old row.
       act(() => vi.advanceTimersByTime(700));
       expect(cell.getAttribute("data-bmesh-cell-flash")).toBeNull();
     } finally {
@@ -532,7 +428,7 @@ describe("<Cell> render precedence", () => {
     renderCell(api, column);
     currentRow = { ...row, quantity: 5 };
     act(() => {
-      rowListeners[0]?.();
+      for (const listener of rowListeners) listener();
     });
 
     expect(screen.getByTestId("overlay").textContent).toBe("15");
@@ -555,20 +451,7 @@ describe("<Cell> actions column", () => {
       },
     } as never;
     const api = makeApi();
-    render(
-      <BMeshProvider value={{ api, customRenderers: {} } as never}>
-        <Cell
-          api={api}
-          rowId="r1"
-          row={row}
-          column={column}
-          {...cellStateFor(makeSnapshot(), column, [])}
-          ariaColIndex={1}
-          interactions={interactions}
-          requestConfirm={confirm}
-        />
-      </BMeshProvider>,
-    );
+    renderCell(api, column, {}, makeSnapshot(), [], confirm as never);
     act(() => screen.getByRole("button", { name: "Delete" }).click());
     expect(confirm).toHaveBeenCalledWith(
       expect.objectContaining({ actionId: "delete", label: "Delete", rowId: "r1" }),

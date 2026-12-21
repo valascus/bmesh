@@ -30,7 +30,7 @@ import { bodyScrollerOf, createDomGeometryProvider } from "../geometry/dom-geome
 import { gridOptionsOf } from "../hooks/grid-options";
 import { BMeshProvider, useGridApiContext } from "../hooks/use-grid-api-context";
 import { useGridOption, useTestId } from "../hooks/use-grid-options";
-import { shallowEqual, useGridSelector } from "../hooks/use-grid-selector";
+import { shallowEqual, useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
 import { readMessage } from "../i18n/read-message";
 import { createLiveRegion } from "../interactions/announcer";
 import {

@@ -89,6 +89,17 @@
   block-size: 100%;
 }
 
+/* Body rows' main-pane strip: follows the ONE `--bmesh-scroll-x` write on the body pane
+   container (the viewport spacer) — no per-row transform write (D-5, D-P2-1). */
+.bmesh-row-strip {
+  transform: translateX(var(--bmesh-scroll-x, 0px));
+}
+
+/* Non-virtual bands above the window (draft, keep-on-top): placeholders until P4/P12. */
+.bmesh-band[hidden] {
+  display: none;
+}
+
 .bmesh-row-selected {
   --bmesh-row-selected: 1;
 }

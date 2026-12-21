@@ -34,7 +34,7 @@ import { cssEscape } from "../interactions/css-escape";
 import { readMessage } from "../i18n/read-message";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { usePortalContainer } from "../hooks/use-grid-options";
-import { shallowEqual, useGridSelector } from "../hooks/use-grid-selector";
+import { shallowEqual, useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
 import type {
   BMeshSlots,
   ColumnFilterSlotContext,

@@ -5,7 +5,7 @@ import { getSelectedRowCount, resolveBulkActionState } from "@bmesh/core";
 import { createActionRunner } from "../interactions/action-runner";
 import { readMessage } from "../i18n/read-message";
 import { formatLiveAnnouncement } from "../interactions/live-announcements";
-import { shallowEqual, useGridSelector } from "../hooks/use-grid-selector";
+import { shallowEqual, useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
 import { usePortalContainer } from "../hooks/use-grid-options";
 import type {
   GridToolbarContext,

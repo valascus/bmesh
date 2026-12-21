@@ -1,24 +1,24 @@
 {
   "mount (100k rows)": {
     "commits": 3,
-    "cellRenders": 1326,
+    "cellRenders": 78,
     "rowRenders": 39,
     "adapterCalls": 2
   },
   "vertical scroll: 1 row": {
     "commits": 1,
-    "cellRenders": 680,
+    "cellRenders": 40,
     "rowRenders": 20,
     "adapterCalls": 1
   },
   "vertical scroll: 10 steps of 1 row": {
     "commits": 10,
-    "cellRenders": 1938,
+    "cellRenders": 114,
     "rowRenders": 57,
     "adapterCalls": 13
   },
   "vertical scroll: 5 px (same rows)": {
-    "commits": 1,
+    "commits": 0,
     "cellRenders": 0,
     "rowRenders": 0,
     "adapterCalls": 0
@@ -31,20 +31,20 @@
   },
   "focus move: ArrowDown": {
     "commits": 2,
-    "cellRenders": 4,
-    "rowRenders": 2,
+    "cellRenders": 0,
+    "rowRenders": 0,
     "adapterCalls": 0
   },
   "selection toggle: ctrl+click row": {
     "commits": 1,
-    "cellRenders": 34,
-    "rowRenders": 1,
+    "cellRenders": 2,
+    "rowRenders": 0,
     "adapterCalls": 0
   },
   "select all: Ctrl+A": {
     "commits": 1,
-    "cellRenders": 1326,
-    "rowRenders": 39,
+    "cellRenders": 78,
+    "rowRenders": 0,
     "adapterCalls": 0
   },
   "column resize: setColumnWidth": {
@@ -55,7 +55,7 @@
   },
   "sort change: amount desc": {
     "commits": 2,
-    "cellRenders": 1326,
+    "cellRenders": 78,
     "rowRenders": 39,
     "adapterCalls": 1
   },
@@ -65,7 +65,7 @@
     "rowRenders": 0,
     "adapterCalls": 0
   },
-  "parent re-render ×10 (stable props)": {
+  "parent re-render \u00c3\u201410 (stable props)": {
     "commits": 1,
     "cellRenders": 0,
     "rowRenders": 0,

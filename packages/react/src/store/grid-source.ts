@@ -15,6 +15,7 @@ import type {
   GroupClause,
   Precision,
   RenderRow,
+  RowState,
   SearchSpec,
   Selection,
   SortClause,
@@ -24,15 +25,8 @@ import type { Density, LiveState, LookOptions, TotalsState } from "../types/v2-c
 import { createSnapshotSource } from "./snapshot-source";
 
 /** Per-row render state (plan §3). The composer writes it to the row element without a render. */
-export interface RowState {
-  readonly selected: boolean;
-  readonly focusedColumnId: string | undefined;
-  readonly open: boolean;
-  readonly highlights: readonly string[];
-  readonly rangeSpans: readonly (readonly [number, number])[];
-  readonly editing: boolean;
-  readonly band: "data" | "keep-on-top" | "draft";
-}
+/** Per-row render state (plan §3), from core's row-state channel. */
+export type { RowState } from "@bmesh/core";
 
 /**
  * The row window and column layout. Identity-stable while the window ids, offsets and the layout
