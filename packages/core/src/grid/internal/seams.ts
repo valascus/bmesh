@@ -160,6 +160,8 @@ export interface QueryController<TRow> extends Resettable {
 
 export interface BlockCacheView<TRow> {
   entries(viewKey: string): readonly RowCacheEntry<TRow>[];
+  /** P1.0 addition: insertion-order walk without the sort/allocation of `entries`. */
+  forEach(viewKey: string, cb: (rangeKey: string, entry: RowCacheEntry<TRow>) => void): void;
   loadedRowCount(viewKey: string): number;
   /** O(1) once the patch map lands (b2); a scan over the view's entries until then. */
   locate(rowId: string): readonly { entry: RowCacheEntry<TRow>; index: number }[];
@@ -172,6 +174,11 @@ export interface BlockCacheView<TRow> {
 export interface FetchScheduler<TRow> extends Resettable {
   readonly cache: BlockCacheView<TRow>;
   readonly plannerMode: PlannerMode;
+  /**
+   * P1.0 addition: records why the next plan runs without scheduling it (a debounced query
+   * change notes its reason at commit and demands the fetch when the debounce fires).
+   */
+  noteReason(reason: FetchReason): void;
   demand(reason?: FetchReason): void;
   initial(): void;
   request(
@@ -266,4 +273,10 @@ export interface GroupTree<TRow>
   prune(): void;
   onGroupByChanged(prev?: readonly GroupClause<TRow>[], next?: readonly GroupClause<TRow>[]): void;
   setExpanded(ids: readonly string[], source: "api" | "state"): void;
+  /** P1.0 addition: silent replace (applyState emits after its other events); returns the previous ids. */
+  assign(ids: readonly string[]): readonly string[];
+  /** P1.0 addition: loads the expansions deferred while not running (INV-2); called by start(). */
+  start(): void;
+  /** P1.0 addition: aborts in-flight child requests (stop / destroy / adapter swap). */
+  halt(): void;
 }
