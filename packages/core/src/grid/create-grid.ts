@@ -47,6 +47,7 @@ import {
 import type { FetchOutcome, FetchReason, QueryFacet } from "../diagnostics/fetch-reason";
 import type { CellContextMenuEvent, HeaderContextMenuEvent, RowContextMenuEvent } from "./events";
 import { createGridEventChannels, gridEventObservables } from "./internal/events";
+import { createTaskScope } from "./internal/task-scope";
 import type { GridContext, QueryController, ResetKind, SetViewQueryInput } from "./internal/seams";
 import type { ApplyStateOptions, CreateGridOptions, ExportResult, GridApi } from "./grid-api";
 import type { GridSnapshot } from "./grid-snapshot";
@@ -545,8 +546,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   let started = false;
   let startedOnce = false;
   const inFlight = new Map<string, AbortController>();
-  const frameCancels = new Set<() => void>();
-  const timerCancels = new Set<() => void>();
+  // Per-region frame/timer scopes (P1.0 seam); `haltActivity` cancels them all.
+  const queryTasks = createTaskScope(scheduler);
+  const fetchTasks = createTaskScope(scheduler);
+  const viewportTasks = createTaskScope(scheduler);
   let pendingDebounceCancel: (() => void) | undefined;
   let pendingScrollEmitCancel: (() => void) | undefined;
   let nextScrollEmitSource: "user" | "api" = "user";
@@ -1443,21 +1446,17 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const schedulePlanAndFetch = (): void => {
     if (destroyed || !started) return;
     if (pendingPlanCancel) return;
-    const cancel = scheduler.scheduleFrame(() => {
-      frameCancels.delete(cancel);
+    pendingPlanCancel = fetchTasks.frame(() => {
       pendingPlanCancel = undefined;
       planAndFetch();
     });
-    frameCancels.add(cancel);
-    pendingPlanCancel = cancel;
   };
 
   const scheduleScrollEmit = (): void => {
     if (destroyed) return;
     if (pendingScrollEmitCancel) return;
     if (!events.scroll.hasSubscribers()) return;
-    const cancel = scheduler.scheduleFrame(() => {
-      frameCancels.delete(cancel);
+    pendingScrollEmitCancel = viewportTasks.frame(() => {
       pendingScrollEmitCancel = undefined;
       const source = nextScrollEmitSource;
       nextScrollEmitSource = "user";
@@ -1474,8 +1473,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         source,
       });
     });
-    frameCancels.add(cancel);
-    pendingScrollEmitCancel = cancel;
   };
 
   // ─── Reset coordinator (P1.0 seam; phase v2-01 §2) ──────────────────────────────
@@ -1494,7 +1491,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     if (kind === "invalidate" || kind === "refresh") rowCache.clear(query.rowKey());
     if (kind === "query" && !opts.fromApplyState && pendingPlanCancel) {
       pendingPlanCancel();
-      frameCancels.delete(pendingPlanCancel);
       pendingPlanCancel = undefined;
     }
   };
@@ -1543,16 +1539,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     generation += 1;
     // Aborted requests may be re-issued by a later start(): a new epoch, not a duplicate (D-3).
     diagnostics.bumpEpoch();
-    pendingDebounceCancel?.();
-    pendingScrollEmitCancel?.();
-    pendingPlanCancel?.();
+    queryTasks.cancelAll();
+    viewportTasks.cancelAll();
+    fetchTasks.cancelAll();
     pendingDebounceCancel = undefined;
     pendingScrollEmitCancel = undefined;
     pendingPlanCancel = undefined;
-    for (const cancel of frameCancels) cancel();
-    frameCancels.clear();
-    for (const cancel of timerCancels) cancel();
-    timerCancels.clear();
     for (const controller of inFlight.values()) controller.abort();
     inFlight.clear();
     rowCache.dropLoading();
@@ -1563,12 +1555,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   /** First fetch after start / adapter swap: the initial range when nothing is cached, else a plan. */
   const scheduleStartFetch = (): void => {
-    const cancel = scheduler.scheduleFrame(() => {
-      frameCancels.delete(cancel);
+    fetchTasks.frame(() => {
       if (rowCache.entriesByStartIndex(query.rowKey()).length === 0) issueInitialFetch();
       else planAndFetch();
     });
-    frameCancels.add(cancel);
   };
 
   // ─── Adapter subscribe (live updates) ────────────────────────────────────────
@@ -1899,13 +1889,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     if (debounceMs === 0) {
       schedulePlanAndFetch();
     } else {
-      const cancel = scheduler.scheduleAfter(debounceMs, () => {
-        timerCancels.delete(cancel);
+      pendingDebounceCancel = queryTasks.after(debounceMs, () => {
         pendingDebounceCancel = undefined;
         schedulePlanAndFetch();
       });
-      timerCancels.add(cancel);
-      pendingDebounceCancel = cancel;
     }
     void previousKey;
     return ok(undefined);
