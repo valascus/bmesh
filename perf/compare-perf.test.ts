@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PERF_BUDGETS, type PerfBudget } from "./budgets.ts";
+import { PERF_BUDGETS, budgetById, type PerfBudget } from "./budgets.ts";
 import { comparePerf, formatTable, parseArgs } from "./compare-perf.ts";
 import type { MetricEntry, PerfSnapshot } from "./metrics.ts";
 
@@ -54,12 +54,28 @@ const budgets: readonly PerfBudget[] = [
 const options = { maxRegression: 0.15, budgets };
 
 describe("budgets data", () => {
-  it("has unique ids and only PF-BUNDLE gating in P0", () => {
+  it("has unique ids and gates exactly the P0 and P1 metrics (10.5(2))", () => {
     const ids = PERF_BUDGETS.map((budget) => budget.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(PERF_BUDGETS.filter((budget) => budget.gating).map((budget) => budget.id)).toEqual([
+      "PF-BURST",
+      "PF-FETCH-0",
+      "PF-FETCH-DUP",
+      "PF-FETCH-QUERY",
       "PF-BUNDLE",
     ]);
+    for (const budget of PERF_BUDGETS) {
+      expect(budget.gating).toBe(budget.gatePhase === "P0" || budget.gatePhase === "P1");
+    }
+  });
+
+  it("pins the P1 fetch counts exactly", () => {
+    expect(budgetById("PF-FETCH-0")?.exact).toEqual({ rowGroupRequests: 0 });
+    expect(budgetById("PF-FETCH-DUP")?.exact).toEqual({ duplicateFetches: 0 });
+    expect(budgetById("PF-FETCH-QUERY")?.exact).toEqual({
+      queryChangedRequests: 1,
+      queryChangedRequestsMin: 1,
+    });
   });
 });
 
@@ -169,6 +185,53 @@ describe("comparePerf", () => {
     const table = formatTable(result);
     for (const id of ["PF-GATE", "PF-INFO", "PF-SIZE"]) expect(table).toContain(id);
     expect(table.split("\n")).toHaveLength(2 + budgets.length);
+  });
+});
+
+describe("exact counts (10.4)", () => {
+  const countBudgets: readonly PerfBudget[] = [
+    {
+      id: "PF-COUNT",
+      metric: "exact count",
+      budget: "exactly 1",
+      unit: "count",
+      limits: { requests: 1 },
+      exact: { requests: 1 },
+      regressionKey: null,
+      measuredBy: ["T-PF-10"],
+      gatePhase: "P1",
+      gating: true,
+    },
+  ];
+  const run = (values: Record<string, number>) =>
+    comparePerf(
+      snapshot({}),
+      { "PF-COUNT": measured(values) },
+      { maxRegression: 0.15, budgets: countBudgets },
+    );
+
+  it("passes on the pinned value", () => {
+    expect(run({ requests: 1 }).failures).toEqual([]);
+  });
+
+  it("fails below the pinned value (0 is not 'exactly 1')", () => {
+    const result = run({ requests: 0 });
+    expect(result.failures).toEqual(["PF-COUNT: requests 0 is not exactly 1"]);
+    expect(result.rows[0]?.status).toBe("BREACH");
+  });
+
+  it("fails above the pinned value, once", () => {
+    expect(run({ requests: 2 }).failures).toEqual(["PF-COUNT: requests 2 is not exactly 1"]);
+  });
+
+  it("fails when the pinned key was not measured", () => {
+    expect(run({ other: 1 }).failures).toEqual([
+      "PF-COUNT: requests was not measured (expected exactly 1)",
+    ]);
+  });
+
+  it("shows the exact pin in the budget column", () => {
+    expect(formatTable(run({ requests: 1 }))).toContain("requests==1");
   });
 });
 

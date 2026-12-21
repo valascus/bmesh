@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
 // T-PF-10 (master plan 10.2): the browser fetch-determinism session on the 10.1 reference fixture
@@ -54,6 +56,13 @@ type Side = "left" | "right";
 const SIDES: readonly Side[] = ["left", "right"];
 
 const SETTLE_QUIET_MS = 400;
+
+// `perf/results/` (git-ignored) is where `perf/compare-perf.ts` reads the harness outputs.
+const writeResult = (name: string, values: Record<string, number>): void => {
+  const dir = fileURLToPath(new URL("../../../../perf/results/", import.meta.url));
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(`${dir}${name}`, `${JSON.stringify(values, null, 2)}\n`);
+};
 
 const snapshot = (page: Page) =>
   page.evaluate(() => {
@@ -217,6 +226,12 @@ test.describe("@perf fetch determinism", () => {
     console.log(report);
     console.log(perPhase.join("\n"));
     test.info().annotations.push({ type: "PF-FETCH", description: report });
+    writeResult("fetch-session.json", {
+      rowGroupRequests: Math.max(...rowGroup),
+      auxRequests: Math.max(...aux),
+      duplicateFetches: Math.max(...duplicates),
+      refetchAfterEviction: Math.max(...refetchAfterEviction),
+    });
 
     expect(rowGroup, `PF-FETCH-0 row/group requests (left/right)\n${perPhase.join("\n")}`).toEqual([
       0, 0,
@@ -267,6 +282,10 @@ test.describe("@perf fetch determinism", () => {
     const report = `PF-FETCH-QUERY query-changed requests left/right=${queryChanged.join("/")} otherRowGroup=${otherRowGroup.join("/")} duplicateFetches=${duplicates.join("/")}`;
     console.log(report);
     test.info().annotations.push({ type: "PF-FETCH-QUERY", description: report });
+    writeResult("fetch-query.json", {
+      queryChangedRequests: Math.max(...queryChanged),
+      queryChangedRequestsMin: Math.min(...queryChanged),
+    });
 
     expect(queryChanged, "query-changed requests per grid (left/right)").toEqual([1, 1]);
     expect(duplicates).toEqual([0, 0]);

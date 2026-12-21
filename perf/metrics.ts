@@ -8,6 +8,8 @@
  *   commit-counts.json   `bun run test:perf:commits`
  *   browser-bmesh.json   `PERF_HOSTS=bmesh bun run test:perf:browser`
  *   bundle-gzip.json     `bun perf/check-bundle.ts` ({ coreGzipBytes, reactGzipBytes })
+ *   fetch-session.json   T-PF-10 churn session (`bunx playwright test --grep "@perf fetch"`)
+ *   fetch-query.json     T-PF-10 same-frame filter + sort (same command)
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -114,6 +116,8 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
   const counts = readJson(dir, "commit-counts.json");
   const browser = readJson(dir, "browser-bmesh.json");
   const bundle = readJson(dir, "bundle-gzip.json");
+  const fetchSession = readJson(dir, "fetch-session.json");
+  const fetchQuery = readJson(dir, "fetch-query.json");
 
   const scroll = asRecord(browser?.scroll);
   const vertical = asRecord(scroll?.["vertical 1 row/frame"]);
@@ -212,6 +216,10 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     "browser-bmesh.json patchMsPerBurst (1,000 patches per batch, per batch ms)",
     { notes: "reactRenders for default text cells not measured separately" },
   );
+  // `packages/core/bench/core.bench.ts` "live patches": 5,000 cell patches through the real
+  // LiveController (patch queue + coalescing + cache application) and one scheduler tick, i.e. the
+  // "coalesced in one frame" of PF-BURST. The O(1)-per-enqueue half is asserted by T-BN-03 in
+  // `packages/core/src/live/live-controller.test.ts` (5k vs 50k enqueues scale linearly).
   const burst = bench.get("5,000 cell patches (visible rows) + flush");
   add(
     "PF-BURST",
@@ -245,6 +253,32 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     },
     "browser-bmesh.json memory (100k rows after scrolling ~5,000 rows, forced GC)",
     { notes: "Approximation: not the 100-block x 50 x 30 cache-cap scenario of T-PF-11" },
+  );
+  // T-PF-10 (apps/examples/tests/perf/fetch-determinism.perf.spec.ts) on the perf-finance-split
+  // fixture. Counts are the worst of the two grids; they are deterministic, so they gate exactly.
+  add(
+    "PF-FETCH-0",
+    {
+      rowGroupRequests: num(fetchSession?.rowGroupRequests),
+      auxRequests: num(fetchSession?.auxRequests),
+    },
+    "fetch-session.json (T-PF-10 churn session, row/group requests; aux listed separately)",
+  );
+  add(
+    "PF-FETCH-DUP",
+    {
+      duplicateFetches: num(fetchSession?.duplicateFetches),
+      refetchAfterEviction: num(fetchSession?.refetchAfterEviction),
+    },
+    "fetch-session.json (duplicate-fetch dev warnings over the session; refetchAfterEviction reported, not gated)",
+  );
+  add(
+    "PF-FETCH-QUERY",
+    {
+      queryChangedRequests: num(fetchQuery?.queryChangedRequests),
+      queryChangedRequestsMin: num(fetchQuery?.queryChangedRequestsMin),
+    },
+    "fetch-query.json (T-PF-10 one filter + one sort in the same frame; max and min over the two grids)",
   );
   add(
     "PF-BUNDLE",

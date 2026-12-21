@@ -6,8 +6,11 @@
  * - `relativeLimits` are allowed growth ratios against the committed baseline (PF-BUNDLE, R-NFR-07).
  * - `regressionKey` is the value compared against the baseline with `--max-regression` (the p95 for
  *   timing metrics). `null` means the metric is only checked against its absolute limits.
- * - `gating` is false for everything in P0 except PF-BUNDLE (§10.5). A metric flips to `true` in the
- *   phase named by `gatePhase`, by editing this file in that phase's PR.
+ * - `exact` pins deterministic counts (§10.4: "fetch counts ... are exact and fail on any breach"):
+ *   a measured value that differs from the pinned one in either direction is a breach, so "exactly
+ *   1 request" cannot be met by 0. A pinned key with no measured value is also a breach.
+ * - `gating` is false until the phase named by `gatePhase` flips it, by editing this file in that
+ *   phase's PR (§10.5(2)): PF-BUNDLE from P0; PF-FETCH-0/DUP/QUERY and PF-BURST from P1.
  */
 
 export type PerfPhase = "P0" | "P1" | "P2" | "P3" | "P4" | "P5" | "P8" | "P12";
@@ -23,6 +26,8 @@ export interface PerfBudget {
   readonly limits: Readonly<Record<string, number>>;
   /** Allowed growth ratio vs. the baseline, per named value (0.15 = +15%). */
   readonly relativeLimits?: Readonly<Record<string, number>>;
+  /** Deterministic counts that must equal the pinned value exactly (no tolerance, no direction). */
+  readonly exact?: Readonly<Record<string, number>>;
   /** Value compared to the baseline for the regression check; `null` = absolute limits only. */
   readonly regressionKey: string | null;
   /** Test IDs (master plan §11) that measure this metric. */
@@ -198,10 +203,13 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     budget: "coalesced in <= 16 ms, O(1) per enqueue",
     unit: "ms",
     limits: { p99: 16 },
-    regressionKey: "p99",
+    // Absolute budget only. The bench measures ~1 ms against a 16 ms budget; a +15% p99 check
+    // against a baseline from another machine is noise at that scale (observed +35% between two
+    // runs of identical code). The O(1)-per-enqueue half is T-BN-03 (live-controller.test.ts).
+    regressionKey: null,
     measuredBy: ["T-BN-03"],
     gatePhase: "P1",
-    gating: false,
+    gating: true,
   },
   {
     id: "PF-MOUNT",
@@ -254,10 +262,11 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
       "0 row/group adapter requests for parent re-render x100, identity churn x100, density x10, column ops x20, selection x100, locale x2",
     unit: "count",
     limits: { rowGroupRequests: 0 },
+    exact: { rowGroupRequests: 0 },
     regressionKey: null,
     measuredBy: ["T-PF-10", "T-FD-01", "T-FD-02", "T-FD-03", "T-FD-04", "T-FD-05"],
     gatePhase: "P1",
-    gating: false,
+    gating: true,
   },
   {
     id: "PF-FETCH-DUP",
@@ -265,10 +274,11 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     budget: "0",
     unit: "count",
     limits: { duplicateFetches: 0 },
+    exact: { duplicateFetches: 0 },
     regressionKey: null,
     measuredBy: ["T-PF-10"],
     gatePhase: "P1",
-    gating: false,
+    gating: true,
   },
   {
     id: "PF-FETCH-QUERY",
@@ -276,10 +286,11 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     budget: "exactly 1 query-changed request per grid",
     unit: "count",
     limits: { queryChangedRequests: 1 },
+    exact: { queryChangedRequests: 1, queryChangedRequestsMin: 1 },
     regressionKey: null,
-    measuredBy: ["T-FD-09"],
+    measuredBy: ["T-PF-10", "T-FD-09"],
     gatePhase: "P1",
-    gating: false,
+    gating: true,
   },
   {
     id: "PF-FETCH-REFRESH",
