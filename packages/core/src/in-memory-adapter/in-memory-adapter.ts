@@ -443,7 +443,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   #sortRows(rows: readonly TRow[], sort: readonly SortClause<TRow>[] = []): readonly TRow[] {
     if (sort.length === 0) return rows;
     const clauses = sort.map((clause): ResolvedSortClause<TRow> => {
-      const sortValue = this.#values.get(clause.field)?.sortValue as ResolvedSortClause<TRow>["sortValue"];
+      const sortValue = this.#values.get(clause.field)
+        ?.sortValue as ResolvedSortClause<TRow>["sortValue"];
       const nulls =
         this.#nullSortPolicy === "nulls-last-asc"
           ? clause.direction === "asc"
@@ -579,7 +580,10 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         if (aggregation.by !== undefined) {
           if (!this.capabilities.aggregations.byDimension) {
             return err(
-              gridError("validation", "Per-dimension aggregation is not supported by this adapter."),
+              gridError(
+                "validation",
+                "Per-dimension aggregation is not supported by this adapter.",
+              ),
             );
           }
           const dimensions = typeof aggregation.by === "string" ? [aggregation.by] : aggregation.by;

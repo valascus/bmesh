@@ -26,7 +26,11 @@ const accessor = <TRow>(columns: readonly ColumnDef<TRow>[], key: string) => {
 };
 
 const dimensionOf = (value: unknown): string | null =>
-  value == null || value === "" ? null : value instanceof Date ? value.toISOString() : String(value);
+  value == null || value === ""
+    ? null
+    : value instanceof Date
+      ? value.toISOString()
+      : String(value);
 
 /** Plain decimal string of a finite JS number, or undefined (exponent forms are not exact text). */
 const numberAsDecimal = (value: number): string | undefined => {

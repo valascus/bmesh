@@ -113,8 +113,7 @@ export function resolveColumnValues<TRow>(column: ColumnDef<TRow>): ResolvedColu
     declaredSearch === false
       ? undefined
       : (declaredSearch ?? ((row: TRow) => displayText(getColumnValue(column, row))));
-  const exportValue =
-    column.exportValue ?? ((row: TRow) => toExport(getColumnValue(column, row)));
+  const exportValue = column.exportValue ?? ((row: TRow) => toExport(getColumnValue(column, row)));
   const copyValue = column.copyValue ?? ((row: TRow) => toCopy(exportValue(row)));
   const serverKey =
     column.serverKey ??
@@ -170,7 +169,10 @@ export function createColumnValuesModel<TRow>(
  * progress columns plus any column declaring `searchText`; never `searchText: false`.
  */
 export function searchableColumnIds<TRow>(columns: readonly ColumnDef<TRow>[]): readonly string[] {
-  return columns.map(resolveColumnValues).filter((entry) => entry.searchableByDefault).map((entry) => entry.id);
+  return columns
+    .map(resolveColumnValues)
+    .filter((entry) => entry.searchableByDefault)
+    .map((entry) => entry.id);
 }
 
 /** What a remote adapter can do with a column (master plan §7.15, §8.1.6, INV-23). */

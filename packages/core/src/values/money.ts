@@ -101,10 +101,7 @@ const CURRENCY_SCALES: Readonly<Record<string, number>> = {
  * Minor-unit scale of a currency (GBP/EUR/USD 2, JPY 0; unknown codes 2). `overrides` takes
  * precedence over the built-in table (master plan §7.10).
  */
-export function currencyScale(
-  code: string,
-  overrides?: Readonly<Record<string, number>>,
-): number {
+export function currencyScale(code: string, overrides?: Readonly<Record<string, number>>): number {
   const upper = code.toUpperCase();
   return overrides?.[upper] ?? overrides?.[code] ?? CURRENCY_SCALES[upper] ?? 2;
 }

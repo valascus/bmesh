@@ -902,4 +902,260 @@ describe("InMemoryAdapter", () => {
       expect(idsOf(after)).toEqual(["a", "c", "b"]);
     });
   });
+
+  describe("v2-07 query surface (D-23, D-24, D-20)", () => {
+    interface Item {
+      id: string;
+      ref: string;
+      note: string | null;
+      amount: string | null;
+      currency: string | null;
+      side: string;
+      done: number;
+    }
+
+    const items: Item[] = [
+      { id: "i3", ref: "TX-3", note: "", amount: "100.10", currency: "GBP", side: "bank", done: 3 },
+      {
+        id: "i1",
+        ref: "TX-1",
+        note: "Alpha",
+        amount: "9.5",
+        currency: "USD",
+        side: "bank",
+        done: 1,
+      },
+      { id: "i4", ref: "TX-4", note: null, amount: null, currency: "GBP", side: "ledger", done: 0 },
+      {
+        id: "i2",
+        ref: "TX-2",
+        note: "beta",
+        amount: "90071992547409.91",
+        currency: "USD",
+        side: "ledger",
+        done: 2,
+      },
+      {
+        id: "i5",
+        ref: "TX-5",
+        note: "Gamma",
+        amount: "1200",
+        currency: "JPY",
+        side: "bank",
+        done: 4,
+      },
+      {
+        id: "i6",
+        ref: "TX-6",
+        note: "zeta",
+        amount: "90071992547409.91",
+        currency: "USD",
+        side: "bank",
+        done: 2,
+      },
+    ];
+
+    const itemColumns: ColumnDef<Item>[] = [
+      { id: "ref", field: "ref", type: "string" },
+      { id: "note", field: "note", type: "string" },
+      { id: "amount", field: "amount", type: "currency" },
+      { id: "currency", field: "currency", type: "string" },
+      { id: "side", field: "side", type: "enum", values: ["bank", "ledger"] },
+      {
+        id: "progress",
+        type: "custom",
+        valueGetter: (row) => `drawing-${row.done}`,
+        sortValue: (row) => -row.done,
+        filterValue: (row) => row.done * 25,
+        searchText: (row) => `${row.done * 25}% done`,
+        exportValue: (row) => `${row.done * 25}%`,
+      },
+    ];
+
+    const itemAdapter = (
+      extra: Partial<ConstructorParameters<typeof InMemoryAdapter<Item>>[0]> = {},
+    ) =>
+      new InMemoryAdapter<Item>({
+        rows: items,
+        columns: itemColumns,
+        getRowId: (row) => row.id,
+        ...extra,
+      });
+
+    const range = { kind: "offset" as const, offset: 0, limit: 100 };
+
+    const ids = (result: Awaited<ReturnType<InMemoryAdapter<Item>["getRows"]>>) => {
+      if (!result.ok || result.value.kind !== "flat") throw new Error("expected flat rows");
+      return result.value.rows.map((row) => row.id);
+    };
+
+    it("T-QS-08: declares nulls last, search and per-dimension aggregates", () => {
+      const adapter = itemAdapter();
+      expect(adapter.capabilities.sorting.nulls).toBe("last");
+      expect(adapter.capabilities.search).toEqual({ fields: "any" });
+      expect(adapter.capabilities.aggregations.byDimension).toBe(true);
+      expect(adapter.capabilities.aggregations.totalsDelivery).toBe("inline");
+      // The legacy v1 policy cannot keep the always-last promise, so it says so (INV-23).
+      expect(itemAdapter({ nullSortPolicy: "nulls-last-asc" }).capabilities.sorting.nulls).toBe(
+        "db-default",
+      );
+    });
+
+    it("T-QS-08: null, undefined and empty string sort last in both directions; nulls: first honoured", async () => {
+      const adapter = itemAdapter();
+      const asc = await adapter.getRows({ range, sort: [{ field: "note", direction: "asc" }] });
+      const desc = await adapter.getRows({ range, sort: [{ field: "note", direction: "desc" }] });
+      const first = await adapter.getRows({
+        range,
+        sort: [{ field: "note", direction: "desc", nulls: "first" }],
+      });
+      // "" and null tie as empty and fall back to the row id.
+      expect(ids(asc)).toEqual(["i1", "i5", "i2", "i6", "i3", "i4"]);
+      expect(ids(desc)).toEqual(["i6", "i2", "i5", "i1", "i3", "i4"]);
+      expect(ids(first)).toEqual(["i3", "i4", "i6", "i2", "i5", "i1"]);
+    });
+
+    it("sorts money as exact decimals with a stable row-id tiebreak", async () => {
+      const result = await itemAdapter().getRows({
+        range,
+        sort: [{ field: "amount", direction: "asc" }],
+      });
+      expect(ids(result)).toEqual(["i1", "i3", "i5", "i2", "i6", "i4"]);
+    });
+
+    it("D-24: sorts, filters and exports a derived column by its value model", async () => {
+      const adapter = itemAdapter();
+      const sorted = await adapter.getRows({
+        range,
+        sort: [{ field: "progress" as never, direction: "asc" }],
+      });
+      expect(ids(sorted)).toEqual(["i5", "i3", "i2", "i6", "i1", "i4"]);
+      const filtered = await adapter.getRows({
+        range,
+        filter: {
+          kind: "predicate",
+          predicate: { field: "progress" as never, op: Operator.Gte, value: 75 },
+        },
+      });
+      expect(ids(filtered)).toEqual(["i3", "i5"]);
+      const csv = await adapter.exportRows({
+        scope: "all-filtered",
+        format: "csv",
+        filter: { kind: "predicate", predicate: { field: "ref", op: Operator.Eq, value: "TX-1" } },
+      });
+      expect(csv.ok && csv.value).toBe(
+        "ref,note,amount,currency,side,progress\r\nTX-1,Alpha,9.5,USD,bank,25%",
+      );
+    });
+
+    it("searches case-insensitively after trim over the query's fields, hidden ones included (OD-13)", async () => {
+      const adapter = itemAdapter({
+        columns: itemColumns.map((column) =>
+          column.id === "note" ? { ...column, hidden: true } : column,
+        ),
+      });
+      const byNote = await adapter.getRows({
+        range,
+        search: { text: "  ALPHA ", fields: ["ref", "note"], mode: "contains" },
+      });
+      expect(ids(byNote)).toEqual(["i1"]);
+      const byProgress = await adapter.getRows({
+        range,
+        search: { text: "100% DONE", fields: ["progress"], mode: "contains" },
+      });
+      expect(ids(byProgress)).toEqual(["i5"]);
+      // A field the query does not name is not searched.
+      const notNamed = await adapter.getRows({
+        range,
+        search: { text: "alpha", fields: ["ref"], mode: "contains" },
+      });
+      expect(ids(notNamed)).toEqual([]);
+      const blank = await adapter.getRows({
+        range,
+        search: { text: "  ", fields: ["ref"], mode: "contains" },
+      });
+      expect(ids(blank)).toHaveLength(items.length);
+      const unknown = await adapter.getRows({
+        range,
+        search: { text: "x", fields: ["nope"], mode: "contains" },
+      });
+      expect(unknown.ok).toBe(false);
+      const csv = await adapter.exportRows({
+        scope: "all-filtered",
+        format: "csv",
+        search: { text: "gamma", fields: ["note"], mode: "contains" },
+      });
+      expect(csv.ok && csv.value.split("\r\n")).toHaveLength(2);
+    });
+
+    it("T-AG-02: returns exact per-currency aggregates over the full match, not the page", async () => {
+      const result = await itemAdapter().getRows({
+        range: { kind: "offset", offset: 0, limit: 1 },
+        aggregations: [
+          { function: "sum", field: "amount", as: "amountByCcy", by: "currency" },
+          { function: "count", as: "rows", by: "currency" },
+          { function: "count", as: "all" },
+        ],
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.value.aggregates).toEqual({
+        amountByCcy: [
+          { dimension: "GBP", value: "100.10", count: 1 },
+          { dimension: "JPY", value: "1200", count: 1 },
+          { dimension: "USD", value: "180143985094829.32", count: 3 },
+        ],
+        rows: [
+          { dimension: "GBP", value: 2, count: 2 },
+          { dimension: "JPY", value: 1, count: 1 },
+          { dimension: "USD", value: 3, count: 3 },
+        ],
+        all: 6,
+      });
+    });
+
+    it("T-AG-02: group subtotals carry exact per-dimension aggregates (two dimensions)", async () => {
+      const result = await itemAdapter().getRows({
+        range,
+        groupBy: [{ field: "side" }],
+        aggregations: [
+          { function: "sum", field: "amount", as: "amount", by: ["side", "currency"] },
+        ],
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok || result.value.kind !== "grouped") throw new Error("expected groups");
+      const bank = result.value.groups.find((group) => group.key === "bank");
+      const ledger = result.value.groups.find((group) => group.key === "ledger");
+      expect(bank?.aggregations.amount).toEqual([
+        { dimension: "bank", dimensions: ["bank", "GBP"], value: "100.10", count: 1 },
+        { dimension: "bank", dimensions: ["bank", "JPY"], value: "1200", count: 1 },
+        { dimension: "bank", dimensions: ["bank", "USD"], value: "90071992547419.41", count: 2 },
+      ]);
+      expect(ledger?.aggregations.amount).toEqual([
+        {
+          dimension: "ledger",
+          dimensions: ["ledger", "USD"],
+          value: "90071992547409.91",
+          count: 1,
+        },
+      ]);
+      expect(result.value.aggregates?.amount).toHaveLength(4);
+    });
+
+    it("rejects per-dimension aggregates when the capability is off or the dimension is unknown", async () => {
+      const off = itemAdapter({
+        capabilities: { aggregations: { enabled: true, functions: ["sum"], byDimension: false } },
+      });
+      const offResult = await off.getRows({
+        range,
+        aggregations: [{ function: "sum", field: "amount", as: "a", by: "currency" }],
+      });
+      expect(offResult.ok).toBe(false);
+      const unknown = await itemAdapter().getRows({
+        range,
+        aggregations: [{ function: "sum", field: "amount", as: "a", by: "nope" }],
+      });
+      expect(unknown.ok).toBe(false);
+    });
+  });
 });
