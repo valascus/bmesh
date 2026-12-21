@@ -12,6 +12,7 @@ import type { LegacyProjection } from "../projection/projection";
 import { createManualScheduler } from "../testing/manual-scheduler";
 import type { ViewportController } from "../virtualizer/viewport-controller";
 import { createBlockCacheView } from "./block-cache-view";
+import { DEFAULT_BLOCK_CACHE_POLICY } from "./block-cache";
 import { createFetchScheduler } from "./fetch-scheduler";
 import { flushMicrotasks } from "./fetch-determinism.harness";
 
@@ -84,7 +85,12 @@ const setup = () => {
     groupTree: { prune: () => {} },
     resetForRefetch: (kind) => fetch.reset(kind),
     isDestroyed: () => false,
-    options: { maxRowsPerRequest: 100, maxCachedRanges: 8, prefetchRows: 0 },
+    options: {
+      maxRowsPerRequest: 100,
+      maxCachedRanges: 8,
+      prefetchRows: 0,
+      blockPolicy: DEFAULT_BLOCK_CACHE_POLICY,
+    },
   });
   return {
     fetch,

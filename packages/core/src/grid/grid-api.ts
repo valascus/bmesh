@@ -41,6 +41,8 @@ import type { LastChange } from "../live/patch";
 import type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
 import type { RenderRow } from "./render-row";
 import type { Scheduler } from "./scheduler";
+import type { BlockCachePolicy } from "../fetch/block-cache";
+import type { RequestScheduler } from "../fetch/request-scheduler";
 import type { ViewportState } from "./viewport";
 import type {
   ApplyViewStateOptions,
@@ -91,6 +93,17 @@ export interface CreateGridOptions<TRow> {
   filterDebounceMs?: number;
   sortDebounceMs?: number;
   scheduler?: Scheduler;
+  /**
+   * Block cache policy overrides (master plan §7.3, D-7). Applies to flat offset-paginated views
+   * with a total count. `retained` adds app-owned INV-8 rows (keep-on-top) to the focused, open,
+   * editing and draft rows the grid already keeps from eviction.
+   */
+  blockCache?: Partial<BlockCachePolicy> & { readonly retained?: (rowId: string) => boolean };
+  /**
+   * App-shared request scheduler (D-8). Default: a private scheduler with `maxConcurrent` from the
+   * block cache policy (4). `destroy` cancels this grid's queued and running requests.
+   */
+  requestScheduler?: RequestScheduler;
   patchQueue?: {
     maxQueueSize?: number;
     maxQueueAge?: number;

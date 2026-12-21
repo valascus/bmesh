@@ -129,3 +129,8 @@ export const interactionOf = <TRow>(api: GridApi<TRow>): InteractionHost<TRow> =
   }
   return host;
 };
+
+/** The interaction host of an api when one is attached; never creates one (INV-8 retention). */
+export const attachedInteractionOf = <TRow>(
+  api: GridApi<TRow>,
+): InteractionHost<TRow> | undefined => hosts.get(api) as InteractionHost<TRow> | undefined;

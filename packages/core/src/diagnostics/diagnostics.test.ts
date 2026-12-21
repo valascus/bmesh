@@ -164,7 +164,7 @@ describe("diagnostics", () => {
 
   it("T-DG-02 dev warnings fire: no-op query change (grid) and duplicate fetch (controller)", async () => {
     const scheduler = createManualScheduler();
-    const { adapter } = spyAdapter(makeRows(20));
+    const { adapter } = spyAdapter(makeRows(5_000));
     const grid = createGrid<Row>({
       adapter,
       getRowId: (r) => r.id,
@@ -179,6 +179,9 @@ describe("diagnostics", () => {
     expect(warnings).toEqual([]);
 
     // A→B→A inside one frame: the query-changed fetch has the same canonical key as the last one.
+    // Block cache (P3): the cached blocks of key A stay ready, so the frame also scrolls to
+    // uncached blocks; otherwise the no-op change would (correctly) fetch nothing.
+    grid.setViewport({ scrollTop: 32 * 3_000 });
     grid.setFilter({
       kind: "predicate",
       predicate: { field: "status", op: Operator.Eq, value: "open" },

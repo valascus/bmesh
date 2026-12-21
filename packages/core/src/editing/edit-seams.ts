@@ -257,3 +257,7 @@ export const editSeamsOf = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow> =>
   }
   return runtime;
 };
+
+/** The edit seams of an api when attached; never creates them (INV-8 retention). */
+export const attachedEditSeamsOf = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow> | undefined =>
+  seams.get(api) as EditSeamsRuntime<TRow> | undefined;

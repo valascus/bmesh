@@ -295,6 +295,11 @@ export interface BlockCache<TRow> {
    * a row moved between (E-41). Loading blocks of that scope are dropped like in `markAllStale`.
    */
   markScopeStale(queryKey: string, scope: BlockScope): void;
+  /**
+   * Drops one block without counting an eviction (its rows were invalidated by a structural
+   * patch). Returns false when the block was not cached.
+   */
+  remove(key: BlockKey): boolean;
   /** Drops every block of `queryKey`, or everything (refresh reset). */
   clear(queryKey?: string): void;
   /**
@@ -532,6 +537,13 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
         }
         // An error block without rows stays `error`: it is re-requested like a stale one.
       }
+    },
+
+    remove(key) {
+      const e = entries.get(idOf(key));
+      if (!e) return false;
+      remove(e);
+      return true;
     },
 
     clear(queryKey) {

@@ -153,8 +153,15 @@ const createRoundRobinQueue = (): PriorityQueue => {
 export const createRequestScheduler = (opts: {
   readonly maxConcurrent: number;
   readonly fairness?: "round-robin-by-owner" | "fifo";
+  /**
+   * Start a task synchronously when nothing is queued and a slot is free (default false: every
+   * task waits one microtask so a synchronous burst starts in priority order). A grid's private
+   * scheduler sets it: its plans already issue in priority order.
+   */
+  readonly startWhenIdle?: boolean;
 }): RequestScheduler => {
   const { maxConcurrent } = opts;
+  const startWhenIdle = opts.startWhenIdle === true;
   if (!(maxConcurrent >= 1)) {
     throw new RangeError("createRequestScheduler: maxConcurrent must be >= 1.");
   }
@@ -277,7 +284,9 @@ export const createRequestScheduler = (opts: {
         signal.addEventListener("abort", onCallerAbort, { once: true });
         queues.get(priority)?.push(entry);
         queued += 1;
-        schedulePump();
+        // Nothing waits and a slot is free: start now (no priority to honour, no added latency).
+        if (startWhenIdle && queued === 1 && running < maxConcurrent && !pumpScheduled) pump();
+        else schedulePump();
       }),
 
     cancelOwner: (owner) => {

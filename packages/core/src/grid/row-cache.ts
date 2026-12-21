@@ -63,6 +63,8 @@ export interface RowCache<TRow> {
   protect(viewKey: string, rangeKey: string): void;
   unprotect(viewKey: string, rangeKey: string): void;
   clear(viewKey?: string): void;
+  /** Removes one entry (block eviction / a superseded entry); not reported to `onEvict`. */
+  delete(viewKey: string, rangeKey: string): boolean;
   /** Remove entries still in `loading` state (their request was aborted, e.g. on grid stop). */
   dropLoading(viewKey?: string): void;
   applyStructuralPatch(
@@ -83,7 +85,8 @@ export interface CreateRowCacheOptions {
   mode: "random-access" | "incremental-window";
   /** Called for each entry removed by LRU / window eviction (not by explicit clear). */
   onEvict?: (viewKey: string, entry: RowCacheEntry<unknown>) => void;
-  maxCachedRanges?: number;
+  /** A function is read at eviction time (the block cache owns eviction of flat views). */
+  maxCachedRanges?: number | (() => number);
   maxLoadedRows?: number;
 }
 
@@ -103,7 +106,9 @@ interface ViewBucket<TRow> {
 
 export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow> => {
   const mode = opts.mode;
-  const maxCachedRanges = opts.maxCachedRanges ?? Infinity;
+  const maxCachedRangesOpt = opts.maxCachedRanges ?? Infinity;
+  const maxCachedRanges = (): number =>
+    typeof maxCachedRangesOpt === "function" ? maxCachedRangesOpt() : maxCachedRangesOpt;
   const maxLoadedRows = opts.maxLoadedRows ?? Infinity;
   const views = new Map<string, ViewBucket<TRow>>();
   let touchCounter = 0;
@@ -126,7 +131,8 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
   };
 
   const evictRandomAccess = (viewKey: string, bucket: ViewBucket<TRow>): void => {
-    while (bucket.byKey.size > maxCachedRanges) {
+    const limit = maxCachedRanges();
+    while (bucket.byKey.size > limit) {
       let victim: InternalEntry<TRow> | undefined;
       for (const e of bucket.byKey.values()) {
         if (e.protected) continue;
@@ -272,6 +278,11 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
       structureVersion += 1;
       if (viewKey === undefined) views.clear();
       else views.delete(viewKey);
+    },
+    delete(viewKey, rangeKey) {
+      const removed = views.get(viewKey)?.byKey.delete(rangeKey) ?? false;
+      if (removed) structureVersion += 1;
+      return removed;
     },
     dropLoading(viewKey) {
       structureVersion += 1;
