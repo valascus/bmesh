@@ -1,0 +1,65 @@
+---
+title: Lifecycle
+summary: Grid status, start, stop, destroy and in-place adapter swaps.
+group: reference
+order: 31
+---
+
+Constructing a grid has no side effects (INV-2): nothing is fetched until `start()`. Pass
+`enabled: false` to `createGrid` for this behaviour. `useGridApi` always constructs without
+starting and starts the grid in a layout effect, so StrictMode double mounts are safe.
+
+## Status
+
+`api.status` is a `GridLifecycleStatus`.
+
+| status      | meaning                                                                      |
+| ----------- | ---------------------------------------------------------------------------- |
+| `created`   | constructed; state setters work, nothing is fetched                          |
+| `running`   | started; requests, live subscription and timers are allowed                  |
+| `stopped`   | like `created` after a `start()`; state and cache are kept                   |
+| `destroyed` | terminal; every method returns `err({ kind: "lifecycle" })` and never throws |
+
+## LifecycleApi
+
+`LifecycleApi` is the part of `GridApi` that drives the status.
+
+```ts
+const api = createGrid({ adapter, columns, getRowId, enabled: false });
+api.start(); // created | stopped -> running, idempotent
+api.stop(); // running -> stopped, aborts in-flight requests, keeps state and cache
+api.setAdapter(nextAdapter); // in-place swap, see below
+api.destroy(); // any -> destroyed, idempotent
+```
+
+`setAdapter(adapter)` aborts in-flight requests, clears the cache and the selection, keeps column
+and view state and expansion, scrolls to the top and issues one fetch when running. An incompatible
+schema returns a `validation` error. Do not create the adapter during render: the `adapter-churn`
+dev warning (see [Diagnostics](/bmesh/diagnostics/)) fires on repeated swaps.
+
+## Machine and errors
+
+`createLifecycleMachine()` returns the pure `LifecycleMachine` behind the status (`start`, `stop`,
+`destroy`, `isRunning`, `isDestroyed`; each transition returns whether it happened).
+`lifecycleError(status, operation)` builds the `lifecycle` `GridError` an api method returns when
+the grid is not running.
+
+```ts
+import { createLifecycleMachine, lifecycleError } from "@bmesh/core";
+
+const machine = createLifecycleMachine();
+machine.start(); // true
+machine.start(); // false: already running
+const error = lifecycleError("stopped", "getRows"); // "getRows: Grid is not running ..."
+```
+
+## gridKey
+
+`useGridApi({ gridKey })` is the only option whose change destroys and recreates the grid; it is
+carried by the `created` `LifecycleDiagnostic`. Without it there is one grid per mount. `enabled`
+maps to `start()`/`stop()` and an `adapter` identity change maps to `setAdapter`. A grid rebuilt
+within one second of creation raises the `rapid-rebuild` dev warning.
+
+```tsx
+const api = useGridApi({ gridKey: `orders:${tenantId}`, adapter, columns, getRowId });
+```

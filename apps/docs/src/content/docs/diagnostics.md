@@ -1,0 +1,81 @@
+---
+title: Diagnostics
+summary: FetchReason, fetch and lifecycle events, counters and dev warnings.
+group: reference
+order: 30
+---
+
+Every adapter request the grid makes carries a `FetchReason`, so "why did this refetch?" always has
+an answer (INV-1). `api.diagnostics` (a `DiagnosticsApi`) is always on and costs at most 0.1 ms per
+request.
+
+## FetchReason
+
+`FetchReason` is an exhaustive union discriminated by `kind`. `FetchReasonKind` is that
+discriminant and `FETCH_REASON_KINDS` lists every kind in declaration order. Some payload types are
+placeholders until later phases: `PathKey` (a group id today), `FetchPriority` (the scheduler
+levels) and `QueryFacet` (the query facets, for `query-changed`).
+
+| kind                                                                                  | meaning                                         |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `initial`                                                                             | first load                                      |
+| `query-changed`                                                                       | filter, sort, groupBy or similar changed        |
+| `window`                                                                              | scrolling up, down or jumping                   |
+| `group-expand`, `group-window`, `row-children`                                        | grouped and nested loads                        |
+| `refresh`, `invalidate`, `stale-revalidate`, `apply-pending`, `retry`, `adapter-swap` | explicit or recovery refetches                  |
+| `aux`                                                                                 | totals, matches, export and other side requests |
+
+## Events
+
+`FetchDiagnostic` describes one request phase (`queued`, `start`, `end`) with its `FetchOutcome`
+(`ok`, `aborted`, `stale-dropped`, `error`, `cancelled`). `LifecycleDiagnostic` reports `created`,
+`started`, `stopped`, `destroyed` and `adapter-swapped`.
+
+```ts
+const off = api.diagnostics.subscribe((event) => {
+  if ("reason" in event && event.phase === "start") {
+    console.log(event.reason.kind, event.queryKey, event.block);
+  }
+});
+off();
+```
+
+## Counters
+
+`DiagnosticsCounters` are rolling counters for tests and the perf harness: `byReason`,
+`rowAndGroupRequests`, `auxRequests`, `refetchAfterEviction`, `staleDropped` and `aborted`. Only
+row and group requests are gated by PF-FETCH-0; aux requests are counted separately.
+
+```ts
+const { rowAndGroupRequests, byReason } = api.diagnostics.getCounters();
+expect(rowAndGroupRequests).toBe(1);
+expect(byReason.initial).toBe(1);
+```
+
+## Dev warnings
+
+In development builds `subscribeWarnings` delivers a `DevWarning`: `duplicate-fetch`,
+`option-ignored`, `adapter-churn`, `rapid-rebuild`, `no-op-query-change`, `getRowId-changed` and
+`missing-accessible-name`. In production it is a no-op.
+
+```ts
+api.diagnostics.subscribeWarnings((w) => {
+  if (w.kind === "duplicate-fetch") console.warn("duplicate fetch", w.queryKey, w.block);
+});
+```
+
+## Controller and helpers
+
+`createDiagnostics()` builds a `DiagnosticsController`, the grid-internal object behind
+`api.diagnostics`. The controller wraps each adapter call in a `TrackedRequest`, bumps the epoch on
+a refresh and emits lifecycle events. Use it directly only in tests and custom hosts. The detectors
+behind the warnings are exported as `createAdapterChurnDetector`, `detectRapidRebuild` and
+`createNoOpQueryChangeDetector`.
+
+```ts
+import { createDiagnostics, detectRapidRebuild } from "@bmesh/core";
+
+const diagnostics = createDiagnostics({ gridId: "orders" });
+diagnostics.api.getCounters();
+detectRapidRebuild(createdAt, performance.now()); // { kind: "rapid-rebuild", ... } or undefined
+```
