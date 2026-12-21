@@ -15,5 +15,13 @@ export type {
   SummaryType,
 } from "./load-options";
 export { mapResult } from "./map-result";
-export { translateFilter } from "./translate-filter";
+export { compactLoadFilter, loadFilterDepth } from "./compact-load-filter";
+export type { CompactLoadFilterOptions } from "./compact-load-filter";
+export {
+  defaultLoadFilterDialect,
+  FilterTranslationError,
+  joinLoadFilters,
+  translateFilter,
+} from "./translate-filter";
+export type { LoadFilterDialect, LoadFilterLoweringContext } from "./translate-filter";
 export { translateQuery } from "./translate-query";
