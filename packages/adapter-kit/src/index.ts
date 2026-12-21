@@ -20,3 +20,8 @@ export type {
   GridTransportRequest,
   GridTransportResponse,
 } from "./transport/grid-transport";
+export { createFetchTransport, mapServerHttpError } from "./transport/create-fetch-transport";
+export type {
+  CreateFetchTransportOptions,
+  FetchTransportNormalizeContext,
+} from "./transport/create-fetch-transport";
