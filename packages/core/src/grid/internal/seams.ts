@@ -159,6 +159,8 @@ export interface QueryController<TRow> extends Resettable {
 
 export interface BlockCacheView<TRow> {
   entries(viewKey: string): readonly RowCacheEntry<TRow>[];
+  /** P1.0 addition: insertion-order walk without the sort/allocation of `entries`. */
+  forEach(viewKey: string, cb: (rangeKey: string, entry: RowCacheEntry<TRow>) => void): void;
   loadedRowCount(viewKey: string): number;
   /** O(1) once the patch map lands (b2); a scan over the view's entries until then. */
   locate(rowId: string): readonly { entry: RowCacheEntry<TRow>; index: number }[];
@@ -171,6 +173,11 @@ export interface BlockCacheView<TRow> {
 export interface FetchScheduler<TRow> extends Resettable {
   readonly cache: BlockCacheView<TRow>;
   readonly plannerMode: PlannerMode;
+  /**
+   * P1.0 addition: records why the next plan runs without scheduling it (a debounced query
+   * change notes its reason at commit and demands the fetch when the debounce fires).
+   */
+  noteReason(reason: FetchReason): void;
   demand(reason?: FetchReason): void;
   initial(): void;
   request(

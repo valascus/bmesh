@@ -48,7 +48,14 @@ import type { FetchOutcome, FetchReason, QueryFacet } from "../diagnostics/fetch
 import type { CellContextMenuEvent, HeaderContextMenuEvent, RowContextMenuEvent } from "./events";
 import { createGridEventChannels, gridEventObservables } from "./internal/events";
 import { createTaskScope } from "./internal/task-scope";
-import type { GridContext, QueryController, ResetKind, SetViewQueryInput } from "./internal/seams";
+import type {
+  BlockCacheView,
+  FetchScheduler,
+  GridContext,
+  QueryController,
+  ResetKind,
+  SetViewQueryInput,
+} from "./internal/seams";
 import type { ApplyStateOptions, CreateGridOptions, ExportResult, GridApi } from "./grid-api";
 import type { GridSnapshot } from "./grid-snapshot";
 import {
@@ -69,7 +76,7 @@ import {
   selectPlanner,
   type PlannerMode,
 } from "./range-planner";
-import { createRowCache } from "./row-cache";
+import { createRowCache, type RowCacheEntry } from "./row-cache";
 import { createDefaultScheduler } from "./scheduler";
 import { getDefaultState as buildDefaultState } from "./state-codec";
 import { createSubscriptionsStore } from "./subscriptions";
@@ -264,6 +271,39 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     );
   // `let`: rebuilt by `setAdapter` when the new adapter selects a different planner mode.
   let rowCache = buildRowCache(plannerMode);
+  /**
+   * `BlockCacheView` facade over the row cache (P1.0 seam). The only way the projection, group
+   * and live regions read or write cached rows. Reads `rowCache` live: `setAdapter` rebuilds it.
+   */
+  const blockCache: BlockCacheView<TRow> = {
+    entries: (viewKey) => rowCache.entriesByStartIndex(viewKey),
+    forEach: (viewKey, cb) => rowCache.forEach(viewKey, cb),
+    loadedRowCount: (viewKey) => rowCache.loadedRowCount(viewKey),
+    locate(rowId) {
+      const found: { entry: RowCacheEntry<TRow>; index: number }[] = [];
+      rowCache.forEach(query.rowKey(), (_key, entry) => {
+        if (entry.state !== "success" || !entry.rowIdByIndex) return;
+        const index = entry.rowIdByIndex.indexOf(rowId);
+        if (index !== -1) found.push({ entry, index });
+      });
+      return found;
+    },
+    writeRow(rowId, row) {
+      let touched = false;
+      rowCache.forEach(query.rowKey(), (_key, entry) => {
+        if (entry.state !== "success" || !entry.rows || !entry.rowIdByIndex) return;
+        const idx = entry.rowIdByIndex.indexOf(rowId);
+        if (idx === -1) return;
+        const rows = [...entry.rows];
+        rows[idx] = row;
+        (entry as { rows?: readonly TRow[] }).rows = rows;
+        touched = true;
+      });
+      return touched;
+    },
+    applyStructural: (viewKey, patch) => rowCache.applyStructuralPatch(viewKey, patch),
+    clear: (viewKey) => rowCache.clear(viewKey),
+  };
 
   const highlights = createHighlightStore();
 
@@ -363,7 +403,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (!pendingDebounceCancel) return;
       pendingDebounceCancel();
       pendingDebounceCancel = undefined;
-      schedulePlanAndFetch();
+      fetch.demand();
     },
     reset: () => {},
     dispose: () => {},
@@ -703,7 +743,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   };
 
   const refreshProjectionMetadata = (): void => {
-    rowCache.forEach(query.rowKey(), (_rangeKey, entry) => {
+    fetch.cache.forEach(query.rowKey(), (_rangeKey, entry) => {
       if (entry.state !== "success" || !entry.groups) return;
       const renderRows = getEntryRenderRows(entry);
       entry.length = renderRows.length;
@@ -713,7 +753,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   const refreshRowByIdFromCache = (): void => {
     clearRowMaps();
-    rowCache.forEach(query.rowKey(), (_key, entry) => {
+    fetch.cache.forEach(query.rowKey(), (_key, entry) => {
       if (entry.state !== "success") return;
       for (const renderRow of getEntryRenderRows(entry)) {
         renderRowById.set(renderRow.rowId, renderRow);
@@ -759,6 +799,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     snap: GridSnapshot<TRow>,
     opts?: { provisional?: boolean },
   ): number => {
+    const totals = fetch.totals();
     const loadedExpandedDetailCount = (): number => {
       let count = 0;
       for (const rowId of expandedDetail) {
@@ -775,60 +816,57 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       // groups (T0.9), while the loaded projected row count accounts for expanded
       // group children and detail rows. The extent is the larger of the two: the
       // group count is a floor for incremental scroll; expansion grows past it.
-      const loaded = rowCache.loadedRowCount(query.rowKey());
-      const extent = latestGroupCount !== undefined ? Math.max(latestGroupCount, loaded) : loaded;
+      const loaded = fetch.cache.loadedRowCount(query.rowKey());
+      const extent = totals.groupCount !== undefined ? Math.max(totals.groupCount, loaded) : loaded;
       return opts?.provisional ? Math.max(extent, provisionalRowsNeeded()) : extent;
     }
-    if (plannerMode !== "random-access") {
-      return rowCache.loadedRowCount(query.rowKey()) + loadedExpandedDetailCount();
+    if (fetch.plannerMode !== "random-access") {
+      return fetch.cache.loadedRowCount(query.rowKey()) + loadedExpandedDetailCount();
     }
     const known = computeTotalForScrollExtent({
       precision: ctx.capabilities().totalCount,
-      ...(latestEstimatedTotalCount !== undefined
-        ? { estimatedTotalCount: latestEstimatedTotalCount }
-        : {}),
-      ...(latestObservedTerminalCount !== undefined
-        ? { observedTerminalCount: latestObservedTerminalCount }
+      ...(totals.estimated !== undefined ? { estimatedTotalCount: totals.estimated } : {}),
+      ...(totals.observedTerminal !== undefined
+        ? { observedTerminalCount: totals.observedTerminal }
         : {}),
     });
     if (known !== undefined) return known + loadedExpandedDetailCount();
-    const loaded = rowCache.loadedRowCount(query.rowKey());
+    const loaded = fetch.cache.loadedRowCount(query.rowKey());
     if (!opts?.provisional) return loaded;
     return Math.max(loaded, provisionalRowsNeeded());
   };
 
   const computeLogicalTotalCount = (): number | undefined => {
+    const totals = fetch.totals();
     if (ctx.capabilities().totalCount === "none") return undefined;
     if (query.isGrouped()) {
       // The logical count is the adapter's leaf totalCount (T0.9), not the projected
       // group-row count. Selection counts target leaf rows.
-      const known = latestEstimatedTotalCount;
+      const known = totals.estimated;
       if (known !== undefined) return known > 0 ? known : undefined;
-      const loaded = rowCache.loadedRowCount(query.rowKey());
+      const loaded = fetch.cache.loadedRowCount(query.rowKey());
       return loaded > 0 ? loaded : undefined;
     }
-    if (plannerMode !== "random-access") {
-      const loaded = rowCache.loadedRowCount(query.rowKey());
+    if (fetch.plannerMode !== "random-access") {
+      const loaded = fetch.cache.loadedRowCount(query.rowKey());
       return loaded > 0 ? loaded : undefined;
     }
     const known = computeTotalForScrollExtent({
       precision: ctx.capabilities().totalCount,
-      ...(latestEstimatedTotalCount !== undefined
-        ? { estimatedTotalCount: latestEstimatedTotalCount }
-        : {}),
-      ...(latestObservedTerminalCount !== undefined
-        ? { observedTerminalCount: latestObservedTerminalCount }
+      ...(totals.estimated !== undefined ? { estimatedTotalCount: totals.estimated } : {}),
+      ...(totals.observedTerminal !== undefined
+        ? { observedTerminalCount: totals.observedTerminal }
         : {}),
     });
     if (known !== undefined) return known > 0 ? known : undefined;
-    const loaded = rowCache.loadedRowCount(query.rowKey());
+    const loaded = fetch.cache.loadedRowCount(query.rowKey());
     return loaded > 0 ? loaded : undefined;
   };
 
   const computeLoadedDetailHeightDelta = (): number => {
     if (!detailRowsEnabled) return 0;
     let total = 0;
-    rowCache.forEach(query.rowKey(), (_rangeKey, entry) => {
+    fetch.cache.forEach(query.rowKey(), (_rangeKey, entry) => {
       if (entry.state !== "success") return;
       // Only detail rows differ from `rowHeight`, so the entry's extra height is the delta.
       const metrics = getEntryMetrics(entry);
@@ -894,7 +932,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     let projectedIndexDelta = 0;
     let projectedHeightDelta = 0;
     let rowsStartOffset = visible.firstIndex * rowHeight;
-    for (const entry of rowCache.entriesByStartIndex(query.rowKey())) {
+    for (const entry of fetch.cache.entries(query.rowKey())) {
       if (entry.state !== "success") continue;
       const entryRenderRows = getEntryRenderRows(entry);
       if (entryRenderRows.length === 0) continue;
@@ -966,7 +1004,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const resolveProjectedScroll = (rowId: string): { index: number; top: number } | undefined => {
     let projectedIndexDelta = 0;
     let projectedHeightDelta = 0;
-    for (const entry of rowCache.entriesByStartIndex(query.rowKey())) {
+    for (const entry of fetch.cache.entries(query.rowKey())) {
       if (entry.state !== "success") continue;
       const entryRenderRows = getEntryRenderRows(entry);
       if (entryRenderRows.length === 0) continue;
@@ -994,7 +1032,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
    */
   const projectedRenderRowsAcrossCache = (): RenderRow<TRow>[] => {
     const all: RenderRow<TRow>[] = [];
-    for (const entry of rowCache.entriesByStartIndex(query.rowKey())) {
+    for (const entry of fetch.cache.entries(query.rowKey())) {
       if (entry.state !== "success") continue;
       const entryRenderRows = getEntryRenderRows(entry);
       if (entryRenderRows.length === 0) continue;
@@ -1057,7 +1095,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     const loadedGroupIds = new Set<string>();
     const groupsWithLoadedChildren = new Set<string>();
     let sawGroups = false;
-    rowCache.forEach(query.rowKey(), (_rangeKey, entry) => {
+    fetch.cache.forEach(query.rowKey(), (_rangeKey, entry) => {
       if (entry.state !== "success" || !entry.groups) return;
       sawGroups = true;
       collectGroupIds(entry.groups, loadedGroupIds, groupsWithLoadedChildren);
@@ -1078,7 +1116,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   const findCachedGroup = (groupId: string): GroupRow<TRow> | undefined => {
     let found: GroupRow<TRow> | undefined;
-    rowCache.forEach(query.rowKey(), (_rangeKey, entry) => {
+    fetch.cache.forEach(query.rowKey(), (_rangeKey, entry) => {
       if (found || entry.state !== "success" || !entry.groups) return;
       found = findGroupInGroups(entry.groups, groupId);
     });
@@ -1142,7 +1180,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     const controller = new AbortController();
     childGroupInFlight.set(cacheKey, controller);
     const requestForViewKey = query.rowKey();
-    const { request, result: pending } = requestRows(
+    const { request, result: pending } = fetch.request(
       {
         reason: { kind: "group-expand", pathKey: group.id },
         queryKey: requestForViewKey,
@@ -1461,7 +1499,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const source = nextScrollEmitSource;
       nextScrollEmitSource = "user";
       const snap = withLiveViewport(subscriptionsStore.getSnapshot());
-      const totalRows = rowCache.loadedRowCount(query.rowKey()) || 0;
+      const totalRows = fetch.cache.loadedRowCount(query.rowKey()) || 0;
       const visible = computeVisibleRange(snap.viewport, {
         totalRows: Math.max(totalRows, 1),
         prefetchRows: 0,
@@ -1473,6 +1511,32 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         source,
       });
     });
+  };
+
+  // ─── Fetch facade (P1.0 seam: FetchScheduler) ──────────────────────────────────
+  // Owns the row cache, in-flight requests, `generation`, totals and the plan reason. Other
+  // regions demand fetches and read the cache through it; nobody else aborts requests.
+  const fetch: FetchScheduler<TRow> = {
+    cache: blockCache,
+    get plannerMode() {
+      return plannerMode;
+    },
+    noteReason: (reason) => notePlanReason(reason),
+    demand(reason) {
+      if (reason !== undefined) notePlanReason(reason);
+      schedulePlanAndFetch();
+    },
+    initial: () => issueInitialFetch(),
+    request: (init, rowQuery, signal) => requestRows(init, rowQuery, signal),
+    totals: () => ({
+      ...(latestEstimatedTotalCount !== undefined ? { estimated: latestEstimatedTotalCount } : {}),
+      ...(latestObservedTerminalCount !== undefined
+        ? { observedTerminal: latestObservedTerminalCount }
+        : {}),
+      ...(latestGroupCount !== undefined ? { groupCount: latestGroupCount } : {}),
+    }),
+    reset: (kind) => fetchReset(kind, {}),
+    dispose: () => fetchTasks.cancelAll(),
   };
 
   // ─── Reset coordinator (P1.0 seam; phase v2-01 §2) ──────────────────────────────
@@ -1640,7 +1704,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     if (patch.kind === "cell-update") {
       // Mutate cached row.
       let touchedRow = false;
-      rowCache.forEach(query.rowKey(), (_key, entry) => {
+      fetch.cache.forEach(query.rowKey(), (_key, entry) => {
         if (entry.state !== "success" || !entry.rows || !entry.rowIdByIndex) return;
         const idx = entry.rowIdByIndex.indexOf(patch.rowId);
         if (idx === -1) return;
@@ -1673,20 +1737,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     }
 
     if (patch.kind === "row-update") {
-      let touchedRow = false;
       const previousRow = patch.previousRow;
       const newRow = patch.row;
-      rowCache.forEach(query.rowKey(), (_key, entry) => {
-        if (entry.state !== "success" || !entry.rows || !entry.rowIdByIndex) return;
-        const idx = entry.rowIdByIndex.indexOf(patch.rowId);
-        if (idx === -1) return;
-        const rows = [...entry.rows];
-        rows[idx] = newRow;
-        (entry as { rows?: readonly TRow[] }).rows = rows;
+      const touchedRow = fetch.cache.writeRow(patch.rowId, newRow);
+      if (touchedRow) {
         rowById.set(patch.rowId, newRow);
         updateCachedDataRenderRow(patch.rowId, newRow);
-        touchedRow = true;
-      });
+      }
       if (!touchedRow) {
         events.diagnostic.emit({
           kind: "patch-dropped-unknown-row",
@@ -1716,7 +1773,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     }
 
     // Structural patches.
-    const result = rowCache.applyStructuralPatch(query.rowKey(), patch);
+    const result = fetch.cache.applyStructural(query.rowKey(), patch);
     if (patch.kind === "row-delete") {
       clearLastChangeForRow(patch.rowId);
       pruneSelectionForDeletedRow(patch.rowId);
@@ -1739,8 +1796,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           details: { viewKey: query.rowKey(), rangeKey, patchKind: patch.kind },
         });
       }
-      notePlanReason({ kind: "invalidate", source: "row", detail: patch.kind });
-      schedulePlanAndFetch();
+      fetch.demand({ kind: "invalidate", source: "row", detail: patch.kind });
     }
     subscriptionsStore.notifyRow(patch.rowId);
     // Structural changes affect row identity and visible window — emit a snapshot update.
@@ -1848,7 +1904,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     }
     if (nextKey === previousKey) return ok(undefined);
     diagnostics.bumpEpoch();
-    notePlanReason({
+    fetch.noteReason({
       kind: "query-changed",
       facets: changedQueryFacets(previousViewQuery, currentViewQuery),
     });
@@ -1887,11 +1943,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
     pendingDebounceCancel?.();
     if (debounceMs === 0) {
-      schedulePlanAndFetch();
+      fetch.demand();
     } else {
       pendingDebounceCancel = queryTasks.after(debounceMs, () => {
         pendingDebounceCancel = undefined;
-        schedulePlanAndFetch();
+        fetch.demand();
       });
     }
     void previousKey;
@@ -2856,7 +2912,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const stateChangesViewQuery = previousKey !== query.rowKey();
       if (stateChangesViewQuery) {
         diagnostics.bumpEpoch();
-        notePlanReason({
+        fetch.noteReason({
           kind: "query-changed",
           facets: changedQueryFacets(previousViewQuery, currentViewQuery),
         });
@@ -2896,7 +2952,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         return next;
       });
       emitColumnFilterWarnings(processed.value.warnings);
-      if (stateChangesViewQuery) schedulePlanAndFetch();
+      if (stateChangesViewQuery) fetch.demand();
       if (!sortClausesEqual(previousSort, query.committed().sort)) {
         events.sortChange.emit({
           sort: query.committed().sort,
@@ -3313,7 +3369,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       }
       subscriptionsStore.notifyViewport();
       scheduleScrollEmit();
-      schedulePlanAndFetch();
+      fetch.demand();
       return ok(undefined);
     },
     scrollToRow(rowId, opts) {
@@ -3357,7 +3413,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       }));
       subscriptionsStore.notifyViewport();
       scheduleScrollEmit();
-      schedulePlanAndFetch();
+      fetch.demand();
       return ok(undefined);
     },
     focusCell(rowId, columnId) {
