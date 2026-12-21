@@ -54,18 +54,29 @@ const budgets: readonly PerfBudget[] = [
 const options = { maxRegression: 0.15, budgets };
 
 describe("budgets data", () => {
-  it("has unique ids and gates exactly the P0 and P1 metrics (10.5(2))", () => {
+  it("has unique ids and gates PF-BUNDLE (P0), the P1 fetch metrics and the green P2 metrics (10.5(2))", () => {
     const ids = PERF_BUDGETS.map((budget) => budget.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(PERF_BUDGETS.filter((budget) => budget.gating).map((budget) => budget.id)).toEqual([
-      "PF-BURST",
-      "PF-FETCH-0",
-      "PF-FETCH-DUP",
-      "PF-FETCH-QUERY",
-      "PF-BUNDLE",
-    ]);
+    const gated = PERF_BUDGETS.filter((budget) => budget.gating).map((budget) => budget.id);
+    expect([...gated].sort()).toEqual(
+      [
+        "PF-BUNDLE",
+        "PF-BURST",
+        "PF-FETCH-0",
+        "PF-FETCH-DUP",
+        "PF-FETCH-QUERY",
+        "PF-COMMITS",
+        "PF-CELLS",
+        "PF-OVERSCAN",
+        "PF-DOM",
+        "PF-DRAG",
+      ].sort(),
+    );
     for (const budget of PERF_BUDGETS) {
-      expect(budget.gating).toBe(budget.gatePhase === "P0" || budget.gatePhase === "P1");
+      // Gates turn on in their owning phase (§10.5(2)); later-phase metrics stay off.
+      if (budget.gatePhase !== "P0" && budget.gatePhase !== "P1" && budget.gatePhase !== "P2") {
+        expect(budget.gating).toBe(false);
+      }
     }
   });
 

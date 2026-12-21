@@ -41,6 +41,12 @@
     "rowRenders": 0,
     "adapterCalls": 0
   },
+  "drag-select: 5 frames x 3 pointermoves": {
+    "commits": 5,
+    "cellRenders": 0,
+    "rowRenders": 0,
+    "adapterCalls": 0
+  },
   "select all: Ctrl+A": {
     "commits": 1,
     "cellRenders": 78,

@@ -12,7 +12,13 @@ import {
   type PerfRow,
   type SyntheticAdapter,
 } from "@bmesh/core/testing";
-import { installDriver, onProfilerRender, type MountOptions, type PerfHost } from "./driver";
+import {
+  installDriver,
+  MOUNT_START_MARK,
+  onProfilerRender,
+  type MountOptions,
+  type PerfHost,
+} from "./driver";
 import "./perf.css";
 
 const ROW_HEIGHT = 28;
@@ -37,6 +43,8 @@ let sortDesc = false;
 let filterOn = false;
 
 const Grid = ({ options }: { options: MountOptions }) => {
+  // PF-MOUNT starts where the grid api is constructed (useGridApi's first render).
+  useState(() => performance.mark(MOUNT_START_MARK));
   const [gridAdapter] = useState(() => withLatency(adapter!, options.latencyMs ?? 0));
   const gridApi = useGridApi<PerfRow>({
     adapter: gridAdapter,

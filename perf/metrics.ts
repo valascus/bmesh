@@ -6,7 +6,9 @@
  * Inputs (all optional, a missing file leaves its metrics `not-measured-yet`):
  *   core-bench.json      `bun run bench`
  *   commit-counts.json   `bun run test:perf:commits`
- *   browser-bmesh.json   `PERF_HOSTS=bmesh bun run test:perf:browser`
+ *   browser-bmesh.json   `PERF_HOSTS=bmesh bun run test:perf:browser` (production React timing)
+ *   browser-bmesh-commits.json  same command, profiling React pass (commit counts only)
+ *   browser-finance-split.json    same command, §10.1 two-grid fixture (informational)
  *   bundle-gzip.json     `bun perf/check-bundle.ts` ({ coreGzipBytes, reactGzipBytes })
  *   fetch-session.json   T-PF-10 churn session (`bunx playwright test --grep "@perf fetch"`)
  *   fetch-query.json     T-PF-10 same-frame filter + sort (same command)
@@ -115,6 +117,8 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
   const bench = readBench(readJson(dir, "core-bench.json"));
   const counts = readJson(dir, "commit-counts.json");
   const browser = readJson(dir, "browser-bmesh.json");
+  const browserCommits = readJson(dir, "browser-bmesh-commits.json");
+  const commitScroll = asRecord(browserCommits?.scroll);
   const bundle = readJson(dir, "bundle-gzip.json");
   const fetchSession = readJson(dir, "fetch-session.json");
   const fetchQuery = readJson(dir, "fetch-query.json");
@@ -163,10 +167,41 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     {
       windowChangeCommits: count("vertical scroll: 1 row", "commits"),
       sameWindowCommits: count("vertical scroll: 5 px (same rows)", "commits"),
-      browserCommitsPerFrame: num(vertical?.commitsPerFrame),
+      browserCommitsPerFrame:
+        num(asRecord(commitScroll?.["vertical 1 row/frame"])?.commitsPerFrame) ??
+        num(vertical?.commitsPerFrame),
     },
-    "commit-counts.json (happy-dom) + browser-bmesh.json scroll[vertical 1 row/frame].commitsPerFrame",
+    "commit-counts.json (happy-dom) + browser-bmesh-commits.json scroll[vertical 1 row/frame].commitsPerFrame (profiling React pass)",
   );
+  {
+    const entered = count("vertical scroll: 1 row", "rowRenders");
+    const cells = count("vertical scroll: 1 row", "cellRenders");
+    add(
+      "PF-CELLS",
+      {
+        cellRendersPerEnteredRow:
+          entered !== undefined && cells !== undefined && entered > 0 ? cells / entered : undefined,
+        stayingRowRendersSameWindow: count("vertical scroll: 5 px (same rows)", "rowRenders"),
+      },
+      "commit-counts.json vertical scroll: 1 row (cellRenders / rowRenders) + 5 px (same rows)",
+      {
+        notes:
+          "Default cells are host elements (0 renders); only app-renderer cells render. Asserted <= renderer columns in commit-budgets.test.tsx",
+      },
+    );
+    add(
+      "PF-OVERSCAN",
+      { mountedRowsAfter1RowScroll: count("vertical scroll: 1 row", "mountedRows") },
+      "commit-counts.json vertical scroll: 1 row mountedRows (happy-dom, 900 px / 32 px rows = 29 visible)",
+      { notes: "Asserted <= visible + 20 + retained in commit-budgets.test.tsx" },
+    );
+    const dragCommits = count("drag-select: 5 frames x 3 pointermoves", "commits");
+    add(
+      "PF-DRAG",
+      { commitsPerFrame: dragCommits !== undefined ? dragCommits / 5 : undefined },
+      "commit-counts.json drag-select: 5 frames x 3 pointermoves (commits / 5)",
+    );
+  }
   add(
     "PF-HSCROLL",
     {
@@ -178,14 +213,25 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     },
     "browser-bmesh.json scroll[horizontal 12 px/frame] + commit-counts.json horizontal scroll",
   );
-  add("PF-DOM", { domNodes: num(memory?.nodesLoaded) }, "browser-bmesh.json memory.nodesLoaded", {
-    notes:
-      "Document-wide Memory.getDOMCounters after scrolling 5,000 rows (upper bound for one grid)",
-  });
+  const perGrid = num(memory?.domNodesPerGrid);
+  add(
+    "PF-DOM",
+    { domNodes: perGrid ?? num(memory?.nodesLoaded), documentNodes: num(memory?.nodesLoaded) },
+    perGrid !== undefined
+      ? "browser-bmesh.json memory.domNodesPerGrid (elements under the grid root after scrolling 5,000 rows)"
+      : "browser-bmesh.json memory.nodesLoaded",
+    {
+      notes:
+        "domNodes is per grid (header + body + footer); documentNodes is Memory.getDOMCounters for the whole page",
+    },
+  );
   add(
     "PF-FOCUS",
     {
       cellRenders: count("focus move: ArrowDown", "cellRenders"),
+      browserCommitsPerAction: num(
+        asRecord(asRecord(browserCommits?.interactions)?.focusMove)?.commitsPerAction,
+      ),
       commits: count("focus move: ArrowDown", "commits"),
       paintMedianMs: median("focusMove"),
     },
@@ -227,10 +273,16 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     "core-bench.json live patches: 5,000 cell patches (visible rows) + flush",
   );
   const mountMs = num(mounts?.["flat 100k"]);
+  const mountCommit = num(
+    asRecord(asRecord(browser?.mountDetail)?.["flat 100k"])?.toFirstRowsCommitMs,
+  );
+  const production = browser?.reactBuild === "production";
   add(
     "PF-MOUNT",
-    { ms: mountMs },
-    "browser-bmesh.json mountMs[flat 100k] (root.render to first data rows, median of 3, 4x throttle)",
+    { ms: mountMs, toFirstRowsCommitMs: mountCommit },
+    production
+      ? "browser-bmesh.json mountMs[flat 100k]: performance.measure from useGridApi construction to the paint after the first data-row commit (per grid, visible rows, production React, median of 3, 4x throttle)"
+      : "browser-bmesh.json mountMs[flat 100k] (root.render to first data rows, profiling React, median of 3, 4x throttle)",
     mountMs !== undefined && mountMs > 60
       ? {
           flags: ["above-60ms-reopen-budget-with-council"],

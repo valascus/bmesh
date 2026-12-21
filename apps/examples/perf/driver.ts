@@ -63,14 +63,57 @@ const waitFor = async (predicate: () => boolean, timeoutMs = 20_000): Promise<nu
   }
 };
 
+declare const __PERF_REACT__: "production" | "profiling";
+
+/** `performance.mark` names of the mount measure (phase v2-02 §4: "per grid, visible rows,
+ * production build, marks"). The host marks START when it constructs the grid api. */
+export const MOUNT_START_MARK = "bmesh:mount:start";
+const MOUNT_COMMIT_MARK = "bmesh:mount:first-rows-commit";
+const MOUNT_PAINT_MARK = "bmesh:mount:first-rows-paint";
+
+/**
+ * Resolves in the task that commits the first data rows (a MutationObserver delivers its records
+ * at the end of the committing task), so no frame of polling delay is added.
+ */
+const firstCommit = (predicate: () => boolean, timeoutMs = 20_000): Promise<void> =>
+  new Promise((resolve, reject) => {
+    if (predicate()) {
+      resolve();
+      return;
+    }
+    const observer = new MutationObserver(() => {
+      if (!predicate()) return;
+      observer.disconnect();
+      clearTimeout(timer);
+      resolve();
+    });
+    const timer = setTimeout(() => {
+      observer.disconnect();
+      reject(new Error("firstCommit timed out"));
+    }, timeoutMs);
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+
+export interface MountDetail {
+  /** Mount start (api construction, or render() when the host sets no mark) to first-rows paint. */
+  readonly ms: number;
+  /** Mount start to the task that committed the first data rows. */
+  readonly commitMs: number;
+  /** render() call to the start mark (root creation, React scheduling). */
+  readonly preStartMs: number;
+}
+
 const median = (values: readonly number[]): number => {
   const sorted = [...values].sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)] ?? Number.NaN;
 };
 
 export const installDriver = (host: PerfHost): void => {
+  let lastMount: MountDetail | undefined;
   const api = {
     host: host.name,
+    reactBuild: __PERF_REACT__,
+    lastMount: () => lastMount,
     resetCommits: () => {
       commits = 0;
     },
@@ -78,15 +121,39 @@ export const installDriver = (host: PerfHost): void => {
     requests: () => host.requests(),
     supports: () => Object.keys(host.interactions),
 
-    /** ms from render() to the frame that shows the first data rows. */
+    /**
+     * ms from the grid api's construction (the host's `bmesh:mount:start` mark) to the paint of the
+     * frame that shows the first data rows, as a `performance.measure` (falls back to render()).
+     */
     async mount(options: MountOptions): Promise<number> {
       host.unmount();
       await nextPaint();
       commits = 0;
+      for (const name of [MOUNT_START_MARK, MOUNT_COMMIT_MARK, MOUNT_PAINT_MARK, "bmesh:mount"]) {
+        performance.clearMarks(name);
+        performance.clearMeasures(name);
+      }
       const t0 = performance.now();
       host.render(options);
-      const painted = await waitFor(() => host.hasRows());
-      return painted - t0;
+      await firstCommit(() => host.hasRows());
+      performance.mark(MOUNT_COMMIT_MARK);
+      await nextPaint();
+      performance.mark(MOUNT_PAINT_MARK);
+      const hasStart = performance.getEntriesByName(MOUNT_START_MARK, "mark").length > 0;
+      const start = hasStart
+        ? performance.getEntriesByName(MOUNT_START_MARK, "mark")[0]!.startTime
+        : t0;
+      const measure = performance.measure("bmesh:mount", {
+        start,
+        end: MOUNT_PAINT_MARK,
+      });
+      const commitAt = performance.getEntriesByName(MOUNT_COMMIT_MARK, "mark")[0]!.startTime;
+      lastMount = {
+        ms: measure.duration,
+        commitMs: commitAt - start,
+        preStartMs: start - t0,
+      };
+      return measure.duration;
     },
 
     async unmount(): Promise<void> {
@@ -100,9 +167,13 @@ export const installDriver = (host: PerfHost): void => {
       if (!el) throw new Error("no scroller");
       const deltas: number[] = [];
       let last = await nextPaint();
+      // Absolute writes: `el.scrollTop += delta` reads scrollTop, which forces a layout per frame
+      // that an app scroll does not have (p2-step0-trace.md, "a harness artifact").
+      let offset = axis === "y" ? el.scrollTop : el.scrollLeft;
       for (let i = 0; i < steps; i += 1) {
-        if (axis === "y") el.scrollTop += delta;
-        else el.scrollLeft += delta;
+        offset += delta;
+        if (axis === "y") el.scrollTop = offset;
+        else el.scrollLeft = offset;
         const now = await new Promise<number>((resolve) => requestAnimationFrame(resolve));
         deltas.push(now - last);
         last = now;
