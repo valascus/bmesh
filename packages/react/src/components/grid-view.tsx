@@ -28,6 +28,8 @@ export interface GridViewProps<TRow> {
   api: GridApi<TRow>;
   slots: BMeshSlots<TRow>;
   prefetchColumns?: number | undefined;
+  /** Accessible name of the grid element (parts skeleton, `BMesh.Grid`). */
+  aria?: { "aria-label"?: string | undefined; "aria-labelledby"?: string | undefined } | undefined;
 }
 
 /**
@@ -83,7 +85,7 @@ const ConnectedPinnedRowPanel = <TRow,>({
   );
 };
 
-export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewProps<TRow>) => {
+export const GridView = <TRow,>({ api, slots, prefetchColumns = 3, aria }: GridViewProps<TRow>) => {
   // Chrome re-renders on query state, counts, column counts, pinned rows and messages only —
   // never on scroll offsets, selection or focus (INV-9).
   const snapshot = useGridSelector(api, selectChrome<TRow>, sameChrome);
@@ -212,6 +214,8 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
             className="bmesh"
             role={role}
             data-bmesh-root=""
+            aria-label={aria?.["aria-label"]}
+            aria-labelledby={aria?.["aria-labelledby"]}
             {...gridAriaAttrs({
               totalCount: snapshot.totalCount,
               colCount,
