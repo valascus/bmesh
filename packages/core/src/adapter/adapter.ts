@@ -4,6 +4,7 @@ import type { AdapterResult } from "./errors";
 import type { ExportRequest } from "./export-request";
 import type { Query } from "./query";
 import type { ColumnDef } from "../columns/column-def";
+import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { GroupRow } from "../grouping/group-rows";
 import type { PatchObserver } from "../live/patch";
 
@@ -42,10 +43,17 @@ export type GetRowsResult<TRow> = AdapterResult<GetRowsResponse<TRow>>;
 export interface Adapter<TRow> {
   readonly capabilities: AdapterCapabilities;
   readonly columns: readonly ColumnDef<TRow>[];
-  getRows(query: Query<TRow>, ctx?: { signal?: AbortSignal }): Promise<GetRowsResult<TRow>>;
+  /**
+   * `ctx.reason` is informational: why the grid issued this request (INV-1, §7.4). Adapters may
+   * log or ignore it; it never changes the query.
+   */
+  getRows(
+    query: Query<TRow>,
+    ctx?: { signal?: AbortSignal; reason?: FetchReason },
+  ): Promise<GetRowsResult<TRow>>;
   subscribe?(observer: PatchObserver<TRow>): () => void;
   exportRows?(
     request: ExportRequest<TRow>,
-    ctx?: { signal?: AbortSignal },
+    ctx?: { signal?: AbortSignal; reason?: FetchReason },
   ): Promise<AdapterResult<Blob | string | Uint8Array>>;
 }

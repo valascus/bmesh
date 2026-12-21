@@ -153,6 +153,27 @@ export { buildCsv } from "./export/build-csv";
 export type { BuildCsvInput, CsvBuilderOptions } from "./export/build-csv";
 export { sanitizeFormula } from "./export/sanitize-formula";
 export type { GridDiagnosticEvent } from "./grid/diagnostic";
+export type {
+  DevWarning,
+  DiagnosticsApi,
+  DiagnosticsCounters,
+  FetchDiagnostic,
+  FetchOutcome,
+  FetchPriority,
+  FetchReason,
+  FetchReasonKind,
+  LifecycleDiagnostic,
+  PathKey,
+  QueryFacet,
+} from "./diagnostics/fetch-reason";
+export { FETCH_REASON_KINDS } from "./diagnostics/fetch-reason";
+export {
+  createAdapterChurnDetector,
+  createDiagnostics,
+  createNoOpQueryChangeDetector,
+  detectRapidRebuild,
+} from "./diagnostics/diagnostics";
+export type { DiagnosticsController, TrackedRequest } from "./diagnostics/diagnostics";
 export { computeChangeDirection, mergeLastChange } from "./grid/last-change";
 export type {
   AggregationsChangeEvent,

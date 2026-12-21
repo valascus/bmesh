@@ -1,5 +1,5 @@
 import type { AdapterCapabilities } from "../adapter/capabilities";
-import type { GetRowsResponse } from "../adapter/adapter";
+import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type {
   AggregationClause,
@@ -41,6 +41,13 @@ import type { FormatContext, NormalizedColumn } from "./column-overlay";
 import type { RowFormatConfig } from "./conditional-format";
 import { clearIntlFormatterCaches, defaultFormatValue } from "./default-format-value";
 import type { GridDiagnosticEvent } from "./diagnostic";
+import {
+  createDiagnostics,
+  trackedRequest,
+  type TrackedRequest,
+  type TrackedRequestInit,
+} from "../diagnostics/diagnostics";
+import type { FetchOutcome, FetchReason, QueryFacet } from "../diagnostics/fetch-reason";
 import {
   createChannel,
   type AggregationsChangeEvent,
@@ -605,6 +612,55 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const rowContextMenuChannel = createChannel<RowContextMenuEvent>();
   const headerContextMenuChannel = createChannel<HeaderContextMenuEvent>();
   const liveBackpressureChannel = createChannel<LiveBackpressureEvent>();
+  // ─── Diagnostics (§7.4, INV-1) ──────────────────────────────────────────────
+  const diagnostics = createDiagnostics();
+  // Why the next planAndFetch runs. Unset means a viewport-driven `window` fetch.
+  let pendingPlanReason: FetchReason | undefined;
+  let lastPlannedScrollTop = 0;
+  const notePlanReason = (reason: FetchReason): void => {
+    const current = pendingPlanReason;
+    if (current?.kind === "query-changed" && reason.kind === "query-changed") {
+      const facets = [...current.facets];
+      for (const f of reason.facets) if (!facets.includes(f)) facets.push(f);
+      pendingPlanReason = { kind: "query-changed", facets };
+      return;
+    }
+    // A query change outranks a refresh/invalidate of the old key; otherwise the latest wins.
+    if (current?.kind === "query-changed" && reason.kind !== "initial") return;
+    pendingPlanReason = reason;
+  };
+  const changedQueryFacets = (
+    prev: typeof currentViewQuery,
+    next: typeof currentViewQuery,
+  ): QueryFacet[] => {
+    const facets: QueryFacet[] = [];
+    if (!filtersCanonicallyEqual(prev.filter, next.filter)) facets.push("filter");
+    if (!sortClausesEqual(prev.sort, next.sort)) facets.push("sort");
+    if (!groupClausesEqual(prev.groupBy, next.groupBy)) facets.push("groupBy");
+    if (!aggregationClausesEqual(prev.aggregations, next.aggregations)) {
+      facets.push("aggregations");
+    }
+    return facets;
+  };
+  const fetchOutcome = (result: GetRowsResult<TRow>): FetchOutcome =>
+    result.ok ? "ok" : result.error.kind === "aborted" ? "aborted" : "error";
+  const staleOutcome = (result: GetRowsResult<TRow>): FetchOutcome =>
+    !result.ok && result.error.kind === "aborted" ? "aborted" : "stale-dropped";
+  /**
+   * The only way the grid calls `adapter.getRows`: a request cannot be issued without a
+   * `FetchReason` (INV-1). The caller reports the outcome with `diagnostics.endRequest`.
+   */
+  const requestRows = (
+    init: TrackedRequestInit,
+    query: Query<TRow>,
+    signal: AbortSignal,
+  ): { request: TrackedRequest; result: Promise<GetRowsResult<TRow>> } => {
+    const request = trackedRequest(init);
+    diagnostics.beginRequest(request);
+    const result = adapter.getRows(query, { signal, reason: init.reason });
+    result.catch(() => diagnostics.endRequest(request, "error"));
+    return { request, result };
+  };
   // Transient per-(rowId, field) live-update delta ledger. Never serialized.
   const lastChangeByCell = new Map<string, LastChange>();
   const lastChangeKey = (rowId: string, field: string): string => `${rowId}|${field}`;
@@ -1070,9 +1126,23 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     const controller = new AbortController();
     childGroupInFlight.set(cacheKey, controller);
     const requestForViewKey = currentViewQueryKey;
-    void adapter.getRows(query, { signal: controller.signal }).then((result) => {
+    const { request, result: pending } = requestRows(
+      {
+        reason: { kind: "group-expand", pathKey: group.id },
+        queryKey: requestForViewKey,
+        scope: group.id,
+        block: query.range.kind === "offset" ? query.range.offset : null,
+        priority: "group-expand",
+        dedupeKey: cacheKey,
+      },
+      query,
+      controller.signal,
+    );
+    void pending.then((result) => {
       childGroupInFlight.delete(cacheKey);
-      if (destroyed || requestForViewKey !== currentViewQueryKey) return;
+      const stale = destroyed || requestForViewKey !== currentViewQueryKey;
+      diagnostics.endRequest(request, stale ? staleOutcome(result) : fetchOutcome(result));
+      if (stale) return;
       if (!result.ok) {
         diagnosticChannel.emit({
           kind: "query-result-dropped-stale",
@@ -1136,6 +1206,21 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     const totalRows = computeScrollExtentRows(snap, { provisional: true });
 
     const visible = computeVisibleRange(snap.viewport, { totalRows, prefetchRows });
+
+    // FetchReason for every request of this plan (INV-1).
+    const scrollTop = snap.viewport.scrollTop;
+    const scrollDelta = scrollTop - lastPlannedScrollTop;
+    lastPlannedScrollTop = scrollTop;
+    const planReason: FetchReason = pendingPlanReason ?? {
+      kind: "window",
+      direction:
+        Math.abs(scrollDelta) > snap.viewport.containerHeight * 3
+          ? "jump"
+          : scrollDelta < 0
+            ? "up"
+            : "down",
+    };
+    pendingPlanReason = undefined;
 
     let ranges: Range[];
     if (plannerMode === "random-access") {
@@ -1219,16 +1304,34 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       };
 
       const requestForViewKey = currentViewQueryKey;
-      void adapter.getRows(query, { signal: controller.signal }).then((result) => {
+      const { request, result: pending } = requestRows(
+        {
+          reason: planReason,
+          queryKey: requestForViewKey,
+          scope: "root",
+          block: range.kind === "offset" ? range.offset : null,
+          priority: "visible",
+          // Block proxy until P3: the range start (or the cursor range key).
+          dedupeKey: `${requestForViewKey}|root|${range.kind === "offset" ? range.offset : rangeKey}`,
+        },
+        query,
+        controller.signal,
+      );
+      void pending.then((result) => {
         inFlight.delete(inFlightKey);
-        if (destroyed) return;
+        if (destroyed) {
+          diagnostics.endRequest(request, "cancelled");
+          return;
+        }
         if (localGen !== generation || requestForViewKey !== currentViewQueryKey) {
+          diagnostics.endRequest(request, staleOutcome(result));
           diagnosticChannel.emit({
             kind: "query-result-dropped-stale",
             details: { viewQueryKey: requestForViewKey, rangeKey },
           });
           return;
         }
+        diagnostics.endRequest(request, fetchOutcome(result));
         if (!result.ok) {
           if (result.error.kind === "aborted") return;
           rowCache.commitError(requestForViewKey, rangeKey, result.error);
@@ -1376,7 +1479,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     },
     onInvalidate: (reason) => {
       if (destroyed) return;
-      invalidate(reason);
+      invalidate(reason, reason === "patch-queue-overwhelmed" ? "patch-backpressure" : "adapter");
     },
     onDiagnostic: (event) => {
       diagnosticChannel.emit(event);
@@ -1433,7 +1536,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     // are adapter-authoritative (ADR-0003/0007). Any live patch on a grouped view
     // is invalidate-only: drop the patch and refetch the grouped result.
     if (currentViewQuery.groupBy?.length) {
-      invalidate("Live patch on a grouped view.");
+      invalidate("Live patch on a grouped view.", "grouped-row-move");
       return;
     }
     if (patch.kind === "cell-update") {
@@ -1538,6 +1641,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           details: { viewKey: currentViewQueryKey, rangeKey, patchKind: patch.kind },
         });
       }
+      notePlanReason({ kind: "invalidate", source: "row", detail: patch.kind });
       schedulePlanAndFetch();
     }
     subscriptionsStore.notifyRow(patch.rowId);
@@ -1639,6 +1743,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     }
 
     const previousKey = currentViewQueryKey;
+    const previousViewQuery = currentViewQuery;
     const previousFilter = currentViewQuery.filter;
     const nextStoredColumnFilters = processed.value.columnFilters;
     const columnFiltersChanged = !columnFiltersEqual(nextStoredColumnFilters, currentColumnFilters);
@@ -1659,6 +1764,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       });
     }
     if (nextKey === previousKey) return ok(undefined);
+    diagnostics.bumpEpoch();
+    notePlanReason({
+      kind: "query-changed",
+      facets: changedQueryFacets(previousViewQuery, currentViewQuery),
+    });
 
     // A view-query change auto-clears an all-matching selection ONLY when the effective filter
     // actually changes (T0.3 / ADR-0011): the matched set depends solely on the effective filter,
@@ -1818,7 +1928,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     return ok(undefined);
   };
 
-  const fetchSingleRange = (initial: Range): void => {
+  const fetchSingleRange = (initial: Range, reason: FetchReason): void => {
     const rangeKeyResult = canonicalizeRange(initial);
     if (!rangeKeyResult.ok) return;
     const rangeKey = rangeKeyResult.value;
@@ -1841,16 +1951,33 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
     const requestForViewKey = currentViewQueryKey;
     const localGen = ++generation;
-    void adapter.getRows(query, { signal: controller.signal }).then((result) => {
+    const { request, result: pending } = requestRows(
+      {
+        reason,
+        queryKey: requestForViewKey,
+        scope: "root",
+        block: initial.kind === "offset" ? initial.offset : null,
+        priority: "visible",
+        dedupeKey: `${requestForViewKey}|root|${initial.kind === "offset" ? initial.offset : rangeKey}`,
+      },
+      query,
+      controller.signal,
+    );
+    void pending.then((result) => {
       inFlight.delete(inFlightKey);
-      if (destroyed) return;
+      if (destroyed) {
+        diagnostics.endRequest(request, "cancelled");
+        return;
+      }
       if (localGen !== generation || requestForViewKey !== currentViewQueryKey) {
+        diagnostics.endRequest(request, staleOutcome(result));
         diagnosticChannel.emit({
           kind: "query-result-dropped-stale",
           details: { viewQueryKey: requestForViewKey, rangeKey },
         });
         return;
       }
+      diagnostics.endRequest(request, fetchOutcome(result));
       if (!result.ok) {
         if (result.error.kind === "aborted") return;
         rowCache.commitError(requestForViewKey, rangeKey, result.error);
@@ -1945,13 +2072,21 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       (capabilities.pagination === "cursor"
         ? { kind: "cursor", direction: "next", limit: maxRowsPerRequest }
         : { kind: "offset", offset: 0, limit: maxRowsPerRequest });
-    fetchSingleRange(initial);
+    fetchSingleRange(initial, { kind: "initial" });
   };
 
-  const invalidate = (reason?: string): AdapterResult<void> => {
+  const invalidate = (
+    reason?: string,
+    source: Extract<FetchReason, { kind: "invalidate" }>["source"] = "adapter",
+  ): AdapterResult<void> => {
     const guard = ensureNotDestroyed();
     if (guard) return guard;
-    void reason;
+    diagnostics.bumpEpoch();
+    notePlanReason(
+      reason !== undefined
+        ? { kind: "invalidate", source, detail: reason }
+        : { kind: "invalidate", source },
+    );
     inFlight.forEach((c) => c.abort());
     inFlight.clear();
     resetTotalTracking();
@@ -2157,9 +2292,31 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         request.selection = selectionPayload.value;
       }
 
-      const exportResult = await adapter.exportRows(
-        request,
-        opts.signal !== undefined ? { signal: opts.signal } : {},
+      const exportReason: FetchReason = { kind: "aux", op: "export" };
+      const exportRequest = trackedRequest({
+        reason: exportReason,
+        queryKey: currentViewQueryKey,
+        scope: "root",
+        block: null,
+        priority: "aux",
+        dedupeKey: `${currentViewQueryKey}|export`,
+      });
+      diagnostics.beginRequest(exportRequest);
+      let exportResult: Awaited<ReturnType<typeof adapter.exportRows>>;
+      try {
+        exportResult = await adapter.exportRows(
+          request,
+          opts.signal !== undefined
+            ? { signal: opts.signal, reason: exportReason }
+            : { reason: exportReason },
+        );
+      } catch (e) {
+        diagnostics.endRequest(exportRequest, "error");
+        throw e;
+      }
+      diagnostics.endRequest(
+        exportRequest,
+        exportResult.ok ? "ok" : exportResult.error.kind === "aborted" ? "aborted" : "error",
       );
       if (!exportResult.ok) return exportResult;
       // Adapter returns serialized content directly; the client cannot know the server-side
@@ -2176,6 +2333,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     getLastChange(rowId, columnId) {
       return lastChangeByCell.get(lastChangeKey(rowId, columnId));
     },
+    diagnostics: diagnostics.api,
     events: {
       rowClick: rowClickChannel.observable,
       rowFocus: rowFocusChannel.observable,
@@ -2583,6 +2741,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const previousExpandedGroups = expandedGroups;
       const previousExpandedDetail = expandedDetail;
       const previousKey = currentViewQueryKey;
+      const previousViewQuery = currentViewQuery;
       const previousSelection = subscriptionsStore.getSnapshot().selection;
       currentColumnsState = effectiveState.columns;
       currentProgrammaticFilter = effectiveState.filter;
@@ -2607,6 +2766,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       pendingInitialColumnFilterWarnings = [];
       const stateChangesViewQuery = previousKey !== currentViewQueryKey;
       if (stateChangesViewQuery) {
+        diagnostics.bumpEpoch();
+        notePlanReason({
+          kind: "query-changed",
+          facets: changedQueryFacets(previousViewQuery, currentViewQuery),
+        });
         resetTotalTracking();
         clearMeasuredRenderRowHeights();
         inFlight.forEach((c) => c.abort());
@@ -2783,6 +2947,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const guard = ensureNotDestroyed();
       if (guard) return guard;
       // Re-fetch currently visible/loaded ranges by clearing them and replanning.
+      diagnostics.bumpEpoch();
+      notePlanReason({ kind: "refresh", mode: "reset", source: "api" });
       inFlight.forEach((c) => c.abort());
       inFlight.clear();
       resetTotalTracking();
@@ -2999,6 +3165,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       });
     },
   };
+
+  // No gridKey exists before the P0 lifecycle work; the grid id stands in for it.
+  diagnostics.emitLifecycle({
+    kind: "created",
+    gridId: diagnostics.gridId,
+    gridKey: diagnostics.gridId,
+  });
 
   // Boot.
   if (enabled) {

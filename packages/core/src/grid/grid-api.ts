@@ -16,6 +16,7 @@ import type { Selection } from "../selection/selection";
 import type { ColumnOverlay, NormalizedColumn } from "./column-overlay";
 import type { RowFormatConfig } from "./conditional-format";
 import type { GridDiagnosticEvent } from "./diagnostic";
+import type { DiagnosticsApi } from "../diagnostics/fetch-reason";
 import type {
   GridWarningEvent,
   AggregationsChangeEvent,
@@ -147,6 +148,12 @@ export interface GridApi<TRow> {
   getRowRangeIds(anchorId: string, focusId: string): readonly string[] | undefined;
   exportData(opts: ExportDataOptions<TRow>): Promise<AdapterResult<ExportResult>>;
   getLastChange(rowId: string, columnId: string): LastChange | undefined;
+
+  /**
+   * Fetch and lifecycle diagnostics (§7.4): every adapter request carries a `FetchReason` and emits
+   * `queued`/`start`/`end`. Always on; dev warnings via `subscribeWarnings` in dev builds only.
+   */
+  readonly diagnostics: DiagnosticsApi;
 
   events: {
     rowClick: Observable<RowClickEvent>;
