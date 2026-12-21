@@ -2,7 +2,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkBundles, entryGzipBytes, type BundleSizes } from "./check-bundle.ts";
+import { BUNDLE_CAPS } from "./budgets.ts";
+import {
+  checkBundles,
+  entryGzipBytes,
+  LEGACY_P0_BASELINE,
+  type BundleSizes,
+} from "./check-bundle.ts";
 
 const baseline: BundleSizes = { coreGzipBytes: 10_000, reactGzipBytes: 20_000 };
 
@@ -38,11 +44,66 @@ describe("T-BN-07 size-limit baselines", () => {
     }
   });
 
-  it("T-BN-07 has a recorded baseline for core and react", () => {
-    const recorded = JSON.parse(
-      readFileSync(new URL("./bundle-baseline.json", import.meta.url), "utf8"),
-    ) as Partial<BundleSizes>;
-    expect(recorded.coreGzipBytes).toBeGreaterThan(1_000);
-    expect(recorded.reactGzipBytes).toBeGreaterThan(1_000);
+  it("T-BN-07 keeps the legacy whole-dist report limits", () => {
+    expect(LEGACY_P0_BASELINE.coreGzipBytes).toBeGreaterThan(1_000);
+    expect(LEGACY_P0_BASELINE.reactGzipBytes).toBeGreaterThan(1_000);
+  });
+});
+
+interface BundleBaselineV2 {
+  schema: number;
+  commit: string;
+  aTypicalGzipBytes: number;
+  bCoreOnlyGzipBytes: number;
+  canaryGzipBytes: number;
+}
+interface Allowances {
+  caps: Record<"aTypicalGzipBytes" | "bCoreOnlyGzipBytes" | "canaryGzipBytes", number>;
+  phases: Record<string, { aTypicalGzipBytes: number; bCoreOnlyGzipBytes: number }>;
+}
+
+const readJson = <T>(name: string): T =>
+  JSON.parse(readFileSync(new URL(name, import.meta.url), "utf8")) as T;
+
+describe("PF-BUNDLE v2 baseline and allowances (R-NFR-07)", () => {
+  const baseline = readJson<BundleBaselineV2>("./bundle-baseline.json");
+  const allowances = readJson<Allowances>("./bundle-allowances.json");
+
+  it("records a schema 2 consumer-bundle baseline at a commit", () => {
+    expect(baseline.schema).toBe(2);
+    expect(baseline.commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(baseline.aTypicalGzipBytes).toBeGreaterThan(baseline.bCoreOnlyGzipBytes);
+    expect(baseline.bCoreOnlyGzipBytes).toBeGreaterThan(1_000);
+  });
+
+  it("the caps in the allowance table are the R-NFR-07 caps and match budgets.ts", () => {
+    expect(allowances.caps).toEqual(BUNDLE_CAPS);
+    expect(BUNDLE_CAPS.bCoreOnlyGzipBytes).toBe(60 * 1024);
+    expect(BUNDLE_CAPS.aTypicalGzipBytes).toBe(110 * 1024);
+    expect(BUNDLE_CAPS.canaryGzipBytes).toBe(5 * 1024);
+  });
+
+  it("the baseline already sits under the caps (the gate is never off)", () => {
+    expect(baseline.aTypicalGzipBytes).toBeLessThanOrEqual(BUNDLE_CAPS.aTypicalGzipBytes);
+    expect(baseline.bCoreOnlyGzipBytes).toBeLessThanOrEqual(BUNDLE_CAPS.bCoreOnlyGzipBytes);
+  });
+
+  it("declares an allowance for each phase P3..P9, default at most 4 KB on (a)", () => {
+    expect(Object.keys(allowances.phases)).toEqual(["P3", "P4", "P5", "P6", "P7", "P8", "P9"]);
+    for (const [phase, allowance] of Object.entries(allowances.phases)) {
+      expect(allowance.aTypicalGzipBytes, phase).toBeLessThanOrEqual(4 * 1024);
+      expect(allowance.bCoreOnlyGzipBytes, phase).toBeLessThanOrEqual(allowance.aTypicalGzipBytes);
+    }
+  });
+
+  it("baseline + the allowances of P3..P9 stays under the caps, even with the 2% ratchet on top", () => {
+    const sum = (key: "aTypicalGzipBytes" | "bCoreOnlyGzipBytes"): number =>
+      Object.values(allowances.phases).reduce((total, phase) => total + phase[key], 0);
+    expect(baseline.aTypicalGzipBytes + sum("aTypicalGzipBytes")).toBeLessThan(
+      BUNDLE_CAPS.aTypicalGzipBytes,
+    );
+    expect(baseline.bCoreOnlyGzipBytes + sum("bCoreOnlyGzipBytes")).toBeLessThan(
+      BUNDLE_CAPS.bCoreOnlyGzipBytes,
+    );
   });
 });

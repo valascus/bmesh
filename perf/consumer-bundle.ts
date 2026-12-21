@@ -12,19 +12,26 @@
  *   bun perf/consumer-bundle.ts --json <file>      # also write the result as JSON
  *   bun perf/consumer-bundle.ts --breakdown        # per-source-subdir minified sizes (from src, not dist)
  *   bun perf/consumer-bundle.ts --breakdown --by-file   # same, one row per source file
+ *   bun perf/consumer-bundle.ts --record           # rewrite perf/bundle-baseline.json (v2) from this checkout
+ *
+ * The PF-BUNDLE gate itself is perf/compare-perf.ts over the `--json` output (caps, and the +2%
+ * ratchet against perf/bundle-baseline.json); this script only measures and records.
  *
  * Build first: `bun run build:packages`. Scenarios:
  *   a-typical      createGrid + InMemoryAdapter (core) and BMesh + useGridApi (react), one grid rendered
  *   b-core-only    createGrid + InMemoryAdapter
+ *   d-canary       `import { useGridApi } from "@bmesh/react"` alone (tree-shaking canary, PF-BUNDLE-CANARY)
  *   c-core-full    `export * from "@bmesh/core"` (every export kept alive)
  *   c-react-full   `export * from "@bmesh/react"` (every export kept alive, core bundled in)
  *
  * Read-only with respect to budgets: it writes nothing but the optional `--json` file.
  */
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
+import { entryGzipBytes } from "./check-bundle.ts";
 
 export interface ScenarioSize {
   readonly scenario: string;
@@ -54,6 +61,10 @@ const columns = [{ id: "id", field: "id", header: "Id" }];
 const getRowId = (row) => String(row.id);
 const adapter = new InMemoryAdapter({ rows: [{ id: 1 }], columns, getRowId });
 globalThis.__grid = createGrid({ adapter, getRowId });
+`,
+  "d-canary": `
+import { useGridApi } from "@bmesh/react";
+globalThis.__canary = useGridApi;
 `,
   "c-core-full": `export * from "@bmesh/core";\n`,
   "c-react-full": `export * from "@bmesh/react";\n`,
@@ -182,6 +193,14 @@ export const measureBreakdown = async (
   }
 };
 
+/** Whole-dist gzip (perf/check-bundle.ts), recorded for reference only. */
+const wholeDistBytes = (
+  root: string,
+): { wholeDistCoreGzipBytes: number; wholeDistReactGzipBytes: number } => ({
+  wholeDistCoreGzipBytes: entryGzipBytes(join(root, "packages/core/dist/index.js")),
+  wholeDistReactGzipBytes: entryGzipBytes(join(root, "packages/react/dist/index.js")),
+});
+
 const kb = (bytes: number): string => (bytes / 1024).toFixed(1);
 
 const main = async (): Promise<number> => {
@@ -205,6 +224,37 @@ const main = async (): Promise<number> => {
   if (jsonFile !== undefined) {
     mkdirSync(resolve(jsonFile, ".."), { recursive: true });
     writeFileSync(jsonFile, `${JSON.stringify(sizes, null, 2)}\n`);
+  }
+
+  if (args.includes("--record")) {
+    const git = (...gitArgs: string[]): string =>
+      spawnSync("git", gitArgs, { cwd: root, encoding: "utf8" }).stdout.trim();
+    const gz = (scenario: string): number => sizes.find((s) => s.scenario === scenario)!.gzipBytes;
+    const file = join(root, "perf", "bundle-baseline.json");
+    const out = {
+      schema: 2,
+      note: "PF-BUNDLE v2 baseline (R-NFR-07, council v2-budgets r2): gzip level 9 bytes of the consumer bundles of perf/consumer-bundle.ts. A PR may add at most 2% over it unless it is a phase-landing PR within its allowance (perf/bundle-allowances.json). Re-record on the commit that lands the React pure-annotation fix.",
+      commit: git("rev-parse", "HEAD"),
+      date: new Date().toISOString(),
+      bun: Bun.version,
+      measurement: "perf/consumer-bundle.ts",
+      aTypicalGzipBytes: gz("a-typical"),
+      bCoreOnlyGzipBytes: gz("b-core-only"),
+      canaryGzipBytes: gz("d-canary"),
+      reportOnly: {
+        cFullCoreGzipBytes: gz("c-core-full"),
+        cFullReactGzipBytes: gz("c-react-full"),
+        ...wholeDistBytes(root),
+      },
+      scenarios: Object.fromEntries(
+        sizes.map((s) => [
+          s.scenario,
+          { minBytes: s.minBytes, gzipBytes: s.gzipBytes, brotliBytes: s.brotliBytes },
+        ]),
+      ),
+    };
+    writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`);
+    process.stdout.write(`recorded ${relative(process.cwd(), file)} at ${out.commit}\n`);
   }
 
   if (args.includes("--breakdown")) {

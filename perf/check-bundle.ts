@@ -1,12 +1,13 @@
 /**
- * Bundle size gate (R-NFR-07, PF-BUNDLE, T-BN-07): gzip size of the `@bmesh/core` and
- * `@bmesh/react` dist entry points (the entry file plus every chunk it statically imports)
- * against `perf/bundle-baseline.json`.
+ * Whole-dist bundle report (R-NFR-07). REPORT ONLY since 2026-12-21 (council v2-budgets r2): gzip
+ * size of the `@bmesh/core` and `@bmesh/react` dist entry points (the entry file plus every chunk it
+ * statically imports), unminified and with every export alive, against the legacy "P0 + 15% / + 10%"
+ * limits. It prices code a consumer never ships, so it no longer gates and always exits 0. The
+ * PF-BUNDLE gate is the consumer bundle of `perf/consumer-bundle.ts`, compared by `compare-perf.ts`.
  *
- *   bun perf/check-bundle.ts            # check; fails when core > baseline + 15% or react > baseline + 10%
- *   bun perf/check-bundle.ts --record   # (re)write perf/bundle-baseline.json from the current dist
+ *   bun perf/check-bundle.ts            # report the whole-dist figures; never fails
  *
- * Always writes perf/results/bundle-gzip.json so `compare-perf.ts` can report PF-BUNDLE.
+ * Writes perf/results/bundle-gzip.json (shown by `compare-perf.ts` as a note on PF-BUNDLE).
  * Build first: `bun run build:packages`. The page-level bundle numbers of perf/bundle-size.ts
  * (dist-perf, bmesh vs other-grid) are a different measurement and are left alone.
  */
@@ -64,30 +65,20 @@ export const checkBundles = (
   return problems;
 };
 
-const BASELINE_FILE = "perf/bundle-baseline.json";
+/** The legacy whole-dist figures at the P0 baseline (recorded in `e84ad02`), kept for the report only. */
+export const LEGACY_P0_BASELINE: BundleSizes = { coreGzipBytes: 40524, reactGzipBytes: 30786 };
 
 const main = (): number => {
   const current = measureBundles();
   mkdirSync("perf/results", { recursive: true });
   writeFileSync("perf/results/bundle-gzip.json", `${JSON.stringify(current, null, 2)}\n`);
-
-  if (process.argv.includes("--record")) {
-    const out = {
-      note: "Gzip (level 9) bytes of the dist entry plus statically imported chunks. Limits: core +15%, react +10% (R-NFR-07).",
-      ...current,
-    };
-    writeFileSync(BASELINE_FILE, `${JSON.stringify(out, null, 2)}\n`);
-    process.stdout.write(`recorded ${BASELINE_FILE}: ${JSON.stringify(current)}\n`);
-    return 0;
-  }
-
-  const baseline = JSON.parse(readFileSync(BASELINE_FILE, "utf8")) as BundleSizes;
-  const problems = checkBundles(current, baseline);
   process.stdout.write(
-    `core ${current.coreGzipBytes} B (baseline ${baseline.coreGzipBytes}), react ${current.reactGzipBytes} B (baseline ${baseline.reactGzipBytes})\n`,
+    `whole-dist (report only, not gating): core ${current.coreGzipBytes} B (P0 ${LEGACY_P0_BASELINE.coreGzipBytes}), react ${current.reactGzipBytes} B (P0 ${LEGACY_P0_BASELINE.reactGzipBytes})\n`,
   );
-  for (const problem of problems) process.stderr.write(`FAIL  ${problem}\n`);
-  return problems.length === 0 ? 0 : 1;
+  for (const problem of checkBundles(current, LEGACY_P0_BASELINE)) {
+    process.stdout.write(`INFO  ${problem} (legacy limit, no longer gating)\n`);
+  }
+  return 0;
 };
 
 if (import.meta.main) process.exit(main());

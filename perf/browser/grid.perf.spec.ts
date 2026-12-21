@@ -2,7 +2,7 @@
  * bmesh vs other-grid browser perf scenarios (Chromium, CDP CPU throttle 4×, built bundles).
  *
  * For each host page (bmesh.html, othergrid.html when built) it records:
- *  - mount → first rows painted (1k / 100k / 1M flat, grouped 10k × 500), median of 3;
+ *  - mount → first rows painted (1k / 100k / 1M flat, grouped 10k × 500), median of 5 (PF-MOUNT);
  *  - vertical scroll (1 row/frame and 10 rows/frame) and horizontal scroll: per-frame main-thread
  *    busy time from a CDP trace (p50/p95/p99), long tasks, React commits per frame;
  *  - interaction latency to next paint: arrow focus move, row selection, select all, group toggle,
@@ -26,6 +26,10 @@ const THROTTLE = Number(process.env.PERF_CPU_THROTTLE ?? 4);
 const HOSTS = (process.env.PERF_HOSTS ?? "bmesh,othergrid").split(",");
 const RESULTS_DIR = resolve(process.cwd(), "perf/results");
 const ROW_PX = 28;
+/** `PERF_ONLY=mount` stops after the mount section and writes browser-<host>-mount.json instead. */
+const ONLY_MOUNT = process.env.PERF_ONLY === "mount";
+/** PF-MOUNT is the median of 5 (master plan §10.2, council v2-budgets r2). */
+const MOUNT_RUNS = 5;
 
 type PerfApi = {
   reactBuild: "production" | "profiling";
@@ -177,7 +181,7 @@ for (const host of HOSTS) {
       mounts[label] = await attempt(`mount ${label}`, async () => {
         const samples: number[] = [];
         const commitSamples: number[] = [];
-        for (let i = 0; i < 3; i += 1) {
+        for (let i = 0; i < MOUNT_RUNS; i += 1) {
           samples.push(await mount(options));
           const detail = await perf(page, (api) => api.lastMount());
           if (detail) commitSamples.push(detail.commitMs);
@@ -188,6 +192,16 @@ for (const host of HOSTS) {
     }
     out.mountMs = mounts;
     out.mountDetail = mountDetail;
+    out.viewport = page.viewportSize();
+    if (ONLY_MOUNT) {
+      mkdirSync(RESULTS_DIR, { recursive: true });
+      writeFileSync(
+        resolve(RESULTS_DIR, `browser-${host}-mount.json`),
+        `${JSON.stringify(out, null, 2)}\n`,
+      );
+      console.log(JSON.stringify(out, null, 2));
+      return;
+    }
     await perf(page, (api) => api.unmount());
     const baseline = await gcAndHeap(cdp);
 

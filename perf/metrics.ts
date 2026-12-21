@@ -9,7 +9,8 @@
  *   browser-bmesh.json   `PERF_HOSTS=bmesh bun run test:perf:browser` (production React timing)
  *   browser-bmesh-commits.json  same command, profiling React pass (commit counts only)
  *   browser-finance-split.json    same command, §10.1 two-grid fixture (informational)
- *   bundle-gzip.json     `bun perf/check-bundle.ts` ({ coreGzipBytes, reactGzipBytes })
+ *   consumer-bundle.json `bun perf/consumer-bundle.ts --json perf/results/consumer-bundle.json` (PF-BUNDLE gate)
+ *   bundle-gzip.json     `bun perf/check-bundle.ts` ({ coreGzipBytes, reactGzipBytes }), report only
  *   fetch-session.json   T-PF-10 churn session (`bunx playwright test --grep "@perf fetch"`)
  *   fetch-query.json     T-PF-10 same-frame filter + sort (same command)
  */
@@ -120,6 +121,15 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
   const browserCommits = readJson(dir, "browser-bmesh-commits.json");
   const commitScroll = asRecord(browserCommits?.scroll);
   const bundle = readJson(dir, "bundle-gzip.json");
+  const consumerFile = join(dir, "consumer-bundle.json");
+  const consumer = existsSync(consumerFile)
+    ? (JSON.parse(readFileSync(consumerFile, "utf8")) as readonly {
+        scenario: string;
+        gzipBytes: number;
+      }[])
+    : undefined;
+  const consumerGzip = (scenario: string): number | undefined =>
+    num(consumer?.find((entry) => entry.scenario === scenario)?.gzipBytes);
   const fetchSession = readJson(dir, "fetch-session.json");
   const fetchQuery = readJson(dir, "fetch-query.json");
 
@@ -281,13 +291,13 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     "PF-MOUNT",
     { ms: mountMs, toFirstRowsCommitMs: mountCommit },
     production
-      ? "browser-bmesh.json mountMs[flat 100k]: performance.measure from useGridApi construction to the paint after the first data-row commit (per grid, visible rows, production React, median of 3, 4x throttle)"
-      : "browser-bmesh.json mountMs[flat 100k] (root.render to first data rows, profiling React, median of 3, 4x throttle)",
+      ? "browser-bmesh.json mountMs[flat 100k]: performance.measure from useGridApi construction to the paint after the first data-row commit (per grid, visible rows, production React, median of 5, 4x throttle, 1440x900)"
+      : "browser-bmesh.json mountMs[flat 100k] (root.render to first data rows, profiling React, median of 5, 4x throttle)",
     mountMs !== undefined && mountMs > 60
       ? {
-          flags: ["above-60ms-reopen-budget-with-council"],
+          flags: ["above-60ms-target"],
           notes:
-            "Above the 60 ms budget at 4x throttle: per master plan 10.5 / D-31 the budget is reopened with the council, not relaxed.",
+            "60 ms is a reported target until the lock rule runs (master plan 10.2 PF-MOUNT); the gate is the 15% regression against the HEAD median.",
         }
       : {},
   );
@@ -334,8 +344,19 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
   );
   add(
     "PF-BUNDLE",
-    { coreGzipBytes: num(bundle?.coreGzipBytes), reactGzipBytes: num(bundle?.reactGzipBytes) },
-    "bundle-gzip.json (perf/check-bundle.ts over packages/{core,react}/dist/index.js)",
+    {
+      bCoreOnlyGzipBytes: consumerGzip("b-core-only"),
+      aTypicalGzipBytes: consumerGzip("a-typical"),
+    },
+    "consumer-bundle.json (perf/consumer-bundle.ts: minified, tree-shaken, production, React external, gzip 9)",
+    {
+      notes: `report only, not gating: whole-dist core ${String(num(bundle?.coreGzipBytes))} B, react ${String(num(bundle?.reactGzipBytes))} B (perf/check-bundle.ts)`,
+    },
+  );
+  add(
+    "PF-BUNDLE-CANARY",
+    { canaryGzipBytes: consumerGzip("d-canary") },
+    "consumer-bundle.json d-canary (a `useGridApi`-only import)",
   );
 
   const metrics: Record<string, MetricEntry> = {};
