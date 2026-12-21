@@ -249,11 +249,17 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   let plannerMode: PlannerMode = selectPlanner(capabilities);
 
   const cacheMaxLoadedRows = options.maxLoadedRows;
+  // LRU/window eviction makes a later re-fetch legitimate (refetchAfterEviction, not a duplicate; D-3).
+  const noteBlockEvicted = (viewKey: string, entry: { range: Range; startIndex: number }): void => {
+    const key = canonicalizeRange(entry.range);
+    const blockId = entry.range.kind === "offset" ? entry.range.offset : key.ok ? key.value : "";
+    diagnostics.noteEvicted(`${viewKey}|root|${blockId}`);
+  };
   const buildRowCache = (mode: PlannerMode) =>
     createRowCache<TRow>(
       cacheMaxLoadedRows !== undefined
-        ? { mode, maxCachedRanges, maxLoadedRows: cacheMaxLoadedRows }
-        : { mode, maxCachedRanges },
+        ? { mode, maxCachedRanges, maxLoadedRows: cacheMaxLoadedRows, onEvict: noteBlockEvicted }
+        : { mode, maxCachedRanges, onEvict: noteBlockEvicted },
     );
   // `let`: rebuilt by `setAdapter` when the new adapter selects a different planner mode.
   let rowCache = buildRowCache(plannerMode);
@@ -559,6 +565,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   let expandedDetail = uniqueStrings(initialState?.expandedDetail ?? []);
   const measuredRenderRowHeights = new Map<string, number>();
   const childGroupCache = new Map<string, GroupChildren<TRow>>();
+  /** Group expansions requested while not running (INV-2); loaded on start(). */
+  const deferredGroupLoads = new Map<
+    string,
+    { group: GroupRow<TRow>; childQuery: Query<TRow>; cacheKey: string }
+  >();
   const childGroupInFlight = new Map<string, AbortController>();
   const abortChildGroupRequests = (): void => {
     childGroupInFlight.forEach((controller) => controller.abort());
@@ -1502,6 +1513,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     clearRowMaps();
   };
   const resetData = (kind: ResetKind, opts: ResetOptions = {}): void => {
+    // Every data reset starts a new fetch epoch (INV-3): re-fetching afterwards is never a duplicate.
+    diagnostics.bumpEpoch();
     fetchReset(kind, opts);
     heightsReset();
     liveReset(kind, opts);
@@ -1528,6 +1541,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
    */
   const haltActivity = (): void => {
     generation += 1;
+    // Aborted requests may be re-issued by a later start(): a new epoch, not a duplicate (D-3).
+    diagnostics.bumpEpoch();
     pendingDebounceCancel?.();
     pendingScrollEmitCancel?.();
     pendingPlanCancel?.();
@@ -2593,7 +2608,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         return ok(undefined);
       }
       reprojectAfterGroupExpansionChange();
-      loadGroupChildren(group, childQuery, cacheKey.value);
+      // INV-2: a created/stopped grid records the expansion but never fetches; start() loads it.
+      if (lifecycle.isRunning()) loadGroupChildren(group, childQuery, cacheKey.value);
+      else deferredGroupLoads.set(groupId, { group, childQuery, cacheKey: cacheKey.value });
       return ok(undefined);
     },
     setGroupExpansion(expanded) {
@@ -3109,6 +3126,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       }
       scheduleStartFetch();
       attachAdapterSubscribe();
+      for (const [groupId, pending] of deferredGroupLoads) {
+        if (expandedGroups.includes(groupId) && !childGroupCache.has(pending.cacheKey)) {
+          loadGroupChildren(pending.group, pending.childQuery, pending.cacheKey);
+        }
+      }
+      deferredGroupLoads.clear();
       return ok(undefined);
     },
     stop() {
@@ -3186,8 +3209,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       // Commit: stop everything bound to the old adapter, then swap.
       haltActivity();
       diagnostics.bumpEpoch();
-      diagnostics.noteAdapterSwap();
-      diagnostics.emitLifecycle({ kind: "adapter-swapped", gridId: diagnostics.gridId });
+      diagnostics.noteAdapterSwap(); // emits the "adapter-swapped" lifecycle event
       firstFetchReason = { kind: "adapter-swap" };
       adapter = next;
       capabilities = nextCapabilities;
@@ -3274,6 +3296,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       lastChangeByCell.clear();
       patchQueue.dispose();
       subscriptionsStore.destroy();
+      deferredGroupLoads.clear();
+      diagnostics.dispose(); // INV-13: 0 listeners after destroy
     },
     setViewport(viewport) {
       const guard = ensureNotDestroyed();

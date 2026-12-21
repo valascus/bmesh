@@ -71,6 +71,8 @@ export interface RowCache<TRow> {
 
 export interface CreateRowCacheOptions {
   mode: "random-access" | "incremental-window";
+  /** Called for each entry removed by LRU / window eviction (not by explicit clear). */
+  onEvict?: (viewKey: string, entry: RowCacheEntry<unknown>) => void;
   maxCachedRanges?: number;
   maxLoadedRows?: number;
 }
@@ -112,7 +114,7 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
     return total;
   };
 
-  const evictRandomAccess = (bucket: ViewBucket<TRow>): void => {
+  const evictRandomAccess = (viewKey: string, bucket: ViewBucket<TRow>): void => {
     while (bucket.byKey.size > maxCachedRanges) {
       let victim: InternalEntry<TRow> | undefined;
       for (const e of bucket.byKey.values()) {
@@ -121,10 +123,11 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
       }
       if (!victim) return;
       bucket.byKey.delete(victim.rangeKey);
+      opts.onEvict?.(viewKey, victim.entry as RowCacheEntry<unknown>);
     }
   };
 
-  const evictIncrementalWindow = (bucket: ViewBucket<TRow>): void => {
+  const evictIncrementalWindow = (viewKey: string, bucket: ViewBucket<TRow>): void => {
     if (maxLoadedRows === Infinity) return;
     while (totalRowsInBucket(bucket) > maxLoadedRows) {
       // Evict from the far end opposite scroll direction. Heuristic: drop the entry with the
@@ -137,12 +140,13 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
       }
       if (!victim) return;
       bucket.byKey.delete(victim.rangeKey);
+      opts.onEvict?.(viewKey, victim.entry as RowCacheEntry<unknown>);
     }
   };
 
-  const performEviction = (bucket: ViewBucket<TRow>): void => {
-    if (mode === "random-access") evictRandomAccess(bucket);
-    else evictIncrementalWindow(bucket);
+  const performEviction = (viewKey: string, bucket: ViewBucket<TRow>): void => {
+    if (mode === "random-access") evictRandomAccess(viewKey, bucket);
+    else evictIncrementalWindow(viewKey, bucket);
   };
 
   const setEntry = (viewKey: string, rangeKey: string, entry: RowCacheEntry<TRow>): void => {
@@ -164,7 +168,7 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
     }
     // Eviction must run after any size-affecting change (commitSuccess after markLoading grows
     // the entry from length 0 to length N).
-    performEviction(bucket);
+    performEviction(viewKey, bucket);
   };
 
   return {

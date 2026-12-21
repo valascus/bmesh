@@ -210,8 +210,22 @@ describe("diagnostics", () => {
     expect(dupWarnings).toHaveLength(2);
     // After an epoch bump the in-flight request is a previous epoch: not a duplicate.
     diag.bumpEpoch();
-    diag.beginRequest(trackedRequest(init));
+    const again = trackedRequest(init);
+    diag.beginRequest(again);
     expect(dupWarnings).toHaveLength(2);
+    // Completed ok → resident: a re-request in the same epoch is a duplicate (review fix).
+    diag.endRequest(again, "ok");
+    diag.beginRequest(trackedRequest(init));
+    expect(dupWarnings).toHaveLength(3);
+    // Evicted from the cache → a later re-request is a legitimate re-fetch.
+    const block5 = { ...init, dedupeKey: "q|root|5", block: 5 };
+    const r5 = trackedRequest(block5);
+    diag.beginRequest(r5);
+    diag.endRequest(r5, "ok");
+    diag.noteEvicted("q|root|5");
+    diag.beginRequest(trackedRequest(block5));
+    expect(dupWarnings).toHaveLength(3);
+    expect(diag.api.getCounters().refetchAfterEviction).toBeGreaterThanOrEqual(1);
   });
 
   it("T-DG-02 adapter-churn and rapid-rebuild detectors", () => {

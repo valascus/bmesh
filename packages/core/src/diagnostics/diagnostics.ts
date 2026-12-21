@@ -65,6 +65,10 @@ export interface DiagnosticsController {
   warn(warning: DevWarning): void;
   /** Adapter swap hook for the lifecycle layer: emits `adapter-swapped` and the churn warning. */
   noteAdapterSwap(now?: number): void;
+  /** A resident block left the cache (LRU/window eviction): a later re-fetch is not a duplicate. */
+  noteEvicted(dedupeKey: string): void;
+  /** Drops every listener; later subscriptions are no-ops (INV-13). Called by grid destroy(). */
+  dispose(): void;
   /** Rebuild hook for the lifecycle layer: warns when a grid is rebuilt within 1 s of creation. */
   noteRebuild(createdAt: number, now?: number): void;
 }
@@ -168,15 +172,17 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
     return outcome === undefined ? base : { ...base, outcome, durationMs: durationMs ?? 0 };
   };
 
+  let disposed = false;
   const api: DiagnosticsApi = {
     subscribe(listener) {
+      if (disposed) return () => {};
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
       };
     },
     subscribeWarnings(listener) {
-      if (!DEV) return () => {};
+      if (!DEV || disposed) return () => {};
       warningListeners.add(listener);
       return () => {
         warningListeners.delete(listener);
@@ -205,7 +211,9 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
       } else {
         rowAndGroupRequests += 1;
         const state = blocks.get(r.dedupeKey);
-        if (r.resident === true || (state !== undefined && state >= epochStart)) {
+        // Duplicate: in flight at the current epoch, or resident (completed ok, not evicted,
+        // not invalidated by an epoch bump). EVICTED / older-epoch entries are legitimate re-fetches.
+        if (r.resident === true || state === RESIDENT || (state !== undefined && state >= epochStart)) {
           if (DEV) warn({ kind: "duplicate-fetch", queryKey: r.queryKey, block: r.block });
         } else if (state !== undefined) {
           refetchAfterEviction += 1;
@@ -230,6 +238,14 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
       }
       if (listeners.size === 0) return;
       emit(fetchEvent(r, "end", outcome, r.startedAt === 0 ? 0 : now() - r.startedAt));
+    },
+    noteEvicted(dedupeKey) {
+      if (blocks.get(dedupeKey) === RESIDENT) blocks.set(dedupeKey, EVICTED);
+    },
+    dispose() {
+      disposed = true;
+      listeners.clear();
+      warningListeners.clear();
     },
     bumpEpoch() {
       epochStart = nextRequestId;
