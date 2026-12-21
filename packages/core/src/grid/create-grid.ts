@@ -1,5 +1,5 @@
 import type { AdapterCapabilities } from "../adapter/capabilities";
-import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
+import type { GetRowsResult } from "../adapter/adapter";
 import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type {
   AggregationClause,
@@ -9,21 +9,21 @@ import type {
   Range,
   SortClause,
 } from "../adapter/query";
-import type { ExportSelectionPayload } from "../adapter/export-request";
 import type { ColumnFilterModel, ColumnFiltersState } from "../filtering/column-filter-model";
 import {
   getColumnFilterOperators,
   normalizeColumnFilterModel,
 } from "../filtering/column-filter-model";
 import { processColumnFilters, type ColumnFilterWarning } from "../filtering/column-filter-process";
-import type { GroupChildren, GroupRow } from "../grouping/group-rows";
 import {
   deserializeSelection,
   serializeSelection,
   type GridStateSelection,
   type Selection,
 } from "../selection/selection";
-import { buildAllMatchingScope } from "../selection/all-matching-scope";
+import { createLegacyGroupTree } from "../group-tree/legacy-group-tree";
+import { createProjection } from "../projection/projection";
+import { createSelectionStore, emptySelection } from "../selection/selection-store";
 import type { ColumnLayoutState } from "./column-layout";
 import type { NormalizedColumn } from "./column-overlay";
 import type { RowFormatConfig } from "./conditional-format";
@@ -34,15 +34,12 @@ import {
   type TrackedRequestInit,
 } from "../diagnostics/diagnostics";
 import type { FetchOutcome, FetchReason, QueryFacet } from "../diagnostics/fetch-reason";
-import type { CellContextMenuEvent, HeaderContextMenuEvent, RowContextMenuEvent } from "./events";
 import { createGridEventChannels, gridEventObservables } from "./internal/events";
 import { createTaskScope } from "./internal/task-scope";
 import type {
   BlockCacheView,
   FetchScheduler,
-  GroupTree,
   LiveController,
-  SelectionStore,
   GridContext,
   QueryController,
   ResetKind,
@@ -56,32 +53,23 @@ import {
   type GridState,
   type PersistedGridState,
 } from "./grid-state";
-import { reduceQueryState, type LastGoodSnapshot, type StateEvent } from "./grid-state-machine";
-import { buildGroupScopeFilter, remainingGroupClauses } from "./group-scope";
-import { createHighlightStore } from "./highlights";
+import type { StateEvent } from "./grid-state-machine";
 import { createGridExport } from "../export/grid-export";
 import { createColumnValues, visibleColumnCount } from "../values/column-values";
 import { createLiveController, type LiveProjection } from "../live/live-controller";
-import { canonicalizeQuery, canonicalizeRange, canonicalizeViewQuery } from "./query-key";
-import {
-  computeTotalForScrollExtent,
-  planRanges,
-  selectPlanner,
-  type PlannerMode,
-} from "./range-planner";
+import { canonicalizeRange, canonicalizeViewQuery } from "./query-key";
+import { planRanges, selectPlanner, type PlannerMode } from "./range-planner";
 import { createRowCache, type RowCacheEntry } from "./row-cache";
 import { createDefaultScheduler } from "./scheduler";
 import { getDefaultState as buildDefaultState } from "./state-codec";
-import { createSubscriptionsStore } from "./subscriptions";
-import { validateAggregations, validateGroupBy } from "./group-validation";
 import {
-  computeRenderRowMetrics,
-  flattenRenderRows,
-  getRenderRowId,
-  insertDetailRows,
-  type RenderRow,
-  type RenderRowMetrics,
-} from "./render-row";
+  createGridStore,
+  createGridStoreApi,
+  invalidateQueryState,
+  startQueryState,
+} from "../store/grid-store";
+import { validateAggregations, validateGroupBy } from "./group-validation";
+import { computeRenderRowMetrics, getRenderRowId, type RenderRow } from "./render-row";
 import { computeVisibleRange, type ViewportState } from "./viewport";
 import {
   type ViewState,
@@ -98,11 +86,9 @@ import {
   columnFiltersEqual,
   filtersCanonicallyEqual,
   groupClausesEqual,
-  groupClausesPrefix,
   selectionsEqual,
   sortClausesEqual,
   stringArraysEqual,
-  uniqueStrings,
 } from "./internal/equality";
 
 const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
@@ -243,7 +229,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       notifyAllCells: () => subscriptionsStore.notifyAllCells(),
       notifyAllRows: () => subscriptionsStore.notifyAllRows(),
     },
-    row: (rowId) => rowById.get(rowId),
+    row: (rowId) => projection.row(rowId),
     isDestroyed: () => destroyed,
     stateRefs: () => extractStateRefs(api.getState()),
   });
@@ -300,8 +286,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     applyStructural: (viewKey, patch) => rowCache.applyStructuralPatch(viewKey, patch),
     clear: (viewKey) => rowCache.clear(viewKey),
   };
-
-  const highlights = createHighlightStore();
 
   // Build initial view query (filter/sort/groupBy/aggregations).
   let currentProgrammaticFilter: FilterExpr<TRow> | undefined = initialState?.filter;
@@ -427,44 +411,42 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     resolvedInitialSelection = { kind: "explicit", rowIds: new Set<string>() };
   }
 
-  const staticPinnedTop = [...(options.pinnedTop ?? [])];
-  const staticPinnedBottom = [...(options.pinnedBottom ?? [])];
-  let adapterPinnedTop: readonly TRow[] = [];
-  let adapterPinnedBottom: readonly TRow[] = [];
-  let mergedPinnedTopCache: readonly TRow[] | undefined;
-  let mergedPinnedTopAdapterRef: readonly TRow[] | undefined;
-  let mergedPinnedBottomCache: readonly TRow[] | undefined;
-  let mergedPinnedBottomAdapterRef: readonly TRow[] | undefined;
-  const mergedPinnedTop = (): readonly TRow[] => {
-    if (mergedPinnedTopCache && mergedPinnedTopAdapterRef === adapterPinnedTop) {
-      return mergedPinnedTopCache;
-    }
-    mergedPinnedTopAdapterRef = adapterPinnedTop;
-    mergedPinnedTopCache =
-      staticPinnedTop.length === 0
-        ? adapterPinnedTop
-        : adapterPinnedTop.length === 0
-          ? staticPinnedTop
-          : [...staticPinnedTop, ...adapterPinnedTop];
-    return mergedPinnedTopCache;
-  };
-  const mergedPinnedBottom = (): readonly TRow[] => {
-    if (mergedPinnedBottomCache && mergedPinnedBottomAdapterRef === adapterPinnedBottom) {
-      return mergedPinnedBottomCache;
-    }
-    mergedPinnedBottomAdapterRef = adapterPinnedBottom;
-    mergedPinnedBottomCache =
-      adapterPinnedBottom.length === 0
-        ? staticPinnedBottom
-        : staticPinnedBottom.length === 0
-          ? adapterPinnedBottom
-          : [...adapterPinnedBottom, ...staticPinnedBottom];
-    return mergedPinnedBottomCache;
-  };
-  const clearAdapterPinnedRows = (): void => {
-    adapterPinnedTop = [];
-    adapterPinnedBottom = [];
-  };
+  // ─── Projection (stream a: createProjection) ───────────────────────────────────
+  const projection = createProjection<TRow>({
+    ctx,
+    cache: blockCache,
+    query,
+    fetch: {
+      get plannerMode() {
+        return fetch.plannerMode;
+      },
+      totals: () => fetch.totals(),
+    },
+    groupTree: { expanded: () => groupTree.expanded(), version: () => groupTree.version() },
+    heights: {
+      heightOf: (row) => getRenderRowHeight(row),
+      version: () => measuredHeightsVersion,
+      deleteMeasured: (rowId) => deleteMeasuredRenderRowHeight(rowId),
+    },
+    viewport: {
+      withLive: (snap) => withLiveViewport(snap),
+      clearPending: () => {
+        pendingViewport = undefined;
+      },
+    },
+    store: {
+      getSnapshot: () => subscriptionsStore.getSnapshot(),
+      update: (updater) => subscriptionsStore.update(updater),
+    },
+    rowHeight,
+    detailRowsEnabled,
+    prefetchRows,
+    overscanRows,
+    pinnedTop: options.pinnedTop,
+    pinnedBottom: options.pinnedBottom,
+    initialExpandedDetail: initialState?.expandedDetail,
+    isDestroyed: () => destroyed,
+  });
 
   const initialSnapshot: GridSnapshot<TRow> = {
     queryState: enabled ? { kind: "loading", viewQueryKey: query.rowKey() } : { kind: "idle" },
@@ -474,18 +456,19 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     rowsStartOffset: 0,
     rowIdByIndex: [],
     renderRowMetrics: computeRenderRowMetrics([], () => rowHeight),
-    pinnedTop: mergedPinnedTop(),
-    pinnedBottom: mergedPinnedBottom(),
+    pinnedTop: projection.pinnedTop(),
+    pinnedBottom: projection.pinnedBottom(),
     viewport: initialViewport,
     columnLayout: initialColumnLayout,
-    highlights: highlights.snapshot(),
+    highlights: new Map(),
     messages: columns.messages(),
     ...(rowFormat !== undefined ? { rowFormat } : {}),
     selection: resolvedInitialSelection,
   };
   if (currentColumnFilters !== undefined) initialSnapshot.columnFilters = currentColumnFilters;
 
-  const subscriptionsStore = createSubscriptionsStore<GridSnapshot<TRow>>(initialSnapshot);
+  // ─── Store (stream a: createGridStore) ─────────────────────────────────────────
+  const subscriptionsStore = createGridStore<TRow>({ initial: initialSnapshot, scheduler });
 
   // Why the next planAndFetch runs. Unset means a viewport-driven `window` fetch.
   let pendingPlanReason: FetchReason | undefined;
@@ -548,7 +531,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   let pendingScrollEmitCancel: (() => void) | undefined;
   let nextScrollEmitSource: "user" | "api" = "user";
   let pendingPlanCancel: (() => void) | undefined;
-  let nextRequestId = 1;
 
   // Latest totalCount sourced from adapter responses.
   let latestEstimatedTotalCount: number | undefined;
@@ -556,21 +538,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   // Latest top-level group count sourced from grouped adapter responses (T0.9).
   // Drives the grouped scroll extent independently of the leaf totalCount.
   let latestGroupCount: number | undefined;
-  let expandedGroups: readonly string[] = [...(initialState?.expandedGroups ?? [])];
-  let expandedDetail = uniqueStrings(initialState?.expandedDetail ?? []);
   const measuredRenderRowHeights = new Map<string, number>();
-  const childGroupCache = new Map<string, GroupChildren<TRow>>();
-  /** Group expansions requested while not running (INV-2); loaded on start(). */
-  const deferredGroupLoads = new Map<
-    string,
-    { group: GroupRow<TRow>; childQuery: Query<TRow>; cacheKey: string }
-  >();
-  const childGroupInFlight = new Map<string, AbortController>();
-  const abortChildGroupRequests = (): void => {
-    childGroupInFlight.forEach((controller) => controller.abort());
-    childGroupInFlight.clear();
-  };
-
   // rowId → row map for O(1) getRow lookups.
   /**
    * Live scroll offsets (council item 6). `setViewport` writes here and schedules one frame; the
@@ -586,26 +554,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       ? { ...snap, viewport: pendingViewport }
       : snap;
 
-  const rowById = new Map<string, TRow>();
-  const renderRowById = new Map<string, RenderRow<TRow>>();
-
-  const clearRowMaps = (): void => {
-    rowById.clear();
-    renderRowById.clear();
-  };
-
   const getRenderRowHeight = (row: RenderRow<TRow>): number =>
     row.kind === "detail"
       ? (measuredRenderRowHeights.get(row.rowId) ?? detailRowEstimatedHeight)
       : rowHeight;
 
-  const getRenderRowMetrics = (rows: readonly RenderRow<TRow>[]) =>
-    computeRenderRowMetrics(rows, getRenderRowHeight);
-
   /** Bumped on every measured-height change; part of the projection memo key. */
   let measuredHeightsVersion = 0;
-  /** Bumped whenever cached group objects gain children in place (attachGroupChildren). */
-  let groupChildrenVersion = 0;
   const setMeasuredRenderRowHeight = (rowId: string, height: number): void => {
     measuredRenderRowHeights.set(rowId, height);
     measuredHeightsVersion += 1;
@@ -618,683 +573,33 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     measuredHeightsVersion += 1;
   };
 
-  const flattenEntry = (entry: {
-    rows?: readonly TRow[];
-    groups?: readonly GroupRow<TRow>[];
-  }): RenderRow<TRow>[] => {
-    const bodyRows = flattenRenderRows({
-      ...(entry.rows !== undefined ? { rows: entry.rows } : {}),
-      ...(entry.groups !== undefined ? { groups: entry.groups } : {}),
-      expanded: new Set(groupTree.expanded()),
-      getRowId,
-    });
-    return detailRowsEnabled ? insertDetailRows(bodyRows, new Set(expandedDetail)) : bodyRows;
-  };
-
-  /**
-   * Projection memo (council item 4): an entry's flattened render rows and metrics are reused
-   * until something they depend on changes — the entry's rows/groups arrays, the expansion
-   * arrays (replaced, never mutated), children attached in place, or measured detail heights.
-   * Before, every projection (every scroll frame) re-flattened every cached entry.
-   */
-  interface EntryProjection {
-    rows: readonly TRow[] | undefined;
-    groups: readonly GroupRow<TRow>[] | undefined;
-    expandedGroups: readonly string[];
-    expandedDetail: readonly string[];
-    childrenVersion: number;
-    renderRows: RenderRow<TRow>[];
-    metricsVersion: number;
-    metrics: RenderRowMetrics | undefined;
-  }
-  const entryProjections = new WeakMap<object, EntryProjection>();
-  const projectEntry = (entry: {
-    rows?: readonly TRow[];
-    groups?: readonly GroupRow<TRow>[];
-  }): EntryProjection => {
-    const cached = entryProjections.get(entry);
-    if (
-      cached &&
-      cached.rows === entry.rows &&
-      cached.groups === entry.groups &&
-      cached.expandedGroups === groupTree.expanded() &&
-      cached.expandedDetail === expandedDetail &&
-      cached.childrenVersion === groupTree.version()
-    ) {
-      return cached;
-    }
-    const projection: EntryProjection = {
-      rows: entry.rows,
-      groups: entry.groups,
-      expandedGroups: groupTree.expanded(),
-      expandedDetail,
-      childrenVersion: groupTree.version(),
-      renderRows: flattenEntry(entry),
-      metricsVersion: -1,
-      metrics: undefined,
-    };
-    entryProjections.set(entry, projection);
-    return projection;
-  };
-
-  const getEntryRenderRows = (entry: {
-    rows?: readonly TRow[];
-    groups?: readonly GroupRow<TRow>[];
-  }): RenderRow<TRow>[] => projectEntry(entry).renderRows;
-
-  const getEntryMetrics = (entry: {
-    rows?: readonly TRow[];
-    groups?: readonly GroupRow<TRow>[];
-  }): RenderRowMetrics => {
-    const projection = projectEntry(entry);
-    if (projection.metrics === undefined || projection.metricsVersion !== measuredHeightsVersion) {
-      projection.metrics = getRenderRowMetrics(projection.renderRows);
-      projection.metricsVersion = measuredHeightsVersion;
-    }
-    return projection.metrics;
-  };
-
-  const refreshProjectionMetadata = (): void => {
-    fetch.cache.forEach(query.rowKey(), (_rangeKey, entry) => {
-      if (entry.state !== "success" || !entry.groups) return;
-      const renderRows = getEntryRenderRows(entry);
-      entry.length = renderRows.length;
-      entry.rowIdByIndex = renderRows.map(getRenderRowId);
-    });
-  };
-
-  const refreshRowByIdFromCache = (): void => {
-    clearRowMaps();
-    fetch.cache.forEach(query.rowKey(), (_key, entry) => {
-      if (entry.state !== "success") return;
-      for (const renderRow of getEntryRenderRows(entry)) {
-        renderRowById.set(renderRow.rowId, renderRow);
-        if (renderRow.kind === "data") rowById.set(renderRow.rowId, renderRow.row);
-      }
-    });
-  };
-
-  const refreshDetailRuntimeFromCache = (): void => {
-    refreshProjectionMetadata();
-    refreshRowByIdFromCache();
-  };
-
-  const updateCachedDataRenderRow = (rowId: string, row: TRow): void => {
-    const renderRow = renderRowById.get(rowId);
-    if (renderRow?.kind === "data") renderRowById.set(rowId, { ...renderRow, row });
-  };
-
-  const buildLastGood = (snap: GridSnapshot<TRow>): LastGoodSnapshot<TRow> | undefined => {
-    const qs = snap.queryState;
-    if (qs.kind === "success") {
-      const lg: LastGoodSnapshot<TRow> = {
-        viewQueryKey: qs.viewQueryKey,
-        rows: snap.rows,
-        fetchedAt: qs.fetchedAt,
-      };
-      if (snap.totalCount !== undefined) lg.totalCount = snap.totalCount;
-      return lg;
-    }
-    if (qs.kind === "refreshing" || qs.kind === "error") {
-      return qs.lastGood;
-    }
-    return undefined;
-  };
-
   const resetTotalTracking = (): void => {
     latestEstimatedTotalCount = undefined;
     latestObservedTerminalCount = undefined;
     latestGroupCount = undefined;
   };
 
-  const computeScrollExtentRows = (
-    snap: GridSnapshot<TRow>,
-    opts?: { provisional?: boolean },
-  ): number => {
-    const totals = fetch.totals();
-    const loadedExpandedDetailCount = (): number => {
-      let count = 0;
-      for (const rowId of expandedDetail) {
-        if (rowById.has(rowId)) count += 1;
-      }
-      return count;
-    };
-    const provisionalRowsNeeded = (): number =>
-      Math.ceil(
-        (snap.viewport.scrollTop + snap.viewport.containerHeight) / snap.viewport.rowHeight,
-      ) + prefetchRows;
-    if (query.isGrouped()) {
-      // Top-level group count reserves scroll space for not-yet-loaded top-level
-      // groups (T0.9), while the loaded projected row count accounts for expanded
-      // group children and detail rows. The extent is the larger of the two: the
-      // group count is a floor for incremental scroll; expansion grows past it.
-      const loaded = fetch.cache.loadedRowCount(query.rowKey());
-      const extent = totals.groupCount !== undefined ? Math.max(totals.groupCount, loaded) : loaded;
-      return opts?.provisional ? Math.max(extent, provisionalRowsNeeded()) : extent;
-    }
-    if (fetch.plannerMode !== "random-access") {
-      return fetch.cache.loadedRowCount(query.rowKey()) + loadedExpandedDetailCount();
-    }
-    const known = computeTotalForScrollExtent({
-      precision: ctx.capabilities().totalCount,
-      ...(totals.estimated !== undefined ? { estimatedTotalCount: totals.estimated } : {}),
-      ...(totals.observedTerminal !== undefined
-        ? { observedTerminalCount: totals.observedTerminal }
-        : {}),
-    });
-    if (known !== undefined) return known + loadedExpandedDetailCount();
-    const loaded = fetch.cache.loadedRowCount(query.rowKey());
-    if (!opts?.provisional) return loaded;
-    return Math.max(loaded, provisionalRowsNeeded());
-  };
-
-  const computeLogicalTotalCount = (): number | undefined => {
-    const totals = fetch.totals();
-    if (ctx.capabilities().totalCount === "none") return undefined;
-    if (query.isGrouped()) {
-      // The logical count is the adapter's leaf totalCount (T0.9), not the projected
-      // group-row count. Selection counts target leaf rows.
-      const known = totals.estimated;
-      if (known !== undefined) return known > 0 ? known : undefined;
-      const loaded = fetch.cache.loadedRowCount(query.rowKey());
-      return loaded > 0 ? loaded : undefined;
-    }
-    if (fetch.plannerMode !== "random-access") {
-      const loaded = fetch.cache.loadedRowCount(query.rowKey());
-      return loaded > 0 ? loaded : undefined;
-    }
-    const known = computeTotalForScrollExtent({
-      precision: ctx.capabilities().totalCount,
-      ...(totals.estimated !== undefined ? { estimatedTotalCount: totals.estimated } : {}),
-      ...(totals.observedTerminal !== undefined
-        ? { observedTerminalCount: totals.observedTerminal }
-        : {}),
-    });
-    if (known !== undefined) return known > 0 ? known : undefined;
-    const loaded = fetch.cache.loadedRowCount(query.rowKey());
-    return loaded > 0 ? loaded : undefined;
-  };
-
-  const computeLoadedDetailHeightDelta = (): number => {
-    if (!detailRowsEnabled) return 0;
-    let total = 0;
-    fetch.cache.forEach(query.rowKey(), (_rangeKey, entry) => {
-      if (entry.state !== "success") return;
-      // Only detail rows differ from `rowHeight`, so the entry's extra height is the delta.
-      const metrics = getEntryMetrics(entry);
-      total += metrics.totalHeight - metrics.heights.length * rowHeight;
-    });
-    return total;
-  };
-
-  const sameRenderRows = (
-    a: readonly RenderRow<TRow>[],
-    b: readonly RenderRow<TRow>[],
-  ): boolean => {
-    if (a === b) return true;
-    if (a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
-    return true;
-  };
-
-  /**
-   * Keeps the previous snapshot's arrays (and the snapshot itself) when the projected window is
-   * unchanged, so subscribers selecting `rows` see the same identity and React does not commit.
-   */
-  const reuseProjection = (
-    snap: GridSnapshot<TRow>,
-    next: GridSnapshot<TRow>,
-  ): GridSnapshot<TRow> => {
-    if (!sameRenderRows(snap.rows, next.rows)) return next;
-    const reused: GridSnapshot<TRow> = {
-      ...next,
-      rows: snap.rows,
-      rowIdByIndex: snap.rowIdByIndex,
-      ...(snap.renderRowMetrics !== undefined &&
-      next.renderRowMetrics !== undefined &&
-      snap.renderRowMetrics.totalHeight === next.renderRowMetrics.totalHeight &&
-      sameRenderRows(snap.rows, next.rows)
-        ? { renderRowMetrics: snap.renderRowMetrics }
-        : {}),
-    };
-    const unchanged =
-      reused.viewport === snap.viewport &&
-      reused.rowsStartIndex === snap.rowsStartIndex &&
-      reused.rowsStartOffset === snap.rowsStartOffset &&
-      reused.scrollHeight === snap.scrollHeight &&
-      reused.totalCount === snap.totalCount &&
-      reused.renderRowMetrics === snap.renderRowMetrics &&
-      reused.pinnedTop === snap.pinnedTop &&
-      reused.pinnedBottom === snap.pinnedBottom;
-    return unchanged ? snap : reused;
-  };
-
-  const projectVisibleRange = (current: GridSnapshot<TRow>): GridSnapshot<TRow> => {
-    // Publishes the live viewport together with the window (one publication per frame).
-    const snap = withLiveViewport(current);
-    pendingViewport = undefined;
-    // Compute visible range and project from row cache.
-    const totalRows = computeScrollExtentRows(snap);
-    const scrollHeight = Math.max(0, totalRows * rowHeight + computeLoadedDetailHeightDelta());
-    const logicalTotalCount = computeLogicalTotalCount();
-    const visible = computeVisibleRange(snap.viewport, { totalRows, prefetchRows: overscanRows });
-    const rows: RenderRow<TRow>[] = [];
-    const rowIds: string[] = [];
-    let cursor = visible.firstIndex;
-    let projectedIndexDelta = 0;
-    let projectedHeightDelta = 0;
-    let rowsStartOffset = visible.firstIndex * rowHeight;
-    for (const entry of fetch.cache.entries(query.rowKey())) {
-      if (entry.state !== "success") continue;
-      const entryRenderRows = getEntryRenderRows(entry);
-      if (entryRenderRows.length === 0) continue;
-      const projectedStart = entry.startIndex + projectedIndexDelta;
-      const entryTop = entry.startIndex * rowHeight + projectedHeightDelta;
-      const entryMetrics = getEntryMetrics(entry);
-      const entryEnd = projectedStart + entryRenderRows.length - 1;
-      projectedIndexDelta += entryRenderRows.length - entry.length;
-      projectedHeightDelta += entryMetrics.totalHeight - entry.length * rowHeight;
-      if (entryEnd < cursor) continue;
-      if (projectedStart > cursor) break;
-      const offset = cursor - projectedStart;
-      const take = Math.min(entryEnd, visible.lastIndex) - cursor + 1;
-      if (take <= 0) continue;
-      if (rows.length === 0) {
-        rowsStartOffset = entryTop + (entryMetrics.offsets[offset] ?? 0);
-      }
-      const visibleRows = entryRenderRows.slice(offset, offset + take);
-      rows.push(...visibleRows);
-      rowIds.push(...visibleRows.map(getRenderRowId));
-      cursor += take;
-      if (cursor > visible.lastIndex) break;
-    }
-    if (rows.length === 0) {
-      const next: GridSnapshot<TRow> = {
-        ...snap,
-        rows: [],
-        rowsStartIndex: 0,
-        rowsStartOffset: 0,
-        scrollHeight,
-        rowIdByIndex: [],
-        renderRowMetrics: getRenderRowMetrics([]),
-        pinnedTop: mergedPinnedTop(),
-        pinnedBottom: mergedPinnedBottom(),
-      };
-      if (logicalTotalCount !== undefined) next.totalCount = logicalTotalCount;
-      else delete (next as { totalCount?: number }).totalCount;
-      return reuseProjection(current, next);
-    }
-    const next: GridSnapshot<TRow> = {
-      ...snap,
-      rows,
-      rowsStartIndex: visible.firstIndex,
-      rowsStartOffset,
-      scrollHeight,
-      rowIdByIndex: rowIds,
-      renderRowMetrics: getRenderRowMetrics(rows),
-      pinnedTop: mergedPinnedTop(),
-      pinnedBottom: mergedPinnedBottom(),
-    };
-    if (logicalTotalCount !== undefined) next.totalCount = logicalTotalCount;
-    else delete (next as { totalCount?: number }).totalCount;
-    return reuseProjection(current, next);
-  };
-
-  /**
-   * Resolves the PROJECTED (detail-inclusive, render-row) absolute index and cumulative pixel
-   * top of a cached row by mirroring `projectVisibleRange`'s entry walk. Returns undefined when
-   * the row is not in any cached entry's projected render rows.
-   *
-   * The leaf-coordinate `rowCache.findAbsoluteIndexByRowId` is short by the number of inserted
-   * detail rows for flat entries (refreshProjectionMetadata skips flat entries), so a scroll
-   * target computed from it would land outside the projected window and never mount. Walking the
-   * same projection keeps the grouped path consistent and fixes flat+detail. The `top` is the
-   * projected pixel offset (mirroring projectVisibleRange's projectedHeightDelta) for any
-   * pixel-accurate consumer; the scroll path itself anchors on the index because
-   * computeVisibleRange maps scrollTop→index with a uniform rowHeight.
-   */
-  const resolveProjectedScroll = (rowId: string): { index: number; top: number } | undefined => {
-    let projectedIndexDelta = 0;
-    let projectedHeightDelta = 0;
-    for (const entry of fetch.cache.entries(query.rowKey())) {
-      if (entry.state !== "success") continue;
-      const entryRenderRows = getEntryRenderRows(entry);
-      if (entryRenderRows.length === 0) continue;
-      const projectedStart = entry.startIndex + projectedIndexDelta;
-      const entryTop = entry.startIndex * rowHeight + projectedHeightDelta;
-      const entryMetrics = getEntryMetrics(entry);
-      const local = entryRenderRows.findIndex((row) => getRenderRowId(row) === rowId);
-      if (local !== -1) {
-        return {
-          index: projectedStart + local,
-          top: entryTop + (entryMetrics.offsets[local] ?? 0),
-        };
-      }
-      projectedIndexDelta += entryRenderRows.length - entry.length;
-      projectedHeightDelta += entryMetrics.totalHeight - entry.length * rowHeight;
-    }
-    return undefined;
-  };
-
-  /**
-   * Flat list of every loaded projected render row in absolute (detail-inclusive) index order,
-   * across ALL cached entries — not just the visible window. Mirrors `projectVisibleRange`'s entry
-   * walk so the absolute index of a row here matches its scroll position, letting Shift-range row
-   * selection resolve both endpoints even when the anchor has scrolled out of the mounted window.
-   */
-  const projectedRenderRowsAcrossCache = (): RenderRow<TRow>[] => {
-    const all: RenderRow<TRow>[] = [];
-    for (const entry of fetch.cache.entries(query.rowKey())) {
-      if (entry.state !== "success") continue;
-      const entryRenderRows = getEntryRenderRows(entry);
-      if (entryRenderRows.length === 0) continue;
-      all.push(...entryRenderRows);
-    }
-    return all;
-  };
-
-  const findGroupInGroups = (
-    groups: readonly GroupRow<TRow>[],
-    groupId: string,
-  ): GroupRow<TRow> | undefined => {
-    for (const group of groups) {
-      if (group.id === groupId) return group;
-      if (group.children?.kind === "groups") {
-        const found = findGroupInGroups(group.children.groups, groupId);
-        if (found) return found;
-      }
-    }
-    return undefined;
-  };
-
-  const collectGroupIds = (
-    groups: readonly GroupRow<TRow>[],
-    ids: Set<string>,
-    groupsWithLoadedChildren: Set<string>,
-  ): void => {
-    for (const group of groups) {
-      ids.add(group.id);
-      if (group.children) groupsWithLoadedChildren.add(group.id);
-      if (group.children?.kind === "groups") {
-        collectGroupIds(group.children.groups, ids, groupsWithLoadedChildren);
-      }
-    }
-  };
-
-  const parentGroupId = (groupId: string): string | undefined => {
-    const lastSeparator = groupId.lastIndexOf("|");
-    if (lastSeparator === -1) return undefined;
-    return groupId.slice(0, lastSeparator);
-  };
-
-  const shouldKeepExpandedGroupId = (
-    groupId: string,
-    loadedGroupIds: ReadonlySet<string>,
-    groupsWithLoadedChildren: ReadonlySet<string>,
-  ): boolean => {
-    if (loadedGroupIds.has(groupId)) return true;
-    let ancestor = parentGroupId(groupId);
-    while (ancestor !== undefined) {
-      if (groupsWithLoadedChildren.has(ancestor)) return false;
-      if (loadedGroupIds.has(ancestor)) return true;
-      ancestor = parentGroupId(ancestor);
-    }
-    return false;
-  };
-
-  const pruneExpandedGroupsToLoadedGroups = (): void => {
-    if (expandedGroups.length === 0) return;
-    const loadedGroupIds = new Set<string>();
-    const groupsWithLoadedChildren = new Set<string>();
-    let sawGroups = false;
-    fetch.cache.forEach(query.rowKey(), (_rangeKey, entry) => {
-      if (entry.state !== "success" || !entry.groups) return;
-      sawGroups = true;
-      collectGroupIds(entry.groups, loadedGroupIds, groupsWithLoadedChildren);
-    });
-    if (!sawGroups) return;
-    const previousExpandedGroups = expandedGroups;
-    expandedGroups = expandedGroups.filter((groupId) =>
-      shouldKeepExpandedGroupId(groupId, loadedGroupIds, groupsWithLoadedChildren),
-    );
-    if (stringArraysEqual(previousExpandedGroups, expandedGroups)) return;
-    events.groupExpansionChange.emit({
-      expandedGroups,
-      previousExpandedGroups,
-      source: "state",
-    });
-    refreshProjectionMetadata();
-  };
-
-  const findCachedGroup = (groupId: string): GroupRow<TRow> | undefined => {
-    let found: GroupRow<TRow> | undefined;
-    fetch.cache.forEach(query.rowKey(), (_rangeKey, entry) => {
-      if (found || entry.state !== "success" || !entry.groups) return;
-      found = findGroupInGroups(entry.groups, groupId);
-    });
-    return found;
-  };
-
-  const emitGroupExpansionIfChanged = (
-    previousExpandedGroups: readonly string[],
-    source: "api" | "state",
-  ): void => {
-    if (stringArraysEqual(previousExpandedGroups, expandedGroups)) return;
-    events.groupExpansionChange.emit({
-      expandedGroups,
-      previousExpandedGroups,
-      source,
-    });
-  };
-
   const reprojectAfterGroupExpansionChange = (): void => {
-    refreshDetailRuntimeFromCache();
-    subscriptionsStore.update((s) => projectVisibleRange(s));
+    projection.refresh();
+    projection.republish();
   };
 
-  const emitDetailExpansionIfChanged = (
-    previousExpandedDetail: readonly string[],
-    source: "api" | "state",
-  ): void => {
-    if (stringArraysEqual(previousExpandedDetail, expandedDetail)) return;
-    events.detailExpansionChange.emit({
-      expandedDetail,
-      previousExpandedDetail,
-      source,
-    });
-  };
+  // ─── Group tree (stream a: createLegacyGroupTree) ──────────────────────────────
+  const groupTree = createLegacyGroupTree<TRow>({
+    ctx,
+    cache: blockCache,
+    query,
+    fetch: { request: (init, rowQuery, signal) => fetch.request(init, rowQuery, signal) },
+    maxRowsPerRequest,
+    initialExpanded: initialState?.expandedGroups,
+    isRunning: () => lifecycle.isRunning(),
+    isDestroyed: () => destroyed,
+    refreshMetadata: () => projection.refreshMetadata(),
+    reproject: () => reprojectAfterGroupExpansionChange(),
+  });
 
-  const reprojectAfterDetailExpansionChange = (): void => {
-    refreshDetailRuntimeFromCache();
-    subscriptionsStore.update((s) => projectVisibleRange(s));
-  };
-
-  const childCacheKey = (groupId: string, childQuery: Query<TRow>): AdapterResult<string> => {
-    const key = canonicalizeQuery(childQuery);
-    if (!key.ok) return key;
-    return ok(`${query.rowKey()}|${groupId}|${key.value}`);
-  };
-
-  const attachGroupChildren = (groupId: string, children: GroupChildren<TRow>): boolean => {
-    const group = findCachedGroup(groupId);
-    if (!group) return false;
-    group.children = children;
-    groupChildrenVersion += 1;
-    return true;
-  };
-
-  const loadGroupChildren = (
-    group: GroupRow<TRow>,
-    childQuery: Query<TRow>,
-    cacheKey: string,
-  ): void => {
-    if (childGroupInFlight.has(cacheKey)) return;
-    const controller = new AbortController();
-    childGroupInFlight.set(cacheKey, controller);
-    const requestForViewKey = query.rowKey();
-    const { request, result: pending } = fetch.request(
-      {
-        reason: { kind: "group-expand", pathKey: group.id },
-        queryKey: requestForViewKey,
-        scope: group.id,
-        block: childQuery.range.kind === "offset" ? childQuery.range.offset : null,
-        priority: "group-expand",
-        dedupeKey: cacheKey,
-      },
-      childQuery,
-      controller.signal,
-    );
-    void pending.then((result) => {
-      if (childGroupInFlight.get(cacheKey) === controller) childGroupInFlight.delete(cacheKey);
-      const stale = destroyed || controller.signal.aborted || requestForViewKey !== query.rowKey();
-      diagnostics.endRequest(request, stale ? staleOutcome(result) : fetchOutcome(result));
-      if (stale) return;
-      if (!result.ok) {
-        events.diagnostic.emit({
-          kind: "query-result-dropped-stale",
-          details: { viewQueryKey: requestForViewKey, rangeKey: cacheKey },
-        });
-        return;
-      }
-      const response = result.value;
-      const expectsGrouped = !!childQuery.groupBy?.length;
-      if (expectsGrouped && response.kind !== "grouped") return;
-      if (!expectsGrouped && response.kind !== "flat") return;
-      const children: GroupChildren<TRow> =
-        response.kind === "grouped"
-          ? { kind: "groups", groups: response.groups }
-          : { kind: "rows", rows: response.rows };
-      childGroupCache.set(cacheKey, children);
-      if (!expandedGroups.includes(group.id)) return;
-      if (attachGroupChildren(group.id, children)) {
-        pruneExpandedGroupsToLoadedGroups();
-        reprojectAfterGroupExpansionChange();
-      }
-    });
-  };
-
-  // ─── Group tree facade (P1.0 seam: GroupTree interface over the legacy tree) ─────
-  const groupTree: GroupTree<TRow> = {
-    expanded: () => expandedGroups,
-    version: () => groupChildrenVersion,
-    findLoaded: (id) => findCachedGroup(id),
-    prune: () => pruneExpandedGroupsToLoadedGroups(),
-    onGroupByChanged(prev, next) {
-      const previousExpandedGroups = expandedGroups;
-      if (!groupClausesPrefix(prev, next)) expandedGroups = [];
-      emitGroupExpansionIfChanged(previousExpandedGroups, "api");
-    },
-    setExpanded(ids, source) {
-      const previousExpandedGroups = expandedGroups;
-      expandedGroups = [...ids];
-      emitGroupExpansionIfChanged(previousExpandedGroups, source);
-    },
-    assign(ids) {
-      const previousExpandedGroups = expandedGroups;
-      expandedGroups = ids;
-      return previousExpandedGroups;
-    },
-    start() {
-      for (const [groupId, pending] of deferredGroupLoads) {
-        if (expandedGroups.includes(groupId) && !childGroupCache.has(pending.cacheKey)) {
-          loadGroupChildren(pending.group, pending.childQuery, pending.cacheKey);
-        }
-      }
-      deferredGroupLoads.clear();
-    },
-    halt: () => abortChildGroupRequests(),
-    reset: (kind) => groupTreeReset(kind),
-    dispose: () => deferredGroupLoads.clear(),
-    api: {
-      toggleGroup(groupId) {
-        const guard = ensureNotDestroyed();
-        if (guard) return guard;
-        const group = findCachedGroup(groupId);
-        if (!group) {
-          return err(
-            gridError("validation", `toggleGroup: group "${groupId}" is not in the loaded window.`),
-          );
-        }
-        const previousExpandedGroups = expandedGroups;
-        if (expandedGroups.includes(groupId)) {
-          expandedGroups = expandedGroups.filter((id) => id !== groupId);
-          emitGroupExpansionIfChanged(previousExpandedGroups, "api");
-          reprojectAfterGroupExpansionChange();
-          return ok(undefined);
-        }
-
-        if (group.children) {
-          expandedGroups = [...expandedGroups, groupId];
-          emitGroupExpansionIfChanged(previousExpandedGroups, "api");
-          reprojectAfterGroupExpansionChange();
-          return ok(undefined);
-        }
-
-        const remainingGroups = remainingGroupClauses(query.committed().groupBy, group.level);
-        const childQuery: Query<TRow> = {
-          range: { kind: "offset", offset: 0, limit: maxRowsPerRequest },
-          groupBy: remainingGroups,
-          ...(query.committed().sort !== undefined ? { sort: query.committed().sort } : {}),
-          ...(query.committed().aggregations !== undefined
-            ? { aggregations: query.committed().aggregations }
-            : {}),
-        };
-        const scopedFilter = buildGroupScopeFilter(query.committed().filter, group.path);
-        if (!scopedFilter.ok) return scopedFilter;
-        if (scopedFilter.value !== undefined) childQuery.filter = scopedFilter.value;
-        const cacheKey = childCacheKey(groupId, childQuery);
-        if (!cacheKey.ok) return cacheKey;
-        expandedGroups = [...expandedGroups, groupId];
-        emitGroupExpansionIfChanged(previousExpandedGroups, "api");
-        const cachedChildren = childGroupCache.get(cacheKey.value);
-        if (cachedChildren) {
-          attachGroupChildren(groupId, cachedChildren);
-          pruneExpandedGroupsToLoadedGroups();
-          reprojectAfterGroupExpansionChange();
-          return ok(undefined);
-        }
-        reprojectAfterGroupExpansionChange();
-        // INV-2: a created/stopped grid records the expansion but never fetches; start() loads it.
-        if (lifecycle.isRunning()) loadGroupChildren(group, childQuery, cacheKey.value);
-        else deferredGroupLoads.set(groupId, { group, childQuery, cacheKey: cacheKey.value });
-        return ok(undefined);
-      },
-      setGroupExpansion(expanded) {
-        const guard = ensureNotDestroyed();
-        if (guard) return guard;
-        groupTree.setExpanded(expanded, "api");
-        return ok(undefined);
-      },
-    },
-  };
-
-  const updateAdapterPinnedRows = (response: GetRowsResponse<TRow>): void => {
-    const hasPinnedRows =
-      (response.pinnedTop !== undefined && response.pinnedTop.length > 0) ||
-      (response.pinnedBottom !== undefined && response.pinnedBottom.length > 0);
-    if (!ctx.capabilities().pinnedRows) {
-      adapterPinnedTop = [];
-      adapterPinnedBottom = [];
-      if (hasPinnedRows) {
-        events.warning.emit({
-          kind: "adapter-pinned-rows-unsupported",
-          reason: "capability-disabled",
-          message: "Adapter returned pinned rows but pinnedRows capability is disabled.",
-        });
-      }
-      return;
-    }
-    adapterPinnedTop = [...(response.pinnedTop ?? [])];
-    adapterPinnedBottom = [...(response.pinnedBottom ?? [])];
-  };
-
-  const dispatchQueryEvent = (event: StateEvent<TRow>): void => {
-    subscriptionsStore.update((s) => {
-      const nextQuery = reduceQueryState(s.queryState, event);
-      if (nextQuery === s.queryState) return s;
-      return { ...s, queryState: nextQuery };
-    });
-  };
+  const dispatchQueryEvent = (event: StateEvent<TRow>): void =>
+    subscriptionsStore.queryState.dispatch(event);
 
   const planAndFetch = (): void => {
     if (destroyed || !started) return;
@@ -1304,7 +609,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
     // Compute total rows for scroll-extent. Before a new random-access view has a count,
     // provision enough rows to issue the first visible request.
-    const totalRows = computeScrollExtentRows(snap, { provisional: true });
+    const totalRows = projection.scrollExtent(snap, { provisional: true });
 
     const visible = computeVisibleRange(snap.viewport, { totalRows, prefetchRows });
 
@@ -1378,7 +683,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
             fetchedAt: scheduler.now(),
           });
         }
-        subscriptionsStore.update((s) => projectVisibleRange(s));
+        projection.republish();
       } else {
         publishPendingViewport();
       }
@@ -1442,7 +747,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           return;
         }
         const response = result.value;
-        updateAdapterPinnedRows(response);
+        projection.setAdapterPinned(response);
         const expectsGrouped = !!query.isGrouped();
         if (expectsGrouped && response.kind !== "grouped") {
           const validationError = gridError(
@@ -1498,7 +803,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           successData.rows = response.rows;
           successData.rowIdByIndex = response.rows.map((r) => getRowId(r));
         } else {
-          const renderRows = getEntryRenderRows({ groups: response.groups });
+          const renderRows = projection.entryRenderRows({ groups: response.groups });
           successData.groups = response.groups;
           successData.rowIdByIndex = renderRows.map(getRenderRowId);
           successData.length = renderRows.length;
@@ -1508,13 +813,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         if (response.prevCursor !== undefined) successData.prevCursor = response.prevCursor;
         rowCache.commitSuccess(requestForViewKey, rangeKey, successData);
         if (response.kind === "grouped") groupTree.prune();
-        refreshDetailRuntimeFromCache();
+        projection.refresh();
         dispatchQueryEvent({
           kind: "visible-range-success",
           viewQueryKey: requestForViewKey,
           fetchedAt,
         });
-        subscriptionsStore.update((s) => projectVisibleRange(s));
+        projection.republish();
       });
     }
     // Rows for the new window are in flight: keep the current window, publish the offsets.
@@ -1606,15 +911,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     }
   };
   const heightsReset = (): void => clearMeasuredRenderRowHeights();
-  const groupTreeReset = (kind: ResetKind): void => {
-    childGroupCache.clear();
-    // On an adapter swap `haltActivity` has already aborted the group requests.
-    if (kind !== "adapter-swap") abortChildGroupRequests();
-  };
-  const projectionReset = (): void => {
-    clearAdapterPinnedRows();
-    clearRowMaps();
-  };
   const resetData = (kind: ResetKind, opts: ResetOptions = {}): void => {
     // Every data reset starts a new fetch epoch (INV-3): re-fetching afterwards is never a duplicate.
     diagnostics.bumpEpoch();
@@ -1622,7 +918,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     heightsReset();
     if (!opts.fromApplyState) live.reset(kind);
     groupTree.reset(kind);
-    projectionReset();
+    projection.reset(kind);
   };
 
   const ensureNotDestroyed = (): AdapterResult<void> | undefined => {
@@ -1667,121 +963,21 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     });
   };
 
-  // ─── Selection facade (P1.0 seam: SelectionStore wrapper) ──────────────────────
-  const emptySelection = (): Selection<TRow> => ({ kind: "explicit", rowIds: new Set<string>() });
-  const selection: SelectionStore<TRow> = {
-    get: () => subscriptionsStore.getSnapshot().selection,
-    set(next, source) {
-      const previousSelection = subscriptionsStore.getSnapshot().selection;
-      if (selectionsEqual(previousSelection, next)) return;
-      subscriptionsStore.update((s) => ({ ...s, selection: next }));
-      events.selectionChange.emit({ selection: next, previousSelection, source });
-    },
-    pruneDeleted(deletedRowId) {
-      const current = subscriptionsStore.getSnapshot().selection;
-      if (current.kind === "explicit") {
-        if (!current.rowIds.has(deletedRowId) && current.rowAnchorId !== deletedRowId) return;
-        const rowIds = new Set(current.rowIds);
-        rowIds.delete(deletedRowId);
-        const next: Selection<TRow> = { kind: "explicit", rowIds };
-        if (current.ranges) next.ranges = current.ranges;
-        if (current.rowAnchorId !== undefined && current.rowAnchorId !== deletedRowId) {
-          next.rowAnchorId = current.rowAnchorId;
-        }
-        selection.set(next, "patch");
-        return;
-      }
-      if (!current.excludedRowIds.has(deletedRowId)) return;
-      const excludedRowIds = new Set(current.excludedRowIds);
-      excludedRowIds.delete(deletedRowId);
-      selection.set({ kind: "all-matching", scope: current.scope, excludedRowIds }, "patch");
-    },
-    // A view-query change auto-clears an all-matching selection ONLY when the effective filter
-    // actually changes (T0.3 / ADR-0011): the matched set depends solely on the effective filter,
-    // so sort/groupBy/aggregations changes must NOT drop a select-all-across-pages selection.
-    // Explicit selections are kept untouched.
-    onQueryCommitted(commit) {
-      if (commit.filterChanged && selection.get().kind === "all-matching") {
-        selection.set(emptySelection(), "view-change");
-      }
-    },
-    // All-matching ingress invariant (T0.3 + design §5 Phase 12 edge c): a restored all-matching
-    // scope is only honored when (1) the adapter supports `selectAllAcrossPages` AND (2) its
-    // filter canonically equals the effective filter; otherwise the restore auto-clears.
-    resolveRestored(restored, filter) {
-      if (
-        restored.kind === "all-matching" &&
-        (!ctx.capabilities().selectAllAcrossPages ||
-          !filtersCanonicallyEqual(restored.scope.filter, filter))
-      ) {
-        return emptySelection();
-      }
-      return restored;
-    },
-    api: {
-      setSelection(next) {
-        const guard = ensureNotDestroyed();
-        if (guard) return guard;
-        if (next.kind === "all-matching") {
-          if (!ctx.capabilities().selectAllAcrossPages) {
-            return err(
-              gridError(
-                "validation",
-                "Adapter does not support all-matching selection across pages.",
-              ),
-            );
-          }
-          if (!filtersCanonicallyEqual(next.scope.filter, query.committed().filter)) {
-            return err(
-              gridError(
-                "validation",
-                "All-matching selection scope filter must equal the active filter.",
-              ),
-            );
-          }
-        }
-        selection.set(next, "api");
-        return ok(undefined);
-      },
-      selectAllMatching() {
-        const guard = ensureNotDestroyed();
-        if (guard) return guard;
-        if (!ctx.capabilities().selectAllAcrossPages) {
-          return err(
-            gridError(
-              "validation",
-              "Adapter does not support all-matching selection across pages.",
-            ),
-          );
-        }
-        const scope = buildAllMatchingScope<TRow>({
-          getEffectiveFilter: () => query.committed().filter,
-        });
-        return api.setSelection({ kind: "all-matching", scope, excludedRowIds: new Set<string>() });
-      },
-    },
-  };
+  // ─── Selection (stream a: createSelectionStore, legacy wrapper) ─────────────────
+  const selection = createSelectionStore<TRow>({
+    ctx,
+    store: subscriptionsStore,
+    effectiveFilter: () => query.committed().filter,
+    isDestroyed: () => destroyed,
+  });
 
   // ─── Live (stream d: createLiveController) ─────────────────────────────────────
   // Projection writes live needs; stays a local facade until the projection module is extracted.
-  const projection: LiveProjection<TRow> = {
-    updateRow(rowId, row) {
-      rowById.set(rowId, row);
-      updateCachedDataRenderRow(rowId, row);
-    },
-    onRowDeleted(rowId) {
-      if (!expandedDetail.includes(rowId)) return;
-      const previousExpandedDetail = expandedDetail;
-      expandedDetail = expandedDetail.filter((id) => id !== rowId);
-      deleteMeasuredRenderRowHeight(`detail:${rowId}`);
-      events.detailExpansionChange.emit({
-        expandedDetail,
-        previousExpandedDetail,
-        source: "state",
-      });
-    },
-    refreshDetail: () => refreshDetailRuntimeFromCache(),
-    republish: () => subscriptionsStore.update((s) => projectVisibleRange(s)),
+  const liveProjection: LiveProjection<TRow> = {
+    updateRow: (rowId, row) => projection.updateRow(rowId, row),
+    onRowDeleted: (rowId) => projection.onRowDeleted(rowId),
+    refreshDetail: () => projection.refresh(),
+    republish: () => projection.republish(),
   };
   const live: LiveController<TRow> = createLiveController<TRow>({
     ctx,
@@ -1789,7 +985,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     patchQueue: options.patchQueue,
     query,
     cache: fetch.cache,
-    projection,
+    projection: liveProjection,
     selection,
     store: subscriptionsStore,
     invalidate: (reason, source) => invalidate(reason, source),
@@ -1892,19 +1088,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
     resetData("query");
 
-    subscriptionsStore.update((s) => {
-      const lastGood = buildLastGood(s);
-      const event: StateEvent<TRow> = lastGood
-        ? { kind: "start-query", viewQueryKey: nextKey, lastGood }
-        : { kind: "start-query", viewQueryKey: nextKey };
-      const nextQueryState = reduceQueryState(s.queryState, event);
-      return {
-        ...s,
-        queryState: nextQueryState,
-        pinnedTop: mergedPinnedTop(),
-        pinnedBottom: mergedPinnedBottom(),
-      };
-    });
+    subscriptionsStore.update((s) => ({
+      ...s,
+      queryState: startQueryState(s, nextKey),
+      pinnedTop: projection.pinnedTop(),
+      pinnedBottom: projection.pinnedBottom(),
+    }));
 
     pendingDebounceCancel?.();
     if (debounceMs === 0) {
@@ -2041,7 +1230,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         return;
       }
       const response = result.value;
-      updateAdapterPinnedRows(response);
+      projection.setAdapterPinned(response);
       const expectsGrouped = !!query.isGrouped();
       if (expectsGrouped && response.kind !== "grouped") {
         const validationError = gridError(
@@ -2095,7 +1284,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         successData.rows = response.rows;
         successData.rowIdByIndex = response.rows.map((r) => getRowId(r));
       } else {
-        const renderRows = getEntryRenderRows({ groups: response.groups });
+        const renderRows = projection.entryRenderRows({ groups: response.groups });
         successData.groups = response.groups;
         successData.rowIdByIndex = renderRows.map(getRenderRowId);
         successData.length = renderRows.length;
@@ -2105,13 +1294,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (response.prevCursor !== undefined) successData.prevCursor = response.prevCursor;
       rowCache.commitSuccess(requestForViewKey, rangeKey, successData);
       if (response.kind === "grouped") groupTree.prune();
-      refreshDetailRuntimeFromCache();
+      projection.refresh();
       dispatchQueryEvent({
         kind: "visible-range-success",
         viewQueryKey: requestForViewKey,
         fetchedAt,
       });
-      subscriptionsStore.update((s) => projectVisibleRange(s));
+      projection.republish();
       schedulePlanAndFetch();
     });
   };
@@ -2148,52 +1337,14 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     // adapter onInvalidate, the grouped-view live-patch route, and the patch-queue
     // backpressure/overwhelmed path).
     resetData("invalidate");
-    subscriptionsStore.update((s) => {
-      const lastGood = buildLastGood(s);
-      const event: StateEvent<TRow> = lastGood
-        ? { kind: "invalidate", lastGood }
-        : { kind: "invalidate" };
-      const nextQueryState = reduceQueryState(s.queryState, event);
-      return {
-        ...s,
-        queryState: nextQueryState,
-        pinnedTop: mergedPinnedTop(),
-        pinnedBottom: mergedPinnedBottom(),
-      };
-    });
+    subscriptionsStore.update((s) => ({
+      ...s,
+      queryState: invalidateQueryState(s),
+      pinnedTop: projection.pinnedTop(),
+      pinnedBottom: projection.pinnedBottom(),
+    }));
     schedulePlanAndFetch();
     return ok(undefined);
-  };
-
-  const buildExportSelectionPayload = (
-    effectiveFilter: FilterExpr<TRow> | undefined,
-  ): AdapterResult<ExportSelectionPayload> => {
-    const current = selection.get();
-    if (current.kind === "explicit") {
-      return ok({ kind: "explicit", rowIds: [...current.rowIds] });
-    }
-    // All-matching: the matched set is defined by request.filter; assert the originating
-    // selection scope filter canonically equals the effective filter (T0.8 invariant).
-    const selectionFilter = current.scope.filter;
-    const left = canonicalizeViewQuery({
-      range: { kind: "offset", offset: 0, limit: 1 },
-      ...(selectionFilter !== undefined ? { filter: selectionFilter } : {}),
-    });
-    const right = canonicalizeViewQuery({
-      range: { kind: "offset", offset: 0, limit: 1 },
-      ...(effectiveFilter !== undefined ? { filter: effectiveFilter } : {}),
-    });
-    if (!left.ok) return left;
-    if (!right.ok) return right;
-    if (left.value !== right.value) {
-      return err(
-        gridError(
-          "validation",
-          "Export selection scope filter does not match the active view filter.",
-        ),
-      );
-    }
-    return ok({ kind: "all-matching", excludedRowIds: [...current.excludedRowIds] });
   };
 
   // ─── Export (stream d: createGridExport) ───────────────────────────────────────
@@ -2203,7 +1354,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     query,
     loadedRows: () => api.getLoadedRows(),
     formattedCellValue: (rowId, columnId) => api.getFormattedCellValue(rowId, columnId),
-    selectionPayload: buildExportSelectionPayload,
+    selectionPayload: (filter) => selection.exportPayload(filter),
   });
 
   // ─── API ────────────────────────────────────────────────────────────────────
@@ -2240,61 +1391,24 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     for (const listener of Array.from(viewStateListeners)) listener(next, change);
   };
 
+  const storeApi = createGridStoreApi<TRow>({
+    store: subscriptionsStore,
+    events,
+    isDestroyed: () => destroyed,
+    hasRow: (rowId) => projection.hasRow(rowId),
+    visibleColumns: () => columns.visibleColumns(),
+  });
+
   const api: GridApi<TRow> = {
-    subscribe(listener) {
-      return subscriptionsStore.subscribe(listener);
-    },
-    getSnapshot() {
-      return subscriptionsStore.getSnapshot();
-    },
+    ...storeApi.api,
     getCapabilities() {
       return ctx.capabilities();
     },
-    subscribeCell(rowId, columnId, listener) {
-      return subscriptionsStore.subscribeCell(rowId, columnId, listener);
-    },
-    subscribeRow(rowId, listener) {
-      return subscriptionsStore.subscribeRow(rowId, listener);
-    },
-    subscribeViewport(listener) {
-      return subscriptionsStore.subscribeViewport(listener);
-    },
     ...columns.api,
     ...gridExport.api,
-    getRow(rowId) {
-      return rowById.get(rowId);
-    },
+    ...projection.api,
     getRowId(row) {
       return getRowId(row);
-    },
-    getRenderRow(rowId) {
-      return renderRowById.get(rowId);
-    },
-    getLoadedRows() {
-      return [...rowById.values()];
-    },
-    getLoadedRowIds() {
-      return [...rowById.keys()];
-    },
-    getRowRangeIds(anchorId, focusId) {
-      const projected = projectedRenderRowsAcrossCache();
-      let anchorIndex = -1;
-      let focusIndex = -1;
-      for (let i = 0; i < projected.length; i += 1) {
-        const id = getRenderRowId(projected[i]!);
-        if (id === anchorId) anchorIndex = i;
-        if (id === focusId) focusIndex = i;
-      }
-      if (anchorIndex === -1 || focusIndex === -1) return undefined;
-      const start = Math.min(anchorIndex, focusIndex);
-      const end = Math.max(anchorIndex, focusIndex);
-      const ids: string[] = [];
-      for (let i = start; i <= end; i += 1) {
-        const row = projected[i]!;
-        // Range row-selection targets data rows only; skip synthetic group/detail rows in the span.
-        if (row.kind === "data") ids.push(row.rowId);
-      }
-      return ids;
     },
     getLastChange(rowId, columnId) {
       return live.lastChange(rowId, columnId);
@@ -2417,44 +1531,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       return result;
     },
     ...groupTree.api,
-    toggleDetail(rowId) {
-      const guard = ensureNotDestroyed();
-      if (guard) return guard;
-      if (!detailRowsEnabled) {
-        return err(gridError("validation", "Detail rows are not enabled for this grid."));
-      }
-      if (!rowById.has(rowId)) {
-        return err(
-          gridError("validation", `toggleDetail: row "${rowId}" is not in the loaded window.`),
-        );
-      }
-      const previousExpandedDetail = expandedDetail;
-      if (expandedDetail.includes(rowId)) {
-        expandedDetail = expandedDetail.filter((id) => id !== rowId);
-        deleteMeasuredRenderRowHeight(`detail:${rowId}`);
-      } else {
-        expandedDetail = [...expandedDetail, rowId];
-      }
-      emitDetailExpansionIfChanged(previousExpandedDetail, "api");
-      reprojectAfterDetailExpansionChange();
-      return ok(undefined);
-    },
-    setDetailExpansion(expanded) {
-      const guard = ensureNotDestroyed();
-      if (guard) return guard;
-      if (!detailRowsEnabled) {
-        return err(gridError("validation", "Detail rows are not enabled for this grid."));
-      }
-      const previousExpandedDetail = expandedDetail;
-      expandedDetail = uniqueStrings(expanded);
-      for (const rowId of previousExpandedDetail) {
-        if (expandedDetail.includes(rowId)) continue;
-        deleteMeasuredRenderRowHeight(`detail:${rowId}`);
-      }
-      emitDetailExpansionIfChanged(previousExpandedDetail, "api");
-      reprojectAfterDetailExpansionChange();
-      return ok(undefined);
-    },
     setRenderRowHeight(rowId, height) {
       const guard = ensureNotDestroyed();
       if (guard) return guard;
@@ -2466,7 +1542,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       }
       if (measuredRenderRowHeights.get(rowId) === height) return ok(undefined);
       setMeasuredRenderRowHeight(rowId, height);
-      subscriptionsStore.update((s) => projectVisibleRange(s));
+      projection.republish();
       return ok(undefined);
     },
     applyState(
@@ -2575,7 +1651,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const previousGroupBy = query.committed().groupBy;
       const previousAggregations = query.committed().aggregations;
       const previousExpandedGroups = groupTree.expanded();
-      const previousExpandedDetail = expandedDetail;
+      const previousExpandedDetail = projection.expandedDetail();
       const previousKey = query.rowKey();
       const previousViewQuery = currentViewQuery;
       const previousSelection = selection.get();
@@ -2596,11 +1672,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           ? [...effectiveState.expandedGroups]
           : [],
       );
-      expandedDetail = uniqueStrings(effectiveState.expandedDetail);
-      for (const rowId of previousExpandedDetail) {
-        if (expandedDetail.includes(rowId)) continue;
-        deleteMeasuredRenderRowHeight(`detail:${rowId}`);
-      }
+      projection.assignExpandedDetail(effectiveState.expandedDetail);
       pendingInitialColumnFilterWarnings = [];
       const stateChangesViewQuery = previousKey !== query.rowKey();
       if (stateChangesViewQuery) {
@@ -2628,13 +1700,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         if (currentColumnFilters !== undefined) next.columnFilters = currentColumnFilters;
         else delete (next as { columnFilters?: ColumnFiltersState }).columnFilters;
         if (stateChangesViewQuery) {
-          const lastGood = buildLastGood(s);
-          const event: StateEvent<TRow> = lastGood
-            ? { kind: "start-query", viewQueryKey: query.rowKey(), lastGood }
-            : { kind: "start-query", viewQueryKey: query.rowKey() };
-          next.queryState = reduceQueryState(s.queryState, event);
-          next.pinnedTop = mergedPinnedTop();
-          next.pinnedBottom = mergedPinnedBottom();
+          next.queryState = startQueryState(s, query.rowKey());
+          next.pinnedTop = projection.pinnedTop();
+          next.pinnedBottom = projection.pinnedBottom();
         }
         return next;
       });
@@ -2668,10 +1736,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           source: "state",
         });
       }
-      if (!stringArraysEqual(previousExpandedDetail, expandedDetail)) {
-        reprojectAfterDetailExpansionChange();
+      if (!stringArraysEqual(previousExpandedDetail, projection.expandedDetail())) {
+        projection.refresh();
+        projection.republish();
         events.detailExpansionChange.emit({
-          expandedDetail,
+          expandedDetail: projection.expandedDetail(),
           previousExpandedDetail,
           source: "state",
         });
@@ -2693,7 +1762,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         columns: columns.columnsState(),
         sort: query.committed().sort,
         expandedGroups: groupTree.expanded(),
-        expandedDetail,
+        expandedDetail: projection.expandedDetail(),
         selection: stateSelection,
       };
       if (currentProgrammaticFilter !== undefined) result.filter = currentProgrammaticFilter;
@@ -2918,8 +1987,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           rowsStartOffset: 0,
           rowIdByIndex: [],
           renderRowMetrics: computeRenderRowMetrics([], () => rowHeight),
-          pinnedTop: mergedPinnedTop(),
-          pinnedBottom: mergedPinnedBottom(),
+          pinnedTop: projection.pinnedTop(),
+          pinnedBottom: projection.pinnedBottom(),
           viewport: { ...s.viewport, scrollTop: 0 },
           columnLayout: nextLayout,
         };
@@ -2929,7 +1998,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       });
       subscriptionsStore.notifyViewport();
       // Selection belongs to the old dataset (D-4): clear it (emits selectionChange when non-empty).
-      selection.set(emptySelection(), "api");
+      selection.set(emptySelection<TRow>(), "api");
 
       if (started) {
         live.attach();
@@ -2944,18 +2013,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       diagnostics.bumpEpoch();
       notePlanReason({ kind: "refresh", mode: "reset", source: "api" });
       resetData("refresh");
-      subscriptionsStore.update((s) => {
-        const lastGood = buildLastGood(s);
-        const event: StateEvent<TRow> = lastGood
-          ? { kind: "invalidate", lastGood }
-          : { kind: "invalidate" };
-        return {
-          ...s,
-          queryState: reduceQueryState(s.queryState, event),
-          pinnedTop: mergedPinnedTop(),
-          pinnedBottom: mergedPinnedBottom(),
-        };
-      });
+      subscriptionsStore.update((s) => ({
+        ...s,
+        queryState: invalidateQueryState(s),
+        pinnedTop: projection.pinnedTop(),
+        pinnedBottom: projection.pinnedBottom(),
+      }));
       schedulePlanAndFetch();
       return ok(undefined);
     },
@@ -3010,7 +2073,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     scrollToRow(rowId, opts) {
       const guard = ensureNotDestroyed();
       if (guard) return guard;
-      const id = nextRequestId++;
+      const id = subscriptionsStore.nextIntentId();
       const request = opts !== undefined ? { id, rowId, opts } : { id, rowId };
       const snap = subscriptionsStore.getSnapshot();
 
@@ -3026,7 +2089,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       // pending request. Mapping through the same projection absorbs inserted detail rows (which
       // findAbsoluteIndexByRowId's leaf coordinates miss for flat entries) and variable detail-row
       // heights, so the target reliably lands inside the projected window before the DOM refine.
-      const projected = resolveProjectedScroll(rowId);
+      const projected = projection.resolveScroll(rowId);
       if (projected === undefined) {
         return err(
           gridError("validation", `scrollToRow: row "${rowId}" is not in the loaded window.`),
@@ -3050,93 +2113,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       scheduleScrollEmit();
       fetch.demand();
       return ok(undefined);
-    },
-    focusCell(rowId, columnId) {
-      const guard = ensureNotDestroyed();
-      if (guard) return guard;
-      if (!rowById.has(rowId)) {
-        return err(
-          gridError("validation", `focusCell: row "${rowId}" is not in the loaded window.`),
-        );
-      }
-      const visibleColumns = columns.visibleColumns();
-      let resolvedColumnId = columnId;
-      if (!resolvedColumnId) {
-        resolvedColumnId = visibleColumns[0]?.id;
-      }
-      if (!resolvedColumnId || !visibleColumns.some((column) => column.id === resolvedColumnId)) {
-        return err(
-          gridError("validation", `focusCell: column "${resolvedColumnId ?? ""}" is not visible.`),
-        );
-      }
-      const id = nextRequestId++;
-      const request =
-        resolvedColumnId !== undefined ? { id, rowId, columnId: resolvedColumnId } : { id, rowId };
-      subscriptionsStore.update((s) => ({
-        ...s,
-        focusedCell: { rowId, columnId: resolvedColumnId },
-        pendingFocusRequest: request,
-      }));
-      return ok(undefined);
-    },
-    highlight(rowIds, className) {
-      if (destroyed) return;
-      highlights.add(rowIds, className);
-      subscriptionsStore.update((s) => ({ ...s, highlights: highlights.snapshot() }));
-    },
-    clearHighlight(className) {
-      if (destroyed) return;
-      highlights.clear(className);
-      subscriptionsStore.update((s) => ({ ...s, highlights: highlights.snapshot() }));
-    },
-    _notifyRowClick(rowId, modifiers) {
-      if (destroyed) return;
-      events.rowClick.emit({ rowId, modifiers });
-    },
-    _notifyRowFocus(rowId, source) {
-      if (destroyed) return;
-      events.rowFocus.emit({ rowId, source });
-    },
-    _notifyContextMenu(event) {
-      if (destroyed) return false;
-      const payloadBase = { anchor: event.anchor, preventDefault: false };
-      if (event.target === "cell") {
-        const payload: CellContextMenuEvent = {
-          ...payloadBase,
-          rowId: event.rowId,
-          columnId: event.columnId,
-        };
-        events.cellContextMenu.emit(payload);
-        return payload.preventDefault;
-      }
-      if (event.target === "row") {
-        const payload: RowContextMenuEvent = { ...payloadBase, rowId: event.rowId };
-        events.rowContextMenu.emit(payload);
-        return payload.preventDefault;
-      }
-      const payload: HeaderContextMenuEvent = { ...payloadBase, columnId: event.columnId };
-      events.headerContextMenu.emit(payload);
-      return payload.preventDefault;
-    },
-    _emitWarning(event) {
-      if (destroyed) return;
-      events.warning.emit(event);
-    },
-    _ackScrollRequest(id) {
-      subscriptionsStore.update((s) => {
-        if (s.pendingScrollRequest?.id !== id) return s;
-        const { pendingScrollRequest, ...rest } = s;
-        void pendingScrollRequest;
-        return rest as GridSnapshot<TRow>;
-      });
-    },
-    _ackFocusRequest(id) {
-      subscriptionsStore.update((s) => {
-        if (s.pendingFocusRequest?.id !== id) return s;
-        const { pendingFocusRequest, ...rest } = s;
-        void pendingFocusRequest;
-        return rest as GridSnapshot<TRow>;
-      });
     },
   };
 
