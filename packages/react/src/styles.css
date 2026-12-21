@@ -162,13 +162,66 @@
 /* ==== END section (a) ==== */
 
 /* ==== BEGIN section (b): parts, states, chrome — owner: P2 stream (b) ==== */
+/* Root: stacking context and flex column; app chrome, Grid and Overlay are its children. */
+.bmesh-root {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.bmesh-root > .bmesh {
+  flex: 1 1 0;
+  min-block-size: 0;
+}
+
+/* Grid: header row, banner/state rows, the always-mounted body rowgroup, footer row. */
 .bmesh {
   position: relative;
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   min-block-size: 0;
   min-inline-size: 0;
   contain: content;
+}
+
+.bmesh > .bmesh-viewport {
+  flex: 1 1 0;
+}
+
+.bmesh > .bmesh-header,
+.bmesh > .bmesh-pinned-panel,
+.bmesh-state-row,
+.bmesh-banner-row,
+.bmesh-footer {
+  flex: 0 0 auto;
+}
+
+/* Sticky banner under the header: viewport-wide, never scrolls horizontally (R-PRO-19). */
+.bmesh-banner-row {
+  position: sticky;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 2;
+  inline-size: 100%;
+}
+
+.bmesh-state-cell,
+.bmesh-footer-cell {
+  display: block;
+  inline-size: 100%;
+  box-sizing: border-box;
+}
+
+.bmesh-footer {
+  display: flex;
+}
+
+.bmesh-overlay-part {
+  position: relative;
+  z-index: 3;
 }
 
 .bmesh-header {

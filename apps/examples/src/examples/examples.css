@@ -5,6 +5,7 @@
  * treated as indefinite, collapsing the viewport (and the rows) to 0. Forcing an explicit
  * block-size: 100% makes the height definite so the viewport fills the frame and rows are
  * rendered at their real, interactable positions. */
+.examples-grid-frame > .bmesh-root,
 .examples-grid-frame > .bmesh {
   flex: 1 1 0;
   min-block-size: 0;
