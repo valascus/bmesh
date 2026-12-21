@@ -1,6 +1,6 @@
 import type { CellRef, GridApi, RangeSelection, Selection } from "@bmesh/core";
 import type { KeyboardEvent, MouseEvent, PointerEvent } from "react";
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { buildTsvForRange } from "./copy-tsv";
 import { cssEscape } from "./css-escape";
 import {
@@ -105,9 +105,20 @@ export const useGridInteractions = <TRow>(
   options: UseGridInteractionsOptions = {},
 ): GridInteractionHandlers => {
   const pendingPointerRangeRef = useRef<PendingPointerRange | undefined>(undefined);
+  // Latest options without changing the handlers' identity: rows and cells are memoised on it.
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
 
+  return useMemo(() => createHandlers(api, optionsRef, pendingPointerRangeRef), [api]);
+};
+
+const createHandlers = <TRow>(
+  api: GridApi<TRow>,
+  optionsRef: { readonly current: UseGridInteractionsOptions },
+  pendingPointerRangeRef: { current: PendingPointerRange | undefined },
+): GridInteractionHandlers => {
   const announce = (message: string): void => {
-    options.onAnnounce?.(message);
+    optionsRef.current.onAnnounce?.(message);
   };
 
   const copySelection = (event: KeyboardEvent<HTMLElement>): void => {
@@ -238,7 +249,8 @@ export const useGridInteractions = <TRow>(
       }
       if (currentRenderRow?.kind === "data") {
         const detailExpanded = isDetailExpanded(api, current.rowId);
-        const shouldExpand = key === "ArrowRight" && !detailExpanded && options.hasDetailRows;
+        const shouldExpand =
+          key === "ArrowRight" && !detailExpanded && optionsRef.current.hasDetailRows;
         const shouldCollapse = key === "ArrowLeft" && detailExpanded;
         if ((shouldExpand || shouldCollapse) && toggleDetail(api, current.rowId)) {
           event.preventDefault();

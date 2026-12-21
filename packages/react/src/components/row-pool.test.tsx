@@ -59,7 +59,7 @@ const makeSnapshot = (row: Row, rowsStartIndex: number): GridSnapshot<Row> => ({
 });
 
 describe("<RowPool>", () => {
-  it("recycles row DOM by visible index while updating row and column aria indexes", () => {
+  it("keys rows by id: a new row mounts with its own row and column aria indexes", () => {
     let snapshot = makeSnapshot({ id: "r1", amount: 10, status: "open" }, 0);
     const listeners = new Set<() => void>();
     const api = {
@@ -104,10 +104,15 @@ describe("<RowPool>", () => {
       for (const listener of listeners) listener();
     });
 
-    expect(screen.getByRole("row")).toBe(row);
-    expect(screen.getByRole("gridcell", { name: "r2:amount" })).toBe(amountCell);
-    expect(row.getAttribute("data-bmesh-row-id")).toBe("r2");
-    expect(row.getAttribute("aria-rowindex")).toBe("12");
+    // Rows are keyed by row id (D-5): r1 left the window, so its DOM is gone and r2 mounts fresh.
+    const nextRow = screen.getByRole("row");
+    expect(nextRow).not.toBe(row);
+    expect(screen.getByRole("gridcell", { name: "r2:amount" })).not.toBe(amountCell);
+    expect(nextRow.getAttribute("data-bmesh-row-id")).toBe("r2");
+    expect(nextRow.getAttribute("aria-rowindex")).toBe("12");
+    expect(
+      screen.getAllByRole("gridcell").map((cell) => cell.getAttribute("aria-colindex")),
+    ).toEqual(["1", "2", "3"]);
   });
 
   it("renders detail rows with estimated height and marks the parent expanded", () => {

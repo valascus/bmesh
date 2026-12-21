@@ -1,6 +1,12 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot, NormalizedColumn, Selection } from "@bmesh/core";
+import {
+  isRowSelected,
+  type GridApi,
+  type GridSnapshot,
+  type NormalizedColumn,
+  type Selection,
+} from "@bmesh/core";
 import { BMeshProvider } from "../hooks/use-grid-api-context";
 import type { RangeMembershipPredicate } from "../interactions/selection-reducer";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
@@ -80,6 +86,19 @@ const schemaColumn: NormalizedColumn<Row> = {
   column: { id: "amount", field: "amount", type: "number" },
 };
 
+/** The row/cell state VirtualRow derives from the row's interaction state (formerly read by Cell). */
+const cellStateFor = (
+  snapshot: GridSnapshot<Row>,
+  column: NormalizedColumn<Row>,
+  rangeMembershipPredicates: readonly RangeMembershipPredicate[],
+) => ({
+  isFocused: snapshot.focusedCell?.rowId === "r1" && snapshot.focusedCell.columnId === column.id,
+  isRowSelected: isRowSelected(snapshot.selection, "r1"),
+  isInRangeSelection:
+    snapshot.selection.kind === "explicit" &&
+    rangeMembershipPredicates.some((isInRange) => isInRange({ rowId: "r1", columnId: column.id })),
+});
+
 const interactions: GridInteractionHandlers = {
   onViewportKeyDown: () => {},
   onRowClick: () => {},
@@ -103,10 +122,9 @@ const renderCell = (
         rowId="r1"
         row={row}
         column={column}
-        snapshot={snapshot}
+        {...cellStateFor(snapshot, column, rangeMembershipPredicates)}
         ariaColIndex={1}
         interactions={interactions}
-        rangeMembershipPredicates={rangeMembershipPredicates}
       />
     </BMeshProvider>,
   );
@@ -296,10 +314,9 @@ describe("<Cell> render precedence", () => {
           rowId="r1"
           row={row}
           column={column}
-          snapshot={snapshot}
+          {...cellStateFor(snapshot, column, [])}
           ariaColIndex={2}
           interactions={interactions}
-          rangeMembershipPredicates={[]}
         />
       </BMeshProvider>,
     );
@@ -326,10 +343,9 @@ describe("<Cell> render precedence", () => {
           rowId="r1"
           row={row}
           column={column}
-          snapshot={makeSnapshot()}
+          {...cellStateFor(makeSnapshot(), column, [])}
           ariaColIndex={2}
           interactions={interactions}
-          rangeMembershipPredicates={[]}
         />
       </BMeshProvider>,
     );
@@ -363,10 +379,9 @@ describe("<Cell> render precedence", () => {
           rowId="r1"
           row={row}
           column={column}
-          snapshot={makeSnapshot()}
+          {...cellStateFor(makeSnapshot(), column, [])}
           ariaColIndex={1}
           interactions={interactions}
-          rangeMembershipPredicates={[]}
         />
       </BMeshProvider>,
     );
@@ -452,10 +467,9 @@ describe("<Cell> render precedence", () => {
             rowId="r1"
             row={row}
             column={column}
-            snapshot={snapshot}
+            {...cellStateFor(snapshot, column, [])}
             ariaColIndex={1}
             interactions={interactions}
-            rangeMembershipPredicates={[]}
           />
         </BMeshProvider>,
       );
@@ -478,10 +492,9 @@ describe("<Cell> render precedence", () => {
               rowId="r2"
               row={r2}
               column={column}
-              snapshot={snapshot}
+              {...cellStateFor(snapshot, column, [])}
               ariaColIndex={1}
               interactions={interactions}
-              rangeMembershipPredicates={[]}
             />
           </BMeshProvider>,
         ),
@@ -549,10 +562,9 @@ describe("<Cell> actions column", () => {
           rowId="r1"
           row={row}
           column={column}
-          snapshot={makeSnapshot()}
+          {...cellStateFor(makeSnapshot(), column, [])}
           ariaColIndex={1}
           interactions={interactions}
-          rangeMembershipPredicates={[]}
           requestConfirm={confirm}
         />
       </BMeshProvider>,

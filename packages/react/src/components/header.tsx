@@ -33,7 +33,7 @@ import { handleHeaderContextMenu } from "../interactions/context-menu-events";
 import { cssEscape } from "../interactions/css-escape";
 import { readMessage } from "../i18n/read-message";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
-import { useGridSnapshot } from "../hooks/use-grid-snapshot";
+import { shallowEqual, useGridSelector } from "../hooks/use-grid-selector";
 import type {
   BMeshSlots,
   ColumnFilterSlotContext,
@@ -41,7 +41,7 @@ import type {
   MessageReader,
 } from "../types/bmesh-props";
 import { HeaderCell, type HeaderReorderEvent } from "./header-cell";
-import { computeHorizontalWindow } from "./horizontal-window";
+import { SCROLL_X_TRANSFORM, useHorizontalColumnWindow } from "./horizontal-window";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
 export interface HeaderProps<TRow> {
@@ -101,8 +101,25 @@ const layoutIds = <TRow,>(columnLayout: ColumnLayoutState<TRow>) => ({
 
 export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: HeaderProps<TRow>) => {
   const api = useGridApiContext<TRow>();
-  const snapshot = useGridSnapshot(api);
-  const { columnLayout, viewport } = snapshot;
+  // Re-render on layout, filters, messages and query-key (sort/group) changes only — never on
+  // scroll offsets or selection (INV-9).
+  useGridSelector(
+    api,
+    (current) => ({
+      columnLayout: current.columnLayout,
+      columnFilters: current.columnFilters,
+      messages: current.messages,
+      viewQueryKey: (current.queryState as { viewQueryKey?: string }).viewQueryKey,
+    }),
+    shallowEqual,
+  );
+  // Slot contexts expose the snapshot (public API); read it fresh at render.
+  const snapshot = api.getSnapshot();
+  const {
+    layout: columnLayout,
+    window: horizontalWindow,
+    mainColumns,
+  } = useHorizontalColumnWindow(api, prefetchColumns);
   const headerRootRef = useRef<HTMLDivElement | null>(null);
   const columnLayoutRef = useRef(columnLayout);
   columnLayoutRef.current = columnLayout;
@@ -121,18 +138,6 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     | undefined
   >(undefined);
   const dragCleanupRef = useRef<(() => void) | undefined>(undefined);
-  const mainIds = columnLayout.visibleMain.map((column) => column.id);
-  const horizontalWindow = computeHorizontalWindow({
-    order: mainIds,
-    widths: columnLayout.widths,
-    scrollLeft: viewport.scrollLeft,
-    containerWidth: viewport.containerWidth,
-    prefetchColumns,
-  });
-  const mainColumns = columnLayout.visibleMain.slice(
-    horizontalWindow.firstIndex,
-    horizontalWindow.lastIndex + 1,
-  );
   const sort = api.getState().sort;
   const visibleColumnCount =
     columnLayout.visibleStart.length +
@@ -371,7 +376,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
           className="bmesh-header-inner"
           style={{
             width: horizontalWindow.totalWidth,
-            transform: `translateX(${-viewport.scrollLeft}px)`,
+            transform: SCROLL_X_TRANSFORM,
           }}
         >
           {mainColumns.map((column, index) => {

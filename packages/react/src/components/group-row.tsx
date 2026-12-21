@@ -1,5 +1,6 @@
 import type { AggregationResult, NormalizedColumn } from "@bmesh/core";
 import { computeAriaColIndex } from "../aria/aria-attrs";
+import { SCROLL_X_TRANSFORM } from "./horizontal-window";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
 export interface GroupRowProps<TRow = unknown> {
@@ -21,7 +22,8 @@ export interface GroupRowProps<TRow = unknown> {
   widths: Readonly<Record<string, number>>;
   horizontalOffsets: Readonly<Record<string, number>>;
   horizontalTotalWidth: number;
-  scrollLeft: number;
+  /** @deprecated Horizontal scroll is applied through the `--bmesh-scroll-x` CSS variable. */
+  scrollLeft?: number;
   mainFirstIndex: number;
   onToggle: () => void;
 }
@@ -40,7 +42,6 @@ export const GroupRow = <TRow,>({
   widths,
   horizontalOffsets,
   horizontalTotalWidth,
-  scrollLeft,
   mainFirstIndex,
   onToggle,
 }: GroupRowProps<TRow>) => {
@@ -115,7 +116,7 @@ export const GroupRow = <TRow,>({
         <div className="bmesh-row-main bmesh-group-row-main">
           <div
             className="bmesh-row-inner"
-            style={{ width: horizontalTotalWidth, transform: `translateX(${-scrollLeft}px)` }}
+            style={{ width: horizontalTotalWidth, transform: SCROLL_X_TRANSFORM }}
           >
             {columns.main.map((column, index) => (
               <div

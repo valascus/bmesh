@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import type { GridApi } from "@bmesh/core";
+import type { GridApi, GridQueryState, GridSnapshot } from "@bmesh/core";
 import { computeAriaColCount, gridAriaAttrs, resolveGridRole } from "../aria/aria-attrs";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
+import { shallowEqual, useGridSelector } from "../hooks/use-grid-selector";
 import {
   createDebouncedAnnouncer,
   formatLiveAnnouncement,
@@ -27,8 +28,63 @@ export interface GridViewProps<TRow> {
   prefetchColumns?: number | undefined;
 }
 
-export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewProps<TRow>) => {
+/**
+ * Query state without the per-frame churn: a new `success` object with the same kind/key/error is
+ * treated as equal, so chrome does not re-render on every projection.
+ */
+const sameQueryState = <TRow,>(a: GridQueryState<TRow>, b: GridQueryState<TRow>): boolean => {
+  if (a === b) return true;
+  if (a.kind !== b.kind) return false;
+  const left = a as { viewQueryKey?: string; error?: unknown };
+  const right = b as { viewQueryKey?: string; error?: unknown };
+  return left.viewQueryKey === right.viewQueryKey && left.error === right.error;
+};
+
+const selectChrome = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
+  queryState: snapshot.queryState,
+  totalCount: snapshot.totalCount,
+  rowCount: snapshot.rows.length,
+  startCount: snapshot.columnLayout.visibleStart.length,
+  mainCount: snapshot.columnLayout.visibleMain.length,
+  endCount: snapshot.columnLayout.visibleEnd.length,
+  pinnedTop: snapshot.pinnedTop,
+  pinnedBottom: snapshot.pinnedBottom,
+  messages: snapshot.messages,
+  locale: snapshot.locale,
+});
+
+type ChromeSlice<TRow> = ReturnType<typeof selectChrome<TRow>>;
+
+const sameChrome = <TRow,>(a: ChromeSlice<TRow>, b: ChromeSlice<TRow>): boolean =>
+  sameQueryState(a.queryState, b.queryState) &&
+  shallowEqual({ ...a, queryState: undefined }, { ...b, queryState: undefined });
+
+/** Pinned rows are rare; when present they follow the whole snapshot (layout, formats, counts). */
+const ConnectedPinnedRowPanel = <TRow,>({
+  api,
+  position,
+  prefetchColumns,
+}: {
+  api: GridApi<TRow>;
+  position: "top" | "bottom";
+  prefetchColumns: number;
+}) => {
   const snapshot = useGridSnapshot(api);
+  return (
+    <PinnedRowPanel
+      position={position}
+      rows={position === "top" ? snapshot.pinnedTop : snapshot.pinnedBottom}
+      snapshot={snapshot}
+      getRowId={(row) => api.getRowId(row)}
+      prefetchColumns={prefetchColumns}
+    />
+  );
+};
+
+export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewProps<TRow>) => {
+  // Chrome re-renders on query state, counts, column counts, pinned rows and messages only —
+  // never on scroll offsets, selection or focus (INV-9).
+  const snapshot = useGridSelector(api, selectChrome<TRow>, sameChrome);
   const [rowMap] = useState(() => new Map<string, HTMLElement>());
   const [liveMessage, setLiveMessage] = useState("");
   const announcedInitialLoad = useRef(false);
@@ -52,7 +108,7 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
     }
     if (snapshot.queryState.kind === "success" && !announcedInitialLoad.current) {
       announcedInitialLoad.current = true;
-      const rowCount = snapshot.totalCount ?? snapshot.rows.length;
+      const rowCount = snapshot.totalCount ?? snapshot.rowCount;
       setLiveMessage(
         formatLoadedRowsAnnouncement(rowCount, {
           messages: snapshot.messages,
@@ -61,7 +117,7 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
       );
     }
     return undefined;
-  }, [snapshot.messages, snapshot.queryState.kind, snapshot.rows.length, snapshot.totalCount]);
+  }, [snapshot.messages, snapshot.queryState.kind, snapshot.rowCount, snapshot.totalCount]);
 
   useEffect(() => {
     const announcer = createDebouncedAnnouncer(250, setLiveMessage);
@@ -122,16 +178,16 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
   }, [liveMessage, snapshot.messages]);
 
   const colCount = computeAriaColCount({
-    start: snapshot.columnLayout.visibleStart.length,
-    main: snapshot.columnLayout.visibleMain.length,
-    end: snapshot.columnLayout.visibleEnd.length,
+    start: snapshot.startCount,
+    main: snapshot.mainCount,
+    end: snapshot.endCount,
   });
   const overlay = renderGridOverlay({
     queryState: snapshot.queryState,
-    rowCount: snapshot.rows.length,
+    rowCount: snapshot.rowCount,
     slots,
   });
-  const showViewport = !(snapshot.rows.length === 0 && overlay != null);
+  const showViewport = !(snapshot.rowCount === 0 && overlay != null);
 
   // Root role is derived from the stable row model, not from currently-mounted rows: a grid with
   // grouping active or detail rows configured is a treegrid (so row aria-expanded/aria-level are
@@ -161,13 +217,9 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
             slots={slots}
             onAnnounce={setLiveMessage}
           />
-          <PinnedRowPanel
-            position="top"
-            rows={snapshot.pinnedTop}
-            snapshot={snapshot}
-            getRowId={(row) => api.getRowId(row)}
-            prefetchColumns={prefetchColumns}
-          />
+          {snapshot.pinnedTop.length > 0 ? (
+            <ConnectedPinnedRowPanel api={api} position="top" prefetchColumns={prefetchColumns} />
+          ) : null}
           {showViewport ? (
             <Viewport<TRow>
               interactions={interactions}
@@ -180,13 +232,13 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
               requestConfirm={slots.requestConfirm}
             />
           ) : null}
-          <PinnedRowPanel
-            position="bottom"
-            rows={snapshot.pinnedBottom}
-            snapshot={snapshot}
-            getRowId={(row) => api.getRowId(row)}
-            prefetchColumns={prefetchColumns}
-          />
+          {snapshot.pinnedBottom.length > 0 ? (
+            <ConnectedPinnedRowPanel
+              api={api}
+              position="bottom"
+              prefetchColumns={prefetchColumns}
+            />
+          ) : null}
           {overlay}
         </div>
         <div className="bmesh-status" role="status" aria-live="polite">

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
+import { SCROLL_X_TRANSFORM } from "./horizontal-window";
 import { afterEach, describe, expect, it } from "vitest";
 import type { GridSnapshot, NormalizedColumn } from "@bmesh/core";
 import { PinnedRowPanel } from "./pinned-row-panel";
@@ -121,7 +122,7 @@ describe("<PinnedRowPanel>", () => {
     expect(
       document.querySelector<HTMLElement>(".bmesh-pinned-row-main .bmesh-row-inner")?.style
         .transform,
-    ).toBe("translateX(-16px)");
+    ).toBe(SCROLL_X_TRANSFORM);
     expect(
       document.querySelector<HTMLElement>('[data-bmesh-column-id="amount"]')?.style.width,
     ).toBe("120px");

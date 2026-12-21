@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
+import { SCROLL_X_TRANSFORM } from "./horizontal-window";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NormalizedColumn } from "@bmesh/core";
 import { GroupRow } from "./group-row";
@@ -105,7 +106,7 @@ describe("<GroupRow>", () => {
     expect(
       document.querySelector<HTMLElement>(".bmesh-group-row-main .bmesh-row-inner")?.style
         .transform,
-    ).toBe("translateX(-8px)");
+    ).toBe(SCROLL_X_TRANSFORM);
   });
 
   it("renders geometry on a positioner host, not the public group box", () => {
