@@ -1,0 +1,5 @@
+{
+  "note": "Gzip (level 9) bytes of the dist entry plus statically imported chunks. Limits: core +15%, react +10% (R-NFR-07).",
+  "coreGzipBytes": 40524,
+  "reactGzipBytes": 30786
+}

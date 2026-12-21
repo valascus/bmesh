@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "commit": "76215634234194d45a441aca25932b51d613818f",
+  "runner": "local-windows",
+  "cpu": "Intel(R) Core(TM) Ultra 7 265H",
+  "date": "2026-12-21T12:55:14.168Z",
+  "cpuThrottle": 4,
+  "notes": [
+    "Baseline of today's code (master plan 10.5(1)): a record, not a gate, until the phase that owns each metric.",
+    "Metrics come from the existing harness (100k flat synthetic rows, zero-latency adapter), not yet from the perf-finance-split fixture.",
+    "Timings come from one laptop (see cpu); expect +-10-15% run to run. Commit counts are exact.",
+    "Browser run was limited to PERF_HOSTS=bmesh.",
+    "PF-MOUNT is 509.6 ms at 4x throttle, above the 60 ms budget: reopen the budget with the council (D-31, 10.5(2))."
+  ],
+  "metrics": {
+    "PF-SCROLL": {
+      "status": "measured",
+      "values": {
+        "p50": 486.13,
+        "p95": 655.4,
+        "p99": 811.71,
+        "longTasks": 120
+      },
+      "source": "browser-bmesh.json scroll[vertical 1 row/frame] (CDP trace, per-frame main-thread busy ms)",
+      "notes": "100k flat synthetic rows, zero-latency adapter, 4x CPU throttle, not the finance fixture"
+    },
+    "PF-COMMITS": {
+      "status": "measured",
+      "values": {
+        "windowChangeCommits": 2,
+        "sameWindowCommits": 2,
+        "browserCommitsPerFrame": 2
+      },
+      "source": "commit-counts.json (happy-dom) + browser-bmesh.json scroll[vertical 1 row/frame].commitsPerFrame"
+    },
+    "PF-CELLS": {
+      "status": "not-measured-yet",
+      "phase": "P2"
+    },
+    "PF-HSCROLL": {
+      "status": "measured",
+      "values": {
+        "p50": 147.65,
+        "p95": 278.21,
+        "p99": 316.19,
+        "longTasks": 100,
+        "rowRendersInSameColumnWindow": 158
+      },
+      "source": "browser-bmesh.json scroll[horizontal 12 px/frame] + commit-counts.json horizontal scroll"
+    },
+    "PF-OVERSCAN": {
+      "status": "not-measured-yet",
+      "phase": "P2"
+    },
+    "PF-DOM": {
+      "status": "measured",
+      "values": {
+        "domNodes": 8083
+      },
+      "source": "browser-bmesh.json memory.nodesLoaded",
+      "notes": "Document-wide Memory.getDOMCounters after scrolling 5,000 rows (upper bound for one grid)"
+    },
+    "PF-FOCUS": {
+      "status": "measured",
+      "values": {
+        "cellRenders": 5372,
+        "commits": 2,
+        "paintMedianMs": 69.4
+      },
+      "source": "commit-counts.json focus move + browser-bmesh.json interactions.focusMove",
+      "notes": "scriptingMs (<= 3 ms) is not measured by the harness; paintMedianMs is dispatch to paint"
+    },
+    "PF-SELECT": {
+      "status": "measured",
+      "values": {
+        "paintMs": 51.5,
+        "selectAllPaintMs": 116.2,
+        "toggleCellRenders": 2686
+      },
+      "source": "browser-bmesh.json interactions.toggleRowSelection/selectAll + commit-counts.json selection toggle",
+      "notes": "scriptingMs (<= 4 ms) is not measured by the harness"
+    },
+    "PF-SELECTALL-1M": {
+      "status": "not-measured-yet",
+      "phase": "P5"
+    },
+    "PF-DRAG": {
+      "status": "not-measured-yet",
+      "phase": "P2"
+    },
+    "PF-GROUP": {
+      "status": "measured",
+      "values": {
+        "ms": 251.9
+      },
+      "source": "browser-bmesh.json interactions.toggleGroup (grouped 10k x 500, dispatch to paint)"
+    },
+    "PF-EXPANDALL": {
+      "status": "not-measured-yet",
+      "phase": "P4"
+    },
+    "PF-JUMP": {
+      "status": "not-measured-yet",
+      "phase": "P3"
+    },
+    "PF-PATCH": {
+      "status": "measured",
+      "values": {
+        "flushMsPerFrame": 50.7
+      },
+      "source": "browser-bmesh.json patchMsPerBurst (1,000 patches per batch, per batch ms)",
+      "notes": "reactRenders for default text cells not measured separately"
+    },
+    "PF-BURST": {
+      "status": "measured",
+      "values": {
+        "mean": 0.33,
+        "p99": 0.94
+      },
+      "source": "core-bench.json live patches: 5,000 cell patches (visible rows) + flush"
+    },
+    "PF-MOUNT": {
+      "status": "measured",
+      "values": {
+        "ms": 509.6
+      },
+      "source": "browser-bmesh.json mountMs[flat 100k] (root.render to first data rows, median of 3, 4x throttle)",
+      "flags": [
+        "above-60ms-reopen-budget-with-council"
+      ],
+      "notes": "Above the 60 ms budget at 4x throttle: per master plan 10.5 / D-31 the budget is reopened with the council, not relaxed."
+    },
+    "PF-MEM": {
+      "status": "measured",
+      "values": {
+        "heapDeltaMB": 20.92,
+        "leakedListeners": 0,
+        "heapAfterUnmountDeltaMB": 0.5
+      },
+      "source": "browser-bmesh.json memory (100k rows after scrolling ~5,000 rows, forced GC)",
+      "notes": "Approximation: not the 100-block x 50 x 30 cache-cap scenario of T-PF-11"
+    },
+    "PF-LEAK": {
+      "status": "not-measured-yet",
+      "phase": "P3"
+    },
+    "PF-MAXROWS": {
+      "status": "not-measured-yet",
+      "phase": "P2"
+    },
+    "PF-FETCH-0": {
+      "status": "not-measured-yet",
+      "phase": "P1"
+    },
+    "PF-FETCH-DUP": {
+      "status": "not-measured-yet",
+      "phase": "P1"
+    },
+    "PF-FETCH-QUERY": {
+      "status": "not-measured-yet",
+      "phase": "P1"
+    },
+    "PF-FETCH-REFRESH": {
+      "status": "not-measured-yet",
+      "phase": "P3"
+    },
+    "PF-TYPE": {
+      "status": "not-measured-yet",
+      "phase": "P12"
+    },
+    "PF-PASTE": {
+      "status": "not-measured-yet",
+      "phase": "P12"
+    },
+    "PF-BUNDLE": {
+      "status": "measured",
+      "values": {
+        "coreGzipBytes": 40524,
+        "reactGzipBytes": 30786
+      },
+      "source": "bundle-gzip.json (perf/check-bundle.ts over packages/{core,react}/dist/index.js)"
+    }
+  }
+}
