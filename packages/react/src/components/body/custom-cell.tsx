@@ -9,6 +9,8 @@ import type {
   NormalizedColumn,
   RowAction,
 } from "@bmesh/core";
+import { gridOptionsOf } from "../../hooks/grid-options";
+import { readMessage } from "../../i18n/read-message";
 import { handleCellContextMenu } from "../../interactions/context-menu-events";
 import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
 import { useCellFormatComposer } from "../../rendering/use-cell-format-composer";
@@ -293,6 +295,10 @@ const CustomCellImpl = <TRow,>({
           rowId={rowId}
           actions={rowActions}
           displayMax={actionsDisplayMax ?? DEFAULT_ACTIONS_DISPLAY_MAX}
+          rowName={
+            gridOptionsOf(api).get("interaction")?.rowName?.(row) ??
+            readMessage(messages, "grid.rowNameFallback", "item without a reference")
+          }
           {...(requestConfirm ? { requestConfirm } : {})}
         />
       </div>

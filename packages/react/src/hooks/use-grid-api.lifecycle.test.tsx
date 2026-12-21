@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 
-import { act, render, renderHook } from "@testing-library/react";
+import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { Activity, StrictMode, type ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GridApi } from "@bmesh/core";
+import { BMesh } from "../components/bmesh";
 import { gridOptionsOf } from "./grid-options";
+import { stubViewportSize, type ViewportStub } from "./test-viewport";
 import { useGridApi } from "./use-grid-api";
 import { makeCountingAdapter, settleReal, testGetRowId, type TestRow } from "./test-adapters";
 
@@ -337,8 +339,157 @@ describe("useGridApi option classes (§7.6)", () => {
   });
 });
 
-// Phase v2-02 Step 0 placeholders (allowed by PENDING_TODO_IDS in scripts/lint/check-invariants.ts).
+// Phase v2-02 (T-LC-07, React Compiler build, is owned by the parts stream).
 describe("P2 lifecycle (pending)", () => {
   it.todo("T-LC-07 React Compiler build of the whole package and the examples, zero bailouts");
-  it.todo("T-LC-08 deferUntilSized defers the initial request until the viewport has a size");
+});
+
+describe("T-LC-08 deferUntilSized (E-5, R-APP-34)", () => {
+  type Observer = { callback: () => void };
+  const observers = new Set<Observer>();
+  const originalObserver = globalThis.ResizeObserver;
+  let stub: ViewportStub;
+
+  beforeEach(() => {
+    cleanup();
+    observers.clear();
+    // Zero-size box: what a grid inside a closed dialog or a hidden tab measures.
+    stub = stubViewportSize(0, 0);
+    globalThis.ResizeObserver = class {
+      readonly #entry: Observer;
+      constructor(callback: () => void) {
+        this.#entry = { callback };
+      }
+      observe(): void {
+        observers.add(this.#entry);
+      }
+      unobserve(): void {}
+      disconnect(): void {
+        observers.delete(this.#entry);
+      }
+    } as unknown as typeof ResizeObserver;
+  });
+  afterEach(() => {
+    cleanup();
+    stub.restore();
+    globalThis.ResizeObserver = originalObserver;
+  });
+
+  const resize = async (height: number, width: number): Promise<void> => {
+    stub.size.height = height;
+    stub.size.width = width;
+    await act(async () => {
+      for (const observer of observers) observer.callback();
+      await settleReal();
+    });
+  };
+
+  const Host = ({
+    adapter,
+    onApi,
+    defer,
+  }: {
+    adapter: ReturnType<typeof makeCountingAdapter>["adapter"];
+    onApi: (api: GridApi<TestRow>) => void;
+    defer?: boolean;
+  }) => {
+    const api = useGridApi<TestRow>({
+      adapter,
+      getRowId: testGetRowId,
+      ...(defer === undefined ? {} : { deferUntilSized: defer }),
+    });
+    onApi(api);
+    return <BMesh api={api} aria-label="Items" />;
+  };
+
+  it("defers `initial` until the viewport has a non-zero size, then fetches exactly once", async () => {
+    const { adapter, stats } = makeCountingAdapter();
+    let api: GridApi<TestRow> | undefined;
+    render(<Host adapter={adapter} onApi={(next) => (api = next)} />);
+    await act(async () => {
+      await settleReal();
+    });
+    expect(stats.requests).toBe(0);
+    expect(api?.status).toBe("created");
+    expect(stats.subscribes).toBe(0); // the live subscription attaches with the start
+
+    // Still a 0 x 0 box: not sized.
+    await resize(0, 0);
+    expect(stats.requests).toBe(0);
+    expect(api?.status).toBe("created");
+
+    await resize(300, 800);
+    expect(stats.requests).toBe(1);
+    expect(api?.status).toBe("running");
+    expect(document.querySelectorAll("[data-bmesh-row-id]").length).toBeGreaterThan(0);
+
+    // Later size changes (including back to zero and up again) never issue another `initial`.
+    await resize(0, 0);
+    await resize(600, 800);
+    expect(stats.requests).toBe(1);
+  });
+
+  it("an auto-height grid (a width, no height yet) is sized and starts", async () => {
+    const { adapter, stats } = makeCountingAdapter();
+    render(<Host adapter={adapter} onApi={() => undefined} />);
+    await act(async () => {
+      await settleReal();
+    });
+    expect(stats.requests).toBe(0);
+    await resize(0, 800);
+    expect(stats.requests).toBe(1);
+  });
+
+  it("deferUntilSized: false starts at once, even at zero size", async () => {
+    const { adapter, stats } = makeCountingAdapter();
+    let api: GridApi<TestRow> | undefined;
+    render(<Host adapter={adapter} onApi={(next) => (api = next)} defer={false} />);
+    await act(async () => {
+      await settleReal();
+    });
+    expect(stats.requests).toBe(1);
+    expect(api?.status).toBe("running");
+  });
+
+  it("a headless api (no Body to measure) is never held back", async () => {
+    const { adapter, stats } = makeCountingAdapter();
+    const { result } = renderHook(() => useGridApi<TestRow>({ adapter, getRowId: testGetRowId }));
+    await act(async () => {
+      await settleReal();
+    });
+    expect(stats.requests).toBe(1);
+    expect(result.current.status).toBe("running");
+  });
+
+  it("StrictMode mount at zero size, then a size: exactly one request", async () => {
+    const { adapter, stats } = makeCountingAdapter();
+    render(
+      <StrictMode>
+        <Host adapter={adapter} onApi={() => undefined} />
+      </StrictMode>,
+    );
+    await act(async () => {
+      await settleReal();
+    });
+    expect(stats.requests).toBe(0);
+    await resize(400, 800);
+    expect(stats.requests).toBe(1);
+  });
+
+  it("unmounting while waiting for a size never starts the grid and leaks nothing", async () => {
+    const { adapter, stats } = makeCountingAdapter();
+    let api: GridApi<TestRow> | undefined;
+    const view = render(<Host adapter={adapter} onApi={(next) => (api = next)} />);
+    await act(async () => {
+      await settleReal();
+    });
+    view.unmount();
+    await act(async () => {
+      await settleReal();
+    });
+    expect(observers.size).toBe(0);
+    expect(stats.requests).toBe(0);
+    expect(stats.observers).toBe(0);
+    expect(api?.status).toBe("destroyed");
+  });
 });

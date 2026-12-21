@@ -89,6 +89,8 @@ export const defaultMessages = {
   "bmesh.header.sortPriority": "Sort priority {position}",
   "bmesh.header.resize": "Resize {label}",
   "bmesh.actions.more": "More actions",
+  "bmesh.actions.moreFor": "More actions: {rowName}",
+  "grid.rowNameFallback": "item without a reference",
 
   // Body states and footer (react: slots.tsx, parts.tsx).
   "bmesh.state.retry": "Try again",

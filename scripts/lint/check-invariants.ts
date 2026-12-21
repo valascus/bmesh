@@ -41,26 +41,9 @@ export const GUARDED_FAMILIES = [
  */
 export const PENDING_TODO_IDS: ReadonlySet<string> = new Set([
   // P2 stream (a): render layer
-  "T-RN-01",
-  "T-RN-02",
-  "T-RN-03",
-  "T-RN-04",
-  "T-RN-05",
-  "T-RN-07",
-  "T-RN-09",
-  "T-RN-10",
-  "T-RN-11",
-  "T-FD-06",
-  "T-VZ-06",
-  "T-LC-08",
   // P2 stream (b): parts, geometry
   "T-LC-07",
   // P2 stream (c): keyboard
-  "T-KB-01",
-  "T-KB-11",
-  "T-KB-12",
-  "T-KB-14",
-  "T-KB-16",
 ]);
 
 const FAMILIES = GUARDED_FAMILIES.join("|");

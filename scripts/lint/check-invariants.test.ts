@@ -38,10 +38,10 @@ describe("check-invariants", () => {
   });
 
   it("accepts .todo only for allow-listed pending IDs", () => {
-    expect(PENDING_TODO_IDS.has("T-RN-01")).toBe(true);
-    expect(check(`it.todo("T-RN-01 rows keyed by id");`)).toEqual([]);
-    expect(check(`it.skip("T-RN-01 x", () => {});`)).toHaveLength(1);
-    expect(check(`it.todo.skip("T-RN-01 x");`)).toHaveLength(1);
+    expect(PENDING_TODO_IDS.has("T-LC-07")).toBe(true);
+    expect(check(`it.todo("T-LC-07 React Compiler build");`)).toEqual([]);
+    expect(check(`it.skip("T-LC-07 x", () => {});`)).toHaveLength(1);
+    expect(check(`it.todo.skip("T-LC-07 x");`)).toHaveLength(1);
     expect(check(`it.todo("T-FD-01 not pending");`)).toHaveLength(1);
   });
 

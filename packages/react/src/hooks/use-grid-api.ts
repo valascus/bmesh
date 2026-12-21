@@ -7,6 +7,7 @@ import {
   LATEST_REF_OPTIONS,
   READ_ONCE_OPTIONS,
   gridOptionsOf,
+  hasViewportHost,
   initGridOptions,
   structuralKey,
   type GridOptionValues,
@@ -238,13 +239,48 @@ const syncColumns = <TRow>(
   }
 };
 
-/** Starts the lifecycle epoch; returns the cleanup that stops and defers the destroy. */
+/**
+ * Whether the Body viewport has a box: a hidden element (a closed dialog, `display: none`) reports
+ * 0 × 0, while an auto-height grid in a block container has a width and grows with its rows, so
+ * either dimension counts (DV-02-3).
+ */
+const isSized = <TRow>(api: GridApi<TRow>): boolean => {
+  const { viewport } = api.getSnapshot();
+  return viewport.containerHeight > 0 || viewport.containerWidth > 0;
+};
+
+/**
+ * Starts the lifecycle epoch; returns the cleanup that stops and defers the destroy.
+ *
+ * `deferUntilSized` (default true, E-5): a grid mounted at zero size (a closed dialog, a hidden
+ * tab) waits for its first non-zero viewport before it issues `initial`, so it never fetches a
+ * window for a 0 px viewport and then another for the real one. It applies only while a Body
+ * viewport is mounted to measure; the viewport reports its size in a layout effect that runs
+ * before this one.
+ */
 const mountLifecycle = <TRow>(holder: GridHolder<TRow>, enabled: boolean): (() => void) => {
   const entry = bookkeepingOf(holder);
   const { api } = holder;
   entry.epoch += 1;
-  if (enabled) api.start();
+  let stopWaiting: (() => void) | undefined;
+  if (enabled) {
+    const defer = gridOptionsOf(api).get("deferUntilSized") !== false;
+    if (defer && hasViewportHost(api) && !isSized(api)) {
+      const off = api.subscribe(() => {
+        if (!isSized(api)) return;
+        stopWaiting?.();
+        api.start();
+      });
+      stopWaiting = () => {
+        off();
+        stopWaiting = undefined;
+      };
+    } else {
+      api.start();
+    }
+  }
   return () => {
+    stopWaiting?.();
     api.stop();
     entry.epoch += 1;
     const epoch = entry.epoch;
