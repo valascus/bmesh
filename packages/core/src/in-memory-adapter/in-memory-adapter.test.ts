@@ -79,7 +79,8 @@ describe("InMemoryAdapter", () => {
     }
   });
 
-  it("applies stable multi-sort with nulls last ascending and first descending", async () => {
+  // D-23 changed this rule: nulls used to sort first descending; they are now last in both directions.
+  it("T-QS-08: sorts nulls last in both directions", async () => {
     const adapter = createAdapter();
 
     const asc = await adapter.getRows({
@@ -97,9 +98,9 @@ describe("InMemoryAdapter", () => {
       "b",
     ]);
     expect(desc.ok && desc.value.kind === "flat" && desc.value.rows.map((row) => row.id)).toEqual([
-      "b",
       "a",
       "c",
+      "b",
     ]);
   });
 
@@ -116,7 +117,7 @@ describe("InMemoryAdapter", () => {
     ).toEqual(["b", "c", "a"]);
   });
 
-  it("sorts date values and keeps stable order for equal values", async () => {
+  it("sorts date values; equal values and nulls tie-break by row id (D-23)", async () => {
     interface DateSortRow {
       id: string;
       settledAt: Date | null;
@@ -151,11 +152,11 @@ describe("InMemoryAdapter", () => {
       "null-b",
     ]);
     expect(desc.ok && desc.value.kind === "flat" && desc.value.rows.map((row) => row.id)).toEqual([
-      "null-a",
-      "null-b",
       "late",
       "early",
       "same",
+      "null-a",
+      "null-b",
     ]);
   });
 
@@ -555,7 +556,9 @@ describe("InMemoryAdapter", () => {
     );
   });
 
-  it("uses field values rather than valueGetter results for query semantics", async () => {
+  // D-24 replaced the old "field values only" rule: the value model (sortValue, filterValue,
+  // searchText) now drives query semantics; valueGetter stays display-only.
+  it("keeps valueGetter display-only for query semantics (D-24)", async () => {
     const adapter = createAdapter({
       columns: [
         {
