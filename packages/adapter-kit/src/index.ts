@@ -15,3 +15,5 @@ export {
   resolveCursorWindow,
   resolveOffsetWindow,
 } from "./pagination";
+export { createLatencyAdapter } from "./latency-adapter";
+export type { LatencyAdapter, LatencyAdapterOptions } from "./latency-adapter";
