@@ -27,3 +27,12 @@ export type {
 } from "./transport/create-fetch-transport";
 export { createLatencyAdapter } from "./latency-adapter";
 export type { LatencyAdapter, LatencyAdapterOptions } from "./latency-adapter";
+export { createVersionPinnedAdapter, isStaleVersionError } from "./version-pinning";
+export type {
+  PinnableGrid,
+  StaleVersionCause,
+  VersionPinState,
+  VersionPinnedAdapter,
+  VersionPinnedAdapterConfig,
+  VersionedGetRows,
+} from "./version-pinning";

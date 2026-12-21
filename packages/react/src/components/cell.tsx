@@ -1,4 +1,4 @@
-import { memo, useEffect, useReducer, useRef } from "react";
+import { memo, useEffect, useReducer } from "react";
 import type { MouseEvent, PointerEvent } from "react";
 import type {
   ActionsColumnDef,
@@ -11,7 +11,7 @@ import type {
 import { useCustomRenderers } from "../hooks/use-grid-api-context";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
 import { useCellFormatComposer } from "../rendering/use-cell-format-composer";
-import type { CellFlash } from "../rendering/use-cell-format-composer";
+import type { CellFormatComposer } from "../rendering/use-cell-format-composer";
 import { handleCellContextMenu } from "../interactions/context-menu-events";
 import { ActionsCell } from "./actions-cell";
 import { DefaultTextCell, FLASH_DURATION_MS } from "./default-text-cell";
@@ -71,8 +71,8 @@ interface RowVersionTriggerInput<TRow> {
   rowId: string;
   columnId: string;
   enabled: boolean;
-  flash: CellFlash;
-  clearFlash: () => void;
+  /** Stable per-cell composer controller (its `flash`/`clearFlash` never change identity). */
+  composer: CellFormatComposer;
 }
 
 /**
@@ -81,32 +81,87 @@ interface RowVersionTriggerInput<TRow> {
  * T0.4 composer via `flash`/`clearFlash`; the timer is cancelled when this pooled node recycles
  * to a new rowId (deps include `rowId`, so the cleanup runs first).
  */
+/** True when the event's DOM target is not inside the handling element (a React portal). */
+const isPortalEvent = (event: { target: EventTarget; currentTarget: Element }): boolean =>
+  !(event.target instanceof Node) || !event.currentTarget.contains(event.target);
+
+const portalInteractionAttrs = <TRow,>(
+  api: GridApi<TRow>,
+  rowId: string,
+  columnId: string,
+  interactions: GridInteractionHandlers,
+) => {
+  const cellRef = { rowId, columnId };
+  return {
+    onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
+      if (isPortalEvent(event)) interactions.onCellPointerDown(cellRef, event);
+    },
+    onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
+      if (isPortalEvent(event)) interactions.onCellPointerMove(cellRef, event);
+    },
+    onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
+      if (isPortalEvent(event)) interactions.onCellPointerUp(cellRef, event);
+    },
+    onPointerCancel: (event: PointerEvent<HTMLDivElement>) => {
+      if (isPortalEvent(event)) interactions.onCellPointerCancel();
+    },
+    onContextMenu: (event: MouseEvent<HTMLDivElement>) => {
+      if (isPortalEvent(event)) handleCellContextMenu(api, rowId, columnId, event);
+    },
+  };
+};
+
+const bumpVersion = (version: number): number => version + 1;
+
+/** Format config per overlay, built once so the composer's effect deps stay stable. */
+const cellConfigCache = new WeakMap<object, CellFormatConfig<never> | null>();
+
+const cellConfigOf = <TRow,>(
+  overlay: ReactColumnOverlay<TRow> | undefined,
+): CellFormatConfig<TRow> | undefined => {
+  if (overlay === undefined) return undefined;
+  let config = cellConfigCache.get(overlay) as CellFormatConfig<TRow> | null | undefined;
+  if (config === undefined) {
+    config =
+      overlay.cellClassName !== undefined ||
+      overlay.cellClassRules !== undefined ||
+      overlay.cellStyle !== undefined
+        ? {
+            ...(overlay.cellClassName !== undefined
+              ? { cellClassName: overlay.cellClassName }
+              : {}),
+            ...(overlay.cellClassRules !== undefined
+              ? { cellClassRules: overlay.cellClassRules }
+              : {}),
+            ...(overlay.cellStyle !== undefined ? { cellStyle: overlay.cellStyle } : {}),
+          }
+        : null;
+    cellConfigCache.set(overlay, config as CellFormatConfig<never> | null);
+  }
+  return config ?? undefined;
+};
+
 const useRowVersionTrigger = <TRow,>({
   api,
   rowId,
   columnId,
   enabled,
-  flash,
-  clearFlash,
+  composer,
 }: RowVersionTriggerInput<TRow>): void => {
-  const [, bump] = useReducer((version: number) => version + 1, 0);
-  const flashRef = useRef(flash);
-  flashRef.current = flash;
-  const clearFlashRef = useRef(clearFlash);
-  clearFlashRef.current = clearFlash;
+  const [, bump] = useReducer(bumpVersion, 0);
   useEffect(() => {
     if (!enabled) return;
     const tick = () => {
       bump();
       const change = api.getLastChange(rowId, columnId);
-      if (change !== undefined) flashRef.current(change.direction, FLASH_DURATION_MS);
+      if (change !== undefined) composer.flash(change.direction, FLASH_DURATION_MS);
     };
     const unsubscribe = api.subscribeRow(rowId, tick);
     return () => {
       unsubscribe();
-      clearFlashRef.current();
+      composer.clearFlash();
     };
-  }, [api, rowId, columnId, enabled]);
+  }, [api, rowId, columnId, enabled, composer]);
 };
 
 const CellImpl = <TRow,>({
@@ -130,31 +185,16 @@ const CellImpl = <TRow,>({
   const hasOverlayRenderer = overlay?.renderCell != null;
   const subtype = subtypeOf(column);
   const Registered = subtype ? customRenderers[subtype] : undefined;
-  const cellConfig: CellFormatConfig<TRow> | undefined =
-    overlay &&
-    (overlay.cellClassName !== undefined ||
-      overlay.cellClassRules !== undefined ||
-      overlay.cellStyle !== undefined)
-      ? {
-          ...(overlay.cellClassName !== undefined ? { cellClassName: overlay.cellClassName } : {}),
-          ...(overlay.cellClassRules !== undefined
-            ? { cellClassRules: overlay.cellClassRules }
-            : {}),
-          ...(overlay.cellStyle !== undefined ? { cellStyle: overlay.cellStyle } : {}),
-        }
-      : undefined;
-  const {
-    ref: cellFormatRef,
-    flash: cellFlash,
-    clearFlash: cellClearFlash,
-  } = useCellFormatComposer<TRow>({
+  const composer = useCellFormatComposer<TRow>({
     api,
     rowId,
     columnId: column.id,
     locale: snapshot.locale,
     messages: snapshot.messages,
-    config: cellConfig,
+    config: cellConfigOf(overlay),
+    row,
   });
+  const cellFormatRef = composer.ref;
   // Custom/registered renderers re-read the row on each patch and flash via the same composer;
   // DefaultTextCell owns its own flash (its subscribeCell tick). Enable here only for the
   // renderer paths so plain cells keep a single per-cell subscription.
@@ -163,30 +203,13 @@ const CellImpl = <TRow,>({
     rowId,
     columnId: column.id,
     enabled: hasOverlayRenderer || Registered != null,
-    flash: cellFlash,
-    clearFlash: cellClearFlash,
+    composer,
   });
   const isSelected = isRowSelected || isInRangeSelection;
-  const className = [
-    "bmesh-cell",
-    isFocused ? "bmesh-cell-focused" : "",
-    isRowSelected ? "bmesh-cell-selected" : "",
-    isInRangeSelection ? "bmesh-cell-range-selected" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const cellRef = { rowId, columnId: column.id };
-  const interactionAttrs = {
-    onPointerDown: (event: PointerEvent<HTMLDivElement>) =>
-      interactions.onCellPointerDown(cellRef, event),
-    onPointerMove: (event: PointerEvent<HTMLDivElement>) =>
-      interactions.onCellPointerMove(cellRef, event),
-    onPointerUp: (event: PointerEvent<HTMLDivElement>) =>
-      interactions.onCellPointerUp(cellRef, event),
-    onPointerCancel: () => interactions.onCellPointerCancel(),
-    onContextMenu: (event: MouseEvent<HTMLDivElement>) =>
-      handleCellContextMenu(api, rowId, column.id, event),
-  };
+  let className = "bmesh-cell";
+  if (isFocused) className += " bmesh-cell-focused";
+  if (isRowSelected) className += " bmesh-cell-selected";
+  if (isInRangeSelection) className += " bmesh-cell-range-selected";
 
   const getRenderData = (): {
     value: unknown;
@@ -211,6 +234,15 @@ const CellImpl = <TRow,>({
     };
   };
 
+  // Pointer and context-menu events on targets inside the cell's DOM are handled by the row's
+  // delegated handlers (row-pool). Only cells with app content (renderers, actions) can host a
+  // portal, whose events reach this cell through the React tree but not through the DOM — those
+  // are handled here, exactly as before delegation.
+  const portalAttrs =
+    overlay?.renderCell || Registered || actionsOf(column)
+      ? portalInteractionAttrs(api, rowId, column.id, interactions)
+      : undefined;
+
   if (overlay?.renderCell) {
     const { value, currentRow, ctx } = getRenderData();
     return (
@@ -225,7 +257,7 @@ const CellImpl = <TRow,>({
         data-bmesh-column-id={column.id}
         data-bmesh-column-type={columnTypeOf(column)}
         data-bmesh-focused={isFocused ? "true" : undefined}
-        {...interactionAttrs}
+        {...portalAttrs}
       >
         {overlay.renderCell({ value, row: currentRow, rowId, column, ctx })}
       </div>
@@ -246,7 +278,7 @@ const CellImpl = <TRow,>({
         data-bmesh-column-id={column.id}
         data-bmesh-column-type={columnTypeOf(column)}
         data-bmesh-focused={isFocused ? "true" : undefined}
-        {...interactionAttrs}
+        {...portalAttrs}
       >
         <Registered value={value} row={currentRow} rowId={rowId} column={column} ctx={ctx} />
       </div>
@@ -263,7 +295,7 @@ const CellImpl = <TRow,>({
         className={className}
         data-bmesh-column-id={column.id}
         data-bmesh-column-type={columnTypeOf(column)}
-        {...interactionAttrs}
+        {...portalAttrs}
       >
         <ActionsCell
           api={api}
@@ -289,10 +321,9 @@ const CellImpl = <TRow,>({
       ariaCurrent={isFocused}
       className={className}
       dataFocused={isFocused}
-      interactions={interactionAttrs}
       composerRef={cellFormatRef}
-      flash={cellFlash}
-      clearFlash={cellClearFlash}
+      flash={composer.flash}
+      clearFlash={composer.clearFlash}
     />
   );
 };

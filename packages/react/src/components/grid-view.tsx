@@ -90,6 +90,7 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
   const [scrollX] = useState(createScrollXController);
   const [liveMessage, setLiveMessage] = useState("");
   const announcedInitialLoad = useRef(false);
+  const rowsShownForKeyRef = useRef<string | undefined>(undefined);
   const interactions = useGridInteractions(api, {
     hasDetailRows: slots.renderDetail !== undefined,
     onAnnounce: setLiveMessage,
@@ -189,7 +190,14 @@ export const GridView = <TRow,>({ api, slots, prefetchColumns = 3 }: GridViewPro
     rowCount: snapshot.rowCount,
     slots,
   });
-  const showViewport = !(snapshot.rowCount === 0 && overlay != null);
+  // Keep the scroller mounted while the window refills for the same query (rows evicted and
+  // re-requested mid-scroll): unmounting it would drop the user's scroll position. A new query (or
+  // the first load) still swaps the viewport for the loading/empty/error overlay.
+  const viewQueryKey = (snapshot.queryState as { viewQueryKey?: string }).viewQueryKey;
+  if (snapshot.rowCount > 0) rowsShownForKeyRef.current = viewQueryKey;
+  const refillingSameQuery =
+    viewQueryKey !== undefined && rowsShownForKeyRef.current === viewQueryKey;
+  const showViewport = snapshot.rowCount > 0 || overlay == null || refillingSameQuery;
 
   // Root role is derived from the stable row model, not from currently-mounted rows: a grid with
   // grouping active or detail rows configured is a treegrid (so row aria-expanded/aria-level are

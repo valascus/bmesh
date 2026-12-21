@@ -11,6 +11,12 @@
     "rowRenders": 20,
     "adapterCalls": 1
   },
+  "vertical scroll: 10 steps of 1 row": {
+    "commits": 10,
+    "cellRenders": 1938,
+    "rowRenders": 57,
+    "adapterCalls": 13
+  },
   "vertical scroll: 5 px (same rows)": {
     "commits": 1,
     "cellRenders": 0,

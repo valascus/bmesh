@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot, NormalizedColumn } from "@bmesh/core";
 import { BMeshProvider } from "../hooks/use-grid-api-context";
@@ -299,5 +299,63 @@ describe("<RowPool>", () => {
     // absoluteIndex is even -> "even"; the next index (odd) -> "odd".
     expect(renderAt(0)).toBe("even");
     expect(renderAt(253)).toBe("odd");
+  });
+
+  it("delegates cell pointer and context-menu events from the row to the target cell", () => {
+    const snapshot = makeSnapshot({ id: "r1", amount: 10, status: "open" }, 0);
+    const notified: unknown[] = [];
+    const api = {
+      subscribe: () => () => {},
+      getSnapshot: () => snapshot,
+      getState: () => ({ expandedDetail: [] }),
+      getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
+      getLastChange: () => undefined,
+      subscribeCell: () => () => {},
+      subscribeRow: () => () => {},
+      getRow: () => ({ id: "r1", amount: 10, status: "open" }),
+      setSelection: () => {},
+      _notifyContextMenu: (event: unknown) => {
+        notified.push(event);
+        return true;
+      },
+      _notifyRowFocus: () => {},
+    } as unknown as GridApi<Row>;
+    const down = vi.fn();
+    const up = vi.fn();
+    const cancel = vi.fn();
+    const handlers: GridInteractionHandlers = {
+      ...interactions,
+      onCellPointerDown: down,
+      onCellPointerUp: up,
+      onCellPointerCancel: cancel,
+    };
+
+    render(
+      <BMeshProvider value={{ api, customRenderers: {} } as never}>
+        <RowElementMapProvider value={new Map()}>
+          <RowPool<Row> interactions={handlers} />
+        </RowElementMapProvider>
+      </BMeshProvider>,
+    );
+
+    const row = screen.getByRole("row");
+    const amountCell = screen.getByRole("gridcell", { name: "r1:amount" });
+    fireEvent.pointerDown(amountCell, { clientX: 1, clientY: 2 });
+    fireEvent.pointerUp(amountCell);
+    expect(down).toHaveBeenCalledWith({ rowId: "r1", columnId: "amount" }, expect.anything());
+    expect(up).toHaveBeenCalledWith({ rowId: "r1", columnId: "amount" }, expect.anything());
+
+    // Events on the row's own area are not cell events.
+    fireEvent.pointerDown(row);
+    fireEvent.pointerCancel(row);
+    expect(down).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+
+    fireEvent.contextMenu(amountCell);
+    fireEvent.contextMenu(row);
+    expect(notified).toEqual([
+      expect.objectContaining({ target: "cell", rowId: "r1", columnId: "amount" }),
+      expect.objectContaining({ target: "row", rowId: "r1" }),
+    ]);
   });
 });

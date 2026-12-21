@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, PointerEvent, ReactNode } from "react";
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import {
   computeRenderRowMetrics,
@@ -10,7 +10,7 @@ import {
   type RowFormatConfig,
 } from "@bmesh/core";
 import { computeAriaColIndex, computeAriaRowIndex, resolveGridRole } from "../aria/aria-attrs";
-import { handleRowContextMenu } from "../interactions/context-menu-events";
+import { handleCellContextMenu, handleRowContextMenu } from "../interactions/context-menu-events";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
 import { shallowEqual, useGridSelector } from "../hooks/use-grid-selector";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
@@ -77,6 +77,30 @@ interface VirtualRowProps<TRow> {
   actionsDisplayMax?: number | undefined;
   requestConfirm?: BMeshSlots<TRow>["requestConfirm"] | undefined;
 }
+
+const CELL_SELECTOR = "[data-bmesh-column-id]";
+
+/**
+ * Resolve the cell of THIS row whose DOM contains the event target: the nearest
+ * `[data-bmesh-column-id]` ancestor whose owning `[data-bmesh-row-id]` is the handling row (skips
+ * cells of a grid nested inside a cell). Undefined for the row's own area and for portal targets
+ * outside the row's DOM (those are handled by the cell, see cell.tsx).
+ */
+const cellElementOf = (event: {
+  target: EventTarget;
+  currentTarget: Element;
+}): { element: Element; columnId: string } | undefined => {
+  const row = event.currentTarget;
+  let element = event.target instanceof Element ? event.target.closest(CELL_SELECTOR) : null;
+  while (element !== null) {
+    if (element.closest("[data-bmesh-row-id]") === row) {
+      const columnId = element.getAttribute("data-bmesh-column-id");
+      return columnId === null ? undefined : { element, columnId };
+    }
+    element = element.parentElement?.closest(CELL_SELECTOR) ?? null;
+  }
+  return undefined;
+};
 
 const renderCells = <TRow,>(
   props: VirtualRowProps<TRow>,
@@ -176,6 +200,7 @@ const VirtualRowImpl = <TRow,>(props: VirtualRowProps<TRow>) => {
     messages: env.messages,
     highlights,
     rowFormat,
+    row: props.row,
   });
   // Stable merged ref: feeds both the rowMap element ref and the (stable) format composer.
   const setBoxRef = useCallback(
@@ -190,8 +215,44 @@ const VirtualRowImpl = <TRow,>(props: VirtualRowProps<TRow>) => {
       interactions.onRowClick(rowId, event),
     [interactions, rowId],
   );
+  // Cell pointer and context-menu handling is delegated here (one set of handlers per row instead
+  // of five closures per cell). React handlers, so bubbling through portals is unchanged; cells
+  // that can host portals handle their portal events themselves (cell.tsx).
+  const onPointerDown = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => {
+      const cell = cellElementOf(event);
+      if (cell) interactions.onCellPointerDown({ rowId, columnId: cell.columnId }, event);
+    },
+    [interactions, rowId],
+  );
+  const onPointerMove = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => {
+      const cell = cellElementOf(event);
+      if (cell) interactions.onCellPointerMove({ rowId, columnId: cell.columnId }, event);
+    },
+    [interactions, rowId],
+  );
+  const onPointerUp = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => {
+      const cell = cellElementOf(event);
+      if (cell) interactions.onCellPointerUp({ rowId, columnId: cell.columnId }, event);
+    },
+    [interactions, rowId],
+  );
+  const onPointerCancel = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => {
+      if (cellElementOf(event)) interactions.onCellPointerCancel();
+    },
+    [interactions],
+  );
   const onContextMenu = useCallback(
-    (event: Parameters<typeof handleRowContextMenu>[2]) => handleRowContextMenu(api, rowId, event),
+    (event: MouseEvent<HTMLDivElement>) => {
+      const cell = cellElementOf(event);
+      // A cell target emits a cell event only (handleCellContextMenu stops propagation); the
+      // row's own area emits a row event.
+      if (cell) handleCellContextMenu(api, rowId, cell.columnId, event, cell.element);
+      else handleRowContextMenu(api, rowId, event);
+    },
     [api, rowId],
   );
   const onFocus = useCallback(() => {
@@ -226,6 +287,10 @@ const VirtualRowImpl = <TRow,>(props: VirtualRowProps<TRow>) => {
         className={isSelected ? "bmesh-row bmesh-row-selected" : "bmesh-row"}
         onClick={onClick}
         onContextMenu={onContextMenu}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
         onFocus={onFocus}
       >
         <PinnedColumnPane side="start">
