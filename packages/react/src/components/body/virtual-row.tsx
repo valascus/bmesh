@@ -161,7 +161,7 @@ const VirtualRowImpl = ({
           {renderPaneCells(ctx, rowId, "start", layoutColumns.start)}
         </PinnedColumnPane>
         <div className="bmesh-row-main">
-          <div className="bmesh-row-inner bmesh-row-strip" style={{ width: ctx.totalWidth }}>
+          <div className="bmesh-row-inner" style={{ width: ctx.totalWidth }}>
             {renderPaneCells(ctx, rowId, "main", layoutColumns.main)}
           </div>
         </div>

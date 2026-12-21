@@ -89,24 +89,26 @@
   block-size: 100%;
 }
 
-/* The body rows layer: sticky at the scroller's inline start and as wide as its client box
-   (written on resize), so native horizontal scroll never moves rows; the strips follow the ONE
-   `--bmesh-scroll-x` write instead (D-5, D-P2-1). Rows do not move sideways, so their pinned panes
-   need no sticky positioning (no composited layer per pane per row). */
-.bmesh-rows-layer {
-  position: sticky;
-  inset-inline-start: 0;
-  inline-size: 100%;
-  block-size: 100%;
+/* Body horizontal scroll is the viewport's NATIVE scroll (amended D-5): no script writes a style
+   on a body row, strip or cell while scrolling. Pinned panes stay sticky inside the Body and take
+   the row's background so main cells scroll under them. */
+.bmesh-pane {
+  background: inherit;
 }
 
-.bmesh-rows-layer .bmesh-pane {
-  position: relative;
+/* Unthemed fallback so pinned panes are opaque: layered, so ANY unlayered theme row background
+   (stripes, hover, selection) wins regardless of specificity or load order. */
+@layer bmesh-structural-fallback {
+  .bmesh-row,
+  .bmesh-group-row,
+  .bmesh-pinned-row {
+    background-color: Canvas;
+  }
 }
 
-/* Body rows' main-pane strip: follows the ONE `--bmesh-scroll-x` write on the body pane
-   container (the viewport spacer) — no per-row transform write (D-5, D-P2-1). */
-.bmesh-row-strip {
+/* Pinned-row panels sit outside the Body scroller: their strips follow the ONE `--bmesh-scroll-x`
+   write on the panel (amended D-5: "otherwise they follow with one write per pane container"). */
+.bmesh-pinned-panel .bmesh-row-strip {
   transform: translateX(var(--bmesh-scroll-x, 0px));
 }
 

@@ -1,4 +1,12 @@
-import { createContext, createElement, useCallback, useContext, useMemo, useRef } from "react";
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useDeferredValue,
+  useMemo,
+  useRef,
+} from "react";
 import type { HTMLAttributes, ReactElement } from "react";
 import type { ColumnLayoutState, GridApi, GridSnapshot, NormalizedColumn } from "@bmesh/core";
 import { effectiveLayout } from "../columns/money-floor";
@@ -94,7 +102,12 @@ export const computeHorizontalWindow = (input: ComputeHorizontalWindowInput): Ho
   if (input.order.length === 0) {
     return { firstIndex: 0, lastIndex: -1, offsets: prefix.offsets, totalWidth: 0 };
   }
-  const [first, last] = visibleColumnRange(prefix, input.scrollLeft, input.containerWidth);
+  // RTL scroll offsets are negative in the browser; the window is measured from inline start.
+  const [first, last] = visibleColumnRange(
+    prefix,
+    Math.abs(input.scrollLeft),
+    input.containerWidth,
+  );
   return {
     firstIndex: Math.max(0, first - input.prefetchColumns),
     lastIndex: Math.min(input.order.length - 1, last + input.prefetchColumns),
@@ -114,12 +127,32 @@ interface WindowSlice<TRow> {
   layout: ColumnLayoutState<TRow>;
   firstIndex: number;
   lastIndex: number;
+  /** Every main column is mounted (within the cell budget): no hysteresis window. */
+  all: boolean;
 }
 
+/** Cell budget of the adaptive column window (amended D-5): mounted rows x mounted columns. */
+export const COLUMN_CELL_BUDGET = 1_400;
+/** Rows kept mounted beyond the visible ones at rest (the budget's row count). */
+const REST_OVERSCAN_ROWS = 10;
+
 /**
- * The mounted main-pane column window. The prefix sums are cached per layout and the window has
- * hysteresis: it moves only when a visible column falls outside the mounted (prefetched) window,
- * so a horizontal scroll inside it re-renders nothing (PF-HSCROLL, T-RN-04).
+ * Columns the adaptive window mounts for a viewport: `floor(budget / mounted rows)`. A grid whose
+ * main pane has at most this many columns mounts them all and never changes its column window
+ * while scrolling horizontally (amended D-5). The row count is the at-rest count (visible + 10),
+ * so the budget does not flip while a vertical scroll briefly mounts more rows.
+ */
+export const columnBudgetFor = (containerHeight: number, rowHeight: number): number => {
+  const visibleRows = rowHeight > 0 ? Math.ceil(Math.max(0, containerHeight) / rowHeight) : 0;
+  return Math.floor(COLUMN_CELL_BUDGET / Math.max(1, visibleRows + REST_OVERSCAN_ROWS));
+};
+
+/**
+ * The mounted main-pane column window. Adaptive (amended D-5): every main column is mounted while
+ * the count fits the cell budget; wider grids virtualise with hysteresis (the window moves only
+ * when a visible column falls outside the mounted, prefetched window). The prefix sums are cached
+ * per layout. A window move with an unchanged layout is a NON-URGENT commit (`useDeferredValue`);
+ * a layout change (resize, reorder, pin) applies at once.
  */
 export const useHorizontalColumnWindow = <TRow>(
   api: GridApi<TRow>,
@@ -131,15 +164,20 @@ export const useHorizontalColumnWindow = <TRow>(
       const layout = effectiveLayout(api, snapshot); // money floor (P2 stream d)
       const prefix = mainPrefixOf(layout);
       const n = prefix.ids.length;
-      const [first, last] = visibleColumnRange(
-        prefix,
-        snapshot.viewport.scrollLeft,
-        snapshot.viewport.containerWidth,
-      );
       const prev = previous.current;
+      const { containerHeight, containerWidth, rowHeight, scrollLeft } = snapshot.viewport;
+      if (n <= columnBudgetFor(containerHeight, rowHeight)) {
+        if (prev !== undefined && prev.layout === layout && prev.all) return prev;
+        const all = { layout, firstIndex: 0, lastIndex: n - 1, all: true };
+        previous.current = all;
+        return all;
+      }
+      // RTL scroll offsets are negative in the browser; the window is measured from inline start.
+      const [first, last] = visibleColumnRange(prefix, Math.abs(scrollLeft), containerWidth);
       if (
         prev !== undefined &&
         prev.layout === layout &&
+        !prev.all &&
         (n === 0 || (first >= prev.firstIndex && last <= prev.lastIndex))
       ) {
         return prev;
@@ -148,6 +186,7 @@ export const useHorizontalColumnWindow = <TRow>(
         layout,
         firstIndex: n === 0 ? 0 : Math.max(0, first - prefetchColumns),
         lastIndex: n === 0 ? -1 : Math.min(n - 1, last + prefetchColumns),
+        all: false,
       };
       previous.current = next;
       return next;
@@ -159,20 +198,30 @@ export const useHorizontalColumnWindow = <TRow>(
     selector,
     (a, b) => a.layout === b.layout && a.firstIndex === b.firstIndex && a.lastIndex === b.lastIndex,
   );
+  // The window indices as ONE number, so an unchanged window is `Object.is`-equal and a layout
+  // change alone (a resize with every column mounted) schedules no deferred re-render.
+  const key = selected.firstIndex * WINDOW_KEY_RADIX + (selected.lastIndex + 1);
+  const deferredKey = useDeferredValue(key);
+  const n = selected.layout.visibleMain.length;
+  let firstIndex = Math.floor(deferredKey / WINDOW_KEY_RADIX);
+  let lastIndex = (deferredKey % WINDOW_KEY_RADIX) - 1;
+  if (lastIndex > n - 1 || firstIndex > Math.max(0, n - 1)) {
+    // The deferred window does not fit the new layout (columns removed): use the urgent one.
+    firstIndex = selected.firstIndex;
+    lastIndex = selected.lastIndex;
+  }
+  const { layout } = selected;
   return useMemo(() => {
-    const prefix = mainPrefixOf(selected.layout);
+    const prefix = mainPrefixOf(layout);
     return {
-      layout: selected.layout,
-      window: {
-        firstIndex: selected.firstIndex,
-        lastIndex: selected.lastIndex,
-        offsets: prefix.offsets,
-        totalWidth: prefix.totalWidth,
-      },
-      mainColumns: selected.layout.visibleMain.slice(selected.firstIndex, selected.lastIndex + 1),
+      layout,
+      window: { firstIndex, lastIndex, offsets: prefix.offsets, totalWidth: prefix.totalWidth },
+      mainColumns: layout.visibleMain.slice(firstIndex, lastIndex + 1),
     };
-  }, [selected]);
+  }, [layout, firstIndex, lastIndex]);
 };
+
+const WINDOW_KEY_RADIX = 1 << 16;
 
 /** The CSS variable the body pane container carries; row strips translate by it (D-5). */
 export const SCROLL_X_VAR = "--bmesh-scroll-x";

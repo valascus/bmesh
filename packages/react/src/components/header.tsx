@@ -42,7 +42,7 @@ import type {
   MessageReader,
 } from "../types/bmesh-props";
 import { HeaderCell, type HeaderReorderEvent } from "./header-cell";
-import { useHorizontalColumnWindow, useScrollXPane } from "./horizontal-window";
+import { useHorizontalColumnWindow, useScrollXStrip } from "./horizontal-window";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
 export interface HeaderProps<TRow> {
@@ -115,8 +115,9 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     }),
     shallowEqual,
   );
-  // The header main pane is ONE pane container: one --bmesh-scroll-x write per frame (D-P2-1).
-  const scrollXPane = useScrollXPane();
+  // The header sits outside the Body scroller: its main strip is ONE container that follows the
+  // Body's native x-scroll with one transform write per frame (amended D-5).
+  const scrollXStrip = useScrollXStrip();
   // Slot contexts expose the snapshot (public API); read it fresh at render.
   const snapshot = api.getSnapshot();
   const {
@@ -378,9 +379,10 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
           ),
         )}
       </PinnedColumnPane>
-      <div ref={scrollXPane} className="bmesh-header-main">
+      <div className="bmesh-header-main">
         <div
-          className="bmesh-header-inner bmesh-row-strip"
+          ref={scrollXStrip}
+          className="bmesh-header-inner"
           style={{ width: horizontalWindow.totalWidth }}
         >
           {mainColumns.map((column, index) => {

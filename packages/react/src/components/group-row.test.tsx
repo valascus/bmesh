@@ -107,10 +107,9 @@ describe("<GroupRow>", () => {
         ?.getAttribute("data-bmesh-column-id"),
     ).toBe("amount");
     expect(screen.queryByText("10")).toBeNull();
-    // The strip follows the body pane container's one --bmesh-scroll-x write (D-P2-1): no
-    // per-strip transform.
+    // Group rows live in the Body scroller: native x-scroll moves them, no script writes a
+    // transform on the strip (amended D-5).
     const strip = document.querySelector<HTMLElement>(".bmesh-group-row-main .bmesh-row-inner");
-    expect(strip?.classList.contains("bmesh-row-strip")).toBe(true);
     expect(strip?.style.transform).toBe("");
   });
 

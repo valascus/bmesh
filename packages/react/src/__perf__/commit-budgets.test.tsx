@@ -16,7 +16,7 @@ import { useLayoutEffect, useState } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createGrid, interactionOf, type GridApi } from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
-import { mainPrefixOf, visibleColumnRange } from "../components/horizontal-window";
+import { columnBudgetFor, mainPrefixOf, visibleColumnRange } from "../components/horizontal-window";
 import { useGridApi } from "../hooks/use-grid-api";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import {
@@ -582,9 +582,17 @@ describe("P2 render layer gates (INV-9)", () => {
     const ctx = await mount();
     const api = ctx.api();
     const totalColumns = api.getSnapshot().columnLayout.visibleMain.length;
-    // The mounted column window is the visible columns plus the prefetch on each side.
-    const cellBudget = visibleColumnCount(api) + 2 * PREFETCH_COLUMNS;
-    expect(cellBudget).toBeLessThan(totalColumns);
+    // Adaptive column window (amended D-5): every column while they fit floor(1,400 / mounted
+    // rows); this 32-column fixture fits, so a row mounts all of its columns and h-scroll never
+    // re-windows. Wider grids mount the visible columns plus the prefetch on each side.
+    const { viewport, columnLayout } = api.getSnapshot();
+    const columnBudget = columnBudgetFor(viewport.containerHeight, viewport.rowHeight);
+    expect(totalColumns).toBeLessThanOrEqual(columnBudget);
+    const pinnedCount = columnLayout.visibleStart.length + columnLayout.visibleEnd.length;
+    const cellBudget =
+      totalColumns <= columnBudget
+        ? pinnedCount + totalColumns
+        : visibleColumnCount(api) + 2 * PREFETCH_COLUMNS;
 
     // PF-OVERSCAN: visible + 10 rows each side (+ retained: none yet).
     const bound = VISIBLE_ROWS + 20;
@@ -782,6 +790,10 @@ describe("P2 render layer gates (INV-9)", () => {
     const firstRow = bodyRows()[0]!;
     const cellsBefore = Array.from(firstRow.querySelectorAll("[role='gridcell']"));
     const pane = document.querySelector<HTMLElement>(".bmesh-viewport-spacer")!;
+    const styleOf = (element: Element): string => element.getAttribute("style") ?? "";
+    const rowStyles = () =>
+      bodyRows().map((row) => styleOf(row.querySelector(".bmesh-row-inner")!));
+    const stripStylesBefore = rowStyles();
 
     for (const left of [40, 120, 200]) {
       const tally = await measure(`T-RN-04 h-scroll ${left}px`, ctx.adapter, () =>
@@ -790,14 +802,23 @@ describe("P2 render layer gates (INV-9)", () => {
       expect(tally.commits, `scrollLeft ${left}`).toBe(0);
       expect(tally.renders.VirtualRow ?? 0).toBe(0);
       expect(tally.renders.CustomCell ?? 0).toBe(0);
-      // One CSS-variable write on the pane moves every row (D-5), not one write per row.
-      expect(pane.style.getPropertyValue("--bmesh-scroll-x")).toBe(`${-left}px`);
+      // Native Body x-scroll (amended D-5): no script writes a style on a body row, strip or
+      // cell, and no inherited custom property over row content.
+      expect(pane.style.getPropertyValue("--bmesh-scroll-x")).toBe("");
+      expect(rowStyles()).toEqual(stripStylesBefore);
     }
     // The very same cell elements are still mounted.
     expect(Array.from(firstRow.querySelectorAll("[role='gridcell']"))).toEqual(cellsBefore);
 
-    // Crossing the window edge does re-window the columns (the test is not vacuous), and the
-    // mounted cell count stays within the column window.
+    // A grid past the cell budget virtualises its columns: a tall viewport (more mounted rows)
+    // shrinks the budget below this fixture's column count. Crossing the window edge then does
+    // re-window the columns (the test is not vacuous), within the column window.
+    await act(async () => ctx.api().setViewport({ containerHeight: 4_000 }));
+    await settle();
+    const tall = ctx.api().getSnapshot().viewport;
+    expect(columnBudgetFor(tall.containerHeight, tall.rowHeight)).toBeLessThan(
+      ctx.api().getSnapshot().columnLayout.visibleMain.length,
+    );
     const crossing = await measure("T-RN-04 h-scroll across the window", ctx.adapter, () =>
       scrollTo(0, 1_500),
     );

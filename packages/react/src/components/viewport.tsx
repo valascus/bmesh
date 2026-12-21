@@ -17,7 +17,7 @@ import { gridSourceOf } from "../store/grid-source";
 import type { BMeshSlots, DetailRendererContext } from "../types/bmesh-props";
 import { Bands } from "./body/bands";
 import { BodyRows } from "./body/body-rows";
-import { useScrollXController, useScrollXPane } from "./horizontal-window";
+import { useScrollXController } from "./horizontal-window";
 
 /** Sizes only: no scroll offset is ever part of a React slice (D-5, PF-COMMITS). */
 const selectViewportSlice = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
@@ -83,13 +83,6 @@ export const Viewport = <TRow,>({
   /** The last scroll offsets this element reported (or was set to). */
   const domScroll = useRef({ top: 0, left: 0 });
   const scrollX = useScrollXController();
-  const spacerRef = useScrollXPane();
-  /**
-   * The rows layer is sticky at the inline start of the scroller and as wide as its client box, so
-   * the native horizontal scroll does not move the rows: only the one `--bmesh-scroll-x` write on
-   * the pane container does (D-5, D-P2-1). Without it rows moved twice (native + transform).
-   */
-  const layerRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<
     | {
         rowId: string;
@@ -109,8 +102,6 @@ export const Viewport = <TRow,>({
     const unmark = markViewportHost(api);
 
     const updateSize = () => {
-      const layer = layerRef.current;
-      if (layer) layer.style.inlineSize = `${element.clientWidth}px`;
       api.setViewport({
         containerHeight: element.clientHeight,
         containerWidth: element.clientWidth,
@@ -218,23 +209,17 @@ export const Viewport = <TRow,>({
       onScroll={handleScroll}
     >
       <Bands />
-      <div
-        ref={spacerRef}
-        className="bmesh-viewport-spacer"
-        style={{ height: innerHeight, width: innerWidth }}
-      >
-        <div ref={layerRef} className="bmesh-rows-layer">
-          <BodyRows<TRow>
-            interactions={interactions}
-            prefetchColumns={prefetchColumns}
-            renderDetail={renderDetail}
-            detailRowEstimatedHeight={detailRowEstimatedHeight}
-            detailRowMinHeight={detailRowMinHeight}
-            detailRowMaxHeight={detailRowMaxHeight}
-            actionsDisplayMax={actionsDisplayMax}
-            requestConfirm={requestConfirm}
-          />
-        </div>
+      <div className="bmesh-viewport-spacer" style={{ height: innerHeight, width: innerWidth }}>
+        <BodyRows<TRow>
+          interactions={interactions}
+          prefetchColumns={prefetchColumns}
+          renderDetail={renderDetail}
+          detailRowEstimatedHeight={detailRowEstimatedHeight}
+          detailRowMinHeight={detailRowMinHeight}
+          detailRowMaxHeight={detailRowMaxHeight}
+          actionsDisplayMax={actionsDisplayMax}
+          requestConfirm={requestConfirm}
+        />
       </div>
     </div>
   );

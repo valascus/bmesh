@@ -122,7 +122,7 @@ export const GroupRow = <TRow,>({
           )}
         </PinnedColumnPane>
         <div className="bmesh-row-main bmesh-group-row-main">
-          <div className="bmesh-row-inner bmesh-row-strip" style={{ width: horizontalTotalWidth }}>
+          <div className="bmesh-row-inner" style={{ width: horizontalTotalWidth }}>
             {columns.main.map((column, index) => (
               <div
                 key={column.id}
