@@ -18,11 +18,13 @@
  * from the value its subscribers were last notified with, so a getter call between a snapshot
  * change and its notification can never swallow the notification.
  */
-import type { GridApi, GridSnapshot, RenderRow } from "@bmesh/core";
-import { rowInteractionKey } from "../rendering/row-interaction-state";
-import type { GridSelectorState, GridSource, RowState, StructureView } from "./grid-source";
-
-const SEP = "\u0002";
+import {
+  createRowStateChannel,
+  type GridApi,
+  type GridSnapshot,
+  type RenderRow,
+} from "@bmesh/core";
+import type { GridSelectorState, GridSource, StructureView } from "./grid-source";
 
 const sameIds = (a: readonly string[], b: readonly string[]): boolean => {
   if (a === b) return true;
@@ -42,47 +44,9 @@ const stableJson = (value: unknown): string => {
   }
 };
 
-interface RowEntry {
-  snapshot: GridSnapshot<unknown> | undefined;
-  key: string;
-  state: RowState;
-  notifiedKey: string | undefined;
-  readonly listeners: Set<() => void>;
-}
-
-const highlightKey = (snapshot: GridSnapshot<unknown>, rowId: string): string => {
-  const set = snapshot.highlights.get(rowId);
-  if (set === undefined || set.size === 0) return "";
-  return [...set].sort().join(",");
-};
-
-const parseSpans = (spans: string): readonly (readonly [number, number])[] =>
-  spans === ""
-    ? []
-    : spans
-        .slice(0, -1)
-        .split(",")
-        .map((span) => {
-          const [start = "0", end = "0"] = span.split("-");
-          return [Number(start), Number(end)] as const;
-        });
-
-const rowStateFromKey = (key: string): RowState => {
-  const [interaction = "", highlights = ""] = key.split(SEP);
-  const [selected = "0", focused = "", spans = ""] = interaction.split("\u0001");
-  return {
-    selected: selected === "1",
-    focusedColumnId: focused === "" ? undefined : focused,
-    open: false,
-    highlights: highlights === "" ? [] : highlights.split(","),
-    rangeSpans: parseSpans(spans),
-    editing: false,
-    band: "data",
-  };
-};
-
-const rowKey = (snapshot: GridSnapshot<unknown>, rowId: string): string =>
-  `${rowInteractionKey(snapshot, rowId)}${SEP}${highlightKey(snapshot, rowId)}`;
+/** The open row, once core exposes it (P2 (c) `interaction/open-row.ts`); feature-detected. */
+const openRowOf = (api: GridApi<unknown>): string | undefined =>
+  (api as { getOpenRow?: () => string | undefined }).getOpenRow?.();
 
 export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow> => {
   type Snap = GridSnapshot<TRow>;
@@ -132,37 +96,11 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     return structure;
   };
 
-  // ── row state ──
-  const rows = new Map<string, RowEntry>();
-  const entryOf = (rowId: string): RowEntry => {
-    let entry = rows.get(rowId);
-    if (entry === undefined) {
-      entry = {
-        snapshot: undefined,
-        key: "",
-        state: rowStateFromKey(""),
-        notifiedKey: undefined,
-        listeners: new Set(),
-      };
-      rows.set(rowId, entry);
-    }
-    return entry;
-  };
-  const syncRow = (rowId: string, entry: RowEntry): void => {
-    const snapshot = api.getSnapshot() as GridSnapshot<unknown>;
-    if (entry.snapshot === snapshot) return;
-    entry.snapshot = snapshot;
-    const key = rowKey(snapshot, rowId);
-    if (key !== entry.key) {
-      entry.key = key;
-      entry.state = rowStateFromKey(key);
-    }
-  };
-  const getRowState = (rowId: string): RowState => {
-    const entry = entryOf(rowId);
-    syncRow(rowId, entry);
-    return entry.state;
-  };
+  // ── row state (core channel over the snapshot) ──
+  const rowState = createRowStateChannel(
+    () => api.getSnapshot(),
+    () => ({ openRowId: openRowOf(api as GridApi<unknown>) }),
+  );
 
   // ── selector state ──
   let selectorState: GridSelectorState<TRow> | undefined;
@@ -199,7 +137,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       selection,
       selectionCount: stable("selectionCount", selectionCount),
       focusedCell: stable("focusedCell", snapshot.focusedCell),
-      openRowId: undefined,
+      openRowId: openRowOf(api as GridApi<unknown>),
       columns: snapshot.columnLayout,
       sort: stable("sort", state.sort ?? []),
       groupBy: stable("groupBy", state.groupBy ?? []),
@@ -255,18 +193,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
         pending.push(...structureListeners);
       }
     }
-    for (const [rowId, entry] of rows) {
-      if (entry.listeners.size === 0) {
-        // An unsubscribed lookup is kept only until the next snapshot (identity-stable getter).
-        rows.delete(rowId);
-        continue;
-      }
-      syncRow(rowId, entry);
-      if (entry.key !== entry.notifiedKey) {
-        entry.notifiedKey = entry.key;
-        pending.push(...entry.listeners);
-      }
-    }
+    rowState.publish();
     if (chromeListeners.size > 0) {
       const next = getSelectorState();
       if (next !== notifiedSelector) {
@@ -325,12 +252,17 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       notifiedStructure ??= getStructure();
       return addTo(structureListeners, cb);
     },
-    getRowState,
+    getRowState: rowState.getRowState,
     subscribeRowState(rowId, cb) {
-      const entry = entryOf(rowId);
-      syncRow(rowId, entry);
-      entry.notifiedKey ??= entry.key;
-      return addTo(entry.listeners, cb, () => rows.delete(rowId));
+      const off = rowState.subscribeRowState(rowId, cb);
+      retain();
+      let active = true;
+      return () => {
+        if (!active) return;
+        active = false;
+        off();
+        release();
+      };
     },
     subscribeCell: (rowId, columnId, cb) => api.subscribeCell(rowId, columnId, cb),
     getSelectorState,

@@ -118,7 +118,9 @@ describe("<Viewport>", () => {
       </BMeshProvider>,
     );
 
-    const spacer = screen.getByRole("rowgroup").firstElementChild as HTMLElement | null;
+    const spacer = screen
+      .getByRole("rowgroup")
+      .querySelector<HTMLElement>(".bmesh-viewport-spacer");
     expect(spacer?.style.height).toBe("3200px");
     expect(spacer?.style.width).toBe("800px");
   });
@@ -162,7 +164,9 @@ describe("<Viewport>", () => {
       </BMeshProvider>,
     );
 
-    const spacer = screen.getByRole("rowgroup").firstElementChild as HTMLElement | null;
+    const spacer = screen
+      .getByRole("rowgroup")
+      .querySelector<HTMLElement>(".bmesh-viewport-spacer");
     expect(spacer?.style.height).toBe("352px");
   });
 
@@ -204,7 +208,9 @@ describe("<Viewport>", () => {
       </BMeshProvider>,
     );
 
-    const spacer = screen.getByRole("rowgroup").firstElementChild as HTMLElement | null;
+    const spacer = screen
+      .getByRole("rowgroup")
+      .querySelector<HTMLElement>(".bmesh-viewport-spacer");
     expect(spacer?.style.height).toBe("3264px");
   });
 });

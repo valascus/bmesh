@@ -4,7 +4,36 @@ import { act, cleanup, render } from "@testing-library/react";
 import { createGrid, InMemoryAdapter } from "@bmesh/core";
 import { createManualScheduler } from "@bmesh/core/testing";
 import { BMesh } from "./bmesh";
-import { DefaultTextCell } from "./default-text-cell";
+import { useLayoutEffect, useRef } from "react";
+import type { GridApi } from "@bmesh/core";
+import { createHostCellWriter } from "./body/row-cells";
+
+/** A host-element default cell written by its row's text writer (the VirtualRow path). */
+const HostCell = ({
+  api,
+  rowId,
+  columnId,
+}: {
+  api: GridApi<Row>;
+  rowId: string;
+  columnId: string;
+}) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const writer = createHostCellWriter(api, rowId, ref.current!);
+    writer.sync();
+    const off = api.subscribeRow(rowId, () => writer.update());
+    return () => {
+      off();
+      writer.dispose();
+    };
+  }, [api, rowId]);
+  return (
+    <div ref={ref} data-bmesh-row-id={rowId}>
+      <div data-bmesh-column-id={columnId} data-bmesh-host-text="" />
+    </div>
+  );
+};
 
 interface Row {
   id: string;
@@ -33,28 +62,14 @@ const drain = async (scheduler: ReturnType<typeof createManualScheduler>): Promi
 };
 
 describe("cell re-formats on setLocale", () => {
-  it("updates a mounted DefaultTextCell text after setLocale without recreating the grid", async () => {
+  it("updates a mounted host cell text after setLocale without recreating the grid", async () => {
     const scheduler = createManualScheduler();
     const grid = makeGrid(scheduler);
     await act(async () => {
       await drain(scheduler);
     });
 
-    const { container } = render(
-      <DefaultTextCell
-        api={grid}
-        rowId="0"
-        columnId="amount"
-        columnType="number"
-        crossField={false}
-        ariaColIndex={1}
-        ariaSelected={false}
-        ariaCurrent={false}
-        className="bmesh-cell"
-        dataFocused={false}
-        interactions={{}}
-      />,
-    );
+    const { container } = render(<HostCell api={grid} rowId="0" columnId="amount" />);
 
     const before = container.textContent;
     // Sanity: the en-US default formatting produced a non-empty grouped number.
@@ -121,21 +136,7 @@ describe("cell re-formats on setLocale", () => {
     });
 
     // Mount a fresh cell only AFTER setLocale (mirrors a cell scrolling into view post-change).
-    const { container } = render(
-      <DefaultTextCell
-        api={grid}
-        rowId="0"
-        columnId="amount"
-        columnType="number"
-        crossField={false}
-        ariaColIndex={1}
-        ariaSelected={false}
-        ariaCurrent={false}
-        className="bmesh-cell"
-        dataFocused={false}
-        interactions={{}}
-      />,
-    );
+    const { container } = render(<HostCell api={grid} rowId="0" columnId="amount" />);
 
     expect(container.textContent).toBe("1.234,5");
     // The snapshot itself must also carry the new locale for snapshot-reading (custom) cells.

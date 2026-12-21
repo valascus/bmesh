@@ -1,22 +1,21 @@
 import type { ReactNode, UIEvent } from "react";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { computeRenderRowMetrics, type GridSnapshot, type RenderRow } from "@bmesh/core";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
-import { shallowEqual, useGridSelector } from "../hooks/use-grid-selector";
+import { shallowEqual, useSnapshotSelector } from "../hooks/use-grid-selector";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
+import { gridSourceOf } from "../store/grid-source";
 import type { BMeshSlots, DetailRendererContext } from "../types/bmesh-props";
-import { useScrollXController } from "./horizontal-window";
-import { RowPool } from "./row-pool";
+import { Bands } from "./body/bands";
+import { BodyRows } from "./body/body-rows";
+import { useScrollXController, useScrollXPane } from "./horizontal-window";
 
+/** Sizes only: no scroll offset is ever part of a React slice (D-5, PF-COMMITS). */
 const selectViewportSlice = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
-  scrollTop: snapshot.viewport.scrollTop,
   rowHeight: snapshot.viewport.rowHeight,
-  rows: snapshot.rows,
   renderRowMetrics: snapshot.renderRowMetrics,
-  rowsStartIndex: snapshot.rowsStartIndex,
-  rowsStartOffset: snapshot.rowsStartOffset,
-  scrollHeight: snapshot.scrollHeight,
   totalCount: snapshot.totalCount,
+  scrollHeight: snapshot.scrollHeight,
   totalWidth: snapshot.columnLayout.totalWidth,
 });
 
@@ -40,6 +39,12 @@ const getAnchorRowId = <TRow,>(rows: readonly RenderRow<TRow>[]): string | undef
   return rows[0]?.rowId;
 };
 
+/**
+ * The Body viewport. Scroll goes DOM → `api.setViewport` → core (rAF) → structure; React commits
+ * only when the row-id window changes (D-5). Programmatic scrolls (core moved `scrollTop`) reach
+ * the element through the scroll channel, compared with the last offset this element reported —
+ * never with a layout read.
+ */
 export const Viewport = <TRow,>({
   interactions,
   prefetchColumns = 3,
@@ -51,9 +56,18 @@ export const Viewport = <TRow,>({
   requestConfirm,
 }: ViewportProps<TRow>) => {
   const api = useGridApiContext<TRow>();
-  const view = useGridSelector(api, selectViewportSlice<TRow>, shallowEqual);
+  const source = gridSourceOf(api);
+  const view = useSnapshotSelector(api, selectViewportSlice<TRow>, shallowEqual);
+  const structure = useSyncExternalStore(
+    source.subscribeStructure,
+    source.getStructure,
+    source.getStructure,
+  );
   const containerRef = useRef<HTMLDivElement>(null);
+  /** The last scroll offsets this element reported (or was set to). */
+  const domScroll = useRef({ top: 0, left: 0 });
   const scrollX = useScrollXController();
+  const spacerRef = useScrollXPane();
   const anchorRef = useRef<
     | {
         rowId: string;
@@ -84,73 +98,81 @@ export const Viewport = <TRow,>({
     return () => observer.disconnect();
   }, [api, scrollX]);
 
-  useLayoutEffect(() => {
-    const element = containerRef.current;
-    if (!element) return;
-    // Only push core->DOM when they diverge (programmatic scroll). User scrolls already match.
-    if (element.scrollTop !== view.scrollTop) {
-      element.scrollTop = view.scrollTop;
-    }
-  }, [view.scrollTop]);
+  // Core → DOM for programmatic scrolls, outside React. User scrolls already match (the element
+  // reported them), so the common path writes nothing and reads no layout.
+  useEffect(() => {
+    const sync = () => {
+      const element = containerRef.current;
+      if (!element) return;
+      const { top } = source.getScroll();
+      if (top !== domScroll.current.top) {
+        domScroll.current = { ...domScroll.current, top };
+        element.scrollTop = top;
+      }
+    };
+    sync();
+    return source.subscribeScroll(sync);
+  }, [source]);
 
   const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     const scrollTop = event.currentTarget.scrollTop;
     const scrollLeft = event.currentTarget.scrollLeft;
+    domScroll.current = { top: scrollTop, left: scrollLeft };
     scrollX?.set(scrollLeft);
     api.setViewport({ scrollTop, scrollLeft });
   };
 
+  const rows = structure.rows;
   const rowMetrics = useMemo(
     () =>
       view.renderRowMetrics ??
-      computeRenderRowMetrics(view.rows, (row: RenderRow<TRow>) =>
+      computeRenderRowMetrics(rows, (row: RenderRow<TRow>) =>
         row.kind === "detail" ? detailRowEstimatedHeight : view.rowHeight,
       ),
-    [detailRowEstimatedHeight, view.renderRowMetrics, view.rows, view.rowHeight],
+    [detailRowEstimatedHeight, view.renderRowMetrics, rows, view.rowHeight],
   );
 
   // Scroll anchoring (INV-24): when rows above the anchor change height (measured detail rows)
-  // without a scroll, keep the anchor row at the same screen position. Rows are positioned from
-  // the projected metrics, so the anchor's offset comes from the metrics — no layout read
-  // (a `getBoundingClientRect` per scroll commit forced a synchronous layout every frame).
-  const rowsStartOffset = view.rowsStartOffset ?? view.rowsStartIndex * view.rowHeight;
+  // without a scroll, keep the anchor row at the same screen position. Offsets come from the
+  // projected metrics; the scroll offset from the channel — no layout read.
+  const rowsStartOffset = structure.startOffset;
   useLayoutEffect(() => {
     const viewportElement = containerRef.current;
     if (!viewportElement) return;
+    const scrollTop = source.getScroll().top;
     const offsetOf = (rowId: string): number | undefined => {
-      const index = view.rows.findIndex((row) => row.rowId === rowId);
+      const index = rows.findIndex((row) => row.rowId === rowId);
       return index === -1 ? undefined : rowsStartOffset + (rowMetrics.offsets[index] ?? 0);
     };
 
     const previous = anchorRef.current;
     if (
       previous &&
-      previous.scrollTop === view.scrollTop &&
+      previous.scrollTop === scrollTop &&
       previous.totalHeight !== rowMetrics.totalHeight
     ) {
       const offset = offsetOf(previous.rowId);
       const delta = offset === undefined ? 0 : offset - previous.offset;
       if (delta !== 0) {
-        viewportElement.scrollTop += delta;
-        api.setViewport({
-          scrollTop: viewportElement.scrollTop,
-          scrollLeft: viewportElement.scrollLeft,
-        });
+        const next = scrollTop + delta;
+        viewportElement.scrollTop = next;
+        domScroll.current = { ...domScroll.current, top: next };
+        api.setViewport({ scrollTop: next, scrollLeft: domScroll.current.left });
       }
     }
 
-    const anchorRowId = getAnchorRowId(view.rows);
+    const anchorRowId = getAnchorRowId(rows);
     const anchorOffset = anchorRowId !== undefined ? offsetOf(anchorRowId) : undefined;
     anchorRef.current =
       anchorRowId !== undefined && anchorOffset !== undefined
         ? {
             rowId: anchorRowId,
             offset: anchorOffset,
-            scrollTop: view.scrollTop,
+            scrollTop: source.getScroll().top,
             totalHeight: rowMetrics.totalHeight,
           }
         : undefined;
-  }, [api, rowMetrics, rowsStartOffset, view.rows, view.scrollTop]);
+  }, [api, source, rowMetrics, rowsStartOffset, rows]);
 
   const knownTotalHeight =
     view.scrollHeight ?? (view.totalCount !== undefined ? view.totalCount * view.rowHeight : 0);
@@ -166,8 +188,13 @@ export const Viewport = <TRow,>({
       onScroll={handleScroll}
       onKeyDown={interactions.onViewportKeyDown}
     >
-      <div className="bmesh-viewport-spacer" style={{ height: innerHeight, width: innerWidth }}>
-        <RowPool<TRow>
+      <Bands />
+      <div
+        ref={spacerRef}
+        className="bmesh-viewport-spacer"
+        style={{ height: innerHeight, width: innerWidth }}
+      >
+        <BodyRows<TRow>
           interactions={interactions}
           prefetchColumns={prefetchColumns}
           renderDetail={renderDetail}

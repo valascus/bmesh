@@ -418,3 +418,6 @@ export type {
   PrefetchDirection,
   ResolveBlockCachePolicyContext,
 } from "./fetch/block-cache";
+// P2 (a) row-state channel; internal to the React layer until core wires `api.subscribeRowState`.
+export { createRowStateChannel } from "./store/row-state";
+export type { RowState, RowStateChannel, RowStateExtras } from "./store/row-state";

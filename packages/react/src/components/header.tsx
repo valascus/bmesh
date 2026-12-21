@@ -33,7 +33,7 @@ import { handleHeaderContextMenu } from "../interactions/context-menu-events";
 import { cssEscape } from "../interactions/css-escape";
 import { readMessage } from "../i18n/read-message";
 import { useGridApiContext } from "../hooks/use-grid-api-context";
-import { shallowEqual, useGridSelector } from "../hooks/use-grid-selector";
+import { shallowEqual, useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
 import type {
   BMeshSlots,
   ColumnFilterSlotContext,

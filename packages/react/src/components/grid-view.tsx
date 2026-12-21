@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { GridApi, GridQueryState, GridSnapshot } from "@bmesh/core";
 import { computeAriaColCount, gridAriaAttrs, resolveGridRole } from "../aria/aria-attrs";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
-import { shallowEqual, useGridSelector } from "../hooks/use-grid-selector";
+import { shallowEqual, useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
 import {
   createDebouncedAnnouncer,
   formatLiveAnnouncement,

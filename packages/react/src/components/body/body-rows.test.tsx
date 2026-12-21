@@ -2,10 +2,10 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot, NormalizedColumn } from "@bmesh/core";
-import { BMeshProvider } from "../hooks/use-grid-api-context";
-import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
-import { RowElementMapProvider } from "../intent/row-element-map";
-import { RowPool } from "./row-pool";
+import { BMeshProvider } from "../../hooks/use-grid-api-context";
+import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
+import { RowElementMapProvider } from "../../intent/row-element-map";
+import { BodyRows } from "./body-rows";
 
 interface Row {
   id: string;
@@ -58,7 +58,7 @@ const makeSnapshot = (row: Row, rowsStartIndex: number): GridSnapshot<Row> => ({
   selection: { kind: "explicit", rowIds: new Set() },
 });
 
-describe("<RowPool>", () => {
+describe("<BodyRows>", () => {
   it("keys rows by id: a new row mounts with its own row and column aria indexes", () => {
     let snapshot = makeSnapshot({ id: "r1", amount: 10, status: "open" }, 0);
     const listeners = new Set<() => void>();
@@ -87,7 +87,7 @@ describe("<RowPool>", () => {
     render(
       <BMeshProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
-          <RowPool<Row> interactions={interactions} />
+          <BodyRows<Row> interactions={interactions} />
         </RowElementMapProvider>
       </BMeshProvider>,
     );
@@ -155,7 +155,7 @@ describe("<RowPool>", () => {
     render(
       <BMeshProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
-          <RowPool<Row>
+          <BodyRows<Row>
             interactions={interactions}
             renderDetail={({ row: detailRow }) => <span>Audit {detailRow.id}</span>}
             detailRowEstimatedHeight={80}
@@ -211,7 +211,7 @@ describe("<RowPool>", () => {
     render(
       <BMeshProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
-          <RowPool<Row> interactions={interactions} />
+          <BodyRows<Row> interactions={interactions} />
         </RowElementMapProvider>
       </BMeshProvider>,
     );
@@ -253,7 +253,7 @@ describe("<RowPool>", () => {
     render(
       <BMeshProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
-          <RowPool<Row> interactions={interactions} renderDetail={() => <span>Audit</span>} />
+          <BodyRows<Row> interactions={interactions} renderDetail={() => <span>Audit</span>} />
         </RowElementMapProvider>
       </BMeshProvider>,
     );
@@ -287,7 +287,7 @@ describe("<RowPool>", () => {
       const { unmount } = render(
         <BMeshProvider value={{ api: makeApi(snapshot), customRenderers: {} } as never}>
           <RowElementMapProvider value={new Map()}>
-            <RowPool<Row> interactions={interactions} />
+            <BodyRows<Row> interactions={interactions} />
           </RowElementMapProvider>
         </BMeshProvider>,
       );
@@ -333,7 +333,7 @@ describe("<RowPool>", () => {
     render(
       <BMeshProvider value={{ api, customRenderers: {} } as never}>
         <RowElementMapProvider value={new Map()}>
-          <RowPool<Row> interactions={handlers} />
+          <BodyRows<Row> interactions={handlers} />
         </RowElementMapProvider>
       </BMeshProvider>,
     );
