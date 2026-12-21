@@ -1,13 +1,16 @@
 import type { ReactNode } from "react";
 import {
   memo,
+  startTransition,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   computeRenderRowMetrics,
   type GridApi,
@@ -24,7 +27,12 @@ import { gridSourceOf, type GridSelectorState, type StructureView } from "../../
 import type { BMeshSlots, DetailRendererContext } from "../../types/bmesh-props";
 import { DetailRow } from "../detail-row";
 import { GroupRow, type GroupRowProps } from "../group-row";
-import { useHorizontalColumnWindow } from "../horizontal-window";
+import {
+  mainPrefixOf,
+  useHorizontalColumnWindow,
+  useScrollXController,
+  visibleColumnRange,
+} from "../horizontal-window";
 import { useRetainedRow } from "./retained-rows";
 import {
   BodyContext,
@@ -59,6 +67,24 @@ const GroupRowItem = memo(GroupRowItemImpl) as typeof GroupRowItemImpl;
 
 const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
 
+/**
+ * Visible-first commits (phase v2-02 §4.2, PF-MOUNT / PF-SCROLL). A row that enters the window
+ * mounts only the columns the viewport shows (plus one each side); the rest of the column window
+ * fills in ONE non-urgent commit once the window has been still for `FILL_DELAY_MS`. A "cold"
+ * commit (mount, a query change, a jump: more than `COLD_ROWS` rows enter at once) also leaves out
+ * the entering overscan rows until that fill. A horizontal scroll with unfilled rows fills them
+ * synchronously, before the frame paints, so h-scroll never meets a missing column.
+ */
+const FILL_DELAY_MS = 120;
+const COLD_ROWS = 15;
+
+interface SeenRow {
+  /** The fill epoch the row entered in: the row is filled once the epoch moves past it. */
+  readonly epoch: number;
+  /** Entered in a cold commit: left out while outside the visible rows and unfilled. */
+  readonly cold: boolean;
+}
+
 /** Everything the body reads besides the structure; none of it moves on scroll. */
 const selectBodyEnv = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
   renderRowMetrics: snapshot.renderRowMetrics,
@@ -90,6 +116,8 @@ const BodyRowsImpl = <TRow,>({
   actionsDisplayMax,
   requestConfirm,
 }: BodyRowsProps<TRow>) => {
+  // Reads the live viewport during render (visible-first slices); must not be memoised.
+  "use no memo";
   const api = useGridApiContext<TRow>();
   const source = gridSourceOf(api);
   const rowMap = useRowElementMap();
@@ -223,6 +251,41 @@ const BodyRowsImpl = <TRow,>({
 
   const retained = useRetainedRow(api, structure.windowRowIds, rowRegistry, pinnedTopCount);
 
+  // --- Visible-first fill state ---------------------------------------------------------------
+  const scrollX = useScrollXController();
+  const [fillEpoch, setFillEpoch] = useState(1);
+  const [seen] = useState(() => new Map<string, SeenRow>());
+  const pendingRef = useRef(false);
+  const viewport = api.getSnapshot().viewport;
+  const fullFirst = columnWindow.firstIndex;
+  const fullLast = columnWindow.lastIndex;
+  let partialFirst = fullFirst;
+  let partialLast = fullLast;
+  if (viewport.containerWidth > 0 && fullLast >= fullFirst) {
+    const [first, last] = visibleColumnRange(
+      mainPrefixOf(layout),
+      Math.abs(viewport.scrollLeft),
+      viewport.containerWidth,
+    );
+    partialFirst = Math.min(fullLast, Math.max(fullFirst, first - 1));
+    partialLast = Math.max(partialFirst, Math.min(fullLast, last + 1));
+  }
+  const partialWindow = useMemo(
+    () => [partialFirst, partialLast] as const,
+    [partialFirst, partialLast],
+  );
+  const visibleTop = viewport.scrollTop - rowHeight;
+  const visibleBottom = viewport.scrollTop + viewport.containerHeight + rowHeight;
+  let entering = 0;
+  for (const row of rows) {
+    if (row.kind === "data" && row.rowId !== undefined && !seen.has(row.rowId)) entering += 1;
+  }
+  const cold = entering > COLD_ROWS;
+  const inWindow = new Set<string>();
+  let pending = false;
+  let pendingCold = false;
+  // --------------------------------------------------------------------------------------------
+
   // One keyed array for window rows AND the retained row: a focused row crossing the window edge
   // keeps its element (React moves it by key), so DOM focus survives (INV-12).
   const items: ReactNode[] = rows.map((row, index) => {
@@ -272,6 +335,19 @@ const BodyRowsImpl = <TRow,>({
       );
     }
     if (row.rowId === undefined) return null;
+    inWindow.add(row.rowId);
+    let entry = seen.get(row.rowId);
+    if (entry === undefined) {
+      entry = { epoch: fillEpoch, cold };
+      seen.set(row.rowId, entry);
+    }
+    const filled = entry.epoch < fillEpoch;
+    if (!filled) {
+      pending = true;
+      if (entry.cold) pendingCold = true;
+      // A cold commit leaves its entering overscan rows to the fill.
+      if (entry.cold && (top + height <= visibleTop || top >= visibleBottom)) return null;
+    }
     return (
       <VirtualRow
         key={row.rowId}
@@ -279,10 +355,37 @@ const BodyRowsImpl = <TRow,>({
         top={top}
         height={height}
         columnLayoutVersion={structure.columnLayoutVersion}
-        columnWindow={columnWindowTuple}
+        columnWindow={filled ? columnWindowTuple : partialWindow}
       />
     );
   });
+  for (const rowId of seen.keys()) if (!inWindow.has(rowId)) seen.delete(rowId);
+  pendingRef.current = pending;
+
+  // The fill: one non-urgent commit, re-armed by every commit. After a cold commit it runs once
+  // the window has been still for FILL_DELAY_MS; rows that entered one by one during a scroll fill
+  // when the browser is idle (never inside a scroll frame), or on the first horizontal scroll.
+  useEffect(() => {
+    if (!pending) return;
+    const fill = () => startTransition(() => setFillEpoch((epoch) => epoch + 1));
+    if (pendingCold) {
+      const timer = setTimeout(fill, FILL_DELAY_MS);
+      return () => clearTimeout(timer);
+    }
+    if (typeof requestIdleCallback !== "function") return;
+    const handle = requestIdleCallback(fill);
+    return () => cancelIdleCallback(handle);
+  });
+
+  // A horizontal scroll fills before the frame paints: no missing column inside the viewport.
+  useEffect(() => {
+    if (scrollX === null) return;
+    return scrollX.subscribe(() => {
+      if (!pendingRef.current) return;
+      pendingRef.current = false;
+      queueMicrotask(() => flushSync(() => setFillEpoch((epoch) => epoch + 1)));
+    });
+  }, [scrollX]);
   if (retained !== undefined) {
     items.push(
       <VirtualRow

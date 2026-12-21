@@ -20,6 +20,7 @@ export const renderPaneCells = <TRow,>(
   rowId: string,
   pane: "start" | "main" | "end",
   columns: readonly NormalizedColumn<TRow>[],
+  mainFirstIndex: number = ctx.layoutColumns.mainFirstIndex,
 ): ReactNode[] => {
   const { layoutColumns } = ctx;
   const startCount = layoutColumns.start.length;
@@ -28,7 +29,7 @@ export const renderPaneCells = <TRow,>(
       pane === "start"
         ? index + 1
         : pane === "main"
-          ? startCount + layoutColumns.mainFirstIndex + index + 1
+          ? startCount + mainFirstIndex + index + 1
           : startCount + layoutColumns.totalMainCount + index + 1;
     const style: CSSProperties | undefined =
       pane === "main"

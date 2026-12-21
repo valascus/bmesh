@@ -241,6 +241,8 @@ export interface ScrollXController {
   detachPane(element: HTMLElement): void;
   set(scrollLeft: number): void;
   get(): number;
+  /** Called synchronously on every offset change (before the frame paints). */
+  subscribe(listener: (scrollLeft: number) => void): () => void;
 }
 
 const transformFor = (scrollLeft: number): string =>
@@ -250,6 +252,7 @@ export const createScrollXController = (): ScrollXController => {
   let scrollLeft = 0;
   const strips = new Set<HTMLElement>();
   const panes = new Set<HTMLElement>();
+  const listeners = new Set<(scrollLeft: number) => void>();
   const writePane = (element: HTMLElement): void => {
     element.style.setProperty(SCROLL_X_VAR, `${-scrollLeft}px`);
   };
@@ -274,8 +277,15 @@ export const createScrollXController = (): ScrollXController => {
       const transform = transformFor(next);
       for (const element of strips) element.style.transform = transform;
       for (const element of panes) writePane(element);
+      for (const listener of listeners) listener(next);
     },
     get: () => scrollLeft,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
   };
 };
 

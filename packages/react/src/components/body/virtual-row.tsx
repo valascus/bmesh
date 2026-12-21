@@ -154,6 +154,14 @@ const VirtualRowImpl = ({
   // Pointer, click, context-menu and focus handling are delegated on the Grid element
   // (P2 stream (c), `interactions/delegated-events.ts`).
 
+  // Visible-first (§4.2): a row may mount a slice of the main window (`columnWindow` narrower than
+  // the context's window); BodyRows widens it in a later non-urgent commit.
+  const [windowFirst, windowLast] = columnWindow;
+  const sliceFrom = Math.max(0, windowFirst - layoutColumns.mainFirstIndex);
+  const sliceTo = windowLast - layoutColumns.mainFirstIndex + 1;
+  const isSlice = sliceFrom > 0 || sliceTo < layoutColumns.main.length;
+  const mainColumns = isSlice ? layoutColumns.main.slice(sliceFrom, sliceTo) : layoutColumns.main;
+
   return (
     <div className="bmesh-row-positioner" style={{ height, transform: `translateY(${top}px)` }}>
       <div ref={setRef} role="row" tabIndex={-1} data-bmesh-row-id={rowId} className="bmesh-row">
@@ -162,7 +170,13 @@ const VirtualRowImpl = ({
         </PinnedColumnPane>
         <div className="bmesh-row-main">
           <div className="bmesh-row-inner" style={{ width: ctx.totalWidth }}>
-            {renderPaneCells(ctx, rowId, "main", layoutColumns.main)}
+            {renderPaneCells(
+              ctx,
+              rowId,
+              "main",
+              mainColumns,
+              layoutColumns.mainFirstIndex + sliceFrom,
+            )}
           </div>
         </div>
         <PinnedColumnPane side="end">
