@@ -23,6 +23,8 @@ import "./perf.css";
 
 const ROW_HEIGHT = 28;
 
+let rowsFetched = 0;
+
 const withLatency = (adapter: SyntheticAdapter, latencyMs: number): Adapter<PerfRow> => {
   if (latencyMs <= 0) return adapter;
   return {
@@ -31,7 +33,15 @@ const withLatency = (adapter: SyntheticAdapter, latencyMs: number): Adapter<Perf
     subscribe: adapter.subscribe!.bind(adapter),
     getRows: (query, ctx) =>
       new Promise((resolve) => {
-        setTimeout(() => resolve(adapter.getRows(query, ctx)), latencyMs);
+        setTimeout(() => {
+          const result = adapter.getRows(query, ctx);
+          // Counts rows for PF-VS without changing what the grid receives (same promise).
+          void result.then((r) => {
+            const value = (r as { ok: boolean; value?: { rows?: readonly unknown[] } }).value;
+            rowsFetched += value?.rows?.length ?? 0;
+          });
+          resolve(result);
+        }, latencyMs);
       }),
   };
 };
@@ -86,6 +96,7 @@ const host: PerfHost = {
     });
     sortDesc = false;
     filterOn = false;
+    rowsFetched = 0;
     root = createRoot(document.getElementById("root")!);
     root.render(<Grid options={options} />);
   },
@@ -108,6 +119,21 @@ const host: PerfHost = {
     );
   },
   requests: () => adapter?.calls ?? 0,
+  rowsFetched: () => rowsFetched,
+  realRowsAround(index) {
+    const box = viewport()?.getBoundingClientRect();
+    if (!box) return false;
+    let visible = 0;
+    for (const row of dataRows()) {
+      const rect = row.getBoundingClientRect();
+      if (rect.bottom <= box.top || rect.top >= box.bottom) continue;
+      const text = row.querySelector('[role="gridcell"]')?.textContent ?? "";
+      const at = Number(row.getAttribute("data-bmesh-row-id")?.slice(1));
+      if (text === "" || !(Math.abs(at - index) <= 50)) return false;
+      visible += 1;
+    }
+    return visible >= 20;
+  },
   interactions: {
     prepareFocus() {
       const rows = dataRows();

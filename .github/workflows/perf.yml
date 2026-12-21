@@ -1,9 +1,11 @@
 name: Perf Contract
 
-# Master plan 10.4. A metric becomes a gate in the phase that owns it (perf/budgets.ts). Gating from
-# P1: PF-BUNDLE (T-BN-07), PF-FETCH-0/DUP/QUERY (T-PF-10) and PF-BURST (T-BN-03 bench). The
-# measurement steps of metrics that do not gate yet stay `continue-on-error`; the compare step fails
-# the job on any gating breach or on a gating metric without data.
+# Master plan 10.4. A metric becomes a gate in the phase that owns it (perf/budgets.ts). Gating:
+# PF-BUNDLE (T-BN-07; consumer bundle, caps plus the +2% ratchet, never off), PF-FETCH-0/DUP/QUERY
+# (T-PF-10), PF-BURST (T-BN-03 bench) and the PF-MOUNT regression gate. The measurement steps of
+# metrics that do not gate yet stay `continue-on-error`; the compare step fails the job on any gating
+# breach or on a gating metric without data. PF-VS (perf/vs-server.ts, 10.6) runs at phase exits and
+# nightly, not here: 2 x 5 interleaved runs exceed this job's 10-minute budget.
 
 on:
   push:
@@ -34,8 +36,15 @@ jobs:
       - name: Build packages
         run: bun run build:packages
 
-      # The one gating step: core gzip <= baseline + 15%, react <= baseline + 10% (R-NFR-07).
-      - name: Bundle size gate (PF-BUNDLE)
+      # PF-BUNDLE measurement (R-NFR-07): the consumer bundle (minified, tree-shaken, production, React
+      # external). This step must succeed; the gate itself (caps, +2% ratchet) is the compare step.
+      - name: Consumer bundle (PF-BUNDLE)
+        run: |
+          mkdir -p perf/results
+          bun perf/consumer-bundle.ts --json perf/results/consumer-bundle.json
+
+      # Whole-dist gzip: report only since the council v2-budgets amendment. It never fails the job.
+      - name: Whole-dist bundle report (not gating)
         run: bun perf/check-bundle.ts
 
       - name: Core benchmarks

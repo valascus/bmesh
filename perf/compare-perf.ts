@@ -8,9 +8,45 @@
  * vs the baseline and (3) the regression of the metric's p95 (or other `regressionKey`) vs the baseline. A failure
  * of a `gating` budget exits 1; non-gating budgets only warn. Prints a table.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { PERF_BUDGETS, type PerfBudget } from "./budgets.ts";
 import { extractMetrics, type MetricEntry, type PerfSnapshot } from "./metrics.ts";
+
+/**
+ * PF-BUNDLE's baseline is `perf/bundle-baseline.json` (v2, consumer-bundle measurement), not
+ * `baseline.json`: it moves only in a phase-landing PR (R-NFR-07 ratchet). Returns the entries that
+ * replace `baseline.metrics["PF-BUNDLE"]` and `["PF-BUNDLE-CANARY"]`.
+ */
+export const bundleBaselineMetrics = (file: string): Record<string, MetricEntry> => {
+  if (!existsSync(file)) return {};
+  const data = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+  if (data.schema !== 2) {
+    throw new Error(
+      `${file}: expected schema 2 (consumer-bundle measurement), got ${String(data.schema)}`,
+    );
+  }
+  const bytes = (key: string): number => {
+    const value = data[key];
+    if (typeof value !== "number") throw new Error(`${file}: ${key} is missing`);
+    return value;
+  };
+  const source = `${file} @ ${String(data.commit)}`;
+  return {
+    "PF-BUNDLE": {
+      status: "measured",
+      values: {
+        bCoreOnlyGzipBytes: bytes("bCoreOnlyGzipBytes"),
+        aTypicalGzipBytes: bytes("aTypicalGzipBytes"),
+      },
+      source,
+    },
+    "PF-BUNDLE-CANARY": {
+      status: "measured",
+      values: { canaryGzipBytes: bytes("canaryGzipBytes") },
+      source,
+    },
+  };
+};
 
 export type RowStatus = "ok" | "BREACH" | "REGRESSION" | "warn" | "no-data" | "not-measured";
 
@@ -210,6 +246,7 @@ export const formatTable = (comparison: Comparison): string => {
 
 interface CliArgs {
   baseline: string;
+  bundleBaseline: string;
   current: string;
   maxRegression: number;
 }
@@ -217,6 +254,7 @@ interface CliArgs {
 export const parseArgs = (argv: readonly string[]): CliArgs => {
   const args: CliArgs = {
     baseline: "perf/baseline.json",
+    bundleBaseline: "perf/bundle-baseline.json",
     current: "perf/results",
     maxRegression: 0.15,
   };
@@ -224,6 +262,7 @@ export const parseArgs = (argv: readonly string[]): CliArgs => {
     const flag = argv[i];
     const value = argv[i + 1];
     if (flag === "--baseline" && value) args.baseline = value;
+    else if (flag === "--bundle-baseline" && value) args.bundleBaseline = value;
     else if (flag === "--current" && value) args.current = value;
     else if (flag === "--max-regression" && value) {
       const parsed = Number(value);
@@ -239,7 +278,11 @@ export const parseArgs = (argv: readonly string[]): CliArgs => {
 
 export const runCli = (argv: readonly string[]): number => {
   const args = parseArgs(argv);
-  const baseline = JSON.parse(readFileSync(args.baseline, "utf8")) as PerfSnapshot;
+  const recorded = JSON.parse(readFileSync(args.baseline, "utf8")) as PerfSnapshot;
+  const baseline: PerfSnapshot = {
+    ...recorded,
+    metrics: { ...recorded.metrics, ...bundleBaselineMetrics(args.bundleBaseline) },
+  };
   const current = extractMetrics(args.current);
   const comparison = comparePerf(baseline, current, { maxRegression: args.maxRegression });
   process.stdout.write(`${formatTable(comparison)}\n\n`);
