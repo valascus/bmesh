@@ -32,7 +32,7 @@ const MemoryGrid = () => {
   const api = useGridApi<Row>({ adapter, getRowId });
   return (
     <div style={{ height: 320, display: "flex" }}>
-      <BMesh api={api} />
+      <BMesh api={api} aria-label="Memory grid" />
     </div>
   );
 };

@@ -1,11 +1,16 @@
-import { expect, test, type CDPSession } from "@playwright/test";
+import { expect, test, type CDPSession, type Page } from "@playwright/test";
 
 // T-LC-06 / PF-LEAK (master plan 10.2): 200 StrictMode mount/unmount cycles leave a heap delta
 // below 1 MB with 0 listeners and 0 timers. Chromium only (CDP). `playwright.perf.config.ts` reads
 // `perf/browser`, not this folder, so the default `playwright.config.ts` runs it; select it with
 // `--grep @perf`.
 const CYCLES = 200;
-const WARMUP_CYCLES = 10;
+// 300 warm-up cycles: V8 tiers the grid's code up to optimised code (Maglev/TurboFan) over the first
+// ~300 cycles, which grows code space by ~1 MB before it plateaus (heap snapshots show only
+// InstructionStream / TrustedByteArray / ProtectedFixedArray / Code growing, no JS objects). A
+// 10-cycle warm-up counted that tier-up as a leak once the P2 render layer added more hot code.
+// The measured 200 cycles then run at steady state, so a real per-cycle leak shows undiluted.
+const WARMUP_CYCLES = 300;
 const HEAP_BUDGET_MB = 1;
 
 interface MemoryHandle {
@@ -14,7 +19,13 @@ interface MemoryHandle {
   liveTimers(): number;
 }
 
-const gcAndMeasure = async (cdp: CDPSession) => {
+const gcAndMeasure = async (page: Page, cdp: CDPSession) => {
+  // React's dev build writes Performance Tracks (`performance.measure`, ~30 per mount) into the
+  // browser's unbounded user-timing buffer. That is profiler data the browser keeps, not grid state.
+  await page.evaluate(() => {
+    performance.clearMeasures();
+    performance.clearMarks();
+  });
   for (let i = 0; i < 3; i += 1) await cdp.send("HeapProfiler.collectGarbage");
   const heap = (await cdp.send("Runtime.getHeapUsage")) as { usedSize: number };
   const dom = (await cdp.send("Memory.getDOMCounters")) as {
@@ -48,10 +59,10 @@ test.describe("@perf memory", () => {
     await page.evaluate(() =>
       (window as unknown as { __bmeshPerfMemory: MemoryHandle }).__bmeshPerfMemory.trackTimers(),
     );
-    const before = await gcAndMeasure(cdp);
+    const before = await gcAndMeasure(page, cdp);
 
     await run(CYCLES);
-    const after = await gcAndMeasure(cdp);
+    const after = await gcAndMeasure(page, cdp);
     const liveTimers = await page.evaluate(() =>
       (window as unknown as { __bmeshPerfMemory: MemoryHandle }).__bmeshPerfMemory.liveTimers(),
     );
