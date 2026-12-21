@@ -83,12 +83,6 @@ export const Viewport = <TRow,>({
   const domScroll = useRef({ top: 0, left: 0 });
   const scrollX = useScrollXController();
   const spacerRef = useScrollXPane();
-  /**
-   * The rows layer is sticky at the inline start of the scroller and as wide as its client box, so
-   * the native horizontal scroll does not move the rows: only the one `--bmesh-scroll-x` write on
-   * the pane container does (D-5, D-P2-1). Without it rows moved twice (native + transform).
-   */
-  const layerRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<
     | {
         rowId: string;
@@ -105,8 +99,6 @@ export const Viewport = <TRow,>({
     if (!element) return;
 
     const updateSize = () => {
-      const layer = layerRef.current;
-      if (layer) layer.style.inlineSize = `${element.clientWidth}px`;
       api.setViewport({
         containerHeight: element.clientHeight,
         containerWidth: element.clientWidth,
@@ -216,18 +208,16 @@ export const Viewport = <TRow,>({
         className="bmesh-viewport-spacer"
         style={{ height: innerHeight, width: innerWidth }}
       >
-        <div ref={layerRef} className="bmesh-rows-layer">
-          <BodyRows<TRow>
-            interactions={interactions}
-            prefetchColumns={prefetchColumns}
-            renderDetail={renderDetail}
-            detailRowEstimatedHeight={detailRowEstimatedHeight}
-            detailRowMinHeight={detailRowMinHeight}
-            detailRowMaxHeight={detailRowMaxHeight}
-            actionsDisplayMax={actionsDisplayMax}
-            requestConfirm={requestConfirm}
-          />
-        </div>
+        <BodyRows<TRow>
+          interactions={interactions}
+          prefetchColumns={prefetchColumns}
+          renderDetail={renderDetail}
+          detailRowEstimatedHeight={detailRowEstimatedHeight}
+          detailRowMinHeight={detailRowMinHeight}
+          detailRowMaxHeight={detailRowMaxHeight}
+          actionsDisplayMax={actionsDisplayMax}
+          requestConfirm={requestConfirm}
+        />
       </div>
     </div>
   );

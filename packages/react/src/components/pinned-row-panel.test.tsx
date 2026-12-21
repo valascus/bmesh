@@ -123,15 +123,10 @@ describe("<PinnedRowPanel>", () => {
 
     expect(document.querySelector('[data-pinned-pane="start"]')).toBeTruthy();
     expect(document.querySelector('[data-pinned-pane="end"]')).toBeTruthy();
-    // One --bmesh-scroll-x write on the panel (pane container); strips carry no transform.
     expect(
-      document
-        .querySelector<HTMLElement>(".bmesh-pinned-panel")
-        ?.style.getPropertyValue("--bmesh-scroll-x"),
-    ).toBe("-16px");
-    const strip = document.querySelector<HTMLElement>(".bmesh-pinned-row-main .bmesh-row-inner");
-    expect(strip?.classList.contains("bmesh-row-strip")).toBe(true);
-    expect(strip?.style.transform).toBe("");
+      document.querySelector<HTMLElement>(".bmesh-pinned-row-main .bmesh-row-inner")?.style
+        .transform,
+    ).toBe("translateX(-16px)");
     expect(
       document.querySelector<HTMLElement>('[data-bmesh-column-id="amount"]')?.style.width,
     ).toBe("120px");

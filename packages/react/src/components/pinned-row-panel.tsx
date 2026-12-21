@@ -14,7 +14,7 @@ import {
   type ViewportState,
 } from "@bmesh/core";
 import { computeAriaColIndex } from "../aria/aria-attrs";
-import { computeHorizontalWindow, useScrollXPane } from "./horizontal-window";
+import { computeHorizontalWindow, ScrollXStripDiv } from "./horizontal-window";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
 /** The slice of grid state a pinned row panel renders from (never the whole snapshot, §6.3). */
@@ -57,8 +57,6 @@ export const PinnedRowPanel = <TRow,>({
   renderCell,
   prefetchColumns = 3,
 }: PinnedRowPanelProps<TRow>) => {
-  // The panel is ONE pane container: one --bmesh-scroll-x write per frame (D-P2-1).
-  const scrollXPane = useScrollXPane();
   const pinnedRows = rows ?? [];
   if (pinnedRows.length === 0) return null;
   const { columnLayout, viewport } = snapshot;
@@ -119,7 +117,6 @@ export const PinnedRowPanel = <TRow,>({
 
   return (
     <div
-      ref={scrollXPane}
       role="rowgroup"
       className={`bmesh-pinned-panel bmesh-pinned-${position}`}
       data-bmesh-pinned-position={position}
@@ -166,8 +163,8 @@ export const PinnedRowPanel = <TRow,>({
                 )}
               </PinnedColumnPane>
               <div className="bmesh-row-main bmesh-pinned-row-main">
-                <div
-                  className="bmesh-row-inner bmesh-row-strip"
+                <ScrollXStripDiv
+                  className="bmesh-row-inner"
                   style={{ width: horizontalWindow.totalWidth }}
                 >
                   {mainColumns.map((column, columnIndex) => (
@@ -193,7 +190,7 @@ export const PinnedRowPanel = <TRow,>({
                       )}
                     </div>
                   ))}
-                </div>
+                </ScrollXStripDiv>
               </div>
               <PinnedColumnPane side="end">
                 {columnLayout.visibleEnd.map((column, columnIndex) =>

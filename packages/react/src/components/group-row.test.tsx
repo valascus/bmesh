@@ -107,11 +107,10 @@ describe("<GroupRow>", () => {
         ?.getAttribute("data-bmesh-column-id"),
     ).toBe("amount");
     expect(screen.queryByText("10")).toBeNull();
-    // The strip follows the body pane container's one --bmesh-scroll-x write (D-P2-1): no
-    // per-strip transform.
-    const strip = document.querySelector<HTMLElement>(".bmesh-group-row-main .bmesh-row-inner");
-    expect(strip?.classList.contains("bmesh-row-strip")).toBe(true);
-    expect(strip?.style.transform).toBe("");
+    expect(
+      document.querySelector<HTMLElement>(".bmesh-group-row-main .bmesh-row-inner")?.style
+        .transform,
+    ).toBe("translateX(-8px)");
   });
 
   it("renders geometry on a positioner host, not the public group box", () => {
