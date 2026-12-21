@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { act, render, renderHook } from "@testing-library/react";
-import { StrictMode, type ReactNode } from "react";
+import { Activity, StrictMode, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi } from "@bmesh/core";
 import { useGridApi } from "./use-grid-api";
@@ -168,6 +168,58 @@ describe("useGridApi lifecycle (INV-2, INV-13)", () => {
     expect(stats.observers).toBe(0);
     expect(stats.unsubscribes).toBe(stats.subscribes);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("T-LC-11 <Activity> hidden → visible keeps a running grid (fresh api after a hide)", async () => {
+    const { adapter, stats } = makeCountingAdapter();
+    const apis: GridApi<TestRow>[] = [];
+    const Probe = (): ReactNode => {
+      const api = useGridApi<TestRow>({ adapter, getRowId: testGetRowId, gridKey: "orders" });
+      apis.push(api);
+      return null;
+    };
+    const App = ({ mode }: { mode: "hidden" | "visible" }): ReactNode => (
+      <StrictMode>
+        <Activity mode={mode}>
+          <Probe />
+        </Activity>
+      </StrictMode>
+    );
+    const settle = async (): Promise<void> => {
+      await act(async () => {
+        await settleReal();
+      });
+    };
+
+    // Rendered hidden first: no effects, no request.
+    const { rerender } = render(<App mode="hidden" />);
+    await settle();
+    expect(stats.requests).toBe(0);
+
+    // Shown: effects mount → one initial request.
+    rerender(<App mode="visible" />);
+    await settle();
+    const shown = apis[apis.length - 1]!;
+    expect(shown.status).toBe("running");
+    expect(stats.requests).toBe(1);
+
+    // Hidden again: layout cleanups run while hook state survives; the deferred destroy fires.
+    rerender(<App mode="hidden" />);
+    await settle();
+    expect(shown.status).toBe("destroyed");
+    expect(stats.observers).toBe(0);
+
+    // Visible again: the hook rebuilds the api for the same gridKey instead of returning a dead one.
+    expect(() => rerender(<App mode="visible" />)).not.toThrow();
+    await settle();
+    const reshown = apis[apis.length - 1]!;
+    expect(reshown).not.toBe(shown);
+    expect(reshown.status).toBe("running");
+    expect(reshown.getSnapshot().queryState.kind).toBe("success");
+    expect(stats.requests).toBe(2);
+    expect(stats.observers).toBe(1);
+    const restarted = reshown.start();
+    expect(restarted.ok).toBe(true);
   });
 
   it("enabled maps to start/stop without recreating the api", async () => {

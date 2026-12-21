@@ -40,24 +40,53 @@ const READ_ONCE_SCALARS = [
   "sortDebounceMs",
 ] as const satisfies readonly (keyof UseGridApiOptions<unknown>)[];
 
+/**
+ * Immutable per-api record held in React state. Never mutated: the React Compiler rejects
+ * mutation of state values (R-NFR-05). Mutable bookkeeping lives in {@link bookkeepingOf}.
+ */
 interface GridHolder<TRow> {
   readonly gridKey: string | undefined;
   readonly api: GridApi<TRow>;
   readonly getRowId: UseGridApiOptions<TRow>["getRowId"];
   readonly initialStateKey: string | undefined;
   readonly scalars: ReadonlyMap<string, unknown>;
+  /** Overlays handed to the grid at construction. */
+  readonly initialColumns: readonly ReactColumnOverlay<TRow>[] | undefined;
+}
+
+/** Mutable per-api bookkeeping, touched only from effects (never during render). */
+interface Bookkeeping {
   /** Overlays last handed to the grid (construction or setColumnOverlays). */
-  columns: readonly ReactColumnOverlay<TRow>[] | undefined;
+  columns: readonly ReactColumnOverlay<never>[] | undefined;
   /** Bumped by every effect mount and cleanup; a deferred destroy runs only if unchanged. */
   epoch: number;
   readonly warned: Set<string>;
 }
 
+// Keyed by api, so a new api (gridKey change, re-creation after a hide) starts fresh and a
+// dropped api is collected with its bookkeeping.
+const bookkeeping = new WeakMap<GridApi<never>, Bookkeeping>();
+
+const bookkeepingOf = <TRow>(holder: GridHolder<TRow>): Bookkeeping => {
+  const key = holder.api as unknown as GridApi<never>;
+  let entry = bookkeeping.get(key);
+  if (entry === undefined) {
+    entry = {
+      columns: holder.initialColumns as Bookkeeping["columns"],
+      epoch: 0,
+      warned: new Set(),
+    };
+    bookkeeping.set(key, entry);
+  }
+  return entry;
+};
+
 const isDev = (): boolean => import.meta.env.DEV;
 
 const warnOnce = <TRow>(holder: GridHolder<TRow>, code: string, message: string): void => {
-  if (!isDev() || holder.warned.has(code)) return;
-  holder.warned.add(code);
+  const { warned } = bookkeepingOf(holder);
+  if (!isDev() || warned.has(code)) return;
+  warned.add(code);
   // NOT routed through api.diagnostics: `DiagnosticsApi` only exposes `subscribeWarnings` (listen);
   // emitting a warning is `DiagnosticsController.warn`, which stays internal to the grid.
   // Revisit when core exposes an emit path for shell-originated warnings.
@@ -83,9 +112,39 @@ const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> 
     getRowId: options.getRowId,
     initialStateKey: stableKey(options.initialState),
     scalars: new Map(READ_ONCE_SCALARS.map((name) => [name, options[name]] as const)),
-    columns: options.columns,
-    epoch: 0,
-    warned: new Set(),
+    initialColumns: options.columns,
+  };
+};
+
+/** Applies `columns` in place unless they equal (shallowly) what the grid already has. */
+const syncColumns = <TRow>(
+  holder: GridHolder<TRow>,
+  columns: readonly ReactColumnOverlay<TRow>[] | undefined,
+): void => {
+  const entry = bookkeepingOf(holder);
+  if (overlaysEqual(entry.columns as readonly ReactColumnOverlay<TRow>[] | undefined, columns)) {
+    return;
+  }
+  entry.columns = columns as Bookkeeping["columns"];
+  const result = holder.api.setColumnOverlays(columns ?? []);
+  if (!result.ok && isDev()) {
+    console.error(`[bmesh] setColumnOverlays rejected the columns: ${result.error.message}`);
+  }
+};
+
+/** Starts the lifecycle epoch; returns the cleanup that stops and defers the destroy. */
+const mountLifecycle = <TRow>(holder: GridHolder<TRow>, enabled: boolean): (() => void) => {
+  const entry = bookkeepingOf(holder);
+  const { api } = holder;
+  entry.epoch += 1;
+  if (enabled) api.start();
+  return () => {
+    api.stop();
+    entry.epoch += 1;
+    const epoch = entry.epoch;
+    queueMicrotask(() => {
+      if (entry.epoch === epoch) api.destroy();
+    });
   };
 };
 
@@ -118,6 +177,9 @@ const overlaysEqual = <TRow>(
  *    microtask and skipped when the effect re-mounts first, so StrictMode
  *    mount → unmount → mount issues exactly one request.
  * 4. `adapter` identity change → in-place `setAdapter` (one fetch).
+ * 5. Hidden `<Activity>` / re-suspended `<Suspense>`: layout cleanups run (the grid stops and is
+ *    destroyed) but hook state survives; on show the hook builds a fresh api for the same
+ *    `gridKey` (one new initial request) instead of returning a dead one.
  */
 export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow> => {
   const [stored, setStored] = useState(() => createHolder(options));
@@ -143,27 +205,22 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
   // Latest-ref: columns are applied in place; identity alone never rebuilds or fetches.
   useLayoutEffect(() => {
     if (api.status === "destroyed") return;
-    if (overlaysEqual(holder.columns, options.columns)) return;
-    holder.columns = options.columns;
-    const result = api.setColumnOverlays(options.columns ?? []);
-    if (!result.ok && isDev()) {
-      console.error(`[bmesh] setColumnOverlays rejected the columns: ${result.error.message}`);
-    }
+    syncColumns(holder, options.columns);
   }, [api, holder, options.columns]);
 
   // Lifecycle: enabled → start/stop. Destroy is deferred so a StrictMode (or enabled-toggle)
   // re-mount within the same task cancels it.
   useLayoutEffect(() => {
-    holder.epoch += 1;
-    if (enabled) api.start();
-    return () => {
-      api.stop();
-      holder.epoch += 1;
-      const epoch = holder.epoch;
-      queueMicrotask(() => {
-        if (holder.epoch === epoch) api.destroy();
-      });
-    };
+    if (api.status === "destroyed") {
+      // The deferred destroy ran but hook state survived: an `<Activity mode="hidden">` subtree or
+      // a re-suspended `<Suspense>` boundary runs layout cleanups without unmounting. Rebuild for
+      // the same gridKey from the latest options (initialState and the read-once scalars are read
+      // again: read-once is per api instance). The re-render runs these effects for the new api.
+      setStored(createHolder(options));
+      return undefined;
+    }
+    return mountLifecycle(holder, enabled);
+    // `options` is read only to rebuild a destroyed api; it must not re-run the lifecycle.
   }, [api, holder, enabled]);
 
   // Read-once and latest-ref options: dev warnings only, never a rebuild.
