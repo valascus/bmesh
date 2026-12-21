@@ -1,0 +1,61 @@
+# Virtualizer, render-layer subscriptions, composition and geometry
+
+Status: Accepted (Virtualizer part, P1); render-layer part P2. Supersedes ADR-0004 (renderer mode abstraction). Source: master plan `the v2 plan` D-5, D-13, D-26, D-34 (D-14 lands with the P2 composition work); phase plans `docs/plans/2026-12-21-phase-v2-01-core-decomposition.md` §5 item 4 and `docs/plans/2026-12-21-phase-v2-02-render-layer.md` (decisions D-P2-1, D-P2-3).
+
+ADR-0004 promised a `Renderer` interface and a `RowSizingStrategy` that the core would ask for row tops and heights, so that variable-height and canvas renderers could ship as additions. Neither interface was ever written. What shipped is a fixed-height DOM renderer with offset math scattered through `viewport.ts`, the projection and the React row pool. Meanwhile three real problems appeared that the abstraction did not address: a scroll event re-rendered every mounted cell twice, content above about 17.9M px broke Firefox's scroll height, and a density change used the construction-time row height in one place and the live one in another. This ADR replaces the unbuilt abstraction with four decisions that are built or being built.
+
+## Decision 1 (D-34): a Virtualizer and a geometry API replace the renderer abstraction
+
+The seam is a pure core module, `packages/core/src/virtualizer/virtualizer.ts`, with no DOM, timers or framework dependency:
+
+- It owns offset to index in both directions (`offsetOf`, `indexAt`), the total height, the window to mount (`window(overscan)`, with `firstVisibleIndex`/`lastVisibleIndex` inside it), anchoring (`captureAnchor`/`restoreAnchor`) and `scrollTopFor(i, align)` for `scrollToRow`.
+- Row heights are `rowHeight` unless overridden. Overrides are stored as deltas in a Fenwick tree that is allocated on the first override; with uniform rows `offsetOf` and `indexAt` are O(1) arithmetic, otherwise O(log n). Measured heights live in a per-row-id `HeightModel` with a version for memo keys.
+- `viewport-controller.ts` wires it into the grid. It is the single source of the base row height for both the projection metrics and the windowing, which removes the density bug where the projection read the option constant.
+- `geometryOf(api)` (`packages/core/src/geometry/geometry-host.ts`) is the framework-neutral geometry API of master plan §7.8. The shell attaches DOM measurements; column and row rects derive from grid state, so a rect query never forces layout. Element accessors are read-only escape hatches that may return `null`.
+
+A fixed-height DOM strategy is the only implementation, as in ADR-0004, but nothing now claims a pluggable renderer. A canvas or measured-height renderer would need a new decision (D-1 rules canvas out for v2).
+
+## Decision 2 (D-13): scroll-height scaling uses a paged offset above 10,000,000 px
+
+The scaled domain engages when the total height exceeds 10,000,000 px, safely below Firefox's roughly 17.9M px limit. Then the physical scroll height is capped at the threshold and the Virtualizer maps physical to virtual position:
+
+1. physical 0 maps to virtual 0 and the physical maximum to the virtual maximum, exactly;
+2. a move of one viewport or less from the previous physical position moves the virtual position by the same px, so a wheel tick behaves as it does unscaled (E-27);
+3. a larger jump (scrollbar drag, PageDown bursts, `scrollToRow`) maps proportionally;
+4. when the local offset drifts more than one viewport from the proportional position, the physical position is rebased (`scrollTop()` changes, content does not move) and the caller writes it back to the DOM;
+5. `scrollTopFor` remembers the exact virtual target of a long jump, so the DOM echo of the returned physical value (within 1 px) lands on the row.
+
+Physical px stay in the snapshot, so React works unchanged in the scaled domain. The supported and tested maximum is 2,000,000 rows at 32 px in Chromium and Firefox; above that is unsupported (PF-MAXROWS, T-PF-08, T-VZ-08).
+
+## Decision 3 (D-26): density is runtime state, and a change keeps the anchor and never fetches
+
+`densityOf(api).setDensity({ rowHeight, headerHeight?, groupRowHeight? })` applies through `api.setViewport({ rowHeight })`: the Virtualizer recomputes once, `captureAnchor`/`restoreAnchor` keep the first fully visible row at the same pixel offset (INV-24), and nothing is fetched (INV-11, T-FD-04, T-VZ-05). The same capture-and-restore wraps measured-height corrections, insertions above the viewport and a total shrink (E-24, E-28, E-29). Core writes `--bmesh-row-height` and `--bmesh-header-height`. Presets are app data. `look` options (`banded`, `lines`) are data attributes on Root and never reach the adapter. Precedence: `density` and `look` are controlled options when the `useGridApi` option is supplied; the prop is then the only writer and the public setters return `validation` / `controlled-option`.
+
+## Decision 4 (D-5): the render layer subscribes per row and cell (P2)
+
+No component receives `GridSnapshot`. Rows are keyed by row id and memoised, and cells subscribe to `(rowId, columnId)` channels. Scroll goes DOM to rAF to Virtualizer, with at most one window commit per frame and none when the row-id window is unchanged. Horizontal scroll is one CSS variable or transform on one container per pane. Focus, selection, open row and highlights reach rows through `subscribeRowState(rowId)` and the composer, never through props. Pointer, key and context-menu events are delegated at the Grid element; scroll stays on the Body viewport. Layout effects run only with deps. The lint script `scripts/lint/check-no-snapshot-prop.ts` enforces the first rule. Composition (D-14: compound parts plus a one-piece default) lands with the P2 render work and is appended to this ADR when it does; the master plan names D-14 under ADR-0017 in its decision record and under ADR-0019 in §12.2, and this ADR takes it.
+
+### D-P2-1: horizontal scroll keeps one transform or variable per pane
+
+The P2 plan keeps D-5's wording. To meet PF-HSCROLL (p95 within 10 ms) it adds a cached column-window prefix with hysteresis and drops the per-cell positioner. Native horizontal scroll of the Body is held as a fallback only: it would change the wording of a master plan decision, so it needs the owner's approval before adoption.
+
+### D-P2-3: the Body viewport is exempt from axe `scrollable-region-focusable`, and keyboard tests replace the rule
+
+Roving focus leaves one tab stop, the first header cell, which sits outside the Body viewport, so axe flags the scroller. Only that node is exempt, the exemption is documented in ADR-0027, and it is replaced by tests: T-KB-02 and T-KB-04 reach the last row and column from a fresh load with real DOM focus, the grid keeps exactly one tab stop after the active row is scrolled out of the window, and the Body viewport gets an explicit `tabIndex=-1` (tab-stop count asserted in Chromium and Firefox). The decision went to a `fable-judge` at high effort. Starting focus on the first data cell only moves the failure, because it returns after any ArrowUp; moving the scroller would reopen D-5; the rule is a heuristic proxy for WCAG 2.1.1 that cannot see APG roving focus. R-NFR-02 forbids silent disables, not documented and scoped ones.
+
+## Considered Options
+
+- **Keep ADR-0004's `Renderer` and `RowSizingStrategy`**: rejected. They never existed, so the ADR described code nobody could read. The cost it accepted (an indirection per render path) bought nothing.
+- **Linear scale factor above the threshold**: rejected. A factor of 6.4 makes one wheel tick skip about 6 rows.
+- **A threshold of 8,000,000 px, or a documented 5,000,000-row maximum**: rejected. There is no evidence that 10M fails, and an untested number is not a promise.
+- **Incremental `React.memo` on the snapshot-prop design**: rejected. Memo cannot help when the prop changes on every scroll event.
+- **Variable heights through measurement only (TanStack style)**: rejected. Scrollbar math collapses on huge datasets when the total depends on measurement; estimates plus anchored corrections keep it stable.
+- **Canvas rendering**: rejected by D-1 (accessibility, browser find, custom renderers, devtools).
+
+## Consequences
+
+- ADR-0004 is superseded. CONTEXT.md retires **Renderer Mode** in favour of **Virtualizer**.
+- `GridApi` is unchanged by the Virtualizer; `geometryOf` and `densityOf` attach from outside, so the composition root needs no wiring.
+- Every geometry-changing caller follows the contract: after `setScrollTop`, a geometry setter or `restoreAnchor`, compare `scrollTop()` with the DOM and write it when it differs.
+- The Virtualizer is covered by `virtualizer.test.ts` (T-VZ-01..05, 07..10) and `packages/core/bench/virtualizer.bench.ts` (T-BN-06, 2M rows). PF-MAXROWS and the render budgets (PF-SCROLL, PF-HSCROLL, PF-COMMITS) are P2 gates.
+- Part 2 (render layer) is Accepted when P2 lands; until then Decisions 4, D-P2-1 and D-P2-3 describe the P2 plan, and D-P2-3 is already in force through ADR-0027.
