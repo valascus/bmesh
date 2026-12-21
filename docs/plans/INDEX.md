@@ -506,6 +506,12 @@ Each one has a documented architectural seam already in v1; consult ADR-0007's t
 
 ---
 
+## v2: finance workspace master plan (council)
+
+- [2026-12-21-bmesh-finance-workspace-master-plan.md](./2026-12-21-bmesh-finance-workspace-master-plan.md) — status **DRAFT r3**. Three-model council plan (Opus 5.5, Fable 5.2, Gemini Neon) for the finance workspace (Standard/Split/Stack) and prototype parity (Items page, Close summary): invariants, requirements (`R-REC/R-PRO/R-AUR/R-NFR`), decisions `D-1..D-36`, contracts, edge cases, perf contract, phases `P0..P12`, ADRs 0015–0028. Supersedes this roadmap for v2 work once approved.
+
+---
+
 ## Next step
 
 Start implementing [Phase 0](./2026-05-15-phase-00-bootstrap.md), then update this index when implementation is complete. After Phase 0 is merged, implement [Phase 1](./2026-05-15-phase-01-core-types-in-memory-adapter.md). The checkbox table is the running status.
