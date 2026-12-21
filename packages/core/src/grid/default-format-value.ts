@@ -4,30 +4,51 @@ import type { NormalizedColumn, FormatContext } from "./column-overlay";
  * Intl formatter caches, keyed by the options object's identity (a column's overlay options are
  * stable objects) and then by locale/currency. Building a string key with `JSON.stringify(opts)`
  * on every formatted cell was the dominant cost of `getFormattedCellValue`.
+ *
+ * Each grid owns one cache (`createIntlFormatterCache`), so a locale switch in one grid never
+ * drops another grid's formatters (T-FD-12). Calls without a cache use the module-level one.
  */
 const EMPTY_OPTIONS: Readonly<Record<string, never>> = Object.freeze({});
-let numberCache = new WeakMap<object, Map<string, Intl.NumberFormat>>();
-let dateCache = new WeakMap<object, Map<string, Intl.DateTimeFormat>>();
+
+export interface IntlFormatterCache {
+  numbers: WeakMap<object, Map<string, Intl.NumberFormat>>;
+  dates: WeakMap<object, Map<string, Intl.DateTimeFormat>>;
+  /** Drop every cached formatter (a memory reset: keys are locale-scoped). */
+  clear(): void;
+}
+
+export const createIntlFormatterCache = (): IntlFormatterCache => {
+  const cache: IntlFormatterCache = {
+    numbers: new WeakMap(),
+    dates: new WeakMap(),
+    clear() {
+      cache.numbers = new WeakMap();
+      cache.dates = new WeakMap();
+    },
+  };
+  return cache;
+};
+
+const sharedCache = createIntlFormatterCache();
 
 /**
- * Drop the cached Intl.NumberFormat / Intl.DateTimeFormat instances. Called by GridApi.setLocale
- * so subsequent formatting picks up the new locale. Cache keys are locale-scoped, so this is only
- * a memory reset, not a correctness fix — but it bounds cache growth across locale switches.
+ * Drop the cached Intl formatters of the module-level cache (the one used when no per-grid cache
+ * is passed to `defaultFormatValue`). Grids no longer call this: each clears its own cache.
  */
 export const clearIntlFormatterCaches = (): void => {
-  numberCache = new WeakMap();
-  dateCache = new WeakMap();
+  sharedCache.clear();
 };
 
 const getNumberFormatter = (
+  cache: IntlFormatterCache,
   locale: string,
   opts: Intl.NumberFormatOptions,
   currency?: string,
 ): Intl.NumberFormat => {
-  let byKey = numberCache.get(opts);
+  let byKey = cache.numbers.get(opts);
   if (!byKey) {
     byKey = new Map();
-    numberCache.set(opts, byKey);
+    cache.numbers.set(opts, byKey);
   }
   const key = currency === undefined ? locale : `${locale}|${currency}`;
   let fmt = byKey.get(key);
@@ -42,13 +63,14 @@ const getNumberFormatter = (
 };
 
 const getDateFormatter = (
+  cache: IntlFormatterCache,
   locale: string,
   opts: Intl.DateTimeFormatOptions,
 ): Intl.DateTimeFormat => {
-  let byLocale = dateCache.get(opts);
+  let byLocale = cache.dates.get(opts);
   if (!byLocale) {
     byLocale = new Map();
-    dateCache.set(opts, byLocale);
+    cache.dates.set(opts, byLocale);
   }
   let fmt = byLocale.get(locale);
   if (!fmt) {
@@ -63,6 +85,7 @@ export const defaultFormatValue = <TRow>(
   row: TRow,
   column: NormalizedColumn<TRow>,
   ctx: FormatContext,
+  cache: IntlFormatterCache = sharedCache,
 ): string => {
   if (value == null) return "";
 
@@ -76,19 +99,20 @@ export const defaultFormatValue = <TRow>(
 
   switch (schema.type) {
     case "number":
-      return getNumberFormatter(ctx.locale, overlay?.numberFormat ?? EMPTY_OPTIONS).format(
+      return getNumberFormatter(cache, ctx.locale, overlay?.numberFormat ?? EMPTY_OPTIONS).format(
         Number(value),
       );
     case "currency": {
       const currency = (schema as { currency?: string }).currency;
       return getNumberFormatter(
+        cache,
         ctx.locale,
         overlay?.numberFormat ?? EMPTY_OPTIONS,
         currency || undefined,
       ).format(Number(value));
     }
     case "date":
-      return getDateFormatter(ctx.locale, overlay?.dateFormat ?? EMPTY_OPTIONS).format(
+      return getDateFormatter(cache, ctx.locale, overlay?.dateFormat ?? EMPTY_OPTIONS).format(
         value as Date,
       );
     case "boolean": {

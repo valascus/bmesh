@@ -9,21 +9,13 @@ import type {
   Range,
   SortClause,
 } from "../adapter/query";
-import { getColumnValue } from "../columns/column-def";
-import type { ExportRequest, ExportSelectionPayload } from "../adapter/export-request";
-import { buildCsv } from "../export/build-csv";
-import {
-  extractColumnHeader,
-  extractExportColumns,
-  extractRowValuesRaw,
-} from "../export/extract-row-values";
+import type { ExportSelectionPayload } from "../adapter/export-request";
 import type { ColumnFilterModel, ColumnFiltersState } from "../filtering/column-filter-model";
 import {
   getColumnFilterOperators,
   normalizeColumnFilterModel,
 } from "../filtering/column-filter-model";
 import { processColumnFilters, type ColumnFilterWarning } from "../filtering/column-filter-process";
-import type { BMeshMessages } from "../i18n/messages";
 import type { GroupChildren, GroupRow } from "../grouping/group-rows";
 import {
   deserializeSelection,
@@ -32,11 +24,9 @@ import {
   type Selection,
 } from "../selection/selection";
 import { buildAllMatchingScope } from "../selection/all-matching-scope";
-import { computeColumnLayout, type ColumnLayoutState } from "./column-layout";
-import { normalizeColumns } from "./column-normalization";
-import type { FormatContext, NormalizedColumn } from "./column-overlay";
+import type { ColumnLayoutState } from "./column-layout";
+import type { NormalizedColumn } from "./column-overlay";
 import type { RowFormatConfig } from "./conditional-format";
-import { clearIntlFormatterCaches, defaultFormatValue } from "./default-format-value";
 import {
   createDiagnostics,
   trackedRequest,
@@ -58,7 +48,7 @@ import type {
   ResetKind,
   SetViewQueryInput,
 } from "./internal/seams";
-import type { ApplyStateOptions, CreateGridOptions, ExportResult, GridApi } from "./grid-api";
+import type { ApplyStateOptions, CreateGridOptions, GridApi } from "./grid-api";
 import type { GridSnapshot } from "./grid-snapshot";
 import {
   migrateGridState,
@@ -69,6 +59,8 @@ import {
 import { reduceQueryState, type LastGoodSnapshot, type StateEvent } from "./grid-state-machine";
 import { buildGroupScopeFilter, remainingGroupClauses } from "./group-scope";
 import { createHighlightStore } from "./highlights";
+import { createGridExport } from "../export/grid-export";
+import { createColumnValues, visibleColumnCount } from "../values/column-values";
 import { createLiveController, type LiveProjection } from "../live/live-controller";
 import { canonicalizeQuery, canonicalizeRange, canonicalizeViewQuery } from "./query-key";
 import {
@@ -173,31 +165,11 @@ const programmaticFilterFieldIds = <TRow>(
   return ids;
 };
 
-const defaultColumnsState = <TRow>(
-  normalized: readonly NormalizedColumn<TRow>[],
-): GridState<TRow>["columns"] => ({
-  order: normalized.map((c) => c.id),
-  widths: {},
-  hidden: [],
-  pinned: {},
-});
-
-const visibleColumnCount = <TRow>(layout: ColumnLayoutState<TRow>): number =>
-  layout.visibleStart.length + layout.visibleMain.length + layout.visibleEnd.length;
-
-const readColumnValue = <TRow>(col: NormalizedColumn<TRow>, row: TRow): unknown => {
-  if (col.kind === "schema") return getColumnValue(col.column, row);
-  const valueGetter = col.overlay.valueGetter;
-  return valueGetter ? valueGetter(row) : undefined;
-};
-
 export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow> => {
   // `let`: replaced in place by `setAdapter` (D-4). Every closure reads the current binding.
   let adapter = options.adapter;
   const getRowId = options.getRowId;
   const enabled = options.enabled !== false;
-  let locale = options.locale ?? "en-US";
-  let messages: BMeshMessages = options.messages ?? {};
   const rowFormat: RowFormatConfig<TRow> | undefined =
     options.rowClassName !== undefined ||
     options.rowClassRules !== undefined ||
@@ -223,7 +195,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const filterDebounceMs = options.filterDebounceMs ?? 150;
   const sortDebounceMs = options.sortDebounceMs ?? 0;
   const scheduler = options.scheduler ?? createDefaultScheduler();
-  let currentOverlays = options.columns ?? [];
   const initialState = options.initialState ? migrateGridState(options.initialState) : undefined;
   let capabilities: AdapterCapabilities = adapter.capabilities;
 
@@ -242,18 +213,42 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     throw new GridConfigError(initialAggregationValidation.error);
   }
 
-  const stateRefs = extractStateRefs(initialState);
-  const normalizeResult = normalizeColumns<TRow>({
-    schema: adapter.columns,
-    overlays: currentOverlays,
-    stateRefs,
+  // Event channels (zero-cost when no subscribers).
+  const events = createGridEventChannels<TRow>();
+  // ─── Diagnostics (§7.4, INV-1) ──────────────────────────────────────────────
+  const diagnostics = createDiagnostics();
+  // Shared module context (P1.0 seam). The adapter and capabilities are read through it, never
+  // captured: `setAdapter` swaps them in place.
+  const ctx: GridContext<TRow> = {
+    adapter: () => adapter,
+    capabilities: () => capabilities,
+    getRowId,
+    scheduler,
+    diagnostics,
+    events,
+    isLive: () => started && !destroyed,
+  };
+
+  // ─── Column values (stream d: createColumnValues) ──────────────────────────────
+  const columnValuesResult = createColumnValues<TRow>({
+    ctx,
+    overlays: options.columns ?? [],
+    initialState,
+    initialStateRefs: extractStateRefs(initialState),
+    locale: options.locale ?? "en-US",
+    messages: options.messages ?? {},
+    store: {
+      update: (updater) => subscriptionsStore.update(updater),
+      mutate: (mutator) => subscriptionsStore.mutate(mutator),
+      notifyAllCells: () => subscriptionsStore.notifyAllCells(),
+      notifyAllRows: () => subscriptionsStore.notifyAllRows(),
+    },
+    row: (rowId) => rowById.get(rowId),
+    isDestroyed: () => destroyed,
+    stateRefs: () => extractStateRefs(api.getState()),
   });
-  if (!normalizeResult.ok) throw new GridConfigError(normalizeResult.error);
-  let normalized = normalizeResult.value;
-  const indexColumns = (columns: readonly NormalizedColumn<TRow>[]) =>
-    new Map(columns.map((column) => [column.id, column] as const));
-  /** O(1) column lookup for the per-cell paths (getCellValue/getFormattedCellValue). */
-  let normalizedById = indexColumns(normalized);
+  if (!columnValuesResult.ok) throw new GridConfigError(columnValuesResult.error);
+  const columns = columnValuesResult.value;
 
   let plannerMode: PlannerMode = selectPlanner(capabilities);
 
@@ -308,16 +303,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   const highlights = createHighlightStore();
 
-  const formatContext: FormatContext = {
-    get locale() {
-      return locale;
-    },
-    get messages() {
-      return messages;
-    },
-    now: () => scheduler.now(),
-  };
-
   // Build initial view query (filter/sort/groupBy/aggregations).
   let currentProgrammaticFilter: FilterExpr<TRow> | undefined = initialState?.filter;
   let currentColumnFilters: ColumnFiltersState | undefined = initialState?.columnFilters;
@@ -350,7 +335,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   // whole restore (no sub-predicate surgery) rather than dropping it — dropping a predicate
   // silently broadens a financial dataset. (Live column-schema drift after load still drops.)
   if (currentColumnFilters !== undefined) {
-    const knownInitialIds = new Set(normalized.map((c) => c.id));
+    const knownInitialIds = columns.knownIds();
     const unknownInitialColumnFilter = Object.keys(currentColumnFilters).find(
       (id) => !knownInitialIds.has(id),
     );
@@ -367,7 +352,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const initialFilterProcess = processColumnFilters({
     columnFilters: currentColumnFilters,
     programmaticFilter: currentProgrammaticFilter,
-    columns: normalized,
+    columns: columns.columns(),
     capabilities,
   });
   if (!initialFilterProcess.ok) throw new GridConfigError(initialFilterProcess.error);
@@ -420,14 +405,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ...options.initialViewport,
   };
 
-  const initialColumnsState: GridState<TRow>["columns"] =
-    initialState?.columns ?? defaultColumnsState(normalized);
-
-  const initialColumnLayout: ColumnLayoutState<TRow> = computeColumnLayout(
-    normalized,
-    initialColumnsState,
-    { defaultWidth: 120 },
-  );
+  const initialColumnLayout: ColumnLayoutState<TRow> = columns.layout();
   if (visibleColumnCount(initialColumnLayout) === 0) {
     throw new GridConfigError(gridError("validation", "At least one column must remain visible."));
   }
@@ -490,7 +468,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   const initialSnapshot: GridSnapshot<TRow> = {
     queryState: enabled ? { kind: "loading", viewQueryKey: query.rowKey() } : { kind: "idle" },
-    locale,
+    locale: columns.locale(),
     rows: [],
     rowsStartIndex: 0,
     rowsStartOffset: 0,
@@ -501,7 +479,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     viewport: initialViewport,
     columnLayout: initialColumnLayout,
     highlights: highlights.snapshot(),
-    messages,
+    messages: columns.messages(),
     ...(rowFormat !== undefined ? { rowFormat } : {}),
     selection: resolvedInitialSelection,
   };
@@ -509,21 +487,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   const subscriptionsStore = createSubscriptionsStore<GridSnapshot<TRow>>(initialSnapshot);
 
-  // Event channels (zero-cost when no subscribers).
-  const events = createGridEventChannels<TRow>();
-  // ─── Diagnostics (§7.4, INV-1) ──────────────────────────────────────────────
-  const diagnostics = createDiagnostics();
-  // Shared module context (P1.0 seam). The adapter and capabilities are read through it, never
-  // captured: `setAdapter` swaps them in place.
-  const ctx: GridContext<TRow> = {
-    adapter: () => adapter,
-    capabilities: () => capabilities,
-    getRowId,
-    scheduler,
-    diagnostics,
-    events,
-    isLive: () => started && !destroyed,
-  };
   // Why the next planAndFetch runs. Unset means a viewport-driven `window` fetch.
   let pendingPlanReason: FetchReason | undefined;
   let lastPlannedScrollTop = 0;
@@ -593,7 +556,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   // Latest top-level group count sourced from grouped adapter responses (T0.9).
   // Drives the grouped scroll extent independently of the leaf totalCount.
   let latestGroupCount: number | undefined;
-  let currentColumnsState = initialColumnsState;
   let expandedGroups: readonly string[] = [...(initialState?.expandedGroups ?? [])];
   let expandedDetail = uniqueStrings(initialState?.expandedDetail ?? []);
   const measuredRenderRowHeights = new Map<string, number>();
@@ -1857,7 +1819,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     const processed = processColumnFilters({
       columnFilters: nextColumnFilters,
       programmaticFilter: nextProgrammaticFilter,
-      columns: normalized,
+      columns: columns.columns(),
       capabilities: ctx.capabilities(),
     });
     if (!processed.ok) return processed;
@@ -1957,32 +1919,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     return ok(undefined);
   };
 
-  const rerenderColumnLayout = (): void => {
-    subscriptionsStore.update((s) => ({
-      ...s,
-      columnLayout: computeColumnLayout(normalized, currentColumnsState, { defaultWidth: 120 }),
-    }));
-  };
-
-  const visibleColumnsForState = (
-    columnsState: GridState<TRow>["columns"],
-  ): readonly NormalizedColumn<TRow>[] => {
-    const layout = computeColumnLayout(normalized, columnsState, { defaultWidth: 120 });
-    return [...layout.visibleStart, ...layout.visibleMain, ...layout.visibleEnd];
-  };
-
   const validateVisibleColumnCount = (
     columnsState: GridState<TRow>["columns"],
-  ): AdapterResult<void> => {
-    if (
-      visibleColumnCount(computeColumnLayout(normalized, columnsState, { defaultWidth: 120 })) > 0
-    ) {
-      return ok(undefined);
-    }
-    return err(gridError("validation", "At least one column must remain visible."));
-  };
-
-  const knownFieldIds = (): ReadonlySet<string> => new Set(normalized.map((c) => c.id));
+  ): AdapterResult<void> => columns.validateVisible(columnsState);
 
   const validateApplyState = (state: GridState<TRow>): AdapterResult<void> => {
     const groupValidation = validateGroupBy(
@@ -2002,13 +1941,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     // the selection instead (handled via `resolvedSelection` in the applyState body). `setSelection`
     // remains a hard validation reject because it is programmatic misuse.
     const refs = extractStateRefs(state);
-    const verify = normalizeColumns<TRow>({
-      schema: ctx.adapter().columns,
-      overlays: currentOverlays,
-      stateRefs: refs,
-    });
+    const verify = columns.normalizeFor(ctx.adapter().columns, refs);
     if (!verify.ok) return err(verify.error);
-    const known = knownFieldIds();
+    const known = columns.knownIds();
     const unknownSort = refs.sortIds.find((id) => !known.has(id));
     if (unknownSort !== undefined) {
       return err(
@@ -2039,7 +1974,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const validateViewQueryRefs = (viewQuery: ViewQueryState): AdapterResult<void> => {
     const refs = extractStateRefs({
       version: 3,
-      columns: currentColumnsState,
+      columns: columns.columnsState(),
       sort: viewQuery.sort,
       ...(viewQuery.filter !== undefined ? { filter: viewQuery.filter } : {}),
       ...(viewQuery.groupBy !== undefined ? { groupBy: viewQuery.groupBy } : {}),
@@ -2048,11 +1983,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       expandedDetail: [],
       selection: serializeSelection(selection.get()),
     });
-    const verify = normalizeColumns<TRow>({
-      schema: ctx.adapter().columns,
-      overlays: currentOverlays,
-      stateRefs: refs,
-    });
+    const verify = columns.normalizeFor(ctx.adapter().columns, refs);
     if (!verify.ok) return err(verify.error);
     return ok(undefined);
   };
@@ -2234,13 +2165,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     return ok(undefined);
   };
 
-  const formatRowForExport = (row: TRow): readonly string[] => {
-    const rowId = getRowId(row);
-    return extractExportColumns(ctx.adapter().columns).map((column) =>
-      api.getFormattedCellValue(rowId, column.id),
-    );
-  };
-
   const buildExportSelectionPayload = (
     effectiveFilter: FilterExpr<TRow> | undefined,
   ): AdapterResult<ExportSelectionPayload> => {
@@ -2272,6 +2196,16 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     return ok({ kind: "all-matching", excludedRowIds: [...current.excludedRowIds] });
   };
 
+  // ─── Export (stream d: createGridExport) ───────────────────────────────────────
+  const gridExport = createGridExport<TRow>({
+    ctx,
+    guard: () => ensureNotDestroyed() ?? ensureRunning("exportData"),
+    query,
+    loadedRows: () => api.getLoadedRows(),
+    formattedCellValue: (rowId, columnId) => api.getFormattedCellValue(rowId, columnId),
+    selectionPayload: buildExportSelectionPayload,
+  });
+
   // ─── API ────────────────────────────────────────────────────────────────────
   // ─── View state (ADR-0023) ─────────────────────────────────────────────────────
   // Self-contained: reads the same fields getState() reads, caches the projection so it is
@@ -2294,7 +2228,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   let viewStateStoreUnsubscribe: (() => void) | undefined;
   let lastNotifiedViewState: ViewState | undefined;
   let viewStateOrigin: "user" | "api" = "user";
-  const columnIdsForView = (): readonly string[] => normalized.map((c) => c.id);
+  const columnIdsForView = (): readonly string[] => columns.columns().map((c) => c.id);
   const notifyViewStateIfChanged = (): void => {
     if (!lastNotifiedViewState) return;
     const next = api.getViewState();
@@ -2325,13 +2259,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     subscribeViewport(listener) {
       return subscriptionsStore.subscribeViewport(listener);
     },
-    getCellValue(rowId, columnId) {
-      const row = rowById.get(rowId);
-      if (!row) return undefined;
-      const col = normalizedById.get(columnId);
-      if (!col) return undefined;
-      return readColumnValue(col, row);
-    },
+    ...columns.api,
+    ...gridExport.api,
     getRow(rowId) {
       return rowById.get(rowId);
     },
@@ -2367,119 +2296,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       }
       return ids;
     },
-    async exportData(opts) {
-      const guard = ensureNotDestroyed() ?? ensureRunning("exportData");
-      if (guard && !guard.ok) return guard;
-      if (opts.signal?.aborted) {
-        return err(gridError("aborted", "The export was aborted."));
-      }
-
-      const currentAdapter = ctx.adapter();
-      const scope = opts.scope ?? "all-filtered";
-      const exportColumns = extractExportColumns(currentAdapter.columns);
-      const header = exportColumns.map(extractColumnHeader);
-      const values = opts.values ?? "raw";
-
-      const finishWithRows = async (
-        dataRows: readonly TRow[],
-      ): Promise<AdapterResult<ExportResult>> => {
-        if (opts.signal?.aborted) {
-          return err(gridError("aborted", "The export was aborted."));
-        }
-        const rawValues = dataRows.map((row) => extractRowValuesRaw(row, exportColumns));
-        opts.onProgress?.({ exported: dataRows.length, total: dataRows.length });
-
-        if (opts.buildContent) {
-          const formattedValues = values === "formatted" ? dataRows.map(formatRowForExport) : [];
-          const content = await opts.buildContent({
-            columns: exportColumns,
-            header,
-            rows: dataRows,
-            rawValues,
-            formattedValues,
-          });
-          return ok({ format: opts.format, content, rowCount: dataRows.length });
-        }
-
-        if (opts.format !== "csv") {
-          return err(
-            gridError("validation", `Export format "${opts.format}" requires a content builder.`),
-          );
-        }
-
-        const csvRows = values === "formatted" ? dataRows.map(formatRowForExport) : rawValues;
-        const content = buildCsv({
-          header,
-          rows: csvRows,
-          ...(opts.csv !== undefined ? { options: opts.csv } : {}),
-        });
-        return ok({ format: opts.format, content, rowCount: dataRows.length });
-      };
-
-      if (scope === "loaded") {
-        return finishWithRows(api.getLoadedRows());
-      }
-
-      if (!currentAdapter.exportRows) {
-        return err(gridError("validation", "Adapter does not support server-side export."));
-      }
-
-      const request: ExportRequest<TRow> = {
-        scope: scope === "selection" ? "selection" : "all-filtered",
-        format: opts.format,
-        ...(query.committed().filter !== undefined ? { filter: query.committed().filter } : {}),
-        ...(query.committed().sort !== undefined ? { sort: query.committed().sort } : {}),
-        ...(query.committed().groupBy !== undefined ? { groupBy: query.committed().groupBy } : {}),
-        ...(query.committed().aggregations !== undefined
-          ? { aggregations: query.committed().aggregations }
-          : {}),
-        ...(opts.includePinned !== undefined ? { includePinned: opts.includePinned } : {}),
-      };
-
-      if (scope === "selection") {
-        const selectionPayload = buildExportSelectionPayload(query.committed().filter);
-        if (!selectionPayload.ok) return selectionPayload;
-        request.selection = selectionPayload.value;
-      }
-
-      const exportReason: FetchReason = { kind: "aux", op: "export" };
-      const exportRequest = trackedRequest({
-        reason: exportReason,
-        queryKey: query.rowKey(),
-        scope: "root",
-        block: null,
-        priority: "aux",
-        dedupeKey: `${query.rowKey()}|export`,
-      });
-      diagnostics.beginRequest(exportRequest);
-      let exportResult: Awaited<ReturnType<typeof currentAdapter.exportRows>>;
-      try {
-        exportResult = await currentAdapter.exportRows(
-          request,
-          opts.signal !== undefined
-            ? { signal: opts.signal, reason: exportReason }
-            : { reason: exportReason },
-        );
-      } catch (e) {
-        diagnostics.endRequest(exportRequest, "error");
-        throw e;
-      }
-      diagnostics.endRequest(
-        exportRequest,
-        exportResult.ok ? "ok" : exportResult.error.kind === "aborted" ? "aborted" : "error",
-      );
-      if (!exportResult.ok) return exportResult;
-      // Adapter returns serialized content directly; the client cannot know the server-side
-      // row count, so report -1 (callers treat a negative count as "unknown").
-      return ok({ format: opts.format, content: exportResult.value, rowCount: -1 });
-    },
-    getFormattedCellValue(rowId, columnId) {
-      const row = rowById.get(rowId);
-      if (!row) return "";
-      const col = normalizedById.get(columnId);
-      if (!col) return "";
-      return defaultFormatValue(readColumnValue(col, row), row, col, formatContext);
-    },
     getLastChange(rowId, columnId) {
       return live.lastChange(rowId, columnId);
     },
@@ -2500,7 +2316,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       } else {
         const normalizedModel = normalizeColumnFilterModel(model);
         if (normalizedModel) {
-          const column = normalizedById.get(columnId);
+          const column = columns.byId(columnId);
           if (!column) {
             return err(gridError("validation", `Column "${columnId}" does not exist.`));
           }
@@ -2534,7 +2350,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       );
     },
     getEffectiveFilterOperators(columnId) {
-      const column = normalizedById.get(columnId);
+      const column = columns.byId(columnId);
       if (!column) return [];
       return getColumnFilterOperators({
         column,
@@ -2653,62 +2469,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       subscriptionsStore.update((s) => projectVisibleRange(s));
       return ok(undefined);
     },
-    setColumnOverlays(newOverlays) {
-      const guard = ensureNotDestroyed();
-      if (guard) return guard;
-      const refs = extractStateRefs(api.getState());
-      const result = normalizeColumns<TRow>({
-        schema: ctx.adapter().columns,
-        overlays: newOverlays,
-        stateRefs: refs,
-      });
-      if (!result.ok) return err(result.error);
-      normalized = result.value;
-      normalizedById = indexColumns(normalized);
-      currentOverlays = newOverlays;
-      rerenderColumnLayout();
-      return ok(undefined);
-    },
-    setColumnOrder(order) {
-      const guard = ensureNotDestroyed();
-      if (guard) return guard;
-      currentColumnsState = { ...currentColumnsState, order: [...order] };
-      rerenderColumnLayout();
-      return ok(undefined);
-    },
-    setColumnWidth(columnId, width) {
-      const guard = ensureNotDestroyed();
-      if (guard) return guard;
-      currentColumnsState = {
-        ...currentColumnsState,
-        widths: { ...currentColumnsState.widths, [columnId]: width },
-      };
-      rerenderColumnLayout();
-      return ok(undefined);
-    },
-    setColumnVisibility(columnId, visible) {
-      const guard = ensureNotDestroyed();
-      if (guard) return guard;
-      const set = new Set(currentColumnsState.hidden);
-      if (visible) set.delete(columnId);
-      else set.add(columnId);
-      const nextColumnsState = { ...currentColumnsState, hidden: [...set] };
-      const visibleValidation = validateVisibleColumnCount(nextColumnsState);
-      if (!visibleValidation.ok) return visibleValidation;
-      currentColumnsState = nextColumnsState;
-      rerenderColumnLayout();
-      return ok(undefined);
-    },
-    setColumnPinning(columnId, pin) {
-      const guard = ensureNotDestroyed();
-      if (guard) return guard;
-      const pinned = { ...currentColumnsState.pinned };
-      if (pin === null) delete pinned[columnId];
-      else pinned[columnId] = pin;
-      currentColumnsState = { ...currentColumnsState, pinned };
-      rerenderColumnLayout();
-      return ok(undefined);
-    },
     applyState(
       state: PersistedGridState<TRow> | ClearableGridStatePatch<TRow>,
       opts?: ApplyStateOptions,
@@ -2727,7 +2487,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           Object.prototype.hasOwnProperty.call(patch, key);
 
         // columns: top-level present clears all sub-keys; otherwise per-sub-key presence.
-        const defaultColumns = defaultColumnsState(normalized);
+        const defaultColumns = columns.defaultState();
         let nextColumns = currentState.columns;
         if (has("columns")) {
           const cp = patch.columns;
@@ -2785,7 +2545,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         }
       }
       if (opts?.onUnknownRef === "drop") {
-        const known = knownFieldIds();
+        const known = columns.knownIds();
         if (effectiveState.sort) {
           effectiveState.sort = effectiveState.sort.filter((c) =>
             known.has(c.field as unknown as string),
@@ -2807,7 +2567,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const processed = processColumnFilters({
         columnFilters: effectiveState.columnFilters,
         programmaticFilter: effectiveState.filter,
-        columns: normalized,
+        columns: columns.columns(),
         capabilities: ctx.capabilities(),
       });
       if (!processed.ok) return processed;
@@ -2819,7 +2579,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const previousKey = query.rowKey();
       const previousViewQuery = currentViewQuery;
       const previousSelection = selection.get();
-      currentColumnsState = effectiveState.columns;
+      columns.setColumnsState(effectiveState.columns);
       currentProgrammaticFilter = effectiveState.filter;
       currentColumnFilters = processed.value.columnFilters;
       const nextViewQuery: ViewQueryState = {};
@@ -2862,7 +2622,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       subscriptionsStore.update((s) => {
         const next: GridSnapshot<TRow> = {
           ...s,
-          columnLayout: computeColumnLayout(normalized, currentColumnsState, { defaultWidth: 120 }),
+          columnLayout: columns.layout(),
           selection: resolvedSelection,
         };
         if (currentColumnFilters !== undefined) next.columnFilters = currentColumnFilters;
@@ -2930,7 +2690,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const stateSelection: GridStateSelection<TRow> = serializeSelection(snap.selection);
       const result: GridState<TRow> = {
         version: 3,
-        columns: currentColumnsState,
+        columns: columns.columnsState(),
         sort: query.committed().sort,
         expandedGroups: groupTree.expanded(),
         expandedDetail,
@@ -2945,23 +2705,23 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       return result;
     },
     getDefaultState() {
-      return buildDefaultState(normalized);
+      return buildDefaultState(columns.columns());
     },
     getViewState() {
       const c = viewStateCache;
       if (
         c &&
-        c.columns === currentColumnsState &&
+        c.columns === columns.columnsState() &&
         c.sort === query.committed().sort &&
         c.groupBy === query.committed().groupBy &&
         c.columnFilters === currentColumnFilters &&
-        c.normalized === normalized
+        c.normalized === columns.columns()
       ) {
         return c.value;
       }
       const fresh = viewStateFromGridState<TRow>(
         {
-          columns: currentColumnsState,
+          columns: columns.columnsState(),
           sort: query.committed().sort,
           ...(query.committed().groupBy !== undefined
             ? { groupBy: query.committed().groupBy }
@@ -2972,20 +2732,23 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       );
       const value = c && diffViewState(c.value, fresh).length === 0 ? c.value : fresh;
       viewStateCache = {
-        columns: currentColumnsState,
+        columns: columns.columnsState(),
         sort: query.committed().sort,
         groupBy: query.committed().groupBy,
         columnFilters: currentColumnFilters,
-        normalized,
+        normalized: columns.columns(),
         value,
       };
       return value;
     },
     getDefaultViewState() {
-      if (defaultViewStateCache?.normalized !== normalized) {
+      if (defaultViewStateCache?.normalized !== columns.columns()) {
         defaultViewStateCache = {
-          normalized,
-          value: viewStateFromGridState<TRow>(buildDefaultState(normalized), columnIdsForView()),
+          normalized: columns.columns(),
+          value: viewStateFromGridState<TRow>(
+            buildDefaultState(columns.columns()),
+            columnIdsForView(),
+          ),
         };
       }
       return defaultViewStateCache.value;
@@ -3033,9 +2796,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           lastNotifiedViewState = undefined;
         }
       };
-    },
-    getNormalizedColumns() {
-      return normalized;
     },
     ...selection.api,
     get status() {
@@ -3087,11 +2847,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         nextCapabilities.aggregations,
       );
       if (!aggregationValidation.ok) return err(aggregationValidation.error);
-      const renormalized = normalizeColumns<TRow>({
-        schema: next.columns,
-        overlays: currentOverlays,
-        stateRefs: extractStateRefs(api.getState()),
-      });
+      const renormalized = columns.normalizeFor(next.columns);
       if (!renormalized.ok) return err(renormalized.error);
       const nextNormalized = renormalized.value;
       // Every query reference (sort/filter/group/aggregation) must resolve in the new schema.
@@ -3115,9 +2871,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         capabilities: nextCapabilities,
       });
       if (!nextFilters.ok) return err(nextFilters.error);
-      const nextLayout = computeColumnLayout(nextNormalized, currentColumnsState, {
-        defaultWidth: 120,
-      });
+      const nextLayout = columns.layout(columns.columnsState(), nextNormalized);
       if (visibleColumnCount(nextLayout) === 0) {
         return err(gridError("validation", "At least one column must remain visible."));
       }
@@ -3146,8 +2900,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       } else {
         rowCache.clear();
       }
-      normalized = nextNormalized;
-      normalizedById = indexColumns(normalized);
+      columns.commit(nextNormalized);
       currentColumnFilters = nextFilters.value.columnFilters;
       currentViewQuery = nextViewQuery;
       currentViewQueryKey = nextKey;
@@ -3306,7 +3059,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           gridError("validation", `focusCell: row "${rowId}" is not in the loaded window.`),
         );
       }
-      const visibleColumns = visibleColumnsForState(currentColumnsState);
+      const visibleColumns = columns.visibleColumns();
       let resolvedColumnId = columnId;
       if (!resolvedColumnId) {
         resolvedColumnId = visibleColumns[0]?.id;
@@ -3335,36 +3088,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (destroyed) return;
       highlights.clear(className);
       subscriptionsStore.update((s) => ({ ...s, highlights: highlights.snapshot() }));
-    },
-    setMessages(next) {
-      if (destroyed) return err(gridError("lifecycle", "Grid is destroyed."));
-      messages = next;
-      // ADR-0012: silently update the snapshot (so newly-mounted cells + getSnapshot() readers
-      // see the new messages) WITHOUT firing grid listeners, then re-format mounted cells via the
-      // imperative cell/row channel fan-out — no GridView/RowPool React re-render.
-      subscriptionsStore.mutate((s) => {
-        s.messages = next;
-      });
-      subscriptionsStore.notifyAllCells();
-      subscriptionsStore.notifyAllRows();
-      return ok(undefined);
-    },
-    setLocale(next) {
-      if (destroyed) return err(gridError("lifecycle", "Grid is destroyed."));
-      if (next.length === 0) {
-        return err(gridError("validation", "Locale must be a non-empty BCP-47 string."));
-      }
-      locale = next;
-      clearIntlFormatterCaches();
-      // ADR-0012: silently update the snapshot (newly-mounted cells + getSnapshot() readers see
-      // the new locale) WITHOUT firing grid listeners; mounted cells re-format via the imperative
-      // cell/row channel fan-out — no GridView/RowPool React re-render.
-      subscriptionsStore.mutate((s) => {
-        s.locale = next;
-      });
-      subscriptionsStore.notifyAllCells();
-      subscriptionsStore.notifyAllRows();
-      return ok(undefined);
     },
     _notifyRowClick(rowId, modifiers) {
       if (destroyed) return;
