@@ -31,11 +31,12 @@ All `@bmesh/*` packages publish under the `@bmesh` npm scope and release togethe
 
 ### Optional integrations
 
-| Package               | Purpose                                           |
-| --------------------- | ------------------------------------------------- |
-| `@bmesh/export-excel` | Excel (XLSX) export via ExcelJS.                  |
-| `@bmesh/i18n-i18next` | i18next bridge for messages and locale.           |
-| `@bmesh/multi-grid`   | Cross-grid coordination for finance views. |
+| Package               | Purpose                                             |
+| --------------------- | --------------------------------------------------- |
+| `@bmesh/editing`      | Headless paste parsing, validators and draft store. |
+| `@bmesh/export-excel` | Excel (XLSX) export via ExcelJS.                    |
+| `@bmesh/i18n-i18next` | i18next bridge for messages and locale.             |
+| `@bmesh/multi-grid`   | Cross-grid coordination for finance views.   |
 
 ## Getting started
 

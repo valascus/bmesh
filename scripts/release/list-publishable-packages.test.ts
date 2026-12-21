@@ -31,13 +31,14 @@ describe("listPublishablePackages", () => {
 });
 
 describe("publishable set is exactly the shipped roster", () => {
-  it("publishes exactly the 11 shipped @bmesh packages", () => {
+  it("publishes exactly the 12 shipped @bmesh packages", () => {
     const expected = [
       "@bmesh/adapter-devextreme-datasource-loader",
       "@bmesh/adapter-kit",
       "@bmesh/adapter-rest",
       "@bmesh/base-ui",
       "@bmesh/core",
+      "@bmesh/editing",
       "@bmesh/export-excel",
       "@bmesh/i18n-i18next",
       "@bmesh/multi-grid",

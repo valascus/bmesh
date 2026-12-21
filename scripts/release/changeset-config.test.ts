@@ -16,6 +16,7 @@ const SHIPPED = [
   "@bmesh/adapter-devextreme-datasource-loader",
   "@bmesh/i18n-i18next",
   "@bmesh/multi-grid",
+  "@bmesh/editing",
 ] as const;
 
 describe("changeset config", () => {

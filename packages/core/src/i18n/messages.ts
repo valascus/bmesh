@@ -78,6 +78,26 @@ export const defaultMessages = {
   "bmesh.columnMenu.unpin": "Unpin",
   "bmesh.columnMenu.hide": "Hide column",
   "bmesh.columnMenu.autosize": "Autosize column",
+
+  // Editing validators and paste errors (editing: validators.ts, paste.ts).
+  "editing.invalidNumber": "Enter a valid number",
+  "editing.wholeNumber": "Enter a whole number",
+  "editing.decimalPlaces": {
+    one: "Enter a number with up to {places} decimal place",
+    other: "Enter a number with up to {places} decimal places",
+  },
+  "editing.maxLength": {
+    one: "Use {max} character or fewer",
+    other: "Use {max} characters or fewer",
+  },
+  "editing.paste.tooLarge": "The pasted text is too large to import (limit {limit} bytes)",
+  "editing.paste.invalidInput": "The pasted content could not be read",
+  "editing.paste.unknownColumn": "The paste target column is not available",
+  "editing.paste.noCreatableColumns": "There is no editable column to paste into",
+  "editing.paste.unknownOption": '"{value}" is not one of the available options',
+  "editing.paste.invalidNumber": '"{value}" is not a valid number',
+  "editing.paste.invalidDate": '"{value}" is not a valid date',
+  "editing.paste.cellTooLong": "The pasted value is longer than {max} characters",
 } as const satisfies Record<string, BMeshMessageValue>;
 
 export type BMeshMessageKey = keyof typeof defaultMessages;
