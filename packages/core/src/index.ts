@@ -297,6 +297,35 @@ export {
   serializeSelection,
 } from "./selection/selection";
 export { buildAllMatchingScope } from "./selection/all-matching-scope";
+export { Sel, unionSelections } from "./selection/sel";
+export type {
+  GroupRule,
+  QueryScope,
+  Selection as ScopedSelection,
+  SelectionDroppedPart,
+  SelectionGroupNode,
+  SelectionIdEntry,
+  SelectionPolicy,
+  SelectionPolicyFacet,
+  SelectionQueryChangeResult,
+  SelectionQueryMode,
+  SelectionRangeInput,
+  SelectionRangeLayer,
+  SelectionUnion,
+  SerializedSelection,
+  TriState,
+} from "./selection/sel";
+export {
+  ancestorOrSelfKeys,
+  decodePathKey,
+  encodePathKey,
+  isAncestorKey,
+  isSameOrAncestorKey,
+  parentPathKey,
+  pathKeyDepth,
+  ROOT_PATH_KEY,
+} from "./group-tree/path-key";
+export type { GroupKey, GroupPath, PathKey as GroupPathKey } from "./group-tree/path-key";
 export type { AllMatchingScopeInput } from "./selection/all-matching-scope";
 export { createRequestScheduler, SchedulerCancelledError } from "./fetch/request-scheduler";
 export type { RequestScheduler, ScheduleOptions } from "./fetch/request-scheduler";
