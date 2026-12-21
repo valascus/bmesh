@@ -70,6 +70,8 @@ an LRU tick.
   `stale` when it was revalidating rows.
 - **Refresh.** `markAllStale(queryKey)` keeps rows on screen and marks them stale; in-flight
   responses from before the refresh drop. `clear(queryKey?)` is the reset mode.
+  `markScopeStale(queryKey, scope)` does the same for one scope only, for example the two groups a
+  row moved between (E-41).
 - **Pinning and LRU.** `pin(keys)` replaces the pinned set (window plus overscan); `touch(keys)`
   marks blocks as recently projected.
 - **Eviction.** Call `evict()` after inserts. It removes least-recently-touched blocks until at most

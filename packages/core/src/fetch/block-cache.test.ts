@@ -174,6 +174,17 @@ describe("createBlockCache", () => {
     expect(cache.getCounters().staleDropped).toBe(2);
   });
 
+  it("markScopeStale revalidates one scope only (E-41 row moved between groups)", () => {
+    const { cache, load } = makeCache(10);
+    load(k(0, "q1", "g:a"));
+    load(k(0, "q1", "g:b"));
+    cache.markScopeStale("q1", "g:a");
+    expect(cache.stateOf(k(0, "q1", "g:a"))).toBe("stale");
+    expect(cache.stateOf(k(0, "q1", "g:b"))).toBe("ready");
+    expect(cache.request(k(0, "q1", "g:a"), 2)).toBe(true);
+    expect(cache.request(k(0, "q1", "g:b"), 2)).toBe(false);
+  });
+
   it("T-BC-06 epoch drop after refresh", () => {
     const { cache, load } = makeCache(10);
     // In flight, then refresh marks everything stale: the old response drops.

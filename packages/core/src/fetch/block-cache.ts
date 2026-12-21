@@ -290,6 +290,11 @@ export interface BlockCache<TRow> {
    * in-flight blocks are invalidated so their responses drop (T-BC-06).
    */
   markAllStale(queryKey: string): void;
+  /**
+   * Marks the blocks of one scope of `queryKey` stale (rows kept, re-requestable), e.g. the two groups
+   * a row moved between (E-41). Loading blocks of that scope are dropped like in `markAllStale`.
+   */
+  markScopeStale(queryKey: string, scope: BlockScope): void;
   /** Drops every block of `queryKey`, or everything (refresh reset). */
   clear(queryKey?: string): void;
   /**
@@ -502,6 +507,18 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
       if (!e || e.state !== "loading") return false;
       abortEntry(e);
       return true;
+    },
+
+    markScopeStale(queryKey, scope) {
+      for (const e of entries.values()) {
+        if (e.key.queryKey !== queryKey || e.key.scope !== scope) continue;
+        if (e.rows.length > 0) {
+          e.state = "stale";
+          delete e.error;
+        } else if (e.state === "loading") {
+          remove(e);
+        }
+      }
     },
 
     markAllStale(queryKey) {
