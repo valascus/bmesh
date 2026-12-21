@@ -292,3 +292,5 @@ export {
 } from "./selection/selection";
 export { buildAllMatchingScope } from "./selection/all-matching-scope";
 export type { AllMatchingScopeInput } from "./selection/all-matching-scope";
+export { createRequestScheduler, SchedulerCancelledError } from "./fetch/request-scheduler";
+export type { RequestScheduler, ScheduleOptions } from "./fetch/request-scheduler";

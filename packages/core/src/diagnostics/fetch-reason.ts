@@ -1,16 +1,12 @@
 // FetchReason and diagnostics contracts (master plan §7.4, INV-1, D-3).
 
+import type { FetchPriority } from "../fetch/request-scheduler";
+
+/** The canonical definition lives in `fetch/request-scheduler.ts`; re-exported here. */
+export type { FetchPriority };
+
 /** Placeholder until P3/P4: the group-tree path key. Today a group id. */
 export type PathKey = string;
-
-/** Placeholder until P3/P4: the request scheduler's priority levels (§7.3). */
-export type FetchPriority =
-  | "visible"
-  | "interactive"
-  | "group-expand"
-  | "overscan"
-  | "prefetch"
-  | "aux";
 
 /** Placeholder until P7: the query facets of the canonical query key (§7.11). */
 export type QueryFacet =

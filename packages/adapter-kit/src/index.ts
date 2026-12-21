@@ -36,3 +36,5 @@ export type {
   VersionPinnedAdapterConfig,
   VersionedGetRows,
 } from "./version-pinning";
+export { createRequestScheduler, SchedulerCancelledError } from "@bmesh/core";
+export type { FetchPriority, RequestScheduler, ScheduleOptions } from "@bmesh/core";
