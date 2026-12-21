@@ -69,7 +69,7 @@ import {
   startQueryState,
 } from "../store/grid-store";
 import { validateAggregations, validateGroupBy } from "./group-validation";
-import { computeRenderRowMetrics, getRenderRowId, type RenderRow } from "./render-row";
+import { computeRenderRowMetrics, getRenderRowId } from "./render-row";
 import type { ViewportState } from "./viewport";
 import {
   createViewportController,

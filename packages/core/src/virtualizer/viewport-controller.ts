@@ -196,12 +196,12 @@ export const createViewportController = <TRow>(
     const densityChange = viewport.rowHeight !== vRowHeight;
     const countChange = count !== vCount;
     const overridesChange = !sameOverrides(overrides, vOverrides);
-    // A total shrink (E-24) that leaves the scroll position past the new end: clamp, keeping the
-    // anchor row if it survives. A shrink that still fits keeps the scroll position as is.
-    const shrink =
-      countChange &&
-      count < vCount &&
-      viewport.scrollTop > maxScrollTopFor(viewport, count, overrides);
+    // A count change (a total shrink, E-24, or data after a reset) that leaves the scroll
+    // position past the new end: clamp, keeping the anchor row if it survives. A shrink that
+    // still fits keeps the scroll position as is.
+    const clamp =
+      countChange && count > 0 && viewport.scrollTop > maxScrollTopFor(viewport, count, overrides);
+    const shrink = clamp && vCount > 0;
     // Anchor (INV-24): density changes, estimate corrections (overrides alone) and that clamp.
     // Insertions that change the count (detail toggles, data arrival) do not.
     const anchored =
@@ -239,11 +239,14 @@ export const createViewportController = <TRow>(
       corrected = true;
     } else {
       v.setScrollTop(viewport.scrollTop);
-      corrected = v.scaled();
+      corrected = clamp || v.scaled();
     }
     const top = v.scrollTop();
     const window = v.window(deps.overscanRows);
     if (count > 0 && corrected && Math.abs(top - viewport.scrollTop) >= 0.5) {
+      // The corrected position may expose rows that are not cached yet: plan a window fetch
+      // (scheduled for a frame; nothing is fetched when the rows are cached).
+      deps.fetch().demand();
       return { viewport: { ...viewport, scrollTop: top }, window };
     }
     return { viewport, window };
