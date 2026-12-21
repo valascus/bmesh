@@ -271,7 +271,12 @@ describe("useGridApi option classes (§7.6)", () => {
     const channel = gridOptionsOf(api);
     const runSetters = (amount: number) => {
       expect(api.setSort([{ field: "amount", direction: "desc" }]).ok).toBe(true);
-      expect(api.setFilter({ kind: "predicate", predicate: { field: "amount", op: "gt", value: amount } } as never).ok).toBe(true);
+      expect(
+        api.setFilter({
+          kind: "predicate",
+          predicate: { field: "amount", op: "gt", value: amount },
+        } as never).ok,
+      ).toBe(true);
       expect(api.setColumnWidth("amount", 120 + amount).ok).toBe(true);
       expect(channel.set("look", { banded: amount % 2 === 0 }).ok).toBe(true);
       expect(channel.set("totals", { columns: ["amount"] }).ok).toBe(true);
@@ -325,7 +330,9 @@ describe("useGridApi option classes (§7.6)", () => {
     expect(warn).not.toHaveBeenCalled();
     rerender({ cache: 200 });
     rerender({ cache: 300 });
-    expect(warn.mock.calls.filter(([m]) => String(m).includes("option-ignored:blockCache"))).toHaveLength(1);
+    expect(
+      warn.mock.calls.filter(([m]) => String(m).includes("option-ignored:blockCache")),
+    ).toHaveLength(1);
     expect(channel.get("blockCache")).toEqual({ blockSize: 100 });
   });
 });

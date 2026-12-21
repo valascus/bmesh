@@ -1,18 +1,66 @@
 /**
- * Composition parts (master plan §7.8) — SKELETON (phase v2-02 Step 0). Internal: not exported
- * from the package index.
+ * Composition parts (master plan §7.8, D-14, D-35, R-NFR-02).
  *
- * The shapes exist so streams can code against them; the implementation is a thin layer over
- * today's `GridView`. `Grid` reads its `Header`/`Body`/`Footer` children's props and renders one
- * `GridView`; the part components render nothing themselves. Stream (b) replaces this with real
- * parts (Grid owns the role, Body always mounted, Footer content, Overlay `reserve`), switches the
- * Body render props to the final §7.8 signatures, and deletes `grid-view.tsx`.
+ * - `Root`: context, stacking context, flex column, density and look data attributes, the live
+ *   region and the geometry provider. **No ARIA role.** App chrome (toolbar, chips, bulk bar) and
+ *   `Overlay` are its children, outside `Grid`.
+ * - `Grid`: the only element with `role="grid" | "treegrid"`, the accessible name,
+ *   `aria-rowcount`/`aria-colcount`/`aria-multiselectable`/`aria-busy`. Children: Header, Body,
+ *   Footer only, so its DOM children are rows and rowgroups in every state (T-A11Y-08).
+ * - `Body`: always mounted; state content renders inside a `row` > `gridcell` wrapper.
+ * - `Overlay reserve`: its measured size becomes scroll padding on the Body (WCAG 2.4.11).
  */
-import { Children, isValidElement, useMemo, type ReactElement, type ReactNode } from "react";
-import type { GridApi } from "@bmesh/core";
+import {
+  Children,
+  createContext,
+  isValidElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { geometryOf, type GridApi, type GridQueryState, type GridSnapshot } from "@bmesh/core";
+import { computeAriaColCount, gridAriaAttrs, resolveGridRole } from "../aria/aria-attrs";
+import { bodyScrollerOf, createDomGeometryProvider } from "../geometry/dom-geometry";
+import { gridOptionsOf } from "../hooks/grid-options";
 import { BMeshProvider, useGridApiContext } from "../hooks/use-grid-api-context";
-import type { BMeshSlots, CustomRendererRegistry } from "../types/bmesh-props";
-import { GridView } from "./grid-view";
+import { useGridOption, useTestId } from "../hooks/use-grid-options";
+import { shallowEqual, useGridSelector } from "../hooks/use-grid-selector";
+import { readMessage } from "../i18n/read-message";
+import { createLiveRegion } from "../interactions/announcer";
+import {
+  createDebouncedAnnouncer,
+  formatLiveAnnouncement,
+  formatLoadedRowsAnnouncement,
+  formatLoadingAnnouncement,
+  formatRangeSelectedAnnouncement,
+  getSelectedRowCount,
+  rangeCellCount,
+} from "../interactions/live-announcements";
+import { useGridInteractions } from "../interactions/use-grid-interactions";
+import { getVisibleColumnIds } from "../interactions/visible-cell-navigation";
+import { usePendingIntents } from "../intent/pending-intents";
+import { RowElementMapProvider, type RowElementMap } from "../intent/row-element-map";
+import type {
+  BMeshFooterMode,
+  BMeshSlots,
+  CustomRendererRegistry,
+  FooterRenderContext,
+  GridBannerRenderContext,
+} from "../types/bmesh-props";
+import type { AnnouncementKind } from "../types/v2-contracts";
+import { Header as HeaderRow } from "./header";
+import { createScrollXController, ScrollXProvider } from "./horizontal-window";
+import { PinnedRowPanel, type PinnedRowView } from "./pinned-row-panel";
+import { isGridBusy, resolveGridState, StateRow } from "./slots";
+import { Viewport } from "./viewport";
+
+// ─── Public prop types ────────────────────────────────────────────────────────
 
 /** No ARIA role: context, stacking context, flex column, density and look data attributes. */
 export interface BMeshRootProps<TRow> {
@@ -23,7 +71,7 @@ export interface BMeshRootProps<TRow> {
 
 /** The element with role="grid" | "treegrid". Children: Header, Body, Footer only. */
 export interface BMeshGridProps {
-  /** One is required (R-NFR-02); stream (b) adds the dev error. */
+  /** One is required; dev error otherwise (R-NFR-02). */
   readonly "aria-label"?: string;
   readonly "aria-labelledby"?: string;
   readonly children: ReactNode;
@@ -34,7 +82,6 @@ export type BMeshHeaderProps<TRow> = Pick<
   "renderColumnHeaderControls" | "renderColumnFilterControl"
 >;
 
-/** Today's slot signatures; §7.8's `renderError`/`renderEmpty` contexts arrive with stream (b). */
 export interface BMeshBodyProps<TRow> extends Omit<
   BMeshSlots<TRow>,
   "renderColumnHeaderControls" | "renderColumnFilterControl"
@@ -43,13 +90,15 @@ export interface BMeshBodyProps<TRow> extends Omit<
   readonly prefetchColumns?: number;
 }
 
-export interface BMeshFooterProps {
-  readonly mode?: "auto" | "totals" | "count" | "none";
+export interface BMeshFooterProps<TRow> {
+  /** Default: Totals row when api totals are configured and visible, else Count footer. */
+  readonly renderFooter?: (ctx: FooterRenderContext<TRow>) => ReactNode;
+  readonly mode?: BMeshFooterMode;
 }
 
 export interface BMeshOverlayProps {
   readonly anchor?: "root" | "header" | "body"; // default "root"
-  /** Edges covered; the measured size becomes scroll padding there (stream (b)). */
+  /** Edges covered; the measured size becomes scroll padding there (focused cell never hidden). */
   readonly reserve?: {
     readonly top?: boolean;
     readonly right?: boolean;
@@ -59,10 +108,156 @@ export interface BMeshOverlayProps {
   readonly children: ReactNode;
 }
 
-const EMPTY_CUSTOM_RENDERERS = Object.freeze({}) as CustomRendererRegistry<never>;
+// ─── Internal runtime contexts ────────────────────────────────────────────────
 
-/** Root: provides the grid context; app chrome, Overlay and the live region sit inside it. */
+type Edge = "top" | "right" | "bottom" | "left";
+type Reserve = Readonly<Record<Edge, number>>;
+
+interface RootRuntime {
+  readonly rootRef: { readonly current: HTMLDivElement | null };
+  readonly rowMap: RowElementMap;
+  readonly announce: (message: string, kind?: AnnouncementKind) => void;
+  readonly setReserve: (id: symbol, reserve: Reserve | undefined) => void;
+  readonly applyReserve: () => void;
+}
+
+interface GridRuntime {
+  readonly interactions: ReturnType<typeof useGridInteractions>;
+  readonly prefetchColumns: number;
+  readonly colCount: number;
+}
+
+const RootRuntimeContext = createContext<RootRuntime | null>(null);
+const GridRuntimeContext = createContext<GridRuntime | null>(null);
+
+const useRootRuntime = (part: string): RootRuntime => {
+  const runtime = useContext(RootRuntimeContext);
+  if (runtime === null) throw new Error(`<BMesh.${part}> must be rendered inside <BMesh.Root>.`);
+  return runtime;
+};
+
+const useGridRuntime = (part: string): GridRuntime => {
+  const runtime = useContext(GridRuntimeContext);
+  if (runtime === null) throw new Error(`<BMesh.${part}> must be rendered inside <BMesh.Grid>.`);
+  return runtime;
+};
+
+const EMPTY_CUSTOM_RENDERERS = Object.freeze({}) as CustomRendererRegistry<never>;
+const isDev = (): boolean => import.meta.env.DEV;
+const devErrored = new WeakMap<object, Set<string>>();
+const devErrorOnce = (api: object, code: string, message: string): void => {
+  if (!isDev()) return;
+  let codes = devErrored.get(api);
+  if (codes === undefined) {
+    codes = new Set();
+    devErrored.set(api, codes);
+  }
+  if (codes.has(code)) return;
+  codes.add(code);
+  // DevWarning `missing-accessible-name` (core `fetch-reason.ts`): core exposes no emit path for
+  // shell-originated warnings yet, so the shell reports it on the console.
+  console.error(`[bmesh] ${code}: ${message}`);
+};
+
+// ─── Root ─────────────────────────────────────────────────────────────────────
+
+const sumReserves = (reserves: ReadonlyMap<symbol, Reserve>): Reserve => {
+  const total = { top: 0, right: 0, bottom: 0, left: 0 };
+  for (const reserve of reserves.values()) {
+    total.top += reserve.top;
+    total.right += reserve.right;
+    total.bottom += reserve.bottom;
+    total.left += reserve.left;
+  }
+  return total;
+};
+
 const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactElement => {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [rowMap] = useState<RowElementMap>(() => new Map());
+  const [scrollX] = useState(createScrollXController);
+  // Imperative live region (DV-00-8): announcements never commit React state.
+  const [liveRegion] = useState(createLiveRegion);
+  const [reserves] = useState(() => new Map<symbol, Reserve>());
+  const density = useGridOption(api, "density");
+  const look = useGridOption(api, "look");
+  const rootTestId = useTestId(api, "root");
+  const statusTestId = useTestId(api, "status");
+
+  const announce = useCallback(
+    (message: string, kind: AnnouncementKind = "action") => {
+      const announcer = gridOptionsOf(api).get("announcer");
+      if (announcer === false) return;
+      if (typeof announcer === "function") {
+        announcer(message, kind);
+        return;
+      }
+      liveRegion.say(message);
+    },
+    [api, liveRegion],
+  );
+
+  const applyReserve = useCallback(() => {
+    const root = rootRef.current;
+    if (root === null) return;
+    const total = sumReserves(reserves);
+    for (const edge of ["top", "right", "bottom", "left"] as const) {
+      root.style.setProperty(`--bmesh-reserve-${edge}`, `${total[edge]}px`);
+    }
+    const scroller = bodyScrollerOf(root);
+    if (scroller === null) return;
+    scroller.style.scrollPaddingTop = total.top > 0 ? `${total.top}px` : "";
+    scroller.style.scrollPaddingRight = total.right > 0 ? `${total.right}px` : "";
+    scroller.style.scrollPaddingBottom = total.bottom > 0 ? `${total.bottom}px` : "";
+    scroller.style.scrollPaddingLeft = total.left > 0 ? `${total.left}px` : "";
+  }, [reserves]);
+
+  const setReserve = useCallback(
+    (id: symbol, reserve: Reserve | undefined) => {
+      if (reserve === undefined) reserves.delete(id);
+      else reserves.set(id, reserve);
+      applyReserve();
+    },
+    [reserves, applyReserve],
+  );
+
+  useEffect(() => () => liveRegion.dispose(), [liveRegion]);
+
+  // Geometry: attach the DOM provider; notify at most once per frame after commits, resizes,
+  // scrolls and grid publications — only while someone listens.
+  useLayoutEffect(() => {
+    const host = geometryOf<TRow, HTMLElement>(api);
+    const detach = host.attach(createDomGeometryProvider(() => rootRef.current, rowMap));
+    let frame: number | undefined;
+    const schedule = (): void => {
+      if (frame !== undefined || host.listenerCount() === 0) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        host.notifyLayout();
+      });
+    };
+    const root = rootRef.current;
+    const resize =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => schedule());
+    if (root !== null) {
+      resize?.observe(root);
+      root.addEventListener("scroll", schedule, { capture: true, passive: true });
+    }
+    const unsubscribe = api.subscribe(schedule);
+    host.notifyLayout();
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      resize?.disconnect();
+      root?.removeEventListener("scroll", schedule, { capture: true });
+      unsubscribe();
+      detach();
+    };
+  }, [api, rowMap]);
+
+  useLayoutEffect(() => {
+    applyReserve();
+  });
+
   const context = useMemo(
     () => ({
       api,
@@ -70,21 +265,84 @@ const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactE
     }),
     [api],
   );
+  const runtime = useMemo<RootRuntime>(
+    () => ({ rootRef, rowMap, announce, setReserve, applyReserve }),
+    [rowMap, announce, setReserve, applyReserve],
+  );
+
   return (
     <BMeshProvider value={context as never}>
-      <div className={className ? `bmesh-root ${className}` : "bmesh-root"} data-bmesh-part="root">
-        {children}
-      </div>
+      <RootRuntimeContext.Provider value={runtime}>
+        <RowElementMapProvider value={rowMap}>
+          <ScrollXProvider value={scrollX}>
+            <div
+              ref={rootRef}
+              className={className ? `bmesh-root ${className}` : "bmesh-root"}
+              data-bmesh-part="root"
+              data-testid={rootTestId}
+              data-density={density?.rowHeight}
+              data-look-banded={look?.banded === undefined ? undefined : String(look.banded)}
+              data-look-lines={look?.lines}
+            >
+              {children}
+              <div
+                ref={liveRegion.attach}
+                className="bmesh-status"
+                role="status"
+                aria-live="polite"
+                data-testid={statusTestId}
+              />
+            </div>
+          </ScrollXProvider>
+        </RowElementMapProvider>
+      </RootRuntimeContext.Provider>
     </BMeshProvider>
   );
 };
 
-/** Marker parts: their props are read by `Grid`. Rendered on their own they output nothing. */
-const Header = <TRow,>(_props: BMeshHeaderProps<TRow>): ReactElement => <></>;
-const Body = <TRow,>(_props: BMeshBodyProps<TRow>): ReactElement => <></>;
-const Footer = (_props: BMeshFooterProps): ReactElement => <></>;
+// ─── Grid ─────────────────────────────────────────────────────────────────────
 
-const propsOf = <P,>(children: ReactNode, type: unknown): P | undefined => {
+/**
+ * Query state without the per-frame churn: a new `success` object with the same kind/key/error is
+ * treated as equal, so chrome does not re-render on every projection.
+ */
+const sameQueryState = <TRow,>(a: GridQueryState<TRow>, b: GridQueryState<TRow>): boolean => {
+  if (a === b) return true;
+  if (a.kind !== b.kind) return false;
+  const left = a as { viewQueryKey?: string; error?: unknown };
+  const right = b as { viewQueryKey?: string; error?: unknown };
+  return left.viewQueryKey === right.viewQueryKey && left.error === right.error;
+};
+
+const selectChrome = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
+  queryState: snapshot.queryState,
+  totalCount: snapshot.totalCount,
+  rowCount: snapshot.rows.length,
+  startCount: snapshot.columnLayout.visibleStart.length,
+  mainCount: snapshot.columnLayout.visibleMain.length,
+  endCount: snapshot.columnLayout.visibleEnd.length,
+  pinnedTopCount: snapshot.pinnedTop.length,
+  pinnedBottomCount: snapshot.pinnedBottom.length,
+  messages: snapshot.messages,
+  locale: snapshot.locale,
+});
+
+type ChromeSlice<TRow> = ReturnType<typeof selectChrome<TRow>>;
+
+const sameChrome = <TRow,>(a: ChromeSlice<TRow>, b: ChromeSlice<TRow>): boolean =>
+  sameQueryState(a.queryState, b.queryState) &&
+  shallowEqual({ ...a, queryState: undefined }, { ...b, queryState: undefined });
+
+const useChrome = <TRow,>(api: GridApi<TRow>): ChromeSlice<TRow> =>
+  useGridSelector(api, selectChrome<TRow>, sameChrome);
+
+const Header = <TRow,>(props: BMeshHeaderProps<TRow>): ReactElement => {
+  const { prefetchColumns } = useGridRuntime("Header");
+  const { announce } = useRootRuntime("Header");
+  return <HeaderRow<TRow> prefetchColumns={prefetchColumns} slots={props} onAnnounce={announce} />;
+};
+
+const childProps = <P,>(children: ReactNode, type: unknown): P | undefined => {
   let found: P | undefined;
   Children.forEach(children, (child) => {
     if (found === undefined && isValidElement(child) && child.type === type) {
@@ -94,36 +352,373 @@ const propsOf = <P,>(children: ReactNode, type: unknown): P | undefined => {
   return found;
 };
 
+const useAnnouncements = <TRow,>(
+  api: GridApi<TRow>,
+  chrome: ChromeSlice<TRow>,
+  announce: RootRuntime["announce"],
+): void => {
+  const announcedInitialLoad = useRef(false);
+  useEffect(() => {
+    if (announcedInitialLoad.current) return;
+    if (chrome.queryState.kind === "loading") return;
+    if (chrome.queryState.kind === "success") {
+      announcedInitialLoad.current = true;
+      announce(
+        formatLoadedRowsAnnouncement(chrome.totalCount ?? chrome.rowCount, {
+          messages: chrome.messages,
+          locale: chrome.locale,
+        }),
+        "loaded",
+      );
+    }
+  }, [
+    announce,
+    chrome.messages,
+    chrome.locale,
+    chrome.queryState.kind,
+    chrome.rowCount,
+    chrome.totalCount,
+  ]);
+
+  useEffect(() => {
+    const debounced = createDebouncedAnnouncer(250, (message) => announce(message, "selection"));
+    const unsubscribeSort = api.events.sortChange.subscribe((event) => {
+      const current = api.getSnapshot();
+      debounced.announce(
+        formatLiveAnnouncement(
+          { kind: "sortChanged", sort: event.sort },
+          { messages: current.messages, locale: current.locale },
+        ),
+      );
+    });
+    const unsubscribeSelection = api.events.selectionChange.subscribe((event) => {
+      const current = api.getSnapshot();
+      if (event.selection.kind === "explicit" && event.selection.ranges?.[0]) {
+        debounced.announce(
+          formatRangeSelectedAnnouncement(
+            rangeCellCount(
+              event.selection.ranges[0],
+              current.rowIdByIndex,
+              getVisibleColumnIds(current),
+            ),
+            { messages: current.messages, locale: current.locale },
+          ),
+        );
+        return;
+      }
+      debounced.announce(
+        formatLiveAnnouncement(
+          {
+            kind: "selectedRows",
+            rowCount: getSelectedRowCount(event.selection, current.totalCount),
+            allMatching: event.selection.kind === "all-matching",
+          },
+          { messages: current.messages, locale: current.locale },
+        ),
+      );
+    });
+    return () => {
+      unsubscribeSort();
+      unsubscribeSelection();
+      debounced.cancel();
+    };
+  }, [api, announce]);
+};
+
 const Grid = <TRow,>({
   children,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
 }: BMeshGridProps): ReactElement => {
   const api = useGridApiContext<TRow>();
-  const header = propsOf<BMeshHeaderProps<TRow>>(children, Header);
-  const body = propsOf<BMeshBodyProps<TRow>>(children, Body);
-  const { customRenderers, prefetchColumns, ...bodySlots } = body ?? {};
-  const slots: BMeshSlots<TRow> = { ...bodySlots, ...header };
-  const renderers =
-    customRenderers ?? (EMPTY_CUSTOM_RENDERERS as unknown as CustomRendererRegistry<TRow>);
-  const context = useMemo(() => ({ api, customRenderers: renderers }), [api, renderers]);
+  const { rowMap, announce } = useRootRuntime("Grid");
+  const chrome = useChrome(api);
+  const gridTestId = useTestId(api, "grid");
+  const body = childProps<BMeshBodyProps<TRow>>(children, Body);
+  const hasDetailRows = body?.renderDetail !== undefined;
+  const interactions = useGridInteractions(api, {
+    hasDetailRows,
+    onAnnounce: (message: string) => announce(message),
+  });
+  usePendingIntents(api, rowMap);
+  useAnnouncements(api, chrome, announce);
+
+  useEffect(() => {
+    if (chrome.queryState.kind !== "loading" || chrome.rowCount > 0) return;
+    const timer = setTimeout(
+      () =>
+        announce(
+          formatLoadingAnnouncement({ messages: chrome.messages, locale: chrome.locale }),
+          "loading",
+        ),
+      1_000,
+    );
+    return () => clearTimeout(timer);
+  }, [announce, chrome.queryState.kind, chrome.rowCount, chrome.messages, chrome.locale]);
+
+  if (isDev()) {
+    if (!ariaLabel && !ariaLabelledBy) {
+      devErrorOnce(
+        api,
+        "missing-accessible-name",
+        "<BMesh.Grid> needs aria-label or aria-labelledby (R-NFR-02).",
+      );
+    }
+    Children.forEach(children, (child) => {
+      if (child === null || child === undefined || typeof child === "boolean") return;
+      if (
+        isValidElement(child) &&
+        (child.type === Header || child.type === Body || child.type === Footer)
+      ) {
+        return;
+      }
+      devErrorOnce(
+        api,
+        "grid-children",
+        "<BMesh.Grid> children must be <BMesh.Header>, <BMesh.Body> and <BMesh.Footer>; app chrome belongs inside <BMesh.Root>, outside the Grid.",
+      );
+    });
+  }
+
+  const colCount = computeAriaColCount({
+    start: chrome.startCount,
+    main: chrome.mainCount,
+    end: chrome.endCount,
+  });
+  const prefetchColumns = body?.prefetchColumns ?? 3;
+  const runtime = useMemo<GridRuntime>(
+    () => ({ interactions, prefetchColumns, colCount }),
+    [interactions, prefetchColumns, colCount],
+  );
+  // Role from the stable row model: grouping or detail rows make a treegrid.
+  const role = resolveGridRole({
+    hasDetailRows,
+    grouped: (api.getState().groupBy?.length ?? 0) > 0,
+  });
+
+  return (
+    <GridRuntimeContext.Provider value={runtime}>
+      <div
+        className="bmesh"
+        role={role}
+        data-bmesh-root=""
+        data-bmesh-part="grid"
+        data-testid={gridTestId}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        {...gridAriaAttrs({
+          totalCount: chrome.totalCount,
+          colCount,
+          busy: isGridBusy(chrome.queryState),
+          pinnedTopCount: chrome.pinnedTopCount,
+          pinnedBottomCount: chrome.pinnedBottomCount,
+        })}
+      >
+        {children}
+      </div>
+    </GridRuntimeContext.Provider>
+  );
+};
+
+// ─── Body ─────────────────────────────────────────────────────────────────────
+
+const selectPinnedView = <TRow,>(
+  snapshot: GridSnapshot<TRow>,
+): PinnedRowView<TRow> & {
+  pinnedBottom: readonly TRow[];
+} => ({
+  columnLayout: snapshot.columnLayout,
+  viewport: snapshot.viewport,
+  locale: snapshot.locale,
+  messages: snapshot.messages,
+  rowFormat: snapshot.rowFormat,
+  totalCount: snapshot.totalCount,
+  pinnedTop: snapshot.pinnedTop,
+  pinnedBottom: snapshot.pinnedBottom,
+});
+
+/** Pinned rows are rare; when present they follow layout, formats, counts and h-scroll. */
+const ConnectedPinnedRowPanel = <TRow,>({
+  api,
+  position,
+  prefetchColumns,
+}: {
+  api: GridApi<TRow>;
+  position: "top" | "bottom";
+  prefetchColumns: number;
+}) => {
+  const view = useGridSelector(api, selectPinnedView<TRow>, shallowEqual);
+  return (
+    <PinnedRowPanel
+      position={position}
+      rows={position === "top" ? view.pinnedTop : view.pinnedBottom}
+      view={view}
+      getRowId={(row) => api.getRowId(row)}
+      prefetchColumns={prefetchColumns}
+    />
+  );
+};
+
+const selectFilterState = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
+  columnFilters: snapshot.columnFilters,
+  viewQueryKey: (snapshot.queryState as { viewQueryKey?: string }).viewQueryKey,
+});
+
+const PLACEHOLDER_LIVE: GridBannerRenderContext["live"] = { mode: "auto", pending: 0 };
+
+const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
+  const api = useGridApiContext<TRow>();
+  const { interactions, colCount, prefetchColumns } = useGridRuntime("Body");
+  const chrome = useChrome(api);
+  // Filter facets only matter for the empty state; the key keeps them in sync with queries.
+  const filters = useGridSelector(api, selectFilterState<TRow>, shallowEqual);
+  const state = api.getState();
+  const columnFilterIds = Object.keys(filters.columnFilters ?? {});
+  const activeSlots = [
+    ...(state.filter !== undefined ? ["user"] : []),
+    ...(columnFilterIds.length > 0 ? ["column"] : []),
+  ];
+  const resolved = resolveGridState<TRow>({
+    queryState: chrome.queryState,
+    rowCount: chrome.rowCount,
+    slots: props,
+    retry: () => void api.refetch(),
+    empty: {
+      hasFilter: activeSlots.length > 0,
+      activeSlots,
+      clearFilters: () => {
+        api.clearAllColumnFilters();
+        api.setFilter(undefined);
+      },
+    },
+  });
+  const banner = props.renderBanner?.({
+    live: PLACEHOLDER_LIVE,
+    applyPending: () => void api.refetch(),
+  });
+  const customRenderers =
+    props.customRenderers ?? (EMPTY_CUSTOM_RENDERERS as unknown as CustomRendererRegistry<TRow>);
+  const context = useMemo(() => ({ api, customRenderers }), [api, customRenderers]);
+  const bodyPrefetch = props.prefetchColumns ?? prefetchColumns;
+
   return (
     <BMeshProvider value={context as never}>
-      <GridView
-        api={api}
-        slots={slots}
-        prefetchColumns={prefetchColumns}
-        aria={{ "aria-label": ariaLabel, "aria-labelledby": ariaLabelledBy }}
+      {banner !== undefined && banner !== null && banner !== false ? (
+        <StateRow kind="banner" colCount={colCount}>
+          {banner}
+        </StateRow>
+      ) : null}
+      {chrome.pinnedTopCount > 0 ? (
+        <ConnectedPinnedRowPanel api={api} position="top" prefetchColumns={bodyPrefetch} />
+      ) : null}
+      {resolved !== undefined ? (
+        <StateRow kind={resolved.kind} colCount={colCount}>
+          {resolved.content}
+        </StateRow>
+      ) : null}
+      {/* Always mounted (D-35): focus and the key handler survive empty and error states. */}
+      <Viewport<TRow>
+        interactions={interactions}
+        prefetchColumns={bodyPrefetch}
+        renderDetail={props.renderDetail}
+        detailRowEstimatedHeight={props.detailRowEstimatedHeight}
+        detailRowMinHeight={props.detailRowMinHeight}
+        detailRowMaxHeight={props.detailRowMaxHeight}
+        actionsDisplayMax={props.actionsDisplayMax}
+        requestConfirm={props.requestConfirm}
       />
+      {chrome.pinnedBottomCount > 0 ? (
+        <ConnectedPinnedRowPanel api={api} position="bottom" prefetchColumns={bodyPrefetch} />
+      ) : null}
     </BMeshProvider>
   );
 };
 
-const Overlay = ({ anchor = "root", children }: BMeshOverlayProps): ReactElement => (
-  <div className="bmesh-overlay-part" data-bmesh-part="overlay" data-anchor={anchor}>
-    {children}
-  </div>
-);
+// ─── Footer ───────────────────────────────────────────────────────────────────
 
-/** `BMesh.Root` … `BMesh.Overlay`; stream (b) attaches these to the `BMesh` export. */
+const Footer = <TRow,>({
+  renderFooter,
+  mode = "auto",
+}: BMeshFooterProps<TRow>): ReactElement | null => {
+  const api = useGridApiContext<TRow>();
+  const { colCount } = useGridRuntime("Footer");
+  const chrome = useChrome(api);
+  const testId = useTestId(api, "footer");
+  if (mode === "none") return null;
+  const messages = (key: string, fallback: string) => readMessage(chrome.messages, key, fallback);
+  const context: FooterRenderContext<TRow> = {
+    api,
+    totalCount: chrome.totalCount,
+    rowCount: chrome.rowCount,
+    messages,
+  };
+  // Totals arrive in P7; until then "auto" and "totals" fall back to the count footer.
+  const count = chrome.totalCount ?? chrome.rowCount;
+  const content =
+    renderFooter?.(context) ??
+    messages("footer.count", "{count} rows").replace(
+      "{count}",
+      count.toLocaleString(chrome.locale),
+    );
+  return (
+    <div role="row" className="bmesh-footer" data-bmesh-part="footer" data-testid={testId}>
+      <div role="gridcell" className="bmesh-footer-cell" aria-colspan={Math.max(1, colCount)}>
+        {content}
+      </div>
+    </div>
+  );
+};
+
+// ─── Overlay ──────────────────────────────────────────────────────────────────
+
+const Overlay = ({ anchor = "root", reserve, children }: BMeshOverlayProps): ReactElement => {
+  const api = useGridApiContext<unknown>();
+  const { setReserve } = useRootRuntime("Overlay");
+  const testId = useTestId(api, "overlay");
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [id] = useState(() => Symbol("bmesh-overlay"));
+  const top = reserve?.top === true;
+  const right = reserve?.right === true;
+  const bottom = reserve?.bottom === true;
+  const left = reserve?.left === true;
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (element === null || !(top || right || bottom || left)) {
+      setReserve(id, undefined);
+      return undefined;
+    }
+    const measure = (): void => {
+      const rect = element.getBoundingClientRect();
+      setReserve(id, {
+        top: top ? rect.height : 0,
+        bottom: bottom ? rect.height : 0,
+        left: left ? rect.width : 0,
+        right: right ? rect.width : 0,
+      });
+    };
+    measure();
+    const observer =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    observer?.observe(element);
+    return () => {
+      observer?.disconnect();
+      setReserve(id, undefined);
+    };
+  }, [id, setReserve, top, right, bottom, left]);
+
+  return (
+    <div
+      ref={ref}
+      className="bmesh-overlay-part"
+      data-bmesh-part="overlay"
+      data-anchor={anchor}
+      data-testid={testId}
+    >
+      {children}
+    </div>
+  );
+};
+
+/** `BMesh.Root` … `BMesh.Overlay`. */
 export const BMeshParts = { Root, Grid, Header, Body, Footer, Overlay } as const;

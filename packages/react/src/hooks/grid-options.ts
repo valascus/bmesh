@@ -119,9 +119,7 @@ const controlledOptionError = (name: string): AdapterResult<void> => ({
   },
 });
 
-const createChannel = <TRow>(
-  initial: GridOptionValues<TRow>,
-): GridOptionsChannel<TRow> => {
+const createChannel = <TRow>(initial: GridOptionValues<TRow>): GridOptionsChannel<TRow> => {
   const values: Record<string, unknown> = { ...initial };
   const keys = new Map<string, string>();
   const controlled = new Set<string>();
@@ -134,7 +132,7 @@ const createChannel = <TRow>(
   const listeners = new Set<() => void>();
   const stats = { setterCalls: 0 };
   const notify = (): void => {
-    for (const listener of [...listeners]) listener();
+    for (const listener of listeners) listener();
   };
   const resolveTestIds = (): Map<string, string | undefined> => {
     const getTestId = values.getTestId as GridOptionValues<TRow>["getTestId"];

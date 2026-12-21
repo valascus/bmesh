@@ -67,7 +67,7 @@ describe("<PinnedRowPanel>", () => {
       <PinnedRowPanel
         position="top"
         rows={snapshot.pinnedTop}
-        snapshot={snapshot}
+        view={snapshot}
         getRowId={(row) => row.id}
         renderCell={(row) => row.id}
       />,
@@ -84,7 +84,7 @@ describe("<PinnedRowPanel>", () => {
       <PinnedRowPanel
         position="bottom"
         rows={snapshot.pinnedBottom}
-        snapshot={snapshot}
+        view={snapshot}
         getRowId={(row) => row.id}
         renderCell={(row) => row.id}
       />,
@@ -115,7 +115,7 @@ describe("<PinnedRowPanel>", () => {
         <PinnedRowPanel
           position="top"
           rows={nextSnapshot.pinnedTop}
-          snapshot={nextSnapshot}
+          view={nextSnapshot}
           getRowId={(row) => row.id}
         />
       </ScrollXProvider>,
@@ -160,7 +160,7 @@ describe("<PinnedRowPanel>", () => {
       <PinnedRowPanel
         position="top"
         rows={nextSnapshot.pinnedTop}
-        snapshot={nextSnapshot}
+        view={nextSnapshot}
         getRowId={(row) => row.id}
         renderCell={(_row, columnId) => columnId}
         prefetchColumns={0}
@@ -184,7 +184,7 @@ describe("<PinnedRowPanel>", () => {
       <PinnedRowPanel
         position="top"
         rows={[{ id: "p1", amount: -5 }]}
-        snapshot={withFormat}
+        view={withFormat}
         getRowId={(r) => r.id}
       />,
     );
@@ -215,7 +215,7 @@ describe("<PinnedRowPanel>", () => {
       <PinnedRowPanel
         position="top"
         rows={[{ id: "p1", amount: -5 }]}
-        snapshot={withCols}
+        view={withCols}
         getRowId={(r) => r.id}
       />,
     );
@@ -229,7 +229,7 @@ describe("<PinnedRowPanel>", () => {
       <PinnedRowPanel
         position="top"
         rows={[{ id: "p1", amount: -5 }]}
-        snapshot={{
+        view={{
           ...snapshot,
           columnLayout: {
             ...snapshot.columnLayout,

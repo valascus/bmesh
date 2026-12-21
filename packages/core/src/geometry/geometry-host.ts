@@ -75,6 +75,10 @@ export interface GeometryHost<TElement = unknown> extends GridGeometryApi<TEleme
   attach(provider: GeometryProvider<TElement>): () => void;
   /** Called by the shell after a commit, a resize or a scroll (coalesced to one per frame). */
   notifyLayout(): void;
+  /** The last computed layout without measuring (for render-time reads); measures once if none. */
+  peekLayout(): GridLayout;
+  /** Number of `onLayout` listeners (the shell skips per-frame measuring when 0). */
+  listenerCount(): number;
 }
 
 const ZERO_RECT: GridRect = Object.freeze({ x: 0, y: 0, width: 0, height: 0 });
@@ -209,9 +213,11 @@ export const createGeometryHost = <TRow, TElement = unknown>(
       const layout = getLayout();
       if (layout === lastEmitted) return;
       lastEmitted = layout;
-      for (const listener of [...listeners]) listener(layout);
+      for (const listener of listeners) listener(layout);
     },
     getLayout,
+    peekLayout: () => last ?? getLayout(),
+    listenerCount: () => listeners.size,
     getColumnRect,
     getRowRect,
     onLayout(listener) {
@@ -242,7 +248,9 @@ export const createGeometryHost = <TRow, TElement = unknown>(
 const hosts = new WeakMap<object, GeometryHost<unknown>>();
 
 /** The geometry host of an api (created on first use; collected with the api). */
-export const geometryOf = <TRow, TElement = unknown>(api: GridApi<TRow>): GeometryHost<TElement> => {
+export const geometryOf = <TRow, TElement = unknown>(
+  api: GridApi<TRow>,
+): GeometryHost<TElement> => {
   let host = hosts.get(api) as GeometryHost<TElement> | undefined;
   if (host === undefined) {
     host = createGeometryHost<TRow, TElement>(api);

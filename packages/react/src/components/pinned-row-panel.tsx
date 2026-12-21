@@ -6,18 +6,32 @@ import {
   deriveRowStyle,
   getColumnValue,
   type CellFormatConfig,
+  type BMeshMessages,
+  type ColumnLayoutState,
   type FormatContext,
-  type GridSnapshot,
   type NormalizedColumn,
+  type RowFormatConfig,
+  type ViewportState,
 } from "@bmesh/core";
 import { computeAriaColIndex } from "../aria/aria-attrs";
 import { computeHorizontalWindow, ScrollXStripDiv } from "./horizontal-window";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
+/** The slice of grid state a pinned row panel renders from (never the whole snapshot, §6.3). */
+export interface PinnedRowView<TRow> {
+  readonly columnLayout: ColumnLayoutState<TRow>;
+  readonly viewport: ViewportState;
+  readonly locale?: string | undefined;
+  readonly messages?: BMeshMessages | undefined;
+  readonly rowFormat?: RowFormatConfig<TRow> | undefined;
+  readonly totalCount?: number | undefined;
+  readonly pinnedTop: readonly TRow[];
+}
+
 export interface PinnedRowPanelProps<TRow> {
   position: "top" | "bottom";
   rows?: readonly TRow[];
-  snapshot: GridSnapshot<TRow>;
+  view: PinnedRowView<TRow>;
   getRowId: (row: TRow) => string;
   renderCell?: (row: TRow, columnId: string) => string;
   prefetchColumns?: number | undefined;
@@ -38,7 +52,7 @@ const cellText = <TRow,>(
 export const PinnedRowPanel = <TRow,>({
   position,
   rows,
-  snapshot,
+  view: snapshot,
   getRowId,
   renderCell,
   prefetchColumns = 3,

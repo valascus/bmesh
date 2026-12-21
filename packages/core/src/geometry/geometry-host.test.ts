@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { GridApi } from "../grid/grid-api";
-import { createGeometryHost, type GeometryMeasurements, type GeometryProvider } from "./geometry-host";
+import {
+  createGeometryHost,
+  type GeometryMeasurements,
+  type GeometryProvider,
+} from "./geometry-host";
 
 const col = (id: string) => ({ id }) as never;
 

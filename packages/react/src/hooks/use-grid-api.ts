@@ -212,10 +212,7 @@ const readOnceKey = (value: unknown): string => {
  * Applies the controlled §7.6 options (structurally compared: inline objects recreated every
  * render cost 0 setter calls, T-FD-13) and stores the latest-ref ones.
  */
-const syncChannelOptions = <TRow>(
-  api: GridApi<TRow>,
-  options: UseGridApiOptions<TRow>,
-): void => {
+const syncChannelOptions = <TRow>(api: GridApi<TRow>, options: UseGridApiOptions<TRow>): void => {
   const channel = gridOptionsOf(api);
   for (const name of CONTROLLED_OPTIONS) channel.applyControlled(name, options[name] as never);
   const latest: Record<string, unknown> = {};
