@@ -75,7 +75,10 @@ export const createLifecycleMachine = (): LifecycleMachine => {
 export const lifecycleError = (status: GridLifecycleStatus, operation?: string): GridError => {
   const subject = operation !== undefined ? `${operation}: ` : "";
   if (status === "destroyed") return gridError("lifecycle", `${subject}Grid has been destroyed.`);
-  return gridError("lifecycle", `${subject}Grid is not running (status "${status}"). Call start().`);
+  return gridError(
+    "lifecycle",
+    `${subject}Grid is not running (status "${status}"). Call start().`,
+  );
 };
 
 export const lifecycleErr = <T = void>(

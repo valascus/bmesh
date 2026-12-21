@@ -349,10 +349,10 @@ describe("render budgets (deterministic, happy-dom)", () => {
     });
   }
 
-  // BASELINE BUG: an inline `columns` array makes useGridApi rebuild the grid on every render until
-  // React aborts ("Maximum update depth exceeded"). `it.fails` records it; the useGridApi fix flips
-  // this to `it` and adds the scenario to the budgets.
-  it.fails("parent re-render ×10 with inline columns", async () => {
+  // Fixed by the P0 useGridApi rewrite (gridKey lifecycle, columns applied in place): an inline
+  // `columns` array used to rebuild the grid on every render until React aborted ("Maximum update
+  // depth exceeded").
+  it("parent re-render ×10 with inline columns", async () => {
     const { adapter } = await mount(true);
     await measure("parent re-render ×10 (inline columns)", adapter, async () => {
       for (let i = 0; i < 10; i += 1) {

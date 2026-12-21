@@ -239,7 +239,13 @@ describe("grid lifecycle (INV-2, INV-13)", () => {
   it("T-LC-05 destroy aborts in-flight requests; 0 listeners, frames and timers remain", async () => {
     const scheduler = createManualScheduler();
     const { adapter, stats } = makeCountingAdapter({ hang: true });
-    const grid = createGrid({ adapter, getRowId, scheduler, enabled: false, filterDebounceMs: 150 });
+    const grid = createGrid({
+      adapter,
+      getRowId,
+      scheduler,
+      enabled: false,
+      filterDebounceMs: 150,
+    });
     grid.start();
     scheduler.tick();
     expect(stats.requests).toBe(1);
@@ -332,5 +338,14 @@ describe("grid lifecycle (INV-2, INV-13)", () => {
       expect(b.stats.requests).toBe(1);
       grid.destroy();
     });
+  });
+});
+
+describe("environment safety (INV-13)", () => {
+  it("T-LC-09 @bmesh/core imports without window/document (node env)", async () => {
+    expect(typeof (globalThis as { window?: unknown }).window).toBe("undefined");
+    expect(typeof (globalThis as { document?: unknown }).document).toBe("undefined");
+    const core = await import("../index");
+    expect(typeof core.createGrid).toBe("function");
   });
 });
