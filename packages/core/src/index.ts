@@ -230,6 +230,12 @@ export {
   validateSerializableValue,
 } from "./grid/query-key";
 export {
+  canonicalQueryKey,
+  rowBlockKey,
+  type CanonicalKeyScope,
+  type CanonicalQueryKeyOptions,
+} from "./query/canonical-key";
+export {
   computeRenderRowMetrics,
   flattenRenderRows,
   getDetailRowId,
