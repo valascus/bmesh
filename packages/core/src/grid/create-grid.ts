@@ -91,6 +91,15 @@ import {
   type RenderRow,
 } from "./render-row";
 import { computeVisibleRange, type ViewportState } from "./viewport";
+import {
+  type ViewState,
+  type ViewStateListener,
+  decodeViewState,
+  diffViewState,
+  resolveViewStateRefs,
+  viewStateFromGridState,
+  viewStateToPatch,
+} from "../view-state/view-state";
 
 const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
 
@@ -2022,6 +2031,39 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   };
 
   // ─── API ────────────────────────────────────────────────────────────────────
+  // ─── View state (ADR-0015) ─────────────────────────────────────────────────────
+  // Self-contained: reads the same fields getState() reads, caches the projection so it is
+  // referentially stable between view changes, and derives change notifications from store
+  // publications (no extra publish points).
+  let viewStateCache:
+    | {
+        columns: GridState<TRow>["columns"];
+        sort: unknown;
+        groupBy: unknown;
+        columnFilters: unknown;
+        normalized: readonly NormalizedColumn<TRow>[];
+        value: ViewState;
+      }
+    | undefined;
+  let defaultViewStateCache:
+    | { normalized: readonly NormalizedColumn<TRow>[]; value: ViewState }
+    | undefined;
+  const viewStateListeners = new Set<ViewStateListener>();
+  let viewStateStoreUnsubscribe: (() => void) | undefined;
+  let lastNotifiedViewState: ViewState | undefined;
+  let viewStateOrigin: "user" | "api" = "user";
+  const columnIdsForView = (): readonly string[] => normalized.map((c) => c.id);
+  const notifyViewStateIfChanged = (): void => {
+    if (!lastNotifiedViewState) return;
+    const next = api.getViewState();
+    if (next === lastNotifiedViewState) return;
+    const facets = diffViewState(lastNotifiedViewState, next);
+    lastNotifiedViewState = next;
+    if (facets.length === 0) return;
+    const change = { facets, origin: viewStateOrigin };
+    for (const listener of Array.from(viewStateListeners)) listener(next, change);
+  };
+
   const api: GridApi<TRow> = {
     subscribe(listener) {
       return subscriptionsStore.subscribe(listener);
@@ -2717,6 +2759,91 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     },
     getDefaultState() {
       return buildDefaultState(normalized);
+    },
+    getViewState() {
+      const c = viewStateCache;
+      if (
+        c &&
+        c.columns === currentColumnsState &&
+        c.sort === currentViewQuery.sort &&
+        c.groupBy === currentViewQuery.groupBy &&
+        c.columnFilters === currentColumnFilters &&
+        c.normalized === normalized
+      ) {
+        return c.value;
+      }
+      const fresh = viewStateFromGridState<TRow>(
+        {
+          columns: currentColumnsState,
+          sort: currentViewQuery.sort,
+          ...(currentViewQuery.groupBy !== undefined ? { groupBy: currentViewQuery.groupBy } : {}),
+          ...(currentColumnFilters !== undefined ? { columnFilters: currentColumnFilters } : {}),
+        },
+        columnIdsForView(),
+      );
+      const value = c && diffViewState(c.value, fresh).length === 0 ? c.value : fresh;
+      viewStateCache = {
+        columns: currentColumnsState,
+        sort: currentViewQuery.sort,
+        groupBy: currentViewQuery.groupBy,
+        columnFilters: currentColumnFilters,
+        normalized,
+        value,
+      };
+      return value;
+    },
+    getDefaultViewState() {
+      if (defaultViewStateCache?.normalized !== normalized) {
+        defaultViewStateCache = {
+          normalized,
+          value: viewStateFromGridState<TRow>(buildDefaultState(normalized), columnIdsForView()),
+        };
+      }
+      return defaultViewStateCache.value;
+    },
+    applyViewState(state, options) {
+      const guard = ensureNotDestroyed();
+      if (guard && !guard.ok) return err(guard.error);
+      const decoded = decodeViewState(state);
+      if (!decoded.ok) return decoded;
+      const { state: next, dropped } = resolveViewStateRefs(
+        decoded.value.state,
+        columnIdsForView(),
+      );
+      if (dropped.length > 0 && options?.onUnknownRef === "error") {
+        const refs = dropped.map((d) => `${d.facet}:${d.ref}`).join(", ");
+        return err(gridError("validation", `View state references unknown columns (${refs}).`));
+      }
+      const facets = diffViewState(api.getViewState(), next);
+      if (facets.length === 0) return ok({ dropped });
+      viewStateOrigin = "api";
+      try {
+        const applied = api.applyState(viewStateToPatch<TRow>(next, facets), { partial: true });
+        if (!applied.ok) return applied;
+        notifyViewStateIfChanged();
+      } finally {
+        viewStateOrigin = "user";
+      }
+      return ok({ dropped });
+    },
+    resetViewState() {
+      return api.applyViewState(api.getDefaultViewState());
+    },
+    subscribeViewState(listener) {
+      if (destroyed) return () => {};
+      viewStateListeners.add(listener);
+      if (!viewStateStoreUnsubscribe) {
+        lastNotifiedViewState = api.getViewState();
+        viewStateStoreUnsubscribe = subscriptionsStore.subscribe(notifyViewStateIfChanged);
+      }
+      return () => {
+        viewStateListeners.delete(listener);
+        if (viewStateListeners.size === 0 && viewStateStoreUnsubscribe) {
+          viewStateStoreUnsubscribe();
+          viewStateStoreUnsubscribe = undefined;
+          lastNotifiedViewState = undefined;
+        }
+      };
     },
     getNormalizedColumns() {
       return normalized;

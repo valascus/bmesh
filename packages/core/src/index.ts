@@ -214,6 +214,20 @@ export {
 } from "./grid/state-codec";
 export type { SerializeStateOptions, StateFieldKey } from "./grid/state-codec";
 export type { ViewportState } from "./grid/viewport";
+export {
+  VIEW_FACETS,
+  decodeViewState,
+  diffViewState,
+  encodeViewState,
+} from "./view-state/view-state";
+export type {
+  ApplyViewStateOptions,
+  DroppedRef,
+  ViewFacet,
+  ViewState,
+  ViewStateChange,
+  ViewStateListener,
+} from "./view-state/view-state";
 export { InMemoryAdapter, aggregateInMemoryRows } from "./in-memory-adapter/in-memory-adapter";
 export type { InMemoryAdapterOptions, NullSortPolicy } from "./in-memory-adapter/in-memory-adapter";
 export type { LastChange, Patch, PatchChangeDirection, PatchObserver } from "./live/patch";
