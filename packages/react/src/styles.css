@@ -172,8 +172,9 @@
   min-inline-size: 0;
 }
 
+/* `auto` basis: content-sized without a definite height, shrinks to fit inside one. */
 .bmesh-root > .bmesh {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   min-block-size: 0;
 }
 
@@ -188,7 +189,7 @@
 }
 
 .bmesh > .bmesh-viewport {
-  flex: 1 1 0;
+  flex: 1 1 auto;
 }
 
 .bmesh > .bmesh-header,
