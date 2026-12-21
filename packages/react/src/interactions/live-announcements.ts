@@ -211,28 +211,41 @@ export interface DebouncedAnnouncer {
   cancel(): void;
 }
 
+/** The timer seam of the announcer: the grid scheduler, a test clock, or (default) `setTimeout`. */
+export interface AnnouncerClock {
+  scheduleAfter(delayMs: number, task: () => void): () => void;
+}
+
+export const systemAnnouncerClock: AnnouncerClock = {
+  scheduleAfter(delayMs, task) {
+    const id = setTimeout(task, delayMs);
+    return () => clearTimeout(id);
+  },
+};
+
 export const createDebouncedAnnouncer = (
   delayMs: number,
   emit: (message: string) => void,
+  clock: AnnouncerClock = systemAnnouncerClock,
 ): DebouncedAnnouncer => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancelTimer: (() => void) | undefined;
   let pending = "";
   const clear = () => {
-    if (timer === undefined) return;
-    clearTimeout(timer);
-    timer = undefined;
+    if (cancelTimer === undefined) return;
+    cancelTimer();
+    cancelTimer = undefined;
   };
   return {
     announce(next) {
       pending = next;
       clear();
-      timer = setTimeout(() => {
-        timer = undefined;
+      cancelTimer = clock.scheduleAfter(delayMs, () => {
+        cancelTimer = undefined;
         emit(pending);
-      }, delayMs);
+      });
     },
     flush() {
-      if (timer === undefined) return;
+      if (cancelTimer === undefined) return;
       clear();
       emit(pending);
     },

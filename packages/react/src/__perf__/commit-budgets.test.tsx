@@ -12,15 +12,17 @@ import { readTally, resetTally, type RenderTally } from "./test-profiler";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { act, cleanup, render } from "@testing-library/react";
-import { useState } from "react";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import type { GridApi } from "@bmesh/core";
+import { useLayoutEffect, useState } from "react";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createGrid, type GridApi } from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
 import { useGridApi } from "../hooks/use-grid-api";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import {
+  createManualScheduler,
   createSyntheticAdapter,
   perfGetRowId,
+  type ManualScheduler,
   type PerfRow,
   type SyntheticAdapter,
 } from "@bmesh/core/testing";
@@ -78,34 +80,58 @@ const record = (name: string, tally: RenderTally, adapterCalls: number, custom: 
   };
 };
 
-const sleep = (ms: number) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
-
 /**
- * Manual animation frames: the grid's default scheduler calls `requestAnimationFrame`, and frames
- * only run when the test flushes them. That makes every count independent of machine load.
+ * Determinism (DV-00-8): no wall clock anywhere. The grid runs on a manual scheduler (frames and
+ * grid timers run only when `settle()` drains them) and every other timer — setTimeout,
+ * setInterval, requestAnimationFrame (the announcer, the React shell) — is a Vitest fake timer.
+ * Counts therefore do not depend on machine load.
  */
-const frames = new Map<number, FrameRequestCallback>();
-let nextFrameId = 1;
-const flushFrames = (): void => {
-  const pending = [...frames.values()];
-  frames.clear();
-  for (const callback of pending) callback(performance.now());
+let scheduler: ManualScheduler = createManualScheduler();
+
+/** A macrotask turn (not a timed sleep): drains every queued microtask (adapter promises). */
+const drainMicrotasks = (): Promise<void> =>
+  new Promise<void>((resolveTurn) => {
+    setImmediate(resolveTurn);
+  });
+
+const pendingWork = (): { frames: number; timers: number; fakeTimers: number } => ({
+  frames: scheduler.pendingFrameCount(),
+  timers: scheduler.pendingTimerCount(),
+  fakeTimers: vi.getTimerCount(),
+});
+const isIdle = (): boolean => {
+  const pending = pendingWork();
+  return pending.frames === 0 && pending.timers === 0 && pending.fakeTimers === 0;
 };
 
+/** Grid timers (debounces) advance in 50 ms virtual steps, one step per settle round. */
+const TIMER_STEP_MS = 50;
+
 /**
- * Run pending frames, microtasks and zero-delay timers until the grid is idle: no frame pending
- * for two consecutive rounds (bounded), so counts do not depend on machine load.
+ * Drain manual frames, grid timers, fake timers and microtasks until two consecutive rounds find
+ * nothing pending (bounded). Never sleeps in real time.
  */
 const settle = async (): Promise<void> => {
   let idleRounds = 0;
-  for (let i = 0; i < 50 && idleRounds < 2; i += 1) {
-    const hadFrames = frames.size > 0;
+  for (let i = 0; i < 200 && idleRounds < 2; i += 1) {
+    const wasIdle = isIdle();
     await act(async () => {
-      flushFrames();
-      await sleep(0);
+      scheduler.tick();
+      if (scheduler.pendingTimerCount() > 0) scheduler.advance(TIMER_STEP_MS);
+      vi.runOnlyPendingTimers();
+      await drainMicrotasks();
     });
-    idleRounds = hadFrames || frames.size > 0 ? 0 : idleRounds + 1;
+    idleRounds = wasIdle && isIdle() ? idleRounds + 1 : 0;
   }
+};
+
+/** Nothing may be pending at the edges of a measurement window. */
+const expectIdle = (where: string): void => {
+  expect(pendingWork(), `${where}: pending frames/timers`).toEqual({
+    frames: 0,
+    timers: 0,
+    fakeTimers: 0,
+  });
 };
 
 const viewportEl = (): HTMLElement => {
@@ -120,6 +146,7 @@ const measure = async (
   action: () => void | Promise<void>,
 ): Promise<void> => {
   await settle();
+  expectIdle(`${name} (before)`);
   resetTally();
   customCellRenders = 0;
   const callsBefore = adapter.calls;
@@ -127,6 +154,7 @@ const measure = async (
     await action();
   });
   await settle();
+  expectIdle(`${name} (after)`);
   record(name, readTally(), adapter.calls - callsBefore, customCellRenders);
 };
 
@@ -138,15 +166,6 @@ const scrollTo = (top: number, left?: number): void => {
 };
 
 beforeAll(() => {
-  globalThis.requestAnimationFrame = (callback: FrameRequestCallback): number => {
-    const id = nextFrameId;
-    nextFrameId += 1;
-    frames.set(id, callback);
-    return id;
-  };
-  globalThis.cancelAnimationFrame = (id: number): void => {
-    frames.delete(id);
-  };
   const isViewport = (el: Element): boolean => el.classList?.contains("bmesh-viewport") ?? false;
   Object.defineProperty(HTMLElement.prototype, "clientHeight", {
     configurable: true,
@@ -162,7 +181,26 @@ beforeAll(() => {
   });
 });
 
-afterEach(() => cleanup());
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "setInterval",
+      "clearInterval",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+    ],
+  });
+  scheduler = createManualScheduler();
+});
+
+afterEach(async () => {
+  cleanup();
+  // Run the deferred destroy and any timer the unmount scheduled, then return to real timers.
+  await settle();
+  vi.useRealTimers();
+});
 
 afterAll(() => {
   mkdirSync(dirname(RESULTS), { recursive: true });
@@ -171,19 +209,35 @@ afterAll(() => {
   console.table(results);
 });
 
-interface HarnessProps {
-  adapter: SyntheticAdapter;
-  onApi: (api: GridApi<PerfRow>) => void;
-  inlineColumns: boolean;
-}
-
 let forceParentRender: (() => void) | undefined;
 
-const Harness = ({ adapter, onApi, inlineColumns }: HarnessProps) => {
+/** Builds the grid on the manual scheduler and hands it to `<BMesh api>`. */
+const Harness = ({ api }: { api: GridApi<PerfRow> }) => {
   const [, setTick] = useState(0);
   forceParentRender = () => setTick((tick) => tick + 1);
-  // `inlineColumns` reproduces an app that builds its column array during render.
-  const columns = inlineColumns ? [...overlays] : overlays;
+  // Started after the first commit, as useGridApi does (the viewport is measured first).
+  useLayoutEffect(() => {
+    api.start();
+    return () => api.destroy();
+  }, [api]);
+  return <BMesh api={api} />;
+};
+
+/**
+ * `useGridApi` harness for the inline-columns regression: it exercises the hook itself, so it runs
+ * on the default scheduler, whose rAF/setTimeout are the fake timers `settle()` drains.
+ */
+const HookHarness = ({
+  adapter,
+  onApi,
+}: {
+  adapter: SyntheticAdapter;
+  onApi: (api: GridApi<PerfRow>) => void;
+}) => {
+  const [, setTick] = useState(0);
+  forceParentRender = () => setTick((tick) => tick + 1);
+  // An app that builds its column array during render.
+  const columns = [...overlays];
   const api = useGridApi<PerfRow>({
     adapter,
     getRowId: perfGetRowId,
@@ -198,18 +252,30 @@ const mount = async (
   inlineColumns = false,
 ): Promise<{ adapter: SyntheticAdapter; api: () => GridApi<PerfRow> }> => {
   const adapter = createSyntheticAdapter({ rowCount: 100_000 });
-  let current: GridApi<PerfRow> | undefined;
-  render(
-    <Harness
-      adapter={adapter}
-      inlineColumns={inlineColumns}
-      onApi={(api) => {
-        current = api;
-      }}
-    />,
-  );
+  if (inlineColumns) {
+    let current: GridApi<PerfRow> | undefined;
+    render(
+      <HookHarness
+        adapter={adapter}
+        onApi={(api) => {
+          current = api;
+        }}
+      />,
+    );
+    await settle();
+    return { adapter, api: () => current! };
+  }
+  const api = createGrid<PerfRow>({
+    adapter,
+    getRowId: perfGetRowId,
+    columns: overlays,
+    rowHeight: ROW_HEIGHT,
+    scheduler,
+    enabled: false,
+  });
+  render(<Harness api={api} />);
   await settle();
-  return { adapter, api: () => current! };
+  return { adapter, api: () => api };
 };
 
 interface ScenarioSpec {
@@ -353,6 +419,7 @@ describe("render budgets (deterministic, happy-dom)", () => {
         document.querySelector(".bmesh-viewport"),
         `${scenario.name}: viewport kept`,
       ).not.toBeNull();
+      expect(results[scenario.name]?.failed, `${scenario.name}: scenario threw`).toBeUndefined();
     });
   }
 
@@ -388,4 +455,19 @@ describe("render budgets (deterministic, happy-dom)", () => {
       }
     }
   });
+});
+
+// Phase v2-02 Step 0 placeholders (allowed by PENDING_TODO_IDS in scripts/lint/check-invariants.ts).
+describe("P2 render layer gates (pending)", () => {
+  it.todo(
+    "T-RN-01 a 1-row scroll renders only entered rows, ≤ visible columns each; mounted ≤ visible + 20 + retained",
+  );
+  it.todo("T-RN-02 drag-select commits ≤ 1 per frame; a same-window scroll commits 0");
+  it.todo("T-RN-03 the header and chrome never re-render on vertical scroll");
+  it.todo("T-RN-04 horizontal scroll inside the column window renders 0 rows and 0 cells");
+  it.todo("T-RN-05 a focus move re-renders ≤ 2 cells");
+  it.todo("T-RN-07 live patches re-render only the patched cells");
+  it.todo("T-RN-09 row styling through the composer leaves no recycle leaks");
+  it.todo("T-RN-10 pinned columns render one row element per row");
+  it.todo("T-RN-11 custom cell renderers do not remount on parent identity changes");
 });

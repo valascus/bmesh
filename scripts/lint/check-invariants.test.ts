@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { findViolations, GUARDED_FAMILIES, scan } from "./check-invariants.ts";
+import { findViolations, GUARDED_FAMILIES, PENDING_TODO_IDS, scan } from "./check-invariants.ts";
 
 const check = (source: string) => findViolations("x.test.ts", source);
 
@@ -35,6 +35,14 @@ describe("check-invariants", () => {
     expect(check(`it.skip("some other test", () => {});`)).toEqual([]);
     expect(check(`it.todo("T-DOC-01 docs coverage");`)).toEqual([]);
     expect(check(`it.skip("not T-FD-01 at the start", () => {});`)).toEqual([]);
+  });
+
+  it("accepts .todo only for allow-listed pending IDs", () => {
+    expect(PENDING_TODO_IDS.has("T-RN-01")).toBe(true);
+    expect(check(`it.todo("T-RN-01 rows keyed by id");`)).toEqual([]);
+    expect(check(`it.skip("T-RN-01 x", () => {});`)).toHaveLength(1);
+    expect(check(`it.todo.skip("T-RN-01 x");`)).toHaveLength(1);
+    expect(check(`it.todo("T-FD-01 not pending");`)).toHaveLength(1);
   });
 
   it("guards every listed family", () => {

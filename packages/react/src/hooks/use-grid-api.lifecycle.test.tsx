@@ -252,3 +252,9 @@ describe("useGridApi lifecycle (INV-2, INV-13)", () => {
     expect(stats.observers).toBe(0);
   });
 });
+
+// Phase v2-02 Step 0 placeholders (allowed by PENDING_TODO_IDS in scripts/lint/check-invariants.ts).
+describe("P2 lifecycle (pending)", () => {
+  it.todo("T-LC-07 React Compiler build of the whole package and the examples, zero bailouts");
+  it.todo("T-LC-08 deferUntilSized defers the initial request until the viewport has a size");
+});

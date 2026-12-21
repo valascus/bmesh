@@ -1,0 +1,138 @@
+import { describe, expect, it, vi } from "vitest";
+import { createGrid, type GridApi } from "@bmesh/core";
+import { createManualScheduler, type ManualScheduler } from "@bmesh/core/testing";
+import { makeCountingAdapter, testGetRowId, type TestRow } from "../hooks/test-adapters";
+import { gridSourceOf } from "./grid-source";
+
+const drain = async (scheduler: ManualScheduler): Promise<void> => {
+  for (let i = 0; i < 10; i += 1) {
+    scheduler.tick();
+    scheduler.advance(50);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+};
+
+const startedGrid = async (): Promise<{ api: GridApi<TestRow>; scheduler: ManualScheduler }> => {
+  const scheduler = createManualScheduler();
+  const { adapter } = makeCountingAdapter();
+  const api = createGrid<TestRow>({ adapter, getRowId: testGetRowId, rowHeight: 32, scheduler });
+  api.setViewport({ scrollTop: 0, containerHeight: 320, containerWidth: 600 });
+  await drain(scheduler);
+  return { api, scheduler };
+};
+
+describe("gridSourceOf (snapshot adapter)", () => {
+  it("is cached per api", async () => {
+    const { api } = await startedGrid();
+    expect(gridSourceOf(api)).toBe(gridSourceOf(api));
+  });
+
+  it("uses one api.subscribe for every channel", async () => {
+    const { api } = await startedGrid();
+    const spy = vi.spyOn(api, "subscribe");
+    const source = gridSourceOf(api);
+    const offs = [
+      source.subscribeStructure(() => {}),
+      source.subscribeChrome(() => {}),
+      source.subscribeRowState("1", () => {}),
+      source.subscribeRowState("2", () => {}),
+      source.subscribeScroll(() => {}),
+      source.subscribeGroup("g", () => {}),
+    ];
+    expect(spy).toHaveBeenCalledTimes(1);
+    for (const off of offs) off();
+  });
+
+  it("keeps StructureView identity while ids and layout are unchanged", async () => {
+    const { api, scheduler } = await startedGrid();
+    const source = gridSourceOf(api);
+    const structureCalls = vi.fn();
+    const off = source.subscribeStructure(structureCalls);
+    const before = source.getStructure();
+    expect(before.windowRowIds.length).toBeGreaterThan(0);
+    expect(before.windowRowIds[0]).toBe("0");
+
+    // Selection and focus change the snapshot but not the structure.
+    api.setSelection({ kind: "explicit", rowIds: new Set(["1"]) });
+    await drain(scheduler);
+    expect(source.getStructure()).toBe(before);
+    expect(structureCalls).not.toHaveBeenCalled();
+
+    // A column layout change publishes a new view with a bumped layout version.
+    api.setColumnWidth("amount", 150);
+    await drain(scheduler);
+    const after = source.getStructure();
+    expect(after).not.toBe(before);
+    expect(after.columnLayoutVersion).toBe(before.columnLayoutVersion + 1);
+    expect(structureCalls).toHaveBeenCalled();
+    off();
+  });
+
+  it("notifies only the rows whose state changed", async () => {
+    const { api, scheduler } = await startedGrid();
+    const source = gridSourceOf(api);
+    const row1 = vi.fn();
+    const row2 = vi.fn();
+    const off1 = source.subscribeRowState("1", row1);
+    const off2 = source.subscribeRowState("2", row2);
+    const state2 = source.getRowState("2");
+
+    api.setSelection({ kind: "explicit", rowIds: new Set(["1"]) });
+    await drain(scheduler);
+    expect(row1).toHaveBeenCalledTimes(1);
+    expect(row2).not.toHaveBeenCalled();
+    expect(source.getRowState("1").selected).toBe(true);
+    expect(source.getRowState("2")).toBe(state2);
+
+    api.focusCell("2", "amount");
+    await drain(scheduler);
+    expect(row2).toHaveBeenCalledTimes(1);
+    expect(source.getRowState("2").focusedColumnId).toBe("amount");
+    expect(source.getRowState("2")).toMatchObject({ open: false, editing: false, band: "data" });
+    off1();
+    off2();
+  });
+
+  it("derives one GridSelectorState per snapshot, with documented defaults for later facets", async () => {
+    const { api, scheduler } = await startedGrid();
+    const source = gridSourceOf(api);
+    const state = source.getSelectorState();
+    expect(source.getSelectorState()).toBe(state);
+    expect(state.status).toBe("success");
+    expect(state.totalCount).toBe(50);
+    expect(state.search).toBeUndefined();
+    expect(state.filterSlots).toEqual({});
+    expect(state.totals).toBeUndefined();
+    expect(state.live).toEqual({ mode: "auto", pending: 0 });
+    expect(state.openRowId).toBeUndefined();
+    expect(state.windowRowIds).toBe(source.getStructure().windowRowIds);
+
+    api.setSelection({ kind: "explicit", rowIds: new Set(["3", "4"]) });
+    await drain(scheduler);
+    const next = source.getSelectorState();
+    expect(next).not.toBe(state);
+    expect(next.selectionCount).toEqual({ value: 2, precision: "exact" });
+    // Structurally equal facets keep their identity across snapshots.
+    expect(next.sort).toBe(state.sort);
+  });
+
+  it("detaches from the api when the last listener leaves", async () => {
+    const { api } = await startedGrid();
+    const unsubscribe = vi.fn();
+    const original = api.subscribe.bind(api);
+    vi.spyOn(api, "subscribe").mockImplementation((listener) => {
+      const off = original(listener);
+      return () => {
+        unsubscribe();
+        off();
+      };
+    });
+    const source = gridSourceOf(api);
+    const a = source.subscribeChrome(() => {});
+    const b = source.subscribeRowState("1", () => {});
+    a();
+    expect(unsubscribe).not.toHaveBeenCalled();
+    b();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+});

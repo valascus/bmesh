@@ -322,3 +322,8 @@ describe("createHeightModel", () => {
     expect(m.setMeasured("x", Number.NaN)).toBe(false);
   });
 });
+
+// Phase v2-02 Step 0 placeholders (allowed by PENDING_TODO_IDS in scripts/lint/check-invariants.ts).
+describe("P2 virtualizer (pending)", () => {
+  it.todo("T-VZ-06 container resize keeps the anchor");
+});
