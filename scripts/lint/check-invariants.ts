@@ -47,11 +47,6 @@ export const PENDING_TODO_IDS: ReadonlySet<string> = new Set([
   // P2 stream (b): parts, geometry
   "T-LC-07",
   // P2 stream (c): keyboard
-  "T-KB-01",
-  "T-KB-11",
-  "T-KB-12",
-  "T-KB-14",
-  "T-KB-16",
 ]);
 
 const FAMILIES = GUARDED_FAMILIES.join("|");

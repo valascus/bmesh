@@ -8,20 +8,30 @@
 import type { FocusTarget } from "./keyboard-map";
 import { cssEscape } from "./css-escape";
 
-const focusedRowIndex = new WeakMap<object, { readonly rowId: string; readonly index: number }>();
+const focusedRowIndex = new WeakMap<
+  object,
+  { readonly rowId: string; readonly index: number; readonly view: string | undefined }
+>();
+
+/** The query the remembered index belongs to: a sort, filter or search change invalidates it. */
+const viewOf = (api: object): string | undefined =>
+  (api as { getSnapshot?: () => { queryState?: { viewQueryKey?: string } } }).getSnapshot?.()
+    ?.queryState?.viewQueryKey;
 
 /** Records the focused row's absolute display index (the retained slot uses it off-window). */
 export const rememberFocusedRowIndex = (api: object, rowId: string, index: number): void => {
-  focusedRowIndex.set(api, { rowId, index });
+  focusedRowIndex.set(api, { rowId, index, view: viewOf(api) });
 };
 
 /**
  * The focused row's last known absolute display index, so the retained slot can keep it mounted
- * at its natural offset after it left the loaded window (INV-12, E-31).
+ * at its natural offset after it left the loaded window (INV-12, E-31). Valid only for the query
+ * it was recorded under: after a sort or filter change the row's position is unknown, and a stale
+ * index would overlay another row at that offset.
  */
 export const focusedRowIndexOf = (api: object, rowId: string): number | undefined => {
   const entry = focusedRowIndex.get(api);
-  return entry?.rowId === rowId ? entry.index : undefined;
+  return entry?.rowId === rowId && entry.view === viewOf(api) ? entry.index : undefined;
 };
 
 export interface FocusController {
