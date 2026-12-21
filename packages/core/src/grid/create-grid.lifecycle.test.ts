@@ -26,9 +26,8 @@ describe("createGrid (construction + eager fetch)", () => {
     expect(grid.getSnapshot().queryState.kind).toBe("loading");
     // Initial fetch scheduled on a frame.
     scheduler.tick();
-    // Allow adapter promise to resolve.
-    await Promise.resolve();
-    await Promise.resolve();
+    // Allow the adapter promise to resolve (it settles through the RequestScheduler, P3).
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(grid.getSnapshot().queryState.kind).toBe("success");
     expect(grid.getSnapshot().rows.length).toBeGreaterThan(0);
     grid.destroy();
@@ -47,12 +46,13 @@ describe("createGrid (construction + eager fetch)", () => {
       adapter,
       getRowId: (r) => r.id,
       scheduler,
-      initialRange: { kind: "offset", offset: 0, limit: 25 },
+      // Block-aligned (P3): a range of whole blocks (2 x 50) is requested as given.
+      initialRange: { kind: "offset", offset: 0, limit: 100 },
     });
     scheduler.tick();
     await Promise.resolve();
     await Promise.resolve();
-    expect(calls[0]).toEqual({ kind: "offset", offset: 0, limit: 25 });
+    expect(calls[0]).toEqual({ kind: "offset", offset: 0, limit: 100 });
     grid.destroy();
   });
 

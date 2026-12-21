@@ -62,6 +62,16 @@ export interface AdapterCapabilities {
   projection?: "all" | "visible";
   /** Adapter evaluates `Query.computedColumns` (master plan §7.11, D-17). */
   computedColumns?: boolean;
+  /**
+   * Server page size the grid aligns its row blocks to (master plan §7.3, D-7; server 50). Absent:
+   * the grid's `blockCache.blockSize` (default 50), capped at the maximum page.
+   */
+  pageSize?: number;
+  /**
+   * Largest `Range.limit` the adapter accepts in one request (D-7 amended). One request may span
+   * contiguous missing blocks up to this many rows. Absent: the grid's `maxRowsPerRequest`.
+   */
+  maxPageSize?: number;
 }
 
 export const defaultInMemoryCapabilities = (

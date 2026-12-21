@@ -21,6 +21,9 @@ import type { GridSnapshot } from "./grid-snapshot";
 import { migrateGridState } from "./grid-state";
 import { createGridExport } from "../export/grid-export";
 import { createFetchScheduler } from "../fetch/fetch-scheduler";
+import { resolveBlockCachePolicy } from "../fetch/block-cache";
+import { attachedInteractionOf } from "../interaction/open-row";
+import { attachedEditSeamsOf } from "../editing/edit-seams";
 import { createApplyState } from "../query/apply-state";
 import { createQueryController, type ViewQueryState } from "../query/query-controller";
 import { extractStateRefs } from "../query/state-refs";
@@ -72,6 +75,15 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   // `prefetchRows` ahead, so the cache stays warm while the DOM stays small.
   const overscanRows = Math.min(options.overscanRows ?? 10, prefetchRows);
   const maxRowsPerRequest = options.maxRowsPerRequest ?? 500;
+  const { retained: appRetained, ...blockCacheOverrides } = options.blockCache ?? {};
+  // Fetch overscan: the blocks pinned around the visible rows cover `prefetchRows` (the DOM
+  // overscan stays `overscanRows`).
+  const blockPolicyResult = resolveBlockCachePolicy({
+    overscanRows: prefetchRows,
+    ...blockCacheOverrides,
+  });
+  if (!blockPolicyResult.ok) throw new GridConfigError(blockPolicyResult.error);
+  const blockPolicy = blockPolicyResult.value;
   const scheduler = options.scheduler ?? createDefaultScheduler();
   const initialState = options.initialState ? migrateGridState(options.initialState) : undefined;
 
@@ -217,7 +229,18 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       store.update((s) => ({ ...s, queryState: invalidateQueryState(s), ...pinnedBands() }));
     },
     isDestroyed,
+    // INV-8: a block holding one of these rows is never evicted.
+    retained: (rowId) => {
+      if (store.getSnapshot().focusedCell?.rowId === rowId) return true;
+      if (attachedInteractionOf(api)?.getOpenRow() === rowId) return true;
+      const edit = attachedEditSeamsOf(api);
+      if (edit?.getRetainedRowIds().has(rowId)) return true;
+      if (edit?.getDraftSource()?.getRowIds().includes(rowId)) return true;
+      return appRetained?.(rowId) === true;
+    },
     options: {
+      blockPolicy,
+      requestScheduler: options.requestScheduler,
       maxRowsPerRequest,
       maxCachedRanges: options.maxCachedRanges ?? 8,
       maxLoadedRows: options.maxLoadedRows,
@@ -546,6 +569,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       live.dispose();
       store.destroy();
       groupTree.dispose();
+      fetch.dispose();
       diagnostics.dispose(); // INV-13: 0 listeners after destroy
     },
     ...viewport.api,
