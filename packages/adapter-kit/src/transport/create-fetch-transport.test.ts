@@ -144,6 +144,33 @@ describe("T-AU-17 transport behaviour", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("T-AU-12 never retries a request marked idempotent: false, even with shouldRetry", async () => {
+    const execute = vi.fn(() => Promise.reject(httpFail(503)));
+    const onFailure = vi.fn();
+    const r = await createFetchTransport({
+      execute,
+      onFailure,
+      retry: { maxRetries: 3, baseDelayMs: 1, shouldRetry: () => true },
+    }).send(mkReq({ idempotent: false }));
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(!r.ok && r.error.kind).toBe("network");
+    expect(onFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it("T-AU-12 retries a request marked idempotent: true like an unmarked one", async () => {
+    vi.useFakeTimers();
+    const execute = vi
+      .fn()
+      .mockRejectedValueOnce(httpFail(503))
+      .mockResolvedValueOnce({ status: 200, data: "ok" });
+    const p = createFetchTransport({ execute, retry: { maxRetries: 1, baseDelayMs: 10 } }).send(
+      mkReq({ idempotent: true }),
+    );
+    await vi.advanceTimersByTimeAsync(10);
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(await p).toEqual({ ok: true, status: 200, data: "ok" });
+  });
+
   it("stops after maxRetries and reports onFailure once", async () => {
     vi.useFakeTimers();
     const execute = vi.fn(() => Promise.reject(httpFail(500)));
