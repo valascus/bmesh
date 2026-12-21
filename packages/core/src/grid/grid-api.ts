@@ -62,7 +62,13 @@ export interface CreateGridOptions<TRow> {
   rowHeight?: number;
   detailRows?: boolean;
   detailRowEstimatedHeight?: number;
+  /** Rows fetched ahead of/behind the visible rows (default 50). */
   prefetchRows?: number;
+  /**
+   * Rows rendered above/below the visible rows (default 10, capped at `prefetchRows`). Kept
+   * separate from `prefetchRows` so the DOM stays small while the cache reads ahead.
+   */
+  overscanRows?: number;
   maxRowsPerRequest?: number;
   maxCachedRanges?: number;
   maxLoadedRows?: number;

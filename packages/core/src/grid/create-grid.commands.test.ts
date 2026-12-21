@@ -913,6 +913,9 @@ describe("createGrid query helpers", () => {
 
     grid.setColumnWidth("amount", 250);
     grid.setViewport({ scrollLeft: 12 });
+    // Scroll offsets are published by the next frame's projection (one publication per frame).
+    expect(gridEvents).toEqual(["grid"]);
+    await drain(scheduler);
     offGrid();
     offCell();
     offRow();
