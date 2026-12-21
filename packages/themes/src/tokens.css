@@ -65,6 +65,23 @@
   --bmesh-column-divider-color: transparent;
 }
 
+/* Row actions (R-PRO-14, R-NFR-09): always in the DOM; revealed on row hover, focus-within or while
+ * a menu is open, and always on coarse pointers (a long-press opens the context menu). */
+:where(
+  .bmesh-row:not(:hover):not(:focus-within):not(
+      :has(.bmesh-actions-cell [aria-expanded="true"])
+    ):not(:has(.bmesh-actions-cell [data-popup-open]))
+    .bmesh-actions-cell
+) {
+  opacity: 0;
+}
+
+@media (pointer: coarse) {
+  :where(.bmesh-row .bmesh-actions-cell) {
+    opacity: 1;
+  }
+}
+
 /* Columns flagged `truncate` ellipsise (R-PRO-02); the delegated tooltip shows the full value. */
 :where([data-bmesh-truncate]) {
   overflow: hidden;

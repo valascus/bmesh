@@ -405,24 +405,10 @@
   block-size: var(--bmesh-header-height, auto);
 }
 
-/* Row actions (R-PRO-14, R-NFR-09): always in the DOM; revealed on row :hover, :focus-within or
-   while a menu is open. Clipped, never `display: none`/`visibility: hidden`, so the controls stay
-   focusable and in the accessibility tree. */
-.bmesh-row:not(:hover):not(:focus-within):not(:has(.bmesh-actions-cell [aria-expanded="true"])):not(
-    :has(.bmesh-actions-cell [data-popup-open])
-  )
-  .bmesh-actions-cell {
-  clip-path: inset(50%);
-  pointer-events: none;
-}
-
-/* Coarse pointers: actions are always visible and touch-sized; a long-press opens the menu. */
+/* Row actions (R-PRO-14, R-NFR-09): always in the DOM. The reveal (`opacity`, a visual property)
+   is a theme rule (@bmesh/themes tokens.css), so the controls stay focusable, hit-testable and in
+   the accessibility tree. Coarse pointers get touch-sized targets. */
 @media (pointer: coarse) {
-  .bmesh-row .bmesh-actions-cell {
-    clip-path: none;
-    pointer-events: auto;
-  }
-
   .bmesh-action-button,
   .bmesh-actions-kebab {
     min-inline-size: 24px;

@@ -15,6 +15,7 @@ import { resolve } from "node:path";
 // happy-dom resolves CSS `?raw` imports to an empty string; read the file off disk.
 const css =
   stylesCss || readFileSync(resolve(process.cwd(), "packages/react/src/styles.css"), "utf8");
+const themeCss = readFileSync(resolve(process.cwd(), "packages/themes/src/tokens.css"), "utf8");
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -112,21 +113,25 @@ describe("row actions reveal (R-PRO-14, T-CP-10)", () => {
     api.destroy();
   });
 
-  it("T-CP-10 the CSS clips actions unless the row is hovered, focus-within or has an open menu", () => {
+  it("T-CP-10 the theme hides actions unless the row is hovered, focus-within or has an open menu", () => {
     const rule =
-      /\.bmesh-row:not\(:hover\):not\(:focus-within\)[^{]*\.bmesh-actions-cell\s*\{([^}]*)\}/s.exec(
-        css,
+      /:where\(\s*\.bmesh-row:not\(:hover\):not\(:focus-within\)[\s\S]*?\.bmesh-actions-cell\s*\)\s*\{([^}]*)\}/.exec(
+        themeCss,
       );
     expect(rule).not.toBeNull();
     expect(rule?.[0]).toContain('[aria-expanded="true"]');
     expect(rule?.[0]).toContain("[data-popup-open]");
-    expect(rule?.[1]).toContain("clip-path");
+    // Hidden by opacity only: never display:none / visibility:hidden (focusable, in the a11y tree).
+    expect(rule?.[1]).toContain("opacity: 0");
     expect(rule?.[1]).not.toMatch(/display\s*:\s*none|visibility\s*:\s*hidden/);
   });
 
   it("T-CP-10 coarse pointers always reveal the actions", () => {
-    const media = /@media \(pointer: coarse\)\s*\{([\s\S]*?)\n\}\n/.exec(css);
-    expect(media).not.toBeNull();
-    expect(media?.[1]).toMatch(/\.bmesh-row \.bmesh-actions-cell\s*\{[^}]*clip-path:\s*none/);
+    const media =
+      /@media \(pointer: coarse\)\s*\{\s*:where\(\.bmesh-row \.bmesh-actions-cell\)\s*\{([^}]*)\}/.exec(
+        themeCss,
+      );
+    expect(media?.[1]).toContain("opacity: 1");
+    expect(css).toMatch(/@media \(pointer: coarse\)\s*\{[^]*?min-block-size: 24px/);
   });
 });
