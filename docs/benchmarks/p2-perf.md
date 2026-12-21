@@ -60,6 +60,36 @@ below.
 | Header, group rows and pinned-row panels: one `--bmesh-scroll-x` write per pane container (D-P2-1) | Measured as neutral within noise (48.5 → 55.1 ms p95; one run vs a median of 5). Committed as `7ddc2f1`, then **reverted** in `4a55090` together with the fix below, because the combined change broke `test:browser`.                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | **H-scroll double movement (bug, still open)**                                                     | Confirmed with a screenshot pair and a probe. At `scrollLeft = 300`, the header cell moves 300 px but the body cell moves 600 px, because native scroll and the strip translate both apply. A fix in `7ddc2f1` put the body rows in a sticky layer as wide as the viewport's client box, so only the pane variable moves them. With it, header and body cells were both at 680 px, and it kept D-5 without adopting native x-scroll. It broke the 7 `bmesh-themes.spec.ts` screenshots and keyboard.spec `one working tab stop after wheel-scrolling…`, so it was reverted (`4a55090`). The P2 numbers in the table were measured WITH `7ddc2f1`. |
 
+### H-scroll: alignment fix, then native Body x-scroll (2026-12-21, second push)
+
+PF-HSCROLL p95, flat page, production React, 4x, `PERF_HOSTS=bmesh`, single runs (the perf port
+was overridden locally because another worker held 48318):
+
+| Code                                                                   | Runs (p95 ms)       | Median | Vertical 1 row/frame p95 | PF-MOUNT flat 100k (first-rows commit) | PF-DOM |
+| ---------------------------------------------------------------------- | ------------------- | -----: | -----------------------: | -------------------------------------: | -----: |
+| Base `11f3d51` (double movement, rows translate AND scroll natively)   | 46.7, 38.5          |   42.6 |               31.3, 33.8 |       165.3, 140.5 ms (63.5, 56.1 ms) |  1,339 |
+| `76c4376`: `7ddc2f1` re-applied + pinned widths + retained-row fix     | 48.7, 44.5          |   46.6 |               36.1, 41.1 |       133.5, 161.8 ms (56.8, 55.9 ms) |      — |
+| `6fd6bf9`: native Body x-scroll + adaptive column window (amended D-5) | 20.1, 22.5, 20.5    |   20.5 |         48.9, 42.8, 50.5 |  230.6, 217.4, 204.8 ms (100, 98, 94) |  2,122 |
+
+- Native x-scroll halves PF-HSCROLL (42.6 → 20.5 ms p95; p50 25 → 13.6 ms; 0 long tasks; rAF p95
+  16.7 ms, i.e. no dropped frames on most runs). It does **not** yet beat another grid's 19.2 ms
+  by 15 % (needs ≤ 16.3 ms); no paired other-grid run was possible here (OTHER_GRID_ROOT not installed).
+- The adaptive window mounts all 34 columns (budget ⌊1,400 / 39⌋ = 35), so h-scroll never
+  re-windows, but every entered row now builds 34 cells instead of ~21: vertical p95 rose
+  (≈ 33 → 49 ms) and the first-rows commit of PF-MOUNT rose (≈ 60 → 97 ms; total ≈ 150 → 217 ms).
+  The §4.2 "first commit = visible rows × visible columns, overscan next frame" fix is now the
+  lever for both; until it lands, PF-MOUNT is worse than before this change.
+- PF-DOM stays green (2,122 ≤ 2,500); PF-COMMITS, PF-CELLS, PF-OVERSCAN, PF-DRAG green.
+- Why the reverted `7ddc2f1` broke things: (1) the theme baselines had captured a broken body:
+  pinned host cells carried no width (ID pane 24 px vs header 96 px), so every column sat 72 px off
+  its header even at `scrollLeft = 0`; the re-baselined screenshots are the aligned rendering.
+  (2) The keyboard tab-stop test was already flaky on the base (1/8), 2/8 with `7ddc2f1`: the
+  retained focused row was a separate React parent, so a row crossing the window edge remounted and
+  dropped DOM focus to `<body>`. It now shares the window rows' keyed array (24/24 green).
+- §4.2 mount fixes: "Body measured in a layout effect before `start()`" landed separately
+  (`350fa6d`, `deferUntilSized`) and is included in the `6fd6bf9` rows. The other three (first
+  response in the same task, visible-only first commit, lazy header controls) are still open.
+
 The §4.2 mount fixes were not done in this push. These are: Body measured in a layout effect before
 `start()`, the first response published in the same task, a first commit of the visible columns with
 overscan in the next frame, and lazy header controls. The 75-minute budget went to harness fidelity
