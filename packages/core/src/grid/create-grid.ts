@@ -47,7 +47,7 @@ import {
 import type { FetchOutcome, FetchReason, QueryFacet } from "../diagnostics/fetch-reason";
 import type { CellContextMenuEvent, HeaderContextMenuEvent, RowContextMenuEvent } from "./events";
 import { createGridEventChannels, gridEventObservables } from "./internal/events";
-import type { GridContext, QueryController, SetViewQueryInput } from "./internal/seams";
+import type { GridContext, QueryController, ResetKind, SetViewQueryInput } from "./internal/seams";
 import type { ApplyStateOptions, CreateGridOptions, ExportResult, GridApi } from "./grid-api";
 import type { GridSnapshot } from "./grid-snapshot";
 import {
@@ -1467,6 +1467,48 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     pendingScrollEmitCancel = cancel;
   };
 
+  // ─── Reset coordinator (P1.0 seam; phase v2-01 §2) ──────────────────────────────
+  // Each region's `reset(kind)` clears the state it owns. `resetData` calls them in the §2
+  // order. The per-kind differences reproduce the four former inline copies exactly.
+  interface ResetOptions {
+    /** applyState parity: it kept the live ledger and a pending plan frame (until b2). */
+    readonly fromApplyState?: boolean;
+  }
+  const fetchReset = (kind: ResetKind, opts: ResetOptions): void => {
+    if (kind !== "adapter-swap") {
+      inFlight.forEach((controller) => controller.abort());
+      inFlight.clear();
+    }
+    resetTotalTracking();
+    if (kind === "invalidate" || kind === "refresh") rowCache.clear(query.rowKey());
+    if (kind === "query" && !opts.fromApplyState && pendingPlanCancel) {
+      pendingPlanCancel();
+      frameCancels.delete(pendingPlanCancel);
+      pendingPlanCancel = undefined;
+    }
+  };
+  const heightsReset = (): void => clearMeasuredRenderRowHeights();
+  const liveReset = (kind: ResetKind, opts: ResetOptions): void => {
+    if (kind === "refresh" || opts.fromApplyState) return;
+    lastChangeByCell.clear();
+  };
+  const groupTreeReset = (kind: ResetKind): void => {
+    childGroupCache.clear();
+    // On an adapter swap `haltActivity` has already aborted the group requests.
+    if (kind !== "adapter-swap") abortChildGroupRequests();
+  };
+  const projectionReset = (): void => {
+    clearAdapterPinnedRows();
+    clearRowMaps();
+  };
+  const resetData = (kind: ResetKind, opts: ResetOptions = {}): void => {
+    fetchReset(kind, opts);
+    heightsReset();
+    liveReset(kind, opts);
+    groupTreeReset(kind);
+    projectionReset();
+  };
+
   const ensureNotDestroyed = (): AdapterResult<void> | undefined => {
     if (destroyed) return err(gridError("lifecycle", "Grid has been destroyed."));
     return undefined;
@@ -1822,20 +1864,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       });
     }
 
-    resetTotalTracking();
-    clearMeasuredRenderRowHeights();
-    lastChangeByCell.clear();
-    inFlight.forEach((controller) => controller.abort());
-    inFlight.clear();
-    if (pendingPlanCancel) {
-      pendingPlanCancel();
-      frameCancels.delete(pendingPlanCancel);
-      pendingPlanCancel = undefined;
-    }
-    childGroupCache.clear();
-    abortChildGroupRequests();
-    clearAdapterPinnedRows();
-    clearRowMaps();
+    resetData("query");
 
     subscriptionsStore.update((s) => {
       const lastGood = buildLastGood(s);
@@ -2122,20 +2151,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         ? { kind: "invalidate", source, detail: reason }
         : { kind: "invalidate", source },
     );
-    inFlight.forEach((c) => c.abort());
-    inFlight.clear();
-    resetTotalTracking();
-    clearMeasuredRenderRowHeights();
-    // A full refetch makes any pre-invalidate cell delta meaningless: clear the
-    // transient flash ledger alongside the row/cache state (finding: invalidate is
-    // reached via adapter onInvalidate, the grouped-view live-patch route, and the
-    // patch-queue backpressure/overwhelmed path).
-    lastChangeByCell.clear();
-    rowCache.clear(query.rowKey());
-    childGroupCache.clear();
-    abortChildGroupRequests();
-    clearAdapterPinnedRows();
-    clearRowMaps();
+    // A full refetch makes any pre-invalidate cell delta meaningless: `live.reset` clears the
+    // transient flash ledger alongside the row/cache state (finding: invalidate is reached via
+    // adapter onInvalidate, the grouped-view live-patch route, and the patch-queue
+    // backpressure/overwhelmed path).
+    resetData("invalidate");
     subscriptionsStore.update((s) => {
       const lastGood = buildLastGood(s);
       const event: StateEvent<TRow> = lastGood
@@ -2836,14 +2856,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           kind: "query-changed",
           facets: changedQueryFacets(previousViewQuery, currentViewQuery),
         });
-        resetTotalTracking();
-        clearMeasuredRenderRowHeights();
-        inFlight.forEach((c) => c.abort());
-        inFlight.clear();
-        childGroupCache.clear();
-        abortChildGroupRequests();
-        clearAdapterPinnedRows();
-        clearRowMaps();
+        resetData("query", { fromApplyState: true });
       }
       const selection = deserializeSelection(effectiveState.selection);
       // All-matching ingress invariant (T0.3 + design §5 Phase 12 edge c): a restored all-matching
@@ -3190,12 +3203,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       currentColumnFilters = nextFilters.value.columnFilters;
       currentViewQuery = nextViewQuery;
       currentViewQueryKey = nextKey;
-      resetTotalTracking();
-      clearMeasuredRenderRowHeights();
-      lastChangeByCell.clear();
-      childGroupCache.clear();
-      clearAdapterPinnedRows();
-      clearRowMaps();
+      resetData("adapter-swap");
       emitColumnFilterWarnings(nextFilters.value.warnings);
 
       subscriptionsStore.update((s) => {
@@ -3234,15 +3242,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       // Re-fetch currently visible/loaded ranges by clearing them and replanning.
       diagnostics.bumpEpoch();
       notePlanReason({ kind: "refresh", mode: "reset", source: "api" });
-      inFlight.forEach((c) => c.abort());
-      inFlight.clear();
-      resetTotalTracking();
-      clearMeasuredRenderRowHeights();
-      rowCache.clear(query.rowKey());
-      childGroupCache.clear();
-      abortChildGroupRequests();
-      clearAdapterPinnedRows();
-      clearRowMaps();
+      resetData("refresh");
       subscriptionsStore.update((s) => {
         const lastGood = buildLastGood(s);
         const event: StateEvent<TRow> = lastGood
