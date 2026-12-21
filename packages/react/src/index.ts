@@ -38,6 +38,8 @@ export type { PrintGridOptions } from "./exports/print-grid";
 export { formatChipLabel } from "./filtering/format-chip-label";
 export { useColumnFilter } from "./filtering/use-column-filter";
 export { useGridApi } from "./hooks/use-grid-api";
+export { useVersionPinning } from "./hooks/use-version-pinning";
+export type { VersionPinning, VersionPinSource } from "./hooks/use-version-pinning";
 export { useUrlState } from "./hooks/use-url-state";
 export { useViewState } from "./hooks/use-view-state";
 export type { UseViewStateResult } from "./hooks/use-view-state";

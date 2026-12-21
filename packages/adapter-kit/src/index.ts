@@ -15,3 +15,12 @@ export {
   resolveCursorWindow,
   resolveOffsetWindow,
 } from "./pagination";
+export { createVersionPinnedAdapter, isStaleVersionError } from "./version-pinning";
+export type {
+  PinnableGrid,
+  StaleVersionCause,
+  VersionPinState,
+  VersionPinnedAdapter,
+  VersionPinnedAdapterConfig,
+  VersionedGetRows,
+} from "./version-pinning";
