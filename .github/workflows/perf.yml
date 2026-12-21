@@ -1,0 +1,72 @@
+name: Perf Contract
+
+# Master plan 10.4. Non-gating in P0: every measurement step is `continue-on-error`, so the job only
+# fails on the bundle size gate (PF-BUNDLE, T-BN-07) or when a prerequisite step (checkout, setup,
+# install, build) fails. A metric becomes a gate in the phase that owns it (perf/budgets.ts).
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: perf-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  perf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build packages
+        run: bun run build:packages
+
+      # The one gating step: core gzip <= baseline + 15%, react <= baseline + 10% (R-NFR-07).
+      - name: Bundle size gate (PF-BUNDLE)
+        run: bun perf/check-bundle.ts
+
+      - name: Core benchmarks
+        continue-on-error: true
+        run: bun run bench
+
+      - name: Commit counts
+        continue-on-error: true
+        run: bun run test:perf:commits
+
+      - name: Install Playwright browsers
+        continue-on-error: true
+        run: bunx playwright install --with-deps chromium firefox
+
+      # PERF_HOSTS=bmesh: the other-grid comparison host needs a sibling checkout that CI does not have.
+      - name: Browser perf (Chromium, 4x CPU throttle)
+        continue-on-error: true
+        env:
+          PERF_HOSTS: bmesh
+        run: bun run test:perf:browser
+
+      - name: Compare against baseline
+        continue-on-error: true
+        run: bun perf/compare-perf.ts --baseline perf/baseline.json --current perf/results --max-regression 0.15 | tee perf/results/compare-perf.txt
+
+      - name: Upload perf report
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-report
+          path: |
+            perf/results/
+            test-results/
+          if-no-files-found: warn
