@@ -440,7 +440,8 @@ export const createHeightModel = <TRow>(options: CreateHeightModelOptions): Heig
   const measured = new Map<string, number>();
   let version = 0;
   return {
-    heightOf: (r) => measured.get(r.rowId) ?? (r.kind === "detail" ? estimate : options.rowHeight()),
+    heightOf: (r) =>
+      measured.get(r.rowId) ?? (r.kind === "detail" ? estimate : options.rowHeight()),
     setMeasured(id, px) {
       if (!Number.isFinite(px) || px < 0 || measured.get(id) === px) return false;
       measured.set(id, px);

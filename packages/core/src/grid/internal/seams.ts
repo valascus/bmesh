@@ -203,7 +203,12 @@ export interface Projection<TRow> extends Resettable {
 // ─── Virtualizer ───────────────────────────────────────────────────────────────
 
 // Owned by stream (c): `virtualizer/virtualizer.ts` (public API).
-export type { Anchor, HeightModel, Virtualizer, VirtualWindow } from "../../virtualizer/virtualizer";
+export type {
+  Anchor,
+  HeightModel,
+  Virtualizer,
+  VirtualWindow,
+} from "../../virtualizer/virtualizer";
 
 // ─── Columns ───────────────────────────────────────────────────────────────────
 

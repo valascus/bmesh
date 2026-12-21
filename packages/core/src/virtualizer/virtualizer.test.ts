@@ -53,10 +53,18 @@ describe("virtualizer", () => {
     expect(w.scrollHeight).toBe(28_000);
 
     v.setScrollTop(0);
-    expect(v.window(5)).toMatchObject({ firstIndex: 0, firstVisibleIndex: 0, lastVisibleIndex: 19 });
+    expect(v.window(5)).toMatchObject({
+      firstIndex: 0,
+      firstVisibleIndex: 0,
+      lastVisibleIndex: 19,
+    });
     v.setScrollTop(1e9);
     expect(v.scrollTop()).toBe(28_000 - 560);
-    expect(v.window(5)).toMatchObject({ lastVisibleIndex: 999, lastIndex: 999, firstVisibleIndex: 980 });
+    expect(v.window(5)).toMatchObject({
+      lastVisibleIndex: 999,
+      lastIndex: 999,
+      firstVisibleIndex: 980,
+    });
 
     const empty = make(0);
     expect(empty.window(5)).toEqual({
@@ -200,7 +208,9 @@ describe("virtualizer", () => {
       v.setScrollTop(top + 100);
       const after = v.captureAnchor()!;
       // Same row moved up by 100 px on screen (or the next rows, 100 px further).
-      expect(v.offsetOf(after.index) - after.delta).toBe(v.offsetOf(anchor.index) - anchor.delta + 100);
+      expect(v.offsetOf(after.index) - after.delta).toBe(
+        v.offsetOf(anchor.index) - anchor.delta + 100,
+      );
       // Many ticks in a row stay 1:1 even across a physical rebase.
       const start = v.offsetOf(v.captureAnchor()!.index) - v.captureAnchor()!.delta;
       for (let k = 0; k < 200; k++) v.setScrollTop(v.scrollTop() + 100);
@@ -216,7 +226,8 @@ describe("virtualizer", () => {
       const v = make(rows, rh, vh);
       const r = rng(42);
       const overrides = new Map<number, number>();
-      for (let k = 0; k < 1000; k++) overrides.set(Math.floor(r() * rows), 32 + Math.floor(r() * 300));
+      for (let k = 0; k < 1000; k++)
+        overrides.set(Math.floor(r() * rows), 32 + Math.floor(r() * 300));
       v.setOverrides(overrides);
       v.setScrollTop(6_000_000);
       const anchor = v.captureAnchor()!;

@@ -258,6 +258,24 @@ export {
 } from "./grid/state-codec";
 export type { SerializeStateOptions, StateFieldKey } from "./grid/state-codec";
 export type { ViewportState } from "./grid/viewport";
+/**
+ * Pure vertical virtualizer: Fenwick-tree row offsets, a paged-offset scaled scroll domain above
+ * 10,000,000 px (D-13) and scroll anchoring (INV-24). `createHeightModel` keeps measured row
+ * heights by row id. Not wired into `createGrid` yet.
+ */
+export {
+  DEFAULT_SCALE_THRESHOLD_PX,
+  createHeightModel,
+  createVirtualizer,
+} from "./virtualizer/virtualizer";
+export type {
+  Anchor,
+  CreateHeightModelOptions,
+  CreateVirtualizerOptions,
+  HeightModel,
+  VirtualWindow,
+  Virtualizer,
+} from "./virtualizer/virtualizer";
 export {
   VIEW_FACETS,
   decodeViewState,
