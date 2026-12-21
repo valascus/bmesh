@@ -2,8 +2,8 @@ import type { GridApi } from "@bmesh/core";
 import { isRowSelected } from "@bmesh/core";
 import type { MouseEvent } from "react";
 
-const anchorOf = (event: MouseEvent<HTMLElement>) => {
-  const rect = event.currentTarget.getBoundingClientRect();
+const anchorOf = (event: MouseEvent<HTMLElement>, element: Element = event.currentTarget) => {
+  const rect = element.getBoundingClientRect();
   return { x: event.clientX, y: event.clientY, width: rect.width, height: rect.height };
 };
 
@@ -27,6 +27,9 @@ export const handleCellContextMenu = <TRow>(
   rowId: string,
   columnId: string,
   event: MouseEvent<HTMLElement>,
+  /** The cell box the menu anchors to; defaults to `event.currentTarget` (a delegated row
+   *  handler passes the resolved cell element). */
+  cellElement?: Element,
 ): void => {
   const selection = api.getSnapshot().selection;
   if (!isRowSelected(selection, rowId)) {
@@ -36,7 +39,7 @@ export const handleCellContextMenu = <TRow>(
     target: "cell",
     rowId,
     columnId,
-    anchor: anchorOf(event),
+    anchor: anchorOf(event, cellElement),
   });
   if (handled) event.preventDefault();
   // Stop the event from bubbling to the row handler so a cell target only emits a cell event.

@@ -81,6 +81,36 @@ interface RowVersionTriggerInput<TRow> {
  * T0.4 composer via `flash`/`clearFlash`; the timer is cancelled when this pooled node recycles
  * to a new rowId (deps include `rowId`, so the cleanup runs first).
  */
+/** True when the event's DOM target is not inside the handling element (a React portal). */
+const isPortalEvent = (event: { target: EventTarget; currentTarget: Element }): boolean =>
+  !(event.target instanceof Node) || !event.currentTarget.contains(event.target);
+
+const portalInteractionAttrs = <TRow,>(
+  api: GridApi<TRow>,
+  rowId: string,
+  columnId: string,
+  interactions: GridInteractionHandlers,
+) => {
+  const cellRef = { rowId, columnId };
+  return {
+    onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
+      if (isPortalEvent(event)) interactions.onCellPointerDown(cellRef, event);
+    },
+    onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
+      if (isPortalEvent(event)) interactions.onCellPointerMove(cellRef, event);
+    },
+    onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
+      if (isPortalEvent(event)) interactions.onCellPointerUp(cellRef, event);
+    },
+    onPointerCancel: (event: PointerEvent<HTMLDivElement>) => {
+      if (isPortalEvent(event)) interactions.onCellPointerCancel();
+    },
+    onContextMenu: (event: MouseEvent<HTMLDivElement>) => {
+      if (isPortalEvent(event)) handleCellContextMenu(api, rowId, columnId, event);
+    },
+  };
+};
+
 const bumpVersion = (version: number): number => version + 1;
 
 /** Format config per overlay, built once so the composer's effect deps stay stable. */
@@ -180,18 +210,6 @@ const CellImpl = <TRow,>({
   if (isFocused) className += " bmesh-cell-focused";
   if (isRowSelected) className += " bmesh-cell-selected";
   if (isInRangeSelection) className += " bmesh-cell-range-selected";
-  const cellRef = { rowId, columnId: column.id };
-  const interactionAttrs = {
-    onPointerDown: (event: PointerEvent<HTMLDivElement>) =>
-      interactions.onCellPointerDown(cellRef, event),
-    onPointerMove: (event: PointerEvent<HTMLDivElement>) =>
-      interactions.onCellPointerMove(cellRef, event),
-    onPointerUp: (event: PointerEvent<HTMLDivElement>) =>
-      interactions.onCellPointerUp(cellRef, event),
-    onPointerCancel: () => interactions.onCellPointerCancel(),
-    onContextMenu: (event: MouseEvent<HTMLDivElement>) =>
-      handleCellContextMenu(api, rowId, column.id, event),
-  };
 
   const getRenderData = (): {
     value: unknown;
@@ -216,6 +234,15 @@ const CellImpl = <TRow,>({
     };
   };
 
+  // Pointer and context-menu events on targets inside the cell's DOM are handled by the row's
+  // delegated handlers (row-pool). Only cells with app content (renderers, actions) can host a
+  // portal, whose events reach this cell through the React tree but not through the DOM — those
+  // are handled here, exactly as before delegation.
+  const portalAttrs =
+    overlay?.renderCell || Registered || actionsOf(column)
+      ? portalInteractionAttrs(api, rowId, column.id, interactions)
+      : undefined;
+
   if (overlay?.renderCell) {
     const { value, currentRow, ctx } = getRenderData();
     return (
@@ -230,7 +257,7 @@ const CellImpl = <TRow,>({
         data-bmesh-column-id={column.id}
         data-bmesh-column-type={columnTypeOf(column)}
         data-bmesh-focused={isFocused ? "true" : undefined}
-        {...interactionAttrs}
+        {...portalAttrs}
       >
         {overlay.renderCell({ value, row: currentRow, rowId, column, ctx })}
       </div>
@@ -251,7 +278,7 @@ const CellImpl = <TRow,>({
         data-bmesh-column-id={column.id}
         data-bmesh-column-type={columnTypeOf(column)}
         data-bmesh-focused={isFocused ? "true" : undefined}
-        {...interactionAttrs}
+        {...portalAttrs}
       >
         <Registered value={value} row={currentRow} rowId={rowId} column={column} ctx={ctx} />
       </div>
@@ -268,7 +295,7 @@ const CellImpl = <TRow,>({
         className={className}
         data-bmesh-column-id={column.id}
         data-bmesh-column-type={columnTypeOf(column)}
-        {...interactionAttrs}
+        {...portalAttrs}
       >
         <ActionsCell
           api={api}
@@ -294,7 +321,6 @@ const CellImpl = <TRow,>({
       ariaCurrent={isFocused}
       className={className}
       dataFocused={isFocused}
-      interactions={interactionAttrs}
       composerRef={cellFormatRef}
       flash={composer.flash}
       clearFlash={composer.clearFlash}

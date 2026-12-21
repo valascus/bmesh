@@ -22,7 +22,8 @@ export interface DefaultTextCellProps<TRow> {
   ariaCurrent: boolean;
   className: string;
   dataFocused: boolean;
-  interactions: DefaultTextCellInteractions;
+  /** Optional: grid cells get pointer/context-menu handling delegated from their row. */
+  interactions?: DefaultTextCellInteractions | undefined;
   composerRef?: (element: HTMLElement | null) => void;
   /** Direction-aware flash on the public box (Phase 13); delegates to the T0.4 composer. */
   flash?: CellFlash;
