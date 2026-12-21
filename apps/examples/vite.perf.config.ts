@@ -1,0 +1,89 @@
+/**
+ * Perf harness build (bmesh vs other-grid). `vite build --config vite.perf.config.ts` then
+ * `vite preview --config vite.perf.config.ts`; the Playwright perf spec drives the built pages.
+ *
+ * - bmesh is compiled from source with babel-plugin-react-compiler, as the published dist is.
+ * - React is the profiling build (`react-dom/profiling`) so <Profiler> counts commits in production.
+ * - other-grid's page is added only when OTHER_GRID_ROOT (default ~/other-grid) has installed deps; its
+ *   source is aliased as `@othergrid/grid`, styled with its own Tailwind theme, and shares bmesh's React.
+ */
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import { fileURLToPath, pathToFileURL, URL } from "node:url";
+import { defineConfig, type Plugin, type PluginOption } from "vite";
+import react from "@vitejs/plugin-react";
+
+const fromRoot = (path: string): string => fileURLToPath(new URL(`../../${path}`, import.meta.url));
+const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
+const otherGridRoot = (process.env.OTHER_GRID_ROOT ?? "~/other-grid").replaceAll("\\", "/");
+const hasOtherGrid = existsSync(`${otherGridRoot}/packages/grid/node_modules`);
+
+const otherGridCssPaths = (): Plugin => ({
+  name: "perf-othergrid-css-root",
+  enforce: "pre",
+  transform(code, id) {
+    if (!id.endsWith("perf/othergrid.css")) return null;
+    return code.replaceAll("__OTHER_GRID_ROOT__", otherGridRoot);
+  },
+});
+
+const otherGridPlugins = async (): Promise<PluginOption[]> => {
+  if (!hasOtherGrid) return [];
+  const require = createRequire(`${otherGridRoot}/package.json`);
+  const tailwindEntry = require.resolve("@tailwindcss/vite");
+  const tailwind = (await import(pathToFileURL(tailwindEntry).href)) as {
+    default: () => PluginOption;
+  };
+  return [otherGridCssPaths(), tailwind.default()];
+};
+
+export default defineConfig(async () => ({
+  root: here("./perf"),
+  base: "./",
+  plugins: [
+    react({
+      babel: {
+        plugins: [
+          [
+            "babel-plugin-react-compiler",
+            {
+              sources: (file: string) =>
+                file.replaceAll("\\", "/").includes("/packages/react/src/"),
+            },
+          ],
+        ],
+      },
+    }),
+    ...(await otherGridPlugins()),
+  ],
+  resolve: {
+    dedupe: ["react", "react-dom"],
+    alias: [
+      { find: /^react-dom\/client$/, replacement: here("./node_modules/react-dom/profiling.js") },
+      { find: /^react$/, replacement: here("./node_modules/react/index.js") },
+      { find: /^react\/jsx-runtime$/, replacement: here("./node_modules/react/jsx-runtime.js") },
+      { find: /^react-dom$/, replacement: here("./node_modules/react-dom/index.js") },
+      { find: "@bmesh/react/styles.css", replacement: fromRoot("packages/react/src/styles.css") },
+      { find: "@bmesh/react", replacement: fromRoot("packages/react/src/index.ts") },
+      { find: "@bmesh/core/testing", replacement: fromRoot("packages/core/src/testing/index.ts") },
+      { find: "@bmesh/core", replacement: fromRoot("packages/core/src/index.ts") },
+      { find: /^@bmesh\/themes\/(.*\.css)$/, replacement: fromRoot("packages/themes/src/$1") },
+      { find: /^@othergrid\/grid\/(.*)$/, replacement: `${otherGridRoot}/packages/grid/src/$1` },
+      { find: /^@othergrid\/theme\/(.*)$/, replacement: `${otherGridRoot}/packages/theme/$1` },
+      { find: /^tailwindcss$/, replacement: `${otherGridRoot}/node_modules/tailwindcss/index.css` },
+    ],
+  },
+  server: { fs: { allow: [fromRoot(""), otherGridRoot] } },
+  preview: { port: 48318, host: "127.0.0.1", strictPort: true },
+  build: {
+    outDir: here("./dist-perf"),
+    emptyOutDir: true,
+    reportCompressedSize: false,
+    rollupOptions: {
+      input: {
+        bmesh: here("./perf/bmesh.html"),
+        ...(hasOtherGrid ? { othergrid: here("./perf/othergrid.html") } : {}),
+      },
+    },
+  },
+}));
