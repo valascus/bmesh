@@ -15,3 +15,8 @@ export {
   resolveCursorWindow,
   resolveOffsetWindow,
 } from "./pagination";
+export type {
+  GridTransport,
+  GridTransportRequest,
+  GridTransportResponse,
+} from "./transport/grid-transport";
