@@ -1,13 +1,22 @@
 import type { AggregationClause, FilterExpr, GroupClause, SortClause } from "../../adapter/query";
-import { ok } from "../../adapter/errors";
 import type { ColumnFilterModel, ColumnFiltersState } from "../../filtering/column-filter-model";
 import type { AllMatchingScope, RangeSelection, Selection } from "../../selection/selection";
-import { canonicalizeViewQuery } from "../query-key";
+import {
+  canonicalFilterKey,
+  encodeAggregations,
+  encodeGroupBy,
+  encodeSort,
+} from "../../query/canonical-key";
 
 /**
  * Equality helpers shared by the grid regions (P1.0: moved verbatim out of `create-grid.ts`).
  * Pure functions; no grid state.
  */
+
+// The sort, groupBy and aggregations helpers compare the per-facet canonical segments of the
+// query key (`query/canonical-key.ts`), so the change events and the diagnostics facets fire
+// exactly when the key changes: a missing sort `nulls` equals "last", a missing group
+// `direction` equals "asc", aggregation `by` is normalised and aggregations are order-free.
 
 export const sortClausesEqual = <TRow>(
   a: readonly SortClause<TRow>[] | undefined,
@@ -15,13 +24,7 @@ export const sortClausesEqual = <TRow>(
 ): boolean => {
   if (a === b) return true;
   if (!a || !b) return a === b;
-  if (a.length !== b.length) return false;
-  return a.every((clause, index) => {
-    const other = b[index];
-    return (
-      other !== undefined && clause.field === other.field && clause.direction === other.direction
-    );
-  });
+  return a.length === b.length && encodeSort(a) === encodeSort(b);
 };
 
 export const groupClausesEqual = <TRow>(
@@ -30,11 +33,7 @@ export const groupClausesEqual = <TRow>(
 ): boolean => {
   if (a === b) return true;
   if (!a || !b) return a === b;
-  if (a.length !== b.length) return false;
-  return a.every((clause, index) => {
-    const other = b[index];
-    return other !== undefined && clause.field === other.field;
-  });
+  return a.length === b.length && encodeGroupBy(a) === encodeGroupBy(b);
 };
 
 export const groupClausesPrefix = <TRow>(
@@ -51,16 +50,7 @@ export const aggregationClausesEqual = <TRow>(
 ): boolean => {
   if (a === b) return true;
   if (!a || !b) return a === b;
-  if (a.length !== b.length) return false;
-  return a.every((clause, index) => {
-    const other = b[index];
-    return (
-      other !== undefined &&
-      clause.field === other.field &&
-      clause.function === other.function &&
-      clause.as === other.as
-    );
-  });
+  return a.length === b.length && encodeAggregations(a) === encodeAggregations(b);
 };
 
 export const stringArraysEqual = (a: readonly string[], b: readonly string[]): boolean => {
@@ -148,29 +138,28 @@ export const columnFiltersEqual = (
   return leftKeys.every((key) => columnFilterModelsEqual(left[key], right[key]));
 };
 
-export const allMatchingScopesEqual = <TRow>(
-  a: AllMatchingScope<TRow>,
-  b: AllMatchingScope<TRow>,
-): boolean => {
-  const left = canonicalizeViewQuery(a.filter !== undefined ? { filter: a.filter } : {});
-  const right = canonicalizeViewQuery(b.filter !== undefined ? { filter: b.filter } : {});
-  return left.ok && right.ok && left.value === right.value;
-};
-
 /**
- * Canonical filter equality for the all-matching ingress invariant (T0.3). An `undefined`
- * filter is canonically equal only to another `undefined` (an empty-string sentinel), so an
- * all-matching scope carrying a filter never matches an empty active filter and vice versa.
+ * The one definition of "same filter" (query change detection, the all-matching ingress
+ * invariant T0.3, the export selection-scope check T0.8): the order-free filter segment of the
+ * canonical query key (`canonicalFilterKey`). `and` / `or` children are order-free. An
+ * `undefined` filter is canonically equal only to another `undefined` (an empty-string
+ * sentinel), so an all-matching scope carrying a filter never matches an empty active filter
+ * and vice versa. An invalid filter equals nothing.
  */
 export const filtersCanonicallyEqual = <TRow>(
   a: FilterExpr<TRow> | undefined,
   b: FilterExpr<TRow> | undefined,
 ): boolean => {
   if (a === b) return true;
-  const left = a === undefined ? ok("") : canonicalizeViewQuery({ filter: a });
-  const right = b === undefined ? ok("") : canonicalizeViewQuery({ filter: b });
+  const left = canonicalFilterKey(a);
+  const right = canonicalFilterKey(b);
   return left.ok && right.ok && left.value === right.value;
 };
+
+export const allMatchingScopesEqual = <TRow>(
+  a: AllMatchingScope<TRow>,
+  b: AllMatchingScope<TRow>,
+): boolean => filtersCanonicallyEqual(a.filter, b.filter);
 
 export const selectionsEqual = <TRow>(a: Selection<TRow>, b: Selection<TRow>): boolean => {
   if (a === b) return true;

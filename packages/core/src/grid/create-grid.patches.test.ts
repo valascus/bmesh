@@ -351,8 +351,6 @@ describe("createGrid view-change auto-clear of all-matching (T0.3)", () => {
       kind: "predicate",
       predicate: { field: "amount", op: Operator.Gt, value: 5 },
     });
-    // b2: setFilter is input-driven and debounced; the effective filter commits after the debounce.
-    scheduler.advance(150);
     await drain(scheduler);
 
     const sel = grid.getSnapshot().selection;

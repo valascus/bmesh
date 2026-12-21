@@ -5,8 +5,9 @@
  * aggregations, and the canonical row key. Only this module writes them.
  *
  * Semantics (§5 item 3):
- * - API setters commit immediately. Only input-driven changes are debounced: `setFilter`,
- *   `setColumnFilter` and `clearAllColumnFilters` use `filterDebounceMs`.
+ * - API calls commit immediately (§6.4(b)). Only input-driven changes are debounced: a filter
+ *   editor passes `{ debounce: true }` to `setFilter`, `setColumnFilter` or
+ *   `clearAllColumnFilters`, which then wait `filterDebounceMs`.
  * - A debounced change updates `desired()` only. Fetches, the row key and the projection read
  *   `committed()`, so a scroll during the debounce fetches the committed key, never the pending
  *   one.
@@ -35,7 +36,7 @@ import {
 } from "../filtering/column-filter-model";
 import { processColumnFilters, type ColumnFilterWarning } from "../filtering/column-filter-process";
 import { GridConfigError } from "../grid/grid-config-error";
-import type { GridApi } from "../grid/grid-api";
+import type { FilterChangeOptions, GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import type { GridState } from "../grid/grid-state";
 import { validateAggregations, validateGroupBy } from "../grid/group-validation";
@@ -387,14 +388,16 @@ export const createQueryController = <TRow>(
   };
 
   // ─── Setters api fragment ─────────────────────────────────────────────────────
+  // `{ debounce: true }` is the input path (filter editors); an API call commits immediately.
+  const filterDebounce = (o: FilterChangeOptions | undefined): { debounceMs: number } => ({
+    debounceMs: o?.debounce === true ? deps.filterDebounceMs : 0,
+  });
+
   const api: Pick<GridApi<TRow>, QuerySetterKeys> = {
-    setFilter(filter) {
-      return change(
-        { programmaticFilter: filter, hasProgrammaticFilter: true },
-        { debounceMs: deps.filterDebounceMs },
-      );
+    setFilter(filter, o) {
+      return change({ programmaticFilter: filter, hasProgrammaticFilter: true }, filterDebounce(o));
     },
-    setColumnFilter(columnId, model) {
+    setColumnFilter(columnId, model, o) {
       if (deps.isDestroyed()) return destroyedErr();
       const nextFilters: Record<string, ColumnFilterModel> = { ...desiredState.columnFilters };
       if (model === null) {
@@ -421,14 +424,11 @@ export const createQueryController = <TRow>(
           columnFilters: Object.keys(nextFilters).length > 0 ? nextFilters : undefined,
           hasColumnFilters: true,
         },
-        { debounceMs: deps.filterDebounceMs },
+        filterDebounce(o),
       );
     },
-    clearAllColumnFilters() {
-      return change(
-        { columnFilters: undefined, hasColumnFilters: true },
-        { debounceMs: deps.filterDebounceMs },
-      );
+    clearAllColumnFilters(o) {
+      return change({ columnFilters: undefined, hasColumnFilters: true }, filterDebounce(o));
     },
     getEffectiveFilterOperators(columnId) {
       const column = columns.byId(columnId);
@@ -436,6 +436,8 @@ export const createQueryController = <TRow>(
       return getColumnFilterOperators({ column, capabilities: ctx.capabilities() });
     },
     getEffectiveFilter() {
+      // A pending debounced change is what the caller asked for: commit it first.
+      if (!deps.isDestroyed()) commit();
       return committedState.viewQuery.filter;
     },
     setSort(sort) {

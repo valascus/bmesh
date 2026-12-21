@@ -84,6 +84,10 @@ export interface CreateGridOptions<TRow> {
   initialViewport?: Partial<ViewportState>;
   pinnedTop?: readonly TRow[];
   pinnedBottom?: readonly TRow[];
+  /**
+   * The debounce of input-driven filter changes (`{ debounce: true }`), in ms. Default 150.
+   * API calls without that option commit immediately.
+   */
   filterDebounceMs?: number;
   sortDebounceMs?: number;
   scheduler?: Scheduler;
@@ -125,6 +129,16 @@ export interface ExportContentInput<TRow> {
 export type ExportContentBuilder<TRow> = (
   input: ExportContentInput<TRow>,
 ) => Promise<string | Blob | Uint8Array> | string | Blob | Uint8Array;
+
+/** Options of the filter setters (master plan §6.4(b)). */
+export interface FilterChangeOptions {
+  /**
+   * `true` for input-driven changes (a filter editor as the user types): the change waits
+   * `filterDebounceMs` and only `getState` sees it meanwhile. Default `false`: commit now. An
+   * immediate change, `exportData`, `selectAllMatching` and `getEffectiveFilter` flush it.
+   */
+  readonly debounce?: boolean;
+}
 
 export interface ApplyStateOptions {
   partial?: boolean;
@@ -202,9 +216,16 @@ export interface GridApi<TRow> extends LifecycleApi<TRow> {
     headerContextMenu: Observable<HeaderContextMenuEvent>;
   };
 
-  setFilter(filter?: FilterExpr<TRow>): AdapterResult<void>;
-  setColumnFilter(columnId: string, model: ColumnFilterModel | null): AdapterResult<void>;
-  clearAllColumnFilters(): AdapterResult<void>;
+  /** Commits immediately; `{ debounce: true }` (filter editors) waits `filterDebounceMs`. */
+  setFilter(filter?: FilterExpr<TRow>, options?: FilterChangeOptions): AdapterResult<void>;
+  /** Commits immediately; `{ debounce: true }` (filter editors) waits `filterDebounceMs`. */
+  setColumnFilter(
+    columnId: string,
+    model: ColumnFilterModel | null,
+    options?: FilterChangeOptions,
+  ): AdapterResult<void>;
+  /** Commits immediately; `{ debounce: true }` waits `filterDebounceMs`. */
+  clearAllColumnFilters(options?: FilterChangeOptions): AdapterResult<void>;
   getEffectiveFilterOperators(columnId: string): readonly ColumnFilterModel["op"][];
   getEffectiveFilter(): FilterExpr<TRow> | undefined;
   setSort(sort?: readonly SortClause<TRow>[]): AdapterResult<void>;

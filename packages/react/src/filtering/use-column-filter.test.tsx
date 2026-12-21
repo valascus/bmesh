@@ -61,6 +61,11 @@ describe("useColumnFilter", () => {
     expect(result.current.model).toEqual({ op: "eq", value: 10 });
     expect(result.current.operators).toEqual(["eq", "gt"]);
     expect(result.current.messages("filter.op.eq", "Eq")).toBe("Equals");
-    expect(setColumnFilter).toHaveBeenCalledWith("amount", { op: "gt", value: 5 });
+    // The editor is the input path: debounced (§6.4(b)).
+    expect(setColumnFilter).toHaveBeenCalledWith(
+      "amount",
+      { op: "gt", value: 5 },
+      { debounce: true },
+    );
   });
 });

@@ -97,6 +97,37 @@ describe("internal/equality", () => {
     expect(filtersCanonicallyEqual<Row>(eq("amount", 1), eq("amount", 2))).toBe(false);
   });
 
+  it("filtersCanonicallyEqual: and/or children are order-free, like the canonical query key", () => {
+    const a = eq("amount", 1);
+    const b = eq("name", "x");
+    expect(
+      filtersCanonicallyEqual<Row>(
+        { kind: "or", children: [a, b] },
+        { kind: "or", children: [b, a] },
+      ),
+    ).toBe(true);
+    expect(
+      filtersCanonicallyEqual<Row>(
+        { kind: "and", children: [a, b] },
+        { kind: "and", children: [b, a] },
+      ),
+    ).toBe(true);
+    expect(
+      filtersCanonicallyEqual<Row>(
+        { kind: "or", children: [a, b] },
+        { kind: "and", children: [b, a] },
+      ),
+    ).toBe(false);
+    const all = (filter: FilterExpr<Row>): Selection<Row> => ({
+      kind: "all-matching",
+      scope: { filter },
+      excludedRowIds: new Set<string>(),
+    });
+    expect(
+      selectionsEqual(all({ kind: "or", children: [a, b] }), all({ kind: "or", children: [b, a] })),
+    ).toBe(true);
+  });
+
   it("selectionsEqual compares explicit and all-matching selections", () => {
     const a: Selection<Row> = { kind: "explicit", rowIds: new Set(["1", "2"]) };
     const b: Selection<Row> = { kind: "explicit", rowIds: new Set(["2", "1"]) };
@@ -110,5 +141,37 @@ describe("internal/equality", () => {
     expect(selectionsEqual(all(eq("amount", 1)), all(eq("amount", 1)))).toBe(true);
     expect(selectionsEqual(all(eq("amount", 1)), all())).toBe(false);
     expect(selectionsEqual(a, all())).toBe(false);
+  });
+  it("clause helpers match the canonical key: nulls, group direction, aggregation by", () => {
+    expect(
+      sortClausesEqual<Row>(
+        [{ field: "amount", direction: "asc" }],
+        [{ field: "amount", direction: "asc", nulls: "last" }],
+      ),
+    ).toBe(true);
+    expect(
+      sortClausesEqual<Row>(
+        [{ field: "amount", direction: "asc" }],
+        [{ field: "amount", direction: "asc", nulls: "first" }],
+      ),
+    ).toBe(false);
+    expect(groupClausesEqual<Row>([{ field: "name" }], [{ field: "name", direction: "asc" }])).toBe(
+      true,
+    );
+    expect(
+      groupClausesEqual<Row>([{ field: "name" }], [{ field: "name", direction: "desc" }]),
+    ).toBe(false);
+    expect(
+      aggregationClausesEqual<Row>(
+        [{ function: "sum", field: "amount", as: "t", by: "name" }],
+        [{ function: "sum", field: "amount", as: "t", by: ["name"] }],
+      ),
+    ).toBe(true);
+    expect(
+      aggregationClausesEqual<Row>(
+        [{ function: "sum", field: "amount", as: "t", by: "name" }],
+        [{ function: "sum", field: "amount", as: "t" }],
+      ),
+    ).toBe(false);
   });
 });

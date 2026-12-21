@@ -327,7 +327,8 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
       model: snapshot.columnFilters?.[column.id],
       operators,
       messages,
-      setModel: (model) => api.setColumnFilter(column.id, model),
+      // The filter editor is the input path: debounced (§6.4(b)).
+      setModel: (model) => api.setColumnFilter(column.id, model, { debounce: true }),
     };
     const filterControl =
       operators.length > 0 ? slots?.renderColumnFilterControl?.(filterContext) : undefined;

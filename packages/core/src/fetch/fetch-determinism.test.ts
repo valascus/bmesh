@@ -60,11 +60,11 @@ describe("fetch determinism harness (P1.0 smoke)", () => {
     h.destroy();
   });
 
-  it("a debounced filter change issues one request after the debounce", async () => {
+  it("a debounced (input) filter change issues one request after the debounce", async () => {
     const h = createFetchHarness({ adapter: adapter(), getRowId: (r) => r.id });
     await h.settle();
     h.adapter.resetCalls();
-    h.grid.setColumnFilter("region", { op: "eq", value: "EU" });
+    h.grid.setColumnFilter("region", { op: "eq", value: "EU" }, { debounce: true });
     await h.settle();
     expectRequests(h.adapter, { rows: 0 });
     await h.advance(150);
@@ -161,8 +161,8 @@ describe("P1 b2 fetch determinism", () => {
     const h = createFetchHarness({ adapter: adapter(), getRowId: (r) => r.id });
     await h.settle();
     h.adapter.resetCalls();
-    // setFilter is input-driven (debounced); setSort is immediate and commits the pending filter.
-    h.grid.setFilter(regionEu);
+    // An input-driven (debounced) filter; setSort is immediate and commits the pending filter.
+    h.grid.setFilter(regionEu, { debounce: true });
     h.grid.setSort([{ field: "amount", direction: "desc" }]);
     await h.settle();
     const [call] = h.adapter.calls;
@@ -173,6 +173,36 @@ describe("P1 b2 fetch determinism", () => {
     // The debounce timer was consumed by the commit: nothing fires later.
     await h.advance(1_000);
     expectRequests(h.adapter, { rows: 0, groups: 0 });
+    h.destroy();
+  });
+
+  it("T-FD-09 an immediate API filter change flushes a pending debounced filter into one fetch", async () => {
+    const h = createFetchHarness({ adapter: adapter(), getRowId: (r) => r.id });
+    await h.settle();
+    h.adapter.resetCalls();
+    // The editor's debounced column filter is pending; a programmatic setFilter commits both now.
+    h.grid.setColumnFilter("amount", { op: "gt", value: 10 }, { debounce: true });
+    h.grid.setFilter(regionEu);
+    expect(h.grid.getEffectiveFilter()).toBeDefined();
+    await h.settle();
+    const [call] = h.adapter.calls;
+    expect(call?.query.filter?.kind).toBe("and");
+    expectRequests(h.adapter, { rows: 1, groups: 0, reasons: ["query-changed:filter"] });
+    await h.advance(1_000);
+    expectRequests(h.adapter, { rows: 0, groups: 0 });
+    h.destroy();
+  });
+
+  it("an API filter change commits immediately: one fetch, no debounce wait", async () => {
+    const h = createFetchHarness({ adapter: adapter(), getRowId: (r) => r.id });
+    await h.settle();
+    h.adapter.resetCalls();
+    h.grid.setColumnFilter("region", { op: "eq", value: "EU" });
+    expect(h.grid.getEffectiveFilter()).toEqual(regionEu);
+    await h.settle();
+    expectRequests(h.adapter, { rows: 1, reasons: ["query-changed:filter"] });
+    await h.advance(1_000);
+    expectRequests(h.adapter, { rows: 0 });
     h.destroy();
   });
 
@@ -258,7 +288,7 @@ describe("P1 b2 fetch determinism", () => {
     const h = createFetchHarness({ adapter: adapter(), getRowId: (r) => r.id });
     await h.settle();
     h.adapter.resetCalls();
-    h.grid.setColumnFilter("region", { op: "eq", value: "EU" });
+    h.grid.setColumnFilter("region", { op: "eq", value: "EU" }, { debounce: true });
     // A scroll inside the loaded block during the debounce: the committed key is cached, so 0.
     h.grid.setViewport({ scrollTop: 32 * 10 });
     await h.settle();

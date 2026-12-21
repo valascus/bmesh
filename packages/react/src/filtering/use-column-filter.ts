@@ -16,7 +16,9 @@ export const useColumnFilter = <TRow>(
   const snapshot = useGridSnapshot(api);
   const messages: MessageReader = (key, fallback) => readMessage(snapshot.messages, key, fallback);
   const setModel = useCallback(
-    (model: ColumnFilterModel | null): AdapterResult<void> => api.setColumnFilter(column.id, model),
+    // The filter editor is the input path: debounced (§6.4(b)).
+    (model: ColumnFilterModel | null): AdapterResult<void> =>
+      api.setColumnFilter(column.id, model, { debounce: true }),
     [api, column.id],
   );
 

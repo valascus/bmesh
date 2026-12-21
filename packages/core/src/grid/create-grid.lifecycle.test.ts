@@ -154,10 +154,10 @@ describe("createGrid (construction + eager fetch)", () => {
   it("destroy() is idempotent and cancels pending scheduler tasks", () => {
     const scheduler = createManualScheduler();
     const grid = createGrid({ adapter: baseAdapter(), getRowId: (r) => r.id, scheduler });
-    grid.setFilter({
-      kind: "predicate",
-      predicate: { field: "amount", op: "gt", value: 10 },
-    });
+    grid.setFilter(
+      { kind: "predicate", predicate: { field: "amount", op: "gt", value: 10 } },
+      { debounce: true },
+    );
     expect(scheduler.pendingTimerCount()).toBeGreaterThan(0);
     grid.destroy();
     grid.destroy();
