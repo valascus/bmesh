@@ -25,6 +25,13 @@ export interface PerfHost {
   firstRowKey(): string | null;
   /** Adapter/source requests so far. */
   requests(): number;
+  /** Rows returned by those requests (latency runs only; PF-VS compares it). */
+  rowsFetched?(): number;
+  /**
+   * True when the scroller's viewport shows real data (no placeholders) for the rows around row
+   * `index` (about one viewport of rows starting there).
+   */
+  realRowsAround?(index: number): boolean;
   /** Interactions; `undefined` = the grid has no such feature. */
   readonly interactions: Partial<{
     prepareFocus: () => void | Promise<void>;
@@ -101,6 +108,11 @@ export interface MountDetail {
   readonly commitMs: number;
   /** render() call to the start mark (root creation, React scheduling). */
   readonly preStartMs: number;
+  /**
+   * `root.render` to the first painted rows: the host-neutral clock PF-VS compares (master plan
+   * §10.6). Both hosts share it, since another grid has no api-construction mark.
+   */
+  readonly neutralMs: number;
 }
 
 const median = (values: readonly number[]): number => {
@@ -119,6 +131,7 @@ export const installDriver = (host: PerfHost): void => {
     },
     commits: () => commits,
     requests: () => host.requests(),
+    rowsFetched: () => host.rowsFetched?.() ?? 0,
     supports: () => Object.keys(host.interactions),
 
     /**
@@ -152,6 +165,7 @@ export const installDriver = (host: PerfHost): void => {
         ms: measure.duration,
         commitMs: commitAt - start,
         preStartMs: start - t0,
+        neutralMs: performance.getEntriesByName(MOUNT_PAINT_MARK, "mark")[0]!.startTime - t0,
       };
       return measure.duration;
     },
@@ -180,6 +194,24 @@ export const installDriver = (host: PerfHost): void => {
       }
       await nextPaint();
       return deltas;
+    },
+
+    /**
+     * PF-VS "time to real rows": scrolls to `value` (row `rowIndex`), then returns ms until every visible row shows
+     * real data and a frame has painted. Falls back to the first rows when the host cannot tell.
+     */
+    async scrollToRealRows(value: number, rowIndex: number): Promise<number> {
+      const el = host.scroller();
+      if (!el) return Number.NaN;
+      const t0 = performance.now();
+      const ready = (): boolean => {
+        // A host that appends pages (a taller scroller later) keeps the user's scroll position.
+        if (Math.abs(el.scrollTop - value) > 1) el.scrollTop = value;
+        return host.realRowsAround ? host.realRowsAround(rowIndex) : host.hasRows();
+      };
+      el.scrollTop = value;
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      return (await waitFor(ready, 60_000)) - t0;
     },
 
     async scrollTo(axis: "y" | "x", value: number): Promise<void> {

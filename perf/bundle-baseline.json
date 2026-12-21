@@ -1,5 +1,44 @@
 {
-  "note": "Gzip (level 9) bytes of the dist entry plus statically imported chunks. Limits: core +15%, react +10% (R-NFR-07).",
-  "coreGzipBytes": 40524,
-  "reactGzipBytes": 30786
+  "schema": 2,
+  "note": "PF-BUNDLE v2 baseline (R-NFR-07, council v2-budgets r2): gzip level 9 bytes of the consumer bundles of perf/consumer-bundle.ts. A PR may add at most 2% over it unless it is a phase-landing PR within its allowance (perf/bundle-allowances.json). Re-record on the commit that lands the React pure-annotation fix.",
+  "commit": "a5384ab45dc1462286afe5580678b2cd77e6c85e",
+  "date": "2026-12-21T16:48:19.515Z",
+  "bun": "1.5.0",
+  "measurement": "perf/consumer-bundle.ts",
+  "aTypicalGzipBytes": 82934,
+  "bCoreOnlyGzipBytes": 44377,
+  "canaryGzipBytes": 76557,
+  "reportOnly": {
+    "cFullCoreGzipBytes": 62242,
+    "cFullReactGzipBytes": 82257,
+    "wholeDistCoreGzipBytes": 104705,
+    "wholeDistReactGzipBytes": 64926
+  },
+  "scenarios": {
+    "a-typical": {
+      "minBytes": 262734,
+      "gzipBytes": 82934,
+      "brotliBytes": 72355
+    },
+    "b-core-only": {
+      "minBytes": 141507,
+      "gzipBytes": 44377,
+      "brotliBytes": 39451
+    },
+    "d-canary": {
+      "minBytes": 241944,
+      "gzipBytes": 76557,
+      "brotliBytes": 66674
+    },
+    "c-core-full": {
+      "minBytes": 192969,
+      "gzipBytes": 62242,
+      "brotliBytes": 54716
+    },
+    "c-react-full": {
+      "minBytes": 258742,
+      "gzipBytes": 82257,
+      "brotliBytes": 71162
+    }
+  }
 }

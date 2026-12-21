@@ -39,11 +39,34 @@ export const startTrace = async (cdp: CDPSession): Promise<() => Promise<TraceEv
   };
 };
 
-/** Per-frame main-thread busy time (ms) between BeginMainThreadFrame markers. */
-export const frameStats = (events: readonly TraceEvent[]) => {
-  const mainThread = events.find(
+/**
+ * The renderer main thread that did the most work in the trace. A trace taken through one tab's CDP
+ * session still carries every renderer of the browser; with two perf pages open (PF-VS) the first
+ * `CrRendererMain` may be the idle one, so pick the busiest.
+ */
+const busiestMainThread = (events: readonly TraceEvent[]): TraceEvent | undefined => {
+  const threads = events.filter(
     (event) => event.name === "thread_name" && event.args?.name === "CrRendererMain",
   );
+  if (threads.length <= 1) return threads[0];
+  const work = (thread: TraceEvent): number =>
+    events
+      .filter(
+        (event) =>
+          event.pid === thread.pid &&
+          event.tid === thread.tid &&
+          event.ph === "X" &&
+          (event.name === "RunTask" || event.name === "ThreadControllerImpl::RunTask"),
+      )
+      .reduce((total, event) => total + (event.dur ?? 0), 0);
+  return threads.reduce((best, thread) => (work(thread) > work(best) ? thread : best));
+};
+
+/** Per-frame main-thread busy time (ms) between BeginMainThreadFrame markers. */
+export const frameStats = (events: readonly TraceEvent[], busiestOnly = false) => {
+  const mainThread = busiestOnly
+    ? busiestMainThread(events)
+    : events.find((event) => event.name === "thread_name" && event.args?.name === "CrRendererMain");
   if (!mainThread) return { frames: 0, p50: NaN, p95: NaN, p99: NaN, longTasks: 0 };
   const onMain = (event: TraceEvent) =>
     event.pid === mainThread.pid && event.tid === mainThread.tid;

@@ -18,6 +18,7 @@
     "bench": "vitest bench --run --config vitest.bench.config.ts --outputJson perf/results/core-bench.json",
     "test:perf:commits": "vitest run --project react packages/react/src/__perf__",
     "test:perf:browser": "bun perf/browser/run.ts",
+    "test:perf:vs": "bun perf/browser/run-vs.ts",
     "test:browser:dist": "playwright test --config playwright.dist.config.ts",
     "test:a11y": "playwright test --workers=1 --retries=2 bmesh-a11y.spec.ts bmesh-conditional-formatting.spec.ts bmesh-detail-rows.spec.ts",
     "build:packages": "tsdown",

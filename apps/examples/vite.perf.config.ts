@@ -82,7 +82,7 @@ export default defineConfig(async () => ({
     ],
   },
   server: { fs: { allow: [fromRoot(""), otherGridRoot] } },
-  preview: { port: 48318, host: "127.0.0.1", strictPort: true },
+  preview: { port: Number(process.env.PERF_PORT ?? 48318), host: "127.0.0.1", strictPort: true },
   define: { __PERF_REACT__: JSON.stringify(profiling ? "profiling" : "production") },
   build: {
     outDir: here(profiling ? "./dist-perf/profiling" : "./dist-perf"),

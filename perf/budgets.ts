@@ -10,7 +10,14 @@
  *   a measured value that differs from the pinned one in either direction is a breach, so "exactly
  *   1 request" cannot be met by 0. A pinned key with no measured value is also a breach.
  * - `gating` is false until the phase named by `gatePhase` flips it, by editing this file in that
- *   phase's PR (§10.5(2)): PF-BUNDLE from P0; PF-FETCH-0/DUP/QUERY and PF-BURST from P1.
+ *   phase's PR (§10.5(2)): PF-FETCH-0/DUP/QUERY and PF-BURST from P1.
+ * - PF-BUNDLE is the consumer bundle of `perf/consumer-bundle.ts` (R-NFR-07 as amended 2026-12-21,
+ *   council v2-budgets r2): hard caps and a +2% ratchet against `perf/bundle-baseline.json`. It gates
+ *   (a) and (b) from the PR that switched the measurement and must never be turned off; the canary is
+ *   PF-BUNDLE-CANARY, non-gating until P3. Editing a cap here to pass a build is never acceptable: an
+ *   overrun reopens the council. The per-phase allowances are `perf/bundle-allowances.json`.
+ * - PF-VS (§10.6) is a comparative gate, not a metric of this table: `PF_VS_GATES` below says which
+ *   shared scenario gates when, and `perf/vs-server.ts` applies the win rule.
  */
 
 export type PerfPhase = "P0" | "P1" | "P2" | "P3" | "P4" | "P5" | "P8" | "P12";
@@ -37,6 +44,22 @@ export interface PerfBudget {
   /** Whether a breach or regression fails CI today. */
   readonly gating: boolean;
 }
+
+/** PF-MOUNT's reported, non-gating target (D-31, §10.2) until the lock rule fixes the final number. */
+export const MOUNT_TARGET_MS = 60;
+
+/** R-NFR-07 caps in bytes (KiB x 1024), as measured by `perf/consumer-bundle.ts`. */
+export const BUNDLE_CAPS = {
+  /** (b) core-only: `createGrid` + `InMemoryAdapter`. */
+  bCoreOnlyGzipBytes: 60 * 1024,
+  /** (a) typical: core + `<BMesh>` / `useGridApi`. */
+  aTypicalGzipBytes: 110 * 1024,
+  /** Canary: a `useGridApi`-only import. */
+  canaryGzipBytes: 5 * 1024,
+} as const;
+
+/** Any PR may add at most this over `perf/bundle-baseline.json` unless it is a phase-landing PR. */
+export const BUNDLE_RATCHET = 0.02;
 
 export const PERF_BUDGETS: readonly PerfBudget[] = [
   {
@@ -214,13 +237,19 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
   {
     id: "PF-MOUNT",
     metric: "Mount to first rows, excluding network",
-    budget: "<= 60 ms",
+    budget:
+      "provisional: <= HEAD median x 1.15 (regression gate); final value by the lock rule (target 60 ms, reported)",
     unit: "ms",
-    limits: { ms: 60 },
+    // The absolute limit does not gate until the section 4.2 fixes land and the lock rule runs
+    // (council v2-budgets r2, R2-2). `MOUNT_TARGET_MS` is reported only. `limits` is filled in by the
+    // lock PR: M <= 52 -> 60; 52 < M <= 87 -> min(100, ceil5(M x 1.15)); M > 87 -> council reopens.
+    limits: {},
+    // The regression gate is against `perf/baseline.json` PF-MOUNT, re-measured at HEAD at 1440x900
+    // on production React (176.1 ms, laptop, provisional; re-applied to the first CI median).
     regressionKey: "ms",
     measuredBy: ["T-PF-01"],
     gatePhase: "P2",
-    gating: false, // reopened with the council (D-31); evidence in docs/benchmarks/p2-perf.md
+    gating: true,
   },
   {
     id: "PF-MEM",
@@ -327,17 +356,82 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
   },
   {
     id: "PF-BUNDLE",
-    metric: "Gzip sizes per R-NFR-07",
-    budget: "@bmesh/core <= P0 baseline + 15%; @bmesh/react <= P0 baseline + 10%",
+    metric: "Consumer-bundle gzip sizes per R-NFR-07 (perf/consumer-bundle.ts)",
+    budget:
+      "(b) core-only <= 60 KB; (a) typical <= 110 KB; each PR <= baseline + 2% (phase-landing PRs within their allowance)",
     unit: "bytes",
-    limits: {},
-    relativeLimits: { coreGzipBytes: 0.15, reactGzipBytes: 0.1 },
+    limits: {
+      bCoreOnlyGzipBytes: BUNDLE_CAPS.bCoreOnlyGzipBytes,
+      aTypicalGzipBytes: BUNDLE_CAPS.aTypicalGzipBytes,
+    },
+    // Ratchet against perf/bundle-baseline.json (v2), which `compare-perf.ts` loads for this metric.
+    relativeLimits: {
+      bCoreOnlyGzipBytes: BUNDLE_RATCHET,
+      aTypicalGzipBytes: BUNDLE_RATCHET,
+    },
     regressionKey: null,
     measuredBy: ["T-BN-07"],
     gatePhase: "P0",
-    gating: true,
+    gating: true, // never off: (a) and (b) gate from the PR that switched the measurement
+  },
+  {
+    id: "PF-BUNDLE-CANARY",
+    metric: "Tree-shaking canary: a `useGridApi`-only import",
+    budget: "<= 5 KB gzip (pure-annotation fix on the React package)",
+    unit: "bytes",
+    limits: { canaryGzipBytes: BUNDLE_CAPS.canaryGzipBytes },
+    regressionKey: null,
+    measuredBy: ["T-BN-07"],
+    gatePhase: "P3",
+    gating: false, // gates in the PR that lands the pure-annotation fix, at P3 exit at the latest
   },
 ];
+
+/**
+ * PF-VS (master plan §10.6): which shared scenario gates in which phase. `now` rows are the ones
+ * bmesh already wins: they gate as a ratchet (a row may not regress, and must pass the win rule once
+ * it has passed). The rest gate from their phase exit: h-scroll, sort and filter at P2; requests at
+ * P3; grouped mount and group toggle at P4; everything from P9. The ids are those of
+ * `perf/vs-server.ts` SCENARIOS.
+ */
+export type VsGatePhase = "now" | "P2" | "P3" | "P4" | "P9";
+
+export const PF_VS_GATE_PHASE: Readonly<Record<string, VsGatePhase>> = {
+  "mount-1k": "now",
+  "mount-100k": "now",
+  "mount-1m": "now",
+  "mount-grouped": "P4",
+  "vscroll-1-p50": "now",
+  "vscroll-1-p95": "now",
+  "vscroll-1-p99": "now",
+  "vscroll-1-long-tasks": "now",
+  "vscroll-10-p50": "now",
+  "vscroll-10-p95": "now",
+  "vscroll-10-p99": "now",
+  "hscroll-p50": "P2",
+  "hscroll-p95": "P2",
+  "hscroll-p99": "P2",
+  "focus-move": "now",
+  "select-row": "now",
+  "select-all": "now",
+  "toggle-group": "P4",
+  "sort-change": "P2",
+  "filter-change": "P2",
+  "heap-after-scroll": "now",
+  "dom-nodes": "now",
+  "listeners-after-unmount": "now",
+  "nodes-after-unmount": "now",
+  "requests-1000-row-scroll": "P3",
+  "rows-fetched-1000-row-scroll": "P3",
+  "time-to-real-rows": "P3",
+  "grid-js-gzip": "now",
+};
+
+/**
+ * The phase whose exit has been reached. A `PF_VS_GATE_PHASE` entry gates once its phase is `<=` this
+ * one; `now` always gates. Flipped by editing this line in the phase-exit PR, like `gating` above.
+ */
+export const PF_VS_PHASE_REACHED: VsGatePhase | "P0" | "P1" = "P1";
 
 export const budgetById = (id: string): PerfBudget | undefined =>
   PERF_BUDGETS.find((budget) => budget.id === id);
