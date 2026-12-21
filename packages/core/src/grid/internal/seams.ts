@@ -39,6 +39,7 @@ import type { RowCacheEntry } from "../row-cache";
 import type { Scheduler } from "../scheduler";
 import type { SubscriptionsStore } from "../subscriptions";
 import type { GridEventChannels } from "./events";
+import type { VirtualWindow } from "../../virtualizer/virtualizer";
 
 export type { GridEventChannels } from "./events";
 export type { TrackedRequest, TrackedRequestInit } from "../../diagnostics/diagnostics";
@@ -201,43 +202,13 @@ export interface Projection<TRow> extends Resettable {
 
 // ─── Virtualizer ───────────────────────────────────────────────────────────────
 
-export interface VirtualWindow {
-  firstIndex: number;
-  lastIndex: number;
-  firstVisibleIndex: number;
-  lastVisibleIndex: number;
-  startOffset: number;
-  scrollHeight: number;
-}
-
-export interface Anchor {
-  readonly index: number;
-  readonly delta: number;
-}
-
-export interface Virtualizer {
-  setCount(n: number): void;
-  setRowHeight(px: number): void;
-  setOverrides(o: ReadonlyMap<number, number>): void;
-  setViewportHeight(px: number): void;
-  setScrollTop(physical: number): void;
-  scrollTop(): number;
-  offsetOf(i: number): number;
-  indexAt(virtualPx: number): number;
-  totalHeight(): number;
-  scaled(): boolean;
-  window(overscan: number): VirtualWindow;
-  captureAnchor(): Anchor | undefined;
-  restoreAnchor(a: Anchor, newIndex: number): number;
-  scrollTopFor(i: number, align: "start" | "center" | "end" | "nearest"): number;
-}
-
-export interface HeightModel<TRow> {
-  heightOf(r: RenderRow<TRow>): number;
-  setMeasured(id: string, px: number): boolean;
-  deleteMeasured(id: string): void;
-  version(): number;
-}
+// Owned by stream (c): `virtualizer/virtualizer.ts` (public API).
+export type {
+  Anchor,
+  HeightModel,
+  Virtualizer,
+  VirtualWindow,
+} from "../../virtualizer/virtualizer";
 
 // ─── Columns ───────────────────────────────────────────────────────────────────
 
