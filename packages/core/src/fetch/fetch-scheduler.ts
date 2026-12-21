@@ -300,10 +300,16 @@ export const createFetchScheduler = <TRow>(
     const viewKey = query.rowKey();
     let ranges: Range[];
     if (plannerMode === "random-access") {
+      // Loaded AND in-flight blocks cover their rows: a plan inside a block that is still in
+      // flight at the current epoch requests nothing (D-P1-1; the response is never dropped
+      // for a later plan of the same key).
       const loadedRanges: { offset: number; length: number }[] = [];
-      rowCache.forEach(viewKey, (_key, entry) => {
-        if (entry.state === "success" && entry.range.kind === "offset") {
+      rowCache.forEach(viewKey, (rangeKey, entry) => {
+        if (entry.range.kind !== "offset") return;
+        if (entry.state === "success") {
           loadedRanges.push({ offset: entry.startIndex, length: entry.length });
+        } else if (entry.state === "loading" && inFlight.has(`${viewKey}|${rangeKey}`)) {
+          loadedRanges.push({ offset: entry.startIndex, length: entry.range.limit });
         }
       });
       ranges = planRanges("random-access", {
