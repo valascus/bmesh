@@ -47,6 +47,7 @@ describe("pending intents", () => {
     const rowMap: RowElementMap = new Map([[rowId, element]]);
     const ack = vi.fn();
     const api = {
+      subscribe: () => () => {},
       getSnapshot: () =>
         makeSnapshot({ pendingScrollRequest: { id: 7, rowId, opts: { align: "center" } } }),
       focusCell: () => ({ ok: true, value: undefined }),
@@ -66,6 +67,7 @@ describe("pending intents", () => {
     const rowMap: RowElementMap = new Map([["r1", element]]);
     const ack = vi.fn();
     const api = {
+      subscribe: () => () => {},
       getSnapshot: () => makeSnapshot({ pendingFocusRequest: { id: 9, rowId: "r1" } }),
       focusCell: () => ({ ok: true, value: undefined }),
       _ackScrollRequest: vi.fn(),
@@ -89,6 +91,7 @@ describe("pending intents", () => {
     const rowMap: RowElementMap = new Map([["r1", row]]);
     const ack = vi.fn();
     const api = {
+      subscribe: () => () => {},
       getSnapshot: () =>
         makeSnapshot({
           pendingFocusRequest: { id: 10, rowId: "r1", columnId: 'amount.total"usd' },
@@ -112,6 +115,7 @@ describe("pending intents", () => {
     let rowIdByIndex: readonly string[] = ["0", "1", "2"];
     const ack = vi.fn();
     const api = {
+      subscribe: () => () => {},
       getSnapshot: () => makeSnapshot({ pendingScrollRequest: scrollRequest, rowIdByIndex }),
       focusCell: () => ({ ok: true, value: undefined }),
       _ackScrollRequest: ack,
@@ -145,6 +149,7 @@ describe("pending intents", () => {
     let snapshot = makeSnapshot({ pendingScrollRequest: { id: 1, rowId: "r1" } });
     const ack = vi.fn();
     const api = {
+      subscribe: () => () => {},
       getSnapshot: () => snapshot,
       focusCell: () => ({ ok: true, value: undefined }),
       _ackScrollRequest: ack,

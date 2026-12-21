@@ -92,13 +92,19 @@ const flushFrames = (): void => {
   for (const callback of pending) callback(performance.now());
 };
 
-/** Run pending frames, microtasks and zero-delay timers until the grid is idle. */
+/**
+ * Run pending frames, microtasks and zero-delay timers until the grid is idle: no frame pending
+ * for two consecutive rounds (bounded), so counts do not depend on machine load.
+ */
 const settle = async (): Promise<void> => {
-  for (let i = 0; i < 6; i += 1) {
+  let idleRounds = 0;
+  for (let i = 0; i < 50 && idleRounds < 2; i += 1) {
+    const hadFrames = frames.size > 0;
     await act(async () => {
       flushFrames();
       await sleep(0);
     });
+    idleRounds = hadFrames || frames.size > 0 ? 0 : idleRounds + 1;
   }
 };
 

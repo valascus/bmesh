@@ -11,7 +11,7 @@ import {
   type NormalizedColumn,
 } from "@bmesh/core";
 import { computeAriaColIndex } from "../aria/aria-attrs";
-import { computeHorizontalWindow } from "./horizontal-window";
+import { computeHorizontalWindow, ScrollXStripDiv } from "./horizontal-window";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
 export interface PinnedRowPanelProps<TRow> {
@@ -149,12 +149,9 @@ export const PinnedRowPanel = <TRow,>({
                 )}
               </PinnedColumnPane>
               <div className="bmesh-row-main bmesh-pinned-row-main">
-                <div
+                <ScrollXStripDiv
                   className="bmesh-row-inner"
-                  style={{
-                    width: horizontalWindow.totalWidth,
-                    transform: `translateX(${-viewport.scrollLeft}px)`,
-                  }}
+                  style={{ width: horizontalWindow.totalWidth }}
                 >
                   {mainColumns.map((column, columnIndex) => (
                     <div
@@ -179,7 +176,7 @@ export const PinnedRowPanel = <TRow,>({
                       )}
                     </div>
                   ))}
-                </div>
+                </ScrollXStripDiv>
               </div>
               <PinnedColumnPane side="end">
                 {columnLayout.visibleEnd.map((column, columnIndex) =>

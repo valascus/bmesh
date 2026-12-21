@@ -1,0 +1,30 @@
+# View state: the saved-view subset of GridState
+
+Amends ADR-0011 (numbered 0023 as assigned to D-15 in the finance workspace master plan). A _view_ is what a user saves, names and shares: how a grid is laid out and which slice of the data it shows. other-grid already has this (`ItemsViewSnapshot`, `DEFAULT_ITEMS_VIEW_SNAPSHOT`, and `useItemsViewState`'s `snapshot` / `applySnapshot` / `reset`), and the finance workspace master plan (D-15, §7.13) puts the view model, codec and change stream in core and leaves storage, names and sharing UI to the app. `GridState` (ADR-0011) is the wrong unit for this: it also carries session state (selection, expansion) and the app-scoped programmatic `filter`, so persisting it as a "view" would restore things a view must not own. This ADR records the first, strict subset of §7.13 that bmesh ships now.
+
+## Decision
+
+- **Type.** `ViewState` (`packages/core/src/view-state/view-state.ts`) is `{ version: 1, columns: { order, widths, hidden, pinned }, sort: { columnId, direction }[], groupBy: { columnId }[], filters: Record<columnId, ColumnFilterModel> }`. `columns.order` is the full order including hidden columns; `filters` is exactly `GridState.columnFilters`. Facets are named by `ViewFacet = "order" | "widths" | "hidden" | "pinned" | "sort" | "groupBy" | "filters"`.
+- **Pure helpers.** `diffViewState(a, b, { ignore? })` returns the facets that differ (object key order irrelevant; `hidden` compares as a set; `order`/`sort`/`groupBy` are ordered). `encodeViewState` is versioned JSON with a canonical key order. `decodeViewState(raw)` never throws, returns `AdapterResult<{ state, droppedKeys }>`, fills missing facets with empty values, and drops-and-reports unknown top-level keys (other-grid's `density`, `quickFilterValues`) instead of failing.
+- **GridApi (additive).** `getViewState()`, `getDefaultViewState()` (derived from the current columns via `getDefaultState()`, not a constant), `applyViewState(state, { onUnknownRef?: "error" | "report" })`, `resetViewState()` (= apply the default) and `subscribeViewState(listener)` with `{ facets, origin: "user" | "api" }`.
+- **Semantics.**
+  - `applyViewState` is a thin lens over **one** `applyState(patch, { partial: true })` whose patch carries only the changed facets, so a sort + filters + groupBy change is one store update and at most one query-changed fetch; column-only facets never fetch (INV-11); the grid is never rebuilt.
+  - If `diffViewState(current, next)` is empty, `applyState` is not called at all: zero fetches, zero snapshot publications. `apply(getViewState())` is therefore free.
+  - Unknown column refs are collected across **all** facets before anything is applied. `"report"` (default) drops them, applies the rest and returns `dropped: DroppedRef[]`; a dropped filter is flagged `widensResult: true` because it widens the result. `"error"` returns a `validation` error and changes nothing. Columns missing from `order` are appended in column order.
+  - `getViewState()` is referentially stable until a view facet changes, so it is a valid `useSyncExternalStore` snapshot. `subscribeViewState` derives its notifications from store publications and fires once per effective view change; never on scroll, selection, focus or data. `origin` is `"api"` for `applyViewState`/`resetViewState`, `"user"` for every other writer (the UI's individual setters).
+- **Exclusions.** The programmatic `filter` (app scope), aggregations, selection, `expandedGroups`, `expandedDetail`, scroll and focus are session/app state, not view state; applying a view never touches them. (ADR-0011's lifecycle rules still apply as consequences of a view change: a groupBy change resets group expansion; a filter change auto-clears an all-matching selection.)
+- **Density is deferred to D-26.** bmesh has no runtime row-height setter yet (`rowHeight` is a create-time option), and a snapshot must not claim a state the grid cannot render. `density` joins `ViewState` (as an optional facet) together with `api.setDensity`.
+- **React.** `useViewState(api)` returns `{ viewState, defaultViewState, isDirty, apply, reset }` over `useSyncExternalStore(api.subscribeViewState, api.getViewState)`; `isDirty` is `diffViewState(viewState, defaultViewState).length > 0`.
+
+## Considered Options
+
+- **Persist `GridState` / `serializeState` output as the view** — rejected; it carries selection, expansion and the app-scoped programmatic filter, so restoring a view would clobber session state.
+- **Implement `applyViewState` with the individual setters** — rejected; sort, groupBy and filters would each publish and could each fetch. One partial `applyState` keeps it atomic.
+- **Reuse `applyState`'s `onUnknownRef: "drop"`** — rejected; it rejects the whole apply on an unknown filter ref and silently drops the rest. A view restore needs a full report (including filters, flagged as widening) so the app can tell the user what changed.
+- **Ship the full §7.13 shape now** (labels, computed columns, expansion defaults, filter slots, density, view token) — deferred; each depends on a feature bmesh does not have yet. Adding them later is additive within `version: 1`, or a version bump handled by `decodeViewState`.
+
+## Consequences
+
+- Apps get other-grid's saved-view workflow (snapshot, apply, reset, dirty marker) on top of bmesh without touching session state, and a reset is a single update.
+- `GridApi`, `GridState` and `RenderContext` stay backwards compatible; the change is additive.
+- The view token, page-level view strings and the `ViewStorage` seam (D-15) build on `encodeViewState`/`decodeViewState` and `subscribeViewState` rather than on `GridState`.

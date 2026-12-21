@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
+import { createScrollXController, ScrollXProvider } from "./horizontal-window";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { NormalizedColumn } from "@bmesh/core";
 import { GroupRow } from "./group-row";
@@ -68,30 +69,34 @@ describe("<GroupRow>", () => {
   });
 
   it("maps group content and aggregation values into the column layout", () => {
+    const scrollX = createScrollXController();
+    scrollX.set(8);
     render(
-      <GroupRow<Row>
-        rowId='group:status:string:"break"'
-        level={0}
-        expanded={true}
-        label="break"
-        rowCount={2}
-        aggregations={{ amount: 30, stray: 10 }}
-        ariaRowIndex={2}
-        offset={0}
-        height={32}
-        columns={{
-          start: [statusColumn],
-          main: [amountColumn],
-          end: [actionsColumn],
-          totalMainCount: 1,
-        }}
-        widths={{ status: 80, amount: 120, actions: 64 }}
-        horizontalOffsets={{ amount: 0 }}
-        horizontalTotalWidth={120}
-        scrollLeft={8}
-        mainFirstIndex={0}
-        onToggle={vi.fn()}
-      />,
+      <ScrollXProvider value={scrollX}>
+        <GroupRow<Row>
+          rowId='group:status:string:"break"'
+          level={0}
+          expanded={true}
+          label="break"
+          rowCount={2}
+          aggregations={{ amount: 30, stray: 10 }}
+          ariaRowIndex={2}
+          offset={0}
+          height={32}
+          columns={{
+            start: [statusColumn],
+            main: [amountColumn],
+            end: [actionsColumn],
+            totalMainCount: 1,
+          }}
+          widths={{ status: 80, amount: 120, actions: 64 }}
+          horizontalOffsets={{ amount: 0 }}
+          horizontalTotalWidth={120}
+          scrollLeft={8}
+          mainFirstIndex={0}
+          onToggle={vi.fn()}
+        />
+      </ScrollXProvider>,
     );
 
     expect(screen.getByRole("button", { name: "Collapse group break" })).toBeTruthy();

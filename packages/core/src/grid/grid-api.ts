@@ -42,6 +42,12 @@ import type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
 import type { RenderRow } from "./render-row";
 import type { Scheduler } from "./scheduler";
 import type { ViewportState } from "./viewport";
+import type {
+  ApplyViewStateOptions,
+  DroppedRef,
+  ViewState,
+  ViewStateListener,
+} from "../view-state/view-state";
 
 export interface CreateGridOptions<TRow> {
   adapter: Adapter<TRow>;
@@ -57,7 +63,13 @@ export interface CreateGridOptions<TRow> {
   rowHeight?: number;
   detailRows?: boolean;
   detailRowEstimatedHeight?: number;
+  /** Rows fetched ahead of/behind the visible rows (default 50). */
   prefetchRows?: number;
+  /**
+   * Rows rendered above/below the visible rows (default 10, capped at `prefetchRows`). Kept
+   * separate from `prefetchRows` so the DOM stays small while the cache reads ahead.
+   */
+  overscanRows?: number;
   maxRowsPerRequest?: number;
   maxCachedRanges?: number;
   maxLoadedRows?: number;
@@ -206,6 +218,28 @@ export interface GridApi<TRow> {
   ): AdapterResult<void>;
   getState(): GridState<TRow>;
   getDefaultState(): GridState<TRow>;
+  /**
+   * View state (ADR-0023): the saved-view subset of `GridState` (column layout, sort, groupBy,
+   * column filters). Referentially stable until a view facet changes, so it is safe as a
+   * `useSyncExternalStore` snapshot.
+   */
+  getViewState(): ViewState;
+  /** The view state of a freshly configured grid, derived from the current columns. */
+  getDefaultViewState(): ViewState;
+  /**
+   * Apply a view as ONE partial `applyState` (at most one query-changed fetch; none for
+   * column-only changes; nothing at all when the view equals the current one). Unknown column
+   * refs are collected across every facet first: `'report'` (default) drops and returns them,
+   * `'error'` rejects and changes nothing. Session state is never touched.
+   */
+  applyViewState(
+    state: ViewState | unknown,
+    options?: ApplyViewStateOptions,
+  ): AdapterResult<{ dropped: readonly DroppedRef[] }>;
+  /** `applyViewState(getDefaultViewState())`. */
+  resetViewState(): AdapterResult<{ dropped: readonly DroppedRef[] }>;
+  /** Fires once per effective view change; never on scroll, selection, focus or data. */
+  subscribeViewState(listener: ViewStateListener): () => void;
   /** @internal Columns the grid was constructed with, for sensitive-filter detection by useUrlState. */
   getNormalizedColumns(): readonly NormalizedColumn<TRow>[];
   setSelection(selection: Selection<TRow>): AdapterResult<void>;

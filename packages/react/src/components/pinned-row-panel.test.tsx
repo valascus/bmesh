@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from "@testing-library/react";
+import { createScrollXController, ScrollXProvider } from "./horizontal-window";
 import { afterEach, describe, expect, it } from "vitest";
 import type { GridSnapshot, NormalizedColumn } from "@bmesh/core";
 import { PinnedRowPanel } from "./pinned-row-panel";
@@ -107,13 +108,17 @@ describe("<PinnedRowPanel>", () => {
       },
     };
 
+    const scrollX = createScrollXController();
+    scrollX.set(16);
     render(
-      <PinnedRowPanel
-        position="top"
-        rows={nextSnapshot.pinnedTop}
-        snapshot={nextSnapshot}
-        getRowId={(row) => row.id}
-      />,
+      <ScrollXProvider value={scrollX}>
+        <PinnedRowPanel
+          position="top"
+          rows={nextSnapshot.pinnedTop}
+          snapshot={nextSnapshot}
+          getRowId={(row) => row.id}
+        />
+      </ScrollXProvider>,
     );
 
     expect(document.querySelector('[data-pinned-pane="start"]')).toBeTruthy();

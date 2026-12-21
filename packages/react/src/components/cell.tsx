@@ -1,18 +1,15 @@
-import { useEffect, useReducer, useRef } from "react";
+import { memo, useEffect, useReducer, useRef } from "react";
 import type { MouseEvent, PointerEvent } from "react";
 import type {
   ActionsColumnDef,
   CellFormatConfig,
   CustomColumnDef,
   GridApi,
-  GridSnapshot,
   NormalizedColumn,
   RowAction,
 } from "@bmesh/core";
-import { isRowSelected as isDataRowSelected } from "@bmesh/core";
 import { useCustomRenderers } from "../hooks/use-grid-api-context";
 import type { GridInteractionHandlers } from "../interactions/use-grid-interactions";
-import type { RangeMembershipPredicate } from "../interactions/selection-reducer";
 import { useCellFormatComposer } from "../rendering/use-cell-format-composer";
 import type { CellFlash } from "../rendering/use-cell-format-composer";
 import { handleCellContextMenu } from "../interactions/context-menu-events";
@@ -42,10 +39,14 @@ export interface CellProps<TRow> {
   rowId: string;
   row: TRow;
   column: NormalizedColumn<TRow>;
-  snapshot: GridSnapshot<TRow>;
   ariaColIndex: number;
+  /** This cell is the grid's focused cell. */
+  isFocused: boolean;
+  /** The cell's (data) row is selected. */
+  isRowSelected: boolean;
+  /** The cell is inside an explicit range selection. */
+  isInRangeSelection: boolean;
   interactions: GridInteractionHandlers;
-  rangeMembershipPredicates: readonly RangeMembershipPredicate[];
   actionsDisplayMax?: number | undefined;
   requestConfirm?: BMeshSlots<TRow>["requestConfirm"];
 }
@@ -108,18 +109,22 @@ const useRowVersionTrigger = <TRow,>({
   }, [api, rowId, columnId, enabled]);
 };
 
-export const Cell = <TRow,>({
+const CellImpl = <TRow,>({
   api,
   rowId,
   row,
   column,
-  snapshot,
   ariaColIndex,
+  isFocused,
+  isRowSelected,
+  isInRangeSelection,
   interactions,
-  rangeMembershipPredicates,
   actionsDisplayMax,
   requestConfirm,
 }: CellProps<TRow>) => {
+  // Locale/messages change in place (ADR-0012) and reach mounted cells through the cell/row
+  // channels, so they are read at render time instead of being props.
+  const snapshot = api.getSnapshot();
   const customRenderers = useCustomRenderers<TRow>();
   const overlay = overlayOf(column);
   const hasOverlayRenderer = overlay?.renderCell != null;
@@ -161,13 +166,6 @@ export const Cell = <TRow,>({
     flash: cellFlash,
     clearFlash: cellClearFlash,
   });
-  const isFocused =
-    snapshot.focusedCell?.rowId === rowId && snapshot.focusedCell.columnId === column.id;
-  const renderRow = api.getRenderRow(rowId);
-  const isRowSelected = renderRow?.kind === "data" && isDataRowSelected(snapshot.selection, rowId);
-  const isInRangeSelection =
-    snapshot.selection.kind === "explicit" &&
-    rangeMembershipPredicates.some((isInRange) => isInRange({ rowId, columnId: column.id }));
   const isSelected = isRowSelected || isInRangeSelection;
   const className = [
     "bmesh-cell",
@@ -206,8 +204,7 @@ export const Cell = <TRow,>({
         now: () => Date.now(),
         gridApi: api,
         lastChange: api.getLastChange(rowId, column.id),
-        isFocused:
-          snapshot.focusedCell?.rowId === rowId && snapshot.focusedCell.columnId === column.id,
+        isFocused,
         isSelected,
         isInRangeSelection,
       },
@@ -299,3 +296,11 @@ export const Cell = <TRow,>({
     />
   );
 };
+
+/**
+ * Memoised: a cell re-renders only when its row, column, position or its own focus/selection/range
+ * state changes. Live values reach default text cells through `subscribeCell` (no render) and
+ * custom renderers through `subscribeRow`.
+ */
+(CellImpl as { displayName?: string }).displayName = "Cell";
+export const Cell = memo(CellImpl) as typeof CellImpl;

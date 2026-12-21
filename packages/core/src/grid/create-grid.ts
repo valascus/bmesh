@@ -96,8 +96,18 @@ import {
   getRenderRowId,
   insertDetailRows,
   type RenderRow,
+  type RenderRowMetrics,
 } from "./render-row";
 import { computeVisibleRange, type ViewportState } from "./viewport";
+import {
+  type ViewState,
+  type ViewStateListener,
+  decodeViewState,
+  diffViewState,
+  resolveViewStateRefs,
+  viewStateFromGridState,
+  viewStateToPatch,
+} from "../view-state/view-state";
 
 const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
 
@@ -379,6 +389,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const detailRowEstimatedHeight =
     options.detailRowEstimatedHeight ?? DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT;
   const prefetchRows = options.prefetchRows ?? 50;
+  /**
+   * Rows mounted above/below the visible rows (PF-OVERSCAN, master plan D-7: 10). Fetching still
+   * reads `prefetchRows` ahead, so the cache stays warm while the DOM stays small.
+   */
+  const overscanRows = Math.min(options.overscanRows ?? 10, prefetchRows);
   const maxRowsPerRequest = options.maxRowsPerRequest ?? 500;
   const maxCachedRanges = options.maxCachedRanges ?? 8;
   const filterDebounceMs = options.filterDebounceMs ?? 150;
@@ -703,6 +718,20 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   };
 
   // rowId → row map for O(1) getRow lookups.
+  /**
+   * Live scroll offsets (council item 6). `setViewport` writes here and schedules one frame; the
+   * frame's projection publishes it into `snapshot.viewport` together with the row window, so a
+   * scroll costs at most one store publication per frame (and none for an unchanged window and
+   * offsets). Geometry changes (container size, row height) still publish immediately.
+   */
+  let pendingViewport: ViewportState | undefined;
+  const liveViewport = (snap: GridSnapshot<TRow>): ViewportState =>
+    pendingViewport ?? snap.viewport;
+  const withLiveViewport = (snap: GridSnapshot<TRow>): GridSnapshot<TRow> =>
+    pendingViewport && pendingViewport !== snap.viewport
+      ? { ...snap, viewport: pendingViewport }
+      : snap;
+
   const rowById = new Map<string, TRow>();
   const renderRowById = new Map<string, RenderRow<TRow>>();
 
@@ -719,11 +748,23 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const getRenderRowMetrics = (rows: readonly RenderRow<TRow>[]) =>
     computeRenderRowMetrics(rows, getRenderRowHeight);
 
+  /** Bumped on every measured-height change; part of the projection memo key. */
+  let measuredHeightsVersion = 0;
+  /** Bumped whenever cached group objects gain children in place (attachGroupChildren). */
+  let groupChildrenVersion = 0;
+  const setMeasuredRenderRowHeight = (rowId: string, height: number): void => {
+    measuredRenderRowHeights.set(rowId, height);
+    measuredHeightsVersion += 1;
+  };
+  const deleteMeasuredRenderRowHeight = (rowId: string): void => {
+    if (measuredRenderRowHeights.delete(rowId)) measuredHeightsVersion += 1;
+  };
   const clearMeasuredRenderRowHeights = (): void => {
     measuredRenderRowHeights.clear();
+    measuredHeightsVersion += 1;
   };
 
-  const getEntryRenderRows = (entry: {
+  const flattenEntry = (entry: {
     rows?: readonly TRow[];
     groups?: readonly GroupRow<TRow>[];
   }): RenderRow<TRow>[] => {
@@ -734,6 +775,69 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       getRowId,
     });
     return detailRowsEnabled ? insertDetailRows(bodyRows, new Set(expandedDetail)) : bodyRows;
+  };
+
+  /**
+   * Projection memo (council item 4): an entry's flattened render rows and metrics are reused
+   * until something they depend on changes — the entry's rows/groups arrays, the expansion
+   * arrays (replaced, never mutated), children attached in place, or measured detail heights.
+   * Before, every projection (every scroll frame) re-flattened every cached entry.
+   */
+  interface EntryProjection {
+    rows: readonly TRow[] | undefined;
+    groups: readonly GroupRow<TRow>[] | undefined;
+    expandedGroups: readonly string[];
+    expandedDetail: readonly string[];
+    childrenVersion: number;
+    renderRows: RenderRow<TRow>[];
+    metricsVersion: number;
+    metrics: RenderRowMetrics | undefined;
+  }
+  const entryProjections = new WeakMap<object, EntryProjection>();
+  const projectEntry = (entry: {
+    rows?: readonly TRow[];
+    groups?: readonly GroupRow<TRow>[];
+  }): EntryProjection => {
+    const cached = entryProjections.get(entry);
+    if (
+      cached &&
+      cached.rows === entry.rows &&
+      cached.groups === entry.groups &&
+      cached.expandedGroups === expandedGroups &&
+      cached.expandedDetail === expandedDetail &&
+      cached.childrenVersion === groupChildrenVersion
+    ) {
+      return cached;
+    }
+    const projection: EntryProjection = {
+      rows: entry.rows,
+      groups: entry.groups,
+      expandedGroups,
+      expandedDetail,
+      childrenVersion: groupChildrenVersion,
+      renderRows: flattenEntry(entry),
+      metricsVersion: -1,
+      metrics: undefined,
+    };
+    entryProjections.set(entry, projection);
+    return projection;
+  };
+
+  const getEntryRenderRows = (entry: {
+    rows?: readonly TRow[];
+    groups?: readonly GroupRow<TRow>[];
+  }): RenderRow<TRow>[] => projectEntry(entry).renderRows;
+
+  const getEntryMetrics = (entry: {
+    rows?: readonly TRow[];
+    groups?: readonly GroupRow<TRow>[];
+  }): RenderRowMetrics => {
+    const projection = projectEntry(entry);
+    if (projection.metrics === undefined || projection.metricsVersion !== measuredHeightsVersion) {
+      projection.metrics = getRenderRowMetrics(projection.renderRows);
+      projection.metricsVersion = measuredHeightsVersion;
+    }
+    return projection.metrics;
   };
 
   const refreshProjectionMetadata = (): void => {
@@ -860,23 +964,68 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   };
 
   const computeLoadedDetailHeightDelta = (): number => {
+    if (!detailRowsEnabled) return 0;
     let total = 0;
     rowCache.forEach(currentViewQueryKey, (_rangeKey, entry) => {
       if (entry.state !== "success") return;
-      for (const row of getEntryRenderRows(entry)) {
-        if (row.kind !== "detail") continue;
-        total += getRenderRowHeight(row) - rowHeight;
-      }
+      // Only detail rows differ from `rowHeight`, so the entry's extra height is the delta.
+      const metrics = getEntryMetrics(entry);
+      total += metrics.totalHeight - metrics.heights.length * rowHeight;
     });
     return total;
   };
 
-  const projectVisibleRange = (snap: GridSnapshot<TRow>): GridSnapshot<TRow> => {
+  const sameRenderRows = (
+    a: readonly RenderRow<TRow>[],
+    b: readonly RenderRow<TRow>[],
+  ): boolean => {
+    if (a === b) return true;
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+    return true;
+  };
+
+  /**
+   * Keeps the previous snapshot's arrays (and the snapshot itself) when the projected window is
+   * unchanged, so subscribers selecting `rows` see the same identity and React does not commit.
+   */
+  const reuseProjection = (
+    snap: GridSnapshot<TRow>,
+    next: GridSnapshot<TRow>,
+  ): GridSnapshot<TRow> => {
+    if (!sameRenderRows(snap.rows, next.rows)) return next;
+    const reused: GridSnapshot<TRow> = {
+      ...next,
+      rows: snap.rows,
+      rowIdByIndex: snap.rowIdByIndex,
+      ...(snap.renderRowMetrics !== undefined &&
+      next.renderRowMetrics !== undefined &&
+      snap.renderRowMetrics.totalHeight === next.renderRowMetrics.totalHeight &&
+      sameRenderRows(snap.rows, next.rows)
+        ? { renderRowMetrics: snap.renderRowMetrics }
+        : {}),
+    };
+    const unchanged =
+      reused.viewport === snap.viewport &&
+      reused.rowsStartIndex === snap.rowsStartIndex &&
+      reused.rowsStartOffset === snap.rowsStartOffset &&
+      reused.scrollHeight === snap.scrollHeight &&
+      reused.totalCount === snap.totalCount &&
+      reused.renderRowMetrics === snap.renderRowMetrics &&
+      reused.pinnedTop === snap.pinnedTop &&
+      reused.pinnedBottom === snap.pinnedBottom;
+    return unchanged ? snap : reused;
+  };
+
+  const projectVisibleRange = (current: GridSnapshot<TRow>): GridSnapshot<TRow> => {
+    // Publishes the live viewport together with the window (one publication per frame).
+    const snap = withLiveViewport(current);
+    pendingViewport = undefined;
     // Compute visible range and project from row cache.
     const totalRows = computeScrollExtentRows(snap);
     const scrollHeight = Math.max(0, totalRows * rowHeight + computeLoadedDetailHeightDelta());
     const logicalTotalCount = computeLogicalTotalCount();
-    const visible = computeVisibleRange(snap.viewport, { totalRows, prefetchRows });
+    const visible = computeVisibleRange(snap.viewport, { totalRows, prefetchRows: overscanRows });
     const rows: RenderRow<TRow>[] = [];
     const rowIds: string[] = [];
     let cursor = visible.firstIndex;
@@ -889,7 +1038,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (entryRenderRows.length === 0) continue;
       const projectedStart = entry.startIndex + projectedIndexDelta;
       const entryTop = entry.startIndex * rowHeight + projectedHeightDelta;
-      const entryMetrics = getRenderRowMetrics(entryRenderRows);
+      const entryMetrics = getEntryMetrics(entry);
       const entryEnd = projectedStart + entryRenderRows.length - 1;
       projectedIndexDelta += entryRenderRows.length - entry.length;
       projectedHeightDelta += entryMetrics.totalHeight - entry.length * rowHeight;
@@ -921,7 +1070,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       };
       if (logicalTotalCount !== undefined) next.totalCount = logicalTotalCount;
       else delete (next as { totalCount?: number }).totalCount;
-      return next;
+      return reuseProjection(current, next);
     }
     const next: GridSnapshot<TRow> = {
       ...snap,
@@ -936,7 +1085,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     };
     if (logicalTotalCount !== undefined) next.totalCount = logicalTotalCount;
     else delete (next as { totalCount?: number }).totalCount;
-    return next;
+    return reuseProjection(current, next);
   };
 
   /**
@@ -961,7 +1110,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (entryRenderRows.length === 0) continue;
       const projectedStart = entry.startIndex + projectedIndexDelta;
       const entryTop = entry.startIndex * rowHeight + projectedHeightDelta;
-      const entryMetrics = getRenderRowMetrics(entryRenderRows);
+      const entryMetrics = getEntryMetrics(entry);
       const local = entryRenderRows.findIndex((row) => getRenderRowId(row) === rowId);
       if (local !== -1) {
         return {
@@ -1118,6 +1267,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     const group = findCachedGroup(groupId);
     if (!group) return false;
     group.children = children;
+    groupChildrenVersion += 1;
     return true;
   };
 
@@ -1199,7 +1349,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     if (destroyed || !started) return;
     pendingPlanCancel = undefined;
     const localGen = ++generation;
-    const snap = subscriptionsStore.getSnapshot();
+    const snap = withLiveViewport(subscriptionsStore.getSnapshot());
 
     // Compute total rows for scroll-extent. Before a new random-access view has a count,
     // provision enough rows to issue the first visible request.
@@ -1268,12 +1418,18 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         return qs.kind !== "idle" && qs.viewQueryKey === currentKeyForSuccess;
       })();
       if (stateKeyMatches && rowCache.loadedRowCount(currentViewQueryKey) > 0) {
-        dispatchQueryEvent({
-          kind: "visible-range-success",
-          viewQueryKey: currentViewQueryKey,
-          fetchedAt: scheduler.now(),
-        });
+        // Already `success` for this key: nothing to transition (a new state object every frame
+        // made every subscriber re-run and chrome re-render while scrolling).
+        if (snap.queryState.kind !== "success") {
+          dispatchQueryEvent({
+            kind: "visible-range-success",
+            viewQueryKey: currentViewQueryKey,
+            fetchedAt: scheduler.now(),
+          });
+        }
         subscriptionsStore.update((s) => projectVisibleRange(s));
+      } else {
+        publishPendingViewport();
       }
       return;
     }
@@ -1418,6 +1574,15 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         subscriptionsStore.update((s) => projectVisibleRange(s));
       });
     }
+    // Rows for the new window are in flight: keep the current window, publish the offsets.
+    publishPendingViewport();
+  };
+
+  const publishPendingViewport = (): void => {
+    if (!pendingViewport) return;
+    const viewport = pendingViewport;
+    pendingViewport = undefined;
+    subscriptionsStore.update((s) => (s.viewport === viewport ? s : { ...s, viewport }));
   };
 
   const schedulePlanAndFetch = (): void => {
@@ -1441,7 +1606,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       pendingScrollEmitCancel = undefined;
       const source = nextScrollEmitSource;
       nextScrollEmitSource = "user";
-      const snap = subscriptionsStore.getSnapshot();
+      const snap = withLiveViewport(subscriptionsStore.getSnapshot());
       const totalRows = rowCache.loadedRowCount(currentViewQueryKey) || 0;
       const visible = computeVisibleRange(snap.viewport, {
         totalRows: Math.max(totalRows, 1),
@@ -1625,7 +1790,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (expandedDetail.includes(patch.rowId)) {
         const previousExpandedDetail = expandedDetail;
         expandedDetail = expandedDetail.filter((rowId) => rowId !== patch.rowId);
-        measuredRenderRowHeights.delete(`detail:${patch.rowId}`);
+        deleteMeasuredRenderRowHeight(`detail:${patch.rowId}`);
         detailExpansionChangeChannel.emit({
           expandedDetail,
           previousExpandedDetail,
@@ -2157,6 +2322,39 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   };
 
   // ─── API ────────────────────────────────────────────────────────────────────
+  // ─── View state (ADR-0023) ─────────────────────────────────────────────────────
+  // Self-contained: reads the same fields getState() reads, caches the projection so it is
+  // referentially stable between view changes, and derives change notifications from store
+  // publications (no extra publish points).
+  let viewStateCache:
+    | {
+        columns: GridState<TRow>["columns"];
+        sort: unknown;
+        groupBy: unknown;
+        columnFilters: unknown;
+        normalized: readonly NormalizedColumn<TRow>[];
+        value: ViewState;
+      }
+    | undefined;
+  let defaultViewStateCache:
+    | { normalized: readonly NormalizedColumn<TRow>[]; value: ViewState }
+    | undefined;
+  const viewStateListeners = new Set<ViewStateListener>();
+  let viewStateStoreUnsubscribe: (() => void) | undefined;
+  let lastNotifiedViewState: ViewState | undefined;
+  let viewStateOrigin: "user" | "api" = "user";
+  const columnIdsForView = (): readonly string[] => normalized.map((c) => c.id);
+  const notifyViewStateIfChanged = (): void => {
+    if (!lastNotifiedViewState) return;
+    const next = api.getViewState();
+    if (next === lastNotifiedViewState) return;
+    const facets = diffViewState(lastNotifiedViewState, next);
+    lastNotifiedViewState = next;
+    if (facets.length === 0) return;
+    const change = { facets, origin: viewStateOrigin };
+    for (const listener of Array.from(viewStateListeners)) listener(next, change);
+  };
+
   const api: GridApi<TRow> = {
     subscribe(listener) {
       return subscriptionsStore.subscribe(listener);
@@ -2539,7 +2737,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const previousExpandedDetail = expandedDetail;
       if (expandedDetail.includes(rowId)) {
         expandedDetail = expandedDetail.filter((id) => id !== rowId);
-        measuredRenderRowHeights.delete(`detail:${rowId}`);
+        deleteMeasuredRenderRowHeight(`detail:${rowId}`);
       } else {
         expandedDetail = [...expandedDetail, rowId];
       }
@@ -2557,7 +2755,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       expandedDetail = uniqueStrings(expanded);
       for (const rowId of previousExpandedDetail) {
         if (expandedDetail.includes(rowId)) continue;
-        measuredRenderRowHeights.delete(`detail:${rowId}`);
+        deleteMeasuredRenderRowHeight(`detail:${rowId}`);
       }
       emitDetailExpansionIfChanged(previousExpandedDetail, "api");
       reprojectAfterDetailExpansionChange();
@@ -2573,7 +2771,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         return err(gridError("validation", "setRenderRowHeight: height must be finite and > 0."));
       }
       if (measuredRenderRowHeights.get(rowId) === height) return ok(undefined);
-      measuredRenderRowHeights.set(rowId, height);
+      setMeasuredRenderRowHeight(rowId, height);
       subscriptionsStore.update((s) => projectVisibleRange(s));
       return ok(undefined);
     },
@@ -2761,7 +2959,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       expandedDetail = uniqueStrings(effectiveState.expandedDetail);
       for (const rowId of previousExpandedDetail) {
         if (expandedDetail.includes(rowId)) continue;
-        measuredRenderRowHeights.delete(`detail:${rowId}`);
+        deleteMeasuredRenderRowHeight(`detail:${rowId}`);
       }
       pendingInitialColumnFilterWarnings = [];
       const stateChangesViewQuery = previousKey !== currentViewQueryKey;
@@ -2882,6 +3080,91 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     getDefaultState() {
       return buildDefaultState(normalized);
     },
+    getViewState() {
+      const c = viewStateCache;
+      if (
+        c &&
+        c.columns === currentColumnsState &&
+        c.sort === currentViewQuery.sort &&
+        c.groupBy === currentViewQuery.groupBy &&
+        c.columnFilters === currentColumnFilters &&
+        c.normalized === normalized
+      ) {
+        return c.value;
+      }
+      const fresh = viewStateFromGridState<TRow>(
+        {
+          columns: currentColumnsState,
+          sort: currentViewQuery.sort,
+          ...(currentViewQuery.groupBy !== undefined ? { groupBy: currentViewQuery.groupBy } : {}),
+          ...(currentColumnFilters !== undefined ? { columnFilters: currentColumnFilters } : {}),
+        },
+        columnIdsForView(),
+      );
+      const value = c && diffViewState(c.value, fresh).length === 0 ? c.value : fresh;
+      viewStateCache = {
+        columns: currentColumnsState,
+        sort: currentViewQuery.sort,
+        groupBy: currentViewQuery.groupBy,
+        columnFilters: currentColumnFilters,
+        normalized,
+        value,
+      };
+      return value;
+    },
+    getDefaultViewState() {
+      if (defaultViewStateCache?.normalized !== normalized) {
+        defaultViewStateCache = {
+          normalized,
+          value: viewStateFromGridState<TRow>(buildDefaultState(normalized), columnIdsForView()),
+        };
+      }
+      return defaultViewStateCache.value;
+    },
+    applyViewState(state, options) {
+      const guard = ensureNotDestroyed();
+      if (guard && !guard.ok) return err(guard.error);
+      const decoded = decodeViewState(state);
+      if (!decoded.ok) return decoded;
+      const { state: next, dropped } = resolveViewStateRefs(
+        decoded.value.state,
+        columnIdsForView(),
+      );
+      if (dropped.length > 0 && options?.onUnknownRef === "error") {
+        const refs = dropped.map((d) => `${d.facet}:${d.ref}`).join(", ");
+        return err(gridError("validation", `View state references unknown columns (${refs}).`));
+      }
+      const facets = diffViewState(api.getViewState(), next);
+      if (facets.length === 0) return ok({ dropped });
+      viewStateOrigin = "api";
+      try {
+        const applied = api.applyState(viewStateToPatch<TRow>(next, facets), { partial: true });
+        if (!applied.ok) return applied;
+        notifyViewStateIfChanged();
+      } finally {
+        viewStateOrigin = "user";
+      }
+      return ok({ dropped });
+    },
+    resetViewState() {
+      return api.applyViewState(api.getDefaultViewState());
+    },
+    subscribeViewState(listener) {
+      if (destroyed) return () => {};
+      viewStateListeners.add(listener);
+      if (!viewStateStoreUnsubscribe) {
+        lastNotifiedViewState = api.getViewState();
+        viewStateStoreUnsubscribe = subscriptionsStore.subscribe(notifyViewStateIfChanged);
+      }
+      return () => {
+        viewStateListeners.delete(listener);
+        if (viewStateListeners.size === 0 && viewStateStoreUnsubscribe) {
+          viewStateStoreUnsubscribe();
+          viewStateStoreUnsubscribe = undefined;
+          lastNotifiedViewState = undefined;
+        }
+      };
+    },
     getNormalizedColumns() {
       return normalized;
     },
@@ -3001,7 +3284,28 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     setViewport(viewport) {
       const guard = ensureNotDestroyed();
       if (guard) return guard;
-      subscriptionsStore.update((s) => ({ ...s, viewport: { ...s.viewport, ...viewport } }));
+      const base = liveViewport(subscriptionsStore.getSnapshot());
+      const next: ViewportState = { ...base, ...viewport };
+      if (
+        next.scrollTop === base.scrollTop &&
+        next.scrollLeft === base.scrollLeft &&
+        next.containerHeight === base.containerHeight &&
+        next.containerWidth === base.containerWidth &&
+        next.rowHeight === base.rowHeight
+      ) {
+        return ok(undefined);
+      }
+      const geometryChanged =
+        next.containerHeight !== base.containerHeight ||
+        next.containerWidth !== base.containerWidth ||
+        next.rowHeight !== base.rowHeight;
+      if (geometryChanged) {
+        pendingViewport = undefined;
+        subscriptionsStore.update((s) => ({ ...s, viewport: next }));
+      } else {
+        // Scroll offsets: published by this frame's projection (≤ 1 publication per frame).
+        pendingViewport = next;
+      }
       subscriptionsStore.notifyViewport();
       scheduleScrollEmit();
       schedulePlanAndFetch();
@@ -3039,9 +3343,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       // pixel-refines for variable detail-row heights.
       const targetScrollTop = Math.max(0, projected.index * snap.viewport.rowHeight);
       nextScrollEmitSource = "api";
+      const scrolledViewport = { ...liveViewport(snap), scrollTop: targetScrollTop };
+      pendingViewport = undefined;
       subscriptionsStore.update((s) => ({
         ...s,
-        viewport: { ...s.viewport, scrollTop: targetScrollTop },
+        viewport: scrolledViewport,
         pendingScrollRequest: request,
       }));
       subscriptionsStore.notifyViewport();
