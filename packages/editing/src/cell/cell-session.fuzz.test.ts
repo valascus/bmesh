@@ -434,7 +434,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       if (at < (own.get(key) ?? 0) && flightOn(key) === undefined) {
         reach("a late patch after the answer");
       }
-      if (churned.has(row.id)) return;
+      if (churned.has(row.id) || gone.has(row.id)) return;
       if (h.api.getRow(row.id) === undefined || h.api.status !== "running") return;
       arriving.push([key, at]);
     };

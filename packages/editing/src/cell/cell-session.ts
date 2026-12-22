@@ -1180,7 +1180,8 @@ export const createEditSession = <TRow>(
     if (cell?.draft?.checked) cell.draft = { ...cell.draft, checked: undefined };
     const pending = cell?.next ?? cell?.flying;
     const kept = cell?.draft ?? pending ?? cell?.failed;
-    const previous = pending ? pending.value : valueIn({ column }, row);
+    const shown = pending ?? cell?.doubt; // what the user sees on the cell
+    const previous = shown ? shown.value : valueIn({ column }, row);
     const ctx = context();
     const start =
       typed !== undefined ? new LocalText(typed, ctx.locale) : (kept?.draft ?? previous);
