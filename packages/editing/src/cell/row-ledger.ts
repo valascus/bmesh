@@ -2,7 +2,7 @@
  * What is known of the rows that are being edited: live patches, answered row requests and answered
  * saves, in the order of their events. It decides, field by field, what the answer of a save may
  * write (INV-3 for edits), and where two sources contradict each other in a way that no order
- * explains. Such a field is in doubt: the row has to be read again.
+ * explains. Then the row is in doubt and has to be read again.
  *
  * An answer carries the whole row as the server had it when it handled that save, and may be late.
  *
@@ -54,6 +54,12 @@ interface RowRecord {
   off: () => void;
 }
 
+interface MergedRow<TRow> {
+  readonly row: TRow;
+  /** The grid does not have it, not even in a patch that is still queued. */
+  readonly isNew: boolean;
+}
+
 export interface RowLedger<TRow> {
   /** Counts events; every value is larger than the one before. */
   tick(): number;
@@ -66,13 +72,15 @@ export interface RowLedger<TRow> {
   rowRead(rowId: string, row: TRow, startedAt: number): void;
   /** The newest version of a row, including patches that are still queued. */
   latest(rowId: string): TRow | undefined;
+  /** What a patch said last about a field. */
+  noteOf(rowId: string, field: string | undefined): unknown;
   /** The row after this answer; `answer` undefined = the server only said yes. */
   merge(
     save: SentSave<TRow>,
     answer: TRow | undefined,
-  ): { readonly row: TRow; readonly doubts: readonly string[] };
+  ): MergedRow<TRow> & { readonly isDoubtful: boolean };
   /** A row as it was read at `startedAt`, with everything that was said since. */
-  absorb(rowId: string, row: TRow, startedAt: number): TRow;
+  absorb(rowId: string, row: TRow, startedAt: number): MergedRow<TRow>;
 }
 
 const MAX_READS = 20;
@@ -102,18 +110,23 @@ export const createRowLedger = <TRow>(
     records.delete(rowId);
   };
 
-  /** Remembers what `next` changes until the grid shows it. */
-  const queue = (record: RowRecord | undefined, row: Fields | undefined, next: Fields): void => {
-    if (record === undefined || row === undefined) return;
+  /** Remembers what `next` changes until the grid shows it; false when it changes nothing. */
+  const queue = (record: RowRecord | undefined, row: Fields | undefined, next: Fields): boolean => {
+    if (row === undefined) return true;
+    let isNew = false;
     for (const [field, value] of Object.entries(next)) {
-      if (!sameValue(row[field], value)) record.queued.set(field, { at: tick(), value });
+      if (sameValue(row[field], value)) continue;
+      isNew = true;
+      record?.queued.set(field, { at: tick(), value });
     }
+    return isNew;
   };
 
   return {
     tick,
     latest,
     isTracked: (rowId) => records.has(rowId),
+    noteOf: (rowId, field = "") => records.get(rowId)?.notes.get(field)?.value,
     track(rowId) {
       let record = records.get(rowId);
       if (record === undefined) {
@@ -194,7 +207,7 @@ export const createRowLedger = <TRow>(
       const base = save.base as Fields;
       const current = row ?? base;
       const next: Fields = { ...current };
-      const doubts: string[] = [];
+      let isDoubtful = false;
       const said = (answer ?? (own === undefined ? {} : { [own]: save.value })) as Fields;
       const reads = record?.reads.filter(({ endedAt }) => endedAt > sentAt) ?? [];
       const noteOf = (field: string): Note | undefined => {
@@ -217,7 +230,7 @@ export const createRowLedger = <TRow>(
           const read = reads.filter(({ startedAt }) => startedAt > sentAt).at(-1)?.row;
           if (read !== undefined && !sameValue(read[field], said[field])) {
             next[field] = read[field];
-            doubts.push(field);
+            isDoubtful = true;
           } else if (field in said) next[field] = said[field];
           else delete next[field];
         }
@@ -233,15 +246,15 @@ export const createRowLedger = <TRow>(
               // A request from before the save may well say what was there before it.
               (startedAt > sentAt || !save.same(read[own], base[own])),
           );
-        if (contradicted) doubts.push(own);
+        if (contradicted) isDoubtful = true;
         next[own] = value;
-        record?.confirmed.set(own, { at: tick(), value });
+        if (!isDoubtful) record?.confirmed.set(own, { at: tick(), value });
       }
       if (record !== undefined && answer !== undefined) {
         record.answeredSeq = Math.max(record.answeredSeq, seq);
       }
-      queue(record, row, next);
-      return { row: next as TRow, doubts };
+      // In doubt nothing is handed over: the read is.
+      return { row: next as TRow, isNew: !isDoubtful && queue(record, row, next), isDoubtful };
     },
     absorb(rowId, read, startedAt) {
       const record = records.get(rowId);
@@ -252,8 +265,10 @@ export const createRowLedger = <TRow>(
           if (at > startedAt && !(other !== undefined && other.at > at)) next[field] = value;
         }
       }
-      queue(record, latest(rowId) as Fields | undefined, next);
-      return next as TRow;
+      return {
+        row: next as TRow,
+        isNew: queue(record, latest(rowId) as Fields | undefined, next),
+      };
     },
   };
 };

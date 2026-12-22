@@ -29,11 +29,13 @@ const DefaultEditor = <TRow,>({
   editor,
   fieldProps,
   setDraft,
+  setText,
   commit,
 }: {
   editor: OpenCellEditor<TRow>;
   fieldProps: FieldProps;
   setDraft: (value: unknown) => void;
+  setText: (text: string) => void;
   commit: () => void;
 }): ReactElement => {
   const { kind, seed, options, required, value, multiline } = editor;
@@ -73,7 +75,7 @@ const DefaultEditor = <TRow,>({
         className="bmesh-edit-input"
         rows={1}
         defaultValue={seed}
-        onInput={(event) => setDraft(event.currentTarget.value)}
+        onInput={(event) => setText(event.currentTarget.value)}
       />
     );
   }
@@ -88,7 +90,7 @@ const DefaultEditor = <TRow,>({
       autoComplete="off"
       spellCheck={kind === "text"}
       defaultValue={seed}
-      onInput={(event) => setDraft(event.currentTarget.value)}
+      onInput={(event) => setText(event.currentTarget.value)}
     />
   );
 };
@@ -97,44 +99,49 @@ const DefaultEditor = <TRow,>({
 const EditNotice = <TRow,>({
   element,
   session,
-  view: { hidden, note },
+  hidden,
+  leave,
 }: {
   element: Ref<HTMLDivElement>;
   session: EditSession<TRow>;
-  view: CellEditView<TRow>;
+  hidden: CellEditView<TRow>["hidden"];
+  /** Moves the focus to the grid. */
+  leave: () => void;
 }): ReactElement | null => {
   const api = useGridApiContext<TRow>();
-  if (hidden.length === 0 && note === undefined) return null;
+  if (hidden.length === 0) return null;
   const { locale = "en-US", messages = {} } = api.getSnapshot();
   const text = { locale, messages };
   const count = hidden.length;
   const discard = editingMessage("editing.discard", {}, text);
   const title = editingMessage("editing.hidden", { count }, text, count);
+  const dismiss = (id: string, button: HTMLElement): void => {
+    // The button goes, and must not take the focus with it.
+    if (button === button.ownerDocument.activeElement) {
+      const buttons = [...button.closest(".bmesh-edit-notice")!.querySelectorAll("button")];
+      const other = buttons[buttons.indexOf(button as HTMLButtonElement) + 1] ?? buttons.at(-2);
+      if (other === undefined || other === button) leave();
+      else other.focus();
+    }
+    session.dismiss(id);
+  };
   return (
     <div
       ref={element}
       className="bmesh-edit-notice"
       popover="manual"
       role="group"
-      aria-label={count > 0 ? title : note}
+      aria-label={title}
     >
-      {note === undefined ? null : (
-        <div className="bmesh-edit-notice-row">
-          <span>{note}</span>
-          <button type="button" onClick={() => session.dismiss("note")}>
-            {editingMessage("editing.dismiss", {}, text)}
-          </button>
-        </div>
-      )}
-      {count === 0 ? null : <strong>{title}</strong>}
-      {hidden.map(({ id, label, text: value, message, phase }) => (
+      <strong>{title}</strong>
+      {hidden.map(({ id, label, text: value, message, canDiscard }) => (
         <div key={id} className="bmesh-edit-notice-row">
           <span>{`${label}: ${value}${message === undefined ? "" : ` (${message})`}`}</span>
-          {phase === "draft" || phase === "error" ? (
+          {canDiscard ? (
             <button
               type="button"
               aria-label={`${discard}: ${label}`}
-              onClick={() => session.dismiss(id)}
+              onClick={(event) => dismiss(id, event.currentTarget)}
             >
               {discard}
             </button>
@@ -206,6 +213,12 @@ export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactEl
   }, [view, host]);
 
   const { editor } = view;
+  /** Ties a callback to this editor: it does nothing once the editor is closed. */
+  const ofEditor =
+    <TArgs extends unknown[]>(run: (...args: TArgs) => unknown) =>
+    (...args: TArgs): void => {
+      if (session.getView().editor?.id === editor?.id) run(...args);
+    };
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -269,15 +282,16 @@ export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactEl
         key={editor.id}
         className="bmesh-edit-form"
         aria-busy={editor.checking || undefined}
-        onKeyDown={onKeyDown}
-        onBlur={onBlur}
+        onKeyDown={ofEditor(onKeyDown)}
+        onBlur={ofEditor(onBlur)}
       >
         {renderEditor === undefined ? (
           <DefaultEditor
             editor={editor}
             fieldProps={fieldProps}
-            setDraft={session.setDraft}
-            commit={() => void session.commit("enter")}
+            setDraft={ofEditor(session.setDraft)}
+            setText={ofEditor(session.setText)}
+            commit={ofEditor(() => session.commit("enter"))}
           />
         ) : (
           renderEditor({
@@ -285,14 +299,14 @@ export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactEl
             rowId: editor.rowId,
             column: editor.column,
             value: editor.value,
-            setValue: session.setDraft,
+            setValue: ofEditor(session.setDraft),
             setField: () => {},
             error: editor.error,
             disabled: false,
             ref: setControl as Ref<HTMLElement>,
             fieldProps,
-            commit: () => void session.commit("enter"),
-            cancel: () => session.cancel(),
+            commit: ofEditor(() => session.commit("enter")),
+            cancel: ofEditor(session.cancel),
           })
         )}
       </div>
@@ -308,7 +322,12 @@ export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactEl
       <div ref={tip} className="bmesh-edit-message" popover="manual" aria-hidden="true">
         <span />
       </div>
-      <EditNotice<TRow> element={notice} session={session} view={view} />
+      <EditNotice<TRow>
+        element={notice}
+        session={session}
+        hidden={view.hidden}
+        leave={() => surface.current?.focusGrid()}
+      />
       {host === undefined || content === undefined ? null : createPortal(content, host)}
     </div>
   );

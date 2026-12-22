@@ -41,6 +41,9 @@ export const useCellEditing = <TRow>(options: UseCellEditingOptions<TRow>): Edit
       get afterEdit() {
         return read("afterEdit")!;
       },
+      get saveTimeout() {
+        return read("saveTimeout")!;
+      },
       get editTriggers() {
         return read("editTriggers")!;
       },

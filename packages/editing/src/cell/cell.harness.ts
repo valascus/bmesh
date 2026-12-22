@@ -317,7 +317,9 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
       if (!seams.activate(rowId, columnId, "dblclick")) {
         throw new Error(`cannot edit ${rowId}.${columnId}: ${seams.rejectReason(rowId, columnId)}`);
       }
-      session.setDraft(draft);
+      // Typed, as in the built-in editors; a value that is not text comes from a custom editor.
+      if (typeof draft === "string") session.setText(draft);
+      else session.setDraft(draft);
     },
     /** What the screen says: the unsaved value of a cell, else the grid's. */
     shown(rowId: string, columnId: string) {

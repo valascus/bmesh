@@ -24,6 +24,8 @@ export interface CellSurface<TRow> {
   focusCell(target: CellTarget): void;
   /** Focuses the editor's control. */
   focusEditor(): void;
+  /** Focuses the cell of the grid that Tab would go to. */
+  focusGrid(): void;
   /**
    * Why the editor loses the focus: the user pressed something else, only a scrollbar, or it was not
    * the user at all (the app moved the focus).
@@ -268,9 +270,17 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
   /** The focus moves while the button is down, or with the mouse events that follow a touch. */
   const onPress = (event: MouseEvent): void => {
     const element = event.target as HTMLElement;
+    if (element.closest(`[${EDITOR_ATTR}]`)) {
+      pressed = undefined; // not elsewhere, also when its release is never heard
+      return;
+    }
+    // From the edge of the content: right to left the scrollbar is on the left.
+    const box = element.getBoundingClientRect();
+    const x = event.clientX - box.left - element.clientLeft;
+    const y = event.clientY - box.top - element.clientTop;
     const isBar =
       element.clientWidth > 0 &&
-      (event.offsetX >= element.clientWidth || event.offsetY >= element.clientHeight) &&
+      (x < 0 || x >= element.clientWidth || y >= element.clientHeight) &&
       /(auto|scroll)/.test(doc.defaultView!.getComputedStyle(element).overflow);
     pressed = isBar ? "scrollbar" : "user";
   };
@@ -283,14 +293,26 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     else if (leaving() === "app") session.park();
   };
 
-  /** The grid copies its own values; for this one event a marked cell gives what is on screen. */
+  let isCopying = false;
+  /**
+   * The grid copies its own values. For a marked cell the copy has to be what is on screen, so the grid
+   * handles the event inside this call, and the formatter is its own again when the call returns.
+   */
   const onCopy = (event: Event): void => {
-    const { target } = event;
-    if (marks.length === 0 || (target as Element).closest(`[${EDITOR_ATTR}]`)) return;
+    const target = event.target as Element;
+    if (isCopying || marks.length === 0 || target.closest(`[${EDITOR_ATTR}]`)) return;
+    event.stopImmediatePropagation();
     const { getFormattedCellValue } = api;
+    const again = new (event.constructor as typeof Event)(event.type, event);
+    isCopying = true;
     api.getFormattedCellValue = (rowId, columnId) =>
       session.getMarkedText(rowId, columnId) ?? getFormattedCellValue(rowId, columnId);
-    setTimeout(() => (api.getFormattedCellValue = getFormattedCellValue), 0);
+    try {
+      if (!target.dispatchEvent(again)) event.preventDefault();
+    } finally {
+      api.getFormattedCellValue = getFormattedCellValue;
+      isCopying = false;
+    }
   };
 
   // ── Keys and pointer of the cells themselves ──
@@ -298,7 +320,10 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
   const onKeyDown = (event: KeyboardEvent): void => {
     const element = event.target as Element;
     if (event.isComposing || element.closest(`[${EDITOR_ATTR}]`)) return;
-    if (event.key.toLowerCase() === "c" && (event.ctrlKey || event.metaKey)) onCopy(event);
+    if (event.key.toLowerCase() === "c" && (event.ctrlKey || event.metaKey)) {
+      onCopy(event);
+      return;
+    }
     const target = targetOf(event);
     if (target === undefined) return;
     const { cell, rowId, columnId } = target;
@@ -422,6 +447,7 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
       cell.focus({ preventScroll: true });
     },
     focusEditor,
+    focusGrid: () => (grid.querySelector<HTMLElement>('[tabindex="0"]') ?? grid).focus(),
     leaving,
     dispose() {
       observer.disconnect();

@@ -32,9 +32,13 @@ export class PickedOption {
   ) {}
 }
 
-/** The text of a value that is not saved, as the user entered it. */
-export const draftText = (draft: unknown): string =>
-  draft instanceof PickedOption ? draft.label : String(draft ?? "");
+/** Typed text. It is a number or a date in this one locale only. */
+export class LocalText {
+  constructor(
+    readonly text: string,
+    readonly locale: string,
+  ) {}
+}
 
 /** How one column is edited. Everything is optional: the default comes from the schema column. */
 export interface CellEditorSpec<TRow> {
@@ -74,7 +78,9 @@ export interface CellEditor<TRow> {
   accepts(value: unknown): boolean;
   /** The text the editor starts with, in the user's locale. */
   seed(value: unknown, ctx: TextContext): string;
-  /** Typed text, or a value that a custom editor set. */
+  /** What was entered and is not saved, as text in the locale of `ctx`. */
+  textOf(draft: unknown, ctx: TextContext): string;
+  /** Typed text (`LocalText`), or a value that a custom editor set. */
   parse(draft: unknown, row: TRow, ctx: TextContext): ParsedCell;
   same(a: unknown, b: unknown): boolean;
   format(value: unknown, row: TRow, ctx: TextContext): string;
@@ -177,38 +183,57 @@ export const cellEditorOf = <TRow>(
     return currency ? currencyScale(currency) : 2;
   };
 
-  const parseText = (text: string, row: TRow, ctx: TextContext): ParsedCell => {
+  const invalid = (
+    key: "editing.invalidNumber" | "editing.invalidDate",
+    ctx: TextContext,
+  ): ParsedCell => ({ ok: false, message: editingMessage(key, {}, ctx) });
+
+  /** The exact value, without the rules of the row. A value is never read as text of a locale. */
+  const read = (draft: unknown, ctx: TextContext): ParsedCell => {
+    if (draft instanceof PickedOption) return { ok: true, value: draft.value };
+    const typed = draft instanceof LocalText ? draft : undefined;
+    const value = typed ? typed.text : draft;
+    if (isEmpty(value)) return { ok: true, value: null };
     if (kind === "select") {
-      const option = options.find(({ label }) => label === text);
+      const option = options.find((each) => (typed ? each.label : each.value) === value);
       if (option) return { ok: true, value: option.value };
-      return text === ""
-        ? { ok: true, value: null }
-        : {
-            ok: false,
-            message: editingMessage("editing.paste.unknownOption", { value: text }, ctx),
-          };
+      if (typeof value !== "string" || (typed === undefined && options.length === 0)) {
+        return { ok: true, value };
+      }
+      const message = editingMessage("editing.paste.unknownOption", { value }, ctx);
+      return { ok: false, message };
     }
     if (numeric) {
-      const number = normaliseNumber(text, ctx.locale);
-      if (!number.ok) {
-        return { ok: false, message: editingMessage("editing.invalidNumber", {}, ctx) };
+      if (typed) {
+        const number = normaliseNumber(typed.text, typed.locale);
+        return number.ok ? number : invalid("editing.invalidNumber", ctx);
       }
-      const scale = scaleFor(row);
-      const problem = scale === undefined ? undefined : decimalPlaces(scale, ctx)(number.value);
-      return problem === undefined ? number : { ok: false, message: problem };
+      const text = String(value).trim();
+      return parseDecimal(text).ok
+        ? { ok: true, value: text }
+        : invalid("editing.invalidNumber", ctx);
     }
     if (kind === "date") {
-      const date = normaliseDate(text, ctx.locale);
-      return date.ok
-        ? date
-        : { ok: false, message: editingMessage("editing.invalidDate", {}, ctx) };
+      const date =
+        typed || ISO_DATE.test(String(value))
+          ? normaliseDate(String(value), typed?.locale ?? ctx.locale)
+          : undefined;
+      return date?.ok ? date : invalid("editing.invalidDate", ctx);
     }
-    const value = normaliseText(text, Infinity);
-    const problem =
-      spec.maxLength === undefined || !value.ok
-        ? undefined
-        : maxLength(spec.maxLength, ctx)(value.value);
-    return problem === undefined && value.ok ? value : { ok: false, message: problem ?? "" };
+    if (typeof value !== "string") return { ok: true, value };
+    const text = normaliseText(value, Infinity);
+    return text.ok ? text : { ok: false, message: "" };
+  };
+  const seed = (value: unknown, ctx: TextContext): string => {
+    if (kind === "select") {
+      return options.find((option) => sameValue(option.value, value))?.label ?? "";
+    }
+    if (isEmpty(value)) return "";
+    // "1.234" typed in de-DE is one thousand two hundred and thirty-four: the decimal separator of
+    // the seed has to be the one that `normaliseNumber` reads back.
+    return numeric
+      ? String(value).replace(".", localeInfo(ctx.locale).decimal)
+      : (value as string | number).toString();
   };
 
   return {
@@ -223,25 +248,31 @@ export const cellEditorOf = <TRow>(
       if (numeric) return parseDecimal(typeof value === "number" ? String(value) : value).ok;
       return kind === "select" || typeof value !== "object";
     },
-    seed(value, ctx) {
-      if (kind === "select") {
-        return options.find((option) => sameValue(option.value, value))?.label ?? "";
-      }
-      if (isEmpty(value)) return "";
-      // "1.234" typed in de-DE is one thousand two hundred and thirty-four: the decimal separator of
-      // the seed has to be the one that `normaliseNumber` reads back.
-      return numeric
-        ? String(value).replace(".", localeInfo(ctx.locale).decimal)
-        : (value as string | number).toString();
+    seed,
+    textOf(draft, ctx) {
+      if (draft instanceof PickedOption) return draft.label;
+      if (draft instanceof LocalText && draft.locale === ctx.locale) return draft.text;
+      const value = read(draft, ctx);
+      if (value.ok) return seed(value.value, ctx);
+      return draft instanceof LocalText ? draft.text : String(draft);
     },
     parse(draft, row, ctx) {
-      const parsed: ParsedCell =
-        typeof draft === "string"
-          ? parseText(draft, row, ctx)
-          : { ok: true, value: (draft instanceof PickedOption ? draft.value : draft) ?? null };
-      return parsed.ok && required && isEmpty(parsed.value)
-        ? { ok: false, message: editingMessage("editing.required", {}, ctx) }
-        : parsed;
+      const parsed = read(draft, ctx);
+      if (!parsed.ok) return parsed;
+      const { value } = parsed;
+      if (isEmpty(value)) {
+        return required
+          ? { ok: false, message: editingMessage("editing.required", {}, ctx) }
+          : parsed;
+      }
+      const scale = scaleFor(row);
+      const problem =
+        scale !== undefined
+          ? decimalPlaces(scale, ctx)(String(value))
+          : kind === "text" && spec.maxLength !== undefined && typeof value === "string"
+            ? maxLength(spec.maxLength, ctx)(value)
+            : undefined;
+      return problem === undefined ? parsed : { ok: false, message: problem };
     },
     same(a, b) {
       if (isEmpty(a) || isEmpty(b)) return isEmpty(a) && isEmpty(b);

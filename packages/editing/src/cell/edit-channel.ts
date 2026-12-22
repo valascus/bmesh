@@ -5,8 +5,8 @@
  * their order, and an answer that was read before a patch gets the patch too (D-P3-23).
  *
  * The wrapper also sees every patch and every answer before the grid does. That tells a deleted row
- * from one that is only not loaded, lets a row that is being edited keep its place (OD-6), and tells
- * the session what the server said about a row, and when it was asked.
+ * from one that is only not loaded, and tells the session what the server said about a row, and when
+ * it was asked. Patches are never kept back.
  */
 import { gridError, type Adapter, type GetRowsResult, type LivePatch } from "@bmesh/core";
 import type { PatchObserver } from "@bmesh/core";
@@ -82,11 +82,19 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
       if (proxy !== undefined) return proxy;
       const subscribe = subscribeTo(adapter);
       const methods = new Map<PropertyKey, { readonly from: unknown; readonly bound: unknown }>();
+      const isOpen = adapter.subscribe !== undefined;
       // A proxy, not a copy: an adapter may be a class instance with private fields and with more
-      // methods than the contract names.
-      proxy = new Proxy(adapter, {
-        get(target, key) {
-          if (key === "subscribe") return subscribe;
+      // methods than the contract names. Not of the adapter itself: a proxy of a frozen object has to
+      // give back its own properties as they are.
+      proxy = new Proxy(Object.create(adapter) as TAdapter, {
+        set: (_, key, value) => Reflect.set(adapter, key, value),
+        get(_, key) {
+          // The grid connects through it always. While it listens it only asks whether it can miss
+          // patches when it stops, and then reads its rows again: not those of this channel.
+          if (key === "subscribe") {
+            return isOpen || current?.adapter !== adapter ? subscribe : undefined;
+          }
+          const target = adapter;
           const value: unknown = Reflect.get(target, key, target);
           if (typeof value !== "function") return value;
           let method = methods.get(key);
@@ -101,7 +109,7 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
           }
           return method.bound;
         },
-        has: (target, key) => key === "subscribe" || Reflect.has(target, key),
+        has: (_, key) => key === "subscribe" || Reflect.has(adapter, key),
       });
       wrapped.set(adapter, proxy);
       return proxy;
