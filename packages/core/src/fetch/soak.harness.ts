@@ -874,7 +874,15 @@ export const soak = async (
     const keys = running
       .filter(({ reason }) => reason?.kind !== "aux")
       .map((r) => JSON.stringify([r.path, r.range, r.query.filter, r.query.sort]));
-    if (new Set(keys).size !== keys.length) fail(`same request twice at once: ${keys.join(" ")}`);
+    // Deferred (ADR-0024, "What it costs"): a page asks for its row that waits to move at the place where
+    // it went, and that place can be the last row of another page that the server cut short. So a single
+    // row may be asked for twice at once, never three times, and nothing else.
+    const twice = keys.filter((key, i) => keys.indexOf(key) !== i);
+    const isAllowed =
+      config.deferred &&
+      new Set(twice).size === twice.length &&
+      twice.every((key) => key.includes('"limit":1}'));
+    if (twice.length > 0 && !isAllowed) fail(`same request twice at once: ${keys.join(" ")}`);
   };
   // ─── What the screen showed, while live changes wait ────────────────────────
   interface Screen {

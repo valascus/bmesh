@@ -62,12 +62,18 @@ The selection is about the list on screen. A change that waits is heard only by 
 - A Shift-range over rows that are not loaded is read through the log. When nothing tells where the rows are (an invalidate or a grouped view that waits), it selects nothing and says that the rows changed.
 - An action gets the rows of the server. A ticked row that the server does not have any more leaves the selection.
 
+## What it costs in requests
+
+- A page asks for each of its rows that waits to move, and is not loaded, at the place where it went: one row per request, at most 5 per page. More of them make the list stale instead.
+- That place can also be the last row of another page that the server cut short. Then one row is asked for twice at the same time. It is never asked for more often, because a place is in one page only, and one row at most waits to move there. The two do not share an answer: one of them could take a value for newer than it is.
+
 ## What cannot be detected
 
 Only a message of the adapter tells of these for sure:
 
 - Without an exact count: a row that is missing between two pages, because a row before it was deleted between the two requests.
 - With an exact count: an insert and a delete between two pages of one refresh, when the total stays the same and no row comes twice.
+- Without this option, and when the server cuts its pages short without `maxPageSize`: an insert and a delete between the two parts of one page, when the total stays the same. The row at the seam is then missing, or is there twice and its second place does not load until the next refresh. With another total the page is asked for again (T-BC-36), with this option also when it repeats a row.
 - A cursor refresh that fails on its way can leave rows of two states on screen. The list is marked.
 - A value that changed without a message, until its row is read again.
 - A grid without this option does not compare pages at all. A change between two pages of one refresh can skip or repeat a row there, without a mark, until the next refresh.
