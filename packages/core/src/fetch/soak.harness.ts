@@ -1289,14 +1289,17 @@ export const soak = async (
         clock.t - Math.max(busyAt, askedAt) > 40;
       shown = undefined;
       askedAt = clock.t;
-      void applyPending();
+      let isDone = false;
+      void Promise.resolve(applyPending()).then(() => (isDone = true));
       if (rand() < 0.5) await clock.run(int(120), always);
+      for (let i = 0; i < 8; i += 1) await Promise.resolve();
       const { live, queryState } = grid.getSnapshot();
       const { top } = grid.getScroll();
       const isShown = top === grid.getSnapshot().viewport.scrollTop;
       const isList = live!.mode === "defer" && !live!.stale && queryState.kind === "success";
-      // An apply after an error reads again. So do the lines of a parent that it changed.
-      if (wasIdle && isList && isShown && !failed && !config.lines) {
+      // An apply next to an error reads again: its answer is still to come. So do the lines
+      // of a parent that it changed.
+      if (wasIdle && isDone && isList && isShown && !failed && !config.lines) {
         shown = screen();
         scrolled = newerList = false;
       }

@@ -259,6 +259,8 @@ describe("Soak", () => {
     ["deferred: grouped cursor", 11045],
     ["deferred: flat offset, detail rows", 10052],
     ["deferred: flat offset, one block per request, shared", 41],
+    ["deferred: told: flat offset, no count", 14014],
+    ["deferred: flat offset, no count", 14016],
   ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? found : []) {
     it(`${name}: seed ${seed} stays fixed`, async () => {
