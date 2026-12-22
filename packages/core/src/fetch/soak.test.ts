@@ -214,7 +214,7 @@ describe("Soak", () => {
       let requests = 0;
       let compared = 0;
       for (let seed = from; seed <= to; seed += 1) {
-        const out = await soak(config, seed, steps);
+        const out = await soak({ ...config, more: true }, seed, steps);
         requests += out.requests;
         compared += out.compared;
         if (out.failure !== undefined)

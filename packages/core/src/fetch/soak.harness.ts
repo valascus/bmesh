@@ -231,6 +231,8 @@ export interface Config {
    * Live changes wait (`live: deferredLive()`): while they do, the rows on screen stay as they are,
    * and after `applyPending` or a refresh the grid equals the server.
    */
+  /** Deferred: the steps that came later, so that older seeds keep theirs. */
+  readonly more?: boolean;
   deferred?: boolean;
   /**
    * What apps and servers do against the rules: ids of lines that are those of rows or of other
@@ -1819,6 +1821,26 @@ export const soak = async (
     /** The user switches the live mode; back in `apply` nothing waits. */
     liveMode: () =>
       void grid.setLiveMode(grid.getSnapshot().live?.mode === "defer" ? "apply" : "defer"),
+    /** Another apply soon after one, with a change and a scroll between them. */
+    async twoApplies() {
+      void applyPending();
+      await clock.run(int(100), always);
+      await ops.pushInsert!();
+      scrollTo(topRow() + int(60) - 30);
+      await clock.run(int(40), always);
+      if (rand() < 0.5) scrollTo(int(size()));
+      await clock.run(int(60), always);
+      void applyPending();
+    },
+    /** A filter that is taken back before its answer, then a change. */
+    async undone() {
+      const before = grid.getEffectiveFilter();
+      await ops.filter!();
+      await clock.run(int(60), always);
+      grid.setFilter(before);
+      await clock.run(rand() < 0.5 ? 0 : int(400), always);
+      await ops[pick(["pushInsert", "pushDelete", "pushMove", "pushUpdate"])]!();
+    },
     /** The server changes right after an apply, or while that reads blocks again, and invalidates. */
     async invalidateAfterApply() {
       const wasIdle =
@@ -2132,6 +2154,8 @@ export const soak = async (
           ["overtaken", 6],
           ["invalidateAfterApply", 6],
           ["repeated", 4],
+          ...(config.more ? [["twoApplies", 5] as [string, number]] : []),
+          ...(config.more && !config.select ? [["undone", 5] as [string, number]] : []),
         ] as [string, number][])
       : []),
     ...(config.odd
@@ -2180,7 +2204,7 @@ export const soak = async (
 
   /** What the app and the user do that may change rows on screen; anything else must not. */
   const asks = new Set(
-    "toggle toggleTwice expandAll collapseAll sort filter groupBy revalidate reset invalidate stopStart adapter retry detail lines linesTwice linesRetry linesInvalidate applyPending liveMode rangeFar restore groupOrder corrupt save".split(
+    "toggle toggleTwice expandAll collapseAll sort filter groupBy revalidate reset invalidate stopStart adapter retry detail lines linesTwice linesRetry linesInvalidate applyPending liveMode twoApplies undone rangeFar restore groupOrder corrupt save".split(
       " ",
     ),
   );

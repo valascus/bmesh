@@ -17,7 +17,12 @@ interface Row {
 }
 type View = "as given" | "sorted" | "cursor";
 
-const run = async (view: View, seed: number, steps: number): Promise<string | undefined> => {
+const run = async (
+  view: View,
+  seed: number,
+  steps: number,
+  more = false,
+): Promise<string | undefined> => {
   const rand = prng(seed);
   const int = (n: number): number => Math.floor(rand() * n);
   const clock = new Clock();
@@ -130,6 +135,34 @@ const run = async (view: View, seed: number, steps: number): Promise<string | un
   /** Nothing was on its way before this step, nor about to be asked for. */
   let rested = true;
   for (let step = 0; step < steps && failure === undefined; step += 1) {
+    const later = more && rand() < 0.12;
+    if (later) {
+      // A sort that is taken back before its answer; an apply soon after one, with a scroll between.
+      const undone = rand() < 0.5;
+      if (undone) {
+        const { sort = [] } = grid.getState();
+        grid.setSort(sort.length > 0 ? [] : [{ field: "v", direction: "desc" }]);
+        await clock.run(int(60));
+        grid.setSort(sort);
+        await clock.run(int(300));
+        change();
+      } else {
+        void grid.applyPending();
+        await clock.run(int(100));
+        change();
+        for (let k = 1 + int(2); k > 0; k -= 1) {
+          grid.setViewport({ scrollTop: int(Math.max(1, now().length - VISIBLE)) * ROW });
+          await clock.run(int(60));
+        }
+      }
+      void grid.applyPending();
+      await rest();
+      const step_ = `step ${step} ${undone ? "undone sort" : "two applies"}`;
+      if (grid.getSnapshot().live!.stale) failure ??= `${step_}: still stale`;
+      adopt();
+      compare(step_);
+      continue;
+    }
     const what = rand();
     let name = "scroll";
     if (what < 0.45) change();
@@ -189,7 +222,7 @@ describe("Soak of the deferred live mode over InMemoryAdapter", () => {
     it(`T-LV-34 ${view}: seeds ${from}-${to}, ${steps} steps each`, async () => {
       const failures: string[] = [];
       for (let seed = from; seed <= to; seed += 1) {
-        const failure = await run(view, seed, steps);
+        const failure = await run(view, seed, steps, true);
         if (failure !== undefined) failures.push(`${view}: seed ${seed}: ${failure}`);
       }
       expect(failures.join("\n")).toBe("");
