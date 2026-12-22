@@ -65,6 +65,36 @@ describe("extent", () => {
     expect(x).toMatchObject({ end: undefined, reached: 99 });
   });
 
+  it("T-BC-34 a page before a guessed end does not settle it, the page that holds it does", () => {
+    const x = createExtent();
+    page(x, 1, 50, 64, { count: 71 });
+    expect(x.guess).toBeUndefined();
+    shiftExtent(x, 1, 2); // the answer had counted the row already
+    page(x, 3, 0, 64, { count: 71 });
+    expect(knownEnd(x)).toBe(65);
+    expect(x.guess).toBe(65);
+    page(x, 4, 50, 64, { count: 71 });
+    expect(x.end).toBe(64);
+    expect(x.guess).toBeUndefined();
+  });
+
+  it("T-BC-34 a patch widens what bounds the end, whether or not it was counted", () => {
+    const x = createExtent();
+    page(x, 1, 50, 100, { count: 110 });
+    page(x, 2, 100, 100, { count: 110 });
+    expect(x.end).toBe(100);
+    shiftExtent(x, 1, 3);
+    expect(x).toMatchObject({ found: 100, empty: 101 });
+    shiftExtent(x, -1, 4);
+    expect(x).toMatchObject({ found: 99, empty: 101 });
+    // A page elsewhere is newer, and still the page that reaches the end is heard.
+    page(x, 6, 0, 101, { count: 111 });
+    page(x, 5, 50, 101, { count: 111 });
+    expect(knownEnd(x)).toBe(101);
+    page(x, 7, 100, 101, { count: 111 });
+    expect(x.end).toBe(101);
+  });
+
   it("T-BC-32 the end is found in a logarithmic number of pages, from any estimate", () => {
     for (const rows of [1, 7, 49, 50, 51, 990, 4999, 100_000]) {
       for (const estimate of [undefined, 1_000_000]) {

@@ -62,7 +62,7 @@ import {
 } from "./flights";
 import { createGroupFetch, type GroupFetch } from "./group-fetch";
 import { applyPatchInPlace, makeRoom, patchedRange } from "./block-rows";
-import { firstStartable, leadingTo, walkCursors } from "./cursor-walk";
+import { firstStartable, leadingTo, pageRange, walkCursors } from "./cursor-walk";
 import {
   createExtent,
   knownEnd,
@@ -367,8 +367,6 @@ export const createFetchScheduler = <TRow>(
   // What is known of each flat view next to its rows; kept with the rows, so undoing a query change
   // shows both. Grouped views count in `group-fetch.ts`.
   interface FlatView<T> extends Extent {
-    /** A revalidate is due: an empty view asks for its first block again. */
-    unconfirmed?: boolean;
     /** The pinned bands of the latest response. */
     pinned?: Pick<GetRowsResponse<T>, "pinnedTop" | "pinnedBottom">;
     /** Cursor views: the cursor that starts a block, learnt from the answer before it. */
@@ -575,8 +573,8 @@ export const createFetchScheduler = <TRow>(
   /** After a shrink: drops what is cached past the end, so it is fetched again if the data grows. */
   const dropPastEnd = (viewKey: string): void => {
     // An estimate may be low: only an exact count or an observed end removes rows.
-    if (seenEnd(viewOf(viewKey)) === undefined && ctx.capabilities().totalCount !== "exact") return;
-    const total = knownTotal(viewKey);
+    const total =
+      ctx.capabilities().totalCount === "exact" ? knownTotal(viewKey) : seenEnd(viewOf(viewKey));
     if (total === undefined) return;
     const bs = geometry.blockSize;
     for (const { key, state, start, rows } of blockCache.blocks(viewKey, "root")) {
@@ -660,17 +658,8 @@ export const createFetchScheduler = <TRow>(
   ): void => {
     const bs = geometry.blockSize;
     const viewKey = query.rowKey();
-    const rangeOf = ({ first, count }: Flight): Range => {
-      const limit = count * bs;
-      if (!isCursor()) return { kind: "offset", offset: first * bs, limit };
-      const cursor = viewOf(viewKey).cursors.get(first);
-      return {
-        kind: "cursor",
-        direction: "next",
-        limit,
-        ...(cursor !== undefined ? { cursor } : {}),
-      };
-    };
+    const rangeOf = ({ first, count }: Flight): Range =>
+      pageRange(ctx.capabilities(), first * bs, count * bs, viewOf(viewKey).cursors.get(first));
     flights.issue({
       cache: blockCache,
       scope: "root",
@@ -707,7 +696,6 @@ export const createFetchScheduler = <TRow>(
         const cutShort = isCutShort(response, range, exactCount(response));
         const view = viewOf(viewKey);
         const { nextCursor } = response;
-        delete view.unconfirmed;
         notePage(view, {
           issued: flight.issued,
           offset,
@@ -745,7 +733,8 @@ export const createFetchScheduler = <TRow>(
         const { dirty, first, count } = flight;
         if (dirty) {
           staleRange(viewKey, Math.max(first, dirty.from), Math.min(first + count - 1, dirty.to));
-          shiftExtent(view, 0, view.asOf); // the end was read before those patches too
+          // An end that this answer told was read before those inserts and deletes too.
+          if (view.told === flight.issued && dirty.to === Infinity) shiftExtent(view);
           noteReason({ kind: "invalidate", source: "row" });
           schedulePlan();
         } else for (const b of blocksOf(flight)) restartedBlocks.delete(b);
@@ -768,15 +757,14 @@ export const createFetchScheduler = <TRow>(
     // Past what a view that grows has read, a row is not known to it yet. A row deleted past the end
     // is one that the answer which told the end had left out already.
     const total = knownTotal(viewKey);
-    const counted =
-      patch.kind === "row-delete"
-        ? patch.index < (total ?? view.reached)
-        : patch.kind === "row-insert" && (total !== undefined || patch.index <= view.reached);
-    if (edit.total !== 0 && counted && hasData()) {
-      shiftExtent(view, edit.total, flights.stamp());
-    } else if (edit.total === 0 && patch.kind !== "row-move" && view.end !== undefined) {
+    if (patch.kind !== "row-move") {
+      const counted =
+        patch.kind === "row-delete"
+          ? patch.index < (total ?? view.reached)
+          : total !== undefined || patch.index <= view.reached;
       // An answer brought the change already. It may have been a full page, which tells no new end.
-      shiftExtent(view, 0, view.asOf);
+      if (edit.total === 0) shiftExtent(view);
+      else if (counted && hasData()) shiftExtent(view, edit.total, flights.stamp());
     }
     blockCache.recheck();
     const range = patchedRange(patch);
@@ -922,18 +910,27 @@ export const createFetchScheduler = <TRow>(
     const view = viewOf(viewKey);
     const total = knownTotal(viewKey);
     plannedTotal = total;
-    const blockCount = total !== undefined ? Math.ceil(total / bs) : undefined;
+    const blockCount = total && Math.ceil(total / bs);
     const totalRows = projection.scrollExtent(snap, { provisional: true });
     // Without a count there is nowhere to jump to yet: a view that grows starts at its top.
     const fresh = grows() && view.reached === 0;
     const at = fresh ? { ...snap.viewport, scrollTop: 0 } : snap.viewport;
     const w = viewport.planRange(at, totalRows, policy.overscanRows);
-    // An empty view has no window: a refresh still asks for its first block.
-    const recheckEmpty = total === 0 && view.unconfirmed === true;
-    const windowBlocks = (first: number, last: number): readonly number[] =>
-      recheckEmpty
-        ? [0]
-        : blocksForWindow({ first, last, overscanRows: 0, blockSize: bs, totalCount: total });
+    const windowBlocks = (first: number, last: number): readonly number[] => {
+      // The window reaches an end that is only a guess: the block that settles it is read, once
+      // (D-P3-30). Its answer sees the end, or moves the guess.
+      const settles = last + 1 >= view.guess!;
+      const blocks = blocksForWindow({
+        first,
+        last: settles ? view.guess! : last,
+        overscanRows: 0,
+        blockSize: bs,
+        totalCount: settles ? undefined : total,
+      });
+      const b = blocks.at(-1)!;
+      if (settles && stateOf(b) === "ready") staleRange(viewKey, b, b);
+      return blocks;
+    };
     const pinned = windowBlocks(w.firstIndex, w.lastIndex);
     const visible = windowBlocks(w.firstVisibleIndex, w.lastVisibleIndex);
     lastVisible = visible;
@@ -941,7 +938,7 @@ export const createFetchScheduler = <TRow>(
     lastLeading = isCursor()
       ? leadingTo(visible, (b) => isRequestable(stateOf(b), false), canStart)
       : [];
-    const pinnedKeys = pinned.map((b) => blockKey(viewKey, b));
+    const pinnedKeys = pinned.map(flatBlock);
     blockCache.pin(pinnedKeys);
     // LRU touch on projection: the window's blocks are the projected ones.
     blockCache.touch(pinnedKeys);
@@ -970,7 +967,7 @@ export const createFetchScheduler = <TRow>(
       ),
     );
     // A cursor walk is kept as long as it leads to the window.
-    const target = isCursor() ? Math.max(-1, ...keep) : -1;
+    const target = isCursor() ? Math.max(...keep) : -1;
     const gone = [...flights.all].filter(
       (f) => f.first > target && !blocksOf(f).some((b) => keep.has(b)),
     );
@@ -1322,7 +1319,8 @@ export const createFetchScheduler = <TRow>(
       // The end is read again too: a shrink (E-24) must not be held up by the old one.
       reopenExtent(view);
       view.cursors.clear();
-      view.unconfirmed = true;
+      // An empty view has no window: its first block is where the end is looked for.
+      if (knownTotal(viewKey) === 0) view.guess = 0;
     }
   };
 

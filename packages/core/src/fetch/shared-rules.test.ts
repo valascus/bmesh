@@ -20,7 +20,8 @@ import {
   swappable,
   R,
 } from "./group-fetch.harness";
-import { open, type Item } from "./soak.harness";
+import type { LivePatch } from "../live/patch";
+import { open, ROW, type Config, type Item } from "./soak.harness";
 
 describe("rules shared by flat and grouped views (P4 review)", () => {
   it("T-BC-15 invalidations faster than the server still load the view, grouped", async () => {
@@ -518,4 +519,110 @@ describe("rules shared by flat and grouped views, second review", () => {
       expect(g.problems()).toEqual([]);
     });
   }
+});
+
+describe("patches that an earlier answer already contained (D-P3-30)", () => {
+  const views: Record<string, Partial<Config>> = {
+    "flat, approximate count": { count: "approximate" },
+    "flat, no count": { count: "none" },
+    "flat, exact count": {},
+    "flat, cursor": { pagination: "cursor" },
+    "grouped, approximate count": { groupBy: ["region"], count: "approximate" },
+    "grouped, no count": { groupBy: ["region"], count: "none" },
+    "grouped, cursor": { groupBy: ["region"], pagination: "cursor", native: false },
+  };
+  type Change = (rows: Item[], nth: number) => LivePatch<Item>;
+  const changes: Record<string, Change> = {
+    insert(rows, nth) {
+      const row = { ...rows[2]!, id: `new${nth}`, pos: rows[2]!.pos - 0.1 };
+      rows.splice(2, 0, row);
+      return { kind: "row-insert", rowId: row.id, row, index: 2 };
+    },
+    delete(rows) {
+      const [row] = rows.splice(2, 1);
+      return { kind: "row-delete", rowId: row!.id, row: row!, index: 2 };
+    },
+    move(rows) {
+      // Inside one block that is still loading.
+      const [row] = rows.splice(42, 1);
+      rows.splice(46, 0, row!);
+      rows.forEach((r, i) => (r.pos = i));
+      return { kind: "row-move", rowId: row!.id, fromIndex: 42, toIndex: 46 };
+    },
+  };
+
+  /** The end is on its way, block 40 is slow, and the patches come before it. */
+  const late = async (view: Partial<Config>, change: Change) => {
+    const g = await open(many(64), { maxPage: 10, ...view });
+    if (g.config.groupBy.length > 0) g.grid.toggleGroup(g.shown()[0]!);
+    await g.clock.run(1000);
+    if (g.config.pagination === "cursor") for (const at of [15, 25, 35]) await g.scroll(at);
+    const slow = (): boolean => {
+      const range = g.log.at(-1)?.range;
+      return range?.kind === "offset" && range.offset === 40;
+    };
+    Object.defineProperty(g.net, "ms", { get: () => (slow() ? 200 : 20), configurable: true });
+    const patches = [0, 1].map((nth) => change(g.server.rows, nth));
+    g.grid.setViewport({ scrollTop: 52 * ROW });
+    await g.clock.run(100);
+    g.log.length = 0;
+    for (const patch of patches) {
+      g.server.emit([patch]);
+      await g.clock.run(50);
+    }
+    await g.clock.run(3000);
+    return g;
+  };
+
+  for (const [name, view] of Object.entries(views)) {
+    for (const [kind, change] of Object.entries(changes)) {
+      it(`T-BC-34 ${name}: no blank row after a late ${kind}, and no request at rest`, async () => {
+        const g = await late(view, change);
+        const sent = g.log.length;
+        await g.clock.run(5000);
+        expect(g.log.length).toBe(sent);
+        await g.scroll(g.grid._displayRows().size());
+        expect(g.problems()).toEqual([]);
+        expect(g.shown().at(-1)).toBe(g.server.rows.at(-1)!.id);
+        g.grid.destroy();
+      });
+    }
+  }
+
+  it("T-BC-34 the look past an outdated group count survives a page elsewhere in the group", async () => {
+    const g = await open(many(90), { groupBy: ["region"], count: "none", maxPage: 10 });
+    g.grid.toggleGroup(g.shown()[0]!);
+    await g.scroll(58);
+    g.server.rows.push({ ...g.server.rows[0]!, id: "last", pos: 90 });
+    g.grid.refresh(); // the last full page is read, the group row above the window is not
+    await g.clock.run(1000);
+    await g.scroll(25);
+    await g.scroll(g.grid._displayRows().size() - 12);
+    await g.scroll(g.grid._displayRows().size() - 12);
+    expect(g.shown().at(-1)).toBe("last");
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
+  it("T-BC-34 the end is read again once per burst, and only when it is on display", async () => {
+    const g = await open(many(64), { maxPage: 10, count: "approximate" });
+    await g.scroll(52);
+    const ends = (): number =>
+      g.log.filter((r) => r.range.kind === "offset" && r.range.offset >= 60).length;
+    for (const top of [52, 0]) {
+      await g.scroll(top);
+      for (let burst = 0; burst < 5; burst += 1) {
+        const patches = Array.from({ length: 20 }, (_, i) =>
+          changes.insert!(g.server.rows, burst * 20 + i),
+        );
+        patches.push(...patches.map(() => changes.delete!(g.server.rows, 0)));
+        g.log.length = 0;
+        g.server.emit(patches);
+        await g.clock.run(3000);
+        expect(ends(), `top ${top}`).toBe(top === 0 ? 0 : 1);
+        expect(g.problems()).toEqual([]);
+      }
+    }
+    g.grid.destroy();
+  });
 });
