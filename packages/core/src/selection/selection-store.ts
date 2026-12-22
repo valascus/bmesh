@@ -98,16 +98,6 @@ export interface SelectionStoreDeps<TRow> {
   isDestroyed(): boolean;
 }
 
-/** What a query change did to the selection. */
-export interface SelectionRescope<TRow> {
-  readonly selection: Selection<TRow>;
-  /** The selected rows changed (not only their scope or paths). */
-  readonly changed: boolean;
-  /** The filter, search or params changed: another set of rows is counted. */
-  readonly scoped: boolean;
-  readonly dropped: readonly SelectionDroppedPart[];
-}
-
 export interface ScopedSelectionStore<TRow> extends SelectionStore<TRow> {
   /** The grid runs (again): reads what it could not read, or may have missed, while it did not. */
   start(): void;
@@ -120,12 +110,11 @@ export interface ScopedSelectionStore<TRow> extends SelectionStore<TRow> {
   notePatch(patch: LivePatch<TRow>): void;
   /** The groups of `scope` that a request returned: re-reads the rule counts (E-68). */
   noteGroups(scope: PathKey, groups: readonly PathKey[]): void;
-  /** Pure: the selection after the committed query changed in `facets`. */
-  rescope(facets: readonly QueryFacet[]): SelectionRescope<TRow>;
-  /** Pure: a saved selection under the committed query; `cleared` when it could not be kept. */
-  restore(raw: GridStateSelection<TRow>): { selection: Selection<TRow>; cleared: boolean };
-  /** After the caller published a selection (applyState): events, rows and follow-up requests. */
-  adopted(previous: Selection<TRow>, source: Source, rescope?: SelectionRescope<TRow>): void;
+  /**
+   * The query changed in `facets`: the policy decides what stays selected; with `saved`, that selection
+   * takes its place. Nothing is published: call the result once the new query is.
+   */
+  change(facets: readonly QueryFacet[], saved?: GridStateSelection<TRow>): () => void;
   /** The selection part of an export request. */
   exportPayload(): AdapterResult<Pick<ExportRequest<TRow>, "selection" | "selectionFilter">>;
 }
@@ -139,8 +128,7 @@ const createSelectionStore = <TRow>(
   let policy: SelectionPolicy = { ...library, ...initialPolicy };
   /** Rows of the include and exclude ids (`selectedRows`, `exceptionRows`); never evicted. */
   const rows = new Map<string, TRow>();
-  /** When a retained row was last read or patched, in `changes`: an older answer never replaces it. */
-  const touched = new Map<string, number>();
+  /** Counts refreshes, answers and patches: what was asked before the last one may be out of date. */
   let changes = 0;
   /** The generation of the data: rule counts and running counts of an earlier one are out of date. */
   let version = 0;
@@ -148,8 +136,6 @@ const createSelectionStore = <TRow>(
   const seen = new Set<string>();
   /** The leaf count of a grouped view is older than this generation. */
   let rootStale = false;
-  /** Ask for a count, if one is still needed, once the refresh is answered. */
-  let owed = false;
   /** The server's count of exactly this selection. */
   let recount: { readonly selection: Selection<TRow>; readonly value: number } | undefined;
   let requests = new AbortController();
@@ -196,7 +182,7 @@ const createSelectionStore = <TRow>(
   /** Captures the rows of new ids and forgets what is known of dropped ones. */
   const retain = (): void => {
     const selection = get();
-    for (const known of [rows, touched, seen]) {
+    for (const known of [rows, seen]) {
       for (const id of known.keys()) if (!has(id, selection)) known.delete(id);
     }
     for (const ids of [selection.include, selection.exclude]) {
@@ -207,16 +193,10 @@ const createSelectionStore = <TRow>(
       }
     }
   };
-  const touch = (id: string, row: TRow | undefined): void => {
-    touched.set(id, (changes += 1));
-    if (row !== undefined) rows.set(id, row);
-  };
-  /** Rows of a request outside the view that was sent at `since`. */
+  /** Rows of a request outside the view, sent at `since`: they never replace newer ones. */
   const noteAux = (answer: readonly TRow[], since: number): void => {
-    for (const row of answer) {
-      const id = ctx.getRowId(row);
-      if (has(id) && (touched.get(id) ?? 0) <= since) touch(id, row);
-    }
+    if (changes !== since) return;
+    for (const row of answer) if (has(ctx.getRowId(row))) rows.set(ctx.getRowId(row), row);
   };
 
   /** The same rows are selected, described anew: no event, and the next publication shows it. */
@@ -227,7 +207,7 @@ const createSelectionStore = <TRow>(
     store.mutate((s) => void (s.selection = next));
   };
   /** Records where these ids are now: a row may have moved to another group. */
-  const place = (ids: readonly string[], pathFor = pathOf): void => {
+  const place = (ids: Iterable<string>, pathFor: (id: string) => PathKey | null = pathOf): void => {
     const { include, exclude } = get();
     const moved = new Map<string, PathKey>();
     for (const id of ids) {
@@ -261,6 +241,7 @@ const createSelectionStore = <TRow>(
   /** Asks the server for the count, after a short delay, unless it is exact by then. */
   const askCount = (): void => {
     cancelTimer?.();
+    if (!needsMaterialisation(get())) return;
     cancelTimer = deps.tasks.after(RECOUNT_DELAY_MS, async () => {
       const selection = get();
       const adapter = ctx.adapter();
@@ -290,16 +271,8 @@ const createSelectionStore = <TRow>(
     recount = undefined;
     rootStale = true;
   };
-  const answered = (): void => {
-    if (owed) askCount();
-    owed = false;
-  };
 
   // ─── Paths of ids that were never loaded ─────────────────────────────────────
-  const cancelRequests = (): void => {
-    requests.abort();
-    requests = new AbortController();
-  };
   const setResolving = (on: boolean): void => {
     if ((store.getSnapshot().selectionResolving === true) === on) return;
     store.update(({ selectionResolving: _was, ...s }) =>
@@ -317,6 +290,7 @@ const createSelectionStore = <TRow>(
     const adapter = ctx.adapter();
     const { signal } = requests;
     const since = changes;
+    const found = new Map<string, PathKey>();
     const pages: Promise<void>[] = [];
     for (let i = 0; i < ids.length; i += IDS_PER_REQUEST) {
       const page = ids.slice(i, i + IDS_PER_REQUEST);
@@ -325,38 +299,40 @@ const createSelectionStore = <TRow>(
           ? { kind: "cursor", direction: "next", limit: page.length }
           : { kind: "offset", offset: 0, limit: page.length }
       ) satisfies Range;
-      pages.push(
-        fetch
-          .aux("resolve-paths", "aux", signal, (s, reason) =>
-            adapter.getRows({ filter: { kind: "id-in", ids: page }, range }, { signal: s, reason }),
-          )
-          .then((answer) => {
-            if (!signal.aborted && answer.ok && answer.value.kind === "flat") {
-              noteAux(answer.value.rows, since);
-            }
-          }),
-      );
+      const read = async (): Promise<void> => {
+        const answer = await fetch.aux("resolve-paths", "aux", signal, (s, reason) =>
+          adapter.getRows({ filter: { kind: "id-in", ids: page }, range }, { signal: s, reason }),
+        );
+        if (signal.aborted || !answer.ok || answer.value.kind !== "flat") return;
+        noteAux(answer.value.rows, since);
+        for (const row of answer.value.rows) found.set(ctx.getRowId(row), pathOfRow(row));
+      };
+      pages.push(read());
     }
     await Promise.all(pages);
     if (signal.aborted || !ctx.isLive()) return;
-    place(ids);
+    place(found.keys(), (id) => found.get(id)!);
     setResolving(false);
   };
 
   // ─── Writing ─────────────────────────────────────────────────────────────────
-  /** `anchorId`: undefined keeps the anchor, null removes it. `counted`: the exact new count. */
+  /** `anchorId`: undefined keeps the anchor, null removes it. `known`: the view shows every row that changes. */
   const write = (
     next: Selection<TRow>,
     source: Source,
     anchorId?: string | null,
-    counted?: number,
+    known = false,
   ): void => {
     const { selection: previous, selectionAnchorId } = store.getSnapshot();
     const anchor = anchorId === undefined ? selectionAnchorId : (anchorId ?? undefined);
     const same = selectionsEqual(previous, next);
     if (same && anchor === selectionAnchorId) return;
     // Before the publication, so that its listeners read it.
-    if (!same && counted !== undefined) recount = { selection: next, value: counted };
+    if (!same && known && recount?.selection === previous) {
+      // The server's count moves with the rows; the same total on both sides cancels out.
+      const size = (s: Selection<TRow>): number => countOf(s, 2 ** 52, 0).value;
+      recount = { selection: next, value: recount.value + size(next) - size(previous) };
+    }
     store.update(({ selectionAnchorId: _was, ...s }) => ({
       ...s,
       selection: same ? previous : next,
@@ -369,18 +345,13 @@ const createSelectionStore = <TRow>(
 
   const setRows = (ids: readonly string[], on: boolean, o: SelectRowsOptions = {}): void => {
     if (deps.isDestroyed() || (ids.length === 0 && !o.replace)) return;
-    const previous = get();
-    const refs = [...new Set(ids)].map((id) => ({ id, parent: pathOf(id) }));
-    const next = setIds(o.replace ? none() : previous, refs, on);
-    // The server's count stays exact while only rows change that the view shows to match.
-    let counted: number | undefined;
-    if (!o.replace && recount?.selection === previous && ids.every(isFresh)) {
-      counted = recount.value;
-      for (const { id, parent } of refs) {
-        counted += Number(isSelected(next, id, parent)) - Number(isSelected(previous, id, parent));
-      }
-    }
-    write(next, "api", o.anchorId ?? ids[ids.length - 1] ?? null, counted);
+    const refs = ids.map((id) => ({ id, parent: pathOf(id) }));
+    write(
+      setIds(o.replace ? none() : get(), refs, on),
+      "api",
+      o.anchorId ?? ids[ids.length - 1] ?? null,
+      !o.replace && ids.every(isFresh),
+    );
   };
 
   const invalid = (message: string): AdapterResult<never> => err(gridError("validation", message));
@@ -396,12 +367,38 @@ const createSelectionStore = <TRow>(
     return repathIds({ ...s, scope: scopeNow(), groupBy }, paths);
   };
 
+  /** A saved selection under the committed query; `cleared` when it could not be kept. */
+  const restore = (raw: GridStateSelection<TRow>) => {
+    let next = none();
+    let described = false;
+    if (!("kind" in raw)) {
+      const parsed = deserialize(raw, next.scope);
+      described = !parsed.ok || needsMaterialisation(parsed.value);
+      if (parsed.ok) next = parsed.value;
+      if (next.rules.size > 0 && regrouped(next)) next = fromIds(next.include.keys());
+      // Counts of another session say nothing about this one.
+      const rules = [...next.rules].map(([k, r]) => [k, { ...r, dataVersion: -1 }] as const);
+      next = { ...next, rules: new Map(rules) };
+    } else if (raw.kind === "explicit") next = fromIds(raw.rowIds);
+    else {
+      described = true;
+      if (filtersCanonicallyEqual(raw.scope.filter, next.scope.filter)) {
+        next = { ...selectAll(next), exclude: fromIds(raw.excludedRowIds).include };
+      }
+    }
+    if (next.base === "all" && !ctx.capabilities().selectAllAcrossPages) next = none();
+    const dropped: readonly SelectionDroppedPart[] = [];
+    const selection = rehome(next);
+    return { selection, dropped, cleared: described && !needsMaterialisation(selection) };
+  };
+
   const self: ScopedSelectionStore<TRow> = {
     get,
     set: (next, source) => write(next, source),
     save: () => serialize(get()),
     start() {
-      cancelRequests();
+      requests.abort();
+      requests = new AbortController();
       // No patch was heard while the grid did not run: what lands now tells.
       if (ctx.adapter().subscribe) self.countsStale();
       else askCount();
@@ -410,20 +407,21 @@ const createSelectionStore = <TRow>(
     countsStale() {
       outdate();
       seen.clear();
-      owed = true;
+      askCount();
     },
     noteRows(landed) {
+      changes += 1;
       const ids: string[] = [];
       const selection = get();
       for (const row of landed) {
         const id = ctx.getRowId(row);
         if (!has(id, selection)) continue;
-        touch(id, row);
+        rows.set(id, row);
         seen.add(id);
         ids.push(id);
       }
       place(ids);
-      answered();
+      askCount();
     },
     noteGroups(scope, groups) {
       if (fetch.isOutdated()) return;
@@ -439,7 +437,7 @@ const createSelectionStore = <TRow>(
           ),
         ),
       );
-      answered();
+      askCount();
     },
     notePatch(patch) {
       changes += 1;
@@ -447,23 +445,9 @@ const createSelectionStore = <TRow>(
       if (patch.kind === "group-update") {
         const { pathKey, rowCount } = patch;
         if (rowCount === undefined) return;
-        const current = version;
-        outdate();
-        seen.clear();
-        // Its own rule has a new count; those above and below it may have one that nobody told.
-        const rules = new Map<PathKey, GroupRule>();
-        for (const [key, rule] of selection.rules) {
-          const own = key === pathKey;
-          const near = isSameOrAncestorKey(key, pathKey) || isSameOrAncestorKey(pathKey, key);
-          const holds = own || (!near && rule.dataVersion === current);
-          rules.set(key, {
-            ...rule,
-            ...(own && { count: rowCount }),
-            ...(holds && { dataVersion: version }),
-          });
-        }
-        if (rules.size > 0) amend({ ...selection, rules });
-        askCount();
+        // The groups above and below it may have other counts too, and nobody told.
+        self.countsStale();
+        amend(refreshCounts(selection, [{ pathKey, rowCount, dataVersion: version }]));
         return;
       }
       const { rowId, kind } = patch;
@@ -484,78 +468,43 @@ const createSelectionStore = <TRow>(
           kind !== "cell-update"
             ? patch.row
             : before && ({ ...before, [patch.field]: patch.value } as TRow);
-        touch(rowId, row);
-        if (row !== undefined) place([rowId], () => pathOfRow(row));
+        if (row === undefined) return;
+        rows.set(rowId, row);
+        place([rowId], () => pathOfRow(row));
       }
     },
-    rescope(facets) {
+    onQueryCommitted: ({ facets }) => self.change(facets)(),
+    change(facets, saved) {
       const previous = get();
-      const { selection, dropped } = onQueryChange(
-        previous,
-        facets,
-        scopeNow(),
-        groupByNow(),
-        policy,
-        (id) => {
+      const restored = saved && restore(saved);
+      const { selection, dropped } =
+        restored ??
+        onQueryChange(previous, facets, scopeNow(), groupByNow(), policy, (id) => {
           const row = rows.get(id);
           return row === undefined ? "pending" : pathOfRow(row);
-        },
-      );
-      const scoped = facets.some((f) => f === "filter" || f === "search" || f === "params");
-      const changed =
-        dropped.some((part) => part !== "range") || (scoped && needsMaterialisation(previous));
-      return { selection, changed, scoped, dropped };
-    },
-    onQueryCommitted({ facets }) {
-      const previous = get();
-      const rescoped = self.rescope(facets);
-      // The reset that follows publishes: an unchanged membership needs no publication of its own.
-      if (rescoped.changed) store.update((s) => ({ ...s, selection: rescoped.selection }));
-      else store.mutate((s) => void (s.selection = rescoped.selection));
-      self.adopted(previous, "view-change", rescoped);
-    },
-    adopted(previous, source, rescoped) {
-      const selection = get();
-      const { changed, scoped, dropped } = rescoped ?? {
-        changed: !selectionsEqual(previous, selection),
-        scoped: true,
-        dropped: [],
-      };
+        });
+      const narrowed = dropped.some((part) => part !== "range");
+      const scoped =
+        restored !== undefined ||
+        facets.some((facet) => facet === "filter" || facet === "search" || facet === "params");
+      const changed = restored
+        ? !selectionsEqual(previous, selection)
+        : narrowed || (scoped && needsMaterialisation(previous));
+      if (changed) store.mutate((s) => void (s.selection = selection));
+      else amend(selection);
       if (scoped) outdate();
-      if (!changed && recount?.selection === previous) recount = { ...recount, selection };
-      cancelRequests();
-      retain();
-      if (changed) {
-        events.selectionChange.emit({ selection, previousSelection: previous, source });
-      }
-      if (dropped.some((part) => part !== "range")) events.selectionNarrowed.emit({ dropped });
-      askCount();
-      void resolvePaths();
-    },
-    restore(raw) {
-      let next = none();
-      let described = false;
-      if (!("kind" in raw)) {
-        const parsed = deserialize(raw, next.scope);
-        described = !parsed.ok || needsMaterialisation(parsed.value);
-        if (parsed.ok) next = parsed.value;
-        if (next.rules.size > 0) {
-          // Counts of another session say nothing about this one.
-          const rules = [...next.rules].map(([k, r]) => [k, { ...r, dataVersion: -1 }] as const);
-          next = regrouped(next)
-            ? fromIds(next.include.keys())
-            : { ...next, rules: new Map(rules) };
+      requests.abort();
+      requests = new AbortController();
+      return () => {
+        retain();
+        if (changed) {
+          const source = saved && !restored?.cleared ? "state" : "view-change";
+          events.selectionChange.emit({ selection, previousSelection: previous, source });
         }
-      } else if (raw.kind === "explicit") next = fromIds(raw.rowIds);
-      else {
-        described = true;
-        if (filtersCanonicallyEqual(raw.scope.filter, next.scope.filter)) {
-          next = { ...selectAll(next), exclude: fromIds(raw.excludedRowIds).include };
-        }
-      }
-      if (next.base === "all" && !ctx.capabilities().selectAllAcrossPages) next = none();
-      next = rehome(next);
-      return { selection: next, cleared: described && !needsMaterialisation(next) };
+        if (narrowed && !restored) events.selectionNarrowed.emit({ dropped });
+        askCount();
+        void resolvePaths();
+      };
     },
     exportPayload() {
       const selection = get();

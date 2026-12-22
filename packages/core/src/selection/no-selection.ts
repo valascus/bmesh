@@ -37,14 +37,7 @@ export const noSelection: SelectionModel = {
       notePatch: nothing,
       noteGroups: nothing,
       onQueryCommitted: nothing,
-      adopted: nothing,
-      rescope: () => ({
-        selection: nothingSelected(),
-        changed: false,
-        scoped: false,
-        dropped: [],
-      }),
-      restore: () => ({ selection: nothingSelected(), cleared: false }),
+      change: () => nothing,
       exportPayload: () => ok({ selection: { kind: "explicit", rowIds: [] } }),
       api: {
         getSelection: nothingSelected,

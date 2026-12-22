@@ -51,10 +51,7 @@ export interface ApplyStateDeps<TRow> {
     LegacyProjection<TRow>,
     "expandedDetail" | "assignExpandedDetail" | "republish" | "pinnedTop" | "pinnedBottom"
   >;
-  readonly selection: Pick<
-    ScopedSelectionStore<TRow>,
-    "get" | "save" | "restore" | "rescope" | "adopted"
-  >;
+  readonly selection: Pick<ScopedSelectionStore<TRow>, "save" | "change">;
   readonly store: {
     getSnapshot(): GridSnapshot<TRow>;
     update(updater: (s: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
@@ -226,7 +223,6 @@ export const createApplyState = <TRow>(
     const previousGroupBy = query.desired().groupBy;
     const previousAggregations = query.desired().aggregations;
     const previousExpandedDetail = projection.expandedDetail();
-    const previousSelection = selection.get();
     const previousColumns = columns.columnsState();
     columns.setColumnsState(effectiveState.columns);
     const commit = query.assign({
@@ -251,17 +247,16 @@ export const createApplyState = <TRow>(
     }
     // A patch without `selection` is a query change like any other: the policy decides. A saved
     // selection that cannot be kept is cleared (tagged 'view-change' rather than 'state').
-    const rescoped =
+    const announceSelection = selection.change(
+      commit.facets,
       opts?.partial === true && !Object.hasOwn(state, "selection")
-        ? selection.rescope(commit.facets)
-        : undefined;
-    const restored = rescoped ? undefined : selection.restore(effectiveState.selection);
-    const nextSelection = (rescoped ?? restored!).selection;
+        ? undefined
+        : effectiveState.selection,
+    );
     store.update((s) => {
       const next: GridSnapshot<TRow> = {
         ...s,
         columnLayout: columns.layout(),
-        selection: nextSelection,
       };
       if (nextColumnFilters !== undefined) next.columnFilters = nextColumnFilters;
       else delete (next as { columnFilters?: ColumnFiltersState }).columnFilters;
@@ -303,11 +298,7 @@ export const createApplyState = <TRow>(
         source: "state",
       });
     }
-    selection.adopted(
-      previousSelection,
-      rescoped || restored?.cleared ? "view-change" : "state",
-      rescoped,
-    );
+    announceSelection();
     return ok(undefined);
   };
 

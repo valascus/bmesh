@@ -345,8 +345,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     isDestroyed,
   });
   // A saved select-all is honoured only when the adapter supports it; otherwise it is dropped.
-  const restored = selection.restore(initialState?.selection ?? EMPTY_SELECTION_STATE).selection;
-  store.mutate((s) => void (s.selection = restored));
+  selection.change([], initialState?.selection ?? EMPTY_SELECTION_STATE);
 
   // Rows kept outside the cache (INV-8): the selected ids' and the open row's.
   const openRow = () => attachedInteractionOf(api);
