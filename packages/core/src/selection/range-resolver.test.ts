@@ -1107,6 +1107,17 @@ describe("a range is what lay between its ends at the gesture (DV-05-34)", () =>
     const got = await racing((t) => t.remove("r400"));
     expect(got).toEqual({ status: "ok", extra: [], missing: ["r400"] });
   });
+  it("T-RR-13 a whole row that is updated may be somewhere else in the order of the server", async () => {
+    const got = await racing((t) => {
+      const x = t.rows().find((r) => r.id === "r1500")!;
+      const rest = t.rows().filter((r) => r !== x && r.id !== "r400");
+      const gone = t.rows()[400]!;
+      t.set([...rest.slice(0, 500), x, ...rest.slice(500)]);
+      t.patch({ kind: "row-delete", rowId: "r400", row: gone, index: 400 });
+      t.patch({ kind: "row-update", rowId: "r1500", row: { ...x, amount: "7" }, previousRow: x });
+    });
+    expect(got).toMatchObject({ status: "error", extra: [] });
+  });
   it("T-RR-12 a new value of a field that the query does not name changes nothing", async () => {
     const value = (t: Awaited<ReturnType<typeof setup>>, field: "amount" | "side") =>
       t.patch({ kind: "cell-update", rowId: "r400", field, value: "7", previousValue: "x" });

@@ -684,7 +684,8 @@ const createSelectionStore = <TRow>(
           // One that is on display is no row of a gap.
           run.gone.set(patch.rowId, slotOf(patch.rowId) === undefined);
         } else {
-          const shapes = namesField(patch, query.rowKey());
+          // A whole row may also have another place in an order of the server that no sort names.
+          const shapes = patch.kind === "row-update" || namesField(patch, query.rowKey());
           run.moved ||= shapes && patch.kind !== "row-insert";
           run.heard.set(patch.rowId, shapes || run.heard.get(patch.rowId) === true);
         }
