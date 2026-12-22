@@ -657,10 +657,12 @@ export const createEditSession = <TRow>(
 
   /** The server said what a row is; `startedAt` is when it was asked. */
   const rowRead = (rowId: string, row: TRow, startedAt: number): void => {
-    if (!ledger.read(rowId, row, startedAt)) return; // B
     const ending = cellsOf(rowId).filter(
       ({ doubt: each, out, quietSince }) => each && out.size === 0 && quietSince < startedAt, // B, C
     );
+    if (!ledger.read(rowId, row, startedAt, new Set(ending.map(({ column }) => fieldOf(column))))) {
+      return; // B
+    }
     // The grid may drop this answer, or have an older patch to come.
     if (doubted.delete(rowId) || ending.length > 0) push(rowId, row, undefined, startedAt);
     for (const cell of ending) {
@@ -1624,8 +1626,10 @@ export const createEditSession = <TRow>(
       if ((draft ?? next ?? failed) === undefined && !isWaiting) return false;
       announce(editingMessage("editing.discarded", {}, context()));
       if (draft !== undefined) cell.draft = undefined;
-      else if (next !== undefined) cell.next = undefined;
-      else if (failed !== undefined) {
+      else if (next !== undefined) {
+        cell.next = undefined;
+        startFrom(cell, next, next);
+      } else if (failed !== undefined) {
         cell.failed = undefined;
         if (cell.isUnsure || out.size > 0) cell.doubt ??= { value: knownOf(cell), isOwn: false };
         cell.isUnsure = false;

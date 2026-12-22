@@ -33,7 +33,7 @@ interface RowRecord {
   /** The last thing said about each field. */
   readonly said: Map<string, Said>;
   /**
-   * What an answer told, and no live patch yet: a patch that says something else may be older. Gone
+   * What an answer or the end of a doubt told, and no live patch yet: a patch that says something else may be older. Gone
    * once a read and the last patch agree.
    */
   readonly told: Map<string, unknown>;
@@ -64,8 +64,13 @@ export interface RowLedger<TRow> {
     /** The field that was saved. */
     own: string | undefined,
   ): { readonly row: TRow; readonly isNew: boolean; readonly disputed: Disputed };
-  /** A row that was asked for at `startedAt`; false when it does not count. */
-  read(rowId: string, row: TRow, startedAt: number): boolean;
+  /** A row that was asked for at `startedAt`, for these doubts; false when it does not count. */
+  read(
+    rowId: string,
+    row: TRow,
+    startedAt: number,
+    doubts: ReadonlySet<string | undefined>,
+  ): boolean;
   clear(): void;
 }
 
@@ -169,7 +174,7 @@ export const createRowLedger = <TRow>(
       }
       return { row: row as TRow, isNew, disputed: doubts };
     },
-    read(rowId, row, startedAt) {
+    read(rowId, row, startedAt, doubts) {
       const record = records.get(rowId);
       if (record === undefined) return true;
       const values = row as Fields;
@@ -177,7 +182,7 @@ export const createRowLedger = <TRow>(
       const { said, told, queued } = record;
       for (const [field, value] of Object.entries(values)) {
         const last = said.get(field);
-        if (told.has(field)) {
+        if (told.has(field) || (isLive() && doubts.has(field))) {
           if (last?.isPatch && isSame(field, last.value, value)) told.delete(field);
           else told.set(field, value);
         }

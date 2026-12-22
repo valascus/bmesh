@@ -563,6 +563,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     const field = pick(FIELDS);
     let value = valueFor(field);
     while (!isValid(value)) value = valueFor(field);
+    if (value === before[field]) return;
     const row: Item = { ...before, [field]: value };
     h.server.rows[h.server.rows.indexOf(before)] = row;
     record(row);
@@ -740,7 +741,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       if (failed.length === 0) return;
       const { rowId, columnId } = pick(failed);
       const entry = of(keyOf(rowId, columnId));
-      if (entry.checking !== undefined) entry.checking = undefined;
+      if (entry.checking !== undefined) entry.checking = entry.draft = undefined;
       else if (entry.draft !== undefined) entry.draft = undefined;
       else if (entry.sent?.waits) {
         const { value } = flightOn(keyOf(rowId, columnId))!.request;
@@ -797,6 +798,10 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       if (found.length === 0) return;
       const { rowId, columnId } = pick(found);
       log.push(`give up ${keyOf(rowId, columnId)}`);
+      // From here on nobody remembers whose these are.
+      for (const sent of committed) {
+        if (sent.startsWith(`${keyOf(rowId, columnId)}=`)) others.add(sent);
+      }
       if (h.session.discard(rowId, columnId)) reach("the user gives up waiting");
     },
     delay,
@@ -907,7 +912,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
         problems.push(`${keyOf(rowId, columnId)} is saved, and the grid does not have it`);
       }
     }
-    if (h.api.getSnapshot().queryState.kind === "success") gone.clear();
+    for (const id of gone) if (!isVisible(id)) gone.delete(id);
     await checkQuiet();
   };
 
