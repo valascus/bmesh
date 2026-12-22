@@ -143,6 +143,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     readonly count: number | undefined;
     readonly places: ReadonlyMap<string, number>;
   }[] = [];
+  /** No page has been answered that is still wanted: a scroll drops those of before it. */
+  const isUntold = (): boolean => told.every(({ signal }) => signal.aborted);
   let torn = false;
   /** The size of the list before that newer one, and the rows that it has more: they do not show. */
   let cap: number | undefined;
@@ -437,8 +439,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const refreshes = taken !== undefined || (isRestart(reason) && !confirms);
     /** Nothing of the view has been answered, not even a page that waits for the others. */
     const isFresh = (): boolean =>
-      told.every((page) => page.signal.aborted) &&
-      !(query.isGrouped() ? groupTree.hasRoot() : fetch.hasData());
+      isUntold() && !(query.isGrouped() ? groupTree.hasRoot() : fetch.hasData());
     let tries = 1;
     const at = frame;
     /** The list was asked for in another state, or nobody waits for the page: it tells nothing. */
@@ -862,6 +863,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     }
     if (opening && isAsking()) return;
     const error = fetchError();
+    // Scrolled away before any of it landed: it goes on with the pages that are on screen now.
+    if (!error && isUntold()) return;
     const was = taken;
     if (error) {
       giveBack(was);
