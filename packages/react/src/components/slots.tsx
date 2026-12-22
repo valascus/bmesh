@@ -112,32 +112,22 @@ export const resolveGridState = <TRow,>(
   if (queryState.kind === "loading" && rowCount === 0) {
     return { kind: "loading", content: slots?.renderLoading?.() ?? <LoadingSkeleton /> };
   }
-  if (queryState.kind === "error") {
-    const retry = input.retry ?? (() => undefined);
-    const context: GridErrorRenderContext = {
-      error: queryState.error,
-      retry,
-      hasRows: rowCount > 0,
-    };
-    return {
-      kind: "error",
-      content: slots?.renderError?.(context) ?? (
-        <ErrorBanner error={queryState.error} retry={input.retry} />
-      ),
-    };
-  }
+  const isError = queryState.kind === "error";
   // INV-15: some window blocks failed while rows are on screen: an inline "Try again" row.
-  if (
-    (queryState.kind === "success" || queryState.kind === "refreshing") &&
-    queryState.blockError !== undefined
-  ) {
-    const retry = input.retry ?? (() => undefined);
-    const context: GridErrorRenderContext = { error: queryState.blockError, retry, hasRows: true };
+  const error = isError
+    ? queryState.error
+    : queryState.kind === "loading" || queryState.kind === "idle"
+      ? undefined
+      : queryState.blockError;
+  if (error !== undefined) {
+    const context: GridErrorRenderContext = {
+      error,
+      retry: input.retry ?? (() => undefined),
+      hasRows: !isError || rowCount > 0,
+    };
     return {
       kind: "error",
-      content: slots?.renderError?.(context) ?? (
-        <ErrorBanner error={queryState.blockError} retry={input.retry} />
-      ),
+      content: slots?.renderError?.(context) ?? <ErrorBanner error={error} retry={input.retry} />,
     };
   }
   if (queryState.kind === "success" && rowCount === 0) {

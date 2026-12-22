@@ -11,7 +11,6 @@ import {
   type RowFormatConfig,
   type ViewportState,
 } from "@bmesh/core";
-import { computeAriaColIndex } from "../aria/aria-attrs";
 import { formatContextOf } from "../rendering/format-context";
 import { cellConfigOf, overlayOf } from "./body/custom-cell";
 import { computeHorizontalWindow, useScrollXPane } from "./horizontal-window";
@@ -62,6 +61,9 @@ export const PinnedRowPanel = <TRow,>({
     horizontalWindow.firstIndex,
     horizontalWindow.lastIndex + 1,
   );
+  // `aria-colindex` of the first main and the first end-pinned column.
+  const firstMain = 1 + columnLayout.visibleStart.length;
+  const firstEnd = firstMain + columnLayout.visibleMain.length;
   const formatContext = formatContextOf(snapshot);
   const renderGridCell = (row: TRow, column: NormalizedColumn<TRow>, ariaColIndex: number) => {
     const value =
@@ -117,16 +119,7 @@ export const PinnedRowPanel = <TRow,>({
             >
               <PinnedColumnPane side="start">
                 {columnLayout.visibleStart.map((column, columnIndex) =>
-                  renderGridCell(
-                    row,
-                    column,
-                    computeAriaColIndex({
-                      pane: "start",
-                      index: columnIndex,
-                      visibleStartCount: columnLayout.visibleStart.length,
-                      visibleMainCount: columnLayout.visibleMain.length,
-                    }),
-                  ),
+                  renderGridCell(row, column, 1 + columnIndex),
                 )}
               </PinnedColumnPane>
               <div className="bmesh-row-main bmesh-pinned-row-main">
@@ -147,13 +140,7 @@ export const PinnedRowPanel = <TRow,>({
                       {renderGridCell(
                         row,
                         column,
-                        computeAriaColIndex({
-                          pane: "main",
-                          index: columnIndex,
-                          mainFirstIndex: horizontalWindow.firstIndex,
-                          visibleStartCount: columnLayout.visibleStart.length,
-                          visibleMainCount: columnLayout.visibleMain.length,
-                        }),
+                        firstMain + horizontalWindow.firstIndex + columnIndex,
                       )}
                     </div>
                   ))}
@@ -161,16 +148,7 @@ export const PinnedRowPanel = <TRow,>({
               </div>
               <PinnedColumnPane side="end">
                 {columnLayout.visibleEnd.map((column, columnIndex) =>
-                  renderGridCell(
-                    row,
-                    column,
-                    computeAriaColIndex({
-                      pane: "end",
-                      index: columnIndex,
-                      visibleStartCount: columnLayout.visibleStart.length,
-                      visibleMainCount: columnLayout.visibleMain.length,
-                    }),
-                  ),
+                  renderGridCell(row, column, firstEnd + columnIndex),
                 )}
               </PinnedColumnPane>
             </div>

@@ -63,6 +63,50 @@ const snapshot: GridSnapshot<Row> = {
 };
 
 describe("<PinnedRowPanel>", () => {
+  it("counts aria-colindex from 1 over the pinned panes and the scrolled main pane", () => {
+    const columnOf = (id: string): NormalizedColumn<Row> => ({
+      kind: "schema",
+      id,
+      copyable: true,
+      column: { id, type: "string" } as never,
+    });
+    const main = Array.from({ length: 10 }, (_, index) => `m${index}`);
+    const ids = ["s0", "s1", ...main, "e0"];
+    render(
+      <PinnedRowPanel
+        position="top"
+        rows={snapshot.pinnedTop}
+        view={{
+          ...snapshot,
+          viewport: { ...snapshot.viewport, scrollLeft: 500, containerWidth: 200 },
+          columnLayout: {
+            visibleStart: ["s0", "s1"].map(columnOf),
+            visibleMain: main.map(columnOf),
+            visibleEnd: [columnOf("e0")],
+            hidden: [],
+            widths: Object.fromEntries(ids.map((id) => [id, 100])),
+            totalWidth: ids.length * 100,
+          },
+        }}
+        getRowId={(row) => row.id}
+        renderCell={(_, columnId) => columnId}
+        prefetchColumns={1}
+      />,
+    );
+    const shown = screen
+      .getAllByRole("gridcell")
+      .map((cell) => [cell.textContent, Number(cell.getAttribute("aria-colindex"))]);
+    expect(shown).toEqual([
+      ["s0", 1],
+      ["s1", 2],
+      ["m4", 7],
+      ["m5", 8],
+      ["m6", 9],
+      ["m7", 10],
+      ["e0", 13],
+    ]);
+  });
+
   it("renders pinned rows with stable panel selectors", () => {
     render(
       <PinnedRowPanel

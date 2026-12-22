@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   ariaBandOffset,
   computeAriaColCount,
-  computeAriaColIndex,
   computeAriaRowCount,
   computeAriaRowIndex,
   computeAriaSort,
@@ -62,21 +61,6 @@ describe("aria-attrs helpers", () => {
 
   it("counts visible start, main, and end columns", () => {
     expect(computeAriaColCount({ start: 2, main: 5, end: 1 })).toBe(8);
-  });
-
-  it("computes 1-based aria-colindex across pinned and horizontally-windowed panes", () => {
-    const counts = { visibleStartCount: 2, visibleMainCount: 10 };
-
-    expect(computeAriaColIndex({ pane: "start", index: 0, ...counts })).toBe(1);
-    expect(
-      computeAriaColIndex({
-        pane: "main",
-        index: 1,
-        mainFirstIndex: 4,
-        ...counts,
-      }),
-    ).toBe(8);
-    expect(computeAriaColIndex({ pane: "end", index: 0, ...counts })).toBe(13);
   });
 
   it("emits valid aria-sort values", () => {
