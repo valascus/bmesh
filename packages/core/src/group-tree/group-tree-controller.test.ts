@@ -39,7 +39,6 @@ const setup = () => {
     retained: () => false,
     isDestroyed: () => false,
     expansionChanged: () => {},
-    rowReplaced: () => {},
   });
   const land = (...groups: GroupRow<Row>[]): void => {
     controller.tree().request(ROOT_PATH_KEY, 0, 1);
@@ -66,8 +65,7 @@ describe("group tree controller", () => {
 
     setKey("q2");
     const { cache } = controller.tree();
-    expect(cache.getCounters()).toMatchObject({ resident: 0, loading: 0 });
-    expect(cache.blocks("q1")).toEqual([]);
+    expect([...cache.blocks("q1"), ...cache.blocks("q2")]).toEqual([]);
     expect(controller.row("a1")).toBeUndefined();
     expect(controller.group(pathKey("A"))).toBeUndefined();
     expect(controller.api.toggleGroup(group("A").id).ok).toBe(false);

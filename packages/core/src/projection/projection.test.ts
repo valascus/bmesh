@@ -174,7 +174,6 @@ const makeProjection = (ctx: ReturnType<typeof setup>, snapRef: { current: GridS
     locate: () => [],
     writeRow: () => false,
     applyStructural: () => ({ invalidatedRangeKeys: [] }),
-    clear: (k) => rowCache.clear(k),
   };
   const virtualizer = createVirtualizer({ rowHeight: ROW_HEIGHT, viewportHeight: 640 });
   const projection = createProjection<Row>({

@@ -1,0 +1,405 @@
+/** Fetch rules that hold for flat and grouped views alike (D-P3-10 to D-P3-13; P4 review, 2026-12-22). */
+import { describe, expect, it } from "vitest";
+import type { Adapter, GetRowsResult } from "../adapter/adapter";
+import type { Query } from "../adapter/query";
+import { createFetchHarness, type FetchHarness } from "./fetch-determinism.harness";
+import {
+  type Row,
+  ROW_PX,
+  makeRows,
+  memory,
+  regionId,
+  overNetwork,
+  stateOf,
+  mount,
+  answer,
+  goTo,
+  kinds,
+  ids,
+  show,
+  swappable,
+  R,
+} from "./group-fetch.harness";
+
+describe("rules shared by flat and grouped views (P4 review)", () => {
+  it("T-BC-15 invalidations faster than the server still load the view, grouped", async () => {
+    let observer: { onInvalidate?: (r?: string) => void } | undefined;
+    const inner = memory(makeRows(3, 2));
+    const net = overNetwork(inner, () => h.scheduler, {});
+    const h: FetchHarness<Row> = createFetchHarness<Row>({
+      adapter: {
+        capabilities: inner.capabilities,
+        columns: inner.columns,
+        getRows: net.getRows,
+        getGroupChildren: net.getGroupChildren!,
+        subscribe: (o) => {
+          observer = o;
+          return () => {};
+        },
+      },
+      getRowId: (r) => r.id,
+      initialViewport: { containerHeight: ROW_PX * 20, rowHeight: ROW_PX },
+      initialState: stateOf(),
+    });
+    await h.settle();
+    for (let i = 0; i < 100; i += 1) {
+      await h.advance(50);
+      observer!.onInvalidate?.("changed");
+    }
+    expect(show(h)).toBe([0, 1, 2].map(regionId).join(","));
+    h.destroy();
+  });
+
+  it("T-BC-15 invalidations faster than the server still load the view, flat", async () => {
+    let observer: { onInvalidate?: (r?: string) => void } | undefined;
+    const inner = memory(makeRows(3, 2));
+    const net = overNetwork(inner, () => h.scheduler, {});
+    const h: FetchHarness<Row> = createFetchHarness<Row>({
+      adapter: {
+        capabilities: inner.capabilities,
+        columns: inner.columns,
+        getRows: net.getRows,
+        subscribe: (o) => {
+          observer = o;
+          return () => {};
+        },
+      },
+      getRowId: (r) => r.id,
+      initialState: stateOf({ groupBy: [] }),
+    });
+    await h.settle();
+    for (let i = 0; i < 100; i += 1) {
+      await h.advance(50);
+      observer!.onInvalidate?.("changed");
+    }
+    expect(ids(h)).toHaveLength(6);
+    h.destroy();
+  });
+
+  it.each([true, false])(
+    "T-BC-15 refresh() faster than the server still updates the view (D-P3-12), grouped: %s",
+    async (grouped) => {
+      const s = swappable([R("a", 0, 1)]);
+      const h = await mount(s.adapter, {
+        network: {},
+        initialState: stateOf({
+          groupBy: grouped ? [{ field: "region" }] : [],
+          expandedGroups: [regionId(0)],
+        }),
+      });
+      await answer(h);
+      expect(h.grid.getRow("a")).toMatchObject({ n: 1 });
+      s.set([R("a", 0, 2)]);
+      for (let i = 0; i < 40; i += 1) {
+        h.grid.refresh();
+        await h.advance(50);
+      }
+      expect(h.grid.getRow("a")).toMatchObject({ n: 2 });
+      h.destroy();
+    },
+  );
+
+  it.each([true, false])(
+    "T-BC-15 cell patches faster than the server still load the view, grouped: %s",
+    async (grouped) => {
+      let push: ((p: unknown) => void) | undefined;
+      const inner = memory(makeRows(3, 2));
+      const net = overNetwork(inner, () => h.scheduler, {});
+      const h: FetchHarness<Row> = createFetchHarness<Row>({
+        adapter: {
+          ...net,
+          capabilities: inner.capabilities,
+          subscribe: (o) => {
+            push = (p) => o.onPatches?.([p as never]);
+            return () => {};
+          },
+        },
+        getRowId: (r) => r.id,
+        initialState: stateOf({ groupBy: grouped ? [{ field: "region" }] : [] }),
+      });
+      await h.settle();
+      for (let i = 0; i < 100; i += 1) {
+        await h.advance(50);
+        push!({ kind: "cell-update", rowId: "0-0", field: "n", value: i + 1, previousValue: i });
+      }
+      expect(h.grid.getSnapshot().queryState.kind).toBe("success");
+      expect(ids(h).length).toBeGreaterThan(0);
+      h.destroy();
+    },
+  );
+
+  it.each([true, false])(
+    "T-BC-16 a row inserted on the server between two pages is not shown twice, grouped: %s",
+    async (grouped) => {
+      const rows = makeRows(1, 400);
+      const s = swappable(rows, { capabilities: { maxPageSize: 50 } });
+      const h = await mount(s.adapter, {
+        network: {},
+        prefetchRows: 0,
+        initialState: stateOf({
+          groupBy: grouped ? [{ field: "region" }] : [],
+          expandedGroups: [regionId(0)],
+        }),
+      });
+      await answer(h, 8);
+      s.set([R("new", 0), ...rows]);
+      await goTo(h, 35);
+      await answer(h, 10);
+      const list = ids(h);
+      expect(list.filter((id, i) => list.indexOf(id) !== i)).toEqual([]);
+      h.destroy();
+    },
+  );
+
+  it.each([true, false])(
+    "T-BC-17 an approximate count that is too high ends at the last row (D-P3-13), grouped: %s",
+    async (grouped) => {
+      const inner = memory(makeRows(1, 30), { capabilities: { totalCount: "approximate" } });
+      const over = (r: GetRowsResult<Row>): GetRowsResult<Row> =>
+        r.ok && r.value.kind === "flat" ? { ok: true, value: { ...r.value, totalCount: 40 } } : r;
+      const h = await mount(
+        {
+          capabilities: inner.capabilities,
+          columns: inner.columns,
+          getRows: async (q) => over(await inner.getRows(q)),
+          getGroupChildren: async (q) => over(await inner.getGroupChildren(q)),
+        },
+        {
+          initialState: stateOf({
+            groupBy: grouped ? [{ field: "region" }] : [],
+            expandedGroups: [regionId(0)],
+          }),
+        },
+      );
+      await answer(h, 8);
+      await goTo(h, 25);
+      await answer(h, 8);
+      expect(kinds(h)).not.toContain("placeholder");
+      h.destroy();
+    },
+  );
+
+  it("T-BC-18 a server that caps its page leaves no slot loading for ever, grouped", async () => {
+    const inner = memory(makeRows(1, 300));
+    const cap = (q: Query<Row>): Query<Row> =>
+      q.range.kind === "offset"
+        ? { ...q, range: { ...q.range, limit: Math.min(30, q.range.limit) } }
+        : q;
+    const h = await mount({
+      capabilities: inner.capabilities,
+      columns: inner.columns,
+      getRows: (q, c) => inner.getRows(cap(q), c),
+      getGroupChildren: (r) =>
+        inner.getGroupChildren({ ...r, range: cap({ range: r.range }).range as never }),
+    });
+    h.grid.toggleGroup(regionId(0));
+    await goTo(h, 25);
+    expect(kinds(h)).not.toContain("placeholder");
+    h.destroy();
+  });
+
+  it("T-BC-18 a server that caps its page leaves no slot loading for ever, flat", async () => {
+    const inner = memory(makeRows(1, 300));
+    const h = await mount(
+      {
+        capabilities: inner.capabilities,
+        columns: inner.columns,
+        getRows: (q) =>
+          inner.getRows({ ...q, range: { ...q.range, limit: Math.min(30, q.range.limit) } }),
+      },
+      { initialState: stateOf({ groupBy: [] }) },
+    );
+    await goTo(h, 25);
+    await answer(h, 10);
+    expect(kinds(h)).not.toContain("placeholder");
+    expect(ids(h)).toContain("0-35");
+    h.destroy();
+  });
+
+  it("T-BC-19 an invalidate keeps the pinned rows on screen, grouped", async () => {
+    let observer: { onInvalidate?: (r?: string) => void } | undefined;
+    const inner = memory(makeRows(3, 2), { pinnedBottom: [R("total", 9)] });
+    const net = overNetwork(inner, () => h.scheduler, {});
+    const h: FetchHarness<Row> = createFetchHarness<Row>({
+      adapter: {
+        ...net,
+        capabilities: inner.capabilities,
+        subscribe: (o) => {
+          observer = o;
+          return () => {};
+        },
+      },
+      getRowId: (r) => r.id,
+      initialState: stateOf(),
+    });
+    await answer(h);
+    const seen = new Set<number>();
+    h.grid.subscribe(() => seen.add(h.grid.getSnapshot().pinnedBottom.length));
+    observer!.onInvalidate?.("changed");
+    await answer(h);
+    expect([...seen]).toEqual([1]);
+    h.destroy();
+  });
+
+  it("T-BC-19 an invalidate keeps the pinned rows on screen, flat", async () => {
+    let observer: { onInvalidate?: (r?: string) => void } | undefined;
+    const inner = memory(makeRows(3, 2), { pinnedBottom: [R("total", 9)] });
+    const net = overNetwork(inner, () => h.scheduler, {});
+    const h: FetchHarness<Row> = createFetchHarness<Row>({
+      adapter: {
+        ...net,
+        capabilities: inner.capabilities,
+        subscribe: (o) => {
+          observer = o;
+          return () => {};
+        },
+      },
+      getRowId: (r) => r.id,
+      initialState: stateOf({ groupBy: [] }),
+    });
+    await answer(h);
+    const seen = new Set<number>();
+    h.grid.subscribe(() => seen.add(h.grid.getSnapshot().pinnedBottom.length));
+    observer!.onInvalidate?.("changed");
+    await answer(h);
+    expect([...seen]).toEqual([1]);
+    h.destroy();
+  });
+
+  /** Rows of one region (or none), changed by `alter` on their way out. */
+  const altered = (
+    rows: readonly Row[],
+    alter: (r: GetRowsResult<Row>, offset: number) => GetRowsResult<Row>,
+    options: Parameters<typeof memory>[1] = {},
+  ): Adapter<Row> => {
+    const inner = memory(rows, options);
+    const offsetOf = (range: Query<Row>["range"]): number =>
+      range.kind === "offset" ? range.offset : 0;
+    return {
+      capabilities: inner.capabilities,
+      columns: inner.columns,
+      getRows: async (q) => alter(await inner.getRows(q), offsetOf(q.range)),
+      getGroupChildren: async (q) => alter(await inner.getGroupChildren(q), offsetOf(q.range)),
+    };
+  };
+  const view = (grouped: boolean) => ({
+    initialState: stateOf({
+      groupBy: grouped ? [{ field: "region" }] : [],
+      expandedGroups: [regionId(0)],
+    }),
+  });
+  const unique = (h: FetchHarness<Row>): boolean => new Set(ids(h)).size === ids(h).length;
+
+  it.each([true, false])(
+    "T-BC-16 a server that repeats a row on two pages for ever causes no loop, grouped: %s",
+    async (grouped) => {
+      // Every page starts with the same row.
+      const repeat = (r: GetRowsResult<Row>): GetRowsResult<Row> =>
+        r.ok && r.value.kind === "flat"
+          ? { ok: true, value: { ...r.value, rows: [R("same", 0), ...r.value.rows.slice(1)] } }
+          : r;
+      const adapter = altered(makeRows(1, 400), repeat, { capabilities: { maxPageSize: 50 } });
+      const h = await mount(adapter, { network: {}, prefetchRows: 0, ...view(grouped) });
+      await answer(h, 8);
+      h.adapter.resetCalls();
+      await goTo(h, 40);
+      await answer(h, 20);
+      expect(h.adapter.calls.length).toBeLessThanOrEqual(4);
+      expect(unique(h)).toBe(true);
+      h.adapter.resetCalls();
+      await answer(h, 20);
+      expect(h.adapter.calls).toEqual([]);
+      h.destroy();
+    },
+  );
+
+  it.each([true, false])(
+    "T-BC-18 a page that stays short is an error to retry, not a loop, grouped: %s",
+    async (grouped) => {
+      const cap = (r: GetRowsResult<Row>): GetRowsResult<Row> =>
+        r.ok && r.value.kind === "flat"
+          ? { ok: true, value: { ...r.value, rows: r.value.rows.slice(0, 10) } }
+          : r;
+      const h = await mount(altered(makeRows(1, 300), cap), view(grouped));
+      await answer(h, 10);
+      const { queryState } = h.grid.getSnapshot();
+      expect(JSON.stringify(queryState)).toContain("maxPageSize");
+      h.adapter.resetCalls();
+      await answer(h, 10);
+      expect(h.adapter.calls).toEqual([]);
+      h.destroy();
+    },
+  );
+
+  it.each([true, false])(
+    "T-BC-18 an exact count that is too high ends at the last row the server has, grouped: %s",
+    async (grouped) => {
+      const over = (r: GetRowsResult<Row>): GetRowsResult<Row> =>
+        r.ok && r.value.kind === "flat" ? { ok: true, value: { ...r.value, totalCount: 45 } } : r;
+      const h = await mount(altered(makeRows(1, 30), over), view(grouped));
+      await answer(h, 10);
+      await goTo(h, 25);
+      expect(kinds(h)).not.toContain("placeholder");
+      expect(ids(h)).toContain("0-29");
+      h.adapter.resetCalls();
+      await answer(h, 10);
+      expect(h.adapter.calls).toEqual([]);
+      h.destroy();
+    },
+  );
+
+  it("T-BC-18 cursor pages of a capping server are completed too", async () => {
+    const inner = memory(makeRows(1, 300), { pagination: "cursor" });
+    const cap = (q: Query<Row>): Query<Row> => ({
+      ...q,
+      range: { ...q.range, limit: Math.min(30, q.range.limit) },
+    });
+    for (const grouped of [true, false]) {
+      const h = await mount(
+        {
+          capabilities: inner.capabilities,
+          columns: inner.columns,
+          getRows: (q) => inner.getRows(cap(q)),
+        },
+        view(grouped),
+      );
+      await answer(h, 10);
+      await goTo(h, 70);
+      await answer(h, 20);
+      expect(kinds(h), `grouped ${grouped}`).not.toContain("placeholder");
+      expect(ids(h), `grouped ${grouped}`).toContain("0-80");
+      h.destroy();
+    }
+  });
+
+  it.each([true, false])(
+    "T-BC-15 a refresh that waits for another one is not lost by a stop or a scroll, grouped: %s",
+    async (grouped) => {
+      const rows = makeRows(1, 2_000);
+      const renamed = (n: number): Row[] => rows.map((r) => ({ ...r, n }));
+      const s = swappable(renamed(1));
+      const h = await mount(s.adapter, { network: {}, ...view(grouped) });
+      await answer(h, 8);
+      s.set(renamed(2));
+      h.grid.refresh();
+      await h.advance(20);
+      h.grid.refresh(); // waits for the first one
+      s.set(renamed(3));
+      h.grid.stop();
+      await h.advance(20);
+      h.grid.start();
+      await answer(h, 8);
+      expect(h.grid.getRow("0-3")).toMatchObject({ n: 3 });
+      h.grid.refresh();
+      await h.advance(20);
+      h.grid.refresh();
+      s.set(renamed(4));
+      await goTo(h, 1_500); // the first one is dropped: its blocks left the window
+      await answer(h, 8);
+      await goTo(h, 0);
+      await answer(h, 8);
+      expect(h.grid.getRow("0-3")).toMatchObject({ n: 4 });
+      h.destroy();
+    },
+  );
+});

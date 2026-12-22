@@ -52,8 +52,6 @@ export interface GroupTreeControllerDeps<TRow> {
   readonly maxBlocks: number;
   readonly retained: (rowId: string) => boolean;
   readonly initialExpansion?: Partial<GroupExpansion> | undefined;
-  /** A row that was already loaded came back as a new object: its mounted cells must repaint. */
-  rowReplaced(rowId: string, previous: TRow, next: TRow): void;
   isDestroyed(): boolean;
   /**
    * The expansion changed: publish the rows and load what became visible. `single` = one group was
@@ -64,8 +62,11 @@ export interface GroupTreeControllerDeps<TRow> {
 
 export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<TRow> {
   tree(): GroupTreeCore<TRow, GroupRow<TRow>>;
-  /** Children the adapter delivered inline with the group; they need no request. */
-  inlineChildren(pathKey: PathKey): GroupChildren<TRow> | undefined;
+  /**
+   * Children the adapter delivered inline with the group; they need no request. `outdated` once a
+   * refresh asked for the group again: its new answer brings the new children.
+   */
+  inlineChildren(pathKey: PathKey): GroupChildren<TRow> | "outdated" | undefined;
   /** The group row at a path key (`undefined` for the root or an unknown group). */
   group(pathKey: PathKey): GroupRow<TRow> | undefined;
   /** True when the scope or one of its ancestors is collapsed. */
@@ -122,8 +123,17 @@ export const createGroupTreeController = <TRow>(
   const pathById = new Map<string, PathKey>();
   /** Counts the children themselves reported, with the epoch of that response. */
   const childReported = new Map<PathKey, { readonly count: number; readonly epoch: number }>();
-  /** Ids (expanded or collapsed) whose group has not been loaded yet. */
-  const waiting = new Set<string>();
+  /** Groups whose inline children are as new as the last refresh. */
+  const freshInline = new Set<PathKey>();
+  /** Ids (expanded or collapsed) whose group has not been loaded yet, with their level. */
+  const waiting = new Map<string, number>();
+  /** An id is opaque: its text tells the level only while its group was never loaded. */
+  const levelOf = (id: string): number => {
+    const pathKey = pathById.get(id);
+    return pathKey === undefined
+      ? (waiting.get(id) ?? groupIdLevel(id))
+      : pathKeyDepth(pathKey) - 1;
+  };
   let expansion: GroupExpansion = { expandedGroups: [] };
 
   const createTree = (state?: ExpansionState): GroupTreeCore<TRow, GroupRow<TRow>> =>
@@ -167,11 +177,12 @@ export const createGroupTreeController = <TRow>(
         ? next.expansionDefaults
         : COLLAPSED;
     const exceptions = new Set<PathKey>();
+    const levels = new Map(waiting);
     waiting.clear();
     const add = (id: string, exceptionUnder: ExpansionDefault): void => {
       const pathKey = pathById.get(id);
       if (pathKey === undefined) {
-        waiting.add(id);
+        waiting.set(id, levels.get(id) ?? groupIdLevel(id));
         return;
       }
       const level = pathKeyDepth(pathKey) - 1;
@@ -208,14 +219,17 @@ export const createGroupTreeController = <TRow>(
     groups.clear();
     pathById.clear();
     childReported.clear();
+    freshInline.clear();
     groupRows.clear();
     dataRows.clear();
   };
 
   /** Ids of loaded groups go back to `waiting` before the nodes are dropped. */
   const requeue = (): void => {
-    for (const id of expansion.expandedGroups) waiting.add(id);
-    for (const id of expansion.collapsedGroups ?? []) waiting.add(id);
+    const ids = [...expansion.expandedGroups, ...(expansion.collapsedGroups ?? [])];
+    const levels = ids.map(levelOf);
+    waiting.clear();
+    ids.forEach((id, i) => waiting.set(id, levels[i]!));
   };
 
   /** Follows the committed query: a new key drops every node and block of the old one. */
@@ -228,10 +242,9 @@ export const createGroupTreeController = <TRow>(
     beforeGroupBy = undefined;
     if (lowest >= 0) {
       beforeGroupBy = expansion;
-      const keep = (ids: readonly string[]) => ids.filter((id) => groupIdLevel(id) < lowest);
+      const keep = (ids: readonly string[]) => ids.filter((id) => levelOf(id) < lowest);
       const expanded = keep(expansion.expandedGroups);
       const collapsed = keep(expansion.collapsedGroups ?? []);
-      waiting.clear();
       publish(expanded, collapsed);
     }
     tree.setQueryKey(query.rowKey());
@@ -297,18 +310,17 @@ export const createGroupTreeController = <TRow>(
       }
       if (previous !== undefined && previous.id !== group.id) pathById.delete(previous.id);
       pathById.set(group.id, pathKey);
-      // New inline children replace the blocks seeded from the old ones.
-      if (group.children !== undefined && previous !== undefined) {
-        tree.cache.markScopeStale(query.rowKey(), pathKey);
+      // New inline children replace the blocks seeded from the old ones, and their count.
+      if (group.children !== undefined) {
+        freshInline.add(pathKey);
+        childReported.delete(pathKey);
+        if (previous !== undefined) tree.cache.markScopeStale(query.rowKey(), pathKey);
       }
       // The children's own total wins when it is as new as this answer, and stands in for a count
       // the adapter does not send. An old 0 becomes unknown, so that the group can grow again.
       const reported = childReported.get(pathKey);
       if (reported === undefined) return;
-      const own = isLeafScope(pathKey)
-        ? group.rowCount
-        : (group.childCount ??
-          (group.children?.kind === "groups" ? group.children.groups.length : undefined));
+      const own = isLeafScope(pathKey) ? group.rowCount : group.childCount;
       if (reported.epoch === epoch) setCount(pathKey, reported.count);
       else if (typeof own !== "number") setCount(pathKey, reported.count || null);
     });
@@ -340,15 +352,8 @@ export const createGroupTreeController = <TRow>(
     rows,
     rowCount,
   ) => {
-    const replaced = rows.flatMap((next) => {
-      const id = ctx.getRowId(next);
-      const previous = rowOf(id);
-      return previous !== undefined && previous !== next ? [{ id, previous, next }] : [];
-    });
     const outcome = tree.resolveRows(scope, blockIndex, epoch, rows, { rowCount });
-    if (outcome !== "applied") return outcome;
-    for (const { id, previous, next } of replaced) deps.rowReplaced(id, previous, next);
-    childReported.set(scope, { count: rowCount, epoch });
+    if (outcome === "applied") childReported.set(scope, { count: rowCount, epoch });
     return outcome;
   };
 
@@ -364,8 +369,7 @@ export const createGroupTreeController = <TRow>(
     offset: number,
   ): GroupRenderRow<TRow> => {
     const group = groups.get(pathKey)!;
-    const posInSet = offset + 1;
-    const setSize = tree.countsOf(scope)?.childCount ?? undefined;
+    const { posInSet, setSize } = tree.positionOf(scope, offset);
     const cached = groupRows.get(pathKey);
     if (
       cached?.group === group &&
@@ -493,7 +497,10 @@ export const createGroupTreeController = <TRow>(
 
   const controller: GroupTreeController<TRow> = {
     tree: () => tree,
-    inlineChildren: (pathKey) => groups.get(pathKey)?.children,
+    inlineChildren(pathKey) {
+      const children = groups.get(pathKey)?.children;
+      return children && (freshInline.has(pathKey) ? children : "outdated");
+    },
     group: (pathKey) => groups.get(pathKey),
     isHidden(pathKey) {
       let key = "";
@@ -515,6 +522,8 @@ export const createGroupTreeController = <TRow>(
         ...(patch.meta !== undefined ? { meta: patch.meta } : {}),
       };
       if (!tree.applyPatch({ ...patch, meta: next }).applied) return false;
+      // The patch is newer than the count the children came with.
+      if (patch.rowCount !== undefined) childReported.delete(patch.pathKey);
       groups.set(patch.pathKey, next);
       return true;
     },
@@ -583,11 +592,7 @@ export const createGroupTreeController = <TRow>(
     },
     revalidate() {
       tree.markAllStale();
-      // Blocks without rows (empty or failed) cannot show anything stale: load them again, so a
-      // group or the group list can grow from 0.
-      for (const block of tree.cache.blocks(query.rowKey())) {
-        if (block.rows.length === 0) tree.cache.remove(block.key);
-      }
+      freshInline.clear();
     },
     dispose() {
       tree.clear();
@@ -655,11 +660,11 @@ export const createGroupTreeController = <TRow>(
     if (value === "expanded") tree.expandAll(level);
     else tree.collapseAll(level);
     const keep = (ids: readonly string[]) =>
-      level === undefined ? [] : ids.filter((id) => groupIdLevel(id) !== level);
+      level === undefined ? [] : ids.filter((id) => levelOf(id) !== level);
     const expanded = keep(expansion.expandedGroups);
     const collapsed = keep(expansion.collapsedGroups ?? []);
     const kept = new Set([...expanded, ...collapsed]);
-    for (const id of waiting) if (!kept.has(id)) waiting.delete(id);
+    for (const id of waiting.keys()) if (!kept.has(id)) waiting.delete(id);
     publish(expanded, collapsed);
     if (emitIfChanged(previous, "api")) deps.expansionChanged("bulk");
     return ok(undefined);

@@ -102,6 +102,5 @@ export const createBlockCacheView = <TRow>(
       return true;
     },
     applyStructural: (viewKey, patch) => deps.cache().applyStructuralPatch(viewKey, patch),
-    clear: (viewKey) => deps.cache().clear(viewKey),
   };
 };

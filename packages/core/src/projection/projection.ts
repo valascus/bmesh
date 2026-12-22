@@ -34,6 +34,7 @@ import {
   getDetailRowId,
   getRenderRowId,
   insertDetailRows,
+  type DataRenderRow,
   type RenderRow,
   type RenderRowMetrics,
 } from "../grid/render-row";
@@ -385,6 +386,9 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       }
       return { rows, rowIds };
     }
+    const seen = new Set<string>();
+    const isOldCopy = ({ rowId, row }: DataRenderRow<TRow>): boolean =>
+      rowById.has(rowId) && rowById.get(rowId) !== row;
     let cursor = window.firstIndex;
     const fillsHoles = fetch.plannerMode === "random-access" && !query.isGrouped();
     walkEntries((entry, entryRows, start) => {
@@ -405,9 +409,15 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       if (take <= 0) return true;
       const offset = cursor - start;
       for (let i = offset; i < offset + take; i += 1) {
-        const row = entryRows[i]!;
+        let row = entryRows[i]!;
+        // A row shows once: where it landed last, until the other block is read again.
+        if (row.kind === "data" && (seen.has(row.rowId) || isOldCopy(row))) {
+          row = placeholderAt(entry.startIndex + i, "loading");
+        }
+        const rowId = getRenderRowId(row);
+        seen.add(rowId);
         rows.push(row);
-        rowIds.push(getRenderRowId(row));
+        rowIds.push(rowId);
       }
       cursor += take;
       return cursor <= window.lastIndex;
@@ -638,9 +648,12 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
         source: "state",
       });
     },
-    reset() {
-      adapterPinnedTop = [];
-      adapterPinnedBottom = [];
+    reset(kind) {
+      // An invalidated view keeps what is on screen until the answer replaces it.
+      if (kind !== "invalidate") {
+        adapterPinnedTop = [];
+        adapterPinnedBottom = [];
+      }
       rowById.clear();
       renderRowById.clear();
     },

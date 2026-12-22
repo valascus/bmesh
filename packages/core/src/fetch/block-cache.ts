@@ -260,6 +260,8 @@ export interface CreateBlockCacheOptions<TRow> {
   readonly getRowId: (row: TRow) => string;
   /** Diagnostics: called once for every block removed by `evict()` (not by clear, abort or a key swap). */
   readonly onEvict?: (block: Block<TRow>) => void;
+  /** A landing block showed that ready blocks are out of date: they are stale now (see `resolve`). */
+  readonly onOutdated?: () => void;
 }
 
 export interface BlockCache<TRow> {
@@ -270,7 +272,11 @@ export interface BlockCache<TRow> {
    * queryKey other than the current one makes that key current (see `setQueryKey`).
    */
   request(key: BlockKey, epoch: number): boolean;
-  /** Applies only if the block is `loading` at `epoch` under the current queryKey (INV-3). */
+  /**
+   * Applies only if the block is `loading` at `epoch` under the current queryKey (INV-3). A ready
+   * block that still holds one of the landing rows was read before the server moved it: it becomes
+   * `stale`, once per block until `recheck()`, so a server that repeats rows cannot cause a loop.
+   */
   resolve(key: BlockKey, epoch: number, rows: readonly TRow[]): BlockSettleOutcome;
   /**
    * Scopes the error to this block (INV-15), under the same match rule as `resolve`. Rows of a
@@ -284,8 +290,8 @@ export interface BlockCache<TRow> {
   abort(key: BlockKey): boolean;
   /**
    * Refresh revalidate (D-27): ready and error blocks with rows become `stale` and keep their rows;
-   * in-flight blocks are invalidated so their responses drop (T-BC-06). Ready blocks without rows
-   * are dropped: rows may have appeared there since.
+   * in-flight blocks are invalidated so their responses drop (T-BC-06). Blocks without rows are
+   * dropped: rows may have appeared there since, and an error may be gone.
    */
   markAllStale(queryKey: string): void;
   /**
@@ -327,6 +333,8 @@ export interface BlockCache<TRow> {
   evict(): readonly Block<TRow>[];
   get(key: BlockKey): Block<TRow> | undefined;
   stateOf(key: BlockKey): BlockState;
+  /** The user moved on (a scroll, an expansion): blocks may be found out of date again. */
+  recheck(): void;
   /** Blocks of a key (and optionally one scope), ordered by scope then blockIndex. */
   blocks(queryKey: string, scope?: BlockScope): readonly Block<TRow>[];
   /** Patch map: every resident location of `rowId`, O(1). */
@@ -357,26 +365,36 @@ interface Location<TRow> {
 
 const idOf = (k: BlockKey): string => `${k.queryKey}\u0000${k.scope}\u0000${k.blockIndex}`;
 
-/**
- * Creates the pure block cache (§7.3). Blocks are keyed by `(queryKey, scope, blockIndex)` and
- * carry state, epoch, rows, version and an LRU tick. See {@link BlockCache} for the rules.
- */
-export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): BlockCache<TRow> => {
+/** Members only `createBlockCache` adds; the grid runs on the core alone, so it does not ship them. */
+type BlockCacheExtras = "isPinned" | "writeRow" | "getCounters";
+
+/** The block cache the grid runs on. */
+export type BlockCacheCore<TRow> = Omit<BlockCache<TRow>, BlockCacheExtras>;
+
+/** What the extras of `createBlockCache` read of the core. */
+interface BlockCacheInternals<TRow> {
+  readonly entries: ReadonlyMap<string, Entry<TRow>>;
+  readonly patchMap: ReadonlyMap<string, readonly Location<TRow>[]>;
+  isPinned(key: BlockKey): boolean;
+}
+
+const isResident = <TRow>(e: Entry<TRow>): boolean => e.state !== "loading" || e.rows.length > 0;
+
+/** `createBlockCache` without its extras. No side effects. */
+export const createBlockCacheCore = <TRow>(
+  opts: Omit<CreateBlockCacheOptions<TRow>, "onEvict">,
+): BlockCacheCore<TRow> & { readonly internals: BlockCacheInternals<TRow> } => {
   const maxBlocks = opts.policy.maxBlocks;
   const entries = new Map<string, Entry<TRow>>();
   const patchMap = new Map<string, Location<TRow>[]>();
-  const evictedIds = new Set<string>();
+  /** Blocks a landing already found out of date, see `resolve`. */
+  const rechecked = new Set<string>();
   let pinned = new Set<string>();
   let tick = 0;
   let current: string | undefined;
   let lastGood: string | undefined;
-  let evictedCount = 0;
-  let refetchAfterEviction = 0;
-  let staleDropped = 0;
 
   const view = (e: Entry<TRow>): Block<TRow> => e;
-
-  const isResident = (e: Entry<TRow>): boolean => e.state !== "loading" || e.rows.length > 0;
 
   const unindex = (e: Entry<TRow>): void => {
     for (const row of e.rows) {
@@ -405,7 +423,30 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
 
   const dropKey = (queryKey: string): void => {
     for (const e of entries.values()) if (e.key.queryKey === queryKey) remove(e);
-    for (const id of evictedIds) if (id.startsWith(`${queryKey}\u0000`)) evictedIds.delete(id);
+  };
+
+  /** Ready blocks that hold a row which has just landed elsewhere were read before it moved. */
+  const outdateCopies = (landed: Entry<TRow>): void => {
+    let found = false;
+    for (const row of landed.rows) {
+      for (const { entry } of patchMap.get(opts.getRowId(row))!) {
+        if (entry === landed || entry.state !== "ready") continue;
+        if (entry.key.queryKey !== current || rechecked.has(entry.id)) continue;
+        rechecked.add(entry.id);
+        entry.state = "stale";
+        found = true;
+      }
+    }
+    if (found) opts.onOutdated?.();
+  };
+
+  const abortEntry = (e: Entry<TRow>): void => {
+    if (e.rows.length > 0) {
+      e.state = "stale";
+      delete e.error;
+    } else {
+      remove(e);
+    }
   };
 
   const hasRows = (queryKey: string): boolean => {
@@ -429,13 +470,7 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
         continue;
       }
       // The lastGood key never loads again: in-flight blocks fall back to their rows or go away.
-      if (e.state === "loading") {
-        if (e.rows.length > 0) e.state = "stale";
-        else remove(e);
-      }
-    }
-    for (const id of evictedIds) {
-      if (!id.startsWith(`${current}\u0000`)) evictedIds.delete(id);
+      if (e.state === "loading") abortEntry(e);
     }
   };
 
@@ -446,12 +481,11 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
     return e;
   };
 
-  const abortEntry = (e: Entry<TRow>): void => {
-    if (e.rows.length > 0) {
-      e.state = "stale";
-      delete e.error;
-    } else {
-      remove(e);
+  const markStale = (queryKey: string, scope?: BlockScope): void => {
+    for (const e of entries.values()) {
+      if (e.key.queryKey !== queryKey || (scope !== undefined && e.key.scope !== scope)) continue;
+      // Without rows there is nothing to keep: a refresh checks an empty block and retries an error.
+      abortEntry(e);
     }
   };
 
@@ -470,17 +504,13 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
         delete e.error;
         return true;
       }
-      if (evictedIds.delete(id)) refetchAfterEviction += 1;
       entries.set(id, { id, key, state: "loading", epoch, rows: [], version: 0, lastTouch: tick });
       return true;
     },
 
     resolve(key, epoch, rows) {
       const e = matches(key, epoch);
-      if (!e) {
-        staleDropped += 1;
-        return "stale-dropped";
-      }
+      if (!e) return "stale-dropped";
       unindex(e);
       e.rows = [...rows];
       e.state = "ready";
@@ -493,15 +523,13 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
         dropKey(lastGood);
         lastGood = undefined;
       }
+      outdateCopies(e);
       return "applied";
     },
 
     reject(key, epoch, error) {
       const e = matches(key, epoch);
-      if (!e) {
-        staleDropped += 1;
-        return "stale-dropped";
-      }
+      if (!e) return "stale-dropped";
       if (error.kind === "aborted") {
         abortEntry(e);
         return "aborted";
@@ -518,30 +546,11 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
       return true;
     },
 
-    markScopeStale(queryKey, scope) {
-      for (const e of entries.values()) {
-        if (e.key.queryKey !== queryKey || e.key.scope !== scope) continue;
-        if (e.rows.length > 0) {
-          e.state = "stale";
-          delete e.error;
-        } else if (e.state === "loading") {
-          remove(e);
-        }
-      }
-    },
+    markScopeStale: markStale,
 
     markAllStale(queryKey) {
-      for (const e of entries.values()) {
-        if (e.key.queryKey !== queryKey) continue;
-        if (e.rows.length > 0) {
-          e.state = "stale";
-          delete e.error;
-        } else if (e.state === "loading" || e.state === "ready") {
-          // An empty ready block says "no rows here", which is what a refresh re-checks.
-          remove(e);
-        }
-        // An error block without rows stays `error`: it is re-requested like a stale one.
-      }
+      rechecked.clear();
+      markStale(queryKey);
     },
 
     markRangeStale(queryKey, scope, from, to) {
@@ -573,7 +582,7 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
       if (queryKey === undefined) {
         entries.clear();
         patchMap.clear();
-        evictedIds.clear();
+        rechecked.clear();
         lastGood = undefined;
         return;
       }
@@ -582,6 +591,8 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
     },
 
     setQueryKey,
+
+    recheck: () => rechecked.clear(),
 
     currentKey: () => current,
 
@@ -596,8 +607,6 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
       pinned = next;
     },
 
-    isPinned: (key) => pinned.has(idOf(key)),
-
     touch(keys) {
       for (const k of keys) {
         const e = entries.get(idOf(k));
@@ -609,25 +618,22 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
 
     evict() {
       let resident = 0;
-      const candidates: Entry<TRow>[] = [];
-      for (const e of entries.values()) {
-        if (!isResident(e)) continue;
-        resident += 1;
-        if (e.state === "loading" || pinned.has(e.id)) continue;
-        if (e.rows.some((row) => opts.retained(opts.getRowId(row)))) continue;
-        candidates.push(e);
-      }
+      for (const e of entries.values()) if (isResident(e)) resident += 1;
+      // `retained` is asked for every row of every candidate: only when over the cap.
       if (resident <= maxBlocks) return [];
+      const candidates = [...entries.values()].filter(
+        (e) =>
+          e.state !== "loading" &&
+          !pinned.has(e.id) &&
+          !e.rows.some((row) => opts.retained(opts.getRowId(row))),
+      );
       candidates.sort((a, b) => a.lastTouch - b.lastTouch);
       const out: Block<TRow>[] = [];
       for (const e of candidates) {
         if (resident <= maxBlocks) break;
         remove(e);
-        evictedIds.add(e.id);
         resident -= 1;
-        evictedCount += 1;
         out.push(view(e));
-        opts.onEvict?.(view(e));
       }
       return out;
     },
@@ -664,6 +670,58 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
       return locs.map((l) => ({ block: view(l.entry), index: l.index }));
     },
 
+    internals: { entries, patchMap, isPinned: (key) => pinned.has(idOf(key)) },
+  };
+};
+
+/**
+ * Creates the pure block cache (§7.3). Blocks are keyed by `(queryKey, scope, blockIndex)` and
+ * carry state, epoch, rows, version and an LRU tick. See {@link BlockCache} for the rules.
+ */
+export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): BlockCache<TRow> => {
+  const { internals, ...core } = createBlockCacheCore(opts);
+  const { entries, patchMap, isPinned } = internals;
+  const evictedIds = new Set<string>();
+  let evicted = 0;
+  let refetchAfterEviction = 0;
+  let staleDropped = 0;
+  const forget = (gone: (id: string) => boolean): void => {
+    for (const id of evictedIds) if (gone(id)) evictedIds.delete(id);
+  };
+  const setQueryKey = (queryKey: string): void => {
+    if (queryKey !== core.currentKey()) forget((id) => !id.startsWith(`${queryKey}\u0000`));
+    core.setQueryKey(queryKey);
+  };
+  const settled = (outcome: BlockSettleOutcome): BlockSettleOutcome => {
+    if (outcome === "stale-dropped") staleDropped += 1;
+    return outcome;
+  };
+
+  return {
+    ...core,
+    setQueryKey,
+    request(key, epoch) {
+      setQueryKey(key.queryKey);
+      const accepted = core.request(key, epoch);
+      if (accepted && evictedIds.delete(idOf(key))) refetchAfterEviction += 1;
+      return accepted;
+    },
+    resolve: (key, epoch, rows) => settled(core.resolve(key, epoch, rows)),
+    reject: (key, epoch, error) => settled(core.reject(key, epoch, error)),
+    clear(queryKey) {
+      core.clear(queryKey);
+      forget((id) => queryKey === undefined || id.startsWith(`${queryKey}\u0000`));
+    },
+    evict() {
+      const out = core.evict();
+      for (const block of out) {
+        evictedIds.add(idOf(block.key));
+        opts.onEvict?.(block);
+      }
+      evicted += out.length;
+      return out;
+    },
+    isPinned,
     writeRow(rowId, row) {
       const locs = patchMap.get(rowId);
       // A row whose id changed is a structural change, not an in-place write.
@@ -691,7 +749,7 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
         loading,
         stale,
         error,
-        evicted: evictedCount,
+        evicted,
         refetchAfterEviction,
         staleDropped,
       };

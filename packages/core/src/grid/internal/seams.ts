@@ -156,7 +156,6 @@ export interface BlockCacheView<TRow> {
   /** In place + `entry.version++` (b2). P1.0: copy-on-write of the entry's rows array. */
   writeRow(rowId: string, row: TRow): boolean;
   applyStructural(viewKey: string, p: Patch<TRow>): { invalidatedRangeKeys: readonly string[] };
-  clear(viewKey?: string): void;
 }
 
 export interface RequestOptions<TRow> {
@@ -164,6 +163,10 @@ export interface RequestOptions<TRow> {
   readonly groupPath?: readonly GroupScopePart<TRow>[] | undefined;
   /** The request left the queue and reached the adapter. */
   readonly onStart?: (() => void) | undefined;
+  /** Block views: a page that stops inside a block is completed (see `fetch/short-page.ts`). */
+  readonly blockSize?: number | undefined;
+  /** The number of items the range is part of, for an answer that does not say it. */
+  readonly expectedCount?: number | undefined;
 }
 
 export interface FetchScheduler<TRow> extends Resettable {
@@ -176,6 +179,16 @@ export interface FetchScheduler<TRow> extends Resettable {
   noteReason(reason: FetchReason): void;
   demand(reason?: FetchReason): void;
   initial(): void;
+  /**
+   * Sends any request of the grid (rows, groups, the children of a row) through the shared
+   * scheduler, with its reason and diagnostics. The caller ends it when it has settled.
+   */
+  track<T>(
+    init: TrackedRequestInit,
+    send: (signal: AbortSignal) => Promise<AdapterResult<T>>,
+    signal: AbortSignal,
+    complete?: (answer: AdapterResult<T>) => AdapterResult<T> | Promise<AdapterResult<T>>,
+  ): { request: TrackedRequest; result: Promise<AdapterResult<T>> };
   request(
     init: TrackedRequestInit,
     q: Query<TRow>,

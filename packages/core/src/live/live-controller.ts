@@ -81,7 +81,10 @@ export const createLiveController = <TRow>(
 
   const applyPatchToCache = (patch: LivePatch<TRow>): void => {
     if (patch.kind === "group-update") {
-      if (deps.updateGroup(patch)) projection.republish();
+      if (!deps.updateGroup(patch)) return;
+      projection.republish();
+      // A group that grew has slots to load; what is loaded is not asked again (D-3).
+      deps.demand({ kind: "invalidate", source: "row", detail: patch.kind });
       return;
     }
     // Grouped views cannot be patched in place — the group tree and aggregations

@@ -298,7 +298,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     initialExpansion: initialState,
     isDestroyed,
     expansionChanged: (kind) => fetch.expansionChanged(kind),
-    rowReplaced,
   });
 
   const projection: LegacyProjection<TRow> = createProjection<TRow>({

@@ -11,11 +11,14 @@ import type { AggregateValue } from "../aggregates/aggregates";
 import {
   DEFAULT_BLOCK_CACHE_POLICY,
   createBlockCache,
+  createBlockCacheCore,
   type Block,
   type BlockCache,
+  type BlockCacheCore,
   type BlockKey,
   type BlockScope,
   type BlockSettleOutcome,
+  type CreateBlockCacheOptions,
   type BlockState,
 } from "../fetch/block-cache";
 import {
@@ -289,7 +292,15 @@ export interface GroupTree<TRow, TMeta = unknown> {
   countsOf(
     pathKey: PathKey,
   ): { readonly rowCount: number | null; readonly childCount: number | null } | undefined;
-  /** `(scope, server offset)` of a resident data row, visible or not. */
+  /** Position of the child group at a server offset; groups that are never rendered do not count. */
+  positionOf(
+    parent: PathKey,
+    offset: number,
+  ): { readonly posInSet: number; readonly setSize: number | undefined };
+  /**
+   * `(scope, server offset)` of a resident data row, visible or not. Of several copies (a row that
+   * moved while only one place was read again) the one on display counts, else the latest one.
+   */
   slotOfRow(rowId: string): { readonly scope: PathKey; readonly offset: number } | undefined;
   /** INV-18: h + d + k + 1 + displayIndex. */
   ariaRowIndex(displayIndex: number, bands: GroupTreeAriaBands): number;
@@ -442,7 +453,10 @@ interface GroupLayout {
   readonly sizes: number[];
   readonly inexact: Uint8Array;
   inexactCount: number;
-  readonly unknownCount: number;
+  /** Server offsets of the loaded groups that are never rendered (INV-16). */
+  readonly hidden: readonly number[];
+  /** The unknown slots make up the sizing floor: they depend on the size of every other slot. */
+  readonly spread: boolean;
   readonly fw: Fenwick;
 }
 
@@ -481,7 +495,12 @@ type GroupTreeExtras =
   | "subscribe";
 
 /** The tree the grid runs on: node store, expansion and index space. */
-export type GroupTreeCore<TRow, TMeta = unknown> = Omit<GroupTree<TRow, TMeta>, GroupTreeExtras>;
+export interface GroupTreeCore<TRow, TMeta = unknown> extends Omit<
+  GroupTree<TRow, TMeta>,
+  GroupTreeExtras | "cache"
+> {
+  readonly cache: BlockCacheCore<GroupTreeEntry<TRow>>;
+}
 
 /** What the extras of `createGroupTree` read of the core. */
 interface GroupTreeInternals<TRow, TMeta> {
@@ -493,7 +512,10 @@ interface GroupTreeInternals<TRow, TMeta> {
 }
 
 /** Called after every change to the index space or a node (`changed`) and for the node itself. */
-interface GroupTreeHooks {
+interface GroupTreeHooks<TRow> {
+  createCache(
+    options: CreateBlockCacheOptions<GroupTreeEntry<TRow>>,
+  ): BlockCacheCore<GroupTreeEntry<TRow>>;
   changed(): void;
   groupChanged(pathKey: PathKey): void;
 }
@@ -501,7 +523,7 @@ interface GroupTreeHooks {
 /** `createGroupTree` without its extras. No side effects. */
 export const createGroupTreeCore = <TRow, TMeta = unknown>(
   options: CreateGroupTreeOptions<TRow, TMeta>,
-  hooks?: GroupTreeHooks,
+  hooks?: GroupTreeHooks<TRow>,
 ): GroupTreeCore<TRow, TMeta> & { readonly internals: GroupTreeInternals<TRow, TMeta> } => {
   const blockSize = options.blockSize ?? DEFAULT_BLOCK_CACHE_POLICY.blockSize;
   const isSentinel =
@@ -513,7 +535,7 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
   const entryId = (e: GroupTreeEntry<TRow>): string =>
     e.kind === "row" ? e.id : `\u0000group:${e.pathKey}`;
   const retained = options.retained;
-  const cache = createBlockCache<GroupTreeEntry<TRow>>({
+  const cache = (hooks?.createCache ?? createBlockCacheCore<GroupTreeEntry<TRow>>)({
     policy: { maxBlocks: options.maxBlocks ?? DEFAULT_BLOCK_CACHE_POLICY.maxBlocks },
     retained: (id) => retained !== undefined && !id.startsWith("\u0000") && retained(id),
     getRowId: entryId,
@@ -581,25 +603,38 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
     return pk === undefined ? undefined : nodes.get(pk);
   };
 
-  /** Resident row entry at `(scope, offset)`, from a block with rows. */
+  /** Resident row entry at `(scope, offset)`; another copy of the row may stand for it. */
   const rowAt = (scope: PathKey, offset: number): { id: string; row: TRow } | undefined => {
     const block = cache.get(keyOf(scope, Math.floor(offset / blockSize)));
     const entry = block?.rows[offset % blockSize];
-    return entry?.kind === "row" ? entry : undefined;
+    if (entry?.kind !== "row") return undefined;
+    const at = locateRow(entry.id);
+    return at?.scope === scope && at.offset === offset ? entry : undefined;
+  };
+
+  /** True when the slot belongs to an open group whose ancestors are open too. */
+  const onDisplay = ({ scope, offset }: { scope: PathKey; offset: number }): boolean => {
+    const rec = nodes.get(scope);
+    return (
+      rec !== undefined && visible(rec) && expandedRec(rec) && offset < (rec.rowCount ?? Infinity)
+    );
   };
 
   /** `(scope, offset)` of a resident data row of the current query, if any. */
   const locateRow = (rowId: string): { scope: PathKey; offset: number } | undefined => {
+    let found: { scope: PathKey; offset: number } | undefined;
+    // The cache lists the copies in the order they landed.
     for (const loc of cache.locate(rowId)) {
       if (loc.block.key.queryKey !== queryKey) continue;
       const scope = loc.block.key.scope;
       if (scope.startsWith("children:")) continue;
-      return {
+      const at = {
         scope: scope === "root" ? ROOT : (scope as PathKey),
         offset: loc.block.key.blockIndex * blockSize + loc.index,
       };
+      if (found === undefined || onDisplay(at) || !onDisplay(found)) found = at;
     }
-    return undefined;
+    return found;
   };
 
   const buildLeaf = (rec: NodeRec<TMeta>): LeafLayout => {
@@ -627,20 +662,37 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
   const buildGroup = (rec: NodeRec<TMeta>): GroupLayout => {
     const n = Math.max(0, rec.childCount ?? 0);
     // Every slot starts unknown; only resident children are visited (10,000 groups, 50 loaded).
-    const sizes = Array.from<number>({ length: n }).fill(unknownSlot(rec.level + 1).size);
+    const sizes = Array.from<number>({ length: n }).fill(0);
     const inexact = new Uint8Array(n).fill(1);
+    const hidden: number[] = [];
     let inexactCount = n;
-    let unknownCount = n;
-    for (const [i, pk] of childIndex.get(rec.pathKey) ?? []) {
+    let unknown = n;
+    let loadedRows = 0;
+    const known = childIndex.get(rec.pathKey);
+    for (const [i, pk] of known ?? []) {
       const child = nodes.get(pk);
       if (child === undefined || i >= n) continue;
       const s = slotOf(child);
       sizes[i] = s.size;
-      unknownCount -= 1;
+      unknown -= 1;
+      loadedRows += s.size;
+      if (child.removed) hidden.push(i);
       if (s.exact) {
         inexact[i] = 0;
         inexactCount -= 1;
       }
+    }
+    // The sizing floor of D-9 (NB-5) is spread over the unknown slots, so a jump lands on the block
+    // that belongs there and not on filler rows after the last group.
+    const spread = unknown > 0 && rec.pathKey !== ROOT && descendantsDefaultExpanded(rec.level);
+    const floor = spread ? (rec.rowCount ?? 0) + n - loadedRows - unknown : 0;
+    const below = Math.max(floor, (unknownSlot(rec.level + 1).size - 1) * unknown);
+    let seen = 0;
+    for (let i = 0; seen < unknown; i += 1) {
+      if (known?.has(i)) continue;
+      const before = Math.floor((seen * below) / unknown);
+      seen += 1;
+      sizes[i] = 1 + Math.floor((seen * below) / unknown) - before;
     }
     return {
       kind: "group",
@@ -649,7 +701,8 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
       sizes,
       inexact,
       inexactCount,
-      unknownCount,
+      hidden: hidden.sort((a, b) => a - b),
+      spread,
       fw: new Fenwick(sizes),
     };
   };
@@ -669,13 +722,7 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
     if (!isLeafLevel(rec) && rec.childCount === null) return asSlot(1, false); // one loading row
     const l = layoutOf(rec);
     if (l.kind === "leaf") return asSlot(l.total, l.exact);
-    let size = l.fw.prefix(l.n);
-    let exact = l.inexactCount === 0;
-    if (rec.pathKey !== ROOT && l.unknownCount > 0 && descendantsDefaultExpanded(rec.level)) {
-      size = Math.max(size, (rec.childCount ?? 0) + (rec.rowCount ?? 0));
-      exact = false;
-    }
-    return asSlot(size, exact);
+    return asSlot(l.fw.prefix(l.n), l.inexactCount === 0);
   };
 
   /** Slot size of a node inside its parent (§7.2 index space). */
@@ -709,6 +756,7 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
         if (delta !== 0) {
           parentLayout.fw.add(i, delta);
           parentLayout.sizes[i] = s.size;
+          if (parentLayout.spread) layouts.delete(rec.parent);
         }
         const was = parentLayout.inexact[i] === 1;
         if (was !== !s.exact) {
@@ -723,6 +771,11 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
   const dirty = (pk: PathKey): void => {
     layouts.delete(pk);
     refreshUp(pk);
+  };
+  /** Rows landed, left or came on display: another copy of a row may count now (`locateRow`). */
+  const rowsMoved = (pk: PathKey): void => {
+    if (held.size + rowChildren.size > 0) gen += 1;
+    else dirty(pk);
   };
 
   const visible = (rec: NodeRec<TMeta>): boolean => {
@@ -827,9 +880,6 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
         childIndex: childIdx,
       };
     }
-    if (r >= l.fw.prefix(l.n)) {
-      return { kind: "loading", displayIndex, scope, key: `${scope}#fill:${r}`, level };
-    }
     const i = l.fw.find(r);
     const rem = r - l.fw.prefix(i);
     const child = childAt(rec.pathKey, i);
@@ -863,7 +913,7 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
       displayIndex,
       scope,
       offset: i,
-      key: `${placeholderKey(scope, i)}#loading`,
+      key: `${placeholderKey(scope, i)}#loading${rem === 1 ? "" : `:${rem}`}`,
       level: level + 1,
     };
   };
@@ -877,11 +927,6 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
 
   const blockState = (scope: PathKey, blockIndex: number): BlockState =>
     cache.stateOf(keyOf(scope, blockIndex));
-
-  const blockCount = (rec: NodeRec<TMeta>): number | undefined => {
-    const n = isLeafLevel(rec) ? rec.rowCount : rec.childCount;
-    return n === null ? undefined : Math.ceil(n / blockSize);
-  };
 
   const windowBlocks = (first: number, last: number): readonly GroupTreeWindowBlock[] => {
     const out: GroupTreeWindowBlock[] = [];
@@ -903,27 +948,8 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
       const row = locate(d);
       if (!row) continue;
       const pk = row.scope === "root" ? ROOT : (row.scope as PathKey);
-      if (row.kind === "loading") {
-        if (row.offset !== undefined) {
-          want(pk, Math.floor(row.offset / blockSize)); // unknown child: its parent's block
-          continue;
-        }
-        const rec = nodes.get(pk);
-        if (!rec) continue;
-        const count = blockCount(rec);
-        if (count === undefined) want(pk, 0);
-        else {
-          for (let b = 0; b < count; b += 1) {
-            const s = blockState(pk, b);
-            if (s === "missing" || s === "stale") {
-              want(pk, b);
-              break;
-            }
-          }
-        }
-        continue;
-      }
-      want(pk, Math.floor(row.offset / blockSize));
+      // A loading row without an offset: the child count comes with the first block.
+      want(pk, Math.floor((row.offset ?? 0) / blockSize));
     }
     return out;
   };
@@ -994,7 +1020,8 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
       const rec = nodes.get(pathKey);
       if (rec) {
         rec.version += 1;
-        refreshUp(pathKey);
+        if (rowChildren.size > 0) rowsMoved(pathKey);
+        else refreshUp(pathKey);
         notifyGroup(pathKey);
       }
       notify();
@@ -1137,7 +1164,7 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
       const outcome = cache.resolve(keyOf(parent, blockIndex), epoch, entries);
       if (outcome !== "applied") return outcome;
       if (info?.rowCount !== undefined) parentRec.rowCount = info.rowCount;
-      dirty(parent);
+      rowsMoved(parent);
       notifyGroup(parent);
       notify();
       return outcome;
@@ -1161,7 +1188,7 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
         const s = b.key.scope;
         if (b.rows.some((e) => e.kind === "row")) scopes.add(s === "root" ? ROOT : (s as PathKey));
       }
-      if (held.size > 0 || rowChildren.size > 0) for (const s of scopes) dirty(s);
+      if (held.size > 0 || rowChildren.size > 0) for (const s of scopes) rowsMoved(s);
       notify();
       return evicted;
     },
@@ -1174,12 +1201,21 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
           rec.removed = true;
           rec.rowCount = 0;
           removed.push(rec.pathKey);
-        } else rec.rowCount = patch.rowCount;
+        } else {
+          const before = rec.rowCount ?? 0;
+          rec.rowCount = patch.rowCount;
+          // The group grew: its last block was only partly filled and has slots to load now.
+          if (isLeafLevel(rec) && (patch.rowCount ?? 0) > before && before % blockSize > 0) {
+            const b = Math.floor(before / blockSize);
+            cache.markRangeStale(queryKey, scopeOf(rec.pathKey), b, b);
+          }
+        }
       }
       if (patch.aggregates !== undefined) rec.aggregates = patch.aggregates;
       if (patch.meta !== undefined) rec.meta = patch.meta;
       rec.version += 1;
       if (patch.rowCount !== undefined) dirty(rec.pathKey);
+      if (rec.removed) dirty(rec.parent);
       notifyGroup(rec.pathKey);
       notify();
       return { applied: true, removed };
@@ -1208,6 +1244,16 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
       const rec = nodes.get(pathKey);
       return rec && { rowCount: rec.rowCount, childCount: rec.childCount };
     },
+    positionOf(parent, offset) {
+      const rec = nodes.get(parent);
+      const l = rec && layoutOf(rec);
+      const hidden = l?.kind === "group" ? l.hidden : [];
+      const size = rec?.childCount ?? undefined;
+      return {
+        posInSet: offset + 1 - hidden.filter((i) => i < offset).length,
+        setSize: size === undefined ? undefined : size - hidden.length,
+      };
+    },
     slotOfRow: locateRow,
     isExact,
     ariaRowCount(bands) {
@@ -1231,12 +1277,14 @@ export const createGroupTree = <TRow, TMeta = unknown>(
     const set = groupListeners.get(pk);
     if (set) for (const cb of set) cb();
   };
+  let cache!: BlockCache<GroupTreeEntry<TRow>>;
   const { internals, ...core } = createGroupTreeCore<TRow, TMeta>(options, {
+    createCache: (o) => (cache = createBlockCache(o)),
     changed: notify,
     groupChanged: notifyGroup,
   });
   const { nodes, childIndex, isLeafLevel, expandedRec, rowAt } = internals;
-  const { cache, slotOfRow: locateRow } = core;
+  const { slotOfRow: locateRow } = core;
   const blocksOf = (scope: PathKey): readonly Block<GroupTreeEntry<TRow>>[] =>
     cache.blocks(cache.currentKey()!, scopeOf(scope));
 
@@ -1274,6 +1322,7 @@ export const createGroupTree = <TRow, TMeta = unknown>(
 
   return {
     ...core,
+    cache,
     getNode(pathKey) {
       const rec = nodes.get(pathKey);
       if (!rec || rec.removed || pathKey === ROOT) return undefined;

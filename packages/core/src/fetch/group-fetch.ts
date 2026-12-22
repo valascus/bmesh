@@ -5,52 +5,55 @@
  * applies the answers. Every group level is paged in blocks: the blocks behind the window (plus
  * fetch overscan) are requested, contiguous ones as one request, and nothing else.
  *
- * Requests are identified by their `Flight`, not by epoch: a reply only touches blocks while its
- * flight is live, so the late reply of an aborted request cannot settle the newer request for the
- * same block.
+ * Sending, dropping and landing a request follow the rules of `flights.ts`, shared with flat views.
  */
-import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
+import type { GetRowsResponse } from "../adapter/adapter";
 import { gridError, type GridError } from "../adapter/errors";
 import type { Query, Range } from "../adapter/query";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import { buildGroupScopeFilter, remainingGroupClauses } from "../grid/group-scope";
-import type { FetchScheduler, GridContext, QueryController } from "../grid/internal/seams";
+import type { GridContext, QueryController } from "../grid/internal/seams";
 import type { GroupTreeWindowBlock } from "../group-tree/group-tree";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
+import type { GroupRow } from "../grouping/group-rows";
 import { ROOT_PATH_KEY, pathKeyDepth, type PathKey } from "../group-tree/path-key";
 import type { VisibleRange } from "../grid/viewport";
 import type { BlockScope } from "./block-cache";
+import { allFailed, firstError, planBlockRuns } from "./fetch-scheduler";
 import {
-  acceptRun,
   blocksOf,
-  planBlockRuns,
+  isRequestable,
+  staleReason,
   type BlockRun,
-  type IssuedRequest,
-} from "./fetch-scheduler";
+  type Flight,
+  type Flights,
+} from "./flights";
 import type { FetchPriority } from "./request-scheduler";
+import { countOf, isCutShort, itemsOf } from "./short-page";
 
 export interface GroupFetchDeps<TRow> {
   readonly ctx: Pick<
     GridContext<TRow>,
-    "adapter" | "capabilities" | "diagnostics" | "events" | "scheduler"
+    "adapter" | "capabilities" | "diagnostics" | "events" | "scheduler" | "getRowId"
   >;
   readonly query: Pick<QueryController<TRow>, "rowKey" | "toQuery" | "committed">;
   readonly groups: GroupTreeController<TRow>;
-  readonly request: FetchScheduler<TRow>["request"];
-  /** Ends an answered request; true when the answer still applies. */
-  settleRequest(issued: IssuedRequest, result: GetRowsResult<TRow>): boolean;
+  exactCount(response: GetRowsResponse<TRow>, expected?: number): number | undefined;
+  readonly flights: Flights<TRow>;
+  /** Runs a refresh that waited for requests which are gone now; true when it did. */
+  runQueuedRestart(): boolean;
+  noteRefetchable(viewKey: string, scope: BlockScope, block: number): void;
   geometry(): { readonly maxBlocksPerRequest: number };
   readonly keepAliveBlocks: number;
-  isDestroyed(): boolean;
   /** The window to load NOW: read when a reply lands, never remembered from the request. */
   window(): VisibleRange;
   onRootResponse(response: GetRowsResponse<TRow>): void;
-  /** A reply was applied (`ok`) or failed: load what it revealed and publish. */
-  onSettled(
-    result: { readonly ok: true } | { readonly ok: false; readonly error: GridError },
-  ): void;
-  /** A block landed: moves a focus that sat on one of its placeholders to the real row. */
-  onLanded(placeholderPrefix: string, firstOffset: number, count: number): void;
+  /** Rows are about to be replaced: the ones on screen and `rowIds` are compared afterwards. */
+  beforeLanding(rowIds: readonly string[]): void;
+  /** Replies were applied: load what they revealed and publish. */
+  landed(): void;
+  /** A reply failed. */
+  failed(): void;
 }
 
 /** What a plan left outstanding for the rows on screen. */
@@ -59,24 +62,16 @@ export type GroupPlanOutcome = "visible-pending" | "settled";
 export interface GroupFetch {
   /** Requests the missing blocks of the window and drops requests that left it. */
   plan(reason: FetchReason, retry: boolean): GroupPlanOutcome;
+  /** Fills the window with children that came inline, without asking for anything. */
+  seedInline(): void;
   /** The first error behind the visible rows. */
   windowError(): GridError | undefined;
   /** INV-15: only the group list itself failing, with nothing to show, is a grid error. */
   failedWithoutRows(): GridError | undefined;
   /** Leaf rows of the whole match, as last reported. */
   totalCount(): number | undefined;
-  /** Aborts every request; their blocks become requestable again. */
-  abort(): void;
   /** The data set changed (query, adapter, reset): forget cursors and totals. */
   reset(): void;
-}
-
-interface Flight {
-  readonly controller: AbortController;
-  readonly scope: PathKey;
-  readonly first: number;
-  readonly count: number;
-  started: boolean;
 }
 
 const pathOf = (scope: BlockScope): PathKey =>
@@ -87,7 +82,7 @@ const blockId = (pathKey: PathKey, block: number): string => `${pathKey}\u0000${
 export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch => {
   const { ctx, query, groups } = deps;
   const { diagnostics } = ctx;
-  const flights = new Set<Flight>();
+  const { flights } = deps;
   /** Cursor adapters: the cursor that starts a block, learnt from the block before it. */
   const cursors = new Map<string, string>();
   let total: number | undefined;
@@ -119,52 +114,86 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     return blocksIn(w.firstVisibleIndex, w.lastVisibleIndex);
   };
 
+  const blockOf = (b: GroupTreeWindowBlock) =>
+    groups.tree().cache.get(cacheKey(pathOf(b.scope), b.blockIndex));
+
   // ─── Applying a reply ──────────────────────────────────────────────────────────
-  /** Children of a scope after a reply that covers `[start, start + items)`. */
+  /** Children of a scope as its group row reports them. */
+  const fromParent = (scope: PathKey): number | undefined => {
+    const group = groups.group(scope);
+    return (isLeafScope(scope) ? group?.rowCount : group?.childCount) ?? undefined;
+  };
+  /**
+   * Children of a scope after a reply that covers `[start, end)`. An exact count wins; any other
+   * is an estimate that a short page corrects (D-P3-13).
+   */
   const countAfter = (
     scope: PathKey,
-    start: number,
-    items: number,
+    end: number,
     terminal: boolean,
     reported: number | undefined,
   ): number => {
-    if (reported !== undefined) return Math.max(0, reported);
-    if (terminal) return start + items;
-    const group = groups.group(scope);
-    const fromParent = isLeafScope(scope) ? group?.rowCount : group?.childCount;
-    if (typeof fromParent === "number") return Math.max(fromParent, start + items);
+    if (reported !== undefined && ctx.capabilities().totalCount === "exact") {
+      return Math.max(0, reported);
+    }
+    if (terminal) return end;
+    const { blockSize: bs, cache, countsOf } = groups.tree();
+    const estimate = reported ?? fromParent(scope);
+    if (estimate !== undefined) {
+      // A block that already ended short is the end, unless this page goes past it.
+      const ends = cache
+        .blocks(query.rowKey(), scopeOf(scope))
+        .filter((b) => b.state === "ready" && b.rows.length < bs)
+        .map((b) => b.key.blockIndex * bs + b.rows.length);
+      return Math.max(Math.min(estimate, ...ends), end);
+    }
     // Unknown end: one more slot, so that scrolling to it asks for the next block.
-    const counts = groups.tree().countsOf(scope);
+    const counts = countsOf(scope);
     const known = isLeafScope(scope) ? counts?.rowCount : counts?.childCount;
-    return Math.max(known ?? 0, start + items + 1);
+    return Math.max(known ?? 0, end + 1);
   };
 
-  const apply = (
-    flight: Pick<Flight, "scope" | "first" | "count">,
+  /** Lands one block of `items`, whose first one belongs to the block `first`. */
+  const landBlock = (
+    scope: PathKey,
+    b: number,
     epoch: number,
-    response: GetRowsResponse<TRow>,
+    items: readonly unknown[],
+    first: number,
+    count: number,
   ): void => {
+    const bs = groups.tree().blockSize;
+    const slice = items.slice((b - first) * bs, (b - first + 1) * bs);
+    if (isLeafScope(scope)) groups.landRows(scope, b, epoch, slice as TRow[], count);
+    else groups.landGroups(scope, b, epoch, slice as GroupRow<TRow>[], count);
+  };
+
+  const apply = (flight: Flight, response: GetRowsResponse<TRow>): void => {
     const tree = groups.tree();
     const bs = tree.blockSize;
-    const { scope, first } = flight;
-    const items = response.kind === "flat" ? response.rows : response.groups;
-    const limit = flight.count * bs;
-    const start = first * bs;
-    const cursorMode = ctx.capabilities().pagination === "cursor";
-    const terminal = items.length < limit || (cursorMode && response.nextCursor === undefined);
+    const { first, epoch } = flight;
+    const scope = pathOf(flight.scope);
+    const items = itemsOf(response);
+    deps.beforeLanding(response.kind === "flat" ? response.rows.map(ctx.getRowId) : []);
+    const range = rangeOf(scope, flight);
+    const cut = isCutShort(response, range, deps.exactCount(response, fromParent(scope)));
+    const terminal =
+      !cut &&
+      (items.length < range.limit ||
+        (range.kind === "cursor" && response.nextCursor === undefined));
     // An adapter that ignores `range` and answers with everything loses nothing (INV-4).
-    const blocks =
-      first === 0 ? Math.max(flight.count, Math.ceil(items.length / bs)) : flight.count;
-    const reported = response.kind === "flat" ? response.totalCount : response.groupCount;
-    const count = countAfter(scope, start, items.length, terminal, reported);
+    const blocks = cut
+      ? Math.floor(items.length / bs)
+      : first === 0
+        ? Math.max(flight.count, Math.ceil(items.length / bs))
+        : flight.count;
+    // Blocks that a capped page did not reach are asked again.
+    for (let b = first + blocks; b < first + flight.count; b += 1) tree.abort(scope, b);
+    const count = countAfter(scope, first * bs + items.length, terminal, countOf(response));
     for (let i = 0; i < blocks; i += 1) {
       const b = first + i;
       if (i >= flight.count && !tree.request(scope, b, epoch)) continue;
-      const outcome =
-        response.kind === "flat"
-          ? groups.landRows(scope, b, epoch, response.rows.slice(i * bs, (i + 1) * bs), count)
-          : groups.landGroups(scope, b, epoch, response.groups.slice(i * bs, (i + 1) * bs), count);
-      if (outcome === "applied") deps.onLanded(`${scopeOf(scope)}#`, b * bs, bs);
+      landBlock(scope, b, epoch, items, first, count);
     }
     // A shrink: blocks past the new end hold rows that no longer exist.
     for (const block of tree.cache.blocks(query.rowKey(), scopeOf(scope))) {
@@ -173,25 +202,21 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       }
     }
     if (response.nextCursor !== undefined) {
-      cursors.set(blockId(scope, first + flight.count), response.nextCursor);
+      cursors.set(blockId(scope, first + blocks), response.nextCursor);
     }
     if (scope === ROOT_PATH_KEY) {
       if (response.totalCount !== undefined) total = response.totalCount;
       deps.onRootResponse(response);
     }
-    for (const block of tree.evict()) {
-      diagnostics.noteEvicted(
-        `${block.key.queryKey}|${block.key.scope}|${block.key.blockIndex * bs}`,
-      );
+    for (const { key } of tree.evict()) {
+      deps.noteRefetchable(key.queryKey, key.scope, key.blockIndex);
     }
   };
 
-  const fail = (flight: Flight, epoch: number, error: GridError): void => {
+  const fail = (flight: Pick<Flight, "scope" | "first" | "count" | "epoch">, error: GridError) => {
     const tree = groups.tree();
-    for (let b = flight.first; b < flight.first + flight.count; b += 1) {
-      tree.reject(flight.scope, b, epoch, error);
-    }
-    if (error.kind !== "aborted") deps.onSettled({ ok: false, error });
+    for (const b of blocksOf(flight)) tree.reject(pathOf(flight.scope), b, flight.epoch, error);
+    deps.failed();
   };
 
   // ─── Requests ──────────────────────────────────────────────────────────────────
@@ -224,117 +249,70 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     return child;
   };
 
-  const issue = (scope: PathKey, run: BlockRun, reason: FetchReason): boolean => {
+  const issue = (
+    scope: PathKey,
+    run: BlockRun,
+    reason: FetchReason,
+    planReason: FetchReason,
+    landing: Set<Flight>,
+  ): void => {
     const tree = groups.tree();
-    const epoch = diagnostics.epoch();
-    const viewKey = query.rowKey();
-    const accepted = acceptRun(run, (b) => tree.request(scope, b, epoch));
-    if (!accepted) return false;
-    const { first, count } = accepted;
-    const flight: Flight = {
-      controller: new AbortController(),
-      scope,
-      first,
-      count,
-      started: false,
-    };
-    const range = rangeOf(scope, flight);
-    const path = groups.group(scope)?.path ?? [];
-    const native =
-      scope !== ROOT_PATH_KEY &&
-      range.kind === "offset" &&
-      ctx.adapter().getGroupChildren !== undefined;
-    const rowQuery =
-      native || scope === ROOT_PATH_KEY ? query.toQuery(range) : scopedQuery(scope, range);
+    const wantsRows = isLeafScope(scope);
+    const native = scope !== ROOT_PATH_KEY && ctx.adapter().getGroupChildren !== undefined;
+    const range = rangeOf(scope, run);
+    const direct = scope === ROOT_PATH_KEY || (native && range.kind === "offset");
+    const rowQuery = direct ? query.toQuery(range) : scopedQuery(scope, range);
     if ("kind" in rowQuery) {
-      fail(flight, epoch, rowQuery);
-      return false;
+      const epoch = diagnostics.epoch();
+      for (const b of blocksOf(run)) tree.request(scope, b, epoch);
+      fail({ ...run, scope: scopeOf(scope), epoch }, rowQuery);
+      return;
     }
-    flights.add(flight);
-    const { request: tracked, result } = deps.request(
-      {
-        reason,
-        queryKey: viewKey,
-        scope: scopeOf(scope),
-        block: first,
-        priority: run.priority,
-        dedupeKey: `${viewKey}|${scopeOf(scope)}|${first * tree.blockSize}`,
+    flights.issue({
+      cache: tree.cache,
+      scope: scopeOf(scope),
+      run,
+      reason,
+      planReason,
+      landing,
+      wants: wantsRows ? "flat" : "grouped",
+      query: (flight) => ({ ...rowQuery, range: rangeOf(scope, flight) }),
+      options: {
+        groupPath: direct && scope !== ROOT_PATH_KEY ? groups.group(scope)!.path : undefined,
+        blockSize: tree.blockSize,
+        expectedCount: fromParent(scope),
       },
-      rowQuery,
-      flight.controller.signal,
-      {
-        groupPath: native ? path : undefined,
-        onStart: () => {
-          flight.started = true;
-        },
-      },
-    );
-    void result.then((outcome) => {
-      const live = flights.delete(flight);
-      const rangeKey = `${scopeOf(scope)}|${first}|${count}`;
-      const release = live ? () => releaseBlocks(flight, epoch) : undefined;
-      const issued = { tracked, epoch, viewKey, rangeKey, live, release };
-      if (!deps.settleRequest(issued, outcome)) return;
-      if (!outcome.ok) {
-        fail(flight, epoch, outcome.error);
-        return;
-      }
-      const wantsRows = isLeafScope(scope);
-      if ((outcome.value.kind === "flat") !== wantsRows) {
-        fail(
-          flight,
-          epoch,
-          gridError(
-            "validation",
-            wantsRows
-              ? "Adapter returned a grouped response for the rows of a group."
-              : "Adapter returned a flat response for a grouped query.",
-          ),
-        );
-        return;
-      }
-      apply(flight, epoch, outcome.value);
-      deps.onSettled({ ok: true });
+      apply,
+      fail,
+      landed: deps.landed,
     });
-    return true;
-  };
-
-  /** Blocks of a dropped flight become requestable again (or stale, when they still hold rows). */
-  const releaseBlocks = (flight: Flight, epoch: number): void => {
-    const { cache } = groups.tree();
-    for (const b of blocksOf(flight)) {
-      const key = cacheKey(flight.scope, b);
-      const block = cache.get(key);
-      if (block?.state === "loading" && block.epoch === epoch) cache.abort(key);
-    }
-  };
-  const drop = (flight: Flight): void => {
-    flights.delete(flight);
-    releaseBlocks(flight, diagnostics.epoch());
-    flight.controller.abort();
   };
 
   /**
    * Drops requests that left the window. A request of a collapsed group is dropped only while it is
    * queued: one that reached the adapter lands in the cache, so a quick re-expand is free (E-46).
+   * A cursor walk is kept as long as it leads to a block of the window. True when a refresh was
+   * waiting for them: it starts over.
    */
-  const dropFlights = (w: VisibleRange): void => {
-    if (flights.size === 0) return;
+  const dropFlights = (w: VisibleRange): boolean => {
+    if (flights.all.size === 0) return false;
     const margin = deps.keepAliveBlocks * groups.tree().blockSize;
-    const keep = new Set(
-      blocksIn(w.firstIndex - margin, w.lastIndex + margin).map((b) =>
-        blockId(pathOf(b.scope), b.blockIndex),
-      ),
-    );
-    for (const flight of flights) {
-      const kept = blocksOf(flight).some((b) => keep.has(blockId(flight.scope, b)));
-      if (kept || (flight.started && groups.isHidden(flight.scope))) continue;
-      drop(flight);
-    }
+    const wanted = blocksIn(w.firstIndex - margin, w.lastIndex + margin);
+    const walks = ctx.capabilities().pagination === "cursor";
+    const gone = [...flights.all].filter((flight) => {
+      const past = flight.first + flight.count;
+      const kept = wanted.some(
+        ({ scope, blockIndex: b }) =>
+          scope === flight.scope && b >= flight.first && (walks || b < past),
+      );
+      return !kept && !(flight.started && groups.isHidden(pathOf(flight.scope)));
+    });
+    flights.drop(gone);
+    return gone.length > 0 && deps.runQueuedRestart();
   };
 
   /** Fills blocks from children the adapter sent inline with the group. True when any landed. */
-  const seedInline = (wanted: readonly GroupTreeWindowBlock[]): boolean => {
+  const seedBlocks = (wanted: readonly GroupTreeWindowBlock[]): boolean => {
     const tree = groups.tree();
     const bs = tree.blockSize;
     let seeded = false;
@@ -342,57 +320,45 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       if (state !== "missing" && state !== "stale") continue;
       const pathKey = pathOf(scope);
       const inline = groups.inlineChildren(pathKey);
-      if (inline === undefined) continue;
+      if (inline === undefined || inline === "outdated") continue;
       const counts = tree.countsOf(pathKey);
-      const length = inline.kind === "rows" ? inline.rows.length : inline.groups.length;
-      const known = (inline.kind === "rows" ? counts?.rowCount : counts?.childCount) ?? length;
+      const items = inline.kind === "rows" ? inline.rows : inline.groups;
+      const { length } = items;
+      const known = (isLeafScope(pathKey) ? counts?.rowCount : counts?.childCount) ?? length;
       const start = blockIndex * bs;
       // Only what the inline list really covers; the rest is requested (INV-4).
       if (length < known && start + bs > length) continue;
       const epoch = diagnostics.epoch();
       if (!tree.request(pathKey, blockIndex, epoch)) continue;
-      if (inline.kind === "rows") {
-        groups.landRows(pathKey, blockIndex, epoch, inline.rows.slice(start, start + bs), known);
-      } else {
-        const slice = inline.groups.slice(start, start + bs);
-        groups.landGroups(pathKey, blockIndex, epoch, slice, known);
-      }
-      deps.onLanded(`${scope}#`, start, bs);
+      if (inline.kind === "rows") deps.beforeLanding(inline.rows.map(ctx.getRowId));
+      landBlock(pathKey, blockIndex, epoch, items, 0, known);
       seeded = true;
     }
     return seeded;
   };
 
-  const reasonFor = (
-    scope: PathKey,
-    run: BlockRun,
-    states: ReadonlyMap<number, GroupTreeWindowBlock["state"]>,
-    reason: FetchReason,
-  ): FetchReason => {
+  const reasonFor = (scope: PathKey, run: BlockRun, reason: FetchReason): FetchReason => {
     if (reason.kind === "retry") return reason;
-    let stale = true;
-    for (let b = run.first; b < run.first + run.count; b += 1) {
-      if (states.get(b) !== "stale") stale = false;
-    }
-    if (stale) {
-      // The rows a refresh kept: the window first, the rest when it is scrolled to (E-25).
-      return reason.kind === "window" ? { kind: "stale-revalidate", cause: "refresh" } : reason;
-    }
+    const stateOf = (b: number) => groups.tree().cache.stateOf(cacheKey(scope, b));
+    const stale = staleReason(run, stateOf, reason);
+    if (stale) return stale;
     if (scope === ROOT_PATH_KEY) return reason;
     return run.first === 0
       ? { kind: "group-expand", pathKey: scope }
       : { kind: "group-window", pathKey: scope };
   };
 
+  /** Seeds the window from inline children; every pass fills at least one block. */
+  const seedInline = (): { w: VisibleRange; wanted: readonly GroupTreeWindowBlock[] } => {
+    const w = deps.window();
+    const wanted = blocksIn(w.firstIndex, w.lastIndex);
+    return seedBlocks(wanted) ? seedInline() : { w, wanted };
+  };
+
   const plan: GroupFetch["plan"] = (reason, retry) => {
     const tree = groups.tree();
-    let w = deps.window();
-    dropFlights(w);
-    let wanted = blocksIn(w.firstIndex, w.lastIndex);
-    while (seedInline(wanted)) {
-      w = deps.window();
-      wanted = blocksIn(w.firstIndex, w.lastIndex);
-    }
+    if (dropFlights(deps.window())) return "settled";
+    const { w, wanted } = seedInline();
     const keys = wanted.map((b) => cacheKey(pathOf(b.scope), b.blockIndex));
     tree.cache.pin(keys);
     tree.cache.touch(keys);
@@ -402,26 +368,32 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       ),
     );
 
-    const byScope = new Map<PathKey, Map<number, GroupTreeWindowBlock["state"]>>();
-    for (const { scope, blockIndex, state } of wanted) {
+    // The answer of a group list brings the children that came inline: not asked for until then.
+    const listing = wanted.some(
+      ({ scope, state }) => !isLeafScope(pathOf(scope)) && state !== "ready" && state !== "error",
+    );
+    const byScope = new Map<PathKey, number[]>();
+    for (const { scope, blockIndex } of wanted) {
       const pathKey = pathOf(scope);
-      const states = byScope.get(pathKey) ?? new Map<number, GroupTreeWindowBlock["state"]>();
-      states.set(blockIndex, state);
-      byScope.set(pathKey, states);
+      if (listing && groups.inlineChildren(pathKey) === "outdated") continue;
+      byScope.set(pathKey, [...(byScope.get(pathKey) ?? []), blockIndex]);
     }
     const cursorMode = ctx.capabilities().pagination === "cursor";
     const { maxBlocksPerRequest } = deps.geometry();
     const planned: { scope: PathKey; run: BlockRun; reason: FetchReason }[] = [];
-    for (const [scope, states] of byScope) {
-      const isMissing = (b: number): boolean => {
-        const state = tree.cache.stateOf(cacheKey(scope, b));
-        return state === "missing" || state === "stale" || (state === "error" && retry);
-      };
-      const pinned = [...states.keys()].sort((a, b) => a - b);
+    for (const [scope, pinned] of byScope) {
+      const isMissing = (b: number): boolean =>
+        isRequestable(tree.cache.stateOf(cacheKey(scope, b)), retry);
+      pinned.sort((a, b) => a - b);
       if (cursorMode) {
         // Cursors are sequential: walk back to the nearest block that can be started.
-        let from = pinned.find(isMissing);
+        const target = pinned.find(isMissing);
+        let from = target;
         while (from !== undefined && from > 0 && !cursors.has(blockId(scope, from))) from -= 1;
+        // It is still cached, but only its answer brings the next cursor: read it again.
+        if (from !== target && tree.cache.stateOf(cacheKey(scope, from!)) === "ready") {
+          tree.cache.markRangeStale(query.rowKey(), scopeOf(scope), from!, target! - 1);
+        }
         for (let b = from ?? 0; from !== undefined && b < pinned[0]!; b += 1) pinned.push(b);
         pinned.sort((a, b) => a - b);
       }
@@ -445,13 +417,14 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
         planned.push({
           scope,
           run: { ...run, priority },
-          reason: reasonFor(scope, run, states, reason),
+          reason: reasonFor(scope, run, reason),
         });
       }
     }
-    for (const p of planned) issue(p.scope, p.run, p.reason);
+    const landing = new Set<Flight>();
+    for (const p of planned) issue(p.scope, p.run, p.reason, reason, landing);
     for (const b of visibleBlocks()) {
-      const block = tree.cache.get(cacheKey(pathOf(b.scope), b.blockIndex));
+      const block = blockOf(b);
       // Rows kept by a revalidation are on screen already.
       if (block?.state === "loading" && block.rows.length === 0) return "visible-pending";
     }
@@ -460,32 +433,15 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
 
   return {
     plan,
-    windowError() {
-      const tree = groups.tree();
-      for (const b of visibleBlocks()) {
-        if (b.state !== "error") continue;
-        const error = tree.cache.get(cacheKey(pathOf(b.scope), b.blockIndex))?.error;
-        if (error !== undefined) return error;
-      }
-      return undefined;
-    },
+    seedInline,
+    windowError: () => firstError(visibleBlocks().map(blockOf)),
     failedWithoutRows() {
-      const tree = groups.tree();
-      const blocks = visibleBlocks();
-      let error: GridError | undefined;
-      for (const b of blocks) {
-        const block = tree.cache.get(cacheKey(pathOf(b.scope), b.blockIndex));
-        if (b.scope !== "root" || block?.state !== "error" || block.rows.length > 0) {
-          return undefined;
-        }
-        error ??= block.error;
-      }
-      return error;
+      const wanted = visibleBlocks();
+      const blocks = wanted.map(blockOf);
+      const onlyRoot = wanted.every((b) => b.scope === "root");
+      return onlyRoot && allFailed(blocks) ? firstError(blocks) : undefined;
     },
     totalCount: () => total,
-    abort() {
-      for (const flight of flights) drop(flight);
-    },
     reset() {
       cursors.clear();
       total = undefined;
