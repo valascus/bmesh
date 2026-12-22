@@ -1819,8 +1819,11 @@ export const soak = async (
     },
     applyPending: () => void applyPending(),
     /** The user switches the live mode; back in `apply` nothing waits. */
-    liveMode: () =>
-      void grid.setLiveMode(grid.getSnapshot().live?.mode === "defer" ? "apply" : "defer"),
+    liveMode() {
+      // A gap that a change nobody told of left in `apply` mode needs a refresh, like a failed page.
+      failed ||= [...screen().rows.values()].some(({ text }) => text === "loading");
+      grid.setLiveMode(grid.getSnapshot().live?.mode === "defer" ? "apply" : "defer");
+    },
     /** Another apply soon after one, with a change and a scroll between them. */
     async twoApplies() {
       void applyPending();
