@@ -37,6 +37,8 @@
   --bmesh-editing-error-color: #ff8a80;
   --bmesh-draft-band-bg: #2a2410;
   --bmesh-paired-highlight-accent: #ffd43b;
+  --bmesh-row-changed-bg: #10324d;
+  --bmesh-row-changed-accent: #4dabf7;
 }
 
 :where([data-bmesh-theme="dark"] .bmesh) {
@@ -100,6 +102,12 @@
 :where([data-bmesh-theme="dark"] .bmesh-pinned-row.bmesh-paired-highlight) {
   background-color: var(--bmesh-paired-highlight-bg);
   box-shadow: inset 2px 0 0 0 var(--bmesh-paired-highlight-accent);
+}
+
+/* Rows that `applyPending()` changed (deferred live mode); the grid takes the class off again. */
+:where([data-bmesh-theme="dark"] .bmesh-row.bmesh-row-changed) {
+  background-color: var(--bmesh-row-changed-bg);
+  box-shadow: inset 2px 0 0 0 var(--bmesh-row-changed-accent);
 }
 
 :where([data-bmesh-theme="dark"] .bmesh-cell-selected) {

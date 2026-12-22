@@ -542,6 +542,31 @@ describe("deferred live mode", () => {
     g.grid.destroy();
   });
 
+  it("T-LV-02 rows that only made room are neither counted nor reported as changed", async () => {
+    // This adapter also sends a move for every row whose index changed.
+    const rows = Array.from({ length: 50 }, (_, i) => ({ id: `r${i}`, n: i }));
+    const adapter = new InMemoryAdapter({
+      rows,
+      columns: [{ id: "n", field: "n", type: "number" }],
+      getRowId: (r: { id: string }) => r.id,
+    });
+    const grid = createGrid({
+      adapter,
+      getRowId: (r: { id: string }) => r.id,
+      live: deferredLive(),
+    });
+    await vi.waitFor(() => expect(grid.getLoadedRows()).toHaveLength(50));
+    adapter.setData([{ id: "new", n: -1 }, ...rows]);
+    expect(grid.getSnapshot().live!.pendingCount).toBe(1);
+    expect(await grid.applyPending()).toEqual({ ok: true, value: { changedRowIds: ["new"] } });
+    const now = [{ id: "new", n: -1 }, ...rows];
+    adapter.setData([...now.slice(0, 5), now[20]!, ...now.slice(5, 20), ...now.slice(21)]);
+    expect(grid.getSnapshot().live!.pendingCount).toBe(1);
+    expect(await grid.applyPending()).toEqual({ ok: true, value: { changedRowIds: ["r19"] } });
+    expect(grid.getLoadedRowIds().slice(4, 7)).toEqual(["r3", "r19", "r4"]);
+    grid.destroy();
+  });
+
   it("without the option a grid has no deferred mode and says so", async () => {
     const adapter = new InMemoryAdapter({
       rows: [{ id: "a" }],

@@ -50,6 +50,42 @@ const sameRow = (a: unknown, b: unknown): boolean => {
   );
 };
 
+/** Which of `values` are not part of a longest increasing run: the ones that changed their order. */
+const outOfOrder = (values: readonly number[]): ReadonlySet<number> => {
+  /** For each length, where the run of that length with the lowest end stops. */
+  const ends: number[] = [];
+  const before: number[] = [];
+  values.forEach((value, i) => {
+    let low = 0;
+    let high = ends.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (values[ends[middle]!]! < value) low = middle + 1;
+      else high = middle;
+    }
+    before.push(ends[low - 1] ?? -1);
+    ends[low] = i;
+  });
+  const out = new Set(values.keys());
+  for (let i = ends.at(-1) ?? -1; i >= 0; i = before[i]!) out.delete(i);
+  return out;
+};
+
+/**
+ * How many moves of one push only follow from its other changes. An adapter that compares two
+ * versions of its view sends a move for every row whose index changed, also when an insert above is
+ * all that happened to it.
+ */
+const impliedMoves = <TRow>(patches: readonly LivePatch<TRow>[]): number => {
+  const moves = patches
+    .flatMap((patch) => (patch.kind === "row-move" ? [patch] : []))
+    .sort((a, b) => a.fromIndex - b.fromIndex);
+  const moved = outOfOrder(moves.map(({ toIndex }) => toIndex)).size;
+  // Rows that all kept their order were moved by something else, or one by one.
+  const alone = moved === 0 && !patches.some((p) => isPositional(p) && p.kind !== "row-move");
+  return alone ? 0 : moves.length - moved;
+};
+
 const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): DeferredLive<TRow> => {
   const { ctx, fetch, query, store } = deps;
   const { getRowId } = ctx;
@@ -62,6 +98,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   const patches = new Map<string, Waiting<TRow>>();
   /** Inserts, deletes and moves among them. */
   let positional = 0;
+  /** Moves among them that are no change of their own. */
+  let implied = 0;
   /** The rows have to be read again to show what changed. */
   let reread: "invalidate" | "marked" | undefined;
   /** An answer landed while changes waited that cannot be told apart from what it contained. */
@@ -80,7 +118,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
 
   const stateNow = (): LiveState => {
     const stale = open !== undefined || reread !== undefined || patches.size > 0;
-    const waiting = (open?.count ?? 0) + patches.size;
+    const waiting = (open?.count ?? 0) + patches.size - implied;
     return {
       mode,
       stale,
@@ -111,6 +149,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     patches.clear();
     landed.clear();
     positional = 0;
+    implied = 0;
     mixed = false;
     reread = undefined;
     since = undefined;
@@ -209,14 +248,29 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     finish(err(gridError("aborted", "The rows are read again for another reason.")));
   };
 
-  /** Rows that hold other values than `before`, and the ones in `moved`, as far as they are loaded. */
-  const changes = (before: ReadonlyMap<string, TRow>, moved: ReadonlySet<string>): string[] =>
-    deps.rows.getLoadedRows().flatMap((row) => {
-      const rowId = getRowId(row);
-      const old = before.get(rowId);
-      const changed = moved.has(rowId) || (old !== undefined && old !== row && !sameRow(old, row));
-      return changed ? [rowId] : [];
-    });
+  /** The loaded rows with other values than `before`, the new ones, and those of `moved` that did. */
+  const changes = (
+    before: ReadonlyMap<string, TRow>,
+    added: ReadonlySet<string>,
+    moved: ReadonlySet<string>,
+  ): string[] => {
+    const now = deps.rows.getLoadedRows().map((row) => ({ rowId: getRowId(row), row }));
+    const changed = new Set(
+      now.flatMap(({ rowId, row }) => {
+        const old = before.get(rowId);
+        const isNew = old === undefined && added.has(rowId);
+        return isNew || (old !== undefined && old !== row && !sameRow(old, row)) ? [rowId] : [];
+      }),
+    );
+    if (moved.size > 0) {
+      const places = new Map([...before.keys()].map((rowId, i) => [rowId, i]));
+      const kept = now.filter(({ rowId }) => places.has(rowId));
+      for (const i of outOfOrder(kept.map(({ rowId }) => places.get(rowId)!))) {
+        if (moved.has(kept[i]!.rowId)) changed.add(kept[i]!.rowId);
+      }
+    }
+    return [...changed];
+  };
 
   const applyPending = (): Promise<Applied> => {
     if (running) return running.promise;
@@ -228,6 +282,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const was = stateNow();
     if (!was.stale) return Promise.resolve(ok({ changedRowIds: [] }));
     const before = new Map(deps.rows.getLoadedRows().map((row) => [getRowId(row), row]));
+    const added = new Set<string>();
     const moved = new Set<string>();
     const taken: { patch: LivePatch<TRow>; age: PatchAge }[] = [];
     let again = reread !== undefined || mixed || open !== undefined;
@@ -240,7 +295,9 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       if (query.isGrouped()) again = true;
       if (isPositional(patch)) {
         if (issued < base) continue;
-        if (patch.kind !== "row-delete") moved.add(patch.rowId);
+        if (patch.kind !== "row-delete") {
+          (patch.kind === "row-move" ? moved : added).add(patch.rowId);
+        }
       }
       taken.push({ patch, age: { issued, loaded: (landed.get(patch.rowId) ?? 0) < issued } });
     }
@@ -248,7 +305,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     failed = false;
     if (!(again && query.isGrouped())) deps.live.apply(taken);
     const complete = (): Applied => {
-      const changedRowIds = changes(before, moved);
+      const changedRowIds = changes(before, added, moved);
       open = undefined;
       publish();
       if (changedHighlight && changedRowIds.length > 0) {
@@ -325,6 +382,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       if (mode !== "defer") return false;
       if (reread === "invalidate") return true; // everything is read again after this
       for (const patch of list) wait(patch);
+      implied += impliedMoves(list);
       if (patches.size > maxPending) {
         ctx.events.diagnostic.emit({
           kind: "patch-queue-overwhelmed",
