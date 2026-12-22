@@ -388,6 +388,8 @@ export const createEditSession = <TRow>(
   const outside = new Map<string, string>();
   /** "move": a saved row has to go to its new place, which only a refresh can tell. */
   let needsMove = false;
+  /** The grid's requests for rows that are still out. */
+  const asked = new Set<number>();
   /** Rows that are being read again. */
   const reading = new Set<string>();
   /** Rows with a doubt about a field that no cell can be marked for. */
@@ -615,6 +617,7 @@ export const createEditSession = <TRow>(
     // What the grid has: it reads from the difference which fields changed (counts, matches).
     const previousRow = api.getRow(rowId) ?? row;
     const valueOf = (from: TRow): unknown => (from as Record<string, unknown>)[field!];
+    ledger.queue(rowId, field === undefined ? row : ({ [field]: valueOf(row) } as TRow));
     channel.push([
       field === undefined
         ? { kind: "row-update", rowId, row, previousRow }
@@ -654,24 +657,25 @@ export const createEditSession = <TRow>(
   /** The server said what a row is; `startedAt` is when it was asked. */
   const rowRead = (rowId: string, row: TRow, startedAt: number): void => {
     if (!ledger.read(rowId, row, startedAt)) return; // B
-    let isNeeded = doubted.delete(rowId);
-    for (const cell of cellsOf(rowId)) {
-      const { doubt: doubted_, rules } = cell;
-      if (doubted_ === undefined || cell.out.size > 0 || cell.quietSince > startedAt) continue; // B, C
-      isNeeded = true;
+    const ending = cellsOf(rowId).filter(
+      ({ doubt: each, out, quietSince }) => each && out.size === 0 && quietSince < startedAt, // B, C
+    );
+    // The grid may drop this answer, or have an older patch to come.
+    if (doubted.delete(rowId) || ending.length > 0) push(rowId, row);
+    for (const cell of ending) {
+      const { isOwn, value: wanted } = cell.doubt!;
       const value = valueIn(cell, row);
       const isTop = topOf(cell)?.phase === "unknown";
       cell.doubt = undefined;
       cell.saved = { value };
-      if (doubted_.isOwn) {
+      if (isOwn) {
         noteFilter(cell, row);
-        const isKept = rules.same(value, doubted_.value);
+        const isKept = cell.rules.same(value, wanted);
         if (isKept) noteOwn(cell, value);
         if (isTop) announceSaved(cell, value, isKept);
       }
       changed(rowId, cell.columnId);
     }
-    if (isNeeded) push(rowId, row); // the grid may drop this answer, or have an older patch to come
   };
 
   const readAgain = (rowId: string): void => {
@@ -778,6 +782,7 @@ export const createEditSession = <TRow>(
     // The row may still be loading, asked for before the server had the value.
     const cell = cellFor(rowId, column, rules, api.getRow(rowId), label);
     if (cell.flying !== undefined) cell.flying.isUnsure = true;
+    cell.quietSince = ledger.tick();
     doubt(cell, value);
   };
 
@@ -816,7 +821,7 @@ export const createEditSession = <TRow>(
     const succeeded = (answer: TRow | undefined): void => {
       const field = fieldOf(column);
       const said = answer ?? ((field === undefined ? {} : { [field]: commit.value }) as TRow);
-      const { row, disputed } = ledger.answer(rowId, said, flight.sentAt);
+      const { row, isNew, disputed } = ledger.answer(rowId, said, flight.sentAt, field);
       // Without a field and without a row nobody knows what the column shows now.
       const wanted = isPast() ? cell.doubt : { value: commit.value, isOwn: true };
       const isTold = field !== undefined || answer !== undefined;
@@ -847,8 +852,11 @@ export const createEditSession = <TRow>(
         cell.saved = isGone ? undefined : { value };
         if (!isGone) noteFilter(cell, row);
       }
-      // A. Without a row in the answer only the field is known.
-      if (!isGone) push(rowId, row, answer === undefined ? field : undefined);
+      // A. Only when the grid has it all, and nothing older is on its way, is there nothing to hand
+      // over: a grouped view reads its groups again for every patch.
+      // Without a row in the answer only the field is known.
+      if (isGone || !(isNew || asked.size > 0)) settleCell(cell);
+      else push(rowId, row, answer === undefined ? field : undefined);
       dispute(rowId, new Map([...disputed].filter(([each]) => each !== field)));
       const isLast = follower === undefined || isRepeat === true;
       if (inDoubt) doubt(cell, (wanted ?? commit).value, isLast && wanted?.isOwn);
@@ -1494,7 +1502,9 @@ export const createEditSession = <TRow>(
         reading() {
           const startedAt = ledger.tick();
           const from = generation;
+          asked.add(startedAt);
           return (rows) => {
+            asked.delete(startedAt);
             if (from !== generation || (cells.size === 0 && open === undefined)) return;
             for (const row of rows) {
               const rowId = api.getRowId(row);

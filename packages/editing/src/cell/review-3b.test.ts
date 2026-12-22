@@ -9,9 +9,7 @@ const save = (h: H, rowId: string, columnId: string, value: unknown): void => {
   void h.session.commit("enter");
 };
 const honest = (h: H, rowId: string, columnId: keyof Item): void => {
-  const isMarked = h.session
-    .getEditing()
-    .some((c) => c.rowId === rowId && c.columnId === columnId);
+  const isMarked = h.session.getEditing().some((c) => c.rowId === rowId && c.columnId === columnId);
   const server = h.server.rows.find(({ id }) => id === rowId)![columnId];
   const shown = h.shown(rowId, columnId).replace(/£|\.00$/g, "");
   if (!isMarked) expect(shown).toBe(String(server).replace(/\.00$/, ""));
@@ -84,8 +82,12 @@ describe("R3 a save that was given up is still on its way", () => {
 describe.each([true, false])("R3 matrix: a colleague on the same cell, echo %s", (echo) => {
   // Every order of: the save is handled (H), a colleague writes (C), their patch comes (P), the answer (A).
   const orders = (left: string): string[] =>
-    left === "" ? [""] : [...left].flatMap((c, i) => orders(left.slice(0, i) + left.slice(i + 1)).map((o) => c + o));
-  const valid = orders("HCPA").filter((o) => o.indexOf("C") < o.indexOf("P") && o.indexOf("H") < o.indexOf("A"));
+    left === ""
+      ? [""]
+      : [...left].flatMap((c, i) => orders(left.slice(0, i) + left.slice(i + 1)).map((o) => c + o));
+  const valid = orders("HCPA").filter(
+    (o) => o.indexOf("C") < o.indexOf("P") && o.indexOf("H") < o.indexOf("A"),
+  );
   const outcomes = ["ok", "refused", "lost"] as const;
   const cases = valid.flatMap((order) => outcomes.map((outcome) => [order, outcome] as const));
   for (const before of [false, true]) {

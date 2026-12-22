@@ -15,7 +15,10 @@ import type { PatchObserver } from "@bmesh/core";
 export interface PatchTap<TRow> {
   /** Called with each batch before the grid gets it; returns what the grid gets. */
   filter(patches: readonly LivePatch<TRow>[]): readonly LivePatch<TRow>[];
-  /** A row request goes out; the returned function gets the rows of its answer, before the grid. */
+  /**
+   * A row request goes out; the returned function gets the rows of its answer, before the grid. None
+   * when it failed, or answered with groups.
+   */
   reading(): (rows: readonly TRow[]) => void;
 }
 
@@ -69,10 +72,16 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
       const tell = activeTap?.reading();
       const answer = method(...args);
       if (tell === undefined) return answer;
-      return answer.then((result) => {
-        if (result.ok && result.value.kind === "flat") tell(result.value.rows);
-        return result;
-      });
+      return answer.then(
+        (result) => {
+          tell(result.ok && result.value.kind === "flat" ? result.value.rows : []);
+          return result;
+        },
+        (error: unknown) => {
+          tell([]);
+          throw error;
+        },
+      );
     };
   };
 

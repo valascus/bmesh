@@ -388,9 +388,14 @@ describe("saving", () => {
     h.edit("r0", "due", "2027-01-01");
     await h.session.commit("enter");
     const [first, second] = [...h.saves];
-    const a = { ...first!.handle(), name: "after the first" };
-    const b = { ...second!.handle(), name: "after the second" };
-    second!.answer(b);
+    // A rule of the server writes the name with each save.
+    const handle = (save: typeof first, name: string): Item => {
+      const row = { ...save!.handle(), name };
+      h.server.rows[0] = row;
+      return row;
+    };
+    const a = handle(first, "after the first");
+    second!.answer(handle(second, "after the second"));
     await h.settle();
     first!.answer(a);
     await h.settle();
@@ -469,7 +474,7 @@ describe("patches, refreshes and queries around an edit", () => {
   const update = (row: Item, change: Partial<Item>) =>
     ({ kind: "row-update", rowId: row.id, row: { ...row, ...change }, previousRow: row }) as const;
 
-  it("T-ED-13 a live patch that arrived during the save: another field keeps it, the edited one is read again", async () => {
+  it("T-ED-13 a live patch that arrived during the save: both fields are in doubt, and the row is read once", async () => {
     for (const flushed of [true, false]) {
       const h = await mountCells({ live: true });
       h.server.stream = false;
@@ -483,7 +488,11 @@ describe("patches, refreshes and queries around an edit", () => {
       h.holdReads = true;
       save.answer(answer);
       await h.settle();
-      expect(h.session.getEditing()).toMatchObject([{ phase: "unknown" }]);
+      // Neither field can be put in order: the answer has the old name, and may be the older one.
+      expect(h.session.getEditing()).toMatchObject([
+        { columnId: "amount", phase: "unknown" },
+        { columnId: "name", phase: "unknown" },
+      ]);
       expect(h.said).toEqual(["Saving"]);
       expect(h.reads).toHaveLength(1); // once
       h.reads[0]!.answer();

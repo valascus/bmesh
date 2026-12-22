@@ -3,8 +3,8 @@
  * goes through here: the answer of a save, a row that was read (by itself or with a refresh), and a
  * live patch. None of them says what it is older than, so these are the rules of the whole session:
  *
- * A. Every confirmed answer is handed to the grid, whatever the grid shows: core puts it over the
- *    answers that were asked for before it.
+ * A. Every confirmed answer is handed to the grid, also when the grid shows it already and a request
+ *    is out that may be older: core puts it over the answers that were asked for before it.
  * B. What was read counts only if nothing else was said since it was asked for, and no save of the
  *    cell was out in between. Otherwise it is ignored, and read again if a doubt depends on it.
  * C. While a request may still be stored, nothing that is read settles its cell. It stays marked until
@@ -50,6 +50,8 @@ export interface RowLedger<TRow> {
   isFollowed(rowId: string): boolean;
   /** The newest version of a row, including patches that are still queued. */
   latest(rowId: string): TRow | undefined;
+  /** These fields go to the grid. */
+  queue(rowId: string, fields: Partial<TRow>): void;
   /** The grid does not show yet what was handed to it. */
   isQueued(rowId: string): boolean;
   /** A patch on its way to the grid; returns what it puts in doubt. */
@@ -59,7 +61,9 @@ export interface RowLedger<TRow> {
     rowId: string,
     said: Partial<TRow>,
     sentAt: number,
-  ): { readonly row: TRow; readonly disputed: Disputed };
+    /** The field that was saved. */
+    own: string | undefined,
+  ): { readonly row: TRow; readonly isNew: boolean; readonly disputed: Disputed };
   /** A row that was asked for at `startedAt`; false when it does not count. */
   read(rowId: string, row: TRow, startedAt: number): boolean;
   clear(): void;
@@ -103,6 +107,13 @@ export const createRowLedger = <TRow>(
     latest,
     isFollowed: (rowId) => records.has(rowId),
     isQueued: (rowId) => (records.get(rowId)?.queued.size ?? 0) > 0,
+    queue(rowId, fields) {
+      if (api.getRow(rowId) === undefined) return; // nothing would say that they arrived
+      const at = tick();
+      for (const [field, value] of Object.entries(fields)) {
+        records.get(rowId)?.queued.set(field, { at, value });
+      }
+    },
     follow(rowId) {
       if (records.has(rowId)) return;
       const queued = new Map<string, Said>();
@@ -134,24 +145,24 @@ export const createRowLedger = <TRow>(
       }
       return doubts;
     },
-    answer(rowId, answer, sentAt) {
+    answer(rowId, answer, sentAt, own) {
       const record = records.get(rowId)!;
       const before = latest(rowId) as Fields | undefined;
       const doubts = disputed(record, answer as Fields, sentAt);
       const row: Record<string, unknown> = { ...before, ...answer };
       const at = tick();
+      let isNew = before === undefined;
       for (const [field, value] of Object.entries(answer)) {
         if (doubts.has(field)) {
           row[field] = doubts.get(field);
           continue;
         }
-        if (isLive() && (before === undefined || !sameValue(before[field], value))) {
-          record.told.set(field, value);
-        }
+        const isNews = before === undefined || !sameValue(before[field], value);
+        if (isLive() && (isNews || field === own)) record.told.set(field, value);
+        isNew ||= isNews;
         record.said.set(field, { at, value });
-        if (before !== undefined) record.queued.set(field, { at, value });
       }
-      return { row: row as TRow, disputed: doubts };
+      return { row: row as TRow, isNew, disputed: doubts };
     },
     read(rowId, row, startedAt) {
       const record = records.get(rowId);

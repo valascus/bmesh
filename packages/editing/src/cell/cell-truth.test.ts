@@ -1045,24 +1045,22 @@ describe("when the row is read again", () => {
     expect(h.said.at(-1)).toBe("Saved. Item no longer matches the filter");
   });
 
-  it("T-ED-12 what a request says that the grid dropped is kept until the grid has it too", async () => {
+  it("T-ED-12 a save that was lost stays unsaved whatever a refresh reads; Escape reads the row", async () => {
     const h = await mountCells();
     save(h, "r0", "amount", "5");
-    h.saves[0]!.handle();
-    h.saves[0]!.fail(new Error("network")); // stored all the same
+    h.saves[0]!.fail(new Error("network"));
     await h.settle();
-    h.holdReads = true;
     h.api.refresh();
     await h.settle();
-    h.api.setSort([{ field: "id", direction: "asc" }]); // the grid wants this one now
-    await h.settle();
-    h.reads[0]!.answer();
-    await flush();
+    expect(phaseOf(h, "r0", "amount")).toBe("error");
+    h.saves.length = 0;
     h.requests.length = 0;
+    h.server.rows[0] = { ...h.server.rows[0]!, amount: "5" }; // stored after the refresh
     h.session.discard("r0", "amount");
-    await flush();
-    expect(h.shown("r0", "amount")).toBe("£5.00");
-    expect(h.requests).toEqual([]);
+    expect(phaseOf(h, "r0", "amount")).toBe("unknown");
+    await h.settle();
+    expect(h.requests).toHaveLength(1);
+    expect(h.shown("r0", "amount")).toBe("5");
   });
 
   it("T-ED-18 after `destroy` no answer says or asks anything", async () => {
@@ -1140,8 +1138,12 @@ describe("a way out of everything", () => {
       const [first, second] = h.saves;
       second!.answer(second!.handle());
       await h.settle();
-      expect(h.shown("r0", "amount")).toBe("6");
-      // The first one reaches the server after all. Its answer says so, and the row is read.
+      // The first one can still be stored: nothing settles the cell before it has answered.
+      expect(h.shown("r0", "amount")).toBe("£6.00");
+      expect(phaseOf(h, "r0", "amount")).toBe("unknown");
+      h.api.refresh();
+      await h.settle();
+      expect(phaseOf(h, "r0", "amount")).toBe("unknown");
       first!.answer(first!.handle());
       await h.settle();
       expect(h.shown("r0", "amount")).toBe("5");
