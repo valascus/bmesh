@@ -2,13 +2,7 @@
 /** The editor host on a real `<BMesh>`; what needs a layout is in `bmesh-editing.spec.ts`. */
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { Profiler, StrictMode, type ReactElement } from "react";
-import {
-  childRows,
-  createGrid,
-  editSeamsOf,
-  getChildRowId,
-  interactionOf,
-} from "@bmesh/core";
+import { childRows, createGrid, editSeamsOf, getChildRowId, interactionOf } from "@bmesh/core";
 import { BMesh, type ReactColumnOverlay } from "@bmesh/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createEditSession } from "../cell/cell-session";
@@ -204,6 +198,32 @@ describe("CellEditing", () => {
     cleanup();
     await h.settle();
     expect(h.saves).toHaveLength(0);
+  });
+
+  it("T-ED-18 a live delete of the edited row closes the editor and leaves the focus in the grid", async () => {
+    const h = await mount({ rows: 3, live: true });
+    open("r1", "amount");
+    const [row] = h.server.rows.splice(1, 1);
+    act(() => h.emit([{ kind: "row-delete", rowId: "r1", row: row!, index: 1 }]));
+    await h.settled();
+    await h.settled();
+    expect(input()).toBeNull();
+    expect(document.querySelector(".bmesh-edit-status")?.textContent).toBe("This item was removed");
+    expect(document.activeElement?.closest("[data-bmesh-row-id]")).not.toBeNull();
+  });
+
+  it("T-ED-07 an editor without its cell is left when the focus goes to something else", async () => {
+    const h = await mount({}, (grid) => (
+      <>
+        {grid}
+        <button type="button">outside</button>
+      </>
+    ));
+    open("r0", "amount");
+    fireEvent.input(input(), { target: { value: "5" } });
+    act(() => document.querySelector(".bmesh-edit-host")!.remove()); // as a scroll does
+    act(() => document.querySelector("button")!.focus());
+    expect(h.saves[0]?.request.value).toBe("5");
   });
 
   it("T-ED-02, T-ED-06 a parent row's chevron cell can be edited, its lines cannot", async () => {

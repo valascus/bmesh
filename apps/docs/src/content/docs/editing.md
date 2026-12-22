@@ -1,13 +1,154 @@
 ---
 title: Editing
-summary: Headless paste parsing, cell normalisers, validators and the draft store (React editing lands later in P12).
+summary: Edit a cell in place and save it, plus paste parsing, cell normalisers, validators and the draft store.
 group: features
 order: 20
 ---
 
-`@bmesh/editing` is a **headless core**; React editing lands later in P12. This page covers the pure
-parts that exist today: they depend on `@bmesh/core` only and have no DOM. The grid-facing pieces (the
-edit session, the Draft Band, editors) are not shipped yet.
+`@bmesh/editing` is an opt-in package: a grid that does not import it does not grow. Its core has no
+DOM and depends on `@bmesh/core` only; `@bmesh/editing/react` draws the editors. Creating items (the
+Draft Band) and editing whole rows are not shipped yet.
+
+## Edit a cell
+
+Mark the columns as `editable`, connect the adapter, create a session and render `<CellEditing>`
+inside the grid. The `editing` example runs this against a slow server that sometimes refuses.
+
+```tsx
+import { createEditChannel } from "@bmesh/editing";
+import { CellEditing, useCellEditing } from "@bmesh/editing/react";
+import "@bmesh/editing/styles.css";
+
+const [channel] = useState(() => createEditChannel<Payment>());
+const adapter = useMemo(() => channel.connect(serverAdapter), [channel]);
+const api = useGridApi({ adapter, getRowId });
+const session = useCellEditing<Payment>({
+  api,
+  channel,
+  onCellEdit: async ({ rowId, columnId, value, previous, token }) => {
+    const response = await patchPayment(rowId, { [columnId]: value }, { previous, token });
+    return response.row; // the server's row; return nothing when the value was stored as sent
+  },
+  rowName: (row) => row.reference,
+  editors: { due: { kind: "date" }, payee: { maxLength: 120, required: true } },
+});
+
+<BMesh api={api} aria-label="Payments" overlay={<CellEditing session={session} />} />;
+```
+
+The channel is needed because rows enter a grid through its adapter only. `createEditChannel()` returns
+an `EditChannel`; give the grid `channel.connect(adapter)` instead of the adapter, also for a later
+`api.setAdapter`. Without it no cell can be edited, since there is no way to show what was saved. It
+also sees the adapter's live patches (`PatchTap`). `connect` returns the same object for the same
+adapter and keeps every method of it.
+
+### Start and end
+
+|                   |                                                                                                                                                    |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start             | F2, Enter, a double click, `api` calls (`session.beginEdit(rowId, { columnId })`). Typing and Delete only with `editTriggers: ["type", "delete"]`. |
+| Enter             | Validates and saves. The focus goes back to the cell.                                                                                              |
+| Tab, Shift+Tab    | The same, then opens the next or previous editable cell, also in the next loaded row.                                                              |
+| Escape            | Closes without saving. A dialog around the grid stays open.                                                                                        |
+| A click elsewhere | Validates and saves.                                                                                                                               |
+
+One editor is open at a time. The gate is the one of the [edit seams](../edit-seams/): column
+`editable`, not locked (pass `isRowLocked` as in the interaction options), a data row, and
+`isEditable` of the session. F2 or a double click on a locked cell emits `editRejected`.
+
+### Editors and values
+
+A column is edited by its type: `text`, `money`, `number`, `date` or `select` (`CellEditorKind`).
+`editors` takes a `CellEditorSpec` per column: `kind`, `options` (`CellEditorOption`), `currency` of the
+row, `maxLength` and `required`. Money and numbers reach `onCellEdit` as exact decimal strings and
+dates as `yyyy-mm-dd`: no float arithmetic and no time zone. An empty cell is `null`. Text is trimmed.
+A value that a kind cannot hold without loss, such as a date with a time, is not editable.
+
+For another editor, set `renderEditor` on the column overlay. It gets an `EditorRenderContext`
+(`RenderEditor` is its type):
+
+```tsx
+const columns = [
+  {
+    id: "account",
+    renderEditor: ({ value, setValue, ref, fieldProps }) => (
+      <AccountPicker {...fieldProps} ref={ref} defaultValue={value} onChange={setValue} />
+    ),
+  },
+];
+```
+
+`setValue` renders nothing: keep the text in the editor. Call `preventDefault()` on Enter, Tab or
+Escape to keep that key. A popup outside the cell needs the attribute `data-bmesh-editor`.
+
+### Validation
+
+The value is parsed first, then `validateCell(value, row, columnId)` runs; it may return a promise.
+After Enter or Tab an invalid value keeps the editor open, with the message under it. After a click
+elsewhere the editor closes, the cell keeps the typed text and is marked. F2 opens it again with that
+text; Escape on the cell drops it (`session.discard`).
+
+### Saving, and answers that come late
+
+A value that did not change is not saved ("12.5" and "12.50" are the same amount). Otherwise the cell
+shows the new value as pending, and a screen reader hears "Saving", then "Saved" or "Could not save"
+with the reason. A failed save keeps the value; Enter in its editor sends it again.
+
+The server's row is applied where the row is, without a request (see below for grouped views). An
+answer can be older than what the grid already shows. For each field, the newer value stays:
+
+1. Each save has a `token` that grows. The newest save of a cell decides, in whatever order the
+   answers come; `token` is also in the request, so a server can drop a save that arrives late.
+2. A live patch that arrived after the save was sent is newer than its answer. So are rows that were
+   requested after it and answered before it.
+3. An answer never undoes the edit of another cell of the row.
+4. A refresh that was read before the save does not bring the old value back.
+
+Without a row version the grid cannot tell which of two people wrote last while a save is on its way;
+rule 2 then prefers what arrived later. The next refresh shows the server's value.
+
+A save is never cancelled by scrolling, sorting, unmounting or `api.destroy()`. Only
+`session.destroy()` aborts its `signal`.
+
+### What happens to an open or unsaved edit
+
+|                                                                             | Open editor                                         | Pending or failed save                                             |
+| --------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------ |
+| Scroll, sort, refresh                                                       | Stays, with its text.                               | Stays on its cell.                                                 |
+| The row leaves the view (a filter, a closed group), or its column is hidden | Ends like a click elsewhere.                        | Stays; it shows when the cell does.                                |
+| A live patch changes the cell                                               | Keeps your text and says "Changed by someone else". | The answer is merged as above.                                     |
+| A live patch locks the row                                                  | Closes: "This item can no longer be edited".        | Stays.                                                             |
+| A live patch deletes the row                                                | Closes: "This item was removed".                    | A failed one is dropped; the answer of a pending one is announced. |
+| `setAdapter`                                                                | Closes, not saved: "Your change was not saved".     | Dropped; a late answer is ignored.                                 |
+| `destroy`, unmount                                                          | Closes, not saved.                                  | The request goes on.                                               |
+
+`session.isDirty(rowId)` and `session.getEditing()` tell what is not saved, for a warning before the
+user leaves the page.
+
+### Where the row goes
+
+`afterEdit: "hold"` (default) leaves the row where it is, even when its new value sorts elsewhere,
+until the next sort, filter, search or refresh. A live `row-move` of an edited row waits as well. With
+`"move"` the row goes to its new place: by the server's own patch, or by one refresh when the adapter
+has no live patches, and never while an editor is open.
+
+In a grouped view the saved row leads to one request for the groups, like every live patch there,
+because counts and totals can change.
+
+### Without React
+
+`createEditSession({ api, channel, mode: "cell", onCellEdit })` is the same session
+(`EditSession`, `CreateEditSessionOptions`); `useCellEditing` takes `UseCellEditingOptions` and
+`CellEditing` takes `CellEditingProps`. Call `attach()`, draw `getView()` and listen to `onEvent()`.
+
+- `getView()` is a `CellEditView`: the open `editor` (`OpenCellEditor`) and `marks`, one `CellMark` per
+  pending or failed cell.
+- `setDraft(value)` on each keystroke notifies nobody; `commit(source)` takes a `CommitSource`,
+  `commitAndMove(1 | -1)` is Tab, `cancel()` is Escape.
+- An `EditSessionEvent` is a text to announce, or a cell that gets the focus back.
+- `onCellEdit` is an `OnCellEdit`; it gets a `CellCommitRequest`.
+
+## The headless parts
 
 ```ts
 import {

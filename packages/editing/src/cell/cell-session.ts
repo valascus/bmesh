@@ -712,7 +712,7 @@ export const createEditSession = <TRow>(
     toMove.delete(rowId);
     let had = open?.rowId === rowId;
     if (had) close();
-    for (const save of [...saves.values()]) {
+    for (const save of saves.values()) {
       if (save.rowId !== rowId) continue;
       // With a save on its way the answer tells whether the row still exists.
       if (save.phase === "saving" && !save.answered) removed.add(rowId);

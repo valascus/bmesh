@@ -1,6 +1,6 @@
 # @bmesh/editing
 
-**Tier: Optional integration.** Headless editing building blocks for bmesh: a bounded, locale-aware paste parser, per-cell normalisers, commit-time validators and an in-memory draft store for create-items. It depends on `@bmesh/core` only. The React editing surface lands later in phase P12.
+**Tier: Optional integration.** Cell editing for bmesh: open a cell with the keyboard or a double click, validate, save to the server, and show pending and failed saves, with answers that may come late or out of order. Also a bounded, locale-aware paste parser, per-cell normalisers, commit-time validators and an in-memory draft store for create-items. The main entry depends on `@bmesh/core` only; `@bmesh/editing/react` draws the editors and needs `@bmesh/react` and `@bmesh/editing/styles.css`. Creating items and row editing land later in phase P12.
 
 ## Install
 
@@ -8,7 +8,22 @@
 npm install @bmesh/editing @bmesh/core
 ```
 
-## Minimal example
+## Edit a cell
+
+```tsx
+import { createEditChannel } from "@bmesh/editing";
+import { CellEditing, useCellEditing } from "@bmesh/editing/react";
+import "@bmesh/editing/styles.css";
+
+const [channel] = useState(() => createEditChannel<Payment>());
+const adapter = useMemo(() => channel.connect(serverAdapter), [channel]);
+const api = useGridApi({ adapter, getRowId });
+const session = useCellEditing({ api, channel, onCellEdit: savePayment });
+
+<BMesh api={api} aria-label="Payments" overlay={<CellEditing session={session} />} />;
+```
+
+## Parse a paste
 
 ```ts
 import { createDraftStore, parsePasteGrid } from "@bmesh/editing";

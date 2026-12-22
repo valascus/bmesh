@@ -5,7 +5,8 @@ group: features
 order: 21
 ---
 
-The grid owns no editor. An editing package attaches one `EditController` per grid, and the grid
+The grid owns no editor. [`@bmesh/editing`](../editing/) has one; this page is for writing your own. An
+editing package attaches one `EditController` per grid, and the grid
 exposes the seams it needs: the one gate that decides whether a cell can be edited, a per-cell edit
 state with a single writer, and the rows an open editor keeps mounted.
 

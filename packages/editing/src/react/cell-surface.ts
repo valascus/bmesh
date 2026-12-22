@@ -194,7 +194,7 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
   };
   const placeMarks = (): void => {
     const wanted = new Map(marks.map((mark) => [`${mark.rowId}\u0000${mark.columnId}`, mark]));
-    for (const [key, entry] of [...mounted]) {
+    for (const [key, entry] of mounted) {
       const mark = wanted.get(key);
       const cell = mark && cellOf(mark);
       if (cell !== entry.cell || entry.element.parentElement !== cell) clearMark(key, entry);
@@ -295,6 +295,16 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     tipFor = target;
     placeMessages();
   };
+  /** An editor that is scrolled out of the document gets no blur: any new focus leaves it. */
+  const onPageFocusIn = (event: FocusEvent): void => {
+    if (editor === undefined || host.isConnected) return;
+    const element = event.target as Element;
+    if (element.closest(`[${EDITOR_ATTR}]`)) return;
+    const target = targetOf(event);
+    if (target?.rowId === editor.rowId && target.columnId === editor.columnId) return;
+    if (element.contains(rowOf(editor.rowId) ?? null)) return; // its own row, or around it
+    void session.commit("blur");
+  };
   const onPointerOver = (event: PointerEvent): void => {
     const target = targetOf(event);
     if (target?.cell.getAttribute(EDIT) !== "error") {
@@ -321,6 +331,7 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     [grid, "focusin", onFocusIn as EventListener],
     [grid, "focusout", onFocusOut],
     [grid, "pointerover", onPointerOver as EventListener],
+    [doc, "focusin", onPageFocusIn as EventListener],
     [view, "scroll", placeMessages],
     [view, "resize", placeMessages],
   ];
@@ -354,7 +365,7 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
       for (const [target, type, listener] of listeners) {
         target.removeEventListener(type, listener, true);
       }
-      for (const [key, entry] of [...mounted]) clearMark(key, entry);
+      for (const [key, entry] of mounted) clearMark(key, entry);
       leaveCell();
       host.remove();
     },

@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { editSeamsOf, gridError, interactionOf, ok, Operator } from "@bmesh/core";
-import { itemAdapter, itemColumns, makeItems, mountCells, type Item } from "./cell.harness";
+import {
+  createGrid,
+  editSeamsOf,
+  gridError,
+  InMemoryAdapter,
+  interactionOf,
+  ok,
+  Operator,
+} from "@bmesh/core";
+import { createManualScheduler } from "@bmesh/core/testing";
+import { flush, itemAdapter, itemColumns, makeItems, mountCells, type Item } from "./cell.harness";
+import { createEditSession } from "./cell-session";
+import { createEditChannel } from "./edit-channel";
 
 const amountOf = (h: Awaited<ReturnType<typeof mountCells>>, rowId = "r0"): unknown =>
   h.api.getRow(rowId)?.amount;
@@ -434,7 +445,7 @@ describe("patches, refreshes and queries around an edit", () => {
     await h.session.commit("enter");
     h.saves[0]!.answer(h.saves[0]!.handle());
     await h.settle();
-    for (const read of [...h.reads]) read.answer();
+    for (const read of h.reads.slice()) read.answer();
     await h.settle();
     expect(amountOf(h)).toBe("5");
   });
@@ -628,6 +639,59 @@ describe("where the row stays after a save (OD-6)", () => {
     expect(ids(saved)[4]).toBe("r0");
   });
 
+  it("T-ED-15 hold: after its block was read again the row shows once (E-152)", async () => {
+    const h = await mountCells({ rows: 400 });
+    h.api.setSort(byAmount);
+    await h.settle();
+    h.edit("r0", "amount", "120.5"); // its place is now in the third block
+    await h.session.commit("enter");
+    h.saves[0]!.answer(h.saves[0]!.handle());
+    await h.settle();
+    const loaded = (): number => h.api.getLoadedRowIds().filter((id) => id === "r0").length;
+    expect(loaded()).toBe(1);
+    for (const scrollTop of [2_000, 4_000, 8_000, 3_500]) {
+      h.api.setViewport({ scrollTop });
+      await h.settle();
+      expect(ids(h).filter((id) => id === "r0").length).toBeLessThanOrEqual(1);
+      const shown = ids(h);
+      expect(new Set(shown).size).toBe(shown.length);
+    }
+    h.api.setViewport({ scrollTop: 0 });
+    h.api.refresh();
+    await h.settle();
+    h.api.setViewport({ scrollTop: 3_500 });
+    await h.settle();
+    expect(ids(h).filter((id) => id === "r0")).toHaveLength(1);
+    expect(amountOf(h)).toBe("120.5");
+  });
+
+  it("T-ED-16 a live delete during the save: the answer tells a deleted row from one that left the filter", async () => {
+    for (const [filtered, message] of [
+      [true, "Item no longer matches the filter"],
+      [false, "This item was removed"],
+    ] as const) {
+      const h = await mountCells({ rows: 5, live: true });
+      if (filtered) {
+        h.api.setFilter({
+          kind: "predicate",
+          predicate: { field: "status", op: Operator.Eq, value: "open" },
+        } as never);
+        await h.settle();
+      }
+      h.edit("r0", "status", "matched");
+      await h.session.commit("enter");
+      const answer = h.saves[0]!.handle();
+      if (!filtered) h.server.rows.splice(0, 1);
+      h.emit([{ kind: "row-delete", rowId: "r0", row: answer, index: 0 }]);
+      await h.settle();
+      expect(h.session.getEditing()).toEqual([]);
+      h.saves[0]!.answer(answer);
+      await h.settle();
+      expect(h.said.at(-1)).toBe(message);
+      expect(ids(h)).not.toContain("r0");
+    }
+  });
+
   it("T-ED-16 move: one refresh places the row, once no editor is open", async () => {
     const h = await mountCells({ rows: 5, afterEdit: "move" });
     h.api.setSort(byAmount);
@@ -682,4 +746,86 @@ it("T-ED-01 the wrapper keeps an adapter's own methods and identity", async () =
   expect(wrapped.calls()).toBe(1);
   expect(h.channel.connect(own as never)).toBe(wrapped);
   expect("subscribe" in wrapped).toBe(true);
+});
+
+it("T-ED-02, T-ED-11 a grouped view: group rows have no editor, and a save reads the groups once", async () => {
+  // A server of plain requests: the memory adapter without its live updates.
+  const make = (rows: readonly Item[]) =>
+    new InMemoryAdapter<Item>({ rows, columns: itemColumns, getRowId: ({ id }) => id });
+  let memory = make(makeItems(6));
+  const asked: (string | undefined)[] = [];
+  const channel = createEditChannel<Item>();
+  const scheduler = createManualScheduler();
+  const api = createGrid<Item>({
+    adapter: channel.connect({
+      columns: itemColumns,
+      capabilities: memory.capabilities,
+      getRows: (query, ctx) => {
+        asked.push(ctx?.reason?.kind);
+        return memory.getRows(query);
+      },
+      getGroupChildren: (request) => {
+        asked.push(request.reason?.kind);
+        return memory.getGroupChildren(request);
+      },
+    }),
+    getRowId: ({ id }) => id,
+    scheduler,
+  });
+  let answer: (row: Item) => void = () => {};
+  const session = createEditSession<Item>({
+    api,
+    channel,
+    mode: "cell",
+    onCellEdit: () => new Promise((resolve) => void (answer = resolve)),
+  });
+  session.attach();
+  const settle = async (): Promise<void> => {
+    for (let i = 0; i < 10; i += 1) {
+      scheduler.tick();
+      await flush();
+    }
+  };
+  await settle();
+  api.setGroupBy([{ field: "status" }] as never);
+  await settle();
+  api.expandAllGroups();
+  await settle();
+  const seams = editSeamsOf(api);
+  const group = api.getSnapshot().rows.find(({ kind }) => kind === "group")!;
+  expect(seams.rejectReason(group.rowId!, "amount")).toBe("not-a-data-row");
+  asked.length = 0;
+  session.beginEdit("r0", { columnId: "amount" });
+  session.setDraft("77");
+  await session.commit("enter");
+  await settle();
+  expect(asked).toHaveLength(0); // an edit on its way asks for nothing
+  const seen = new Set<string>();
+  api.subscribe(() => {
+    const [mark] = session.getView().marks;
+    seen.add(mark ? mark.text : String(api.getRow("r0")?.amount));
+  });
+  const saved = { ...makeItems(1)[0]!, amount: "77" };
+  memory = make([saved, ...makeItems(6).slice(1)]);
+  answer(saved);
+  await settle();
+  await settle();
+  expect(api.getRow("r0")?.amount).toBe("77");
+  expect(session.getEditing()).toEqual([]);
+  expect(seen).not.toContain("1.00");
+  expect(asked.every((kind) => kind === "invalidate")).toBe(true);
+  api.destroy();
+});
+
+it("T-ED-07 a save that is answered while the grid is stopped shows after the next start", async () => {
+  const h = await mountCells();
+  h.edit("r0", "amount", "5");
+  await h.session.commit("enter");
+  h.api.stop();
+  h.saves[0]!.answer(h.saves[0]!.handle());
+  await h.settle();
+  expect(h.session.getEditing()).toEqual([]);
+  h.api.start();
+  await h.settle();
+  expect(amountOf(h)).toBe("5");
 });
