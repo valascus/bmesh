@@ -11,12 +11,16 @@ interface Row {
 const makeApi = () => {
   let cellListener: ((e: never) => void) | undefined;
   let rowListener: ((e: RowContextMenuEvent) => void) | undefined;
+  let groupListener: ((e: RowContextMenuEvent) => void) | undefined;
   let headerListener: ((e: HeaderContextMenuEvent) => void) | undefined;
   const api = {
     events: {
       cellContextMenu: { subscribe: (l: (e: never) => void) => ((cellListener = l), () => {}) },
       rowContextMenu: {
         subscribe: (l: (e: RowContextMenuEvent) => void) => ((rowListener = l), () => {}),
+      },
+      groupContextMenu: {
+        subscribe: (l: (e: RowContextMenuEvent) => void) => ((groupListener = l), () => {}),
       },
       headerContextMenu: {
         subscribe: (l: (e: HeaderContextMenuEvent) => void) => ((headerListener = l), () => {}),
@@ -27,6 +31,7 @@ const makeApi = () => {
   return {
     api,
     emitRow: (e: RowContextMenuEvent) => rowListener?.(e),
+    emitGroup: (e: RowContextMenuEvent) => groupListener?.(e),
     emitHeader: (e: HeaderContextMenuEvent) => headerListener?.(e),
   };
 };
@@ -42,6 +47,14 @@ describe("useContextMenuState", () => {
     expect(result.current.menu).toMatchObject({ target: "row", rowId: "a" });
     act(() => result.current.close());
     expect(result.current.menu).toBeUndefined();
+  });
+
+  it("opens with a group target", () => {
+    const { api, emitGroup } = makeApi();
+    const { result } = renderHook(() => useContextMenuState(api));
+    const anchor = { x: 1, y: 2, width: 3, height: 4 };
+    act(() => emitGroup({ rowId: "group:a", anchor, preventDefault: false }));
+    expect(result.current.menu).toEqual({ target: "group", rowId: "group:a", anchor });
   });
 
   it("sets preventDefault on the event so the browser menu is suppressed", () => {

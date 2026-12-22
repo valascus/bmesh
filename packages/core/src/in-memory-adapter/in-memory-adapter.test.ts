@@ -641,9 +641,9 @@ describe("InMemoryAdapter", () => {
     // Group by status; sort by amount ascending. A globally-sorted flat export interleaves the
     // two groups (matched 5, break 10, matched 25, break 30). The grouped export must instead
     // cluster all of one group's leaves together, then the next group — each group's leaves
-    // staying amount-sorted within the group. Group order follows the first sorted leaf seen
-    // (amount 5 is matched), so matched precedes break here; the load-bearing fact is the
-    // clustering, NOT a globally-sorted interleave.
+    // staying amount-sorted within the group. Groups are in key order (break,
+    // matched) whatever the sort; the load-bearing fact is the clustering, NOT a globally-sorted
+    // interleave.
     const adapter = new InMemoryAdapter({
       rows: [
         { id: "1", status: "break", amount: 30 },
@@ -668,8 +668,8 @@ describe("InMemoryAdapter", () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      // Clustered by group: both matched leaves, then both break leaves (each amount-sorted).
-      expect(result.value).toBe("status,amount\r\nmatched,5\r\nmatched,25\r\nbreak,10\r\nbreak,30");
+      // Clustered by group: both break leaves, then both matched leaves (each amount-sorted).
+      expect(result.value).toBe("status,amount\r\nbreak,10\r\nbreak,30\r\nmatched,5\r\nmatched,25");
       // A globally-sorted (non-grouped) export would interleave the groups, e.g. matched,5 /
       // break,10 / matched,25 / break,30 — proving the fix clusters rather than sorts globally.
       expect(result.value).not.toBe(

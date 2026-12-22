@@ -36,16 +36,17 @@ export type Patch<TRow> =
       fromIndex: number;
       /** Next index in the adapter-authoritative materialized view, or raw adapter order before any query is active. */
       toIndex: number;
-    }
-  /**
-   * New counts, aggregates or meta of one loaded group. Repaints that group row only: nothing
-   * collapses and nothing is requested. `rowCount: 0` removes the group. A group that is not loaded
-   * is ignored.
-   */
-  | GroupUpdatePatch<unknown>;
+    };
+
+/**
+ * What an adapter may push. A `group-update` carries new counts, aggregates or meta of one loaded
+ * group and repaints that group row only: nothing collapses and nothing is requested.
+ * `rowCount: 0` removes the group. A group that is not loaded is ignored.
+ */
+export type LivePatch<TRow> = Patch<TRow> | GroupUpdatePatch<unknown>;
 
 export interface PatchObserver<TRow> {
-  onPatches?: (patches: readonly Patch<TRow>[]) => void;
+  onPatches?: (patches: readonly LivePatch<TRow>[]) => void;
   /** Invalidations are authoritative and should be handled by refetching instead of applying patches. */
   onInvalidate?: (reason?: string) => void;
 }

@@ -1,18 +1,22 @@
 import type {
   AdapterResult,
+  AggregateValue,
   BulkAction,
   ColumnFilterModel,
   ColumnLayoutState,
   GridApi,
   GridError,
   GridSnapshot,
+  GroupPath,
+  GroupPathKey,
+  GroupTreeNodeStatus,
   FormatContext,
   LastChange,
   NormalizedColumn,
-  RenderRow,
   Selection,
   SortClause,
   TotalCountPrecision,
+  TriState,
 } from "@bmesh/core";
 import type { ReactNode } from "react";
 import type { CustomRendererRegistry } from "./react-column-overlay";
@@ -136,10 +140,61 @@ export interface GridBannerRenderContext {
   readonly applyPending: () => void;
 }
 
-/** §7.9 group row context. Placeholder until P4 replaces it with the group-tree node. */
-export interface GroupRowRenderContext<TRow> {
-  readonly api: GridApi<TRow>;
-  readonly row: RenderRow<TRow>;
+/**
+ * §7.9 `renderGroupRow` context. The grid supplies the row and its `role`, `aria-level`,
+ * `aria-expanded`, `aria-setsize`/`aria-posinset`, position and the label cell; the renderer returns
+ * the content of that cell. It runs again only when its group, the column layout, the locale or the
+ * renderer itself changes, so pass a stable function.
+ */
+export interface GroupRowRenderContext<TRow, TMeta = unknown> {
+  readonly path: GroupPath;
+  readonly pathKey: GroupPathKey;
+  /** 0 = top level. */
+  readonly level: number;
+  /** The grouping column. */
+  readonly column: NormalizedColumn<TRow>;
+  readonly key: unknown;
+  /** The key through the grouping column's formatting; "(empty)" for null, undefined, "" and NaN. */
+  readonly label: string;
+  readonly rowCount: number | null;
+  readonly childCount: number | null;
+  readonly aggregates: Readonly<Record<string, AggregateValue>>;
+  /** Adapter metadata, e.g. `ServerGroupMeta`. */
+  readonly meta: TMeta | undefined;
+  readonly expanded: boolean;
+  /** Load state of the children: "unloaded" while collapsed. */
+  readonly status: GroupTreeNodeStatus;
+  /** Always "none" until group selection lands. */
+  readonly selection: TriState;
+  /** Always false until group selection lands. */
+  readonly selectable: boolean;
+  toggleExpanded(): void;
+  /** Does nothing until group selection lands. */
+  toggleSelection(): void;
+  /** Requests the failed blocks again. */
+  retry(): void;
+  /** Spread on a custom toggle button to keep the keyboard and ARIA. */
+  readonly toggleProps: {
+    readonly "aria-expanded": boolean;
+    readonly "data-bmesh-group-toggle": "";
+    readonly onClick: () => void;
+    readonly tabIndex: -1;
+  };
+  /** Spread on a custom checkbox. */
+  readonly checkboxProps: {
+    readonly "aria-checked": boolean | "mixed";
+    readonly "aria-label": string;
+    readonly onClick: () => void;
+    readonly tabIndex: -1;
+  };
+  /**
+   * Cells lined up with the columns, for subtotals. `render` runs once per visible column after the
+   * first; a column it returns nothing for gets no cell. Call it while `renderGroupRow` runs, not
+   * from a component it returns: the grid places the cells next to the label cell.
+   */
+  readonly columnCells: (
+    render: (columnId: string, value: AggregateValue | undefined) => ReactNode,
+  ) => ReactNode;
 }
 
 /** §7.8 child-rows status context (P4 renders it). */

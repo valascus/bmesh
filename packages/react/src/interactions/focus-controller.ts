@@ -87,8 +87,18 @@ export interface FocusControllerDeps {
   readonly scrollToRow?: (rowId: string) => void;
 }
 
+const groupCellOf = (row: HTMLElement): HTMLElement | null => {
+  const first = row.firstElementChild as HTMLElement | null;
+  return first?.hasAttribute(GROUP_CELL) ? first : null;
+};
+
 const rowElementIn = (grid: HTMLElement, rowId: string): HTMLElement | null =>
   grid.querySelector<HTMLElement>(`[data-bmesh-row-id="${cssEscape(rowId)}"]`);
+
+/** The label cell of a group row: it stands for every column that has no cell of its own. */
+const GROUP_CELL = "data-bmesh-group-cell";
+/** A group's chevron acts for its cell: focus on it is not widget mode. */
+export const GROUP_TOGGLE = "[data-bmesh-group-toggle]";
 
 const cellIn = (row: HTMLElement, columnId: string): HTMLElement | null => {
   for (const cell of row.querySelectorAll<HTMLElement>(
@@ -96,7 +106,7 @@ const cellIn = (row: HTMLElement, columnId: string): HTMLElement | null => {
   )) {
     if (cell.closest("[data-bmesh-row-id]") === row) return cell;
   }
-  return null;
+  return groupCellOf(row);
 };
 
 export const targetsEqual = (a: FocusTarget | undefined, b: FocusTarget | undefined): boolean => {
@@ -125,8 +135,10 @@ export const targetOfElement = (
     const columnId = header.getAttribute("data-bmesh-column-id") ?? "";
     return { target: { kind: "header", columnId }, cell: header };
   }
-  const cell = element.closest<HTMLElement>("[data-bmesh-column-id]");
-  const row = (cell ?? element).closest<HTMLElement>("[data-bmesh-row-id]");
+  const own = element.closest<HTMLElement>("[data-bmesh-column-id]");
+  const row = (own ?? element).closest<HTMLElement>("[data-bmesh-row-id]");
+  // The space between a group row's cells belongs to its label cell.
+  const cell = own ?? (row === null ? null : groupCellOf(row));
   if (cell !== null && row !== null && row.contains(cell)) {
     return {
       target: {
@@ -296,10 +308,24 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       const resolved = targetOfElement(element);
       if (resolved === undefined) return undefined;
       // Focus landed on a nested control: widget mode inside that cell.
-      widget = element !== resolved.cell && resolved.cell.contains(element);
-      remember(resolved.target);
+      widget =
+        element !== resolved.cell &&
+        resolved.cell.contains(element) &&
+        element.closest(GROUP_TOGGLE) === null;
+      let { target } = resolved;
+      // A group's label cell spans columns: keep the column the user came from, so moving on
+      // vertically returns to it.
+      if (
+        target.kind === "cell" &&
+        resolved.cell.hasAttribute(GROUP_CELL) &&
+        lastColumnId !== undefined &&
+        deps.columnIds().includes(lastColumnId)
+      ) {
+        target = { ...target, columnId: lastColumnId };
+      }
+      remember(target);
       setStop(resolved.cell);
-      return resolved.target;
+      return target;
     },
     ensureTabStop,
     hasFocus,

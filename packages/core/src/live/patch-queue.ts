@@ -1,10 +1,10 @@
-import type { Patch } from "./patch";
+import type { LivePatch } from "./patch";
 import type { Scheduler } from "../grid/scheduler";
 import type { GridDiagnosticEvent } from "../grid/diagnostic";
 
 export interface CreatePatchQueueOptions<TRow> {
   scheduler: Scheduler;
-  onFlush: (patches: readonly Patch<TRow>[]) => void;
+  onFlush: (patches: readonly LivePatch<TRow>[]) => void;
   onInvalidate?: (reason: string) => void;
   onDiagnostic?: (event: GridDiagnosticEvent) => void;
   maxQueueSize?: number;
@@ -13,7 +13,7 @@ export interface CreatePatchQueueOptions<TRow> {
 }
 
 export interface PatchQueue<TRow> {
-  enqueue(patch: Patch<TRow>): void;
+  enqueue(patch: LivePatch<TRow>): void;
   enqueueInvalidate(reason: string): void;
   flushNow(): void;
   /** Drop every queued patch and cancel the pending flush; the queue stays usable (grid stop/setAdapter). */
@@ -45,7 +45,7 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
 
   // Queued patches in arrival order. Coalesced-away patches leave an `undefined` tombstone so
   // that slot indices held in `rowStates` stay valid; tombstones are dropped at flush.
-  let slots: (Patch<TRow> | undefined)[] = [];
+  let slots: (LivePatch<TRow> | undefined)[] = [];
   let liveCount = 0;
   let rowStates = new Map<string, RowCoalesceState>();
   let rawCount = 0;
@@ -82,7 +82,7 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
       resetTick();
       return;
     }
-    const toEmit = slots.filter((p): p is Patch<TRow> => p !== undefined);
+    const toEmit = slots.filter((p): p is LivePatch<TRow> => p !== undefined);
     resetTick();
     onFlush(toEmit);
   };
@@ -132,7 +132,7 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
     return false;
   };
 
-  const pushPatch = (patch: Patch<TRow>): number => {
+  const pushPatch = (patch: LivePatch<TRow>): number => {
     slots.push(patch);
     liveCount += 1;
     return slots.length - 1;
@@ -166,7 +166,7 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
   };
 
   // A structural patch freezes everything queued before it for this row.
-  const pushStructural = (patch: Patch<TRow> & { rowId: string }): void => {
+  const pushStructural = (patch: LivePatch<TRow> & { rowId: string }): void => {
     pushPatch(patch);
     structuralCount += 1;
     const state = rowState(patch.rowId);

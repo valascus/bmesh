@@ -15,6 +15,7 @@ import {
   computeRenderRowMetrics,
   type GridApi,
   type GridSnapshot,
+  type GroupTreeNodeStatus,
   type RenderRow,
 } from "@bmesh/core";
 import { computeAriaRowIndex, resolveGridRole } from "../../aria/aria-attrs";
@@ -26,7 +27,7 @@ import type { RowAria } from "../../rendering/row-composer";
 import { gridSourceOf, type GridSelectorState, type StructureView } from "../../store/grid-source";
 import type { BMeshSlots, DetailRendererContext } from "../../types/bmesh-props";
 import { DetailRow } from "../detail-row";
-import { GroupRow, type GroupRowProps } from "../group-row";
+import { createGroupRowEnv, GroupRow } from "../group-row";
 import {
   mainPrefixOf,
   useHorizontalColumnWindow,
@@ -51,20 +52,17 @@ export interface BodyRowsProps<TRow = unknown> {
   detailRowMaxHeight?: number | undefined;
   actionsDisplayMax?: number | undefined;
   requestConfirm?: BMeshSlots<TRow>["requestConfirm"] | undefined;
+  renderGroupRow?: BMeshSlots<TRow>["renderGroupRow"] | undefined;
 }
 
-type GroupRowItemProps<TRow> = Omit<GroupRowProps<TRow>, "onToggle"> & { api: GridApi<TRow> };
-
-const GroupRowItemImpl = <TRow,>({ api, ...props }: GroupRowItemProps<TRow>) => {
-  const rowId = props.rowId;
-  const onToggle = useCallback(() => {
-    api.toggleGroup(rowId);
-  }, [api, rowId]);
-  return <GroupRow {...props} onToggle={onToggle} />;
+/** Load state of an expanded group's children, read off the row below it in the window. */
+const childStatusOf = <TRow,>(
+  row: Extract<RenderRow<TRow>, { kind: "group" }>,
+  next: RenderRow<TRow> | undefined,
+): GroupTreeNodeStatus => {
+  if (!row.expanded) return "unloaded";
+  return next?.kind === "placeholder" && next.level > row.group.level ? next.state : "ready";
 };
-const GroupRowItem = /*#__PURE__*/ memo(
-  /*#__PURE__*/ Object.assign(GroupRowItemImpl, { displayName: "GroupRowItem" }),
-) as typeof GroupRowItemImpl;
 
 const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
 
@@ -116,6 +114,7 @@ const BodyRowsImpl = <TRow,>({
   detailRowMaxHeight,
   actionsDisplayMax,
   requestConfirm,
+  renderGroupRow,
 }: BodyRowsProps<TRow>) => {
   // Reads the live viewport during render (visible-first slices); must not be memoised.
   "use no memo";
@@ -240,14 +239,20 @@ const BodyRowsImpl = <TRow,>({
     () => [columnWindow.firstIndex, columnWindow.lastIndex] as const,
     [columnWindow.firstIndex, columnWindow.lastIndex],
   );
-  const groupColumns = useMemo(
-    () => ({
-      start: layout.visibleStart,
-      main: mainColumns,
-      end: layout.visibleEnd,
-      totalMainCount: layout.visibleMain.length,
-    }),
-    [layout, mainColumns],
+  // What every group row shares; a horizontal scroll never changes it.
+  const groupEnv = useMemo(
+    () =>
+      tree.grouped
+        ? createGroupRowEnv({
+            api,
+            layout,
+            locale: env.locale,
+            messages: env.messages,
+            rowMap,
+            renderGroupRow,
+          })
+        : undefined,
+    [tree.grouped, api, layout, env.locale, env.messages, rowMap, renderGroupRow],
   );
 
   const retained = useRetainedRow(api, structure.windowRowIds, rowRegistry, pinnedTopCount);
@@ -279,7 +284,12 @@ const BodyRowsImpl = <TRow,>({
   const visibleBottom = viewport.scrollTop + viewport.containerHeight + rowHeight;
   let entering = 0;
   for (const row of rows) {
-    if (row.kind === "data" && row.rowId !== undefined && !seen.has(row.rowId)) entering += 1;
+    if (
+      (row.kind === "data" || row.kind === "group") &&
+      row.rowId !== undefined &&
+      !seen.has(row.rowId)
+    )
+      entering += 1;
   }
   const cold = entering > COLD_ROWS;
   const inWindow = new Set<string>();
@@ -294,24 +304,31 @@ const BodyRowsImpl = <TRow,>({
     const top = startOffset + (rowMetrics.offsets[index] ?? 0);
     const height = rowMetrics.heights[index] ?? rowHeight;
     if (row.kind === "group") {
+      if (groupEnv === undefined) return null;
+      inWindow.add(row.rowId);
+      let entry = seen.get(row.rowId);
+      if (entry === undefined) {
+        entry = { epoch: fillEpoch, cold };
+        seen.set(row.rowId, entry);
+      }
+      if (entry.cold && entry.epoch === fillEpoch) {
+        // A cold commit leaves its entering overscan rows to the fill; a group row has no columns
+        // to fill.
+        if (top + height <= visibleTop || top >= visibleBottom) {
+          pending = true;
+          pendingCold = true;
+          return null;
+        }
+      }
       return (
-        <GroupRowItem
+        <GroupRow
           key={row.rowId}
-          api={api}
-          rowId={row.rowId}
-          level={row.group.level}
-          expanded={row.expanded}
-          label={String(row.group.key)}
-          rowCount={row.group.rowCount}
-          aggregations={row.group.aggregations}
+          env={groupEnv}
+          row={row}
           ariaRowIndex={computeAriaRowIndex(absoluteIndex, pinnedTopCount)}
           offset={top}
           height={height}
-          columns={groupColumns}
-          widths={layout.widths}
-          horizontalOffsets={columnWindow.offsets}
-          horizontalTotalWidth={columnWindow.totalWidth}
-          mainFirstIndex={columnWindow.firstIndex}
+          status={childStatusOf(row, rows[index + 1])}
         />
       );
     }
