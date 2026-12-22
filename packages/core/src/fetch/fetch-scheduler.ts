@@ -231,10 +231,38 @@ export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
   blockGeometry(): { blockSize: number; maxBlocksPerRequest: number };
 }
 
-const fetchOutcome = <TRow>(result: GetRowsResult<TRow>): FetchOutcome =>
-  result.ok ? "ok" : result.error.kind === "aborted" ? "aborted" : "error";
-const staleOutcome = <TRow>(result: GetRowsResult<TRow>): FetchOutcome =>
-  !result.ok && result.error.kind === "aborted" ? "aborted" : "stale-dropped";
+/** The block indices of a run. */
+export const blocksOf = (run: { readonly first: number; readonly count: number }): number[] =>
+  Array.from({ length: run.count }, (_, i) => run.first + i);
+
+/**
+ * The contiguous blocks of `run` that `request` accepts, from the first accepted one. D-3
+ * duplicate rule: a loading or ready block is refused, so it never gets a second request.
+ */
+export const acceptRun = (
+  run: BlockRun,
+  request: (block: number) => boolean,
+): { readonly first: number; readonly count: number } | undefined => {
+  const accepted: number[] = [];
+  for (const b of blocksOf(run)) {
+    if (request(b)) accepted.push(b);
+    else if (accepted.length > 0) break;
+  }
+  return accepted.length === 0 ? undefined : { first: accepted[0]!, count: accepted.length };
+};
+
+/** An issued request, as `settleRequest` needs it once its answer is here. */
+export interface IssuedRequest {
+  /** Absent when the request already ended for the diagnostics (an aborted flight). */
+  readonly tracked: TrackedRequest | undefined;
+  readonly epoch: number;
+  readonly viewKey: string;
+  readonly rangeKey: string;
+  /** False when the flight was dropped: a late reply never applies. */
+  readonly live: boolean;
+  /** Runs before a stale reply is reported: gives the blocks of the request back. */
+  readonly release?: (() => void) | undefined;
+}
 
 export const createFetchScheduler = <TRow>(
   deps: FetchSchedulerDeps<TRow>,
@@ -511,6 +539,33 @@ export const createFetchScheduler = <TRow>(
     return { request: tracked, result };
   };
 
+  /**
+   * Ends an answered request for the diagnostics. True when the answer still applies (INV-3): the
+   * grid is alive, the flight live, and neither the epoch nor the row key moved since.
+   */
+  const settleRequest = (issued: IssuedRequest, result: GetRowsResult<TRow>): boolean => {
+    const { tracked, epoch, viewKey, rangeKey, live, release } = issued;
+    const end = (outcome: FetchOutcome): void => {
+      if (tracked) diagnostics.endRequest(tracked, outcome);
+    };
+    const aborted = !result.ok && result.error.kind === "aborted";
+    if (deps.isDestroyed()) {
+      end("cancelled");
+      return false;
+    }
+    if (!live || epoch !== diagnostics.epoch() || viewKey !== query.rowKey()) {
+      end(aborted ? "aborted" : "stale-dropped");
+      release?.();
+      ctx.events.diagnostic.emit({
+        kind: "query-result-dropped-stale",
+        details: { viewQueryKey: viewKey, rangeKey },
+      });
+      return false;
+    }
+    end(result.ok ? "ok" : aborted ? "aborted" : "error");
+    return true;
+  };
+
   const dispatchError = (
     viewKey: string,
     rangeKey: string,
@@ -549,19 +604,7 @@ export const createFetchScheduler = <TRow>(
     );
     void pending.then((result) => {
       if (inFlight.get(inFlightKey) === controller) inFlight.delete(inFlightKey);
-      if (deps.isDestroyed()) {
-        diagnostics.endRequest(tracked, "cancelled");
-        return;
-      }
-      if (epoch !== diagnostics.epoch() || viewKey !== query.rowKey()) {
-        diagnostics.endRequest(tracked, staleOutcome(result));
-        ctx.events.diagnostic.emit({
-          kind: "query-result-dropped-stale",
-          details: { viewQueryKey: viewKey, rangeKey },
-        });
-        return;
-      }
-      diagnostics.endRequest(tracked, fetchOutcome(result));
+      if (!settleRequest({ tracked, epoch, viewKey, rangeKey, live: true }, result)) return;
       if (!result.ok) {
         if (result.error.kind === "aborted") return;
         dispatchError(viewKey, rangeKey, result.error);
@@ -662,9 +705,6 @@ export const createFetchScheduler = <TRow>(
 
   // ─── Block flights ──────────────────────────────────────────────────────────────
 
-  const blocksOf = (run: { readonly first: number; readonly count: number }): number[] =>
-    Array.from({ length: run.count }, (_, i) => run.first + i);
-
   /** Runs a group's held answers, in block order, once every member has answered or is gone. */
   const landGroup = (group: Set<BlockFlight> | undefined): boolean => {
     if (!group || group.size === 0) return false;
@@ -759,22 +799,19 @@ export const createFetchScheduler = <TRow>(
   ): void => {
     const viewKey = query.rowKey();
     const epoch = diagnostics.epoch();
-    const accepted: number[] = [];
-    for (let b = run.first; b < run.first + run.count; b += 1) {
-      // D-3 duplicate rule: never a second request for a loading or ready block.
-      if (blockCache.request(blockKey(viewKey, b), epoch)) accepted.push(b);
-      else if (accepted.length > 0) break;
-    }
-    if (accepted.length === 0) return;
-    const first = accepted[0]!;
-    const count = accepted.length;
+    const accepted = acceptRun(run, (b) => blockCache.request(blockKey(viewKey, b), epoch));
+    if (!accepted) return;
+    const { first, count } = accepted;
     const bs = geometry.blockSize;
     const range: Range = { kind: "offset", offset: first * bs, limit: count * bs };
     const controller = new AbortController();
     const flight: BlockFlight = { controller, viewKey, first, count, reason };
     blockFlights.add(flight);
     // Only a request that replaces rows on screen waits for the others: a blank block never does.
-    if (o.group && accepted.every((b) => blockCache.get(blockKey(viewKey, b))!.rows.length > 0)) {
+    if (
+      o.group &&
+      blocksOf(accepted).every((b) => blockCache.get(blockKey(viewKey, b))!.rows.length > 0)
+    ) {
       flight.landing = o.group;
       o.group.add(flight);
     }
@@ -800,26 +837,18 @@ export const createFetchScheduler = <TRow>(
     };
     void pending.then((result) => {
       const live = blockFlights.has(flight);
-      if (deps.isDestroyed()) {
-        if (flight.tracked) diagnostics.endRequest(tracked, "cancelled");
-        return;
-      }
-      if (!live || epoch !== diagnostics.epoch() || viewKey !== query.rowKey()) {
-        if (flight.tracked) diagnostics.endRequest(tracked, staleOutcome(result));
-        if (live) {
-          removeFlight(flight);
-          // Blocks still loading at this request's epoch go back to missing (or stale).
-          settleBlocks((key) => {
-            const block = blockCache.get(key);
-            if (block?.state === "loading" && block.epoch === epoch) blockCache.abort(key);
-          });
-        }
-        ctx.events.diagnostic.emit({
-          kind: "query-result-dropped-stale",
-          details: { viewQueryKey: viewKey, rangeKey: `offset|${range.offset}|${range.limit}` },
+      const rangeKey = `offset|${range.offset}|${range.limit}`;
+      const release = (): void => {
+        if (!live) return;
+        removeFlight(flight);
+        // Blocks still loading at this request's epoch go back to missing (or stale).
+        settleBlocks((key) => {
+          const block = blockCache.get(key);
+          if (block?.state === "loading" && block.epoch === epoch) blockCache.abort(key);
         });
-        return;
-      }
+      };
+      const issued = { tracked: flight.tracked, epoch, viewKey, rangeKey, live, release };
+      if (!settleRequest(issued, result)) return;
       const fail = (error: GridError): void => {
         const group = removeFlight(flight);
         failedRuns.push({ viewKey, first, count });
@@ -839,7 +868,6 @@ export const createFetchScheduler = <TRow>(
         }
         landPeers(group);
       };
-      diagnostics.endRequest(tracked, fetchOutcome(result));
       if (!result.ok) {
         if (result.error.kind === "aborted") {
           const group = removeFlight(flight);
@@ -1003,6 +1031,19 @@ export const createFetchScheduler = <TRow>(
     return state === "loading" && blockCache.get(key)!.epoch !== diagnostics.epoch();
   };
 
+  /** Velocity (rows/s). A scroll after more than settleMs of quiet is a new gesture (a jump). */
+  const trackVelocity = (snap: GridSnapshot<TRow>, scrollDelta: number): void => {
+    const now = ctx.scheduler.now();
+    if (scrollDelta !== 0) {
+      const dt = lastScrollAt === undefined ? 0 : now - lastScrollAt;
+      const rowsMoved = Math.abs(scrollDelta) / Math.max(1, snap.viewport.rowHeight);
+      velocity = dt > 0 && dt <= policy.settleMs ? (rowsMoved / dt) * 1000 : 0;
+      lastScrollAt = now;
+    } else if (lastScrollAt !== undefined && now - lastScrollAt >= policy.settleMs) {
+      velocity = 0;
+    }
+  };
+
   const armSettle = (): void => {
     cancelSettle?.();
     cancelSettle = tasks.after(policy.settleMs, () => {
@@ -1040,16 +1081,7 @@ export const createFetchScheduler = <TRow>(
     // LRU touch on projection: the window's blocks are the projected ones.
     blockCache.touch(pinnedKeys);
 
-    // Velocity (rows/s). A scroll after more than settleMs of quiet is a new gesture (a jump).
-    const now = ctx.scheduler.now();
-    if (scrollDelta !== 0) {
-      const dt = lastScrollAt === undefined ? 0 : now - lastScrollAt;
-      const rowsMoved = Math.abs(scrollDelta) / Math.max(1, snap.viewport.rowHeight);
-      velocity = dt > 0 && dt <= policy.settleMs ? (rowsMoved / dt) * 1000 : 0;
-      lastScrollAt = now;
-    } else if (lastScrollAt !== undefined && now - lastScrollAt >= policy.settleMs) {
-      velocity = 0;
-    }
+    trackVelocity(snap, scrollDelta);
     // Only scrolling (and live patches during it) can wait for a fling to settle. A query change,
     // refresh, retry or invalidate is fetched now, for the position the user is at.
     const canWait =
@@ -1139,6 +1171,7 @@ export const createFetchScheduler = <TRow>(
       query,
       groups: deps.groups(),
       request,
+      settleRequest,
       geometry: () => geometry,
       keepAliveBlocks: policy.keepAliveBlocks,
       isDestroyed: deps.isDestroyed,
@@ -1226,15 +1259,7 @@ export const createFetchScheduler = <TRow>(
     reason: FetchReason,
     scrollDelta: number,
   ): void => {
-    const now = ctx.scheduler.now();
-    if (scrollDelta !== 0) {
-      const dt = lastScrollAt === undefined ? 0 : now - lastScrollAt;
-      const rowsMoved = Math.abs(scrollDelta) / Math.max(1, snap.viewport.rowHeight);
-      velocity = dt > 0 && dt <= policy.settleMs ? (rowsMoved / dt) * 1000 : 0;
-      lastScrollAt = now;
-    } else if (lastScrollAt !== undefined && now - lastScrollAt >= policy.settleMs) {
-      velocity = 0;
-    }
+    trackVelocity(snap, scrollDelta);
     if (velocity > policy.flingVelocity) {
       armSettle();
       publishGrouped();

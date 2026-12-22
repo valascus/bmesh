@@ -12,7 +12,7 @@
 import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import { gridError, type GridError } from "../adapter/errors";
 import type { Query, Range } from "../adapter/query";
-import type { FetchOutcome, FetchReason } from "../diagnostics/fetch-reason";
+import type { FetchReason } from "../diagnostics/fetch-reason";
 import { buildGroupScopeFilter, remainingGroupClauses } from "../grid/group-scope";
 import type { FetchScheduler, GridContext, QueryController } from "../grid/internal/seams";
 import type { GroupTreeWindowBlock } from "../group-tree/group-tree";
@@ -20,7 +20,13 @@ import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import { ROOT_PATH_KEY, pathKeyDepth, type PathKey } from "../group-tree/path-key";
 import type { VisibleRange } from "../grid/viewport";
 import type { BlockScope } from "./block-cache";
-import { planBlockRuns, type BlockRun } from "./fetch-scheduler";
+import {
+  acceptRun,
+  blocksOf,
+  planBlockRuns,
+  type BlockRun,
+  type IssuedRequest,
+} from "./fetch-scheduler";
 import type { FetchPriority } from "./request-scheduler";
 
 export interface GroupFetchDeps<TRow> {
@@ -31,6 +37,8 @@ export interface GroupFetchDeps<TRow> {
   readonly query: Pick<QueryController<TRow>, "rowKey" | "toQuery" | "committed">;
   readonly groups: GroupTreeController<TRow>;
   readonly request: FetchScheduler<TRow>["request"];
+  /** Ends an answered request; true when the answer still applies. */
+  settleRequest(issued: IssuedRequest, result: GetRowsResult<TRow>): boolean;
   geometry(): { readonly maxBlocksPerRequest: number };
   readonly keepAliveBlocks: number;
   isDestroyed(): boolean;
@@ -220,15 +228,9 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     const tree = groups.tree();
     const epoch = diagnostics.epoch();
     const viewKey = query.rowKey();
-    let first = run.first;
-    let count = 0;
-    for (let b = run.first; b < run.first + run.count; b += 1) {
-      // D-3 duplicate rule: never a second request for a loading or ready block.
-      if (tree.request(scope, b, epoch)) count += 1;
-      else if (count > 0) break;
-      else first = b + 1;
-    }
-    if (count === 0) return false;
+    const accepted = acceptRun(run, (b) => tree.request(scope, b, epoch));
+    if (!accepted) return false;
+    const { first, count } = accepted;
     const flight: Flight = {
       controller: new AbortController(),
       scope,
@@ -267,27 +269,12 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
         },
       },
     );
-    const settle = (outcome: GetRowsResult<TRow>, rejected: boolean): void => {
+    void result.then((outcome) => {
       const live = flights.delete(flight);
-      const end = (value: FetchOutcome): void => {
-        // `request` already closed a rejected one.
-        if (!rejected) diagnostics.endRequest(tracked, value);
-      };
-      if (deps.isDestroyed()) {
-        end("cancelled");
-        return;
-      }
-      const aborted = !outcome.ok && outcome.error.kind === "aborted";
-      if (!live || epoch !== diagnostics.epoch() || viewKey !== query.rowKey()) {
-        end(aborted ? "aborted" : "stale-dropped");
-        if (live) release(flight, epoch);
-        ctx.events.diagnostic.emit({
-          kind: "query-result-dropped-stale",
-          details: { viewQueryKey: viewKey, rangeKey: `${scopeOf(scope)}|${first}|${count}` },
-        });
-        return;
-      }
-      end(outcome.ok ? "ok" : aborted ? "aborted" : "error");
+      const rangeKey = `${scopeOf(scope)}|${first}|${count}`;
+      const release = live ? () => releaseBlocks(flight, epoch) : undefined;
+      const issued = { tracked, epoch, viewKey, rangeKey, live, release };
+      if (!deps.settleRequest(issued, outcome)) return;
       if (!outcome.ok) {
         fail(flight, epoch, outcome.error);
         return;
@@ -308,22 +295,14 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       }
       apply(flight, epoch, outcome.value);
       deps.onSettled({ ok: true });
-    };
-    void result.then(
-      (value) => settle(value, false),
-      (cause: unknown) =>
-        settle(
-          { ok: false, error: gridError("network", "The adapter request failed.", cause) },
-          true,
-        ),
-    );
+    });
     return true;
   };
 
   /** Blocks of a dropped flight become requestable again (or stale, when they still hold rows). */
-  const release = (flight: Flight, epoch: number): void => {
+  const releaseBlocks = (flight: Flight, epoch: number): void => {
     const { cache } = groups.tree();
-    for (let b = flight.first; b < flight.first + flight.count; b += 1) {
+    for (const b of blocksOf(flight)) {
       const key = cacheKey(flight.scope, b);
       const block = cache.get(key);
       if (block?.state === "loading" && block.epoch === epoch) cache.abort(key);
@@ -331,7 +310,7 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
   };
   const drop = (flight: Flight): void => {
     flights.delete(flight);
-    release(flight, diagnostics.epoch());
+    releaseBlocks(flight, diagnostics.epoch());
     flight.controller.abort();
   };
 
@@ -348,10 +327,7 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       ),
     );
     for (const flight of flights) {
-      let kept = false;
-      for (let b = flight.first; b < flight.first + flight.count && !kept; b += 1) {
-        kept = keep.has(blockId(flight.scope, b));
-      }
+      const kept = blocksOf(flight).some((b) => keep.has(blockId(flight.scope, b)));
       if (kept || (flight.started && groups.isHidden(flight.scope))) continue;
       drop(flight);
     }
