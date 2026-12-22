@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
-/** Third review of P4: random column changes against the layout the grid reports. */
+/**
+ * Random column changes against the layout the grid reports (P4, third review): order, pinning,
+ * widths, and columns that change between text, format rules and an app renderer (T-RN-14).
+ */
 import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import {
@@ -29,7 +32,7 @@ const IDS = ["a", "b", "c", "d", "e", "f", "g", "h"];
 const kinds = ["text", "render", "format"] as const;
 
 it.each(Array.from({ length: 12 }, (_, i) => [i + 1, i % 2 === 0, i % 4 > 1] as const))(
-  "REVIEW3-20 column changes, seed %i, lines %s, strict %s",
+  "T-RN-14 column changes, seed %i, lines %s, strict %s",
   async (seed, lines, strict) => {
     const stub = stubViewportSize(200, 420);
     const rand = prng(seed);
@@ -57,7 +60,7 @@ it.each(Array.from({ length: 12 }, (_, i) => [i + 1, i % 2 === 0, i % 4 > 1] as 
             ? { id, cellClassName: "tone" }
             : {
                 id,
-                renderCell: ({ rowId }: { rowId: string }) => <i>{`${id}-${rowId}`}</i>,
+                renderCell: ({ row }: { row: Row }) => <i>{`${id}-${row.id}`}</i>,
               }) as never,
         ];
       });
@@ -75,7 +78,7 @@ it.each(Array.from({ length: 12 }, (_, i) => [i + 1, i % 2 === 0, i % 4 > 1] as 
     const trace: string[] = [];
     const check = (full: boolean): string[] => {
       const out: string[] = [];
-      const { columnLayout: l, viewport } = api.getSnapshot();
+      const { columnLayout: l } = api.getSnapshot();
       const all = [...l.visibleStart, ...l.visibleMain, ...l.visibleEnd].map((c) => c.id);
       for (const row of container.querySelectorAll<HTMLElement>(
         ".bmesh-viewport [data-bmesh-row-id]",
@@ -90,9 +93,7 @@ it.each(Array.from({ length: 12 }, (_, i) => [i + 1, i % 2 === 0, i % 4 > 1] as 
         for (const cell of cells) {
           const c = cell.getAttribute("data-bmesh-column-id")!;
           const text = cell.textContent!.replace(/[▸▾]/u, "");
-          // The doubled text of REVIEW3-10 and REVIEW3-11 is known.
-          if (text !== `${c}-${id}` && text !== `${c}-${id}${c}-${id}`)
-            out.push(`${id}.${c}: "${text}"`);
+          if (text !== `${c}-${api.getRow(id)!.id}`) out.push(`${id}.${c}: "${text}"`);
           if (Number(cell.getAttribute("aria-colindex")) !== all.indexOf(c) + 1)
             out.push(`${id}.${c} colindex`);
           const box = cell.closest<HTMLElement>(".bmesh-cell-positioner") ?? cell;
@@ -112,7 +113,6 @@ it.each(Array.from({ length: 12 }, (_, i) => [i + 1, i % 2 === 0, i % 4 > 1] as 
           left += l.widths[c]!;
         }
       }
-      void viewport;
       return out;
     };
     const ops: Record<string, () => void> = {
@@ -141,13 +141,17 @@ it.each(Array.from({ length: 12 }, (_, i) => [i + 1, i % 2 === 0, i % 4 > 1] as 
       if (found.length === 0 && rand() < 0.2) {
         await wait(130);
         for (let n = 0; n < 24; n += 1) await wait(5);
-        found = check(api.getSnapshot().columnLayout.visibleMain.length < 9);
+        // The fill waits for real time, which a busy machine does not give.
+        for (let n = 0; n < 20; n += 1) {
+          found = check(api.getSnapshot().columnLayout.visibleMain.length < 9);
+          if (found.length === 0) break;
+          await wait(100);
+        }
         trace.push("settle");
       }
     }
     stub.restore();
-    if (found.length > 0)
-      console.log(`FOUND ${seed}`, trace.slice(-6).join(" "), "::", found.slice(0, 4).join(" | "));
-    expect(found).toEqual([]);
+    expect(found, trace.slice(-6).join(" ")).toEqual([]);
   },
+  60_000,
 );

@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
-/** Third review of P4: reproductions (React rows). */
+/**
+ * Cells whose owner, columns or patches change while they are mounted (P4, third review): the rule
+ * "one owner per element", patches at the edge of a commit, and rows hidden by Suspense or an error.
+ */
 import { Component, Suspense, useLayoutEffect, type ReactNode } from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import {
   childRows,
   createGrid,
+  getChildRowId,
   InMemoryAdapter,
   ok,
   type Adapter,
@@ -25,6 +29,8 @@ afterEach(() => {
   cleanup();
   viewport.restore();
 });
+/** The row id of a line of row r0. */
+const line = (id: string): string => getChildRowId("r0", id);
 const settle = (ms = 200): Promise<void> =>
   act(async () => {
     await new Promise((resolve) => setTimeout(resolve, ms));
@@ -89,8 +95,8 @@ const setup = async (options: {
   return { api, view, row, cell, change, emit };
 };
 
-describe("review 3, React rows", () => {
-  it("REVIEW3-10 a pinned text cell that becomes the chevron cell shows its text once", async () => {
+describe("mounted cells", () => {
+  it("T-RN-15 a pinned text cell that becomes the chevron cell shows its text once", async () => {
     const { api, cell, change } = await setup({ columns: ["a", "b", "c"], lines: true });
     await change(() => {
       api.setColumnPinning("a", "start");
@@ -102,7 +108,7 @@ describe("review 3, React rows", () => {
     expect(cell("r0", "b").textContent!.replace(/[▸▾]/u, "")).toBe("b-r0");
   });
 
-  it("REVIEW3-11 a cell with format rules that gets a renderer at run time shows only the renderer", async () => {
+  it("T-RN-16 a cell with format rules that gets a renderer at run time shows only the renderer", async () => {
     const { api, cell, change } = await setup({
       columns: ["a", "b", "c"],
       overlays: [overlay({ id: "b", cellClassName: "tone" })],
@@ -119,7 +125,7 @@ describe("review 3, React rows", () => {
     expect(cell("r1", "b").textContent).toBe("b-r1");
   });
 
-  it("REVIEW3-12 a patch whose frame comes between a cell's commit and its passive effects is shown", async () => {
+  it("T-RN-17 a patch whose frame comes between a cell's commit and its passive effects is shown", async () => {
     let patch: (() => void) | undefined;
     /** Set while the test decides when the frame of the patches comes. */
     let held: (() => void)[] | undefined;
@@ -167,7 +173,7 @@ describe("review 3, React rows", () => {
     expect(cell("r1", "b").textContent).toBe("new");
   });
 
-  it("REVIEW3-13 a wider container shows its columns without a scroll", async () => {
+  it("T-RN-18 a wider container shows its columns without a scroll", async () => {
     viewport.size.width = 330;
     const columns = Array.from({ length: 60 }, (_, i) => `c${i}`);
     const { api, change, row } = await setup({ columns, rows: 200 });
@@ -187,7 +193,7 @@ describe("review 3, React rows", () => {
   });
 
   it.each(["renderer", "Suspense"] as const)(
-    "REVIEW3-16 %s: a row that is hidden and shown again keeps its cells and follows patches",
+    "T-RN-19 %s: a row that is hidden and shown again keeps its cells and follows patches",
     async (how) => {
       let blocked: Promise<void> | undefined;
       const Blocker = () => {
@@ -228,7 +234,7 @@ describe("review 3, React rows", () => {
     },
   );
 
-  it("REVIEW3-17 an error in an app renderer, caught around the grid, leaves no text cells behind", async () => {
+  it("T-RN-20 an error in an app renderer, caught around the grid, leaves no text cells behind", async () => {
     let broken = false;
     class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
       override state = { failed: false };
@@ -273,7 +279,7 @@ describe("review 3, React rows", () => {
     log.mockRestore();
   });
 
-  it("REVIEW3-14 the keyboard opens the lines when the first column has an app renderer", async () => {
+  it("T-KB-20 the keyboard opens the lines when the first column has an app renderer", async () => {
     const { api, cell, change, row } = await setup({
       columns: ["a", "b"],
       lines: true,
@@ -283,17 +289,30 @@ describe("review 3, React rows", () => {
     });
     act(() => cell("r0", "a").focus());
     await change(() => void fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" }));
-    const right = row("r0x1") !== null;
+    const right = row(line("r0x1")) !== null;
     if (!right) {
       act(() => cell("r0", "a").focus());
       await change(() => void fireEvent.keyDown(document.activeElement!, { key: "Enter" }));
     }
-    expect({ right, enter: row("r0x1") !== null }).toEqual({ right: true, enter: true });
+    expect({ right, enter: row(line("r0x1")) !== null }).toEqual({ right: true, enter: true });
     void api;
   });
 
+  it("T-KB-25 F2 in a chevron cell reaches the app's control, never the chevron", async () => {
+    const { cell } = await setup({
+      columns: ["a", "b"],
+      lines: true,
+      overlays: [overlay({ id: "a", renderCell: () => <a href="#x">link</a> })],
+    });
+    act(() => cell("r0", "a").focus());
+    act(() => void fireEvent.keyDown(document.activeElement!, { key: "F2" }));
+    expect(document.activeElement!.tagName).toBe("A");
+    act(() => void fireEvent.keyDown(document.activeElement!, { key: "Escape" }));
+    expect(document.activeElement).toBe(cell("r0", "a"));
+  });
+
   it.each(["pointer", "focus"] as const)(
-    "REVIEW3-18 a key after a %s move to another cell acts there, not on a row still awaited",
+    "T-KB-21 a key after a %s move to another cell acts there, not on a row still awaited",
     async (how) => {
       const { api, cell, change } = await setup({ columns: ["a", "b"], rows: 200 });
       act(() => cell("r1", "a").focus());
@@ -314,20 +333,20 @@ describe("review 3, React rows", () => {
     },
   );
 
-  it("REVIEW3-19 a chevron in a pinned pane follows expansion, patches and unpinning", async () => {
+  it("T-TR-26 a chevron in a pinned pane follows expansion, patches and unpinning", async () => {
     const { api, row, cell, change, emit } = await setup({
       columns: ["a", "b", "c"],
       lines: true,
     });
     await change(() => void api.setColumnPinning("a", "start"));
     await change(() => void fireEvent.click(row("r0").querySelector("[data-bmesh-tree-toggle]")!));
-    expect(cell("r0x1", "a").textContent).toBe("a-r0x1");
+    expect(cell(line("r0x1"), "a").textContent).toBe("a-r0x1");
     await change(() =>
       emit([{ kind: "cell-update", rowId: "r0", field: "a", value: "new", previousValue: "a-r0" }]),
     );
     expect(cell("r0", "a").textContent).toBe("▾new");
     await change(() => void api.setColumnPinning("a", null));
     expect(cell("r0", "a").textContent).toBe("▾new");
-    expect(cell("r0x2", "a").textContent).toBe("a-r0x2");
+    expect(cell(line("r0x2"), "a").textContent).toBe("a-r0x2");
   });
 });

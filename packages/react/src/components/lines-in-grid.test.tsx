@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-/** Third review of P4: lines with selection, detail rows and focus. */
+/** Lines next to selection, detail rows, focus and other rows with their ids (P4, third review). */
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import {
   childRows,
   createGrid,
+  getChildRowId,
   InMemoryAdapter,
   ok,
   type Adapter,
@@ -20,6 +21,8 @@ afterEach(() => {
   cleanup();
   stub.restore();
 });
+/** The row id of a line of a parent, with the ids of `setup`. */
+const line = (parent: string, n: number): string => getChildRowId(parent, `${parent}${n}`);
 const settle = (ms = 150): Promise<void> =>
   act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))));
 
@@ -75,8 +78,8 @@ const selected = (api: GridApi<Row>): string[] => {
   return s.kind === "explicit" ? [...s.rowIds].sort() : [s.kind];
 };
 
-describe("review 3, lines", () => {
-  it("REVIEW3-30 a shift range of rows across open lines selects data rows only", async () => {
+describe("lines and the rest of the grid", () => {
+  it("T-TR-27 a shift range of rows across open lines selects data rows only", async () => {
     const { api, cell, run } = await setup();
     await run(() => void api.toggleChildren("a"));
     await run(
@@ -89,18 +92,18 @@ describe("review 3, lines", () => {
     );
     act(() => cell("d").focus());
     await run(() => void fireEvent.keyDown(document.activeElement!, { key: " ", shiftKey: true }));
-    expect(selected(api).filter((id) => id === "a1" || id === "a2")).toEqual([]);
+    expect(selected(api).filter((id) => id === line("a", 1) || id === line("a", 2))).toEqual([]);
   });
 
-  it("REVIEW3-31 collapsing by keyboard from a line's parent keeps focus; collapse under a focused line moves it to the parent", async () => {
+  it("T-KB-22 collapsing by keyboard from a line's parent keeps focus; collapse under a focused line moves it to the parent", async () => {
     const { api, cell, run, focusedRow } = await setup();
     await run(() => void api.toggleChildren("a"));
-    act(() => cell("a2", "note").focus());
+    act(() => cell(line("a", 2), "note").focus());
     await run(() => void api.toggleChildren("a"));
     expect(focusedRow()).toBe("a");
   });
 
-  it("REVIEW3-32 detail and lines of one row: chevron, order and aria-expanded agree", async () => {
+  it("T-TR-28 detail and lines of one row: chevron, order and aria-expanded agree", async () => {
     const { api, run, view, cell, key } = await setup({ detailRows: true } as never, {
       renderDetail: () => <p>detail</p>,
     });
@@ -113,14 +116,22 @@ describe("review 3, lines", () => {
           [Number(e.getAttribute("aria-rowindex")), e.getAttribute("data-bmesh-row-id")] as const,
       )
       .sort((x, y) => x[0] - y[0]);
-    expect(order.map(([, id]) => id)).toEqual(["a", "detail:a", "a1", "a2", "b", "c", "d"]);
+    expect(order.map(([, id]) => id)).toEqual([
+      "a",
+      "detail:a",
+      line("a", 1),
+      line("a", 2),
+      "b",
+      "c",
+      "d",
+    ]);
     expect(new Set(order.map(([i]) => i)).size).toBe(order.length);
     act(() => cell("a", "note").focus());
     await key("ArrowRight", { altKey: true });
     await key("ArrowDown");
   });
 
-  it("REVIEW3-33 the chevron toggles on a click without selecting or opening the row", async () => {
+  it("T-TR-29 the chevron toggles on a click without selecting or opening the row", async () => {
     const { api, row, run } = await setup();
     const opened: unknown[] = [];
     (api.events as never as Record<string, { subscribe(f: (e: unknown) => void): void }>)[
@@ -132,7 +143,7 @@ describe("review 3, lines", () => {
     expect(opened).toEqual([]);
   });
 
-  it("REVIEW3-34 arrow keys walk over the lines and back, Ctrl+A leaves them out", async () => {
+  it("T-KB-23 arrow keys walk over the lines and back, Ctrl+A leaves them out", async () => {
     const { api, cell, run, key, focusedRow } = await setup();
     await run(() => void api.toggleChildren("a"));
     act(() => cell("a", "note").focus());
@@ -141,20 +152,20 @@ describe("review 3, lines", () => {
       await key("ArrowDown");
       seen.push(focusedRow());
     }
-    expect(seen).toEqual(["a1", "a2", "b", "c"]);
+    expect(seen).toEqual([line("a", 1), line("a", 2), "b", "c"]);
     await key("a", { ctrlKey: true });
     expect(selected(api)).toEqual(["a", "b", "c", "d"]);
     await key("Home");
     await key("ArrowUp");
     await key("ArrowUp");
-    expect(focusedRow()).toBe("a2");
+    expect(focusedRow()).toBe(line("a", 2));
     await key("ArrowLeft");
     expect(focusedRow()).toBe("a");
     await key("ArrowLeft");
     expect(api.getSnapshot().rows.map((r) => r.rowId)).toEqual(["a", "b", "c", "d"]);
   });
 
-  it("REVIEW3-35 a row that is moved, sorted or filtered with its lines open keeps the DOM right", async () => {
+  it("T-TR-30 a row that is moved, sorted or filtered with its lines open keeps the DOM right", async () => {
     const { api, view, run } = await setup();
     await run(() => void api.toggleChildren("a"));
     await run(() => void api.toggleChildren("c"));
@@ -170,7 +181,7 @@ describe("review 3, lines", () => {
     expect(text()).toEqual(["n d", "n c", "n c1", "n c2", "n b", "n a", "n a1", "n a2"]);
   });
 
-  it("REVIEW3-36 lines of two parents with the same ids are both shown, and go when both collapse", async () => {
+  it("T-TR-21 lines of two parents with the same ids are both shown, and go when both collapse", async () => {
     const { api, view, run } = await setup({}, {}, (_parent, n) => `line${n}`);
     await run(() => void api.toggleChildren("a"));
     await run(() => void api.toggleChildren("c"));
@@ -182,7 +193,7 @@ describe("review 3, lines", () => {
     expect({ lines: lines(), skeletons: skeletons() }).toEqual({ lines: 0, skeletons: 0 });
   });
 
-  it("REVIEW3-37 the same in a grouped view: no row is left behind", async () => {
+  it("T-TR-21 the same in a grouped view: no row is left behind", async () => {
     const { api, view, run } = await setup({}, {}, (_parent, n) => `line${n}`);
     const errors: string[] = [];
     const spy = vi
@@ -202,7 +213,7 @@ describe("review 3, lines", () => {
     expect(errors.filter((e) => e.includes("same key"))).toEqual([]);
   });
 
-  it("REVIEW3-38 a line with the id of a data row shows its own values", async () => {
+  it("T-TR-21 a line with the id of a data row shows its own values", async () => {
     const { api, view, run } = await setup({}, {}, (parent, n) => (n === 1 ? "d" : `${parent}2`));
     await run(() => void api.toggleChildren("a"));
     const rows = [...view.container.querySelectorAll('.bmesh-viewport [data-bmesh-row-id="d"]')];

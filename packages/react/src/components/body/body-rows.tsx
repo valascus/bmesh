@@ -96,6 +96,8 @@ interface SeenRow {
 const selectBodyEnv = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
   renderRowMetrics: snapshot.renderRowMetrics,
   rowHeight: snapshot.viewport.rowHeight,
+  // Rows that are not filled yet show the columns of this width.
+  containerWidth: snapshot.viewport.containerWidth,
   pinnedTopCount: snapshot.pinnedTop.length,
   rowFormat: snapshot.rowFormat,
   locale: snapshot.locale,

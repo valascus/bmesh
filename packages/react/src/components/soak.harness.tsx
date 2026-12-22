@@ -207,8 +207,9 @@ export const domProblems = (view: View, loose = false): string[] => {
       const value = row![column as "v" | "desk"];
       const text = value === null ? "" : String(value);
       // A retained row outside the window may be older than the last refresh.
-      const painted = cell.querySelector(".bmesh-tree-text") ?? cell;
-      if (painted.textContent !== text && !(loose && extra.includes(id)))
+      // The whole cell: a cell that changed hands must not keep what its old owner wrote.
+      const painted = cell.textContent!.replace(/^[▸▾]/u, "");
+      if (painted !== text && !(loose && extra.includes(id)))
         out.push(`${id}.${column}: paints "${cell.textContent}", server "${text}"`);
       if (Number(cell.getAttribute("aria-colindex")) !== columns.indexOf(column) + 1)
         out.push(`${id}.${column}: aria-colindex ${cell.getAttribute("aria-colindex")}`);
@@ -244,6 +245,7 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
   let loose = false;
   let hadFocus = false;
   let lastKey = "";
+  const kinds = new Map<string, string>(config.renderer ? [["v", "render"]] : []);
   const size = (): number => Math.max(1, api._displayRows().size());
   const scrollTo = (index: number): void =>
     void api.setViewport({ scrollTop: Math.max(0, Math.min(index, size() - VISIBLE)) * ROW });
@@ -312,6 +314,25 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
     width: () => void api.setColumnWidth(pick(COLUMNS), 60 + int(200)),
     hide: () => void api.setColumnVisibility(pick(["n", "region"]), rand() < 0.6),
     pin: () => void api.setColumnPinning(pick(COLUMNS), pick(["start", "end", null, null])),
+    /** A column becomes text, a cell with format rules, or an app renderer. */
+    kind() {
+      kinds.set(pick(COLUMNS), pick(["text", "format", "render"]));
+      api.setColumnOverlays(
+        [...kinds].flatMap(([id, kind]) =>
+          kind === "text"
+            ? []
+            : [
+                {
+                  id,
+                  ...(kind === "format" ? { cellClassName: "tone" } : {}),
+                  ...(kind === "render"
+                    ? { renderCell: ({ value }: { value: unknown }) => <i>{String(value)}</i> }
+                    : {}),
+                } as unknown as ColumnOverlay<Item>,
+              ],
+        ),
+      );
+    },
     focus() {
       const rows = rowsIn(container);
       if (rows.length === 0) return;
