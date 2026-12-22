@@ -671,10 +671,10 @@ export const createEditSession = <TRow>(
       const isTop = topOf(cell)?.phase === "unknown";
       cell.doubt = undefined;
       cell.saved = { value };
+      if (isMine(cell, value)) startFrom(cell, { previous: value, seen: value });
       if (isOwn) {
         noteFilter(cell, row);
         const isKept = cell.rules.same(value, wanted);
-        if (isKept) startFrom(cell, { previous: value, seen: value });
         if (isTop) announceSaved(cell, value, isKept);
       }
       changed(rowId, cell.columnId);
@@ -734,6 +734,8 @@ export const createEditSession = <TRow>(
       if (each && isFrom(each.seen)) each.seen = to.seen;
     }
   };
+  const isMine = (cell: Cell<TRow>, value: unknown): boolean =>
+    cell.mine.some((sent) => cell.rules.same(value, sent.value));
   /** Says what became of a save, when the user can see it. */
   const announceSaved = (cell: Cell<TRow>, value: unknown, isKept: boolean): void => {
     const { rowId, columnId } = cell;
@@ -1151,7 +1153,7 @@ export const createEditSession = <TRow>(
     if (row === undefined) return undefined;
     const now = valueIn({ column }, row);
     // The user's own value, stored after all, is not someone else's change.
-    const isOwn = cell?.mine.some(({ value }) => rules.same(now, value));
+    const isOwn = cell !== undefined && isMine(cell, now);
     if (isOwn || rules.same(now, seen)) return undefined;
     // Shown already when the editor opened, as the value of the cell.
     if (cell?.failed === undefined && cell?.draft === undefined && rules.same(now, previous)) {
