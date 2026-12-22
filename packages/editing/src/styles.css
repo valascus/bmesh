@@ -109,6 +109,11 @@
   content: "\2022";
 }
 
+/* Saved; the row does not match the filter any more and leaves with the next query. */
+[data-bmesh-edit="outside"] .bmesh-edit-icon::before {
+  content: "\21B7";
+}
+
 [data-bmesh-edit="unknown"] .bmesh-edit-icon::before {
   content: "?";
 }

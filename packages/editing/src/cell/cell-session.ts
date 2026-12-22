@@ -37,6 +37,7 @@ import {
   cellEditorOf,
   draftText,
   fieldOf,
+  sameValue,
   type CellEditor,
   type CellEditorKind,
   type CellEditorOption,
@@ -470,7 +471,8 @@ export const createEditSession = <TRow>(
   /** Writes the state of one cell to the grid's seams, which keep the rows it needs in the cache. */
   const sync = (rowId: string, columnId: string): void => {
     const cell = cells.get(keyOf(rowId, columnId));
-    const top = cell && topOf(cell);
+    const layer = cell && topOf(cell);
+    const top = layer?.phase === "outside" ? undefined : layer;
     const editing = open?.rowId === rowId && open.columnId === columnId ? open : undefined;
     const error = editing ? editing.error : top?.message;
     seams.setCellEditState(
@@ -800,11 +802,11 @@ export const createEditSession = <TRow>(
       const isVisible = isShown(rowId, columnId);
       if (options.afterEdit !== "move") {
         held.add(rowId);
-        setOutside(rowId, isLeaving ? columnId : undefined);
       } else if (!channel.isLive()) toMove.set(rowId, row);
       cell.doubt = undefined;
       cell.unsureSince = undefined;
       setSaved(cell, value, text);
+      if (options.afterEdit !== "move") setOutside(rowId, isLeaving ? columnId : undefined);
       push(rowId, row);
       for (const field of doubts) {
         if (field === sent.field) continue;
@@ -835,12 +837,13 @@ export const createEditSession = <TRow>(
         return;
       }
       if (cell.draft === undefined && isVisible) {
+        const said = isKept ? "editing.saved" : "editing.serverHas";
+        const message = editingMessage(said, { value: text }, context());
+        const isOutside = isLeaving && outside.has(rowId);
         announce(
-          editingMessage(
-            isKept ? "editing.saved" : "editing.serverHas",
-            { value: text },
-            context(),
-          ),
+          isOutside
+            ? `${message}. ${editingMessage("editing.leftFilter", {}, context())}`
+            : message,
         );
       }
       changed(rowId, columnId);
@@ -1130,7 +1133,7 @@ export const createEditSession = <TRow>(
       },
       draft: kept ? start : seed,
       typed: typed !== undefined,
-      error: cell && topOf(cell)?.message,
+      error: cell && (cell.draft ?? cell.failed)?.message,
       hint: undefined,
       checking: false,
       run: 0,
@@ -1264,7 +1267,7 @@ export const createEditSession = <TRow>(
     }
     waiting = [];
     overflow = false;
-    for (const set of [held, toMove, moving, toRead]) set.clear();
+    for (const set of [held, outside, toMove, moving, toRead]) set.clear();
     if (isLoss) announce(editingMessage("editing.discarded", {}, context()));
   };
 
@@ -1277,6 +1280,7 @@ export const createEditSession = <TRow>(
       const rowId = rowOfPatch(patch);
       if (patch.kind === "row-delete" && !inserted.has(patch.rowId)) rowRemoved(patch.rowId);
       else if (rowId !== undefined && ledger.isTracked(rowId)) valueSaid(patch);
+      if (isGrouped() && isKnown(patch)) continue;
       if (!hasToWait(patch)) passed.push(patch);
       else if (waiting.length < MAX_WAITING_PATCHES) waiting.push(patch);
       else overflow = true;
@@ -1312,7 +1316,31 @@ export const createEditSession = <TRow>(
       settleCell(cell);
       changed(rowId, cell.columnId);
     }
+    if (outside.has(rowId)) {
+      const row = ledger.latest(rowId);
+      if (row !== undefined && !leavesFilter(row)) setOutside(rowId, undefined);
+    }
     if (open?.rowId === rowId) rowChanged();
+  };
+
+  /** A patch says what the answer of a save said already: in a grouped view it would read again. */
+  const isKnown = (patch: LivePatch<TRow>): boolean => {
+    if (patch.kind !== "cell-update" && patch.kind !== "row-update") return false;
+    const saved = new Map(
+      cellsOf(patch.rowId).flatMap((cell) =>
+        cell.saved === undefined ? [] : [[fieldOf(cell.column), cell] as const],
+      ),
+    );
+    const isSaid = (field: string, value: unknown): boolean => {
+      const cell = saved.get(field);
+      return cell?.saved !== undefined && cell.rules.same(cell.saved.value, value);
+    };
+    if (saved.size === 0) return false;
+    if (patch.kind === "cell-update") return isSaid(patch.field, patch.value);
+    const before = patch.previousRow as Record<string, unknown>;
+    return Object.entries(patch.row as Record<string, unknown>).every(
+      ([field, value]) => sameValue(before[field], value) || isSaid(field, value),
+    );
   };
 
   // ── What the user sees ──
@@ -1646,7 +1674,7 @@ export const createEditSession = <TRow>(
       cells.clear();
       lost.clear();
       waiting = [];
-      for (const set of [held, toMove, moving, toRead]) set.clear();
+      for (const set of [held, outside, toMove, moving, toRead]) set.clear();
       view = undefined;
     },
   };

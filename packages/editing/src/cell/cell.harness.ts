@@ -6,8 +6,10 @@ import {
   createGrid,
   defaultInMemoryCapabilities,
   editSeamsOf,
+  evaluateFilter,
   InMemoryAdapter,
   ok,
+  scopedSelection,
   type Adapter,
   type AdapterResult,
   type ColumnDef,
@@ -95,6 +97,8 @@ export interface CellHarness {
   readonly reads: PendingRead[];
   /** Row requests since the grid was mounted. */
   readonly requests: Query<Item>[];
+  /** Requests of a grouped view: "top" for the list of groups, else the reason. */
+  readonly grouped: string[];
   readonly said: string[];
   readonly focused: string[];
   /** Hold row requests until the test answers them. */
@@ -138,20 +142,21 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
   const saves: PendingSave[] = [];
   const reads: PendingRead[] = [];
   const requests: Query<Item>[] = [];
+  const grouped: string[] = [];
   const said: string[] = [];
   const focused: string[] = [];
 
   const select = (query: Query<Item>): readonly Item[] => {
     const [sort] = query.sort ?? [];
     const out = [...server.rows];
-    if (query.filter?.kind === "id-in") {
-      const { ids } = query.filter;
-      return out.filter(({ id }) => ids.includes(id));
-    }
-    if (query.filter?.kind === "predicate") {
-      const { field, value } = query.filter.predicate as { field: keyof Item; value: unknown };
-      out.splice(0, out.length, ...out.filter((row) => row[field] === value));
-    }
+    const filtered = out.filter((row) =>
+      evaluateFilter(query.filter, row, {
+        columns: itemColumns,
+        capabilities: defaultInMemoryCapabilities(),
+        getRowId: ({ id }) => id,
+      }),
+    );
+    out.splice(0, out.length, ...filtered);
     if (sort) {
       const key = sort.field as keyof Item;
       const sign = sort.direction === "desc" ? -1 : 1;
@@ -205,7 +210,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     ...itemAdapter(
       (query) =>
         query.groupBy?.length
-          ? memory().getRows(query)
+          ? (grouped.push("top"), memory().getRows(query))
           : (getRows as (query: Query<Item>) => Promise<GetRowsResult<Item>>)(query),
       columns,
       live
@@ -215,7 +220,12 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
           }
         : undefined,
     ),
-    getGroupChildren: (request) => memory().getGroupChildren(request),
+    getGroupChildren: (request) => {
+      grouped.push(String(request.reason?.kind));
+      return memory().getGroupChildren(request);
+    },
+    countSelection: (request) => memory().countSelection(request),
+    matches: (request) => memory().matches(request),
   });
   const adapter = makeAdapter();
   const api = createGrid<Item>({
@@ -223,6 +233,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     getRowId: ({ id }) => id,
     scheduler,
     locale: "en-GB",
+    selection: scopedSelection(),
   });
   const emit = (patches: readonly LivePatch<Item>[]): void => {
     for (const observer of observers) observer.onPatches?.(patches);
@@ -294,6 +305,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     saves,
     reads,
     requests,
+    grouped,
     said,
     focused,
     emit,
