@@ -434,4 +434,17 @@ describe("live patches of every flat view, second review", () => {
       expect(g.log.length).toBeLessThanOrEqual(2);
     });
   }
+
+  it("T-BC-22 a move inside a cursor view also outdates the blocks after it", async () => {
+    // The move keeps the row count, but the block after it starts where the changed one ends.
+    const g = await open(many(150), { pagination: "cursor" }, { maxRowsPerRequest: 100 });
+    await g.scroll(100);
+    const row = { ...g.server.rows[95]!, pos: 200 }; // to the end, over the edge of a block
+    g.server.rows[95] = row;
+    g.server.emit([{ kind: "row-move", rowId: row.id, fromIndex: 95, toIndex: 149 }]);
+    await g.clock.run(3000);
+    await g.scroll(120);
+    expect(g.problems()).toEqual([]);
+    expect(g.shown().at(-1)).toBeDefined();
+  });
 });

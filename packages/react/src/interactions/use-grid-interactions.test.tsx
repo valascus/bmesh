@@ -744,4 +744,27 @@ describe("focus of a row that is scrolled away (second review)", () => {
     expect(focusedRow()).toBe(view.api.getSnapshot().focusedCell?.rowId);
     expect(domProblems(view)).toEqual([]);
   });
+
+  it("T-KB-19 a move that waits for a row does not wait for a column that was hidden", async () => {
+    const view = await open(200);
+    focusOn(view, "r5");
+    const scroller = view.container.querySelector<HTMLElement>(".bmesh-viewport")!;
+    act(() => {
+      fireEvent.keyDown(document.activeElement!, { key: "End", ctrlKey: true });
+      fireEvent.scroll(scroller);
+    });
+    act(() => void view.api.setColumnVisibility("n", false));
+    await view.rest();
+    act(
+      () =>
+        void view.api.setFilter({
+          kind: "predicate",
+          predicate: { field: "n", op: "lt", value: 40 },
+        }),
+    );
+    await view.rest();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(focusedRow()).toBe(view.api.getSnapshot().focusedCell?.rowId);
+    expect(domProblems(view)).toEqual([]);
+  });
 });

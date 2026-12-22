@@ -234,4 +234,33 @@ describe("totals, second review", () => {
     expect(g.log.length).toBeLessThanOrEqual(2);
     expect(g.shown()).toEqual(many(15).map((_, i) => `r${i}`));
   });
+
+  it("T-BC-32 a shrink that leaves none of the loaded rows does not keep the old ones on screen", async () => {
+    const g = await open(many(400), { maxBlocks: 6 });
+    await g.scroll(380);
+    g.server.rows = g.server.rows.slice(0, 30);
+    g.grid.refresh();
+    await g.clock.run(1000);
+    // The browser keeps its scroller inside the content.
+    expect(g.grid._displayRows().size()).toBe(30);
+    g.grid.setViewport({ scrollTop: 18 * 32 });
+    await g.clock.run(1000);
+    expect(g.problems()).toEqual([]);
+  });
+
+  it("T-BC-27 an insert that a full page brought already does not end the view there", async () => {
+    // 20 rows, two blocks. The page is read after two inserts and lands before their patches.
+    const g = await open(many(19), { count: "none", maxPage: 10 });
+    await g.scroll(8);
+    const rows = [0, 1].map((i) => ({ ...g.server.rows[0]!, id: `new${i}`, pos: 100 + i }));
+    g.server.rows.push(...rows);
+    g.grid.refresh();
+    await g.clock.run(1000);
+    g.server.emit(
+      rows.map((row, i) => ({ kind: "row-insert" as const, rowId: row.id, row, index: 19 + i })),
+    );
+    await g.clock.run(1000);
+    expect(g.shown().at(-1)).toBe("new1");
+    expect(g.problems()).toEqual([]);
+  });
 });
