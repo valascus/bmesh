@@ -408,8 +408,7 @@ describe("deferred live mode: adapters, applies and failures", () => {
     g.server.emit([{ kind: "row-move", rowId: "r100", fromIndex: 100, toIndex: 160 }]);
     void g.grid.applyPending();
     await g.clock.run(1_000);
-    expect(painted(g)[0]).toBe("r101=0");
-    expect(painted(g).slice(0, 11)).toEqual(before.slice(1));
+    expect(painted(g)).toEqual(["r99=0", ...before.slice(1)]);
     expect(g.problems()).toEqual([]);
     g.grid.destroy();
   });
