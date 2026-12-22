@@ -206,6 +206,8 @@ describe("Soak", () => {
     ["counted: flat offset, approximate count, one block per request", 254],
     ["counted: flat offset, approximate count, one block per request", 977],
     ["counted: one level, no count", 40129],
+    ["counted: flat offset", 41016],
+    ["two levels, approximate count", 41049],
   ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? found : []) {
     it(`${name}: seed ${seed} stays fixed`, async () => {
