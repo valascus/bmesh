@@ -1,11 +1,10 @@
 /** Selections of saved states: what is restored, under which query, and what is refused. */
 import { describe, expect, it, vi } from "vitest";
-import type { Adapter } from "../adapter/adapter";
 import { encodePathKey } from "../group-tree/path-key";
 import { toggleGroupSelection } from "./group-selection";
 import { materialiseSelection } from "./materialise";
 import { Sel } from "./sel";
-import { byCcy, ccyKey, eq, groupId, ids, setup } from "./selection-server.harness";
+import { byCcy, eq, groupId, ids, setup } from "./selection-server.harness";
 
 describe("a saved selection", () => {
   describe("T-SL-50 hostile saved selections neither throw nor select", () => {

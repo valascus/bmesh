@@ -1,12 +1,10 @@
 /** Answers about ids, groups and counts that changed while they were on their way (DV-05-23). */
-import { describe, expect, it, vi } from "vitest";
-import type { Adapter } from "../adapter/adapter";
-import { encodePathKey } from "../group-tree/path-key";
+import { describe, expect, it } from "vitest";
 import { toggleGroupSelection } from "./group-selection";
 import { materialiseSelection } from "./materialise";
 import { Sel } from "./sel";
 import { scopedSelection } from "./selection-store";
-import { byCcy, ccyKey, eq, groupId, ids, setup } from "./selection-server.harness";
+import { byCcy, ccyKey, groupId, ids, setup } from "./selection-server.harness";
 
 describe("an answer speaks for the moment it was asked at", () => {
   it("T-SL-42 an id selected while other groups are being read gets its group", async () => {
