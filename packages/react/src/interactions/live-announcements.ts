@@ -1,9 +1,9 @@
-import { defaultMessages, resolveMessage } from "@bmesh/core";
-import type { BMeshMessageKey, BMeshMessages, RangeSelection, SortClause } from "@bmesh/core";
+import { gridMessages, resolveGridMessage } from "@bmesh/core";
+import type { GridMessageKey, BMeshMessages, RangeSelection, SortClause } from "@bmesh/core";
 
 // Sourced from the core catalog so the inline announcements cannot drift from the defaults.
-export const blockedCopyAnnouncement: string = defaultMessages["grid.copyBlocked"];
-export const emptyCopyAnnouncement: string = defaultMessages["grid.copyEmpty"];
+export const blockedCopyAnnouncement: string = gridMessages["grid.copyBlocked"];
+export const emptyCopyAnnouncement: string = gridMessages["grid.copyEmpty"];
 
 export type AnnouncementKey =
   | "grid.loading"
@@ -59,12 +59,13 @@ export type LiveAnnouncement<TRow> =
 /** A message of the catalog with its `{placeholders}` filled in; `count` picks the plural form. */
 const message = (
   { messages = {}, locale = "en-US" }: AnnouncementFormatInput,
-  key: BMeshMessageKey,
+  key: GridMessageKey,
   values: Readonly<Record<string, string | number>> = {},
   count?: number,
 ): string =>
-  resolveMessage(messages, key, locale, count).replace(/\{([a-zA-Z]+)\}/g, (match, name: string) =>
-    String(values[name] ?? match),
+  resolveGridMessage(messages, key, locale, count).replace(
+    /\{([a-zA-Z]+)\}/g,
+    (match, name: string) => String(values[name] ?? match),
   );
 
 export const formatLoadingAnnouncement = (input: AnnouncementFormatInput = {}): string =>

@@ -9,7 +9,7 @@ import {
   minColumnWidth,
   type ColumnResizeSession,
 } from "../column-ui/resize";
-import { useGridMessages } from "../i18n/use-grid-messages";
+import { useOwnMessages } from "../i18n/use-grid-messages";
 
 const columnTypeOf = <TRow,>(column: NormalizedColumn<TRow>): string => {
   if (column.kind === "schema") return column.column.type;
@@ -78,7 +78,7 @@ export const HeaderCell = <TRow,>({
   reorderZone,
   dropIndicator,
 }: HeaderCellProps<TRow>) => {
-  const format = useGridMessages();
+  const format = useOwnMessages();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const resizeSessionRef = useRef<ColumnResizeSession | undefined>(undefined);
 

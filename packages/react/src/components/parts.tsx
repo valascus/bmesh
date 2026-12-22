@@ -27,7 +27,7 @@ import {
 import { effectiveLayout } from "../columns/money-floor";
 import { isWholeMatch, shownCount } from "../selection/shown-count";
 import {
-  formatMessage,
+  formatGridMessage,
   geometryOf,
   type GridApi,
   type GridQueryState,
@@ -737,7 +737,7 @@ const Footer = <TRow,>({
   const count = chrome.totalCount ?? chrome.rowCount;
   const content =
     renderFooter?.(context) ??
-    formatMessage(
+    formatGridMessage(
       chrome.messages,
       "footer.count",
       chrome.locale ?? "en-US",

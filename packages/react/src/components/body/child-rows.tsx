@@ -4,7 +4,7 @@
  */
 import type { CSSProperties, ReactNode } from "react";
 import {
-  formatMessage,
+  formatGridMessage,
   type BMeshMessages,
   type ChildRenderRow,
   type GridApi,
@@ -38,7 +38,7 @@ export const renderChevron = <TRow,>({
       data-bmesh-group-toggle=""
       data-bmesh-tree-toggle=""
       aria-expanded={tree.expanded}
-      aria-label={formatMessage(
+      aria-label={formatGridMessage(
         messages,
         tree.expanded ? "bmesh.tree.hide" : "bmesh.tree.show",
         locale ?? "en-US",
@@ -75,8 +75,8 @@ export const ChildStatusRow = <TRow,>({
   messages,
   render,
 }: ChildStatusRowProps<TRow>) => {
-  const text = (key: Parameters<typeof formatMessage>[1]) =>
-    formatMessage(messages, key, locale ?? "en-US");
+  const text = (key: Parameters<typeof formatGridMessage>[1]) =>
+    formatGridMessage(messages, key, locale ?? "en-US");
   const retry = () => void api.retryChildren(parentId);
   return (
     <div className="bmesh-row-positioner" style={style}>

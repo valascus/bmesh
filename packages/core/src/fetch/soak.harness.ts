@@ -782,9 +782,10 @@ export const soak = async (
     if (new Set(ids).size !== ids.length) fail("a row id is in the window twice");
     const running = log.filter((r) => r.open && !r.aborted);
     if (running.length > (shared ? 2 : 4)) fail(`${running.length} requests at once`);
-    const keys = running.map((r) =>
-      JSON.stringify([r.path, r.range, r.query.filter, r.query.sort]),
-    );
+    // A Shift-range may read a group that the grid is reading again: neither can use the other's answer.
+    const keys = running
+      .filter(({ reason }) => !(reason?.kind === "aux" && reason.op === "resolve-range"))
+      .map((r) => JSON.stringify([r.path, r.range, r.query.filter, r.query.sort]));
     if (new Set(keys).size !== keys.length) fail(`same request twice at once: ${keys.join(" ")}`);
   };
   /** Rows that moved to another group, as they were before. */
