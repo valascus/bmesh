@@ -27,6 +27,8 @@ interface Said {
   readonly at: number;
   readonly value: unknown;
   readonly isPatch?: boolean;
+  /** It contradicts what was said before: nothing older can agree with it. */
+  readonly isUnclear?: boolean;
 }
 
 interface RowRecord {
@@ -61,16 +63,9 @@ export interface RowLedger<TRow> {
     rowId: string,
     said: Partial<TRow>,
     sentAt: number,
-    /** The field that was saved. */
-    own: string | undefined,
   ): { readonly row: TRow; readonly isNew: boolean; readonly disputed: Disputed };
-  /** A row that was asked for at `startedAt`, for these doubts; false when it does not count. */
-  read(
-    rowId: string,
-    row: TRow,
-    startedAt: number,
-    doubts: ReadonlySet<string | undefined>,
-  ): boolean;
+  /** A row that was asked for at `startedAt`, perhaps to end a doubt; false when it does not count. */
+  read(rowId: string, row: TRow, startedAt: number, isForDoubt: boolean): boolean;
   clear(): void;
 }
 
@@ -89,12 +84,18 @@ export const createRowLedger = <TRow>(
   const isSame = (field: string, a: unknown, b: unknown): boolean =>
     sameValue(a, b) || sameIn(field, a, b);
 
-  const disputed = (record: RowRecord | undefined, values: Fields, since: number): Disputed => {
+  const disputed = (
+    record: RowRecord | undefined,
+    values: Fields,
+    since: number,
+    isRead = false,
+  ): Disputed => {
     const found = new Map<string, unknown>();
-    for (const [field, { at, value }] of record?.said ?? []) {
-      if (at > since && field in values && !isSame(field, value, values[field])) {
-        found.set(field, value);
-      }
+    for (const [field, { at, value, isPatch, isUnclear }] of record?.said ?? []) {
+      if (at <= since || !(field in values)) continue;
+      // A patch and the answer that say the same agree: it is the echo of this save.
+      const isOpen = isUnclear && (isRead || !isPatch);
+      if (isOpen || !isSame(field, value, values[field])) found.set(field, value);
     }
     return found;
   };
@@ -145,15 +146,14 @@ export const createRowLedger = <TRow>(
       const values: Fields =
         patch.kind === "cell-update" ? { [patch.field]: patch.value } : (patch.row as Fields);
       for (const [field, value] of Object.entries(values)) {
-        said.set(field, { at, value, isPatch: true });
+        const isUnclear = told.has(field) && !isSame(field, told.get(field), value);
+        said.set(field, { at, value, isPatch: true, isUnclear });
         queued.set(field, { at, value });
-        if (told.has(field) && !isSame(field, told.get(field), value)) {
-          doubts.set(field, told.get(field));
-        }
+        if (isUnclear) doubts.set(field, told.get(field));
       }
       return doubts;
     },
-    answer(rowId, answer, sentAt, own) {
+    answer(rowId, answer, sentAt) {
       const record = records.get(rowId)!;
       // Both: the grid can have another value in its queue, or have dropped the queue when it stopped.
       const known = [api.getRow(rowId), latest(rowId)] as (Fields | undefined)[];
@@ -163,26 +163,23 @@ export const createRowLedger = <TRow>(
       let isNew = false;
       for (const [field, value] of Object.entries(answer)) {
         const isNews = known.some((each) => !each || !sameValue(each[field], value));
-        const isDoubtful = doubts.has(field);
-        record.said.set(field, { at, value });
-        if (isLive() && (isNews || isDoubtful || field === own)) record.told.set(field, value);
-        if (isDoubtful) {
-          row[field] = doubts.get(field);
-          continue;
-        }
-        isNew ||= isNews;
+        const isUnclear = doubts.has(field);
+        if (isUnclear) row[field] = doubts.get(field);
+        else isNew ||= isNews;
+        record.said.set(field, { at, value: row[field], isUnclear });
+        if (isLive()) record.told.set(field, value);
       }
       return { row: row as TRow, isNew, disputed: doubts };
     },
-    read(rowId, row, startedAt, doubts) {
+    read(rowId, row, startedAt, isForDoubt) {
       const record = records.get(rowId);
       if (record === undefined) return true;
       const values = row as Fields;
-      if (disputed(record, values, startedAt).size > 0) return false;
+      if (disputed(record, values, startedAt, true).size > 0) return false;
       const { said, told, queued } = record;
       for (const [field, value] of Object.entries(values)) {
         const last = said.get(field);
-        if (told.has(field) || (isLive() && doubts.has(field))) {
+        if (told.has(field) || (isForDoubt && isLive())) {
           if (last?.isPatch && isSame(field, last.value, value)) told.delete(field);
           else told.set(field, value);
         }

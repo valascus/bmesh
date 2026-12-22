@@ -660,11 +660,11 @@ export const createEditSession = <TRow>(
     const ending = cellsOf(rowId).filter(
       ({ doubt: each, out, quietSince }) => each && out.size === 0 && quietSince < startedAt, // B, C
     );
-    if (!ledger.read(rowId, row, startedAt, new Set(ending.map(({ column }) => fieldOf(column))))) {
-      return; // B
-    }
+    const isNeeded = ending.length > 0 || doubted.has(rowId);
+    if (!ledger.read(rowId, row, startedAt, isNeeded)) return; // B
+    doubted.delete(rowId);
     // The grid may drop this answer, or have an older patch to come.
-    if (doubted.delete(rowId) || ending.length > 0) push(rowId, row, undefined, startedAt);
+    if (isNeeded) push(rowId, row, undefined, startedAt);
     for (const cell of ending) {
       const { isOwn, value: wanted } = cell.doubt!;
       const value = valueIn(cell, row);
@@ -831,7 +831,7 @@ export const createEditSession = <TRow>(
     const succeeded = (answer: TRow | undefined): void => {
       const field = fieldOf(column);
       const said = answer ?? ((field === undefined ? {} : { [field]: commit.value }) as TRow);
-      const { row, isNew, disputed } = ledger.answer(rowId, said, flight.sentAt, field);
+      const { row, isNew, disputed } = ledger.answer(rowId, said, flight.sentAt);
       // Without a field and without a row nobody knows what the column shows now.
       const wasPast = isPast();
       const wanted = wasPast ? cell.doubt : { value: commit.value, isOwn: true };
