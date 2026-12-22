@@ -21,7 +21,7 @@ import { useCustomRenderers, useGridApiContext } from "../../hooks/use-grid-api-
 import { shallowEqual, useGridSelector, useSnapshotSelector } from "../../hooks/use-grid-selector";
 import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
 import { useRowElementMap } from "../../intent/row-element-map";
-import { createCellFit, FIT_SAMPLE } from "../../rendering/cell-fit";
+import { createCellFit } from "../../rendering/cell-fit";
 import type { RowAria } from "../../rendering/row-composer";
 import { gridSourceOf, type GridSelectorState, type StructureView } from "../../store/grid-source";
 import type { BMeshSlots, DetailRendererContext } from "../../types/bmesh-props";
@@ -232,7 +232,7 @@ const BodyRowsImpl = <TRow,>({
     ],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const probe = fitProbeRef.current;
     return probe === null ? undefined : fit.observe(probe);
   }, [fit]);
@@ -479,9 +479,7 @@ const BodyRowsImpl = <TRow,>({
   return (
     <>
       <BodyContext.Provider value={ctx as BodyContextValue<unknown>}>{items}</BodyContext.Provider>
-      <div className="bmesh-fit-probe" aria-hidden="true">
-        <div ref={fitProbeRef} className="bmesh-cell" data-bmesh-fit-sample={FIT_SAMPLE} />
-      </div>
+      <div ref={fitProbeRef} className="bmesh-fit-probe" aria-hidden="true" />
     </>
   );
 };

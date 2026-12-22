@@ -12,9 +12,14 @@
  * and a bolder row state. Characters outside the Latin and currency ranges, transformed text, small
  * caps, variable-font axes and generated content are never declared to fit.
  *
- * Styles are read once per column, from one cell. A hidden probe cell detects later changes of
- * font, density or padding: its ResizeObserver runs after layout and before paint, so the cells
- * are re-decided in the frame that changed them.
+ * Styles are read once per column and pane, from one cell. Hidden probe cells, one per column in an
+ * even and in an odd row, carry the same classes and attributes as the real ones, so any rule that
+ * changes the text of a column (theme, density, a late font, app CSS) changes their size. Their
+ * ResizeObserver runs after layout and before paint: the cells are re-decided in the frame that
+ * changed them. A probe that renders larger than the arithmetic says enlarges the estimate.
+ *
+ * States of one row or cell (selected, focused, hovered, highlighted, formatted...) are not
+ * detected: structural CSS gives those cells their clip back while the state applies (styles.css).
  */
 
 /** Set by the row writer on a host-text cell whose text fits (structural CSS drops its clip). */
@@ -64,9 +69,11 @@ interface ColumnMetrics {
   readonly advances: Map<number, number>;
   readonly font: string;
   /** Inline padding and border. */
-  readonly inlineBox: number;
+  inlineBox: number;
   /** Block-start border and padding plus the line. */
-  readonly blockExtent: number;
+  blockExtent: number;
+  /** Rendered over computed text width, when a probe renders wider (e.g. a minimum font size). */
+  scale: number;
   readonly letterSpacing: number;
   readonly wordSpacing: number;
 }
@@ -93,20 +100,34 @@ export interface CellFitHost {
   refit(): void;
 }
 
+/** Identifies cells that share their styles: a column looks different in a pinned pane. */
+export const fitKeyOf = (columnId: string, cell: HTMLElement): string =>
+  `${cell.parentElement?.className} ${columnId}`;
+
 export interface CellFit {
-  /** Reads the styles of `columnId` from one of its cells, once. */
-  sample(columnId: string, cell: HTMLElement): void;
-  /** True only when `text` certainly fits. An unknown column answers false and asks for a `settle`. */
-  fits(columnId: string, text: string, width: number | undefined, height: number): boolean;
+  /** Reads the styles of the cells of `key` (`fitKeyOf`) from one of them, once. */
+  sample(key: string, cell: HTMLElement): void;
+  /** True only when `text` certainly fits. An unknown key answers false and asks for a `settle`. */
+  fits(key: string, text: string, width: number | undefined, height: number): boolean;
   register(host: CellFitHost): () => void;
   /**
    * After a commit, before it paints: decides the cells of columns seen for the first time. This is
    * the only decision that reads styles; rows entering later cost arithmetic alone.
    */
   settle(): void;
-  /** Watches the probe cell and font loads. Returns the detach function. */
-  observe(probe: HTMLElement): () => void;
+  /** Puts the probe cells in `container` and watches them and font loads. Returns the detach. */
+  observe(container: HTMLElement): () => void;
 }
+
+/** What a probe cell measured: its text, its inline padding and border, its text's lower edge. */
+interface ProbeSize {
+  readonly text: number;
+  readonly inlineBox: number;
+  readonly blockExtent: number;
+}
+
+/** Attributes of a real cell that its probe must not carry. */
+const NOT_ON_PROBE = ["style", "tabindex", "aria-selected", "data-bmesh-host-text", FITS_ATTR];
 
 export const createCellFit = (
   measurer: () => TextMeasurer | undefined = createCanvasMeasurer,
@@ -117,12 +138,14 @@ export const createCellFit = (
   let fonts = new Map<string, Map<number, number>>();
   let measure: TextMeasurer | undefined | null = null;
   let unsettled = false;
-  let probe: HTMLElement | undefined;
-  let probeWidth = 0;
-  /** Rendered width over computed width of the probe text, when the page renders wider. */
-  let scale = 1;
+  let container: HTMLElement | undefined;
+  let observer: ResizeObserver | undefined;
+  /** Keys whose probes are still to be made, with a real cell to copy. */
+  const unprobed = new Map<string, HTMLElement>();
+  const probes = new Map<string, HTMLElement[]>();
+  let sizes = new WeakMap<Element, ProbeSize>();
 
-  const readMetrics = (cell: HTMLElement, generated = false): ColumnMetrics | null => {
+  const readMetrics = (cell: HTMLElement): ColumnMetrics | null => {
     if (measure === null) measure = measurer();
     if (!measure) return null;
     const style = getComputedStyle(cell);
@@ -134,7 +157,8 @@ export const createCellFit = (
       (stretch !== "100%" && stretch !== "normal") ||
       style.fontVariationSettings !== "normal" ||
       style.writingMode !== "horizontal-tb" ||
-      (!generated && (hasContent(cell, "::before") || hasContent(cell, "::after")))
+      hasContent(cell, "::before") ||
+      hasContent(cell, "::after")
     ) {
       return null;
     }
@@ -162,6 +186,7 @@ export const createCellFit = (
         px(style.borderBlockStartWidth) +
         paddingOf(cell, style, "padding-block-start") +
         Math.max(px(style.lineHeight), line.height),
+      scale: 1,
       letterSpacing: Math.max(0, px(style.letterSpacing)),
       wordSpacing: Math.max(0, px(style.wordSpacing)),
     };
@@ -185,11 +210,74 @@ export const createCellFit = (
     return width;
   };
 
-  const readScale = (): number => {
-    if (probe === undefined || probeWidth === 0) return 1;
-    const metrics = readMetrics(probe, true); // the sample IS generated content
-    const model = metrics === null ? 0 : widthOf(metrics, FIT_SAMPLE);
-    return model > 0 && Number.isFinite(model) ? Math.max(1, probeWidth / model) : 1;
+  /** Applies what the probes of `key` measured. True when it asks for more room than before. */
+  const refine = (key: string): boolean => {
+    const metrics = columns.get(key);
+    if (!metrics) return false;
+    let grew = false;
+    for (const probe of probes.get(key) ?? []) {
+      const size = sizes.get(probe);
+      if (size === undefined) continue;
+      const scale = size.text / widthOf(metrics, FIT_SAMPLE);
+      // Half a pixel is rounding: the margin covers it.
+      if (
+        scale > metrics.scale ||
+        size.inlineBox > metrics.inlineBox + 0.5 ||
+        size.blockExtent > metrics.blockExtent + 0.5
+      ) {
+        grew = true;
+        metrics.scale = Math.max(scale, metrics.scale);
+        metrics.inlineBox = Math.max(size.inlineBox, metrics.inlineBox);
+        metrics.blockExtent = Math.max(size.blockExtent, metrics.blockExtent);
+      }
+    }
+    return grew;
+  };
+
+  /** Copies a real cell into the even and the odd probe row, under the same pane. */
+  const addProbes = (): void => {
+    if (container === undefined || observer === undefined || unprobed.size === 0) return;
+    if (container.firstChild === null) {
+      for (const parity of ["even", "odd"]) {
+        const row = document.createElement("div");
+        row.className = "bmesh-row";
+        row.setAttribute("data-bmesh-row-parity", parity);
+        container.append(row);
+      }
+    }
+    for (const [key, cell] of unprobed) {
+      const cells: HTMLElement[] = [];
+      for (const row of container.children) {
+        const path: string[] = [];
+        let from = cell.parentElement;
+        for (
+          ;
+          from !== null && !from.hasAttribute("data-bmesh-row-id");
+          from = from.parentElement
+        ) {
+          path.unshift(from.className);
+        }
+        let parent: Element = row;
+        for (const className of path) {
+          let next = [...parent.children].find((child) => child.className === className);
+          if (next === undefined) {
+            next = document.createElement("div");
+            next.className = className;
+            parent.append(next);
+          }
+          parent = next;
+        }
+        const probe = cell.cloneNode(false) as HTMLElement;
+        for (const name of NOT_ON_PROBE) probe.removeAttribute(name);
+        probe.className = "bmesh-cell";
+        probe.setAttribute("data-bmesh-fit-sample", FIT_SAMPLE);
+        parent.append(probe);
+        observer.observe(probe, { box: "border-box" });
+        cells.push(probe);
+      }
+      probes.set(key, cells);
+    }
+    unprobed.clear();
   };
 
   const decideAll = (): void => {
@@ -197,30 +285,51 @@ export const createCellFit = (
     // All reads first, then all writes: at most one style recalculation, no layout.
     for (const host of hosts) host.sample();
     for (const host of hosts) host.refit();
+    addProbes();
   };
 
   const redecide = (): void => {
     columns = new Map();
     fonts = new Map();
-    scale = readScale();
     decideAll();
   };
 
+  const onResize = (entries: readonly ResizeObserverEntry[] | undefined): void => {
+    let changed = false;
+    for (const { target, contentRect, borderBoxSize } of entries ?? []) {
+      if (contentRect.width === 0) continue; // hidden grid
+      changed ||= sizes.has(target);
+      sizes.set(target, {
+        text: contentRect.width,
+        inlineBox: (borderBoxSize[0]?.inlineSize ?? 0) - contentRect.width,
+        blockExtent: contentRect.bottom,
+      });
+    }
+    // First sizes only refine the decision the mount took; any later one is a change of style.
+    if (changed) redecide();
+    else if ([...probes.keys()].filter(refine).length > 0) for (const host of hosts) host.refit();
+  };
+
   return {
-    sample(columnId, cell) {
-      if (!columns.has(columnId)) columns.set(columnId, readMetrics(cell));
+    sample(key, cell) {
+      if (columns.has(key)) return;
+      const metrics = readMetrics(cell);
+      columns.set(key, metrics);
+      if (!probes.has(key)) unprobed.set(key, cell);
+      else refine(key);
     },
-    fits(columnId, text, width, height) {
-      const metrics = columns.get(columnId);
+    fits(key, text, width, height) {
+      const metrics = columns.get(key);
       if (metrics === undefined) {
         unsettled = true;
         return false;
       }
       if (metrics === null || width === undefined) return false;
+      const { inlineBox, blockExtent, scale } = metrics;
       // `- 1`: the row's own border line.
       // Written so that NaN (an unknown padding) answers "does not fit".
-      if (!(metrics.blockExtent + MARGIN_PX <= height - 1)) return false;
-      return widthOf(metrics, text) * scale * MARGIN + MARGIN_PX + metrics.inlineBox <= width;
+      if (!(blockExtent + MARGIN_PX <= height - 1)) return false;
+      return widthOf(metrics, text) * scale * MARGIN + MARGIN_PX + inlineBox <= width;
     },
     register(host) {
       hosts.add(host);
@@ -232,27 +341,20 @@ export const createCellFit = (
       if (unsettled) decideAll();
     },
     observe(element) {
-      probe = element;
-      const observer =
-        typeof ResizeObserver === "undefined"
-          ? undefined
-          : new ResizeObserver((entries) => {
-              const width = entries?.at(-1)?.contentRect.width ?? 0;
-              if (width === 0) return; // hidden grid
-              const first = probeWidth === 0;
-              probeWidth = width;
-              // The first size confirms the decision the mount took; any later one is a change.
-              if (!first || readScale() !== scale) redecide();
-            });
-      observer?.observe(element, { box: "border-box" });
-      // Subset fonts can load without changing the probe's glyphs.
+      container = element;
+      if (typeof ResizeObserver !== "undefined") observer = new ResizeObserver(onResize);
+      // Subset fonts can load without changing the probes' glyphs.
       const fontSet = element.ownerDocument.fonts as FontFaceSet | undefined;
       fontSet?.addEventListener?.("loadingdone", redecide);
+      columns = new Map();
+      unsettled = true;
       return () => {
         observer?.disconnect();
         fontSet?.removeEventListener?.("loadingdone", redecide);
-        probe = undefined;
-        probeWidth = 0;
+        element.textContent = "";
+        container = observer = undefined;
+        probes.clear();
+        sizes = new WeakMap();
       };
     },
   };

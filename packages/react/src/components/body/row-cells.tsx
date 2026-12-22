@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { GridApi, NormalizedColumn } from "@bmesh/core";
 import { createStyleComposer, type StyleComposer } from "../../rendering/style-composer";
 import { isTruncateColumn } from "../../interactions/truncation-tooltip";
-import { FITS_ATTR, type CellFit } from "../../rendering/cell-fit";
+import { FITS_ATTR, fitKeyOf, type CellFit } from "../../rendering/cell-fit";
 import type { BodyContextValue } from "./virtual-row";
 import { columnTypeOf, CustomCell, FLASH_DURATION_MS, isComponentColumn } from "./custom-cell";
 
@@ -88,8 +88,8 @@ export const renderPaneCells = <TRow,>(
 interface HostCell {
   readonly element: HTMLElement;
   readonly text: Text;
-  /** False when the cell always keeps its clip (format rules). */
-  readonly fittable: boolean;
+  /** Undefined when the cell always keeps its clip (format rules). */
+  readonly fitKey: string | undefined;
   fits: boolean;
   composer: StyleComposer | undefined;
   lastChange: unknown;
@@ -123,9 +123,9 @@ export const createHostCellWriter = <TRow,>(
   let geometry: HostCellGeometry | undefined;
 
   const decide = (columnId: string, cell: HostCell): void => {
-    if (fit === undefined || geometry === undefined || !cell.fittable) return;
+    if (fit === undefined || geometry === undefined || cell.fitKey === undefined) return;
     const fits = fit.fits(
-      columnId,
+      cell.fitKey,
       cell.text.nodeValue ?? "",
       geometry.widths[columnId],
       geometry.height,
@@ -137,7 +137,9 @@ export const createHostCellWriter = <TRow,>(
   };
   const unregister = fit?.register({
     sample() {
-      for (const [columnId, cell] of cells) if (cell.fittable) fit.sample(columnId, cell.element);
+      for (const { fitKey, element } of cells.values()) {
+        if (fitKey !== undefined) fit.sample(fitKey, element);
+      }
     },
     refit() {
       for (const [columnId, cell] of cells) decide(columnId, cell);
@@ -183,7 +185,8 @@ export const createHostCellWriter = <TRow,>(
         const cell: HostCell = {
           element,
           text,
-          fittable: element.getAttribute(HOST_TEXT_ATTR) === "",
+          fitKey:
+            element.getAttribute(HOST_TEXT_ATTR) === "" ? fitKeyOf(columnId, element) : undefined,
           fits: element.hasAttribute(FITS_ATTR),
           composer: undefined,
           lastChange: undefined,

@@ -68,10 +68,6 @@ const mounted = (container: HTMLElement): string[] =>
   [...container.querySelectorAll<HTMLElement>("[data-bmesh-row-id]")].map(
     (e) => e.getAttribute("data-bmesh-row-id")!,
   );
-const tops = (container: HTMLElement): string[] =>
-  [...container.querySelectorAll<HTMLElement>("[data-bmesh-row-id]")].map(
-    (e) => e.parentElement!.style.transform,
-  );
 describe("REVIEW P4 react", () => {
   it("REVIEW-22 a row that moves between open groups is mounted once after a refresh", async () => {
     const { api, container, setRows, delay } = await setup([

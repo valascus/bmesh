@@ -47,34 +47,55 @@
    drops its overflow clip and its paint and layout containment. Each of the three gives every
    mounted cell its own paint-property node, and layerizing ~1,300 of them was most of the cost of a
    scroll frame (PF-VS h-scroll: 6-8 ms of 10; about 1 ms without). Any other cell keeps the rule
-   above, and so does a row whose app classes may change its font. */
+   above, and so does every state of one row or cell for which the app may have a rule that enlarges
+   the text: nothing detects those (the probe cells below only see rules for whole columns). */
 .bmesh-cell[data-bmesh-fits] {
   overflow: visible;
   contain: style;
 }
 
-:is([data-bmesh-row-format], [data-bmesh-row-highlighted]) .bmesh-cell[data-bmesh-fits] {
+.bmesh-row:is(
+    [data-bmesh-row-format],
+    [data-bmesh-row-highlighted],
+    [aria-expanded="true"],
+    .bmesh-row-selected,
+    .bmesh-row-open,
+    :hover,
+    :focus-within
+  )
+  .bmesh-cell[data-bmesh-fits],
+.bmesh-cell[data-bmesh-fits]:is(
+    .bmesh-cell-focused,
+    .bmesh-cell-range-selected,
+    [data-bmesh-cell-flash]
+  ) {
   overflow: hidden;
   contain: content;
 }
 
-/* Font, density and padding changes resize the hidden probe cell; its observer re-decides. */
+/* Hidden copies of one cell per column, in an even and an odd row (rendering/cell-fit.ts). Any rule
+   that changes the text of a column resizes its copies, and their observer re-decides. */
 .bmesh-fit-probe {
   position: absolute;
   inline-size: 0;
   block-size: 0;
   overflow: hidden;
+  contain: strict;
   visibility: hidden;
   pointer-events: none;
 }
 
-.bmesh-fit-probe > .bmesh-cell {
-  position: absolute;
-  inline-size: max-content;
-  white-space: nowrap;
+.bmesh-fit-probe .bmesh-cell {
+  position: absolute !important;
+  inline-size: max-content !important;
+  block-size: auto !important;
+  max-inline-size: none !important;
+  white-space: nowrap !important;
+  contain: none;
+  overflow: visible;
 }
 
-.bmesh-fit-probe > .bmesh-cell::before {
+.bmesh-fit-probe .bmesh-cell::before {
   content: attr(data-bmesh-fit-sample);
 }
 
