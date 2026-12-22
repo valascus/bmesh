@@ -31,13 +31,12 @@ test("T-PF-03 PF-HSCROLL is measured by perf/browser/grid.perf.spec.ts", () => {
   measuredBy("T-PF-03", ["PF-HSCROLL"], ['"horizontal 12 px/frame"']);
 });
 
-// The harness times the paint; scripting milliseconds (PF-FOCUS, PF-SELECT) are not measured yet.
 test("T-PF-04 PF-FOCUS is measured by perf/browser/grid.perf.spec.ts", () => {
-  measuredBy("T-PF-04", ["PF-FOCUS"], ['"focusMove"']);
+  measuredBy("T-PF-04", ["PF-FOCUS"], ['"focusMove"', "scriptMs"]);
 });
 
 test("T-PF-05 PF-SELECT is measured by perf/browser/grid.perf.spec.ts", () => {
-  measuredBy("T-PF-05", ["PF-SELECT"], ['"toggleRowSelection"', '"selectAll"']);
+  measuredBy("T-PF-05", ["PF-SELECT"], ['"toggleRowSelection"', '"selectAll"', "scriptMs"]);
 });
 
 /** React calls this hook on every commit, in development and production builds. */

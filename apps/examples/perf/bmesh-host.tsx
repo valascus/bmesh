@@ -161,9 +161,13 @@ const host: PerfHost = {
         );
     },
     selectAll() {
+      // Every call changes what is selected: the first Ctrl+A may take the loaded rows only, and a
+      // second one would then change nothing on screen.
       const selection = api?.getSnapshot().selection;
-      const allSelected = selection?.base === "all";
-      if (allSelected) {
+      if (
+        selection &&
+        (selection.base === "all" || selection.rules.size + selection.include.size > 0)
+      ) {
         api?.setSelection(Sel.fromIds([]));
         return;
       }

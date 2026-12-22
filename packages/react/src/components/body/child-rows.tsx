@@ -15,8 +15,8 @@ import type { BMeshSlots } from "../../types/bmesh-props";
 export interface TreeCellInput<TRow> {
   readonly api: GridApi<TRow>;
   readonly rowId: string;
-  /** Set on a parent row; `"line"` on a child row. */
-  readonly tree: TreeInfo | "line" | undefined;
+  /** Set on a parent row; `"line"` on a child row, `"none"` on a row without lines. */
+  readonly tree: TreeInfo | "line" | "none";
   readonly locale: string | undefined;
   readonly messages: BMeshMessages | undefined;
 }
@@ -29,7 +29,7 @@ export const renderChevron = <TRow,>({
   messages,
 }: TreeCellInput<TRow>): ReactNode => {
   if (tree === "line") return null;
-  if (tree === undefined) return <span className="bmesh-tree-spacer" />;
+  if (tree === "none") return <span className="bmesh-tree-spacer" />;
   return (
     <button
       type="button"

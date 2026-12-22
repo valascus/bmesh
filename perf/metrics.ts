@@ -169,6 +169,8 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
   };
   const median = (name: string): number | undefined =>
     num(asRecord(interactions?.[name])?.medianMs);
+  const scripting = (name: string): number | undefined =>
+    num(asRecord(interactions?.[name])?.scriptMs);
 
   const measured: Record<string, MeasuredMetric> = {};
   const add = (
@@ -267,11 +269,12 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
       ),
       commits: count("focus move: ArrowDown", "commits"),
       paintMedianMs: median("focusMove"),
+      scriptingMs: scripting("focusMove"),
     },
     "commit-counts.json focus move + browser-bmesh.json interactions.focusMove",
     {
       notes:
-        "scriptingMs (<= 3 ms) is not measured by the harness; paintMedianMs is dispatch to paint",
+        "scriptingMs is the page's script time per move (median of 20); paintMedianMs is dispatch to paint",
     },
   );
   add(
@@ -279,10 +282,15 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     {
       paintMs: median("toggleRowSelection"),
       selectAllPaintMs: median("selectAll"),
+      scriptingMs: scripting("toggleRowSelection"),
+      selectAllScriptingMs: scripting("selectAll"),
       toggleCellRenders: count("selection toggle: ctrl+click row", "cellRenders"),
     },
     "browser-bmesh.json interactions.toggleRowSelection/selectAll + commit-counts.json selection toggle",
-    { notes: "scriptingMs (<= 4 ms) is not measured by the harness" },
+    {
+      notes:
+        "scriptingMs is the page's script time per toggle, the slower of select and clear (medians of 10)",
+    },
   );
   add(
     "PF-GROUP",

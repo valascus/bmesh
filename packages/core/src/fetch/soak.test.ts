@@ -110,12 +110,43 @@ const counted: Record<string, Config> = Object.fromEntries(
   }).map(([name, config]) => [`counted: ${name}`, { ...config, extended: true, counted: true }]),
 );
 
+/** Ids that clash, a groupBy that is refused or ignored, sorts and failed refreshes (third review). */
+const odd: Record<string, Config> = Object.fromEntries(
+  Object.entries({
+    "flat offset": base,
+    "flat offset, child rows": { ...base, lines: true },
+    "flat offset, child and detail rows": { ...base, lines: true, detail: true },
+    "flat offset, approximate count, child rows": {
+      ...base,
+      lines: true,
+      count: "approximate" as const,
+    },
+    "one level, child rows": { ...base, lines: true, groupBy: ["region"] },
+    "one level, scoped getRows": { ...base, groupBy: ["region"], native: false },
+    "two levels, child rows, shared scheduler": {
+      ...base,
+      lines: true,
+      shared: true,
+      groupBy: ["region", "account"],
+    },
+    "two levels, inline children": { ...base, groupBy: ["region", "account"], inline: true },
+    "grouped cursor, child rows": {
+      ...base,
+      lines: true,
+      groupBy: ["region"],
+      pagination: "cursor" as const,
+      native: false,
+    },
+  }).map(([name, config]) => [`odd: ${name}`, { ...config, extended: true, odd: true }]),
+);
+
 const three = { ...base, groupBy: ["region", "account", "desk"], regions: 8, accounts: 6 };
 /** Every reviewed view once more with late patches, moves, focus and stops, and the views it left out. */
 export const configs: Record<string, Config> = {
   ...reviewed,
   ...lines,
   ...counted,
+  ...odd,
   ...Object.fromEntries(
     Object.entries({
       ...reviewed,

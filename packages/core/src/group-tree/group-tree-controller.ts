@@ -295,8 +295,16 @@ export const createGroupTreeController = <TRow>(
 
   // ─── Landing ─────────────────────────────────────────────────────────────────
   /** Rebases a child-query answer (levels and ids relative to it) onto the parent group. */
-  const adopt = (parent: GroupRow<TRow> | undefined, group: GroupRow<TRow>): GroupRow<TRow> => {
+  const adopt = (parent: GroupRow<TRow> | undefined, item: GroupRow<TRow>): GroupRow<TRow> => {
     const level = parent === undefined ? 0 : parent.level + 1;
+    let group = item;
+    // Inline children of another kind than the next level has are left out, and asked for.
+    const { children: inline } = item;
+    const next = tree.getGroupBy()[level + 1];
+    if (inline?.kind === "groups" ? inline.groups.some((g) => g.field !== next) : inline && next) {
+      const { children: _other, ...rest } = item;
+      group = rest;
+    }
     if (group.level === level && group.path.length === level + 1) return group;
     const path: GroupScopePart<TRow>[] = [
       ...(parent?.path ?? []),
@@ -507,12 +515,12 @@ export const createGroupTreeController = <TRow>(
         level: at.level + 1,
       });
     }
+    // Without an offset it stands for the first block, which brings the number of children.
     const failed =
-      at.offset !== undefined &&
       tree.cache.stateOf({
         queryKey: query.rowKey(),
         scope: at.scope,
-        blockIndex: Math.floor(at.offset / tree.blockSize),
+        blockIndex: Math.floor((at.offset ?? 0) / tree.blockSize),
       }) === "error";
     const state = failed ? "error" : "loading";
     const cached = dataRows.get(at.key);

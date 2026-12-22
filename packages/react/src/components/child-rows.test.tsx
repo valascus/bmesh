@@ -6,6 +6,7 @@ import {
   createGrid,
   scopedSelection,
   err,
+  getChildRowId,
   gridError,
   ok,
   type Adapter,
@@ -21,6 +22,8 @@ interface Row {
   childCount?: number;
 }
 
+/** The row id of a line of row "a". */
+const line = (id: string): string => getChildRowId("a", id);
 afterEach(cleanup);
 const settle = (): Promise<void> =>
   act(async () => {
@@ -91,24 +94,24 @@ describe.each([
     await click(chevron);
     expect(row("a").getAttribute("aria-expanded")).toBe("true");
     expect(row("a").getAttribute("aria-level")).toBe("1");
-    expect(row("a0").getAttribute("aria-level")).toBe("2");
-    expect(row("a1").textContent).toBe("Line 1");
+    expect(row(line("a0")).getAttribute("aria-level")).toBe("2");
+    expect(row(line("a1")).textContent).toBe("Line 1");
     expect($(".bmesh")!.getAttribute("aria-rowcount")).toBe("5");
 
     await click(row("a").querySelector<HTMLElement>("[data-bmesh-tree-toggle]")!);
-    expect($('[data-bmesh-row-id="a0"]')).toBeNull();
+    expect(row(line("a0"))).toBeNull();
     expect($(".bmesh")!.getAttribute("aria-rowcount")).toBe("3");
   });
 
   it("T-TR-02 arrows and Enter on the chevron cell expand and collapse", async () => {
-    const { $, state, press, focus } = await setup(latency);
+    const { row, state, press, focus } = await setup(latency);
     await focus("a");
     await press("ArrowRight");
-    expect($('[data-bmesh-row-id="a0"]')).not.toBeNull();
+    expect(row(line("a0"))).not.toBeNull();
     await press("ArrowLeft");
-    expect($('[data-bmesh-row-id="a0"]')).toBeNull();
+    expect(row(line("a0"))).toBeNull();
     await press("Enter");
-    expect($('[data-bmesh-row-id="a0"]')).not.toBeNull();
+    expect(row(line("a0"))).not.toBeNull();
     await press("ArrowDown");
     await press("ArrowLeft");
     expect(
@@ -117,20 +120,52 @@ describe.each([
     expect(state.calls).toBe(1);
   });
 
+  it("T-KB-24 in a right-to-left grid Left opens the lines and Right closes them", async () => {
+    const { $, row, press, focus } = await setup(latency);
+    $(".bmesh")!.parentElement!.setAttribute("dir", "rtl");
+    await focus("a");
+    await press("ArrowRight");
+    expect(row(line("a0"))).toBeNull();
+    await focus("a");
+    await press("ArrowLeft");
+    expect(row(line("a0"))).not.toBeNull();
+    await press("ArrowDown");
+    await press("ArrowRight");
+    expect(
+      document.activeElement?.closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id"),
+    ).toBe("a");
+    await press("ArrowRight");
+    expect(row(line("a0"))).toBeNull();
+  });
+
+  it("T-TR-20 lines stay on screen when a refresh fails, with the retry below them", async () => {
+    const { api, state, row, click } = await setup(latency);
+    await click(row("a").querySelector<HTMLElement>("[data-bmesh-tree-toggle]")!);
+    state.fail = true;
+    await act(async () => void api.refresh());
+    await settle();
+    expect(row(line("a0")).textContent).toBe("Line 0");
+    expect(row("children:a").textContent).toContain("Lines could not be loaded");
+    state.fail = false;
+    await click(row("children:a").querySelector<HTMLElement>("button")!);
+    expect(row("children:a")).toBeNull();
+    expect(row(line("a1")).textContent).toBe("Line 1");
+  });
+
   it("T-TR-03 a child row is opened by a click, never selected", async () => {
     const { api, row, cell, click } = await setup(latency);
     await click(row("a").querySelector<HTMLElement>("[data-bmesh-tree-toggle]")!);
-    await click(cell("a0"));
+    await click(cell(line("a0")));
     expect(api.getSelection().include.size).toBe(0);
-    act(() => cell("a0").focus());
+    act(() => cell(line("a0")).focus());
     fireEvent.keyDown(document.activeElement!, { key: " " });
     expect(api.getSelection().include.size).toBe(0);
     act(() => {
       api.selectAllMatching();
-      api.selectRows(["a0"]);
+      api.selectRows([line("a0")]);
     });
     expect(row("a").getAttribute("aria-selected")).toBe("true");
-    expect(row("a0").getAttribute("aria-selected")).toBeNull();
+    expect(row(line("a0")).getAttribute("aria-selected")).toBeNull();
     expect(api.getSelectionCount()).toEqual({ value: 2, precision: "exact" });
   });
 
@@ -156,16 +191,21 @@ describe.each([
 it("T-TR-01 text cells beside the chevron and an app renderer keep the column order", async () => {
   const columns = ["name", "note", "total"] as const;
   type Line = { id: string; childCount?: number } & Record<(typeof columns)[number], string>;
-  const line = (id: string): Line => ({ id, name: `n ${id}`, note: `o ${id}`, total: `t ${id}` });
+  const rowNamed = (id: string): Line => ({
+    id,
+    name: `n ${id}`,
+    note: `o ${id}`,
+    total: `t ${id}`,
+  });
   const adapter: Adapter<Line> = Object.assign(
     new InMemoryAdapter<Line>({
-      rows: [{ ...line("a"), childCount: 1 }, line("b")],
+      rows: [{ ...rowNamed("a"), childCount: 1 }, rowNamed("b")],
       columns: columns.map((id) => ({ id, field: id, type: "string" as const })),
       getRowId: (r) => r.id,
     }),
-    { getChildren: async () => ok([line("a0")]) },
+    { getChildren: async () => ok([rowNamed("a0")]) },
   );
-  const renderCell = ({ rowId }: { rowId: string }) => <i>{`t ${rowId}`}</i>;
+  const renderCell = ({ row }: { row: Line }) => <i>{row.total}</i>;
   const api = createGrid<Line>({
     adapter,
     getRowId: (r) => r.id,
@@ -177,12 +217,12 @@ it("T-TR-01 text cells beside the chevron and an app renderer keep the column or
   const row = (id: string) => container.querySelector<HTMLElement>(`[data-bmesh-row-id="${id}"]`)!;
   const cells = (id: string) => [...row(id).querySelectorAll('[role="gridcell"]')];
   const check = (order: readonly string[]): void => {
-    for (const id of ["a", "a0", "b"]) {
+    for (const id of ["a", line("a0"), "b"]) {
       expect(cells(id).map((cell) => cell.getAttribute("data-bmesh-column-id"))).toEqual(order);
       expect(cells(id).map((cell) => cell.getAttribute("aria-colindex"))).toEqual(["1", "2", "3"]);
       for (const column of columns) {
         const cell = cells(id)[order.indexOf(column)]!;
-        expect(cell.textContent).toContain(line(id)[column]);
+        expect(cell.textContent).toContain(rowNamed(id === line("a0") ? "a0" : id)[column]);
       }
     }
     const toggles = row("a").querySelectorAll("[data-bmesh-tree-toggle]");
@@ -203,5 +243,5 @@ it("T-TR-01 text cells beside the chevron and an app renderer keep the column or
   }
   act(() => void fireEvent.click(row("a").querySelector("[data-bmesh-tree-toggle]")!));
   await settle();
-  expect(row("a0")).toBeNull();
+  expect(row(line("a0"))).toBeNull();
 });

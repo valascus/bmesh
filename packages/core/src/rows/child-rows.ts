@@ -12,7 +12,12 @@ import { err, gridError, ok, type AdapterResult, type GridError } from "../adapt
 import type { Query } from "../adapter/query";
 import type { BlockScope } from "../fetch/block-cache";
 import { createFlights, singleRequest, type Flight } from "../fetch/flights";
-import type { ChildRenderRow, DataRenderRow, RenderRow } from "../grid/render-row";
+import {
+  getChildRowId,
+  type ChildRenderRow,
+  type DataRenderRow,
+  type RenderRow,
+} from "../grid/render-row";
 import type { ChildRows, ChildRowsDeps, ChildRowsModel } from "./child-rows-model";
 
 export interface ChildRowsOptions {
@@ -21,11 +26,13 @@ export interface ChildRowsOptions {
 }
 
 interface Entry<TRow> {
-  /** The lines, once they landed; kept while they are read again. */
-  rows?: readonly TRow[] | undefined;
+  /** The lines by row id, once they landed; kept while they are read again, and if that fails. */
+  rows?: ReadonlyMap<string, TRow> | undefined;
   error?: GridError | undefined;
   /** The number of lines the parent declared when they were asked for. */
   count?: number;
+  /** The answer had another number of lines: which ones. */
+  odd?: string | undefined;
   /** A refresh came after them, or a patch of the parent that they do not agree with. */
   outdated?: boolean;
   /** The view key they were asked under (diagnostics). */
@@ -39,8 +46,8 @@ const parentIn = (flight: Flight): string => flight.scope.slice(STATUS.length);
 const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): ChildRows<TRow> => {
   const { ctx, fetch, groupTree } = deps;
   const { flightDeps } = fetch;
-  const { getRowId } = ctx;
-  const flights = createFlights<TRow>(flightDeps);
+  // Every request here has a cause of its own: a count, a refresh, a patch or a call of the app.
+  const flights = createFlights<TRow>(flightDeps, Infinity);
   const entries = new Map<string, Entry<TRow>>();
   const open = new Set<string>();
   /** Expanded parents that have no lines any more. They keep their expansion (INV-19). */
@@ -80,10 +87,17 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
     if (viewKey !== undefined) flightDeps.noteRefetchable(viewKey, scopeOf(parentId), 0);
   };
   const forgetLines = (parentId: string): void => {
-    for (const row of entries.get(parentId)?.rows ?? []) {
-      const rowId = getRowId(row);
-      if (lines.get(rowId)?.parentId === parentId) lines.delete(rowId);
+    for (const rowId of entries.get(parentId)?.rows?.keys() ?? []) lines.delete(rowId);
+  };
+  /** The ids of lines in the grid. An id that one answer repeats gets a mark, so none shows twice. */
+  const byId = (parentId: string, rows: readonly TRow[]): ReadonlyMap<string, TRow> => {
+    const out = new Map<string, TRow>();
+    for (const row of rows) {
+      let rowId = getChildRowId(parentId, ctx.getRowId(row));
+      while (out.has(rowId)) rowId += "'";
+      out.set(rowId, row);
     }
+    return out;
   };
   /** Forgets the lines of a parent and aborts their request. */
   const drop = (parentId: string): void => {
@@ -106,17 +120,13 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
     }
   };
 
-  /**
-   * The parent was patched: lines that were read between two changes of it may be of neither. They
-   * are read again when their number is not the one it declares now.
-   */
-  const compare = (parentId: string): void => {
+  /** Asks again after a failure: lines that are still there stay meanwhile. */
+  const askAgain = (parentId: string): void => {
     const entry = entries.get(parentId);
-    const row = loadedRow(parentId);
-    if (entry?.rows && row !== undefined && entry.rows.length !== countOf(row)) {
-      entry.outdated = true;
-      noteRefetchable(parentId, entry);
-    }
+    if (!entry?.rows) return drop(parentId);
+    entry.error = undefined;
+    entry.outdated = true;
+    resize(parentId);
   };
 
   const request = (parentId: string, count: number): void => {
@@ -125,12 +135,8 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
     touch(parentId, entry);
     patchedMeanwhile.delete(parentId);
     const viewKey = flightDeps.query.rowKey();
-    const settle = (next: Entry<TRow>): void => {
-      forgetLines(parentId);
-      Object.assign(entry, { rows: undefined, error: undefined, outdated: false, count, viewKey });
-      Object.assign(entry, next);
-      for (const row of entry.rows ?? []) lines.set(getRowId(row), { parentId, row });
-      if (patchedMeanwhile.has(parentId)) compare(parentId);
+    const settle = (error?: GridError): void => {
+      Object.assign(entry, { error, outdated: false, count, viewKey });
       resize(parentId);
     };
     const refreshed = entry.outdated
@@ -151,14 +157,29 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
         },
       },
       apply: (_flight, answer) => {
-        if (answer.kind === "flat") settle({ rows: answer.rows });
+        if (answer.kind !== "flat") return;
+        forgetLines(parentId);
+        entry.rows = byId(parentId, answer.rows);
+        for (const [rowId, row] of entry.rows) lines.set(rowId, { parentId, row });
+        settle();
+        // The parent was patched meanwhile: lines that were read between two changes of it may be of
+        // neither. They are read again when their number is not the one it declares now, unless the
+        // answer before this one said the same: then the parent declares a wrong number.
+        const row = loadedRow(parentId);
+        const declared = row === undefined ? count : countOf(row);
+        const odd = declared === entry.rows.size ? undefined : `${entry.rows.size}/${declared}`;
+        if (patchedMeanwhile.has(parentId) && odd !== undefined && odd !== entry.odd) {
+          entry.outdated = true;
+          noteRefetchable(parentId, entry);
+        }
+        entry.odd = odd;
       },
       landed() {
         publish();
         flightDeps.idle();
       },
       fail(_flight, error) {
-        settle({ error });
+        settle(error);
         publish();
       },
     });
@@ -171,21 +192,15 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
     if (cached?.[0]?.level === level + 1) return cached;
     const base = { kind: "child", parentRowId: parentId, level: level + 1 } as const;
     const { rows, error } = entries.get(parentId) ?? {};
-    const view: readonly ChildRenderRow<TRow>[] = rows?.length
-      ? rows.map((row, index) => ({
-          ...base,
-          rowId: getRowId(row),
-          row,
-          posInSet: index + 1,
-          setSize: rows.length,
-        }))
-      : [
-          {
-            ...base,
-            rowId: STATUS + parentId,
-            status: error ? "error" : rows ? "empty" : "loading",
-          },
-        ];
+    const view: ChildRenderRow<TRow>[] = [];
+    for (const [rowId, row] of rows ?? []) {
+      view.push({ ...base, rowId, row, posInSet: view.length + 1, setSize: rows!.size });
+    }
+    // Lines stay when reading them again fails, like data rows; the offer to retry follows them.
+    if (error || view.length === 0) {
+      const status = error ? "error" : rows ? "empty" : "loading";
+      view.push({ ...base, rowId: STATUS + parentId, status });
+    }
     views.set(parentId, view);
     return view;
   };
@@ -266,7 +281,7 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
       if (!isShown(parentId) || deps.projection().indexOf(parentId) === undefined) continue;
       const { rows, error } = entries.get(parentId) ?? {};
       if (rows === undefined && error === undefined) return -1;
-      total += rows?.length || 1;
+      total += (rows?.size ?? 0) + (error ? 1 : 0) || 1;
     }
     return total;
   };
@@ -321,7 +336,6 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
         .find((r) => r.rowId === rowId);
       const before = shown?.kind === "data" ? (shown.tree?.count ?? 0) : undefined;
       if (inFlight(rowId)) patchedMeanwhile.add(rowId);
-      else compare(rowId);
       // The next plan shows it: many patches of a frame cost one.
       if (open.has(rowId) || (before !== undefined && before !== Math.max(0, countOf(row)))) {
         fetch.demand();
@@ -363,7 +377,7 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
           const entry = entries.get(parentId);
           if (entry) touch(parentId, entry);
           // Opening it again asks again.
-          if (entry?.error) drop(parentId);
+          if (entry?.error) askAgain(parentId);
         } else {
           open.delete(parentId);
           barren.delete(parentId);
@@ -376,7 +390,7 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
         const guard = destroyed();
         if (guard) return guard;
         if (entries.get(parentId)?.error === undefined) return ok(undefined);
-        drop(parentId);
+        askAgain(parentId);
         publish();
         return ok(undefined);
       },
@@ -390,7 +404,7 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
       },
       getChildRowsState(parentId) {
         const { rows, error, outdated } = entries.get(parentId) ?? {};
-        const count = rows?.length ?? 0;
+        const count = rows?.size ?? 0;
         if (inFlight(parentId)) return { status: "loading", count };
         if (error) return { status: "error", count };
         if (rows) return { status: outdated ? "stale" : "ready", count };

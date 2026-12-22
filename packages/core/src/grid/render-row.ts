@@ -21,7 +21,9 @@ export interface TreeInfo {
 }
 
 /**
- * A line under a parent data row (D-25), or the one status row standing for the lines: then
+ * A line under a parent data row (D-25): `rowId` is `getChildRowId(parentRowId, <id of the line>)`,
+ * because the ids that the app gives its lines may be those of data rows, or of lines of other
+ * parents. Or a status row, in place of the lines or, after a failed refresh, below them: then
  * `status` is set, `row` is not and `rowId` is `children:${parentRowId}`.
  */
 export type ChildRenderRow<TRow> = {
@@ -81,6 +83,13 @@ export type RenderRowHeightGetter<TRow> = (row: RenderRow<TRow>) => number;
 export const getRenderRowId = <TRow>(row: RenderRow<TRow>): string => row.rowId;
 
 export const getDetailRowId = (parentRowId: string): string => `detail:${parentRowId}`;
+
+/**
+ * The id of a line inside the grid. Different pairs give different ids: the first `/` ends the id
+ * of the parent.
+ */
+export const getChildRowId = (parentRowId: string, lineId: string): string =>
+  `child:${parentRowId.replace(/[%/]/g, encodeURIComponent)}/${lineId}`;
 
 export const insertDetailRows = <TRow>(
   rows: RenderRow<TRow>[],
