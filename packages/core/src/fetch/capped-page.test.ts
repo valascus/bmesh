@@ -1,6 +1,8 @@
 /** T-BC-36: a page that a server cuts short is completed with rows of the same moment. */
 import { describe, expect, it } from "vitest";
 import { deferredLive } from "../live/deferred-live";
+import { firstStartable } from "./cursor-walk";
+import { planBlockRuns } from "./fetch-scheduler";
 import { open, ROW, VISIBLE, type Item } from "./soak.harness";
 
 type G = Awaited<ReturnType<typeof open>>;
@@ -96,5 +98,23 @@ describe("T-LV-52 deferred: a row comes and another one goes between the two par
     expect(g.grid.getSnapshot().live!.stale).toBe(false);
     expect(g.problems()).toEqual([]);
     g.grid.destroy();
+  });
+});
+
+describe("T-BC-37 a cursor view that dropped the blocks above", () => {
+  it("scrolling up asks for them, also when no piece of what is missing starts at a cursor", () => {
+    // Pages have two blocks, so every other block has a cursor; 2 to 4 are missing.
+    const hasCursor = (block: number): boolean => block % 2 === 0;
+    const runs = planBlockRuns({
+      pinned: [2, 3, 4, 5, 6, 7],
+      visible: [4, 5],
+      direction: "up",
+      prefetchBlocks: 1,
+      maxBlocksPerRequest: 2,
+      isMissing: (block) => block < 5,
+    });
+    expect(runs.some((run) => hasCursor(run.first))).toBe(false);
+    expect(firstStartable(runs, hasCursor)).toMatchObject([{ first: 2, count: 1 }]);
+    expect(firstStartable(runs, () => false)).toEqual([]);
   });
 });

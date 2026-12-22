@@ -61,10 +61,8 @@ export const completePage = async <TRow>(
   const more = answer.value;
   if (tries > 0 && count !== undefined && (countOf(more) ?? count) !== count) {
     const again = await ask(range);
-    const now = again.ok ? countOf(again.value) : undefined;
-    return again.ok && isCutShort(again.value, range, now)
-      ? completePage(again.value, range, blockSize, now, ask, tries - 1)
-      : again;
+    if (!again.ok) return again;
+    return completePage(again.value, range, blockSize, countOf(again.value), ask, tries - 1);
   }
   if (itemsOf(more).length === 0 && range.kind === "offset") {
     return ok(endingHere(response, start + got));
