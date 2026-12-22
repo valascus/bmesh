@@ -34,7 +34,7 @@ import {
  *
  * The §7.6 additions live in the internal options channel (`grid-options.ts`) until core grows
  * the matching setters:
- * - read once per `gridKey`: `initialViewState`, `requestScheduler`, `blockCache`, `deferUntilSized`;
+ * - read once per `gridKey`: `viewState`, `requestScheduler`, `blockCache`, `deferUntilSized`;
  * - latest-ref: `announcer`, `getTestId`, `portalContainer`, `clock`, and the function members of
  *   `interaction`;
  * - controlled by value (compared structurally; an equal value does nothing, a changed one is
@@ -148,7 +148,6 @@ const splitOptions = <TRow>(options: UseGridApiOptions<TRow>) => {
     announcer,
     getTestId,
     portalContainer,
-    initialViewState,
     requestScheduler,
     blockCache,
     deferUntilSized,
@@ -167,13 +166,15 @@ const splitOptions = <TRow>(options: UseGridApiOptions<TRow>) => {
     announcer,
     getTestId,
     portalContainer,
-    initialViewState,
     requestScheduler,
     blockCache,
     deferUntilSized,
   };
   return { gridOptions, channel };
 };
+
+const viewStateKey = <TRow>({ viewState }: UseGridApiOptions<TRow>): string =>
+  structuralKey(viewState && [viewState.initial]);
 
 const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> => {
   const { gridOptions, channel } = splitOptions(options);
@@ -186,13 +187,6 @@ const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> 
   });
   initGridOptions(api, channel);
   attachDensityLook(api); // controlled density/look -> core's density host (P2 stream d)
-  if (options.initialViewState !== undefined) {
-    // A created api records view state without fetching (INV-2); start() loads it.
-    const applied = api.applyViewState(options.initialViewState);
-    if (!applied.ok && typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-      console.error(`[bmesh] initialViewState was rejected: ${applied.error.message}`);
-    }
-  }
   return {
     gridKey: options.gridKey,
     api,
@@ -227,6 +221,8 @@ const readOnceKey = (value: unknown): string => {
 const readOnceValues = <TRow>(options: UseGridApiOptions<TRow>): ReadonlyMap<string, unknown> =>
   new Map<string, unknown>([
     ["initialState", stableKey(options.initialState)],
+    // By content: an inline `viewState({ initial })` is new on each render.
+    ["viewState", viewStateKey(options)],
     ...READ_ONCE_SCALARS.map((name) => [name, options[name]] as const),
     ...READ_ONCE_OPTIONS.map((name) => [name, readOnceKey(options[name])] as const),
   ]);
@@ -407,7 +403,11 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
           warnOnce(
             holder,
             `option-ignored:${name}`,
-            `${name} is read once per gridKey; the change is ignored. Change gridKey to rebuild.`,
+            `${name} is read once per gridKey; the change is ignored. ${
+              name === "viewState"
+                ? "Apply a view that loads later with applyViewState."
+                : "Change gridKey to rebuild."
+            }`,
           );
         }
       }

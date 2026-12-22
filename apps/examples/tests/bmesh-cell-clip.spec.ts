@@ -254,7 +254,7 @@ test("T-CF-09 selected rows get their clip back only while an app rule enlarges 
   // The rule starts to apply while the rows are selected, to odd rows only: decided before the paint.
   await page.addStyleTag({
     content:
-      '[data-dark] [data-bmesh-row-parity="odd"][aria-selected] .bmesh-cell-selected { font-size: 24px }',
+      '[data-dark] [data-bmesh-row-parity="odd"][aria-selected] .bmesh-cell { font-size: 24px }',
   });
   expect(
     await escapingAfter(page, '() => { document.documentElement.dataset.dark = ""; }'),

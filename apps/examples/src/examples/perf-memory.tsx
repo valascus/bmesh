@@ -1,4 +1,4 @@
-import { StrictMode, useState } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { BMesh, useGridApi } from "@bmesh/react";
@@ -98,7 +98,9 @@ export const PerfMemoryExample = () => {
   const [status, setStatus] = useState("idle");
   const [host, setHost] = useState<HTMLDivElement | null>(null);
 
-  if (typeof window !== "undefined" && host) {
+  // Once per host, not per render: `cycle` sets state, and a new handle would lose the tracker.
+  useEffect(() => {
+    if (!host) return;
     let tracker: { live: () => number } | undefined;
     window.__bmeshPerfMemory = {
       async cycle(count) {
@@ -107,11 +109,11 @@ export const PerfMemoryExample = () => {
         setStatus(`done ${count}`);
       },
       trackTimers() {
-        tracker ??= installTimerTracking();
+        if (tracker === undefined) tracker = installTimerTracking();
       },
       liveTimers: () => tracker?.live() ?? 0,
     };
-  }
+  }, [host]);
 
   return (
     <ExampleShell title="Perf: mount/unmount memory">

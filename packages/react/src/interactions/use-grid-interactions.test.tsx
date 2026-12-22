@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { startTransition, Suspense, use, useState } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Sel } from "@bmesh/core";
 import type {
@@ -502,6 +503,34 @@ describe("useGridInteractions", () => {
     fireEvent.keyDown(screen.getByTestId("viewport"), { key: "c", ctrlKey: true });
 
     expect(announce).toHaveBeenCalledWith("Nothing selected to copy.");
+  });
+
+  it("announces through the committed options, not those of a render React discards (R-NFR-05)", async () => {
+    const snapshot = baseSnapshot();
+    delete snapshot.focusedCell;
+    const { api } = makeApi(snapshot);
+    const committed = vi.fn();
+    const discarded = vi.fn();
+    const never = new Promise<never>(() => {});
+    const Hang = () => use(never);
+    let next!: () => void;
+    const Host = () => {
+      const [suspended, setSuspended] = useState(false);
+      next = () => startTransition(() => setSuspended(true));
+      return (
+        <Suspense>
+          <Harness api={api} onAnnounce={suspended ? discarded : committed} />
+          {suspended ? <Hang /> : null}
+        </Suspense>
+      );
+    };
+    render(<Host />);
+    await act(async () => next());
+
+    fireEvent.keyDown(screen.getByTestId("viewport"), { key: "c", ctrlKey: true });
+
+    expect(discarded).not.toHaveBeenCalled();
+    expect(committed).toHaveBeenCalledWith("Nothing selected to copy.");
   });
 
   it("emits a cell context-menu event on Shift+F10 at the focused cell", () => {

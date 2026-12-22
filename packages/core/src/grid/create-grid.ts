@@ -49,7 +49,7 @@ import {
   createViewportController,
   type ViewportController,
 } from "../virtualizer/viewport-controller";
-import { createViewStateController } from "../view-state/view-state-controller";
+import { noViewStateApi } from "../view-state/view-state-model";
 import { createLifecycleMachine, lifecycleErr } from "../lifecycle/lifecycle";
 import { GridConfigError } from "./grid-config-error";
 
@@ -460,7 +460,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     resetData,
     isDestroyed,
   });
-  const viewState = createViewStateController<TRow>({
+  const viewStateApi = options.viewState?.create<TRow>({
     columns,
     query,
     store,
@@ -492,7 +492,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ...groupTree.api,
     ...(childRows?.api ?? noChildRowsApi(ctx)),
     ...applyState.api,
-    ...viewState.api,
+    ...(viewStateApi ?? noViewStateApi),
     ...selection.api,
     get status() {
       return lifecycle.status;
@@ -673,6 +673,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     gridKey: diagnostics.gridId,
   });
 
+  options.viewState?.open(api);
   if (enabled) api.start();
   return api;
 };

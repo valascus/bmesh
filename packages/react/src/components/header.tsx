@@ -100,8 +100,6 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
   useLayoutEffect(() => scrollX?.onWiden(() => setWide(true)), [scrollX]);
   const startCount = columnLayout.visibleStart.length;
   const headerRootRef = useRef<HTMLDivElement | null>(null);
-  const columnLayoutRef = useRef(columnLayout);
-  columnLayoutRef.current = columnLayout;
   const suppressNextSortClickRef = useRef(false);
   const [dropIndicator, setDropIndicator] = useState<
     { columnId: string; placement: "before" | "after" } | undefined
@@ -236,7 +234,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     suppressNextSortClickRef.current = true;
     const result = commitColumnReorder({
       api,
-      layout: layoutIds(columnLayoutRef.current),
+      layout: layoutIds(api.getSnapshot().columnLayout),
       draggedColumnId: drag.columnId,
       drop: drag.drop,
     });

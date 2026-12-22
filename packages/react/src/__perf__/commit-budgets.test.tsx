@@ -965,8 +965,10 @@ describe("P2 render layer gates (INV-9)", () => {
       expect(cells.map((element) => Number(element.getAttribute("aria-colindex")))).toEqual(
         Array.from({ length: all }, (_, index) => index + 1),
       );
-      expect(cells.every((element) => element.getAttribute("aria-selected") === "true")).toBe(true);
+      expect(row.getAttribute("aria-selected")).toBe("true");
     }
+    // Of the cells of a selected row only the focused one says so too (a screen reader is there).
+    expect(cell.getAttribute("aria-selected")).toBe("true");
 
     expect(formatted()).toBe(true);
 
@@ -981,9 +983,7 @@ describe("P2 render layer gates (INV-9)", () => {
     expect(bodyRows().map(idOf).slice(0, 3)).toEqual(["r0", "r1", "r2"]);
     expect(counts().every((count) => count === all)).toBe(true);
     for (const row of bodyRows()) {
-      for (const element of row.querySelectorAll("[role='gridcell']")) {
-        expect(element.getAttribute("aria-selected")).toBe("true");
-      }
+      expect(row.getAttribute("aria-selected")).toBe("true");
     }
     await act(async () => cleanup());
     vi.unstubAllGlobals();
@@ -1074,6 +1074,150 @@ describe("P2 render layer gates (INV-9)", () => {
     }
   });
 
+  /** Inside a `focus()` call of {@link costOf}. */
+  let focusing = false;
+  /**
+   * What one action costs besides React renders: commits, attribute writes in the Body, whole-grid
+   * queries, and calls that make the browser compute style or layout inside the script.
+   */
+  const costOf = async (
+    name: string,
+    ctx: MountedGrid,
+    action: () => void,
+  ): Promise<{
+    commits: number;
+    writes: { element: HTMLElement; name: string }[];
+    gridQueries: string[];
+    calls: string[];
+  }> => {
+    await settle();
+    const calls: string[] = [];
+    const gridQueries: string[] = [];
+    const grid = document.querySelector<HTMLElement>("[data-bmesh-root]")!;
+    const { focus, scrollIntoView } = HTMLElement.prototype;
+    HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
+      calls.push(options?.preventScroll ? "focus" : "focus (scrolls)");
+      focusing = true;
+      focus.call(this, options);
+      focusing = false;
+    };
+    HTMLElement.prototype.scrollIntoView = () => void calls.push("scrollIntoView");
+    const queryAll = grid.querySelectorAll.bind(grid) as (selector: string) => NodeListOf<Element>;
+    grid.querySelectorAll = ((selector: string) => {
+      gridQueries.push(selector);
+      return queryAll(selector);
+    }) as typeof grid.querySelectorAll;
+    const observer = new MutationObserver(() => {});
+    observer.observe(document.querySelector(".bmesh-viewport")!, {
+      attributes: true,
+      subtree: true,
+    });
+    const records: MutationRecord[] = [];
+    try {
+      const tally = await measure(name, ctx.adapter, () => {
+        action();
+        records.push(...observer.takeRecords());
+      });
+      records.push(...observer.takeRecords());
+      return {
+        commits: tally.commits,
+        writes: records.map((record) => ({
+          element: record.target as HTMLElement,
+          name: record.attributeName!,
+        })),
+        gridQueries,
+        calls,
+      };
+    } finally {
+      observer.disconnect();
+      HTMLElement.prototype.focus = focus;
+      HTMLElement.prototype.scrollIntoView = scrollIntoView;
+      delete (grid as Partial<HTMLElement>).querySelectorAll;
+    }
+  };
+
+  it("PF-SELECT select-all and a row toggle write the rows, never their cells", async () => {
+    const ctx = await mount();
+    const api = ctx.api();
+    const isCell = ({ element }: { element: HTMLElement }) => element.matches("[role='gridcell']");
+    // The first publication after cells were mounted looks for tab stops in them, once.
+    await act(async () => api.highlight([], "none"));
+    const all = await costOf("select-all writes", ctx, () => {
+      viewportEl().dispatchEvent(
+        new KeyboardEvent("keydown", { key: "a", ctrlKey: true, bubbles: true }),
+      );
+    });
+    expect(bodyRows().every((row) => row.matches(".bmesh-row-selected[aria-selected]"))).toBe(true);
+    expect(all.writes.filter(isCell).length).toBe(0);
+    // The class, `aria-selected` and the clip marker.
+    expect(all.writes.length).toBeLessThanOrEqual(3 * bodyRows().length);
+    expect(all.gridQueries).toEqual([]);
+
+    const clear = await costOf("clear writes", ctx, () => {
+      api.clearSelection();
+    });
+    expect(clear.writes.filter(isCell).length).toBe(0);
+
+    const toggle = await costOf("toggle writes", ctx, () => {
+      rowEl("r3").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    });
+    expect(toggle.writes.length).toBeLessThanOrEqual(3);
+    expect(toggle.writes.every(({ element }) => element === rowEl("r3"))).toBe(true);
+  });
+
+  it("PF-FOCUS a move inside the window: no commit, one focus call, two rows and two cells written", async () => {
+    const ctx = await mount();
+    const api = ctx.api();
+    await act(async () => void api.focusCell("r3", "amount"));
+    await settle();
+    let publications = 0;
+    let inFocusCall = 0;
+    const off = api.subscribe(() => {
+      publications += 1;
+      if (focusing) inFocusCall += 1;
+    });
+    const move = await costOf("focus move", ctx, () => {
+      cellEl("r3", "amount").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+      );
+    });
+    off();
+    const next = cellEl("r4", "amount");
+    expect(document.activeElement).toBe(next);
+    expect(next.tabIndex).toBe(0);
+    expect(move.commits).toBe(0);
+    expect(publications).toBe(1);
+    // Inside the call the browser would compute the style of what the publication writes.
+    expect(inFocusCall).toBe(0);
+    expect(api.getSnapshot().pendingFocusRequest).toBeUndefined();
+    // After the scroll, so nothing asks for a layout that the focus has just made stale.
+    expect(move.calls).toEqual(["scrollIntoView", "focus"]);
+    expect(move.gridQueries).toEqual([]);
+    const written = new Set(move.writes.map(({ element }) => element));
+    expect(written).toEqual(new Set([cellEl("r3", "amount"), next, rowEl("r3"), rowEl("r4")]));
+    expect(move.writes.length).toBeLessThanOrEqual(8);
+  });
+
+  it("PF-FOCUS an app listener that moves the focus on from inside a move has the last word", async () => {
+    const ctx = await mount();
+    const api = ctx.api();
+    await act(async () => void api.focusCell("r3", "amount"));
+    await settle();
+    const down = (target: Element) =>
+      target.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    const skip = ({ target }: Event) => {
+      if (target === cellEl("r4", "amount")) down(target as Element);
+    };
+    document.addEventListener("focusin", skip);
+    onTestFinished(() => document.removeEventListener("focusin", skip));
+    await act(async () => void down(cellEl("r3", "amount")));
+    await settle();
+    expect(document.activeElement).toBe(cellEl("r5", "amount"));
+    expect(api.getSnapshot().focusedCell).toEqual({ rowId: "r5", columnId: "amount" });
+    expect(document.querySelectorAll(".bmesh-viewport [tabindex='0']")).toHaveLength(1);
+    expect(document.querySelectorAll("[data-bmesh-focused], .bmesh-cell-focused")).toHaveLength(1);
+  });
+
   it("T-RN-07 an open-row change re-renders only the old and new rows", async () => {
     const ctx = await mount();
     const api = ctx.api();
@@ -1087,20 +1231,12 @@ describe("P2 render layer gates (INV-9)", () => {
         if (row) touched.add(idOf(row as HTMLElement));
       }
     });
-    // happy-dom 20 holds an observer's delivery callback only through a WeakRef, so a garbage
-    // collection silences the observer. Hold it strongly for this one.
-    const { WeakRef: native } = globalThis;
-    globalThis.WeakRef = class<T> {
-      constructor(private readonly target: T) {}
-      deref = (): T => this.target;
-    } as unknown as WeakRefConstructor;
     observer.observe(document.querySelector(".bmesh-viewport")!, {
       attributes: true,
       childList: true,
       subtree: true,
       characterData: true,
     });
-    globalThis.WeakRef = native;
 
     const open = async (name: string, rowId: string): Promise<RenderTally> => {
       touched.clear();

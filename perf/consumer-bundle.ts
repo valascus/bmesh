@@ -21,6 +21,10 @@
  *   a-typical      createGrid + InMemoryAdapter (core) and BMesh + useGridApi (react), one grid rendered
  *   b-core-only    createGrid + InMemoryAdapter
  *   g-core-features b-core-only with the opt-in features turned on (report only)
+ *   p-product-page  what a real page uses of core and react (council r5, V1: report only until P5,
+ *                  P7-a and P8-c have landed, then a gate). Without a server adapter
+ *   q-product-ui   p with the filter, chip, bulk and select-all parts of base-ui; `@base-ui/react` is
+ *                  left out (report only)
  *   d-canary       `import { useGridApi } from "@bmesh/react"` alone, core bundled in (report only: it can
  *                  never be smaller than createGrid)
  *   e-canary-react the same import with `@bmesh/core` external (PF-BUNDLE-CANARY: React tree-shaking)
@@ -53,6 +57,27 @@ export interface ScenarioSize {
   readonly brotliBytes: number;
 }
 
+/**
+ * What a real page uses of core and react (council r5, V1). Search, deferred live updates, the
+ * checkbox column and totals join when they land.
+ */
+const productPage = (imports: string, parts: string): string => `
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { childRows, InMemoryAdapter, viewState } from "@bmesh/core";
+import { BMesh, useGridApi, useViewState } from "@bmesh/react";
+${imports}
+const columns = [{ id: "id", field: "id", header: "Id" }, { id: "name", field: "name", header: "Name" }];
+const getRowId = (row) => String(row.id);
+const adapter = new InMemoryAdapter({ rows: [{ id: 1, name: "a" }], columns, getRowId });
+const App = () => {
+  const api = useGridApi({ adapter, getRowId, childRows: childRows(), viewState: viewState() });
+  globalThis.__view = useViewState(api);
+  return createElement("main", null, ${parts}createElement(BMesh, { api }));
+};
+createRoot(document.getElementById("app")).render(createElement(App));
+`;
+
 const ENTRIES: Readonly<Record<string, string>> = {
   "a-typical": `
 import { createElement } from "react";
@@ -77,14 +102,19 @@ globalThis.__grid = createGrid({ adapter, getRowId });
 `,
   // Report only (council r4): core with its opt-in features on.
   "g-core-features": `
-import { childRows, createGrid, InMemoryAdapter, scopedSelection } from "@bmesh/core";
+import { childRows, createGrid, InMemoryAdapter, scopedSelection, viewState } from "@bmesh/core";
 
 const columns = [{ id: "id", field: "id", header: "Id" }];
 const getRowId = (row) => String(row.id);
 const adapter = new InMemoryAdapter({ rows: [{ id: 1 }], columns, getRowId });
-const options = { childRows: childRows(), selection: scopedSelection() };
+const options = { childRows: childRows(), selection: scopedSelection(), viewState: viewState() };
 globalThis.__grid = createGrid({ adapter, getRowId, ...options });
 `,
+  "p-product-page": productPage("", ""),
+  "q-product-ui": productPage(
+    `import { BMeshBulkToolbar, BMeshColumnHeaderControls, BMeshSelectAllBanner, DefaultFilterChipBar } from "@bmesh/base-ui";`,
+    `...[BMeshBulkToolbar, BMeshColumnHeaderControls, BMeshSelectAllBanner, DefaultFilterChipBar].map((part) => createElement(part, { key: part.name, api })), `,
+  ),
   "d-canary": `
 import { useGridApi } from "@bmesh/react";
 globalThis.__canary = useGridApi;
@@ -105,6 +135,7 @@ const EXTERNAL = ["react", "react-dom", "react/*", "react-dom/*"];
 /** Externals on top of `EXTERNAL`, per scenario. */
 const EXTRA_EXTERNAL: Readonly<Record<string, readonly string[]>> = {
   "e-canary-react": ["@bmesh/core"],
+  "q-product-ui": ["@base-ui/react", "@base-ui/react/*"],
 };
 
 const compress = (text: string, scenario: string, minBytes: number): ScenarioSize => ({
@@ -120,21 +151,21 @@ const compress = (text: string, scenario: string, minBytes: number): ScenarioSiz
 const srcPlugin = (root: string): Bun.BunPlugin => ({
   name: "bmesh-src-resolve",
   setup(build) {
-    build.onResolve({ filter: /^@bmesh\/(core|react)$/ }, (args) => ({
+    build.onResolve({ filter: /^@bmesh\/(core|react|base-ui)$/ }, (args) => ({
       path: join(root, "packages", args.path.slice("@bmesh/".length), "src", "index.ts"),
     }));
   },
 });
 
 /**
- * A scratch consumer project whose `node_modules/@bmesh/{core,react}` are junctions to the
+ * A scratch consumer project whose `node_modules/@bmesh/{core,react,base-ui}` are junctions to the
  * workspace packages, so `@bmesh/*` resolves as it does for an installed consumer: through each
  * package's `exports` map to `dist`, with its `sideEffects` field honoured.
  */
 const makeConsumerProject = (root: string): string => {
   const dir = mkdtempSync(join(tmpdir(), "bmesh-consumer-"));
   mkdirSync(join(dir, "node_modules", "@bmesh"), { recursive: true });
-  for (const pkg of ["core", "react"]) {
+  for (const pkg of ["core", "react", "base-ui"]) {
     symlinkSync(join(root, "packages", pkg), join(dir, "node_modules", "@bmesh", pkg), "junction");
   }
   return dir;

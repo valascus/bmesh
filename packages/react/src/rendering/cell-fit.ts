@@ -274,10 +274,6 @@ export const createCellFit = (
         const probe = cell.cloneNode(false) as HTMLElement;
         for (const name of NOT_ON_PROBE) probe.removeAttribute(name);
         probe.className = "bmesh-cell";
-        if (row.hasAttribute("aria-selected")) {
-          probe.classList.add("bmesh-cell-selected");
-          probe.setAttribute("aria-selected", "true");
-        }
         probe.setAttribute("data-bmesh-fit-sample", FIT_SAMPLE);
         parent.append(probe);
         observer.observe(probe, { box: "border-box" });

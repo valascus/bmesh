@@ -9,6 +9,28 @@ A _view_ is what a user saves and shares: column order, widths, hidden and pinne
 groupBy and column filters. It excludes selection, expansion, scroll, focus and the app-scoped
 programmatic filter. See ADR-0023.
 
+The grid reads and applies views; storing, naming and sharing them is up to the app.
+
+## Turning it on
+
+Views are opt-in: a grid that does not use them does not bundle them.
+
+```tsx
+import { viewState } from "@bmesh/core";
+
+const api = useGridApi({ adapter, getRowId, viewState: viewState({ initial: saved }) });
+```
+
+`createGrid` takes the same option. `ViewStateOptions.initial` is the view to open with, as a
+`ViewState` or as `encodeViewState` wrote it; it is in the first request. `null` and `undefined` mean
+that there is none. A view that is rejected, or that names columns the grid does not have, is reported
+on the console, in production too. `initial` is read once per `gridKey`: give a view that loads later to
+`applyViewState`.
+
+Without the option (its type is `ViewStateModel`) `getViewState`, `getDefaultViewState`,
+`subscribeViewState` and `useViewState` throw a `GridConfigError`, and `applyViewState` and
+`resetViewState` return an error. An empty view would be worse: the app could save it over a real one.
+
 ## ViewState
 
 `ViewState` is `{ version: 1, columns, sort, groupBy, filters }` plus the optional facets

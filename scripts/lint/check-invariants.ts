@@ -31,18 +31,19 @@ export const GUARDED_FAMILIES = [
   "RN",
   "ED",
   "PF",
+  "CP",
+  "PX",
 ] as const;
 
 /**
  * Planned-but-not-yet-implemented acceptance IDs that may be declared as `it.todo("T-…")`
  * placeholders (and ONLY `.todo`: `.skip`/`.fails`/`.skipIf`/`x*` stay forbidden). Phase v2-02
  * Step 0 scaffolds the P2 test files; each stream deletes its IDs from this list in the commit
- * that turns the placeholder into a real test. The list must be empty when P2 exits.
+ * that turns the placeholder into a real test. `test.fixme` is Playwright's `.todo`.
  */
 export const PENDING_TODO_IDS: ReadonlySet<string> = new Set([
-  // React Compiler with zero bailouts: the files that still bail out are listed in
-  // packages/react/src/hooks/use-grid-api.compiler.test.ts.
-  "T-LC-07",
+  // "Move left" and "Move right" in the column menu: P8 stream (d), DV-02-6.
+  "T-CP-14",
 ]);
 
 const FAMILIES = GUARDED_FAMILIES.join("|");
@@ -54,7 +55,7 @@ const CHAIN = `((?:\\.[A-Za-z]+${ARGS})*)`;
 const DOTTED = new RegExp(`\\b(?:it|test|describe)${CHAIN}${ARGS}${TITLE}`, "g");
 // `xit("T-..."`, `xtest(...)`, `xdescribe(...)`
 const X_ALIAS = new RegExp(`\\b(xit|xtest|xdescribe)${TITLE}`, "g");
-const FORBIDDEN_MODIFIER = /^\.(skip|todo|fails|skipIf)\b/;
+const FORBIDDEN_MODIFIER = /^\.(skip|todo|fixme|fails|skipIf)\b/;
 
 export interface Violation {
   readonly file: string;
@@ -69,7 +70,11 @@ const lineOf = (source: string, index: number): number => {
 };
 
 /** Finds forbidden declarations in one source file. */
-export const findViolations = (file: string, source: string): readonly Violation[] => {
+export const findViolations = (
+  file: string,
+  source: string,
+  pending: ReadonlySet<string> = PENDING_TODO_IDS,
+): readonly Violation[] => {
   const violations: Violation[] = [];
   const report = (index: number, text: string): void => {
     violations.push({ file, line: lineOf(source, index), text: text.replace(/\s+/g, " ").trim() });
@@ -79,7 +84,9 @@ export const findViolations = (file: string, source: string): readonly Violation
     const modifiers = chain.match(/\.[A-Za-z]+/g) ?? [];
     const id = match[3] ?? "";
     const pendingTodo =
-      PENDING_TODO_IDS.has(id) && modifiers.length > 0 && modifiers.every((m) => m === ".todo");
+      pending.has(id) &&
+      modifiers.length > 0 &&
+      modifiers.every((m) => m === ".todo" || m === ".fixme");
     if (!pendingTodo && modifiers.some((modifier) => FORBIDDEN_MODIFIER.test(modifier))) {
       report(match.index ?? 0, match[0]);
     }

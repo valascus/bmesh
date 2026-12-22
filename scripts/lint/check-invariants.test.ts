@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { findViolations, GUARDED_FAMILIES, PENDING_TODO_IDS, scan } from "./check-invariants.ts";
+import { findViolations, GUARDED_FAMILIES, scan } from "./check-invariants.ts";
 
 const check = (source: string) => findViolations("x.test.ts", source);
 
@@ -18,6 +18,7 @@ describe("check-invariants", () => {
     `it.skip("T-FD-01 x", () => {});`,
     `it.todo("T-LC-02 x");`,
     `it.fails("T-BC-05 x", () => {});`,
+    `test.fixme("T-CP-02 x", async () => {});`,
     `test.skip('T-PF-10 x', () => {});`,
     `describe.skip("T-KB-10 x", () => {});`,
     `xit("T-GT-04 x", () => {});`,
@@ -37,16 +38,17 @@ describe("check-invariants", () => {
     expect(check(`it.skip("not T-FD-01 at the start", () => {});`)).toEqual([]);
   });
 
-  it("accepts .todo only for allow-listed pending IDs", () => {
-    expect(PENDING_TODO_IDS.has("T-LC-07")).toBe(true);
+  it("accepts .todo and .fixme only for allow-listed pending IDs", () => {
+    const check = (source: string) => findViolations("x.test.ts", source, new Set(["T-LC-07"]));
     expect(check(`it.todo("T-LC-07 React Compiler build");`)).toEqual([]);
+    expect(check(`test.fixme("T-LC-07 x", async () => {});`)).toEqual([]);
     expect(check(`it.skip("T-LC-07 x", () => {});`)).toHaveLength(1);
     expect(check(`it.todo.skip("T-LC-07 x");`)).toHaveLength(1);
     expect(check(`it.todo("T-FD-01 not pending");`)).toHaveLength(1);
   });
 
   it("guards every listed family", () => {
-    expect(GUARDED_FAMILIES).toHaveLength(20);
+    expect(GUARDED_FAMILIES).toHaveLength(22);
     for (const family of GUARDED_FAMILIES) {
       expect(check(`it.skip("T-${family}-01 x", () => {});`)).toHaveLength(1);
     }

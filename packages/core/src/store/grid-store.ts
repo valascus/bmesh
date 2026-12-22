@@ -181,7 +181,7 @@ export const createGridStoreApi = <TRow>(
     subscribeCell: (rowId, columnId, listener) => store.subscribeCell(rowId, columnId, listener),
     subscribeRow: (rowId, listener) => store.subscribeRow(rowId, listener),
     subscribeViewport: (listener) => store.subscribeViewport(listener),
-    focusCell(rowId, columnId) {
+    focusCell(rowId, columnId, hasFocus) {
       if (isDestroyed()) return err(gridError("lifecycle", "Grid has been destroyed."));
       if (!deps.hasRow(rowId)) {
         return err(
@@ -196,13 +196,11 @@ export const createGridStoreApi = <TRow>(
           gridError("validation", `focusCell: column "${resolvedColumnId ?? ""}" is not visible.`),
         );
       }
-      const id = store.nextIntentId();
-      const request =
-        resolvedColumnId !== undefined ? { id, rowId, columnId: resolvedColumnId } : { id, rowId };
+      const focusedCell = { rowId, columnId: resolvedColumnId };
       store.update((s) => ({
         ...s,
-        focusedCell: { rowId, columnId: resolvedColumnId },
-        pendingFocusRequest: request,
+        focusedCell,
+        pendingFocusRequest: hasFocus ? undefined : { id: store.nextIntentId(), ...focusedCell },
       }));
       return ok(undefined);
     },

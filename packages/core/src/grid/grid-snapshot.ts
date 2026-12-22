@@ -48,7 +48,7 @@ export interface GridSnapshot<TRow> {
   rowFormat?: RowFormatConfig<TRow>;
   columnFilters?: ColumnFiltersState;
   pendingScrollRequest?: PendingScrollRequest;
-  pendingFocusRequest?: PendingFocusRequest;
+  pendingFocusRequest?: PendingFocusRequest | undefined;
   selection: Selection<TRow>;
   /** Row id a Shift-range starts from: the last row toggled by a user or `selectRows`. */
   selectionAnchorId?: string | undefined;

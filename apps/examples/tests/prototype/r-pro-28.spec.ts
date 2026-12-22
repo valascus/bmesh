@@ -153,8 +153,14 @@ test("T-PX-28 R-PRO-28: lines that appear above the view move nothing (E-162)", 
 test("T-PX-28 R-PRO-28: a Split action reads the lines again", async ({ page }) => {
   await chevron(page, "0").click();
   await expect(row(page, "child:0/0/3")).toBeVisible();
-  await page.evaluate(() => void (window as unknown as Harness).gridApi.invalidateRow("0"));
+  // The answer waits until the loading row was seen.
+  await page.evaluate(() => {
+    const w = window as unknown as Harness & { release: () => void };
+    w.hold = new Promise((resolve) => (w.release = resolve));
+    w.gridApi.invalidateRow("0");
+  });
   await expect(row(page, "children:0")).toHaveText("Loading lines");
+  await page.evaluate(() => (window as unknown as { release: () => void }).release());
   await expect(row(page, "child:0/0/3")).toBeVisible();
   expect(await asked(page)).toEqual(["0", "0"]);
 });
