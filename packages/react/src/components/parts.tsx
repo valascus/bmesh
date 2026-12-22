@@ -10,7 +10,6 @@
  * - `Body`: always mounted; state content renders inside a `row` > `gridcell` wrapper.
  * - `Overlay reserve`: its measured size becomes scroll padding on the Body (WCAG 2.4.11).
  */
-import { shownCount } from "../selection/shown-count";
 import {
   Children,
   createContext,
@@ -26,6 +25,7 @@ import {
   type ReactNode,
 } from "react";
 import { effectiveLayout } from "../columns/money-floor";
+import { shownCount } from "../selection/shown-count";
 import {
   formatMessage,
   geometryOf,

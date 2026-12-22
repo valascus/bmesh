@@ -186,6 +186,7 @@ export const getSelectionSummary = async <TRow>(
   const key = keyOf(aggregations);
   const selection = api.getSelection();
   const dataKey = dataKeyOf(host);
+  const since = host.now();
   const abort = signal ?? new AbortController().signal;
 
   const rows = new Map<string, TRow>();
@@ -232,14 +233,14 @@ export const getSelectionSummary = async <TRow>(
   const hidden = await hiddenCountOf(api, host, selection, abort);
   if (!hidden.ok) return hidden;
   const summary: SelectionSummary = { ...base, hiddenCount: hidden.value };
-  if (dataKeyOf(host) !== dataKey) {
-    // The answer is about the data before the last change (DV-05-23).
-    const { precision } = summary;
-    return ok({ ...summary, precision: precision === "exact" ? "approximate" : precision });
-  }
   // A slow answer never replaces the summary of a newer selection.
-  if (api.getSelection() === selection) cache.last.set(key, { selection, dataKey, summary });
-  return ok(summary);
+  if (api.getSelection() === selection && dataKeyOf(host) === dataKey) {
+    cache.last.set(key, { selection, dataKey, summary });
+  }
+  // The answer is about the data before the last change (DV-05-23).
+  return host.changedAt() > since && summary.precision === "exact"
+    ? ok({ ...summary, precision: "approximate" })
+    : ok(summary);
 };
 
 /**

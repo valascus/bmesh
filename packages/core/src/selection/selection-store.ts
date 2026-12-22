@@ -166,6 +166,8 @@ const createSelectionStore = <TRow>(
   let silentAt = 0;
   /** Since then the rows may be elsewhere: ids that the view did not show again are not certain. */
   let staleAt = 0;
+  /** The last patch, refresh or invalidate: an answer asked for before it may not count it. */
+  let changedAt = 0;
   /** The last time that rows or groups landed. */
   let landedAt = 0;
   /** Ids of a grouped view whose group is unknown, or may be another one by now. */
@@ -405,7 +407,7 @@ const createSelectionStore = <TRow>(
   };
   /** Rows may have come, gone or changed groups: what was counted no longer holds. */
   const outdate = (): void => {
-    clock += 1;
+    changedAt = clock += 1;
     version += 1;
     recount = undefined;
     rootStale = true;
@@ -593,7 +595,7 @@ const createSelectionStore = <TRow>(
       ask();
     },
     notePatch(patch) {
-      clock += 1;
+      changedAt = clock += 1;
       const selection = get();
       if (patch.kind === "group-update") {
         const { pathKey, rowCount } = patch;
@@ -705,6 +707,7 @@ const createSelectionStore = <TRow>(
     row: (id) => known.get(id)?.row,
     isCertain: (id) => (known.get(id)?.wholeAt ?? -1) >= silentAt,
     now: () => clock,
+    changedAt: () => changedAt,
     version: () => version,
     noteAnswer,
     noteHidden,

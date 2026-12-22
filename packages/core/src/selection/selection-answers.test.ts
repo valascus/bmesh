@@ -4,6 +4,7 @@ import { toggleGroupSelection } from "./group-selection";
 import { materialiseSelection } from "./materialise";
 import { Sel } from "./sel";
 import { scopedSelection } from "./selection-store";
+import { getSelectionSummary } from "./selection-summary";
 import { byCcy, ccyKey, groupId, ids, setup } from "./selection-server.harness";
 
 describe("an answer speaks for the moment it was asked at", () => {
@@ -210,6 +211,27 @@ describe("an answer speaks for the moment it was asked at", () => {
     t.grid.setGroupBy(byCcy);
     await t.drain(20);
     expect(t.grid.getSelection().include.get("r8")).toBe(ccyKey("EUR"));
+  });
+
+  it("T-SL-49 a sum that a patch overtook is not exact; one that a landing overtook is", async () => {
+    const aggregations = [{ field: "amount" as const, function: "sum" as const, as: "amount" }];
+    for (const patched of [true, false]) {
+      const t = setup();
+      await t.drain();
+      t.grid.selectAllMatching();
+      t.hold("selection-summary");
+      const pending = getSelectionSummary(t.grid, { aggregations });
+      await t.drain();
+      if (patched) {
+        const row = { id: "r1", amount: "1.10", ccy: "EUR", side: "ledger" };
+        const next = { ...row, amount: "9.99" };
+        t.patch({ kind: "row-update", rowId: "r1", previousRow: row, row: next } as never);
+      } else t.grid.setViewport({ scrollTop: 9_000 });
+      await t.drain();
+      t.release("selection-summary");
+      const summary = await pending;
+      expect(summary.ok && summary.value.precision).toBe(patched ? "approximate" : "exact");
+    }
   });
 
   it("T-SL-63 a count is not exact after an invalidate that came with a new query", async () => {

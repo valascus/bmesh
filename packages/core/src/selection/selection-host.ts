@@ -27,6 +27,8 @@ export interface SelectionHost<TRow> extends SelectionStoreDeps<TRow> {
   isCertain(rowId: string): boolean;
   /** The clock of refreshes, answers and patches: pass it back with an answer asked for now. */
   now(): number;
+  /** When the data last changed, as far as the grid heard; landings do not count. */
+  changedAt(): number;
   /** The data generation, see `GroupRule.dataVersion`. */
   version(): number;
   /** Rows of a request sent at `since`: taken for each selected id that nothing was heard of since. */
