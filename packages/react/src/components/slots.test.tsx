@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { renderGridOverlay } from "./slots";
 
 describe("BMesh slots", () => {
@@ -26,6 +26,29 @@ describe("BMesh slots", () => {
     );
 
     expect(screen.getByRole("alert").textContent).toBe("Failed");
+  });
+
+  it("T-ST-05 renders an inline Try again for a block error while rows stay on screen", () => {
+    const retry = vi.fn();
+    const { container } = render(
+      <>
+        {renderGridOverlay({
+          queryState: {
+            kind: "success",
+            viewQueryKey: "v",
+            fetchedAt: 1,
+            blockError: { kind: "timeout", message: "Slow block" },
+          },
+          rowCount: 1,
+          retry,
+        })}
+      </>,
+    );
+
+    const scoped = within(container);
+    expect(scoped.getByRole("alert").textContent).toContain("Slow block");
+    fireEvent.click(scoped.getByRole("button"));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 
   it("renders the default empty state after a successful empty load", () => {

@@ -8,7 +8,7 @@ interface Row {
   id: string;
 }
 
-const api = { refetch: vi.fn() } as unknown as GridApi<Row>;
+const api = { refresh: vi.fn() } as unknown as GridApi<Row>;
 const action = (id: string, over: Partial<RowAction<Row>> = {}): RowAction<Row> => ({
   id,
   label: id,
