@@ -51,6 +51,7 @@ Only a message of the adapter tells of these for sure:
 - Without an exact count: a row that is missing between two pages, because a row before it was deleted between the two requests.
 - With an exact count: an insert and a delete between two pages of one refresh, when the total stays the same and no row comes twice.
 - A cursor refresh that fails on its way can leave rows of two states on screen. The list is marked.
+- With cursor pages and without a count: a page behind a cursor whose own row was deleted or moved, when the adapter then goes by the old offset. `InMemoryAdapter` does that.
 - A value that changed without a message, until its row is read again.
 - A grid without this option does not compare pages at all. A change between two pages of one refresh can skip or repeat a row there, without a mark, until the next refresh.
 
