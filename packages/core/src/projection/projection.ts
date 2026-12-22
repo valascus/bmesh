@@ -34,7 +34,6 @@ import {
   getDetailRowId,
   getRenderRowId,
   insertDetailRows,
-  type DataRenderRow,
   type RenderRow,
   type RenderRowMetrics,
 } from "../grid/render-row";
@@ -273,8 +272,11 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
 
   // ─── extents ─────────────────────────────────────────────────────────────────
   const loadedExpandedDetailCount = (): number => {
+    if (!detailRowsEnabled || expandedDetail.length === 0) return 0;
     let count = 0;
-    for (const rowId of expandedDetail) if (flatRow(rowId) !== undefined) count += 1;
+    for (const block of cache.blocks()) {
+      count += projectBlock(block).renderRows.length - block.rows.length;
+    }
     return count;
   };
   const scrollExtent = (snap: GridSnapshot<TRow>, opts?: { provisional?: boolean }): number => {
@@ -324,7 +326,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
 
   // One object per slot and state, so an unchanged window keeps its row identities.
   const placeholders = new Map<string, RenderRow<TRow>>();
-  const placeholderAt = (offset: number, state: "loading" | "error"): RenderRow<TRow> => {
+  const placeholderAt = (offset: number | string, state: "loading" | "error"): RenderRow<TRow> => {
     const key = `${state}#${offset}`;
     let row = placeholders.get(key);
     if (!row) {
@@ -354,7 +356,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       return { rows, rowIds };
     }
     const seen = new Set<string>();
-    const isOldCopy = (block: Block<TRow>, { rowId }: DataRenderRow<TRow>): boolean => {
+    const isOldCopy = (block: Block<TRow>, rowId: string): boolean => {
       const copies = cache.locate(rowId);
       return copies.length > 1 && copies.at(-1)!.block.key !== block.key;
     };
@@ -382,8 +384,10 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       for (let i = offset; i < offset + take; i += 1) {
         let row = entryRows[i]!;
         // A row shows once: where it landed last, until the other block is read again.
-        if (row.kind === "data" && (seen.has(row.rowId) || isOldCopy(block, row))) {
-          row = placeholderAt(block.start + i, "loading");
+        const own = row.kind === "detail" ? row.parentRowId : getRenderRowId(row);
+        if (seen.has(getRenderRowId(row)) || isOldCopy(block, own)) {
+          const slot = block.start + block.ids.indexOf(own);
+          row = placeholderAt(row.kind === "detail" ? `${slot}:detail` : slot, "loading");
         }
         const rowId = getRenderRowId(row);
         seen.add(rowId);

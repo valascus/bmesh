@@ -313,8 +313,8 @@ export const createFetchScheduler = <TRow>(
   let failedRuns: { viewKey: string; first: number; count: number }[] = [];
   // A refresh or an invalidate during another one: it runs when that one has landed.
   let queuedRestart: (() => void) | undefined;
-  // The total of the last landing, to notice a change.
-  let publishedTotal: { viewKey: string; total: number | undefined } | undefined;
+  // The total the last plan went by (undefined: it knew none), to notice that an answer moved it.
+  let plannedTotal: number | undefined;
   // Fling (D-7): velocity in rows/s from scroll deltas between plans; one settle timer per grid.
   let velocity = 0;
   let lastScrollAt: number | undefined;
@@ -610,8 +610,7 @@ export const createFetchScheduler = <TRow>(
     });
     const total = knownTotal(viewKey);
     // The total moved: the window may cover rows it did not before. Plans fetch missing blocks only.
-    const moved = publishedTotal?.viewKey === viewKey && publishedTotal.total !== total;
-    publishedTotal = { viewKey, total };
+    const moved = plannedTotal !== undefined && plannedTotal !== total;
     if (isRestart(reason) && (moved || grows())) noteReason(reason);
     // A view that grows may need the next page, or a cursor walk its next step. That goes out before
     // a refresh that waits for this one.
@@ -863,6 +862,7 @@ export const createFetchScheduler = <TRow>(
     blockCache.setQueryKey(viewKey);
     const view = viewOf(viewKey);
     const total = knownTotal(viewKey);
+    plannedTotal = total;
     const blockCount = total !== undefined ? Math.ceil(total / bs) : undefined;
     const totalRows = projection.scrollExtent(snap, { provisional: true });
     // Without a count there is nowhere to jump to yet: a view that grows starts at its top.
@@ -1205,7 +1205,7 @@ export const createFetchScheduler = <TRow>(
   /** Drops what belongs to the window and the requests of before a reset, stop or adapter swap. */
   const forgetWindow = (): void => {
     lastVisible = undefined;
-    publishedTotal = undefined;
+    plannedTotal = undefined;
     queuedRestart = undefined;
     failedRuns = [];
     restartedBlocks.clear();
