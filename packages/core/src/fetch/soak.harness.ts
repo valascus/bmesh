@@ -679,6 +679,8 @@ export interface Outcome {
   readonly steps: number;
   readonly requests: number;
   readonly trace: readonly string[];
+  /** Shift-ranges: made, those that had to read rows, and how many of these were selected. */
+  readonly ranges: { made: number; read: number; selected: number };
 }
 
 export const describe_ = (r: Req): string =>
@@ -815,10 +817,21 @@ export const soak = async (
         readonly shown: ReadonlySet<string>;
         readonly inSync: boolean;
         readonly loose: boolean;
+        readonly silent: boolean;
+        readonly news: number;
         readonly from: string | undefined;
         readonly rows: ReadonlyMap<string, Item>;
       }
     | undefined;
+  const ranges = { made: 0, read: 0, selected: 0 };
+  /** The ranges that had to read rows. */
+  const reads = new Set<NonNullable<typeof ranging>>();
+  /** A new value that moves nothing, for a row that has just been told of. */
+  const valueOf = (row: Item): LivePatch<Item> => {
+    const next = { ...row, v: int(1000) };
+    server.rows[server.rows.indexOf(row)] = next;
+    return { kind: "cell-update", rowId: row.id, field: "v", value: next.v, previousValue: row.v };
+  };
   const queryText = (): string => {
     const { sort, groupBy } = grid.getState();
     const groups = (groupBy ?? []).map((g) => [g.field, g.direction ?? "asc"]);
@@ -837,6 +850,8 @@ export const soak = async (
   // positions of the view its change was made in: an adapter whose view changed since must ask for
   // an invalidate instead.
   let onTheWay = 0;
+  /** What the grid has been told, or was asked to read again. */
+  let news = 0;
   let lastArrival = 0;
   const viewKey = (): string =>
     JSON.stringify([grid.getEffectiveFilter(), grid.getState().sort, grid.getState().groupBy]);
@@ -844,6 +859,7 @@ export const soak = async (
   const tell = (patches: readonly LivePatch<Item>[], least = 0): void => {
     const from = server;
     if (least === 0 && (!config.extended || (onTheWay === 0 && rand() < 0.4))) {
+      news += 1;
       from.emit(patches);
       return;
     }
@@ -852,6 +868,7 @@ export const soak = async (
     onTheWay += 1;
     clock.scheduleAfter(lastArrival - clock.t, () => {
       onTheWay -= 1;
+      news += 1;
       const positions = patches.some((p) => p.kind !== "cell-update" && p.kind !== "row-update");
       // An answer may have counted the change already, and nothing in the patch tells: for a row that
       // is not loaded the count is off by one until the next answer (D-P3-23).
@@ -926,12 +943,19 @@ export const soak = async (
       grid.setGroupBy(next.map((field) => ({ field: field as "region" })));
       if (JSON.stringify(groupByNow()) !== before) oracle.groupByChanged(server, next);
     },
-    revalidate: () => void grid.refresh(),
+    revalidate() {
+      news += 1;
+      grid.refresh();
+    },
     reset() {
+      news += 1;
       grid.refresh({ mode: "reset" });
       loose = false;
     },
-    invalidate: () => void grid.invalidate("soak"),
+    invalidate() {
+      news += 1;
+      grid.invalidate("soak");
+    },
     drift() {
       for (let i = 0; i < 1 + int(4); i += 1) {
         const r = rand();
@@ -1169,6 +1193,8 @@ export const soak = async (
         shown,
         inSync,
         loose,
+        silent,
+        news,
         from: anchored?.id === from && anchored.query === queryText() ? from : undefined,
         rows: new Map(server.rows.map((row) => [row.id, row])),
       };
@@ -1176,6 +1202,99 @@ export const soak = async (
         `  ${from} to ${target} ${on ? "on" : "off"}, ${between.length} rows, ${shown.size} shown`,
       );
       void selectRange(grid, target, { limit });
+      ranges.made += 1;
+      const started = ranging;
+      if (!grid.getSnapshot().rangeResolving) return;
+      ranges.read += 1;
+      if (started) reads.add(started);
+    },
+    /** A range over rows that are not loaded, and changes of every kind while it is read. */
+    async rangeFar() {
+      if (isGrouped() && rand() < 0.7) grid.expandAllGroups();
+      grid.refresh({ mode: "reset" });
+      const down = rand() < 0.5;
+      await clock.run(300, always);
+      if (!down) scrollTo(size());
+      await clock.run(400, always);
+      await ops.tick!();
+      await clock.run(200, always);
+      scrollTo(down ? size() - int(15) : int(8));
+      await clock.run(500, always);
+      await ops.tickRange!();
+      for (let i = int(5); i > 0 && grid.getSnapshot().rangeResolving; i -= 1) {
+        const name = pick([
+          ...["swapInside", "swapInside", "pushInsert", "pushDelete", "pushMove", "pushUpdate"],
+          ...[
+            "regroup",
+            "groupUpdate",
+            "toggle",
+            "expandAll",
+            "collapseAll",
+            "scroll",
+            "invalidate",
+          ],
+          ...["lateInsert", "pushUpdate", "scroll"],
+        ]);
+        trace.push(`  ${clock.t} meanwhile ${name}`);
+        await ops[name]!();
+        await clock.run(int(60), always);
+      }
+    },
+    /** One row leaves the range that is being read, and another one comes, all of it announced. */
+    swapInside() {
+      const inside = (ranging?.between ?? []).filter((w) => !ranging!.shown.has(w.id));
+      const view = viewNow();
+      const old = server.rows.find((row) => row.id === inside[int(inside.length)]?.id);
+      const next = server.rows.find((row) => row.id === inside[int(inside.length)]?.id);
+      if (!old || !next || old === next) return;
+      const patches: LivePatch<Item>[] = [];
+      const index = view.indexOf(old);
+      if (rand() < 0.5) {
+        server.rows = server.rows.filter((row) => row !== old);
+        patches.push({ kind: "row-delete", rowId: old.id, row: old, index });
+      } else {
+        const away = { ...old, pos: rand() < 0.5 ? -1 : config.rows * 2, n: next.n };
+        server.rows[server.rows.indexOf(old)] = away;
+        const toIndex = viewNow().indexOf(away);
+        patches.push({ kind: "row-move", rowId: old.id, fromIndex: index, toIndex });
+      }
+      const outside = view.filter((row) => !ranging!.between.some((w) => w.id === row.id));
+      const place = {
+        pos: next.pos + 0.0001,
+        n: next.n,
+        region: next.region,
+        account: next.account,
+      };
+      if (rand() < 0.5 || outside.length === 0) {
+        const row = {
+          ...server.make(0, config.regions, config.accounts),
+          ...place,
+          desk: next.desk,
+        };
+        server.rows.push(row);
+        patches.push({ kind: "row-insert", rowId: row.id, row, index: viewNow().indexOf(row) });
+        if (rand() < 0.5) patches.push(valueOf(row));
+      } else {
+        const from = pick(outside);
+        const fromIndex = viewNow().indexOf(from);
+        const row = { ...from, ...place, desk: next.desk };
+        server.rows[server.rows.indexOf(from)] = row;
+        patches.push({ kind: "row-update", rowId: row.id, row, previousRow: from });
+        const toIndex = viewNow().indexOf(row);
+        if (rand() < 0.7) patches.push({ kind: "row-move", rowId: row.id, fromIndex, toIndex });
+        else loose = true;
+        if (rand() < 0.5) patches.push(valueOf(row));
+      }
+      if (!heard() && !config.extended) silent = true;
+      if (isGrouped()) loose = true;
+      tell(patches);
+    },
+    /** The patch of a row that is on display already comes late. */
+    lateInsert() {
+      const shown = grid.getSnapshot().rows.filter((row) => row.kind === "data");
+      if (!isGrouped() || shown.length === 0) return;
+      const row = server.rows.find((r) => r.id === pick(shown).rowId);
+      if (row) tell([{ kind: "row-insert", rowId: row.id, row, index: viewNow().indexOf(row) }]);
     },
     tickGroup() {
       const groups = grid.getSnapshot().rows.filter((row) => row.kind === "group");
@@ -1382,13 +1501,19 @@ export const soak = async (
     if (result.status === "error") {
       // Nothing changed on the server, and the grid showed what it has (also of what is not loaded,
       // such as the size of a group): no reason to give up.
-      if (result.error.kind === "adapter" && still && was.inSync && !was.loose)
+      if (result.error.kind === "adapter" && still && was.inSync && !was.loose && was.news === news)
         fail(`range to ${rowId}: ${result.error.message}`);
       return;
     }
     if (result.status === "stale-anchor") {
       // One that is not loaded any more may have moved since it was.
-      if (was.from !== undefined && was.shown.has(was.from) && was.inSync && still)
+      if (
+        was.from !== undefined &&
+        was.shown.has(was.from) &&
+        was.inSync &&
+        still &&
+        was.news === news
+      )
         fail(`anchor ${was.from} called stale`);
       oracle.row(rowId, was.on, pathThen(rowId));
       oracle.layer = undefined;
@@ -1396,19 +1521,25 @@ export const soak = async (
       return;
     }
     if (was.from === undefined) fail(`a range from a stale anchor to ${rowId}`);
+    if (reads.has(was)) ranges.selected += 1;
+    // Everything that changed on the server has been announced by now.
+    const told = !silent && !was.silent && onTheWay === 0;
     const got = result.ids.map((ref) => ref.id);
     const gone = (id: string): boolean => !now.has(id);
     const want = was.between.map((w) => w.id);
     if (was.inSync) {
       const allowed = new Set(want);
       const strays = got.filter((id) => !allowed.has(id));
-      if (strays.length > 0) fail(`range to ${rowId} selected ${strays.join()}, not between`);
-      const nearest = result.capped ? want.slice(0, got.length) : want;
-      if (still && got.length !== nearest.length)
-        fail(`range to ${rowId}: ${got.length} of ${nearest.length} rows`);
-      const missed = nearest.filter((id) => !got.includes(id) && !changed(id));
-      if (missed.length > 0 && (still || !result.capped))
-        fail(`range to ${rowId} missed ${missed.join()}`);
+      if (strays.some((id) => told || !changed(id)))
+        fail(`range to ${rowId} selected ${strays.join()}, not between`);
+      const nearest =
+        result.reason === "limit"
+          ? want.slice(0, was.limit)
+          : result.capped
+            ? want.slice(0, Math.max(-1, ...got.map((id) => want.indexOf(id))) + 1)
+            : want;
+      const missed = nearest.filter((id) => !got.includes(id) && (told ? !gone(id) : !changed(id)));
+      if (missed.length > 0) fail(`range to ${rowId} missed ${missed.join()}`);
     } else {
       const missed = [...was.shown].filter((id) => !got.includes(id) && !gone(id));
       // A deleted row may have come back since.
@@ -1479,7 +1610,8 @@ export const soak = async (
           ["materialise", 1],
           ...(config.lines ? [["tickLine", 3] as [string, number]] : []),
           ["tickMany", 4],
-          ["tickRange", 9],
+          ["tickRange", 5],
+          ["rangeFar", 7],
           ["tickGroup", 8],
           ["selectAll", 3],
           ["clearSelection", 1],
@@ -1648,6 +1780,7 @@ export const soak = async (
     ...(failure !== undefined ? { failure } : {}),
     steps: done,
     requests: log.length,
+    ranges,
     trace: [...trace.slice(-24), `last: ${log.slice(-8).map(describe_).join("; ")}`],
   };
 };

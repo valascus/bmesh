@@ -41,6 +41,16 @@ export const configs: Record<string, Config> = {
     select: Sel.policies.financePane,
     native: false,
   },
+  "flat, replace-layer, small pages": {
+    ...base,
+    select: { rangeMode: "replace-layer" },
+    maxPage: 20,
+  },
+  "one level, replace-layer, small pages": {
+    ...one,
+    select: { rangeMode: "replace-layer" },
+    maxPage: 10,
+  },
   "flat, clear": { ...base, select: { onQueryChange: "clear" } },
   "flat, clear if described": { ...base, select: { onQueryChange: "clear-if-described" } },
   "flat, follow, no server count": {
@@ -83,12 +93,14 @@ const [from, to] = (env.SOAK_SEEDS ?? "1-5").split("-").map(Number) as [number, 
 const steps = Number(env.SOAK_STEPS ?? 40);
 
 describe("Selection soak", () => {
+  const total = { made: 0, read: 0, selected: 0 };
   for (const [name, config] of Object.entries(configs)) {
     if (env.SOAK_ONLY && !name.includes(env.SOAK_ONLY)) continue;
     it(`${name}: seeds ${from}-${to}, ${steps} steps each`, async () => {
       const failures: string[] = [];
       for (let seed = from; seed <= to; seed += 1) {
         const out = await soak(config, seed, steps);
+        for (const key of ["made", "read", "selected"] as const) total[key] += out.ranges[key];
         if (out.failure !== undefined)
           failures.push(
             `seed ${seed} step ${out.steps}: ${out.failure}${env.SOAK_TRACE ? `\n    ${out.trace.join("\n    ")}` : ""}`,
@@ -98,4 +110,11 @@ describe("Selection soak", () => {
       expect(failures.join("\n")).toBe("");
     }, 580_000);
   }
+  // A soak that never reads a gap says nothing about how gaps are read.
+  it("reads rows for at least a third of its Shift-ranges, and some of them are selected", () => {
+    console.log(`ranges ${JSON.stringify(total)}`);
+    if (env.SOAK_ONLY) return;
+    expect(total.read).toBeGreaterThan(total.made / 3);
+    expect(total.selected).toBeGreaterThan(total.read / 5);
+  });
 });

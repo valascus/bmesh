@@ -344,6 +344,7 @@ const createSelectionStore = <TRow>(
       signal: abort.signal,
       error: undefined,
       heard: new Map(),
+      moved: false,
       gone: new Set(),
       rows: [],
       wait() {
@@ -666,6 +667,7 @@ const createSelectionStore = <TRow>(
             patch.kind !== "cell-update" ||
             !key.includes("|c=|") ||
             key.slice(3).includes(patch.field);
+          run.moved ||= shapes && patch.kind !== "row-insert";
           run.heard.set(patch.rowId, shapes || run.heard.get(patch.rowId) === true);
         }
       }

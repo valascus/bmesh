@@ -36,6 +36,8 @@ export interface RangeRun<TRow> {
    * whether they are in the view.
    */
   readonly heard: Map<string, boolean>;
+  /** One of them may have left its place. */
+  moved: boolean;
   /** Rows deleted since the gesture. */
   readonly gone: Set<string>;
   /** Rows that its requests returned, with the time each was sent at (see `noteAnswer`). */
