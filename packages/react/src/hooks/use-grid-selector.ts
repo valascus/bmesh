@@ -65,7 +65,10 @@ export const useSnapshotSelector = <TRow, T>(
   selector: (snapshot: GridSnapshot<TRow>) => T,
   isEqual: EqualityFn<T> = Object.is,
 ): T => {
-  const subscribe = useCallback((listener: () => void) => api.subscribe(listener), [api]);
+  const subscribe = useCallback(
+    (listener: () => void) => api.subscribe(listener, { render: true }),
+    [api],
+  );
   return useSelected(subscribe, api.getSnapshot, selector, isEqual);
 };
 

@@ -53,6 +53,8 @@ export type Cancel = () => void;
 export interface TaskScope {
   frame(fn: () => void): Cancel;
   after(ms: number, fn: () => void): Cancel;
+  /** Runs `fn` at the end of the current task, before the browser can paint. */
+  microtask(fn: () => void): Cancel;
   cancelAll(): void;
 }
 
@@ -111,6 +113,15 @@ export interface StructureView<TRow> {
 export interface GridStore<TRow> extends Omit<SubscriptionsStore<GridSnapshot<TRow>>, "destroy"> {
   /** Runs `fn`; grid listeners are notified at most once, at the end of the outermost batch. */
   batch<T>(fn: () => T): T;
+  /** Listeners that render: like `subscribe`, but they skip a state published by `updateOwed`. */
+  subscribeRender(listener: () => void): () => void;
+  /**
+   * An `update` that render listeners are owed: they hear about it with the next `update`, or at
+   * `flushOwed()`. `subscribe` listeners are notified synchronously as always. For a state that the
+   * next publication of the same task is expected to replace (the loading state of a new query).
+   */
+  updateOwed(updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
+  flushOwed(): void;
   readonly structure: VersionedChannel<StructureView<TRow>>;
   readonly chrome: VersionedChannel<{
     status: GridQueryState<TRow>["kind"];

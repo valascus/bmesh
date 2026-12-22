@@ -165,7 +165,12 @@ export interface ApplyStateOptions {
 }
 
 export interface GridApi<TRow> extends LifecycleApi<TRow> {
-  subscribe(listener: () => void): () => void;
+  /**
+   * Notified synchronously on every snapshot change. `render` is for code that renders the
+   * snapshot: a new query's loading state is then announced only when the adapter does not answer
+   * in the same task (on the next frame, before it paints), so a fast answer renders once.
+   */
+  subscribe(listener: () => void, options?: { readonly render?: boolean }): () => void;
   getSnapshot(): GridSnapshot<TRow>;
   getCapabilities(): AdapterCapabilities;
 

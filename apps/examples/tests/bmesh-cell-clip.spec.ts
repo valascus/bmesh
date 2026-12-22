@@ -1,0 +1,217 @@
+/**
+ * A plain-text column narrower than its text must not paint outside its cell.
+ *
+ * `redPixels` looks at the picture: the column under test is the only red text on the page (the
+ * rest is blue, whose subpixel fringes are never red), so a red pixel outside that column's cells is
+ * text printed over a neighbour. `escapingAfter` looks at the geometry right after the next paint:
+ * the text box of every cell that does not clip must lie inside the cell.
+ */
+import { expect, test, type Page } from "@playwright/test";
+import type { ClipPage } from "./fixtures/cell-clip";
+
+declare global {
+  interface Window {
+    clip: ClipPage;
+  }
+}
+
+const SHORT = "short";
+const LONG = "a much longer text than the column can hold 1234567890";
+const FITS = "[data-bmesh-fits]";
+const COLUMNS = ["pinned", "start", "end", "center"] as const;
+
+const open = async (
+  page: Page,
+  options: { red: string; text: string; dir?: "ltr" | "rtl" },
+): Promise<void> => {
+  const query = new URLSearchParams({ dir: "ltr", ...options });
+  await page.goto(`/tests/fixtures/cell-clip.html?${query.toString()}`);
+  await expect(page.locator('.bmesh-viewport [data-bmesh-column-id="start"]').first()).toHaveText(
+    options.text,
+  );
+  // The first decision waits for an idle moment; the short "gap" columns always end up unclipped.
+  await expect(page.locator(`[data-bmesh-column-id="gap1"]${FITS}`).first()).toBeAttached();
+};
+
+/** Red pixels outside (`stray`) and inside (`own`) the cells of `columnId`. */
+const redPixels = async (page: Page, columnId: string) => {
+  const image = (await page.screenshot()).toString("base64");
+  return page.evaluate(
+    async ([data, id]) => {
+      const blob = await (await fetch(`data:image/png;base64,${data}`)).blob();
+      const bitmap = await createImageBitmap(blob);
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext("2d")!;
+      context.drawImage(bitmap, 0, 0);
+      const { data: rgba, width, height } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+      const viewport = document.querySelector(".bmesh-viewport")!.getBoundingClientRect();
+      const rects = [
+        ...document.querySelectorAll(`.bmesh-viewport [data-bmesh-column-id="${id}"]`),
+      ].map((cell) => cell.getBoundingClientRect());
+      let own = 0;
+      let stray = 0;
+      for (let y = Math.ceil(viewport.top); y < Math.min(height, viewport.bottom); y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const at = (y * width + x) * 4;
+          if (rgba[at]! < 200 || rgba[at + 1]! > 140 || rgba[at + 2]! > 140) continue;
+          const inside = rects.some(
+            (r) => x >= Math.floor(r.left) && x < r.right && y >= Math.floor(r.top) && y < r.bottom,
+          );
+          if (inside) own += 1;
+          else stray += 1;
+        }
+      }
+      return { own, stray };
+    },
+    [image, columnId] as const,
+  );
+};
+
+/** Runs `change`, waits for the next painted frame and lists unclipped cells whose text escapes. */
+const escapingAfter = (page: Page, change: string): Promise<string[]> =>
+  page.evaluate(async (source) => {
+    const run = new Function("clip", `return (${source})(clip)`) as (clip: ClipPage) => unknown;
+    await run(window.clip);
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => resolve();
+        channel.port2.postMessage(0);
+      });
+    });
+    const out: string[] = [];
+    for (const cell of document.querySelectorAll<HTMLElement>(
+      ".bmesh-viewport [data-bmesh-host-text]",
+    )) {
+      if (getComputedStyle(cell).overflowX !== "visible") continue;
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      const text = range.getBoundingClientRect();
+      const box = cell.getBoundingClientRect();
+      if (
+        text.left < box.left ||
+        text.right > box.right ||
+        text.top < box.top ||
+        text.bottom > box.bottom
+      ) {
+        out.push(`${cell.dataset.bmeshColumnId}: ${cell.textContent}`);
+      }
+    }
+    return out;
+  }, change);
+
+const fitting = (page: Page, columnId: string) =>
+  page.locator(`.bmesh-viewport [data-bmesh-column-id="${columnId}"]${FITS}`);
+
+test("the pixel check sees a cell that prints over its neighbour", async ({ page }) => {
+  await open(page, { red: "start", text: LONG });
+  await page.addStyleTag({
+    content:
+      ".bmesh-viewport .bmesh-cell { overflow: visible !important; contain: none !important }",
+  });
+  expect((await redPixels(page, "start")).stray).toBeGreaterThan(100);
+});
+
+for (const dir of ["ltr", "rtl"] as const) {
+  for (const column of COLUMNS) {
+    test(`${dir}: long text in the "${column}" column stays inside its cells`, async ({ page }) => {
+      await open(page, { red: column, text: LONG, dir });
+      await expect(fitting(page, column)).toHaveCount(0);
+      const { own, stray } = await redPixels(page, column);
+      expect(own).toBeGreaterThan(100);
+      expect(stray).toBe(0);
+      expect(await escapingAfter(page, "() => {}")).toEqual([]);
+    });
+  }
+
+  test(`${dir}: scrolled main text stays out of the pinned column`, async ({ page }) => {
+    await open(page, { red: "start", text: LONG, dir });
+    await page.evaluate(
+      (sign) => {
+        const viewport = document.querySelector(".bmesh-viewport")!;
+        viewport.scrollLeft = sign * 60;
+      },
+      dir === "rtl" ? -1 : 1,
+    );
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+    const { stray } = await redPixels(page, "start");
+    expect(stray).toBe(0);
+    const covered = await page.evaluate(() => {
+      const pinned = document.querySelector('.bmesh-viewport [data-bmesh-column-id="pinned"]')!;
+      const box = pinned.getBoundingClientRect();
+      return document.elementFromPoint(box.left + box.width / 2, box.top + 5) === pinned;
+    });
+    expect(covered).toBe(true);
+  });
+}
+
+test("a live patch that lengthens the text clips it in the same frame, and back", async ({
+  page,
+}) => {
+  await open(page, { red: "start", text: SHORT });
+  for (const column of COLUMNS) await expect(fitting(page, column).first()).toBeAttached();
+  expect(await escapingAfter(page, `(clip) => clip.setText(${JSON.stringify(LONG)})`)).toEqual([]);
+  await expect(page.locator('[data-bmesh-column-id="start"]').nth(1)).toHaveText(LONG);
+  for (const column of COLUMNS) await expect(fitting(page, column)).toHaveCount(0);
+  expect((await redPixels(page, "start")).stray).toBe(0);
+  await escapingAfter(page, `(clip) => clip.setText(${JSON.stringify(SHORT)})`);
+  for (const column of COLUMNS) await expect(fitting(page, column).first()).toBeAttached();
+});
+
+test("resizing a column re-decides its cells", async ({ page }) => {
+  await open(page, { red: "start", text: "medium text" });
+  await expect(fitting(page, "start").first()).toBeAttached();
+  expect(await escapingAfter(page, '(clip) => clip.api.setColumnWidth("start", 45)')).toEqual([]);
+  await expect(fitting(page, "start")).toHaveCount(0);
+  expect((await redPixels(page, "start")).stray).toBe(0);
+  await escapingAfter(page, '(clip) => clip.api.setColumnWidth("start", 160)');
+  await expect(fitting(page, "start").first()).toBeAttached();
+  await expect(fitting(page, "end").first()).toBeAttached();
+});
+
+test("a density change re-decides the cells before it paints", async ({ page }) => {
+  // 12 px font and 6 px padding fit in 100 px; the comfortable 14 px and 12 px padding do not.
+  await open(page, { red: "start", text: "nearly full" });
+  await page.evaluate(() => window.clip.api.setColumnWidth("start", 84));
+  await expect(fitting(page, "start").first()).toBeAttached();
+  const setDensity = (name: string) =>
+    `() => { document.getElementById("app").dataset.bmeshDensity = "${name}"; }`;
+  expect(await escapingAfter(page, setDensity("comfortable"))).toEqual([]);
+  await expect(fitting(page, "start")).toHaveCount(0);
+  expect((await redPixels(page, "start")).stray).toBe(0);
+  await escapingAfter(page, setDensity("compact"));
+  await expect(fitting(page, "start").first()).toBeAttached();
+  // A row shorter than the line clips too.
+  await escapingAfter(page, "(clip) => clip.api.setViewport({ rowHeight: 14 })");
+  await expect(fitting(page, "start")).toHaveCount(0);
+});
+
+test("a web font that loads late and is wider re-decides the cells before it paints", async ({
+  page,
+}) => {
+  await open(page, { red: "start", text: "medium text" });
+  await expect(fitting(page, "start").first()).toBeAttached();
+  const loadFont = `async () => {
+    const face = new FontFace("LateFont", 'local("Arial"), local("Liberation Sans"), local("DejaVu Sans")', { sizeAdjust: "250%" });
+    document.fonts.add(await face.load());
+  }`;
+  const before = await page.evaluate(() => {
+    const cell = document.querySelector('.bmesh-viewport [data-bmesh-column-id="start"]')!;
+    return cell.scrollWidth;
+  });
+  expect(await escapingAfter(page, loadFont)).toEqual([]);
+  const after = await page.evaluate(() => {
+    const cell = document.querySelector('.bmesh-viewport [data-bmesh-column-id="start"]')!;
+    return cell.scrollWidth;
+  });
+  expect(after).toBeGreaterThan(before); // the font really changed the text
+  await expect(fitting(page, "start")).toHaveCount(0);
+  expect((await redPixels(page, "start")).stray).toBe(0);
+});
+
+test("app row classes keep the clip: they may change the font", async ({ page }) => {
+  await open(page, { red: "start", text: "medium text" });
+  await page.addStyleTag({ content: ".big { font-size: 40px }" });
+  expect(await escapingAfter(page, '(clip) => clip.api.highlight(["1"], "big")')).toEqual([]);
+  expect((await redPixels(page, "start")).stray).toBe(0);
+});

@@ -46,8 +46,9 @@ const inRange = (state: RowState, visibleIndex: number): boolean =>
 /** Cells of THIS row (skips cells of a grid nested inside a cell). */
 const cellsOf = (row: HTMLElement): HTMLElement[] => {
   const result: HTMLElement[] = [];
+  const nested = row.querySelector("[data-bmesh-row-id]") !== null;
   for (const cell of row.querySelectorAll<HTMLElement>(CELL_SELECTOR)) {
-    if (cell.closest("[data-bmesh-row-id]") === row) result.push(cell);
+    if (!nested || cell.closest("[data-bmesh-row-id]") === row) result.push(cell);
   }
   return result;
 };
@@ -71,6 +72,15 @@ const applyCell = (cell: HTMLElement, state: RowState | undefined): void => {
   }
 };
 
+/** Nothing a cell shows: freshly created cells already match it. */
+const isPlain = (state: RowState): boolean =>
+  !state.selected && state.focusedColumnId === undefined && state.rangeSpans.length === 0;
+
+const cellsDiffer = (a: RowState, b: RowState): boolean =>
+  a.selected !== b.selected ||
+  a.focusedColumnId !== b.focusedColumnId ||
+  a.rangeSpans !== b.rangeSpans;
+
 export const createRowComposer = (row: HTMLElement): RowComposer => {
   let state: RowState | undefined;
   let ownedHighlights: readonly string[] = [];
@@ -91,6 +101,8 @@ export const createRowComposer = (row: HTMLElement): RowComposer => {
     const parityIndex = aria.displayIndex ?? aria.rowIndex;
     setAttr(row, "data-bmesh-row-parity", parityIndex % 2 === 0 ? "even" : "odd");
     if (ownedHighlights !== next.highlights) {
+      // App classes may change the row's font: its cells keep their overflow clip (cell-fit.ts).
+      setAttr(row, "data-bmesh-row-highlighted", next.highlights.length > 0 ? "" : undefined);
       for (const className of ownedHighlights) {
         if (!next.highlights.includes(className)) row.classList.remove(className);
       }
@@ -99,10 +111,8 @@ export const createRowComposer = (row: HTMLElement): RowComposer => {
     }
     // Cells: only when something cell-visible changed.
     if (
-      previous === undefined ||
-      previous.selected !== next.selected ||
-      previous.focusedColumnId !== next.focusedColumnId ||
-      previous.rangeSpans !== next.rangeSpans
+      (previous === undefined && !isPlain(next)) ||
+      (previous !== undefined && cellsDiffer(previous, next))
     ) {
       for (const cell of cellsOf(row)) applyCell(cell, next);
     }
@@ -111,11 +121,13 @@ export const createRowComposer = (row: HTMLElement): RowComposer => {
   return {
     apply,
     refreshCells() {
-      if (state === undefined) return;
+      if (state === undefined || isPlain(state)) return;
       for (const cell of cellsOf(row)) applyCell(cell, state);
     },
     dispose() {
-      for (const cell of cellsOf(row)) applyCell(cell, undefined);
+      if (state !== undefined && !isPlain(state)) {
+        for (const cell of cellsOf(row)) applyCell(cell, undefined);
+      }
       state = undefined;
       for (const className of ownedHighlights) row.classList.remove(className);
       ownedHighlights = [];
@@ -129,6 +141,7 @@ export const createRowComposer = (row: HTMLElement): RowComposer => {
         "aria-setsize",
         "aria-expanded",
         "data-bmesh-row-parity",
+        "data-bmesh-row-highlighted",
       ]) {
         row.removeAttribute(name);
       }

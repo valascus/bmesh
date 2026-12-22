@@ -7,7 +7,8 @@
  *
  * One plan per frame: `demand(reason)` merges the reason into the pending plan reason and
  * schedules at most one plan frame, so every query change, invalidation and scroll of a frame
- * produces one plan (E-8).
+ * produces one plan (E-8). A query change does not wait for that frame: its plan runs at the end of
+ * the current task (every change of the task merged), at most once per frame (`scheduleQueryPlan`).
  *
  * Staleness (INV-3, D-P1-1): a response applies unless the committed row key changed or the
  * diagnostics epoch was bumped (invalidate, refresh, query change, stop/destroy, adapter swap)
@@ -342,6 +343,11 @@ export const createFetchScheduler = <TRow>(
 
   const inFlight = new Map<string, AbortController>();
   let pendingPlanCancel: (() => void) | undefined;
+  let pendingQueryPlanCancel: (() => void) | undefined;
+  /** A query plan already ran in this frame: the next one waits for the plan frame (INV-1). */
+  let queryPlannedThisFrame = false;
+  /** Between `start()` and its frame: the first fetch belongs to that frame. */
+  let startPending = false;
   // Why the next plan runs. Unset means a viewport-driven `window` fetch.
   let pendingPlanReason: FetchReason | undefined;
   let lastPlannedScrollTop = 0;
@@ -1279,7 +1285,13 @@ export const createFetchScheduler = <TRow>(
 
   const planAndFetch = (): void => {
     if (!ctx.isLive()) return;
-    pendingPlanCancel = undefined;
+    cancelPlan(); // this plan covers whatever else was scheduled
+    if (pendingPlanReason?.kind === "query-changed" && !queryPlannedThisFrame) {
+      queryPlannedThisFrame = true;
+      tasks.frame(() => {
+        queryPlannedThisFrame = false;
+      });
+    }
     const snap = viewport.withLive(store.getSnapshot());
 
     // Total rows for the scroll extent. Before a new random-access view has a count, provision
@@ -1414,6 +1426,18 @@ export const createFetchScheduler = <TRow>(
   const cancelPlan = (): void => {
     pendingPlanCancel?.();
     pendingPlanCancel = undefined;
+    pendingQueryPlanCancel?.();
+    pendingQueryPlanCancel = undefined;
+  };
+  /**
+   * A query change plans at the end of the task that made it, so a response available in the same
+   * task is published before the browser paints. The plan frame stays armed: whichever comes first
+   * runs the one plan and cancels the other.
+   */
+  const scheduleQueryPlan = (): void => {
+    schedulePlan();
+    if (!ctx.isLive() || startPending || queryPlannedThisFrame || pendingQueryPlanCancel) return;
+    pendingQueryPlanCancel = tasks.microtask(planAndFetch);
   };
 
   const initial = (): void => {
@@ -1538,7 +1562,8 @@ export const createFetchScheduler = <TRow>(
     noteReason,
     demand(reason) {
       if (reason !== undefined) noteReason(reason);
-      schedulePlan();
+      if (pendingPlanReason?.kind === "query-changed") scheduleQueryPlan();
+      else schedulePlan();
     },
     initial,
     request,
@@ -1603,6 +1628,9 @@ export const createFetchScheduler = <TRow>(
       }
       retryPending = false;
       pendingPlanCancel = undefined;
+      pendingQueryPlanCancel = undefined;
+      queryPlannedThisFrame = false;
+      startPending = false;
       cancelSettle = undefined;
       velocity = 0;
       lastScrollAt = undefined;
@@ -1614,7 +1642,9 @@ export const createFetchScheduler = <TRow>(
       requestScheduler.cancelOwner(owner);
     },
     start() {
+      startPending = true;
       tasks.frame(() => {
+        startPending = false;
         const key = query.rowKey();
         if (query.isGrouped()) {
           if (deps.groups().hasRoot()) planAndFetch();

@@ -24,6 +24,11 @@ export const createTaskScope = (scheduler: Scheduler): TaskScope => {
   return {
     frame: (fn) => track((run) => scheduler.scheduleFrame(run), fn),
     after: (ms, fn) => track((run) => scheduler.scheduleAfter(ms, run), fn),
+    microtask: (fn) =>
+      track((run) => {
+        queueMicrotask(run);
+        return () => {}; // `track` drops a cancelled run
+      }, fn),
     cancelAll() {
       for (const cancel of cancels) cancel();
     },

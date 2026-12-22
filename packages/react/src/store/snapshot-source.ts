@@ -237,7 +237,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   const retain = (): void => {
     listenerCount += 1;
     if (unsubscribeApi === undefined) {
-      unsubscribeApi = api.subscribe(onSnapshot);
+      unsubscribeApi = api.subscribe(onSnapshot, { render: true });
       // An open-row change re-publishes row state (only the old and new open rows re-render).
       unsubscribeOpenRow = interactionOf(api).subscribeOpenRow(onSnapshot);
     }

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>cell clip fixture</title>
+    <style>
+      body {
+        margin: 0;
+      }
+      #app {
+        inline-size: 760px;
+        block-size: 260px;
+        display: flex;
+        flex-direction: column;
+        font-family: "LateFont", Arial, "Liberation Sans", sans-serif;
+        --bmesh-font-family: "LateFont", Arial, "Liberation Sans", sans-serif;
+      }
+      #app .bmesh-root {
+        flex: 1;
+      }
+      .bmesh-viewport .bmesh-cell {
+        color: rgb(0, 0, 255);
+      }
+      /* Only the column under test (and only its body cells) is painted in pure red. */
+      body[data-red="pinned"] .bmesh-viewport [data-bmesh-column-id="pinned"],
+      body[data-red="start"] .bmesh-viewport [data-bmesh-column-id="start"],
+      body[data-red="end"] .bmesh-viewport [data-bmesh-column-id="end"],
+      body[data-red="center"] .bmesh-viewport [data-bmesh-column-id="center"] {
+        color: rgb(255, 0, 0);
+      }
+      [data-bmesh-column-id="end"] {
+        text-align: end;
+      }
+      [data-bmesh-column-id="center"] {
+        text-align: center;
+      }
+      /* No wrapping: an unclipped cell would print straight over its neighbour. */
+      .bmesh-viewport .bmesh-cell {
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="./cell-clip.tsx"></script>
+  </body>
+</html>

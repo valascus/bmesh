@@ -22,6 +22,7 @@ import { useCustomRenderers, useGridApiContext } from "../../hooks/use-grid-api-
 import { shallowEqual, useGridSelector, useSnapshotSelector } from "../../hooks/use-grid-selector";
 import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
 import { useRowElementMap } from "../../intent/row-element-map";
+import { createCellFit, FIT_SAMPLE } from "../../rendering/cell-fit";
 import type { RowAria } from "../../rendering/row-composer";
 import { gridSourceOf, type GridSelectorState, type StructureView } from "../../store/grid-source";
 import type { BMeshSlots, DetailRendererContext } from "../../types/bmesh-props";
@@ -136,6 +137,8 @@ const BodyRowsImpl = <TRow,>({
     mainColumns,
   } = useHorizontalColumnWindow(api, prefetchColumns);
   const [rowRegistry] = useState(() => new Map<string, RowRegistration>());
+  const [fit] = useState(createCellFit);
+  const fitProbeRef = useRef<HTMLDivElement>(null);
   const { rows, firstIndex, startOffset } = structure;
   const { rowHeight, pinnedTopCount } = env;
   const isTreegrid =
@@ -205,6 +208,7 @@ const BodyRowsImpl = <TRow,>({
       actionsDisplayMax,
       requestConfirm,
       rowRegistry,
+      fit,
       // Read lazily: structural aria reaches mounted rows through the layout effect below.
       ariaOf: (rowId) => ariaRef.current.get(rowId),
     }),
@@ -224,8 +228,16 @@ const BodyRowsImpl = <TRow,>({
       actionsDisplayMax,
       requestConfirm,
       rowRegistry,
+      fit,
     ],
   );
+
+  useEffect(() => {
+    const probe = fitProbeRef.current;
+    return probe === null ? undefined : fit.observe(probe);
+  }, [fit]);
+  // Runs after the rows' effects: cells of columns this commit mounted for the first time.
+  useLayoutEffect(() => fit.settle());
 
   // Push structural aria (INV-18 index, level, expanded) to mounted rows when it changes; the
   // composer writes it without re-rendering them.
@@ -257,6 +269,7 @@ const BodyRowsImpl = <TRow,>({
   const [fillEpoch, setFillEpoch] = useState(1);
   const [seen] = useState(() => new Map<string, SeenRow>());
   const pendingRef = useRef(false);
+  const fillToken = useRef(0);
   const viewport = api.getSnapshot().viewport;
   const fullFirst = columnWindow.firstIndex;
   const fullLast = columnWindow.lastIndex;
@@ -275,17 +288,39 @@ const BodyRowsImpl = <TRow,>({
     () => [partialFirst, partialLast] as const,
     [partialFirst, partialLast],
   );
+  const partialGroupColumns = useMemo(() => {
+    const from = partialFirst - fullFirst;
+    return { ...groupColumns, main: groupColumns.main.slice(from, partialLast - fullFirst + 1) };
+  }, [groupColumns, fullFirst, partialFirst, partialLast]);
   const visibleTop = viewport.scrollTop - rowHeight;
   const visibleBottom = viewport.scrollTop + viewport.containerHeight + rowHeight;
   let entering = 0;
   for (const row of rows) {
-    if (row.kind === "data" && row.rowId !== undefined && !seen.has(row.rowId)) entering += 1;
+    if (row.kind !== "detail" && row.rowId !== undefined && !seen.has(row.rowId)) entering += 1;
   }
   const cold = entering > COLD_ROWS;
+  // A fill still rendering in the background is for rows this commit replaces: drop it, so it does
+  // not compete with this commit's frame. The effect below arms a new one.
+  if (cold) fillToken.current += 1;
   const inWindow = new Set<string>();
   let pending = false;
   let pendingCold = false;
   // --------------------------------------------------------------------------------------------
+
+  /** True when the row mounts the whole column window; "skip" while it waits for the fill. */
+  const fillOf = (rowId: string, top: number, height: number): boolean | "skip" => {
+    inWindow.add(rowId);
+    let entry = seen.get(rowId);
+    if (entry === undefined) {
+      entry = { epoch: fillEpoch, cold };
+      seen.set(rowId, entry);
+    }
+    if (entry.epoch < fillEpoch) return true;
+    pending = true;
+    if (entry.cold) pendingCold = true;
+    // A cold commit leaves its entering overscan rows to the fill.
+    return entry.cold && (top + height <= visibleTop || top >= visibleBottom) ? "skip" : false;
+  };
 
   // One keyed array for window rows AND the retained row: a focused row crossing the window edge
   // keeps its element (React moves it by key), so DOM focus survives (INV-12).
@@ -294,6 +329,8 @@ const BodyRowsImpl = <TRow,>({
     const top = startOffset + (rowMetrics.offsets[index] ?? 0);
     const height = rowMetrics.heights[index] ?? rowHeight;
     if (row.kind === "group") {
+      const filled = fillOf(row.rowId, top, height);
+      if (filled === "skip") return null;
       return (
         <GroupRowItem
           key={row.rowId}
@@ -307,11 +344,11 @@ const BodyRowsImpl = <TRow,>({
           ariaRowIndex={computeAriaRowIndex(absoluteIndex, pinnedTopCount)}
           offset={top}
           height={height}
-          columns={groupColumns}
+          columns={filled ? groupColumns : partialGroupColumns}
           widths={layout.widths}
           horizontalOffsets={columnWindow.offsets}
           horizontalTotalWidth={columnWindow.totalWidth}
-          mainFirstIndex={columnWindow.firstIndex}
+          mainFirstIndex={filled ? columnWindow.firstIndex : partialFirst}
         />
       );
     }
@@ -350,19 +387,8 @@ const BodyRowsImpl = <TRow,>({
       );
     }
     if (row.rowId === undefined) return null;
-    inWindow.add(row.rowId);
-    let entry = seen.get(row.rowId);
-    if (entry === undefined) {
-      entry = { epoch: fillEpoch, cold };
-      seen.set(row.rowId, entry);
-    }
-    const filled = entry.epoch < fillEpoch;
-    if (!filled) {
-      pending = true;
-      if (entry.cold) pendingCold = true;
-      // A cold commit leaves its entering overscan rows to the fill.
-      if (entry.cold && (top + height <= visibleTop || top >= visibleBottom)) return null;
-    }
+    const filled = fillOf(row.rowId, top, height);
+    if (filled === "skip") return null;
     return (
       <VirtualRow
         key={row.rowId}
@@ -382,7 +408,11 @@ const BodyRowsImpl = <TRow,>({
   // when the browser is idle (never inside a scroll frame), or on the first horizontal scroll.
   useEffect(() => {
     if (!pending) return;
-    const fill = () => startTransition(() => setFillEpoch((epoch) => epoch + 1));
+    const token = fillToken.current;
+    const fill = () =>
+      startTransition(() =>
+        setFillEpoch((epoch) => (fillToken.current === token ? epoch + 1 : epoch)),
+      );
     if (pendingCold) {
       const timer = setTimeout(fill, FILL_DELAY_MS);
       return () => clearTimeout(timer);
@@ -415,7 +445,12 @@ const BodyRowsImpl = <TRow,>({
   }
 
   return (
-    <BodyContext.Provider value={ctx as BodyContextValue<unknown>}>{items}</BodyContext.Provider>
+    <>
+      <BodyContext.Provider value={ctx as BodyContextValue<unknown>}>{items}</BodyContext.Provider>
+      <div className="bmesh-fit-probe" aria-hidden="true">
+        <div ref={fitProbeRef} className="bmesh-cell" data-bmesh-fit-sample={FIT_SAMPLE} />
+      </div>
+    </>
   );
 };
 

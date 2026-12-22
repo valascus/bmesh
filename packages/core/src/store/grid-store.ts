@@ -151,8 +151,18 @@ export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): Gr
   let batchStart: GridSnapshot<TRow> | undefined;
   const gridListeners = new Set<() => void>();
   let innerUnsubscribe: (() => void) | undefined;
+  // Renderers may hear about a state later than `subscribe` listeners (see `updateOwed`).
+  const renderListeners = new Set<() => void>();
+  let holdRender = false;
+  let renderOwed = false;
+  const notifyRender = (): void => {
+    renderOwed = false;
+    for (const l of Array.from(renderListeners)) l();
+  };
   const fanOut = (): void => {
     if (batchDepth > 0) return;
+    if (holdRender) renderOwed = true;
+    else notifyRender();
     for (const l of Array.from(gridListeners)) l();
     publishChannels();
   };
@@ -281,6 +291,24 @@ export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): Gr
         }
       }
     },
+    subscribeRender(listener) {
+      if (destroyed) return () => {};
+      renderListeners.add(listener);
+      return () => {
+        renderListeners.delete(listener);
+      };
+    },
+    updateOwed(updater) {
+      holdRender = true;
+      try {
+        inner.update(updater);
+      } finally {
+        holdRender = false;
+      }
+    },
+    flushOwed() {
+      if (renderOwed && !destroyed) notifyRender();
+    },
     structure: {
       get: deriveStructure,
       version: () => deriveStructure().version,
@@ -336,6 +364,7 @@ export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): Gr
       innerUnsubscribe = undefined;
       inner.destroy();
       gridListeners.clear();
+      renderListeners.clear();
       structureListeners.listeners.clear();
       chromeListeners.listeners.clear();
       groupListeners.clear();
@@ -377,7 +406,8 @@ export const createGridStoreApi = <TRow>(
   const { store, events, isDestroyed } = deps;
   const highlights = createHighlightStore();
   const api: Pick<GridApi<TRow>, GridStoreApiKeys> = {
-    subscribe: (listener) => store.subscribe(listener),
+    subscribe: (listener, o) =>
+      o?.render === true ? store.subscribeRender(listener) : store.subscribe(listener),
     getSnapshot: () => store.getSnapshot(),
     subscribeCell: (rowId, columnId, listener) => store.subscribeCell(rowId, columnId, listener),
     subscribeRow: (rowId, listener) => store.subscribeRow(rowId, listener),

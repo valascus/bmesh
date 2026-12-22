@@ -313,7 +313,7 @@ const CustomCellImpl = <TRow,>({
   }
 
   // Format rules only: the text is written by the row like any host cell.
-  return <div {...common} data-bmesh-host-text="" />;
+  return <div {...common} data-bmesh-host-text="styled" />;
 };
 
 export const CustomCell = /*#__PURE__*/ memo(
