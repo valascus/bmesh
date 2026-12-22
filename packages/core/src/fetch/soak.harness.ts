@@ -749,12 +749,32 @@ export const soak = async (
     const was = shown;
     const now = screen();
     const place = new Map([...now.rows].map(([at, { id }]) => [id, at]));
-    const under =
-      (grid.getState().expandedDetail ?? []).length + (config.lines ? server.opened.size * 5 : 0);
+    // Groups above grow and shrink as their rows come; detail and child rows only come and go.
+    const under = isGrouped()
+      ? Infinity
+      : (grid.getState().expandedDetail ?? []).length + (config.lines ? server.opened.size * 5 : 0);
     const shifts = new Set([0]);
+    const votes = new Map<number, number>();
     for (const [at, { id }] of was.rows) {
       const by = (place.get(id) ?? at) - at;
-      if (Math.abs(by) <= under) shifts.add(by);
+      votes.set(by, (votes.get(by) ?? 0) + 1);
+    }
+    for (const [by, count] of votes) {
+      const overlap = [...was.rows.keys()].filter((at) => now.rows.has(at + by)).length;
+      if (Math.abs(by) <= under && count * 2 >= overlap) shifts.add(by);
+    }
+    // At most one row of what was on screen is left, or a list of groups came that does not fit the others:
+    // there is nothing to tell a shift from. A repeated group goes to the page that landed last.
+    const left = [...was.rows].filter(([, { id }]) => place.has(id));
+    if (scrolled && under > 0 && (isGrouped() || left.length < 2)) {
+      for (const [at, { id, text }] of left) {
+        const after = now.rows.get(place.get(id)!)!;
+        if (after.text !== text) fail(`changed on its own ${id}: ${text} became ${after.text}`);
+        compared += 1;
+        was.rows.delete(at);
+      }
+      shown = undefined;
+      return;
     }
     /** What is wrong when all rows moved by `by`. */
     const wrong = (by: number): string | undefined => {
@@ -769,7 +789,7 @@ export const soak = async (
       return undefined;
     };
     const found = [...shifts].map(wrong);
-    if (!found.includes(undefined)) fail(`changed on its own ${found[0]}`);
+    if (!found.includes(undefined)) fail(`changed on its own ${found.join(" / ")}`);
     const by = [...shifts][found.indexOf(undefined)] ?? 0;
     for (const at of was.rows.keys()) {
       if (now.rows.has(at + by)) compared += 1;
@@ -1136,7 +1156,7 @@ export const soak = async (
       }
       const pos = (view[0]?.pos ?? 0) - 1;
       for (let i = 0; i < 4 + int(16); i += 1) {
-        server.rows.push(server.make(pos - i, config.regions, config.accounts));
+        server.rows.push(server.make(pos - i - rand(), config.regions, config.accounts));
       }
       silent = true;
       loose = true;
