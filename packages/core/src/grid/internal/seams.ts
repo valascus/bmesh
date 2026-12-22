@@ -25,8 +25,8 @@ import type { Block, BlockState } from "../../fetch/block-cache";
 import type { ColumnFiltersState } from "../../filtering/column-filter-model";
 import type { ExpansionDefault } from "../../group-tree/group-tree";
 import type { GroupScopePart } from "../../grouping/group-rows";
-import type { DeferredLive, PatchAge } from "../../live/live-model";
-import type { LastChange, LivePatch, Patch } from "../../live/patch";
+import type { DeferredLive, WaitingPatch } from "../../live/live-model";
+import type { LastChange, Patch } from "../../live/patch";
 import type { Selection } from "../../selection/selection";
 import type { NormalizedColumn } from "../column-overlay";
 import type { ColumnsChangeOrigin, SelectionChangeEvent } from "../events";
@@ -171,6 +171,10 @@ export interface RequestOptions<TRow> {
   readonly blockSize?: number | undefined;
   /** The number of items the range is part of, for an answer that does not say it. */
   readonly expectedCount?: number | undefined;
+  /** Nothing of the view has been answered yet. */
+  readonly fresh?: boolean | undefined;
+  /** How many items the list that the range is part of has on screen. */
+  readonly known?: (() => number | undefined) | undefined;
   /** Asks the adapter for something else than rows or groups (the children of a row). */
   readonly send?: ((signal: AbortSignal) => Promise<GetRowsResult<TRow>>) | undefined;
 }
@@ -220,7 +224,7 @@ export interface FetchScheduler<TRow> extends Resettable {
    * A value patch of a flat view. Requests on their way may bring the row as it was before, so
    * their answers get the patch too (D-P3-23).
    */
-  patchRow(rowId: string, patch: (row: TRow) => TRow, age?: PatchAge): PatchedRow<TRow>;
+  patchRow(rowId: string, patch: (row: TRow) => TRow, issued?: number): PatchedRow<TRow>;
   /** A live insert, delete or move on a flat view; the ranges it left out of date. */
   applyStructural(patch: StructuralPatch<TRow>): {
     readonly invalidatedRangeKeys: readonly string[];
@@ -281,7 +285,9 @@ export interface LiveController<TRow> extends Resettable {
   lastChange(rowId: string, col: string): LastChange | undefined;
   flushNow(): void;
   /** Applies patches that waited, as one flush. */
-  apply(patches: readonly { readonly patch: LivePatch<TRow>; readonly age: PatchAge }[]): void;
+  apply(patches: readonly WaitingPatch<TRow>[]): void;
+  /** The row is gone from the list: from the selection and the detail rows too. */
+  forgetRow(rowId: string): void;
   /** Applies what is queued: its positions belong to the view that has just been replaced. */
   queryChanged(): void;
 }

@@ -469,6 +469,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     live,
     rows: projection.api,
     marks: storeApi.api,
+    blocks: () => (query.isGrouped() ? groupTree.tree().cache : fetch.blockCache),
   });
   ctx.deferred = deferred;
 
@@ -619,7 +620,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (guard) return guard;
       const mode = opts?.mode ?? "revalidate";
       if (opts?.selection === "clear") selection.set(emptySelection<TRow>(), "api");
-      deferred?.superseded();
+      deferred?.rereads();
       fetch.refresh(mode);
       if (mode === "reset" && store.getSnapshot().viewport.scrollTop !== 0) {
         api.setViewport({ scrollTop: 0 });
@@ -638,7 +639,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     invalidate(reason) {
       const guard = ensureNotDestroyed() ?? ensureRunning("invalidate");
       if (guard) return guard;
-      deferred?.superseded();
+      deferred?.rereads();
       fetch.invalidate(reason);
       return ok(undefined);
     },

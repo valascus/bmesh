@@ -190,8 +190,6 @@ export interface CreateGroupTreeOptions<TRow, TMeta = unknown> {
   readonly maxBlocks?: number;
   /** INV-8 retention (focused, open, editing, keep-on-top rows). */
   readonly retained?: (rowId: string) => boolean;
-  /** See `CreateBlockCacheOptions.holds`. */
-  readonly holds?: (() => boolean | undefined) | undefined;
   /** Canonical query key of the blocks; default `""`. */
   readonly queryKey?: string;
   /** Initial expansion; default `{ defaults: expansionDefaults ?? ["collapsed"], exceptions: ∅ }`. */
@@ -550,7 +548,6 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
     policy: { maxBlocks: options.maxBlocks ?? DEFAULT_BLOCK_CACHE_POLICY.maxBlocks },
     retained: (id) => retained !== undefined && !id.startsWith("\u0000") && retained(id),
     getRowId: entryId,
-    holds: options.holds,
   });
   let queryKey = options.queryKey ?? "";
   cache.setQueryKey(queryKey);

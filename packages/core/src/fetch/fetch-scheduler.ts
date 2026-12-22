@@ -71,7 +71,6 @@ import {
   seenEnd,
   shiftExtent,
   type Extent,
-  type PageFacts,
 } from "./extent";
 import {
   createRequestScheduler,
@@ -310,7 +309,6 @@ export const createFetchScheduler = <TRow>(
     retained: (rowId) => deps.retained?.(rowId) === true,
     getRowId: ctx.getRowId,
     onOutdated: () => schedulePlan(),
-    holds: () => ctx.deferred?.holds(),
   });
   const blockKey = (queryKey: string, blockIndex: number): BlockKey => ({
     queryKey,
@@ -500,6 +498,10 @@ export const createFetchScheduler = <TRow>(
     const { reason } = init;
     const { groupPath: path, blockSize, expectedCount } = opts ?? {};
     const { range } = rowQuery;
+    let asked = range;
+    // While live changes wait, the list on screen is not the one of the server.
+    const list =
+      blockSize === undefined ? undefined : ctx.deferred?.page(init, range, blockSize, opts!);
     const askRest = async (rest: Range): Promise<GetRowsResult<TRow>> => {
       const dedupeKey = `${init.dedupeKey}+${rest.limit}`;
       const more = request({ ...init, dedupeKey }, { ...rowQuery, range: rest }, signal, {
@@ -511,19 +513,24 @@ export const createFetchScheduler = <TRow>(
       return result;
     };
     // A page that a server cut short inside a block: one more request brings the rest of it.
-    const complete = (answer: GetRowsResult<TRow>) => {
+    const whole = (answer: GetRowsResult<TRow>) => {
       if (blockSize === undefined || !answer.ok) return answer;
       const count = exactCount(answer.value, expectedCount);
-      if (!isCutShort(answer.value, range, count)) return answer;
-      return completePage(answer.value, range, blockSize, count, askRest);
+      if (!isCutShort(answer.value, asked, count)) return answer;
+      return completePage(answer.value, asked, blockSize, count, askRest);
     };
+    const complete = list
+      ? async (answer: GetRowsResult<TRow>) => list.finish(await whole(answer), askRest)
+      : whole;
     const send = (s: AbortSignal): Promise<GetRowsResult<TRow>> => {
       opts?.onStart?.();
       if (opts?.send) return opts.send(s);
       const adapter = ctx.adapter();
-      return path && range.kind === "offset" && adapter.getGroupChildren
-        ? adapter.getGroupChildren({ query: rowQuery, path, range, signal: s, reason })
-        : adapter.getRows(rowQuery, { signal: s, reason });
+      if (list) asked = list.start();
+      const ranged = { ...rowQuery, range: asked };
+      return path && asked.kind === "offset" && adapter.getGroupChildren
+        ? adapter.getGroupChildren({ query: ranged, path, range: asked, signal: s, reason })
+        : adapter.getRows(ranged, { signal: s, reason });
     };
     return track(init, send, signal, complete);
   };
@@ -667,12 +674,8 @@ export const createFetchScheduler = <TRow>(
   ): void => {
     const bs = geometry.blockSize;
     const viewKey = query.rowKey();
-    const deferred = ctx.deferred;
-    const rangeOf = (flight: Flight): Range => {
-      const { first, count } = flight;
-      const offset = deferred?.offset(flight, first * bs) ?? first * bs;
-      return pageRange(ctx.capabilities(), offset, count * bs, viewOf(viewKey).cursors.get(first));
-    };
+    const rangeOf = ({ first, count }: Flight): Range =>
+      pageRange(ctx.capabilities(), first * bs, count * bs, viewOf(viewKey).cursors.get(first));
     flights.issue({
       cache: blockCache,
       scope: "root",
@@ -682,7 +685,11 @@ export const createFetchScheduler = <TRow>(
       landed: () => finishLanding(viewKey, reason),
       wants: "flat",
       query: (flight) => query.toQuery(rangeOf(flight)),
-      options: { blockSize: bs },
+      options: {
+        blockSize: bs,
+        fresh: !hasData(),
+        known: () => (ctx.capabilities().totalCount === "exact" ? knownTotal(viewKey) : undefined),
+      },
       fail(flight, error) {
         failedRuns.push({ viewKey, first: flight.first, count: flight.count });
         // INV-15: the error belongs to these blocks. A failed revalidation keeps its rows.
@@ -700,17 +707,16 @@ export const createFetchScheduler = <TRow>(
       apply(flight, response) {
         if (response.kind !== "flat") return;
         notePinned(viewKey, response);
-        const patched = response.rows.map((row) => {
+        const rows = response.rows.map((row) => {
           const patch = flight.patched.get(ctx.getRowId(row)) as RowPatch<TRow> | undefined;
           return patch ? patch(row) : row;
         });
-        const rows = deferred?.landing(flight, patched) ?? patched;
         const range = rangeOf(flight);
         const offset = flight.first * bs;
         const cutShort = isCutShort(response, range, exactCount(response));
         const view = viewOf(viewKey);
         const { nextCursor } = response;
-        const page: PageFacts = {
+        notePage(view, {
           issued: flight.issued,
           offset,
           got: rows.length,
@@ -718,9 +724,7 @@ export const createFetchScheduler = <TRow>(
           last: isCursor() ? nextCursor === undefined : rows.length < range.limit,
           count: response.totalCount,
           exact: !grows() && ctx.capabilities().totalCount === "exact",
-        };
-        const facts = deferred ? deferred.page(flight, page, bs) : page;
-        if (facts) notePage(view, facts);
+        });
         if (nextCursor !== undefined) {
           view.cursors.set(flight.first + Math.floor(rows.length / bs), nextCursor);
         }
@@ -818,21 +822,14 @@ export const createFetchScheduler = <TRow>(
    * the row before the change, so its answer gets the patch as well (D-P3-23): no request is
    * needed, however fast patches come.
    */
-  const patchRow: FetchScheduler<TRow>["patchRow"] = (rowId, patch, age) => {
+  const patchRow: FetchScheduler<TRow>["patchRow"] = (rowId, patch, issued) => {
     let awaited = false;
     for (const { viewKey, scope, started, patched } of flights.all) {
-      if (
-        !started ||
-        (age && started > age.issued) ||
-        scope !== "root" ||
-        viewKey !== query.rowKey()
-      )
-        continue;
+      if (!started || started > issued! || scope !== "root" || viewKey !== query.rowKey()) continue;
       awaited = true;
       const earlier = patched.get(rowId) as RowPatch<TRow> | undefined;
       patched.set(rowId, earlier ? (row: TRow) => patch(earlier(row)) : patch);
     }
-    if (age?.loaded === false) return { row: undefined, awaited: true };
     const at = cache.locate(rowId).at(-1);
     if (!at) return { row: undefined, awaited };
     const row = patch(at.block.rows[at.index]!);
@@ -951,9 +948,7 @@ export const createFetchScheduler = <TRow>(
         totalCount: settles ? undefined : total,
       });
       const b = blocks.at(-1)!;
-      if (settles && stateOf(b) === "ready" && !ctx.deferred?.waiting()) {
-        staleRange(viewKey, b, b);
-      }
+      if (settles && stateOf(b) === "ready") staleRange(viewKey, b, b);
       return blocks;
     };
     const pinned = windowBlocks(w.firstIndex, w.lastIndex);
@@ -1002,6 +997,9 @@ export const createFetchScheduler = <TRow>(
 
     // Fling: nothing is fetched until the velocity settles.
     if (flinging) return false;
+    // A view that grows cannot show that more follows: it has to look ahead.
+    const isBlank = (b: number): boolean => stateOf(b) === "missing";
+    if (ctx.deferred?.stops(() => (grows() ? pinned : visible).some(isBlank))) return false;
     syncWindowError(viewKey);
 
     // A retry covers every block that failed in the same request as a block of the window.

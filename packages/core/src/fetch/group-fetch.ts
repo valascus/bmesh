@@ -214,8 +214,6 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     const { first, epoch } = flight;
     const scope = pathOf(flight.scope);
     const items = itemsOf(response);
-    const deferred = ctx.deferred;
-    deferred?.landing(flight, []);
     deps.beforeLanding(response.kind === "flat" ? response.rows.map(ctx.getRowId) : []);
     const range = rangeOf(scope, flight);
     const cut = isCutShort(response, range, deps.exactCount(response, fromParent(scope)));
@@ -238,9 +236,7 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       limit: range.limit,
       last: terminal,
     };
-    const told = countAfter(scope, page, countOf(response));
-    const shown = () => tree.cache.blocks(query.rowKey(), flight.scope);
-    const count = deferred?.end(flight, told, shown(), bs) ?? told;
+    const count = countAfter(scope, page, countOf(response));
     for (let i = 0; i < blocks; i += 1) {
       const b = first + i;
       if (i >= flight.count && !tree.request(scope, b, epoch)) continue;
@@ -322,6 +318,14 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
         groupPath: direct && scope !== ROOT_PATH_KEY ? groups.group(scope)!.path : undefined,
         blockSize: tree.blockSize,
         expectedCount: fromParent(scope),
+        fresh: !groups.hasRoot(),
+        // A group row that is out of date does not say how many children it has.
+        known: () =>
+          scope === ROOT_PATH_KEY
+            ? (tree.countsOf(scope)?.childCount ?? undefined)
+            : groups.isListed(scope)
+              ? fromParent(scope)
+              : undefined,
       },
       problem(answer) {
         if (answer.kind !== "grouped") return undefined;
@@ -418,6 +422,14 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
         blockId(pathOf(b.scope), b.blockIndex),
       ),
     );
+
+    if (
+      ctx.deferred?.stops(() =>
+        blocksIn(w.firstVisibleIndex, w.lastVisibleIndex).some(({ state }) => state === "missing"),
+      )
+    ) {
+      return "settled";
+    }
 
     // The answer of a group list brings the children that came inline: those of the groups in a
     // list that this plan (or a request on its way) reads again are not asked for until then.

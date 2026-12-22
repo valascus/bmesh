@@ -5,18 +5,19 @@
  */
 import type { AdapterResult } from "../adapter/errors";
 import type { FetchReason } from "../diagnostics/fetch-reason";
-import type { Block } from "../fetch/block-cache";
-import type { PageFacts } from "../fetch/extent";
-import type { Flight } from "../fetch/flights";
+import type { GetRowsResult } from "../adapter/adapter";
+import type { Range } from "../adapter/query";
+import type { BlockCacheCore } from "../fetch/block-cache";
 import type {
   BlockCacheView,
   GridContext,
   LiveController,
+  RequestOptions,
   ResetKind,
+  TrackedRequestInit,
 } from "../grid/internal/seams";
 import { missingOption } from "../grid/internal/missing-option";
 import type { GridSnapshot } from "../grid/grid-snapshot";
-import type { RenderRow } from "../grid/render-row";
 import type { LivePatch } from "./patch";
 
 export interface LiveOptions {
@@ -67,12 +68,10 @@ export interface HighlightOptions {
   readonly ttlMs?: number;
 }
 
-/** What applying a patch that waited has to know about newer answers. */
-export interface PatchAge {
-  /** Its issue number: a request that reached the adapter later has the change already. */
+/** A patch with its issue number: a request that reached the adapter later has the change. */
+export interface WaitingPatch<TRow> {
+  readonly patch: LivePatch<TRow>;
   readonly issued: number;
-  /** False when such a request brought the loaded row. */
-  readonly loaded: boolean;
 }
 
 export interface DeferredLiveDeps<TRow> {
@@ -83,18 +82,32 @@ export interface DeferredLiveDeps<TRow> {
     update(updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
   };
   readonly fetch: {
-    readonly cache: Pick<BlockCacheView<TRow>, "blocks" | "locate">;
+    readonly cache: Pick<BlockCacheView<TRow>, "row">;
     /** The next issue number of requests and patches. */
     stamp(): number;
     refresh(mode: "revalidate", reason: FetchReason): void;
     outdateViews(): void;
+    demand(): void;
   };
-  readonly live: Pick<LiveController<TRow>, "apply" | "flushNow">;
+  readonly live: Pick<LiveController<TRow>, "apply" | "flushNow" | "forgetRow">;
   readonly rows: { getLoadedRows(): readonly TRow[] };
   readonly marks: {
     highlight(rowIds: readonly string[], className: string): void;
     clearHighlight(className: string, rowIds: readonly string[]): void;
   };
+  /** The blocks of the view, flat or grouped. */
+  blocks(): Pick<BlockCacheCore<unknown>, "blocks" | "locate">;
+}
+
+/** A page of the list on screen, read from a server whose list is another one by now. */
+export interface DeferredPage<TRow> {
+  /** The request reaches the adapter: the range to ask it for. */
+  start(): Range;
+  /** The answer as a page of the list on screen; `ask` sends another request for it. */
+  finish(
+    answer: GetRowsResult<TRow>,
+    ask: (range: Range) => Promise<GetRowsResult<TRow>>,
+  ): Promise<GetRowsResult<TRow>>;
 }
 
 /** The deferred mode of a grid; made by `deferredLive()`. */
@@ -104,42 +117,26 @@ export interface DeferredLive<TRow> {
   };
   /** Live changes wait now: rows on screen keep their place and values until the app says so. */
   active(): boolean;
-  /** Something waits. */
-  waiting(): boolean;
   /** Takes what the adapter pushed; false when it is to be applied at once. */
   patches(patches: readonly LivePatch<TRow>[]): boolean;
   invalidated(): boolean;
-  /** Where the server has the row that the list shows at `offset`: inserts and deletes wait. */
-  offset(flight: Flight, offset: number): number;
-  /** An answer is about to land; returns its rows, those on screen as they are shown. */
-  landing(flight: Flight, rows: readonly TRow[]): readonly TRow[];
-  /** What the answer tells about the end of the list; undefined when loaded rows are past it. */
-  page(flight: Flight, facts: PageFacts, size: number): PageFacts | undefined;
-  /** The end of a list that an answer has told, but never before the rows it shows. */
-  end(flight: Flight, end: number, blocks: readonly Block<unknown>[], size: number): number;
-  /** The landing answer repeats a loaded row. True: the list is marked, no block is read again. */
-  holds(): boolean;
-  /** The copy of a row that is on screen, when there are several. */
-  shown<T extends { readonly block: Block<TRow>; readonly index: number }>(
-    rowId: string,
-    copies: readonly T[],
-  ): T | undefined;
+  /** A request for `range` of the list; undefined while the list is the one of the server. */
+  page(
+    init: Pick<TrackedRequestInit, "reason" | "scope" | "block" | "queryKey">,
+    range: Range,
+    blockSize: number,
+    options: RequestOptions<TRow>,
+  ): DeferredPage<TRow> | undefined;
   /**
-   * Leaves one copy of each row in the window from `first`: the one that is on screen. `visible` is
-   * the first row in the viewport.
+   * True when nothing is to be requested: what waits cannot be placed in the list any more. A place
+   * without a row in the viewport (`isBlank`) has the rows on screen read again, as a newer list.
    */
-  unique(
-    rows: RenderRow<TRow>[],
-    rowIds: string[],
-    first: number,
-    visible: number | undefined,
-    placeholder: (slot: string) => RenderRow<TRow>,
-  ): void;
-  /** `refresh()` or `invalidate()`: everything is read again, nothing has to wait for it. */
-  superseded(): void;
+  stops(isBlank: () => boolean): boolean;
+  /** `refresh()` or `invalidate()`: once its answer has landed, nothing has to wait. */
+  rereads(): void;
   /** No refresh is being answered, and none is about to be asked. */
   settled(): void;
-  /** True when it repeats a failed `applyPending`. */
+  /** True when it reads again what failed or could not be placed. */
   retry(): boolean;
   reset(kind: ResetKind): void;
   /** Start, or another adapter. */

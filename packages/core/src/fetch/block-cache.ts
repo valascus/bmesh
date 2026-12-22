@@ -269,8 +269,6 @@ export interface CreateBlockCacheOptions<TRow> {
   readonly onEvict?: (block: Block<TRow>) => void;
   /** A landing block showed that ready blocks are out of date: they are stale now (see `resolve`). */
   readonly onOutdated?: () => void;
-  /** Asked before a landing marks a ready block out of date; true: it stays as it is. */
-  readonly holds?: (() => boolean | undefined) | undefined;
 }
 
 export interface BlockCache<TRow> {
@@ -481,7 +479,6 @@ export const createBlockCacheCore = <TRow>(
       for (const { block: entry } of patchMap.get(rowId)!) {
         if (entry === landed || entry.state !== "ready") continue;
         if (entry.key.queryKey !== current || rechecked.has(entry.id)) continue;
-        if (opts.holds?.()) return;
         rechecked.add(entry.id);
         entry.state = "stale";
         found = true;

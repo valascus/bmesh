@@ -214,16 +214,14 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     if (detailRowsEnabled) deps.groups.setDetails(expandedDetail);
     return deps.groups;
   };
-  const copyOf = (rowId: string) => {
-    const copies = cache.locate(rowId);
-    return ctx.deferred?.shown(rowId, copies) ?? copies.at(-1);
-  };
   /** Where a data row, or the parent of a detail row or a child row, is loaded. */
   const locate = (rowId: string) =>
-    copyOf(rowId) ??
-    copyOf(
-      rowId.startsWith(DETAIL) ? rowId.slice(DETAIL.length) : (children?.parentOf(rowId) ?? ""),
-    );
+    cache.locate(rowId).at(-1) ??
+    cache
+      .locate(
+        rowId.startsWith(DETAIL) ? rowId.slice(DETAIL.length) : (children?.parentOf(rowId) ?? ""),
+      )
+      .at(-1);
   const rowOf = (rowId: string): TRow | undefined => {
     const row =
       (query.isGrouped() ? groups().row(rowId) : cache.row(rowId)) ?? children?.row(rowId);
@@ -365,9 +363,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
    * hides the rows after it (INV-15). A hole at the end, or a window with no loaded row, adds
    * nothing.
    */
-  const windowRows = (
-    window: Pick<VirtualWindow, "firstIndex" | "lastIndex"> & Partial<VirtualWindow>,
-  ) => {
+  const windowRows = (window: Pick<VirtualWindow, "firstIndex" | "lastIndex">) => {
     const rows: RenderRow<TRow>[] = [];
     const rowIds: string[] = [];
     if (query.isGrouped()) {
@@ -380,8 +376,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       }
       return { rows, rowIds };
     }
-    const deferred = ctx.deferred;
-    const keepsCopies = deferred?.active();
     const seen = new Set<string>();
     const isOldCopy = (block: Block<TRow>, rowId: string): boolean => {
       const copies = cache.locate(rowId);
@@ -412,7 +406,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
         let row = entryRows[i]!;
         // A row shows once: where it landed last, until the other block is read again.
         const own = "parentRowId" in row ? row.parentRowId : getRenderRowId(row);
-        if (!keepsCopies && (seen.has(getRenderRowId(row)) || isOldCopy(block, own))) {
+        if (seen.has(getRenderRowId(row)) || isOldCopy(block, own)) {
           const slot = block.start + block.ids.indexOf(own);
           // One id per slot: the rows under a row have ids of their own.
           row = placeholderAt("parentRowId" in row ? `${slot}:${row.rowId}` : slot, "loading");
@@ -425,12 +419,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       cursor += take;
       return cursor <= window.lastIndex;
     });
-    if (keepsCopies) {
-      const { firstIndex, firstVisibleIndex } = window;
-      deferred!.unique(rows, rowIds, firstIndex, firstVisibleIndex, (slot) =>
-        placeholderAt(slot, "loading"),
-      );
-    }
     return { rows, rowIds };
   };
 

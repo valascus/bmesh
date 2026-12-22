@@ -7,7 +7,6 @@
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchScheduler, GridContext, LiveController } from "../grid/internal/seams";
 import { mergeLastChange } from "../grid/last-change";
-import type { PatchAge } from "./live-model";
 import type { LastChange, LivePatch, PatchObserver } from "./patch";
 import { createPatchQueue } from "./patch-queue";
 
@@ -82,7 +81,7 @@ export const createLiveController = <TRow>(
   /** The query changed while patches were queued: their positions are those of the old view. */
   let positionsLost = false;
 
-  const applyPatchToCache = (patch: LivePatch<TRow>, age?: PatchAge): void => {
+  const applyPatchToCache = (patch: LivePatch<TRow>, issued?: number): void => {
     const isValue = patch.kind === "cell-update" || patch.kind === "row-update";
     if (positionsLost && !isValue) {
       // The new view is asked for after this patch; only what is cached may be out of date.
@@ -114,7 +113,7 @@ export const createLiveController = <TRow>(
           patch.kind === "row-update"
             ? patch.row
             : ({ ...before, [patch.field]: patch.value } as TRow),
-        age,
+        issued,
       );
       if (row === undefined) {
         if (awaited) return;
@@ -227,8 +226,9 @@ export const createLiveController = <TRow>(
     flushNow: () => patchQueue.flushNow(),
     apply(patches) {
       lastChangeByCell.clear();
-      for (const { patch, age } of patches) applyPatchToCache(patch, age);
+      for (const { patch, issued } of patches) applyPatchToCache(patch, issued);
     },
+    forgetRow,
     queryChanged() {
       positionsLost = true;
       patchQueue.flushNow();
