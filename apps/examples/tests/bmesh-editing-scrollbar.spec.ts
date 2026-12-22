@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+test.skip(({ browserName }) => browserName === "firefox", "headless Firefox has no scrollbars");
 
 test("T-ED-07 pressing the scrollbar does not leave the editor", async ({ page }) => {
   await page.goto("/?example=editing");

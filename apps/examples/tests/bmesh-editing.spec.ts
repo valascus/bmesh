@@ -281,8 +281,11 @@ test("T-ED-07 what the app interrupts is kept as a draft, listed while it is off
 test("T-ED-10 Ctrl+C held on a failed cell while the page is busy: the grid keeps its own text", async ({
   page,
   context,
+  browserName,
 }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  // Firefox does not let a page read the clipboard.
+  const canRead = browserName === "chromium";
+  if (canRead) await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const formatted = (): Promise<string> =>
     page.evaluate(() =>
       (
@@ -311,7 +314,9 @@ test("T-ED-10 Ctrl+C held on a failed cell while the page is busy: the grid keep
   await page.keyboard.up("c");
   await page.keyboard.up("Control");
   expect(await formatted()).toBe(before);
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("£4,321.00");
+  if (canRead) {
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("£4,321.00");
+  }
   // Another cell of the row is saved: the grid writes the cells of the row again.
   await cell(page, 2, "payee").dblclick();
   await editor(page).fill("Other");
