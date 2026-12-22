@@ -54,8 +54,9 @@ runs, not from a component it returns. `selection`, `toggleSelection` and `check
 until group selection lands.
 
 An adapter that pushes patches (`LivePatch`) can send a `group-update` with new counts, aggregates or
-meta. Only that group row repaints; nothing collapses and nothing is requested. A refresh also
-repaints only the groups that changed.
+meta. Only that group row repaints, and nothing collapses. When `rowCount` grows, an open group loads
+its new rows; blocks that are full are not requested again. A refresh also repaints only the groups
+that changed.
 
 `api.events.groupContextMenu` fires for a context menu on a group row, by pointer or keyboard, with the
 group id as `rowId`. `useContextMenuState` reports it as `{ target: "group", rowId, anchor }`.

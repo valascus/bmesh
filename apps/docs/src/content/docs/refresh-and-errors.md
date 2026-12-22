@@ -33,7 +33,11 @@ Responses of requests issued before a refresh are dropped (`stale-dropped`), nev
 A `revalidate` that arrives while another is still in flight does not abort it: the running one
 lands, then one more runs for everything that was asked meanwhile. Calling `refresh()` faster than
 the server answers therefore still updates the grid. The window's revalidated blocks are shown
-together, once all of them have answered.
+together, once all of them have answered. `invalidate()` and the invalidations of an adapter wait in
+the same way, on flat and grouped views, and keep the pinned rows until the answer is here.
+
+When rows move on the server between two page loads, a block can bring a row that another loaded
+block still holds. The row is shown where it landed last, and the other block is fetched again.
 
 `refetch()` is deprecated: it is an alias of `refresh({ mode: "reset" })`.
 
@@ -57,6 +61,10 @@ failing block cannot loop; it is retried by `api.retry()` or a `refresh()`.
 other blocks that failed in the same request (a failed read-ahead needs one retry, not one per block).
 
 An adapter whose `getRows` promise rejects is treated as a failed request with a `network` error.
+
+A server that returns fewer rows per request than the grid asks for should declare
+`capabilities.maxPageSize`. Without it, the grid completes a block that was cut short with one more
+request. A block that is still incomplete then becomes a `validation` error that names `maxPageSize`.
 
 When a failed or loading block sits above loaded rows in the window, `snapshot.rows` holds a
 `PlaceholderRenderRow` (`{ kind: "placeholder", rowId, level, state }`, `state` is `"loading"` or `"error"`) for each missing position, so the loaded
