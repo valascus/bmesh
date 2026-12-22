@@ -28,10 +28,10 @@ export const outOfOrder = (values: readonly number[]): ReadonlySet<number> => {
   return out;
 };
 
-/** The most rows that may change their order at once; both ways of taking patches read again before. */
-const MAX_MOVES = 5_000;
+/** Rows that changed their order times rows of the list: about a quarter of a second. */
+const MAX_WORK = 1e8;
 
-/** `undefined` when more rows than {@link MAX_MOVES} changed their order: reading again is cheaper. */
+/** `undefined` when that is more than {@link MAX_WORK}: reading the view again is cheaper then. */
 export const structuralSteps = <TRow>(
   previous: ReadonlyMap<string, TRow>,
   nextRows: readonly TRow[],
@@ -50,27 +50,22 @@ export const structuralSteps = <TRow>(
     if (!next.has(rowId)) steps.push({ kind: "row-delete", rowId, row, index });
   }
 
-  // Each mover goes right behind the row it follows in the new order, the first one first. It sits in
-  // a gap between rows that do not move: `from` and `to` are how many of those are in front of it.
+  // Each row that changed its order goes right behind the one it follows now, the first one first.
+  // The list is one of numbers, the old places: a search in it is quick.
   const kept = nextIds.filter((rowId) => places.has(rowId));
-  const moved = [...outOfOrder(kept.map((rowId) => places.get(rowId)!))].map((i, k) => {
-    const rowId = kept[i]!;
-    return { rowId, old: places.get(rowId)!, to: i - k };
-  });
-  if (moved.length > MAX_MOVES) return undefined;
-  const movers = moved.map((row) => ({
-    ...row,
-    from: row.old - moved.filter(({ old }) => old < row.old).length,
-  }));
-  movers.forEach(({ rowId, old, from, to }, k) => {
-    let fromIndex = from;
-    let toIndex = to + k; // all movers before it are in front of it
-    movers.forEach((other, j) => {
-      if (j < k ? other.to <= from : j > k && other.old < old) fromIndex += 1;
-      if (j > k && other.from < to) toIndex += 1;
-    });
-    if (fromIndex !== toIndex) steps.push({ kind: "row-move", rowId, fromIndex, toIndex });
-  });
+  const order = kept.map((rowId) => places.get(rowId)!);
+  const movers = outOfOrder(order);
+  if (movers.size * order.length > MAX_WORK) return undefined;
+  const list = [...places.values()];
+  for (const i of movers) {
+    const fromIndex = list.indexOf(order[i]!);
+    list.splice(fromIndex, 1);
+    const toIndex = i && list.indexOf(order[i - 1]!) + 1;
+    list.splice(toIndex, 0, order[i]!);
+    if (fromIndex !== toIndex) {
+      steps.push({ kind: "row-move", rowId: kept[i]!, fromIndex, toIndex });
+    }
+  }
 
   nextRows.forEach((row, i) => {
     const rowId = nextIds[i]!;

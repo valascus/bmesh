@@ -18,7 +18,7 @@ import type {
   ResetKind,
   TrackedRequestInit,
 } from "../grid/internal/seams";
-import { missingOption } from "../grid/internal/missing-option";
+import { refuses, warnsMissing } from "../grid/internal/missing-option";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import type { LivePatch, PatchObserver } from "./patch";
 import type { GridApi } from "../grid/grid-api";
@@ -184,6 +184,10 @@ export interface LiveModel extends LiveOptions {
 
 /** The methods of a grid without the option. */
 export const noLiveApi = (ctx: Pick<GridContext<unknown>, "diagnostics">): LiveApi => {
-  const { refused, warn } = missingOption(ctx, "live");
-  return { setLiveMode: refused, applyPending: async () => refused(), markStale: warn };
+  const refused = refuses("live", "deferredLive");
+  return {
+    setLiveMode: refused,
+    applyPending: async () => refused(),
+    markStale: warnsMissing(ctx, "live", "deferredLive"),
+  };
 };

@@ -7,7 +7,7 @@ import type { Block } from "../fetch/block-cache";
 import type { FlightsDeps } from "../fetch/flights";
 import type { GridApi } from "../grid/grid-api";
 import type { BlockCacheView, GridContext, GroupedRows, ResetKind } from "../grid/internal/seams";
-import { missingOption } from "../grid/internal/missing-option";
+import { refuses, warnsMissing } from "../grid/internal/missing-option";
 import type { ChildRenderRow, DataRenderRow, RenderRow } from "../grid/render-row";
 import type { VisibleRange } from "../grid/viewport";
 import type { NodeStatus } from "../group-tree/group-tree";
@@ -108,12 +108,12 @@ export interface ChildRowsModel {
 
 /** The methods of a grid without the option: those that return no result warn in development. */
 export const noChildRowsApi = (ctx: Pick<GridContext<unknown>, "diagnostics">): ChildRowsApi => {
-  const { refused, warn } = missingOption(ctx, "childRows");
+  const refused = refuses("childRows");
   return {
     toggleChildren: refused,
     retryChildren: refused,
     invalidateRow: refused,
-    getChildRowsState: warn,
+    getChildRowsState: warnsMissing(ctx, "childRows"),
     _childRowCount: () => undefined,
   };
 };

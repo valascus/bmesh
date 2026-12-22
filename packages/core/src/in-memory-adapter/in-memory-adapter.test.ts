@@ -866,7 +866,7 @@ describe("InMemoryAdapter", () => {
   });
 
   it("T-LV-28 invalidates when most rows of a large list went to another place", async () => {
-    const ids = Array.from({ length: 6_000 }, (_, i) => `r${i}`);
+    const ids = Array.from({ length: 12_000 }, (_, i) => `r${i}`);
     const adapter = new InMemoryAdapter<{ id: string }>({
       rows: ids.map((id) => ({ id })),
       columns: [{ id: "id", header: "Id", type: "string", field: "id" }],
@@ -882,7 +882,7 @@ describe("InMemoryAdapter", () => {
     // The next change is told from there.
     const next = [...ids].reverse().slice(1);
     expect(adapter.setData(next.map((id) => ({ id })))).toMatchObject([
-      { kind: "row-delete", rowId: "r5999", index: 0 },
+      { kind: "row-delete", rowId: "r11999", index: 0 },
     ]);
   });
 

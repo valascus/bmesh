@@ -2,9 +2,9 @@
  * View state as an option (ADR-0023, amended 2026-12-22): what `createGrid({ viewState })` receives. A
  * grid without the option bundles only this file.
  */
-import { err, gridError } from "../adapter/errors";
 import type { GridApi } from "../grid/grid-api";
 import { GridConfigError } from "../grid/grid-config-error";
+import { missingOption, refuses } from "../grid/internal/missing-option";
 import type { ViewStateControllerDeps } from "./view-state-controller";
 
 export type ViewStateApi<TRow> = Pick<
@@ -26,13 +26,11 @@ export interface ViewStateModel {
   open<TRow>(api: ViewStateApi<TRow>): void;
 }
 
-const missing = () =>
-  gridError("validation", "Pass `viewState: viewState()` to the grid to read and apply views.");
-const refuse = () => err(missing());
 /** Not an empty view: the app could save that over a real one. */
 const fail = (): never => {
-  throw new GridConfigError(missing());
+  throw new GridConfigError(missingOption("viewState"));
 };
+const refuse = /* @__PURE__ */ refuses("viewState");
 
 /** The methods of a grid without the option, in production too. */
 export const noViewStateApi: ViewStateApi<unknown> = {

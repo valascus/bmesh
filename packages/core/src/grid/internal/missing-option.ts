@@ -3,19 +3,19 @@ import type { GridContext } from "./seams";
 
 declare const process: { readonly env: Record<string, string | undefined> };
 
-/** What the methods of an opt-in feature do in a grid that was created without its option. */
-export const missingOption = (
-  { diagnostics }: Pick<GridContext<unknown>, "diagnostics">,
-  option: string,
-) => {
-  const message = `Pass \`${option}: ${option === "live" ? "deferredLive" : option}()\` to createGrid.`;
-  return {
-    refused: <T>(): AdapterResult<T> => err(gridError("validation", message)),
-    /** For methods that return no result: a warning in development. */
-    warn(): undefined {
-      if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-        diagnostics.warn({ kind: "option-missing", option, message });
-      }
-    },
+export const missingOption = (option: string, model = option) =>
+  gridError("validation", `Pass \`${option}: ${model}()\` to createGrid.`);
+
+/** What a method that returns a result does in a grid that was created without its option. */
+export const refuses = (option: string, model?: string) => (): AdapterResult<never> =>
+  err(missingOption(option, model));
+
+/** For methods that return no result: a warning in development. */
+export const warnsMissing =
+  ({ diagnostics }: Pick<GridContext<unknown>, "diagnostics">, option: string, model?: string) =>
+  (): undefined => {
+    if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
+      const { message } = missingOption(option, model);
+      diagnostics.warn({ kind: "option-missing", option, message });
+    }
   };
-};
