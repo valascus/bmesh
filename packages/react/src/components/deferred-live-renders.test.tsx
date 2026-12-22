@@ -88,7 +88,6 @@ describe("what renders while a change waits, and at the apply", () => {
   it("T-LV-23 an insert and a delete: nothing while they wait", async () => {
     const change = (rows: Row[]) => [{ id: "new", n: 50 }, ...rows.filter((x) => x.id !== "r3")];
     const r = await run(true, change);
-    const plain = await run(false, change);
     expect(r.waiting).toEqual({ commits: 0, same: true });
     expect(r.text).toEqual(r.want);
     expect(r.after).toBe(0);

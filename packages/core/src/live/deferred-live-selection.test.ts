@@ -1,6 +1,6 @@
 /** Sums and counts of a selection while changes wait: what is exact is what an action gets. */
 import { describe, expect, it } from "vitest";
-import { Clock, open, ROW, VISIBLE } from "../fetch/soak.harness";
+import { Clock, ROW, VISIBLE } from "../fetch/soak.harness";
 import { createGrid } from "../grid/create-grid";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { materialiseSelection } from "../selection/materialise";

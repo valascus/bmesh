@@ -330,7 +330,7 @@ const predicate = <TRow>(
  */
 const lowerSearch = <TRow>(search: SearchSpec | undefined): Expr<TRow> =>
   !search?.text ||
-  orX<TRow>(...search.fields.map((field) => predicate<TRow>(field, "contains", search.text)));
+  orX<TRow>(search.fields.map((field) => predicate<TRow>(field, "contains", search.text)));
 
 const facetMode = (policy: SelectionPolicy, facet: SelectionPolicyFacet): SelectionQueryMode =>
   typeof policy.onQueryChange === "string"
@@ -636,16 +636,16 @@ export const toFilter = <TRow>(s: Selection<TRow>): SelectionFilter<TRow> => {
   };
   const excludeIds = sortedKeys(s.exclude);
   const includeIds = sortedKeys(s.include);
-  const described = andX<TRow>(
+  const described = andX<TRow>([
     s.scope.filter ?? true,
     lowerSearch<TRow>(s.scope.search),
     describe(s.base, ROOT_PATH_KEY, 0),
     excludeIds.length > 0 ? { kind: "not", child: { kind: "id-in", ids: excludeIds } } : true,
-  );
-  const expr = orX<TRow>(
+  ]);
+  const expr = orX<TRow>([
     described,
     includeIds.length > 0 ? { kind: "id-in", ids: includeIds } : false,
-  );
+  ]);
   if (expr === false) return { kind: "false" };
   return {
     kind: "expr",

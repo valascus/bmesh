@@ -327,7 +327,6 @@ describe("T-LV-43 select-all and a filter, while the value that the filter names
     await clock.run(1_000);
     grid.selectAllMatching();
     await clock.run(1_000);
-    const before = grid.getSelectionCount();
     s.rows = s.rows.map((r, i) => (i < 40 ? { ...r, v: 0.9 } : r));
     adapter.setData(s.rows);
     await clock.run(1_000);
