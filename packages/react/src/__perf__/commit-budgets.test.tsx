@@ -1076,6 +1076,8 @@ describe("P2 render layer gates (INV-9)", () => {
     }
   });
 
+  /** Inside a `focus()` call of {@link costOf}. */
+  let focusing = false;
   /**
    * What one action costs besides React renders: commits, attribute writes in the Body, whole-grid
    * queries, and calls that make the browser compute style or layout inside the script.
@@ -1097,7 +1099,9 @@ describe("P2 render layer gates (INV-9)", () => {
     const { focus, scrollIntoView } = HTMLElement.prototype;
     HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
       calls.push(options?.preventScroll ? "focus" : "focus (scrolls)");
+      focusing = true;
       focus.call(this, options);
+      focusing = false;
     };
     HTMLElement.prototype.scrollIntoView = () => void calls.push("scrollIntoView");
     const queryAll = grid.querySelectorAll.bind(grid) as (selector: string) => NodeListOf<Element>;
@@ -1161,13 +1165,17 @@ describe("P2 render layer gates (INV-9)", () => {
     expect(toggle.writes.every(({ element }) => element === rowEl("r3"))).toBe(true);
   });
 
-  it("PF-FOCUS a move inside the window: no commit, one focus call, two cells written", async () => {
+  it("PF-FOCUS a move inside the window: no commit, one focus call, two rows and two cells written", async () => {
     const ctx = await mount();
     const api = ctx.api();
     await act(async () => void api.focusCell("r3", "amount"));
     await settle();
     let publications = 0;
-    const off = api.subscribe(() => (publications += 1));
+    let inFocusCall = 0;
+    const off = api.subscribe(() => {
+      publications += 1;
+      if (focusing) inFocusCall += 1;
+    });
     const move = await costOf("focus move", ctx, () => {
       cellEl("r3", "amount").dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
@@ -1179,13 +1187,15 @@ describe("P2 render layer gates (INV-9)", () => {
     expect(next.tabIndex).toBe(0);
     expect(move.commits).toBe(0);
     expect(publications).toBe(1);
+    // Inside the call the browser would compute the style of what the publication writes.
+    expect(inFocusCall).toBe(0);
     expect(api.getSnapshot().pendingFocusRequest).toBeUndefined();
     // After the scroll, so nothing asks for a layout that the focus has just made stale.
     expect(move.calls).toEqual(["scrollIntoView", "focus"]);
     expect(move.gridQueries).toEqual([]);
     const written = new Set(move.writes.map(({ element }) => element));
-    expect(written).toEqual(new Set([cellEl("r3", "amount"), next]));
-    expect(move.writes.length).toBeLessThanOrEqual(6);
+    expect(written).toEqual(new Set([cellEl("r3", "amount"), next, rowEl("r3"), rowEl("r4")]));
+    expect(move.writes.length).toBeLessThanOrEqual(8);
   });
 
   it("T-RN-07 an open-row change re-renders only the old and new rows", async () => {

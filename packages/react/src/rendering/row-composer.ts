@@ -90,6 +90,8 @@ const applyCells = (
   }
 };
 
+/** On the row of the focused cell: its cells keep their overflow clip (styles.css). */
+const ROW_FOCUSED_ATTR = "data-bmesh-row-focused";
 /** On a selected row whose cells keep their overflow clip (`CellFit.clipsSelection`). */
 export const ROW_CLIP_ATTR = "data-bmesh-row-clip";
 
@@ -106,6 +108,7 @@ export const createRowComposer = (
     // Row.
     toggle(row, "bmesh-row-selected", next.selected);
     setAttr(row, ROW_CLIP_ATTR, next.selected && clipsSelection() ? "" : undefined);
+    setAttr(row, ROW_FOCUSED_ATTR, next.focusedColumnId === undefined ? undefined : "");
     toggle(row, "bmesh-row-open", next.open);
     setAttr(row, "aria-selected", next.selected ? "true" : undefined);
     setAttr(row, "aria-current", next.open ? "true" : undefined);
@@ -149,6 +152,7 @@ export const createRowComposer = (
         "aria-expanded",
         "data-bmesh-row-parity",
         ROW_CLIP_ATTR,
+        ROW_FOCUSED_ATTR,
         "data-bmesh-row-highlighted",
       ]) {
         row.removeAttribute(name);

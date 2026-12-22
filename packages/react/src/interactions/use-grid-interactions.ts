@@ -863,6 +863,25 @@ export const createGridInteractions = <TRow>(
     });
   };
 
+  /** An element of the grid got the DOM focus. */
+  const focusArrived = (element: Element): void => {
+    const before = focus.active();
+    const target = focus.adopt(element);
+    // Someone moved the focus while a far row was awaited: the keys go on from here.
+    if (target !== undefined && !targetsEqual(before, target)) dropMove();
+    if (target?.kind !== "cell") return;
+    const { rowId, columnId } = target;
+    const focused = api.getSnapshot().focusedCell;
+    if (focused?.rowId !== rowId || focused.columnId !== columnId) {
+      if (isDataRow(rowId) || api.getRenderRow(rowId) !== undefined) {
+        // From a control inside the cell the focus moves on to the cell itself.
+        if (element.hasAttribute("data-bmesh-column-id")) api.focusCell(rowId, columnId, true);
+        else api.focusCell(rowId, columnId);
+      }
+    }
+    api._notifyRowFocus(rowId, "mouse");
+  };
+
   const attachGrid = (element: HTMLElement | null): void => {
     detach?.();
     detach = undefined;
@@ -976,23 +995,7 @@ export const createGridInteractions = <TRow>(
       focusin(event) {
         hadFocus = true;
         const element = asElement(event.target);
-        if (element === null) return;
-        const before = focus.active();
-        const target = focus.adopt(element);
-        // Someone moved the focus while a far row was awaited: the keys go on from here.
-        if (target !== undefined && !targetsEqual(before, target)) dropMove();
-        if (target?.kind === "cell") {
-          const focused = api.getSnapshot().focusedCell;
-          if (focused?.rowId !== target.rowId || focused.columnId !== target.columnId) {
-            if (isDataRow(target.rowId) || api.getRenderRow(target.rowId) !== undefined) {
-              // From a control inside the cell the focus moves on to the cell itself.
-              const onCell = element.hasAttribute("data-bmesh-column-id");
-              if (onCell) api.focusCell(target.rowId, target.columnId, true);
-              else api.focusCell(target.rowId, target.columnId);
-            }
-          }
-          api._notifyRowFocus(target.rowId, "mouse");
-        }
+        if (element !== null) focus.afterFocus(() => focusArrived(element));
       },
       focusout(event) {
         const related = event.relatedTarget;

@@ -36,6 +36,8 @@ export interface FocusControllerRuntime extends FocusController {
   inWidget(): boolean;
   /** Forces nested controls of newly mounted rows to `tabIndex=-1` (keeps one stop). */
   sweepNested(roots?: Iterable<Node>): void;
+  /** Runs `task` now, or right after the `focus()` call of a running move. */
+  afterFocus(task: () => void): void;
   /** Marks an off-window move in flight (the target mounts after a fetch). */
   setAwaiting(value: boolean): void;
   isAwaiting(): boolean;
@@ -137,6 +139,8 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
   let widget = false;
   /** A move to a cell that is not mounted yet (scrolled in, loading). */
   let awaiting = false;
+  /** Tasks of the listeners of a running `focus()` call. */
+  let held: (() => void)[] | undefined;
 
   const elementOf = (target: FocusTarget): HTMLElement | null => {
     const grid = gridElement;
@@ -218,14 +222,20 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     widget = false;
     awaiting = false;
     remember(target);
-    // The browser computes style and layout for both calls: they come before the row composer writes
-    // the new state, so there is nothing to compute and the frame does it once (PF-FOCUS).
+    // The browser computes style and layout inside both calls. They come before the row composer
+    // writes the new state (`held`), so there is next to nothing to compute: the frame does it once.
     if (options.focus !== false) {
       if (options.scroll !== false && typeof element.scrollIntoView === "function") {
         element.scrollIntoView({ block: "nearest", inline: "nearest" });
       }
       setStop(element);
-      element.focus({ preventScroll: true });
+      const tasks: (() => void)[] = (held = []);
+      try {
+        element.focus({ preventScroll: true });
+      } finally {
+        held = undefined;
+      }
+      for (const task of tasks) task();
     } else setStop(element);
     if (target.kind === "cell") {
       const hasFocus = element.ownerDocument.activeElement === element;
@@ -400,6 +410,10 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
         // Most added nodes are text cells: nothing nested to look for.
         if (root.firstElementChild !== null) forceNested(root);
       }
+    },
+    afterFocus(task) {
+      if (held === undefined) task();
+      else held.push(task);
     },
     setAwaiting(value) {
       awaiting = value;

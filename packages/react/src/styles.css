@@ -48,7 +48,9 @@
    mounted cell its own paint-property node, and layerizing ~1,300 of them was most of the cost of a
    scroll frame (PF-VS h-scroll: 6-8 ms of 10; about 1 ms without). Any other cell keeps the rule
    above, and so does every state of one row or cell for which the app may have a rule that enlarges
-   the text: nothing detects those (the probe cells below only see rules for whole columns). */
+   the text: nothing detects those (the probe cells below only see rules for whole columns). The row
+   of the focused cell has an attribute for it: with `:focus-within` the browser would style and lay
+   out both rows inside its own `focus()` call, on every arrow key (PF-FOCUS). */
 .bmesh-cell[data-bmesh-fits] {
   overflow: visible;
   contain: style;
@@ -59,9 +61,10 @@
     [data-bmesh-row-highlighted],
     [aria-expanded="true"],
     [data-bmesh-row-clip],
+    [data-bmesh-row-focused],
     .bmesh-row-open,
     :hover,
-    :focus-within
+    :focus
   )
   .bmesh-cell[data-bmesh-fits],
 .bmesh-cell[data-bmesh-fits]:is(
