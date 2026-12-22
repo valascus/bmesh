@@ -162,7 +162,7 @@ const host: PerfHost = {
     },
     selectAll() {
       const selection = api?.getSnapshot().selection;
-      const allSelected = selection?.kind === "all-matching";
+      const allSelected = selection?.base === "all";
       if (allSelected) {
         api?.setSelection(Sel.fromIds([]));
         return;
