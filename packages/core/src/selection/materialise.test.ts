@@ -1,7 +1,9 @@
 /** The rows of a selection for an action: exactly these, or an error (DV-05-43). */
 import { describe, expect, it } from "vitest";
 import type { Adapter } from "../adapter/adapter";
+import { ok } from "../adapter/errors";
 import type { ExportRequest } from "../adapter/export-request";
+import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { materialiseSelection } from "./materialise";
 import { eq, ids, makeRows, setup, type Row } from "./selection-server.harness";
 
@@ -186,6 +188,36 @@ describe("materialiseSelection in pages", () => {
   ])("T-SL-72 between two pages %s: the rows are read again", async (_name, act) => {
     const { rows, server } = await inPages(act);
     expect(rows).toEqual(server);
+  });
+
+  it("T-SL-72 a row that comes twice over cursor pages is read again", async () => {
+    const adapter = new InMemoryAdapter<Row>({
+      rows: makeRows(30),
+      columns: [{ id: "id", field: "id", type: "string" }],
+      getRowId: (r) => r.id,
+      capabilities: { pagination: "cursor", totalCount: "none", maxPageSize: 10 },
+    });
+    const getRows = adapter.getRows.bind(adapter);
+    let first: Row | undefined;
+    let twice = true;
+    adapter.getRows = async (q, ctx) => {
+      const answer = await getRows(q, ctx);
+      if (ctx?.reason?.kind !== "aux" || !answer.ok || answer.value.kind !== "flat") return answer;
+      const { rows } = answer.value;
+      first ??= rows[2];
+      if (!twice || rows.includes(first!)) return answer;
+      // It was moved behind the first page, in the place of another one.
+      twice = false;
+      return ok({ ...answer.value, rows: [first!, ...rows.slice(1)] });
+    };
+    const t = setup({ adapter });
+    await t.drain();
+    t.grid.selectAllMatching();
+    const pending = materialiseSelection(t.grid, { limit: 100 });
+    await t.drain(20);
+    const result = await pending;
+    expect(twice).toBe(false);
+    expect(result.status === "ready" && result.rows).toHaveLength(30);
   });
 
   it("T-SL-72 a server that stops before the rows it counts is an error, not a shorter list", async () => {

@@ -1472,7 +1472,9 @@ export const soak = async (
       actions.made += 1;
       for (let i = int(4); i > 0 && result === undefined; i -= 1) {
         await clock.run(int(120), always);
-        await ops[pick(["pushDelete", "pushInsert", "deleteTicked", "pushDelete", "drop"])]!();
+        await ops[
+          pick(["pushDelete", "pushInsert", "deleteTicked", "drop", "overBoundary", "overBoundary"])
+        ]!();
         moments.push(chosen());
       }
       for (let i = 0; i < 200 && result === undefined; i += 1) await clock.run(100, always);
@@ -1505,6 +1507,30 @@ export const soak = async (
       if (!heard() && !config.extended) silent = true;
       if (isGrouped() || !view.includes(row)) loose = true;
       tell([{ kind: "row-delete", rowId: row.id, row, index: Math.max(0, view.indexOf(row)) }]);
+    },
+    /**
+     * A row moves from the end to the front while one at the front goes, and maybe one comes at the
+     * end: the pages behind the first one are where they were.
+     */
+    overBoundary() {
+      const view = viewNow();
+      if ((grid.getState().sort ?? []).length > 0 || view.length < 25) return;
+      const [gone, moved] = [view[int(5)]!, view[view.length - 1 - int(5)]!];
+      const front = { ...moved, pos: view[0]!.pos - 1 };
+      const patches: LivePatch<Item>[] = [
+        { kind: "row-delete", rowId: gone.id, row: gone, index: view.indexOf(gone) },
+        { kind: "row-move", rowId: moved.id, fromIndex: view.indexOf(moved) - 1, toIndex: 0 },
+      ];
+      server.rows = server.rows.filter((r) => r !== gone).map((r) => (r === moved ? front : r));
+      if (rand() < 0.5) {
+        const base = server.make(config.rows * 3, config.regions, config.accounts);
+        const row = { ...base, n: moved.n };
+        server.rows.push(row);
+        patches.push({ kind: "row-insert", rowId: row.id, row, index: viewNow().indexOf(row) });
+      }
+      loose = true;
+      if (rand() < 0.3 || !heard()) silent = true;
+      else server.emit(patches);
     },
     /** A row is deleted, and nobody says so. */
     drop() {
