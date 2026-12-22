@@ -203,6 +203,8 @@ describe("Soak of the deferred live mode over InMemoryAdapter", () => {
     ["as given", 2011],
     ["as given", 2042],
     ["cursor", 3051],
+    // A row that moved away and back, over a place that is not loaded.
+    ["as given", 5058],
   ] as const;
   for (const [view, seed] of env.SOAK_SEEDS === undefined ? found : []) {
     it(`T-LV-34 ${view}: seed ${seed}, which found a defect`, async () => {

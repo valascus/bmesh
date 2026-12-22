@@ -268,6 +268,8 @@ describe("Soak", () => {
     ["deferred: flat offset", 17010],
     // A page asked for a second time, for a change that crossed it, was cut short: rows were missing.
     ["deferred: flat cursor", 18060],
+    // One page after an apply landed and gave up the last row, and the one that had it did not fit.
+    ["deferred: flat offset, detail rows", 19049],
   ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? found : []) {
     it(`${name}: seed ${seed} stays fixed`, async () => {

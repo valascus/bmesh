@@ -836,9 +836,10 @@ describe("deferred live mode: order", () => {
     g.server.emit([{ kind: "row-move", rowId: "r3", fromIndex: 3, toIndex: 50 }]);
     out.pos = 3;
     g.server.emit([{ kind: "row-move", rowId: "r3", fromIndex: 50, toIndex: 3 }]);
-    const r = await g.grid.applyPending();
-    expect(r).toEqual({ ok: true, value: { changedRowIds: [] } });
+    // A row that moves twice is not placed step by step: the rows are read again first.
+    const applied = g.grid.applyPending();
     await g.clock.run(1_000);
+    expect(await applied).toEqual({ ok: true, value: { changedRowIds: [] } });
     expect(g.problems()).toEqual([]);
     expect(live(g)).toMatchObject({ stale: false, pendingCount: 0 });
     g.grid.destroy();

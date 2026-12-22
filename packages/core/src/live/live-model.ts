@@ -168,7 +168,7 @@ export interface DeferredLive<TRow> {
    * the viewport without a row of the list has the rows on screen read again, as a newer list.
    */
   stops(window: VisibleRange, scrolls?: boolean): boolean;
-  /** The pages of a plan land together or not at all: they replace the list. */
+  /** The pages of a plan land together or not at all: they replace the list, or confirm it. */
   whole(): boolean;
   /** No refresh is being answered, and none is about to be asked. */
   settled(): void;

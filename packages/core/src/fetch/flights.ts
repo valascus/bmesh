@@ -309,14 +309,14 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
         }
         const group = remove(flight);
         const error = answer.ok ? gridError("validation", problem as string) : answer.error;
-        if (error.kind === "aborted") unload(flight);
-        else {
-          // The pages of a refresh show one state of the server: all of them, or none. They fail
-          // together: rows stay, and a blank place shows a retry.
-          const rest = deps.ctx.deferred?.whole() ? [...(group ?? [])] : [];
-          for (const f of [flight, ...rest]) f.fail(error);
-          drop(rest);
+        // The pages of a refresh show one state of the server: all of them, or none. They fail together:
+        // rows stay, and a blank place shows a retry.
+        const rest = deps.ctx.deferred?.whole() ? [...(group ?? [])] : [];
+        for (const f of [flight, ...rest]) {
+          if (error.kind === "aborted") unload(f);
+          else f.fail(error);
         }
+        drop(rest);
         if (!land(group)) deps.idle();
       });
     },

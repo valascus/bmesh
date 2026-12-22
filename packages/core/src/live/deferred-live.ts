@@ -125,6 +125,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   /** The rows are being read as a newer list, because the user scrolled past the loaded ones. */
   let newer = false;
   let failed = false;
+  /** An apply moved blocks, and their pages are read again: a row that one gives up is in another. */
+  let confirming = false;
   /** Another query, or a start: it is read once nothing is on its way any more. */
   let opening = false;
   /** Blocks with rows of the list on screen. Others were left by a refresh: they have older rows. */
@@ -734,6 +736,15 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const grouped = query.isGrouped();
     // Older rows would be taken for rows of the list. A block with a retained row (INV-8), or one on
     // screen, has to stay: then all is read again instead.
+    // A move does not bring its row. One that is not loaded cannot be put in its place, and one that
+    // moves twice may be lost in between, at a place that is not loaded.
+    const ids = waiting.log.map(({ patch }) => patch.rowId);
+    const canMove = waiting.log.every(
+      ({ patch: { kind, rowId } }, i) =>
+        kind !== "row-move" ||
+        (ids.indexOf(rowId) === i &&
+          fetch.blockCache.locate(rowId).some(({ block }) => isOwn(block))),
+    );
     const canPlace = certain && !taken && !grouped;
     const old = canPlace && waiting.log.length > 0 ? viewBlocks().filter((b) => !isOwn(b)) : [];
     const onScreen = new Set(store.getSnapshot().rowIdByIndex);
@@ -741,19 +752,13 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       (b) =>
         b.state === "loading" || b.ids.some((rowId) => onScreen.has(rowId) || deps.retained(rowId)),
     );
-    const inPlace = canPlace && kept.length === 0;
+    const inPlace = canPlace && canMove && kept.length === 0;
     if (inPlace) for (const block of old) fetch.blockCache.remove(block.key);
     const all: readonly WaitingPatch<TRow>[] = [...waiting.values.values(), ...waiting.log].sort(
       (a, b) => a.issued - b.issued,
     );
-    // A move does not bring its row: one that is not loaded cannot be put in its place.
-    const lacksRow = waiting.log.some(
-      ({ patch: { kind, rowId } }) =>
-        kind === "row-move" && !fetch.blockCache.locate(rowId).some(({ block }) => isOwn(block)),
-    );
     const again =
       hasError ||
-      lacksRow ||
       (canPlace && !inPlace) ||
       !!taken ||
       waiting.reread !== undefined ||
@@ -766,6 +771,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       fetch.askAgain();
       live.reset("query"); // what `getLastChange` tells is about these changes
       for (const { patch } of all) live.apply(patch);
+      confirming = true;
       now.values.clear();
       now.log = [];
       now.gone.clear();
@@ -830,6 +836,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     }
   };
   const settled = (): void => {
+    if (!isAsking()) confirming = false;
     if (!taken) {
       if (mode === "defer") mend();
       return;
@@ -996,7 +1003,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       };
     },
     anchors: (rowId) => (movers.has(rowId!) ? false : mode === "defer" || undefined),
-    whole: () => taken !== undefined && !opening,
+    whole: () => confirming || (taken !== undefined && !opening),
     page,
     stops,
     settled,

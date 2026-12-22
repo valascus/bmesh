@@ -468,6 +468,48 @@ describe("deferred live mode: adapters, applies and failures", () => {
     g.grid.destroy();
   });
 
+  it("T-LV-40 a row that moves to a place that is not loaded, and back, is not lost", async () => {
+    const g = await paged(400, { maxPage: 20 });
+    const move = (id: string, pos: number): LivePatch<Item> => {
+      const row = g.server.rows.find((r) => r.id === id)!;
+      const place = (): number => [...g.server.rows].sort((a, b) => a.pos - b.pos).indexOf(row);
+      const fromIndex = place();
+      row.pos = pos;
+      return { kind: "row-move", rowId: id, fromIndex, toIndex: place() };
+    };
+    g.server.emit([move("r3", 300.5)]);
+    g.server.emit([move("r3", 5.5)]);
+    void g.grid.applyPending();
+    await g.clock.run(2_000);
+    expect(live(g).stale).toBe(false);
+    expect(
+      painted(g)
+        .map((text) => text.split("=")[0])
+        .slice(0, 7),
+    ).toEqual(["r0", "r1", "r2", "r4", "r5", "r3", "r6"]);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
+  it("T-LV-41 the pages that confirm an apply land together, or no row changes", async () => {
+    const g = await paged(400, { maxPage: 20 });
+    await g.scroll(388);
+    g.server.emit([insert(g, "a", 350.5)]);
+    const delays = [40, 300, 300, 300];
+    Object.defineProperty(g.net, "ms", { get: () => delays.shift() ?? 100 });
+    g.net.late = true; // the server reads its rows when it answers
+    void g.grid.applyPending();
+    await g.clock.run(20); // the pages are on their way
+    const before = painted(g);
+    expect(before.at(-1)).toContain("r399");
+    await g.clock.run(100); // the first one was read before the next change
+    insert(g, "b", 395.5);
+    invalidate(g);
+    await g.clock.run(3_000);
+    expect(painted(g)).toEqual(before);
+    g.grid.destroy();
+  });
+
   it("T-LV-35 the view stays when the first row on screen is the one that moves", async () => {
     const g = await paged();
     await g.scroll(100);
