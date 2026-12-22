@@ -33,7 +33,7 @@ export interface LiveControllerDeps<TRow> {
     isGrouped(): boolean;
     rowKey(): string;
   };
-  readonly fetch: Pick<FetchScheduler<TRow>, "patchRow" | "applyStructural">;
+  readonly fetch: Pick<FetchScheduler<TRow>, "patchRow" | "applyStructural" | "outdateViews">;
   readonly projection: LiveProjection;
   readonly selection: { pruneDeleted(rowId: string): void };
   readonly store: {
@@ -65,13 +65,28 @@ export const createLiveController = <TRow>(
       if (key.startsWith(prefix)) lastChangeByCell.delete(key);
     }
   };
+  const forgetRow = (rowId: string): void => {
+    clearLastChangeForRow(rowId);
+    selection.pruneDeleted(rowId);
+    projection.onRowDeleted(rowId);
+  };
   const recordChange = (key: string, previousValue: unknown, value: unknown): void => {
     const merged = mergeLastChange(lastChangeByCell.get(key), previousValue, value);
     if (merged === undefined) lastChangeByCell.delete(key);
     else lastChangeByCell.set(key, merged);
   };
 
+  /** The query changed while patches were queued: their positions are those of the old view. */
+  let positionsLost = false;
+
   const applyPatchToCache = (patch: LivePatch<TRow>): void => {
+    const isValue = patch.kind === "cell-update" || patch.kind === "row-update";
+    if (positionsLost && !isValue) {
+      // The new view is asked for after this patch; only what is cached may be out of date.
+      fetch.outdateViews();
+      if (patch.kind === "row-delete") forgetRow(patch.rowId);
+      return;
+    }
     if (patch.kind === "group-update") {
       if (!deps.updateGroup(patch)) return;
       projection.republish();
@@ -83,6 +98,8 @@ export const createLiveController = <TRow>(
     // are adapter-authoritative (ADR-0003/0007). Any live patch on a grouped view
     // is invalidate-only: drop the patch and refetch the grouped result.
     if (query.isGrouped()) {
+      fetch.outdateViews(); // the flat rows kept for an undone groupBy
+      if (positionsLost) return;
       deps.invalidate("Live patch on a grouped view.", "grouped-row-move");
       return;
     }
@@ -120,11 +137,7 @@ export const createLiveController = <TRow>(
 
     // Structural patches.
     const result = fetch.applyStructural(patch);
-    if (patch.kind === "row-delete") {
-      clearLastChangeForRow(patch.rowId);
-      selection.pruneDeleted(patch.rowId);
-      projection.onRowDeleted(patch.rowId);
-    }
+    if (patch.kind === "row-delete") forgetRow(patch.rowId);
     for (const rangeKey of result.invalidatedRangeKeys) {
       ctx.events.diagnostic.emit({
         kind: "structural-patch-invalidated-range",
@@ -150,6 +163,10 @@ export const createLiveController = <TRow>(
     },
     onInvalidate: (reason) => {
       if (deps.isDestroyed()) return;
+      if (positionsLost) {
+        fetch.outdateViews(); // the new view is read from the start anyway
+        return;
+      }
       deps.invalidate(
         reason,
         reason === "patch-queue-overwhelmed" ? "patch-backpressure" : "adapter",
@@ -198,6 +215,11 @@ export const createLiveController = <TRow>(
     lastChange: (rowId, col) =>
       lastChangeByCell.size === 0 ? undefined : lastChangeByCell.get(lastChangeKey(rowId, col)),
     flushNow: () => patchQueue.flushNow(),
+    queryChanged() {
+      positionsLost = true;
+      patchQueue.flushNow();
+      positionsLost = false;
+    },
     reset(kind) {
       // `refetch()` keeps the ledger: the rows are re-fetched, not replaced by a new view.
       if (kind === "refresh") return;

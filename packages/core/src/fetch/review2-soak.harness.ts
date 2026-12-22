@@ -807,8 +807,9 @@ export const soak = async (
       if (topRow() > Math.max(0, size() - VISIBLE)) {
         // Moving the scroller is not rest: what it asks for belongs to this round, not to the
         // "request at rest" check that follows.
+        const { top } = grid.getScroll();
         scrollTo(size());
-        continue;
+        if (grid.getScroll().top !== top) continue;
       }
       if (sent === log.length && !log.some((r) => r.open) && !shared?.getMetrics().queued) return;
       if (log.length - before > 150) break;

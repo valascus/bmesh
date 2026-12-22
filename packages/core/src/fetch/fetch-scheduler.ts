@@ -730,6 +730,7 @@ export const createFetchScheduler = <TRow>(
   const applyStructural = (patch: StructuralPatch<TRow>) => {
     const viewKey = query.rowKey();
     const view = viewOf(viewKey);
+    outdateViews(viewKey);
     const edit = applyPatchInPlace(blockCache, viewKey, patch);
     // Past what a view that grows has read, a row is not known to it yet.
     const known =
@@ -988,7 +989,9 @@ export const createFetchScheduler = <TRow>(
       },
       onRootResponse: (response) => {
         projection.setAdapterPinned(response);
-        pruneOldKeys(query.rowKey()); // rows of the flat (or earlier) query this one replaced
+        // Rows of the flat (or earlier) query this one replaced.
+        blockCache.clear();
+        views.clear();
       },
       beforeLanding: rememberPainted,
       landed() {
@@ -1172,6 +1175,7 @@ export const createFetchScheduler = <TRow>(
 
   const initial = (): void => {
     if (!ctx.isLive()) return;
+    viewport.publishPending(); // a scroll made while the grid was stopped
     if (query.isGrouped()) {
       noteReason(firstFetchReason);
       firstFetchReason = { kind: "initial" };
@@ -1231,20 +1235,26 @@ export const createFetchScheduler = <TRow>(
     }
   };
 
+  /**
+   * Every cached flat view, or all but the current one, has to be read again: the rows of an earlier
+   * query are kept for an undone change, and a refresh or a moved row concerns them as well.
+   */
+  const outdateViews = (except?: string): void => {
+    for (const [viewKey, view] of views) {
+      if (viewKey === except) continue;
+      blockCache.markAllStale(viewKey);
+      // The end is read again too: a shrink (E-24) must not be held up by the old one.
+      reopenExtent(view);
+      view.cursors.clear();
+      view.unconfirmed = true;
+    }
+  };
+
   /** Marks what is loaded stale and keeps it on screen (D-27, D-P3-20). */
   const markStale = (): void => {
     groupFetch?.outdate();
-    if (query.isGrouped()) {
-      deps.groups().revalidate();
-      return;
-    }
-    const viewKey = query.rowKey();
-    blockCache.markAllStale(viewKey);
-    // The end is read again too: a shrink (E-24) must not be held up by the old one.
-    const view = viewOf(viewKey);
-    reopenExtent(view);
-    view.cursors.clear();
-    view.unconfirmed = true;
+    if (query.isGrouped()) deps.groups().revalidate();
+    outdateViews();
   };
   /** Stale-while-revalidate (D-27): rows stay; in-flight responses of the old epoch drop. */
   const revalidate = (): void => {
@@ -1273,6 +1283,7 @@ export const createFetchScheduler = <TRow>(
     hasData,
     patchRow,
     applyStructural,
+    outdateViews: () => outdateViews(),
     groupedTotal: () => groupFetch?.totalCount(),
     expansionChanged(kind) {
       // Not running (INV-2): show the expansion; start() loads it. A pending plan loads it too.

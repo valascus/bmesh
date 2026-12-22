@@ -62,6 +62,7 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
         return { row: (rows[index] = patch(rows[index]!)), awaited: false };
       },
       applyStructural: () => ({ invalidatedRangeKeys: [] }),
+      outdateViews: () => {},
     },
     projection: {
       onRowDeleted: () => {},
