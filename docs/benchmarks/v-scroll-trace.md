@@ -91,8 +91,8 @@ Estimates, not measurements: the quiet runs of `f38cbfb` (p50 13, p95 21 to 23, 
 |     | Grid now, estimate | Floor, estimate |
 | --- | -----------------: | --------------: |
 | p50 |        11 to 12 ms |      about 7 ms |
-| p95 |        19 to 21 ms |      8 to 13 ms |
-| p99 |        23 to 25 ms |               — |
+| p95 |        18 to 21 ms |     11 to 14 ms |
+| p99 |        23 to 24 ms |               — |
 
 p95 of 12 ms is about what the browser needs for these cells without any grid. This design does not reach it.
 
