@@ -135,6 +135,8 @@ const VirtualRowImpl = ({
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
+    // Only an element that lives on is cleared: a row that leaves the window takes its own with it.
+    composerRef.current?.dispose();
     const composer = createRowComposer(element, ctx.fit.clipsSelection);
     const writer = createHostCellWriter(api, rowId, element, ctx.fit);
     composerRef.current = composer;
@@ -163,8 +165,6 @@ const VirtualRowImpl = ({
       if (rowRegistry.get(rowId) === registration) rowRegistry.delete(rowId);
       if (rowMap.get(rowId) === element) rowMap.delete(rowId);
       writer.dispose();
-      composer.dispose();
-      composerRef.current = undefined;
       writerRef.current = undefined;
     };
     // The context identity changes with the column window; the element and its channels do not.

@@ -1138,6 +1138,54 @@ describe("P2 render layer gates (INV-9)", () => {
     }
   };
 
+  it("PF-SCROLL a scroll frame writes the row that enters alone, and asks the whole grid nothing", async () => {
+    const ctx = await mount();
+    await act(async () => scrollTo(ROW_HEIGHT * 200));
+    await settle();
+    const grid = document.querySelector<HTMLElement>("[data-bmesh-root]")!;
+    const queries: string[] = [];
+    const queryAll = grid.querySelectorAll.bind(grid) as (selector: string) => NodeListOf<Element>;
+    grid.querySelectorAll = ((selector: string) => {
+      queries.push(selector);
+      return queryAll(selector);
+    }) as typeof grid.querySelectorAll;
+    const observer = new MutationObserver(() => {});
+    observer.observe(viewportEl(), { attributes: true, subtree: true });
+    onTestFinished(() => {
+      observer.disconnect();
+      delete (grid as Partial<HTMLElement>).querySelectorAll;
+    });
+    // A control in a row that stays becomes focusable by itself: no node is added.
+    const late = cellEl("r205", "c06").querySelector("b")!;
+    const STEPS = 5;
+    for (let i = 1; i <= STEPS; i += 1) {
+      const before = new Set(bodyRows());
+      await act(async () => {
+        scrollTo(ROW_HEIGHT * (200 + i));
+        scheduler.tick();
+        vi.advanceTimersByTime(16);
+        await drainMicrotasks();
+      });
+      if (i === 2) late.tabIndex = 0;
+      const entered = bodyRows().filter((row) => !before.has(row));
+      expect(entered).toHaveLength(1);
+      const writes = observer
+        .takeRecords()
+        .filter(({ target }) => target !== late)
+        .map(({ target, attributeName }) => ({ target, attributeName }));
+      // Rows that stay or leave are not touched.
+      expect(writes.filter(({ target }) => target !== entered[0])).toEqual([]);
+      expect(writes.length).toBeLessThanOrEqual(2); // index and parity
+    }
+    expect(queries).toEqual([]);
+    // At rest the grid is one tab stop again, after one look at all of it.
+    await settle();
+    expect(late.tabIndex).toBe(-1);
+    expect(queries).toHaveLength(1);
+    expect(document.querySelectorAll("[data-bmesh-root] [tabindex='0']")).toHaveLength(1);
+    expect(ctx.api().getSnapshot().rowsStartIndex).toBeGreaterThan(190);
+  });
+
   it("PF-SELECT select-all and a row toggle write the rows, never their cells", async () => {
     const ctx = await mount();
     const api = ctx.api();

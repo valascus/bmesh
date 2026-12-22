@@ -85,7 +85,7 @@ const round = (value) => Math.round(value * 100) / 100;
 
 /** Frames of a trace: self time per kind of work between two BeginMainThreadFrame events. */
 const framesOf = (events) => {
-  // The main thread with most work: other renderers may be in the trace.
+  // The main thread that ran the scroll: other renderers are in the trace too.
   const threads = new Map();
   for (const e of events) {
     if (e.name === "thread_name" && e.args?.name === "CrRendererMain") {
@@ -93,12 +93,13 @@ const framesOf = (events) => {
     }
   }
   for (const e of events) threads.get(`${e.pid}:${e.tid}`)?.push(e);
-  const main = [...threads.values()].sort((a, b) => b.length - a.length)[0];
+  const isStep = (e) => e.name.startsWith("step:");
+  const main = [...threads.values()].find((list) => list.some(isStep)) ?? [];
   const starts = main
     .filter((e) => e.name === "BeginMainThreadFrame")
     .map((e) => e.ts)
     .sort((a, b) => a - b);
-  const marks = main.filter((e) => e.name.startsWith("step:")).sort((a, b) => a.ts - b.ts);
+  const marks = main.filter(isStep).sort((a, b) => a.ts - b.ts);
   const spans = main
     .filter((e) => e.ph === "X" && e.dur !== undefined)
     .sort((a, b) => a.ts - b.ts || b.dur - a.dur);
@@ -216,7 +217,18 @@ const install = () => {
         }
       });
       made = { shell, rows, start, topOf };
-      return { rows: rows.length, cells: rows.map((row) => row.querySelectorAll("[role=gridcell]").length) };
+      return {
+        html: { shell: shell.outerHTML, rows: rows.map((row) => row.outerHTML), start }, rows: rows.length, cells: rows.map((row) => row.querySelectorAll("[role=gridcell]").length) };
+    },
+    async loadFloor({ shell, rows, start }) {
+      const topOf = (row) => Number(/translateY\((.*?)px\)/.exec(row.style.transform)[1]);
+      const parse = (html) => {
+        const template = document.createElement("template");
+        template.innerHTML = html;
+        return document.importNode(template.content.firstElementChild, true);
+      };
+      // The styles come with the grid's module, which the page has loaded.
+      made = { shell: parse(shell), rows: rows.map(parse), start, topOf };
     },
     async floor(steps, variant) {
       await window.__perf.unmount();
@@ -264,6 +276,7 @@ const install = () => {
     /** Counts what a frame does. Not timed. */
     async counts(steps, settled) {
       await window.__v.prepare(settled);
+      const all = Element.prototype.querySelectorAll;
       const now = {};
       const bump = (name, by = 1) => (now[name] = (now[name] ?? 0) + by);
       const undo = [];
@@ -306,7 +319,7 @@ const install = () => {
           if (r.type === "attributes") bump(`attr ${r.attributeName} on ${r.target.className || r.target.tagName}`);
           if (r.type === "characterData") bump("text writes in the document");
           for (const n of r.addedNodes) {
-            bump("nodes inserted", 1 + (n.querySelectorAll?.("*").length ?? 0));
+            bump("nodes inserted", 1 + (n.nodeType === 1 ? all.call(n, "*").length : 0));
             if (n.classList?.contains("bmesh-row-positioner")) bump("rows in");
             else bump("inserted into live rows");
           }
@@ -345,48 +358,60 @@ const servers = await Promise.all(builds.map(([, dir]) => serve(dir)));
 const browser = await chromium.launch();
 const out = { date: new Date().toISOString(), throttle: THROTTLE, steps: STEPS, runs: {} };
 try {
-  const pages = [];
-  for (const [i, [label]] of builds.entries()) {
+  // A page of its own for every run: which core its process gets differs, and stays as it was.
+  const open = async (label, index) => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     page.on("pageerror", (error) => console.error(label, error.message));
-    await page.goto(`http://127.0.0.1:${servers[i].address().port}/bmesh.html`);
+    await page.goto(`http://127.0.0.1:${servers[index].address().port}/bmesh.html`);
     await page.waitForFunction(() => "__perf" in window);
     await page.evaluate(install);
     const cdp = await context.newCDPSession(page);
-    pages.push({ label, page, cdp });
-  }
-  const settled = Number(opt("settle", 0));
+    return { label, page, cdp, close: () => context.close() };
+  };
+  const settled = Number(opt("settle", 600));
   if (argv.includes("--counts")) {
-    for (const { label, page } of pages) {
+    for (const [i, [label]] of builds.entries()) {
+      const { page, close } = await open(label, i);
       out[`counts ${label}`] = await page.evaluate(([n, s]) => window.__v.counts(n, s), [STEPS, settled]);
+      await close();
     }
   }
-  for (const { page, cdp } of pages) {
-    out.floorRows = await page.evaluate(([n, s]) => window.__v.makeFloor(n, s), [STEPS, settled]);
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: THROTTLE });
-    await page.evaluate((s) => window.__v.prepare(s), 0);
-    await page.evaluate((n) => window.__v.scroll(n), STEPS);
+  let floorHtml;
+  if (FLOORS.length > 0 && ROUNDS > 0) {
+    const { page, close } = await open("floor", 0);
+    const { html, ...floorRows } = await page.evaluate(([n, s]) => window.__v.makeFloor(n, s), [STEPS, settled]);
+    floorHtml = html;
+    out.floorRows = floorRows;
+    await close();
   }
   const cases = [
-    ...pages.map((p) => ({ ...p, run: "grid" })),
-    ...FLOORS.map((run) => ({ ...pages[0], label: run, run })),
+    ...builds.map(([label], index) => ({ label, index, run: "grid" })),
+    ...FLOORS.map((run) => ({ label: run, index: 0, run })),
   ];
   for (let r = 0; r < ROUNDS; r += 1) {
-    for (const { label, page, cdp, run } of r % 2 === 0 ? cases : [...cases].reverse()) {
-      await page.bringToFront();
-      if (run === "grid") await page.evaluate((s) => window.__v.prepare(s), settled);
-      const events = await trace(cdp, () =>
+    for (const { label, index, run } of r % 2 === 0 ? cases : [...cases].reverse()) {
+      const { page, cdp, close } = await open(label, index);
+      const go = () =>
         run === "grid"
           ? page.evaluate((n) => window.__v.scroll(n), STEPS)
-          : page.evaluate(([n, c]) => window.__v.floor(n, c), [STEPS, run]),
-      );
+          : page.evaluate(([n, c]) => window.__v.floor(n, c), [STEPS, run]);
+      const prepare = () => page.evaluate((s) => window.__v.prepare(s), settled);
+      if (run !== "grid") await page.evaluate((html) => window.__v.loadFloor(html), floorHtml);
+      // Once untraced and unthrottled: the code is compiled.
+      if (run === "grid") await prepare();
+      await go();
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: THROTTLE });
+      if (run === "grid") await prepare();
+      const events = await trace(cdp, go);
       (out.runs[label] ??= []).push(framesOf(events));
+      await close();
     }
   }
   if (argv.includes("--profile")) {
-    for (const { label, page, cdp } of pages) {
-      await page.bringToFront();
+    for (const [index, [name]] of builds.entries()) {
+      const { label, page, cdp, close } = await open(name, index);
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: THROTTLE });
       await cdp.send("Profiler.enable");
       await cdp.send("Profiler.setSamplingInterval", { interval: 100 });
       const total = new Map();
@@ -421,6 +446,7 @@ try {
         bySelf: [...list].sort((a, b) => b.self - a.self).slice(0, 45),
         byTotal: [...list].sort((a, b) => b.all - a.all).slice(0, 90),
       };
+      await close();
     }
   }
 } finally {
