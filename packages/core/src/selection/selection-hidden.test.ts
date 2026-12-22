@@ -5,6 +5,8 @@ import type { ExportRequest } from "../adapter/export-request";
 import { materialiseSelection } from "./materialise";
 import { byCcy, ccyKey, eq, ids, makeRows, setup, type Row } from "./selection-server.harness";
 import { toggleGroupSelection } from "./group-selection";
+import { selectRange } from "./range-resolver";
+import { scopedSelection } from "./selection-store";
 
 type Setup = ReturnType<typeof setup>;
 
@@ -222,5 +224,108 @@ describe("T-SL-81 a row that does not match the select-all is not selected (INV-
     fail = false;
     await t.drain(60);
     expect(t.grid.isRowSelected("r5")).toBe(false);
+  });
+
+  const moveOut = (t: Setup, id: string): void => {
+    t.change(id, { ccy: "GBP" });
+    t.patch({
+      kind: "cell-update",
+      rowId: id,
+      field: "ccy",
+      value: "GBP",
+      previousValue: "EUR",
+    });
+  };
+  const moveBack = (t: Setup, id: string): void => {
+    t.change(id, { ccy: "EUR" });
+    t.patch({
+      kind: "cell-update",
+      rowId: id,
+      field: "ccy",
+      value: "EUR",
+      previousValue: "GBP",
+    });
+  };
+
+  it("a range over a row that was moved out has it", async () => {
+    const t = await filtered();
+    moveOut(t, "r5");
+    await t.drain();
+    t.grid.deselectRows(["r9", "r1"]); // the anchor is r1, and r9 is ticked
+    const range = selectRange(t.grid, "r9");
+    await t.drain();
+    await range;
+    expect(ids(t.grid)).toEqual(["r5"]);
+    expect(await action(t)).toEqual(idsOf([...eur(t), { id: "r5" }]));
+  });
+
+  it("an answer from before the next patch is not taken", async () => {
+    const t = await filtered();
+    t.hold("matches");
+    moveOut(t, "r5");
+    await t.drain();
+    moveBack(t, "r5");
+    t.scheduler.tick();
+    t.release("matches");
+    t.hold("matches"); // the next one is slow
+    await t.drain(1);
+    expect(t.grid.isRowSelected("r5")).toBe(true);
+    t.release("matches");
+    await t.drain();
+    expect(t.grid.isRowSelected("r5")).toBe(true);
+    expect(await action(t)).toEqual(idsOf(eur(t)));
+  });
+
+  it("a server that answers with less than it was asked for is asked again", async () => {
+    const pinnedTop = [1981, 1985, 1989].map((i) => makeRows(2000)[i]!); // EUR, not loaded
+    const t = await filtered(
+      { pinnedTop, maxRowsPerRequest: 10 },
+      (a) => ({
+        ...a,
+        getRows: async (q, ctx) => {
+          const answer = await a.getRows(q, ctx);
+          if (ctx?.reason?.kind !== "aux" || !answer.ok || answer.value.kind !== "flat")
+            return answer;
+          return { ok: true, value: { ...answer.value, rows: answer.value.rows.slice(0, 1) } };
+        },
+      }),
+      2000,
+    );
+    expect(t.log.filter((op) => op === "matches")).toHaveLength(3);
+    expect(pinnedTop.map(({ id }) => t.grid.isRowSelected(id))).toEqual([true, true, true]);
+  });
+
+  it("a pinned row that is not loaded is asked about after a refresh", async () => {
+    const pinnedTop = [makeRows(2000)[1981]!];
+    const t = await filtered({ pinnedTop }, (a) => a, 2000);
+    expect(t.grid.isRowSelected("r1981")).toBe(true);
+    t.change("r1981", { ccy: "GBP" });
+    void t.grid.refresh();
+    await t.drain();
+    expect(t.grid.isRowSelected("r1981")).toBe(false);
+  });
+
+  it("after a refresh, and after another filter, the server is asked anew", async () => {
+    const rows = makeRows(40);
+    const t = await filtered({
+      pinnedTop: [rows[4]!],
+      selection: scopedSelection({ onQueryChange: "follow" }),
+    });
+    moveOut(t, "r5");
+    await t.drain();
+    expect(["r4", "r5"].map(t.grid.isRowSelected)).toEqual([false, false]);
+    // Both are EUR now, and nobody said so.
+    t.change("r5", { ccy: "EUR" });
+    t.change("r4", { ccy: "EUR" });
+    void t.grid.refresh();
+    await t.drain();
+    expect(["r4", "r5"].map(t.grid.isRowSelected)).toEqual([true, true]);
+    t.change("r4", { ccy: "GBP" });
+    void t.grid.refresh();
+    await t.drain();
+    expect(t.grid.isRowSelected("r4")).toBe(false);
+    t.grid.setFilter(eq("side", "bank")); // r4 is one
+    await t.drain();
+    expect(t.grid.isRowSelected("r4")).toBe(true);
   });
 });

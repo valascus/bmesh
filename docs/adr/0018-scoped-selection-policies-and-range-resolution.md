@@ -1,6 +1,6 @@
 # Scoped selection model, selection policies and range resolution
 
-Status: Accepted for the model and the grid services (phase v2-05, streams a and b) and the range resolver (stream c). The checkbox column (stream d) is decided here and not built yet. Whether selection stays an option of `createGrid` waits for the owner (see "Opt-in"). Supersedes the selection parts of ADR-0011 ("All-matching selection scope" and "Selection lifecycle"); its partial-apply rules stand. Source: master plan `the v2 plan` D-10, D-11, D-12, §7.1, §7.5, §8.4; deviations DV-05-1 to DV-05-47 in `docs/plans/2026-12-21-phase-v2-05-selection.md`.
+Status: Accepted for the model and the grid services (phase v2-05, streams a and b) and the range resolver (stream c). The checkbox column (stream d) is decided here and not built yet. Whether selection stays an option of `createGrid` waits for the owner (see "Opt-in"). Supersedes the selection parts of ADR-0011 ("All-matching selection scope" and "Selection lifecycle"); its partial-apply rules stand. Source: master plan `the v2 plan` D-10, D-11, D-12, §7.1, §7.5, §8.4; deviations DV-05-1 to DV-05-48 in `docs/plans/2026-12-21-phase-v2-05-selection.md`.
 
 ADR-0011 knew two selections: a list of ids, and "all matching" with excluded ids. Neither can say "this group", so ticking a group meant loading its rows. And a deselected row that was not loaded could flip the meaning of the whole selection.
 

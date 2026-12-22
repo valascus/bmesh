@@ -770,8 +770,6 @@ const createSelectionStore = <TRow>(
       const found: (readonly [string, PathKey])[] = [];
       for (const row of landed) {
         const id = ctx.getRowId(row);
-        told.delete(id);
-        doubts.delete(id);
         const own = known.get(id);
         if (own === undefined) continue;
         const at = clock;
