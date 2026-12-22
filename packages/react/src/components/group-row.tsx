@@ -15,6 +15,7 @@ import {
   type NormalizedColumn,
   type RenderRow,
 } from "@bmesh/core";
+import { columnHeaderOf, columnTypeOf } from "../columns/column-facts";
 import type { RowElementMap } from "../intent/row-element-map";
 import type { BMeshSlots, GroupRowRenderContext } from "../types/bmesh-props";
 
@@ -67,7 +68,7 @@ const placesOf = <TRow,>(layout: ColumnLayoutState<TRow>): ColumnPlace[] => {
     places.push({
       id: column.id,
       index: places.length + 1,
-      type: column.kind === "schema" ? column.column.type : (column.overlay.type ?? "custom"),
+      type: columnTypeOf(column),
       start,
       style: { ...style, inlineSize: layout.widths[column.id] ?? 120 },
     });
@@ -142,8 +143,7 @@ export const createGroupRowEnv = <TRow,>(input: {
     columnOf,
     headerOf(field) {
       const column = columnOf(field);
-      if (column?.kind !== "schema") return field;
-      return column.overlay?.header ?? column.column.header ?? column.id;
+      return column === undefined ? field : columnHeaderOf(column);
     },
     labelOf(group) {
       if (isEmptyKey(group.key)) return format("bmesh.group.empty");

@@ -11,6 +11,7 @@ import type {
   RowAction,
   TreeInfo,
 } from "@bmesh/core";
+import { columnTypeOf } from "../../columns/column-facts";
 import { gridOptionsOf } from "../../hooks/grid-options";
 import { readMessage } from "../../i18n/read-message";
 import { handleCellContextMenu } from "../../interactions/context-menu-events";
@@ -26,11 +27,6 @@ import { renderChevron } from "./child-rows";
 export { FLASH_DURATION_MS } from "../../rendering/use-cell-format-composer";
 
 const DEFAULT_ACTIONS_DISPLAY_MAX = 2;
-
-export const columnTypeOf = <TRow,>(column: NormalizedColumn<TRow>): string => {
-  if (column.kind === "schema") return column.column.type;
-  return column.overlay.type ?? "custom";
-};
 
 export const actionsOf = <TRow,>(
   column: NormalizedColumn<TRow>,

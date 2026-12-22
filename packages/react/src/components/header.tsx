@@ -22,6 +22,7 @@ import {
   type ColumnReorderTarget,
   type ColumnReorderZone,
 } from "../column-ui/reorder";
+import { columnHeaderOf } from "../columns/column-facts";
 import { handleHeaderContextMenu } from "../interactions/context-menu-events";
 import { cssEscape } from "../interactions/css-escape";
 import { readMessage } from "../i18n/read-message";
@@ -49,11 +50,6 @@ export interface HeaderProps<TRow> {
     | undefined;
   onAnnounce?: ((message: string) => void) | undefined;
 }
-
-const headerText = <TRow,>(column: NormalizedColumn<TRow>): string =>
-  column.overlay?.header ??
-  (column.kind === "schema" ? column.column.header : undefined) ??
-  column.id;
 
 const fieldForSort = <TRow,>(column: NormalizedColumn<TRow>): string | undefined => {
   if (column.kind === "schema" && "field" in column.column) return column.column.field;
@@ -250,7 +246,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     style?: React.CSSProperties,
   ) => {
     const width = columnLayout.widths[column.id] ?? 120;
-    const label = headerText(column);
+    const label = columnHeaderOf(column);
     const actions = makeActions(column);
     const field = fieldForSort(column);
     const sortIndex =

@@ -1,4 +1,5 @@
 import { sanitizeFormula, type GridApi, type GridSnapshot, type RangeSelection } from "@bmesh/core";
+import { visibleColumnsOf } from "../columns/column-facts";
 
 export type CopyTsvResult =
   | {
@@ -28,18 +29,12 @@ export interface BuildTsvForRangeInput<TRow> {
 
 const sanitizeTsvValue = (value: string): string => value.replace(/\t|\r\n|\r|\n/g, " ");
 
-export const getVisibleCopyColumns = <TRow>(snapshot: GridSnapshot<TRow>) => [
-  ...snapshot.columnLayout.visibleStart,
-  ...snapshot.columnLayout.visibleMain,
-  ...snapshot.columnLayout.visibleEnd,
-];
-
 export const buildTsvForRange = <TRow>({
   api,
   snapshot,
   range,
 }: BuildTsvForRangeInput<TRow>): CopyTsvResult => {
-  const columns = getVisibleCopyColumns(snapshot);
+  const columns = visibleColumnsOf(snapshot.columnLayout);
   const anchorColumnIndex = columns.findIndex((column) => column.id === range.anchor.columnId);
   const focusColumnIndex = columns.findIndex((column) => column.id === range.focus.columnId);
   if (anchorColumnIndex === -1 || focusColumnIndex === -1) {

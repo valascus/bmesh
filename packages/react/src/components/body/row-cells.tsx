@@ -1,17 +1,12 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { GridApi, NormalizedColumn } from "@bmesh/core";
 import { createStyleComposer, type StyleComposer } from "../../rendering/style-composer";
+import { columnTypeOf } from "../../columns/column-facts";
 import { isTruncateColumn } from "../../interactions/truncation-tooltip";
 import { ROW_CLIP_ATTR } from "../../rendering/row-composer";
 import { FITS_ATTR, fitKeyOf, type CellFit } from "../../rendering/cell-fit";
 import type { BodyContextValue } from "./virtual-row";
-import {
-  columnTypeOf,
-  CustomCell,
-  FLASH_DURATION_MS,
-  isComponentColumn,
-  treeText,
-} from "./custom-cell";
+import { CustomCell, FLASH_DURATION_MS, isComponentColumn, treeText } from "./custom-cell";
 import { renderChevron } from "./child-rows";
 import type { TreeInfo } from "@bmesh/core";
 
