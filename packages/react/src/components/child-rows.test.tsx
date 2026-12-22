@@ -101,6 +101,16 @@ describe.each([
     expect(state.calls).toBe(1);
   });
 
+  it("T-TR-03 a child row is opened by a click, never selected", async () => {
+    const { api, row, cell, click } = await setup(latency);
+    await click(row("a").querySelector<HTMLElement>("[data-bmesh-tree-toggle]")!);
+    await click(cell("a0"));
+    expect(api.getSnapshot().selection).toEqual({ kind: "explicit", rowIds: new Set() });
+    act(() => cell("a0").focus());
+    fireEvent.keyDown(document.activeElement!, { key: " " });
+    expect(api.getSnapshot().selection).toEqual({ kind: "explicit", rowIds: new Set() });
+  });
+
   it("T-TR-04 the error row retries by click and by Enter; empty lines say so", async () => {
     const { api, state, $, row, press, focus, click } = await setup(latency);
     state.fail = true;

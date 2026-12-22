@@ -720,12 +720,17 @@ export const createGridInteractions = <TRow>(
 
   const isDataRow = (rowId: string): boolean => {
     const kind = api.getRenderRow(rowId)?.kind as string | undefined;
-    return kind === undefined || kind === "data" || kind === "child";
+    return kind === undefined || kind === "data";
+  };
+  /** A child row: it opens like a data row, but is never selected or edited. */
+  const isLine = (rowId: string): boolean => {
+    const row = api.getRenderRow(rowId);
+    return row?.kind === "child" && row.status === undefined;
   };
 
   const rowClick = (rowId: string, event: ClickEventLike): void => {
     const snapshot = api.getSnapshot();
-    const mode = policy().rowClick;
+    const mode = isLine(rowId) && policy().rowClick !== "open" ? "none" : policy().rowClick;
     if (mode === "open") {
       // §8.17.1 exclusions: Shift, double-click, interactive target, a multi-cell range.
       if (!event.shiftKey && event.detail <= 1 && !hasMultiCellRange(snapshot.selection)) {
@@ -835,16 +840,18 @@ export const createGridInteractions = <TRow>(
           asElement(event.target)
             ?.closest("[data-bmesh-row-id]")
             ?.getAttribute("data-bmesh-row-id");
-        if (rowId === undefined || rowId === null || !isDataRow(rowId)) return;
+        if (rowId === undefined || rowId === null || !(isDataRow(rowId) || isLine(rowId))) return;
         if (asElement(event.target)?.closest('[role="columnheader"]')) return;
         if (isInteractive(event.target)) return;
         rowClick(rowId, event);
       },
       dblclick(event) {
         const cell = cellRefOf(event.target);
-        if (cell === undefined || !isDataRow(cell.rowId) || isInteractive(event.target)) return;
+        if (cell === undefined || isInteractive(event.target)) return;
+        const line = isLine(cell.rowId);
+        if (!line && !isDataRow(cell.rowId)) return;
         const seams = editSeamsOf(api);
-        if (seams.hasController() && seams.canEdit(cell.rowId, cell.columnId)) {
+        if (!line && seams.hasController() && seams.canEdit(cell.rowId, cell.columnId)) {
           seams.activate(cell.rowId, cell.columnId, "dblclick");
           return;
         }

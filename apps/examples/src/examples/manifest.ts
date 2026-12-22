@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { ActionsExample } from "./actions";
 import { BasicExample } from "./basic";
 import { BatteriesExample } from "./batteries";
+import { ChildRowsExample } from "./child-rows";
 import { ColumnUiExample } from "./column-ui";
 import { ConditionalExample } from "./conditional";
 import { DetailExample } from "./detail";
@@ -56,6 +57,13 @@ export const examples: ExampleManifest = [
     summary: "A plain, stable representative grid and the themes visual-regression target.",
     usesBatteries: true,
     component: BasicExample,
+  },
+  {
+    id: "child-rows",
+    title: "Child rows",
+    summary: "Tree rows loaded through adapter.getChildren, with loading, retry and keyboard.",
+    usesBatteries: true,
+    component: ChildRowsExample,
   },
   {
     id: "conditional",
