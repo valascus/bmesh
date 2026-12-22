@@ -1,10 +1,11 @@
 /** Selections of saved states: what is restored, under which query, and what is refused. */
 import { describe, expect, it, vi } from "vitest";
+import type { SelectionNarrowedEvent } from "../grid/events";
 import { encodePathKey } from "../group-tree/path-key";
 import { toggleGroupSelection } from "./group-selection";
 import { materialiseSelection } from "./materialise";
 import { Sel } from "./sel";
-import { byCcy, eq, groupId, ids, setup } from "./selection-server.harness";
+import { byCcy, eq, groupId, ids, makeRows, setup } from "./selection-server.harness";
 
 describe("a saved selection", () => {
   describe("T-SL-50 hostile saved selections neither throw nor select", () => {
@@ -168,5 +169,59 @@ describe("a saved selection", () => {
     setup({ selection: undefined as never, initialState: setup().grid.getState() });
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
+  });
+});
+
+describe("a saved select-all", () => {
+  it("T-SL-76 does not come back over the rows of another dataset", async () => {
+    const one = setup({}, undefined, makeRows(10));
+    await one.drain();
+    one.grid.selectAllMatching();
+    const saved = one.grid.getState();
+    const two = setup({}, undefined, makeRows(400).slice(300));
+    await two.drain();
+    const applied = two.grid.applyState(saved);
+    await two.drain();
+    expect({ ok: applied.ok, count: two.grid.getSelectionCount().value }).toEqual({
+      ok: applied.ok,
+      count: 0,
+    });
+  });
+
+  it("T-SL-76 comes back over the same source after a reload; else the app is told why, and ids stay", async () => {
+    const open = async (sourceId?: string) => {
+      const t = setup(
+        {},
+        (a) => ({ ...a, ...(sourceId !== undefined && { sourceId }) }),
+        makeRows(10),
+      );
+      await t.drain();
+      const lost: SelectionNarrowedEvent[] = [];
+      t.grid.events.selectionNarrowed.subscribe((e) => lost.push(e));
+      return { ...t, lost };
+    };
+    const one = await open("ledger 7");
+    one.grid.selectAllMatching();
+    one.grid.deselectRows(["r3"]);
+    const all = JSON.parse(JSON.stringify(one.grid.getState())) as ReturnType<
+      typeof one.grid.getState
+    >;
+    one.grid.selectRows(["r1", "r2"], { replace: true });
+    const ticked = JSON.parse(JSON.stringify(one.grid.getState())) as typeof all;
+    const again = await open("ledger 7");
+    again.grid.applyState(all);
+    expect(again.grid.getSelectionCount().value).toBe(9);
+    for (const other of [await open("ledger 8"), await open()]) {
+      other.grid.applyState(all);
+      expect(other.grid.getSelection().base).toBe("none");
+      expect(other.lost).toEqual([{ dropped: ["base"], reason: "other-source" }]);
+      other.grid.applyState(ticked);
+      expect([...other.grid.getSelection().include.keys()]).toEqual(["r1", "r2"]);
+    }
+    // The form of the last release does not say where it was made.
+    const old = await open("ledger 7");
+    const selection = { kind: "all-matching", scope: {}, excludedRowIds: [] } as never;
+    old.grid.applyState({ selection }, { partial: true });
+    expect(old.grid.getSelection().base).toBe("none");
   });
 });

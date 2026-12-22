@@ -1,4 +1,4 @@
-/** Reproductions of the last review of P5: counts, and views kept in the cache. */
+/** Counts that a live patch makes uncertain, views kept in the cache, and ids of lines. */
 import { describe, expect, it } from "vitest";
 import { ok } from "../adapter/errors";
 import { getChildRowId } from "../grid/render-row";
@@ -52,7 +52,7 @@ const read = async (t: Server) => {
 
 for (const kind of ["cell-update", "row-update"] as const) {
   describe(`a ${kind} of the field that the filter names`, () => {
-    it("in the view: a count said to be exact is what the action gets", async () => {
+    it("T-SL-77 in the view: a count said to be exact is what the action gets", async () => {
       const t = setup({}, undefined, makeRows(40));
       await t.drain();
       t.grid.setFilter(eq("ccy", "EUR"));
@@ -65,7 +65,7 @@ for (const kind of ["cell-update", "row-update"] as const) {
       expect(precision === "exact" ? value : rows.length).toBe(rows.length);
     });
 
-    it("while another filter is on: the kept view does not count the row", async () => {
+    it("T-SL-77 while another filter is on: the kept view does not count the row", async () => {
       const t = setup({}, undefined, makeRows(40));
       await t.drain();
       t.grid.setFilter(eq("ccy", "EUR"));
@@ -91,7 +91,7 @@ for (const kind of ["cell-update", "row-update"] as const) {
 
 describe("a query change that is undone before its answer", () => {
   for (const kind of ["cell-update", "row-update"] as const) {
-    it(`a ${kind} meanwhile: a count said to be exact is what the action gets`, async () => {
+    it(`T-SL-77 a ${kind} meanwhile: a count said to be exact is what the action gets`, async () => {
       const t = setup({}, undefined, makeRows(40));
       await t.drain();
       t.grid.setFilter(eq("ccy", "EUR"));
@@ -128,12 +128,12 @@ describe("lines", () => {
     await t.drain();
     return t;
   };
-  it("the id of a line that is not on display is no row either (DV-05-22)", async () => {
+  it("T-SL-78 the id of a line that is not on display is no row either (DV-05-22)", async () => {
     const t = await withLines();
     t.grid.selectRows(["r1", getChildRowId("r0", "line-r0")]);
     expect(t.grid.getSelectionCount()).toEqual({ value: 1, precision: "exact" });
   });
-  it("a range over open lines takes the rows only", async () => {
+  it("T-RR-11 a range over open lines takes the rows only", async () => {
     const t = await withLines();
     t.grid.toggleChildren("r1");
     t.grid.toggleChildren("r3");
@@ -143,7 +143,7 @@ describe("lines", () => {
     await t.drain();
     expect(ids(t.grid)).toEqual(["r0", "r1", "r2", "r3", "r4", "r5"]);
   });
-  it("a right click on a line keeps the select-all", async () => {
+  it("T-SL-78 a right click on a line keeps the select-all", async () => {
     const t = await withLines();
     t.grid.toggleChildren("r1");
     await t.drain();
@@ -156,7 +156,7 @@ describe("lines", () => {
 });
 
 describe("two in a row", () => {
-  it("T: groups ticked, a row unticked, a range over it, a move and a deletion: action = marks = count", async () => {
+  it("T-SL-79 groups ticked, a row unticked, a range over it, a move and a deletion: action = marks = count", async () => {
     const t = setup(
       { prefetchRows: 0, selection: scopedSelection({ onQueryChange: "follow" }) },
       undefined,
@@ -188,5 +188,3 @@ describe("two in a row", () => {
     if (precision === "exact") expect(value).toBe(rows.length);
   });
 });
-void ccyKey;
-void ids;

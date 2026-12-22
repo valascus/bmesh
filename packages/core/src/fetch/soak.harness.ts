@@ -1786,7 +1786,7 @@ export const soak = async (
           ...(config.lines ? [["tickLine", 3] as [string, number]] : []),
           ["tickMany", 4],
           ["tickRange", 5],
-          ["rangeFar", 7],
+          ["rangeFar", 10],
           ["tickGroup", 8],
           ["selectAll", 3],
           ["clearSelection", 1],
