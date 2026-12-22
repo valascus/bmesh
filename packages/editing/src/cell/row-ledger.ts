@@ -144,10 +144,19 @@ export const createRowLedger = <TRow>(
       };
     },
     note(patch) {
-      if (patch.kind !== "cell-update" && patch.kind !== "row-update") return;
+      if (patch.kind === "group-update" || patch.kind === "row-move") return;
       const record = records.get(patch.rowId);
       if (record === undefined) return;
       const at = tick();
+      if (patch.kind === "row-delete" || patch.kind === "row-insert") {
+        // Whatever was on its way to the row before is over; an insert says all of its fields.
+        record.queued.clear();
+        if (patch.kind === "row-delete") return;
+        for (const [field, value] of Object.entries(patch.row as Fields)) {
+          record.notes.set(field, { at, value });
+        }
+        return;
+      }
       const set = (field: string, value: unknown): void => {
         record.notes.set(field, { at, value });
         record.queued.set(field, { at, value });
