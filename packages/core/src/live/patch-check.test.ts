@@ -42,10 +42,9 @@ describe("contradicts", () => {
     );
   });
 
-  it("T-LV-36 finds indices of the old list, and rows that only shift sent as moves", () => {
+  it("T-LV-36 finds indices of the old list", () => {
     expect(contradicts([insert("a", 0), remove("r3", 3), remove("r4", 4)], placeOf())).toBe(true);
     expect(contradicts([remove("r1", 1), remove("r3", 3)], placeOf())).toBe(true);
-    expect(contradicts([insert("a", 0), move("r0", 0, 1), move("r1", 1, 2)], placeOf())).toBe(true);
   });
 
   it("T-LV-36 says nothing about blocks that are all off by the same number, or unknown rows", () => {

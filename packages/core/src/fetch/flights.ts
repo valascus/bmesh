@@ -117,6 +117,8 @@ export interface Flight {
   landing?: Set<Flight> | undefined;
   /** The answer, held until the rest of `landing` has answered. */
   apply?: () => void;
+  /** Its blocks fail, by themselves or because another page of `landing` did. */
+  readonly fail: (error: GridError) => void;
   /** Live patches moved these blocks after a restart: land, then fetch them again. */
   dirty?: { from: number; to: number };
 }
@@ -260,6 +262,7 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
         epoch,
         restart: isRestart(plan.planReason ?? reason),
         landed,
+        fail: (error) => plan.fail(flight, error),
       };
       all.add(flight);
       const replaces = blocksOf(flight).filter((b) => cache.get(keyOf(flight, b))!.rows.length > 0);
@@ -305,12 +308,18 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
           return;
         }
         const group = remove(flight);
-        if (answer.ok) plan.fail(flight, gridError("validation", problem as string));
-        else if (answer.error.kind === "aborted") unload(flight);
-        else plan.fail(flight, answer.error);
-        const failed = answer.ok || answer.error.kind !== "aborted";
-        // The pages of a refresh show one state of the server: all of them, or none.
-        if (failed && group && deps.ctx.deferred?.whole()) drop([...group]);
+        const error = answer.ok ? gridError("validation", problem as string) : answer.error;
+        if (error.kind === "aborted") unload(flight);
+        else {
+          // The pages of a refresh show one state of the server: all of them, or none. A blank block
+          // would load for ever: it fails too, so that it shows a retry.
+          const rest = group && deps.ctx.deferred?.whole() ? [...group] : [];
+          const isBlank = (f: Flight): boolean =>
+            blocksOf(f).some((b) => !f.cache.get(keyOf(f, b))?.rows.length);
+          flight.fail(error);
+          for (const other of rest) if (isBlank(other)) other.fail(error);
+          drop(rest);
+        }
         if (!land(group)) deps.idle();
       });
     },

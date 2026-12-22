@@ -320,6 +320,10 @@ describe("deferred live mode: adapters, applies and failures", () => {
     );
     expect(values.size).toBeLessThan(2);
     expect(live(g).stale).toBe(true);
+    // Nothing loads for ever: the blank rows offer a retry, also those of the pages that came.
+    const { rows, queryState } = g.grid.getSnapshot();
+    expect(rows.some((row) => row.kind === "placeholder" && row.state === "loading")).toBe(false);
+    expect(queryState).toMatchObject({ blockError: { kind: "network" } });
     void g.grid.applyPending();
     await g.clock.run(2_000);
     expect(live(g).stale).toBe(false);
