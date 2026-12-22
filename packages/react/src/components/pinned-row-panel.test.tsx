@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Sel } from "@bmesh/core";
 import { cleanup, render, screen } from "@testing-library/react";
 import { createScrollXController, ScrollXProvider } from "./horizontal-window";
 import { afterEach, describe, expect, it } from "vitest";
@@ -58,7 +59,7 @@ const snapshot: GridSnapshot<Row> = {
     totalWidth: 120,
   },
   highlights: new Map(),
-  selection: { kind: "explicit", rowIds: new Set() },
+  selection: Sel.fromIds([]),
 };
 
 describe("<PinnedRowPanel>", () => {

@@ -1,3 +1,4 @@
+import { Sel } from "../selection/sel";
 import { describe, expect, it } from "vitest";
 import { resolveBulkActionState, resolveRowActionState } from "./action-resolution";
 import type { ActionContext, BulkAction, RowAction, Selection } from "../index";
@@ -34,7 +35,7 @@ describe("resolveRowActionState", () => {
 
 describe("resolveBulkActionState", () => {
   const base: BulkAction<Row> = { id: "x", label: "X", scope: "bulk", onClick: () => {} };
-  const selection: Selection<Row> = { kind: "explicit", rowIds: new Set(["a"]) };
+  const selection: Selection<Row> = Sel.fromIds(["a"]);
 
   it("defaults to visible and enabled", () => {
     expect(resolveBulkActionState(base, selection, ctx)).toEqual({
@@ -46,9 +47,9 @@ describe("resolveBulkActionState", () => {
   it("disables when the selection is empty by an explicit predicate", () => {
     const action: BulkAction<Row> = {
       ...base,
-      disabled: (sel) => sel.kind === "explicit" && sel.rowIds.size === 0,
+      disabled: (sel) => sel.base === "none" && sel.include.size === 0,
     };
-    const empty: Selection<Row> = { kind: "explicit", rowIds: new Set() };
+    const empty: Selection<Row> = Sel.fromIds([]);
     expect(resolveBulkActionState(action, empty, ctx)).toEqual({ visible: true, disabled: true });
   });
 });

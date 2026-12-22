@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { createGrid, InMemoryAdapter, interactionOf, type GridApi } from "@bmesh/core";
+import {
+  Sel,
+  createGrid,
+  scopedSelection,
+  InMemoryAdapter,
+  interactionOf,
+  type GridApi,
+} from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
 import { initGridOptions } from "../hooks/grid-options";
 import { settleReal } from "../hooks/test-adapters";
@@ -282,6 +289,7 @@ const mountItems = async (
     getRowId: getItemId,
   });
   const api = createGrid<Item>({
+    selection: scopedSelection(),
     adapter,
     getRowId: getItemId,
     enabled: false,
@@ -423,8 +431,8 @@ describe("T-KB-11 click and Enter open the row, with the exclusions (R-PRO-24, Â
     expect(interactionOf(api).getOpenRow()).toBe("r3");
     expect(rowOf("r3").getAttribute("aria-current")).toBe("true");
     expect(rowOf("r3").classList.contains("bmesh-row-open")).toBe(true);
-    expect(api.getSnapshot().selection).toMatchObject({ kind: "explicit" });
-    expect((api.getSnapshot().selection as unknown as { rowIds: Set<string> }).rowIds.size).toBe(0);
+    expect(api.getSelection().base).toBe("none");
+    expect(api.getSelection().include.size).toBe(0);
     // Opening another row moves the marker.
     await act(async () => {
       fireEvent.click(cellOf("r5", "amount"), { detail: 1 });
@@ -447,26 +455,18 @@ describe("T-KB-11 click and Enter open the row, with the exclusions (R-PRO-24, Â
 
     // A multi-cell range suppresses opening; a single-cell range does not.
     await act(async () => {
-      api.setSelection({
-        kind: "explicit",
-        rowIds: new Set(),
-        ranges: [
-          { anchor: { rowId: "r1", columnId: "name" }, focus: { rowId: "r2", columnId: "amount" } },
-        ],
-      });
+      api.setCellRanges([
+        { anchor: { rowId: "r1", columnId: "name" }, focus: { rowId: "r2", columnId: "amount" } },
+      ]);
     });
     await act(async () => {
       fireEvent.click(cellOf("r7", "amount"), { detail: 1 });
     });
     expect(events).toEqual([]);
     await act(async () => {
-      api.setSelection({
-        kind: "explicit",
-        rowIds: new Set(),
-        ranges: [
-          { anchor: { rowId: "r1", columnId: "name" }, focus: { rowId: "r1", columnId: "name" } },
-        ],
-      });
+      api.setCellRanges([
+        { anchor: { rowId: "r1", columnId: "name" }, focus: { rowId: "r1", columnId: "name" } },
+      ]);
     });
     await act(async () => {
       fireEvent.click(cellOf("r7", "amount"), { detail: 1 });
@@ -501,9 +501,7 @@ describe("T-KB-11 click and Enter open the row, with the exclusions (R-PRO-24, Â
       fireEvent.click(cellOf("r2", "amount"), { detail: 1 });
     });
     expect(events).toEqual([]);
-    expect(
-      (mounted.api.getSnapshot().selection as unknown as { rowIds: Set<string> }).rowIds,
-    ).toEqual(new Set(["r2"]));
+    expect([...mounted.api.getSelection().include.keys()]).toEqual(["r2"]);
   });
 });
 
@@ -609,7 +607,7 @@ describe("T-KB-14 focus after delete or refresh (INV-12, E-132)", () => {
 describe("T-KB-16 a context menu preserves the selection (D-22, E-69)", () => {
   const selectionIds = (api: GridApi<Item>): string[] => {
     const selection = api.getSnapshot().selection;
-    return selection.kind === "explicit" ? [...selection.rowIds].sort() : [];
+    return selection.base === "none" ? [...selection.include.keys()].sort() : [];
   };
 
   it("right-click on an unselected row leaves an explicit selection unchanged and notifies", async () => {
@@ -617,7 +615,7 @@ describe("T-KB-16 a context menu preserves the selection (D-22, E-69)", () => {
     const menus: { rowId: string; columnId: string }[] = [];
     api.events.cellContextMenu.subscribe((event) => menus.push(event));
     await act(async () => {
-      api.setSelection({ kind: "explicit", rowIds: new Set(["r1", "r2"]) });
+      api.setSelection(Sel.fromIds(["r1", "r2"]));
     });
     const before = api.getSnapshot().selection;
     await act(async () => {
@@ -630,11 +628,7 @@ describe("T-KB-16 a context menu preserves the selection (D-22, E-69)", () => {
 
   it("right-click leaves an all-matching (filter-described) selection untouched", async () => {
     const { api } = await mountItems();
-    const all = {
-      kind: "all-matching" as const,
-      scope: {},
-      excludedRowIds: new Set<string>(),
-    };
+    const all = Sel.selectAll(Sel.empty({}, []));
     await act(async () => {
       api.setSelection(all);
     });
@@ -643,7 +637,7 @@ describe("T-KB-16 a context menu preserves the selection (D-22, E-69)", () => {
       fireEvent.contextMenu(cellOf("r6", "amount"));
     });
     expect(api.getSnapshot().selection).toBe(before);
-    expect(api.getSnapshot().selection.kind).toBe("all-matching");
+    expect(api.getSnapshot().selection.base).toBe("all");
   });
 
   it("the keyboard (ContextMenu, Shift+F10) opens the menu without touching the selection", async () => {
@@ -651,7 +645,7 @@ describe("T-KB-16 a context menu preserves the selection (D-22, E-69)", () => {
     const menus: string[] = [];
     api.events.cellContextMenu.subscribe((event) => menus.push(event.rowId));
     await act(async () => {
-      api.setSelection({ kind: "explicit", rowIds: new Set(["r1"]) });
+      api.setSelection(Sel.fromIds(["r1"]));
     });
     const before = api.getSnapshot().selection;
     await focusCell("r4", "amount");
@@ -668,7 +662,7 @@ describe("T-KB-16 a context menu preserves the selection (D-22, E-69)", () => {
       interaction: { contextMenuSelection: "select-if-unselected" },
     });
     await act(async () => {
-      api.setSelection({ kind: "explicit", rowIds: new Set(["r1"]) });
+      api.setSelection(Sel.fromIds(["r1"]));
     });
     await act(async () => {
       fireEvent.contextMenu(cellOf("r5", "amount"));

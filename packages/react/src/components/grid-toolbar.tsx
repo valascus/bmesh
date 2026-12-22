@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useMemo, useReducer } from "react";
 import type { BulkAction, GridApi } from "@bmesh/core";
-import { getSelectedRowCount, resolveBulkActionState } from "@bmesh/core";
+import { resolveBulkActionState } from "@bmesh/core";
 import { createActionRunner } from "../interactions/action-runner";
 import { readMessage } from "../i18n/read-message";
 import { formatLiveAnnouncement } from "../interactions/live-announcements";
@@ -22,6 +22,13 @@ export interface BMeshToolbarProps<TRow> {
   renderEnd?: (context: GridToolbarContext<TRow>) => ReactNode;
 }
 
+const selectionCountOf = <TRow,>(api: GridApi<TRow>) => {
+  const { value, precision } = api.getSelectionCount();
+  return precision === "unknown"
+    ? { count: undefined, precision: "none" as const }
+    : { count: value, precision };
+};
+
 export const BMeshToolbar = <TRow,>({
   api,
   bulkActions = [],
@@ -33,10 +40,10 @@ export const BMeshToolbar = <TRow,>({
   const snapshot = useGridSelector(
     api,
     (current) => ({
+      ...selectionCountOf(api),
       messages: current.messages,
       locale: current.locale,
       selection: current.selection,
-      totalCount: current.totalCount,
       columnFilters: current.columnFilters,
       columnLayout: current.columnLayout,
     }),
@@ -49,16 +56,15 @@ export const BMeshToolbar = <TRow,>({
     [api],
   );
   const messages: MessageReader = (key, fallback) => readMessage(snapshot.messages, key, fallback);
-  const precision = api.getCapabilities().totalCount;
-  const { count } = getSelectedRowCount(snapshot.selection, snapshot.totalCount, precision);
+  const { count, precision } = snapshot;
   const ctxRow = { gridApi: api, refresh: () => api.refresh(), closeMenu: () => {} };
 
   const selection: GridToolbarSelectionContext<TRow> = {
     selection: snapshot.selection,
     count,
-    precision: snapshot.selection.kind === "explicit" ? "exact" : precision,
-    isAllMatching: snapshot.selection.kind === "all-matching",
-    clear: () => api.setSelection({ kind: "explicit", rowIds: new Set() }),
+    precision,
+    isAllMatching: snapshot.selection.base === "all",
+    clear: () => api.clearSelection(),
   };
 
   const context: GridToolbarContext<TRow> = {

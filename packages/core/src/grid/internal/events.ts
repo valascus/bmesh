@@ -15,17 +15,23 @@ import {
   type RowClickEvent,
   type RowContextMenuEvent,
   type RowFocusEvent,
+  type CellRangesChangeEvent,
   type SelectionChangeEvent,
+  type SelectionNarrowedEvent,
+  type SelectionPrunedEvent,
   type SortChangeEvent,
 } from "../events";
 import type { GridApi } from "../grid-api";
 
-/** The grid's 16 event channels, keyed by their `GridApi["events"]` name. */
+/** The grid's event channels, keyed by their `GridApi["events"]` name. */
 export interface GridEventChannels<TRow> {
   readonly rowClick: Channel<RowClickEvent>;
   readonly rowFocus: Channel<RowFocusEvent<TRow>>;
   readonly scroll: Channel<GridScrollEvent>;
   readonly selectionChange: Channel<SelectionChangeEvent<TRow>>;
+  readonly selectionNarrowed: Channel<SelectionNarrowedEvent>;
+  readonly selectionPruned: Channel<SelectionPrunedEvent>;
+  readonly cellRangesChange: Channel<CellRangesChangeEvent>;
   readonly sortChange: Channel<SortChangeEvent<TRow>>;
   readonly groupByChange: Channel<GroupByChangeEvent<TRow>>;
   readonly aggregationsChange: Channel<AggregationsChangeEvent<TRow>>;
@@ -47,6 +53,9 @@ export const createGridEventChannels = <TRow>(): GridEventChannels<TRow> => ({
   rowFocus: createChannel<RowFocusEvent<TRow>>(),
   scroll: createChannel<GridScrollEvent>(),
   selectionChange: createChannel<SelectionChangeEvent<TRow>>(),
+  selectionNarrowed: createChannel<SelectionNarrowedEvent>(),
+  selectionPruned: createChannel<SelectionPrunedEvent>(),
+  cellRangesChange: createChannel<CellRangesChangeEvent>(),
   sortChange: createChannel<SortChangeEvent<TRow>>(),
   groupByChange: createChannel<GroupByChangeEvent<TRow>>(),
   aggregationsChange: createChannel<AggregationsChangeEvent<TRow>>(),

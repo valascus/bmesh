@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createGrid, type GridApi } from "@bmesh/core";
+import { Sel, createGrid, scopedSelection, type GridApi } from "@bmesh/core";
 import { createManualScheduler, type ManualScheduler } from "@bmesh/core/testing";
 import { makeCountingAdapter, testGetRowId, type TestRow } from "../hooks/test-adapters";
 import { gridSourceOf } from "./grid-source";
@@ -15,7 +15,13 @@ const drain = async (scheduler: ManualScheduler): Promise<void> => {
 const startedGrid = async (): Promise<{ api: GridApi<TestRow>; scheduler: ManualScheduler }> => {
   const scheduler = createManualScheduler();
   const { adapter } = makeCountingAdapter();
-  const api = createGrid<TestRow>({ adapter, getRowId: testGetRowId, rowHeight: 32, scheduler });
+  const api = createGrid<TestRow>({
+    selection: scopedSelection(),
+    adapter,
+    getRowId: testGetRowId,
+    rowHeight: 32,
+    scheduler,
+  });
   api.setViewport({ scrollTop: 0, containerHeight: 320, containerWidth: 600 });
   await drain(scheduler);
   return { api, scheduler };
@@ -53,7 +59,7 @@ describe("gridSourceOf (snapshot adapter)", () => {
     expect(before.windowRowIds[0]).toBe("0");
 
     // Selection and focus change the snapshot but not the structure.
-    api.setSelection({ kind: "explicit", rowIds: new Set(["1"]) });
+    api.setSelection(Sel.fromIds(["1"]));
     await drain(scheduler);
     expect(source.getStructure()).toBe(before);
     expect(structureCalls).not.toHaveBeenCalled();
@@ -93,7 +99,7 @@ describe("gridSourceOf (snapshot adapter)", () => {
 
     // A selection and a horizontal scroll in one frame: both arrive.
     api.setViewport({ scrollLeft: 60 });
-    api.setSelection({ kind: "explicit", rowIds: new Set(["1"]) });
+    api.setSelection(Sel.fromIds(["1"]));
     await drain(scheduler);
     expect(calls.row).toHaveBeenCalledTimes(1);
     expect(calls.chrome).toHaveBeenCalled();
@@ -111,7 +117,7 @@ describe("gridSourceOf (snapshot adapter)", () => {
     const off2 = source.subscribeRowState("2", row2);
     const state2 = source.getRowState("2");
 
-    api.setSelection({ kind: "explicit", rowIds: new Set(["1"]) });
+    api.setSelection(Sel.fromIds(["1"]));
     await drain(scheduler);
     expect(row1).toHaveBeenCalledTimes(1);
     expect(row2).not.toHaveBeenCalled();
@@ -141,7 +147,7 @@ describe("gridSourceOf (snapshot adapter)", () => {
     expect(state.openRowId).toBeUndefined();
     expect(state.windowRowIds).toBe(source.getStructure().windowRowIds);
 
-    api.setSelection({ kind: "explicit", rowIds: new Set(["3", "4"]) });
+    api.setSelection(Sel.fromIds(["3", "4"]));
     await drain(scheduler);
     const next = source.getSelectorState();
     expect(next).not.toBe(state);

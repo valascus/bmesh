@@ -1,8 +1,10 @@
+import { EMPTY_SELECTION_STATE, Sel } from "../selection/sel";
 import { describe, expect, it } from "vitest";
 import { Operator } from "../filtering/operators";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { createManualScheduler } from "../testing/manual-scheduler";
-import { createGrid, GridConfigError } from "./create-grid";
+import { createSelectingGrid as createGrid } from "../testing/selecting-grid";
+import { GridConfigError } from "./create-grid";
 import type { DetailExpansionChangeEvent, GridScrollEvent } from "./events";
 
 interface Row {
@@ -284,7 +286,7 @@ describe("createGrid state mutators", () => {
       scheduler,
     });
     await drain(scheduler);
-    grid.setSelection({ kind: "explicit", rowIds: new Set(["1"]) });
+    grid.setSelection(Sel.fromIds(["1"]));
 
     const r = grid.applyState(
       {
@@ -297,9 +299,9 @@ describe("createGrid state mutators", () => {
     expect(grid.getSnapshot().columnLayout.widths.amount).toBe(180);
     // selection key absent -> left untouched.
     const selection = grid.getSnapshot().selection;
-    expect(selection.kind).toBe("explicit");
-    if (selection.kind === "explicit") {
-      expect(selection.rowIds.has("1")).toBe(true);
+    expect(selection.base).toBe("none");
+    if (selection.base === "none") {
+      expect(selection.include.has("1")).toBe(true);
     }
     grid.destroy();
   });
@@ -355,11 +357,14 @@ describe("createGrid state mutators", () => {
       scheduler: createManualScheduler(),
       enabled: false,
     });
-    grid.setSelection({ kind: "explicit", rowIds: new Set(["1", "2"]) });
+    grid.setSelection(Sel.fromIds(["1", "2"]));
     const state = grid.getState();
-    expect(state.selection.kind).toBe("explicit");
-    if (state.selection.kind === "explicit") {
-      expect(Array.isArray(state.selection.rowIds)).toBe(true);
+    expect(state.selection.base).toBe("none");
+    if (state.selection.base === "none") {
+      expect(state.selection.include).toEqual([
+        ["1", null],
+        ["2", null],
+      ]);
     }
     grid.destroy();
   });
@@ -705,11 +710,7 @@ describe("createGrid state mutators", () => {
       enabled: false,
     });
 
-    const r = grid.setSelection({
-      kind: "all-matching",
-      scope: {},
-      excludedRowIds: new Set(),
-    });
+    const r = grid.setSelection(Sel.selectAll(Sel.empty<Row>({}, [])));
 
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error.kind).toBe("validation");
@@ -743,7 +744,7 @@ describe("createGrid state mutators", () => {
     });
 
     expect(r.ok).toBe(true);
-    expect(grid.getSnapshot().selection.kind).toBe("explicit");
+    expect(grid.getSnapshot().selection.base).toBe("none");
     grid.destroy();
   });
 
@@ -1063,19 +1064,13 @@ describe("createGrid all-matching selection scope", () => {
     };
     // T0.3: an all-matching scope is only accepted when its filter equals the active filter.
     grid.setFilter(filter);
-    expect(
-      grid.setSelection({ kind: "all-matching", scope: { filter }, excludedRowIds: new Set() }).ok,
-    ).toBe(true);
+    expect(grid.setSelection(Sel.selectAll(Sel.empty<Row>({ filter }, []))).ok).toBe(true);
     let emissions = 0;
     grid.events.selectionChange.subscribe(() => {
       emissions += 1;
     });
     // Same scope filter, structurally re-created: no change emitted.
-    grid.setSelection({
-      kind: "all-matching",
-      scope: { filter: { ...filter } },
-      excludedRowIds: new Set(),
-    });
+    grid.setSelection(Sel.selectAll(Sel.empty<Row>({ filter: { ...filter } }, [])));
     expect(emissions).toBe(0);
     grid.destroy();
   });
@@ -1161,11 +1156,11 @@ describe("createGrid applyState partial clearing rule", () => {
 
   it("clears selection to empty explicit when selection is present-with-undefined", () => {
     const { grid } = setup();
-    grid.setSelection({ kind: "explicit", rowIds: new Set(["0", "1"]) });
+    grid.setSelection(Sel.fromIds(["0", "1"]));
     expect(grid.applyState({ selection: undefined }, { partial: true }).ok).toBe(true);
     const sel = grid.getState().selection;
-    expect(sel.kind).toBe("explicit");
-    if (sel.kind === "explicit") expect(sel.rowIds).toEqual([]);
+    expect(sel.base).toBe("none");
+    if (sel.base === "none") expect(sel.include).toEqual([]);
     grid.destroy();
   });
 
@@ -1313,11 +1308,7 @@ describe("createGrid all-matching ingress filter equality (T0.3)", () => {
     const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
     await drain(scheduler);
     grid.setFilter(filterA);
-    const result = grid.setSelection({
-      kind: "all-matching",
-      scope: { filter: filterB },
-      excludedRowIds: new Set(),
-    });
+    const result = grid.setSelection(Sel.selectAll(Sel.empty<Row>({ filter: filterB }, [])));
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.kind).toBe("validation");
     grid.destroy();
@@ -1329,11 +1320,7 @@ describe("createGrid all-matching ingress filter equality (T0.3)", () => {
     const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
     await drain(scheduler);
     grid.setFilter(filterA);
-    const result = grid.setSelection({
-      kind: "all-matching",
-      scope: { filter: filterA },
-      excludedRowIds: new Set(),
-    });
+    const result = grid.setSelection(Sel.selectAll(Sel.empty<Row>({ filter: filterA }, [])));
     expect(result.ok).toBe(true);
     grid.destroy();
   });
@@ -1346,10 +1333,10 @@ describe("createGrid all-matching ingress filter equality (T0.3)", () => {
     // Establish a real all-matching selection over filterA so the prior selection is non-empty.
     grid.setFilter(filterA);
     grid.selectAllMatching();
-    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
+    expect(grid.getSnapshot().selection.base).toBe("all");
     const events: { source: string; kind: string }[] = [];
     grid.events.selectionChange.subscribe((e) =>
-      events.push({ source: e.source, kind: e.selection.kind }),
+      events.push({ source: e.source, kind: e.selection.base }),
     );
     // Restore: active filter becomes filterB, but the restored selection scope carries filterA
     // -> mismatch -> auto-clear to empty explicit, emitting source 'view-change'.
@@ -1363,8 +1350,8 @@ describe("createGrid all-matching ingress filter equality (T0.3)", () => {
       selection: { kind: "all-matching", scope: { filter: filterA }, excludedRowIds: [] },
     });
     expect(result.ok).toBe(true);
-    expect(grid.getSnapshot().selection.kind).toBe("explicit");
-    expect(events.some((e) => e.source === "view-change" && e.kind === "explicit")).toBe(true);
+    expect(grid.getSnapshot().selection.base).toBe("none");
+    expect(events.some((e) => e.source === "view-change" && e.kind === "none")).toBe(true);
     grid.destroy();
   });
 
@@ -1383,7 +1370,7 @@ describe("createGrid all-matching ingress filter equality (T0.3)", () => {
       selection: { kind: "all-matching", scope: { filter: filterB }, excludedRowIds: [] },
     });
     expect(result.ok).toBe(true);
-    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
+    expect(grid.getSnapshot().selection.base).toBe("all");
     grid.destroy();
   });
 });
@@ -1395,7 +1382,7 @@ describe("createGrid default-state + normalized-column introspection", () => {
     expect(state.version).toBe(3);
     expect(state.columns.order).toEqual(grid.getNormalizedColumns().map((c) => c.id));
     expect(state.sort).toEqual([]);
-    expect(state.selection).toEqual({ kind: "explicit", rowIds: [] });
+    expect(state.selection).toEqual(EMPTY_SELECTION_STATE);
     grid.destroy();
   });
 });

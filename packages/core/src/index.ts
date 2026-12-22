@@ -240,7 +240,10 @@ export type {
   RowClickEvent,
   RowContextMenuEvent,
   RowFocusEvent,
+  CellRangesChangeEvent,
   SelectionChangeEvent,
+  SelectionNarrowedEvent,
+  SelectionPrunedEvent,
   SortChangeEvent,
 } from "./grid/events";
 export type {
@@ -261,6 +264,8 @@ export type {
   GridStateV2,
   GridStateV3,
   PersistedGridState,
+  SavedGridState,
+  WithSavedSelection,
 } from "./grid/grid-state";
 export { migrateGridState } from "./grid/grid-state";
 export type {
@@ -368,29 +373,33 @@ export type {
   PatchObserver,
 } from "./live/patch";
 export type {
-  AllMatchingScope,
   CellRef,
   FocusedCell,
   GridStateSelection,
+  LegacyGridStateSelection,
   RangeSelection,
-  SelectedRowCount,
-  Selection,
 } from "./selection/selection";
-export {
-  deserializeSelection,
-  getSelectedRowCount,
-  isRowSelected,
-  serializeSelection,
-} from "./selection/selection";
-export { buildAllMatchingScope } from "./selection/all-matching-scope";
 export { Sel, unionSelections } from "./selection/sel";
+export { toggleGroupSelection } from "./selection/group-selection";
+export { materialiseSelection } from "./selection/materialise";
+export type { MaterialiseOptions, MaterialiseResult } from "./selection/materialise";
+export { getSelectionSummary, peekSelectionSummary } from "./selection/selection-summary";
+export type { SelectionSummaryOptions } from "./selection/selection-summary";
+export { library as defaultSelectionPolicy } from "./selection/sel";
+export { scopedSelection } from "./selection/selection-store";
+export type {
+  SelectionCount,
+  SelectionModel,
+  SelectRowsOptions,
+} from "./selection/selection-store";
 export type {
   GroupRule,
   QueryScope,
-  Selection as ScopedSelection,
+  Selection,
   SelectionDroppedPart,
   SelectionGroupNode,
   SelectionIdEntry,
+  SelectionIdRef,
   SelectionPolicy,
   SelectionPolicyFacet,
   SelectionQueryChangeResult,
@@ -411,7 +420,12 @@ export {
   pathKeyDepth,
   ROOT_PATH_KEY,
 } from "./group-tree/path-key";
-export type { GroupKey, GroupPath, PathKey as GroupPathKey } from "./group-tree/path-key";
+export type {
+  GroupKey,
+  GroupPath,
+  /** @deprecated Use `PathKey`. Kept for one release (master plan §7 naming table). */
+  PathKey as GroupPathKey,
+} from "./group-tree/path-key";
 /**
  * Pure group tree (master plan §7.2, D-9): paged group nodes keyed by path key, per-level
  * expansion with O(1) expand-all, `group-update` patches, count-0 removal (INV-16) and the slot
@@ -442,7 +456,6 @@ export type {
   GroupUpdatePatch,
   NodeStatus as GroupTreeNodeStatus,
 } from "./group-tree/group-tree";
-export type { AllMatchingScopeInput } from "./selection/all-matching-scope";
 export { createRequestScheduler, SchedulerCancelledError } from "./fetch/request-scheduler";
 export type { RequestScheduler, ScheduleOptions } from "./fetch/request-scheduler";
 /**

@@ -1,6 +1,6 @@
 import type { AggregationClause, FilterExpr, GroupClause, SortClause } from "../../adapter/query";
 import type { ColumnFilterModel, ColumnFiltersState } from "../../filtering/column-filter-model";
-import type { AllMatchingScope, RangeSelection, Selection } from "../../selection/selection";
+import type { Selection } from "../../selection/sel";
 import {
   canonicalFilterKey,
   encodeAggregations,
@@ -70,33 +70,6 @@ export const uniqueStrings = (values: readonly string[]): string[] => {
   return result;
 };
 
-export const stringSetsEqual = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => {
-  if (a.size !== b.size) return false;
-  for (const value of a) {
-    if (!b.has(value)) return false;
-  }
-  return true;
-};
-
-export const rangesEqual = (
-  a: readonly RangeSelection[] | undefined,
-  b: readonly RangeSelection[] | undefined,
-): boolean => {
-  const left = a ?? [];
-  const right = b ?? [];
-  if (left.length !== right.length) return false;
-  return left.every((range, index) => {
-    const other = right[index];
-    return (
-      other !== undefined &&
-      range.anchor.rowId === other.anchor.rowId &&
-      range.anchor.columnId === other.anchor.columnId &&
-      range.focus.rowId === other.focus.rowId &&
-      range.focus.columnId === other.focus.columnId
-    );
-  });
-};
-
 export const columnFilterModelsEqual = (
   a: ColumnFilterModel | undefined,
   b: ColumnFilterModel | undefined,
@@ -156,25 +129,23 @@ export const filtersCanonicallyEqual = <TRow>(
   return left.ok && right.ok && left.value === right.value;
 };
 
-export const allMatchingScopesEqual = <TRow>(
-  a: AllMatchingScope<TRow>,
-  b: AllMatchingScope<TRow>,
-): boolean => filtersCanonicallyEqual(a.filter, b.filter);
+const sameKeys = (a: ReadonlyMap<string, unknown>, b: ReadonlyMap<string, unknown>): boolean => {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const key of a.keys()) if (!b.has(key)) return false;
+  return true;
+};
 
+/** The same rows are selected in the same way; recorded paths and counts may differ. */
 export const selectionsEqual = <TRow>(a: Selection<TRow>, b: Selection<TRow>): boolean => {
   if (a === b) return true;
-  if (a.kind === "explicit" && b.kind === "explicit") {
-    return (
-      stringSetsEqual(a.rowIds, b.rowIds) &&
-      rangesEqual(a.ranges, b.ranges) &&
-      a.rowAnchorId === b.rowAnchorId
-    );
+  if (a.base !== b.base || !sameKeys(a.include, b.include) || !sameKeys(a.exclude, b.exclude)) {
+    return false;
   }
-  if (a.kind === "all-matching" && b.kind === "all-matching") {
-    return (
-      stringSetsEqual(a.excludedRowIds, b.excludedRowIds) &&
-      allMatchingScopesEqual(a.scope, b.scope)
-    );
-  }
-  return false;
+  if (!sameKeys(a.rules, b.rules) || a.range !== b.range) return false;
+  for (const [key, rule] of a.rules) if (rule.mode !== b.rules.get(key)?.mode) return false;
+  return (
+    (a.base === "none" && a.rules.size === 0) ||
+    filtersCanonicallyEqual(a.scope.filter, b.scope.filter)
+  );
 };

@@ -1,6 +1,6 @@
 import type { Operator } from "../filtering/operators";
 import type { GridApi } from "../grid/grid-api";
-import type { Selection } from "../selection/selection";
+import type { Selection } from "../selection/sel";
 
 export type ColumnType =
   | "number"

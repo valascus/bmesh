@@ -1,3 +1,4 @@
+import { Sel } from "@bmesh/core";
 import { Profiler, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Adapter, GridApi } from "@bmesh/core";
@@ -157,7 +158,7 @@ const host: PerfHost = {
       const selection = api?.getSnapshot().selection;
       const allSelected = selection?.kind === "all-matching";
       if (allSelected) {
-        api?.setSelection({ kind: "explicit", rowIds: new Set() });
+        api?.setSelection(Sel.fromIds([]));
         return;
       }
       viewport()?.dispatchEvent(

@@ -1,5 +1,4 @@
 import type { GridApi } from "@bmesh/core";
-import { isRowSelected } from "@bmesh/core";
 import type { MouseEvent } from "react";
 
 const anchorOf = (event: MouseEvent<HTMLElement>, element: Element = event.currentTarget) => {
@@ -12,12 +11,9 @@ export const handleRowContextMenu = <TRow>(
   rowId: string,
   event: MouseEvent<HTMLElement>,
 ): void => {
-  const selection = api.getSnapshot().selection;
-  // Right-click on a genuinely unselected row selects it; an all-matching row that already
-  // includes this id is left untouched so the bulk scope is not demoted.
-  if (!isRowSelected(selection, rowId)) {
-    api.setSelection({ kind: "explicit", rowIds: new Set([rowId]), rowAnchorId: rowId });
-  }
+  // Right-click on a genuinely unselected row selects it; a select-all that already includes this
+  // id is left untouched so the bulk scope is not demoted.
+  if (!api.isRowSelected(rowId)) api.selectRows([rowId], { replace: true });
   const handled = api._notifyContextMenu({ target: "row", rowId, anchor: anchorOf(event) });
   if (handled) event.preventDefault();
 };
@@ -31,10 +27,7 @@ export const handleCellContextMenu = <TRow>(
    *  handler passes the resolved cell element). */
   cellElement?: Element,
 ): void => {
-  const selection = api.getSnapshot().selection;
-  if (!isRowSelected(selection, rowId)) {
-    api.setSelection({ kind: "explicit", rowIds: new Set([rowId]), rowAnchorId: rowId });
-  }
+  if (!api.isRowSelected(rowId)) api.selectRows([rowId], { replace: true });
   const handled = api._notifyContextMenu({
     target: "cell",
     rowId,

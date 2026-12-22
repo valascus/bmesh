@@ -1,6 +1,7 @@
 import type { Query } from "../adapter/query";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
 import type { ExpansionDefault } from "../group-tree/group-tree";
+import type { SerializedSelection } from "../selection/sel";
 import type { GridStateSelection } from "../selection/selection";
 
 interface GridStateBase<TRow> {
@@ -20,8 +21,13 @@ interface GridStateBase<TRow> {
   groupBy?: Query<TRow>["groupBy"];
   expandedGroups: readonly string[];
   expandedDetail: readonly string[];
-  selection: GridStateSelection<TRow>;
+  selection: SerializedSelection;
 }
+
+/** A state as saved: its selection may still have the form used before the scoped model. */
+export type WithSavedSelection<TRow, TState> = Omit<TState, "selection"> & {
+  selection: GridStateSelection<TRow>;
+};
 
 export type GridStateV1<TRow> = Omit<GridStateV2<TRow>, "version" | "columnFilters"> & {
   version: 1;
@@ -44,9 +50,14 @@ export type GridStateV3<TRow> = GridStateBase<TRow> & {
 };
 
 export type GridState<TRow> = GridStateV3<TRow>;
-export type PersistedGridState<TRow> = GridStateV1<TRow> | GridStateV2<TRow> | GridStateV3<TRow>;
+export type PersistedGridState<TRow> =
+  | WithSavedSelection<TRow, GridStateV1<TRow>>
+  | WithSavedSelection<TRow, GridStateV2<TRow>>
+  | WithSavedSelection<TRow, GridStateV3<TRow>>;
+/** The current version, with the selection still as saved (the grid restores it under its query). */
+export type SavedGridState<TRow> = WithSavedSelection<TRow, GridStateV3<TRow>>;
 
-export const migrateGridState = <TRow>(state: PersistedGridState<TRow>): GridStateV3<TRow> => {
+export const migrateGridState = <TRow>(state: PersistedGridState<TRow>): SavedGridState<TRow> => {
   if (state.version === 3) return state;
   const { aggregations: _ignored, ...legacyState } = state as PersistedGridState<TRow> & {
     aggregations?: unknown;
@@ -70,7 +81,7 @@ type ClearablePatch<T> = {
  * are each independently clearable.
  */
 export type ClearableGridStatePatch<TRow> = ClearablePatch<
-  Omit<GridState<TRow>, "version" | "columns">
+  Omit<SavedGridState<TRow>, "version" | "columns">
 > & {
   columns?: ClearablePatch<GridState<TRow>["columns"]> | undefined;
 };

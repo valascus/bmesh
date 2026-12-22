@@ -1,3 +1,4 @@
+import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import { describe, expect, it } from "vitest";
 import { Operator } from "../filtering/operators";
 import {
@@ -19,7 +20,7 @@ const baseV1 = (): GridStateV1<Row> => ({
   sort: undefined,
   expandedGroups: [],
   expandedDetail: [],
-  selection: { kind: "explicit", rowIds: [] },
+  selection: EMPTY_SELECTION_STATE,
 });
 
 describe("migrateGridState", () => {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { defaultInMemoryCapabilities, InMemoryAdapter, type GridApi } from "@bmesh/core";
+import { Sel, defaultInMemoryCapabilities, InMemoryAdapter, type GridApi } from "@bmesh/core";
 import { BMesh } from "./bmesh";
 
 interface Row {
@@ -49,10 +49,11 @@ const makeApi = (): GridApi<Row> => {
       totalWidth: 120,
     },
     highlights: new Map<string, ReadonlySet<string>>(),
-    selection: { kind: "explicit" as const, rowIds: new Set<string>() },
+    selection: Sel.fromIds([]),
   };
   return {
     subscribe: () => () => {},
+    getSelectionCount: () => ({ value: 0, precision: "exact" as const }),
     getSnapshot: () => snapshot,
     getCapabilities: () => defaultInMemoryCapabilities(),
     subscribeCell: () => () => {},
@@ -73,6 +74,7 @@ const makeApi = (): GridApi<Row> => {
       rowFocus: { subscribe: () => () => {} },
       scroll: { subscribe: () => () => {} },
       selectionChange: { subscribe: () => () => {} },
+      cellRangesChange: { subscribe: () => () => {} },
       sortChange: { subscribe: () => () => {} },
       diagnostic: { subscribe: () => () => {} },
       warning: { subscribe: () => () => {} },

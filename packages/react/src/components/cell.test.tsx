@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  isRowSelected,
+  Sel,
   type GridApi,
   type GridSnapshot,
   type NormalizedColumn,
@@ -48,7 +48,7 @@ const makeSnapshotBase = (): GridSnapshot<Row> => ({
     totalWidth: 120,
   },
   highlights: new Map(),
-  selection: { kind: "explicit" as const, rowIds: new Set<string>() } as Selection<Row>,
+  selection: Sel.fromIds([]) as Selection<Row>,
 });
 
 const makeSnapshot = (overrides: Partial<ReturnType<typeof makeSnapshotBase>> = {}) => ({
@@ -59,6 +59,7 @@ const makeSnapshot = (overrides: Partial<ReturnType<typeof makeSnapshotBase>> = 
 const makeApi = (overrides: Partial<GridApi<Row>> = {}): GridApi<Row> =>
   ({
     subscribe: () => () => {},
+    getSelectionCount: () => ({ value: 0, precision: "exact" as const }),
     getSnapshot: makeSnapshot,
     subscribeCell: () => () => {},
     subscribeRow: () => () => {},
@@ -74,6 +75,7 @@ const makeApi = (overrides: Partial<GridApi<Row>> = {}): GridApi<Row> =>
       rowFocus: { subscribe: () => () => {} },
       scroll: { subscribe: () => () => {} },
       selectionChange: { subscribe: () => () => {} },
+      cellRangesChange: { subscribe: () => () => {} },
       sortChange: { subscribe: () => () => {} },
       diagnostic: { subscribe: () => () => {} },
     },
@@ -94,10 +96,10 @@ const cellStateFor = (
   rangeMembershipPredicates: readonly RangeMembershipPredicate[],
 ) => ({
   isFocused: snapshot.focusedCell?.rowId === "r1" && snapshot.focusedCell.columnId === column.id,
-  isRowSelected: isRowSelected(snapshot.selection, "r1"),
-  isInRangeSelection:
-    snapshot.selection.kind === "explicit" &&
-    rangeMembershipPredicates.some((isInRange) => isInRange({ rowId: "r1", columnId: column.id })),
+  isRowSelected: Sel.isSelected(snapshot.selection, "r1", null),
+  isInRangeSelection: rangeMembershipPredicates.some((isInRange) =>
+    isInRange({ rowId: "r1", columnId: column.id }),
+  ),
 });
 
 const interactions: GridInteractionHandlers = {
@@ -227,16 +229,13 @@ describe("<Cell> render precedence", () => {
       getSnapshot: () =>
         makeSnapshot({
           focusedCell: { rowId: "r1", columnId: "amount" },
-          selection: {
-            kind: "explicit",
-            rowIds: new Set(["r1"]),
-            ranges: [
-              {
-                anchor: { rowId: "r1", columnId: "amount" },
-                focus: { rowId: "r1", columnId: "amount" },
-              },
-            ],
-          },
+          selection: Sel.fromIds(["r1"]),
+          cellRanges: [
+            {
+              anchor: { rowId: "r1", columnId: "amount" },
+              focus: { rowId: "r1", columnId: "amount" },
+            },
+          ],
         }),
     });
 
@@ -258,7 +257,11 @@ describe("<Cell> render precedence", () => {
 
   it("marks a cell selected when an all-matching selection includes its data row", () => {
     const snapshot = makeSnapshot({
-      selection: { kind: "all-matching", scope: {}, excludedRowIds: new Set(["other"]) },
+      selection: Sel.setIds(
+        Sel.selectAll(Sel.empty({}, [])),
+        ["other"].map((id) => ({ id, parent: null })),
+        false,
+      ),
     });
     const api = makeApi({ getSnapshot: () => snapshot });
     renderCell(api, schemaColumn, {}, snapshot);

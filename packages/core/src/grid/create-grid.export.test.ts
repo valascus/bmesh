@@ -1,10 +1,11 @@
+import { Sel } from "../selection/sel";
 import { describe, expect, it } from "vitest";
 import type { ColumnDef } from "../columns/column-def";
 import type { FilterExpr } from "../adapter/query";
 import { Operator } from "../filtering/operators";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { createManualScheduler } from "../testing/manual-scheduler";
-import { createGrid } from "./create-grid";
+import { createSelectingGrid as createGrid } from "../testing/selecting-grid";
 
 interface Row {
   id: string;
@@ -111,7 +112,7 @@ describe("exportData", () => {
   // (a) An EXPLICIT selection drives the export through the adapter via request.selection.rowIds.
   it("selection scope with an explicit selection exports only the selected rows", async () => {
     const { grid } = await makeGrid();
-    const set = grid.setSelection({ kind: "explicit", rowIds: new Set(["1", "3"]) });
+    const set = grid.setSelection(Sel.fromIds(["1", "3"]));
     expect(set.ok).toBe(true);
 
     const result = await grid.exportData({ format: "csv", scope: "selection" });
@@ -138,11 +139,13 @@ describe("exportData", () => {
     grid.setFilter(filter);
     await drain(scheduler);
     // Scope filter equals the active filter, so setSelection accepts the all-matching selection.
-    const set = grid.setSelection({
-      kind: "all-matching",
-      scope: { filter },
-      excludedRowIds: new Set(["1"]),
-    });
+    const set = grid.setSelection(
+      Sel.setIds(
+        Sel.selectAll(Sel.empty<Row>({ filter }, [])),
+        ["1"].map((id) => ({ id, parent: null })),
+        false,
+      ),
+    );
     expect(set.ok).toBe(true);
 
     const result = await grid.exportData({ format: "csv", scope: "selection" });
@@ -173,7 +176,7 @@ describe("exportData", () => {
     grid.setFilter(filterBreak);
     await drain(scheduler);
     expect(grid.selectAllMatching().ok).toBe(true);
-    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
+    expect(grid.getSnapshot().selection.base).toBe("all");
 
     // Change the active filter: the divergent all-matching selection auto-clears (T0.3).
     const filterMatched: FilterExpr<Row> = {
@@ -182,7 +185,7 @@ describe("exportData", () => {
     };
     grid.setFilter(filterMatched);
     await drain(scheduler);
-    expect(grid.getSnapshot().selection.kind).toBe("explicit");
+    expect(grid.getSnapshot().selection.base).toBe("none");
 
     // The export now targets the cleared (empty) selection, never the stale break-matched set.
     const result = await grid.exportData({ format: "csv", scope: "selection" });
@@ -226,7 +229,7 @@ describe("exportData", () => {
     await drain(scheduler);
     expect(fetches).toBe(0);
     const current = grid.getSnapshot().selection;
-    expect(current.kind).toBe("all-matching");
+    expect(current.base).toBe("all");
 
     const result = await grid.exportData({ format: "csv", scope: "selection" });
     expect(result.ok).toBe(true);
@@ -268,10 +271,10 @@ describe("exportData", () => {
     grid.setFilter(matched, { debounce: true });
     expect(grid.selectAllMatching().ok).toBe(true);
     const selection = grid.getSnapshot().selection;
-    expect(selection.kind === "all-matching" && selection.scope.filter).toEqual(matched);
+    expect(selection.base === "all" && selection.scope.filter).toEqual(matched);
     // The debounce has nothing left to commit: the selection survives it.
     scheduler.advance(1_000);
     await drain(scheduler);
-    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
+    expect(grid.getSnapshot().selection.base).toBe("all");
   });
 });

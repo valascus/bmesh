@@ -32,6 +32,7 @@ import type {
   TaskScope,
 } from "../grid/internal/seams";
 import type { LegacyProjection } from "../projection/projection";
+import type { AuxRequest } from "../selection/selection-host";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import type { ViewportController } from "../virtualizer/viewport-controller";
 import {
@@ -209,6 +210,8 @@ export interface FetchSchedulerDeps<TRow> {
   moveFocus(rowId: string): void;
   /** A landing answered a loaded flat row again: notifies the cells and the row that changed. */
   rowReplaced(rowId: string, previous: TRow, next: TRow): void;
+  /** Flat rows landed. */
+  rowsLanded?(rows: readonly TRow[]): void;
   /**
    * The coordinated data reset of an invalidate / refresh (`resetData(kind)` plus the store's
    * invalidated query state). The scheduler bumps the epoch and notes the reason first.
@@ -473,10 +476,23 @@ export const createFetchScheduler = <TRow>(
         }
         // An adapter that rejects (or throws) instead of returning an error result: a failed
         // request like any other, so the blocks fail and can be retried.
-        const message = error instanceof Error ? error.message : "The adapter's getRows rejected.";
+        const message = error instanceof Error ? error.message : "The adapter request rejected.";
         return err(gridError("network", message, error));
       });
     return { request: tracked, result };
+  };
+
+  const aux: AuxRequest = async (op, priority, signal, run) => {
+    const queryKey = query.rowKey();
+    const reason: FetchReason = { kind: "aux", op };
+    const { request: tracked, result } = track(
+      { reason, queryKey, scope: "root", block: null, priority, dedupeKey: `${queryKey}|${op}` },
+      (s) => run(s, reason),
+      signal,
+    );
+    const answer = await result;
+    diagnostics.endRequest(tracked, outcomeOf(answer));
+    return answer;
   };
 
   /** The number of items a page is part of, when it is exact; `expected` when it does not say. */
@@ -708,6 +724,7 @@ export const createFetchScheduler = <TRow>(
           view.cursors.set(flight.first + Math.floor(rows.length / bs), nextCursor);
         }
         rememberPainted(rows.map(ctx.getRowId));
+        deps.rowsLanded?.(rows);
         blocksOf(flight).forEach((b, i) => {
           const key = blockKey(viewKey, b);
           // A capped page did not reach this block: it is asked again.
@@ -1339,6 +1356,7 @@ export const createFetchScheduler = <TRow>(
     initial,
     track,
     request,
+    aux,
     totals() {
       const viewKey = query.rowKey();
       return { known: knownTotal(viewKey), reached: views.get(viewKey)?.reached ?? 0 };

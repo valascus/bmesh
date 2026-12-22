@@ -1,6 +1,6 @@
+import { Sel, type Selection } from "../../selection/sel";
 import { describe, expect, it } from "vitest";
 import type { FilterExpr } from "../../adapter/query";
-import type { Selection } from "../../selection/selection";
 import {
   aggregationClausesEqual,
   columnFiltersEqual,
@@ -10,7 +10,6 @@ import {
   selectionsEqual,
   sortClausesEqual,
   stringArraysEqual,
-  stringSetsEqual,
   uniqueStrings,
 } from "./equality";
 
@@ -70,8 +69,6 @@ describe("internal/equality", () => {
     expect(stringArraysEqual(["a", "b"], ["a", "b"])).toBe(true);
     expect(stringArraysEqual(["a", "b"], ["b", "a"])).toBe(false);
     expect(uniqueStrings(["a", "b", "a"])).toEqual(["a", "b"]);
-    expect(stringSetsEqual(new Set(["a", "b"]), new Set(["b", "a"]))).toBe(true);
-    expect(stringSetsEqual(new Set(["a"]), new Set(["b"]))).toBe(false);
   });
 
   it("columnFiltersEqual compares models structurally", () => {
@@ -118,26 +115,20 @@ describe("internal/equality", () => {
         { kind: "and", children: [b, a] },
       ),
     ).toBe(false);
-    const all = (filter: FilterExpr<Row>): Selection<Row> => ({
-      kind: "all-matching",
-      scope: { filter },
-      excludedRowIds: new Set<string>(),
-    });
+    const all = (filter: FilterExpr<Row>): Selection<Row> =>
+      Sel.selectAll(Sel.empty<Row>({ filter }, []));
     expect(
       selectionsEqual(all({ kind: "or", children: [a, b] }), all({ kind: "or", children: [b, a] })),
     ).toBe(true);
   });
 
-  it("selectionsEqual compares explicit and all-matching selections", () => {
-    const a: Selection<Row> = { kind: "explicit", rowIds: new Set(["1", "2"]) };
-    const b: Selection<Row> = { kind: "explicit", rowIds: new Set(["2", "1"]) };
+  it("selectionsEqual compares ids and select-all selections", () => {
+    const a: Selection<Row> = Sel.fromIds(["1", "2"]);
+    const b: Selection<Row> = Sel.fromIds(["2", "1"]);
     expect(selectionsEqual(a, b)).toBe(true);
-    expect(selectionsEqual(a, { kind: "explicit", rowIds: new Set(["1"]) })).toBe(false);
-    const all = (filter?: FilterExpr<Row>): Selection<Row> => ({
-      kind: "all-matching",
-      scope: filter !== undefined ? { filter } : {},
-      excludedRowIds: new Set<string>(),
-    });
+    expect(selectionsEqual(a, Sel.fromIds(["1"]))).toBe(false);
+    const all = (filter?: FilterExpr<Row>): Selection<Row> =>
+      Sel.selectAll(Sel.empty(filter !== undefined ? { filter } : {}, []));
     expect(selectionsEqual(all(eq("amount", 1)), all(eq("amount", 1)))).toBe(true);
     expect(selectionsEqual(all(eq("amount", 1)), all())).toBe(false);
     expect(selectionsEqual(a, all())).toBe(false);

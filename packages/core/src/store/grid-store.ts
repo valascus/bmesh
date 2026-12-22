@@ -150,6 +150,7 @@ export type GridStoreApiKeys =
   | "subscribeRow"
   | "subscribeViewport"
   | "focusCell"
+  | "setCellRanges"
   | "highlight"
   | "clearHighlight"
   | "_notifyRowClick"
@@ -204,6 +205,12 @@ export const createGridStoreApi = <TRow>(
         pendingFocusRequest: request,
       }));
       return ok(undefined);
+    },
+    setCellRanges(cellRanges) {
+      const previous = store.getSnapshot().cellRanges ?? [];
+      if (isDestroyed() || JSON.stringify(previous) === JSON.stringify(cellRanges)) return;
+      store.update((s) => ({ ...s, cellRanges }));
+      events.cellRangesChange.emit({ cellRanges });
     },
     highlight(rowIds, className) {
       if (isDestroyed()) return;

@@ -7,6 +7,7 @@ import type { ColumnDef } from "../columns/column-def";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { GroupRow, GroupScopePart } from "../grouping/group-rows";
 import type { PatchObserver } from "../live/patch";
+import type { RowIdResolverCapability } from "./selection-filter";
 
 export interface GetRowsRequest<TRow> {
   query: Query<TRow>;
@@ -52,7 +53,7 @@ export interface GroupChildrenRequest<TRow> {
   readonly reason?: FetchReason;
 }
 
-export interface Adapter<TRow> {
+export interface Adapter<TRow> extends RowIdResolverCapability<TRow> {
   readonly capabilities: AdapterCapabilities;
   readonly columns: readonly ColumnDef<TRow>[];
   /**
@@ -69,6 +70,11 @@ export interface Adapter<TRow> {
    * grid calls `getRows` with the group's path added to the filter and the remaining `groupBy`.
    */
   getGroupChildren?(req: GroupChildrenRequest<TRow>): Promise<GetRowsResult<TRow>>;
+  /**
+   * The group key of a raw row value, when it differs from the value itself (master plan §8.4.4b,
+   * R-APP-30). The grid uses it to find the group of a selected row after `groupBy` changes.
+   */
+  normaliseGroupKey?(field: string, value: unknown): unknown;
   subscribe?(observer: PatchObserver<TRow>): () => void;
   exportRows?(
     request: ExportRequest<TRow>,

@@ -1,169 +1,493 @@
 /**
- * SelectionStore (phase v2-01 §1 selection/selection-store.ts, stream a): a wrapper over the
- * legacy selection held in `snapshot.selection`. P5 replaces the internals with the `sel.ts`
- * algebra; the interface stays.
+ * SelectionStore (master plan §7.1, §8.4): the grid's scoped selection (`sel.ts`), its policy on a
+ * query change, the rows of its ids (INV-8), pruning, re-pathing and the honest count (INV-7).
+ *
+ * It is a model that `createGrid` receives (`selection: scopedSelection()`), so a grid that selects
+ * nothing does not bundle it. A toggle issues no request and publishes one snapshot; the two requests
+ * a query change may need are in `selection-requests.ts`.
  */
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
-import type { ExportSelectionPayload } from "../adapter/export-request";
-import type { FilterExpr } from "../adapter/query";
+import type { ExportRequest } from "../adapter/export-request";
+import type { GroupClause } from "../adapter/query";
+import type { Precision } from "../adapter/selection-filter";
+import type { QueryFacet } from "../diagnostics/fetch-reason";
+import type { SelectionChangeEvent } from "../grid/events";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import { filtersCanonicallyEqual, selectionsEqual } from "../grid/internal/equality";
-import type { GridContext, SelectionStore } from "../grid/internal/seams";
-import { canonicalFilterKey } from "../query/canonical-key";
-import { buildAllMatchingScope } from "./all-matching-scope";
-import type { Selection } from "./selection";
+import type { GridContext, SelectionStore, TaskScope, ViewQuery } from "../grid/internal/seams";
+import { encodePathKey, type PathKey } from "../group-tree/path-key";
+import type { LivePatch } from "../live/patch";
+import {
+  count as countOf,
+  deserialize,
+  empty,
+  fromIds,
+  isSelected,
+  library,
+  needsMaterialisation,
+  onQueryChange,
+  refreshCounts,
+  removeIds,
+  repathIds,
+  selectAll,
+  serialize,
+  setIds,
+  toFilter,
+  type QueryScope,
+  type Selection,
+  type SelectionDroppedPart,
+  type SelectionGroupNode,
+  type SelectionPolicy,
+  type SerializedSelection,
+} from "./sel";
+import type { GridStateSelection } from "./selection";
+import type { AuxRequest } from "./selection-host";
+import { createSelectionRequests } from "./selection-requests";
+
+type Source = SelectionChangeEvent<unknown>["source"];
+
+export interface SelectionCount {
+  readonly value: number;
+  readonly precision: Precision;
+}
+
+/** Options of `api.selectRows`. */
+export interface SelectRowsOptions {
+  /** Clears the selection first (one change event). */
+  readonly replace?: boolean;
+  /** The Shift-range anchor afterwards. Default: the last id. */
+  readonly anchorId?: string;
+}
 
 export interface SelectionStoreDeps<TRow> {
-  readonly ctx: Pick<GridContext<TRow>, "capabilities" | "events">;
+  readonly ctx: Pick<
+    GridContext<TRow>,
+    "adapter" | "capabilities" | "diagnostics" | "events" | "getRowId" | "isLive"
+  >;
   readonly store: {
     getSnapshot(): GridSnapshot<TRow>;
     update(updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
+    mutate(mutator: (snapshot: GridSnapshot<TRow>) => void): void;
   };
-  /** The committed effective filter (programmatic + column filters). */
-  effectiveFilter(): FilterExpr<TRow> | undefined;
-  /** Commits a pending debounced query change (before an all-matching scope is checked). */
+  /** The committed view query. */
+  query(): Pick<ViewQuery<TRow>, "filter" | "groupBy">;
+  readonly tasks: TaskScope;
+  readonly aux: AuxRequest;
+  /** Commits a pending debounced query change (before a scope is captured or checked). */
   flushQuery(): void;
+  /** A resident row. */
+  row(rowId: string): TRow | undefined;
+  /** The group path of a resident row; `null` when the row is not resident. */
+  parentOf(rowId: string): PathKey | null;
+  /** Rows of the whole match, as last reported. */
+  total(): number | undefined;
   isDestroyed(): boolean;
 }
 
-export interface LegacySelectionStore<TRow> extends SelectionStore<TRow> {
-  /** The export request's selection payload (T0.8: an all-matching scope must match the filter). */
-  exportPayload(
-    effectiveFilter: FilterExpr<TRow> | undefined,
-  ): AdapterResult<ExportSelectionPayload>;
+/** What a query change did to the selection. */
+export interface SelectionRescope<TRow> {
+  readonly selection: Selection<TRow>;
+  /** The selected rows changed (not only their scope or paths). */
+  readonly changed: boolean;
+  readonly dropped: readonly SelectionDroppedPart[];
 }
 
-export const emptySelection = <TRow>(): Selection<TRow> => ({
-  kind: "explicit",
-  rowIds: new Set<string>(),
-});
+export interface ScopedSelectionStore<TRow> extends SelectionStore<TRow> {
+  /** Starts requests that waited for the grid to run. */
+  start(): void;
+  /** The JSON form for `getState()`. */
+  save(): SerializedSelection;
+  /** `refresh` / `invalidate`: counts are not exact until something was read again. */
+  countsStale(): void;
+  /** Rows a request returned. */
+  noteRows(rows: readonly TRow[]): void;
+  notePatch(patch: LivePatch<TRow>): void;
+  /** Group nodes a request returned: re-reads the rule counts (E-68). */
+  noteGroups(nodes: Iterable<SelectionGroupNode>): void;
+  row(rowId: string): TRow | undefined;
+  prune(from: Selection<TRow>, missing: readonly string[]): void;
+  /** Pure: the selection after the committed query changed in `facets`. */
+  rescope(facets: readonly QueryFacet[]): SelectionRescope<TRow>;
+  /** Pure: a saved selection under the committed query; `cleared` when it could not be kept. */
+  restore(raw: GridStateSelection<TRow>): { selection: Selection<TRow>; cleared: boolean };
+  /** After the caller published a selection (applyState): events, rows and follow-up requests. */
+  adopted(previous: Selection<TRow>, source: Source, rescope?: SelectionRescope<TRow>): void;
+  /** The selection part of an export request. */
+  exportPayload(): AdapterResult<Pick<ExportRequest<TRow>, "selection" | "selectionFilter">>;
+}
 
-export const createSelectionStore = <TRow>(
+const fieldsOf = <TRow>(groupBy: readonly GroupClause<TRow>[] | undefined): readonly string[] =>
+  (groupBy ?? []).map((clause) => String(clause.field));
+
+const createSelectionStore = <TRow>(
   deps: SelectionStoreDeps<TRow>,
-): LegacySelectionStore<TRow> => {
+  initialPolicy: Partial<SelectionPolicy>,
+): ScopedSelectionStore<TRow> => {
   const { ctx, store } = deps;
+  const { events } = ctx;
+  let policy: SelectionPolicy = { ...library, ...initialPolicy };
+  /** Rows of the include and exclude ids (`selectedRows`, `exceptionRows`); never evicted. */
+  const rows = new Map<string, TRow>();
+  /** A refresh is due: the known total predates it. */
+  let awaiting = false;
+  /** The server's count of exactly this selection. */
+  let recount: { readonly selection: Selection<TRow>; readonly value: number } | undefined;
+  /** Bumped when the data may have changed under a running count. */
+  let dataVersion = 0;
+
+  const get = (): Selection<TRow> => store.getSnapshot().selection;
+  const scopeNow = (): QueryScope<TRow> => {
+    const { filter } = deps.query();
+    return filter === undefined ? {} : { filter };
+  };
+  const groupByNow = (): readonly string[] => fieldsOf(deps.query().groupBy);
+  const none = (): Selection<TRow> => empty(scopeNow(), groupByNow());
+
+  // ─── Paths and rows ──────────────────────────────────────────────────────────
+  const pathOfRow = (row: TRow): PathKey => {
+    const normalise = ctx.adapter().normaliseGroupKey;
+    return encodePathKey(
+      groupByNow().map((field) => {
+        const value = (row as Record<string, unknown>)[field];
+        return { field, value: normalise ? normalise(field, value) : value };
+      }),
+    );
+  };
+  const pathOf = (rowId: string): PathKey | null => {
+    const resident = deps.parentOf(rowId);
+    if (resident !== null) return resident;
+    const row = rows.get(rowId);
+    return row === undefined ? null : pathOfRow(row);
+  };
+  /** Captures the rows of new ids and forgets the rows of dropped ones. */
+  const retain = (): void => {
+    const { include, exclude } = get();
+    for (const id of rows.keys()) if (!include.has(id) && !exclude.has(id)) rows.delete(id);
+    for (const ids of [include, exclude]) {
+      for (const id of ids.keys()) {
+        const row = rows.has(id) ? undefined : deps.row(id);
+        if (row !== undefined) rows.set(id, row);
+      }
+    }
+  };
+
+  /** The data may have changed under a server count. */
+  const dataChanged = (): void => {
+    dataVersion += 1;
+    if (!recount) return;
+    recount = undefined;
+    requests.recount();
+  };
+
+  // ─── Count (INV-7) ───────────────────────────────────────────────────────────
+  const count = (): SelectionCount => {
+    const selection = get();
+    if (recount?.selection === selection) return { value: recount.value, precision: "exact" };
+    const precise = ctx.capabilities().totalCount;
+    const total = precise === "none" ? null : (deps.total() ?? null);
+    const result = countOf(selection, total, ctx.diagnostics.epoch());
+    const unsure = needsMaterialisation(selection) && (awaiting || precise !== "exact");
+    return unsure && result.precision === "exact"
+      ? { ...result, precision: "approximate" }
+      : result;
+  };
+
+  // ─── Writing ─────────────────────────────────────────────────────────────────
+  /** `anchorId`: undefined keeps the anchor, null removes it. */
+  const write = (next: Selection<TRow>, source: Source, anchorId?: string | null): void => {
+    const snapshot = store.getSnapshot();
+    const previous = snapshot.selection;
+    const same = selectionsEqual(previous, next);
+    if (
+      same &&
+      (anchorId === undefined || (anchorId ?? undefined) === snapshot.selectionAnchorId)
+    ) {
+      return;
+    }
+    store.update((s) => {
+      const updated = { ...s, selection: same ? previous : next };
+      if (anchorId === null) delete updated.selectionAnchorId;
+      else if (anchorId !== undefined) updated.selectionAnchorId = anchorId;
+      return updated;
+    });
+    if (same) return;
+    retain();
+    events.selectionChange.emit({ selection: next, previousSelection: previous, source });
+  };
+
+  const setRows = (ids: readonly string[], on: boolean, o: SelectRowsOptions = {}): void => {
+    if (deps.isDestroyed() || (ids.length === 0 && !o.replace)) return;
+    const previous = get();
+    const next = setIds(
+      o.replace ? none() : previous,
+      ids.map((id) => ({ id, parent: pathOf(id) })),
+      on,
+    );
+    // An exact server count stays exact when only loaded rows (in the scope) change. Set before the
+    // write, so that its listeners read it.
+    const known = recount;
+    if (known?.selection === previous && ids.every((id) => deps.row(id) !== undefined)) {
+      let { value } = known;
+      for (const id of new Set(ids)) {
+        const parent = pathOf(id);
+        value += Number(isSelected(next, id, parent)) - Number(isSelected(previous, id, parent));
+      }
+      recount = { selection: next, value };
+    }
+    write(next, "api", o.anchorId ?? ids[ids.length - 1] ?? null);
+    if (get() === previous) recount = known; // nothing changed: the old value object stays
+  };
+
   const destroyedErr = (): AdapterResult<void> | undefined =>
     deps.isDestroyed() ? err(gridError("lifecycle", "Grid has been destroyed.")) : undefined;
-  const selection: LegacySelectionStore<TRow> = {
-    get: () => store.getSnapshot().selection,
-    set(next, source) {
-      const previousSelection = store.getSnapshot().selection;
-      if (selectionsEqual(previousSelection, next)) return;
-      store.update((s) => ({ ...s, selection: next }));
-      ctx.events.selectionChange.emit({ selection: next, previousSelection, source });
+  const invalid = (message: string): AdapterResult<never> => err(gridError("validation", message));
+
+  /** Under the committed scope, with the paths the grid knows. */
+  const rehome = (s: Selection<TRow>): Selection<TRow> => {
+    const groupBy = groupByNow();
+    const regrouped = groupBy.join("\0") !== s.groupBy.join("\0");
+    const paths = new Map<string, PathKey | null>();
+    for (const ids of [s.include, s.exclude]) {
+      for (const [id, path] of ids) if (path === null || regrouped) paths.set(id, pathOf(id));
+    }
+    const homed = { ...s, scope: scopeNow(), groupBy };
+    return paths.size === 0 ? homed : repathIds(homed, paths);
+  };
+
+  const requests = createSelectionRequests<TRow>({
+    ctx,
+    tasks: deps.tasks,
+    aux: deps.aux,
+    selection: get,
+    count,
+    rows,
+    pathOfRow,
+    dataVersion: () => dataVersion,
+    counted(selection, value) {
+      recount = { selection, value };
+      store.update((s) => ({ ...s }));
     },
-    pruneDeleted(deletedRowId) {
-      const current = store.getSnapshot().selection;
-      if (current.kind === "explicit") {
-        if (!current.rowIds.has(deletedRowId) && current.rowAnchorId !== deletedRowId) return;
-        const rowIds = new Set(current.rowIds);
-        rowIds.delete(deletedRowId);
-        const next: Selection<TRow> = { kind: "explicit", rowIds };
-        if (current.ranges) next.ranges = current.ranges;
-        if (current.rowAnchorId !== undefined && current.rowAnchorId !== deletedRowId) {
-          next.rowAnchorId = current.rowAnchorId;
-        }
-        selection.set(next, "patch");
+    repathed(paths) {
+      store.update(({ selectionResolving: _done, ...s }) => ({
+        ...s,
+        selection: repathIds(s.selection, paths),
+      }));
+      retain();
+    },
+    resolving(on) {
+      if ((store.getSnapshot().selectionResolving === true) === on) return;
+      store.mutate((s) => {
+        if (on) s.selectionResolving = true;
+        else delete s.selectionResolving;
+      });
+    },
+  });
+
+  const self: ScopedSelectionStore<TRow> = {
+    get,
+    set: (next, source) => write(next, source),
+    row: (id) => deps.row(id) ?? rows.get(id),
+    start: requests.resolvePaths,
+    save: () => serialize(get()),
+    countsStale() {
+      awaiting = true;
+      dataChanged();
+    },
+    noteRows(landed) {
+      awaiting = false;
+      const { include, exclude } = get();
+      if (include.size + exclude.size === 0) return;
+      for (const row of landed) {
+        const id = ctx.getRowId(row);
+        if (include.has(id) || exclude.has(id)) rows.set(id, row);
+      }
+    },
+    notePatch(patch) {
+      if (patch.kind === "group-update") return;
+      const { rowId } = patch;
+      if (patch.kind === "cell-update") {
+        const row = rows.get(rowId);
+        if (row !== undefined) rows.set(rowId, { ...row, [patch.field]: patch.value } as TRow);
         return;
       }
-      if (!current.excludedRowIds.has(deletedRowId)) return;
-      const excludedRowIds = new Set(current.excludedRowIds);
-      excludedRowIds.delete(deletedRowId);
-      selection.set({ kind: "all-matching", scope: current.scope, excludedRowIds }, "patch");
+      if (patch.kind === "row-delete") {
+        const current = get();
+        if (current.include.has(rowId) || current.exclude.has(rowId)) {
+          write(removeIds(current, [rowId]), "patch");
+        }
+        if (store.getSnapshot().selectionAnchorId === rowId) write(get(), "patch", null);
+      } else if (patch.kind !== "row-move" && rows.has(rowId)) rows.set(rowId, patch.row);
+      if (patch.kind !== "row-update") dataChanged();
     },
-    // A view-query change auto-clears an all-matching selection ONLY when the effective filter
-    // actually changes (T0.3 / ADR-0011): the matched set depends solely on the effective filter,
-    // so sort/groupBy/aggregations changes must NOT drop a select-all-across-pages selection.
-    // Explicit selections are kept untouched.
-    onQueryCommitted(commit) {
-      if (commit.filterChanged && selection.get().kind === "all-matching") {
-        selection.set(emptySelection(), "view-change");
+    noteGroups(nodes) {
+      awaiting = false;
+      const current = get();
+      if (current.rules.size === 0) return;
+      const next = refreshCounts(current, nodes);
+      // Same membership: the publication of the landing shows the counts.
+      if (next !== current) store.mutate((s) => void (s.selection = next));
+    },
+    prune(from, missing) {
+      const current = get();
+      const ids = missing.filter((id) => from.include.has(id) && current.include.has(id));
+      if (ids.length === 0) return;
+      write(removeIds(current, ids), "api");
+      events.selectionPruned.emit({ ids });
+    },
+    rescope(facets) {
+      const previous = get();
+      const groupBy = groupByNow();
+      const { selection, dropped } = onQueryChange(
+        previous,
+        facets,
+        scopeNow(),
+        groupBy,
+        policy,
+        (id) => {
+          const row = rows.get(id);
+          return row === undefined ? "pending" : pathOfRow(row);
+        },
+      );
+      const scoped = facets.some((f) => f === "filter" || f === "search" || f === "params");
+      const changed =
+        dropped.some((part) => part !== "range") || (scoped && needsMaterialisation(previous));
+      return { selection, changed, dropped };
+    },
+    onQueryCommitted({ facets }) {
+      const previous = get();
+      const rescoped = self.rescope(facets);
+      // The reset that follows publishes: an unchanged membership needs no publication of its own.
+      if (rescoped.changed) store.update((s) => ({ ...s, selection: rescoped.selection }));
+      else store.mutate((s) => void (s.selection = rescoped.selection));
+      self.adopted(previous, "view-change", rescoped);
+    },
+    adopted(previous, source, rescoped) {
+      const selection = get();
+      const { selectionResolving } = store.getSnapshot();
+      recount = undefined;
+      requests.cancel();
+      retain();
+      if (rescoped ? rescoped.changed : !selectionsEqual(previous, selection)) {
+        events.selectionChange.emit({ selection, previousSelection: previous, source });
       }
-    },
-    // All-matching ingress invariant (T0.3 + design §5 Phase 12 edge c): a restored all-matching
-    // scope is only honored when (1) the adapter supports `selectAllAcrossPages` AND (2) its
-    // filter canonically equals the effective filter; otherwise the restore auto-clears.
-    resolveRestored(restored, filter) {
+      const dropped = rescoped?.dropped ?? [];
+      if (dropped.some((part) => part !== "range")) events.selectionNarrowed.emit({ dropped });
+      if (rescoped?.changed && needsMaterialisation(selection)) requests.recount();
       if (
-        restored.kind === "all-matching" &&
-        (!ctx.capabilities().selectAllAcrossPages ||
-          !filtersCanonicallyEqual(restored.scope.filter, filter))
+        rescoped === undefined ||
+        selectionResolving ||
+        previous.groupBy.join("\0") !== selection.groupBy.join("\0")
       ) {
-        return emptySelection();
+        requests.resolvePaths();
       }
-      return restored;
     },
-    exportPayload(effectiveFilter) {
-      const current = selection.get();
-      if (current.kind === "explicit") {
-        return ok({ kind: "explicit", rowIds: [...current.rowIds] });
+    restore(raw) {
+      let next = none();
+      let described = false;
+      if (!("kind" in raw)) {
+        const parsed = deserialize(raw, scopeNow());
+        described = !parsed.ok || needsMaterialisation(parsed.value);
+        if (parsed.ok) next = parsed.value;
+        const regrouped = next.groupBy.join("\0") !== groupByNow().join("\0");
+        if (next.rules.size > 0) {
+          // Counts of another session say nothing about this one.
+          const rules = [...next.rules].map(([k, r]) => [k, { ...r, dataVersion: -1 }] as const);
+          next = regrouped
+            ? fromIds(next.include.keys(), scopeNow(), groupByNow())
+            : { ...next, rules: new Map(rules) };
+        }
+      } else if (raw.kind === "explicit") next = fromIds(raw.rowIds, next.scope, next.groupBy);
+      else {
+        described = true;
+        if (filtersCanonicallyEqual(raw.scope.filter, next.scope.filter)) {
+          next = { ...selectAll(next), exclude: fromIds(raw.excludedRowIds).include };
+        }
       }
-      // All-matching: the matched set is defined by request.filter; assert the originating
-      // selection scope filter canonically equals the effective filter (T0.8 invariant).
-      // Same order-free definition as `filtersCanonicallyEqual`, but an invalid filter surfaces.
-      const left = canonicalFilterKey(current.scope.filter);
-      const right = canonicalFilterKey(effectiveFilter);
-      if (!left.ok) return left;
-      if (!right.ok) return right;
-      if (left.value !== right.value) {
-        return err(
-          gridError(
-            "validation",
-            "Export selection scope filter does not match the active view filter.",
-          ),
-        );
+      if (next.base === "all" && !ctx.capabilities().selectAllAcrossPages) next = none();
+      next = rehome(next);
+      return { selection: next, cleared: described && !needsMaterialisation(next) };
+    },
+    exportPayload() {
+      const { base, rules, include, exclude } = get();
+      if (base === "none" && rules.size === 0) {
+        return ok({ selection: { kind: "explicit", rowIds: [...include.keys()] } });
       }
-      return ok({ kind: "all-matching", excludedRowIds: [...current.excludedRowIds] });
+      if (base === "all" && rules.size === 0 && include.size === 0) {
+        return ok({ selection: { kind: "all-matching", excludedRowIds: [...exclude.keys()] } });
+      }
+      if (!ctx.capabilities().exportSelectionFilter) {
+        return invalid("Adapter cannot export a selection that contains whole groups.");
+      }
+      return ok({ selectionFilter: toFilter(get()) });
     },
     api: {
+      getSelection: get,
+      getSelectionCount: count,
+      isRowSelected: (id) => isSelected(get(), id, pathOf(id)),
+      getSelectedRows() {
+        const found: TRow[] = [];
+        const missingIds: string[] = [];
+        for (const id of get().include.keys()) {
+          const row = self.row(id);
+          if (row === undefined) missingIds.push(id);
+          else found.push(row);
+        }
+        return { rows: found, missingIds };
+      },
       setSelection(next) {
         const guard = destroyedErr();
         if (guard) return guard;
-        if (next.kind === "all-matching") {
-          // The scope must match the filter the caller sees: a pending debounced filter commits.
+        if (needsMaterialisation(next)) {
+          // The scope must match the query the caller sees: a pending debounced filter commits.
           deps.flushQuery();
-          if (!ctx.capabilities().selectAllAcrossPages) {
-            return err(
-              gridError(
-                "validation",
-                "Adapter does not support all-matching selection across pages.",
-              ),
-            );
+          if (next.base === "all" && !ctx.capabilities().selectAllAcrossPages) {
+            return invalid("Adapter does not support selecting all rows across pages.");
           }
-          if (!filtersCanonicallyEqual(next.scope.filter, deps.effectiveFilter())) {
-            return err(
-              gridError(
-                "validation",
-                "All-matching selection scope filter must equal the active filter.",
-              ),
-            );
+          if (!filtersCanonicallyEqual(next.scope.filter, scopeNow().filter)) {
+            return invalid("The selection's scope filter must equal the active filter.");
+          }
+          if (next.rules.size > 0 && next.groupBy.join("\0") !== groupByNow().join("\0")) {
+            return invalid("The selection's group rules must use the active groupBy.");
           }
         }
-        selection.set(next, "api");
+        write(rehome(next), "api");
         return ok(undefined);
       },
       selectAllMatching() {
         const guard = destroyedErr();
         if (guard) return guard;
-        if (!ctx.capabilities().selectAllAcrossPages) {
-          return err(
-            gridError(
-              "validation",
-              "Adapter does not support all-matching selection across pages.",
-            ),
-          );
-        }
         deps.flushQuery();
-        const scope = buildAllMatchingScope<TRow>({
-          getEffectiveFilter: () => deps.effectiveFilter(),
-        });
-        return selection.api.setSelection({
-          kind: "all-matching",
-          scope,
-          excludedRowIds: new Set<string>(),
-        });
+        return self.api.setSelection(selectAll(none()));
+      },
+      setSelectionPolicy(next) {
+        const guard = destroyedErr();
+        if (guard) return guard;
+        policy = { ...policy, ...next };
+        return ok(undefined);
+      },
+      getSelectionPolicy: () => policy,
+      selectRows: (ids, o) => setRows(ids, true, o),
+      deselectRows: (ids) => setRows(ids, false),
+      clearSelection() {
+        if (!deps.isDestroyed()) write(none(), "api", null);
       },
     },
   };
-  return selection;
+  return self;
 };
+
+/** The row-selection model of a grid; made by {@link scopedSelection}. */
+export interface SelectionModel {
+  /** @internal */
+  create<TRow>(deps: SelectionStoreDeps<TRow>): ScopedSelectionStore<TRow>;
+}
+
+/**
+ * Row selection for `createGrid({ selection })` (master plan §7.1): ids, select-all with exceptions
+ * and whole groups, over loaded and unloaded rows. `policy` says what a query change, a Shift-range
+ * and a click on a partial group do; missing members use `Sel.policies.library`. `useGridApi`
+ * passes a model by itself.
+ */
+export const scopedSelection = (policy: Partial<SelectionPolicy> = {}): SelectionModel => ({
+  create: (deps) => createSelectionStore(deps, policy),
+});

@@ -1,3 +1,4 @@
+import { Sel } from "@bmesh/core";
 import type {
   AdapterResult,
   Field,
@@ -49,7 +50,7 @@ const baseState = (sort: GridState<Row>["sort"] = undefined): GridState<Row> => 
   sort,
   expandedGroups: [],
   expandedDetail: [],
-  selection: { kind: "explicit", rowIds: [] },
+  selection: Sel.serialize(Sel.fromIds([])),
 });
 
 const groupedState = (groupBy: GridState<Row>["groupBy"] = undefined): GridState<Row> => ({
@@ -81,7 +82,7 @@ const baseSnapshot = (overrides: Partial<GridSnapshot<Row>> = {}): GridSnapshot<
       totalWidth: 360,
     },
     highlights: new Map(),
-    selection: { kind: "explicit", rowIds: new Set() },
+    selection: Sel.fromIds([]),
     ...overrides,
   }) as GridSnapshot<Row>;
 

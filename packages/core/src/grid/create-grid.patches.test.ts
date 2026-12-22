@@ -1,10 +1,11 @@
+import { Sel } from "../selection/sel";
 import { describe, expect, it, vi } from "vitest";
 import { Operator } from "../filtering/operators";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import type { LiveBackpressureEvent } from "./events";
 import type { PatchObserver } from "../live/patch";
 import { createManualScheduler } from "../testing/manual-scheduler";
-import { createGrid } from "./create-grid";
+import { createSelectingGrid as createGrid } from "../testing/selecting-grid";
 
 interface Row {
   id: string;
@@ -278,7 +279,7 @@ describe("createGrid selection lifecycle on row-delete (T0.3)", () => {
     const adapter = makeAdapter();
     const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
     await drain(scheduler);
-    grid.setSelection({ kind: "explicit", rowIds: new Set(["0", "1"]) });
+    grid.setSelection(Sel.fromIds(["0", "1"]));
     const events: { source: string }[] = [];
     grid.events.selectionChange.subscribe((e) => events.push({ source: e.source }));
 
@@ -286,8 +287,8 @@ describe("createGrid selection lifecycle on row-delete (T0.3)", () => {
     await drain(scheduler);
 
     const sel = grid.getSnapshot().selection;
-    expect(sel.kind).toBe("explicit");
-    if (sel.kind === "explicit") expect([...sel.rowIds]).toEqual(["1"]);
+    expect(sel.base).toBe("none");
+    if (sel.base === "none") expect([...sel.include.keys()]).toEqual(["1"]);
     expect(events.some((e) => e.source === "patch")).toBe(true);
     grid.destroy();
   });
@@ -299,18 +300,20 @@ describe("createGrid selection lifecycle on row-delete (T0.3)", () => {
     await drain(scheduler);
     // all-matching with no filter, excluding "0".
     grid.selectAllMatching();
-    grid.setSelection({
-      kind: "all-matching",
-      scope: {},
-      excludedRowIds: new Set(["0"]),
-    });
+    grid.setSelection(
+      Sel.setIds(
+        Sel.selectAll(Sel.empty<Row>({}, [])),
+        ["0"].map((id) => ({ id, parent: null })),
+        false,
+      ),
+    );
 
     adapter.setData(initial.filter((r) => r.id !== "0"));
     await drain(scheduler);
 
     const sel = grid.getSnapshot().selection;
-    expect(sel.kind).toBe("all-matching");
-    if (sel.kind === "all-matching") expect([...sel.excludedRowIds]).toEqual([]);
+    expect(sel.base).toBe("all");
+    if (sel.base === "all") expect([...sel.exclude.keys()]).toEqual([]);
     grid.destroy();
   });
 });
@@ -323,14 +326,14 @@ describe("createGrid selectAllMatching (Phase 12)", () => {
     await drain(scheduler);
     const events: { source: string; kind: string }[] = [];
     grid.events.selectionChange.subscribe((e) =>
-      events.push({ source: e.source, kind: e.selection.kind }),
+      events.push({ source: e.source, kind: e.selection.base }),
     );
 
     const result = grid.selectAllMatching();
 
     expect(result.ok).toBe(true);
-    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
-    expect(events).toEqual([{ source: "api", kind: "all-matching" }]);
+    expect(grid.getSnapshot().selection.base).toBe("all");
+    expect(events).toEqual([{ source: "api", kind: "all" }]);
     grid.destroy();
   });
 });
@@ -344,7 +347,7 @@ describe("createGrid view-change auto-clear of all-matching (T0.3)", () => {
     grid.selectAllMatching();
     const events: { source: string; kind: string }[] = [];
     grid.events.selectionChange.subscribe((e) =>
-      events.push({ source: e.source, kind: e.selection.kind }),
+      events.push({ source: e.source, kind: e.selection.base }),
     );
 
     grid.setFilter({
@@ -354,8 +357,8 @@ describe("createGrid view-change auto-clear of all-matching (T0.3)", () => {
     await drain(scheduler);
 
     const sel = grid.getSnapshot().selection;
-    expect(sel.kind).toBe("explicit");
-    expect(events.some((e) => e.source === "view-change" && e.kind === "explicit")).toBe(true);
+    expect(sel.base).toBe("none");
+    expect(events.some((e) => e.source === "view-change" && e.kind === "none")).toBe(true);
     grid.destroy();
   });
 
@@ -364,15 +367,15 @@ describe("createGrid view-change auto-clear of all-matching (T0.3)", () => {
     const adapter = makeAdapter();
     const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
     await drain(scheduler);
-    grid.setSelection({ kind: "explicit", rowIds: new Set(["0"]) });
+    grid.setSelection(Sel.fromIds(["0"]));
     grid.setFilter({
       kind: "predicate",
       predicate: { field: "amount", op: Operator.Gt, value: 5 },
     });
     await drain(scheduler);
     const sel = grid.getSnapshot().selection;
-    expect(sel.kind).toBe("explicit");
-    if (sel.kind === "explicit") expect([...sel.rowIds]).toEqual(["0"]);
+    expect(sel.base).toBe("none");
+    if (sel.base === "none") expect([...sel.include.keys()]).toEqual(["0"]);
     grid.destroy();
   });
 
@@ -386,13 +389,13 @@ describe("createGrid view-change auto-clear of all-matching (T0.3)", () => {
     grid.selectAllMatching();
     const events: { source: string; kind: string }[] = [];
     grid.events.selectionChange.subscribe((e) =>
-      events.push({ source: e.source, kind: e.selection.kind }),
+      events.push({ source: e.source, kind: e.selection.base }),
     );
 
     grid.setSort([{ field: "amount", direction: "desc" }]);
     await drain(scheduler);
 
-    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
+    expect(grid.getSnapshot().selection.base).toBe("all");
     expect(events).toEqual([]);
     grid.destroy();
   });
@@ -405,13 +408,13 @@ describe("createGrid view-change auto-clear of all-matching (T0.3)", () => {
     grid.selectAllMatching();
     const events: { source: string; kind: string }[] = [];
     grid.events.selectionChange.subscribe((e) =>
-      events.push({ source: e.source, kind: e.selection.kind }),
+      events.push({ source: e.source, kind: e.selection.base }),
     );
 
     grid.setGroupBy([{ field: "status" }]);
     await drain(scheduler);
 
-    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
+    expect(grid.getSnapshot().selection.base).toBe("all");
     expect(events).toEqual([]);
     grid.destroy();
   });
@@ -424,13 +427,13 @@ describe("createGrid view-change auto-clear of all-matching (T0.3)", () => {
     grid.selectAllMatching();
     const events: { source: string; kind: string }[] = [];
     grid.events.selectionChange.subscribe((e) =>
-      events.push({ source: e.source, kind: e.selection.kind }),
+      events.push({ source: e.source, kind: e.selection.base }),
     );
 
     grid.setAggregations([{ field: "amount", function: "sum", as: "amountSum" }]);
     await drain(scheduler);
 
-    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
+    expect(grid.getSnapshot().selection.base).toBe("all");
     expect(events).toEqual([]);
     grid.destroy();
   });

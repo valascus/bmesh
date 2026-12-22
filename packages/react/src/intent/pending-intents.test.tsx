@@ -1,3 +1,4 @@
+import { Sel } from "@bmesh/core";
 import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot } from "@bmesh/core";
@@ -30,7 +31,7 @@ const makeSnapshot = (overrides: Partial<GridSnapshot<Row>> = {}): GridSnapshot<
       totalWidth: 0,
     },
     highlights: new Map(),
-    selection: { kind: "explicit", rowIds: new Set() },
+    selection: Sel.fromIds([]),
     ...overrides,
   }) as GridSnapshot<Row>;
 

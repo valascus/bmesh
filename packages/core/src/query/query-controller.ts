@@ -33,7 +33,7 @@ import { processColumnFilters, type ColumnFilterWarning } from "../filtering/col
 import { GridConfigError } from "../grid/grid-config-error";
 import type { FilterChangeOptions, GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
-import type { GridState } from "../grid/grid-state";
+import type { SavedGridState } from "../grid/grid-state";
 import { validateAggregations, validateGroupBy } from "../grid/group-validation";
 import {
   aggregationClausesEqual,
@@ -52,6 +52,7 @@ import type {
   TaskScope,
   ViewQuery,
 } from "../grid/internal/seams";
+import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import type { ColumnValuesModule } from "../values/column-values";
 import { canonicalQueryKey, rowBlockKey } from "./canonical-key";
 import { extractStateRefs } from "./state-refs";
@@ -125,7 +126,7 @@ export interface QueryControllerDeps<TRow> {
   >;
   /** The query region's frames and timers (the debounce). */
   readonly tasks: TaskScope;
-  readonly initialState: GridState<TRow> | undefined;
+  readonly initialState: SavedGridState<TRow> | undefined;
   readonly filterDebounceMs: number;
   readonly store: { update(updater: (s: GridSnapshot<TRow>) => GridSnapshot<TRow>): void };
   readonly fetch: Pick<FetchScheduler<TRow>, "noteReason" | "demand">;
@@ -276,7 +277,7 @@ export const createQueryController = <TRow>(
       ...viewFacets(viewQuery),
       expandedGroups: [],
       expandedDetail: [],
-      selection: { kind: "explicit", rowIds: [] },
+      selection: EMPTY_SELECTION_STATE,
     });
     const verify = columns.normalizeFor(ctx.adapter().columns, refs);
     if (!verify.ok) return err(verify.error);

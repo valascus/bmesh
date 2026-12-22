@@ -3,7 +3,8 @@ import { Operator } from "../filtering/operators";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import type { Range } from "../adapter/query";
 import { createManualScheduler } from "../testing/manual-scheduler";
-import { createGrid, GridConfigError } from "./create-grid";
+import { createSelectingGrid as createGrid } from "../testing/selecting-grid";
+import { GridConfigError } from "./create-grid";
 
 interface Row {
   id: string;
@@ -125,7 +126,7 @@ describe("createGrid (construction + eager fetch)", () => {
         },
       },
     });
-    expect(grid.getSnapshot().selection.kind).toBe("explicit");
+    expect(grid.getSnapshot().selection.base).toBe("none");
     grid.destroy();
   });
 
@@ -227,7 +228,7 @@ describe("createGrid all-matching initialState ingress (T0.3)", () => {
         },
       },
     });
-    expect(grid.getSnapshot().selection.kind).toBe("explicit");
+    expect(grid.getSnapshot().selection.base).toBe("none");
     grid.destroy();
   });
 
@@ -251,7 +252,7 @@ describe("createGrid all-matching initialState ingress (T0.3)", () => {
         selection: { kind: "all-matching", scope: { filter }, excludedRowIds: [] },
       },
     });
-    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
+    expect(grid.getSnapshot().selection.base).toBe("all");
     grid.destroy();
   });
 
@@ -279,7 +280,7 @@ describe("createGrid all-matching initialState ingress (T0.3)", () => {
         selection: { kind: "all-matching", scope: { filter }, excludedRowIds: [] },
       },
     });
-    expect(grid.getSnapshot().selection.kind).toBe("explicit");
+    expect(grid.getSnapshot().selection.base).toBe("none");
     grid.destroy();
   });
 });

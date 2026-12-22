@@ -68,7 +68,7 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
       onRowDeleted: () => {},
       republish: () => {},
     },
-    selection: { pruneDeleted: () => {} },
+    notePatch: () => {},
     updateGroup: () => false,
     store: {
       notifyCell: (id, col) => void notifiedCells.push(`${id}|${col}`),

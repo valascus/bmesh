@@ -26,7 +26,8 @@ import type { ColumnFiltersState } from "../../filtering/column-filter-model";
 import type { ExpansionDefault } from "../../group-tree/group-tree";
 import type { GroupScopePart } from "../../grouping/group-rows";
 import type { LastChange, Patch } from "../../live/patch";
-import type { Selection } from "../../selection/selection";
+import type { Selection } from "../../selection/sel";
+import type { AuxRequest } from "../../selection/selection-host";
 import type { NormalizedColumn } from "../column-overlay";
 import type { ColumnsChangeOrigin, SelectionChangeEvent } from "../events";
 import type { GridApi } from "../grid-api";
@@ -207,6 +208,8 @@ export interface FetchScheduler<TRow> extends Resettable {
     signal: AbortSignal,
     opts?: RequestOptions<TRow>,
   ): { request: TrackedRequest; result: Promise<GetRowsResult<TRow>> };
+  /** One tracked request outside the row and group windows (counts, materialise, paths, ...). */
+  readonly aux: AuxRequest;
   /** Rows of the flat view: `known` once the end is known or estimated, `reached` so far. */
   totals(): { readonly known: number | undefined; readonly reached: number };
   /** False until the flat view has its first answer. */
@@ -281,15 +284,23 @@ export interface LiveController<_TRow> extends Resettable {
 
 // ─── Selection ─────────────────────────────────────────────────────────────────
 
-export interface SelectionStore<TRow> extends ApiFragment<
-  TRow,
-  "setSelection" | "selectAllMatching"
-> {
+export type SelectionApiKeys =
+  | "getSelection"
+  | "getSelectionCount"
+  | "getSelectedRows"
+  | "isRowSelected"
+  | "setSelection"
+  | "selectAllMatching"
+  | "setSelectionPolicy"
+  | "getSelectionPolicy"
+  | "selectRows"
+  | "deselectRows"
+  | "clearSelection";
+
+export interface SelectionStore<TRow> extends ApiFragment<TRow, SelectionApiKeys> {
   get(): Selection<TRow>;
   set(s: Selection<TRow>, source: SelectionChangeEvent<TRow>["source"]): void;
-  pruneDeleted(rowId: string): void;
   onQueryCommitted(c: QueryCommit): void;
-  resolveRestored(s: Selection<TRow>, filter: FilterExpr<TRow> | undefined): Selection<TRow>;
 }
 
 // ─── Group tree ────────────────────────────────────────────────────────────────

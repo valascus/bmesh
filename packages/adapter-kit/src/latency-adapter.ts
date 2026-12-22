@@ -1,4 +1,11 @@
-import { err, gridError, type Adapter, type GetRowsResult, type Query } from "@bmesh/core";
+import {
+  err,
+  gridError,
+  type Adapter,
+  type AdapterResult,
+  type GetRowsResult,
+  type Query,
+} from "@bmesh/core";
 
 export interface LatencyAdapterOptions {
   /** PRNG seed. The same seed and call order produce the same delays. Default 1. */
@@ -10,7 +17,7 @@ export interface LatencyAdapterOptions {
 }
 
 export type LatencyAdapter<TRow> = Adapter<TRow> & {
-  /** Number of calls that started (delayed `getRows`, `getGroupChildren` and `exportRows`). */
+  /** Number of delayed calls that started (`getRows`, `getGroupChildren`, `exportRows`, selection). */
   readonly calls: number;
   /** Calls whose delay was cut short by an abort. */
   readonly aborted: number;
@@ -31,8 +38,8 @@ const createRandom = (seed: number): (() => number) => {
 };
 
 /**
- * Wraps any adapter and delays each `getRows`, `getGroupChildren` and `exportRows` call by a seeded latency
- * (`baseMs ± jitterMs`). A caller abort, before or during the delay, resolves with
+ * Wraps any adapter and delays each `getRows`, `getGroupChildren`, `exportRows` and selection call
+ * (`getRowIds`, `countSelection`, `summariseSelection`, `matches`) by a seeded latency (`baseMs ± jitterMs`). A caller abort, before or during the delay, resolves with
  * `err({ kind: "aborted" })` and never reaches the wrapped adapter; the timer is cleared at once.
  * Used for perf fixtures and for tests that need realistic, reproducible server latency.
  */
@@ -75,6 +82,20 @@ export const createLatencyAdapter = <TRow>(
     });
   };
 
+  /** A selection member of `inner`, delayed; absent when `inner` lacks it (INV-23). */
+  const delayed = <TReq extends { readonly signal: AbortSignal }, T>(
+    call: ((req: TReq) => Promise<AdapterResult<T>>) | undefined,
+  ) =>
+    call &&
+    (async (req: TReq): Promise<AdapterResult<T>> =>
+      (await wait(req.signal))
+        ? call.call(inner, req)
+        : err(gridError("aborted", "The query was aborted.")));
+  const getRowIds = delayed(inner.getRowIds);
+  const countSelection = delayed(inner.countSelection);
+  const summariseSelection = delayed(inner.summariseSelection);
+  const matches = delayed(inner.matches);
+
   const adapter: LatencyAdapter<TRow> = {
     get capabilities() {
       return inner.capabilities;
@@ -110,6 +131,11 @@ export const createLatencyAdapter = <TRow>(
           },
         }
       : {}),
+    ...(getRowIds ? { getRowIds } : {}),
+    ...(countSelection ? { countSelection } : {}),
+    ...(summariseSelection ? { summariseSelection } : {}),
+    ...(matches ? { matches } : {}),
+    ...(inner.normaliseGroupKey ? { normaliseGroupKey: inner.normaliseGroupKey.bind(inner) } : {}),
     ...(inner.subscribe ? { subscribe: inner.subscribe.bind(inner) } : {}),
     ...(inner.exportRows
       ? {
