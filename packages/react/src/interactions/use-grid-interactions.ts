@@ -135,6 +135,17 @@ interface BodyModel<TRow> {
   skips(index: number): boolean;
 }
 
+/** What a key press was resolved against; its command runs on the same. */
+interface KeyScope<TRow> {
+  readonly snapshot: GridSnapshot<TRow>;
+  readonly model: BodyModel<TRow>;
+  readonly columnIds: readonly string[];
+  /** Keys of the control rows, in order. */
+  readonly controls: readonly string[];
+  /** The element of the target, if it is mounted. */
+  readonly element: HTMLElement | null;
+}
+
 const bodyModelOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): BodyModel<TRow> => {
   const rows = api._displayRows();
   return {
@@ -469,12 +480,12 @@ export const createGridInteractions = <TRow>(
     api._notifyRowFocus(rowId, "keyboard");
   };
 
-  const runCommand = (command: GridCommand, target: FocusTarget, event: KeyEventLike): void => {
-    const snapshot = api.getSnapshot();
-    const model = bodyModelOf(api, snapshot);
-    const columnIds = getVisibleColumnIds(snapshot);
-    const controls = controlKeys();
-    const element = focus.elementOf(target);
+  const runCommand = (
+    command: GridCommand,
+    target: FocusTarget,
+    event: KeyEventLike,
+    { snapshot, model, columnIds, controls, element }: KeyScope<TRow>,
+  ): void => {
     switch (command.type) {
       case "move": {
         let next: FocusTarget | undefined;
@@ -742,7 +753,13 @@ export const createGridInteractions = <TRow>(
       return;
     }
     event.preventDefault();
-    runCommand(command, target, event);
+    runCommand(command, target, event, {
+      snapshot,
+      model,
+      columnIds,
+      controls,
+      element: cellElement,
+    });
   };
 
   // ── Pointer and click ──

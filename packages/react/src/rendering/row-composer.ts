@@ -100,6 +100,8 @@ export const createRowComposer = (
   clipsSelection: () => boolean = () => true,
 ): RowComposer => {
   let state: RowState | undefined;
+  /** What the structural attributes say: most changes are of the state alone. */
+  let shownAria: RowAria | undefined;
   let ownedHighlights: readonly string[] = [];
 
   const apply = (next: RowState, aria: RowAria): void => {
@@ -112,13 +114,16 @@ export const createRowComposer = (
     toggle(row, "bmesh-row-open", next.open);
     setAttr(row, "aria-selected", next.selected ? "true" : undefined);
     setAttr(row, "aria-current", next.open ? "true" : undefined);
-    setAttr(row, "aria-rowindex", String(aria.rowIndex));
-    setAttr(row, "aria-level", aria.level === undefined ? undefined : String(aria.level));
-    setAttr(row, "aria-posinset", aria.posInSet === undefined ? undefined : String(aria.posInSet));
-    setAttr(row, "aria-setsize", aria.setSize === undefined ? undefined : String(aria.setSize));
-    setAttr(row, "aria-expanded", aria.expanded === undefined ? undefined : String(aria.expanded));
-    const parityIndex = aria.displayIndex ?? aria.rowIndex;
-    setAttr(row, "data-bmesh-row-parity", parityIndex % 2 === 0 ? "even" : "odd");
+    if (aria !== shownAria) {
+      shownAria = aria;
+      setAttr(row, "aria-rowindex", String(aria.rowIndex));
+      setAttr(row, "aria-level", aria.level?.toString());
+      setAttr(row, "aria-posinset", aria.posInSet?.toString());
+      setAttr(row, "aria-setsize", aria.setSize?.toString());
+      setAttr(row, "aria-expanded", aria.expanded?.toString());
+      const parityIndex = aria.displayIndex ?? aria.rowIndex;
+      setAttr(row, "data-bmesh-row-parity", parityIndex % 2 === 0 ? "even" : "odd");
+    }
     if (ownedHighlights !== next.highlights) {
       // App classes may change the row's font: its cells keep their overflow clip (cell-fit.ts).
       setAttr(row, "data-bmesh-row-highlighted", next.highlights.length > 0 ? "" : undefined);
@@ -138,7 +143,7 @@ export const createRowComposer = (
     },
     dispose() {
       applyCells(row, state, undefined);
-      state = undefined;
+      state = shownAria = undefined;
       for (const className of ownedHighlights) row.classList.remove(className);
       ownedHighlights = [];
       row.classList.remove("bmesh-row-selected", "bmesh-row-open");
