@@ -130,8 +130,11 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   let opening = false;
   /** Blocks with rows of the list on screen. Others were left by a refresh: they have older rows. */
   let exact = new WeakSet<object>();
-  /** The last landing of before the list on screen: what landed later has rows of the list. */
-  let begins = 0;
+  /**
+   * The last landing of before the list on screen: what landed later has rows of the list. Infinite
+   * after a query change, until the next plan has set the view.
+   */
+  let begins = Infinity;
   /** What the pages of the refresh told: they have to be of one state of the server. */
   let told: {
     readonly scope: string;
@@ -189,8 +192,10 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   /** From here on only `blocks` are of the list, and what lands. */
   const begin = (blocks: readonly Block<unknown>[]): void => {
     exact = new WeakSet(blocks);
-    begins = viewBlocks().reduce((last, { landed }) => Math.max(last, landed), 0);
+    begins = lastLanding();
   };
+  const lastLanding = (): number =>
+    viewBlocks().reduce((last, { landed }) => Math.max(last, landed), 0);
   /** A refresh has landed: what it read is the list. */
   const renewList = (): void => begin(viewBlocks().filter(({ state }) => state === "ready"));
   const viewBlocks = (): readonly Block<unknown>[] => {
@@ -332,7 +337,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     forget(take());
     taken = undefined;
     opening = false;
-    begin([]);
+    exact = new WeakSet();
+    begins = Infinity;
     bands = undefined;
     complete = undefined;
     finish(err(gridError("aborted", "The rows are read again for another reason.")));
@@ -649,6 +655,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   };
 
   const stops: DeferredLive<TRow>["stops"] = (w, scrolls) => {
+    if (begins === Infinity) begins = lastLanding();
     if (certain || taken) return false;
     const { pagination, totalCount } = ctx.capabilities();
     const grows = pagination === "cursor" || totalCount === "none";
