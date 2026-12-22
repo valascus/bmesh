@@ -42,6 +42,8 @@ export interface CellSurfaceOptions<TRow> {
   readonly alert: HTMLElement;
   /** The message of the failed cell under the focus or the pointer. */
   readonly tip: HTMLElement;
+  /** The list of what is not saved and not on screen, while there is one. */
+  readonly notice: () => HTMLElement | null;
 }
 
 const quote = (value: string): string => value.replace(/["\\]/g, "\\$&").replace(/\n/g, "\\a ");
@@ -53,7 +55,7 @@ interface MountedMark {
 }
 
 export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): CellSurface<TRow> => {
-  const { api, grid, session, host, alert, tip } = options;
+  const { api, grid, session, host, alert, tip, notice } = options;
   const { ownerDocument: doc } = grid;
   const seams = editSeamsOf(api);
   const mounted = new Map<string, MountedMark>();
@@ -121,7 +123,20 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     element.style.top = `${below ? box.bottom + 2 : Math.max(0, box.top - 2 - height)}px`;
     element.style.left = `${Math.max(0, Math.min(box.left, innerWidth - width))}px`;
   };
+  /** In the corner of the part of the grid that is on screen: a grid can be taller than the page. */
+  const placeNotice = (): void => {
+    const element = notice();
+    if (element === null) return;
+    if (typeof element.showPopover === "function" && !element.matches(":popover-open")) {
+      element.showPopover();
+    }
+    const { innerWidth, innerHeight } = doc.defaultView!;
+    const area = grid.getBoundingClientRect();
+    element.style.bottom = `${Math.max(0, innerHeight - area.bottom) + 8}px`;
+    element.style.right = `${Math.max(0, innerWidth - area.right) + 8}px`;
+  };
   const placeMessages = (): void => {
+    placeNotice();
     placeMessage(alert, editorCell, editor?.error ?? editor?.hint);
     const marked = tipFor === undefined || editor !== undefined ? undefined : markOf(tipFor);
     placeMessage(tip, tipFor && cellOf(tipFor), marked?.message);

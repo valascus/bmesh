@@ -52,6 +52,10 @@ adapter and keeps every method of it.
 | Escape            | Closes without saving. A dialog around the grid stays open.                                                                                        |
 | A click elsewhere | Validates and saves.                                                                                                                               |
 
+**Only these acts of the user save a value.** When anything else ends the editor (the app moves the focus
+or opens another editor, a live lock, an unmount), or when its cell is not on screen any more, the text
+stays as a draft of that cell: marked, never sent, and there to go on with, save or discard.
+
 One editor is open at a time. The gate is the one of the [edit seams](../edit-seams/): column
 `editable`, not locked (pass `isRowLocked` as in the interaction options), a data row, and
 `isEditable` of the session. F2 or a double click on a locked cell emits `editRejected`.
@@ -60,9 +64,11 @@ One editor is open at a time. The gate is the one of the [edit seams](../edit-se
 
 A column is edited by its type: `text`, `money`, `number`, `date` or `select` (`CellEditorKind`).
 `editors` takes a `CellEditorSpec` per column: `kind`, `options` (`CellEditorOption`), `currency` of the
-row, `maxLength` and `required`. Money and numbers reach `onCellEdit` as exact decimal strings and
+row, `maxLength`, `multiline` (Shift+Enter starts a line) and `required`. Money and numbers reach `onCellEdit` as exact decimal strings and
 dates as `yyyy-mm-dd`: no float arithmetic and no time zone. An empty cell is `null`. Text is trimmed.
-A value that a kind cannot hold without loss, such as a date with a time, is not editable.
+A value that a kind cannot hold without loss is not editable: a date with a time, or a text with a line
+break without `multiline`. An option picked from the list with the pointer is saved at once; the arrow
+keys pass over the options, and Enter saves.
 
 For another editor, set `renderEditor` on the column overlay. It gets an `EditorRenderContext`
 (`RenderEditor` is its type):
@@ -91,36 +97,49 @@ text; Escape on the cell drops it (`session.discard`).
 ### Saving, and answers that come late
 
 A value that did not change is not saved ("12.5" and "12.50" are the same amount). Otherwise the cell
-shows the new value as pending, and a screen reader hears "Saving", then "Saved" or "Could not save"
-with the reason. A failed save keeps the value; Enter in its editor sends it again.
+shows the new value as pending, and a screen reader hears "Saving". It hears "Saved" only when the cell
+shows the value that was saved, and "The server has …" when the server made something else of it. A
+failed save keeps the value and says why; Enter in its editor sends it again.
 
-The server's row is applied where the row is, without a request (see below for grouped views). An
-answer can be older than what the grid already shows. For each field, the newer value stays:
+- **One save of a cell at a time.** The next one waits for the answer or the failure of the last, and of
+  several that wait only the newest is sent. A request that can hang therefore needs a timeout. `token`
+  grows with every save, so a server can drop one that arrives late all the same.
+- **A cell without a mark shows what the server has**, as far as the server told. When that is not sure,
+  the cell says "Checking what the server has" and the row is read again, once: a save failed without a
+  clear answer and its value was discarded, someone else changed the cell while it was being saved, or
+  the row went and came back meanwhile. The read is `getRows` with an `id-in` filter, or your `readRow`;
+  if neither works, one refresh.
+- Reject with a `GridError` of kind `validation`, `forbidden`, `auth` or `not-found` when the server
+  refused. After any other error the value may have been stored.
+- `previous` is the value the user saw when the editor opened. If the server's value is another one by
+  then, or changes while the editor is open, the editor says "Changed by someone else: now …".
+- An answer never undoes another cell's edit or a later live patch of another field, and a refresh that
+  was read before the save does not bring the old value back.
 
-1. Each save has a `token` that grows. The newest save of a cell decides, in whatever order the
-   answers come; `token` is also in the request, so a server can drop a save that arrives late.
-2. A live patch that arrived after the save was sent is newer than its answer. So are rows that were
-   requested after it and answered before it.
-3. An answer never undoes the edit of another cell of the row.
-4. A refresh that was read before the save does not bring the old value back.
+The grid cannot know of a change that nothing told it: without live patches, someone else's change
+shows with the next refresh. A request that was given up and still reaches the server later is not
+noticed either; let the server check `token` or `previous`.
 
-Without a row version the grid cannot tell which of two people wrote last while a save is on its way;
-rule 2 then prefers what arrived later. The next refresh shows the server's value.
+A copy gives what is on screen, also for a value that is not saved. An export has the saved values, and
+says so when something is not saved.
 
 A save is never cancelled by scrolling, sorting, unmounting or `api.destroy()`. Only
 `session.destroy()` aborts its `signal`.
 
 ### What happens to an open or unsaved edit
 
-|                                                                             | Open editor                                         | Pending or failed save                                             |
-| --------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------ |
-| Scroll, sort, refresh                                                       | Stays, with its text.                               | Stays on its cell.                                                 |
-| The row leaves the view (a filter, a closed group), or its column is hidden | Ends like a click elsewhere.                        | Stays; it shows when the cell does.                                |
-| A live patch changes the cell                                               | Keeps your text and says "Changed by someone else". | The answer is merged as above.                                     |
-| A live patch locks the row                                                  | Closes: "This item can no longer be edited".        | Stays.                                                             |
-| A live patch deletes the row                                                | Closes: "This item was removed".                    | A failed one is dropped; the answer of a pending one is announced. |
-| `setAdapter`                                                                | Closes, not saved: "Your change was not saved".     | Dropped; a late answer is ignored.                                 |
-| `destroy`, unmount                                                          | Closes, not saved.                                  | The request goes on.                                               |
+|                                                                             | Open editor                                                  | Draft, pending or failed save                                                              |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| Scroll, sort, refresh                                                       | Stays, with its text.                                        | Stays on its cell.                                                                         |
+| The row leaves the view (a filter, a closed group), or its column is hidden | Stays, nothing is sent. Going on elsewhere makes it a draft. | Stays.                                                                                     |
+| A live patch changes the cell                                               | Keeps your text and says so.                                 | See above.                                                                                 |
+| A live patch locks the row                                                  | Becomes a draft: "This item can no longer be edited".        | Stays.                                                                                     |
+| A live patch deletes the row                                                | Becomes a draft: "This item was removed".                    | Stays; it shows on the cell if the row comes back.                                         |
+| `setAdapter`                                                                | Kept in the list, never sent.                                | Kept in the list. A save on its way still reports its answer; one that waited is not sent. |
+| `destroy`, unmount                                                          | A draft, as long as the session lives.                       | The request goes on.                                                                       |
+
+What is not saved and cannot be seen on its cell is listed in the corner of the grid, with a button to
+discard it (`getView().hidden`, a `HiddenEdit` each; `session.dismiss(id)`).
 
 `session.isDirty(rowId)` and `session.getEditing()` tell what is not saved, for a warning before the
 user leaves the page.
@@ -128,12 +147,14 @@ user leaves the page.
 ### Where the row goes
 
 `afterEdit: "hold"` (default) leaves the row where it is, even when its new value sorts elsewhere,
-until the next sort, filter, search or refresh. A live `row-move` of an edited row waits as well. With
-`"move"` the row goes to its new place: by the server's own patch, or by one refresh when the adapter
+until the next sort, filter, search or refresh. A row that does not match the filter any more leaves with
+one refresh, so that the total, the rows and "select all" agree. While an editor is open no live insert,
+delete or move is applied; they follow in the server's order when it closes. With `"move"` the row goes to its new place: by the server's own patch, or by one refresh when the adapter
 has no live patches, and never while an editor is open.
 
-In a grouped view the saved row leads to one request for the groups, like every live patch there,
-because counts and totals can change.
+In a grouped view every live patch reads the groups again, because counts and totals can change. So
+there all live patches wait until the editor is closed, and a saved row leads to one request then: it
+keeps its place until that moment, not longer.
 
 ### Without React
 
@@ -141,8 +162,9 @@ because counts and totals can change.
 (`EditSession`, `CreateEditSessionOptions`); `useCellEditing` takes `UseCellEditingOptions` and
 `CellEditing` takes `CellEditingProps`. Call `attach()`, draw `getView()` and listen to `onEvent()`.
 
-- `getView()` is a `CellEditView`: the open `editor` (`OpenCellEditor`) and `marks`, one `CellMark` per
-  pending or failed cell.
+- `getView()` is a `CellEditView`: the open `editor` (`OpenCellEditor`), `marks`, one `CellMark` per cell
+  whose value is not the grid's (its `phase` is a `CellPhase`, or `saved`), and `hidden`.
+- Call `commit("blur")` when the user leaves the editor, and `park()` when something else ends it.
 - `setDraft(value)` on each keystroke notifies nobody; `commit(source)` takes a `CommitSource`,
   `commitAndMove(1 | -1)` is Tab, `cancel()` is Escape.
 - An `EditSessionEvent` is a text to announce, or a cell that gets the focus back.

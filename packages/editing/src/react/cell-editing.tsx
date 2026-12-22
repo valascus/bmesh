@@ -95,9 +95,11 @@ const DefaultEditor = <TRow,>({
 
 /** What is not saved and cannot be seen on its cell. It stays until it is saved or discarded. */
 const EditNotice = <TRow,>({
+  element,
   session,
   view: { hidden, note },
 }: {
+  element: Ref<HTMLDivElement>;
   session: EditSession<TRow>;
   view: CellEditView<TRow>;
 }): ReactElement | null => {
@@ -109,7 +111,13 @@ const EditNotice = <TRow,>({
   const discard = editingMessage("editing.discard", {}, text);
   const title = editingMessage("editing.hidden", { count }, text, count);
   return (
-    <div className="bmesh-edit-notice" role="group" aria-label={count > 0 ? title : note}>
+    <div
+      ref={element}
+      className="bmesh-edit-notice"
+      popover="manual"
+      role="group"
+      aria-label={count > 0 ? title : note}
+    >
       {note === undefined ? null : (
         <div className="bmesh-edit-notice-row">
           <span>{note}</span>
@@ -148,6 +156,7 @@ export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactEl
   const status = useRef<HTMLDivElement>(null);
   const alert = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
+  const notice = useRef<HTMLDivElement>(null);
   const surface = useRef<CellSurface<TRow> | undefined>(undefined);
   const id = useId();
   const [host, setHost] = useState<HTMLElement>();
@@ -169,6 +178,7 @@ export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactEl
       host: element,
       alert: alert.current!,
       tip: tip.current!,
+      notice: () => notice.current,
     });
     surface.current = own;
     setHost(element);
@@ -298,7 +308,7 @@ export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactEl
       <div ref={tip} className="bmesh-edit-message" popover="manual" aria-hidden="true">
         <span />
       </div>
-      <EditNotice<TRow> session={session} view={view} />
+      <EditNotice<TRow> element={notice} session={session} view={view} />
       {host === undefined || content === undefined ? null : createPortal(content, host)}
     </div>
   );

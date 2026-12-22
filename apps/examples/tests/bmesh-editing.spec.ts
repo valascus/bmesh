@@ -249,6 +249,7 @@ test("T-ED-07 what the app interrupts is kept as a draft, listed while it is off
   await page.evaluate(`${api}.setSort([{ field: "amount", direction: "desc" }])`);
   const notice = page.getByRole("group", { name: "1 change that is not on screen is not saved" });
   await expect(notice).toContainText("Amount of PAY-0002: 15 (Not saved yet)");
+  await expect(notice).toBeInViewport({ ratio: 1 }); // the grid is taller than the window
   const results = await new AxeBuilder({ page }).include(".bmesh-root").analyze();
   expect(exemptBodyScroller(results.violations)).toEqual([]);
   // The user goes on elsewhere: still nothing is sent.

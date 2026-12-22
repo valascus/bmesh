@@ -166,9 +166,10 @@
 }
 
 .bmesh-edit-notice {
-  position: absolute;
-  inset-block-end: 8px;
-  inset-inline-end: 8px;
+  position: fixed;
+  inset: auto;
+  z-index: 10;
+  margin: 0;
   box-sizing: border-box;
   display: grid;
   gap: 4px;
