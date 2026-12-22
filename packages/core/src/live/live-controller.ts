@@ -120,7 +120,7 @@ export const createLiveController = <TRow>(
     }
     if (patch.kind === "cell-update" || patch.kind === "row-update") {
       const { rowId } = patch;
-      const { row, awaited } = fetch.patchRow(rowId, (before) =>
+      const { row, awaited } = fetch.patchRow(patch, (before) =>
         patch.kind === "row-update"
           ? patch.row
           : ({ ...before, [patch.field]: patch.value } as TRow),

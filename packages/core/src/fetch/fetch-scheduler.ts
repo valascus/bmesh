@@ -14,6 +14,7 @@
  * diagnostics epoch was bumped (invalidate, refresh, query change, stop/destroy, adapter swap)
  * since it was requested. A later plan of the same key never makes an in-flight response stale.
  */
+import { matchPart, namesField } from "../live/names-field";
 import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, gridError, type AdapterResult, type GridError } from "../adapter/errors";
@@ -779,7 +780,7 @@ export const createFetchScheduler = <TRow>(
   const applyStructural = (patch: StructuralPatch<TRow>) => {
     const viewKey = query.rowKey();
     const view = viewOf(viewKey);
-    outdateViews(viewKey);
+    outdateViews((key) => key === viewKey);
     const edit = applyPatchInPlace(blockCache, viewKey, patch);
     // Past what a view that grows has read, a row is not known to it yet. A row deleted past the end
     // is one that the answer which told the end had left out already.
@@ -830,10 +831,16 @@ export const createFetchScheduler = <TRow>(
    * the row before the change, so its answer gets the patch as well (D-P3-23): no request is
    * needed, however fast patches come.
    */
-  const patchRow: FetchScheduler<TRow>["patchRow"] = (rowId, patch) => {
+  const patchRow: FetchScheduler<TRow>["patchRow"] = (source, patch) => {
+    const { rowId } = source;
+    const current = query.rowKey();
+    // The row may match another query now, or none. The current view keeps it until it is read again.
+    outdateViews((viewKey) => viewKey === current || !namesField(source, viewKey));
+    const view = views.get(current);
+    if (view && namesField(source, current, matchPart(current))) view.doubt = flights.stamp();
     let awaited = false;
     for (const { viewKey, scope, started, patched } of flights.all) {
-      if (!started || scope !== "root" || viewKey !== query.rowKey()) continue;
+      if (!started || scope !== "root" || viewKey !== current) continue;
       awaited = true;
       const earlier = patched.get(rowId) as RowPatch<TRow> | undefined;
       patched.set(rowId, earlier ? (row: TRow) => patch(earlier(row)) : patch);
@@ -1342,9 +1349,9 @@ export const createFetchScheduler = <TRow>(
    * Every cached flat view, or all but the current one, has to be read again: the rows of an earlier
    * query are kept for an undone change, and a refresh or a moved row concerns them as well.
    */
-  const outdateViews = (except?: string): void => {
+  const outdateViews = (keeps: (viewKey: string) => boolean = () => false): void => {
     for (const [viewKey, view] of views) {
-      if (viewKey === except) continue;
+      if (keeps(viewKey)) continue;
       blockCache.markAllStale(viewKey);
       // The end is read again too: a shrink (E-24) must not be held up by the old one.
       reopenExtent(view);

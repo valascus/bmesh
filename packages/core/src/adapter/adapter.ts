@@ -76,6 +76,12 @@ export interface Adapter<TRow> extends RowIdResolverCapability<TRow> {
    */
   normaliseGroupKey?(field: string, value: unknown): unknown;
   /**
+   * Names the data behind this adapter: the same after a reload, another for another dataset, tenant
+   * or entity. A saved select-all (or whole groups) is restored only over the same source. Without it
+   * the grid can tell only that the adapter object is the same.
+   */
+  readonly sourceId?: string | undefined;
+  /**
    * Lines of a parent row (tree rows, e.g. split items). Not part of the Query: never selected,
    * summed or counted. Used by a grid with the `childRows` option.
    */

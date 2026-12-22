@@ -4,14 +4,28 @@ import { ok } from "../adapter/errors";
 import { getChildRowId } from "../grid/render-row";
 import { childRows } from "../rows/child-rows";
 import { materialiseSelection } from "./materialise";
-import { byCcy, ccyKey, eq, groupId, ids, makeRows, setup, type Row } from "./selection-server.harness";
+import {
+  byCcy,
+  ccyKey,
+  eq,
+  groupId,
+  ids,
+  makeRows,
+  setup,
+  type Row,
+} from "./selection-server.harness";
 import { selectRange } from "./range-resolver";
 import { toggleGroupSelection } from "./group-selection";
 import { scopedSelection } from "./selection-store";
 
 type Server = ReturnType<typeof setup>;
 /** The row gets another value on the server, and a patch says so. */
-const update = (t: Server, id: string, values: Partial<Row>, kind: "row-update" | "cell-update") => {
+const update = (
+  t: Server,
+  id: string,
+  values: Partial<Row>,
+  kind: "row-update" | "cell-update",
+) => {
   const before = t.rows().find((r) => r.id === id)!;
   t.change(id, values);
   if (kind === "row-update") {
@@ -143,21 +157,32 @@ describe("lines", () => {
 
 describe("two in a row", () => {
   it("T: groups ticked, a row unticked, a range over it, a move and a deletion: action = marks = count", async () => {
-    const t = setup({ prefetchRows: 0, selection: scopedSelection({ onQueryChange: "follow" }) }, undefined, makeRows(80));
+    const t = setup(
+      { prefetchRows: 0, selection: scopedSelection({ onQueryChange: "follow" }) },
+      undefined,
+      makeRows(80),
+    );
     await t.drain();
     t.grid.setGroupBy(byCcy);
     await t.drain();
     t.grid.expandAllGroups();
     await t.drain();
     toggleGroupSelection(t.grid, groupId(t.grid, "EUR"));
-    const eur = t.grid.getSnapshot().rows.filter((r) => r.kind === "data").map((r) => r.rowId);
+    const eur = t.grid
+      .getSnapshot()
+      .rows.filter((r) => r.kind === "data")
+      .map((r) => r.rowId);
     t.grid.deselectRows([eur[1]!]);
     void selectRange(t.grid, eur[4]!);
     await t.drain();
     update(t, eur[2]!, { ccy: "JPY" }, "row-update");
     await t.drain();
     const rows = (await read(t)).map((r) => r.id).sort();
-    const marked = t.rows().map((r) => r.id).filter((id) => t.grid.isRowSelected(id)).sort();
+    const marked = t
+      .rows()
+      .map((r) => r.id)
+      .filter((id) => t.grid.isRowSelected(id))
+      .sort();
     expect(rows).toEqual(marked);
     const { value, precision } = t.grid.getSelectionCount();
     if (precision === "exact") expect(value).toBe(rows.length);

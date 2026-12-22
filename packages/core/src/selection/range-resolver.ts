@@ -75,6 +75,11 @@ interface Gap<TRow> {
   after?: string | undefined;
   /** The limit ends the range inside it. */
   cut?: boolean;
+  /**
+   * Then: the row that the range was made on, or the size of the list when that row is in another one.
+   * It is still in its place unless something came or went before it.
+   */
+  far?: string | number | null | undefined;
 }
 /** A place in a list on display. */
 interface Slot {
@@ -158,7 +163,10 @@ const walk = <TRow>(
     const same = gap !== undefined && gap.scope === slot?.scope;
     if (slot && !(slot.groups && slot.id !== undefined)) {
       if (room === 0) {
-        if (same) gap!.cut = true;
+        if (same) {
+          gap!.cut = true;
+          gap!.far = slot.scope === focus.scope ? focus.rowId : tree.countsOf(slot.scope)?.rowCount;
+        }
         return { parts, up, capped: "limit" };
       }
       if (!slot.groups) room -= 1;
@@ -232,12 +240,16 @@ const readGaps = async <TRow>(
   let requests: number;
   let usable: boolean;
 
-  /** `count` items of a list from `offset`, or fewer where it ends. */
-  const page = async (gap: Gap<TRow>, offset: number, count: number): Promise<unknown[]> => {
-    const items: unknown[] = [];
+  /**
+   * `count` items of a list from `offset`, or fewer where it ends. Each page starts with the last item
+   * of the one before: when it does not, rows have moved over the boundary, and one may be missing.
+   */
+  const page = async (gap: Gap<TRow>, offset: number, count: number): Promise<Item[]> => {
+    const items: Item[] = [];
     for (let done = false; !done && items.length < count; ) {
-      const at = offset + items.length;
-      const size = Math.min(count - items.length, maxPageSize);
+      const again = items.length > 0 && maxPageSize > 1 ? 1 : 0;
+      const at = offset + items.length - again;
+      const size = Math.min(count - items.length + again, maxPageSize);
       const range = { kind: "offset", offset: at, limit: size } as const;
       const answer = await fetch.aux(
         "resolve-range",
@@ -275,15 +287,23 @@ const readGaps = async <TRow>(
         run.end(answer.error);
         break;
       }
-      items.push(...answer.value);
-      done ||= answer.value.length === 0;
+      const got = answer.value.map(
+        (item): Item =>
+          gap.groups ? childOf(gap.group, item as GroupRow<TRow>) : { pathKey: item as PathKey },
+      );
+      if (again && got[0]?.pathKey !== items.at(-1)!.pathKey) {
+        usable = false;
+        break;
+      }
+      items.push(...got.slice(again));
+      done ||= got.length <= again;
     }
     return items;
   };
 
   /** The items of a gap, from the first one; clears `usable` when they may be others than it had. */
   const itemsIn = async (gap: Gap<TRow>): Promise<Item[]> => {
-    const { scope, group, groups, size = limit, before, after, cut } = gap;
+    const { scope, groups, size = limit, before, after, cut, far } = gap;
     /** Where a row around it is now: live patches and answers may have moved it. */
     const place = (id: string | undefined): number | undefined => {
       const at = id === undefined ? undefined : slotOf(id);
@@ -299,13 +319,16 @@ const readGaps = async <TRow>(
       usable = false;
       return [];
     }
-    const gone = run.gone.size;
     // One more at an end that no loaded row marks: the list may have grown.
     const more = cut && after === undefined ? 0 : 1;
-    const got = (await page(gap, from - head, head + count + more)).map(
-      (item): Item =>
-        groups ? childOf(group, item as GroupRow<TRow>) : { pathKey: item as PathKey },
-    );
+    const got = await page(gap, from - head, head + count + more);
+    if (cut && !up && !groups) {
+      // No loaded row marks where it stops: a row that came would push another one out unseen.
+      const isRow = typeof far === "string";
+      const end_ = isRow ? place(far) : far;
+      const tail = typeof end_ === "number" ? await page(gap, end_ - 1, 2) : [];
+      usable &&= tail.length === (isRow ? 2 : 1) && (!isRow || tail[1]!.pathKey === far);
+    }
     const isElsewhere = (id: string): boolean => {
       const at = slotOf(id);
       return (
@@ -321,21 +344,21 @@ const readGaps = async <TRow>(
     const start = at(before, -1);
     const end = at(after, got.length);
     const inside = got.slice(start + 1, Math.max(0, end));
-    // A row that is deleted between two pages moves the next one: then the gap is read again.
     const missing = size - inside.length;
+    const deleted = [...run.gone.values()].filter(Boolean).length;
     usable &&=
       start >= head - 1 &&
       end >= 0 &&
       (gap.size === undefined ||
         missing === 0 ||
-        (!cut && !run.moved && missing > 0 && missing <= gone && gone === run.gone.size)) &&
+        (!cut && !run.moved && missing > 0 && missing <= deleted)) &&
       (groups || inside.every(({ pathKey: id }) => !run.heard.get(id) && !isElsewhere(id)));
     return inside;
   };
 
   const read = async (gap: Gap<TRow>): Promise<readonly SelectionIdRef[]> => {
     const { scope, size } = gap;
-    requests += Math.ceil((size ?? limit) / maxPageSize) || 1;
+    requests += Math.ceil((size ?? limit) / (maxPageSize - 1 || 1)) || 1;
     if ((pagination === "cursor" && !idsOnly) || requests > MAX_REQUESTS) return [CUT];
     const items = await itemsIn(gap);
     // Its end is out of reach, and the range comes from there.
@@ -462,7 +485,9 @@ export const selectRange = async <TRow>(
   const anchor = host.anchor();
   const focus = host.endpoint(rowId);
   const found = anchor && focus ? resolve(host, run, anchor, focus, limit) : STALE;
-  const result = found instanceof Promise ? await found : found;
+  let result = found instanceof Promise ? await found : found;
+  // Given up in the moment between the last answer and now.
+  if (run.error) result = failed(run.error);
   if (result.status === "error") run.end();
   else if (result.status === "ok") run.select(result.ids, on, anchor!, toggles ? rowId : undefined);
   else run.select([{ id: rowId, parent: null }], on, undefined, rowId);

@@ -14,12 +14,13 @@
  */
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { ExportRequest } from "../adapter/export-request";
+import { sourceOf } from "../adapter/source-of";
 import type { GroupClause } from "../adapter/query";
 import type { Precision } from "../adapter/selection-filter";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import { pageRange } from "../fetch/cursor-walk";
 import type { GridFetchScheduler } from "../fetch/fetch-scheduler";
-import type { SelectionChangeEvent } from "../grid/events";
+import type { SelectionChangeEvent, SelectionNarrowedEvent } from "../grid/events";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import { selectionsEqual } from "../grid/internal/equality";
 import type {
@@ -30,6 +31,7 @@ import type {
 } from "../grid/internal/seams";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import { encodePathKey, ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
+import { matchPart, namesField } from "../live/names-field";
 import type { LivePatch } from "../live/patch";
 import type { LegacyProjection } from "../projection/projection";
 import type { RangeEndpoint } from "./range-resolver";
@@ -57,7 +59,7 @@ import {
   type SelectionPolicy,
   type SerializedSelection,
 } from "./sel";
-import { registerSelectionHost, rowsChanged, type RangeRun } from "./selection-host";
+import { rangePending, registerSelectionHost, rowsChanged, type RangeRun } from "./selection-host";
 
 /** Delay before the requests of the selection (§8.4.6). */
 const ASK_DELAY_MS = 150;
@@ -199,7 +201,7 @@ const createSelectionStore = <TRow>(
   /** Asked for while it was asking. */
   let again = false;
   /** What an initial state could not keep: said when the grid starts and somebody can listen. */
-  let owed: readonly SelectionDroppedPart[] = [];
+  let owed: SelectionNarrowedEvent | undefined;
   let retryMs = 0;
   let cancelTimer: (() => void) | undefined;
   /** The query of the time when the Shift anchor was set, and where its row was, if it was loaded. */
@@ -248,9 +250,13 @@ const createSelectionStore = <TRow>(
    * Lines under a row are not rows of the query: never selected (D-25). One that was just collapsed is
    * on screen until the next frame.
    */
-  const isRow = (id: string): boolean =>
-    (projection.renderRow(id) ?? store.getSnapshot().rows.find((row) => row.rowId === id))?.kind !==
-    "child";
+  const isRow = (id: string): boolean => {
+    const shown =
+      projection.renderRow(id) ?? store.getSnapshot().rows.find((row) => row.rowId === id);
+    if (shown) return shown.kind !== "child";
+    // Not on display: the id tells (`getChildRowId`).
+    return !ctx.adapter().getChildren || !/^child:[^/]*\//.test(id);
+  };
   /** The view holds this row, in a block that is up to date. */
   const isFresh = (id: string): boolean =>
     !fetch.isOutdated() &&
@@ -345,7 +351,7 @@ const createSelectionStore = <TRow>(
       error: undefined,
       heard: new Map(),
       moved: false,
-      gone: new Set(),
+      gone: new Map(),
       rows: [],
       wait() {
         const late = (): void => run.end(gridError("network", "The adapter request timed out."));
@@ -533,7 +539,8 @@ const createSelectionStore = <TRow>(
   const setRows = (all: readonly string[], on: boolean, o: SelectRowsOptions = {}): void => {
     const given = all.filter(isRow);
     const ids = [...new Set(given)];
-    if (deps.isDestroyed() || (ids.length === 0 && !o.replace)) return;
+    // Only lines were given: nothing is changed.
+    if (deps.isDestroyed() || (ids.length === 0 && (!o.replace || all.length > 0))) return;
     if (ids.length === 0) forgetAnchor();
     const refs = ids.map((id) => ({ id, parent: pathOf(id) }));
     const from = o.replace ? none() : get();
@@ -586,28 +593,30 @@ const createSelectionStore = <TRow>(
 
   /** A saved selection under the committed query, and what of it could not be kept. */
   const restore = (saved: Selection<TRow>, widened: boolean) => {
-    const { base, rules, include } = saved;
+    const { base, rules, include, source } = saved;
     const dropped: SelectionDroppedPart[] = [];
     const holds =
       !widened &&
+      source === sourceOf(ctx.adapter()) &&
       sameScope(saved.scope, scopeNow()) &&
       (rules.size === 0 || !regrouped(saved)) &&
       (base === "none" || ctx.capabilities().selectAllAcrossPages);
     if (!holds && base === "all") dropped.push("base");
     if (!holds && rules.size > 0) dropped.push("rules");
     // Only ticked ids mean the same rows under any query (I4).
-    const kept = dropped.length > 0 ? fromIds<TRow>(include.keys()) : saved;
+    const kept = dropped.length > 0 ? fromIds<TRow>(include.keys()) : { ...saved };
+    delete kept.source;
     // Counts and groups of another session say nothing about this one.
     const uncounted = [...kept.rules].map(([k, r]) => [k, { ...r, dataVersion: -1 }] as const);
     return { selection: rehome({ ...kept, rules: new Map(uncounted) }, true), dropped };
   };
 
-  /** See `change`; `dropped`: what was not kept. */
+  /** See `change`; `lost`: what was not kept, and why. */
   const apply = (
     changedFacets: readonly QueryFacet[],
     saved?: Selection<TRow>,
     widened = false,
-  ): { readonly announce: () => void; readonly dropped: readonly SelectionDroppedPart[] } => {
+  ): { readonly announce: () => void; readonly lost: SelectionNarrowedEvent | undefined } => {
     const previous = get();
     // Only the order of the groups changed: the same groups, and the same rows in them.
     const moved = regrouped(previous);
@@ -619,6 +628,10 @@ const createSelectionStore = <TRow>(
           return row === undefined ? "pending" : pathOfRow(row);
         });
     const narrowed = dropped.some((part) => part !== "range");
+    const isOther = saved !== undefined && saved.source !== sourceOf(ctx.adapter());
+    const lostParts = narrowed
+      ? { dropped, ...(isOther && { reason: "other-source" as const }) }
+      : undefined;
     const scoped =
       saved !== undefined ||
       facets.some((facet) => facet === "filter" || facet === "search" || facet === "params");
@@ -637,36 +650,39 @@ const createSelectionStore = <TRow>(
         const source = saved && !narrowed ? "state" : "view-change";
         events.selectionChange.emit({ selection, previousSelection: previous, source });
       }
-      if (narrowed) events.selectionNarrowed.emit({ dropped });
+      if (lostParts) events.selectionNarrowed.emit(lostParts);
       placeAll();
     };
-    return { announce, dropped };
+    return { announce, lost: lostParts };
   };
 
   const self: ScopedSelectionStore<TRow> = {
-    save: () => serialize(get()),
+    save() {
+      const selection = get();
+      const saved = serialize(selection);
+      return needsMaterialisation(selection)
+        ? { ...saved, source: sourceOf(ctx.adapter()) }
+        : saved;
+    },
     start() {
       restartRequests();
       // No patch was heard while the grid did not run: what lands now tells.
       if (ctx.adapter().subscribe) self.countsStale();
       retain();
       placeAll();
-      if (owed.length > 0) events.selectionNarrowed.emit({ dropped: owed });
-      owed = [];
+      if (owed) events.selectionNarrowed.emit(owed);
+      owed = undefined;
     },
     halt: restartRequests,
     announced(patch) {
       for (const run of runs) {
         // Anything may be different, and nobody said what.
         if (!patch || patch.kind === "group-update") run.end(rowsChanged());
-        else if (patch.kind === "row-delete") run.gone.add(patch.rowId);
-        else {
-          // A new value of a field that the query does not name moves no row.
-          const key = query.rowKey();
-          const shapes =
-            patch.kind !== "cell-update" ||
-            !key.includes("|c=|") ||
-            key.slice(3).includes(patch.field);
+        else if (patch.kind === "row-delete") {
+          // One that is on display is no row of a gap.
+          run.gone.set(patch.rowId, slotOf(patch.rowId) === undefined);
+        } else {
+          const shapes = namesField(patch, query.rowKey());
           run.moved ||= shapes && patch.kind !== "row-insert";
           run.heard.set(patch.rowId, shapes || run.heard.get(patch.rowId) === true);
         }
@@ -721,7 +737,13 @@ const createSelectionStore = <TRow>(
         return;
       }
       const { rowId, kind } = patch;
-      if (kind === "row-insert" || kind === "row-delete") {
+      const key = query.rowKey();
+      if (
+        kind === "row-insert" ||
+        kind === "row-delete" ||
+        // The row may match no more. Grouped views are read again after every patch.
+        (kind !== "row-move" && !query.isGrouped() && namesField(patch, key, matchPart(key)))
+      ) {
         outdate();
         if (!query.isGrouped()) ask();
       }
@@ -748,11 +770,12 @@ const createSelectionStore = <TRow>(
     read: parse,
     init(raw, widened) {
       const saved = parse<TRow>(raw);
-      const { dropped } = apply([], saved.ok ? saved.value : undefined, widened);
-      owed = saved.ok ? dropped : ["base", "rules", "ids"];
+      const { lost: narrowed } = apply([], saved.ok ? saved.value : undefined, widened);
+      owed = saved.ok ? narrowed : { dropped: ["base", "rules", "ids"] };
     },
     change: (facets, saved, widened) => apply(facets, saved, widened).announce,
     exportPayload() {
+      if (store.getSnapshot().rangeResolving) return err(rangePending());
       const selection = get();
       const { base, rules, include, exclude } = selection;
       if (!needsMaterialisation(selection)) {

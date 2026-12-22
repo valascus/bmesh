@@ -817,16 +817,16 @@ describe("a range is what lay between its ends at the gesture (DV-05-34)", () =>
         capabilities: { ...a.capabilities, maxPageSize: 300 },
         getRowIds: (r) => {
           n += 1;
-          // Three pages a read.
+          // The second page of each read does not start where the first one ended.
           if (n === 2) t.remove("r5");
-          if (n === 5 && reads === 2) t.remove("r6");
+          if (n === 4 && reads === 2) t.remove("r6");
           return a.getRowIds!(r);
         },
       }));
       t.grid.selectRows(["r3"]);
       await t.jump(800);
       const { status } = await t.range("r805");
-      expect(n).toBe(6);
+      expect(n).toBe(reads === 1 ? 5 : 4);
       expect(status).toBe(reads === 1 ? "ok" : "error");
       const want = reads === 1 ? span(3, 805).filter((id) => id !== "r5") : ["r3"];
       expect(t.picked()).toEqual(want);

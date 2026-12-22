@@ -77,6 +77,8 @@ export interface SelectionChangeEvent<TRow> {
 export interface SelectionNarrowedEvent {
   readonly dropped: readonly SelectionDroppedPart[];
   readonly ids?: readonly string[];
+  /** A saved select-all, or whole groups, of other data, or of data that cannot be told (`Adapter.sourceId`). */
+  readonly reason?: "other-source";
 }
 
 /** Selected ids that `materialiseSelection` did not find any more (E-57). */

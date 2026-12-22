@@ -1,9 +1,12 @@
-import { err, gridError, type AdapterResult, type GridError } from "../adapter/errors";
-import type { Query } from "../adapter/query";
+import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
+import type { ComputedColumnRequest, FilterExpr } from "../adapter/query";
 import { pageRange } from "../fetch/cursor-walk";
 import type { GridApi } from "../grid/grid-api";
-import { toFilter } from "./sel";
-import { selectionHostOf } from "./selection-host";
+import { needsMaterialisation, toFilter } from "./sel";
+import { rangePending, rowsChanged, selectionHostOf, type SelectionHost } from "./selection-host";
+
+/** Ids per request (the server `maxIdIn`). */
+const IDS_PER_REQUEST = 500;
 
 export interface MaterialiseOptions {
   /** The most rows the caller can handle. */
@@ -16,75 +19,158 @@ export type MaterialiseResult<TRow> =
   | { readonly status: "over-limit"; readonly limit: number }
   | { readonly status: "error"; readonly error: GridError };
 
-/**
- * Loads the rows of the grid's selection (master plan §7.1, §8.4.8), whether it is a list of ids, a
- * select-all or whole groups. It reads up to `limit + 1` rows, so more than `limit` is reported as
- * `over-limit`, never as a shorter list (INV-4). Ticked ids that no longer exist are dropped from
- * the selection and reported by `events.selectionPruned` (E-57).
- */
-export const materialiseSelection = async <TRow>(
-  api: GridApi<TRow>,
-  { limit, signal }: MaterialiseOptions,
-): Promise<MaterialiseResult<TRow>> => {
-  const found = selectionHostOf(api, "materialiseSelection");
-  if (!found.ok) return { status: "error", error: found.error };
-  const host = found.value;
-  const since = host.now();
-  const selection = api.getSelection();
-  const filter = toFilter(selection);
-  if (filter.kind === "false") return { status: "ready", rows: [] };
+interface Described<TRow> {
+  readonly expr: FilterExpr<TRow>;
+  readonly computedColumns?: readonly ComputedColumnRequest[];
+}
+/** The rows by id; `undefined`: more than the limit. */
+type Rows<TRow> = AdapterResult<Map<string, TRow> | undefined>;
 
-  const adapter = host.ctx.adapter();
-  const { pagination, maxPageSize = Number.POSITIVE_INFINITY, totalCount } = adapter.capabilities;
-  const { sort } = host.query.committed();
-  const { params } = selection.scope;
-  const abort = signal ?? new AbortController().signal;
-  const rows: TRow[] = [];
-  let cursor: string | undefined;
-  while (rows.length <= limit) {
-    const page = Math.min(limit + 1 - rows.length, maxPageSize);
-    const range = pageRange(adapter.capabilities, rows.length, page, cursor);
-    const query: Query<TRow> = {
-      range,
-      filter: filter.expr,
-      ...(sort ? { sort } : {}),
-      ...(params ? { params } : {}),
-      ...(filter.computedColumns.length > 0 ? { computedColumns: filter.computedColumns } : {}),
-    };
-    const result: AdapterResult<{ rows: readonly TRow[]; done: boolean }> = await host.fetch.aux(
-      "materialise",
-      "interactive",
-      abort,
-      async (s, reason) => {
-        const answer = await adapter.getRows(query, { signal: s, reason });
-        if (!answer.ok) return answer;
-        if (answer.value.kind !== "flat") {
-          return err(gridError("adapter", "Adapter returned a grouped response for a flat query."));
+const reader = <TRow>(
+  host: SelectionHost<TRow>,
+  params: Readonly<Record<string, never>> | undefined,
+  { limit, signal = new AbortController().signal }: MaterialiseOptions,
+) => {
+  const { ctx, fetch, query } = host;
+  const adapter = ctx.adapter();
+  const { pagination, maxPageSize = Infinity, totalCount } = adapter.capabilities;
+  const { sort } = query.committed();
+  const page = async (
+    { expr: filter, computedColumns = [] }: Described<TRow>,
+    offset: number,
+    size: number,
+    cursor?: string,
+  ) =>
+    fetch.aux("materialise", "interactive", signal, async (s, reason) => {
+      const range = pageRange(adapter.capabilities, offset, size, cursor);
+      const answer = await adapter.getRows(
+        {
+          range,
+          filter,
+          ...(sort && { sort }),
+          ...(params && { params }),
+          ...(computedColumns.length > 0 && { computedColumns }),
+        },
+        { signal: s, reason },
+      );
+      if (!answer.ok) return answer;
+      return answer.value.kind === "flat"
+        ? ok(answer.value)
+        : err(gridError("adapter", "Adapter returned a grouped response for a flat query."));
+    });
+
+  /**
+   * Rows by id. What a request leaves out is asked for again, until an answer has none of its ids:
+   * only these do not exist. No row can be missed because another one came or went.
+   */
+  const byId = async (ids: Iterable<string>, gone: string[]): Promise<Rows<TRow>> => {
+    const rows = new Map<string, TRow>();
+    const left = new Set(ids);
+    while (left.size > 0) {
+      const asked = [...left].slice(0, Math.min(IDS_PER_REQUEST, maxPageSize));
+      const answer = await page({ expr: { kind: "id-in", ids: asked } }, 0, asked.length);
+      if (!answer.ok) return answer;
+      const before = left.size;
+      for (const row of answer.value.rows) {
+        const id = ctx.getRowId(row);
+        if (left.delete(id)) rows.set(id, row);
+      }
+      if (rows.size > limit) return ok(undefined);
+      if (left.size < before) continue;
+      for (const id of asked) left.delete(id);
+      gone.push(...asked);
+    }
+    return ok(rows);
+  };
+
+  /**
+   * The rows that a filter describes. In one answer they are all there. Several pages have to fit
+   * together: each starts with the last row of the one before, no row comes twice, the server counts
+   * the same rows, and no live patch says that one came, went or moved. Else they are read again, once.
+   */
+  const matching = async (filter: Described<TRow>): Promise<Rows<TRow>> => {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const run = host.startRange(false);
+      const rows = new Map<string, TRow>();
+      let last: string | undefined;
+      let cursor: string | undefined;
+      let total: number | undefined;
+      let fits = true;
+      let pages = 0;
+      for (let done = false; !done && fits && rows.size <= limit; ) {
+        const again = pages > 0 && pagination !== "cursor" && maxPageSize > 1 ? 1 : 0;
+        const size = Math.min(limit + 1 - rows.size + again, maxPageSize);
+        const answer = await page(filter, rows.size - again, size, cursor);
+        if (!answer.ok) {
+          run.end();
+          return answer;
         }
-        const { rows: got, nextCursor, totalCount: total } = answer.value;
+        const { rows: got, nextCursor, totalCount: count } = answer.value;
+        pages += 1;
+        if (again) fits = got.length > 0 && ctx.getRowId(got[0]!) === last;
+        for (const row of got.slice(again)) {
+          last = ctx.getRowId(row);
+          fits &&= !rows.has(last);
+          rows.set(last, row);
+        }
         cursor = nextCursor;
         // A server may cap the page below what was asked: a short page is the end only when the
         // server's exact count, or the lack of any count, says so.
-        const done =
-          got.length === 0 ||
-          (pagination === "cursor"
-            ? nextCursor === undefined
-            : totalCount === "exact" && total !== undefined
-              ? rows.length + got.length >= total
-              : false);
-        return { ok: true, value: { rows: got, done } };
-      },
-    );
-    if (!result.ok) return { status: "error", error: result.error };
-    rows.push(...result.value.rows);
-    if (result.value.done) break;
+        done = got.length <= again;
+        if (pagination === "cursor") done ||= nextCursor === undefined;
+        else if (totalCount === "exact" && count !== undefined) {
+          fits &&= total === undefined || total === count;
+          total = count;
+          if (done) fits &&= rows.size === count;
+          done ||= rows.size >= count;
+        }
+      }
+      const heard = run.error ?? (run.gone.size > 0 || [...run.heard.values()].includes(true));
+      run.end();
+      if (fits && (pages < 2 || !heard)) return ok(rows.size > limit ? undefined : rows);
+    }
+    return err(rowsChanged());
+  };
+  return { byId, matching };
+};
+
+/**
+ * Loads the rows of the grid's selection (master plan §7.1, §8.4.8): exactly these, or an error that
+ * says that the data changed (`adapter`, retry it). Ticked rows are asked for by id, the rows of a
+ * select-all or of whole groups by the filter. More than `limit` rows are reported as `over-limit`,
+ * never as a shorter list (INV-4). Ticked ids that the server does not have, when it is asked for
+ * them, are dropped from the selection and reported by `events.selectionPruned` (E-57). While a
+ * Shift-range is being read it is an error, as the bulk actions of the toolbar are disabled then.
+ */
+export const materialiseSelection = async <TRow>(
+  api: GridApi<TRow>,
+  options: MaterialiseOptions,
+): Promise<MaterialiseResult<TRow>> => {
+  const { limit } = options;
+  const found = selectionHostOf(api, "materialiseSelection");
+  if (!found.ok) return { status: "error", error: found.error };
+  if (api.getSnapshot().rangeResolving) return { status: "error", error: rangePending() };
+  const host = found.value;
+  const since = host.now();
+  const selection = api.getSelection();
+  const { byId, matching } = reader(host, selection.scope.params as never, options);
+  const gone: string[] = [];
+  const rows = new Map<string, TRow>();
+  // What the select-all and the groups describe, without the rows that were ticked by themselves.
+  const described = needsMaterialisation(selection)
+    ? toFilter({ ...selection, include: new Map() })
+    : undefined;
+  for (const read of [
+    () => (described?.kind === "expr" ? matching(described) : ok(new Map<string, TRow>())),
+    () => byId(selection.include.keys(), gone),
+  ]) {
+    const part = await read();
+    if (!part.ok) return { status: "error", error: part.error };
+    for (const [id, row] of part.value ?? []) rows.set(id, row);
+    if (!part.value || rows.size > limit) return { status: "over-limit", limit };
   }
-  if (rows.length > limit) return { status: "over-limit", limit };
-  host.noteAnswer(rows, since);
-  const returned = new Set(rows.map((row) => api.getRowId(row)));
-  host.prune(
-    [...selection.include.keys()].filter((id) => !returned.has(id)),
-    since,
-  );
-  return { status: "ready", rows };
+  const all = [...rows.values()];
+  host.noteAnswer(all, since);
+  host.prune(gone, since);
+  return { status: "ready", rows: all };
 };

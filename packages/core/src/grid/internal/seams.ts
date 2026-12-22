@@ -25,7 +25,7 @@ import type { Block, BlockState } from "../../fetch/block-cache";
 import type { ColumnFiltersState } from "../../filtering/column-filter-model";
 import type { ExpansionDefault } from "../../group-tree/group-tree";
 import type { GroupScopePart } from "../../grouping/group-rows";
-import type { LastChange, Patch } from "../../live/patch";
+import type { LivePatch, LastChange, Patch } from "../../live/patch";
 import type { AuxRequest } from "../../selection/selection-host";
 import type { NormalizedColumn } from "../column-overlay";
 import type { ColumnsChangeOrigin } from "../events";
@@ -219,7 +219,10 @@ export interface FetchScheduler<TRow> extends Resettable {
    * A value patch of a flat view. Requests on their way may bring the row as it was before, so
    * their answers get the patch too (D-P3-23).
    */
-  patchRow(rowId: string, patch: (row: TRow) => TRow): PatchedRow<TRow>;
+  patchRow(
+    source: Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }>,
+    patch: (row: TRow) => TRow,
+  ): PatchedRow<TRow>;
   /** A live insert, delete or move on a flat view; the ranges it left out of date. */
   applyStructural(patch: StructuralPatch<TRow>): {
     readonly invalidatedRangeKeys: readonly string[];

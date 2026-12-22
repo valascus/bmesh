@@ -24,6 +24,10 @@ export type AuxRequest = <T>(
 /** Why a range is not selected although every request was answered. */
 export const rowsChanged = (): GridError => gridError("adapter", "The rows changed meanwhile.");
 
+/** What reads the selection for an action says while a range is read, as the toolbar does. */
+export const rangePending = (): GridError =>
+  gridError("validation", "A Shift-range is still being read.");
+
 /** A Shift-range that is being resolved (`range-resolver.ts`). */
 export interface RangeRun<TRow> {
   /** Aborted when it ends: by a newer gesture, a query change, a stop, or after a time without answer. */
@@ -37,8 +41,8 @@ export interface RangeRun<TRow> {
   readonly heard: Map<string, boolean>;
   /** One of them may have left its place. */
   moved: boolean;
-  /** Rows deleted since the gesture. */
-  readonly gone: Set<string>;
+  /** Rows deleted since the gesture; `true` for one that was not loaded, and may have been in a gap. */
+  readonly gone: Map<string, boolean>;
   /** Rows that its requests returned, with the time each was sent at (see `noteAnswer`). */
   readonly rows: (readonly [rows: readonly TRow[], since: number])[];
   /** It waits for an answer, for a while: `snapshot.rangeResolving`. */

@@ -108,6 +108,8 @@ export interface Selection<TRow> {
    * "approximate" (§8.4.6, E-52). Cleared when the exclude set is emptied.
    */
   readonly exceptionsUnverified?: true;
+  /** Only while a saved one is restored: see {@link SerializedSelection.source}. */
+  source?: string | undefined;
 }
 
 /** Group or header checkbox state (master plan §7.1). */
@@ -184,6 +186,11 @@ export interface SerializedSelection {
   readonly include: readonly (readonly [string, string | null])[];
   readonly exclude: readonly (readonly [string, string | null])[];
   readonly exceptionsUnverified?: true;
+  /**
+   * The data that a select-all or whole groups were selected in (`Adapter.sourceId`). Over any other,
+   * or when it is not known, they are not restored: they would be other rows.
+   */
+  readonly source?: string;
 }
 
 /** The JSON form of "nothing selected". */
@@ -827,13 +834,12 @@ export const parse = <TRow>(raw: unknown): AdapterResult<Selection<TRow>> => {
     );
     return must(scope, canonicalFilterKey(scope.filter).ok);
   };
-  try {
-    const saved = raw as Record<string, unknown>;
+  const read = (saved: Record<string, unknown>): Selection<TRow> => {
     if (saved.kind !== undefined) {
-      if (saved.kind === "explicit") return ok(fromIds(list(saved.rowIds, text)));
+      if (saved.kind === "explicit") return fromIds(list(saved.rowIds, text));
       must(saved.kind, saved.kind === "all-matching");
       const { include: exclude } = fromIds(list(saved.excludedRowIds, text));
-      return ok({ ...selectAll(empty(scopeOf(saved.scope), [])), exclude });
+      return { ...selectAll(empty(scopeOf(saved.scope), [])), exclude };
     }
     must(saved.version, saved.version === 1);
     const groupBy = list(saved.groupBy, text);
@@ -866,17 +872,20 @@ export const parse = <TRow>(raw: unknown): AdapterResult<Selection<TRow>> => {
     const exclude = ids(saved.exclude);
     for (const id of exclude.keys()) must(id, !include.has(id));
     const base = mode(saved.base);
-    return ok(
-      build({
-        base,
-        scope: base === "all" || rules.size > 0 ? scopeOf(saved.scope) : {},
-        groupBy,
-        rules,
-        include,
-        exclude,
-        exceptionsUnverified: saved.exceptionsUnverified === true,
-      }),
-    );
+    return build({
+      base,
+      scope: base === "all" || rules.size > 0 ? scopeOf(saved.scope) : {},
+      groupBy,
+      rules,
+      include,
+      exclude,
+      exceptionsUnverified: saved.exceptionsUnverified === true,
+    });
+  };
+  try {
+    const { source } = raw as { readonly source?: unknown };
+    const selection = read(raw as Record<string, unknown>);
+    return ok(source === undefined ? selection : { ...selection, source: text(source) });
   } catch (cause) {
     return err(gridError("validation", "Invalid saved selection.", cause));
   }

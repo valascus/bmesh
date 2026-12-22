@@ -265,7 +265,13 @@ describe.each([
     api.toggleChildren("p0");
     await until(() => childRows(api).length === 3);
     const at = ids(api).indexOf("p0");
-    expect(ids(api).slice(at, at + 5)).toEqual(["p0", line("p0", 1), line("p0", 2), line("p0", 3), "p1"]);
+    expect(ids(api).slice(at, at + 5)).toEqual([
+      "p0",
+      line("p0", 1),
+      line("p0", 2),
+      line("p0", 3),
+      "p1",
+    ]);
     expect(childRows(api)[0]).toMatchObject({ level: 2 });
     expect(api._groupedRowCount()).toBe(size + 3);
     api.toggleChildren("p0");
@@ -292,8 +298,8 @@ describe("lines and the selection", () => {
     await t.clock.run(500);
     // The rows of the second group are not loaded: the display waits a frame for them.
     t.grid.toggleGroup(t.shown()[0]!);
-    expect(t.shown()).toContain("r0/1");
-    t.grid.selectRows(["r0/1"]);
+    expect(t.shown()).toContain(line("r0", 1));
+    t.grid.selectRows([line("r0", 1)]);
     expect(t.grid.getSelection().include.size).toBe(0);
     t.grid.destroy();
   });

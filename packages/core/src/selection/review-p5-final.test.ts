@@ -125,7 +125,10 @@ describe("ranges", () => {
     await t.drain();
     const result: RangeResult = await pending;
     const got = new Set(ids(t.grid));
-    const covered = t.rows().map((r) => r.id).filter((id) => Number(id.slice(1)) >= 3 && Number(id.slice(1)) <= 805);
+    const covered = t
+      .rows()
+      .map((r) => r.id)
+      .filter((id) => Number(id.slice(1)) >= 3 && Number(id.slice(1)) <= 805);
     const missing = covered.filter((id) => !got.has(id));
     // Every row that is still there, or a refusal: never a selection with a hole.
     expect(result.status === "ok" ? missing : []).toEqual([]);
@@ -139,7 +142,8 @@ describe("ranges", () => {
         ...a,
         getRowIds: (r) => {
           const [first] = t.rows();
-          if (come) t.set(t.rows().toSpliced(100, 0, { ...first!, id: "new" }));
+          if (come)
+            t.set([...t.rows().slice(0, 100), { ...first!, id: "new" }, ...t.rows().slice(100)]);
           come = false;
           return a.getRowIds!(r);
         },
@@ -203,10 +207,11 @@ describe("ranges", () => {
     await pending;
     const [file, rows] = [await exported, await read];
     expect({
-      exportedBeforeTheRange: file.ok && JSON.stringify(sent[0]) === '{"kind":"explicit","rowIds":["r3"]}',
+      exportedBeforeTheRange:
+        file.ok && JSON.stringify(sent[0]) === '{"kind":"explicit","rowIds":["r3"]}',
       read: rows.status === "ready" ? rows.rows.length : rows.status,
       selected: ids(t.grid).length,
-    }).toEqual({ exportedBeforeTheRange: false, read: 803, selected: 803 });
+    }).toEqual({ exportedBeforeTheRange: false, read: "error", selected: 803 });
   });
 });
 
