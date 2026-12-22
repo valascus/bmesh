@@ -18,8 +18,9 @@
  * ResizeObserver runs after layout and before paint: the cells are re-decided in the frame that
  * changed them. A probe that renders larger than the arithmetic says enlarges the estimate.
  *
- * States of one row or cell (selected, focused, hovered, highlighted, formatted...) are not
- * detected: structural CSS gives those cells their clip back while the state applies (styles.css).
+ * Selected rows have probes of their own: they need the clip only when an app rule enlarges them
+ * (`clipsSelection`). Other states of one row or cell (focused, hovered, highlighted, formatted...)
+ * are not detected: structural CSS gives those cells their clip back while the state applies.
  */
 
 /** Set by the row writer on a host-text cell whose text fits (structural CSS drops its clip). */
@@ -109,6 +110,11 @@ export interface CellFit {
   sample(key: string, cell: HTMLElement): void;
   /** True only when `text` certainly fits. An unknown key answers false and asks for a `settle`. */
   fits(key: string, text: string, width: number | undefined, height: number): boolean;
+  /**
+   * False once the probes show that no rule enlarges the text of selected rows. Until then, and
+   * whenever such a rule exists, the row composer asks for the clip of the rows it selects.
+   */
+  clipsSelection(): boolean;
   register(host: CellFitHost): () => void;
   /**
    * After a commit, before it paints: decides the cells of columns seen for the first time. This is
@@ -145,6 +151,7 @@ export const createCellFit = (
   const unprobed = new Map<string, HTMLElement>();
   const probes = new Map<string, HTMLElement[]>();
   let sizes = new WeakMap<Element, ProbeSize>();
+  let clipsSelection = true;
 
   const readMetrics = (cell: HTMLElement): ColumnMetrics | null => {
     if (measure === null) measure = measurer();
@@ -216,7 +223,8 @@ export const createCellFit = (
     const metrics = columns.get(key);
     if (!metrics) return false;
     let grew = false;
-    for (const probe of probes.get(key) ?? []) {
+    // The selected ones answer `clipsSelection` instead.
+    for (const probe of probes.get(key)?.slice(0, 2) ?? []) {
       const size = sizes.get(probe);
       if (size === undefined) continue;
       const scale = size.text / widthOf(metrics, FIT_SAMPLE);
@@ -235,15 +243,18 @@ export const createCellFit = (
     return grew;
   };
 
-  /** Copies a real cell into the even and the odd probe row, under the same pane. */
+  /** Copies a real cell into every probe row (even, odd, and both selected), under the same pane. */
   const addProbes = (): void => {
     if (container === undefined || observer === undefined || unprobed.size === 0) return;
     if (container.firstChild === null) {
-      for (const parity of ["even", "odd"]) {
-        const row = document.createElement("div");
-        row.className = "bmesh-row";
-        row.setAttribute("data-bmesh-row-parity", parity);
-        container.append(row);
+      for (const className of ["bmesh-row", "bmesh-row bmesh-row-selected"]) {
+        for (const parity of ["even", "odd"]) {
+          const row = document.createElement("div");
+          row.className = className;
+          row.setAttribute("data-bmesh-row-parity", parity);
+          if (className !== "bmesh-row") row.setAttribute("aria-selected", "true");
+          container.append(row);
+        }
       }
     }
     for (const [key, cell] of unprobed) {
@@ -271,6 +282,10 @@ export const createCellFit = (
         const probe = cell.cloneNode(false) as HTMLElement;
         for (const name of NOT_ON_PROBE) probe.removeAttribute(name);
         probe.className = "bmesh-cell";
+        if (row.hasAttribute("aria-selected")) {
+          probe.classList.add("bmesh-cell-selected");
+          probe.setAttribute("aria-selected", "true");
+        }
         probe.setAttribute("data-bmesh-fit-sample", FIT_SAMPLE);
         parent.append(probe);
         observer.observe(probe, { box: "border-box" });
@@ -295,6 +310,19 @@ export const createCellFit = (
     decideAll();
   };
 
+  /** True unless the selected probe is known to need no more room than the plain one. */
+  const enlarges = (selected: Element | undefined, plain: Element | undefined): boolean => {
+    const a = selected && sizes.get(selected);
+    const b = plain && sizes.get(plain);
+    return !(
+      a !== undefined &&
+      b !== undefined &&
+      a.text <= b.text + 0.5 &&
+      a.inlineBox <= b.inlineBox + 0.5 &&
+      a.blockExtent <= b.blockExtent + 0.5
+    );
+  };
+
   const onResize = (entries: readonly ResizeObserverEntry[] | undefined): void => {
     let changed = false;
     for (const { target, contentRect, borderBoxSize } of entries ?? []) {
@@ -306,9 +334,18 @@ export const createCellFit = (
         blockExtent: contentRect.bottom,
       });
     }
+    const before = clipsSelection;
+    clipsSelection = [...probes.values()].some(
+      ([even, odd, ...selected]) => enlarges(selected[0], even) || enlarges(selected[1], odd),
+    );
     // First sizes only refine the decision the mount took; any later one is a change of style.
     if (changed) redecide();
-    else if ([...probes.keys()].filter(refine).length > 0) for (const host of hosts) host.refit();
+    else if (
+      [...probes.keys()].filter(refine).length > 0 ||
+      (clipsSelection && clipsSelection !== before)
+    ) {
+      for (const host of hosts) host.refit();
+    }
   };
 
   return {
@@ -332,6 +369,7 @@ export const createCellFit = (
       if (!(blockExtent + MARGIN_PX <= height - 1)) return false;
       return widthOf(metrics, text) * scale * MARGIN + MARGIN_PX + inlineBox <= width;
     },
+    clipsSelection: () => clipsSelection,
     register(host) {
       hosts.add(host);
       return () => {
