@@ -27,7 +27,6 @@ const ROUNDS = Number(opt("rounds", 5));
 const STEPS = Number(opt("steps", 120));
 const THROTTLE = Number(opt("throttle", 4));
 const FLOORS = opt("floors", "floor,clone").split(",").filter(Boolean);
-const ROW_PX = 28;
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
 const serve = (dir) =>
@@ -218,7 +217,10 @@ const install = () => {
       });
       made = { shell, rows, start, topOf };
       return {
-        html: { shell: shell.outerHTML, rows: rows.map((row) => row.outerHTML), start }, rows: rows.length, cells: rows.map((row) => row.querySelectorAll("[role=gridcell]").length) };
+        html: { shell: shell.outerHTML, rows: rows.map((row) => row.outerHTML), start },
+        rows: rows.length,
+        cells: rows.map((row) => row.querySelectorAll("[role=gridcell]").length),
+      };
     },
     async loadFloor({ shell, rows, start }) {
       const topOf = (row) => Number(/translateY\((.*?)px\)/.exec(row.style.transform)[1]);
@@ -310,23 +312,36 @@ const install = () => {
         });
         undo.push(() => Object.defineProperty(proto, name, own));
       };
-      for (const name of ["scrollTop", "scrollLeft", "clientHeight", "clientWidth", "scrollHeight"]) {
+      for (const name of [
+        "scrollTop",
+        "scrollLeft",
+        "clientHeight",
+        "clientWidth",
+        "scrollHeight",
+      ]) {
         reads(Element.prototype, name);
       }
       for (const name of ["offsetHeight", "offsetWidth"]) reads(HTMLElement.prototype, name);
       const observer = new MutationObserver((records) => {
         for (const r of records) {
-          if (r.type === "attributes") bump(`attr ${r.attributeName} on ${r.target.className || r.target.tagName}`);
+          if (r.type === "attributes")
+            bump(`attr ${r.attributeName} on ${r.target.className || r.target.tagName}`);
           if (r.type === "characterData") bump("text writes in the document");
           for (const n of r.addedNodes) {
             bump("nodes inserted", 1 + (n.nodeType === 1 ? all.call(n, "*").length : 0));
             if (n.classList?.contains("bmesh-row-positioner")) bump("rows in");
             else bump("inserted into live rows");
           }
-          for (const n of r.removedNodes) if (n.classList?.contains("bmesh-row-positioner")) bump("rows out");
+          for (const n of r.removedNodes)
+            if (n.classList?.contains("bmesh-row-positioner")) bump("rows out");
         }
       });
-      observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+      observer.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
       const list = [];
       let requests = window.__perf.requests();
       const el = scroller();
@@ -373,14 +388,20 @@ try {
   if (argv.includes("--counts")) {
     for (const [i, [label]] of builds.entries()) {
       const { page, close } = await open(label, i);
-      out[`counts ${label}`] = await page.evaluate(([n, s]) => window.__v.counts(n, s), [STEPS, settled]);
+      out[`counts ${label}`] = await page.evaluate(
+        ([n, s]) => window.__v.counts(n, s),
+        [STEPS, settled],
+      );
       await close();
     }
   }
   let floorHtml;
   if (FLOORS.length > 0 && ROUNDS > 0) {
     const { page, close } = await open("floor", 0);
-    const { html, ...floorRows } = await page.evaluate(([n, s]) => window.__v.makeFloor(n, s), [STEPS, settled]);
+    const { html, ...floorRows } = await page.evaluate(
+      ([n, s]) => window.__v.makeFloor(n, s),
+      [STEPS, settled],
+    );
     floorHtml = html;
     out.floorRows = floorRows;
     await close();
@@ -456,16 +477,35 @@ try {
 
 const summary = {};
 for (const [label, runs] of Object.entries(out.runs)) {
-  const per = (p, key) => runs.map((frames) => pct(frames.map((f) => f[key]), p));
+  const per = (p, key) =>
+    runs.map((frames) =>
+      pct(
+        frames.map((f) => f[key]),
+        p,
+      ),
+    );
   const kinds = {};
   const all = runs.flat();
   const slow = runs.flatMap((frames) => {
-    const limit = pct(frames.map((f) => f.cpu), 95);
+    const limit = pct(
+      frames.map((f) => f.cpu),
+      95,
+    );
     return frames.filter((f) => f.cpu >= limit);
   });
   for (const kind of new Set(all.flatMap((f) => Object.keys(f.kinds)))) {
-    const mean = (frames) => round(frames.reduce((t, f) => t + (f.kinds[kind] ?? 0), 0) / frames.length);
-    kinds[kind] = { p50: round(pct(all.map((f) => f.kinds[kind] ?? 0), 50)), mean: mean(all), slow: mean(slow) };
+    const mean = (frames) =>
+      round(frames.reduce((t, f) => t + (f.kinds[kind] ?? 0), 0) / frames.length);
+    kinds[kind] = {
+      p50: round(
+        pct(
+          all.map((f) => f.kinds[kind] ?? 0),
+          50,
+        ),
+      ),
+      mean: mean(all),
+      slow: mean(slow),
+    };
   }
   const line = (values) => `${round(pct(values, 50))} (best ${round(Math.min(...values))})`;
   summary[label] = {
@@ -475,7 +515,11 @@ for (const [label, runs] of Object.entries(out.runs)) {
     forced: round(all.reduce((t, f) => t + f.forced, 0) / all.length),
     kinds,
     slowSteps: runs.map((frames) =>
-      [...frames].sort((a, b) => b.cpu - a.cpu).slice(0, 10).map((f) => `${f.step}:${round(f.cpu)}`).join(" "),
+      [...frames]
+        .sort((a, b) => b.cpu - a.cpu)
+        .slice(0, 10)
+        .map((f) => `${f.step}:${round(f.cpu)}`)
+        .join(" "),
     ),
   };
 }
@@ -485,7 +529,12 @@ if (file) await writeFile(file, JSON.stringify(out));
 for (const [label, s] of Object.entries(summary)) {
   console.log(`${label}: ${s.frames} frames, forced ${s.forced}`);
   for (const key of ["cpu", "wall"]) {
-    console.log(`  ${key.padEnd(5)}`, Object.entries(s[key]).map(([p, v]) => `${p} ${v}`).join("  "));
+    console.log(
+      `  ${key.padEnd(5)}`,
+      Object.entries(s[key])
+        .map(([p, v]) => `${p} ${v}`)
+        .join("  "),
+    );
   }
   const kinds = Object.entries(s.kinds).map(([k, v]) => `${k} ${v.p50}/${v.mean}/${v.slow}`);
   console.log("  p50/mean/slowest 5 %:", kinds.join(" | "));
