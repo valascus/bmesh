@@ -145,18 +145,4 @@ describe("T-LV-49 rules that have a test of their own", () => {
     expect(await g.sum()).toBe("5000 exact");
     g.grid.destroy();
   });
-
-  it("a request after an adapter swap does not carry the reason of before it", async () => {
-    const g = await open(
-      Array.from({ length: 100 }, () => ({})),
-      {},
-      { live: deferredLive() },
-    );
-    const n = g.log.length;
-    g.grid.refresh();
-    g.grid.setAdapter(g.connect(g.server));
-    await g.clock.run(1_000);
-    expect(g.log.slice(n).map((r) => r.reason?.kind)).toEqual(["adapter-swap"]);
-    g.grid.destroy();
-  });
 });

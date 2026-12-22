@@ -77,7 +77,10 @@ const run = async (
   const rest = async (): Promise<void> => {
     for (let i = 0; i < 40; i += 1) {
       await clock.run(250);
-      if (open === 0) break;
+      // A browser never leaves its scroller past the end: a cursor view can be shorter again.
+      const end = Math.max(0, grid._displayRows().size() - VISIBLE);
+      if (more && grid.getScroll().top > end * ROW) grid.setViewport({ scrollTop: end * ROW });
+      else if (open === 0) break;
     }
     await clock.run(50);
   };
@@ -241,6 +244,10 @@ describe("Soak of the deferred live mode over InMemoryAdapter", () => {
   // Two applies in quick succession; a page that was answered and dropped before it landed, which
   // made an older block count as part of the list; a cursor whose own row was deleted.
   const found = [
+    // Two applies with a scroll between them; blocks kept for a sort that was taken back.
+    ["as given", 7001],
+    ["as given", 7008],
+    ["as given", 7048],
     ["as given", 1190],
     ["as given", 2011],
     ["as given", 2042],
@@ -250,7 +257,7 @@ describe("Soak of the deferred live mode over InMemoryAdapter", () => {
   ] as const;
   for (const [view, seed] of env.SOAK_SEEDS === undefined ? found : []) {
     it(`T-LV-34 ${view}: seed ${seed}, which found a defect`, async () => {
-      expect(await run(view, seed, 100)).toBeUndefined();
+      expect(await run(view, seed, 100, seed > 7_000)).toBeUndefined();
     });
   }
 });

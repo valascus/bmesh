@@ -590,3 +590,102 @@ describe("T-LV-49 a patch that cannot be a step from the list on screen", () => 
     });
   }
 });
+
+describe("T-LV-50 rules of the deferred live mode that have a test of their own", () => {
+  it("the view does not follow its first row to another loaded place", async () => {
+    const g = await paged(400, { maxPage: 40 });
+    await g.scroll(50);
+    const row = g.server.rows.find((r) => r.id === "r50")!;
+    row.pos = 60.5;
+    g.server.emit([{ kind: "row-move", rowId: "r50", fromIndex: 50, toIndex: 60 }]);
+    expect((await g.grid.applyPending()).ok).toBe(true);
+    await g.clock.run(1_000);
+    // r51 stays where it was on screen: the view does not go to r50.
+    expect(painted(g).slice(0, 2)).toEqual(["r49=0", "r51=0"]);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
+  it("a row that changed and then went has its old value in the list on screen", async () => {
+    const g = await paged(400, { maxPage: 20 });
+    g.server.emit([set(g, "r205", 5)]);
+    g.server.emit([remove(g, "r205")]);
+    await g.scroll(200);
+    expect(painted(g)).toContain("r205=0");
+    g.grid.destroy();
+  });
+
+  it("the answer of a page that the user scrolled away from says nothing", async () => {
+    const g = await paged(1_000, { maxPage: 20 });
+    g.net.honours = false;
+    g.server.rows = g.server.rows.filter((r) => r.id !== "r3"); // nobody told
+    g.grid.setViewport({ scrollTop: 600 * ROW });
+    await g.clock.run(50);
+    g.grid.setViewport({ scrollTop: 0 });
+    await g.clock.run(1_000);
+    expect(live(g).stale).toBe(false);
+    g.grid.destroy();
+  });
+
+  it("an invalidate of before the first request of a new query is not in doubt after its answer", async () => {
+    const g = await paged(100);
+    g.grid.setSort([{ field: "n", direction: "desc" }]);
+    invalidate(g);
+    await g.clock.run(1_000);
+    expect(live(g)).toMatchObject({ stale: false, pendingCount: 0 });
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
+  it("a request after an adapter swap does not carry the reason of before it", async () => {
+    const g = await paged(400, { maxPage: 20 });
+    const sent = g.log.length;
+    g.grid.refresh();
+    g.grid.setAdapter(g.connect(g.server));
+    await g.clock.run(1_000);
+    const kinds = g.log.slice(sent).map((r) => r.reason?.kind);
+    expect(kinds.length).toBeGreaterThan(1);
+    expect(kinds).not.toContain("refresh");
+    g.grid.destroy();
+  });
+
+  it("an apply reads the rows again when the pinned totals of the server are others", async () => {
+    const clock = new Clock();
+    let rows = Array.from({ length: 100 }, (_, i) => ({ id: `r${i}`, n: 1 }));
+    const adapter = new InMemoryAdapter({
+      rows,
+      columns: [{ id: "n", field: "n", type: "number" }],
+      getRowId: (r: { id: string }) => r.id,
+    });
+    const getRows = adapter.getRows.bind(adapter);
+    adapter.getRows = async (query, c) => {
+      const answer = await getRows(query, c);
+      const n = rows.reduce((sum, r) => sum + r.n, 0);
+      return answer.ok
+        ? { ...answer, value: { ...answer.value, pinnedBottom: [{ id: "sum", n }] } }
+        : answer;
+    };
+    const grid = createGrid({
+      adapter,
+      getRowId: (r: { id: string }) => r.id,
+      scheduler: clock,
+      rowHeight: ROW,
+      blockCache: { blockSize: 20 },
+      prefetchRows: 0,
+      initialViewport: { containerHeight: ROW * VISIBLE, rowHeight: ROW },
+      live: deferredLive(),
+    });
+    await clock.run(1_000);
+    const total = () => (grid.getSnapshot().pinnedBottom?.[0] as { n: number } | undefined)?.n;
+    expect(total()).toBe(100);
+    rows = rows.map((r) => (r.id === "r2" ? { ...r, n: 11 } : r));
+    adapter.setData(rows);
+    grid.setViewport({ scrollTop: 60 * ROW });
+    await clock.run(1_000);
+    expect(total()).toBe(100); // as the rows on screen
+    void grid.applyPending();
+    await clock.run(1_000);
+    expect(total()).toBe(110);
+    grid.destroy();
+  });
+});

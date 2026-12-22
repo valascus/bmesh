@@ -204,6 +204,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const blocks = blocksNow();
     return blocks.blocks(blocks.currentKey() ?? "");
   };
+  /** Something of the view was answered. */
+  const hasList = (): boolean => (query.isGrouped() ? groupTree.hasRoot() : fetch.hasData());
   const isAsking = (): boolean => viewBlocks().some(({ state }) => state === "loading");
   /** The patch is a step from the list that the log leads to, as far as its rows are loaded. */
   const follows = (patch: StructuralPatch<TRow>): boolean => {
@@ -245,7 +247,6 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     let key: string;
     let next = patch;
     if (patch.kind === "group-update") {
-      if (patch.rowCount !== undefined) certain = false;
       key = `/${patch.pathKey}`;
       const earlier = values.get(key)?.patch;
       if (earlier?.kind === patch.kind) next = { ...earlier, ...patch };
@@ -323,8 +324,6 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     waiting.reread ??= "marked";
     waiting.since ??= Date.now();
     certain = newer = opening = false;
-    // Some pages landed (a cursor walk): the loaded rows are not of one list any more.
-    if (viewBlocks().some((block) => block.state === "ready" && !exact.has(block))) renewList();
   };
   /** Another query, or a start: what waits goes when the rows have been read, not before. */
   const open = (): void => {
@@ -438,8 +437,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const confirms = reason.kind === "invalidate" && reason.source === "row";
     const refreshes = taken !== undefined || (isRestart(reason) && !confirms);
     /** Nothing of the view has been answered, not even a page that waits for the others. */
-    const isFresh = (): boolean =>
-      isUntold() && !(query.isGrouped() ? groupTree.hasRoot() : fetch.hasData());
+    const isFresh = (): boolean => isUntold() && !hasList();
     let tries = 1;
     const at = frame;
     /** The list was asked for in another state, or nobody waits for the page: it tells nothing. */
@@ -449,7 +447,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     let place = { from: offset, to: offset + range.limit };
     const start = (): Range => {
       if (
-        (isFresh() || (refreshes && !flat && scope === "root")) &&
+        isUntold() &&
+        (!hasList() || (refreshes && !flat && scope === "root")) &&
         (waiting.log.length > 0 || waiting.reread === "invalidate")
       ) {
         // The answer has these changes, and there is no list to keep.
@@ -657,7 +656,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
 
   const stops: DeferredLive<TRow>["stops"] = (w, scrolls) => {
     if (begins === Infinity) begins = lastLanding();
-    if (certain || taken) return false;
+    if (certain || taken || !hasList()) return false;
     const { pagination, totalCount } = ctx.capabilities();
     const grows = pagination === "cursor" || totalCount === "none";
     // A view that grows cannot show that more follows: a scroll looks ahead.
@@ -820,45 +819,26 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     return promise;
   };
 
-  /**
-   * The server changed between two pages of one refresh: a row is in both, and one of its places
-   * would load for ever. The list is read again, but not without end from a server that never rests.
-   */
+  /** How often in a row a refresh was read again because its pages were of different moments. */
   let mended = 0;
-  const mend = (): void => {
-    const blocks = blocksNow();
-    const queryKey = blocks.currentKey();
-    if (!certain) {
-      // Detail rows shift the places of the rows, so a plan can take a gap on screen for overscan.
-      const { rows, rowsStartIndex, viewport } = store.getSnapshot();
-      const first = Math.floor(viewport.scrollTop / viewport.rowHeight) - rowsStartIndex;
-      const last = first + Math.ceil(viewport.containerHeight / viewport.rowHeight);
-      const hasGap = rows
-        .slice(Math.max(0, first), last)
-        .some((row) => row.kind === "placeholder" && row.state === "loading");
-      if (hasGap && !isAsking() && !failed) readNewer();
-      return;
-    }
-    const isTorn = store
-      .getSnapshot()
-      .rowIdByIndex.some(
-        (rowId) =>
-          blocks
-            .locate(rowId)
-            .filter(({ block }) => block.state === "ready" && block.key.queryKey === queryKey)
-            .length > 1,
-      );
-    if (!isTorn) mended = 0;
-    else if (mended < MAX_TRIES) {
-      mended += 1;
-      readAgain("marked");
-      readNewer();
-    }
+  /**
+   * Detail rows shift the places of the rows, so a plan can take a gap on screen for overscan: a list
+   * that is not certain any more, and has one, is read again as a newer one.
+   */
+  const fillGap = (): void => {
+    if (certain || failed || isAsking()) return;
+    const { rows, rowsStartIndex, viewport } = store.getSnapshot();
+    const first = Math.floor(viewport.scrollTop / viewport.rowHeight) - rowsStartIndex;
+    const last = first + Math.ceil(viewport.containerHeight / viewport.rowHeight);
+    const hasGap = rows
+      .slice(Math.max(0, first), last)
+      .some((row) => row.kind === "placeholder" && row.state === "loading");
+    if (hasGap) readNewer();
   };
   const settled = (): void => {
     if (!isAsking()) confirming = false;
     if (!taken) {
-      if (mode === "defer") mend();
+      if (mode === "defer") fillGap();
       return;
     }
     if (opening && isAsking()) return;
@@ -880,7 +860,9 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       reread({ kind: "invalidate", source: "row", detail: "torn" });
       return;
     }
-    if (torn) waiting.reread ??= "marked"; // the server never rests: at least it is said
+    if (torn)
+      waiting.reread ??= "marked"; // the server never rests: at least it is said
+    else mended = 0;
     taken = undefined;
     opening = false;
     renewList();
@@ -895,7 +877,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     publish();
     finish(result);
     // The mode changed meanwhile: nothing waits in `apply` mode.
-    if (mode === "defer") mend();
+    if (mode === "defer") fillGap();
     else if (!isEmpty(waiting) && waiting.reread !== "marked") void applyPending();
   };
   /** A refresh leaves no old error behind, so one that is there now is its own, on screen or not. */
@@ -1005,7 +987,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     },
     observe(observer) {
       // It was not heard until now: every loaded row is read again.
-      if (query.isGrouped() ? groupTree.hasRoot() : fetch.hasData()) open();
+      if (hasList()) open();
       else drop();
       publish();
       return {
