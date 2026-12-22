@@ -21,6 +21,7 @@ const HOSTS = (process.env.PERF_HOSTS ?? "bmesh,othergrid").split(",");
 interface GroupSample {
   kind: "expand" | "collapse" | "floor";
   rows: number;
+  cells: number;
   scriptMs: number;
   workMs: number;
   paintMs: number;
@@ -136,10 +137,11 @@ test("perf scenarios: finance-split grouped (3 levels, shared scheduler)", async
     }
     const of = (kind: GroupSample["kind"]) => {
       const mine = samples.filter((sample) => sample.kind === kind);
-      const mid = (key: "rows" | "scriptMs" | "workMs" | "paintMs") =>
+      const mid = (key: "rows" | "cells" | "scriptMs" | "workMs" | "paintMs") =>
         median(mine.map((sample) => sample[key]));
       return {
         rows: mid("rows"),
+        cells: mid("cells"),
         scriptMs: mid("scriptMs"),
         workMs: mid("workMs"),
         paintMs: mid("paintMs"),

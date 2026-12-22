@@ -22,14 +22,24 @@ const dataRows = (): HTMLElement[] =>
 
 export interface GroupSample {
   readonly kind: "expand" | "collapse" | "floor";
-  /** Data rows in the left grid after the action. */
+  /** Data rows and their cells in the left grid when the work ends (before any later fill). */
   readonly rows: number;
+  readonly cells: number;
   readonly scriptMs: number;
   readonly workMs: number;
   readonly paintMs: number;
 }
 
-const timed = async (act: () => void): Promise<Omit<GroupSample, "kind" | "rows">> => {
+/** Copies of the data rows exactly as the last expand left them, for `insertReadyRows`. */
+let expanded: HTMLElement[] = [];
+
+const cellCount = (rows: readonly HTMLElement[]): number =>
+  rows.reduce((sum, row) => sum + row.querySelectorAll('[role="gridcell"]').length, 0);
+
+const timed = async (
+  act: () => void,
+  atEnd: () => void,
+): Promise<Pick<GroupSample, "scriptMs" | "workMs" | "paintMs">> => {
   await nextPaint();
   const start = performance.now();
   act();
@@ -37,7 +47,11 @@ const timed = async (act: () => void): Promise<Omit<GroupSample, "kind" | "rows"
   const scriptMs = performance.now() - start;
   void document.body.offsetHeight; // the style and layout the next frame would do
   const workMs = performance.now() - start;
-  return { scriptMs, workMs, paintMs: (await nextPaint()) - start };
+  const painted = nextPaint();
+  const before = performance.now();
+  atEnd(); // counting and copying is not part of the action
+  const spent = performance.now() - before;
+  return { scriptMs, workMs, paintMs: (await painted) - start - spent };
 };
 
 let root: Root | undefined;
@@ -69,23 +83,36 @@ const api = {
     )!;
     const kind = row.getAttribute("aria-expanded") === "true" ? "collapse" : "expand";
     const button = row.querySelector<HTMLElement>("[data-bmesh-group-toggle]")!;
-    const sample = await timed(() => button.click());
-    return { ...sample, kind, rows: dataRows().length };
+    let rows = 0;
+    let cells = 0;
+    const sample = await timed(
+      () => button.click(),
+      () => {
+        const shown = dataRows();
+        rows = shown.length;
+        cells = cellCount(shown);
+        if (kind === "expand") expanded = shown.map((row) => row.cloneNode(true) as HTMLElement);
+      },
+    );
+    return { ...sample, kind, rows, cells };
   },
   /**
-   * The floor of an expand: the left grid's data rows, copied beforehand, are inserted again in one
-   * call. What this costs is the browser's; no grid can show that many new rows for less.
+   * The floor of an expand: copies of the data rows, with the cells the last expand had mounted when
+   * its work ended, are inserted in one call. What this costs is the browser's; no grid can show the
+   * same new rows for less.
    */
   async insertReadyRows(): Promise<GroupSample> {
-    const rows = dataRows();
+    const added = expanded.map((row) => row.cloneNode(true) as HTMLElement);
     const copies = document.createDocumentFragment();
-    for (const row of rows) copies.append(row.cloneNode(true));
-    const added = [...copies.children];
-    const parent = rows[0]!.parentElement!;
-    const sample = await timed(() => parent.append(copies));
+    copies.append(...added);
+    const parent = dataRows()[0]!.parentElement!;
+    const sample = await timed(
+      () => parent.append(copies),
+      () => {},
+    );
     for (const row of added) row.remove();
     await nextPaint();
-    return { ...sample, kind: "floor", rows: rows.length };
+    return { ...sample, kind: "floor", rows: added.length, cells: cellCount(added) };
   },
   /** PF-EXPANDALL: expand-all on both grids, then the requests it caused. */
   async expandAll() {
