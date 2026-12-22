@@ -279,8 +279,8 @@ interface Flight extends Commit {
 
 /**
  * What the server has, for sure. It covers the cell only while the grid shows something else: until
- * the row is handed over, or while a new query loads and older rows show again. It follows the live
- * patches, and goes when a later request has brought the row.
+ * the row is handed over, and while a new query loads and older rows show again. It follows the live
+ * patches and the later answers, and stays with the cell for as long as the adapter does.
  */
 interface Saved {
   value: unknown;
@@ -288,8 +288,6 @@ interface Saved {
   readonly at: number;
   /** The grid shows this value by itself. */
   isCovered: boolean;
-  /** A request that started later brought the row. */
-  isRead: boolean;
 }
 
 interface Doubt {
@@ -533,22 +531,19 @@ export const createEditSession = <TRow>(
   // ── What the server has ──
 
   const setSaved = (cell: Cell<TRow>, value: unknown, text: string): void => {
-    cell.saved = { value, text, at: ledger.tick(), isCovered: false, isRead: false };
+    cell.saved = { value, text, at: ledger.tick(), isCovered: false };
   };
-  /** Compares the saved values with what the grid shows now. */
-  const settleShown = (rowId: string): void => {
-    for (const cell of cellsOf(rowId)) {
-      const { saved } = cell;
-      if (saved === undefined) continue;
-      const row = api.getRow(rowId);
-      const isCovered = row !== undefined && cell.rules.same(valueIn(cell, row), saved.value);
-      const isOver = saved.isRead && isAtRest() && (isCovered || row === undefined);
-      if (isOver) cell.saved = undefined;
-      else if (isCovered === saved.isCovered) continue;
-      saved.isCovered = isCovered;
-      changed(rowId, cell.columnId);
-    }
+  /** Compares a saved value with what the grid shows now. */
+  const settleCell = (cell: Cell<TRow>): void => {
+    const { saved, rowId, columnId } = cell;
+    if (saved === undefined) return;
+    const row = api.getRow(rowId);
+    const isCovered = row !== undefined && cell.rules.same(valueIn(cell, row), saved.value);
+    if (isCovered === saved.isCovered) return;
+    saved.isCovered = isCovered;
+    changed(rowId, columnId);
   };
+  const settleShown = (rowId: string): void => cellsOf(rowId).forEach(settleCell);
 
   /** Hands rows to the grid; in a grouped view, where that reads the groups again, not under an editor. */
   const push = (rowId: string, row: TRow): void => {
@@ -586,7 +581,7 @@ export const createEditSession = <TRow>(
       if (saved !== undefined && saved.at < startedAt) {
         saved.value = value;
         saved.text = text;
-        saved.isRead = true;
+        settleCell(cell);
       }
       if (doubted === undefined || doubted.since > startedAt) continue;
       isPushNeeded = true;
@@ -1307,7 +1302,7 @@ export const createEditSession = <TRow>(
       moving.clear();
     }
     if (cells.size === 0 && open === undefined && lost.size === 0) return;
-    for (const { rowId, saved } of [...cells.values()]) if (saved) settleShown(rowId);
+    for (const cell of [...cells.values()]) settleCell(cell);
     if (!isAtRest()) return;
     const hidden = hiddenOf();
     const keys = hidden.map(({ id, phase }) => id + phase).join();
@@ -1445,7 +1440,7 @@ export const createEditSession = <TRow>(
           if (phase === "start" && /^(query-changed|refresh|initial)$/.test(reason.kind)) {
             // The rows are read in the order of the server again, with all that waited.
             held.clear();
-            waiting = waiting.filter(({ kind }) => /^(cell|row|group)-update$/.test(kind));
+            waiting = [];
           }
           if (phase === "end" && outcome === "ok" && reason.kind === "refresh") {
             if (moving.size > 0) placed = true;
