@@ -1117,17 +1117,18 @@ describe("deferred live mode: ranges, counts and actions (T-LV-37)", () => {
     g.grid.destroy();
   });
 
-  it("T-LV-37 a count is about the list on screen until the changes are applied", async () => {
+  it("T-LV-37 a count is about the list on screen, and approximate, until the changes are applied", async () => {
     const g = await openLive(100);
     g.grid.selectAllMatching();
     await g.clock.run(1_000);
     expect(g.grid.getSelectionCount()).toEqual({ value: 100, precision: "exact" });
     g.server.emit([insert(g, "a", 0.5), insert(g, "b", 0.6), remove(g, "r1")]);
     await g.clock.run(1_000);
-    expect(g.grid.getSelectionCount()).toEqual({ value: 100, precision: "exact" });
+    // The list on screen has 100 rows, and an action would get 101.
+    expect(g.grid.getSelectionCount()).toEqual({ value: 100, precision: "approximate" });
     await g.grid.applyPending();
     await g.clock.run(1_000);
-    expect(g.grid.getSelectionCount().value).toBe(101);
+    expect(g.grid.getSelectionCount()).toEqual({ value: 101, precision: "exact" });
     g.grid.destroy();
   });
 

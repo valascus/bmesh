@@ -433,7 +433,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       told.every((page) => page.signal.aborted) &&
       !(query.isGrouped() ? groupTree.hasRoot() : fetch.hasData());
     let tries = 1;
-    let at = frame;
+    const at = frame;
     /** The list was asked for in another state, or nobody waits for the page: it tells nothing. */
     const isOver = (): boolean => signal.aborted || at !== frame;
     let readAt = 0;
@@ -453,7 +453,6 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         clearedAt = stamp();
         publish();
       }
-      at = frame;
       readAt = stamp();
       logged = flat ? waiting.log.length : 0;
       if (logged === 0) return range;
@@ -785,9 +784,9 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       (grouped ? all.some(({ patch }) => patch.kind !== "group-update") : !certain);
     movers = moved;
     const now = take();
+    // Pages on their way, or waiting for each other, are of the list of before.
+    fetch.askAgain();
     if (inPlace || !again) {
-      // Pages on their way, or waiting for each other, are placed in the list of before.
-      fetch.askAgain();
       live.reset("query"); // what `getLastChange` tells is about these changes
       for (const { patch } of all) live.apply(patch);
       confirming = true;
