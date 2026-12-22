@@ -996,6 +996,7 @@ export const createFetchScheduler = <TRow>(
       beforeLanding: rememberPainted,
       landed() {
         retryAttempt = 0;
+        if (flights.all.size === 0) deps.groups().sweep();
         if ((queuedRestart && !restarting()) || velocity > policy.flingVelocity) {
           // The window is asked again right away, or the rows are passing by: only show them.
           grouped().seedInline();
@@ -1062,8 +1063,7 @@ export const createFetchScheduler = <TRow>(
     publishGroupedAfter(grouped().plan(reason, retry));
   };
 
-  const hasData = (): boolean =>
-    knownTotal(query.rowKey()) === 0 || cache.blocks().length > 0;
+  const hasData = (): boolean => knownTotal(query.rowKey()) === 0 || cache.blocks().length > 0;
 
   /** No new fetches: project the cached visible range so the snapshot is up to date. */
   const publishCached = (snap: GridSnapshot<TRow>, viewKey: string): void => {

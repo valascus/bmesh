@@ -214,7 +214,9 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       if (response.totalCount !== undefined) total = response.totalCount;
       deps.onRootResponse(response);
     }
-    for (const { key } of tree.evict()) {
+    const evicted = tree.evict();
+    groups.releaseInline(evicted);
+    for (const { key } of evicted) {
       deps.noteRefetchable(key.queryKey, key.scope, key.blockIndex);
     }
   };
@@ -379,7 +381,8 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     const listed = new Set<string>();
     for (const b of wanted) {
       if (isLeafScope(pathOf(b.scope)) || b.state === "ready" || b.state === "error") continue;
-      for (const entry of blockOf(b)?.rows ?? []) if (entry.kind === "group") listed.add(entry.pathKey);
+      for (const entry of blockOf(b)?.rows ?? [])
+        if (entry.kind === "group") listed.add(entry.pathKey);
     }
     const byScope = new Map<PathKey, number[]>();
     for (const { scope, blockIndex } of wanted) {

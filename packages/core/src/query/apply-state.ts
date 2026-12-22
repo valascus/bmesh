@@ -49,11 +49,7 @@ export interface ApplyStateDeps<TRow> {
   readonly groupTree: Pick<GroupTree<TRow>, "expansion" | "assign" | "changed" | "emitIfChanged">;
   readonly projection: Pick<
     LegacyProjection<TRow>,
-    | "expandedDetail"
-    | "assignExpandedDetail"
-    | "republish"
-    | "pinnedTop"
-    | "pinnedBottom"
+    "expandedDetail" | "assignExpandedDetail" | "republish" | "pinnedTop" | "pinnedBottom"
   >;
   readonly selection: Pick<LegacySelectionStore<TRow>, "get" | "resolveRestored">;
   readonly store: {

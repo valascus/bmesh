@@ -215,7 +215,9 @@ export interface FetchScheduler<TRow> extends Resettable {
    */
   patchRow(rowId: string, patch: (row: TRow) => TRow): PatchedRow<TRow>;
   /** A live insert, delete or move on a flat view; the ranges it left out of date. */
-  applyStructural(patch: StructuralPatch<TRow>): { readonly invalidatedRangeKeys: readonly string[] };
+  applyStructural(patch: StructuralPatch<TRow>): {
+    readonly invalidatedRangeKeys: readonly string[];
+  };
   /** Rows moved and nothing says where in the cached flat views: they are read again when shown. */
   outdateViews(): void;
 }

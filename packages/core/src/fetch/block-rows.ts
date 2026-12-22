@@ -41,7 +41,10 @@ export const applyPatchInPlace = <TRow>(
   viewKey: string,
   patch: StructuralPatch<TRow>,
 ): PatchEdit => {
-  const found = cache.locate(patch.rowId).filter(({ block }) => block.key.queryKey === viewKey).at(-1);
+  const found = cache
+    .locate(patch.rowId)
+    .filter(({ block }) => block.key.queryKey === viewKey)
+    .at(-1);
   const position = found && found.block.start + found.index;
   const containing = (index: number): Block<TRow> | undefined =>
     loadedBlocks(cache, viewKey).find((b) => index >= b.start && index < endOf(b));

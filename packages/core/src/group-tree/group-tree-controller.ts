@@ -60,8 +60,28 @@ export interface GroupTreeControllerDeps<TRow> {
   expansionChanged(kind: "single" | "bulk"): void;
 }
 
+/** What the tree keeps of a group row: not the row itself, which may hold inline children. */
+interface NodeMeta {
+  /** Adapters may add it to a group row; `sentinel` marks an empty group (INV-16). */
+  readonly meta?: { readonly sentinel?: unknown } | undefined;
+}
+
+const metaOf = ({ meta }: NodeMeta): NodeMeta => ({ meta });
+
+/** Rows and groups a group row brings with it. */
+const inlineSize = <TRow>(children: GroupChildren<TRow> | undefined): number =>
+  children === undefined
+    ? 0
+    : children.kind === "rows"
+      ? children.rows.length
+      : children.groups.reduce((n, group) => n + 1 + inlineSize(group.children), 0);
+
 export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<TRow> {
-  tree(): GroupTreeCore<TRow, GroupRow<TRow>>;
+  tree(): GroupTreeCore<TRow, NodeMeta>;
+  /** These blocks were evicted: the children that came inline with their groups go with them. */
+  releaseInline(evicted: ReturnType<GroupTreeCore<TRow>["evict"]>): void;
+  /** Forgets the groups that are on no list any more. */
+  sweep(): void;
   /**
    * Children the adapter delivered inline with the group; they need no request. `outdated` once a
    * refresh asked for the group again: its new answer brings the new children.
@@ -136,8 +156,8 @@ export const createGroupTreeController = <TRow>(
   };
   let expansion: GroupExpansion = { expandedGroups: [] };
 
-  const createTree = (state?: ExpansionState): GroupTreeCore<TRow, GroupRow<TRow>> =>
-    createGroupTreeCore<TRow, GroupRow<TRow>>({
+  const createTree = (state?: ExpansionState): GroupTreeCore<TRow, NodeMeta> =>
+    createGroupTreeCore<TRow, NodeMeta>({
       groupBy: fieldsOf(query.committed().groupBy),
       getRowId: ctx.getRowId,
       blockSize: deps.blockSize(),
@@ -145,9 +165,7 @@ export const createGroupTreeController = <TRow>(
       retained: deps.retained,
       queryKey: query.rowKey(),
       ...(state !== undefined ? { expansion: state } : {}),
-      isSentinel: (input) =>
-        (input.meta as { readonly meta?: { readonly sentinel?: unknown } } | undefined)?.meta
-          ?.sentinel === true,
+      isSentinel: (input) => input.meta?.meta?.sentinel === true,
     });
   let tree = createTree();
 
@@ -291,14 +309,19 @@ export const createGroupTreeController = <TRow>(
       adopted.map((group) => ({
         key: { field: String(group.field), value: group.key },
         rowCount: (group.rowCount as number | null | undefined) ?? null,
-        meta: group,
+        meta: metaOf(group),
         ...(group.children?.kind === "groups"
           ? { childCount: group.children.groups.length }
           : group.childCount !== undefined
             ? { childCount: group.childCount }
             : {}),
       })),
-      { childCount },
+      {
+        childCount,
+        inlineBlocks: Math.ceil(
+          adopted.reduce((n, group) => n + inlineSize(group.children), 0) / tree.blockSize,
+        ),
+      },
     );
     if (outcome !== "applied") return outcome;
     adopted.forEach((group, i) => {
@@ -521,7 +544,7 @@ export const createGroupTreeController = <TRow>(
           : {}),
         ...(patch.meta !== undefined ? { meta: patch.meta } : {}),
       };
-      if (!tree.applyPatch({ ...patch, meta: next }).applied) return false;
+      if (!tree.applyPatch({ ...patch, meta: metaOf(next) }).applied) return false;
       // The patch is newer than the count the children came with.
       if (patch.rowCount !== undefined) childReported.delete(patch.pathKey);
       groups.set(patch.pathKey, next);
@@ -529,6 +552,27 @@ export const createGroupTreeController = <TRow>(
     },
     landGroups,
     landRows,
+    releaseInline(evicted) {
+      for (const entry of evicted.flatMap((block) => block.rows)) {
+        const group = entry.kind === "group" ? groups.get(entry.pathKey) : undefined;
+        if (entry.kind !== "group" || group?.children === undefined) continue;
+        const { children: _gone, ...rest } = group;
+        groups.set(entry.pathKey, rest);
+      }
+    },
+    sweep() {
+      for (const pathKey of tree.sweep()) {
+        const id = groups.get(pathKey)?.id;
+        if (id !== undefined && pathById.get(id) === pathKey) {
+          // A saved expansion waits for the group to come back.
+          const kept = [expansion.expandedGroups, expansion.collapsedGroups];
+          if (kept.some((ids) => ids?.includes(id))) waiting.set(id, pathKeyDepth(pathKey) - 1);
+          pathById.delete(id);
+        }
+        for (const of of [groups, groupRows, childReported]) of.delete(pathKey);
+        freshInline.delete(pathKey);
+      }
+    },
 
     // GroupedRows
     size: () => tree.size(),

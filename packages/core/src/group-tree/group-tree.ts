@@ -251,6 +251,8 @@ export interface GroupTree<TRow, TMeta = unknown> {
       readonly childCount?: number | null;
       readonly rowCount?: number | null;
       readonly dataVersion?: number;
+      /** Blocks of rows that came inline with these groups: they count against `maxBlocks`. */
+      readonly inlineBlocks?: number;
     },
   ): BlockSettleOutcome;
   /** A leaf block of `parent`'s data rows. `rowCount` (when given) updates the parent's. */
@@ -265,6 +267,11 @@ export interface GroupTree<TRow, TMeta = unknown> {
   abort(scope: PathKey, blockIndex: number): boolean;
   /** Evicts per the cache's LRU; nodes survive (they exist independently of their parent's blocks). */
   evict(): readonly Block<GroupTreeEntry<TRow>>[];
+  /**
+   * Forgets the nodes that no list holds any more (the server dropped the group), with their blocks.
+   * Their expansion exceptions stay (INV-19). Returns their keys.
+   */
+  sweep(): readonly PathKey[];
   /** Applies a `group-update`: repaint (`version++`) without collapsing or refetching children. */
   applyPatch(patch: GroupUpdatePatch<TMeta>): GroupTreePatchResult;
   /** Keep-on-top rows: their natural slot has row count 0 while held (§7.2 slots). */
@@ -1113,7 +1120,13 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
           dataVersion: info?.dataVersion ?? 0,
         });
       }
-      const outcome = cache.resolve(keyOf(parent, blockIndex), epoch, entries);
+      const outcome = cache.resolve(
+        keyOf(parent, blockIndex),
+        epoch,
+        entries,
+        start,
+        1 + (info?.inlineBlocks ?? 0),
+      );
       if (outcome !== "applied") return outcome;
       let index = childIndex.get(parent);
       if (!index) {
@@ -1191,6 +1204,23 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
       if (held.size > 0 || rowChildren.size > 0) for (const s of scopes) rowsMoved(s);
       notify();
       return evicted;
+    },
+    sweep() {
+      const gone = new Set<PathKey>();
+      // A parent is always stored before its children.
+      for (const { pathKey, offset, parent } of nodes.values()) {
+        if (pathKey !== ROOT && (offset === undefined || gone.has(parent))) gone.add(pathKey);
+      }
+      if (gone.size === 0) return [];
+      for (const { key } of cache.blocks(queryKey)) {
+        if (gone.has(key.scope as PathKey)) cache.remove(key);
+      }
+      for (const pathKey of gone) {
+        nodes.delete(pathKey);
+        childIndex.delete(pathKey);
+        layouts.delete(pathKey);
+      }
+      return [...gone];
     },
     applyPatch(patch) {
       const rec = nodes.get(patch.pathKey);

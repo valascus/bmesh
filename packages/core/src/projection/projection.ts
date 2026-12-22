@@ -507,7 +507,9 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     getRow: rowOf,
     getRenderRow: renderRowOf,
     getLoadedRows: () =>
-      query.isGrouped() ? loadedDataRows().map((row) => row.row) : loadedFlatIds().map((rowId) => flatRow(rowId)!),
+      query.isGrouped()
+        ? loadedDataRows().map((row) => row.row)
+        : loadedFlatIds().map((rowId) => flatRow(rowId)!),
     getLoadedRowIds: () =>
       query.isGrouped() ? loadedDataRows().map((row) => row.rowId) : loadedFlatIds(),
     getRowRangeIds(anchorId, focusId) {

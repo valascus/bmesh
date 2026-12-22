@@ -289,6 +289,8 @@ export interface BlockCache<TRow> {
     epoch: number,
     rows: readonly TRow[],
     start?: number,
+    /** What the block counts for against `maxBlocks` (default 1): more when its rows hold others. */
+    weight?: number,
   ): BlockSettleOutcome;
   /**
    * Scopes the error to this block (INV-15), under the same match rule as `resolve`. Rows of a
@@ -338,7 +340,7 @@ export interface BlockCache<TRow> {
   /** LRU touch on projection, in order (the last key is the most recent). */
   touch(keys: Iterable<BlockKey>): void;
   /**
-   * Call after inserts. Evicts least-recently-touched blocks until at most `maxBlocks` are resident,
+   * Call after inserts. Evicts least-recently-touched blocks until those left weigh at most `maxBlocks`,
    * across all scopes, skipping pinned blocks, loading blocks and blocks holding a `retained` row
    * (INV-8). May stay above `maxBlocks` when nothing else is evictable. Returns the evicted blocks.
    */
@@ -373,6 +375,7 @@ interface Entry<TRow> {
   rows: TRow[];
   ids: string[];
   start: number;
+  weight: number;
   version: number;
   lastTouch: number;
   /** Tick of the last landing: the newest copy of a row is the one that counts. */
@@ -549,6 +552,7 @@ export const createBlockCacheCore = <TRow>(
         rows: [],
         ids: [],
         start: 0,
+        weight: 1,
         version: 0,
         lastTouch: tick,
         landed: 0,
@@ -556,13 +560,14 @@ export const createBlockCacheCore = <TRow>(
       return true;
     },
 
-    resolve(key, epoch, rows, start = 0) {
+    resolve(key, epoch, rows, start = 0, weight = 1) {
       const e = matches(key, epoch);
       if (!e) return "stale-dropped";
       tick += 1;
       e.state = "ready";
       e.lastTouch = tick;
       e.landed = tick;
+      e.weight = weight;
       delete e.error;
       fill(e, start, rows);
       if (lastGood !== undefined) {
@@ -666,21 +671,18 @@ export const createBlockCacheCore = <TRow>(
     evict() {
       const { maxBlocks } = opts.policy;
       let resident = 0;
-      for (const e of entries.values()) if (isResident(e)) resident += 1;
+      for (const e of entries.values()) if (isResident(e)) resident += e.weight;
       // `retained` is asked for every row of every candidate: only when over the cap.
       if (resident <= maxBlocks) return [];
       const candidates = [...entries.values()].filter(
-        (e) =>
-          e.state !== "loading" &&
-          !pinned.has(e.id) &&
-          !e.ids.some(opts.retained),
+        (e) => e.state !== "loading" && !pinned.has(e.id) && !e.ids.some(opts.retained),
       );
       candidates.sort((a, b) => a.lastTouch - b.lastTouch);
       const out: Block<TRow>[] = [];
       for (const e of candidates) {
         if (resident <= maxBlocks) break;
         remove(e);
-        resident -= 1;
+        resident -= e.weight;
         out.push(view(e));
       }
       return out;
@@ -773,7 +775,8 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
       if (accepted && evictedIds.delete(idOf(key))) refetchAfterEviction += 1;
       return accepted;
     },
-    resolve: (key, epoch, rows, start) => settled(core.resolve(key, epoch, rows, start)),
+    resolve: (key, epoch, rows, start, weight) =>
+      settled(core.resolve(key, epoch, rows, start, weight)),
     reject: (key, epoch, error) => settled(core.reject(key, epoch, error)),
     clear(queryKey) {
       core.clear(queryKey);
