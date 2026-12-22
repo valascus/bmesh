@@ -32,6 +32,8 @@ export interface PerfHost {
    * `index` (about one viewport of rows starting there).
    */
   realRowsAround?(index: number): boolean;
+  /** Data rows (not group rows) in the document that show text. */
+  shownDataRows?(): number;
   /** Interactions; `undefined` = the grid has no such feature. */
   readonly interactions: Partial<{
     prepareFocus: () => void | Promise<void>;
@@ -221,6 +223,33 @@ export const installDriver = (host: PerfHost): void => {
       else el.scrollLeft = value;
       await nextPaint();
       await nextPaint();
+    },
+
+    /**
+     * Expands and collapses the first group in turn. An expand ends with the paint that shows a
+     * window of its rows, a collapse with the paint without them. One pair runs first, unmeasured, so
+     * the rows are loaded. Medians of `repeats` each.
+     */
+    async togglePairs(repeats: number): Promise<{ expandMs: number; collapseMs: number } | null> {
+      const { toggleGroup } = host.interactions;
+      const shown = host.shownDataRows;
+      if (!toggleGroup || !shown) return null;
+      const once = async (done: () => boolean): Promise<number> => {
+        await nextPaint();
+        const start = performance.now();
+        toggleGroup();
+        return (await waitFor(done)) - start;
+      };
+      const expands: number[] = [];
+      const collapses: number[] = [];
+      for (let i = 0; i <= repeats; i += 1) {
+        const expandMs = await once(() => shown() >= 20);
+        const collapseMs = await once(() => shown() === 0);
+        if (i === 0) continue;
+        expands.push(expandMs);
+        collapses.push(collapseMs);
+      }
+      return { expandMs: median(expands), collapseMs: median(collapses) };
     },
 
     /**
