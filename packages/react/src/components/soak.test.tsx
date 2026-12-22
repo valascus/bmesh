@@ -2,6 +2,7 @@
 /** Soak in React. `SOAK_SEEDS=from-to` and `SOAK_ONLY=name` narrow it. */
 import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { Sel } from "@bmesh/core";
 import { stubLayout, viewSoak, type ViewConfig } from "./soak.harness";
 
 const base: ViewConfig = {
@@ -27,6 +28,18 @@ const configs: Record<string, ViewConfig> = {
   "two levels, text only": { ...base, groupBy: ["region", "account"] },
   "three levels, null keys": { ...base, groupBy: ["region", "account", "desk"], regions: 5 },
   "flat cursor": { ...base, pagination: "cursor" },
+  "selection, flat": { ...base, select: {}, counts: true },
+  "selection, flat, follow": {
+    ...base,
+    select: Sel.policies.itemsPage,
+    counts: true,
+    renderer: true,
+  },
+  "selection, two levels": {
+    ...base,
+    groupBy: ["region", "account"],
+    select: Sel.policies.itemsPage,
+  },
   "flat, child rows": { ...base, lines: true },
   "flat, child rows, custom renderer": { ...base, lines: true, renderer: true },
   "one level, child rows": { ...base, lines: true, groupBy: ["region"] },
@@ -39,20 +52,23 @@ afterAll(() => vi.unstubAllGlobals());
 
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process!.env;
 const [from, to] = (env.SOAK_SEEDS ?? "1-4").split("-").map(Number) as [number, number];
-const steps = Number(env.SOAK_STEPS ?? 40);
 
 describe("Soak in React", () => {
   for (const [name, config] of Object.entries(configs)) {
     if (env.SOAK_ONLY && !name.includes(env.SOAK_ONLY)) continue;
-    it(`${name}: seeds ${from}-${to}, ${steps} steps each`, async () => {
+    // The gestures are checked on many seeds without React (selection.soak.test.ts).
+    const short = config.select !== undefined && env.SOAK_SEEDS === undefined;
+    const last = short ? from : to;
+    const steps = Number(env.SOAK_STEPS ?? (short ? 25 : 40));
+    it(`${name}: seeds ${from}-${last}, ${steps} steps each`, async () => {
       const failures: string[] = [];
-      for (let seed = from; seed <= to; seed += 1) {
+      for (let seed = from; seed <= last; seed += 1) {
         const out = await viewSoak(config, seed, steps);
         cleanup();
         if (out.failure !== undefined)
           failures.push(`seed ${seed} step ${out.step}: ${out.failure}\n    ${out.trace}`);
       }
       expect(failures.join("\n")).toBe("");
-    }, 180_000);
+    }, 540_000);
   }
 });

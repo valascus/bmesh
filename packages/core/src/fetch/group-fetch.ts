@@ -8,10 +8,10 @@
  * Sending, dropping and landing a request follow the rules of `flights.ts`, shared with flat views.
  */
 import type { GetRowsResponse } from "../adapter/adapter";
-import { gridError, type GridError } from "../adapter/errors";
-import type { Query, Range } from "../adapter/query";
+import { err, gridError, ok, type GridError } from "../adapter/errors";
+import type { Range } from "../adapter/query";
 import type { FetchReason } from "../diagnostics/fetch-reason";
-import { buildGroupScopeFilter, remainingGroupClauses } from "../grid/group-scope";
+import { scopedGroupQuery } from "../grid/group-scope";
 import type { GridContext, QueryController } from "../grid/internal/seams";
 import type { GroupTreeWindowBlock } from "../group-tree/group-tree";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
@@ -271,21 +271,6 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     return pageRange(ctx.capabilities(), run.first * bs, run.count * bs, cursor);
   };
 
-  /** The `getRows` form of a child request: the path in the filter, the remaining levels. */
-  const scopedQuery = (scope: PathKey, range: Range): Query<TRow> | GridError => {
-    const group = groups.group(scope);
-    if (group === undefined) return gridError("validation", "Unknown group scope.");
-    const committed = query.committed();
-    const filter = buildGroupScopeFilter(committed.filter, group.path);
-    if (!filter.ok) return filter.error;
-    const child: Query<TRow> = {
-      ...query.toQuery(range),
-      groupBy: remainingGroupClauses(committed.groupBy, group.level),
-    };
-    if (filter.value !== undefined) child.filter = filter.value;
-    return child;
-  };
-
   const issue = (
     scope: PathKey,
     run: BlockRun,
@@ -298,11 +283,16 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     const native = scope !== ROOT_PATH_KEY && ctx.adapter().getGroupChildren !== undefined;
     const range = rangeOf(scope, run);
     const direct = scope === ROOT_PATH_KEY || (native && range.kind === "offset");
-    const rowQuery = direct ? query.toQuery(range) : scopedQuery(scope, range);
-    if ("kind" in rowQuery) {
+    const group = groups.group(scope);
+    const scoped = direct
+      ? ok(query.toQuery(range))
+      : group
+        ? scopedGroupQuery(query, group, range)
+        : err(gridError("validation", "Unknown group scope."));
+    if (!scoped.ok) {
       const epoch = diagnostics.epoch();
       for (const b of blocksOf(run)) tree.request(scope, b, epoch);
-      fail({ ...run, scope: scopeOf(scope), epoch }, rowQuery);
+      fail({ ...run, scope: scopeOf(scope), epoch }, scoped.error);
       return;
     }
     flights.issue({
@@ -313,9 +303,9 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       planReason,
       landing,
       wants: wantsRows ? "flat" : "grouped",
-      query: (flight) => ({ ...rowQuery, range: rangeOf(scope, flight) }),
+      query: (flight) => ({ ...scoped.value, range: rangeOf(scope, flight) }),
       options: {
-        groupPath: direct && scope !== ROOT_PATH_KEY ? groups.group(scope)!.path : undefined,
+        groupPath: direct && scope !== ROOT_PATH_KEY ? group!.path : undefined,
         blockSize: tree.blockSize,
         expectedCount: fromParent(scope),
       },

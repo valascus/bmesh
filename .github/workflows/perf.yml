@@ -72,6 +72,12 @@ jobs:
           PERF_HOSTS: bmesh
         run: bun run test:perf:browser
 
+      # PF-SCROLL is judged against the floor of the same session (council v2-budgets r7, X4). It uses the
+      # pages that the step before has built.
+      - name: Vertical scroll against the floor
+        continue-on-error: true
+        run: node perf/browser/scroll-trace.mjs --floors floor --gate perf/results/scroll-trace.json
+
       - name: Compare against baseline
         run: |
           set -o pipefail

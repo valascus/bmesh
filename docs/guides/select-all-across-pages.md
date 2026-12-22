@@ -1,5 +1,7 @@
 # Select-all-across-pages
 
+> Written for the explicit / all-matching model, which [ADR-0018](../adr/0018-scoped-selection-policies-and-range-resolution.md) replaced. The Selection page of the docs site has a migration table.
+
 bmesh ships a Gmail-style "select all across pages" flow: a precision-driven banner, an
 all-matching-aware click reducer, and pre-selected rendering of rows scrolled into view. As
 with the rest of the grid, the contracts and lifecycle invariants live in `@bmesh/core`,

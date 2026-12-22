@@ -1,6 +1,8 @@
+import type { RangeResult } from "../selection/range-resolver";
 import type { AggregationClause, GroupClause, SortClause } from "../adapter/query";
 import type { ExpansionDefault } from "../group-tree/group-tree";
-import type { Selection } from "../selection/selection";
+import type { SelectionDroppedPart, Selection } from "../selection/sel";
+import type { RangeSelection } from "../selection/selection";
 
 export interface Observable<T> {
   subscribe(listener: (event: T) => void): () => void;
@@ -65,6 +67,38 @@ export interface SelectionChangeEvent<TRow> {
   selection: Selection<TRow>;
   previousSelection: Selection<TRow>;
   source: "api" | "state" | "patch" | "view-change";
+}
+
+/**
+ * A part of the selection was dropped: by a query change (`SelectionPolicy.onQueryChange`, D-11), or
+ * because a restored state describes rows of another query. With `ids`: select-all or a ticked group
+ * replaced these ticked rows, which the filter hides, so it does not cover them.
+ */
+export interface SelectionNarrowedEvent {
+  readonly dropped: readonly SelectionDroppedPart[];
+  readonly ids?: readonly string[];
+  /**
+   * `other-source`: a saved select-all, or whole groups, of other data, or of data that cannot be told
+   * (`Adapter.sourceId`). `search-or-params`: a select-all or whole groups under a search of the
+   * adapter's own or under params, which would stand for rows that are not on screen.
+   */
+  readonly reason?: "other-source" | "search-or-params";
+}
+
+/** Selected ids that `materialiseSelection` did not find any more (E-57). */
+/** A Shift-range ended (`selectRange`): an app may say that it was `capped` (E-62), or that it failed. */
+export interface RangeSelectEvent {
+  /** The row the gesture was made on. */
+  readonly rowId: string;
+  readonly result: RangeResult;
+}
+
+export interface SelectionPrunedEvent {
+  readonly ids: readonly string[];
+}
+
+export interface CellRangesChangeEvent {
+  readonly cellRanges: readonly RangeSelection[];
 }
 
 export interface SortChangeEvent<TRow> {

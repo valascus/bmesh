@@ -1,3 +1,4 @@
+import { Sel } from "@bmesh/core";
 import { Profiler, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Adapter, GridApi } from "@bmesh/core";
@@ -163,8 +164,11 @@ const host: PerfHost = {
       // Every call changes what is selected: the first Ctrl+A may take the loaded rows only, and a
       // second one would then change nothing on screen.
       const selection = api?.getSnapshot().selection;
-      if (selection && !(selection.kind === "explicit" && selection.rowIds.size === 0)) {
-        api?.setSelection({ kind: "explicit", rowIds: new Set() });
+      if (
+        selection &&
+        (selection.base === "all" || selection.rules.size + selection.include.size > 0)
+      ) {
+        api?.setSelection(Sel.fromIds([]));
         return;
       }
       viewport()?.dispatchEvent(

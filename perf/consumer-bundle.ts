@@ -100,14 +100,15 @@ const getRowId = (row) => String(row.id);
 const adapter = new InMemoryAdapter({ rows: [{ id: 1 }], columns, getRowId });
 globalThis.__grid = createGrid({ adapter, getRowId });
 `,
-  // Report only (council r4): core with its opt-in features on. Selection joins when P5 lands.
+  // Report only (council r4): core with its opt-in features on.
   "g-core-features": `
-import { childRows, createGrid, InMemoryAdapter, viewState } from "@bmesh/core";
+import { childRows, createGrid, InMemoryAdapter, scopedSelection, viewState } from "@bmesh/core";
 
 const columns = [{ id: "id", field: "id", header: "Id" }];
 const getRowId = (row) => String(row.id);
 const adapter = new InMemoryAdapter({ rows: [{ id: 1 }], columns, getRowId });
-globalThis.__grid = createGrid({ adapter, getRowId, childRows: childRows(), viewState: viewState() });
+const options = { childRows: childRows(), selection: scopedSelection(), viewState: viewState() };
+globalThis.__grid = createGrid({ adapter, getRowId, ...options });
 `,
   "p-product-page": productPage("", ""),
   "q-product-ui": productPage(
@@ -311,7 +312,7 @@ const main = async (): Promise<number> => {
     const file = join(root, "perf", "bundle-baseline.json");
     const out = {
       schema: 2,
-      note: "PF-BUNDLE v2 baseline (R-NFR-07, council v2-budgets r3): gzip level 9 bytes of the consumer bundles of perf/consumer-bundle.ts. A PR may add at most 2% over it unless it is a phase-landing PR within its allowance (perf/bundle-allowances.json). Interim until P4 exit: until then it may only be re-recorded downwards.",
+      note: "PF-BUNDLE v2 baseline (R-NFR-07, council v2-budgets r3): gzip level 9 bytes of the consumer bundles of perf/consumer-bundle.ts. A PR may add at most 2% over it unless it is a phase-landing PR within its allowance (perf/bundle-allowances.json).",
       commit: git("rev-parse", "HEAD"),
       date: new Date().toISOString(),
       bun: Bun.version,

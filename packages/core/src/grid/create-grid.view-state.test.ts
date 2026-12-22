@@ -1,3 +1,4 @@
+import { Sel } from "../selection/sel";
 import { describe, expect, it, vi } from "vitest";
 import type { Query } from "../adapter/query";
 import { Operator } from "../filtering/operators";
@@ -10,7 +11,7 @@ import {
   encodeViewState,
 } from "../view-state/view-state";
 import { viewState } from "../view-state/view-state-controller";
-import { createGrid } from "./create-grid";
+import { createSelectingGrid as createGrid } from "../testing/selecting-grid";
 
 interface Row {
   id: string;
@@ -246,7 +247,7 @@ describe("createGrid view state", () => {
       true,
     );
     await t.drain();
-    expect(t.api.setSelection({ kind: "explicit", rowIds: new Set(["1"]) }).ok).toBe(true);
+    expect(t.api.setSelection(Sel.fromIds(["1"])).ok).toBe(true);
     expect(t.api.toggleDetail("2").ok).toBe(true);
     expect(t.api.setGroupExpansion(["g1"]).ok).toBe(true);
     const before = t.api.getState();
@@ -307,7 +308,7 @@ describe("createGrid view state", () => {
     });
 
     t.api.setViewport({ scrollTop: 40 });
-    t.api.setSelection({ kind: "explicit", rowIds: new Set(["1"]) });
+    t.api.setSelection(Sel.fromIds(["1"]));
     t.api.focusCell("1", "amount");
     t.api.refetch();
     await t.drain();

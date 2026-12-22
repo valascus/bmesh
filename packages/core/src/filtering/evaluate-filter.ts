@@ -2,6 +2,7 @@ import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, Predicate } from "../adapter/query";
 import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
+import { normalizeSortKey } from "../values/column-values-model";
 import { Operator, isOperatorValidForColumnType } from "./operators";
 
 export interface FilterContext<TRow> {
@@ -25,54 +26,62 @@ const comparableValue = (value: unknown): number | string | boolean | null | und
 
 const asArray = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
 
-const equals = (left: unknown, right: unknown): boolean =>
-  Object.is(comparableValue(left), comparableValue(right));
+/** Money and numbers as exact decimals, whether a side has them as text or as a number. */
+const decimalOf = (value: unknown): unknown =>
+  typeof value === "string" || typeof value === "number"
+    ? normalizeSortKey(String(value), { decimal: true })
+    : value;
 
-const compare = (left: unknown, right: unknown): number | undefined => {
-  const normalizedLeft = comparableValue(left);
-  const normalizedRight = comparableValue(right);
-
-  if (normalizedLeft == null || normalizedRight == null) {
-    return undefined;
+/** Both sides as values that compare: by amount in a money or number column (INV-10). */
+const comparable = (left: unknown, right: unknown, numeric: boolean) => {
+  if (numeric && (typeof left === "string" || typeof right === "string")) {
+    const [a, b] = [decimalOf(left), decimalOf(right)];
+    if (typeof a === "bigint" && typeof b === "bigint") return [a, b] as const;
   }
-
-  if (normalizedLeft < normalizedRight) {
-    return -1;
-  }
-
-  if (normalizedLeft > normalizedRight) {
-    return 1;
-  }
-
-  return 0;
+  return [comparableValue(left), comparableValue(right)] as const;
 };
 
-const evaluatePredicateValue = (left: unknown, predicate: Predicate<unknown>): boolean => {
+const equals = (left: unknown, right: unknown, numeric: boolean): boolean => {
+  const [a, b] = comparable(left, right, numeric);
+  return Object.is(a, b);
+};
+
+const compare = (left: unknown, right: unknown, numeric: boolean): number | undefined => {
+  const [a, b] = comparable(left, right, numeric);
+  if (a == null || b == null) return undefined;
+  return a < b ? -1 : a > b ? 1 : 0;
+};
+
+const evaluatePredicateValue = (
+  left: unknown,
+  predicate: Predicate<unknown>,
+  numeric: boolean,
+): boolean => {
   const right = predicate.value;
 
   switch (predicate.op) {
     case Operator.Eq:
-      return equals(left, right);
+      return equals(left, right, numeric);
     case Operator.Neq:
-      return !equals(left, right);
+      return !equals(left, right, numeric);
     case Operator.Gt:
-      return (compare(left, right) ?? 0) > 0;
+      return (compare(left, right, numeric) ?? 0) > 0;
     case Operator.Gte:
-      return (compare(left, right) ?? -1) >= 0;
+      return (compare(left, right, numeric) ?? -1) >= 0;
     case Operator.Lt:
-      return (compare(left, right) ?? 0) < 0;
+      return (compare(left, right, numeric) ?? 0) < 0;
     case Operator.Lte:
-      return (compare(left, right) ?? 1) <= 0;
+      return (compare(left, right, numeric) ?? 1) <= 0;
     case Operator.Between: {
       const [min, max] = asArray(right);
-      const lower = compare(left, min);
-      const upper = compare(left, max);
+      const lower = compare(left, min, numeric);
+      const upper = compare(left, max, numeric);
       return lower !== undefined && upper !== undefined && lower >= 0 && upper <= 0;
     }
     case Operator.In:
-      return asArray(right).some((value) => equals(value, left));
+      return asArray(right).some((value) => equals(value, left, numeric));
     case Operator.NotIn:
-      return !asArray(right).some((value) => equals(value, left));
+      return !asArray(right).some((value) => equals(value, left, numeric));
     case Operator.Contains:
       if (left == null || right == null) {
         return false;
@@ -182,6 +191,14 @@ export const validateFilter = <TRow>(
   }
 };
 
+const idSets = /* @__PURE__ */ new WeakMap<readonly string[], ReadonlySet<string>>();
+/** An `id-in` list is tested once per row: a set, built once per list. */
+const idSet = (ids: readonly string[]): ReadonlySet<string> => {
+  let set = idSets.get(ids);
+  if (!set) idSets.set(ids, (set = new Set(ids)));
+  return set;
+};
+
 export const evaluateFilter = <TRow>(
   expression: FilterExpr<TRow> | undefined,
   row: TRow,
@@ -201,7 +218,7 @@ export const evaluateFilter = <TRow>(
     case "false":
       return false;
     case "id-in":
-      return context.getRowId !== undefined && expression.ids.includes(context.getRowId(row));
+      return context.getRowId !== undefined && idSet(expression.ids).has(context.getRowId(row));
     case "predicate": {
       const column = findColumn(context.columns, expression.predicate.field);
       if (!column) {
@@ -210,6 +227,7 @@ export const evaluateFilter = <TRow>(
       return evaluatePredicateValue(
         filterValueOf(column, row),
         expression.predicate as Predicate<unknown>,
+        column.type === "currency" || column.type === "number",
       );
     }
   }

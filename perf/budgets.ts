@@ -67,13 +67,22 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
   {
     id: "PF-SCROLL",
     metric: "Vertical scroll frame over cached rows",
-    budget: "p95 <= 12 ms, p99 <= 20 ms, 0 long tasks > 50 ms",
-    unit: "ms",
-    limits: { p95: 12, p99: 20, longTasks: 0 },
-    regressionKey: "p95",
+    // Council v2-budgets r7, X4: against the floor, because the browser alone needs an estimated 11 to
+    // 14 ms at p95 for these rows. p95 12 and p99 20 ms are reported as targets for the reference machine.
+    budget:
+      "CPU time per frame at p50 and p95 <= 1.75x the floor of the same session, 0 forced layouts, 0 long tasks > 50 ms, at most 38 nodes per row",
+    unit: "mixed",
+    limits: {
+      p50OverFloor: 1.75,
+      p95OverFloor: 1.75,
+      forcedLayouts: 0,
+      longTasks: 0,
+      nodesPerRow: 38,
+    },
+    regressionKey: "p99OverFloor",
     measuredBy: ["T-PF-01"],
     gatePhase: "P2",
-    gating: false, // red at P2 exit (37 ms p95); see docs/benchmarks/p2-perf.md
+    gating: false, // gates with the numbers of a quiet computer (council r6, W5)
   },
   {
     id: "PF-COMMITS",

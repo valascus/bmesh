@@ -7,6 +7,7 @@
  * composition root (`create-grid.ts`) needs no wiring. Element accessors are read-only escape
  * hatches: they may return `null` and callers must never cache them.
  */
+import { deepValueEquals } from "../grid/state-codec";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { GridApi } from "../grid/grid-api";
 
@@ -91,26 +92,7 @@ const EMPTY_MEASUREMENTS: GeometryMeasurements = /* @__PURE__ */ Object.freeze({
   scrollbar: /* @__PURE__ */ Object.freeze({ vertical: 0, horizontal: 0 }),
 });
 
-const sameRect = (a: GridRect | undefined, b: GridRect | undefined): boolean =>
-  a === b ||
-  (a !== undefined &&
-    b !== undefined &&
-    a.x === b.x &&
-    a.y === b.y &&
-    a.width === b.width &&
-    a.height === b.height);
-
-export const sameLayout = (a: GridLayout, b: GridLayout): boolean =>
-  sameRect(a.header, b.header) &&
-  sameRect(a.body, b.body) &&
-  sameRect(a.footer, b.footer) &&
-  sameRect(a.topBand, b.topBand) &&
-  a.scrollbar.vertical === b.scrollbar.vertical &&
-  a.scrollbar.horizontal === b.scrollbar.horizontal &&
-  a.pinnedStartWidth === b.pinnedStartWidth &&
-  a.pinnedEndWidth === b.pinnedEndWidth &&
-  a.rowHeight === b.rowHeight &&
-  a.headerHeight === b.headerHeight;
+export const sameLayout: (a: GridLayout, b: GridLayout) => boolean = deepValueEquals;
 
 const sumWidths = (ids: readonly { id: string }[], widths: Readonly<Record<string, number>>) =>
   ids.reduce((total, column) => total + (widths[column.id] ?? 0), 0);

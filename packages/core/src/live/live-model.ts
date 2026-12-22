@@ -121,6 +121,14 @@ export interface DeferredPage<TRow> {
   ): Promise<GetRowsResult<TRow>>;
 }
 
+/** Where the server has a part of the list on screen. */
+export interface ListSlice {
+  readonly from: number;
+  readonly count: number;
+  /** The ids of the answer as the list has them. */
+  back(ids: readonly string[]): readonly string[] | undefined;
+}
+
 /** The deferred mode of a grid; made by `deferredLive()`. */
 export interface DeferredLive<TRow> {
   readonly api: LiveApi & {
@@ -132,6 +140,10 @@ export interface DeferredLive<TRow> {
   waits(): boolean;
   /** Where the server has a loaded row by the log; -1 when that does not tell. */
   placeNow(rowId: string, place: number, block: Pick<Block<unknown>, "state" | "ids">): number;
+  /** The server may have another row, or none, for this id: a change waits that names it, or anything. */
+  isBehind(rowId: string): boolean;
+  /** A part of a list on screen, by ids; `undefined` when what waits does not tell where it is. */
+  slice(from: number, count: number): ListSlice | undefined;
   /** A change that is being applied moves this row: the scroll position does not follow it. */
   movesAway(rowId: string): boolean;
   /** Takes what the adapter pushed; false when it is to be applied at once. */

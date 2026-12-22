@@ -23,13 +23,15 @@ import type {
 import type { FetchReason, QueryFacet } from "../../diagnostics/fetch-reason";
 import type { Block, BlockState } from "../../fetch/block-cache";
 import type { ColumnFiltersState } from "../../filtering/column-filter-model";
+import type { ColumnDef } from "../../columns/column-def";
+import type { SurfaceState } from "../../query/query-surface-model";
 import type { ExpansionDefault } from "../../group-tree/group-tree";
 import type { GroupScopePart } from "../../grouping/group-rows";
 import type { DeferredLive, WaitingPatch } from "../../live/live-model";
-import type { LastChange, Patch } from "../../live/patch";
-import type { Selection } from "../../selection/selection";
+import type { LivePatch, LastChange, Patch } from "../../live/patch";
+import type { AuxRequest } from "../../selection/selection-host";
 import type { NormalizedColumn } from "../column-overlay";
-import type { ColumnsChangeOrigin, SelectionChangeEvent } from "../events";
+import type { ColumnsChangeOrigin } from "../events";
 import type { GridApi } from "../grid-api";
 import type { GridSnapshot } from "../grid-snapshot";
 import type { GridState } from "../grid-state";
@@ -70,6 +72,11 @@ export interface GridContext<TRow> {
   /** Never capture the result: P0's `setAdapter` swaps it in place. */
   adapter(): Adapter<TRow>;
   capabilities(): AdapterCapabilities;
+  /**
+   * The adapter's columns, with the computed columns of the query surface. `loaded`: only those that
+   * the rows of the committed query have a value for.
+   */
+  schema(loaded?: boolean): readonly ColumnDef<TRow>[];
   readonly getRowId: (row: TRow) => string;
   readonly scheduler: Scheduler;
   readonly diagnostics: DiagnosticsController;
@@ -115,6 +122,8 @@ export interface SetViewQueryInput<TRow> {
   sort?: readonly SortClause<TRow>[] | undefined;
   groupBy?: readonly GroupClause<TRow>[] | undefined;
   aggregations?: readonly AggregationClause<TRow>[] | undefined;
+  /** The filter slots, search and params (`query/query-surface.ts`). */
+  surface?: SurfaceState<TRow>;
   hasProgrammaticFilter?: boolean;
   hasColumnFilters?: boolean;
   hasSort?: boolean;
@@ -212,6 +221,8 @@ export interface FetchScheduler<TRow> extends Resettable {
     signal: AbortSignal,
     opts?: RequestOptions<TRow>,
   ): { request: TrackedRequest; result: Promise<GetRowsResult<TRow>> };
+  /** One tracked request outside the row and group windows (counts, materialise, paths, ...). */
+  readonly aux: AuxRequest;
   /** Rows of the flat view: `known` once the end is known or estimated, `reached` so far. */
   totals(): { readonly known: number | undefined; readonly reached: number };
   /** False until the flat view has its first answer. */
@@ -220,7 +231,11 @@ export interface FetchScheduler<TRow> extends Resettable {
    * A value patch of a flat view. Requests on their way may bring the row as it was before, so
    * their answers get the patch too (D-P3-23).
    */
-  patchRow(rowId: string, patch: (row: TRow) => TRow, issued?: number): PatchedRow<TRow>;
+  patchRow(
+    source: Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }>,
+    patch: (row: TRow) => TRow,
+    issued?: number,
+  ): PatchedRow<TRow>;
   /** A live insert, delete or move on a flat view; the ranges it left out of date. */
   applyStructural(patch: StructuralPatch<TRow>): {
     readonly invalidatedRangeKeys: readonly string[];
@@ -290,15 +305,21 @@ export interface LiveController<TRow> extends Resettable {
 
 // ─── Selection ─────────────────────────────────────────────────────────────────
 
-export interface SelectionStore<TRow> extends ApiFragment<
-  TRow,
-  "setSelection" | "selectAllMatching"
-> {
-  get(): Selection<TRow>;
-  set(s: Selection<TRow>, source: SelectionChangeEvent<TRow>["source"]): void;
-  pruneDeleted(rowId: string): void;
+export type SelectionApiKeys =
+  | "getSelection"
+  | "getSelectionCount"
+  | "getSelectedRows"
+  | "isRowSelected"
+  | "setSelection"
+  | "selectAllMatching"
+  | "setSelectionPolicy"
+  | "getSelectionPolicy"
+  | "selectRows"
+  | "deselectRows"
+  | "clearSelection";
+
+export interface SelectionStore<TRow> extends ApiFragment<TRow, SelectionApiKeys> {
   onQueryCommitted(c: QueryCommit): void;
-  resolveRestored(s: Selection<TRow>, filter: FilterExpr<TRow> | undefined): Selection<TRow>;
 }
 
 // ─── Group tree ────────────────────────────────────────────────────────────────

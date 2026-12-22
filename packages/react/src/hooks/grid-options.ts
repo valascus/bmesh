@@ -5,7 +5,8 @@
  * `validation` / `controlled-option`.
  *
  * Missing core setters (the channel stands in until they land): `setDensity`/`setLook` (P2 stream
- * (d), core `view/density.ts`), `setSelectionPolicy` (P5), `setTotals` (P7).
+ * (d), core `view/density.ts`), `setTotals` (P7). `selectionPolicy` is passed on to
+ * `api.setSelectionPolicy` by `useGridApi`.
  * `interaction` is prop-only (no setter); stream (c) reads it from here.
  */
 import type {

@@ -9,8 +9,8 @@
  * - groups: notified when the group render row for a path key changes identity;
  * - scroll: notified when `viewport.scrollTop/scrollLeft` change.
  *
- * Facets that land in later phases report documented defaults: `search` undefined, `filterSlots`
- * `{}`, `totals` undefined, `openRowId` undefined, `drafts`
+ * Facets that land in later phases report documented defaults:
+ * `totals` undefined, `openRowId` undefined, `drafts`
  * empty, `keepOnTopIds` `[]`, `density` from the snapshot row height, `look` banded/horizontal.
  * Row state: `open` false, `editing` false, `band` "data".
  *
@@ -27,13 +27,8 @@ import {
   interactionOf,
 } from "@bmesh/core";
 import type { GridSelectorState, GridSource, StructureView } from "./grid-source";
-
-const sameIds = (a: readonly string[], b: readonly string[]): boolean => {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
-  return true;
-};
+import { structuralKey } from "../hooks/grid-options";
+import { shallowEqual } from "./shallow-equal";
 
 /** Group, detail and placeholder rows carry structure (counts, expansion, load state). */
 const sameStructuralRows = <TRow>(
@@ -44,23 +39,15 @@ const sameStructuralRows = <TRow>(
   (a.length === b.length &&
     a.every((row, i) => row === b[i] || (row.kind === "data" && b[i]!.kind === "data")));
 
-/** True when `b` is `a` with another viewport (a scroll that moves no row, a resize). */
+/**
+ * True when `b` is `a` with another viewport (a scroll that moves no row, a resize). A snapshot with
+ * nothing new in it announces what is not in it: a search or filter that waits for its debounce.
+ */
 const movedViewportOnly = <TRow>(a: GridSnapshot<TRow>, b: GridSnapshot<TRow>): boolean => {
   for (const key in { ...a, ...b }) {
     if (key !== "viewport" && a[key as "rows"] !== b[key as "rows"]) return false;
   }
-  return a !== b && a.viewport.rowHeight === b.viewport.rowHeight;
-};
-
-let unserialisable = 0;
-const stableJson = (value: unknown): string => {
-  try {
-    return JSON.stringify(value) ?? "undefined";
-  } catch {
-    // Not serialisable (cycle): treat as always changed.
-    unserialisable += 1;
-    return `\u0000${unserialisable}`;
-  }
+  return a.viewport !== b.viewport && a.viewport.rowHeight === b.viewport.rowHeight;
 };
 
 /** The open row from the core interaction host (`interactionOf(api)`, §7.7, R-PRO-24). */
@@ -93,7 +80,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       prev.firstIndex === firstIndex &&
       prev.startOffset === startOffset &&
       prev.scrollHeight === scrollHeight &&
-      sameIds(prev.windowRowIds, windowRowIds) &&
+      shallowEqual(prev.windowRowIds, windowRowIds) &&
       sameStructuralRows(structureRows, snapshot.rows)
     ) {
       return prev;
@@ -104,7 +91,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     structure = {
       version: structureVersion,
       windowRowIds:
-        prev !== undefined && sameIds(prev.windowRowIds, windowRowIds)
+        prev !== undefined && shallowEqual(prev.windowRowIds, windowRowIds)
           ? prev.windowRowIds
           : windowRowIds,
       rows: snapshot.rows,
@@ -120,7 +107,10 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   // ── row state (core channel over the snapshot) ──
   const rowState = createRowStateChannel(
     () => api.getSnapshot(),
-    () => ({ openRowId: openRowOf(api as GridApi<unknown>) }),
+    () => ({
+      openRowId: openRowOf(api as GridApi<unknown>),
+      isSelected: api.isRowSelected,
+    }),
   );
 
   // ── selector state ──
@@ -129,7 +119,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   const memo = new Map<string, { json: string; value: unknown }>();
   /** Keeps the previous identity while the value is structurally equal. */
   const stable = <T>(name: string, value: T): T => {
-    const json = stableJson(value);
+    const json = structuralKey(value);
     const prev = memo.get(name);
     if (prev !== undefined && prev.json === json) return prev.value as T;
     memo.set(name, { json, value });
@@ -142,21 +132,12 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     const state = api.getState();
     const selection = snapshot.selection;
     const total = snapshot.totalCount;
-    const selectionCount =
-      selection.kind === "explicit"
-        ? { value: selection.rowIds.size, precision: "exact" as const }
-        : total === undefined
-          ? { value: 0, precision: "unknown" as const }
-          : {
-              value: Math.max(0, total - selection.excludedRowIds.size),
-              precision: "exact" as const,
-            };
     selectorState = {
       status: snapshot.queryState.kind,
       totalCount: total,
       totalCountPrecision: total === undefined ? "none" : "exact",
       selection,
-      selectionCount: stable("selectionCount", selectionCount),
+      selectionCount: stable("selectionCount", api.getSelectionCount()),
       focusedCell: stable("focusedCell", snapshot.focusedCell),
       openRowId: openRowOf(api as GridApi<unknown>),
       columns: snapshot.columnLayout,
@@ -166,9 +147,14 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
         expandedGroups: state.expandedGroups,
         expandedDetail: state.expandedDetail,
       }),
-      search: undefined,
+      // Read when a selector asks: most grids have no search and no slots.
+      get search() {
+        return stable("search", api.getSearch());
+      },
       effectiveFilter: stable("filter", state.filter),
-      filterSlots: EMPTY_SLOTS,
+      get filterSlots() {
+        return api.getFilterSlots();
+      },
       density: stable("density", { rowHeight: snapshot.viewport.rowHeight }),
       look: DEFAULT_LOOK,
       totals: undefined,
@@ -321,7 +307,6 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   };
 };
 
-const EMPTY_SLOTS = /* @__PURE__ */ Object.freeze({}) as Readonly<Record<string, never>>;
 const DEFAULT_LOOK = /* @__PURE__ */ Object.freeze({ banded: false, lines: "horizontal" as const });
 /** The live state of a grid without the `live` option. */
 export const NOT_DEFERRED: LiveState = {

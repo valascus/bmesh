@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Sel } from "@bmesh/core";
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot, NormalizedColumn } from "@bmesh/core";
@@ -41,7 +42,7 @@ const snapshot: GridSnapshot<Row> = {
   highlights: new Map(),
   messages: { "filter.op.eq": "Equals" },
   columnFilters: { amount: { op: "eq", value: 10 } },
-  selection: { kind: "explicit", rowIds: new Set() },
+  selection: Sel.fromIds([]),
 };
 
 describe("useColumnFilter", () => {

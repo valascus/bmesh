@@ -9,7 +9,6 @@ import { definedProps } from "../grid/internal/defined-props";
 import { viewFacets } from "./view-facets";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
-import { processColumnFilters } from "../filtering/column-filter-process";
 import type { ApplyStateOptions, GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import {
@@ -17,12 +16,12 @@ import {
   type ClearableGridStatePatch,
   type GridState,
   type PersistedGridState,
+  type SavedGridState,
 } from "../grid/grid-state";
 import { validateAggregations, validateGroupBy } from "../grid/group-validation";
 import {
   aggregationClausesEqual,
   groupClausesEqual,
-  selectionsEqual,
   sortClausesEqual,
   stringArraysEqual,
 } from "../grid/internal/equality";
@@ -35,8 +34,8 @@ import type {
 } from "../grid/internal/seams";
 import { getDefaultState as buildDefaultState } from "../grid/state-codec";
 import type { LegacyProjection } from "../projection/projection";
-import { deserializeSelection, serializeSelection } from "../selection/selection";
-import type { LegacySelectionStore } from "../selection/selection-store";
+import { EMPTY_SELECTION_STATE } from "../selection/sel";
+import type { ScopedSelectionStore } from "../selection/selection-store";
 import { startQueryState } from "../store/grid-store";
 import type { ColumnValuesModule } from "../values/column-values";
 import type { GridQueryController } from "./query-controller";
@@ -51,7 +50,7 @@ export interface ApplyStateDeps<TRow> {
     LegacyProjection<TRow>,
     "expandedDetail" | "assignExpandedDetail" | "republish" | "pinnedTop" | "pinnedBottom"
   >;
-  readonly selection: Pick<LegacySelectionStore<TRow>, "get" | "resolveRestored">;
+  readonly selection: Pick<ScopedSelectionStore<TRow>, "save" | "read" | "change">;
   readonly store: {
     getSnapshot(): GridSnapshot<TRow>;
     update(updater: (s: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
@@ -76,25 +75,25 @@ export const createApplyState = <TRow>(
   const { ctx, columns, query, groupTree, projection, selection, store } = deps;
   const events = ctx.events;
 
-  const validateApplyState = (state: GridState<TRow>): AdapterResult<void> => {
+  const validateApplyState = (state: SavedGridState<TRow>): AdapterResult<void> => {
     const groupValidation = validateGroupBy(
       state.groupBy,
-      ctx.adapter().columns,
+      ctx.schema(),
       ctx.capabilities().grouping,
     );
     if (!groupValidation.ok) return groupValidation;
     const aggregationValidation = validateAggregations(
       state.aggregations,
-      ctx.adapter().columns,
+      ctx.schema(),
       ctx.capabilities().aggregations,
     );
     if (!aggregationValidation.ok) return aggregationValidation;
-    // An all-matching restore with a missing capability (or a mismatched filter) is NOT rejected
-    // here: per design §5 Phase 12 edge c a state/URL restore must be resilient and auto-clears
-    // the selection instead (`resolveRestored` below). `setSelection` remains a hard validation
+    // A select-all restore with a missing capability is NOT rejected here: per design §5 Phase 12
+    // edge c a state/URL restore must be resilient and clears the selection instead
+    // (`selection.change` below). `setSelection` remains a hard validation
     // reject because it is programmatic misuse.
     const refs = extractStateRefs(state);
-    const verify = columns.normalizeFor(ctx.adapter().columns, refs);
+    const verify = columns.normalizeFor(ctx.schema(), refs);
     if (!verify.ok) return err(verify.error);
     const known = columns.knownIds();
     const unknown = (id: string): AdapterResult<void> =>
@@ -117,7 +116,7 @@ export const createApplyState = <TRow>(
   const mergePatch = (
     patch: ClearableGridStatePatch<TRow>,
     currentState: GridState<TRow>,
-  ): GridState<TRow> => {
+  ): SavedGridState<TRow> => {
     // A key that is present replaces the current value; present with undefined clears it to
     // `cleared` (design §3 T0.1: groupBy, aggregations and sort clear to [], not to undefined).
     const pick = <T extends object, K extends keyof T, V>(
@@ -148,7 +147,7 @@ export const createApplyState = <TRow>(
       sort: pick(patch, "sort", currentState.sort, []),
       expandedGroups: pick(patch, "expandedGroups", currentState.expandedGroups, []),
       expandedDetail: pick(patch, "expandedDetail", currentState.expandedDetail, []),
-      selection: pick(patch, "selection", currentState.selection, { kind: "explicit", rowIds: [] }),
+      selection: pick(patch, "selection", currentState.selection, EMPTY_SELECTION_STATE),
       ...definedProps({
         expansionDefaults: pick(
           patch,
@@ -173,7 +172,7 @@ export const createApplyState = <TRow>(
       sort: desired.sort,
       ...groupTree.expansion(),
       expandedDetail: projection.expandedDetail(),
-      selection: serializeSelection(store.getSnapshot().selection),
+      selection: selection.save(),
       ...definedProps({
         filter: query.programmaticFilter(),
         columnFilters: query.columnFilters(),
@@ -188,7 +187,7 @@ export const createApplyState = <TRow>(
     opts?: ApplyStateOptions,
   ): AdapterResult<void> => {
     if (deps.isDestroyed()) return err(gridError("lifecycle", "Grid has been destroyed."));
-    const effectiveState: GridState<TRow> =
+    const effectiveState: SavedGridState<TRow> =
       opts?.partial === true
         ? mergePatch(state as ClearableGridStatePatch<TRow>, getState())
         : migrateGridState(state as PersistedGridState<TRow>);
@@ -212,26 +211,28 @@ export const createApplyState = <TRow>(
     }
     const v = validateApplyState(effectiveState);
     if (!v.ok) return v;
-    const processed = processColumnFilters({
-      columnFilters: effectiveState.columnFilters,
-      programmaticFilter: effectiveState.filter,
-      columns: columns.columns(),
-      capabilities: ctx.capabilities(),
-    });
-    if (!processed.ok) return processed;
+    // The slots, search and params are not part of a state: they stay as they are.
+    const prepared = query.prepare(
+      { programmaticFilter: effectiveState.filter, columnFilters: effectiveState.columnFilters },
+      viewFacets(effectiveState),
+      { hidden: effectiveState.columns.hidden },
+    );
+    if (!prepared.ok) return prepared;
+    // A patch without `selection` is a query change like any other: the policy decides.
+    const saved =
+      effectiveState.selection === undefined ||
+      (opts?.partial === true && !Object.hasOwn(state, "selection"))
+        ? undefined
+        : selection.read(effectiveState.selection);
+    if (saved && !saved.ok) return saved;
     const previousSort = query.desired().sort;
     const previousGroupBy = query.desired().groupBy;
     const previousAggregations = query.desired().aggregations;
     const previousExpandedDetail = projection.expandedDetail();
-    const previousSelection = selection.get();
     const previousColumns = columns.columnsState();
     columns.setColumnsState(effectiveState.columns);
-    const commit = query.assign({
-      programmaticFilter: effectiveState.filter,
-      columnFilters: processed.value.columnFilters,
-      viewQuery: viewFacets({ ...effectiveState, filter: processed.value.filter }),
-    });
-    const nextColumnFilters: ColumnFiltersState | undefined = processed.value.columnFilters;
+    const commit = query.assign(prepared.value);
+    const nextColumnFilters: ColumnFiltersState | undefined = prepared.value.columnFilters;
     const previousExpansion = groupTree.assign({
       expandedGroups: groupClausesEqual(previousGroupBy, query.committed().groupBy)
         ? [...effectiveState.expandedGroups]
@@ -246,19 +247,17 @@ export const createApplyState = <TRow>(
       deps.fetch.noteReason({ kind: "query-changed", facets: commit.facets });
       deps.resetData("query", { fromApplyState: true });
     }
-    const restoredSelection = deserializeSelection(effectiveState.selection);
-    // A restore that fails the all-matching ingress invariant auto-clears (tagged
-    // 'view-change' rather than 'state').
-    const resolvedSelection = selection.resolveRestored(
-      restoredSelection,
-      query.committed().filter,
+    // Of a saved selection that belongs to another query, or whose filter was dropped, only the
+    // ticked ids are kept (tagged 'view-change' rather than 'state').
+    const announceSelection = selection.change(
+      commit.facets,
+      saved?.value,
+      prepared.value.warnings.length > 0,
     );
-    const selectionAutoCleared = resolvedSelection !== restoredSelection;
     store.update((s) => {
       const next: GridSnapshot<TRow> = {
         ...s,
         columnLayout: columns.layout(),
-        selection: resolvedSelection,
       };
       if (nextColumnFilters !== undefined) next.columnFilters = nextColumnFilters;
       else delete (next as { columnFilters?: ColumnFiltersState }).columnFilters;
@@ -269,7 +268,7 @@ export const createApplyState = <TRow>(
       }
       return next;
     });
-    query.emitColumnFilterWarnings(processed.value.warnings);
+    query.emitColumnFilterWarnings(prepared.value.warnings);
     if (stateChangesViewQuery) deps.fetch.demand();
     columns.emitChange(previousColumns, "api");
     if (!sortClausesEqual(previousSort, query.committed().sort)) {
@@ -300,13 +299,7 @@ export const createApplyState = <TRow>(
         source: "state",
       });
     }
-    if (!selectionsEqual(previousSelection, resolvedSelection)) {
-      events.selectionChange.emit({
-        selection: resolvedSelection,
-        previousSelection,
-        source: selectionAutoCleared ? "view-change" : "state",
-      });
-    }
+    announceSelection();
     return ok(undefined);
   };
 

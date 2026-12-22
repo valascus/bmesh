@@ -18,6 +18,7 @@ import { NestedGridsExample } from "./nested-grids";
 import { PerfMemoryExample } from "./perf-memory";
 import { PerfFinanceSplitExample, PerfFinanceSplitGroupedExample } from "./perf-finance-split";
 import { FinanceExample } from "./finance";
+import { SearchExample } from "./search";
 import { SelectAllExample } from "./select-all";
 import { SharedSchedulerExample } from "./shared-scheduler";
 import { StickyPinnedExample } from "./sticky-pinned";
@@ -59,6 +60,13 @@ export const examples: ExampleManifest = [
     summary: "A plain, stable representative grid and the themes visual-regression target.",
     usesBatteries: true,
     component: BasicExample,
+  },
+  {
+    id: "search",
+    title: "Search and computed columns",
+    summary: "Quick search, a filter slot and a server-computed column, with a request count.",
+    usesBatteries: true,
+    component: SearchExample,
   },
   {
     id: "child-rows",

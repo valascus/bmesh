@@ -129,6 +129,7 @@ const standalone = (numberFormat: Intl.NumberFormatOptions) => {
   const ctx = {
     adapter: () => stub,
     capabilities: () => stub.capabilities,
+    schema: () => stub.columns,
     getRowId: (r: Row) => r.id,
     scheduler: createManualScheduler(),
     diagnostics: createDiagnostics(),

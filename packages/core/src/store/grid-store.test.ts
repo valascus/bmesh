@@ -1,3 +1,4 @@
+import { Sel } from "../selection/sel";
 import { describe, expect, it, vi } from "vitest";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import { createGridStore, invalidateQueryState, startQueryState } from "./grid-store";
@@ -17,7 +18,7 @@ const initial = (): GridSnapshot<Row> => ({
   viewport: { scrollTop: 0, scrollLeft: 0, containerHeight: 640, containerWidth: 0, rowHeight: 32 },
   columnLayout: { columns: [], pinnedLeft: [], center: [], pinnedRight: [] } as never,
   highlights: new Map(),
-  selection: { kind: "explicit", rowIds: new Set<string>() },
+  selection: Sel.fromIds([]),
 });
 
 describe("createGridStore", () => {

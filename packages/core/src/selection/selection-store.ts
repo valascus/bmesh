@@ -1,169 +1,1002 @@
 /**
- * SelectionStore (phase v2-01 §1 selection/selection-store.ts, stream a): a wrapper over the
- * legacy selection held in `snapshot.selection`. P5 replaces the internals with the `sel.ts`
- * algebra; the interface stays.
+ * SelectionStore (master plan §7.1, §8.4): the grid's scoped selection (`sel.ts`), its policy on a
+ * query change, the rows of its ids (INV-8), pruning, re-pathing and the honest count (INV-7).
+ *
+ * It is a model that `createGrid` receives (`selection: scopedSelection()`), so a grid that selects
+ * nothing does not bundle it. A toggle issues no request and publishes one snapshot. Three requests
+ * are its own: `count-selection`, when the count is not exact after the data or the query changed
+ * (§8.4.6), `resolve-paths`, for ids whose group nothing in the view tells (§8.4.4b), and `matches`,
+ * when a wider gesture dropped ticked rows that the filter may hide, or when rows on screen may not match
+ * the query of a select-all (a patch, a pinned row).
+ *
+ * One rule for every answer (DV-05-23): it speaks for the moment it was asked at. The grid keeps a
+ * clock of what it hears, and for each id when it last heard of its row and of its group. An answer
+ * is taken for an id only when nothing was heard about it since; what it leaves open is asked again.
  */
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
-import type { ExportSelectionPayload } from "../adapter/export-request";
-import type { FilterExpr } from "../adapter/query";
+import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
+import type { ExportRequest } from "../adapter/export-request";
+import { sourceOf } from "../adapter/source-of";
+import type { FilterExpr, GroupClause } from "../adapter/query";
+import type { Precision } from "../adapter/selection-filter";
+import type { QueryFacet } from "../diagnostics/fetch-reason";
+import { pageRange } from "../fetch/cursor-walk";
+import type { GridFetchScheduler } from "../fetch/fetch-scheduler";
+import type { SelectionChangeEvent, SelectionNarrowedEvent } from "../grid/events";
 import type { GridSnapshot } from "../grid/grid-snapshot";
-import { filtersCanonicallyEqual, selectionsEqual } from "../grid/internal/equality";
-import type { GridContext, SelectionStore } from "../grid/internal/seams";
-import { canonicalFilterKey } from "../query/canonical-key";
-import { buildAllMatchingScope } from "./all-matching-scope";
-import type { Selection } from "./selection";
+import { selectionsEqual } from "../grid/internal/equality";
+import type {
+  GridContext,
+  QueryController,
+  SelectionStore,
+  TaskScope,
+} from "../grid/internal/seams";
+import type { GroupTreeController } from "../group-tree/group-tree-controller";
+import { encodePathKey, ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
+import { changesMatch, namesField } from "../live/names-field";
+import type { LivePatch } from "../live/patch";
+import type { LegacyProjection } from "../projection/projection";
+import { programmaticFilterFieldIds } from "../query/state-refs";
+import { rowShape } from "../query/view-facets";
+import type { RangeEndpoint } from "./range-resolver";
+import {
+  applyRange,
+  count as countOf,
+  empty,
+  fromIds,
+  isSelected,
+  library,
+  needsMaterialisation,
+  onQueryChange,
+  parse,
+  refreshCounts,
+  removeIds,
+  repathIds,
+  sameScope,
+  selectAll,
+  serialize,
+  setIds,
+  toFilter,
+  type QueryScope,
+  type Selection,
+  type SelectionDroppedPart,
+  type SelectionPolicy,
+  type SerializedSelection,
+} from "./sel";
+import { rangePending, registerSelectionHost, rowsChanged, type RangeRun } from "./selection-host";
 
+/** Delay before the requests of the selection (§8.4.6). */
+const ASK_DELAY_MS = 150;
+/** Ids per `aux:resolve-paths` request (the server `maxIdIn`). */
+const IDS_PER_REQUEST = 500;
+/** A failed `resolve-paths` is asked again after 1 s, then after twice as long each time, up to this. */
+const MAX_RETRY_MS = 30_000;
+
+/** A range that has no answer by then is given up: bulk actions wait for it. */
+const RANGE_TIMEOUT_MS = 30_000;
+
+type Source = SelectionChangeEvent<unknown>["source"];
+
+export interface SelectionCount {
+  readonly value: number;
+  readonly precision: Precision;
+}
+
+/** Options of `api.selectRows`. */
+export interface SelectRowsOptions {
+  /** Clears the selection first (one change event). */
+  readonly replace?: boolean;
+  /** The Shift-range anchor afterwards. Default: the last id. */
+  readonly anchorId?: string;
+}
+
+/** What the grid knows of an include or exclude id. The numbers are times of its clock; -1 = never. */
+interface Known<TRow> {
+  /** Its row, refreshed by answers and patches, never evicted (`selectedRows`, `exceptionRows`). */
+  row: TRow | undefined;
+  /** The last news of any part of the row. */
+  rowAt: number;
+  /** When `row` was complete; patches of single cells do not make an old copy new. */
+  wholeAt: number;
+  /** The last news of the group it is in. */
+  pathAt: number;
+  /** When the view last showed it. */
+  seenAt: number;
+  /** When a look-up last said that it does not exist. */
+  goneAt: number;
+}
+
+/** The modules of the grid that the selection reads. */
 export interface SelectionStoreDeps<TRow> {
-  readonly ctx: Pick<GridContext<TRow>, "capabilities" | "events">;
+  readonly ctx: GridContext<TRow>;
   readonly store: {
     getSnapshot(): GridSnapshot<TRow>;
     update(updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
+    mutate(mutator: (snapshot: GridSnapshot<TRow>) => void): void;
   };
-  /** The committed effective filter (programmatic + column filters). */
-  effectiveFilter(): FilterExpr<TRow> | undefined;
-  /** Commits a pending debounced query change (before an all-matching scope is checked). */
-  flushQuery(): void;
+  readonly query: Pick<
+    QueryController<TRow>,
+    "committed" | "flush" | "isGrouped" | "rowKey" | "toQuery"
+  >;
+  readonly fetch: Pick<
+    GridFetchScheduler<TRow>,
+    "aux" | "cache" | "groupedTotal" | "isOutdated" | "matches"
+  >;
+  readonly groupTree: Pick<
+    GroupTreeController<TRow>,
+    "child" | "group" | "isListed" | "renderRow" | "tree"
+  >;
+  readonly projection: Pick<LegacyProjection<TRow>, "row" | "renderRow">;
+  readonly tasks: TaskScope;
+  /** `lifecycle` error unless the grid is running. */
+  guard(operation: string): AdapterResult<void> | undefined;
+  /**
+   * Why a selection may only be a list of ids now: the rows on screen depend on a search of the
+   * adapter's own or on params, which a scope does not carry yet. A select-all or a ticked group would
+   * then stand for rows that nobody sees.
+   */
+  scopeError(): GridError | undefined;
   isDestroyed(): boolean;
 }
 
-export interface LegacySelectionStore<TRow> extends SelectionStore<TRow> {
-  /** The export request's selection payload (T0.8: an all-matching scope must match the filter). */
-  exportPayload(
-    effectiveFilter: FilterExpr<TRow> | undefined,
-  ): AdapterResult<ExportSelectionPayload>;
+export interface ScopedSelectionStore<TRow> extends SelectionStore<TRow> {
+  /** The grid runs (again): reads what it could not read, or may have missed, while it did not. */
+  start(): void;
+  /** The grid stops, or changes its adapter: what is on its way is not heard. */
+  halt(): void;
+  /** The JSON form for `getState()`. */
+  save(): SerializedSelection;
+  /**
+   * `refresh` / `invalidate`: counts are not exact until something was read again, and neither are the
+   * rows kept for the selection, unless a patch said what changed (`heard`).
+   */
+  countsStale(heard?: boolean): void;
+  /** Rows of the view that a request returned; `scope`: the group they are in. */
+  noteRows(rows: readonly TRow[], scope?: PathKey): void;
+  notePatch(patch: LivePatch<TRow>): void;
+  /**
+   * What the adapter says, when it says it: the ranges being read depend on it. What `waits` changes
+   * nothing else yet: the selection is about the list on screen.
+   */
+  announced(patch?: LivePatch<TRow>, waits?: boolean): void;
+  /** A row left the list, by a patch that waited. */
+  pruneDeleted(rowId: string): void;
+  /** The groups of `scope` that a request returned: re-reads the rule counts (E-68). */
+  noteGroups(scope: PathKey, groups: readonly PathKey[]): void;
+  /** Reads the selection of a saved state; a `validation` error when it is not understood. */
+  read(raw: unknown): AdapterResult<Selection<TRow>>;
+  /**
+   * The selection of the initial state, under its query. One that is not understood is dropped, and
+   * `events.selectionNarrowed` says so at the start.
+   */
+  init(raw: unknown, widened: boolean): void;
+  /**
+   * The query changed in `facets`: the policy decides what stays selected; with `saved`, that selection
+   * takes its place, or only its ticked ids when it describes rows of another query. `widened`: the
+   * state lost a filter, so its query matches more than it did. Nothing is published: call the result
+   * once the new query is.
+   */
+  change(facets: readonly QueryFacet[], saved?: Selection<TRow>, widened?: boolean): () => void;
+  /** The selection part of an export request. */
+  exportPayload(): AdapterResult<Pick<ExportRequest<TRow>, "selection" | "selectionFilter">>;
 }
 
-export const emptySelection = <TRow>(): Selection<TRow> => ({
-  kind: "explicit",
-  rowIds: new Set<string>(),
-});
-
-export const createSelectionStore = <TRow>(
+const createSelectionStore = <TRow>(
   deps: SelectionStoreDeps<TRow>,
-): LegacySelectionStore<TRow> => {
-  const { ctx, store } = deps;
-  const destroyedErr = (): AdapterResult<void> | undefined =>
-    deps.isDestroyed() ? err(gridError("lifecycle", "Grid has been destroyed.")) : undefined;
-  const selection: LegacySelectionStore<TRow> = {
-    get: () => store.getSnapshot().selection,
-    set(next, source) {
-      const previousSelection = store.getSnapshot().selection;
-      if (selectionsEqual(previousSelection, next)) return;
-      store.update((s) => ({ ...s, selection: next }));
-      ctx.events.selectionChange.emit({ selection: next, previousSelection, source });
-    },
-    pruneDeleted(deletedRowId) {
-      const current = store.getSnapshot().selection;
-      if (current.kind === "explicit") {
-        if (!current.rowIds.has(deletedRowId) && current.rowAnchorId !== deletedRowId) return;
-        const rowIds = new Set(current.rowIds);
-        rowIds.delete(deletedRowId);
-        const next: Selection<TRow> = { kind: "explicit", rowIds };
-        if (current.ranges) next.ranges = current.ranges;
-        if (current.rowAnchorId !== undefined && current.rowAnchorId !== deletedRowId) {
-          next.rowAnchorId = current.rowAnchorId;
+  initialPolicy: Partial<SelectionPolicy>,
+): ScopedSelectionStore<TRow> => {
+  const { ctx, store, query, fetch, groupTree, projection } = deps;
+  const { events } = ctx;
+  let policy: SelectionPolicy = { ...library, ...initialPolicy };
+  /** Counts refreshes, answers and patches: the clock of {@link Known}. */
+  let clock = 0;
+  /** What is known of the include and exclude ids. */
+  const known = new Map<string, Known<TRow>>();
+  /** Since then the rows may have changed without a word: older copies are not certain. */
+  let silentAt = 0;
+  /** Since then the rows may be elsewhere: ids that the view did not show again are not certain. */
+  let staleAt = 0;
+  /** The last patch, refresh or invalidate: an answer asked for before it may not count it. */
+  let changedAt = 0;
+  /** The last time that rows or groups landed. */
+  let landedAt = 0;
+  /**
+   * Rows that the grid shows and the view does not vouch for: a patch may have moved them out of the
+   * query, or they are pinned. What the server said of each: does it match the query?
+   */
+  const told = new Map<string, boolean | undefined>();
+  /** Those of them to ask about. */
+  const doubts = new Set<string>();
+  /** Ids of a grouped view whose group is unknown, or may be another one by now. */
+  const lost = new Set<string>();
+  /** The generation of the data: rule counts and running counts of an earlier one are out of date. */
+  let version = 0;
+  /** The leaf count of a grouped view is older than this generation. */
+  let rootStale = false;
+  /** A `group-update` came: an answer on its way may have counted before it. */
+  let regrown = false;
+  /** The server's count of exactly this selection. */
+  let recount: { readonly selection: Selection<TRow>; readonly value: number } | undefined;
+  let requests = new AbortController();
+  /** The requests of this signal are on their way. */
+  let asking: AbortSignal | undefined;
+  /** Asked for while it was asking. */
+  let again = false;
+  /** What an initial state could not keep: said when the grid starts and somebody can listen. */
+  let owed: SelectionNarrowedEvent | undefined;
+  let retryMs = 0;
+  let cancelTimer: (() => void) | undefined;
+  /** The query of the time when the Shift anchor was set, and where its row was, if it was loaded. */
+  let anchored: { readonly queryKey: string; readonly slot: ReturnType<typeof slotOf> } | undefined;
+  /** The ranges being read, and the one of the last gesture. */
+  const runs = new Set<RangeRun<TRow>>();
+  let gesture: RangeRun<TRow> | undefined;
+
+  const get = (): Selection<TRow> => store.getSnapshot().selection;
+  const has = (id: string, { include, exclude } = get()): boolean =>
+    include.has(id) || exclude.has(id);
+  const recorded = (id: string, { include, exclude } = get()): PathKey | null =>
+    include.get(id) ?? exclude.get(id) ?? null;
+  /**
+   * The rows that a select-all stands for. A search of the adapter's own and params belong here too:
+   * until they do, `deps.scopeError` refuses.
+   */
+  const scopeNow = (): QueryScope<TRow> => {
+    const { filter, groupBy = [], computedColumns = [] } = query.committed();
+    // The server needs the expression of a computed column that the filter or a group names.
+    const named = new Set([
+      ...programmaticFilterFieldIds(filter),
+      ...groupBy.map((clause) => String(clause.field)),
+    ]);
+    const used = computedColumns.filter(({ id }) => named.has(id));
+    return { ...(filter && { filter }), ...(used.length > 0 && { computedColumns: used }) };
+  };
+  const groupByNow = (): readonly string[] =>
+    (query.committed().groupBy ?? []).map((clause: GroupClause<TRow>) => String(clause.field));
+  const regrouped = (s: Selection<TRow>, groupBy = groupByNow()): boolean =>
+    JSON.stringify(s.groupBy) !== JSON.stringify(groupBy);
+  const none = (): Selection<TRow> => empty(scopeNow(), groupByNow());
+
+  // ─── Paths and rows ──────────────────────────────────────────────────────────
+  const pathOfRow = (row: TRow): PathKey => {
+    const normalise = ctx.adapter().normaliseGroupKey;
+    return encodePathKey(
+      groupByNow().map((field) => {
+        const value = (row as Record<string, unknown>)[field];
+        return { field, value: normalise ? normalise(field, value) : value };
+      }),
+    );
+  };
+  /** The group of a row; `null` when nothing tells. */
+  const pathOf = (id: string): PathKey | null => {
+    const own = known.get(id);
+    // What was heard last. A collapsed group may still list a row that has left it.
+    const path = own && !regrouped(get()) ? recorded(id) : null;
+    if (path !== null) return path;
+    const listed = query.isGrouped() ? groupTree.tree().slotOfRow(id)?.scope : undefined;
+    if (listed !== undefined) return listed;
+    const row = own?.row ?? projection.row(id);
+    return row === undefined ? null : pathOfRow(row);
+  };
+  /**
+   * Lines under a row are not rows of the query: never selected (D-25). One that was just collapsed is
+   * on screen until the next frame.
+   */
+  const isRow = (id: string): boolean => {
+    const shown =
+      projection.renderRow(id) ?? store.getSnapshot().rows.find((row) => row.rowId === id);
+    if (shown) return shown.kind !== "child";
+    // Not on display: the id tells (`getChildRowId`).
+    return !ctx.adapter().getChildren || !/^child:[^/]*\//.test(id);
+  };
+  /** The view holds this row, in a block that is up to date. */
+  const isFresh = (id: string): boolean =>
+    !fetch.isOutdated() &&
+    (query.isGrouped() ? groupTree.tree().cache : fetch.cache)
+      .locate(id)
+      .some(({ block }) => block.state === "ready" && block.key.queryKey === query.rowKey());
+  /** It is known to match the query of a select-all. */
+  const isVouched = (id: string): boolean =>
+    told.has(id) ? told.get(id) === true : scopeNow().filter === undefined || isFresh(id);
+  const setFlag = (flag: "selectionResolving" | "rangeResolving", on: boolean): void => {
+    const value = on || undefined;
+    if (store.getSnapshot()[flag] !== value) store.update((s) => ({ ...s, [flag]: value }));
+  };
+  const setResolving = (on: boolean): void => setFlag("selectionResolving", on);
+  /** Captures the rows of new ids and forgets what is known of dropped ones. */
+  const retain = (): void => {
+    const selection = get();
+    const grouped = query.isGrouped();
+    for (const ids of [known, lost]) {
+      for (const id of ids.keys()) if (!has(id, selection)) ids.delete(id);
+    }
+    for (const ids of [selection.include, selection.exclude]) {
+      for (const [id, path] of ids) {
+        const own = known.get(id);
+        if (own && own.seenAt >= staleAt) continue;
+        const fresh = isFresh(id);
+        if (own) {
+          if (fresh) own.seenAt = clock;
+          continue;
         }
-        selection.set(next, "patch");
+        const at = fresh ? clock : -1;
+        // Live patches change the loaded rows of flat views only: those of a grouped one may be old.
+        const row = grouped ? (fresh ? projection.row(id) : undefined) : fetch.cache.row(id);
+        known.set(id, { row, rowAt: at, wholeAt: at, pathAt: at, seenAt: at, goneAt: -1 });
+        if (grouped && (path === null || !fresh)) lost.add(id);
+      }
+    }
+    if (lost.size === 0) setResolving(false);
+  };
+
+  /** The same rows are selected, described anew: no event, and the next publication shows it. */
+  const amend = (next: Selection<TRow>): void => {
+    const current = get();
+    if (next === current) return;
+    if (recount?.selection === current) recount = { ...recount, selection: next };
+    store.mutate((s) => void (s.selection = next));
+  };
+  /** Records where ids are now: a row may have moved to another group. */
+  const place = (found: readonly (readonly [string, PathKey | null])[]): void => {
+    const selection = get();
+    const moved = found.filter(([id, path]) => {
+      if (path !== null) lost.delete(id);
+      return path !== recorded(id, selection);
+    });
+    if (moved.length > 0) amend(repathIds(selection, new Map(moved)));
+  };
+  /** Rows of a request outside the view, sent at `since` (the rule above). */
+  const noteAnswer = (answer: readonly TRow[], since: number): void => {
+    const found: (readonly [string, PathKey])[] = [];
+    for (const row of answer) {
+      const id = ctx.getRowId(row);
+      const own = known.get(id);
+      if (own === undefined) continue;
+      if (own.rowAt <= since) Object.assign(own, { row, rowAt: since, wholeAt: since });
+      if (own.pathAt <= since) {
+        own.pathAt = since;
+        found.push([id, pathOfRow(row)]);
+      } else if (recorded(id) !== null) lost.delete(id);
+    }
+    place(found);
+    // Unheard changes since: the best there is, and still to be confirmed.
+    if (since < silentAt && query.isGrouped()) for (const [id] of found) lost.add(id);
+  };
+
+  // ─── Shift-range (`range-resolver.ts`) ───────────────────────────────────────
+  const slotOf = (id: string): Pick<RangeEndpoint, "scope" | "offset"> | undefined => {
+    if (query.isGrouped()) return groupTree.tree().slotOfRow(id);
+    const at = fetch.cache.locate(id).at(-1);
+    return at?.block.key.queryKey === query.rowKey()
+      ? { scope: ROOT_PATH_KEY, offset: at.block.start + at.index }
+      : undefined;
+  };
+  const setAnchor = (id: string): void => {
+    anchored = { queryKey: query.rowKey(), slot: slotOf(id) };
+  };
+  const endpoint = (rowId: string): RangeEndpoint | undefined => {
+    const slot = slotOf(rowId);
+    return slot && { rowId, queryKey: query.rowKey(), ...slot };
+  };
+  const startRange = (forGesture: boolean, signal?: AbortSignal): RangeRun<TRow> => {
+    const abort = new AbortController();
+    let stopTimer: (() => void) | undefined;
+    const run: RangeRun<TRow> = {
+      signal: abort.signal,
+      error: undefined,
+      heard: new Map(),
+      moved: false,
+      gone: new Map(),
+      rows: [],
+      wait() {
+        const late = (): void => run.end(gridError("network", "The adapter request timed out."));
+        stopTimer = deps.tasks.after(RANGE_TIMEOUT_MS, late);
+        if (forGesture) setFlag("rangeResolving", true);
+      },
+      end(error = gridError("aborted", "Request cancelled.")) {
+        if (!runs.delete(run)) return;
+        run.error = error;
+        stopTimer?.();
+        abort.abort();
+        if (gesture !== run) return;
+        gesture = undefined;
+        setFlag("rangeResolving", false);
+      },
+      select(ids, on, from, next = from?.rowId) {
+        run.end(); // done: the change below is its own
+        const refs = ids
+          .filter(({ id }) => isRow(id))
+          .map(({ id, parent }) => ({
+            id,
+            parent: pathOf(id) ?? parent,
+            // The other rows were read for the range, by the query.
+            unsure: told.has(id) && !told.get(id),
+          }));
+        if (next !== from?.rowId) setAnchor(next!);
+        const input = {
+          anchorId: from?.rowId ?? next!,
+          anchorQueryKey: query.rowKey(),
+          ids: refs,
+          targetState: on,
+        };
+        write(applyRange(get(), input, policy.rangeMode), "api", next);
+        for (const [answer, since] of run.rows) {
+          const unheard = answer.filter((row) => !run.heard.has(ctx.getRowId(row)));
+          noteAnswer(unheard, since);
+        }
+        if (query.isGrouped() || needsMaterialisation(get())) placeAll();
+      },
+    };
+    if (forGesture) {
+      gesture?.end();
+      gesture = run;
+    }
+    runs.add(run);
+    if (signal?.aborted) run.end();
+    signal?.addEventListener("abort", () => run.end(), { once: true });
+    return run;
+  };
+  // ─── Count (INV-7) ───────────────────────────────────────────────────────────
+  const count = (): SelectionCount => {
+    const selection = get();
+    if (recount?.selection === selection) return { value: recount.value, precision: "exact" };
+    const { totalCount } = ctx.capabilities();
+    const { count: rowCount, sure } = query.isGrouped()
+      ? { count: fetch.groupedTotal(), sure: !rootStale }
+      : fetch.matches();
+    const total = totalCount === "none" ? null : (rowCount ?? null);
+    const result = countOf(selection, total, version);
+    const { base } = selection;
+    const exact =
+      !needsMaterialisation(selection) ||
+      (totalCount === "exact" &&
+        (base === "none" || (sure && !fetch.isOutdated())) &&
+        // The ids of an initial state are not known before the grid starts.
+        known.size === selection.include.size + selection.exclude.size &&
+        [...known.values()].every(({ seenAt }) => seenAt >= staleAt));
+    return exact || result.precision !== "exact" ? result : { ...result, precision: "approximate" };
+  };
+
+  // ─── Requests ────────────────────────────────────────────────────────────────
+  const restartRequests = (): void => {
+    for (const run of runs) run.end();
+    requests.abort();
+    requests = new AbortController();
+  };
+  /** Finds the group of every lost id; false when a request failed. */
+  const resolvePaths = async (signal: AbortSignal): Promise<boolean> => {
+    const adapter = ctx.adapter();
+    for (;;) {
+      // During a refresh the view may still show where they are.
+      const due = landedAt >= staleAt ? [...lost] : [...lost].filter((id) => recorded(id) === null);
+      const ids = due.slice(0, IDS_PER_REQUEST);
+      if (ids.length === 0) break;
+      const since = clock;
+      const range = pageRange(adapter.capabilities, 0, ids.length);
+      const answer = await fetch.aux("resolve-paths", "aux", signal, (s, reason) =>
+        adapter.getRows(
+          { filter: { kind: "id-in", ids }, range, ...rowShape(query.committed()) },
+          { signal: s, reason },
+        ),
+      );
+      if (signal.aborted || !answer.ok || answer.value.kind !== "flat") return false;
+      const { rows: found, totalCount = 0 } = answer.value;
+      noteAnswer(found, since);
+      if (since < silentAt) continue;
+      const returned = new Set(found.map(ctx.getRowId));
+      // A server may answer with less than it was asked for; what it does not count is gone.
+      const cutShort = found.length < totalCount && ids.some((id) => returned.has(id));
+      for (const id of ids) {
+        const own = known.get(id);
+        if (own === undefined || returned.has(id) || cutShort || own.pathAt > since) continue;
+        own.goneAt = since;
+        lost.delete(id);
+      }
+    }
+    setResolving(false);
+    return true;
+  };
+  /** Asks which of the doubtful rows match the query; false when the request failed. */
+  const checkMatches = async (signal: AbortSignal): Promise<boolean> => {
+    const { pinnedTop = [], pinnedBottom = [] } = store.getSnapshot();
+    const pinned = new Set([...pinnedTop, ...pinnedBottom].map(ctx.getRowId));
+    for (const id of told.keys()) {
+      if (pinned.has(id) || slotOf(id)) continue;
+      told.delete(id);
+      doubts.delete(id);
+    }
+    for (const id of pinned) if (!told.has(id) && !isFresh(id)) doubts.add(id);
+    const adapter = ctx.adapter();
+    while (needsMaterialisation(get()) && doubts.size > 0) {
+      const ids = [...doubts].slice(0, IDS_PER_REQUEST);
+      for (const id of ids) doubts.delete(id);
+      const { filter, computedColumns } = query.committed();
+      const named: FilterExpr<TRow> = { kind: "id-in", ids };
+      const answer = await fetch.aux("matches", "aux", signal, (s, reason) =>
+        adapter.getRows(
+          {
+            filter: filter ? { kind: "and", children: [filter, named] } : named,
+            range: pageRange(adapter.capabilities, 0, ids.length),
+            ...(computedColumns && { computedColumns }),
+          },
+          { signal: s, reason },
+        ),
+      );
+      if (signal.aborted || !answer.ok || answer.value.kind !== "flat") {
+        for (const id of ids) doubts.add(id);
+        return false;
+      }
+      const { rows: found, totalCount = 0 } = answer.value;
+      const matching = new Set(found.map(ctx.getRowId));
+      const cutShort = found.length < totalCount && ids.some((id) => matching.has(id));
+      for (const id of ids) {
+        // Patched since: asked again.
+        if (doubts.has(id)) continue;
+        if (cutShort && !matching.has(id)) doubts.add(id);
+        else told.set(id, matching.has(id));
+      }
+      store.update((s) => ({ ...s }));
+    }
+    return true;
+  };
+  const readCount = async (signal: AbortSignal): Promise<void> => {
+    const selection = get();
+    const adapter = ctx.adapter();
+    if (!adapter.countSelection || count().precision === "exact") return;
+    const at = version;
+    const answer = await fetch.aux("count-selection", "aux", signal, (s) =>
+      adapter.countSelection!({ filter: toFilter(selection), signal: s }),
+    );
+    if (signal.aborted || !answer.ok) return;
+    if (at !== version || !selectionsEqual(selection, get())) {
+      ask();
+      return;
+    }
+    recount = { selection: get(), value: answer.value };
+    store.update((s) => ({ ...s }));
+  };
+  /** Finds the groups of ids that nothing tells; group checkboxes wait for them (§8.4.4b). */
+  const placeAll = (): void => {
+    const { groupBy, include, exclude } = get();
+    if (groupBy.length === 0) lost.clear();
+    else {
+      for (const ids of [include, exclude])
+        for (const [id, path] of ids)
+          if (path === null && (known.get(id)?.goneAt ?? -1) < silentAt) lost.add(id);
+    }
+    setResolving([...lost].some((id) => recorded(id) === null));
+    ask();
+  };
+  /** Reads what nothing in the view tells, after a short delay: missing groups, an exact count. */
+  const ask = (delay = ASK_DELAY_MS): void => {
+    cancelTimer?.();
+    const { selectionResolving, selection } = store.getSnapshot();
+    if (!selectionResolving && lost.size === 0 && !needsMaterialisation(selection)) return;
+    cancelTimer = deps.tasks.after(delay, async () => {
+      const { signal } = requests;
+      if (!ctx.isLive()) return;
+      again = asking === signal;
+      if (again) return;
+      asking = signal;
+      const placed = (await resolvePaths(signal)) && (await checkMatches(signal));
+      if (placed && !signal.aborted) await readCount(signal);
+      if (asking !== signal) return;
+      asking = undefined;
+      if (signal.aborted) return;
+      // Nothing else asks again on a quiet grid, and group checkboxes are waiting.
+      retryMs = placed ? 0 : Math.min(MAX_RETRY_MS, retryMs * 2 || 1000);
+      if (again) ask();
+      else if (!placed) ask(retryMs);
+    });
+  };
+  /** Rows may have come, gone or changed groups: what was counted no longer holds. */
+  const outdate = (): void => {
+    changedAt = clock += 1;
+    version += 1;
+    recount = undefined;
+    rootStale = true;
+    regrown = false;
+  };
+
+  // ─── Writing ─────────────────────────────────────────────────────────────────
+  /** `added`: how many more rows are selected, when the view shows every row that changes. */
+  const write = (
+    next: Selection<TRow>,
+    source: Source,
+    selectionAnchorId = store.getSnapshot().selectionAnchorId,
+    added?: number,
+  ): void => {
+    // The newest gesture counts; a live patch is none.
+    if (source !== "patch") gesture?.end();
+    const { selection: previous, selectionAnchorId: anchorId } = store.getSnapshot();
+    const same = selectionsEqual(previous, next);
+    if (same && selectionAnchorId === anchorId) return;
+    // Before the publication, so that its listeners read it: the server's count moves with the rows.
+    if (!same && added !== undefined && recount?.selection === previous) {
+      recount = { selection: next, value: recount.value + added };
+    }
+    store.update((s) => ({ ...s, selection: same ? previous : next, selectionAnchorId }));
+    if (same) return;
+    retain();
+    events.selectionChange.emit({ selection: next, previousSelection: previous, source });
+  };
+  const forgetAnchor = (): void => store.mutate((s) => void (s.selectionAnchorId = undefined));
+
+  const setRows = (all: readonly string[], on: boolean, o: SelectRowsOptions = {}): void => {
+    const given = all.filter(isRow);
+    const ids = [...new Set(given)];
+    // Only lines were given: nothing is changed.
+    if (deps.isDestroyed() || (ids.length === 0 && (!o.replace || all.length > 0))) return;
+    if (ids.length === 0) forgetAnchor();
+    const refs = ids.map((id) => ({ id, parent: pathOf(id), unsure: on && !isVouched(id) }));
+    const from = o.replace ? none() : get();
+    const anchorId = o.anchorId ?? given.at(-1);
+    if (anchorId !== undefined) setAnchor(anchorId);
+    const changed = refs.filter(({ id, parent }) => isSelected(from, id, parent) !== on).length;
+    const added = on ? changed : -changed;
+    write(
+      setIds(from, refs, on),
+      "api",
+      anchorId,
+      !o.replace && ids.every((id) => isFresh(id) && isVouched(id)) ? added : undefined,
+    );
+    if (refs.some(({ id, parent }) => parent === null || !isVouched(id))) placeAll();
+  };
+  /**
+   * Select-all and a ticked group cover the rows of the query and forget the ids under them (I1), so
+   * ticked rows that the filter hides are no longer selected: says which.
+   */
+  const noteHidden = async (before: Selection<TRow>): Promise<void> => {
+    const { filter } = scopeNow();
+    const dropped = [...before.include.keys()].filter((id) => !has(id) && !isFresh(id));
+    if (filter === undefined || dropped.length === 0) return;
+    const adapter = ctx.adapter();
+    const { signal } = new AbortController();
+    const shown =
+      adapter.matches &&
+      ctx.isLive() &&
+      (await fetch.aux("matches", "aux", signal, (s) =>
+        adapter.matches!({ query: query.committed(), ids: dropped, signal: s }),
+      ));
+    // Without an answer each of them may be hidden.
+    const ids = dropped.filter((id) => !has(id) && !(shown && shown.ok && shown.value.has(id)));
+    if (ids.length > 0) events.selectionNarrowed.emit({ dropped: ["ids"], ids });
+  };
+
+  const destroyed = (): AdapterResult<void> =>
+    err(gridError("lifecycle", "Grid has been destroyed."));
+  const invalid = (message: string): AdapterResult<never> => err(gridError("validation", message));
+
+  /** Under the committed scope, with the paths the grid knows, and without lines. */
+  const rehome = (s: Selection<TRow>, all = regrouped(s)): Selection<TRow> => {
+    const include = new Map([...s.include].filter(([id]) => isRow(id)));
+    const paths = [...include, ...s.exclude].flatMap(([id, path]) =>
+      path === null || all ? [[id, pathOf(id)] as const] : [],
+    );
+    const here = { ...s, include, scope: scopeNow(), groupBy: groupByNow() };
+    return repathIds(here, new Map(paths));
+  };
+
+  /** A saved selection under the committed query, and what of it could not be kept. */
+  const restore = (saved: Selection<TRow>, widened: boolean) => {
+    const { base, rules, include, source } = saved;
+    const dropped: SelectionDroppedPart[] = [];
+    const holds =
+      !widened &&
+      source === sourceOf(ctx.adapter()) &&
+      sameScope(saved.scope, scopeNow()) &&
+      (rules.size === 0 || !regrouped(saved)) &&
+      (base === "none" || ctx.capabilities().selectAllAcrossPages);
+    if (!holds && base === "all") dropped.push("base");
+    if (!holds && rules.size > 0) dropped.push("rules");
+    // Only ticked ids mean the same rows under any query (I4).
+    const kept = dropped.length > 0 ? fromIds<TRow>(include.keys()) : { ...saved };
+    delete kept.source;
+    // Counts and groups of another session say nothing about this one.
+    const uncounted = [...kept.rules].map(([k, r]) => [k, { ...r, dataVersion: -1 }] as const);
+    return { selection: rehome({ ...kept, rules: new Map(uncounted) }, true), dropped };
+  };
+
+  /** See `change`; `lost`: what was not kept, and why. */
+  const apply = (
+    changedFacets: readonly QueryFacet[],
+    saved?: Selection<TRow>,
+    widened = false,
+  ): { readonly announce: () => void; readonly lost: SelectionNarrowedEvent | undefined } => {
+    const previous = get();
+    // Only the order of the groups changed: the same groups, and the same rows in them.
+    const moved = regrouped(previous);
+    const facets = changedFacets.map((facet) => (facet === "groupBy" && !moved ? "sort" : facet));
+    const next = saved
+      ? restore(saved, widened)
+      : onQueryChange(previous, facets, scopeNow(), groupByNow(), policy, (id) => {
+          const row = known.get(id)?.row;
+          return row === undefined ? "pending" : pathOfRow(row);
+        });
+    let { selection } = next;
+    const dropped = [...next.dropped];
+    // Whatever the policy says, and also for a saved one: only ticked ids mean the same rows.
+    const undescribed = needsMaterialisation(selection) && deps.scopeError() !== undefined;
+    if (undescribed) {
+      if (selection.base === "all") dropped.push("base");
+      if (selection.rules.size > 0) dropped.push("rules");
+      const { include, scope, groupBy } = selection;
+      selection = { ...empty<TRow>(scope, groupBy), include };
+    }
+    const narrowed = dropped.some((part) => part !== "range");
+    const isOther = saved !== undefined && saved.source !== sourceOf(ctx.adapter());
+    const lostParts = narrowed
+      ? {
+          dropped,
+          ...(isOther
+            ? { reason: "other-source" as const }
+            : undescribed && { reason: "search-or-params" as const }),
+        }
+      : undefined;
+    const scoped =
+      saved !== undefined ||
+      facets.some((facet) => facet === "filter" || facet === "search" || facet === "params");
+    const changed = saved
+      ? !selectionsEqual(previous, selection)
+      : narrowed || (scoped && needsMaterialisation(previous));
+    if (changed) store.mutate((s) => void (s.selection = selection));
+    else amend(selection);
+    if (scoped) {
+      told.clear();
+      doubts.clear();
+      outdate();
+    }
+    restartRequests();
+    const announce = (): void => {
+      retain();
+      // The group was read from a copy that a refresh did not confirm.
+      if (moved) for (const [id, own] of known) if (own.wholeAt < silentAt) lost.add(id);
+      if (changed) {
+        const source = saved && !narrowed ? "state" : "view-change";
+        events.selectionChange.emit({ selection, previousSelection: previous, source });
+      }
+      if (lostParts) events.selectionNarrowed.emit(lostParts);
+      placeAll();
+    };
+    return { announce, lost: lostParts };
+  };
+
+  const self: ScopedSelectionStore<TRow> = {
+    save() {
+      const selection = get();
+      const saved = serialize(selection);
+      return needsMaterialisation(selection)
+        ? { ...saved, source: sourceOf(ctx.adapter()) }
+        : saved;
+    },
+    start() {
+      restartRequests();
+      // No patch was heard while the grid did not run: what lands now tells.
+      if (ctx.adapter().subscribe) self.countsStale();
+      retain();
+      placeAll();
+      if (owed) events.selectionNarrowed.emit(owed);
+      owed = undefined;
+    },
+    halt: restartRequests,
+    announced(patch, waits) {
+      // At once: the queue applies it with the next frame, and a count said to be exact is wrong now.
+      if (!waits && (!patch || changesMatch(patch, query.rowKey()))) outdate();
+      for (const run of runs) {
+        // Anything may be different, and nobody said what.
+        if (!patch || patch.kind === "group-update") run.end(rowsChanged());
+        else if (patch.kind === "row-delete") {
+          // One that is on display is no row of a gap.
+          run.gone.set(patch.rowId, slotOf(patch.rowId) === undefined);
+        } else {
+          // A whole row may also have another place in an order of the server that no sort names.
+          const shapes = patch.kind === "row-update" || namesField(patch, query.rowKey());
+          run.moved ||= shapes && patch.kind !== "row-insert";
+          run.heard.set(patch.rowId, shapes || run.heard.get(patch.rowId) === true);
+        }
+      }
+    },
+    countsStale(heard) {
+      if (!heard) self.announced();
+      outdate();
+      staleAt = clock;
+      if (!heard) {
+        silentAt = clock;
+        for (const id of told.keys()) doubts.add(id);
+        if (query.isGrouped()) for (const id of known.keys()) lost.add(id);
+      }
+      ask();
+    },
+    noteRows(landed, scope) {
+      landedAt = clock += 1;
+      const found: (readonly [string, PathKey])[] = [];
+      for (const row of landed) {
+        const id = ctx.getRowId(row);
+        const own = known.get(id);
+        if (own === undefined) continue;
+        const at = clock;
+        Object.assign(own, { row, rowAt: at, wholeAt: at, pathAt: at, seenAt: at });
+        found.push([id, scope ?? pathOfRow(row)]);
+      }
+      place(found);
+      ask();
+    },
+    noteGroups(scope, groups) {
+      if (fetch.isOutdated()) return;
+      landedAt = clock;
+      if (regrown) return;
+      if (scope === ROOT_PATH_KEY) rootStale = false;
+      const nodes = groups.map((pathKey) => {
+        const { rowCount } = groupTree.tree().countsOf(pathKey)!;
+        return { pathKey, rowCount, dataVersion: version };
+      });
+      amend(refreshCounts(get(), nodes));
+      ask();
+    },
+    notePatch(patch) {
+      changedAt = clock += 1;
+      const selection = get();
+      if (patch.kind === "group-update") {
+        const { pathKey, rowCount } = patch;
+        if (rowCount === undefined) return;
+        // The groups above and below it may have other counts too, and nobody told.
+        self.countsStale();
+        regrown = true;
+        amend(refreshCounts(selection, [{ pathKey, rowCount, dataVersion: version }]));
         return;
       }
-      if (!current.excludedRowIds.has(deletedRowId)) return;
-      const excludedRowIds = new Set(current.excludedRowIds);
-      excludedRowIds.delete(deletedRowId);
-      selection.set({ kind: "all-matching", scope: current.scope, excludedRowIds }, "patch");
-    },
-    // A view-query change auto-clears an all-matching selection ONLY when the effective filter
-    // actually changes (T0.3 / ADR-0011): the matched set depends solely on the effective filter,
-    // so sort/groupBy/aggregations changes must NOT drop a select-all-across-pages selection.
-    // Explicit selections are kept untouched.
-    onQueryCommitted(commit) {
-      if (commit.filterChanged && selection.get().kind === "all-matching") {
-        selection.set(emptySelection(), "view-change");
+      const { rowId, kind } = patch;
+      if (changesMatch(patch, query.rowKey())) {
+        if (told.has(rowId) || slotOf(rowId)) {
+          told.set(rowId, told.get(rowId));
+          doubts.add(rowId);
+        }
+        outdate();
+        if (!query.isGrouped()) ask();
+      }
+      if (kind === "row-delete") self.pruneDeleted(rowId);
+      else if (kind !== "row-move") {
+        const own = known.get(rowId);
+        if (own === undefined) return;
+        own.rowAt = clock;
+        if (kind !== "cell-update") {
+          Object.assign(own, { row: patch.row, wholeAt: clock, pathAt: clock });
+          place([[rowId, pathOfRow(patch.row)]]);
+          return;
+        }
+        if (own.row) own.row = { ...own.row, [patch.field]: patch.value } as TRow;
+        if (!selection.groupBy.includes(patch.field)) return;
+        own.pathAt = clock;
+        place([[rowId, own.row ? pathOfRow(own.row) : null]]);
+        if (!own.row) placeAll();
       }
     },
-    // All-matching ingress invariant (T0.3 + design §5 Phase 12 edge c): a restored all-matching
-    // scope is only honored when (1) the adapter supports `selectAllAcrossPages` AND (2) its
-    // filter canonically equals the effective filter; otherwise the restore auto-clears.
-    resolveRestored(restored, filter) {
-      if (
-        restored.kind === "all-matching" &&
-        (!ctx.capabilities().selectAllAcrossPages ||
-          !filtersCanonicallyEqual(restored.scope.filter, filter))
-      ) {
-        return emptySelection();
-      }
-      return restored;
+    pruneDeleted(rowId) {
+      if (store.getSnapshot().selectionAnchorId === rowId) forgetAnchor();
+      if (has(rowId)) write(removeIds(get(), [rowId]), "patch");
     },
-    exportPayload(effectiveFilter) {
-      const current = selection.get();
-      if (current.kind === "explicit") {
-        return ok({ kind: "explicit", rowIds: [...current.rowIds] });
+    onQueryCommitted({ facets, filterChanged }) {
+      // Another expression of a computed column that the filter reads is another filter.
+      const isSaid = facets.some((f) => f === "filter" || f === "search" || f === "params");
+      self.change(filterChanged && !isSaid ? [...facets, "filter"] : facets)();
+    },
+    read: parse,
+    init(raw, widened) {
+      const saved = parse<TRow>(raw);
+      const { lost: narrowed } = apply([], saved.ok ? saved.value : undefined, widened);
+      owed = saved.ok ? narrowed : { dropped: ["base", "rules", "ids"] };
+    },
+    change: (facets, saved, widened) => apply(facets, saved, widened).announce,
+    exportPayload() {
+      if (store.getSnapshot().rangeResolving) return err(rangePending());
+      const selection = get();
+      const { base, rules, include, exclude } = selection;
+      if (!needsMaterialisation(selection)) {
+        return ok({ selection: { kind: "explicit", rowIds: [...include.keys()] } });
       }
-      // All-matching: the matched set is defined by request.filter; assert the originating
-      // selection scope filter canonically equals the effective filter (T0.8 invariant).
-      // Same order-free definition as `filtersCanonicallyEqual`, but an invalid filter surfaces.
-      const left = canonicalFilterKey(current.scope.filter);
-      const right = canonicalFilterKey(effectiveFilter);
-      if (!left.ok) return left;
-      if (!right.ok) return right;
-      if (left.value !== right.value) {
-        return err(
-          gridError(
-            "validation",
-            "Export selection scope filter does not match the active view filter.",
-          ),
-        );
+      if (base === "all" && rules.size + include.size === 0) {
+        return ok({ selection: { kind: "all-matching", excludedRowIds: [...exclude.keys()] } });
       }
-      return ok({ kind: "all-matching", excludedRowIds: [...current.excludedRowIds] });
+      return ctx.capabilities().exportSelectionFilter
+        ? ok({ selectionFilter: toFilter(selection) })
+        : invalid("Adapter cannot export a selection that contains whole groups.");
     },
     api: {
+      getSelection: () => get(),
+      getSelectionCount: count,
+      isRowSelected(id) {
+        const selection = get();
+        const path = selection.rules.size > 0 ? pathOf(id) : null;
+        // A select-all is about the rows of the query (INV-6).
+        const isIn = selection.include.has(id) || told.get(id) !== false;
+        return isIn && isSelected(selection, id, path) && isRow(id);
+      },
+      getSelectedRows() {
+        const ids = [...get().include.keys()];
+        return {
+          rows: ids.map((id) => known.get(id)?.row).filter((row) => row !== undefined),
+          missingIds: ids.filter((id) => known.get(id)?.row === undefined),
+        };
+      },
       setSelection(next) {
-        const guard = destroyedErr();
-        if (guard) return guard;
-        if (next.kind === "all-matching") {
-          // The scope must match the filter the caller sees: a pending debounced filter commits.
-          deps.flushQuery();
-          if (!ctx.capabilities().selectAllAcrossPages) {
-            return err(
-              gridError(
-                "validation",
-                "Adapter does not support all-matching selection across pages.",
-              ),
-            );
+        if (deps.isDestroyed()) return destroyed();
+        if (needsMaterialisation(next)) {
+          // The scope must match the query the caller sees: a pending debounced filter commits.
+          query.flush();
+          if (next.base === "all" && !ctx.capabilities().selectAllAcrossPages) {
+            return invalid("Adapter does not support selecting all rows across pages.");
           }
-          if (!filtersCanonicallyEqual(next.scope.filter, deps.effectiveFilter())) {
-            return err(
-              gridError(
-                "validation",
-                "All-matching selection scope filter must equal the active filter.",
-              ),
-            );
+          const refused = deps.scopeError();
+          if (refused) return err(refused);
+          if (!sameScope(next.scope, scopeNow()) || (next.rules.size > 0 && regrouped(next))) {
+            return invalid("The selection must be described under the active filter and groupBy.");
           }
         }
-        selection.set(next, "api");
+        write(rehome(next), "api");
+        placeAll();
         return ok(undefined);
       },
       selectAllMatching() {
-        const guard = destroyedErr();
-        if (guard) return guard;
-        if (!ctx.capabilities().selectAllAcrossPages) {
-          return err(
-            gridError(
-              "validation",
-              "Adapter does not support all-matching selection across pages.",
-            ),
-          );
-        }
-        deps.flushQuery();
-        const scope = buildAllMatchingScope<TRow>({
-          getEffectiveFilter: () => deps.effectiveFilter(),
-        });
-        return selection.api.setSelection({
-          kind: "all-matching",
-          scope,
-          excludedRowIds: new Set<string>(),
-        });
+        if (!deps.isDestroyed()) query.flush();
+        const before = get();
+        const result = self.api.setSelection(selectAll(none()));
+        void noteHidden(before);
+        return result;
+      },
+      setSelectionPolicy(next) {
+        if (deps.isDestroyed()) return destroyed();
+        policy = { ...policy, ...next };
+        return ok(undefined);
+      },
+      getSelectionPolicy: () => policy,
+      selectRows: (ids, o) => setRows(ids, true, o),
+      deselectRows: (ids) => setRows(ids, false),
+      clearSelection() {
+        self.api.selectRows([], { replace: true });
       },
     },
   };
-  return selection;
+  registerSelectionHost(self.api, {
+    ...deps,
+    row: (id) => known.get(id)?.row,
+    isCertain: (id) => (known.get(id)?.wholeAt ?? -1) >= silentAt && !ctx.deferred?.isBehind(id),
+    now: () => clock,
+    changedAt: () => changedAt,
+    areGroupsCurrent: () => !rootStale,
+    version: () => version,
+    noteAnswer,
+    noteHidden,
+    slotOf,
+    endpoint,
+    anchor() {
+      const { selectionAnchorId: rowId } = store.getSnapshot();
+      const slot = rowId === undefined ? undefined : (slotOf(rowId) ?? anchored?.slot);
+      return slot && anchored && { rowId: rowId!, queryKey: anchored.queryKey, ...slot };
+    },
+    startRange,
+    cancelRange: () => gesture?.end(),
+    prune(missing, since) {
+      const ids = missing.filter((id) => get().include.has(id) && known.get(id)!.rowAt <= since);
+      if (ids.length === 0) return;
+      write(removeIds(get(), ids), "api");
+      events.selectionPruned.emit({ ids });
+      ask();
+    },
+  });
+  return self;
 };
+
+/** The row-selection model of a grid; made by {@link scopedSelection}. */
+export interface SelectionModel {
+  /** @internal */
+  create<TRow>(deps: SelectionStoreDeps<TRow>): ScopedSelectionStore<TRow>;
+}
+
+/**
+ * Row selection for `createGrid({ selection })` (master plan §7.1): ids, select-all with exceptions
+ * and whole groups, over loaded and unloaded rows. `policy` says what a query change, a Shift-range
+ * and a click on a partial group do; missing members use `Sel.policies.library`. `useGridApi`
+ * passes a model by itself.
+ */
+export const scopedSelection = (policy: Partial<SelectionPolicy> = {}): SelectionModel => ({
+  create: (deps) => createSelectionStore(deps, policy),
+});

@@ -855,6 +855,33 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     stops,
     settled,
     waits,
+    isBehind: (rowId) =>
+      [waiting, taken].some(
+        (of) =>
+          of !== undefined &&
+          (of.reread !== undefined ||
+            of.log.some(({ patch }) => patch.rowId === rowId) ||
+            [...of.values.values()].some(({ patch }) => "rowId" in patch && patch.rowId === rowId)),
+      ),
+    slice(at, size) {
+      if (!certain || taken?.reread || taken?.log.length) return undefined;
+      const log = waiting.log.map(({ patch, issued }) => ({
+        issued,
+        patch: { ...patch, row: patch.rowId } as StructuralPatch<string>,
+      }));
+      const { from, to } = toServer(log, at, at + size);
+      return {
+        from: Math.max(0, from),
+        count: Math.max(1, to - from),
+        back(ids) {
+          const page = toList(log, Math.max(0, from), ids, (id) => id);
+          const items = page?.items.slice(Math.max(0, at - page.at)).slice(0, size);
+          return page && page.at <= at
+            ? items!.map((item) => (isMovedAway(item) ? item.movedAway : item))
+            : undefined;
+        },
+      };
+    },
     movesAway: (rowId) => movers.has(rowId),
     placeNow: (rowId, place, block) =>
       taken || !isOwn(block) || waiting.log.some(({ patch }) => patch.rowId === rowId)

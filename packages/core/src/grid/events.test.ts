@@ -1,7 +1,8 @@
+import { Sel } from "../selection/sel";
 import { describe, expect, it, vi } from "vitest";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { createManualScheduler } from "../testing/manual-scheduler";
-import { createGrid } from "./create-grid";
+import { createSelectingGrid as createGrid } from "../testing/selecting-grid";
 import { createChannel } from "./events";
 import type { GridScrollEvent, RowContextMenuEvent, SelectionChangeEvent } from "./events";
 import type { PatchObserver } from "../live/patch";
@@ -130,15 +131,15 @@ describe("semantic grid events", () => {
     const events: unknown[] = [];
     const unsubscribe = grid.events.selectionChange.subscribe((event) => events.push(event));
 
-    const r = grid.setSelection({ kind: "explicit", rowIds: new Set(["1"]), rowAnchorId: "1" });
+    const r = grid.setSelection(Sel.fromIds(["1"]));
     unsubscribe();
-    grid.setSelection({ kind: "explicit", rowIds: new Set(["2"]) });
+    grid.setSelection(Sel.fromIds(["2"]));
 
     expect(r.ok).toBe(true);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
-      selection: { kind: "explicit", rowAnchorId: "1" },
-      previousSelection: { kind: "explicit" },
+      selection: { base: "none", include: new Map([["1", null]]) },
+      previousSelection: { base: "none" },
       source: "api",
     });
     grid.destroy();
@@ -166,29 +167,6 @@ describe("semantic grid events", () => {
     expect(r.ok).toBe(true);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ source: "state" });
-    grid.destroy();
-  });
-
-  it("emits selectionChange when only rowAnchorId changes", () => {
-    const grid = createGrid({
-      adapter: makeAdapter(),
-      getRowId: (row) => row.id,
-      scheduler: createManualScheduler(),
-      enabled: false,
-    });
-    const events: unknown[] = [];
-    grid.setSelection({ kind: "explicit", rowIds: new Set(["1"]), rowAnchorId: "1" });
-    grid.events.selectionChange.subscribe((event) => events.push(event));
-
-    const r = grid.setSelection({ kind: "explicit", rowIds: new Set(["1"]), rowAnchorId: "2" });
-
-    expect(r.ok).toBe(true);
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({
-      selection: { kind: "explicit", rowAnchorId: "2" },
-      previousSelection: { kind: "explicit", rowAnchorId: "1" },
-      source: "api",
-    });
     grid.destroy();
   });
 

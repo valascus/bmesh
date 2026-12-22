@@ -84,7 +84,10 @@ export interface GridToolbarSelectionContext<TRow> {
   selection: Selection<TRow>;
   count: number | undefined;
   precision: TotalCountPrecision;
+  /** Every matching row is selected; false once one was unticked: show `count` then. */
   isAllMatching: boolean;
+  /** A Shift-range is being read: the selection is about to change, and bulk actions wait. */
+  resolving: boolean;
   /** Reserved for the deferred aggregates-over-selection feature (ADR-0007). Always undefined in v1. */
   selectedAggregates?: undefined;
   clear: () => void;

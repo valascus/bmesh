@@ -1,17 +1,12 @@
 {
   "schema": 1,
-  "note": "Per-phase gzip allowance on the consumer bundle (R-NFR-07, council v2-budgets r2 to r4). A phase-landing PR may move perf/bundle-baseline.json by at most its allowance on (a) and (b); every other PR is held to baseline + 2%, and once child rows have landed to the P4-exit targets until P4 exit. P3 and P4 are spent. P5, P7 and P8 are held at 0 until both P4-exit targets are measured as met with child rows included, and then get their onRelease values. Council r5 (2026-12-22): view state is opt-in, the targets drop to 99.1 KB and 54.0 KB, the onRelease values are what the finished branches measure, and what is not built yet adds nothing net; after P4 exit the ceiling is measured size plus unspent allowances, at most 109.9 KB on (a) and 56.0 KB on (b). The owner approved opt-in selection on 2026-12-22. One re-record of the baseline is authorised at P4 exit, at most at the targets. What the targets and the held allowances leave under a cap is an unallocated reserve that only the council can assign (r4: 1 KB on (b), none on (a)). P6 and P9 ship as opt-in imports, so a flat grid does not grow. baseline + allowances must stay under the caps (perf/check-bundle.test.ts). Changing a value is a council item, not an edit to pass a build.",
+  "note": "Per-phase gzip allowance on the consumer bundle (R-NFR-07, council v2-budgets r2 to r6). A phase landing moves perf/bundle-baseline.json by at most its allowance on (a) and (b), and its allowance then drops to 0; every other PR is held to baseline + 2%, and never above the ceiling. P5 and P7-a have landed. Council r7: P8-c lands if (a) stays at or under the cap of 110 KB, which is the ceiling for this one landing; after it (a) has no reserve, and every later change that adds to it brings a saving in the same landing. What is not built yet adds nothing net, or comes to the council before it is built (r5, V5). A correctness fix that does not fit gets a quick decision of the council, never a weaker fix. Changing a value is a council item, not an edit to pass a build.",
   "units": "bytes, gzip level 9",
   "caps": {
     "bCoreOnlyGzipBytes": 61440,
     "aTypicalGzipBytes": 112640,
     "canaryReactGzipBytes": 3584,
     "canaryCoreGzipBytes": 512
-  },
-  "baselineAt": {
-    "commit": "83595d0",
-    "aTypicalGzipBytes": 100170,
-    "bCoreOnlyGzipBytes": 55781
   },
   "phases": {
     "P3": {
@@ -30,10 +25,7 @@
       "aTypicalGzipBytes": 0,
       "bCoreOnlyGzipBytes": 0,
       "scope": "selection algebra wired into createGrid",
-      "onRelease": {
-        "aTypicalGzipBytes": 9625,
-        "bCoreOnlyGzipBytes": 307
-      }
+      "status": "spent"
     },
     "P6": {
       "aTypicalGzipBytes": 0,
@@ -44,19 +36,12 @@
       "aTypicalGzipBytes": 0,
       "bCoreOnlyGzipBytes": 0,
       "scope": "query surface; the optional totals UI is an opt-in import",
-      "onRelease": {
-        "aTypicalGzipBytes": 819,
-        "bCoreOnlyGzipBytes": 819
-      }
+      "status": "spent"
     },
     "P8": {
-      "aTypicalGzipBytes": 0,
-      "bCoreOnlyGzipBytes": 0,
-      "scope": "views, live, linking, output: opt-in imports; a flat grid does not grow",
-      "onRelease": {
-        "aTypicalGzipBytes": 614,
-        "bCoreOnlyGzipBytes": 614
-      }
+      "aTypicalGzipBytes": 614,
+      "bCoreOnlyGzipBytes": 614,
+      "scope": "deferred live updates (hooks in fetching); the rest are opt-in imports, a flat grid does not grow"
     },
     "P9": {
       "aTypicalGzipBytes": 0,
@@ -64,13 +49,8 @@
       "scope": "reference pages: opt-in imports; a flat grid does not grow"
     }
   },
-  "p4ExitTargets": {
-    "bCoreOnlyGzipBytes": 55296,
-    "aTypicalGzipBytes": 101478
-  },
-  "interim": {
-    "heldTo": "p4ExitTargets",
-    "since": "child rows landed on 2026-12-22 (council r4, Q2)",
-    "until": "the baseline re-record at P4 exit; then remove this entry, and the +2% ratchet applies again"
+  "ceiling": {
+    "aTypicalGzipBytes": 112640,
+    "bCoreOnlyGzipBytes": 56422
   }
 }

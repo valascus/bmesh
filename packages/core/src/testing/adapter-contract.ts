@@ -4,6 +4,7 @@ import type { ExportRequest } from "../adapter/export-request";
 import type { Query } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
 import { Operator } from "../filtering/operators";
+import { Sel, type Selection } from "../selection/sel";
 
 export interface ContractRow {
   id: string;
@@ -275,6 +276,72 @@ export const adapterContract = (
     // Abort handling is an intentional universal baseline guarantee for ALL
     // adapters regardless of their declared AdapterCapabilities, so this test
     // runs unconditionally (gated only on the optional exportRows method existing).
+    // Selection seams (master plan §7.5): each is optional and gates its own case (INV-23).
+    const breaks = Sel.selectAll(
+      Sel.empty<ContractRow>(
+        {
+          filter: {
+            kind: "predicate",
+            predicate: { field: "status", op: Operator.Eq, value: "break" },
+          },
+        },
+        [],
+      ),
+    );
+    const signal = new AbortController().signal;
+
+    it("getRowIds returns the ids of an offset range in display order", async () => {
+      const adapter = createAdapter();
+      if (!adapter.getRowIds || !adapter.capabilities.sorting.enabled) return;
+      const range = { kind: "offset", offset: 1, limit: 2 } as const;
+      const ids = await adapter.getRowIds({
+        query: { range, sort: [{ field: "amount", direction: "asc" }] },
+        range,
+        signal,
+      });
+      expect(ids).toEqual({ ok: true, value: ["3", "1"] });
+    });
+
+    it("countSelection counts exactly the rows a selection filter describes", async () => {
+      const adapter = createAdapter();
+      if (!adapter.countSelection || !adapter.capabilities.filtering.enabled) return;
+      const count = (selection: Selection<ContractRow>) =>
+        adapter.countSelection!({ filter: Sel.toFilter(selection), signal });
+      expect(await count(breaks)).toEqual({ ok: true, value: 2 });
+      expect(await count(Sel.toggleRow(breaks, "1", null, false))).toEqual({ ok: true, value: 1 });
+      expect(await count(Sel.fromIds(["2", "missing"]))).toEqual({ ok: true, value: 1 });
+      // An exception outside the scope changes nothing.
+      expect(await count(Sel.toggleRow(breaks, "2", null, false))).toEqual({ ok: true, value: 2 });
+      expect(await count(Sel.fromIds([]))).toEqual({ ok: true, value: 0 });
+    });
+
+    it("summariseSelection aggregates the selected rows only", async () => {
+      const adapter = createAdapter();
+      if (!adapter.summariseSelection || !adapter.capabilities.filtering.enabled) return;
+      const summary = await adapter.summariseSelection({
+        filter: Sel.toFilter(Sel.toggleRow(breaks, "1", null, false)),
+        dimensions: [{ field: "amount", function: "sum", as: "amount", by: "status" }],
+        signal,
+      });
+      expect(summary.ok && summary.value).toMatchObject({
+        count: 1,
+        source: "adapter",
+        byDimension: [{ dimension: "break", value: 20 }],
+      });
+    });
+
+    it("matches returns the ids that are in the query", async () => {
+      const adapter = createAdapter();
+      if (!adapter.matches || !adapter.capabilities.filtering.enabled) return;
+      const { filter } = breaks.scope;
+      const found = await adapter.matches({
+        query: filter ? { filter } : {},
+        ids: ["1", "2", "missing"],
+        signal,
+      });
+      expect(found).toEqual({ ok: true, value: new Set(["1"]) });
+    });
+
     it("exportRows returns an aborted error for a pre-aborted signal", async () => {
       const adapter = createAdapter();
       if (!adapter.exportRows) return;

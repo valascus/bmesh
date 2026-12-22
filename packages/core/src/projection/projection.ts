@@ -539,25 +539,14 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
         : loadedFlatIds().map((rowId) => cache.row(rowId)!),
     getLoadedRowIds: () =>
       query.isGrouped() ? loadedDataRows().map((row) => row.rowId) : loadedFlatIds(),
-    getRowRangeIds(anchorId, focusId) {
-      const projected = all();
-      let anchorIndex = -1;
-      let focusIndex = -1;
-      for (let i = 0; i < projected.length; i += 1) {
-        const id = getRenderRowId(projected[i]!);
-        if (id === anchorId) anchorIndex = i;
-        if (id === focusId) focusIndex = i;
-      }
-      if (anchorIndex === -1 || focusIndex === -1) return undefined;
-      const start = Math.min(anchorIndex, focusIndex);
-      const end = Math.max(anchorIndex, focusIndex);
-      const ids: string[] = [];
-      for (let i = start; i <= end; i += 1) {
-        const row = projected[i]!;
-        // Range row-selection targets data rows only; skip synthetic group/detail rows.
-        if (row.kind === "data") ids.push(row.rowId);
-      }
-      return ids;
+    getRowRangeIds(...ends) {
+      const rows = all();
+      const [start, end] = ends
+        .map((id) => rows.findIndex((row) => getRenderRowId(row) === id))
+        .sort((a, b) => a - b);
+      if (start! < 0) return undefined;
+      // Range row-selection targets data rows only; skip synthetic group/detail rows.
+      return rows.slice(start, end! + 1).flatMap((row) => (row.kind === "data" ? [row.rowId] : []));
     },
     _displayRows: () => ({
       size: () => scrollExtent(deps.store.getSnapshot()),

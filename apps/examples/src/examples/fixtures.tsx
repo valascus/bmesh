@@ -1,4 +1,5 @@
 import {
+  Sel,
   InMemoryAdapter,
   interactionOf,
   ok,
@@ -119,11 +120,11 @@ export const bulkActions: BulkAction<Row>[] = [
     scope: "bulk",
     tone: "warning",
     onClick: (selection, ctx) => {
-      // Explicit selections iterate rowIds; an all-matching selection would hand
-      // `selection.scope.filter` to a server bulk endpoint instead.
-      if (selection.kind === "explicit") {
+      // Ticked ids are listed; a select-all or a ticked group would send `Sel.toFilter(selection)`
+      // to a server bulk endpoint instead.
+      if (!Sel.needsMaterialisation(selection)) {
         // eslint-disable-next-line no-console
-        console.info(`Writing off ${selection.rowIds.size} rows`);
+        console.info(`Writing off ${selection.include.size} rows`);
       }
       ctx.refresh();
     },

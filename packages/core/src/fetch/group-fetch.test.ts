@@ -1277,3 +1277,67 @@ describe("grouped views, second review", () => {
     expect(g.problems()).toEqual([]);
   });
 });
+
+describe("a list of groups that is cut short twice (D-P3-19)", () => {
+  /** 20 regions of 5 accounts; R12 is open and starts just below the visible rows. */
+  const setup = async () => {
+    const rowsOf = (extra: number): Row[] =>
+      Array.from({ length: 20 }, (_, g) =>
+        Array.from({ length: g === 12 ? 5 + extra : 5 }, (_a, i) => ({
+          id: `${g}-${i}`,
+          region: `R${pad(g)}`,
+          account: `A${pad(Math.min(i, 4))}`,
+          n: i,
+        })),
+      ).flat();
+    const s = swappable(rowsOf(0));
+    let short = false;
+    const inner = s.adapter.getGroupChildren!;
+    const adapter: Adapter<Row> = {
+      get capabilities() {
+        return s.adapter.capabilities;
+      },
+      columns: s.adapter.columns,
+      getRows: s.adapter.getRows,
+      getGroupChildren: async (req) => {
+        const got = await inner(req);
+        if (!short || req.path.length !== 1 || !got.ok || got.value.kind !== "grouped") return got;
+        return { ok: true, value: { ...got.value, groups: got.value.groups.slice(0, 1) } };
+      },
+    };
+    const h = await mount(adapter, {
+      initialState: stateOf({
+        groupBy: [{ field: "region" }, { field: "account" }],
+        expandedGroups: [regionId(12)],
+      }),
+      initialViewport: { containerHeight: ROW_PX * 12, rowHeight: ROW_PX },
+    });
+    const last = accountId(12, 4);
+    const count = (): unknown => {
+      const row = h.grid.getRenderRow(last);
+      return row?.kind === "group" ? row.group.rowCount : row?.kind;
+    };
+    return { h, count, change: () => s.set(rowsOf(3)), setShort: (on: boolean) => (short = on) };
+  };
+
+  it("T-BC-18 is an error with a retry when it is seen, and is up to date after the retry", async () => {
+    const { h, count, change, setShort } = await setup();
+    expect(count()).toBe(1);
+    change();
+    setShort(true);
+    h.grid.refresh();
+    await answer(h);
+    setShort(false);
+    expect(count()).toBe(1);
+    h.adapter.resetCalls();
+    await answer(h);
+    expect(h.adapter.calls).toEqual([]); // completed once, then an error: not asked in a loop
+    await goTo(h, 8);
+    expect(JSON.stringify(h.grid.getSnapshot().queryState)).toContain("maxPageSize");
+    h.grid.retry();
+    await answer(h);
+    expect(count()).toBe(4);
+    expect(h.grid.getSnapshot().queryState).not.toHaveProperty("blockError");
+    h.destroy();
+  });
+});

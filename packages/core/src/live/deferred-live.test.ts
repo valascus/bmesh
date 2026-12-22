@@ -5,6 +5,9 @@ import type { CreateGridOptions } from "../grid/grid-api";
 import { createGrid } from "../grid/create-grid";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { encodePathKey } from "../group-tree/path-key";
+import { materialiseSelection } from "../selection/materialise";
+import { selectRange } from "../selection/range-resolver";
+import { scopedSelection } from "../selection/selection-store";
 import { deferredLive } from "./deferred-live";
 import type { LiveOptions } from "./live-model";
 import type { LivePatch } from "./patch";
@@ -19,7 +22,12 @@ const openLive = (
   live: Partial<LiveOptions> = {},
   config: Parameters<typeof open>[1] = {},
   options: Partial<CreateGridOptions<Item>> = {},
-) => open(rowsOf(count), config, { live: deferredLive(live), ...options });
+) =>
+  open(rowsOf(count), config, {
+    live: deferredLive(live),
+    selection: scopedSelection(),
+    ...options,
+  });
 
 const live = (g: Opened) => g.grid.getSnapshot().live!;
 const value = (g: Opened, id: string) => g.grid.getCellValue(id, "v");
@@ -62,10 +70,7 @@ const remove = (g: Opened, id: string): LivePatch<Item> => {
   return { kind: "row-delete", rowId: id, row, index };
 };
 
-const selected = (g: Opened): string[] => {
-  const { selection } = g.grid.getSnapshot();
-  return selection.kind === "explicit" ? [...selection.rowIds] : [];
-};
+const selected = (g: Opened): string[] => [...g.grid.getSelection().include.keys()];
 /** Everything the user reads while scrolling down from `from` to `to`. */
 const readThrough = async (g: Opened, from: number, to: number): Promise<string[]> => {
   const byPlace = new Map<number, string>();
@@ -458,17 +463,13 @@ describe("deferred live mode", () => {
 
   it("T-LV-10 the selection changes when a deferred delete is applied, not before", async () => {
     const g = await openLive();
-    g.grid.setSelection({ kind: "explicit", rowIds: new Set(["r1", "r2"]) });
-    const selected = () => {
-      const { selection } = g.grid.getSnapshot();
-      return selection.kind === "explicit" ? [...selection.rowIds] : [];
-    };
+    g.grid.selectRows(["r1", "r2"]);
     g.server.emit([remove(g, "r1"), set(g, "r2", 3)]);
     await g.clock.run(1_000);
-    expect(selected()).toEqual(["r1", "r2"]);
+    expect(selected(g)).toEqual(["r1", "r2"]);
     expect(g.grid.getRow("r2")!.v).toBe(0);
     await g.grid.applyPending();
-    expect(selected()).toEqual(["r2"]);
+    expect(selected(g)).toEqual(["r2"]);
     expect(g.grid.getRow("r2")!.v).toBe(3);
     g.grid.destroy();
   });
@@ -865,7 +866,7 @@ describe("deferred live mode: order", () => {
 describe("deferred live mode: selection and lifecycle", () => {
   it("T-LV-20 refresh() while the delete of a selected row waits prunes the selection", async () => {
     const g = await openLive();
-    g.grid.setSelection({ kind: "explicit", rowIds: new Set(["r1", "r2"]) });
+    g.grid.selectRows(["r1", "r2"]);
     g.server.emit([remove(g, "r1")]);
     g.grid.refresh();
     await g.clock.run(1_000);
@@ -875,7 +876,7 @@ describe("deferred live mode: selection and lifecycle", () => {
   });
   it("T-LV-20 a new sort while the delete of a selected row waits prunes the selection", async () => {
     const g = await openLive();
-    g.grid.setSelection({ kind: "explicit", rowIds: new Set(["r1", "r2"]) });
+    g.grid.selectRows(["r1", "r2"]);
     g.server.emit([remove(g, "r1")]);
     g.grid.setSort([{ field: "n", direction: "desc" }]);
     await g.clock.run(1_000);
@@ -884,7 +885,7 @@ describe("deferred live mode: selection and lifecycle", () => {
   });
   it("T-LV-20 applyPending after maxPending prunes a deleted row from the selection", async () => {
     const g = await openLive(100, { maxPending: 2 });
-    g.grid.setSelection({ kind: "explicit", rowIds: new Set(["r1", "r2"]) });
+    g.grid.selectRows(["r1", "r2"]);
     g.server.emit([remove(g, "r1"), set(g, "r5", 1), set(g, "r6", 1)]);
     await g.clock.run(100);
     void g.grid.applyPending();
@@ -1058,6 +1059,91 @@ describe("deferred live mode: answers and changes that cross", () => {
     void g.grid.applyPending();
     await g.clock.run(1_000);
     expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+});
+
+describe("deferred live mode: ranges, counts and actions (T-LV-37)", () => {
+  /** The ids of the list on screen from `from` to `to`, while the list is the one of the start. */
+  const listed = (from: number, to: number): string[] =>
+    Array.from({ length: to - from + 1 }, (_, i) => `r${from + i}`);
+  /** Selects from a row at the top to one far below; the rows between them are not loaded. */
+  const farRange = async (g: Opened, meanwhile?: () => void) => {
+    g.grid.selectRows(["r2"]);
+    await g.scroll(80);
+    const result = selectRange(g.grid, "r82");
+    meanwhile?.();
+    await g.clock.run(2_000);
+    return result;
+  };
+
+  it("T-LV-37 a Shift-range over rows that are not loaded selects the list on screen", async () => {
+    const g = await openLive(200, {}, {}, { blockCache: { blockSize: 10, maxBlocks: 6 } });
+    g.server.emit([insert(g, "a", 39.5), insert(g, "b", 0.5), remove(g, "r50"), remove(g, "r1")]);
+    const [moved] = g.server.rows.filter((r) => r.id === "r45");
+    const fromIndex = inOrder(g).indexOf(moved!);
+    moved!.pos = 150.5;
+    const toIndex = inOrder(g).indexOf(moved!);
+    g.server.emit([{ kind: "row-move", rowId: "r45", fromIndex, toIndex }]);
+    const result = await farRange(g);
+    expect(result.status).toBe("ok");
+    // Rows that wait to come are not in it; r50, which waits to go, and r45, which waits to move, are.
+    expect(new Set(selected(g))).toEqual(new Set(listed(2, 82)));
+    void g.grid.applyPending();
+    await g.clock.run(1_000);
+    expect(new Set(selected(g))).toEqual(new Set(listed(2, 82).filter((id) => id !== "r50")));
+    g.grid.destroy();
+  });
+
+  it("T-LV-37 changes that come while a range is read are not selected by it", async () => {
+    const g = await openLive(200, {}, {}, { blockCache: { blockSize: 10, maxBlocks: 6 } });
+    const result = await farRange(g, () => {
+      g.server.emit([insert(g, "a", 39.5)]);
+      g.server.emit([insert(g, "b", 0.5), remove(g, "r199")]);
+    });
+    expect(result.status).toBe("ok");
+    expect(new Set(selected(g))).toEqual(new Set(listed(2, 82)));
+    g.grid.destroy();
+  });
+
+  it("T-LV-37 a range says that the rows changed when nothing tells where they are", async () => {
+    const g = await openLive(200, {}, {}, { blockCache: { blockSize: 10, maxBlocks: 6 } });
+    const result = await farRange(g, () => {
+      for (const o of g.server.observers) o.onInvalidate?.("changed");
+    });
+    expect(result).toMatchObject({ status: "error" });
+    expect(selected(g)).toEqual(["r2"]);
+    g.grid.destroy();
+  });
+
+  it("T-LV-37 a count is about the list on screen until the changes are applied", async () => {
+    const g = await openLive(100);
+    g.grid.selectAllMatching();
+    await g.clock.run(1_000);
+    expect(g.grid.getSelectionCount()).toEqual({ value: 100, precision: "exact" });
+    g.server.emit([insert(g, "a", 0.5), insert(g, "b", 0.6), remove(g, "r1")]);
+    await g.clock.run(1_000);
+    expect(g.grid.getSelectionCount()).toEqual({ value: 100, precision: "exact" });
+    await g.grid.applyPending();
+    await g.clock.run(1_000);
+    expect(g.grid.getSelectionCount().value).toBe(101);
+    g.grid.destroy();
+  });
+
+  it("T-LV-37 an action gets the rows of the server; one that is gone leaves the selection", async () => {
+    const g = await openLive(100);
+    g.grid.selectRows(["r1", "r2", "r3"]);
+    g.server.emit([remove(g, "r1"), set(g, "r2", 7)]);
+    await g.clock.run(100);
+    expect(selected(g)).toEqual(["r1", "r2", "r3"]);
+    const rows = materialiseSelection(g.grid, { limit: 10 });
+    await g.clock.run(1_000);
+    const result = await rows;
+    expect(result).toMatchObject({ status: "ready" });
+    if (result.status !== "ready") return;
+    expect(result.rows.map((r) => `${r.id}=${r.v}`)).toEqual(["r2=7", "r3=0"]);
+    expect(selected(g)).toEqual(["r2", "r3"]);
+    expect(ids(g)).toContain("r1"); // on screen until the app applies
     g.grid.destroy();
   });
 });

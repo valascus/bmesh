@@ -246,7 +246,11 @@ export type {
   RowClickEvent,
   RowContextMenuEvent,
   RowFocusEvent,
+  CellRangesChangeEvent,
   SelectionChangeEvent,
+  SelectionNarrowedEvent,
+  RangeSelectEvent,
+  SelectionPrunedEvent,
   SortChangeEvent,
 } from "./grid/events";
 export type {
@@ -267,6 +271,8 @@ export type {
   GridStateV2,
   GridStateV3,
   PersistedGridState,
+  SavedGridState,
+  WithSavedSelection,
 } from "./grid/grid-state";
 export { migrateGridState } from "./grid/grid-state";
 export type {
@@ -377,29 +383,41 @@ export type {
   PatchObserver,
 } from "./live/patch";
 export type {
-  AllMatchingScope,
   CellRef,
   FocusedCell,
   GridStateSelection,
+  LegacyGridStateSelection,
   RangeSelection,
-  SelectedRowCount,
-  Selection,
 } from "./selection/selection";
-export {
-  deserializeSelection,
-  getSelectedRowCount,
-  isRowSelected,
-  serializeSelection,
-} from "./selection/selection";
-export { buildAllMatchingScope } from "./selection/all-matching-scope";
 export { Sel, unionSelections } from "./selection/sel";
+export { toggleGroupSelection } from "./selection/group-selection";
+export { canSelectAllMatching } from "./selection/selection-host";
+export { materialiseSelection } from "./selection/materialise";
+export { cancelRange, rangeEndpoint, resolveRange, selectRange } from "./selection/range-resolver";
+export type {
+  RangeCapReason,
+  RangeEndpoint,
+  RangeResult,
+  ResolveRangeOptions,
+} from "./selection/range-resolver";
+export type { MaterialiseOptions, MaterialiseResult } from "./selection/materialise";
+export { getSelectionSummary, peekSelectionSummary } from "./selection/selection-summary";
+export type { SelectionSummaryOptions } from "./selection/selection-summary";
+export { library as defaultSelectionPolicy } from "./selection/sel";
+export { scopedSelection } from "./selection/selection-store";
+export type {
+  SelectionCount,
+  SelectionModel,
+  SelectRowsOptions,
+} from "./selection/selection-store";
 export type {
   GroupRule,
   QueryScope,
-  Selection as ScopedSelection,
+  Selection,
   SelectionDroppedPart,
   SelectionGroupNode,
   SelectionIdEntry,
+  SelectionIdRef,
   SelectionPolicy,
   SelectionPolicyFacet,
   SelectionQueryChangeResult,
@@ -420,7 +438,12 @@ export {
   pathKeyDepth,
   ROOT_PATH_KEY,
 } from "./group-tree/path-key";
-export type { GroupKey, GroupPath, PathKey as GroupPathKey } from "./group-tree/path-key";
+export type {
+  GroupKey,
+  GroupPath,
+  /** @deprecated Use `PathKey`. Kept for one release (master plan §7 naming table). */
+  PathKey as GroupPathKey,
+} from "./group-tree/path-key";
 /**
  * Pure group tree (master plan §7.2, D-9): paged group nodes keyed by path key, per-level
  * expansion with O(1) expand-all, `group-update` patches, count-0 removal (INV-16) and the slot
@@ -451,7 +474,6 @@ export type {
   GroupUpdatePatch,
   NodeStatus as GroupTreeNodeStatus,
 } from "./group-tree/group-tree";
-export type { AllMatchingScopeInput } from "./selection/all-matching-scope";
 export { createRequestScheduler, SchedulerCancelledError } from "./fetch/request-scheduler";
 export type { RequestScheduler, ScheduleOptions } from "./fetch/request-scheduler";
 /**
@@ -533,7 +555,7 @@ export type {
   RowDoubleClickEvent,
 } from "./interaction/open-row";
 /** Editing render seams (§7.16): the single-writer cell edit state and the one `canEdit` gate. */
-export { createEditSeams, editSeamsOf } from "./editing/edit-seams";
+export { attachedEditSeamsOf, createEditSeams, editSeamsOf } from "./editing/edit-seams";
 export type {
   CellEditState,
   DraftSource,
@@ -548,6 +570,17 @@ export type {
 export { viewState } from "./view-state/view-state-controller";
 export type { ViewStateOptions } from "./view-state/view-state-controller";
 export type { ViewStateModel } from "./view-state/view-state-model";
+export { computeColumns } from "./in-memory-adapter/compute-columns";
+export type { ColumnComputer, RowSource } from "./in-memory-adapter/compute-columns";
+export { querySurface } from "./query/query-surface";
+export type { QuerySurfaceOptions } from "./query/query-surface";
+export type {
+  ComputedColumnDef,
+  FilterSlots,
+  QueryParams,
+  QuerySurfaceApi,
+  QuerySurfaceModel,
+} from "./query/query-surface-model";
 export { childRows } from "./rows/child-rows";
 /** Live changes that wait until the app shows them, for `createGrid({ live: deferredLive() })`. */
 export { deferredLive } from "./live/deferred-live";

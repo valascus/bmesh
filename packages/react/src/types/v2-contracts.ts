@@ -151,6 +151,7 @@ export interface InteractionEvents<TRow> {
   }>;
   readonly selectionNarrowed: Observable<{
     readonly dropped: readonly ("base" | "rules" | "range" | "ids")[];
+    readonly ids?: readonly string[];
   }>;
   readonly selectionPruned: Observable<{ readonly ids: readonly string[] }>;
 }

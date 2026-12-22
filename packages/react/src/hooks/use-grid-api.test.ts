@@ -138,4 +138,28 @@ describe("useGridApi", () => {
     expect(lifecycle.ok).toBe(false);
     if (!lifecycle.ok) expect(lifecycle.error.kind).toBe("lifecycle");
   });
+
+  it("selects rows, and applies selectionPolicy at creation and when it changes", () => {
+    const adapter = makeAdapter();
+    const { result, rerender } = renderHook(
+      ({ onQueryChange }: { onQueryChange: "clear" | "follow" | undefined }) =>
+        useGridApi<Row>({
+          adapter,
+          getRowId,
+          ...(onQueryChange ? { selectionPolicy: { onQueryChange } } : {}),
+        }),
+      { initialProps: { onQueryChange: "clear" as "clear" | "follow" | undefined } },
+    );
+    const api = result.current;
+    api.selectRows(["1"]);
+    expect(api.isRowSelected("1")).toBe(true);
+    expect(api.getSelectionPolicy().onQueryChange).toBe("clear");
+    rerender({ onQueryChange: "follow" });
+    expect(result.current).toBe(api);
+    expect(api.getSelectionPolicy()).toEqual({
+      onQueryChange: "follow",
+      rangeMode: "toggle-to-target",
+      groupToggleFromPartial: "select",
+    });
+  });
 });

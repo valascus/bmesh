@@ -4,10 +4,12 @@
  * Attached to an api from the outside (`interactionOf(api)`, WeakMap-cached) like `geometryOf`,
  * so the composition root needs no wiring until `GridApi` gains the methods. The open row's data
  * is captured at open and replaced whenever a publication carries a row with that id (INV-8).
- * Retention through eviction is P5; `rowRemoved` with `aux:resolve-row` is P8.
+ * The data outlives the row's block, and fetches and patches of the id still replace it (P5).
+ * `rowRemoved` with `aux:resolve-row` is P8.
  */
 import { createChannel, type Observable } from "../grid/events";
 import type { GridApi } from "../grid/grid-api";
+import type { LivePatch } from "../live/patch";
 import type { EditRejectReason, EditTrigger } from "../editing/edit-seams";
 
 export type OpenRowSource = "click" | "enter" | "menu" | "api";
@@ -51,6 +53,10 @@ export interface InteractionHost<TRow> extends OpenRowApi<TRow> {
   readonly events: InteractionEventsHost;
   /** Open-row changes only (one notification per change). */
   subscribeOpenRow(listener: () => void): () => void;
+  /** @internal The grid passes every fetched row and patch, also of rows it no longer holds. */
+  noteRows(rows: readonly TRow[]): void;
+  /** @internal */
+  notePatch(patch: LivePatch<TRow>): void;
   emitRowDoubleClick(event: RowDoubleClickEvent): void;
   emitCellActivate(event: CellActivateEvent): void;
   emitEditRejected(event: EditRejectedEvent): void;
@@ -104,6 +110,16 @@ export const createInteractionHost = <TRow>(api: GridApi<TRow>): InteractionHost
       return () => {
         listeners.delete(listener);
       };
+    },
+    noteRows(rows) {
+      if (openId === undefined) return;
+      const row = rows.find((candidate) => api.getRowId(candidate) === openId);
+      if (row !== undefined) openData = row;
+    },
+    notePatch(patch) {
+      if (patch.kind === "group-update" || patch.rowId !== openId || openData === undefined) return;
+      if (patch.kind === "cell-update") openData = { ...openData, [patch.field]: patch.value };
+      else if (patch.kind === "row-update" || patch.kind === "row-insert") openData = patch.row;
     },
     emitRowDoubleClick: (event) => rowDoubleClick.emit(event),
     emitCellActivate: (event) => cellActivate.emit(event),

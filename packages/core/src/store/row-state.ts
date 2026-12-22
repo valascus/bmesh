@@ -2,19 +2,19 @@
  * The `rowState` channel (phase v2-02 §2, D-5): per-row interaction state (selected, focused
  * column, range spans, highlights, open, editing, band) derived from the published snapshot.
  *
- * `createRowStateChannel` keeps one entry per SUBSCRIBED row and, on each snapshot, recomputes a
- * primitive key for those rows only and notifies the rows whose key changed — a selection, focus
- * or range change notifies exactly the affected mounted rows. `getRowState` is identity-stable
- * while the row's key is unchanged.
+ * `createRowStateChannel` keeps one entry per SUBSCRIBED row and, on each snapshot, recomputes the
+ * state of those rows only and notifies the rows whose state changed — a selection, focus or range
+ * change notifies exactly the affected mounted rows. `getRowState` is identity-stable while the
+ * state of the row is unchanged.
  *
  * Today the React layer builds it over `GridApi.subscribe/getSnapshot` (react `snapshot-source`).
  * The composition root can later build it over the GridStore and expose
  * `api.subscribeRowState/getRowState` with one wiring line.
  */
 import type { ColumnLayoutState } from "../grid/column-layout";
-import type { NormalizedColumn } from "../grid/column-overlay";
 import type { GridSnapshot } from "../grid/grid-snapshot";
-import { isRowSelected } from "../selection/selection";
+import { deepValueEquals } from "../grid/state-codec";
+import { isSelected, needsMaterialisation } from "../selection/sel";
 
 export interface RowState {
   readonly selected: boolean;
@@ -47,38 +47,34 @@ interface RangeModel {
   spans: readonly RangeSpan[];
 }
 
-const visibleIdsByLayout = /* @__PURE__ */ new WeakMap<object, readonly string[]>();
-
-/** Visible column ids in pane order (start, main, end), memoised per layout object. */
-export const visibleColumnIdsOf = <TRow>(layout: ColumnLayoutState<TRow>): readonly string[] => {
-  let ids = visibleIdsByLayout.get(layout);
-  if (!ids) {
-    const toId = (column: NormalizedColumn<TRow>) => column.id;
-    ids = [
-      ...layout.visibleStart.map(toId),
-      ...layout.visibleMain.map(toId),
-      ...layout.visibleEnd.map(toId),
-    ];
-    visibleIdsByLayout.set(layout, ids);
-  }
-  return ids;
+/** What `read` makes of an object that is replaced, never changed: read once. */
+const memo = <K extends object, V>(read: (key: K) => V): ((key: K) => V) => {
+  const known = new WeakMap<K, { readonly value: V }>();
+  return (key) => {
+    let entry = known.get(key);
+    if (!entry) known.set(key, (entry = { value: read(key) }));
+    return entry.value;
+  };
 };
 
-const rangeModels = /* @__PURE__ */ new WeakMap<object, RangeModel | null>();
+const visibleColumns =
+  /* @__PURE__ */ memo((layout: ColumnLayoutState<never>): readonly string[] =>
+    [...layout.visibleStart, ...layout.visibleMain, ...layout.visibleEnd].map(({ id }) => id),
+  );
 
-const rangeModelOf = <TRow>(snapshot: GridSnapshot<TRow>): RangeModel | null => {
-  const selection = snapshot.selection;
-  if (selection.kind !== "explicit" || !selection.ranges || selection.ranges.length === 0) {
-    return null;
-  }
-  const cached = rangeModels.get(snapshot);
-  if (cached !== undefined) return cached;
+/** Visible column ids in pane order (start, main, end), memoised per layout object. */
+export const visibleColumnIdsOf = <TRow>(layout: ColumnLayoutState<TRow>): readonly string[] =>
+  visibleColumns(layout as unknown as ColumnLayoutState<never>);
+
+const rangeModelOf = /* @__PURE__ */ memo((snapshot: GridSnapshot<unknown>): RangeModel | null => {
+  const { cellRanges } = snapshot;
+  if (!cellRanges || cellRanges.length === 0) return null;
   const rowIds = snapshot.rowIdByIndex;
   const columnIds = visibleColumnIdsOf(snapshot.columnLayout);
   const rowIndexById = new Map(rowIds.map((rowId, index) => [rowId, index] as const));
   const columnIndexById = new Map(columnIds.map((columnId, index) => [columnId, index] as const));
   const spans: RangeSpan[] = [];
-  for (const range of selection.ranges) {
+  for (const range of cellRanges) {
     const anchorRow = rowIndexById.get(range.anchor.rowId);
     const focusRow = rowIndexById.get(range.focus.rowId);
     const anchorColumn = columnIndexById.get(range.anchor.columnId);
@@ -98,73 +94,48 @@ const rangeModelOf = <TRow>(snapshot: GridSnapshot<TRow>): RangeModel | null => 
       colEnd: Math.max(anchorColumn, focusColumn),
     });
   }
-  const model = spans.length > 0 ? { rowIndexById, spans } : null;
-  rangeModels.set(snapshot, model);
-  return model;
-};
+  return { rowIndexById, spans };
+});
 
-const SEP = "\u0001";
-
-/** Inputs of a row's state that are not on `GridSnapshot` yet (open row: P2 (c) / P5). */
+/** Inputs of a row's state that are not on `GridSnapshot`. */
 export interface RowStateExtras {
   readonly openRowId?: string | undefined;
+  /** `api.isRowSelected`: knows the group of a row, and the lines a select-all leaves out. */
+  readonly isSelected?: ((rowId: string) => boolean) | undefined;
 }
 
-/** A primitive that changes only when this row's state changes. */
-export const rowStateKey = <TRow>(
-  snapshot: GridSnapshot<TRow>,
+const NONE: readonly never[] = [];
+
+const rowStateOf = (
+  snapshot: GridSnapshot<unknown>,
   rowId: string,
   extras?: RowStateExtras,
-): string => {
-  const selected = isRowSelected(snapshot.selection, rowId) ? "1" : "0";
-  const focused = snapshot.focusedCell?.rowId === rowId ? snapshot.focusedCell.columnId : "";
-  let spans = "";
-  const model = rangeModelOf(snapshot);
-  if (model) {
-    const rowIndex = model.rowIndexById.get(rowId);
-    if (rowIndex !== undefined) {
-      for (const span of model.spans) {
-        if (rowIndex >= span.rowStart && rowIndex <= span.rowEnd) {
-          spans += `${span.colStart}-${span.colEnd},`;
-        }
-      }
-    }
-  }
-  const set = snapshot.highlights.get(rowId);
-  const highlights = set === undefined || set.size === 0 ? "" : [...set].sort().join(",");
-  const open = extras?.openRowId === rowId ? "1" : "0";
-  return `${selected}${SEP}${focused}${SEP}${spans}${SEP}${highlights}${SEP}${open}`;
-};
-
-const parseSpans = (spans: string): readonly (readonly [number, number])[] =>
-  spans === ""
-    ? []
-    : spans
-        .slice(0, -1)
-        .split(",")
-        .map((span) => {
-          const [start = "0", end = "0"] = span.split("-");
-          return [Number(start), Number(end)] as const;
-        });
-
-export const rowStateFromKey = (key: string): RowState => {
-  const [selected = "0", focused = "", spans = "", highlights = "", open = "0"] = key.split(SEP);
+): RowState => {
+  const { selection, focusedCell } = snapshot;
+  const model = snapshot.cellRanges ? rangeModelOf(snapshot) : null;
+  const rowIndex = model?.rowIndexById.get(rowId) ?? -1;
+  const highlights = snapshot.highlights.get(rowId);
   return {
-    selected: selected === "1",
-    focusedColumnId: focused === "" ? undefined : focused,
-    open: open === "1",
-    highlights: highlights === "" ? [] : highlights.split(","),
-    rangeSpans: parseSpans(spans),
+    selected:
+      extras?.isSelected && needsMaterialisation(selection)
+        ? extras.isSelected(rowId)
+        : isSelected(selection, rowId, null),
+    focusedColumnId: focusedCell?.rowId === rowId ? focusedCell.columnId : undefined,
+    open: extras?.openRowId === rowId,
+    highlights: highlights?.size ? [...highlights].sort() : NONE,
+    rangeSpans:
+      model?.spans
+        .filter((span) => rowIndex >= span.rowStart && rowIndex <= span.rowEnd)
+        .map((span) => [span.colStart, span.colEnd] as const) ?? NONE,
     editing: false,
     band: "data",
   };
 };
 
-interface Entry<TSnapshot> {
-  snapshot: TSnapshot | undefined;
-  key: string;
-  state: RowState;
-  notifiedKey: string | undefined;
+interface Entry {
+  snapshot: object | undefined;
+  state: RowState | undefined;
+  notified: RowState | undefined;
   readonly listeners: Set<() => void>;
 }
 
@@ -176,65 +147,46 @@ export const createRowStateChannel = <TRow>(
   getSnapshot: () => GridSnapshot<TRow>,
   getExtras?: () => RowStateExtras,
 ): RowStateChannel => {
-  type Snap = GridSnapshot<TRow>;
-  const rows = new Map<string, Entry<Snap>>();
-  const empty = rowStateFromKey("");
-  const entryOf = (rowId: string): Entry<Snap> => {
+  const rows = new Map<string, Entry>();
+  /** The entry of a row, up to date. */
+  const sync = (rowId: string): Entry & { readonly state: RowState } => {
     let entry = rows.get(rowId);
     if (entry === undefined) {
-      entry = {
-        snapshot: undefined,
-        key: "",
-        state: empty,
-        notifiedKey: undefined,
-        listeners: new Set(),
-      };
+      entry = { snapshot: undefined, state: undefined, notified: undefined, listeners: new Set() };
       rows.set(rowId, entry);
     }
-    return entry;
-  };
-  const sync = (rowId: string, entry: Entry<Snap>): void => {
     const snapshot = getSnapshot();
-    if (entry.snapshot === snapshot && getExtras === undefined) return;
-    entry.snapshot = snapshot;
-    const key = rowStateKey(snapshot, rowId, getExtras?.());
-    if (key !== entry.key) {
-      entry.key = key;
-      entry.state = rowStateFromKey(key);
+    if (entry.snapshot !== snapshot || getExtras !== undefined) {
+      entry.snapshot = snapshot;
+      const next = rowStateOf(snapshot as GridSnapshot<unknown>, rowId, getExtras?.());
+      if (!deepValueEquals(entry.state, next)) entry.state = next;
     }
+    return entry as Entry & { readonly state: RowState };
   };
   return {
-    getRowState(rowId) {
-      const entry = entryOf(rowId);
-      sync(rowId, entry);
-      return entry.state;
-    },
+    getRowState: (rowId) => sync(rowId).state,
     subscribeRowState(rowId, listener) {
-      const entry = entryOf(rowId);
-      sync(rowId, entry);
-      entry.notifiedKey ??= entry.key;
+      const entry = sync(rowId);
+      entry.notified ??= entry.state;
       const wrapped = () => listener();
       entry.listeners.add(wrapped);
-      let active = true;
       return () => {
-        if (!active) return;
-        active = false;
         entry.listeners.delete(wrapped);
         if (entry.listeners.size === 0 && rows.get(rowId) === entry) rows.delete(rowId);
       };
     },
     publish() {
       const pending: (() => void)[] = [];
-      for (const [rowId, entry] of rows) {
-        if (entry.listeners.size === 0) {
+      for (const [rowId, { listeners }] of rows) {
+        if (listeners.size === 0) {
           // An unsubscribed lookup is kept only until the next snapshot.
           rows.delete(rowId);
           continue;
         }
-        sync(rowId, entry);
-        if (entry.key !== entry.notifiedKey) {
-          entry.notifiedKey = entry.key;
-          pending.push(...entry.listeners);
+        const entry = sync(rowId);
+        if (entry.state !== entry.notified) {
+          entry.notified = entry.state;
+          pending.push(...listeners);
         }
       }
       for (const listener of pending) listener();
