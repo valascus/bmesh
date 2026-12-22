@@ -814,6 +814,7 @@ export const soak = async (
         readonly between: readonly Want[];
         readonly shown: ReadonlySet<string>;
         readonly inSync: boolean;
+        readonly loose: boolean;
         readonly from: string | undefined;
         readonly rows: ReadonlyMap<string, Item>;
       }
@@ -1167,6 +1168,7 @@ export const soak = async (
         between,
         shown,
         inSync,
+        loose,
         from: anchored?.id === from && anchored.query === queryText() ? from : undefined,
         rows: new Map(server.rows.map((row) => [row.id, row])),
       };
@@ -1378,8 +1380,9 @@ export const soak = async (
       pathOf(id) ??
       (was.rows.has(id) ? SelectionOracle.pathOf(was.rows.get(id)!, groupByNow()) : undefined);
     if (result.status === "error") {
-      // Nothing changed on the server, and the grid showed what it has: no reason to give up.
-      if (result.error.kind === "adapter" && still && was.inSync)
+      // Nothing changed on the server, and the grid showed what it has (also of what is not loaded,
+      // such as the size of a group): no reason to give up.
+      if (result.error.kind === "adapter" && still && was.inSync && !was.loose)
         fail(`range to ${rowId}: ${result.error.message}`);
       return;
     }

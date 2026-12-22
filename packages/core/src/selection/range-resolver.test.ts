@@ -367,6 +367,18 @@ describe("the ways to apply a range (SelectionPolicy.rangeMode)", () => {
     expect(t.picked()).toEqual(span(3, 402));
   });
 
+  it("T-SL-20 replace-layer: a live delete in between does not fix the range in place", async () => {
+    const t = await setup(layer);
+    t.grid.selectRows(["r3"]);
+    await t.range("r12");
+    const row = t.rows()[5]!;
+    t.set(t.rows().filter((r) => r !== row));
+    t.patch({ kind: "row-delete", rowId: "r5", row, index: 5 });
+    await t.drain();
+    await t.range("r6");
+    expect(t.picked()).toEqual(["r3", "r4", "r6"]);
+  });
+
   it("T-SL-19 under a select-all the range is excluded, and the count follows", async () => {
     const t = await setup();
     t.grid.selectAllMatching();

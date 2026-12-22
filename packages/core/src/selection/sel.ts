@@ -737,15 +737,23 @@ export const repathIds = <TRow>(
 /**
  * Forgets ids removed by a `delete` patch (master plan §8.4.7, E-54, E-55): their include/exclude
  * entries go, so a reinserted id is unselected in an explicit selection and follows base/rules
- * otherwise. Addition to §7.1 (store helper). Commits the range layer.
+ * otherwise. Addition to §7.1 (store helper). It is no gesture: the range layer stays, without them.
  */
-export const removeIds = <TRow>(s: Selection<TRow>, ids: Iterable<string>): Selection<TRow> =>
-  editIds(s, ({ include, exclude }) => {
-    for (const id of ids) {
-      include.delete(id);
-      exclude.delete(id);
-    }
-  });
+export const removeIds = <TRow>(s: Selection<TRow>, ids: Iterable<string>): Selection<TRow> => {
+  const gone = new Set(ids);
+  const { range } = s;
+  const prior = new Map([...(range?.prior ?? [])].filter(([id]) => !gone.has(id)));
+  return editIds(
+    s,
+    ({ include, exclude }) => {
+      for (const id of gone) {
+        include.delete(id);
+        exclude.delete(id);
+      }
+    },
+    range && { ...range, prior },
+  );
+};
 
 /**
  * Drops include ids that `materialise` did not return (master plan §8.4.7, E-57) and reports them
