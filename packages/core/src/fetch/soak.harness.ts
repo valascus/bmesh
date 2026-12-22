@@ -560,7 +560,9 @@ export const problems = (
       out.push(`${row.rowId}: v ${String(grid.getCellValue(row.rowId, "v"))}, server ${w.row!.v}`);
     if (row.kind === "child") {
       if (grid.getCellValue(row.rowId, "v") !== w.row!.v)
-        out.push(`${row.rowId}: v ${String(grid.getCellValue(row.rowId, "v"))}, server ${w.row!.v}`);
+        out.push(
+          `${row.rowId}: v ${String(grid.getCellValue(row.rowId, "v"))}, server ${w.row!.v}`,
+        );
       if (row.posInSet !== w.pos || row.setSize !== w.size)
         out.push(`${row.rowId}: pos ${row.posInSet}/${row.setSize}, server ${w.pos}/${w.size}`);
     }
