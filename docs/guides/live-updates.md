@@ -37,7 +37,8 @@ observer.onPatches?.([
 ]);
 ```
 
-If you do not know the places, call `observer.onInvalidate()` instead. With cursor pages, a cursor is a place between two rows, and the next page starts there: also when rows
+Pass the query that the indices are about as the second argument: `onPatches(patches, query)`. Without it
+the grid takes the last query that it asked for. If you do not know the places, call `observer.onInvalidate()` instead. With cursor pages, a cursor is a place between two rows, and the next page starts there: also when rows
 before it came or went, and when the row before it was deleted or moved. If you cannot tell where the
 place is now, answer with an error and call `onInvalidate()`. Never skip rows. In development, the grid warns (console and `api.diagnostics.subscribeWarnings`, kind
 `contradicting-patches`) when the indices cannot be steps. `refresh()` puts the list right.

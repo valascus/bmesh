@@ -24,6 +24,7 @@ The log, and the patches applied at once, are only right when all adapters mean 
 
 - The inserts, deletes and moves of an adapter are **successive steps**. Each index refers to the list after all patches before it, in the same push and in earlier ones.
 - A row that only shifts because of another change is **not a move**. A move takes the row out at `fromIndex` and puts it in at `toIndex` of what is left.
+- A push belongs to **one query**: the one that comes with it (`onPatches(patches, query)`), else the last one that the adapter was asked for. A grid that shows another query by now takes it as an invalidate, also without the option. So a sort or a search that is taken back before its answer cannot put a row in the order of the other list.
 - An adapter that does not know these places sends `onInvalidate`. With cursor pages, a cursor is a place between two rows. It follows every change, also when the row before it is deleted or moved. An adapter that cannot tell where the place is now answers with an error and sends `onInvalidate`, so no row is skipped.
 
 `InMemoryAdapter.setData` keeps it: deletes from the end, then the rows that changed their order, then inserts from the start. Before, it sent old and new places mixed, and one move per shifted row. In development the grid warns about patches that contradict each other (`contradicting-patches`). Whatever an adapter sent, `applyPending()` after an error and `refresh()` read everything again.
@@ -48,12 +49,16 @@ Requests and patches share one numbering (phase plan D-P3-23). A request is numb
 9. A row that is not loaded, or that moves twice, is not placed in the list. The rows are read again first.
 10. A newer list is read only when a _place_ in the viewport has no row. An apply moves blocks, so a row can be in the block before the one of its number.
 
+11. An answer is judged by the list that was on screen when the page was asked for. When an apply made another list since, or the user scrolled the page away, it tells nothing: not what is on screen, not that the list is stale.
+12. A read of an apply or a refresh is answered when a page of it has landed. If a scroll drops all of them it goes on for the rows that are on screen then.
+13. A patch that cannot be a step from the list on screen (another row is at that place, the row is there already, or the place is past the end) makes the next apply read the rows again.
+
 ## Selection
 
 The selection is about the list on screen. A change that waits is heard only by what is being read (a Shift-range, an action). The rest hears it when it is applied, or when the rows are read again:
 
 - A row whose deletion waits stays selected, and can be selected. It leaves the selection with the apply.
-- A count is the one of the list on screen until then.
+- A count is the one of the list on screen until then. It is `approximate`, and so is a sum, while a change waits that can matter for it: an action gets the rows of the server.
 - A Shift-range over rows that are not loaded is read through the log. When nothing tells where the rows are (an invalidate or a grouped view that waits), it selects nothing and says that the rows changed.
 - An action gets the rows of the server. A ticked row that the server does not have any more leaves the selection.
 

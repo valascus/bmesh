@@ -94,7 +94,8 @@ fails, the list stays stale and the changes still wait. Rows that were deleted l
 ## What your adapter must send
 
 Inserts, deletes and moves are successive steps. Each index refers to the list after all patches before
-it. A row that only shifts because of another change is not a move. If your adapter does not know the
+it. A row that only shifts because of another change is not a move. Pass the query that the indices are
+about as well, `onPatches(patches, query)`: a grid that shows another one by now reads its rows again. If your adapter does not know the
 places, call `onInvalidate()`. In development the grid warns with `contradicting-patches` when the
 indices cannot be steps; `refresh()` puts the list right. `InMemoryAdapter.setData()` sends patches this
 way.
@@ -117,7 +118,7 @@ does not compare the pages of a refresh at all.
 ## Selection while changes wait
 
 The selection is about the list on screen. A row whose deletion waits stays selected until you apply, and
-`getSelectionCount()` counts the list on screen. A Shift-range selects what is between its ends on
+`getSelectionCount()` counts the list on screen, and says `approximate` when an action may get other rows. A Shift-range selects what is between its ends on
 screen, also rows that are not loaded. `materialiseSelection()` gets the rows of the server: a ticked row
 that is gone there leaves the selection.
 
