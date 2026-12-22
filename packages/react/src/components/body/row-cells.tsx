@@ -23,7 +23,9 @@ const ariaColIndexOf = <TRow,>(
 ): number =>
   pane === "start"
     ? 1
-    : layoutColumns.start.length + (pane === "main" ? mainFirstIndex : layoutColumns.totalMainCount) + 1;
+    : layoutColumns.start.length +
+      (pane === "main" ? mainFirstIndex : layoutColumns.totalMainCount) +
+      1;
 
 /** Pinned panes are flex rows (width only); `position` and `block-size` come from styles.css. */
 const cellStyleOf = <TRow,>(ctx: BodyContextValue<TRow>, pane: Pane, id: string): CSSProperties =>
