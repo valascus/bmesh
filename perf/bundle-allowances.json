@@ -63,5 +63,10 @@
   "p4ExitTargets": {
     "bCoreOnlyGzipBytes": 57344,
     "aTypicalGzipBytes": 104448
+  },
+  "interim": {
+    "heldTo": "p4ExitTargets",
+    "since": "child rows landed on 2026-12-22 (council r4, Q2)",
+    "until": "the baseline re-record at P4 exit; then remove this entry, and the +2% ratchet applies again"
   }
 }

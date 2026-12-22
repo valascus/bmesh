@@ -622,3 +622,46 @@
   pointer-events: auto;
 }
 /* ==== END section (d) ==== */
+
+/* Child (tree) rows: the chevron cell, the indent of the lines and the status row. */
+.bmesh-tree-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.bmesh-tree-cell > .bmesh-cell {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.bmesh-tree-text {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.bmesh-tree-toggle,
+.bmesh-tree-spacer {
+  flex: none;
+  inline-size: 1.25rem;
+}
+
+.bmesh:not(:has([data-bmesh-tree-toggle])) .bmesh-tree-spacer {
+  display: none;
+}
+
+.bmesh-child-row .bmesh-tree-cell {
+  padding-inline-start: calc(var(--bmesh-cell-padding-inline, 0px) + 20px);
+}
+
+.bmesh-child-status {
+  position: sticky;
+  inset-inline-start: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline-start: calc(var(--bmesh-cell-padding-inline, 0px) + 20px);
+}

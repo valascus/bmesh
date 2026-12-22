@@ -4,7 +4,7 @@
  * mounted row are compared with the server's truth.
  */
 import { act, fireEvent, render } from "@testing-library/react";
-import { createGrid, type ColumnOverlay, type GridApi } from "@bmesh/core";
+import { childRows, createGrid, type ColumnOverlay, type GridApi } from "@bmesh/core";
 import {
   adapterOn,
   Clock,
@@ -85,6 +85,7 @@ export const mountView = async (config: ViewConfig, server: Server, log: Req[] =
       selection: { kind: "explicit", rowIds: [] },
     } as never,
     blockCache: { blockSize: config.blockSize, maxBlocks: config.maxBlocks },
+    ...(config.lines ? { childRows: childRows() } : {}),
     ...(config.renderer
       ? {
           columns: [
@@ -96,6 +97,13 @@ export const mountView = async (config: ViewConfig, server: Server, log: Req[] =
         }
       : {}),
   });
+  // What the user toggles, by click or by key, is what the server's list expects.
+  const { toggleChildren } = api;
+  api.toggleChildren = (id, expanded) => {
+    const result = toggleChildren(id, expanded);
+    if (result.ok && !server.opened.delete(id)) server.opened.add(id);
+    return result;
+  };
   const view = render(<BMesh api={api} />);
   const run = async (ms: number): Promise<void> => {
     await act(async () => {
@@ -171,6 +179,24 @@ export const domProblems = (view: View, loose = false): string[] => {
         out.push(`${id}: paints "${element.textContent}", count ${w.rowCount}`);
       continue;
     }
+    if (w.kind === "line") {
+      const pos = `${element.getAttribute("aria-posinset")}/${element.getAttribute("aria-setsize")}`;
+      if (pos !== `${w.pos}/${w.size}`) out.push(`${id}: aria ${pos}, server ${w.pos}/${w.size}`);
+      const level = String((api.getState().groupBy ?? []).length + 2);
+      if (element.getAttribute("aria-level") !== level)
+        out.push(`${id}: aria-level ${element.getAttribute("aria-level")}`);
+    }
+    const chevron = element.querySelector("[data-bmesh-tree-toggle]");
+    // A patch reaches the chevron of a retained row when it is back in the window.
+    if (server.lines && !extra.includes(id)) {
+      const parent = w.kind === "data" && (w.row!.childCount ?? 0) > 0;
+      if ((chevron !== null) !== parent) out.push(`${id}: chevron ${chevron !== null}`);
+      const expanded = parent ? String(server.opened.has(id)) : null;
+      if (element.getAttribute("aria-expanded") !== expanded)
+        out.push(`${id}: aria-expanded ${element.getAttribute("aria-expanded")}`);
+      if (parent && chevron?.getAttribute("aria-expanded") !== expanded)
+        out.push(`${id}: chevron aria-expanded`);
+    }
     const cells = [...element.querySelectorAll<HTMLElement>('[role="gridcell"]')];
     const shown = cells.map((c) => c.getAttribute("data-bmesh-column-id")!);
     if (shown.join() !== columns.join())
@@ -181,7 +207,8 @@ export const domProblems = (view: View, loose = false): string[] => {
       const value = row![column as "v" | "desk"];
       const text = value === null ? "" : String(value);
       // A retained row outside the window may be older than the last refresh.
-      if (cell.textContent !== text && !(loose && extra.includes(id)))
+      const painted = cell.querySelector(".bmesh-tree-text") ?? cell;
+      if (painted.textContent !== text && !(loose && extra.includes(id)))
         out.push(`${id}.${column}: paints "${cell.textContent}", server "${text}"`);
       if (Number(cell.getAttribute("aria-colindex")) !== columns.indexOf(column) + 1)
         out.push(`${id}.${column}: aria-colindex ${cell.getAttribute("aria-colindex")}`);
@@ -207,7 +234,7 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
   const rand = prng(seed);
   const int = (n: number): number => Math.floor(rand() * n);
   const pick = <T,>(list: readonly T[]): T => list[int(list.length)]!;
-  const server = new Server(rand);
+  const server = new Server(rand, config.lines);
   server.seed(config.rows, config.regions, config.accounts);
   const view = await mountView(config, server);
   const { api, container, run, rest } = view;
@@ -293,6 +320,28 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
       pick(cells).focus();
       hadFocus = true;
     },
+    lines() {
+      const chevrons = [...container.querySelectorAll<HTMLElement>("[data-bmesh-tree-toggle]")];
+      if (chevrons.length === 0) return;
+      fireEvent.click(pick(chevrons));
+    },
+    pushCount() {
+      const rows = server.rows.filter((row) => server.opened.has(row.id));
+      if (rows.length === 0) return;
+      const row = pick(rows);
+      const next = { ...row, childCount: int(4) };
+      server.rows[server.rows.indexOf(row)] = next;
+      server.emit([{ kind: "row-update", rowId: row.id, row: next, previousRow: row }]);
+    },
+    parentGone() {
+      const rows = viewNow();
+      const index = rows.findIndex((row) => server.opened.has(row.id));
+      const row = rows[index];
+      if (!row) return;
+      server.rows = server.rows.filter((r) => r.id !== row.id);
+      loose = true;
+      server.emit([{ kind: "row-delete", rowId: row.id, row, index }]);
+    },
     key() {
       const active = document.activeElement;
       if (!active || !container.contains(active)) return;
@@ -305,6 +354,7 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
         "PageDown",
         "PageUp",
         "End",
+        ...(config.lines ? ["ArrowLeft", "ArrowRight", "Enter"] : []),
       ]);
       fireEvent.keyDown(active, { key: lastKey });
       const scroller = container.querySelector<HTMLElement>(".bmesh-viewport")!;
@@ -312,7 +362,10 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
     },
   };
   const names = [
-    ...Object.keys(ops),
+    ...Object.keys(ops).filter(
+      (name) => config.lines || !["lines", "pushCount", "parentGone"].includes(name),
+    ),
+    ...(config.lines ? ["lines", "lines", "lines", "lines", "lines"] : []),
     "scroll",
     "scroll",
     "toggle",

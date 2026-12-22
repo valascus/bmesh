@@ -292,7 +292,9 @@ export {
   insertDetailRows,
 } from "./grid/render-row";
 export type {
+  ChildRenderRow,
   DataRenderRow,
+  TreeInfo,
   DetailRenderRow,
   GroupRenderRow,
   PlaceholderRenderRow,
@@ -536,3 +538,6 @@ export type {
   EditSeamsRuntime,
   EditTrigger,
 } from "./editing/edit-seams";
+export { childRows } from "./rows/child-rows";
+export type { ChildRowsOptions } from "./rows/child-rows";
+export type { ChildRowsApi, ChildRowsModel, ChildRowsState } from "./rows/child-rows-model";

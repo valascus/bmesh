@@ -279,6 +279,29 @@ export const parseArgs = (argv: readonly string[]): CliArgs => {
   return args;
 };
 
+interface BundleAllowances {
+  readonly p4ExitTargets: Readonly<Record<string, number>>;
+  readonly interim?: { readonly heldTo: "p4ExitTargets" };
+}
+
+/**
+ * The budgets in force. Between the landing of child rows and P4 exit, PF-BUNDLE is held to the P4-exit
+ * targets instead of the +2% ratchet (council v2-budgets r4, Q2). The caps always apply.
+ */
+export const budgetsInForce = (allowances: BundleAllowances): readonly PerfBudget[] =>
+  PERF_BUDGETS.map((budget) => {
+    if (budget.id !== "PF-BUNDLE" || allowances.interim === undefined) return budget;
+    const { relativeLimits: _ratchet, ...rest } = budget;
+    const limits = Object.fromEntries(
+      Object.entries(budget.limits).map(([key, cap]) => {
+        const target = allowances.p4ExitTargets[key];
+        // The targets are "less than".
+        return [key, target === undefined ? cap : Math.min(cap, target - 1)];
+      }),
+    );
+    return { ...rest, limits };
+  });
+
 export const runCli = (argv: readonly string[]): number => {
   const args = parseArgs(argv);
   const recorded = JSON.parse(readFileSync(args.baseline, "utf8")) as PerfSnapshot;
@@ -287,7 +310,13 @@ export const runCli = (argv: readonly string[]): number => {
     metrics: { ...recorded.metrics, ...bundleBaselineMetrics(args.bundleBaseline) },
   };
   const current = extractMetrics(args.current);
-  const comparison = comparePerf(baseline, current, { maxRegression: args.maxRegression });
+  const allowances = JSON.parse(
+    readFileSync("perf/bundle-allowances.json", "utf8"),
+  ) as BundleAllowances;
+  const comparison = comparePerf(baseline, current, {
+    maxRegression: args.maxRegression,
+    budgets: budgetsInForce(allowances),
+  });
   process.stdout.write(`${formatTable(comparison)}\n\n`);
   for (const warning of comparison.warnings) process.stdout.write(`WARN  ${warning}\n`);
   for (const failure of comparison.failures) process.stderr.write(`FAIL  ${failure}\n`);
