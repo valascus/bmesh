@@ -258,6 +258,7 @@ const HookHarness = ({
 
 const mount = async (
   inlineColumns = false,
+  options: Partial<Parameters<typeof createGrid<PerfRow>>[0]> = {},
 ): Promise<{ adapter: SyntheticAdapter; api: () => GridApi<PerfRow> }> => {
   const adapter = createSyntheticAdapter({ rowCount: 100_000 });
   if (inlineColumns) {
@@ -280,6 +281,7 @@ const mount = async (
     rowHeight: ROW_HEIGHT,
     scheduler,
     enabled: false,
+    ...options,
   });
   render(<Harness api={api} />);
   await settle();
@@ -849,11 +851,15 @@ describe("P2 render layer gates (INV-9)", () => {
     expect(cold.length).toBeLessThan(mountedBefore);
     for (const row of cold) expect(cellsOf(row)).toBeLessThan(full);
 
-    // The first horizontal scroll fills every row before the frame paints (no missing column).
+    // The first horizontal scroll fills every mounted row before the frame paints (no missing
+    // column). The overscan rows are outside the viewport: they wait until the scroll is over.
     await act(async () => {
       scrollTo(viewportEl().scrollTop, 900);
       await drainMicrotasks();
     });
+    expect(bodyRows().length).toBe(cold.length);
+    for (const row of bodyRows()) expect(cellsOf(row)).toBe(full);
+    await settle();
     for (const row of bodyRows()) expect(cellsOf(row)).toBe(full);
     expect(bodyRows().length).toBe(mountedBefore);
   });
@@ -863,12 +869,106 @@ describe("P2 render layer gates (INV-9)", () => {
     vi.stubGlobal("requestIdleCallback", (callback: () => void) => idle.push(callback));
     vi.stubGlobal("cancelIdleCallback", (handle: number) => (idle[handle - 1] = () => {}));
     const ctx = await mount();
-    for (let i = 0; i < idle.length; i += 1) await act(async () => idle[i]!());
     const columns = ctx.api().getSnapshot().columnLayout.visibleMain.length;
+    const cellCounts = (): number[] =>
+      bodyRows().map((row) => row.querySelector(".bmesh-row-inner")!.childElementCount);
+    const mounted = bodyRows().length;
+    // The header, then a few rows per idle period: no slice is the whole fill.
+    for (let i = 0; i < idle.length; i += 1) {
+      const before = cellCounts();
+      await act(async () => idle[i]!());
+      const after = cellCounts();
+      const grown = after.filter((count, row) => count !== (before[row] ?? 0)).length;
+      expect(grown).toBeLessThanOrEqual(3);
+      // Column indexes are exact in filled and in partly filled rows.
+      for (const row of bodyRows()) {
+        const indexes = [...row.querySelectorAll("[role='gridcell']")].map((cell) =>
+          Number(cell.getAttribute("aria-colindex")),
+        );
+        const { visibleStart } = ctx.api().getSnapshot().columnLayout;
+        expect(indexes.slice(0, visibleStart.length + 3)).toEqual(
+          Array.from({ length: visibleStart.length + 3 }, (_, column) => column + 1),
+        );
+      }
+      await settle();
+    }
+    expect(idle.length).toBeGreaterThan(10);
+    expect(bodyRows().length).toBeGreaterThan(mounted); // the overscan rows
     for (const row of bodyRows()) {
       expect(row.querySelector(".bmesh-row-inner")!.childElementCount).toBe(columns);
     }
     expect(idle.length).toBeGreaterThan(0);
+    await act(async () => cleanup());
+    vi.unstubAllGlobals();
+  });
+
+  it("T-RN-12 partly filled rows: selection, focus and row format are complete, a query change restarts", async () => {
+    const idle: (() => void)[] = [];
+    vi.stubGlobal("requestIdleCallback", (callback: () => void) => idle.push(callback));
+    vi.stubGlobal("cancelIdleCallback", (handle: number) => (idle[handle - 1] = () => {}));
+    let ran = 0;
+    const slices = async (count: number): Promise<void> => {
+      for (let i = 0; i < count && ran < idle.length; i += 1) {
+        await act(async () => idle[ran]!());
+        ran += 1;
+        await settle();
+      }
+    };
+    const ctx = await mount(false, { rowClassName: () => "formatted" });
+    const api = ctx.api();
+    const { visibleStart, visibleMain, visibleEnd } = api.getSnapshot().columnLayout;
+    const all = visibleStart.length + visibleMain.length + visibleEnd.length;
+    const counts = (): number[] =>
+      bodyRows().map((row) => row.querySelectorAll("[role='gridcell']").length);
+    await slices(4);
+    expect(counts()[0]).toBe(all);
+    expect(counts().at(-1)).toBeLessThan(all);
+
+    // On filled and partly filled rows alike; the cells that come later join in.
+    const formatted = (): boolean =>
+      bodyRows().every((row) => row.matches(".formatted[data-bmesh-row-format]"));
+    expect(formatted()).toBe(true);
+    const target = bodyRows()[20]!;
+    expect(target.querySelectorAll("[role='gridcell']").length).toBeLessThan(all);
+    const cell = target.querySelector<HTMLElement>("[data-bmesh-column-id='amount']")!;
+    await act(async () => {
+      api.focusCell(idOf(target), "amount");
+      api.setSelection({
+        kind: "explicit",
+        rowIds: new Set(Array.from({ length: 80 }, (_, index) => `r${index}`)),
+      });
+    });
+    await settle();
+    cell.focus();
+    await slices(100);
+    expect(cell.isConnected).toBe(true);
+    expect(document.activeElement).toBe(cell);
+    expect(cell.getAttribute("data-bmesh-focused")).toBe("true");
+    for (const row of bodyRows()) {
+      const cells = [...row.querySelectorAll("[role='gridcell']")];
+      expect(cells.map((element) => Number(element.getAttribute("aria-colindex")))).toEqual(
+        Array.from({ length: all }, (_, index) => index + 1),
+      );
+      expect(cells.every((element) => element.getAttribute("aria-selected") === "true")).toBe(true);
+    }
+
+    expect(formatted()).toBe(true);
+
+    // A sort in the middle of the next fill: its rows start over, none stays partly filled.
+    await act(async () => void api.setSort([{ field: "amount", direction: "desc" }]));
+    await settle();
+    await slices(2);
+    expect(counts().some((count) => count < all)).toBe(true);
+    await act(async () => void api.setSort([]));
+    await settle();
+    await slices(100);
+    expect(bodyRows().map(idOf).slice(0, 3)).toEqual(["r0", "r1", "r2"]);
+    expect(counts().every((count) => count === all)).toBe(true);
+    for (const row of bodyRows()) {
+      for (const element of row.querySelectorAll("[role='gridcell']")) {
+        expect(element.getAttribute("aria-selected")).toBe("true");
+      }
+    }
     await act(async () => cleanup());
     vi.unstubAllGlobals();
   });

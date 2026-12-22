@@ -5,6 +5,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -69,20 +70,24 @@ const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
 
 /**
  * Visible-first commits (phase v2-02 §4.2, PF-MOUNT / PF-SCROLL). A row that enters the window
- * mounts only the columns the viewport shows (plus one each side); the rest of the column window
- * fills in ONE non-urgent commit once the window has been still for `FILL_DELAY_MS`. A "cold"
- * commit (mount, a query change, a jump: more than `COLD_ROWS` rows enter at once; a 1-row or 10-row scroll is never cold) also leaves out
- * the entering overscan rows until that fill. A horizontal scroll with unfilled rows fills them
- * synchronously, before the frame paints, so h-scroll never meets a missing column.
+ * mounts only the columns the viewport shows (plus one each side). A "cold" commit (mount, a query
+ * change, a jump: more than `COLD_ROWS` rows enter at once; a 1-row or 10-row scroll is never cold)
+ * also leaves out the entering overscan rows. The fill brings the rest in idle time, a few rows per
+ * commit, so input never waits for more than one short slice, and pauses for `FILL_DELAY_MS` after
+ * any interaction. A horizontal scroll with unfilled rows mounts their columns synchronously, before
+ * the frame paints, so h-scroll never meets a missing column.
  */
 const FILL_DELAY_MS = 120;
+const FILL_SLICE_ROWS = 3;
 const COLD_ROWS = 24;
 
+/** What a row of the window still waits for. Rows are filled by event handlers, never in render. */
 interface SeenRow {
-  /** The fill epoch the row entered in: the row is filled once the epoch moves past it. */
-  readonly epoch: number;
   /** Entered in a cold commit: left out while outside the visible rows and unfilled. */
   readonly cold: boolean;
+  filled: boolean;
+  /** Not in the document yet: a horizontal scroll does not need it. */
+  skipped?: boolean;
 }
 
 /** Everything the body reads besides the structure; none of it moves on scroll. */
@@ -290,10 +295,19 @@ const BodyRowsImpl = <TRow,>({
 
   // --- Visible-first fill state ---------------------------------------------------------------
   const scrollX = useScrollXController();
-  const [fillEpoch, setFillEpoch] = useState(1);
+  const [, commitFill] = useReducer((n: number) => n + 1, 0);
   const [seen] = useState(() => new Map<string, SeenRow>());
-  const pendingRef = useRef(false);
-  const fillToken = useRef(0);
+  const [fillRows] = useState(() => (limit: number, onlyMounted?: boolean) => {
+    let left = limit;
+    for (const row of seen.values()) {
+      if (!row.filled && !(onlyMounted && row.skipped) && (left -= 1) >= 0) row.filled = true;
+    }
+  });
+  const partialRef = useRef(false);
+  const coldCommits = useRef(0);
+  /** The user is doing something: the fill waits until nothing happened for `FILL_DELAY_MS`. */
+  const resting = useRef(false);
+  const armFill = useRef<() => void>(undefined);
   const viewport = api.getSnapshot().viewport;
   const fullFirst = columnWindow.firstIndex;
   const fullLast = columnWindow.lastIndex;
@@ -317,7 +331,7 @@ const BodyRowsImpl = <TRow,>({
   // The focused row never waits for the fill: leaving it out would drop DOM focus (INV-12).
   const focusedId = api.getSnapshot().focusedCell?.rowId;
   if (focusedId !== undefined && !seen.has(focusedId)) {
-    seen.set(focusedId, { epoch: fillEpoch, cold: false });
+    seen.set(focusedId, { cold: false, filled: false });
   }
   let entering = 0;
   for (const row of rows) {
@@ -329,11 +343,16 @@ const BodyRowsImpl = <TRow,>({
       entering += 1;
   }
   const cold = entering > COLD_ROWS;
-  // A fill still rendering in the background is for rows this commit replaces: drop it, so it does
-  // not compete with this commit's frame. The effect below arms a new one.
-  if (cold) fillToken.current += 1;
+  if (cold) coldCommits.current += 1;
+  // After a mount the fill starts with the first paint. Later on, and once the grid is scrolled
+  // down, rows that enter are often followed by others: it waits until the window is still.
+  if (entering > 0 && (coldCommits.current > 1 || viewport.scrollTop > 0)) {
+    resting.current = true;
+  }
   const inWindow = new Set<string>();
-  let pending = rows.length > 0 && scrollX?.isWide() === false;
+  /** Something in the document lacks columns: a horizontal scroll must fill it first. */
+  let partial = scrollX?.isWide() === false;
+  let pending = rows.length > 0 && partial;
   let pendingCold = pending;
   // --------------------------------------------------------------------------------------------
 
@@ -344,14 +363,17 @@ const BodyRowsImpl = <TRow,>({
     inWindow.add(rowId);
     let entry = seen.get(rowId);
     if (entry === undefined) {
-      entry = { epoch: fillEpoch, cold };
+      entry = { cold, filled: false };
       seen.set(rowId, entry);
     }
-    if (entry.epoch < fillEpoch) return true;
+    if (entry.filled) return true;
     pending = true;
     if (entry.cold) pendingCold = true;
     // A cold commit leaves its entering overscan rows to the fill.
-    return entry.cold && isOverscan(top, height) ? "skip" : false;
+    entry.skipped = entry.cold && isOverscan(top, height);
+    if (entry.skipped) return "skip";
+    partial = true;
+    return false;
   };
 
   // One keyed array for window rows AND the retained row: a focused row crossing the window edge
@@ -363,10 +385,10 @@ const BodyRowsImpl = <TRow,>({
     if (row.kind === "group") {
       if (groupEnv === undefined) return null;
       inWindow.add(row.rowId);
-      const entry = seen.get(row.rowId) ?? { epoch: fillEpoch, cold };
+      const entry = seen.get(row.rowId) ?? { cold, filled: !isOverscan(top, height) };
       seen.set(row.rowId, entry);
       // A group row has no columns to fill: it waits for the fill only as a cold overscan row.
-      if (entry.cold && entry.epoch === fillEpoch && isOverscan(top, height)) {
+      if (entry.cold && !entry.filled && isOverscan(top, height)) {
         pending = true;
         pendingCold = true;
         return null;
@@ -432,39 +454,62 @@ const BodyRowsImpl = <TRow,>({
     );
   });
   for (const rowId of seen.keys()) if (!inWindow.has(rowId)) seen.delete(rowId);
-  pendingRef.current = pending;
+  partialRef.current = partial;
 
-  // The fill: one non-urgent commit, re-armed by every commit. After a mount it runs as soon as the
-  // browser is idle, so the first horizontal scroll finds every column. After a later cold commit,
-  // or once the grid is scrolled down (a sort or a scroll is often followed by another), it runs
-  // when the window has been still for FILL_DELAY_MS. Rows that entered one by one during a scroll
-  // fill when the browser is idle (never inside a scroll frame), or on the first horizontal scroll.
+  // The fill: slices in idle time, each a non-urgent commit that arms the next one. Browsers that
+  // cannot tell when they are idle fill in one commit, and only after a cold one: a timer could land
+  // inside a scroll frame.
   useEffect(() => {
     if (!pending) {
       // An answer without rows has no fill: the header still gets all its columns.
       if (env.noRows) startTransition(() => scrollX?.widen());
       return;
     }
-    const token = fillToken.current;
+    const canIdle = typeof requestIdleCallback === "function";
+    if (!pendingCold && !canIdle) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let frame = 0;
+    let idle = 0;
     const fill = () =>
       startTransition(() => {
-        scrollX?.widen();
-        setFillEpoch((epoch) => (fillToken.current === token ? epoch + 1 : epoch));
+        // The header is a slice of its own.
+        const headerFirst = scrollX?.isWide() === false;
+        if (headerFirst) scrollX.widen();
+        if (!headerFirst || !canIdle) fillRows(canIdle ? FILL_SLICE_ROWS : Infinity);
+        commitFill();
       });
-    const canIdle = typeof requestIdleCallback === "function";
-    if (pendingCold && !(canIdle && fillEpoch === 1 && viewport.scrollTop === 0)) {
-      const timer = setTimeout(fill, FILL_DELAY_MS);
-      return () => clearTimeout(timer);
-    }
-    if (!canIdle) return;
-    // Idle time can come between a commit and its paint: wait for the frame, then for idle.
-    let handle: number;
-    const frame = requestAnimationFrame(() => {
-      handle = requestIdleCallback(fill);
+    const cancel = () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      if (canIdle) cancelIdleCallback(idle);
+    };
+    const arm = () => {
+      cancel();
+      timer = setTimeout(
+        () => {
+          resting.current = false;
+          if (!canIdle) fill();
+          // Idle time can come between a commit and its paint: wait for the frame, then for idle.
+          // One slice per frame: several would add up to one long layout.
+          else {
+            frame = requestAnimationFrame(() => {
+              idle = requestIdleCallback(fill);
+            });
+          }
+        },
+        resting.current || !canIdle ? FILL_DELAY_MS : 0,
+      );
+    };
+    arm();
+    armFill.current = arm;
+    const off = source.subscribeChrome(() => {
+      resting.current = true;
+      arm();
     });
     return () => {
-      cancelAnimationFrame(frame);
-      cancelIdleCallback(handle);
+      off();
+      cancel();
+      armFill.current = undefined;
     };
   });
 
@@ -472,16 +517,19 @@ const BodyRowsImpl = <TRow,>({
   useEffect(() => {
     if (scrollX === null) return;
     return scrollX.subscribe(() => {
-      if (!pendingRef.current && scrollX.isWide()) return;
-      pendingRef.current = false;
+      resting.current = true;
+      armFill.current?.();
+      if (!partialRef.current) return;
+      partialRef.current = false;
       queueMicrotask(() =>
         flushSync(() => {
           scrollX.widen();
-          setFillEpoch((epoch) => epoch + 1);
+          fillRows(Infinity, true);
+          commitFill();
         }),
       );
     });
-  }, [scrollX]);
+  }, [scrollX, fillRows]);
   if (retained !== undefined) {
     const { row, index } = retained;
     const { totalHeight } = rowMetrics;
