@@ -252,6 +252,8 @@ export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
   groupedTotal(): number | undefined;
   /** What flights outside the blocks need to follow the same rules (child rows). */
   readonly flightDeps: FlightsDeps<TRow>;
+  /** Rows above the window changed and it followed them: not a scroll, so nothing is read ahead. */
+  shifted(delta: number): void;
   /** Rows are only passing by: a fling fetches nothing until it settles. */
   passing(): boolean;
   /** The block geometry in effect for the current adapter. */
@@ -1344,6 +1346,7 @@ export const createFetchScheduler = <TRow>(
     blockGeometry: () => geometry,
     flightDeps,
     passing: () => inFling,
+    shifted: (delta) => void (lastPlannedScrollTop += delta),
     noteReason,
     demand(reason) {
       if (reason !== undefined) noteReason(reason);

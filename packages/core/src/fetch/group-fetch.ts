@@ -245,7 +245,9 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     // empty list stays: known to be empty, nothing to fetch.
     for (const { key, state } of tree.cache.blocks(query.rowKey(), scopeOf(scope))) {
       const past = key.blockIndex * bs >= count && !(count === 0 && key.blockIndex === 0);
-      if (past && state !== "loading") tree.cache.remove(key);
+      if (!past || state === "loading") continue;
+      tree.cache.remove(key);
+      deps.noteRefetchable(key.queryKey, key.scope, key.blockIndex);
     }
     if (response.nextCursor !== undefined) {
       cursors.set(blockId(scope, first + blocks), response.nextCursor);

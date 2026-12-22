@@ -66,7 +66,11 @@ export interface ViewportControllerDeps<TRow> {
     serverRange?(range: VisibleRange): VisibleRange;
     republish(): void;
   };
-  readonly fetch: () => { demand(): void };
+  readonly fetch: () => {
+    demand(): void;
+    /** The grid moved the scroll position by itself: that is no scroll of the user. */
+    shifted?(delta: number): void;
+  };
   readonly initialViewport: ViewportState;
   readonly detailRowsEnabled: boolean;
   readonly detailRowEstimatedHeight: number;
@@ -266,6 +270,7 @@ export const createViewportController = <TRow>(
     if (count > 0 && corrected && Math.abs(top - viewport.scrollTop) >= 0.5) {
       // The corrected position may expose rows that are not cached yet: plan a window fetch
       // (scheduled for a frame; nothing is fetched when the rows are cached).
+      if (movedTo !== undefined) deps.fetch().shifted?.(top - viewport.scrollTop);
       deps.fetch().demand();
       return { viewport: { ...viewport, scrollTop: top }, window };
     }
