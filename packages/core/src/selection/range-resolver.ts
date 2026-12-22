@@ -314,13 +314,19 @@ const readGaps = async <TRow>(
           at.offset >= (place(after) ?? Infinity))
       );
     };
-    const inside = got.slice(head, gap.size === undefined ? undefined : head + count);
+    // The rows around it are looked for in the answer: a deleted row above has moved them.
+    const at = (id: string | undefined, otherwise: number): number =>
+      id === undefined ? otherwise : got.findIndex((item) => item.pathKey === id);
+    const start = at(before, -1);
+    const end = at(after, got.length);
+    const inside = got.slice(start + 1, Math.max(0, end));
+    const missing = size - inside.length;
     usable &&=
-      got[head - 1]?.pathKey === before &&
+      start >= head - 1 &&
+      end >= 0 &&
       (gap.size === undefined ||
-        (got[head + count]?.pathKey === after &&
-          (inside.length === size ||
-            (!run.moved && inside.length < size && size - inside.length <= run.gone.size)))) &&
+        missing === 0 ||
+        (!cut && !run.moved && missing > 0 && missing <= run.gone.size)) &&
       (groups || inside.every(({ pathKey: id }) => !run.heard.get(id) && !isElsewhere(id)));
     return inside;
   };

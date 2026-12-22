@@ -1221,6 +1221,13 @@ export const soak = async (
       scrollTo(down ? size() - int(15) : int(8));
       await clock.run(500, always);
       await ops.tickRange!();
+      if (rand() < 0.5) {
+        // One change only, and nothing that ends the range: its answer has to be judged.
+        await clock.run(int(60), always);
+        trace.push(`  ${clock.t} meanwhile only swapInside`);
+        if (grid.getSnapshot().rangeResolving) swap(true);
+        return;
+      }
       for (let i = int(5); i > 0 && grid.getSnapshot().rangeResolving; i -= 1) {
         const name = pick([
           ...["swapInside", "swapInside", "pushInsert", "pushDelete", "pushMove", "pushUpdate"],
@@ -1240,55 +1247,7 @@ export const soak = async (
         await clock.run(int(60), always);
       }
     },
-    /** One row leaves the range that is being read, and another one comes, all of it announced. */
-    swapInside() {
-      const inside = (ranging?.between ?? []).filter((w) => !ranging!.shown.has(w.id));
-      const view = viewNow();
-      const old = server.rows.find((row) => row.id === inside[int(inside.length)]?.id);
-      const next = server.rows.find((row) => row.id === inside[int(inside.length)]?.id);
-      if (!old || !next || old === next) return;
-      const patches: LivePatch<Item>[] = [];
-      const index = view.indexOf(old);
-      if (rand() < 0.5) {
-        server.rows = server.rows.filter((row) => row !== old);
-        patches.push({ kind: "row-delete", rowId: old.id, row: old, index });
-      } else {
-        const away = { ...old, pos: rand() < 0.5 ? -1 : config.rows * 2, n: next.n };
-        server.rows[server.rows.indexOf(old)] = away;
-        const toIndex = viewNow().indexOf(away);
-        patches.push({ kind: "row-move", rowId: old.id, fromIndex: index, toIndex });
-      }
-      const outside = view.filter((row) => !ranging!.between.some((w) => w.id === row.id));
-      const place = {
-        pos: next.pos + 0.0001,
-        n: next.n,
-        region: next.region,
-        account: next.account,
-      };
-      if (rand() < 0.5 || outside.length === 0) {
-        const row = {
-          ...server.make(0, config.regions, config.accounts),
-          ...place,
-          desk: next.desk,
-        };
-        server.rows.push(row);
-        patches.push({ kind: "row-insert", rowId: row.id, row, index: viewNow().indexOf(row) });
-        if (rand() < 0.5) patches.push(valueOf(row));
-      } else {
-        const from = pick(outside);
-        const fromIndex = viewNow().indexOf(from);
-        const row = { ...from, ...place, desk: next.desk };
-        server.rows[server.rows.indexOf(from)] = row;
-        patches.push({ kind: "row-update", rowId: row.id, row, previousRow: from });
-        const toIndex = viewNow().indexOf(row);
-        if (rand() < 0.7) patches.push({ kind: "row-move", rowId: row.id, fromIndex, toIndex });
-        else loose = true;
-        if (rand() < 0.5) patches.push(valueOf(row));
-      }
-      if (!heard() && !config.extended) silent = true;
-      if (isGrouped()) loose = true;
-      tell(patches);
-    },
+    swapInside: () => swap(false),
     /** The patch of a row that is on display already comes late. */
     lateInsert() {
       const shown = grid.getSnapshot().rows.filter((row) => row.kind === "data");
@@ -1566,6 +1525,59 @@ export const soak = async (
     else grid.deselectRows([id]);
     anchored = { id, query: queryText() };
     if (log.length !== sent) fail("a row toggle sent a request");
+  };
+  /** One row leaves the range that is being read, and another one comes, all of it announced. */
+  const swap = (atOnce: boolean): void => {
+    const inside = (ranging?.between ?? []).filter((w) => !ranging!.shown.has(w.id));
+    const view = viewNow();
+    const old = server.rows.find((row) => row.id === inside[int(inside.length)]?.id);
+    const next = server.rows.find((row) => row.id === inside[int(inside.length)]?.id);
+    if (!old || !next || old === next) return;
+    const patches: LivePatch<Item>[] = [];
+    const index = view.indexOf(old);
+    if (rand() < 0.5) {
+      server.rows = server.rows.filter((row) => row !== old);
+      patches.push({ kind: "row-delete", rowId: old.id, row: old, index });
+    } else {
+      const away = { ...old, pos: rand() < 0.5 ? -1 : config.rows * 2, n: next.n };
+      server.rows[server.rows.indexOf(old)] = away;
+      const toIndex = viewNow().indexOf(away);
+      patches.push({ kind: "row-move", rowId: old.id, fromIndex: index, toIndex });
+    }
+    const outside = view.filter((row) => !ranging!.between.some((w) => w.id === row.id));
+    const place = {
+      pos: next.pos + 0.0001,
+      n: next.n,
+      region: next.region,
+      account: next.account,
+    };
+    if (rand() < 0.5 || outside.length === 0) {
+      const row = {
+        ...server.make(0, config.regions, config.accounts),
+        ...place,
+        desk: next.desk,
+      };
+      server.rows.push(row);
+      patches.push({ kind: "row-insert", rowId: row.id, row, index: viewNow().indexOf(row) });
+      if (rand() < 0.5) patches.push(valueOf(row));
+    } else {
+      const from = pick(outside);
+      const fromIndex = viewNow().indexOf(from);
+      const row = { ...from, ...place, desk: next.desk };
+      server.rows[server.rows.indexOf(from)] = row;
+      patches.push({ kind: "row-update", rowId: row.id, row, previousRow: from });
+      const toIndex = viewNow().indexOf(row);
+      if (rand() < 0.7) patches.push({ kind: "row-move", rowId: row.id, fromIndex, toIndex });
+      // Its place in the view is not told: a refresh has to make up for it.
+      else failed = true;
+      if (rand() < 0.5) patches.push(valueOf(row));
+    }
+    if (!heard() && !config.extended) silent = true;
+    if (isGrouped()) loose = true;
+    if (atOnce) {
+      news += 1;
+      server.emit(patches);
+    } else tell(patches);
   };
   const weights: [string, number][] = [
     ["scroll", 10],

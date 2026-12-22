@@ -1013,8 +1013,8 @@ describe("a range is what lay between its ends at the gesture (DV-05-34)", () =>
       }));
       act = () => {
         const x = t.rows().find((r) => r.id === "r400")!;
-        t.set([x, ...t.rows().filter((r) => r !== x)]);
-        t.patch({ kind: "row-move", rowId: "r400", fromIndex: 400, toIndex: 0 });
+        t.set([...t.rows().filter((r) => r !== x), x]);
+        t.patch({ kind: "row-move", rowId: "r400", fromIndex: 400, toIndex: 1999 });
         if (other) t.remove("r1500");
       };
       t.grid.selectRows(["r3"]);
