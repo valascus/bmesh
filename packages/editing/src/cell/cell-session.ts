@@ -28,6 +28,7 @@ import {
   type EditController,
   type EditorBinding,
   type EditTrigger,
+  type Field,
   type GridApi,
   type LivePatch,
   type NormalizedColumn,
@@ -579,14 +580,20 @@ export const createEditSession = <TRow>(
   const settleShown = (rowId: string): void => cellsOf(rowId).forEach(settleCell);
 
   /** Hands rows to the grid; in a grouped view, where that reads the groups again, not under an editor. */
-  const push = (rowId: string, row: TRow): void => {
-    const patch: LivePatch<TRow> = {
-      kind: "row-update",
-      rowId,
-      row,
-      // What the grid has: it reads from the difference which fields changed (counts, matches).
-      previousRow: api.getRow(rowId) ?? row,
-    };
+  const push = (rowId: string, row: TRow, field?: string): void => {
+    // What the grid has: it reads from the difference which fields changed (counts, matches).
+    const previousRow = api.getRow(rowId) ?? row;
+    const valueOf = (from: TRow): unknown => (from as Record<string, unknown>)[field!];
+    const patch: LivePatch<TRow> =
+      field === undefined
+        ? { kind: "row-update", rowId, row, previousRow }
+        : {
+            kind: "cell-update",
+            rowId,
+            field: field as Field<TRow>,
+            value: valueOf(row),
+            previousValue: valueOf(previousRow),
+          };
     if (isGrouped()) {
       waiting.push(patch);
       return; // `release` follows
@@ -810,7 +817,9 @@ export const createEditSession = <TRow>(
       cell.unsureSince = undefined;
       setSaved(cell, value, text);
       if (options.afterEdit !== "move") setOutside(rowId, isLeaving ? columnId : undefined);
-      push(rowId, row);
+      // Without a row in the answer only the field is known: the others may have newer patches in the
+      // queue of the grid.
+      push(rowId, row, answer === undefined ? sent.field : undefined);
       for (const field of doubts) {
         if (field === sent.field) continue;
         const other = api.getNormalizedColumns().find((each) => fieldOf(each) === field);

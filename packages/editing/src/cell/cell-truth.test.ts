@@ -444,6 +444,21 @@ describe("hold in a grouped view", () => {
   });
 });
 
+it("T-ED-13 a server that answers with nothing: a patch of another field in the same frame stays", async () => {
+  const h = await mountCells({ rows: 3, live: true });
+  h.server.stream = false;
+  const before = h.server.rows[0]!;
+  h.server.rows[0] = { ...before, name: "Other" };
+  h.emit([
+    { kind: "cell-update", rowId: "r0", field: "name", value: "Other", previousValue: before.name },
+  ]);
+  save(h, "r0", "amount", "6"); // before the grid has shown the patch
+  h.saves[0]!.handle();
+  h.saves[0]!.answer();
+  await h.settle();
+  expect(h.api.getRow("r0")).toMatchObject({ name: "Other", amount: "6" });
+});
+
 describe("hold", () => {
   const onlyOpen = {
     kind: "predicate",
