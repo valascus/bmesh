@@ -728,6 +728,7 @@ export const createFetchScheduler = <TRow>(
         const { dirty, first, count } = flight;
         if (dirty) {
           staleRange(viewKey, Math.max(first, dirty.from), Math.min(first + count - 1, dirty.to));
+          shiftExtent(view, 0, view.asOf, false); // the end was read before those patches too
           noteReason({ kind: "invalidate", source: "row" });
           schedulePlan();
         } else for (const b of blocksOf(flight)) restartedBlocks.delete(b);
