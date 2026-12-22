@@ -18,20 +18,30 @@ const modulesOf = (scenario: string): ReadonlyMap<string, number> => {
   );
 };
 const CORE = "packages/core/src/";
+/** Bundling takes 0.1 s, but reads every source file: 1 run in 98 waited 15 s for a busy disk. */
+const BUNDLING_MS = 120_000;
 
 describe("parts that a grid bundles only when it uses them", () => {
-  it.each(["a-typical", "b-core-only"])("%s has no editing, child rows or views", (scenario) => {
-    const modules = modulesOf(scenario);
-    expect(modules.get(`${CORE}grid/create-grid.ts`)).toBeGreaterThan(1_000);
-    // The lookup of what an editing package attached stays; the runtime is over 2,000 bytes.
-    expect(modules.get(`${CORE}editing/edit-seams.ts`)).toBeLessThan(200);
-    expect(modules.get(`${CORE}rows/child-rows.ts`) ?? 0).toBe(0);
-    expect(modules.get(`${CORE}view-state/view-state-controller.ts`) ?? 0).toBe(0);
-  });
+  it.each(["a-typical", "b-core-only"])(
+    "%s has no editing, child rows or views",
+    (scenario) => {
+      const modules = modulesOf(scenario);
+      expect(modules.get(`${CORE}grid/create-grid.ts`)).toBeGreaterThan(1_000);
+      // The lookup of what an editing package attached stays; the runtime is over 2,000 bytes.
+      expect(modules.get(`${CORE}editing/edit-seams.ts`)).toBeLessThan(200);
+      expect(modules.get(`${CORE}rows/child-rows.ts`) ?? 0).toBe(0);
+      expect(modules.get(`${CORE}view-state/view-state-controller.ts`) ?? 0).toBe(0);
+    },
+    BUNDLING_MS,
+  );
 
-  it("a grid with the options has them", () => {
-    const modules = modulesOf("g-core-features");
-    expect(modules.get(`${CORE}rows/child-rows.ts`)).toBeGreaterThan(1_000);
-    expect(modules.get(`${CORE}view-state/view-state-controller.ts`)).toBeGreaterThan(1_000);
-  });
+  it(
+    "a grid with the options has them",
+    () => {
+      const modules = modulesOf("g-core-features");
+      expect(modules.get(`${CORE}rows/child-rows.ts`)).toBeGreaterThan(1_000);
+      expect(modules.get(`${CORE}view-state/view-state-controller.ts`)).toBeGreaterThan(1_000);
+    },
+    BUNDLING_MS,
+  );
 });
