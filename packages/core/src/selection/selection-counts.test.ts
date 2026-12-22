@@ -4,16 +4,7 @@ import { ok } from "../adapter/errors";
 import { getChildRowId } from "../grid/render-row";
 import { childRows } from "../rows/child-rows";
 import { materialiseSelection } from "./materialise";
-import {
-  byCcy,
-  ccyKey,
-  eq,
-  groupId,
-  ids,
-  makeRows,
-  setup,
-  type Row,
-} from "./selection-server.harness";
+import { byCcy, eq, groupId, ids, makeRows, setup, type Row } from "./selection-server.harness";
 import { selectRange } from "./range-resolver";
 import { toggleGroupSelection } from "./group-selection";
 import { scopedSelection } from "./selection-store";
