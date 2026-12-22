@@ -26,7 +26,7 @@ interface Entry<TRow> {
   error?: GridError | undefined;
   /** The number of lines the parent declared when they were asked for. */
   count?: number;
-  /** A refresh came after them. */
+  /** A refresh came after them, or a patch of the parent that they do not agree with. */
   outdated?: boolean;
   /** The view key they were asked under (diagnostics). */
   viewKey?: string;
@@ -47,6 +47,8 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
   const lines = new Map<string, { readonly parentId: string; readonly row: TRow }>();
   /** The render rows under each parent, built on demand. */
   const views = new Map<string, readonly ChildRenderRow<TRow>[]>();
+  /** Parents that a live patch changed while their lines were on the way. */
+  const patchedMeanwhile = new Set<string>();
   let version = 0;
   let touched = false;
 
@@ -95,16 +97,31 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
     }
   };
 
+  /**
+   * The parent was patched: lines that were read between two changes of it may be of neither. They
+   * are read again when their number is not the one it declares now.
+   */
+  const compare = (parentId: string): void => {
+    const entry = entries.get(parentId);
+    const row = deps.row(parentId);
+    if (entry?.rows && row !== undefined && entry.rows.length !== countOf(row)) {
+      entry.outdated = true;
+      noteRefetchable(parentId, entry);
+    }
+  };
+
   const request = (parentId: string, count: number): void => {
     const entry = entries.get(parentId) ?? {};
     if (entry.outdated || entry.count !== undefined) noteRefetchable(parentId, entry);
     touch(parentId, entry);
+    patchedMeanwhile.delete(parentId);
     const viewKey = deps.flights.query.rowKey();
     const settle = (next: Entry<TRow>): void => {
       forgetLines(parentId);
       Object.assign(entry, { rows: undefined, error: undefined, outdated: false, count, viewKey });
       Object.assign(entry, next);
       for (const row of entry.rows ?? []) lines.set(getRowId(row), { parentId, row });
+      if (patchedMeanwhile.has(parentId)) compare(parentId);
       resize(parentId);
     };
     const refreshed = entry.outdated
@@ -277,8 +294,11 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
     patched(rowId, row) {
       const shown = deps.rows().find((r) => r.rowId === rowId);
       const before = shown?.kind === "data" ? (shown.tree?.count ?? 0) : undefined;
+      if (inFlight(rowId)) patchedMeanwhile.add(rowId);
+      else compare(rowId);
+      // The next plan shows it: many patches of a frame cost one.
       if (open.has(rowId) || (before !== undefined && before !== Math.max(0, countOf(row)))) {
-        deps.publish();
+        deps.demand();
       }
     },
     outdate() {

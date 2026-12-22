@@ -488,13 +488,14 @@ export const problems = (
   if (server.opened.size > 0) {
     const flat = (grid.getState().groupBy ?? []).length === 0;
     if (!loose && flat && config.count === "exact" && config.pagination === "offset") {
-      const loaded = grid.getLoadedRowIds().filter((id) => server.opened.has(id));
-      const under = loaded.reduce((n, id) => n + (grid.getChildRowsState(id)?.count || 1), 0);
+      // A loaded parent that still has lines: those it was given, or the one status row.
+      const under = grid
+        .getLoadedRowIds()
+        .filter((id) => server.opened.has(id) && (grid.getRow(id)!.childCount ?? 0) > 0)
+        .reduce((n, id) => n + (grid.getChildRowsState(id)?.count || 1), 0);
       const rows = want.filter((w) => w.kind === "data").length;
       const shown = grid._displayRows().size();
-      const childless = loaded.filter((id) => !want.some((w) => w.id === `${id}/1`)).length;
-      if (shown !== rows + under - childless)
-        out.push(`size ${shown}, ${rows} rows and ${under - childless} lines`);
+      if (shown !== rows + under) out.push(`size ${shown}, ${rows} rows and ${under} lines`);
     }
     loose = true;
   }
@@ -675,7 +676,8 @@ export const soak = async (
   };
   if (config.lines) {
     grid.diagnostics.subscribeWarnings((warning) => {
-      if (warning.kind === "duplicate-fetch") fail("asked again for what it has");
+      if (warning.kind === "duplicate-fetch")
+        fail(`asked again for what it has: ${warning.queryKey}`);
     });
   }
   const always = (): void => {

@@ -50,6 +50,8 @@ export interface ChildRowsDeps<TRow> {
   resize(parentId: string): void;
   /** Publishes the rows and loads what they revealed. */
   publish(): void;
+  /** Plans within a frame: what is loaded is published, and what is missing requested. */
+  demand(): void;
   isDestroyed(): boolean;
 }
 

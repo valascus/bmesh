@@ -48,7 +48,11 @@ describe("child rows are opt-in", () => {
   it("T-TR-08 without the option there are none, and the methods return an error", async () => {
     const rows = [{ id: "a", childCount: 2 }];
     const adapter = Object.assign(
-      new InMemoryAdapter({ rows, columns: [{ id: "id", field: "id" }], getRowId: (r) => r.id }),
+      new InMemoryAdapter({
+        rows,
+        columns: [{ id: "id", field: "id", type: "string" }],
+        getRowId: (r) => r.id,
+      }),
       { getChildren: () => Promise.reject(new Error("never asked")) },
     );
     const grid = createGrid({ adapter, getRowId: (r) => r.id });
@@ -223,6 +227,32 @@ describe("requests for child rows", () => {
     patch("r0", { childCount: 1 });
     await clock.run(500);
     expect(under("r0")).toEqual(["r0/1"]);
+    grid.destroy();
+  });
+
+  it("T-TR-13 lines read between two patches that cancel out are read again", async () => {
+    const { grid, clock, server, toggle, asked, under, patch } = await start(parents(12));
+    server.rows[0] = { ...server.rows[0]!, childCount: 1 }; // the grid still believes 2
+    toggle("r0");
+    await clock.run(20);
+    patch("r0", { childCount: 2 });
+    await clock.run(500);
+    expect(under("r0")).toEqual(["r0/1", "r0/2"]);
+    expect(asked()).toEqual(["r0", "r0"]);
+    grid.destroy();
+  });
+
+  it("T-TR-13 a patch in the task of a query change sends one request, for the new view", async () => {
+    const { grid, clock, toggle, asked, patch } = await start(parents(12));
+    toggle("r5");
+    await clock.run(500);
+    const duplicates: unknown[] = [];
+    grid.diagnostics.subscribeWarnings((warning) => duplicates.push(warning));
+    patch("r5", { childCount: 3 });
+    grid.setFilter({ kind: "predicate", predicate: { field: "n", op: "gte", value: 3 } });
+    await clock.run(500);
+    expect(asked()).toEqual(["r5", "r5"]);
+    expect(duplicates).toEqual([]);
     grid.destroy();
   });
 

@@ -316,6 +316,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       projection.republish();
       fetch.demand();
     },
+    demand: () => fetch.demand(),
     isDestroyed,
   });
 

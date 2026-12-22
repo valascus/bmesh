@@ -97,6 +97,13 @@ export const mountView = async (config: ViewConfig, server: Server, log: Req[] =
         }
       : {}),
   });
+  // What the user toggles, by click or by key, is what the server's list expects.
+  const { toggleChildren } = api;
+  api.toggleChildren = (id, expanded) => {
+    const result = toggleChildren(id, expanded);
+    if (result.ok && !server.opened.delete(id)) server.opened.add(id);
+    return result;
+  };
   const view = render(<BMesh api={api} />);
   const run = async (ms: number): Promise<void> => {
     await act(async () => {
@@ -315,15 +322,7 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
     lines() {
       const chevrons = [...container.querySelectorAll<HTMLElement>("[data-bmesh-tree-toggle]")];
       if (chevrons.length === 0) return;
-      const chevron = pick(chevrons);
-      const id = chevron.closest("[data-bmesh-row-id]")!.getAttribute("data-bmesh-row-id")!;
-      const flip = (): void => void (server.opened.delete(id) || server.opened.add(id));
-      const before = api.getRenderRow(id);
-      flip();
-      fireEvent.click(chevron);
-      const after = api.getRenderRow(id);
-      const was = before?.kind === "data" && before.tree?.expanded;
-      if ((after?.kind === "data" && after.tree?.expanded) === was) flip(); // its view is gone
+      fireEvent.click(pick(chevrons));
     },
     pushCount() {
       const rows = server.rows.filter((row) => server.opened.has(row.id));
@@ -354,9 +353,8 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
         "PageDown",
         "PageUp",
         "End",
+        ...(config.lines ? ["ArrowLeft", "ArrowRight", "Enter"] : []),
       ]);
-      // These keys toggle on the chevron cell: `lines` does that, and keeps the server's list.
-      if (config.lines && /Left|Right/.test(lastKey)) lastKey = "ArrowDown";
       fireEvent.keyDown(active, { key: lastKey });
       const scroller = container.querySelector<HTMLElement>(".bmesh-viewport")!;
       fireEvent.scroll(scroller);
