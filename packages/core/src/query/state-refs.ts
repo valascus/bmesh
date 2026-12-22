@@ -1,6 +1,5 @@
 /** Column references of a grid state (phase v2-01 §1 `query/state-refs.ts`). Pure. */
 import type { FilterExpr } from "../adapter/query";
-import type { ColumnDef } from "../columns/column-def";
 import type { PersistedGridState } from "../grid/grid-state";
 
 export interface ExtractedStateRefs {
@@ -42,19 +41,4 @@ export const extractStateRefs = <TRow>(state?: PersistedGridState<TRow>): Extrac
     .filter((field): field is NonNullable<typeof field> => field !== undefined)
     .map((field) => field as unknown as string);
   return { sortIds, filterIds, groupIds, aggIds };
-};
-
-/** The first column id a grid state uses (in its sort, filters, groups or aggregations) that `columns` lacks. */
-export const missingRef = <TRow>(
-  state: PersistedGridState<TRow>,
-  columns: readonly ColumnDef<TRow>[],
-  viewOnly: readonly string[] = [],
-): string | undefined => {
-  const known = new Set(viewOnly);
-  for (const column of columns) {
-    known.add(column.id);
-    if ("field" in column && typeof column.field === "string") known.add(column.field);
-  }
-  const { sortIds, filterIds, groupIds, aggIds } = extractStateRefs(state);
-  return [...sortIds, ...filterIds, ...groupIds, ...aggIds].find((id) => !known.has(id));
 };

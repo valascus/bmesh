@@ -1,12 +1,13 @@
 ---
 title: v2 query contract
-summary: Reference for the v2 adapter contract types. Contract only; behaviour lands in P7.
+summary: Reference for the v2 adapter contract types. What a grid can send to an adapter.
 group: reference
 order: 32
 ---
 
-> **Contract only; behaviour lands in P7.** These types are exported so adapters and apps can be
-> written against them now. The grid does not yet send most of these fields.
+> The grid sends `search`, `params`, `computedColumns` and the filter slots with the `querySurface`
+> option: see [Search, filter slots and computed columns](/bmesh/query-surface/). It does not send
+> `projection` yet.
 
 ## Filters and search
 

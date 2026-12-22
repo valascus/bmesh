@@ -38,7 +38,7 @@ import {
   type QuerySurface,
   type QuerySurfaceApi,
 } from "../query/query-surface-model";
-import { extractStateRefs, missingRef } from "../query/state-refs";
+import { extractStateRefs } from "../query/state-refs";
 import { viewFacets } from "../query/view-facets";
 import { createColumnValues, visibleColumnCount } from "../values/column-values";
 import { createLiveController } from "../live/live-controller";
@@ -112,7 +112,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     filterDebounceMs,
     columns: () => columns,
     query: () => query,
-    missingRef: (next) => missingRef(api.getState(), next),
+    stateRefs: () => extractStateRefs(api.getState()),
     columnsReplaced: () => store.update((s) => ({ ...s, columnLayout: columns.layout() })),
     isDestroyed: () => destroyed,
   });
@@ -561,10 +561,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (!renormalized.ok) return err(renormalized.error);
       const nextNormalized = renormalized.value;
       // Every query reference (sort/filter/group/aggregation) must resolve in the new schema.
-      const missing = missingRef(
-        api.getState(),
-        nextSchema.value,
-        nextNormalized.map((column) => column.id),
+      const nextIds = new Set<string>(nextNormalized.map((column) => column.id));
+      for (const column of nextSchema.value) {
+        if ("field" in column && typeof column.field === "string") nextIds.add(column.field);
+      }
+      const refs = extractStateRefs(api.getState());
+      const missing = [...refs.sortIds, ...refs.filterIds, ...refs.groupIds, ...refs.aggIds].find(
+        (id) => !nextIds.has(id),
       );
       if (missing !== undefined) {
         return err(

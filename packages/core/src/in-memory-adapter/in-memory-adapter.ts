@@ -14,7 +14,7 @@ import {
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { ExportRequest } from "../adapter/export-request";
 import type { AggregateValue } from "../aggregates/aggregates";
-import type { ComputedColumnRequest, Query, Range, SearchSpec, SortClause } from "../adapter/query";
+import type { Query, Range, SearchSpec, SortClause } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
 import { evaluateFilter, validateFilter } from "../filtering/evaluate-filter";
 import { aggregateRows } from "../grouping/aggregate";

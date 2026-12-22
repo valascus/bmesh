@@ -496,6 +496,12 @@ describe("computed columns", () => {
     expect(h.grid.getCellValue("b", "twice")).toBe("0.40");
   });
 
+  it("T-QS-10 a filter on a field without a column does not keep them from changing", async () => {
+    const h = await setup(remote(), { surface: { computedColumns: [twice, shout] } });
+    h.grid.setFilter(is("serverOnly" as "status", "x"));
+    expect(h.grid.setComputedColumns([twice])).toMatchObject({ ok: true });
+  });
+
   it("T-QS-10 an adapter that cannot compute refuses them", async () => {
     const h = await setup(remote({ computedColumns: false }));
     expect(h.grid.setComputedColumns([twice])).toMatchObject({

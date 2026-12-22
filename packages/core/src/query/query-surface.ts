@@ -55,6 +55,10 @@ const and = <TRow>(
   return children.length > 1 ? { kind: "and", children } : children[0];
 };
 
+/** What a query can call these columns: their ids and fields. */
+const namesOf = <TRow>(columns: readonly ColumnDef<TRow>[]): ReadonlySet<string> =>
+  new Set(columns.flatMap((c) => (isFieldBackedColumn(c) ? [c.id, c.field] : [c.id])));
+
 /** The columns as `validateFilter` sees them: one that only the server knows is found by its key. */
 const queryable = <TRow>(schema: readonly ColumnDef<TRow>[]): readonly ColumnDef<TRow>[] =>
   schema.map((column) => {
@@ -287,11 +291,14 @@ const createQuerySurface = <TRow>(
         if (catalogue && canonicalRepr(catalogue) === canonicalRepr(defs)) return ok(undefined);
         const columns = deps.columns();
         const previous = { catalogue, normalized: columns.columns() };
+        const had = namesOf(schema());
         catalogue = [...defs];
         const apply = (): AdapterResult<void> => {
           const next = schemaFor(ctx.adapter().columns, ctx.capabilities());
           if (!next.ok) return next;
-          const missing = deps.missingRef(next.value);
+          const has = namesOf(next.value);
+          const used = Object.values(deps.stateRefs()).flat();
+          const missing = used.find((name) => had.has(name) && !has.has(name));
           if (missing !== undefined) return invalid(`Column "${missing}" is in use.`);
           const normalized = columns.normalizeFor(next.value);
           if (!normalized.ok) return normalized;

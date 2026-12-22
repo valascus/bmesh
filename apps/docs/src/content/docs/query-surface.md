@@ -47,7 +47,10 @@ is asks for nothing. An immediate change takes a search that still waits along i
 
 ```ts
 api.setFilterSlot("scope", entityFilter);
-api.setFilterSlot("quick:open", { kind: "predicate", predicate: { field: "status", op: "eq", value: "open" } });
+api.setFilterSlot("quick:open", {
+  kind: "predicate",
+  predicate: { field: "status", op: "eq", value: "open" },
+});
 api.setFilterSlot("quick:open", undefined); // clears it
 ```
 

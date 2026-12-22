@@ -16,6 +16,7 @@ import type { ColumnDef } from "../columns/column-def";
 import type { FilterChangeOptions } from "../grid/grid-api";
 import type { GridContext, QueryController, ViewQuery } from "../grid/internal/seams";
 import type { ColumnValuesModule } from "../values/column-values";
+import type { ExtractedStateRefs } from "./state-refs";
 
 /** A computed column given at run time: what the server evaluates, and its header. */
 export interface ComputedColumnDef extends ComputedColumnRequest {
@@ -118,8 +119,8 @@ export interface QuerySurfaceDeps<TRow> {
     surface(): SurfaceState<TRow>;
     search(): SearchSpec | undefined;
   };
-  /** The id of a column that the state uses and `columns` does not have. */
-  missingRef(columns: readonly ColumnDef<TRow>[]): string | undefined;
+  /** The columns that the sort, filters, groups and aggregations use. */
+  stateRefs(): ExtractedStateRefs;
   /** Publishes the layout of the current columns. */
   columnsReplaced(): void;
   isDestroyed(): boolean;
