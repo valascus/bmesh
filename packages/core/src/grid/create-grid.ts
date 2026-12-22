@@ -144,6 +144,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   if (!columnsResult.ok) throw new GridConfigError(columnsResult.error);
   const columns = columnsResult.value;
 
+  let cancelOwedFrame: (() => void) | undefined;
   const query = createQueryController<TRow>({
     ctx,
     columns,
@@ -156,7 +157,21 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     groupTree: { onGroupByChanged: (prev, next) => groupTree.onGroupByChanged(prev, next) },
     resetForQuery: (nextKey) => {
       resetData("query");
-      store.update((s) => ({ ...s, queryState: startQueryState(s, nextKey), ...pinnedBands() }));
+      const toLoading = (s: GridSnapshot<TRow>): GridSnapshot<TRow> => ({
+        ...s,
+        queryState: startQueryState(s, nextKey),
+        ...pinnedBands(),
+      });
+      if (!ctx.isLive()) {
+        store.update(toLoading);
+        return;
+      }
+      // The plan runs at the end of this task. When the adapter answers in the same task, renderers
+      // go straight to its rows (one commit); otherwise they get the loading state on the next
+      // frame, before that frame paints.
+      store.updateOwed(toLoading);
+      cancelOwedFrame?.();
+      cancelOwedFrame = queryTasks.frame(store.flushOwed);
     },
     isDestroyed,
   });
@@ -362,6 +377,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     // Aborted requests may be re-issued by a later start(): a new epoch, not a duplicate (D-3).
     diagnostics.bumpEpoch();
     queryTasks.cancelAll();
+    store.flushOwed(); // its frame was just cancelled
     viewportTasks.cancelAll();
     viewport.halt();
     fetch.halt();
