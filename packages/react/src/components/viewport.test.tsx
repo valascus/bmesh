@@ -145,7 +145,6 @@ describe("<Viewport>", () => {
         totalHeight: 128,
         offsets: [0, 32],
         heights: [32, 96],
-        indexAtOffset: () => 0,
       },
     } satisfies GridSnapshot<Row>;
     const api = {
@@ -190,7 +189,6 @@ describe("<Viewport>", () => {
         totalHeight: 128,
         offsets: [0, 32],
         heights: [32, 96],
-        indexAtOffset: () => 0,
       },
     } satisfies GridSnapshot<Row>;
     const api = {

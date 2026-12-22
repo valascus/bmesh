@@ -130,7 +130,6 @@ describe("<BodyRows>", () => {
         totalHeight: 128,
         offsets: [0, 32],
         heights: [32, 96],
-        indexAtOffset: () => 0,
       },
       totalCount: 2,
       viewport: {
