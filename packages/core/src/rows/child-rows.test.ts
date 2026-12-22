@@ -70,7 +70,9 @@ const source = (latency: boolean, rows: readonly Row[]): Source => {
     },
   });
   return {
-    adapter: latency ? createLatencyAdapter(withChildren, { baseMs: 5, jitterMs: 0 }) : withChildren,
+    adapter: latency
+      ? createLatencyAdapter(withChildren, { baseMs: 5, jitterMs: 0 })
+      : withChildren,
     calls,
     ranges,
     get fail() {

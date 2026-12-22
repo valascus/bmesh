@@ -209,8 +209,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     return deps.groups;
   };
   const rowOf = (rowId: string): TRow | undefined =>
-    (query.isGrouped() ? groups().row(rowId) : rowById.get(rowId)) ??
-    children.find(rowId)?.row.row;
+    (query.isGrouped() ? groups().row(rowId) : rowById.get(rowId)) ?? children.find(rowId)?.row.row;
   const renderRowOf = (rowId: string): RenderRow<TRow> | undefined =>
     query.isGrouped() ? groups().renderRow(rowId) : renderRowById.get(rowId);
   const loadedDataRows = () =>
@@ -225,13 +224,9 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     const bodyRows = (entry.rows ?? []).map((row): RenderRow<TRow> => {
       const rowId = getRowId(row);
       const tree = children.info(rowId, row);
-      return tree === undefined
-        ? { kind: "data", rowId, row }
-        : { kind: "data", rowId, row, tree };
+      return tree === undefined ? { kind: "data", rowId, row } : { kind: "data", rowId, row, tree };
     });
-    const rows = detailRowsEnabled
-      ? insertDetailRows(bodyRows, new Set(expandedDetail))
-      : bodyRows;
+    const rows = detailRowsEnabled ? insertDetailRows(bodyRows, new Set(expandedDetail)) : bodyRows;
     if (!children.active()) return rows;
     return rows.flatMap((renderRow) => {
       // A parent's lines follow it (and its detail row).

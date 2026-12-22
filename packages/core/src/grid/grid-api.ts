@@ -1,4 +1,5 @@
-import type { Adapter } from "../adapter/adapter";
+import type { Adapter } from "../adapter/adapter";
+
 import type { ChildRowsApi } from "../rows/child-rows";
 import type { AdapterCapabilities, ExportFormat } from "../adapter/capabilities";
 import type { AdapterResult } from "../adapter/errors";

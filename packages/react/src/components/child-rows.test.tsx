@@ -96,8 +96,9 @@ describe.each([
     expect($('[data-bmesh-row-id="a0"]')).not.toBeNull();
     await press("ArrowDown");
     await press("ArrowLeft");
-    expect(document.activeElement?.closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id"))
-      .toBe("a");
+    expect(
+      document.activeElement?.closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id"),
+    ).toBe("a");
     expect(state.calls).toBe(1);
   });
 

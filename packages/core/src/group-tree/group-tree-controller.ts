@@ -503,8 +503,7 @@ export const createGroupTreeController = <TRow>(
         at.push(index);
         if (entry.kind !== "row") return;
         const extra =
-          (detailSet.has(entry.id) ? 1 : 0) +
-          (deps.children?.().below(entry.id, 0).length ?? 0);
+          (detailSet.has(entry.id) ? 1 : 0) + (deps.children?.().below(entry.id, 0).length ?? 0);
         for (let n = 1; n <= extra; n += 1) at.push(index + n);
       });
     }

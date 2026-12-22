@@ -45,10 +45,7 @@ interface Entry<TRow> {
 export interface ChildRowsDeps<TRow> {
   readonly adapter: () => Adapter<TRow>;
   readonly getRowId: (row: TRow) => string;
-  readonly diagnostics: Pick<
-    DiagnosticsController,
-    "beginRequest" | "endRequest" | "noteEvicted"
-  >;
+  readonly diagnostics: Pick<DiagnosticsController, "beginRequest" | "endRequest" | "noteEvicted">;
   readonly queryKey: () => string;
   /** A loaded parent row. */
   readonly row: (rowId: string) => TRow | undefined;
@@ -206,7 +203,7 @@ export const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>): ChildRows<TRow
       if (kind === "query") return;
       version += 1;
       infos.clear();
-      for (const parentId of [...cache.keys()]) drop(parentId);
+      for (const parentId of cache.keys()) drop(parentId);
       if (kind === "adapter-swap") open.clear();
       else for (const parentId of open) load(parentId);
     },

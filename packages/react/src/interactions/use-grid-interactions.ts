@@ -679,10 +679,10 @@ export const createGridInteractions = <TRow>(
           renderRow?.kind === "data" && renderRow.tree !== undefined
             ? renderRow.tree.expanded
             : renderRow?.kind === "group"
-            ? renderRow.expanded
-            : target.kind === "cell"
-              ? isDetailExpanded(api, target.rowId)
-              : false,
+              ? renderRow.expanded
+              : target.kind === "cell"
+                ? isDetailExpanded(api, target.rowId)
+                : false,
         hasDetail: optionsRef.current.hasDetailRows === true,
         hasParentGroup:
           (rowKind === "child" && cellElement?.closest(".bmesh-tree-cell") != null) ||
