@@ -7,7 +7,8 @@ import type { Field } from "../columns/column-def";
  * of another change is not a move; a move takes the row out at `fromIndex` and puts it in at
  * `toIndex` of what is left. The list is the view of the query the grid asked last (all rows that
  * match, in their order), or all rows in adapter order before any query. An adapter that does not know
- * these positions sends `onInvalidate` instead. `InMemoryAdapter.setData` is a reference.
+ * these positions sends `onInvalidate` instead. With cursor pages a cursor follows its row: the next page
+ * starts behind the last row of the page before, also when rows before it came or went. `InMemoryAdapter.setData` is a reference.
  */
 export type Patch<TRow> =
   | {

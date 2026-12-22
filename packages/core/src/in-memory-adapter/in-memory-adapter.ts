@@ -179,7 +179,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     };
 
     if (query.groupBy?.length) {
-      const paginated = this.#paginate(materialized.value.groupedRows, query);
+      const paginated = this.#paginate(materialized.value.groupedRows, query, ({ id }) => id);
       if (!paginated.ok) {
         return paginated;
       }
@@ -203,7 +203,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       return ok(response);
     }
 
-    const paginated = this.#paginate(materialized.value.rows, query);
+    const paginated = this.#paginate(materialized.value.rows, query, this.#getRowId);
     if (!paginated.ok) {
       return paginated;
     }
@@ -255,12 +255,12 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     }
     const counted = this.capabilities.totalCount !== "none";
     if (children.kind === "rows") {
-      const page = this.#paginate(children.rows, query);
+      const page = this.#paginate(children.rows, query, this.#getRowId);
       if (!page.ok) return page;
       const totalCount = children.rows.length;
       return ok({ kind: "flat", ...page.value, ...(counted ? { totalCount } : {}) });
     }
-    const page = this.#paginate(children.groups, query);
+    const page = this.#paginate(children.groups, query, ({ id }) => id);
     if (!page.ok) return page;
     const { rows, ...cursorInfo } = page.value;
     const groupCount = children.groups.length;
@@ -529,30 +529,33 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   #paginate<TItem>(
     rows: readonly TItem[],
     query: Query<TRow>,
+    idOf: (item: TItem) => string,
   ): AdapterResult<PaginatedRows<TItem>> {
     if (query.range.kind === "offset") {
       return ok({ rows: rows.slice(query.range.offset, query.range.offset + query.range.limit) });
     }
 
-    const cursorOffset = query.range.cursor ? decodeCursor(query.range.cursor) : ok(0);
-    if (!cursorOffset.ok) {
-      return cursorOffset;
+    const cursor = query.range.cursor ? decodeCursor(query.range.cursor) : ok({ offset: 0 });
+    if (!cursor.ok) {
+      return cursor;
     }
+    const { offset, after } = cursor.value as { offset: number; after?: string };
+    const at = after === undefined ? -1 : rows.findIndex((row) => idOf(row) === after);
+    // Without the row it followed the rows behind it are one place further up.
+    const position = after === undefined ? offset : at < 0 ? Math.max(0, offset - 1) : at + 1;
 
     const start =
-      query.range.direction === "next"
-        ? cursorOffset.value
-        : Math.max(0, cursorOffset.value - query.range.limit);
+      query.range.direction === "next" ? position : Math.max(0, position - query.range.limit);
     const end = Math.min(rows.length, start + query.range.limit);
 
     const response: PaginatedRows<TItem> = {
       rows: rows.slice(start, end),
     };
     if (end < rows.length) {
-      response.nextCursor = encodeCursor(end);
+      response.nextCursor = encodeCursor(end, idOf(rows[end - 1]!));
     }
     if (start > 0) {
-      response.prevCursor = encodeCursor(start);
+      response.prevCursor = encodeCursor(start, idOf(rows[start - 1]!));
     }
     return ok(response);
   }

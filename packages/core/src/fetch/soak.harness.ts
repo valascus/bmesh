@@ -1275,6 +1275,32 @@ export const soak = async (
     /** The user switches the live mode; back in `apply` nothing waits. */
     liveMode: () =>
       void grid.setLiveMode(grid.getSnapshot().live?.mode === "defer" ? "apply" : "defer"),
+    /** The server changes right after an apply, or while that reads blocks again, and invalidates. */
+    async invalidateAfterApply() {
+      shown = undefined;
+      askedAt = clock.t;
+      void applyPending();
+      if (rand() < 0.5) await clock.run(int(120), always);
+      const { live, queryState } = grid.getSnapshot();
+      const { top } = grid.getScroll();
+      const isShown = top === grid.getSnapshot().viewport.scrollTop;
+      if (live!.mode === "defer" && !live!.stale && queryState.kind === "success" && isShown) {
+        shown = screen();
+        scrolled = newerList = false;
+      }
+      const view = viewNow();
+      for (const row of view.slice(topRow() + int(6), topRow() + VISIBLE)) {
+        server.rows[server.rows.indexOf(row)] = { ...row, v: nextValue() };
+      }
+      const near = view[Math.min(view.length - 1, topRow() + int(VISIBLE))];
+      server.rows.push(
+        server.make((near?.pos ?? 0) + 1e-5 * rand(), config.regions, config.accounts),
+      );
+      loose = true;
+      frozen = undefined;
+      for (const o of server.observers) o.onInvalidate?.("changed");
+      if (!heard()) silent = true;
+    },
     markStale: () => grid.markStale("soak"),
     /** A patch waits for a row whose value changes again before the user scrolls to it. */
     async overtaken() {
@@ -1377,6 +1403,7 @@ export const soak = async (
           ["scroll", 20],
           ["drift", 8],
           ["overtaken", 6],
+          ["invalidateAfterApply", 6],
           ["repeated", 4],
         ] as [string, number][])
       : []),
@@ -1401,7 +1428,14 @@ export const soak = async (
   /** Read everything again: with deferred changes that is what `applyPending` is for. */
   const rereads = new Set(["revalidate", "reset", "invalidate"]);
   const groupOnly = new Set(["toggle", "toggleTwice", "expandAll", "collapseAll", "groupUpdate"]);
-  const untold = new Set(["drift", "overtaken", "repeated", "groupUpdate", "pushCounted"]);
+  const untold = new Set([
+    "invalidateAfterApply",
+    "drift",
+    "overtaken",
+    "repeated",
+    "groupUpdate",
+    "pushCounted",
+  ]);
   const bag = weights
     .filter(([name]) => !only || only.has(name))
     .filter(([name]) => !config.told || !untold.has(name))

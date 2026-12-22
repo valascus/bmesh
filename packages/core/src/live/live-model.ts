@@ -122,6 +122,10 @@ export interface DeferredLive<TRow> {
   };
   /** Live changes wait now: rows on screen keep their place and values until the app says so. */
   active(): boolean;
+  /** Live changes that come now wait. */
+  waits(): boolean;
+  /** Where the server has a loaded row by the log; -1 when the log has the row itself. */
+  placeNow(rowId: string, place: number): number;
   /** Takes what the adapter pushed; false when it is to be applied at once. */
   patches(patches: readonly LivePatch<TRow>[]): boolean;
   invalidated(): boolean;

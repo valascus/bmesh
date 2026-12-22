@@ -82,6 +82,21 @@ export const createLiveController = <TRow>(
     else lastChangeByCell.set(key, merged);
   };
 
+  /** In development: patches that break the contract of `Patch`. */
+  const report = (patches: readonly LivePatch<TRow>[]): void => {
+    if (typeof process === "undefined" || process.env.NODE_ENV === "production") return;
+    const placeOf = (rowId: string) => {
+      const at = fetch.cache?.locate(rowId).at(-1);
+      const place = at && at.block.start + at.index;
+      const now = place === undefined ? undefined : (ctx.deferred?.placeNow(rowId, place) ?? place);
+      return now === undefined || now < 0 ? undefined : { place: now, block: at!.block };
+    };
+    if (query.isGrouped() || !contradicts(patches, placeOf)) return;
+    const message =
+      "Live patches contradict each other: an index refers to the list after the patches before it, and a row that only shifts is not a move.";
+    ctx.diagnostics.warn({ kind: "contradicting-patches", message });
+  };
+
   /** The query changed while patches were queued: their positions are those of the old view. */
   let positionsLost = false;
 
@@ -168,6 +183,7 @@ export const createLiveController = <TRow>(
       // ledger before applying so getLastChange only ever reflects this flush's patches
       // and never a delta spanning earlier flush windows. (Per-(rowId,field) coalescing
       // that preserves the earliest previousValue lives in the patch queue, not here.)
+      report(patches);
       lastChangeByCell.clear();
       for (const patch of patches) applyPatchToCache(patch);
     },
@@ -209,17 +225,7 @@ export const createLiveController = <TRow>(
       if (adapterUnsubscribe || !currentAdapter.subscribe) return;
       const observer: PatchObserver<TRow> = {
         onPatches: (patches) => {
-          if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-            const placeOf = (rowId: string): number | undefined => {
-              const at = fetch.cache?.locate(rowId).at(-1);
-              return at && at.block.start + at.index;
-            };
-            if (!query.isGrouped() && contradicts(patches, placeOf)) {
-              const message =
-                "Live patches contradict each other: an index refers to the list after the patches before it, and a row that only shifts is not a move.";
-              ctx.diagnostics.warn({ kind: "contradicting-patches", message });
-            }
-          }
+          if (ctx.deferred?.waits()) report(patches);
           if (ctx.deferred?.patches(patches)) return;
           for (const p of patches) patchQueue.enqueue(p);
         },

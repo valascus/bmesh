@@ -1,6 +1,6 @@
 /**
- * Second review of the deferred live mode: every test in "defects" fails on dascode/176cd136 and
- * says what should happen. "controls" pass.
+ * Deferred live mode over the in-memory adapter, around an apply, and after failures (second review):
+ * T-LV-28 to T-LV-33.
  */
 import { describe, expect, it } from "vitest";
 import { Clock, open, prng, ROW, VISIBLE, type Item } from "../fetch/soak.harness";
@@ -106,15 +106,15 @@ const invalidate = (g: G): void => {
   for (const o of g.server.observers) o.onInvalidate?.("changed");
 };
 
-describe("review 2, controls", () => {
-  it("without the option the deleted row leaves and the rows are there", async () => {
+describe("deferred live mode: controls", () => {
+  it("T-LV-28 without the option the deleted row leaves and the rows are there", async () => {
     const g = await oneDelete({});
     expect(g.screen()).toEqual(g.screen().map(([at]) => [at, g.next[at]!.id]));
     expect(g.screen()).toHaveLength(VISIBLE);
     g.grid.destroy();
   });
   // These pass; no test of the author fails when the line they name is broken.
-  it("a row-update that waits takes the newer row of a later answer (asInList)", async () => {
+  it("T-LV-32 a row-update that waits takes the newer row of a later answer (asInList)", async () => {
     const g = await paged();
     const at = g.server.rows.findIndex((r) => r.id === "r205");
     const previousRow = g.server.rows[at]!;
@@ -127,22 +127,7 @@ describe("review 2, controls", () => {
     expect(g.grid.getCellValue("r205", "v")).toBe(2);
     g.grid.destroy();
   });
-  it("moves that only follow stay uncounted after a failed read (join)", async () => {
-    const g = await paged();
-    g.grid.markStale();
-    g.net.result = "error";
-    void g.grid.applyPending();
-    await g.clock.run(50);
-    const patches = [insert(g, "a", 2.5)];
-    for (let i = 3; i < 13; i += 1) {
-      patches.push({ kind: "row-move", rowId: `r${i}`, fromIndex: i, toIndex: i + 1 });
-    }
-    g.server.emit(patches);
-    await g.clock.run(1_000);
-    expect(live(g).pendingCount).toBe(1);
-    g.grid.destroy();
-  });
-  it("after a failed read of a grouped view nothing is placed by guess (giveBack)", async () => {
+  it("T-LV-31 after a failed read of a grouped view nothing is placed by guess (giveBack)", async () => {
     const g = await paged(400, { maxPage: 10, groupBy: ["region"] });
     g.grid.toggleGroup(g.grid.getSnapshot().rows[0]!.rowId);
     await g.clock.run(1_000);
@@ -160,14 +145,14 @@ describe("review 2, controls", () => {
   });
 });
 
-describe("review 2, defects", () => {
-  it("1a one waiting delete of the in-memory adapter: a scroll shows rows, not an error", async () => {
+describe("deferred live mode: adapters, applies and failures", () => {
+  it("T-LV-28 one waiting delete of the in-memory adapter: a scroll shows rows, not an error", async () => {
     const g = await oneDelete({ live: deferredLive() });
     expect(g.grid.getSnapshot().queryState.kind).toBe("success");
     expect(g.screen()).toHaveLength(VISIBLE);
     g.grid.destroy();
   });
-  it("1b and after applyPending the screen is the server's", async () => {
+  it("T-LV-28 and after applyPending the screen is the server's", async () => {
     const g = await oneDelete({ live: deferredLive() });
     const done = g.grid.applyPending();
     await g.clock.run(3_000);
@@ -176,7 +161,7 @@ describe("review 2, defects", () => {
     expect(g.screen()).toHaveLength(VISIBLE);
     g.grid.destroy();
   });
-  it("1c a few changes in one push: rows that are shown are in the place they had", async () => {
+  it("T-LV-28 a few changes in one push: rows that are shown are in the place they had", async () => {
     const wrong: string[] = [];
     for (let seed = 1; seed <= 60; seed += 1) {
       const rand = prng(seed);
@@ -209,14 +194,14 @@ describe("review 2, defects", () => {
     }
     expect(wrong).toEqual([]);
   });
-  it("2 one insert at the top of 8000 rows is one pending change", async () => {
+  it("T-LV-28 one insert at the top of 8000 rows is one pending change", async () => {
     const g = await inMemory(8_000, { live: deferredLive() });
     g.adapter.setData([{ id: "new", n: -1 }, ...g.rows]);
     expect(g.grid.getSnapshot().live!.pendingCount).toBe(1);
     g.grid.destroy();
   });
 
-  it("3a an invalidate in the frame after an apply waits", async () => {
+  it("T-LV-29 an invalidate in the frame after an apply waits", async () => {
     const g = await paged();
     await g.scroll(100);
     g.server.emit([insert(g, "a", -1)]);
@@ -229,7 +214,7 @@ describe("review 2, defects", () => {
     expect(painted(g)).toEqual(before);
     g.grid.destroy();
   });
-  it("3b a change after applyPending has resolved, while blocks are read again, waits", async () => {
+  it("T-LV-29 a change after applyPending has resolved, while blocks are read again, waits", async () => {
     const g = await paged();
     await g.scroll(100);
     g.server.emit([insert(g, "a", -1)]);
@@ -245,7 +230,7 @@ describe("review 2, defects", () => {
     g.grid.destroy();
   });
 
-  it("4 a row that a torn applyPending lost: the list is marked", async () => {
+  it("T-LV-30 a row that a torn applyPending lost: the list is marked", async () => {
     const g = await paged(400, { maxPage: 10 });
     await g.scroll(100);
     g.grid.markStale();
@@ -262,7 +247,7 @@ describe("review 2, defects", () => {
     g.grid.destroy();
   });
 
-  it("5 apply mode goes on after a failed read, once everything was read again", async () => {
+  it("T-LV-31 apply mode goes on after a failed read, once everything was read again", async () => {
     const g = await paged(100);
     g.grid.markStale();
     g.net.result = "error";
@@ -277,7 +262,7 @@ describe("review 2, defects", () => {
     expect(g.grid.getCellValue("r2", "v")).toBe(6);
     g.grid.destroy();
   });
-  it("6 stop and start: the mark stays when the rows could not be read", async () => {
+  it("T-LV-31 stop and start: the mark stays when the rows could not be read", async () => {
     const g = await paged(100);
     g.server.emit([set(g, "r1", 5), remove(g, "r3")]);
     g.grid.stop();
@@ -288,7 +273,7 @@ describe("review 2, defects", () => {
     expect(live(g).stale).toBe(true);
     g.grid.destroy();
   });
-  it("7 a value between two changes of a cell is not shown as the old one", async () => {
+  it("T-LV-32 a value between two changes of a cell is not shown as the old one", async () => {
     const g = await paged();
     const first = set(g, "r205", 1);
     const at = g.server.rows.findIndex((r) => r.id === "r205");
@@ -299,6 +284,133 @@ describe("review 2, defects", () => {
     g.server.emit([set(g, "r205", 2)]);
     await g.scroll(200);
     expect(g.grid.getCellValue("r205", "v")).toBe(0);
+    g.grid.destroy();
+  });
+
+  it("T-LV-30 a row that two pages of a refresh have, without a count: it is read again", async () => {
+    const g = await paged(400, { maxPage: 10, count: "none" });
+    for (let top = 10; top <= 60; top += 10) await g.scroll(top);
+    const delays = [50, 300];
+    Object.defineProperty(g.net, "ms", { get: () => delays.shift() ?? 100 });
+    g.net.late = true;
+    g.grid.markStale();
+    void g.grid.applyPending();
+    await g.clock.run(150);
+    insert(g, "new", -1); // the adapter does not tell
+    await g.clock.run(5_000);
+    expect(live(g).stale).toBe(false);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
+  it("T-LV-31 a newer list that fails in part does not land in part", async () => {
+    const g = await paged(400, { maxPage: 10 });
+    invalidate(g);
+    for (let i = 0; i < 400; i += 1) set(g, `r${i}`, 9);
+    let asked = 0;
+    // One of the pages fails: rows of two states of the server must not be on screen together.
+    Object.defineProperty(g.net, "result", {
+      get: () => ((asked += 1) === 2 ? "error" : "ok"),
+    });
+    await g.scroll(36);
+    const values = new Set(
+      painted(g)
+        .filter((text) => !text.includes("#"))
+        .map((text) => text.split("=")[1]),
+    );
+    expect(values.size).toBeLessThan(2);
+    expect(live(g).stale).toBe(true);
+    void g.grid.applyPending();
+    await g.clock.run(2_000);
+    expect(live(g).stale).toBe(false);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
+  it("T-LV-31 a sort that fails keeps the mark and what waits", async () => {
+    const g = await paged(100);
+    g.server.emit([set(g, "r1", 5), remove(g, "r3")]);
+    g.net.result = "error";
+    g.grid.setSort([{ field: "n", direction: "desc" }]);
+    await g.clock.run(2_000);
+    expect(live(g)).toMatchObject({ stale: true, pendingCount: 2 });
+    g.net.result = "ok";
+    g.grid.retry();
+    await g.clock.run(2_000);
+    expect(live(g).stale).toBe(false);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
+  /** What `InMemoryAdapter` sent before the contract: old and new places, and shifts as moves. */
+  const oldStyle = (before: readonly R[], after: readonly R[]): LivePatch<R>[] => {
+    const places = new Map(after.map((row, i) => [row.id, i]));
+    const patches: LivePatch<R>[] = [];
+    before.forEach((row, index) => {
+      if (!places.has(row.id)) patches.push({ kind: "row-delete", rowId: row.id, row, index });
+    });
+    before.forEach((row, fromIndex) => {
+      const toIndex = places.get(row.id);
+      if (toIndex !== undefined && toIndex !== fromIndex)
+        patches.push({ kind: "row-move", rowId: row.id, fromIndex, toIndex });
+    });
+    return patches;
+  };
+  for (const how of ["scroll", "apply", "refresh"] as const) {
+    it(`T-LV-33 patches that contradict each other: ${how} leads to the rows of the server`, async () => {
+      const g = await inMemory(3_000, { live: deferredLive() });
+      const warnings: string[] = [];
+      g.grid.diagnostics.subscribeWarnings((w) => warnings.push(w.kind));
+      const observers: { onPatches?: (patches: readonly LivePatch<R>[]) => void }[] = [];
+      const quiet = new InMemoryAdapter<R>({
+        rows: g.rows,
+        columns: [{ id: "n", field: "n", type: "number" }],
+        getRowId: (r) => r.id,
+      });
+      const { subscribe: _, ...rest } = quiet;
+      g.grid.setAdapter({
+        ...rest,
+        capabilities: quiet.capabilities,
+        columns: quiet.columns,
+        getRows: (query, ctx) => quiet.getRows(query, ctx),
+        subscribe: (observer) => {
+          observers.push(observer as never);
+          return () => {};
+        },
+      });
+      await g.clock.run(1_000);
+      const next = g.rows.filter(({ id }) => id !== "r280");
+      quiet.setData(next);
+      for (const o of observers) o.onPatches?.(oldStyle(g.rows, next));
+      expect(warnings).toContain("contradicting-patches");
+      if (how === "scroll") await g.scroll(2_277);
+      else {
+        await g.scroll(270);
+        if (how === "apply") void g.grid.applyPending();
+        else g.grid.refresh();
+        await g.clock.run(3_000);
+        expect(g.grid.getSnapshot().live!.stale).toBe(false);
+        expect(g.screen().map(([, id]) => id)).toEqual(g.screen().map(([at]) => next[at]!.id));
+      }
+      expect(g.grid.getSnapshot().queryState.kind).toBe("success");
+      expect(g.screen()).toHaveLength(VISIBLE);
+      expect(g.screen().filter(([, id]) => id.startsWith("("))).toEqual([]);
+      g.grid.destroy();
+    });
+  }
+
+  it("T-LV-33 an apply reads again after a failure, and clears the error", async () => {
+    const g = await paged(400);
+    g.net.result = "error";
+    g.grid.refresh({ mode: "reset" });
+    await g.clock.run(1_000);
+    expect(g.grid.getSnapshot().queryState).toMatchObject({ blockError: { kind: "network" } });
+    g.net.result = "ok";
+    const done = g.grid.applyPending();
+    await g.clock.run(1_000);
+    expect((await done).ok).toBe(true);
+    expect(g.grid.getSnapshot().queryState.kind).toBe("success");
+    expect(g.problems()).toEqual([]);
     g.grid.destroy();
   });
 });

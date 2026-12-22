@@ -649,8 +649,16 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const all: readonly WaitingPatch<TRow>[] = [...waiting.values.values(), ...waiting.log].sort(
       (a, b) => a.issued - b.issued,
     );
+    // A move does not bring its row: one that is not loaded cannot be put in its place.
+    const lacksRow = waiting.log.some(
+      ({ patch }) =>
+        patch.kind === "row-move" &&
+        !added.has(patch.rowId) &&
+        fetch.blockCache.row(patch.rowId) === undefined,
+    );
     const again =
       hasError ||
+      lacksRow ||
       !!taken ||
       waiting.reread !== undefined ||
       bandsHeld ||
@@ -767,6 +775,9 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     return viewBlocks().find(({ error }) => error)?.error;
   };
 
+  /** In `apply` mode only behind what waits still: an older value must not come after a newer one. */
+  const waits = (): boolean => mode === "defer" || running !== undefined || !isEmpty(waiting);
+
   // ─── Highlights with an end ──────────────────────────────────────────────────
   const timed = new Map<string, Map<string, object>>();
   const highlight: DeferredLive<TRow>["api"]["highlight"] = (rowIds, className, o) => {
@@ -807,9 +818,13 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     page,
     stops,
     settled,
+    waits,
+    placeNow: (rowId, place) =>
+      taken || waiting.log.some(({ patch }) => patch.rowId === rowId)
+        ? -1
+        : toServer(waiting.log, place, place + 1).from,
     patches(list) {
-      // In `apply` mode only behind what still waits: an older value must not come after a newer one.
-      if (mode === "apply" && !running && isEmpty(waiting)) return false;
+      if (!waits()) return false;
       for (const patch of list) wait(patch);
       const { values, log } = waiting;
       if (waiting.reread !== "invalidate" && values.size + log.length > maxPending) {
@@ -828,7 +843,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       return true;
     },
     invalidated() {
-      if (mode === "apply" && !running && isEmpty(waiting)) return false;
+      if (!waits()) return false;
       certain = false;
       readAgain("invalidate");
       if (mode === "apply" && !taken) void applyPending();

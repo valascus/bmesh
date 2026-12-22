@@ -230,8 +230,9 @@ describe("deferred live mode", () => {
     const g = await openLive();
     g.server.emit([set(g, "r1", 5), insert(g, "new", 0.5)]);
     g.grid.setSort([{ field: "n", direction: "desc" }]);
-    expect(live(g)).toMatchObject({ stale: false, pendingCount: 0 });
+    expect(live(g).stale).toBe(true); // until the answer is here
     await g.clock.run(1_000);
+    expect(live(g)).toMatchObject({ stale: false, pendingCount: 0 });
     expect(g.problems()).toEqual([]);
     g.server.emit([set(g, "r2", 5)]);
     g.grid.setSort(undefined);
