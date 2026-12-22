@@ -755,7 +755,7 @@ export const createFetchScheduler = <TRow>(
         ? patch.index < (total ?? view.reached)
         : patch.kind === "row-insert" && (total !== undefined || patch.index <= view.reached);
     if (edit.total !== 0 && counted && hasData()) {
-      shiftExtent(view, edit.total, flights.stamp(), edit.block !== undefined);
+      shiftExtent(view, edit.total, flights.stamp(), edit.sure === true);
     } else if (edit.total === 0 && patch.kind !== "row-move" && view.end !== undefined) {
       // An answer brought the change already. It may have been a full page, which tells no new end.
       shiftExtent(view, 0, view.asOf, false);

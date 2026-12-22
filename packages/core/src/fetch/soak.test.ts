@@ -106,4 +106,21 @@ describe("Soak", () => {
       expect(failures.join("\n")).toBe("");
     }, 120_000);
   }
+
+  // Seeds that found a defect, at 100 steps.
+  const found: readonly (readonly [string, number])[] = [
+    ["flat offset, detail rows", 1002],
+    ["extended: flat offset, no count", 7084],
+    ["extended: flat offset, no count", 20167],
+    ["extended: flat cursor, shared scheduler", 20086],
+    ["extended: two levels, no count", 5107],
+    ["extended: two levels, no count", 7002],
+    ["extended: two levels, inline children", 40134],
+    ["extended: three levels, approximate count", 40071],
+  ];
+  for (const [name, seed] of env.SOAK_SEEDS === undefined ? found : []) {
+    it(`${name}: seed ${seed} stays fixed`, async () => {
+      expect((await soak(configs[name]!, seed, 100)).failure).toBeUndefined();
+    });
+  }
 });
