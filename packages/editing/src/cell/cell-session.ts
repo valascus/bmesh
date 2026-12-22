@@ -311,6 +311,8 @@ interface Cell<TRow> {
   failed: (Commit & { readonly message: string; readonly refused: boolean }) | undefined;
   saved: Saved | undefined;
   doubt: Doubt | undefined;
+  /** Since when a save that got no clear answer may have been stored. */
+  unsureSince: number | undefined;
 }
 
 type Lost = { -readonly [K in keyof HiddenEdit]: HiddenEdit[K] } & {
@@ -515,6 +517,7 @@ export const createEditSession = <TRow>(
         failed: undefined,
         saved: undefined,
         doubt: undefined,
+        unsureSince: undefined,
       };
       cells.set(key, cell);
     }
@@ -527,6 +530,9 @@ export const createEditSession = <TRow>(
     if (column.kind !== "schema") return undefined;
     return getColumnValue(column.column, row);
   };
+
+  const textIn = (cell: Pick<Cell<TRow>, "column" | "rules">, row: TRow): string =>
+    cell.rules.format(valueIn(cell, row), row, context());
 
   // ── What the server has ──
 
@@ -576,6 +582,12 @@ export const createEditSession = <TRow>(
     let isPushNeeded = false;
     for (const cell of cellsOf(rowId)) {
       const { saved, doubt: doubted } = cell;
+      if (cell.unsureSince !== undefined && cell.unsureSince < startedAt) {
+        cell.unsureSince = undefined;
+        if (cell.failed !== undefined) cell.failed = { ...cell.failed, refused: true };
+        // The grid may drop this answer; the session keeps what it said.
+        if (cell.doubt === undefined) setSaved(cell, valueIn(cell, row), textIn(cell, row));
+      }
       const value = valueIn(cell, row);
       const text = cell.rules.format(value, row, context());
       if (saved !== undefined && saved.at < startedAt) {
@@ -766,6 +778,7 @@ export const createEditSession = <TRow>(
       if (options.afterEdit === "move" ? !channel.isLive() : isLeaving) toMove.set(rowId, row);
       if (options.afterEdit !== "move") held.add(rowId);
       cell.doubt = undefined;
+      cell.unsureSince = undefined;
       setSaved(cell, value, text);
       push(rowId, row);
       for (const field of doubts) {
@@ -810,13 +823,14 @@ export const createEditSession = <TRow>(
 
     const failed = (error: unknown): void => {
       cell.flying = undefined;
+      if (!isRefusal(error)) cell.unsureSince = ledger.tick();
       const follower = next(commit.previous);
       if (follower !== undefined) {
         fly(cell, follower); // the newer value decides
         return;
       }
       const message = failureText(error);
-      cell.failed = { ...commit, message, refused: isRefusal(error) };
+      cell.failed = { ...commit, message, refused: cell.unsureSince === undefined };
       announce(isShown(rowId, columnId) ? message : `${cell.label}: ${message}`);
       changed(rowId, columnId);
     };
@@ -826,7 +840,7 @@ export const createEditSession = <TRow>(
       if (error !== undefined) {
         entry.phase = "error";
         entry.message = failureText(error.reason);
-        entry.isUnsure = !isRefusal(error.reason);
+        entry.isUnsure = cell.unsureSince !== undefined || !isRefusal(error.reason);
         announce(`${entry.label}: ${entry.message}`);
         notify();
         return;
@@ -1206,7 +1220,7 @@ export const createEditSession = <TRow>(
       }
       if (top && (cell.draft ?? cell.next ?? cell.failed) !== undefined) {
         const entry = unsent(cell, top);
-        entry.isUnsure = cell.failed?.refused === false;
+        entry.isUnsure = cell.unsureSince !== undefined;
         if (entry.phase === "saving") entry.phase = "draft"; // it waited, and is not sent any more
         lost.set(entry.id, entry);
         isLoss = true;
@@ -1218,6 +1232,7 @@ export const createEditSession = <TRow>(
         failed: undefined,
         saved: undefined,
         doubt: undefined,
+        unsureSince: undefined,
       });
       changed(cell.rowId, cell.columnId);
     }
@@ -1235,7 +1250,7 @@ export const createEditSession = <TRow>(
       ledger.note(patch);
       const rowId = rowOfPatch(patch);
       if (patch.kind === "row-delete" && !inserted.has(patch.rowId)) rowRemoved(patch.rowId);
-      else if (rowId !== undefined && ledger.isTracked(rowId)) valueSaid(rowId);
+      else if (rowId !== undefined && ledger.isTracked(rowId)) valueSaid(patch);
       if (!hasToWait(patch)) passed.push(patch);
       else if (waiting.length < MAX_WAITING_PATCHES) waiting.push(patch);
       else overflow = true;
@@ -1243,16 +1258,32 @@ export const createEditSession = <TRow>(
     return passed;
   };
 
-  /** A patch changed a row with edits: what is shown for a saved cell follows it. */
-  const valueSaid = (rowId: string): void => {
-    const row = ledger.latest(rowId);
-    if (row === undefined) return;
+  /** A patch came for a row with edits: what is known of a saved cell follows it. */
+  const valueSaid = (patch: LivePatch<TRow>): void => {
+    if (
+      patch.kind !== "cell-update" &&
+      patch.kind !== "row-update" &&
+      patch.kind !== "row-insert"
+    ) {
+      return;
+    }
+    const { rowId } = patch;
     for (const cell of cellsOf(rowId)) {
-      const { saved } = cell;
-      const value = valueIn(cell, row);
-      if (saved === undefined || cell.rules.same(value, saved.value)) continue;
-      saved.value = value;
-      saved.text = cell.rules.format(value, row, context());
+      const { saved, rules } = cell;
+      if (saved === undefined) continue;
+      // Only what the patch changes: the rest of its row can be from before the save.
+      let row: TRow | undefined;
+      if (patch.kind === "row-insert") row = patch.row;
+      else if (patch.kind === "row-update") {
+        const isSame = rules.same(valueIn(cell, patch.previousRow), valueIn(cell, patch.row));
+        if (!isSame) row = patch.row;
+      } else if (patch.field === fieldOf(cell.column)) {
+        row = { ...(ledger.latest(rowId) ?? {}), [patch.field]: patch.value } as TRow;
+      }
+      if (row === undefined || rules.same(valueIn(cell, row), saved.value)) continue;
+      saved.value = valueIn(cell, row);
+      saved.text = textIn(cell, row);
+      settleCell(cell);
       changed(rowId, cell.columnId);
     }
     if (open?.rowId === rowId) rowChanged();

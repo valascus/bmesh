@@ -565,6 +565,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     () => {
       grouped = next(2) === 0;
       log.push(`group ${grouped}`);
+      arriving = []; // core reads the rows again instead of applying these
       h.api.setGroupBy(grouped ? ([{ field: "status" }] as never) : []);
       if (next(2) === 0) h.api.expandAllGroups();
     },
