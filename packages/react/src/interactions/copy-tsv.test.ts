@@ -1,3 +1,4 @@
+import { Sel } from "@bmesh/core";
 import { describe, expect, it, vi } from "vitest";
 import type {
   GridApi,
@@ -46,7 +47,7 @@ const snapshot = (overrides: Partial<GridSnapshot<Row>> = {}): GridSnapshot<Row>
     totalWidth: 500,
   },
   highlights: new Map(),
-  selection: { kind: "explicit", rowIds: new Set() },
+  selection: Sel.fromIds([]),
   ...overrides,
 });
 

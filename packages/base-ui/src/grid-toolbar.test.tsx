@@ -1,3 +1,4 @@
+import { Sel } from "@bmesh/core";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot, NormalizedColumn } from "@bmesh/core";
@@ -38,7 +39,7 @@ const snapshot: GridSnapshot<Row> = {
   },
   highlights: new Map(),
   columnFilters: { id: { op: "contains", value: "1" } },
-  selection: { kind: "explicit", rowIds: new Set() },
+  selection: Sel.fromIds([]),
 };
 
 afterEach(() => cleanup());

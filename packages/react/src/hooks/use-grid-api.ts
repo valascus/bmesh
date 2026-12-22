@@ -1,5 +1,11 @@
 import { useLayoutEffect, useState } from "react";
-import { createGrid, type CreateGridOptions, type GridApi } from "@bmesh/core";
+import {
+  createGrid,
+  defaultSelectionPolicy,
+  scopedSelection,
+  type CreateGridOptions,
+  type GridApi,
+} from "@bmesh/core";
 import { attachDensityLook } from "../rendering/look";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import {
@@ -169,7 +175,11 @@ const splitOptions = <TRow>(options: UseGridApiOptions<TRow>) => {
 const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> => {
   const { gridOptions, channel } = splitOptions(options);
   // Side-effect free (INV-2): the grid is started by the layout effect, never during render.
-  const api = createGrid<TRow>({ ...gridOptions, enabled: false });
+  const api = createGrid<TRow>({
+    selection: scopedSelection(options.selectionPolicy),
+    ...gridOptions,
+    enabled: false,
+  });
   initGridOptions(api, channel);
   attachDensityLook(api); // controlled density/look -> core's density host (P2 stream d)
   if (options.initialViewState !== undefined) {
@@ -217,6 +227,13 @@ const readOnceKey = (value: unknown): string => {
  */
 const syncChannelOptions = <TRow>(api: GridApi<TRow>, options: UseGridApiOptions<TRow>): void => {
   const channel = gridOptionsOf(api);
+  const { selectionPolicy } = options;
+  if (
+    selectionPolicy !== undefined &&
+    structuralKey(selectionPolicy) !== structuralKey(channel.get("selectionPolicy"))
+  ) {
+    api.setSelectionPolicy({ ...defaultSelectionPolicy, ...selectionPolicy });
+  }
   for (const name of CONTROLLED_OPTIONS) channel.applyControlled(name, options[name] as never);
   const latest: Record<string, unknown> = {};
   for (const name of LATEST_REF_OPTIONS) latest[name] = options[name];

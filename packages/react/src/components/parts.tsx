@@ -46,7 +46,6 @@ import {
   formatLoadedRowsAnnouncement,
   formatLoadingAnnouncement,
   formatRangeSelectedAnnouncement,
-  getSelectedRowCount,
   rangeCellCount,
 } from "../interactions/live-announcements";
 import { useLongPressContextMenu } from "../interactions/long-press";
@@ -408,26 +407,25 @@ const useAnnouncements = <TRow,>(
     });
     const unsubscribeSelection = api.events.selectionChange.subscribe((event) => {
       const current = api.getSnapshot();
-      if (event.selection.kind === "explicit" && event.selection.ranges?.[0]) {
-        debounced.announce(
-          formatRangeSelectedAnnouncement(
-            rangeCellCount(
-              event.selection.ranges[0],
-              current.rowIdByIndex,
-              getVisibleColumnIds(current),
-            ),
-            { messages: current.messages, locale: current.locale },
-          ),
-        );
-        return;
-      }
+      const count = api.getSelectionCount();
       debounced.announce(
         formatLiveAnnouncement(
           {
             kind: "selectedRows",
-            rowCount: getSelectedRowCount(event.selection, current.totalCount),
-            allMatching: event.selection.kind === "all-matching",
+            rowCount: count.precision === "unknown" ? undefined : count.value,
+            allMatching: event.selection.base === "all",
           },
+          { messages: current.messages, locale: current.locale },
+        ),
+      );
+    });
+    const unsubscribeRanges = api.events.cellRangesChange.subscribe(({ cellRanges }) => {
+      const range = cellRanges[0];
+      if (range === undefined) return;
+      const current = api.getSnapshot();
+      debounced.announce(
+        formatRangeSelectedAnnouncement(
+          rangeCellCount(range, current.rowIdByIndex, getVisibleColumnIds(current)),
           { messages: current.messages, locale: current.locale },
         ),
       );
@@ -435,6 +433,7 @@ const useAnnouncements = <TRow,>(
     return () => {
       unsubscribeSort();
       unsubscribeSelection();
+      unsubscribeRanges();
       debounced.cancel();
     };
   }, [api, announce]);

@@ -14,7 +14,7 @@ import { dirname, resolve } from "node:path";
 import { act, cleanup, render } from "@testing-library/react";
 import { useLayoutEffect, useState } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createGrid, interactionOf, type GridApi } from "@bmesh/core";
+import { Sel, createGrid, interactionOf, type GridApi } from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
 import { columnBudgetFor, mainPrefixOf, visibleColumnRange } from "../components/horizontal-window";
 import { useGridApi } from "../hooks/use-grid-api";
@@ -708,7 +708,7 @@ describe("P2 render layer gates (INV-9)", () => {
     }
     // The drag did select a multi-cell range (the test is not vacuous).
     const selection = api.getSnapshot().selection;
-    expect(selection.kind === "explicit" ? (selection.ranges?.length ?? 0) : 0).toBeGreaterThan(0);
+    expect(selection.base === "none" ? (selection.ranges?.length ?? 0) : 0).toBeGreaterThan(0);
     await act(async () => fire("pointerup", cellEl(c, "account"), 150, 130));
     await settle();
   });
@@ -936,7 +936,7 @@ describe("P2 render layer gates (INV-9)", () => {
     const ids = api.getSnapshot().rows.map((row) => row.rowId);
     const styled = ids[3]!;
     await act(async () => {
-      api.setSelection({ kind: "explicit", rowIds: new Set([styled]) });
+      api.setSelection(Sel.fromIds([styled]));
       api.highlight([styled], "side-token");
       interactionOf(api).setOpenRow(styled, "api");
     });
@@ -971,7 +971,7 @@ describe("P2 render layer gates (INV-9)", () => {
 
     // Clearing every facet removes every owned class and attribute from the live row.
     await act(async () => {
-      api.setSelection({ kind: "explicit", rowIds: new Set() });
+      api.setSelection(Sel.fromIds([]));
       api.clearHighlight("side-token");
       interactionOf(api).setOpenRow(undefined, "api");
     });

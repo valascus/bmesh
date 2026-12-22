@@ -5,6 +5,7 @@
  */
 import { act, cleanup, render } from "@testing-library/react";
 import {
+  Sel,
   createGrid,
   gridError,
   InMemoryAdapter,
@@ -195,7 +196,7 @@ describe("flat rows with unchanged ids", () => {
   it("keeps the elements, focus, selection and highlights", async () => {
     const t = await setup();
     act(() => {
-      t.api.setSelection({ kind: "explicit", rowIds: new Set(["r1"]) });
+      t.api.setSelection(Sel.fromIds(["r1"]));
       t.api.highlight(["r1"], "flagged");
       t.api.focusCell("r1", "name");
     });

@@ -1,3 +1,4 @@
+import { Sel } from "@bmesh/core";
 import { cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { useSelectionBanner } from "./use-selection-banner";
@@ -6,7 +7,7 @@ afterEach(() => cleanup());
 
 const makeApi = (overrides: Record<string, unknown> = {}) => {
   const snapshot = {
-    selection: { kind: "explicit", rowIds: new Set(["0", "1"]) },
+    selection: Sel.fromIds(["0", "1"]),
     totalCount: 1000,
     rowIdByIndex: ["0", "1"],
     messages: {},
@@ -63,7 +64,7 @@ describe("useSelectionBanner", () => {
 
   it("reports isAllMatching and a Clear action when already escalated", () => {
     const api = makeApi({
-      selection: { kind: "all-matching", scope: {}, excludedRowIds: new Set() },
+      selection: Sel.selectAll(Sel.empty({}, [])),
     });
     const { result } = renderHook(() => useSelectionBanner(api));
     expect(result.current.isAllMatching).toBe(true);

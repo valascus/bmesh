@@ -12,7 +12,6 @@ import {
   type GridSnapshot,
   type RangeSelection,
   type ResolvedInteractionOptions,
-  type Selection,
 } from "@bmesh/core";
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { useEffect, useMemo, useRef } from "react";
@@ -40,13 +39,9 @@ import {
   formatLiveAnnouncement,
 } from "./live-announcements";
 import {
-  clearRangeSelection,
-  clearSelectionWithEscape,
-  dragRangeSelection,
-  extendRangeSelection,
+  extendCellRange,
   extendRowSelection,
   replaceRowSelection,
-  startRangeSelection,
   toggleRowSelection,
 } from "./selection-reducer";
 import { getVisibleColumnIds } from "./visible-cell-navigation";
@@ -174,17 +169,14 @@ const isDetailExpanded = <TRow>(api: GridApi<TRow>, rowId: string): boolean =>
 
 const selectedRangeForCopy = <TRow>(api: GridApi<TRow>): RangeSelection | undefined => {
   const snapshot = api.getSnapshot();
-  if (snapshot.selection.kind === "explicit" && snapshot.selection.ranges?.[0]) {
-    return snapshot.selection.ranges[0];
-  }
+  if (snapshot.cellRanges?.[0]) return snapshot.cellRanges[0];
   const focused = snapshot.focusedCell;
   if (!focused) return undefined;
   return { anchor: focused, focus: focused };
 };
 
-const hasMultiCellRange = <TRow>(selection: Selection<TRow>): boolean =>
-  selection.kind === "explicit" &&
-  (selection.ranges ?? []).some(
+const hasMultiCellRange = (ranges: readonly RangeSelection[] | undefined): boolean =>
+  (ranges ?? []).some(
     (range) =>
       range.anchor.rowId !== range.focus.rowId || range.anchor.columnId !== range.focus.columnId,
   );
@@ -274,22 +266,16 @@ export const createGridInteractions = <TRow>(
     }
   };
 
+  /** §8.4.11: every matching row in one step; the loaded rows when the adapter cannot do that. */
   const selectAllMatching = (): void => {
-    const snapshot = api.getSnapshot();
-    const rowIds = selectableDataRowIds(api);
-    const sel = snapshot.selection;
-    const allLoadedSelected =
-      sel.kind === "explicit" && rowIds.length > 0 && rowIds.every((id) => sel.rowIds.has(id));
-    if (allLoadedSelected || sel.kind === "all-matching") {
-      if (api.getCapabilities().selectAllAcrossPages) api.selectAllMatching();
+    if (api.getCapabilities().selectAllAcrossPages) {
+      api.selectAllMatching();
       return;
     }
-    const current = sel.kind === "explicit" ? sel : undefined;
-    api.setSelection({
-      kind: "explicit",
-      rowIds: new Set(rowIds),
-      ...(current?.ranges ? { ranges: current.ranges } : {}),
-      ...(rowIds[0] ? { rowAnchorId: rowIds[0] } : {}),
+    const rowIds = selectableDataRowIds(api);
+    api.selectRows(rowIds, {
+      replace: true,
+      ...(rowIds[0] !== undefined ? { anchorId: rowIds[0] } : {}),
     });
   };
 
@@ -454,9 +440,9 @@ export const createGridInteractions = <TRow>(
         }
         if (next === undefined) return;
         if (command.extend && next.kind === "cell" && target.kind === "cell") {
-          api.setSelection(
-            extendRangeSelection(
-              snapshot.selection,
+          api.setCellRanges(
+            extendCellRange(
+              snapshot.cellRanges,
               { rowId: next.rowId, columnId: next.columnId },
               { rowId: target.rowId, columnId: target.columnId },
             ),
@@ -482,7 +468,7 @@ export const createGridInteractions = <TRow>(
         return;
       case "toggle-row-selection":
         if (target.kind === "cell" && isDataRow(target.rowId)) {
-          api.setSelection(toggleRowSelection(snapshot.selection, target.rowId));
+          toggleRowSelection(api, target.rowId);
         }
         return;
       case "toggle-group-selection":
@@ -493,11 +479,7 @@ export const createGridInteractions = <TRow>(
         return;
       case "range-from-anchor":
         if (target.kind === "cell" && isDataRow(target.rowId)) {
-          api.setSelection(
-            extendRowSelection(snapshot.selection, target.rowId, (anchorId, focusId) =>
-              api.getRowRangeIds(anchorId, focusId),
-            ),
-          );
+          extendRowSelection(api, target.rowId);
         }
         return;
       case "expand-group":
@@ -531,12 +513,8 @@ export const createGridInteractions = <TRow>(
         copySelection();
         return;
       case "escape": {
-        const selection = snapshot.selection;
-        if (command.clear === "range-then-selection") {
-          api.setSelection(clearSelectionWithEscape(selection));
-        } else if (selection.kind === "explicit" && (selection.ranges?.length ?? 0) > 0) {
-          api.setSelection(clearRangeSelection(selection));
-        }
+        if ((snapshot.cellRanges?.length ?? 0) > 0) api.setCellRanges([]);
+        else if (command.clear === "range-then-selection") api.clearSelection();
         return;
       }
       case "open-column-menu": {
@@ -703,23 +681,15 @@ export const createGridInteractions = <TRow>(
     const mode = policy().rowClick;
     if (mode === "open") {
       // §8.17.1 exclusions: Shift, double-click, interactive target, a multi-cell range.
-      if (!event.shiftKey && event.detail <= 1 && !hasMultiCellRange(snapshot.selection)) {
+      if (!event.shiftKey && event.detail <= 1 && !hasMultiCellRange(snapshot.cellRanges)) {
         interactionOf(api).setOpenRow(rowId, "click");
       }
     } else if (mode === "replace") {
-      if (event.shiftKey) {
-        api.setSelection(
-          extendRowSelection(snapshot.selection, rowId, (anchorId, focusId) =>
-            api.getRowRangeIds(anchorId, focusId),
-          ),
-        );
-      } else if (event.ctrlKey || event.metaKey) {
-        api.setSelection(toggleRowSelection(snapshot.selection, rowId));
-      } else {
-        api.setSelection(replaceRowSelection(snapshot.selection, rowId));
-      }
+      if (event.shiftKey) extendRowSelection(api, rowId);
+      else if (event.ctrlKey || event.metaKey) toggleRowSelection(api, rowId);
+      else replaceRowSelection(api, rowId);
     } else if (mode === "toggle") {
-      api.setSelection(toggleRowSelection(snapshot.selection, rowId));
+      toggleRowSelection(api, rowId);
     }
     api._notifyRowClick(rowId, {
       shift: event.shiftKey,
@@ -742,15 +712,13 @@ export const createGridInteractions = <TRow>(
     const dy = event.clientY - pending.startY;
     if (!pending.dragging && Math.hypot(dx, dy) <= 3) return;
     pending.dragging = true;
-    api.setSelection(dragRangeSelection(api.getSnapshot().selection, pending.anchor, cell));
+    api.setCellRanges([{ anchor: pending.anchor, focus: cell }]);
   };
   const pointerUp = (cell: CellRef): void => {
     if (!pending) return;
-    const selection = pending.dragging
-      ? dragRangeSelection(api.getSnapshot().selection, pending.anchor, cell)
-      : startRangeSelection(api.getSnapshot().selection, pending.anchor);
+    const { anchor, dragging } = pending;
     pending = undefined;
-    api.setSelection(selection);
+    api.setCellRanges([{ anchor, focus: dragging ? cell : anchor }]);
     focus.moveTo({ kind: "cell", ...cell }, { scroll: false });
   };
 
@@ -829,12 +797,11 @@ export const createGridInteractions = <TRow>(
         if (element?.closest('[role="columnheader"]')) return; // the header cell handles it
         const cell = cellRefOf(event.target);
         if (cell === undefined || !isDataRow(cell.rowId)) return;
-        const selection = api.getSnapshot().selection;
         if (
           policy().contextMenuSelection === "select-if-unselected" &&
-          !(selection.kind === "explicit" ? selection.rowIds.has(cell.rowId) : true)
+          !api.isRowSelected(cell.rowId)
         ) {
-          api.setSelection(replaceRowSelection(selection, cell.rowId));
+          replaceRowSelection(api, cell.rowId);
         }
         const cellElement = focus.elementOf({ kind: "cell", ...cell });
         const rect = cellElement?.getBoundingClientRect();

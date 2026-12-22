@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Sel } from "@bmesh/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot } from "@bmesh/core";
@@ -37,7 +38,7 @@ const snapshot: GridSnapshot<Row> = {
     totalWidth: 800,
   },
   highlights: new Map(),
-  selection: { kind: "explicit", rowIds: new Set() },
+  selection: Sel.fromIds([]),
 };
 
 const interactions: GridInteractionHandlers = {

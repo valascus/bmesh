@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  Sel,
   isRowSelected,
   type GridApi,
   type GridSnapshot,
@@ -48,7 +49,7 @@ const makeSnapshotBase = (): GridSnapshot<Row> => ({
     totalWidth: 120,
   },
   highlights: new Map(),
-  selection: { kind: "explicit" as const, rowIds: new Set<string>() } as Selection<Row>,
+  selection: Sel.fromIds([]) as Selection<Row>,
 });
 
 const makeSnapshot = (overrides: Partial<ReturnType<typeof makeSnapshotBase>> = {}) => ({
@@ -96,7 +97,7 @@ const cellStateFor = (
   isFocused: snapshot.focusedCell?.rowId === "r1" && snapshot.focusedCell.columnId === column.id,
   isRowSelected: isRowSelected(snapshot.selection, "r1"),
   isInRangeSelection:
-    snapshot.selection.kind === "explicit" &&
+    snapshot.selection.base === "none" &&
     rangeMembershipPredicates.some((isInRange) => isInRange({ rowId: "r1", columnId: column.id })),
 });
 
@@ -258,7 +259,11 @@ describe("<Cell> render precedence", () => {
 
   it("marks a cell selected when an all-matching selection includes its data row", () => {
     const snapshot = makeSnapshot({
-      selection: { kind: "all-matching", scope: {}, excludedRowIds: new Set(["other"]) },
+      selection: Sel.setIds(
+        Sel.selectAll(Sel.empty({}, [])),
+        ["other"].map((id) => ({ id, parent: null })),
+        false,
+      ),
     });
     const api = makeApi({ getSnapshot: () => snapshot });
     renderCell(api, schemaColumn, {}, snapshot);

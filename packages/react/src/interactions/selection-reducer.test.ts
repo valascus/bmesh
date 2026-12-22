@@ -1,3 +1,4 @@
+import { Sel } from "@bmesh/core";
 import type { CellRef, Selection } from "@bmesh/core";
 import { describe, expect, it } from "vitest";
 import {
@@ -16,7 +17,7 @@ interface Row {
 }
 
 const explicit = (overrides: Partial<Extract<Selection<Row>, { kind: "explicit" }>> = {}) => ({
-  kind: "explicit" as const,
+  kind: "explicit",
   rowIds: new Set<string>(),
   ...overrides,
 });
@@ -48,7 +49,7 @@ describe("selection reducer helpers", () => {
       "r3",
     );
 
-    expect([...selection.rowIds]).toEqual(["r3"]);
+    expect([...selection.include.keys()]).toEqual(["r3"]);
     expect(selection.rowAnchorId).toBe("r3");
     expect(selection.ranges).toEqual([range]);
     expect(selection.rowIds).toBeInstanceOf(Set);
@@ -61,10 +62,10 @@ describe("selection reducer helpers", () => {
     expect(added.kind).toBe("explicit");
     expect(removed.kind).toBe("explicit");
     if (added.kind !== "explicit" || removed.kind !== "explicit") return;
-    expect([...added.rowIds]).toEqual(["r1", "r2"]);
+    expect([...added.include.keys()]).toEqual(["r1", "r2"]);
     expect(added.rowAnchorId).toBe("r2");
     expect(added.rowIds).toBeInstanceOf(Set);
-    expect([...removed.rowIds]).toEqual(["r2"]);
+    expect([...removed.include.keys()]).toEqual(["r2"]);
     expect(removed.rowAnchorId).toBe("r1");
   });
 
@@ -78,7 +79,7 @@ describe("selection reducer helpers", () => {
       rangeResolverFor(["r1", "r2", "r3", "r4", "r5", "r6"]),
     );
 
-    expect([...selection.rowIds]).toEqual(["r2", "r3", "r4", "r5"]);
+    expect([...selection.include.keys()]).toEqual(["r2", "r3", "r4", "r5"]);
     expect(selection.rowAnchorId).toBe("r2");
   });
 
@@ -91,7 +92,7 @@ describe("selection reducer helpers", () => {
     );
 
     const expected = Array.from({ length: 254 }, (_, index) => String(index));
-    expect([...selection.rowIds]).toEqual(expected);
+    expect([...selection.include.keys()]).toEqual(expected);
     expect(selection.rowAnchorId).toBe("0");
   });
 
@@ -105,7 +106,7 @@ describe("selection reducer helpers", () => {
       rangeResolverFor(["r1", "r2", "r3"]),
     );
 
-    expect([...selection.rowIds]).toEqual(["r3"]);
+    expect([...selection.include.keys()]).toEqual(["r3"]);
     expect(selection.rowAnchorId).toBe("r3");
   });
 
@@ -115,11 +116,11 @@ describe("selection reducer helpers", () => {
     const extended = extendRangeSelection(started, cell("r4", "amount"));
     const cleared = clearRangeSelection(extended);
 
-    expect([...started.rowIds]).toEqual(["r2"]);
+    expect([...started.include.keys()]).toEqual(["r2"]);
     expect(started.ranges).toEqual([{ anchor: cell("r2", "name"), focus: cell("r2", "name") }]);
-    expect([...extended.rowIds]).toEqual(["r2"]);
+    expect([...extended.include.keys()]).toEqual(["r2"]);
     expect(extended.ranges).toEqual([{ anchor: cell("r2", "name"), focus: cell("r4", "amount") }]);
-    expect([...cleared.rowIds]).toEqual(["r2"]);
+    expect([...cleared.include.keys()]).toEqual(["r2"]);
     expect(cleared.ranges).toBeUndefined();
   });
 
@@ -131,7 +132,7 @@ describe("selection reducer helpers", () => {
     );
 
     expect(selection.ranges).toEqual([{ anchor: cell("r1", "name"), focus: cell("r3", "amount") }]);
-    expect([...selection.rowIds]).toEqual(["r1"]);
+    expect([...selection.include.keys()]).toEqual(["r1"]);
   });
 
   it("handles Esc by clearing ranges first and rows second", () => {
@@ -143,32 +144,28 @@ describe("selection reducer helpers", () => {
     const rangeCleared = clearSelectionWithEscape(withRange);
     const rowsCleared = clearSelectionWithEscape(rangeCleared);
 
-    expect([...rangeCleared.rowIds]).toEqual(["r1", "r2"]);
+    expect([...rangeCleared.include.keys()]).toEqual(["r1", "r2"]);
     expect(rangeCleared.ranges).toBeUndefined();
-    expect([...rowsCleared.rowIds]).toEqual([]);
+    expect([...rowsCleared.include.keys()]).toEqual([]);
     expect(rowsCleared.rowAnchorId).toBeUndefined();
   });
 
   it("Ctrl/Cmd-click on an all-matching selection excludes the row (stays all-matching)", () => {
-    const selection: Selection<Row> = {
-      kind: "all-matching",
-      scope: {},
-      excludedRowIds: new Set<string>(),
-    };
+    const selection: Selection<Row> = Sel.selectAll(Sel.empty({}, []));
     const next = toggleRowSelection(selection, "5");
     expect(next.kind).toBe("all-matching");
-    if (next.kind === "all-matching") expect([...next.excludedRowIds]).toEqual(["5"]);
+    if (next.kind === "all-matching") expect([...next.exclude.keys()]).toEqual(["5"]);
   });
 
   it("Ctrl/Cmd-click on an already-excluded row re-includes it", () => {
-    const selection: Selection<Row> = {
-      kind: "all-matching",
-      scope: {},
-      excludedRowIds: new Set<string>(["5"]),
-    };
+    const selection: Selection<Row> = Sel.setIds(
+      Sel.selectAll(Sel.empty({}, [])),
+      ["5"].map((id) => ({ id, parent: null })),
+      false,
+    );
     const next = toggleRowSelection(selection, "5");
     expect(next.kind).toBe("all-matching");
-    if (next.kind === "all-matching") expect([...next.excludedRowIds]).toEqual([]);
+    if (next.kind === "all-matching") expect([...next.exclude.keys()]).toEqual([]);
   });
 
   it("creates a range membership predicate with precomputed bounds", () => {

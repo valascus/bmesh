@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
-import { densityOf, ok, type ColumnDef, type GridApi } from "@bmesh/core";
+import { Sel, densityOf, ok, type ColumnDef, type GridApi } from "@bmesh/core";
 import {
   createCallbackAdapter,
   createLatencyAdapter,
@@ -385,7 +385,7 @@ const makeActions = (
         .map((row) => row.rowId);
       for (let i = 0; i < count; i += 1) {
         const picked = rowIds.slice(0, 1 + (i % 5));
-        api.setSelection({ kind: "explicit", rowIds: new Set(i % 2 === 0 ? picked : []) });
+        api.setSelection(Sel.fromIds(i % 2 === 0 ? picked : []));
       }
     }
   },

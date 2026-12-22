@@ -133,21 +133,12 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     const state = api.getState();
     const selection = snapshot.selection;
     const total = snapshot.totalCount;
-    const selectionCount =
-      selection.kind === "explicit"
-        ? { value: selection.rowIds.size, precision: "exact" as const }
-        : total === undefined
-          ? { value: 0, precision: "unknown" as const }
-          : {
-              value: Math.max(0, total - selection.excludedRowIds.size),
-              precision: "exact" as const,
-            };
     selectorState = {
       status: snapshot.queryState.kind,
       totalCount: total,
       totalCountPrecision: total === undefined ? "none" : "exact",
       selection,
-      selectionCount: stable("selectionCount", selectionCount),
+      selectionCount: stable("selectionCount", api.getSelectionCount()),
       focusedCell: stable("focusedCell", snapshot.focusedCell),
       openRowId: openRowOf(api as GridApi<unknown>),
       columns: snapshot.columnLayout,

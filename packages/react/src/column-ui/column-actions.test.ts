@@ -1,3 +1,4 @@
+import { Sel } from "@bmesh/core";
 import type {
   AdapterResult,
   Field,
@@ -81,7 +82,7 @@ const baseSnapshot = (overrides: Partial<GridSnapshot<Row>> = {}): GridSnapshot<
       totalWidth: 360,
     },
     highlights: new Map(),
-    selection: { kind: "explicit", rowIds: new Set() },
+    selection: Sel.fromIds([]),
     ...overrides,
   }) as GridSnapshot<Row>;
 

@@ -1,3 +1,4 @@
+import { Sel } from "@bmesh/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot, GroupRow, NormalizedColumn, Selection } from "@bmesh/core";
@@ -43,7 +44,7 @@ const baseSnapshot = (): GridSnapshot<Row> => ({
     totalWidth: 300,
   },
   highlights: new Map(),
-  selection: { kind: "explicit", rowIds: new Set() },
+  selection: Sel.fromIds([]),
   focusedCell: { rowId: "r1", columnId: "id" },
 });
 
@@ -55,9 +56,24 @@ const makeApi = (initialSnapshot: GridSnapshot<Row> = baseSnapshot()) => {
   const api = {
     getSnapshot: () => snapshot,
     getState: vi.fn(() => ({ expandedDetail: [...expandedDetail] })),
-    setSelection: vi.fn((selection: Selection<Row>) => {
-      snapshot = { ...snapshot, selection };
-      return { ok: true, value: undefined };
+    selectRows: vi.fn((ids: readonly string[], o: SelectRowsOptions = {}) => {
+      const kept = o.replace ? [] : [...snapshot.selection.include.keys()];
+      const selectionAnchorId = o.anchorId ?? ids[ids.length - 1];
+      snapshot = {
+        ...snapshot,
+        selection: Sel.fromIds([...kept, ...ids]),
+        ...(selectionAnchorId !== undefined ? { selectionAnchorId } : {}),
+      };
+    }),
+    deselectRows: vi.fn((ids: readonly string[]) => {
+      snapshot = { ...snapshot, selection: Sel.removeIds(snapshot.selection, ids) };
+    }),
+    clearSelection: vi.fn(() => {
+      snapshot = { ...snapshot, selection: Sel.fromIds([]) };
+    }),
+    isRowSelected: (rowId: string) => Sel.isSelected(snapshot.selection, rowId, null),
+    setCellRanges: vi.fn((cellRanges: readonly RangeSelection[]) => {
+      snapshot = { ...snapshot, cellRanges };
     }),
     focusCell: vi.fn((rowId: string, columnId?: string) => {
       if (columnId !== undefined) snapshot = { ...snapshot, focusedCell: { rowId, columnId } };
@@ -120,7 +136,7 @@ const makeApi = (initialSnapshot: GridSnapshot<Row> = baseSnapshot()) => {
     selectAllMatching: vi.fn(() => {
       snapshot = {
         ...snapshot,
-        selection: { kind: "all-matching", scope: {}, excludedRowIds: new Set() },
+        selection: Sel.selectAll(Sel.empty({}, [])),
       };
       return { ok: true, value: undefined };
     }),
@@ -249,9 +265,8 @@ describe("useGridInteractions", () => {
     expect(api.focusCell).toHaveBeenLastCalledWith("r1", "amount");
 
     fireEvent.keyDown(screen.getByTestId("viewport"), { key: "ArrowDown", shiftKey: true });
-    expect(getSnapshot().selection).toMatchObject({
-      kind: "explicit",
-      ranges: [
+    expect(getSnapshot()).toMatchObject({
+      cellRanges: [
         { anchor: { rowId: "r1", columnId: "amount" }, focus: { rowId: "r2", columnId: "amount" } },
       ],
     });
@@ -264,24 +279,16 @@ describe("useGridInteractions", () => {
     const viewport = screen.getByTestId("viewport");
 
     fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
-    expect([
-      ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
-    ]).toEqual(["r1", "r2", "r3"]);
+    expect([...getSnapshot().selection.include.keys()]).toEqual(["r1", "r2", "r3"]);
 
     fireEvent.keyDown(viewport, { key: "ArrowRight", shiftKey: true });
     fireEvent.keyDown(viewport, { key: "Escape" });
-    expect(
-      (getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).ranges,
-    ).toBeUndefined();
-    expect([
-      ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
-    ]).toEqual(["r1", "r2", "r3"]);
+    expect(getSnapshot().cellRanges).toEqual([]);
+    expect([...getSnapshot().selection.include.keys()]).toEqual(["r1", "r2", "r3"]);
 
     // D-22 default `escape: "clear-range"`: Escape never clears the row selection.
     fireEvent.keyDown(viewport, { key: "Escape" });
-    expect([
-      ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
-    ]).toEqual(["r1", "r2", "r3"]);
+    expect([...getSnapshot().selection.include.keys()]).toEqual(["r1", "r2", "r3"]);
   });
 
   it("Ctrl/Cmd+A selects loaded rows; a second press escalates to all-matching when supported", () => {
@@ -290,13 +297,11 @@ describe("useGridInteractions", () => {
     const viewport = screen.getByTestId("viewport");
 
     fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
-    expect(getSnapshot().selection.kind).toBe("explicit");
-    expect([
-      ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
-    ]).toEqual(["r1", "r2", "r3"]);
+    expect(getSnapshot().selection.base).toBe("none");
+    expect([...getSnapshot().selection.include.keys()]).toEqual(["r1", "r2", "r3"]);
 
     fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
-    expect(getSnapshot().selection.kind).toBe("all-matching");
+    expect(getSnapshot().selection.base).toBe("all");
     expect(api.selectAllMatching).toHaveBeenCalledTimes(1);
   });
 
@@ -309,10 +314,10 @@ describe("useGridInteractions", () => {
     const viewport = screen.getByTestId("viewport");
 
     fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
-    expect(getSnapshot().selection.kind).toBe("explicit");
+    expect(getSnapshot().selection.base).toBe("none");
 
     fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
-    expect(getSnapshot().selection.kind).toBe("explicit");
+    expect(getSnapshot().selection.base).toBe("none");
     expect(api.selectAllMatching).not.toHaveBeenCalled();
   });
 
@@ -330,14 +335,13 @@ describe("useGridInteractions", () => {
     const viewport = screen.getByTestId("viewport");
 
     fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
-    expect([
-      ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
-    ]).toEqual(["r1", "r2"]);
+    expect([...getSnapshot().selection.include.keys()]).toEqual(["r1", "r2"]);
 
     fireEvent.keyDown(viewport, { key: "ArrowDown", shiftKey: true });
-    expect(getSnapshot().selection).toMatchObject({
-      kind: "explicit",
-      ranges: [{ anchor: { rowId: "r1", columnId: "id" }, focus: { rowId: "r2", columnId: "id" } }],
+    expect(getSnapshot()).toMatchObject({
+      cellRanges: [
+        { anchor: { rowId: "r1", columnId: "id" }, focus: { rowId: "r2", columnId: "id" } },
+      ],
     });
     expect(api.focusCell).toHaveBeenLastCalledWith("r2", "id");
   });
@@ -348,14 +352,10 @@ describe("useGridInteractions", () => {
     const row = screen.getByTestId("row-r2");
 
     fireEvent.click(row);
-    expect([
-      ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
-    ]).toEqual(["r2"]);
+    expect([...getSnapshot().selection.include.keys()]).toEqual(["r2"]);
 
     fireEvent.click(row, { ctrlKey: true });
-    expect([
-      ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
-    ]).toEqual([]);
+    expect([...getSnapshot().selection.include.keys()]).toEqual([]);
   });
 
   it("Shift-extends a row range across the full cache when the anchor is outside the window", () => {
@@ -369,7 +369,8 @@ describe("useGridInteractions", () => {
         { kind: "data", rowId: "253", row: { id: "253", amount: 253 } },
       ],
       rowIdByIndex: ["0", "253"],
-      selection: { kind: "explicit", rowIds: new Set(["0"]), rowAnchorId: "0" },
+      selection: Sel.fromIds(["0"]),
+      selectionAnchorId: "0",
       focusedCell: { rowId: "0", columnId: "id" },
       ...({ rowRange: fullOrder } as object),
     });
@@ -377,25 +378,26 @@ describe("useGridInteractions", () => {
 
     fireEvent.click(screen.getByTestId("row-253"), { shiftKey: true });
 
-    const selection = getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>;
+    const { selection, selectionAnchorId } = getSnapshot();
     const expected = Array.from({ length: 254 }, (_, index) => String(index));
-    expect([...selection.rowIds]).toEqual(expected);
+    expect([...selection.include.keys()]).toEqual(expected);
     // The anchor stays put so the next Shift-click keeps pivoting on row 0.
-    expect(selection.rowAnchorId).toBe("0");
+    expect(selectionAnchorId).toBe("0");
   });
 
   it("falls back to single-row replace when a Shift-click endpoint is unresolvable", () => {
     const { api, getSnapshot } = makeApi({
       ...baseSnapshot(),
-      selection: { kind: "explicit", rowIds: new Set(["r1"]), rowAnchorId: "missing" },
+      selection: Sel.fromIds(["r1"]),
+      selectionAnchorId: "missing",
     });
     render(<Harness api={api} />);
 
     fireEvent.click(screen.getByTestId("row-r2"), { shiftKey: true });
 
-    const selection = getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>;
-    expect([...selection.rowIds]).toEqual(["r2"]);
-    expect(selection.rowAnchorId).toBe("r2");
+    const { selection, selectionAnchorId } = getSnapshot();
+    expect([...selection.include.keys()]).toEqual(["r2"]);
+    expect(selectionAnchorId).toBe("r2");
   });
 
   it("commits a dragged pointer range after crossing the movement threshold", () => {
@@ -418,9 +420,7 @@ describe("useGridInteractions", () => {
       pointerType: "mouse",
     });
 
-    expect(
-      (getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).ranges,
-    ).toEqual([
+    expect(getSnapshot().cellRanges).toEqual([
       { anchor: { rowId: "r1", columnId: "id" }, focus: { rowId: "r2", columnId: "amount" } },
     ]);
   });
@@ -504,13 +504,10 @@ describe("useGridInteractions", () => {
         { kind: "data", rowId: "r2", row: { id: "r2", amount: 2 } },
       ],
       rowIdByIndex: ["r1", "detail:r1", "r2"],
-      selection: {
-        kind: "explicit",
-        rowIds: new Set(),
-        ranges: [
-          { anchor: { rowId: "r1", columnId: "id" }, focus: { rowId: "r2", columnId: "amount" } },
-        ],
-      },
+      selection: Sel.fromIds([]),
+      cellRanges: [
+        { anchor: { rowId: "r1", columnId: "id" }, focus: { rowId: "r2", columnId: "amount" } },
+      ],
     });
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(Navigator.prototype, "clipboard", {

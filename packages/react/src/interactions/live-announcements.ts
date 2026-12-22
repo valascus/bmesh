@@ -1,11 +1,5 @@
 import { defaultMessages, resolveMessage } from "@bmesh/core";
-import type {
-  BMeshMessageKey,
-  BMeshMessages,
-  RangeSelection,
-  Selection,
-  SortClause,
-} from "@bmesh/core";
+import type { BMeshMessageKey, BMeshMessages, RangeSelection, SortClause } from "@bmesh/core";
 
 // Sourced from the core catalog so the inline announcements cannot drift from the defaults.
 export const blockedCopyAnnouncement: string = defaultMessages["grid.copyBlocked"];
@@ -80,28 +74,6 @@ export const formatSortChangedAnnouncement = <TRow>(
   return interpolate(message(input.messages, "grid.sortChanged", undefined, input.locale), {
     field: String(first.field),
     direction,
-  });
-};
-
-export const getSelectedRowCount = <TRow>(
-  selection: Selection<TRow>,
-  totalCount?: number,
-): number | undefined => {
-  if (selection.kind === "explicit") return selection.rowIds.size;
-  if (totalCount === undefined) return undefined;
-  return Math.max(0, (totalCount ?? 0) - selection.excludedRowIds.size);
-};
-
-export const formatSelectedRowsAnnouncement = <TRow>(
-  selection: Selection<TRow>,
-  input: AnnouncementFormatInput & { totalCount?: number } = {},
-): string => {
-  const rowCount = getSelectedRowCount(selection, input.totalCount);
-  if (selection.kind === "all-matching" && rowCount === undefined) {
-    return message(input.messages, "grid.allMatchingSelected", undefined, input.locale);
-  }
-  return interpolate(message(input.messages, "grid.selectedRows", rowCount ?? 0, input.locale), {
-    rowCount: rowCount ?? 0,
   });
 };
 

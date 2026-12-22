@@ -377,6 +377,7 @@ export { materialiseSelection } from "./selection/materialise";
 export type { MaterialiseOptions, MaterialiseResult } from "./selection/materialise";
 export { getSelectionSummary, peekSelectionSummary } from "./selection/selection-summary";
 export type { SelectionSummaryOptions } from "./selection/selection-summary";
+export { library as defaultSelectionPolicy } from "./selection/sel";
 export { scopedSelection } from "./selection/selection-store";
 export type {
   SelectionCount,

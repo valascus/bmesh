@@ -1,3 +1,4 @@
+import { Sel } from "@bmesh/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot } from "@bmesh/core";
 import { printGrid } from "./print-grid";
@@ -23,7 +24,7 @@ const makeSnapshot = (overrides?: Partial<GridSnapshot<unknown>>): GridSnapshot<
     columnLayout: { visibleStart: [], visibleMain: [], visibleEnd: [], totalWidth: 0 },
     highlights: new Map(),
     queryState: { kind: "idle" },
-    selection: { kind: "explicit", rowIds: new Set() },
+    selection: Sel.fromIds([]),
     scrollHeight: 6400,
     ...overrides,
   }) as unknown as GridSnapshot<unknown>;
