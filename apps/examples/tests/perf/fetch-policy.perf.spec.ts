@@ -86,11 +86,18 @@ const open = async (page: Page): Promise<void> => {
       Object.keys((window as unknown as { __bmeshDiagnostics?: object }).__bmeshDiagnostics ?? {})
         .length === 2,
   );
-  for (const label of ["Left grid", "Right grid"]) {
-    await expect(
-      page.locator(`[data-perf-grid="${label}"] [role="row"][data-bmesh-row-id]`).first(),
-    ).toBeVisible({ timeout: 15_000 });
-  }
+  // Not a locator assertion: Playwright keeps a reference to the element a locator resolved, which
+  // retains that row (and its 3 listeners) after it scrolls out and reads as a leak in PF-MEM.
+  await page.waitForFunction(
+    () =>
+      ["Left grid", "Right grid"].every(
+        (label) =>
+          document.querySelector(`[data-perf-grid="${label}"] [role="row"][data-bmesh-row-id]`) !==
+          null,
+      ),
+    undefined,
+    { timeout: 15_000 },
+  );
   await settle(page);
 };
 
@@ -204,7 +211,7 @@ test.describe("@perf fetch policy (P3)", () => {
     expect(Math.max(...requests), "PF-FETCH-REFRESH requests per grid").toBeLessThanOrEqual(10);
   });
 
-  test("@perf T-PF-11 PF-MEM: heap delta per grid at the cache cap <= 40 MB (listeners reported)", async ({
+  test("@perf T-PF-11 PF-MEM: heap delta per grid at the cache cap <= 40 MB and no listener left behind", async ({
     page,
   }) => {
     test.setTimeout(180_000);
@@ -249,10 +256,9 @@ test.describe("@perf fetch policy (P3)", () => {
       );
     }
     expect(heapDeltaMB).toBeLessThanOrEqual(40);
-    // Reported, not asserted yet: +3 listeners at the same position after a cache-cap session
-    // (2026-12-22). PF-MEM stays non-gating until that is explained (docs/plans phase v2-03).
-    test
-      .info()
-      .annotations.push({ type: "PF-MEM leakedListeners", description: `${leakedListeners}` });
+    expect(
+      leakedListeners,
+      "listeners left behind at the same scroll position",
+    ).toBeLessThanOrEqual(0);
   });
 });

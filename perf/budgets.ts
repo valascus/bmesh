@@ -260,7 +260,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     regressionKey: "heapDeltaMB",
     measuredBy: ["T-PF-11"],
     gatePhase: "P3",
-    gating: false, // P3: heap green (2.6-4.5 MB/grid); +3 listeners at the same position unexplained (phase v2-03 D-P3-8)
+    gating: true, // P3 exit: green (2.6-4.5 MB/grid, 0 listeners left at the same position)
   },
   {
     id: "PF-LEAK",
