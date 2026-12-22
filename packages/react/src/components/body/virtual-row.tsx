@@ -6,6 +6,7 @@ import type {
   RowFormatConfig,
   TreeInfo,
 } from "@bmesh/core";
+import { shallowEqual } from "../../hooks/use-grid-selector";
 import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
 import type { RowElementMap } from "../../intent/row-element-map";
 import type { CellFit } from "../../rendering/cell-fit";
@@ -140,11 +141,13 @@ const VirtualRowImpl = ({
     writerRef.current = writer;
     rowMap.set(rowId, element);
     const applyState = () => {
-      const aria = ariaRef.current ?? ctx.ariaOf(rowId);
+      const aria = (ariaRef.current ??= ctx.ariaOf(rowId));
       if (aria !== undefined) composer.apply(source.getRowState(rowId), aria);
     };
     const registration: RowRegistration = {
       aria(aria) {
+        // Every new window calls this for every row; a scroll changes nothing in the rows that stay.
+        if (ariaRef.current !== undefined && shallowEqual(ariaRef.current, aria)) return;
         ariaRef.current = aria;
         composer.apply(source.getRowState(rowId), aria);
       },
