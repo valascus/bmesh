@@ -88,6 +88,48 @@ describe("group tree controller", () => {
     expect(controller.size()).toBe(2);
   });
 
+  it("keeps the identity of an unchanged group through a refresh (R-APP-11)", () => {
+    const { controller, land } = setup();
+    land({ ...group("A"), aggregations: { sum: 1 } }, { ...group("B"), aggregations: { sum: 2 } });
+    const [a, b] = [controller.rowAt(0), controller.rowAt(1)];
+    controller.tree().markAllStale();
+    land({ ...group("A"), aggregations: { sum: 1 } }, { ...group("B"), aggregations: { sum: 3 } });
+    expect(controller.rowAt(0)).toBe(a);
+    expect(controller.rowAt(1)).not.toBe(b);
+    expect(controller.rowAt(1)).toMatchObject({ group: { aggregations: { sum: 3 } } });
+  });
+
+  it("T-GT-07 a group-update changes one group in place; a count of 0 removes it", () => {
+    const { controller, land } = setup();
+    land(group("A"), group("B"));
+    controller.api.toggleGroup(group("A").id);
+    const b = controller.rowAt(3);
+    const update = (patch: object) =>
+      controller.update({ kind: "group-update", pathKey: pathKey("A"), ...patch });
+    expect(update({ aggregates: { sum: 5 }, meta: { note: "x" } })).toBe(true);
+    expect(controller.rowAt(0)).toMatchObject({
+      expanded: true,
+      group: { rowCount: 2, aggregations: { sum: 5 }, meta: { note: "x" } },
+    });
+    expect(controller.rowAt(3)).toBe(b);
+    expect(update({ rowCount: 0 })).toBe(true);
+    expect(controller.size()).toBe(1);
+    expect(controller.update({ kind: "group-update", pathKey: pathKey("Z") })).toBe(false);
+  });
+
+  it("reports the parent group and the exact display size, or -1", () => {
+    const { controller, land } = setup();
+    expect(controller.api._groupedRowCount()).toBe(-1);
+    land(group("A"), group("B"));
+    expect(controller.api._groupedRowCount()).toBe(2);
+    controller.api.toggleGroup(group("A").id);
+    controller.tree().request(pathKey("A"), 0, 1);
+    controller.landRows(pathKey("A"), 0, 1, [{ id: "a1", region: "A" }], 1);
+    expect(controller.api._groupedRowCount()).toBe(3);
+    expect(controller.api._parentGroupId("a1")).toBe(group("A").id);
+    expect(controller.api._parentGroupId(group("A").id)).toBeUndefined();
+  });
+
   it("reuses render rows until their content changes", () => {
     const { controller, land } = setup();
     land(group("A"), group("B"));

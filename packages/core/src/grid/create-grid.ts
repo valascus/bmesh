@@ -422,9 +422,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     store,
     events,
     isDestroyed,
-    // A placeholder takes the focus too; it moves to the row that lands there (E-45).
+    // Group rows take the focus, and a placeholder does: it moves to the row that lands there (E-45).
     hasRow: (rowId) =>
-      projection.hasRow(rowId) || projection.renderRow(rowId)?.kind === "placeholder",
+      projection.hasRow(rowId) || (projection.renderRow(rowId)?.kind ?? "detail") !== "detail",
     visibleColumns: () => columns.visibleColumns(),
   });
 
