@@ -1,7 +1,7 @@
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import type { NormalizedColumn } from "../grid/column-overlay";
 import type { Operator } from "./operators";
-import { validOperatorsByColumnType } from "./operators";
+import { allOperators, validOperatorsByColumnType } from "./operators";
 
 export type ScalarColumnFilterOperator =
   | "eq"
@@ -35,20 +35,7 @@ export interface GetColumnFilterOperatorsInput<TRow> {
 }
 
 export const isColumnFilterOperator = (op: Operator): op is ColumnFilterModel["op"] =>
-  op === "eq" ||
-  op === "neq" ||
-  op === "gt" ||
-  op === "gte" ||
-  op === "lt" ||
-  op === "lte" ||
-  op === "contains" ||
-  op === "startsWith" ||
-  op === "endsWith" ||
-  op === "between" ||
-  op === "in" ||
-  op === "notIn" ||
-  op === "isNull" ||
-  op === "isNotNull";
+  allOperators.includes(op);
 
 /**
  * Normalize a column filter model according to rules:

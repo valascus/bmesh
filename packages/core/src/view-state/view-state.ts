@@ -129,46 +129,27 @@ const plainEquals = (a: unknown, b: unknown): boolean => {
   return ka.every((k) => Object.prototype.hasOwnProperty.call(rb, k) && plainEquals(ra[k], rb[k]));
 };
 
-const sameSet = (a: readonly string[], b: readonly string[]): boolean => {
-  const sa = new Set(a);
-  const sb = new Set(b);
-  if (sa.size !== sb.size) return false;
-  for (const v of sa) if (!sb.has(v)) return false;
-  return true;
+/**
+ * What each facet compares: an absent optional facet reads as its empty value, `hidden` as a set,
+ * and a missing groupBy direction as `asc`.
+ */
+const FACET_VALUES: Readonly<Record<ViewFacet, (s: ViewState) => unknown>> = {
+  order: (s) => s.columns.order,
+  widths: (s) => s.columns.widths,
+  hidden: (s) => [...new Set(s.columns.hidden)].sort(),
+  pinned: (s) => s.columns.pinned,
+  labels: (s) => s.columns.labels ?? {},
+  computedColumns: (s) => s.computedColumns ?? [],
+  sort: (s) => s.sort,
+  groupBy: (s) => s.groupBy.map((g) => ({ columnId: g.columnId, direction: g.direction ?? "asc" })),
+  expansionDefaults: (s) => s.expansionDefaults ?? [],
+  filters: (s) => s.filters,
+  filterSlots: (s) => s.filterSlots ?? {},
+  density: (s) => s.density,
 };
 
-/** `groupBy` with the missing direction made explicit, so `{ columnId }` equals `asc`. */
-const normalizedGroupBy = (s: ViewState): readonly { columnId: string; direction: string }[] =>
-  s.groupBy.map((g) => ({ columnId: g.columnId, direction: g.direction ?? "asc" }));
-
-const facetEquals = (facet: ViewFacet, a: ViewState, b: ViewState): boolean => {
-  switch (facet) {
-    case "order":
-      return plainEquals(a.columns.order, b.columns.order);
-    case "widths":
-      return plainEquals(a.columns.widths, b.columns.widths);
-    case "hidden":
-      return sameSet(a.columns.hidden, b.columns.hidden);
-    case "pinned":
-      return plainEquals(a.columns.pinned, b.columns.pinned);
-    case "labels":
-      return plainEquals(a.columns.labels ?? {}, b.columns.labels ?? {});
-    case "computedColumns":
-      return plainEquals(a.computedColumns ?? [], b.computedColumns ?? []);
-    case "sort":
-      return plainEquals(a.sort, b.sort);
-    case "groupBy":
-      return plainEquals(normalizedGroupBy(a), normalizedGroupBy(b));
-    case "expansionDefaults":
-      return plainEquals(a.expansionDefaults ?? [], b.expansionDefaults ?? []);
-    case "filters":
-      return plainEquals(a.filters, b.filters);
-    case "filterSlots":
-      return plainEquals(a.filterSlots ?? {}, b.filterSlots ?? {});
-    case "density":
-      return plainEquals(a.density, b.density);
-  }
-};
+const facetEquals = (facet: ViewFacet, a: ViewState, b: ViewState): boolean =>
+  plainEquals(FACET_VALUES[facet](a), FACET_VALUES[facet](b));
 
 /**
  * Pure. The facets that differ between `a` and `b`, in {@link VIEW_FACETS} order. Object key
@@ -281,6 +262,23 @@ const decodeFilterModel = (raw: unknown): ColumnFilterModel | undefined => {
 const invalid = (message: string): AdapterResult<never> =>
   err(gridError("validation", `Invalid view state: ${message}`));
 
+/** Decodes every entry of the object at `path`; an entry that does not decode is an error. */
+const decodeRecord = <T>(
+  raw: unknown,
+  path: string,
+  expected: string,
+  decode: (entry: unknown) => T | undefined,
+): AdapterResult<Record<string, T>> => {
+  if (!isRecord(raw)) return invalid(`${path} must be an object.`);
+  const out: Record<string, T> = {};
+  for (const [id, entry] of Object.entries(raw)) {
+    const decoded = decode(entry);
+    if (decoded === undefined) return invalid(`${path}["${id}"] ${expected}`);
+    out[id] = decoded;
+  }
+  return ok(out);
+};
+
 /**
  * Decode a persisted view state (JSON string or already-parsed object). Never throws.
  * Missing facets decode to their empty value; unknown top-level keys (e.g. other-grid's `density`,
@@ -312,34 +310,27 @@ export const decodeViewState = (
   if (!isStringArray(order)) return invalid("columns.order must be a string array.");
   const hidden = columnsRaw.hidden ?? [];
   if (!isStringArray(hidden)) return invalid("columns.hidden must be a string array.");
-  const widthsRaw = columnsRaw.widths ?? {};
-  if (!isRecord(widthsRaw)) return invalid("columns.widths must be an object.");
-  const widths: Record<string, ColumnWidth> = {};
-  for (const [id, w] of Object.entries(widthsRaw)) {
-    if (w !== "auto" && !isPositiveFinite(w)) {
-      return invalid(`columns.widths["${id}"] must be a positive number or "auto".`);
-    }
-    widths[id] = w;
-  }
-  const pinnedRaw = columnsRaw.pinned ?? {};
-  if (!isRecord(pinnedRaw)) return invalid("columns.pinned must be an object.");
-  const pinned: Record<string, "start" | "end"> = {};
-  for (const [id, side] of Object.entries(pinnedRaw)) {
-    if (side !== "start" && side !== "end") {
-      return invalid(`columns.pinned["${id}"] must be "start" or "end".`);
-    }
-    pinned[id] = side;
-  }
-
-  let labels: Record<string, string> | undefined;
-  if (columnsRaw.labels !== undefined) {
-    if (!isRecord(columnsRaw.labels)) return invalid("columns.labels must be an object.");
-    labels = {};
-    for (const [id, label] of Object.entries(columnsRaw.labels)) {
-      if (typeof label !== "string") return invalid(`columns.labels["${id}"] must be a string.`);
-      labels[id] = label;
-    }
-  }
+  const widths = decodeRecord<ColumnWidth>(
+    columnsRaw.widths ?? {},
+    "columns.widths",
+    'must be a positive number or "auto".',
+    (w) => (w === "auto" || isPositiveFinite(w) ? w : undefined),
+  );
+  if (!widths.ok) return widths;
+  const pinned = decodeRecord(
+    columnsRaw.pinned ?? {},
+    "columns.pinned",
+    'must be "start" or "end".',
+    (side) => (side === "start" || side === "end" ? side : undefined),
+  );
+  if (!pinned.ok) return pinned;
+  const labels = decodeRecord(
+    columnsRaw.labels === undefined ? {} : columnsRaw.labels,
+    "columns.labels",
+    "must be a string.",
+    (label) => (typeof label === "string" ? label : undefined),
+  );
+  if (!labels.ok) return labels;
 
   let computedColumns: ComputedColumnRequest[] | undefined;
   if (value.computedColumns !== undefined) {
@@ -403,43 +394,40 @@ export const decodeViewState = (
     expansionDefaults = [...(raw as ExpansionDefault[])];
   }
 
-  const filtersRaw = value.filters ?? {};
-  if (!isRecord(filtersRaw)) return invalid("filters must be an object.");
-  const filters: Record<string, ColumnFilterModel> = {};
-  for (const [id, model] of Object.entries(filtersRaw)) {
-    const decoded = decodeFilterModel(model);
-    if (!decoded) return invalid(`filters["${id}"] is not a valid column filter model.`);
-    filters[id] = decoded;
-  }
-
-  let filterSlots: Record<string, SerializedFilterExpr> | undefined;
-  if (value.filterSlots !== undefined) {
-    if (!isRecord(value.filterSlots)) return invalid("filterSlots must be an object.");
-    filterSlots = {};
-    for (const [name, expr] of Object.entries(value.filterSlots)) {
-      if (!isRecord(expr) || typeof expr.kind !== "string") {
-        return invalid(`filterSlots["${name}"] is not a filter expression.`);
-      }
-      filterSlots[name] = expr as unknown as SerializedFilterExpr;
-    }
-  }
+  const filters = decodeRecord(
+    value.filters ?? {},
+    "filters",
+    "is not a valid column filter model.",
+    decodeFilterModel,
+  );
+  if (!filters.ok) return filters;
+  const filterSlots = decodeRecord(
+    value.filterSlots === undefined ? {} : value.filterSlots,
+    "filterSlots",
+    "is not a filter expression.",
+    (expr) =>
+      isRecord(expr) && typeof expr.kind === "string"
+        ? (expr as unknown as SerializedFilterExpr)
+        : undefined,
+  );
+  if (!filterSlots.ok) return filterSlots;
 
   return ok({
     state: {
       version: 1,
       columns: {
         order: [...order],
-        widths,
+        widths: widths.value,
         hidden: [...hidden],
-        pinned,
-        ...(labels ? { labels } : {}),
+        pinned: pinned.value,
+        ...(columnsRaw.labels !== undefined ? { labels: labels.value } : {}),
       },
       ...(computedColumns ? { computedColumns } : {}),
       sort,
       groupBy,
       ...(expansionDefaults ? { expansionDefaults } : {}),
-      filters,
-      ...(filterSlots ? { filterSlots } : {}),
+      filters: filters.value,
+      ...(value.filterSlots !== undefined ? { filterSlots: filterSlots.value } : {}),
       ...(density ? { density } : {}),
     },
     droppedKeys,
@@ -508,34 +496,36 @@ export const resolveViewStateRefs = (
 ): { state: ViewState; dropped: readonly DroppedRef[] } => {
   const known = new Set(columnIds);
   const dropped: DroppedRef[] = [];
-  const drop = (facet: ViewFacet, ref: string): void => {
-    dropped.push({ facet, ref, widensResult: facet === "filters" });
-  };
-  for (const id of view.columns.order) if (!known.has(id)) drop("order", id);
-  for (const id of Object.keys(view.columns.widths)) if (!known.has(id)) drop("widths", id);
-  for (const id of view.columns.hidden) if (!known.has(id)) drop("hidden", id);
-  for (const id of Object.keys(view.columns.pinned)) if (!known.has(id)) drop("pinned", id);
-  for (const id of Object.keys(view.columns.labels ?? {})) if (!known.has(id)) drop("labels", id);
-  for (const s of view.sort) if (!known.has(s.columnId)) drop("sort", s.columnId);
-  for (const g of view.groupBy) if (!known.has(g.columnId)) drop("groupBy", g.columnId);
-  for (const id of Object.keys(view.filters)) if (!known.has(id)) drop("filters", id);
+  const { columns } = view;
+  const refs: readonly (readonly [ViewFacet, readonly string[]])[] = [
+    ["order", columns.order],
+    ["widths", Object.keys(columns.widths)],
+    ["hidden", columns.hidden],
+    ["pinned", Object.keys(columns.pinned)],
+    ["labels", Object.keys(columns.labels ?? {})],
+    ["sort", view.sort.map((s) => s.columnId)],
+    ["groupBy", view.groupBy.map((g) => g.columnId)],
+    ["filters", Object.keys(view.filters)],
+  ];
+  for (const [facet, ids] of refs) {
+    for (const ref of ids) {
+      if (!known.has(ref)) dropped.push({ facet, ref, widensResult: facet === "filters" });
+    }
+  }
   return {
     state: {
-      version: 1,
+      ...view,
       columns: {
-        order: completeOrder(view.columns.order, columnIds),
-        widths: pickKnown(view.columns.widths, known),
-        hidden: [...new Set(view.columns.hidden.filter((id) => known.has(id)))],
-        pinned: pickKnown(view.columns.pinned, known),
-        ...(view.columns.labels ? { labels: pickKnown(view.columns.labels, known) } : {}),
+        ...columns,
+        order: completeOrder(columns.order, columnIds),
+        widths: pickKnown(columns.widths, known),
+        hidden: [...new Set(columns.hidden.filter((id) => known.has(id)))],
+        pinned: pickKnown(columns.pinned, known),
+        ...(columns.labels ? { labels: pickKnown(columns.labels, known) } : {}),
       },
-      ...(view.computedColumns ? { computedColumns: view.computedColumns } : {}),
       sort: view.sort.filter((s) => known.has(s.columnId)),
       groupBy: view.groupBy.filter((g) => known.has(g.columnId)),
-      ...(view.expansionDefaults ? { expansionDefaults: view.expansionDefaults } : {}),
       filters: pickKnown(view.filters, known),
-      ...(view.filterSlots ? { filterSlots: view.filterSlots } : {}),
-      ...(view.density ? { density: view.density } : {}),
     },
     dropped,
   };
