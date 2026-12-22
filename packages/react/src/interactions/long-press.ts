@@ -6,6 +6,7 @@
  * never opens twice. The click that ends a long press is swallowed.
  */
 import { useEffect, type RefObject } from "react";
+import { CAPTURE_PASSIVE, listen } from "./listen";
 
 export const LONG_PRESS_MS = 500;
 const MOVE_TOLERANCE_PX = 10;
@@ -71,22 +72,18 @@ export const attachLongPress = (
     event.preventDefault();
   };
 
-  grid.addEventListener("pointerdown", onDown, true);
-  grid.addEventListener("pointermove", onMove, true);
-  grid.addEventListener("pointerup", cancel, true);
-  grid.addEventListener("pointercancel", cancel, true);
-  grid.addEventListener("scroll", cancel, { capture: true, passive: true });
-  grid.addEventListener("contextmenu", onNativeContextMenu, true);
-  grid.addEventListener("click", onClick, true);
+  const stopListening = listen(grid, [
+    ["pointerdown", onDown, true],
+    ["pointermove", onMove, true],
+    ["pointerup", cancel, true],
+    ["pointercancel", cancel, true],
+    ["scroll", cancel, CAPTURE_PASSIVE],
+    ["contextmenu", onNativeContextMenu, true],
+    ["click", onClick, true],
+  ]);
   return () => {
     cancel();
-    grid.removeEventListener("pointerdown", onDown, true);
-    grid.removeEventListener("pointermove", onMove, true);
-    grid.removeEventListener("pointerup", cancel, true);
-    grid.removeEventListener("pointercancel", cancel, true);
-    grid.removeEventListener("scroll", cancel, true);
-    grid.removeEventListener("contextmenu", onNativeContextMenu, true);
-    grid.removeEventListener("click", onClick, true);
+    stopListening();
   };
 };
 

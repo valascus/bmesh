@@ -5,6 +5,8 @@
  * commit/frame).
  */
 
+import { listen } from "./listen";
+
 export interface DelegatedHandlers {
   readonly pointerdown?: (event: PointerEvent) => void;
   /** Coalesced: called at most once per animation frame with the latest event. */
@@ -75,41 +77,28 @@ export const attachDelegatedEvents = (
   const move = handlers.pointermove
     ? coalescePerFrame<PointerEvent>(handlers.pointermove, clock)
     : undefined;
-  const entries: [string, EventListener][] = [];
-  const on = <E extends Event>(type: string, listener: ((event: E) => void) | undefined): void => {
-    if (listener === undefined) return;
-    const wrapped = listener as unknown as EventListener;
-    grid.addEventListener(type, wrapped);
-    entries.push([type, wrapped]);
-  };
-  on("pointerdown", handlers.pointerdown);
-  on("pointermove", move);
-  on<PointerEvent>(
-    "pointerup",
-    handlers.pointerup &&
-      ((event) => {
-        move?.flush();
-        handlers.pointerup?.(event);
-      }),
+  const { pointerup, pointercancel, ...others } = handlers;
+  const stopListening = listen(
+    grid,
+    Object.entries({
+      ...others,
+      pointermove: move,
+      pointerup:
+        pointerup &&
+        ((event: PointerEvent) => {
+          move?.flush();
+          pointerup(event);
+        }),
+      pointercancel:
+        pointercancel &&
+        ((event: PointerEvent) => {
+          move?.cancel();
+          pointercancel(event);
+        }),
+    }),
   );
-  on<PointerEvent>(
-    "pointercancel",
-    handlers.pointercancel &&
-      ((event) => {
-        move?.cancel();
-        handlers.pointercancel?.(event);
-      }),
-  );
-  on("click", handlers.click);
-  on("dblclick", handlers.dblclick);
-  on("contextmenu", handlers.contextmenu);
-  on("keydown", handlers.keydown);
-  on("copy", handlers.copy);
-  on("paste", handlers.paste);
-  on("focusin", handlers.focusin);
-  on("focusout", handlers.focusout);
   return () => {
     move?.cancel();
-    for (const [type, listener] of entries) grid.removeEventListener(type, listener);
+    stopListening();
   };
 };
