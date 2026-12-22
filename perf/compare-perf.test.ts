@@ -74,6 +74,7 @@ describe("budgets data", () => {
         "PF-JUMP",
         "PF-LEAK",
         "PF-FETCH-REFRESH",
+        "PF-MEM",
       ].sort(),
     );
     for (const budget of PERF_BUDGETS) {
