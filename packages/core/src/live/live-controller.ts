@@ -21,11 +21,13 @@ export interface LivePatchQueueOptions {
 }
 
 /** What live patches ask of the projection. */
-export interface LiveProjection {
+export interface LiveProjection<TRow> {
   /** A row was deleted: drop its detail expansion and measured detail height. */
   onRowDeleted(rowId: string): void;
   /** Re-project and publish the visible window after a structural patch. */
   republish(): void;
+  /** Patches a row of a group, or one that is only on screen until new rows are published. */
+  patchRow(rowId: string, patch: (row: TRow) => TRow): TRow | undefined;
 }
 
 export interface LiveControllerDeps<TRow> {
@@ -41,7 +43,7 @@ export interface LiveControllerDeps<TRow> {
   };
   readonly fetch: Pick<FetchScheduler<TRow>, "patchRow" | "applyStructural" | "outdateViews"> &
     Partial<Pick<FetchScheduler<TRow>, "askedFor" | "cache">>;
-  readonly projection: LiveProjection;
+  readonly projection: LiveProjection<TRow>;
   /** Rows kept outside the cache (selected ids, the open row): every patch reaches them. */
   notePatch(patch: LivePatch<TRow>): void;
   /** The adapter has just said something, before the queue; without a patch anything may be different. */
@@ -64,9 +66,9 @@ export interface LiveControllerDeps<TRow> {
   demand(reason: FetchReason): void;
 }
 
-const isValuePatch = <TRow>(
-  patch: LivePatch<TRow>,
-): patch is Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }> =>
+type Fields = Record<string, unknown>;
+type ValuePatch<TRow> = Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }>;
+const isValuePatch = <TRow>(patch: LivePatch<TRow>): patch is ValuePatch<TRow> =>
   patch.kind === "cell-update" || patch.kind === "row-update";
 
 export const createLiveController = <TRow>(
@@ -78,24 +80,46 @@ export const createLiveController = <TRow>(
   // Transient per-(rowId, field) live-update delta ledger. Never serialized.
   const lastChangeByCell = new Map<string, LastChange>();
   const lastChangeKey = (rowId: string, field: string): string => `${rowId}|${field}`;
-  const clearLastChangeForRow = (rowId: string): void => {
-    const prefix = `${rowId}|`;
+  const forgetRow = (rowId: string): void => {
+    const prefix = lastChangeKey(rowId, "");
     for (const key of lastChangeByCell.keys()) {
       if (key.startsWith(prefix)) lastChangeByCell.delete(key);
     }
-  };
-  const forgetRow = (rowId: string): void => {
-    clearLastChangeForRow(rowId);
     projection.onRowDeleted(rowId);
-  };
-  const recordChange = (key: string, previousValue: unknown, value: unknown): void => {
-    const merged = mergeLastChange(lastChangeByCell.get(key), previousValue, value);
-    if (merged === undefined) lastChangeByCell.delete(key);
-    else lastChangeByCell.set(key, merged);
   };
 
   /** The query changed while patches were queued: their positions are those of the old view. */
   let positionsLost = false;
+
+  /** A changed value, in every copy of the row: loaded, in a group, or held on screen by a reset. */
+  const applyValue = (patch: ValuePatch<TRow>): void => {
+    const { rowId } = patch;
+    const isCell = patch.kind === "cell-update";
+    const before = (isCell ? { [patch.field]: patch.previousValue } : patch.previousRow) as Fields;
+    const after = (isCell ? { [patch.field]: patch.value } : patch.row) as Fields;
+    const change = (row: TRow): TRow => (isCell ? { ...row, ...after } : patch.row);
+    const held = projection.patchRow(rowId, change);
+    const { row = held, awaited } = fetch.patchRow(patch, change);
+    if (row === undefined) {
+      if (awaited || query.isGrouped()) return;
+      ctx.events.diagnostic.emit({
+        kind: "patch-dropped-unknown-row",
+        details: { rowId, patchKind: patch.kind },
+      });
+      return;
+    }
+    for (const field of Object.keys({ ...before, ...after })) {
+      // A row says which fields it changed; a cell patch is news, whatever it calls the old value.
+      if (!isCell && before[field] === after[field]) continue;
+      const key = lastChangeKey(rowId, field);
+      const merged = mergeLastChange(lastChangeByCell.get(key), before[field], after[field]);
+      if (merged === undefined) lastChangeByCell.delete(key);
+      else lastChangeByCell.set(key, merged);
+      store.notifyCell(rowId, field);
+    }
+    store.notifyRow(rowId);
+    deps.rowPatched?.(rowId, row);
+  };
 
   const applyPatchToCache = (patch: LivePatch<TRow>): void => {
     const isValue = isValuePatch(patch);
@@ -116,47 +140,15 @@ export const createLiveController = <TRow>(
       deps.demand({ kind: "invalidate", source: "row", detail: patch.kind });
       return;
     }
-    // Grouped views cannot be patched in place — the group tree and aggregations
-    // are adapter-authoritative (ADR-0003/0007). Any live patch on a grouped view
-    // is invalidate-only: drop the patch and refetch the grouped result.
+    // The group tree and the aggregations are the adapter's (ADR-0003/0007): any live patch on a
+    // grouped view reads it again. Until that answer, a changed value shows in the rows on screen.
     if (query.isGrouped()) {
       fetch.outdateViews(); // the flat rows kept for an undone groupBy
-      if (positionsLost) return;
-      deps.invalidate("Live patch on a grouped view.", "grouped-row-move");
+      if (isValue) applyValue(patch);
+      if (!positionsLost) deps.invalidate("Live patch on a grouped view.", "grouped-row-move");
       return;
     }
-    if (patch.kind === "cell-update" || patch.kind === "row-update") {
-      const { rowId } = patch;
-      const { row, awaited } = fetch.patchRow(patch, (before) =>
-        patch.kind === "row-update"
-          ? patch.row
-          : ({ ...before, [patch.field]: patch.value } as TRow),
-      );
-      if (row === undefined) {
-        if (awaited) return;
-        ctx.events.diagnostic.emit({
-          kind: "patch-dropped-unknown-row",
-          details: { rowId, patchKind: patch.kind },
-        });
-        return;
-      }
-      if (patch.kind === "cell-update") {
-        recordChange(lastChangeKey(rowId, patch.field), patch.previousValue, patch.value);
-        store.notifyCell(rowId, patch.field);
-      } else {
-        // Diff fields to notify per-cell subscribers only on changed fields.
-        const before = patch.previousRow as Record<string, unknown>;
-        const after = patch.row as Record<string, unknown>;
-        for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
-          if (before[key] === after[key]) continue;
-          recordChange(lastChangeKey(rowId, key), before[key], after[key]);
-          store.notifyCell(rowId, key);
-        }
-      }
-      store.notifyRow(rowId);
-      deps.rowPatched?.(rowId, row);
-      return;
-    }
+    if (isValue) return applyValue(patch);
 
     // Structural patches.
     const result = fetch.applyStructural(patch);
@@ -243,8 +235,10 @@ export const createLiveController = <TRow>(
       const target = ctx.deferred ? ctx.deferred.observe(observer) : observer;
       adapterUnsubscribe = currentAdapter.subscribe({
         onPatches(patches, of) {
-          // About another query it only says that something changed.
-          if (query.shows?.(of ?? fetch.askedFor?.()) === false) target.onInvalidate!();
+          // About another query it only says that something changed. An adapter that does not name the
+          // query tells of all rows, so their new values hold in every view.
+          const isOther = query.shows?.(of ?? fetch.askedFor?.()) === false;
+          if (isOther && (of || !patches.every(isValuePatch))) target.onInvalidate!();
           else target.onPatches!(patches);
         },
         onInvalidate: target.onInvalidate!,

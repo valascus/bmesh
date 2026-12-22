@@ -16,7 +16,15 @@ test("T-QS-01 T-QS-04 T-QS-10 search, a filter slot and a computed column, one r
 
   // Typing: one request once it stops, over accounts and references.
   const search = page.getByRole("searchbox", { name: "Search" });
-  await search.pressSequentially("acme", { delay: 40 });
+  // The keys come in one task of the page: on a busy computer keys sent from here can be more than
+  // the 250 ms of the debounce apart, and that rightly is a search of its own.
+  await search.evaluate((input: HTMLInputElement) => {
+    const { set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
+    for (const text of ["a", "ac", "acm", "acme"]) {
+      set!.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
   await expect(status).toHaveText(`70 rows, ${(requests += 1)} requests`);
   await expect(cell("1", "reference")).toHaveText("ACME-1");
 

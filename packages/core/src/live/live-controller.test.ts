@@ -68,6 +68,7 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
     projection: {
       onRowDeleted: () => {},
       republish: () => {},
+      patchRow: () => undefined,
     },
     notePatch: () => {},
     updateGroup: () => false,
@@ -146,14 +147,14 @@ describe("createLiveController", () => {
     expect(h.live.lastChange("r2", "amount")).toBeUndefined();
   });
 
-  it("routes patches on a grouped view to invalidate instead of the cache", () => {
+  it("a value patch on a grouped view changes the row and reads the groups again", () => {
     const h = setup();
     h.setGrouped(true);
     h.live.attach();
     h.emit([cellPatch("r1", 5, 1)]);
     h.scheduler.tick();
     expect(h.invalidate).toHaveBeenCalledWith("Live patch on a grouped view.", "grouped-row-move");
-    expect(h.updated).toEqual([]);
+    expect(h.updated).toEqual(["r1"]);
   });
 
   it("an adapter invalidation reaches invalidate with source 'adapter'", () => {

@@ -171,7 +171,6 @@ describe("computeRenderRowMetrics", () => {
     expect(metrics.totalHeight).toBe(64);
     expect(metrics.offsets).toEqual([0, 32]);
     expect(metrics.heights).toEqual([32, 32]);
-    expect(metrics.indexAtOffset(40)).toBe(1);
   });
 
   it("uses measured detail height supplied by the row height getter", () => {

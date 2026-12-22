@@ -119,7 +119,6 @@ export interface RenderRowMetrics {
   totalHeight: number;
   offsets: readonly number[];
   heights: readonly number[];
-  indexAtOffset(offset: number): number;
 }
 
 export const computeRenderRowMetrics = <TRow>(
@@ -137,19 +136,7 @@ export const computeRenderRowMetrics = <TRow>(
     totalHeight += height;
   }
 
-  return {
-    totalHeight,
-    offsets,
-    heights,
-    indexAtOffset(offset) {
-      let index = 0;
-      for (let i = 0; i < offsets.length; i += 1) {
-        if ((offsets[i] ?? 0) <= offset) index = i;
-        else break;
-      }
-      return index;
-    },
-  };
+  return { totalHeight, offsets, heights };
 };
 
 interface FlattenRenderRowsInput<TRow> {

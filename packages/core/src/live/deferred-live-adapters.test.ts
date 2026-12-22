@@ -704,3 +704,80 @@ describe("T-LV-50 rules of the deferred live mode that have a test of their own"
     g.grid.destroy();
   });
 });
+
+describe("T-LV-51 a live value and the copies of its row (with T-BC-35)", () => {
+  /** What the cells of r2 say at every publication and notice from now on, while it is on screen. */
+  const watch = (g: G): (() => unknown[]) => {
+    const seen = new Set<unknown>();
+    const look = (): void => {
+      const isShown = g.grid.getSnapshot().rows.some((r) => r.rowId === "r2" && r.kind === "data");
+      if (isShown) seen.add(g.grid.getRow("r2")?.v ?? "nothing");
+    };
+    g.grid.subscribe(look);
+    g.grid.subscribeRow("r2", look);
+    look();
+    return () => [...seen];
+  };
+  const byRegion = [{ field: "region" }] as const;
+  const opened = async (grouped: boolean) => {
+    const g = await paged(8, { groupBy: grouped ? ["region"] : [] });
+    if (grouped) g.grid.toggleGroup(g.grid.getSnapshot().rows[0]!.rowId);
+    await g.clock.run(1_000);
+    return g;
+  };
+
+  it("an open group: it waits, and every copy has it once it is applied", async () => {
+    const g = await opened(true);
+    const waits = watch(g);
+    g.server.emit([set(g, "r2", 7)]);
+    await g.clock.run(1_000);
+    expect(waits()).toEqual([0]);
+    void g.grid.applyPending();
+    await g.clock.run(1_000);
+    expect(waits()).toEqual([0, 7]);
+    expect(live(g).stale).toBe(false);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
+  it("rows held on screen while a view loads: a value that comes then waits as well", async () => {
+    for (const how of ["group", "refresh"] as const) {
+      const g = await opened(false);
+      if (how === "group") g.grid.setGroupBy(byRegion);
+      else g.grid.refresh({ mode: "reset" });
+      await g.clock.run(5);
+      const waits = watch(g);
+      g.server.emit([set(g, "r2", 7)]);
+      await g.clock.run(40); // the answer takes longer
+      expect(g.grid.getSnapshot().queryState.kind, how).toBe("refreshing");
+      expect(waits(), how).toEqual([0]);
+      g.grid.destroy();
+    }
+  });
+
+  it("in place: the list and the rows kept for an undone sort have the applied value", async () => {
+    const g = await opened(false);
+    g.grid.setSort([{ field: "n", direction: "desc" }]);
+    await g.clock.run(1_000);
+    g.server.emit([set(g, "r2", 7)]);
+    expect((await g.grid.applyPending()).ok).toBe(true);
+    expect(g.grid.getRow("r2")?.v).toBe(7);
+    const seen = watch(g);
+    g.grid.setSort([]);
+    await g.clock.run(1_000);
+    expect(seen()).toEqual([7]);
+    g.grid.destroy();
+  });
+
+  it("in `apply` mode a value reaches the rows held on screen at once", async () => {
+    const g = await opened(false);
+    g.grid.setLiveMode("apply");
+    g.grid.setGroupBy(byRegion);
+    await g.clock.run(5);
+    g.server.emit([set(g, "r2", 7)]);
+    await g.clock.run(40);
+    expect(g.grid.getSnapshot().queryState.kind).toBe("refreshing");
+    expect(g.grid.getRow("r2")?.v).toBe(7);
+    g.grid.destroy();
+  });
+});

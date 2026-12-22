@@ -348,6 +348,8 @@ export interface GroupedRows<TRow> {
   /** Every loaded render row on display, in display order. */
   loaded(): readonly RenderRow<TRow>[];
   row(rowId: string): TRow | undefined;
+  /** Changes the row in every loaded group list; `undefined` when it is in none. */
+  patchRow(rowId: string, patch: (row: TRow) => TRow): TRow | undefined;
   renderRow(rowId: string): RenderRow<TRow> | undefined;
   /** Expanded detail rows: each takes one extra display row inside its parent's slot. */
   setDetails(rowIds: readonly string[]): void;

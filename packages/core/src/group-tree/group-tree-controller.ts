@@ -651,6 +651,13 @@ export const createGroupTreeController = <TRow>(
     indexOf,
     loaded,
     row: rowOf,
+    patchRow(rowId, patch) {
+      const entry = tree.cache.row(rowId);
+      if (entry?.kind !== "row") return undefined;
+      const row = patch(entry.row);
+      tree.cache.writeRow(rowId, { ...entry, row });
+      return row;
+    },
     renderRow(rowId) {
       const index = indexOf(rowId);
       const row = index === undefined ? undefined : rowAt(index);
