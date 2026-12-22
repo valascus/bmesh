@@ -72,10 +72,10 @@ export interface ColumnValuesDeps<TRow> {
 
 /** What `createColumnValues` adds on top of the §3 `ColumnValues` interface. */
 export interface ColumnValuesModule<TRow> extends ColumnValues<TRow> {
-  overlays(): readonly ColumnOverlay<TRow>[];
   locale(): string;
   messages(): BMeshMessages;
-  readonly formatContext: FormatContext;
+  value(row: TRow, columnId: string): unknown;
+  format(row: TRow, columnId: string): string;
   /** The per-grid Intl formatter cache. */
   readonly formatters: IntlFormatterCache;
   /** Layout of the current columns state (or of `state` / `columns` when given). */
@@ -291,17 +291,9 @@ export const createColumnValues = <TRow>(
     },
     value,
     format,
-    renormalize(schema) {
-      const result = normalizeFor(schema);
-      if (!result.ok) return err(result.error);
-      commit(result.value);
-      return ok(undefined);
-    },
-    overlays: () => overlays,
+    formatters,
     locale: () => locale,
     messages: () => messages,
-    formatContext,
-    formatters,
     layout: layoutOf,
     visibleColumns(state = columnsState) {
       const layout = layoutOf(state);

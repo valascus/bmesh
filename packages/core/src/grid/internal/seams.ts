@@ -27,20 +27,18 @@ import type { ExpansionDefault } from "../../group-tree/group-tree";
 import type { GroupScopePart } from "../../grouping/group-rows";
 import type { LastChange, Patch } from "../../live/patch";
 import type { Selection } from "../../selection/selection";
-import type { ColumnLayoutState } from "../column-layout";
 import type { NormalizedColumn } from "../column-overlay";
 import type { SelectionChangeEvent } from "../events";
 import type { GridApi } from "../grid-api";
 import type { GridSnapshot } from "../grid-snapshot";
 import type { GridState } from "../grid-state";
-import type { GridQueryState, StateEvent } from "../grid-state-machine";
+import type { StateEvent } from "../grid-state-machine";
 import type { PlannerMode } from "../range-planner";
 import type { RenderRow } from "../render-row";
 import type { RowCacheEntry } from "../row-cache";
 import type { Scheduler } from "../scheduler";
 import type { SubscriptionsStore } from "../subscriptions";
 import type { GridEventChannels } from "./events";
-import type { VirtualWindow } from "../../virtualizer/virtualizer";
 
 export type { GridEventChannels } from "./events";
 export type { TrackedRequest, TrackedRequestInit } from "../../diagnostics/diagnostics";
@@ -191,19 +189,12 @@ export interface FetchScheduler<TRow> extends Resettable {
 // ─── Projection ────────────────────────────────────────────────────────────────
 
 export interface Projection<TRow> extends Resettable {
-  version(): number;
-  count(o?: { provisional?: boolean }): number;
-  logicalTotal(): number | undefined;
-  slice(first: number, last: number): { rows: readonly RenderRow<TRow>[]; ids: readonly string[] };
   indexOf(rowId: string): number | undefined;
   all(): readonly RenderRow<TRow>[];
   row(id: string): TRow | undefined;
   renderRow(id: string): RenderRow<TRow> | undefined;
   updateRow(id: string, row: TRow): void;
-  heightOverrides(): ReadonlyMap<number, number>;
-  markStructureChanged(): void;
   setAdapterPinned(r: GetRowsResponse<TRow>): void;
-  buildWindow(prev: GridSnapshot<TRow>, w: VirtualWindow): GridSnapshot<TRow>;
 }
 
 // ─── Virtualizer ───────────────────────────────────────────────────────────────
@@ -235,9 +226,6 @@ export interface ColumnValues<TRow> extends ApiFragment<
   byId(id: string): NormalizedColumn<TRow> | undefined;
   columnsState(): GridState<TRow>["columns"];
   setColumnsState(s: GridState<TRow>["columns"]): AdapterResult<void>;
-  value(row: TRow, columnId: string): unknown;
-  format(row: TRow, columnId: string): string;
-  renormalize(schema: readonly ColumnDef<TRow>[]): AdapterResult<void>;
 }
 
 // ─── Live ──────────────────────────────────────────────────────────────────────
@@ -297,7 +285,6 @@ export interface GroupTree<TRow>
       TRow,
       "toggleGroup" | "setGroupExpansion" | "expandAllGroups" | "collapseAllGroups"
     > {
-  version(): number;
   expansion(): GroupExpansion;
   /** Silent replace (applyState emits after its other events); returns the previous expansion. */
   assign(next: GroupExpansion): GroupExpansion;

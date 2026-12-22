@@ -115,7 +115,6 @@ export const createGroupTreeController = <TRow>(
   /** Ids (expanded or collapsed) whose group has not been loaded yet. */
   const waiting = new Set<string>();
   let expansion: GroupExpansion = { expandedGroups: [] };
-  let version = 0;
 
   const createTree = (state?: ExpansionState): GroupTreeCore<TRow, GroupRow<TRow>> =>
     createGroupTreeCore<TRow, GroupRow<TRow>>({
@@ -201,7 +200,6 @@ export const createGroupTreeController = <TRow>(
     childReported.clear();
     groupRows.clear();
     dataRows.clear();
-    version += 1;
   };
 
   /** Ids of loaded groups go back to `waiting` before the nodes are dropped. */
@@ -280,7 +278,6 @@ export const createGroupTreeController = <TRow>(
       { childCount },
     );
     if (outcome !== "applied") return outcome;
-    version += 1;
     adopted.forEach((group, i) => {
       const pathKey = keys[i]!;
       const previous = groups.get(pathKey);
@@ -338,7 +335,6 @@ export const createGroupTreeController = <TRow>(
     const outcome = tree.resolveRows(scope, blockIndex, epoch, rows, { rowCount });
     if (outcome !== "applied") return outcome;
     for (const { id, previous, next } of replaced) deps.rowReplaced(id, previous, next);
-    version += 1;
     childReported.set(scope, { count: rowCount, epoch });
     return outcome;
   };
@@ -498,7 +494,6 @@ export const createGroupTreeController = <TRow>(
     },
 
     // GroupTree seam
-    version: () => version,
     expansion: () => expansion,
     assign(next) {
       const previous = expansion;

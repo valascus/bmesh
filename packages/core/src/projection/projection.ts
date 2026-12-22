@@ -213,7 +213,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
   const rowById = new Map<string, TRow>();
   const renderRowById = new Map<string, RenderRow<TRow>>();
   let expandedDetail = uniqueStrings(deps.initialExpandedDetail ?? []);
-  let structureVersion = 0;
   /** The grouped index space with the current detail rows placed in it. */
   const groups = (): GroupedRows<TRow> => {
     if (detailRowsEnabled) deps.groups.setDetails(expandedDetail);
@@ -290,7 +289,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     });
   };
   const refresh = (): void => {
-    structureVersion += 1;
     if (!query.isGrouped()) refreshRowByIdFromCache();
   };
 
@@ -600,13 +598,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
   };
 
   const projection: LegacyProjection<TRow> = {
-    version: () => structureVersion,
-    count: (o) => scrollExtent(deps.viewport.withLive(deps.store.getSnapshot()), o),
-    logicalTotal,
-    slice(first, last) {
-      const rows = all().slice(first, last + 1);
-      return { rows, ids: rows.map(getRenderRowId) };
-    },
     indexOf,
     all,
     row: rowOf,
@@ -615,10 +606,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       rowById.set(rowId, row);
       const renderRow = renderRowById.get(rowId);
       if (renderRow?.kind === "data") renderRowById.set(rowId, { ...renderRow, row });
-    },
-    heightOverrides,
-    markStructureChanged: () => {
-      structureVersion += 1;
     },
     setAdapterPinned(response: GetRowsResponse<TRow>) {
       const hasPinnedRows =
@@ -639,7 +626,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       adapterPinnedTop = [...(response.pinnedTop ?? [])];
       adapterPinnedBottom = [...(response.pinnedBottom ?? [])];
     },
-    buildWindow: (prev, w) => buildWindow(prev, deps.viewport.withLive(prev), w),
     project,
     republish,
     scrollExtent,
@@ -675,7 +661,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       adapterPinnedBottom = [];
       rowById.clear();
       renderRowById.clear();
-      structureVersion += 1;
     },
     dispose() {},
     api,

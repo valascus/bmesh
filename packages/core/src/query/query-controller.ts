@@ -116,7 +116,6 @@ export interface GridQueryController<TRow>
    * an invalid key (the caller validated first).
    */
   assign(next: QueryAssignInput<TRow>): QueryAssignResult<TRow>;
-  changedFacets(prev: ViewQueryState<TRow>, next: ViewQueryState<TRow>): QueryFacet[];
   emitColumnFilterWarnings(warnings: readonly ColumnFilterWarning[]): void;
   /** Emits the initial-state column-filter warnings, once (on the first start). */
   emitInitialWarnings(): void;
@@ -511,7 +510,6 @@ export const createQueryController = <TRow>(
     hasPending: () => desiredState !== committedState,
     computeKey,
     assign,
-    changedFacets,
     emitColumnFilterWarnings,
     emitInitialWarnings() {
       const warnings = pendingInitialWarnings;
