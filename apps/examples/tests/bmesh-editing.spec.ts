@@ -277,3 +277,45 @@ test("T-ED-07 what the app interrupts is kept as a draft, listed while it is off
   await expect(cell(page, 2, "amount")).toHaveText("£1,500.00");
   await expect(cell(page, 2, "amount")).not.toHaveAttribute("aria-busy", /.*/);
 });
+
+test("T-ED-10 Ctrl+C held on a failed cell while the page is busy: the grid keeps its own text", async ({
+  page,
+}) => {
+  const formatted = (): Promise<string> =>
+    page.evaluate(() =>
+      (
+        window as never as { gridApi: { getFormattedCellValue(a: string, b: string): string } }
+      ).gridApi.getFormattedCellValue("PAY-0002", "amount"),
+    );
+  const before = await formatted();
+  await answerAfter(page, "0 s");
+  await page.getByRole("button", { name: "Fail the next save" }).click();
+  const target = cell(page, 2, "amount");
+  await target.dblclick();
+  await editor(page).fill("4321");
+  await editor(page).press("Enter");
+  await expect(target).toHaveAttribute("aria-invalid", "true");
+  await expect(target).toBeFocused();
+  await page.keyboard.down("Control");
+  await page.evaluate(
+    () =>
+      void setTimeout(() => {
+        const end = performance.now() + 700;
+        while (performance.now() < end);
+      }, 20),
+  );
+  await page.waitForTimeout(60);
+  await Promise.all([page.keyboard.down("c"), page.keyboard.down("c"), page.keyboard.down("c")]);
+  await page.keyboard.up("c");
+  await page.keyboard.up("Control");
+  expect(await formatted()).toBe(before);
+  // Another cell of the row is saved: the grid writes the cells of the row again.
+  await cell(page, 2, "payee").dblclick();
+  await editor(page).fill("Other");
+  await editor(page).press("Enter");
+  await expect(cell(page, 2, "payee")).toHaveText("Other");
+  await target.focus();
+  await target.press("Escape"); // drops the failed value
+  await expect(page.locator(".bmesh-edit-mark")).toHaveCount(0);
+  await expect(target).toHaveText(before);
+});

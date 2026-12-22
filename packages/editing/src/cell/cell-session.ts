@@ -472,7 +472,12 @@ export const createEditSession = <TRow>(
     if (doubt !== undefined) return { ...rest, phase: "unknown", value: doubt.value };
     if (outside.get(cell.rowId) === cell.columnId) {
       const message = editingMessage("editing.leftFilter", {}, context());
-      return { ...rest, phase: "outside", message, value: knownOf(cell, ledger.latest(cell.rowId)) };
+      return {
+        ...rest,
+        phase: "outside",
+        message,
+        value: knownOf(cell, ledger.latest(cell.rowId)),
+      };
     }
     if (saved === undefined || saved.isShown) return undefined;
     return { ...rest, phase: "saved", value: saved.value };
@@ -1507,7 +1512,7 @@ export const createEditSession = <TRow>(
       const offApi = api.subscribe(published);
       const offDiagnostics = api.diagnostics.subscribe((event) => {
         if (!("kind" in event)) {
-          const { reason, phase, outcome } = event;
+          const { reason, phase } = event;
           if (phase === "start" && /^(query-changed|refresh|initial)$/.test(reason.kind)) {
             // The rows are read in the order of the server again.
             held.clear();

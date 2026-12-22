@@ -1082,6 +1082,26 @@ describe("a way out of everything", () => {
   });
 });
 
+it("T-ED-06 a binding does nothing once its editor is closed", async () => {
+  const h = await mountCells({ attach: false });
+  const attach = vi.spyOn(editSeamsOf(h.api), "attachEditController");
+  h.session.attach();
+  const [controller] = attach.mock.calls[0]!;
+  h.edit("r0", "name", "mine");
+  const closed = controller.bind("r0", "name");
+  closed.setValue("other");
+  expect(h.session.getDraft()).toBe("other");
+  closed.cancel();
+  h.edit("r1", "due", "2026-12-24");
+  closed.setValue("late");
+  closed.commit();
+  closed.cancel();
+  await h.settle();
+  expect(h.session.getView().editor?.rowId).toBe("r1");
+  expect(h.session.getDraft()).toBe("2026-12-24");
+  expect(h.saves).toEqual([]);
+});
+
 describe("a number is text in one locale only", () => {
   const columns = itemColumns.map((column) =>
     column.id === "amount"

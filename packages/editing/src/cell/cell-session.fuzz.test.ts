@@ -128,7 +128,12 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   const seenSaves = new Set<PendingSave>();
   const handled = new Map<PendingSave, Item>();
   /** Texts that lost their cell when the adapter was replaced. */
-  const orphans: { key: string; text: string; save: PendingSave | undefined; late?: PendingSave }[] = [];
+  const orphans: {
+    key: string;
+    text: string;
+    save: PendingSave | undefined;
+    late?: PendingSave;
+  }[] = [];
   const orphanSaves = new Set<PendingSave>();
   /** Saves that were given up, and what they were for. */
   const lateSaves = new Map<PendingSave, Entered["sent"]>();
@@ -596,7 +601,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
         orphans.push({ key, text: entry.sent.value, save: undefined });
       }
     }
-    if (typed && !entered.has(typed.key)) orphans.push({ key: typed.key, text: typed.text, save: undefined });
+    if (typed && !entered.has(typed.key))
+      orphans.push({ key: typed.key, text: typed.text, save: undefined });
     typed = undefined;
     entered.clear();
     asked.clear();
@@ -841,7 +847,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   let heardWords = 0;
   const checkWords = (): void => {
     for (const text of h.said.slice(heardWords)) {
-      if (!/^Saved/.test(text)) continue;
+      if (!text.startsWith("Saved")) continue;
       reach("said Saved");
       const isTrue = [...own].some(([key, at]) => {
         const stored = history.get(key)!.find((version) => version.at === at)?.value;
@@ -867,6 +873,9 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       if (row === undefined) continue;
       reach("rows compared at rest");
       const server = h.server.rows.find((each) => each.id === id)!;
+      if (h.session.getView().marks.some((mark) => mark.rowId === id && mark.phase === "saved")) {
+        problems.push(`the session still has a value of ${id} that the grid shows`);
+      }
       for (const field of FIELDS) {
         if (row[field] !== server[field]) {
           problems.push(`getRow(${id}).${field} is ${row[field]}, the server has ${server[field]}`);
@@ -899,7 +908,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       );
       if (flights.length > 1) problems.push(`two saves of ${key} at a time`);
       // A value that waited behind the same value goes too when that answer was not sure.
-      if (flights.length > 0) of(key).sent ??= { value: String(value), failed: false, waits: false };
+      if (flights.length > 0)
+        of(key).sent ??= { value: String(value), failed: false, waits: false };
     }
     const { marks, hidden, editor } = h.session.getView();
     openedInGerman();

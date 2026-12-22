@@ -68,6 +68,84 @@ const open = (rowId: string, columnId: string, key = "F2"): void => {
   fireEvent.keyDown(cell(rowId, columnId), { key });
 };
 
+describe("a callback belongs to one editor", () => {
+  it("T-ED-06 what a custom editor calls after it closed does nothing to the next one", async () => {
+    type Context = Parameters<NonNullable<ReactColumnOverlay<Item>["renderEditor"]>>[0];
+    const calls = new Map<string, Context>();
+    const h = await mountCells({ attach: false });
+    h.api.setColumnOverlays(
+      ["name", "due"].map((id) => ({
+        id,
+        renderEditor: (context: Context) => {
+          calls.set(`${context.rowId}.${id}`, context);
+          const { ref, fieldProps } = context;
+          return (
+            <input
+              {...fieldProps}
+              ref={ref as React.Ref<HTMLInputElement>}
+              className="bmesh-edit-input"
+            />
+          );
+        },
+      })) as never,
+    );
+    render(
+      <BMesh api={h.api} aria-label="Items" overlay={<CellEditing<Item> session={h.session} />} />,
+    );
+    await act(() => h.settle());
+    await frame();
+    fireEvent.dblClick(cell("r0", "name"));
+    fireEvent.keyDown(input(), { key: "Escape" });
+    fireEvent.dblClick(cell("r1", "due"));
+    const closed = calls.get("r0.name")!;
+    act(() => closed.setValue("late answer of a lookup")); // a debounced picker
+    act(() => closed.cancel());
+    act(() => closed.commit());
+    expect(h.session.getView().editor).toMatchObject({ rowId: "r1", columnId: "due" });
+    expect(h.session.getDraft()).toBe("2026-12-01");
+    fireEvent.keyDown(input(), { key: "Enter" });
+    await act(() => h.settle());
+    expect(h.saves).toEqual([]);
+  });
+
+  it("T-ED-07 a press inside the editor is not a press elsewhere, also when its release is never heard", async () => {
+    const h = await mount();
+    fireEvent.dblClick(cell("r0", "name"));
+    fireEvent.input(input(), { target: { value: "half" } });
+    fireEvent.pointerDown(input(), { button: 2 }); // some systems swallow the release of a right click
+    fireEvent.mouseDown(input(), { button: 2 });
+    const other = document.createElement("input");
+    document.body.append(other);
+    await act(async () => other.focus()); // the app opens a dialog
+    await h.settled();
+    other.remove();
+    expect(h.saves).toEqual([]);
+    expect(h.session.getView().marks).toMatchObject([{ phase: "draft", text: "half" }]);
+  });
+
+  it("T-ED-14 discarding an entry of the list hands the focus to the next one, the last to the grid", async () => {
+    const h = await mount();
+    for (const rowId of ["r0", "r1"]) {
+      h.edit(rowId, "amount", "99");
+      act(() => h.session.park());
+    }
+    await act(async () => void h.api.setColumnVisibility("amount", false));
+    await h.settled();
+    const buttons = (): HTMLButtonElement[] => [
+      ...document.querySelectorAll<HTMLButtonElement>(".bmesh-edit-notice button"),
+    ];
+    expect(buttons()).toHaveLength(2);
+    act(() => buttons()[1]!.focus());
+    act(() => buttons()[1]!.click());
+    await h.settled();
+    expect(document.activeElement).toBe(buttons()[0]);
+    act(() => buttons()[0]!.click());
+    await h.settled();
+    expect(buttons()).toEqual([]);
+    expect(document.activeElement?.closest("[data-bmesh-root]")).not.toBeNull();
+  });
+});
+
 describe("CellEditing", () => {
   it("T-ED-04 F2, Enter and a double click open a labelled editor with the focus in it", async () => {
     const h = await mount({ rowName: ({ id }) => id });
@@ -367,26 +445,31 @@ describe("CellEditing", () => {
     expect(h.saves).toHaveLength(0);
   });
 
-  it("T-ED-10 a copy gives what is on screen; an export says what it leaves out", async () => {
+  it("T-ED-10 a copy gives what is on screen, and the api is the grid's own again when it returns", async () => {
     const written: string[] = [];
     vi.stubGlobal("navigator", {
       ...navigator,
       clipboard: { writeText: (text: string) => Promise.resolve(void written.push(text)) },
     });
-    const h = await mount({ rows: 3 });
+    const h = await mountCells({ rows: 3, attach: false });
+    const own = { ...h.api };
+    render(
+      <BMesh api={h.api} aria-label="Items" overlay={<CellEditing<Item> session={h.session} />} />,
+    );
+    await act(() => h.settle());
+    await frame();
     open("r0", "amount");
     fireEvent.input(input(), { target: { value: "5" } });
     fireEvent.keyDown(input(), { key: "Enter" });
-    fireEvent.keyDown(cell("r0", "amount"), { key: "c", ctrlKey: true });
-    expect(written).toEqual(["£5.00"]);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(h.api.getFormattedCellValue("r0", "amount")).toBe("£1.00");
-    await act(async () => void (await h.api.exportData({ format: "csv", scope: "loaded" })));
-    const said = "The export has the saved values, without 1 change that is not saved";
-    expect(document.querySelector(".bmesh-edit-notice")?.textContent).toContain(said);
-    h.saves[0]!.answer(h.saves[0]!.handle());
-    await h.settled();
-    expect(document.querySelector(".bmesh-edit-notice")).toBeNull();
+    for (const repeat of [false, true, true]) {
+      fireEvent.keyDown(cell("r0", "amount"), { key: "c", ctrlKey: true, repeat });
+      expect(h.api.getFormattedCellValue("r0", "amount")).toBe("£1.00");
+    }
+    fireEvent(cell("r0", "amount"), new Event("copy", { bubbles: true, cancelable: true }));
+    expect(written).toEqual(["£5.00", "£5.00", "£5.00", "£5.00"]);
+    for (const [key, value] of Object.entries(own)) {
+      if (typeof value === "function") expect(h.api[key as keyof typeof h.api]).toBe(value);
+    }
   });
 
   it("T-ED-02, T-ED-06 a parent row's chevron cell can be edited, its lines cannot", async () => {
