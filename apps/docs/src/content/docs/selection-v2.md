@@ -1,20 +1,121 @@
 ---
-title: Selection v2 (scoped selection algebra)
-summary: The pure `Sel.*` selection algebra — base, group rules, id exceptions, scope, policies, `toFilter` and counts with precision.
+title: Selection
+summary: Row selection over loaded and unloaded rows — ids, select-all with exceptions, whole groups, query-change policies, counts with precision, and the `Sel.*` algebra behind it.
 group: reference
 order: 33
 ---
 
-> **Algebra only; the grid still uses the legacy selection.** `Sel.*` is exported so apps and
-> adapters can be written against it now. The grid adopts it in a later phase (P5 stream b).
+## In the grid
 
-A `ScopedSelection` (`Selection` in master plan §7.1) describes the selected rows without listing
-them:
+`useGridApi` grids select rows out of the box; its `selectionPolicy` option sets the policy. For
+`createGrid`, selection is a model you pass in. A grid without it bundles no selection code, selects
+nothing, and returns an error from `setSelection` and `selectAllMatching`:
+
+```ts
+import { createGrid, scopedSelection } from "@bmesh/core";
+
+const grid = createGrid({
+  adapter,
+  getRowId,
+  selection: scopedSelection({ onQueryChange: "follow" }), // a `SelectionModel`
+});
+
+grid.selectRows(["item-7", "item-900"]); // loaded or not
+grid.selectAllMatching(); // every row of the current query, O(1)
+grid.deselectRows(["item-7"]); // … except this one
+grid.getSelectionCount(); // { value: 1199, precision: "exact" }
+```
+
+| Member                                                | What it does                                                                                                                                    |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getSelection()` / `setSelection(s)`                  | The `Selection` value. A select-all or group rule must use the active filter and grouping.                                                      |
+| `selectRows(ids, options?)`, `deselectRows(ids)`      | Changes these rows only. `SelectRowsOptions`: `replace` clears first, `anchorId` sets the Shift-range anchor.                                   |
+| `selectAllMatching()`, `clearSelection()`             | Everything / nothing.                                                                                                                           |
+| `isRowSelected(id)`                                   | Effective state of a row.                                                                                                                       |
+| `getSelectionCount()`                                 | `SelectionCount`: `{ value, precision }`. Say "About N" for `approximate`; omit the number for `unknown`.                                       |
+| `getSelectedRows()`                                   | `{ rows, missingIds }` of the ticked ids. The rows are kept fresh by fetches and patches and are never evicted. `missingIds` were never loaded. |
+| `setSelectionPolicy(p)` / `getSelectionPolicy()`      | Merges into the policy; the default is `defaultSelectionPolicy`.                                                                                |
+| `setCellRanges(ranges)`                               | Cell ranges are separate from the row selection (`snapshot.cellRanges`, event `cellRangesChange` with a `CellRangesChangeEvent`).               |
+| `events.selectionChange`                              | The selected rows changed.                                                                                                                      |
+| `events.selectionNarrowed` (`SelectionNarrowedEvent`) | A query change dropped a part of the selection (`dropped`).                                                                                     |
+| `events.selectionPruned` (`SelectionPrunedEvent`)     | Ticked `ids` that no longer exist.                                                                                                              |
+
+A toggle publishes one snapshot and sends no request. `snapshot.selectionAnchorId` is the row a
+Shift-range starts from.
+
+The functions below are separate imports, so an app that does not use them does not bundle them:
+
+```ts
+import {
+  getSelectionSummary,
+  materialiseSelection,
+  peekSelectionSummary,
+  toggleGroupSelection,
+} from "@bmesh/core";
+
+// The rows, for an action that needs them. Never a truncated list.
+const result = await materialiseSelection(grid, { limit: 5000 });
+if (result.status === "over-limit") toast(`Select at most ${result.limit} rows`);
+
+// Bulk bar: count, rows hidden by the filter, and sums.
+const aggregations = [
+  { field: "amount", function: "sum", as: "amount", by: ["side", "currency"] },
+] as const;
+const summary = await getSelectionSummary(grid, { aggregations });
+const shownMeanwhile = peekSelectionSummary(grid, { aggregations }); // { summary, stale }
+
+// A group's checkbox; `groupId` is the row id of the group row.
+toggleGroupSelection(grid, groupId);
+```
+
+- `materialiseSelection` (`MaterialiseOptions` → `MaterialiseResult`) reads up to `limit + 1` rows, in
+  pages when the server has a maximum, and prunes ticked ids that no longer exist.
+- `getSelectionSummary` (`SelectionSummaryOptions`) sums ticked rows the grid holds exactly, and
+  updates by the changed row on a toggle. Anything else needs the adapter's `summariseSelection`;
+  without it the result is an error, never a partial sum.
+
+### What the adapter provides
+
+All members are optional. `InMemoryAdapter` implements them all.
+
+| Adapter member                       | Used for                                                        | Without it                                            |
+| ------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------- |
+| `countSelection`                     | One exact re-count after a `follow` re-scope                    | The count stays `approximate`                         |
+| `summariseSelection`                 | Summaries of select-all, groups and rows that are not loaded    | `getSelectionSummary` returns an error for those      |
+| `matches`                            | `hiddenCount`                                                   | `hiddenCount` is `undefined`                          |
+| `getRowIds`                          | Ids of rows that are not loaded, for a Shift-range              | —                                                     |
+| `normaliseGroupKey`                  | The group of a selected row, when group keys differ from values | The raw row value is the key                          |
+| `capabilities.exportSelectionFilter` | Exporting a selection with whole groups                         | That export is refused; other selections still export |
+
+### Saved states
+
+`getState().selection` is a `SerializedSelection`. `applyState` and `initialState` also accept a state
+saved before this model (`SavedGridState`, whose selection is a `LegacyGridStateSelection`:
+`{ kind: "explicit" | "all-matching", … }`; `WithSavedSelection` is the generic form). A saved
+select-all is dropped when the adapter cannot select across pages, and saved group rules when the
+grouping differs. Cell ranges and the anchor are not saved.
+
+### Migrating from the explicit / all-matching model
+
+| Before                                             | Now                                                        |
+| -------------------------------------------------- | ---------------------------------------------------------- |
+| `setSelection({ kind: "explicit", rowIds })`       | `selectRows(ids, { replace: true })` or `Sel.fromIds(ids)` |
+| `selection.kind === "all-matching"`                | `selection.base === "all"`                                 |
+| `selection.rowIds` / `excludedRowIds`              | `selection.include` / `exclude` (maps keyed by id)         |
+| `isRowSelected(selection, id)`                     | `api.isRowSelected(id)`                                    |
+| `getSelectedRowCount(selection, total, precision)` | `api.getSelectionCount()`                                  |
+| `serializeSelection` / `deserializeSelection`      | `Sel.serialize` / `Sel.deserialize`                        |
+| `buildAllMatchingScope`                            | `api.selectAllMatching()`                                  |
+| `selection.ranges`, `selection.rowAnchorId`        | `snapshot.cellRanges`, `snapshot.selectionAnchorId`        |
+
+## The value
+
+A `Selection` describes the selected rows without listing them:
 
 - `base`: `"none"` or `"all"`. Select all is `base: "all"`, never a root rule.
 - `scope`: a `QueryScope` (`filter`, `search`, `params`, `computedColumns`). The universe that `base`
   and the rules refer to.
-- `rules`: one `GroupRule` per ticked or unticked group, keyed by its `GroupPathKey`.
+- `rules`: one `GroupRule` per ticked or unticked group, keyed by its `PathKey`.
 - `include` / `exclude`: id exceptions with the parent path they were toggled under (`null` = unknown).
 - `range`: the Shift-range layer for `rangeMode: "replace-layer"` (`SelectionRangeLayer`).
 
@@ -40,7 +141,7 @@ Sel.toFilter(s); // { kind: "expr", expr: … currency = GBP ∧ ¬ id-in [item-
 ## Group paths
 
 `encodePathKey(path)` turns a `GroupPath` (a list of `GroupKey` `{ field, value }`) into an
-injective `GroupPathKey` string; `decodePathKey` reverses it. `null`, `""`, `"null"`, `NaN`, numbers
+injective `PathKey` string (`GroupPathKey` is a deprecated alias); `decodePathKey` reverses it. `null`, `""`, `"null"`, `NaN`, numbers
 and numeric strings, booleans, dates (ISO) and the empty Guid all stay distinct. A key is a string
 prefix of another exactly when it is an ancestor: `isAncestorKey`, `isSameOrAncestorKey`,
 `ancestorOrSelfKeys`, `parentPathKey` and `pathKeyDepth` work on the encoded key. `ROOT_PATH_KEY` is
@@ -52,7 +153,9 @@ the empty path; `Sel.triState(s, ROOT_PATH_KEY)` is the header checkbox.
 | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | `Sel.empty(scope, groupBy)` (alias `Sel.none`)                           | Nothing selected.                                                                                                            |
 | `Sel.selectAll(s)` / `Sel.clear(s)`                                      | `base: "all"` / `"none"`; rules and ids cleared. O(1).                                                                       |
+| `Sel.fromIds(ids)`                                                       | An ids-only selection.                                                                                                       |
 | `Sel.toggleRow(s, id, parent, on)` (alias `Sel.setRow`)                  | One row; never inverts another (INV-6).                                                                                      |
+| `Sel.setIds(s, refs, on)`                                                | The same for several rows (`SelectionIdRef`: `{ id, parent }`).                                                              |
 | `Sel.setGroup(s, node, mode)`                                            | Whole-group rule (`SelectionGroupNode`), I1 + I2.                                                                            |
 | `Sel.groupToggleTarget(s, path, behaviour)`                              | The mode a group click applies per `groupToggleFromPartial`.                                                                 |
 | `Sel.applyRange(s, range, mode)`                                         | A resolved `SelectionRangeInput`: `toggle-to-target` or `replace-layer`.                                                     |
