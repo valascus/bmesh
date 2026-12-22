@@ -359,6 +359,37 @@ describe("T-KB-01 the Grid is one tab stop (unit part; the browser part is in ke
   });
 });
 
+describe("T-KB-02 an off-window move survives a slow response", () => {
+  it("lands on the target when its rows arrive after the re-assert limit (1 s)", async () => {
+    const { api, adapter, grid } = await mountItems({ rows: itemRows(5_000) });
+    await focusCell("r0", "name");
+    const scroller = grid.querySelector<HTMLElement>(".bmesh-viewport")!;
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const getRows = adapter.getRows.bind(adapter);
+    let held = 0;
+    adapter.getRows = async (query, ctx) => {
+      held += 1;
+      await gate;
+      return getRows(query, ctx);
+    };
+    await act(async () => {
+      press(document.activeElement!, "End", { ctrlKey: true });
+      fireEvent.scroll(scroller); // happy-dom does not fire scroll for a scrollTop write
+      await settleReal(1_300);
+    });
+    expect(held).toBeGreaterThan(0);
+    expect(api.getRow("r4999")).toBeUndefined(); // still loading, past the limit
+    await act(async () => {
+      release();
+      await settleReal(200);
+    });
+    expect(activeCell().rowId).toBe("r4999");
+  });
+});
+
 describe("T-KB-11 click and Enter open the row, with the exclusions (R-PRO-24, §8.17)", () => {
   const openLog = async (rows?: Item[]) => {
     const mounted = await mountItems({

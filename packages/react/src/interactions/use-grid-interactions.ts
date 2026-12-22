@@ -100,6 +100,11 @@ interface PendingPointerRange {
   dragging: boolean;
 }
 
+/** An off-window keyboard move scrolls to its target again after this long without a change… */
+const MOVE_REASSERT_QUIET_MS = 100;
+/** …and is dropped this long after the key press if the target is still scrolled out of view. */
+const MOVE_REASSERT_LIMIT_MS = 1_000;
+
 /** Inner controls of a cell (also counted when forced to `tabIndex=-1`). */
 const INNER_CONTROL = "a[href],button,input,select,textarea,[data-bmesh-interactive]";
 const EDITOR = "[data-bmesh-editor]";
@@ -327,29 +332,81 @@ export const createGridInteractions = <TRow>(
   };
 
   // ── Off-window moves (§8.20: the target scrolls in; one window is fetched) ──
-  let pendingMove: { readonly index: number; readonly columnId: string } | undefined;
+  interface PendingMove {
+    readonly index: number;
+    readonly columnId: string;
+    /** `Date.now()` after which the move is dropped instead of re-asserted. */
+    readonly expiresAt: number;
+  }
+  let pendingMove: PendingMove | undefined;
+  let reassertTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const moveOffWindow = <T>(index: number, columnId: string, snapshot: GridSnapshot<T>): void => {
+  const cancelReassert = (): void => {
+    if (reassertTimer !== undefined) clearTimeout(reassertTimer);
+    reassertTimer = undefined;
+  };
+
+  /**
+   * Wheel movement queued before the key press can land after the move's scroll and drag the target
+   * out again; the move would then wait forever. Once scrolling is quiet, scroll to the target
+   * again. The deadline keeps this from pulling back a user who carries on scrolling.
+   */
+  const armReassert = (): void => {
+    cancelReassert();
+    reassertTimer = setTimeout(() => {
+      reassertTimer = undefined;
+      const move = pendingMove;
+      // In view but not there yet: its block is still loading, however long that takes.
+      if (move === undefined || isIndexInView(move.index)) return;
+      if (Date.now() >= move.expiresAt) {
+        pendingMove = undefined;
+        focus.setAwaiting(false);
+        return;
+      }
+      scrollToIndex(move.index, api.getSnapshot());
+      armReassert();
+    }, MOVE_REASSERT_QUIET_MS);
+  };
+
+  const isIndexInView = (index: number): boolean => {
     const scroller = focus.grid()?.querySelector<HTMLElement>(".bmesh-viewport");
-    if (!scroller) return;
+    if (!scroller) return false;
+    const { rowHeight, containerHeight } = api.getSnapshot().viewport;
+    const top = index * rowHeight - scroller.scrollTop;
+    return top > -rowHeight && top < (scroller.clientHeight || containerHeight);
+  };
+
+  const scrollToIndex = <T>(index: number, snapshot: GridSnapshot<T>): boolean => {
+    const scroller = focus.grid()?.querySelector<HTMLElement>(".bmesh-viewport");
+    if (!scroller) return false;
     const rowHeight = snapshot.viewport.rowHeight;
     const start = snapshot.rowsStartIndex ?? 0;
     const height = scroller.clientHeight || snapshot.viewport.containerHeight;
-    const top =
+    scroller.scrollTop =
       index >= start
         ? Math.max(0, (index + 1) * rowHeight - height)
         : Math.max(0, index * rowHeight);
-    pendingMove = { index, columnId };
+    return true;
+  };
+
+  const moveOffWindow = <T>(index: number, columnId: string, snapshot: GridSnapshot<T>): void => {
+    if (focus.grid()?.querySelector(".bmesh-viewport") == null) return;
+    pendingMove = { index, columnId, expiresAt: Date.now() + MOVE_REASSERT_LIMIT_MS };
     focus.setAwaiting(true);
-    scroller.scrollTop = top;
+    scrollToIndex(index, snapshot);
+    armReassert();
   };
 
   const settlePendingMove = (): void => {
     if (pendingMove === undefined) return;
     const rowId = bodyModelOf(api, api.getSnapshot()).idAt(pendingMove.index);
-    if (rowId === undefined) return;
+    if (rowId === undefined) {
+      if (!isIndexInView(pendingMove.index)) armReassert(); // re-armed until scrolling is quiet
+      return;
+    }
     const { columnId } = pendingMove;
     pendingMove = undefined;
+    cancelReassert();
     const keyboardInGrid = focus.hasFocus();
     if (!focus.moveTo({ kind: "cell", rowId, columnId }, { focus: keyboardInGrid })) {
       focus.setAwaiting(true);
@@ -727,6 +784,8 @@ export const createGridInteractions = <TRow>(
   const attachGrid = (element: HTMLElement | null): void => {
     detach?.();
     detach = undefined;
+    cancelReassert();
+    pendingMove = undefined;
     if (restoreFrame !== undefined) {
       (typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : clearTimeout)(
         restoreFrame as never,
