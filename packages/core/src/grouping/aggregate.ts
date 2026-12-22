@@ -77,15 +77,7 @@ export const aggregateRows = <TRow>(
       }
     }
 
-    if (!selected) {
-      result[aggregation.as] = null;
-      continue;
-    }
-
-    result[aggregation.as] =
-      selected?.original instanceof Date
-        ? selected.original
-        : (selected?.original as AggregationValue);
+    result[aggregation.as] = selected ? (selected.original as AggregationValue) : null;
   }
 
   return result;
