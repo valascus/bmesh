@@ -24,6 +24,18 @@ export interface CellEditorOption {
   readonly label: string;
 }
 
+/** What a list of options reports: the option itself, because two options may share a label. */
+export class PickedOption {
+  constructor(
+    readonly value: unknown,
+    readonly label: string,
+  ) {}
+}
+
+/** The text of a value that is not saved, as the user entered it. */
+export const draftText = (draft: unknown): string =>
+  draft instanceof PickedOption ? draft.label : String(draft ?? "");
+
 /** How one column is edited. Everything is optional: the default comes from the schema column. */
 export interface CellEditorSpec<TRow> {
   /** Default by column type: string → text, currency → money, number, date, enum and boolean → select. */
@@ -34,6 +46,11 @@ export interface CellEditorSpec<TRow> {
   readonly currency?: (row: TRow) => string | undefined;
   /** `text`: the longest text allowed. */
   readonly maxLength?: number;
+  /**
+   * `text`: an editor with several lines; Shift+Enter starts a new one. Without it a text that has a
+   * line break already cannot be edited, because a one-line field would remove the break.
+   */
+  readonly multiline?: boolean;
   /** The cell must not be left empty. Default false: an empty cell is saved as `null`. */
   readonly required?: boolean;
 }
@@ -52,6 +69,7 @@ export interface CellEditor<TRow> {
   readonly kind: CellEditorKind;
   readonly options: readonly CellEditorOption[];
   readonly required: boolean;
+  readonly multiline: boolean;
   /** False for a value this kind cannot edit without losing part of it (a date with a time). */
   accepts(value: unknown): boolean;
   /** The text the editor starts with, in the user's locale. */
@@ -197,8 +215,10 @@ export const cellEditorOf = <TRow>(
     kind,
     options,
     required,
+    multiline: kind === "text" && spec.multiline === true,
     accepts(value) {
       if (isEmpty(value)) return true;
+      if (kind === "text" && spec.multiline !== true && /[\r\n]/.test(String(value))) return false;
       if (kind === "date") return typeof value === "string" && ISO_DATE.test(value);
       if (numeric) return parseDecimal(typeof value === "number" ? String(value) : value).ok;
       return kind === "select" || typeof value !== "object";
@@ -216,7 +236,9 @@ export const cellEditorOf = <TRow>(
     },
     parse(draft, row, ctx) {
       const parsed: ParsedCell =
-        typeof draft === "string" ? parseText(draft, row, ctx) : { ok: true, value: draft ?? null };
+        typeof draft === "string"
+          ? parseText(draft, row, ctx)
+          : { ok: true, value: (draft instanceof PickedOption ? draft.value : draft) ?? null };
       return parsed.ok && required && isEmpty(parsed.value)
         ? { ok: false, message: editingMessage("editing.required", {}, ctx) }
         : parsed;

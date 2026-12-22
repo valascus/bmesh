@@ -52,7 +52,7 @@ const SPACES = /[\u00a0\u2007\u2009\u202f]/g;
  * Money and numbers to an exact decimal string (INV-10): `(1,234.50)`, a leading `-` and U+2212 are
  * negative; currency symbols are ignored; grouping and decimal separators follow `locale`
  * ("1.234,50" is 1234.50 in de-DE and invalid in en-GB); grouping must be well formed (groups of
- * three). The digits are never routed through a float; empty is null (clearing a money cell sends null).
+ * three, or as the locale does it: "12,34,567.00" in en-IN). The digits are never routed through a float; empty is null (clearing a money cell sends null).
  */
 export const normaliseNumber = (text: string, locale: string = "en-GB"): NormaliseResult => {
   const info = localeInfo(locale);
@@ -88,8 +88,14 @@ export const normaliseNumber = (text: string, locale: string = "en-GB"): Normali
   if (pieces.length > 2) return FAIL_NUMBER;
   const whole = pieces[0] ?? "";
   const fraction = pieces[1] ?? "";
+  const [last, other] = info.sizes;
+  const separator = escapeRegExp(group);
   const wholePattern =
-    group === "" ? /^\d*$/ : new RegExp(`^(?:\\d+|\\d{1,3}(?:${escapeRegExp(group)}\\d{3})+)$`);
+    group === ""
+      ? /^\d*$/
+      : new RegExp(
+          `^(?:\\d+|\\d{1,${other}}(?:${separator}\\d{${other}})*${separator}\\d{${last}})$`,
+        );
   if (whole !== "" && !wholePattern.test(whole)) return FAIL_NUMBER;
   if (!/^\d*$/.test(fraction) || (whole === "" && fraction === "")) return FAIL_NUMBER;
   if (fraction.length > 10) return FAIL_NUMBER;
