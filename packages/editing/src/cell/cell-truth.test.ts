@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createGrid,
+  gridError,
   InMemoryAdapter,
   Operator,
   type GetRowsResult,
@@ -457,5 +458,193 @@ describe("hold and selection", () => {
     h.api.selectAllMatching(); // the scope is the filter: the server applies it to 4 rows
     const matching = h.server.rows.filter(({ status }) => status === "open").length;
     expect(h.api.getSnapshot().totalCount).toBe(matching);
+  });
+});
+
+describe("an async check", () => {
+  const start = async () => {
+    const verdicts: ((message?: string) => void)[] = [];
+    const h = await mountCells({
+      rows: 3,
+      validateCell: () => new Promise((resolve) => void verdicts.push(resolve)),
+    });
+    h.edit("r0", "name", "first");
+    void h.session.commit("blur");
+    expect(h.session.getEditing()).toMatchObject([{ phase: "saving" }]);
+    return { h, verdicts };
+  };
+
+  it("T-ED-09 a verdict that comes after setAdapter sends nothing; the value is listed", async () => {
+    const { h, verdicts } = await start();
+    h.api.setAdapter(h.nextAdapter());
+    verdicts[0]!();
+    await h.settle();
+    expect(h.saves).toHaveLength(0);
+    expect(h.session.getEditing()).toEqual([]);
+    expect(h.session.getView().hidden).toMatchObject([{ text: "first", phase: "draft" }]);
+  });
+
+  it("T-ED-09 a verdict about a value that was edited again or taken back changes nothing", async () => {
+    for (const verdict of [undefined, "taken"]) {
+      const { h, verdicts } = await start();
+      h.edit("r0", "name", "second");
+      void h.session.commit("blur");
+      verdicts[0]!(verdict);
+      await h.settle();
+      expect(h.saves).toHaveLength(0);
+      expect(h.session.getView().marks).toMatchObject([{ text: "second", phase: "saving" }]);
+      verdicts[1]!();
+      await h.settle();
+      expect(h.saves.map(({ request }) => request.value)).toEqual(["second"]);
+
+      const back = await start();
+      back.h.edit("r0", "name", "x");
+      back.h.session.cancel();
+      expect(back.h.session.getView().marks).toMatchObject([{ text: "first", phase: "draft" }]);
+      back.verdicts[0]!(verdict);
+      await back.h.settle();
+      expect(back.h.saves).toHaveLength(0);
+      expect(back.h.session.getView().marks).toMatchObject([{ text: "first", phase: "draft" }]);
+    }
+  });
+});
+
+describe("reading a row again", () => {
+  const lose = async (h: H): Promise<void> => {
+    save(h, "r0", "amount", "6");
+    h.saves[0]!.handle();
+    h.saves[0]!.fail(new Error("Network error"));
+    await h.settle();
+    h.requests.length = 0;
+    h.session.discard("r0", "amount");
+  };
+
+  it("T-ED-12 one request for the row by id, whatever the filter; `readRow` instead of it", async () => {
+    const h = await mountCells({ rows: 3 });
+    await lose(h);
+    await h.settle();
+    expect(h.requests.map(({ filter }) => filter)).toEqual([{ kind: "id-in", ids: ["r0"] }]);
+    honest(h, "r0", "amount");
+
+    const asked: string[] = [];
+    const own: H = await mountCells({
+      rows: 3,
+      readRow: (rowId) => {
+        asked.push(rowId);
+        return Promise.resolve(own.server.rows.find(({ id }) => id === rowId));
+      },
+    });
+    await lose(own);
+    await own.settle();
+    expect(own.requests).toHaveLength(0);
+    expect(asked).toEqual(["r0"]);
+    honest(own, "r0", "amount");
+  });
+
+  it("T-ED-12 when the row cannot be read alone: one refresh, and a mark until then", async () => {
+    const h = await mountCells({ rows: 3, readRow: () => Promise.reject(new Error("no")) });
+    await lose(h);
+    h.holdReads = true;
+    await h.settle();
+    expect(h.requests).toHaveLength(1);
+    expect(h.session.getEditing()).toMatchObject([{ phase: "unknown" }]);
+    h.reads[0]!.answer();
+    await h.settle();
+    honest(h, "r0", "amount");
+    expect(h.session.getEditing()).toEqual([]);
+    expect(h.requests).toHaveLength(1);
+  });
+
+  it("T-ED-12 a refusal needs no read, unless an earlier save of the cell got no answer", async () => {
+    const h = await mountCells({ rows: 3 });
+    save(h, "r0", "amount", "6");
+    h.saves[0]!.fail(gridError("validation", "closed"));
+    await h.settle();
+    h.session.discard("r0", "amount");
+    await h.settle();
+    expect(h.requests).toHaveLength(0);
+
+    save(h, "r0", "amount", "6");
+    h.saves[0]!.handle();
+    h.saves[0]!.fail(new Error("Network error"));
+    await h.settle();
+    save(h, "r0", "amount", "7");
+    h.saves[0]!.fail(gridError("validation", "closed"));
+    await h.settle();
+    h.session.discard("r0", "amount");
+    await h.settle();
+    expect(h.api.getRow("r0")?.amount).toBe("6");
+    expect(h.requests).toHaveLength(1);
+  });
+});
+
+describe("another adapter", () => {
+  it("T-ED-07 what was not saved is listed with its cell, and the answers still count", async () => {
+    const h = await mountCells({ rows: 3, rowName: ({ id }) => id });
+    save(h, "r0", "amount", "6");
+    save(h, "r0", "amount", "7"); // waits
+    h.edit("r1", "amount", "15");
+    h.api.setAdapter(h.nextAdapter());
+    const listed = () =>
+      h.session.getView().hidden.map(({ label, text, phase }) => `${label} ${text} ${phase}`);
+    expect(listed().sort()).toEqual([
+      "Amount of r0 £6.00 saving",
+      "Amount of r0 £7.00 draft",
+      "Amount of r1 15 draft",
+    ]);
+    expect(h.said.at(-1)).toBe("Your change was not saved");
+    await h.settle();
+    h.saves[0]!.answer(h.saves[0]!.handle()); // the same server: the new adapter had read 1.00
+    await h.settle();
+    expect(h.saves).toHaveLength(0);
+    honest(h, "r0", "amount");
+    for (const { id } of h.session.getView().hidden) h.session.dismiss(id);
+    expect(h.session.getView().hidden).toEqual([]);
+  });
+});
+
+describe("patches that wait for the editor", () => {
+  const ids = (h: H): readonly string[] => h.api.getSnapshot().rowIdByIndex;
+  const move = (h: H, from: number, to: number): LivePatch<Item> => {
+    const [row] = h.server.rows.splice(from, 1);
+    h.server.rows.splice(to, 0, row!);
+    return { kind: "row-move", rowId: row!.id, fromIndex: from, toIndex: to };
+  };
+  const insert = (h: H, id: string, at: number): LivePatch<Item> => {
+    const row = { ...h.server.rows[0]!, id };
+    h.server.rows.splice(at, 0, row);
+    return { kind: "row-insert", rowId: id, row, index: at };
+  };
+
+  it("T-ED-15 nothing moves under an open editor, and afterwards every row is where the server has it", async () => {
+    for (const isSaved of [false, true]) {
+      const h = await mountCells({ rows: 6, live: true });
+      const before = ids(h);
+      h.edit("r0", "amount", "9");
+      h.emit([move(h, 0, 5), insert(h, "x", 2)]);
+      h.emit([move(h, 4, 1), insert(h, "y", 0)]);
+      await h.settle();
+      expect(ids(h)).toEqual(before);
+      h.requests.length = 0;
+      if (isSaved) {
+        void h.session.commit("enter");
+        h.saves[0]!.answer(h.saves[0]!.handle());
+      } else h.session.cancel();
+      await h.settle();
+      expect(new Set(ids(h)).size).toBe(8);
+      expect(ids(h)).toEqual(h.server.rows.map(({ id }) => id));
+      expect(h.requests.length).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it("T-ED-15 too many of them are replaced by one refresh", async () => {
+    const h = await mountCells({ rows: 6, live: true });
+    h.edit("r0", "amount", "9");
+    for (let i = 0; i < 600; i += 1) h.emit([move(h, 0, 5), move(h, 2, 0)]);
+    await h.settle();
+    expect(ids(h)[0]).toBe("r0");
+    h.session.cancel();
+    await h.settle();
+    expect(ids(h)).toEqual(h.server.rows.map(({ id }) => id));
   });
 });
