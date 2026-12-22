@@ -11,6 +11,7 @@ import { FilteringExample } from "./filtering";
 import { GroupingExample } from "./grouping";
 import { HeadlessUnstyledExample } from "./headless-unstyled";
 import { InteractionsExample } from "./interactions";
+import { ItemsExample } from "./items";
 import { LiveExample } from "./live";
 import { MultiGridExample } from "./multi-grid";
 import { PerfMemoryExample } from "./perf-memory";
@@ -142,6 +143,14 @@ export const examples: ExampleManifest = [
     summary: "Keyboard navigation, focus management, and cell activation.",
     usesBatteries: true,
     component: InteractionsExample,
+  },
+  {
+    id: "items",
+    title: "Items page skeleton",
+    summary:
+      "Root with toolbar, chips and bulk bar, a banner row, density and look, and an open-row panel.",
+    usesBatteries: true,
+    component: ItemsExample,
   },
   {
     id: "export",

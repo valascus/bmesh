@@ -140,7 +140,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     regressionKey: null,
     measuredBy: ["T-PF-04", "T-RN-05"],
     gatePhase: "P2",
-    gating: false, // renders green; scripting ms not measured yet
+    gating: false, // renders green; scripting ms measured since P2 close-out, judged at P4 exit
   },
   {
     id: "PF-SELECT",

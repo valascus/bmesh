@@ -42,6 +42,7 @@ type PerfApi = {
     name: string,
     repeats?: number,
     arg?: number,
+    prepare?: boolean,
   ): Promise<{ medianMs: number; commitsPerAction: number } | null>;
   patchThroughput(perBatch: number, batches: number): Promise<number | null>;
   resetCommits(): void;
@@ -78,6 +79,17 @@ const gcAndHeap = async (
     listeners: counters.jsEventListeners,
     nodes: counters.nodes,
   };
+};
+
+/** Interactions with a budget for script time (PF-FOCUS, PF-SELECT). */
+const SCRIPTED: readonly string[] = ["focusMove", "toggleRowSelection", "selectAll"];
+const SCRIPT_RUNS = 20;
+/** Script time of the page so far (ms), layout and style left out. */
+const scriptTime = async (cdp: CDPSession): Promise<number> => {
+  const { metrics } = (await cdp.send("Performance.getMetrics")) as {
+    metrics: { name: string; value: number }[];
+  };
+  return (metrics.find((metric) => metric.name === "ScriptDuration")?.value ?? Number.NaN) * 1_000;
 };
 
 const SCROLL_SCENARIOS = [
@@ -146,6 +158,7 @@ for (const host of HOSTS) {
     await page.waitForFunction(() => "__perf" in window);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("HeapProfiler.enable");
+    await cdp.send("Performance.enable");
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: THROTTLE });
     const out: Record<string, unknown> = {
       host,
@@ -247,7 +260,24 @@ for (const host of HOSTS) {
     for (const name of INTERACTIONS) {
       interactions[name] = await attempt(name, async () => {
         await mount({ rows: 100_000 });
-        return perf(page, (api, n) => api.interact(n as string, 5), name);
+        const timed = await perf(page, (api, n) => api.interact(n as string, 5), name);
+        if (timed === null || !SCRIPTED.includes(name)) return timed;
+        // One action at a time, up to its paint, next to the same loop without an action (what the
+        // harness costs). Medians: work the page does on its own falls into a few samples only.
+        const samples: Record<string, number[]> = { [name]: [], none: [] };
+        for (let i = 0; i < SCRIPT_RUNS; i += 1) {
+          for (const action of [name, "none"]) {
+            const before = await scriptTime(cdp);
+            await perf(page, (api, n) => api.interact(n as string, 1, undefined, false), action);
+            samples[action]!.push((await scriptTime(cdp)) - before);
+          }
+        }
+        // Toggles alternate (select, clear): the slower of the two is the one that is reported.
+        const slower = Math.max(
+          ...[0, 1].map((turn) => median(samples[name]!.filter((_, i) => i % 2 === turn))),
+        );
+        const scriptMs = slower - median(samples.none!);
+        return { ...timed, scriptMs: Math.round(scriptMs * 100) / 100 };
       });
     }
     interactions.toggleGroup = await attempt("toggleGroup", async () => {

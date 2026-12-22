@@ -320,5 +320,65 @@ test.describe("P2 accessibility (R-NFR-02)", () => {
     await axe(page);
   });
 
-  test.fixme("T-A11Y-08 axe on a Root with a toolbar, chips and a bulk bar: 0 violations; Grid has only row/rowgroup children", async () => {});
+  test("T-A11Y-08 axe on a Root with a toolbar, chips and a bulk bar: 0 violations; Grid has only row/rowgroup children", async ({
+    page,
+  }) => {
+    await open(page, "items");
+    const rootElement = page.locator('[data-bmesh-part="root"]');
+    /** Roles of the Grid's element children; none may be anything but a row or a row group. */
+    const strays = () =>
+      grid(page).evaluate((element) =>
+        Array.from(element.children)
+          .filter((child) => !["row", "rowgroup"].includes(child.getAttribute("role") ?? ""))
+          .map((child) => child.outerHTML.slice(0, 120)),
+      );
+    const check = async (state: string) => {
+      expect(await strays(), state).toEqual([]);
+      await axe(page);
+    };
+
+    // Data, with a chip and the bulk bar.
+    await page.evaluate(() => {
+      const api = (
+        window as unknown as { gridApi: Record<string, (...args: unknown[]) => unknown> }
+      ).gridApi;
+      api["setColumnFilter"]!("account", { op: "contains", value: "Account" });
+      api["setSelection"]!({ kind: "explicit", rowIds: new Set(["1", "2"]) });
+    });
+    await expect(rootElement.locator(".bmesh-filter-chip")).toHaveCount(1);
+    await expect(rootElement.getByRole("button", { name: "Write off" })).toBeVisible();
+    await expect(rootElement.locator('[data-bmesh-row-id="1"]')).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await check("data");
+
+    // No results.
+    await page.evaluate(() => {
+      (
+        window as unknown as { gridApi: { setColumnFilter(id: string, model: unknown): unknown } }
+      ).gridApi.setColumnFilter("account", { op: "contains", value: "no such item" });
+    });
+    await expect(grid(page).locator('[data-bmesh-state="no-results"]')).toBeVisible();
+    await check("no results");
+
+    // Loading, then error: the next requests hang, then fail.
+    await page.evaluate(() => {
+      const w = window as unknown as {
+        adapter: { getRows: () => Promise<unknown> };
+        gridApi: { setSort(sort: unknown): unknown };
+        fail: () => void;
+      };
+      const answer = new Promise((resolve) => {
+        w.fail = () => resolve({ ok: false, error: { kind: "network", message: "Simulated" } });
+      });
+      w.adapter.getRows = () => answer;
+      w.gridApi.setSort([{ field: "amount", direction: "desc" }]);
+    });
+    await expect(grid(page)).toHaveAttribute("aria-busy", "true");
+    await check("loading");
+    await page.evaluate(() => (window as unknown as { fail: () => void }).fail());
+    await expect(grid(page).locator('[data-bmesh-state="error"]')).toBeVisible();
+    await check("error");
+  });
 });
