@@ -1,4 +1,5 @@
 import type { GroupUpdatePatch } from "../group-tree/group-tree";
+import type { Query } from "../adapter/query";
 import type { Field } from "../columns/column-def";
 
 /**
@@ -55,7 +56,12 @@ export type Patch<TRow> =
 export type LivePatch<TRow> = Patch<TRow> | GroupUpdatePatch<unknown>;
 
 export interface PatchObserver<TRow> {
-  onPatches?: (patches: readonly LivePatch<TRow>[]) => void;
+  /**
+   * `query`: the one that the indices are about. Without it that is the last one that the grid asked for
+   * (`getRows` or `getGroupChildren`, not those with `reason.kind: "aux"`). A grid that shows another
+   * one by now, such as after a sort that was undone before its answer, reads its rows again.
+   */
+  onPatches?: (patches: readonly LivePatch<TRow>[], query?: Query<TRow>) => void;
   /** Invalidations are authoritative and should be handled by refetching instead of applying patches. */
   onInvalidate?: (reason?: string) => void;
 }

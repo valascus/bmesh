@@ -31,7 +31,10 @@ export const outOfOrder = (values: readonly number[]): ReadonlySet<number> => {
 /** Rows that changed their order times rows of the list: about a quarter of a second. */
 const MAX_WORK = 1e8;
 
-/** `undefined` when that is more than {@link MAX_WORK}: reading the view again is cheaper then. */
+/**
+ * `undefined` when that is more than {@link MAX_WORK}, or an id is there twice: then the view has to be
+ * read again.
+ */
 export const structuralSteps = <TRow>(
   previous: ReadonlyMap<string, TRow>,
   nextRows: readonly TRow[],
@@ -40,6 +43,7 @@ export const structuralSteps = <TRow>(
   const steps: Patch<TRow>[] = [];
   const nextIds = nextRows.map(getRowId);
   const next = new Set(nextIds);
+  if (next.size < nextIds.length) return undefined;
   /** The rows that stay, with their places once the deleted ones are out. */
   const places = new Map<string, number>();
   [...previous].forEach(([rowId, row], index) => {

@@ -305,7 +305,7 @@ const readGaps = async <TRow>(
         usable = false;
         break;
       }
-      items.push(...got.slice(again));
+      for (const item of got.slice(again)) items.push(item);
       done ||= got.length <= again;
     }
     return items;

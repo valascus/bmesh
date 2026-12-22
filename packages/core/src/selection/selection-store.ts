@@ -446,9 +446,17 @@ const createSelectionStore = <TRow>(
     const total = totalCount === "none" ? null : (rowCount ?? null);
     const result = countOf(selection, total, version);
     const { base } = selection;
+    const described = needsMaterialisation(selection);
+    /** An action gets other rows than the list on screen has. */
+    const waits = ctx.deferred?.waitsFor((patch) =>
+      described
+        ? !patch || changesMatch(patch, query.rowKey())
+        : patch?.kind === "row-delete" && has(patch.rowId, selection),
+    );
     const exact =
-      !needsMaterialisation(selection) ||
-      (totalCount === "exact" &&
+      (!described && !waits) ||
+      (!waits &&
+        totalCount === "exact" &&
         (base === "none" || (sure && !fetch.isOutdated())) &&
         // The ids of an initial state are not known before the grid starts.
         known.size === selection.include.size + selection.exclude.size &&
@@ -780,7 +788,9 @@ const createSelectionStore = <TRow>(
     halt: restartRequests,
     announced(patch, waits) {
       // At once: the queue applies it with the next frame, and a count said to be exact is wrong now.
-      if (!waits && (!patch || changesMatch(patch, query.rowKey()))) outdate();
+      if (!patch || changesMatch(patch, query.rowKey())) outdate();
+      // An action gets the rows of the server, so a sum of before is not theirs any more.
+      else if (waits) changedAt = clock += 1;
       for (const run of runs) {
         // Anything may be different, and nobody said what.
         if (!patch || patch.kind === "group-update") run.end(rowsChanged());
@@ -959,7 +969,9 @@ const createSelectionStore = <TRow>(
   registerSelectionHost(self.api, {
     ...deps,
     row: (id) => known.get(id)?.row,
-    isCertain: (id) => (known.get(id)?.wholeAt ?? -1) >= silentAt && !ctx.deferred?.isBehind(id),
+    isCertain: (id) =>
+      (known.get(id)?.wholeAt ?? -1) >= silentAt &&
+      !ctx.deferred?.waitsFor((patch) => !patch || ("rowId" in patch && patch.rowId === id)),
     now: () => clock,
     changedAt: () => changedAt,
     areGroupsCurrent: () => !rootStale,

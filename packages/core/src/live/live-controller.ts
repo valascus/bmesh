@@ -4,8 +4,10 @@
  * through a narrow dependency: the loaded rows (`fetch`), the projection (`projection`), the rows
  * kept outside the cache (`notePatch`) and the store notifications (`store`).
  */
+import type { Query } from "../adapter/query";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchScheduler, GridContext, LiveController } from "../grid/internal/seams";
+import { rowBlockKey } from "../query/canonical-key";
 import { mergeLastChange } from "../grid/last-change";
 import type { LastChange, LivePatch, PatchObserver } from "./patch";
 import { reportContradictions } from "./patch-check";
@@ -37,7 +39,7 @@ export interface LiveControllerDeps<TRow> {
     rowKey(): string;
   };
   readonly fetch: Pick<FetchScheduler<TRow>, "patchRow" | "applyStructural" | "outdateViews"> &
-    Partial<Pick<FetchScheduler<TRow>, "cache">>;
+    Partial<Pick<FetchScheduler<TRow>, "askedFor" | "cache">>;
   readonly projection: LiveProjection;
   /** Rows kept outside the cache (selected ids, the open row): every patch reaches them. */
   notePatch(patch: LivePatch<TRow>): void;
@@ -217,6 +219,10 @@ export const createLiveController = <TRow>(
   });
 
   let adapterUnsubscribe: (() => void) | undefined;
+  const keyOf = (of: Query<TRow>): string | undefined => {
+    const key = rowBlockKey(of, query.isGrouped());
+    return key.ok ? key.value : undefined;
+  };
 
   return {
     attach() {
@@ -237,9 +243,16 @@ export const createLiveController = <TRow>(
           patchQueue.enqueueInvalidate(reason ?? "adapter-invalidate");
         },
       };
-      adapterUnsubscribe = currentAdapter.subscribe(
-        ctx.deferred ? ctx.deferred.observe(observer) : observer,
-      );
+      const target = ctx.deferred ? ctx.deferred.observe(observer) : observer;
+      adapterUnsubscribe = currentAdapter.subscribe({
+        onPatches(patches, of) {
+          const key = of ? keyOf(of) : fetch.askedFor?.();
+          // About another query it only says that something changed.
+          if (key !== undefined && key !== query.rowKey()) target.onInvalidate!();
+          else target.onPatches!(patches);
+        },
+        onInvalidate: target.onInvalidate!,
+      });
     },
     detach() {
       adapterUnsubscribe?.();

@@ -320,30 +320,30 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         : last;
     // Grouped views are not patched row by row.
     const isFlat = !last || (query !== undefined && !query.groupBy?.length);
-    const previousById = new Map(
-      (isFlat ? this.#rowsOf(query) : []).map((row) => [this.#getRowId(row), row]),
-    );
+    const previous = isFlat ? this.#rowsOf(query) : [];
+    const previousById = new Map(previous.map((row) => [this.#getRowId(row), row]));
     this.#rows = [...nextRows];
     this.#dataVersion++;
     this.#materializeCache = [];
     const next = isFlat ? this.#rowsOf(query) : [];
-    const steps = isFlat ? structuralSteps(previousById, next, this.#getRowId) : undefined;
+    // An id that is there twice has no place of its own.
+    const steps =
+      isFlat && previousById.size === previous.length
+        ? structuralSteps(previousById, next, this.#getRowId)
+        : undefined;
     // Or most rows went to another place: the view is read again.
     if (!steps) {
       this.#newView();
       for (const observer of this.#observers) observer.onInvalidate?.();
       return [];
     }
-    this.#view.steps.push(...steps);
+    this.#view.steps = this.#view.steps.concat(steps);
     if (this.#view.steps.length > MAX_STEPS) this.#newView();
     const { columns } = this.#sourceOf(query);
     const patches = [...changedCells(previousById, next, columns, this.#getRowId), ...steps];
 
-    if (patches.length > 0) {
-      for (const observer of this.#observers) {
-        observer.onPatches?.(patches);
-      }
-    }
+    // Also without a patch: a grid that shows another view by now has to know that rows changed.
+    for (const observer of this.#observers) observer.onPatches?.(patches, last);
 
     return patches;
   }
@@ -481,7 +481,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         if (children.kind === "groups") {
           visit(children.groups);
         } else {
-          leaves.push(...children.rows);
+          for (const row of children.rows) leaves.push(row);
         }
       }
     };

@@ -133,7 +133,13 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   /** Blocks that a page of the list was made for, with their rows of before: it may never land. */
   let filled = new WeakMap<object, readonly string[]>();
   /** What the pages of the refresh told: they have to be of one state of the server. */
-  let told = new Map<string, { count: number | undefined; readonly places: Map<string, number> }>();
+  let told: {
+    readonly scope: string;
+    /** A page that was dropped before it landed tells nothing. */
+    readonly signal: AbortSignal;
+    readonly count: number | undefined;
+    readonly places: ReadonlyMap<string, number>;
+  }[] = [];
   let torn = false;
   /** The size of the list before that newer one, and the rows that it has more: they do not show. */
   let cap: number | undefined;
@@ -216,7 +222,10 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       if (patch.kind === "row-insert") to.gone.delete(patch.rowId);
       if (to.log.length < MAX_LOG) {
         const row = patch.kind === "row-move" ? fetch.blockCache.row(patch.rowId) : undefined;
-        to.log.push({ patch, issued, row });
+        // As the list has it: the values that come later are of a row that was inserted again.
+        const kept =
+          patch.kind === "row-delete" ? { ...patch, row: asInList(patch.row, 0) } : patch;
+        to.log.push({ patch: kept, issued, row });
       } else certain = false;
       // The positions in a grouped view are not told by a patch (ADR-0003).
       if (query.isGrouped()) certain = false;
@@ -293,7 +302,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     frame += 1;
     certain = true;
     failed = newer = bandsHeld = opening = torn = false;
-    told = new Map();
+    told = [];
     cap = undefined;
     hidden = 0;
     return taken;
@@ -409,7 +418,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     return row !== undefined && getRowId(row) === rowId ? row : undefined;
   };
 
-  const page: DeferredLive<TRow>["page"] = (init, range, blockSize, o, whole, askRest) => {
+  const page: DeferredLive<TRow>["page"] = (init, range, blockSize, o, whole, askRest, signal) => {
     if (mode !== "defer" && isEmpty(waiting) && !taken) return undefined;
     const { scope } = init;
     const flat = scope === "root" && !query.isGrouped();
@@ -421,16 +430,23 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const refreshes = taken !== undefined || (isRestart(reason) && !confirms);
     /** Nothing of the view has been answered, not even a page that waits for the others. */
     const isFresh = (): boolean =>
-      told.size === 0 && !(query.isGrouped() ? groupTree.hasRoot() : fetch.hasData());
+      told.every((page) => page.signal.aborted) &&
+      !(query.isGrouped() ? groupTree.hasRoot() : fetch.hasData());
     let tries = 1;
     let at = frame;
+    /** The list was asked for in another state, or nobody waits for the page: it tells nothing. */
+    const isOver = (): boolean => signal.aborted || at !== frame;
     let readAt = 0;
     let logged = 0;
     let place = { from: offset, to: offset + range.limit };
     const start = (): Range => {
-      if ((isFresh() || (refreshes && !flat && scope === "root")) && waiting.log.length > 0) {
+      if (
+        (isFresh() || (refreshes && !flat && scope === "root")) &&
+        (waiting.log.length > 0 || waiting.reread === "invalidate")
+      ) {
         // The answer has these changes, and there is no list to keep.
         forget(waiting);
+        waiting.reread = undefined;
         waiting.log = [];
         waiting.gone.clear();
         certain = true;
@@ -467,7 +483,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     let asked = range;
     const ask = async (of: Range): Promise<GetRowsResult<TRow>> => whole(await askRest(of), of);
     const finishPage = async (answer: GetRowsResult<TRow>): Promise<GetRowsResult<TRow>> => {
-      if (!answer.ok || at !== frame) return answer;
+      if (!answer.ok || isOver()) return answer;
       const again = async (): Promise<GetRowsResult<TRow>> => {
         tries += 1;
         o.onStart?.();
@@ -493,7 +509,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
               ? { ...range, cursor: value.nextCursor!, limit }
               : { ...range, offset: next, limit },
           );
-          if (!more.ok || at !== frame) return more;
+          if (!more.ok || isOver()) return more;
           if (countOf(more.value) !== count) return tries < MAX_TRIES ? again() : refuse();
           if (more.value.kind !== "flat" || more.value.rows.length === 0) break;
           rows = [...rows, ...more.value.rows];
@@ -538,7 +554,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
               (asked += 1) > MAX_MOVED
                 ? undefined
                 : await findMoved(log, item.movedAway, range, ask);
-            if (at !== frame) return answer;
+            if (isOver()) return answer;
             if (row === undefined) return refuse();
             answered.add(row);
             own.push(row);
@@ -569,13 +585,17 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       if (reread) {
         // Pages that differ in the count, or have a row in two places, are of different moments.
         const total = shown === undefined ? undefined : shown + hidden;
-        const pages = told.get(scope) ?? { count: total, places: new Map<string, number>() };
-        told.set(scope, pages);
-        if (taken && exactly && pages.count !== total) torn = true;
-        ids.forEach((id, i) => {
-          if (taken && (pages.places.get(id) ?? offset + i) !== offset + i) torn = true;
-          pages.places.set(id, offset + i);
-        });
+        const places = new Map(ids.map((id, i) => [id, offset + i]));
+        torn ||=
+          taken !== undefined &&
+          told.some(
+            (page) =>
+              page.scope === scope &&
+              !page.signal.aborted &&
+              ((exactly && page.count !== total) ||
+                ids.some((id) => (page.places.get(id) ?? places.get(id)) !== places.get(id))),
+          );
+        told.push({ scope, signal, count: total, places });
       } else {
         // Loaded rows show once, and none of them is past the end.
         const blocks = blocksNow();
@@ -614,7 +634,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         ...(value.kind === "flat"
           ? {
               rows: rows.map((row) => {
-                const own = asInList(row, answered.has(row) ? readAt : 0);
+                const own = answered.has(row) ? asInList(row, readAt) : row;
                 return keeps ? asLoaded(own) : own;
               }),
             }
@@ -853,7 +873,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     if (torn && mended < MAX_TRIES) {
       mended += 1;
       torn = false;
-      told = new Map();
+      told = [];
       reread({ kind: "invalidate", source: "row", detail: "torn" });
       return;
     }
@@ -1006,13 +1026,13 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     page,
     stops,
     settled,
-    isBehind: (rowId) =>
+    waitsFor: (test) =>
       [waiting, taken].some(
         (of) =>
           of !== undefined &&
-          (of.reread !== undefined ||
-            of.log.some(({ patch }) => patch.rowId === rowId) ||
-            [...of.values.values()].some(({ patch }) => "rowId" in patch && patch.rowId === rowId)),
+          ((of.reread !== undefined && test(undefined)) ||
+            of.log.some(({ patch }) => test(patch)) ||
+            [...of.values.values()].some(({ patch }) => test(patch))),
       ),
     async readIds(offset, size, max, read) {
       const unknown = err(gridError("adapter", "The rows changed meanwhile."));

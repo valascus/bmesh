@@ -88,7 +88,7 @@ const reader = <TRow>(
       missing.push(...asked);
     }
     if (!shape.params || missing.length === 0) {
-      gone.push(...missing);
+      for (const id of missing) gone.push(id);
       return ok(rows);
     }
     const hidden = await byId(missing, gone, { ...shape, params: undefined });

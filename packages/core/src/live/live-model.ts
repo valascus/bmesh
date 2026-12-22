@@ -138,8 +138,8 @@ export interface DeferredLive<TRow> {
    * a change which is being applied moves.
    */
   anchors(rowId?: string): boolean | undefined;
-  /** The server may have another row, or none, for this id: a change waits that names it, or anything. */
-  isBehind(rowId: string): boolean;
+  /** A change waits that passes the test; without a patch it is one that does not say what changed. */
+  waitsFor(test: (patch: LivePatch<TRow> | undefined) => boolean): boolean;
   /**
    * `size` ids of a list on screen from `offset`: `read` asks the server, at most `max` rows at once,
    * for the place where it has them. An error when what waits does not tell where that is.
@@ -160,6 +160,8 @@ export interface DeferredLive<TRow> {
     whole: (answer: GetRowsResult<TRow>, of: Range) => MaybePromise<GetRowsResult<TRow>>,
     /** Sends another request for the page. */
     askRest: (of: Range) => Promise<GetRowsResult<TRow>>,
+    /** Aborted when nobody waits for the page any more. */
+    signal: AbortSignal,
   ): DeferredPage<TRow> | undefined;
   /**
    * True when nothing is to be requested: what waits cannot be placed in the list any more. A place in

@@ -522,6 +522,7 @@ export const createFetchScheduler = <TRow>(
   const exactCount = (response: GetRowsResponse<TRow>, expected?: number): number | undefined =>
     ctx.capabilities().totalCount === "exact" ? (countOf(response) ?? expected) : undefined;
 
+  let askedFor: string | undefined;
   /** Requests rows or groups; a page that a server cut short inside a block is completed. */
   const request: FetchScheduler<TRow>["request"] = (init, rowQuery, signal, opts) => {
     const { reason } = init;
@@ -545,11 +546,13 @@ export const createFetchScheduler = <TRow>(
       return completePage(answer.value, of, blockSize, count, askRest);
     };
     // While live changes wait, the list on screen is not the one of the server.
-    const list = blockSize && ctx.deferred?.page(init, range, blockSize, opts!, whole, askRest);
+    const list =
+      blockSize && ctx.deferred?.page(init, range, blockSize, opts!, whole, askRest, signal);
     const send = (s: AbortSignal): Promise<GetRowsResult<TRow>> => {
       opts?.onStart?.();
       if (opts?.send) return opts.send(s);
       const adapter = ctx.adapter();
+      askedFor = init.queryKey;
       const of = list ? list.start() : range;
       const ranged = { ...rowQuery, range: of };
       return path && of.kind === "offset" && adapter.getGroupChildren
@@ -1422,6 +1425,7 @@ export const createFetchScheduler = <TRow>(
     patchRow,
     applyStructural,
     outdateViews: () => outdateViews(),
+    askedFor: () => askedFor,
     askAgain() {
       flights.drop([...flights.all]);
       schedulePlan();
