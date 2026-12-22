@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /** The editor host on a real `<BMesh>`; what needs a layout is in `bmesh-editing.spec.ts`. */
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import { Profiler, StrictMode, type ReactElement } from "react";
+import { Component, Profiler, StrictMode, type ReactElement, type ReactNode } from "react";
 import { childRows, createGrid, editSeamsOf, getChildRowId, interactionOf } from "@bmesh/core";
 import { BMesh, type ReactColumnOverlay } from "@bmesh/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -68,9 +68,111 @@ const open = (rowId: string, columnId: string, key = "F2"): void => {
   fireEvent.keyDown(cell(rowId, columnId), { key });
 };
 
+type Context = Parameters<NonNullable<ReactColumnOverlay<Item>["renderEditor"]>>[0];
+
+class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override render() {
+    return this.state.failed ? <p>failed</p> : this.props.children;
+  }
+}
+const mountIn = async (
+  options: HarnessOptions = {},
+  renderEditor?: (context: Context) => ReactNode,
+): Promise<CellHarness & { settled(): Promise<void>; unmount(): void }> => {
+  const h = await mountCells({ rows: 5, ...options, attach: false });
+  if (renderEditor) h.api.setColumnOverlays([{ id: "name", renderEditor }] as never);
+  const { unmount } = render(
+    <Boundary>
+      <BMesh api={h.api} aria-label="Items" overlay={<CellEditing<Item> session={h.session} />} />
+    </Boundary>,
+  );
+  const settled = async (): Promise<void> => {
+    await act(() => h.settle());
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+  };
+  await settled();
+  return Object.assign(h, { settled, unmount });
+};
+const status = (): string => document.querySelector(".bmesh-edit-status")!.textContent ?? "";
+
+describe("what ends an editor", () => {
+  it("T-ED-07 a press whose release is never heard does not make a later move of the focus by the app a commit", async () => {
+    const h = await mountIn();
+    // A right click on the page: the system menu swallows the release.
+    fireEvent.pointerDown(document.body, { button: 2 });
+    fireEvent.mouseDown(document.body, { button: 2 });
+    act(() => cell("r0", "name").focus());
+    fireEvent.keyDown(cell("r0", "name"), { key: "F2" });
+    fireEvent.input(input(), { target: { value: "half" } });
+    const dialog = document.createElement("input");
+    document.body.append(dialog);
+    await act(async () => dialog.focus()); // the app opens a dialog
+    await h.settled();
+    dialog.remove();
+    expect(h.saves.map(({ request }) => request.value)).toEqual([]);
+  });
+
+  it("T-ED-06 an editor that throws while it renders after typing keeps the text as a draft and sends nothing", async () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    let isBroken = false;
+    const h = await mountIn({ validateCell: () => "No" }, ({ fieldProps, setValue }) => {
+      if (isBroken) throw new Error("broken");
+      return (
+        <input
+          {...fieldProps}
+          className="bmesh-edit-input"
+          onInput={(event) => setValue(event.currentTarget.value)}
+        />
+      );
+    });
+    fireEvent.dblClick(cell("r0", "name"));
+    fireEvent.input(input(), { target: { value: "half" } });
+    isBroken = true;
+    fireEvent.keyDown(input(), { key: "Enter" });
+    await act(() => h.settle());
+    quiet.mockRestore();
+    expect(h.saves).toEqual([]);
+    expect(h.session.getEditing()).toMatchObject([{ rowId: "r0", columnId: "name" }]);
+    expect(h.session.isDirty("r0")).toBe(true);
+  });
+
+  it("T-ED-07 a commit from a promise after the grid was unmounted sends nothing", async () => {
+    let late: Context | undefined;
+    const h = await mountIn({}, (context) => {
+      late = context;
+      return <input {...context.fieldProps} className="bmesh-edit-input" />;
+    });
+    fireEvent.dblClick(cell("r0", "name"));
+    act(() => late!.setValue("picked"));
+    h.unmount();
+    act(() => late!.setValue("later"));
+    act(() => late!.commit());
+    await h.settle();
+    expect(h.saves).toEqual([]);
+    expect(h.session.getMarkedText("r0", "name")).toBe("picked");
+  });
+
+  it("T-ED-14 the failure of a cell that is not on screen stays in the live region", async () => {
+    const h = await mountIn();
+    fireEvent.dblClick(cell("r0", "name"));
+    fireEvent.input(input(), { target: { value: "X" } });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    act(() => h.api.setColumnVisibility("name", false));
+    await h.settled();
+    act(() => h.saves[0]!.fail(new Error("Period closed")));
+    await h.settled();
+    expect(status()).toContain("Period closed");
+  });
+});
+
 describe("a callback belongs to one editor", () => {
   it("T-ED-06 what a custom editor calls after it closed does nothing to the next one", async () => {
-    type Context = Parameters<NonNullable<ReactColumnOverlay<Item>["renderEditor"]>>[0];
     const calls = new Map<string, Context>();
     const h = await mountCells({ attach: false });
     h.api.setColumnOverlays(

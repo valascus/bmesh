@@ -320,6 +320,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     else void h.session.commit(source);
     if (text === undefined || (!isTyped && (byBlur || !isUnsent))) {
       typed = undefined;
+      asked.delete(key); // left: a check that was running is about nothing
     } else if (byBlur && !before.isVisible) {
       if (isTyped) entry.draft = text;
       typed = undefined;

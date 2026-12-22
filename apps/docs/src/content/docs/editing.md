@@ -105,16 +105,19 @@ failed save keeps the value and says why; Enter in its editor sends it again.
 
 - **One save of a cell at a time.** The next one waits for the answer or the failure of the last, and of
   several that wait only the newest is sent; Escape on the cell takes it back. After `saveTimeout` (30
-  seconds, 0 for never) a save without an answer counts as failed, and as perhaps stored: the next one goes.
-  If its answer still comes, the row is read again. `token` grows with every save, so a server can drop one
-  that arrives late.
+  seconds; 0 or `Infinity` for never) a save without an answer counts as failed, and as perhaps stored: the
+  next one goes. Until that request has answered nothing settles the cell, not even a refresh: after Escape
+  it says "Checking what the server has", and a second Escape stops the waiting. `token` grows with every
+  save, so a server can drop one that arrives late.
 - **Once a save is confirmed the grid's row is the only truth.** The session hands the answer over and never
-  shows its own value over the grid's again. It remembers what was saved for one purpose: when a later live
-  patch says something else, that is news or an older patch that was late, and one read of the row decides.
+  shows its own value over the grid's again. It remembers what was said about the row, and when, for one
+  question: was something else said since this was asked for? If so nobody can tell which is newer, and the
+  cell is marked and the row read again. That goes for the answer of a save (also for the other fields in
+  it), for a row that was read, and for a live patch after a save.
 - **A cell without a mark shows what the server has**, as far as the server told. When that is not sure,
   the cell says "Checking what the server has" and the row is read again, once: a save failed without a
-  clear answer and its value was discarded, a live patch contradicts a save, or the row went and came back
-  meanwhile. The read is `getRows` with an `id-in` filter, or your `readRow`;
+  clear answer and its value was discarded, a live patch or another answer contradicts it, or the row went
+  and came back meanwhile. The read is `getRows` with an `id-in` filter, or your `readRow`;
   if neither works, one refresh.
 - Reject with a `GridError` of kind `validation`, `forbidden`, `auth` or `not-found` when the server
   refused. After any other error the value may have been stored.
@@ -127,12 +130,10 @@ The grid cannot know of a change that nothing told it: without live patches, som
 shows with the next refresh. A request that was given up and still reaches the server later is not
 noticed either; let the server check `token` or `previous`.
 
-**While a new query loads** the grid can show rows that it kept from an earlier view of the same query
-(after grouping and ungrouping, for example). They can be older than a live patch or a save, until the
-answer is there.
-
 A copy gives what is on screen, also for a value that is not saved. An export has the grid's rows, so only
-saved values: ask `session.getEditing()` before it when your users have to know.
+saved values. So have `api.getRow`, the counts, the totals and the rows for a bulk action
+(`materialiseSelection`). Nothing says so by itself: ask `session.getEditing()` before an export or an action
+and tell your users, or do not start it while the list is not empty.
 
 A save is never cancelled by scrolling, sorting, unmounting or `api.destroy()`. Only
 `session.destroy()` aborts its `signal`.
@@ -165,7 +166,9 @@ filter" (`phase: "outside"` of its `CellMark`). The total still counts the row; 
 the selection asks the server about the changed row, leaves it unticked, and gives an action exactly the
 rows that match.
 
-The server's own `row-move` for a saved row is not applied either: the next query places it. Every other live
+The server's own `row-move` for a saved row is not applied either: the next query places it. In a list of
+several blocks (`blockSize`) the rows between the two places are one off until then, and the parts that load
+later can leave one of them out. Use `"move"` where every row has to be found by scrolling. Every other live
 insert, delete and move happens at once, also under an open editor, which goes along with its row.
 
 With `"move"` the row goes to its new place: by the server's own patch, or by one refresh when the adapter
