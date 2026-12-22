@@ -282,6 +282,8 @@ describe("Soak", () => {
     ["deferred: told: flat offset, capped page", 30004],
     // A row came between the two parts of a page that the server cut short: it was there twice.
     ["deferred: told: flat offset, capped page", 60050],
+    // An apply took the last loaded row away, and one that nobody had told of was left.
+    ["deferred: flat offset, no count", 60125],
   ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? foundLater : []) {
     it(`${name}: seed ${seed} stays fixed`, async () => {

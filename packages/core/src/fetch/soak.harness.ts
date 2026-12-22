@@ -940,7 +940,10 @@ export const soak = async (
     if (newerList) {
       // Without a scroll only because a refresh had read a row twice: one place of it was loading.
       const gaps = [...shown.rows.values()].some(({ text }) => text === "loading");
-      if (!scrolled && !gaps) fail("a newer list without a scroll");
+      // Or because an apply took every row away, and the grid knows of one that it has not loaded:
+      // that place would load for ever, and nothing is on screen that could jump.
+      const isEmpty = shown.rows.size === 0;
+      if (!scrolled && !gaps && !isEmpty) fail("a newer list without a scroll");
       shown = undefined;
       return;
     }

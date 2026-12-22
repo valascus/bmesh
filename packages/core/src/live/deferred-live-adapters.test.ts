@@ -781,3 +781,42 @@ describe("T-LV-51 a live value and the copies of its row (with T-BC-35)", () => 
     g.grid.destroy();
   });
 });
+
+describe("T-LV-53 an apply that takes every row on screen away, while an invalidate waits", () => {
+  for (const count of ["exact", "none"] as const) {
+    const empty = async (untold: boolean) => {
+      const g = await paged(2, { count });
+      if (untold) insert(g, "untold", -1); // at the top: the deletes are at places after it
+      const patches = [remove(g, "r1"), remove(g, "r0")];
+      g.server.emit([patches[0]!]);
+      g.server.emit([patches[1]!]);
+      void g.grid.applyPending();
+      insert(g, "later", 5);
+      invalidate(g);
+      await g.clock.run(3_000);
+      return g;
+    };
+
+    it(`count ${count}: a list that is known to be empty stays empty until the next apply`, async () => {
+      const g = await empty(false);
+      expect(painted(g)).toEqual([]);
+      expect(live(g).stale).toBe(true);
+      void g.grid.applyPending();
+      await g.clock.run(1_000);
+      expect(painted(g)).toEqual(["later=0"]);
+      expect(live(g).stale).toBe(false);
+      g.grid.destroy();
+    });
+
+    it(`count ${count}: a row that the grid knows of and has not loaded is read, as a newer list`, async () => {
+      const g = await empty(true);
+      expect(painted(g)).toEqual(["untold=0", "later=0"]);
+      expect(live(g).stale).toBe(true);
+      void g.grid.applyPending();
+      await g.clock.run(1_000);
+      expect(live(g).stale).toBe(false);
+      expect(g.problems()).toEqual([]);
+      g.grid.destroy();
+    });
+  }
+});
