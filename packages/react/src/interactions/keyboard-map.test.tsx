@@ -271,6 +271,8 @@ const mountItems = async (
     rows?: Item[];
     interaction?: Parameters<typeof initGridOptions>[1]["interaction"];
     overlays?: ReactColumnOverlay<Item>[];
+    /** What the app puts around the grid. */
+    around?: Record<string, string>;
   } = {},
 ): Promise<Mounted> => {
   const adapter = new InMemoryAdapter<Item>({
@@ -288,7 +290,11 @@ const mountItems = async (
     ...(options.overlays ? { columns: options.overlays } : {}),
   });
   initGridOptions(api, options.interaction ? { interaction: options.interaction } : {});
-  render(<BMesh api={api} aria-label="Items" />);
+  render(
+    <div {...options.around}>
+      <BMesh api={api} aria-label="Items" />
+    </div>,
+  );
   await act(async () => {
     api.start();
     await settleReal();
@@ -356,6 +362,32 @@ describe("T-KB-01 the Grid is one tab stop (unit part; the browser part is in ke
     });
     expect(tabStops()).toHaveLength(1);
     expect(tabStops()[0]).toBe(cellOf("r4", "amount"));
+  });
+});
+
+describe("T-KB-27 what the app puts around the grid does not take its keys and clicks", () => {
+  it.each([{ role: "dialog" }, { role: "menu" }, { "data-bmesh-interactive": "" }])(
+    "inside %o arrow keys move the focus and a click opens the row",
+    async (around) => {
+      const { api } = await mountItems({ around, interaction: { rowClick: "open" } });
+      await focusCell("r1", "name");
+      await act(async () => press(document.activeElement!, "ArrowDown"));
+      expect(activeCell()).toEqual({ rowId: "r2", columnId: "name" });
+      await act(async () => void fireEvent.click(cellOf("r3", "amount")));
+      expect(interactionOf(api).getOpenRow()).toBe("r3");
+    },
+  );
+
+  it("a dialog or a menu inside a cell still owns its keys", async () => {
+    await mountItems({
+      around: { role: "dialog" },
+      overlays: [
+        { id: "name", renderCell: () => <div role="menu" tabIndex={-1} className="own" /> },
+      ],
+    });
+    await focusCell("r1", "amount");
+    await act(async () => press(rowOf("r1").querySelector(".own")!, "ArrowDown"));
+    expect(activeCell()).toEqual({ rowId: "r1", columnId: "amount" });
   });
 });
 

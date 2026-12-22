@@ -9,6 +9,7 @@ import {
   decodeViewState,
   encodeViewState,
 } from "../view-state/view-state";
+import { viewState } from "../view-state/view-state-controller";
 import { createGrid } from "./create-grid";
 
 interface Row {
@@ -60,6 +61,7 @@ const setup = async (opts?: { detailRows?: boolean }) => {
     scheduler,
     filterDebounceMs: 0,
     sortDebounceMs: 0,
+    viewState: viewState(),
     ...(opts?.detailRows ? { detailRows: true } : {}),
   });
   await drain(scheduler);

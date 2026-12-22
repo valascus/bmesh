@@ -21,13 +21,7 @@ import {
   type ViewState,
   type ViewStateListener,
 } from "./view-state";
-
-export type ViewStateApiKeys =
-  | "getViewState"
-  | "getDefaultViewState"
-  | "applyViewState"
-  | "resetViewState"
-  | "subscribeViewState";
+import type { ViewStateApi, ViewStateModel } from "./view-state-model";
 
 export interface ViewStateControllerDeps<TRow> {
   readonly columns: Pick<ColumnValuesModule<TRow>, "columns" | "columnsState">;
@@ -37,9 +31,9 @@ export interface ViewStateControllerDeps<TRow> {
   isDestroyed(): boolean;
 }
 
-export const createViewStateController = <TRow>(
+const createViewStateController = <TRow>(
   deps: ViewStateControllerDeps<TRow>,
-): { readonly api: Pick<GridApi<TRow>, ViewStateApiKeys> } => {
+): ViewStateApi<TRow> => {
   const { columns, query } = deps;
   let viewStateCache:
     | {
@@ -142,27 +136,54 @@ export const createViewStateController = <TRow>(
   };
 
   return {
-    api: {
-      getViewState,
-      getDefaultViewState,
-      applyViewState,
-      resetViewState: () => applyViewState(getDefaultViewState()),
-      subscribeViewState(listener) {
-        if (deps.isDestroyed()) return () => {};
-        listeners.add(listener);
-        if (!storeUnsubscribe) {
-          lastNotified = getViewState();
-          storeUnsubscribe = deps.store.subscribe(notifyIfChanged);
+    getViewState,
+    getDefaultViewState,
+    applyViewState,
+    resetViewState: () => applyViewState(getDefaultViewState()),
+    subscribeViewState(listener) {
+      if (deps.isDestroyed()) return () => {};
+      listeners.add(listener);
+      if (!storeUnsubscribe) {
+        lastNotified = getViewState();
+        storeUnsubscribe = deps.store.subscribe(notifyIfChanged);
+      }
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0 && storeUnsubscribe) {
+          storeUnsubscribe();
+          storeUnsubscribe = undefined;
+          lastNotified = undefined;
         }
-        return () => {
-          listeners.delete(listener);
-          if (listeners.size === 0 && storeUnsubscribe) {
-            storeUnsubscribe();
-            storeUnsubscribe = undefined;
-            lastNotified = undefined;
-          }
-        };
-      },
+      };
     },
   };
 };
+
+export interface ViewStateOptions {
+  /**
+   * The view to open with, as saved: a `ViewState` or what `encodeViewState` wrote. `null` and
+   * `undefined`: there is none. Read once; a view that arrives later goes through `applyViewState`.
+   */
+  readonly initial?: unknown;
+}
+
+/**
+ * Views of a grid: `createGrid({ viewState: viewState({ initial }) })`, and the same option of
+ * `useGridApi`. A grid without it cannot read or apply views, and does not bundle them.
+ */
+export const viewState = ({ initial }: ViewStateOptions = {}): ViewStateModel => ({
+  initial,
+  create: createViewStateController,
+  open(api) {
+    if (initial === undefined || initial === null) return;
+    // Nobody can listen to the grid yet, and a view that is left out shows other rows than the user
+    // saved: said on the console, in production too.
+    const applied = api.applyViewState(initial);
+    const lost = applied.ok ? applied.value.dropped.map((d) => `${d.facet}:${d.ref}`) : [];
+    if (!applied.ok) {
+      console.error(`[bmesh] viewState.initial was rejected: ${applied.error.message}`);
+    } else if (lost.length > 0) {
+      console.error(`[bmesh] viewState.initial names unknown columns: ${lost.join(", ")}`);
+    }
+  },
+});

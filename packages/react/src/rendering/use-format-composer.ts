@@ -40,12 +40,14 @@ export const useRowFormatComposer = <TRow>({
   rowFormat,
   row,
 }: UseRowFormatComposerInput<TRow>): ((element: HTMLElement | null) => void) => {
+  // Runs per row: refs and effects only, so the compiler has nothing to keep and adds 0.3 KB.
+  "use no memo";
   const composerRef = useRef<StyleComposer | undefined>(undefined);
   const elementRef = useRef<HTMLElement | null>(null);
 
-  // Latest derivation inputs; both re-derive channels read these so they never go stale.
+  // The committed derivation inputs, read by both re-derive channels. Written by the layout effect
+  // below, never in render: a tick must not derive from a render that React discarded.
   const inputs = useRef({ rowId, locale, messages, highlights, rowFormat });
-  inputs.current = { rowId, locale, messages, highlights, rowFormat };
 
   const derive = useCallback((): void => {
     const current = inputs.current;
@@ -89,7 +91,10 @@ export const useRowFormatComposer = <TRow>({
   }, [api, derive, rowId, hasRowFormat]);
 
   // Reflect non-tick input changes.
-  useLayoutEffect(derive, [derive, rowId, locale, messages, highlights, rowFormat, row]);
+  useLayoutEffect(() => {
+    inputs.current = { rowId, locale, messages, highlights, rowFormat };
+    derive();
+  }, [derive, rowId, locale, messages, highlights, rowFormat, row]);
 
   return ref;
 };

@@ -22,7 +22,6 @@ import type {
   GridPart,
   InteractionOptions,
   LookOptions,
-  PersistedViewState,
   TotalsSpec,
 } from "../types/v2-contracts";
 
@@ -40,7 +39,6 @@ export interface GridOptionValues<TRow> {
   readonly getTestId?: ((part: GridPart) => string | undefined) | undefined;
   readonly portalContainer?: HTMLElement | null | undefined;
   // Read once per gridKey.
-  readonly initialViewState?: PersistedViewState | undefined;
   readonly requestScheduler?: RequestScheduler | undefined;
   readonly blockCache?: Partial<BlockCachePolicy> | undefined;
   readonly deferUntilSized?: boolean | undefined;
@@ -62,12 +60,7 @@ export type SettableOption = Exclude<ControlledOption, "interaction">;
 export const LATEST_REF_OPTIONS = ["clock", "announcer", "getTestId", "portalContainer"] as const;
 export type LatestRefOption = (typeof LATEST_REF_OPTIONS)[number];
 
-export const READ_ONCE_OPTIONS = [
-  "initialViewState",
-  "requestScheduler",
-  "blockCache",
-  "deferUntilSized",
-] as const;
+export const READ_ONCE_OPTIONS = ["requestScheduler", "blockCache", "deferUntilSized"] as const;
 
 /** Parts whose test ids are resolved eagerly (rendered by the parts). */
 const STATIC_TEST_ID_PARTS = [

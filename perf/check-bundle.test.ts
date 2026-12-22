@@ -101,11 +101,16 @@ describe("PF-BUNDLE v2 baseline and allowances (R-NFR-07)", () => {
     );
   });
 
-  it("declares an allowance for each phase P3..P9, default at most 4 KB on (a)", () => {
+  it("declares an allowance for each phase P3..P9, at most 4 KB on (a), P5 9.4 KB (council r5)", () => {
     expect(Object.keys(allowances.phases)).toEqual(["P3", "P4", "P5", "P6", "P7", "P8", "P9"]);
-    for (const [phase, allowance] of Object.entries(allowances.phases)) {
-      expect(allowance.aTypicalGzipBytes, phase).toBeLessThanOrEqual(4 * 1024);
-      expect(allowance.bCoreOnlyGzipBytes, phase).toBeLessThanOrEqual(allowance.aTypicalGzipBytes);
+    for (const [phase, { onRelease, ...now }] of Object.entries(allowances.phases)) {
+      const most = phase === "P5" ? 9.4 : 4;
+      for (const allowance of [now, onRelease ?? now]) {
+        expect(allowance.aTypicalGzipBytes, phase).toBeLessThanOrEqual(most * 1024);
+        expect(allowance.bCoreOnlyGzipBytes, phase).toBeLessThanOrEqual(
+          allowance.aTypicalGzipBytes,
+        );
+      }
     }
   });
 

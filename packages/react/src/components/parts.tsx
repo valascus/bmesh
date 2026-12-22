@@ -639,6 +639,8 @@ const BannerRow = <TRow,>({
 };
 
 const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
+  // Reads `api.getState()` in render: compiled, the empty state would keep the first filter for ever.
+  "use no memo";
   const api = useGridApiContext<TRow>();
   const { interactions, colCount, prefetchColumns } = useGridRuntime("Body");
   const chrome = useChrome(api);

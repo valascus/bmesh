@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 
 import { act, renderHook } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { InMemoryAdapter, createGrid } from "@bmesh/core";
+import { describe, expect, it, vi } from "vitest";
+import { GridConfigError, InMemoryAdapter, createGrid, viewState } from "@bmesh/core";
 import { useGridApi } from "./use-grid-api";
 import { useViewState } from "./use-view-state";
 
@@ -32,7 +32,8 @@ const makeAdapter = (): InMemoryAdapter<Row> =>
     getRowId,
   });
 
-const makeGrid = () => createGrid<Row>({ adapter: makeAdapter(), getRowId, enabled: false });
+const makeGrid = () =>
+  createGrid<Row>({ adapter: makeAdapter(), getRowId, enabled: false, viewState: viewState() });
 
 describe("useViewState", () => {
   it("exposes the current and default view and tracks isDirty", () => {
@@ -103,7 +104,7 @@ describe("useViewState", () => {
   it("applies a view without rebuilding the grid (api identity unchanged)", () => {
     const adapter = makeAdapter();
     const { result } = renderHook(() => {
-      const api = useGridApi<Row>({ adapter, getRowId, enabled: false });
+      const api = useGridApi<Row>({ adapter, getRowId, enabled: false, viewState: viewState() });
       return { api, view: useViewState(api) };
     });
     const apiBefore = result.current.api;
@@ -118,5 +119,50 @@ describe("useViewState", () => {
     expect(result.current.view.viewState.filters).toEqual({
       account: { op: "eq", value: "Cash" },
     });
+  });
+
+  it("T-VS-18 throws for a grid without the option", () => {
+    const api = createGrid<Row>({ adapter: makeAdapter(), getRowId, enabled: false });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() => renderHook(() => useViewState(api))).toThrow(GridConfigError);
+    vi.restoreAllMocks();
+  });
+
+  it("T-VS-18 an inline option is applied once; a view that loads late is not ignored in silence", async () => {
+    const adapter = makeAdapter();
+    const getRows = vi.spyOn(adapter, "getRows");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const saved = {
+      ...makeGrid().getViewState(),
+      sort: [{ columnId: "amount", direction: "desc" }],
+    };
+    const { result, rerender } = renderHook(
+      ({ initial }: { initial: unknown }) =>
+        useGridApi<Row>({
+          adapter,
+          getRowId,
+          deferUntilSized: false,
+          viewState: viewState({ initial }),
+        }),
+      { initialProps: { initial: structuredClone(saved) as unknown } },
+    );
+    const api = result.current;
+    rerender({ initial: structuredClone(saved) });
+    rerender({ initial: structuredClone(saved) });
+    expect(result.current).toBe(api);
+    await act(() =>
+      vi.waitFor(() => expect(api.getSnapshot().rows.length).toBeGreaterThan(0), 5_000),
+    );
+    expect(getRows).toHaveBeenCalledTimes(1);
+    expect(getRows.mock.calls[0]![0].sort).toEqual([{ field: "amount", direction: "desc" }]);
+    expect(warn).not.toHaveBeenCalled();
+
+    act(() => void api.setSort([]));
+    rerender({ initial: { ...saved, sort: [] } });
+    rerender({ initial: { ...saved, sort: [] } });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]![0]).toContain("option-ignored:viewState");
+    expect(warn.mock.calls[0]![0]).toContain("applyViewState");
+    vi.restoreAllMocks();
   });
 });

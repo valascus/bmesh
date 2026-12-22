@@ -545,6 +545,9 @@ export type {
   EditSeamsRuntime,
   EditTrigger,
 } from "./editing/edit-seams";
+export { viewState } from "./view-state/view-state-controller";
+export type { ViewStateOptions } from "./view-state/view-state-controller";
+export type { ViewStateModel } from "./view-state/view-state-model";
 export { childRows } from "./rows/child-rows";
 /** Live changes that wait until the app shows them, for `createGrid({ live: deferredLive() })`. */
 export { deferredLive } from "./live/deferred-live";

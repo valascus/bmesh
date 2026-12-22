@@ -166,7 +166,7 @@ export interface OpenRowApi<TRow> {
 /**
  * The §7.6 option set, layered over today's `UseGridApiOptions` so nothing current breaks.
  * Option classes (RC-F-6):
- * - read once per `gridKey`: `initialViewState`, `requestScheduler`, `blockCache`, `deferUntilSized`;
+ * - read once per `gridKey`: `viewState`, `requestScheduler`, `blockCache`, `deferUntilSized`;
  * - latest-ref: `getRowId`, `columns`, `announcer`, `getTestId`, `portalContainer`, `clock`, and the
  *   function members of `interaction`;
  * - controlled by value: `adapter`, `enabled`, `density`, `look`, `live.mode`, `totals`,
@@ -178,7 +178,6 @@ export type UseGridApiOptions<TRow> = CurrentUseGridApiOptions<TRow> & {
   /** Applied in place by column id; identity changes never rebuild or fetch. */
   readonly columns?: readonly ReactColumnOverlay<TRow>[];
   /** Read once per gridKey. */
-  readonly initialViewState?: PersistedViewState;
   readonly requestScheduler?: RequestScheduler; // distinct from CreateGridOptions.scheduler (frame/timer clock)
   readonly blockCache?: Partial<BlockCachePolicy>;
   readonly selectionPolicy?: Partial<SelectionPolicy>;

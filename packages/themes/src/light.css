@@ -110,12 +110,23 @@
   box-shadow: inset 2px 0 0 0 var(--bmesh-row-changed-accent);
 }
 
-:where([data-bmesh-theme="light"] .bmesh-cell-selected) {
-  background: color-mix(in srgb, var(--bmesh-color-accent) 13%, transparent);
+/* The tint of the selected cells, painted once per pane: a pane is as wide as its cells. An image, so
+ * that a pinned pane keeps the opaque color it takes from its row. No custom property: the cells would
+ * inherit it, and every one of them would be styled again. */
+[data-bmesh-theme="light"] .bmesh-row-selected > .bmesh-pane,
+[data-bmesh-theme="light"] .bmesh-row-selected > .bmesh-row-main > .bmesh-row-inner {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--bmesh-color-accent) 13%, transparent) 0 0
+  );
 }
 
 :where([data-bmesh-theme="light"] .bmesh-cell-range-selected) {
   background: color-mix(in srgb, var(--bmesh-color-accent) 18%, transparent);
+}
+
+/* On top of the tint of a selected row: together the 18% of any other range. */
+:where([data-bmesh-theme="light"] .bmesh-row-selected .bmesh-cell-range-selected) {
+  background: color-mix(in srgb, var(--bmesh-color-accent) 5.75%, transparent);
 }
 
 :where([data-bmesh-theme="light"] .bmesh-error-banner) {

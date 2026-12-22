@@ -1,7 +1,7 @@
 // Keyboard and roving focus in a real browser (master plan §8.20, INV-12, ADR-0027). These specs
 // stand in for axe `scrollable-region-focusable` on the Body viewport (ADR-0027): the keyboard
 // alone reaches every row and column, with real DOM focus and the cell in view.
-import { expect, firefox, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const TOTAL_ROWS = 100_000;
 const LAST_COLUMN = "actions";
@@ -215,27 +215,17 @@ test("T-KB-10 focused row retained across a far wheel scroll", async ({ page }) 
     .toMatchObject({ rowId: "1", columnId: "account", inView: true });
 });
 
-test("T-KB-01 one tab stop in Firefox (tabIndex=-1 Body scroller)", async ({ baseURL }) => {
-  // Starting a second browser is most of this test: on a busy machine it alone takes 30 s.
-  test.setTimeout(120_000);
-  let server;
-  try {
-    server = await firefox.launchServer();
-  } catch {
-    test.skip(true, "Playwright Firefox is not installed");
-    return;
-  }
-  try {
-    const browser = await firefox.connect(server.wsEndpoint());
-    const page = await browser.newPage(baseURL === undefined ? {} : { baseURL });
-    await open(page);
-    expect(await tabStops(page)).toBe(1);
-    await tabIntoGrid(page);
-    expect(await active(page)).toMatchObject({ role: "columnheader", columnId: "id" });
-    await page.keyboard.press("Tab");
-    expect(await active(page)).toBeUndefined();
-  } finally {
-    // Not `close()`: on Windows Firefox can take over 30 s to leave by itself.
-    await server.kill();
-  }
+// In the `firefox` project (playwright.config.ts): Playwright starts and stops the browser outside the
+// test. Stopping it alone can take over a minute on Windows.
+test("T-KB-01 one tab stop in Firefox (tabIndex=-1 Body scroller)", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "firefox", "runs in the firefox project");
+  await open(page);
+  expect(await tabStops(page)).toBe(1);
+  await tabIntoGrid(page);
+  expect(await active(page)).toMatchObject({ role: "columnheader", columnId: "id" });
+  await page.keyboard.press("Tab");
+  expect(await active(page)).toBeUndefined();
 });
