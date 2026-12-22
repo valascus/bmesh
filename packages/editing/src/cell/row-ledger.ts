@@ -49,7 +49,7 @@ interface RowRecord {
   readonly confirmed: Map<string, Note>;
   readonly reads: RowRead[];
   /** Values on their way through the patch queue (it is flushed on the next frame). */
-  readonly queued: Map<string, unknown>;
+  readonly queued: Map<string, Note>;
   answeredSeq: number;
   off: () => void;
 }
@@ -87,9 +87,10 @@ export const createRowLedger = <TRow>(
   const latest = (rowId: string): TRow | undefined => {
     const row = api.getRow(rowId);
     const queued = records.get(rowId)?.queued;
-    return row === undefined || !queued?.size
-      ? row
-      : ({ ...row, ...Object.fromEntries(queued) } as TRow);
+    if (row === undefined || !queued?.size) return row;
+    const next: Fields = { ...(row as Fields) };
+    for (const [field, { value }] of queued) next[field] = value;
+    return next as TRow;
   };
 
   /** Forgets a row that nobody edits, once the grid has shown the last answer. */
@@ -105,7 +106,7 @@ export const createRowLedger = <TRow>(
   const queue = (record: RowRecord | undefined, row: Fields | undefined, next: Fields): void => {
     if (record === undefined || row === undefined) return;
     for (const [field, value] of Object.entries(next)) {
-      if (!sameValue(row[field], value)) record.queued.set(field, value);
+      if (!sameValue(row[field], value)) record.queued.set(field, { at: tick(), value });
     }
   };
 
@@ -116,7 +117,7 @@ export const createRowLedger = <TRow>(
     track(rowId) {
       let record = records.get(rowId);
       if (record === undefined) {
-        const queued = new Map<string, unknown>();
+        const queued = new Map<string, Note>();
         const shown = (): void => {
           queued.clear();
           drop(rowId);
@@ -149,7 +150,7 @@ export const createRowLedger = <TRow>(
       const at = tick();
       const set = (field: string, value: unknown): void => {
         record.notes.set(field, { at, value });
-        record.queued.set(field, value);
+        record.queued.set(field, { at, value });
       };
       if (patch.kind === "cell-update") {
         set(patch.field, patch.value);
@@ -170,6 +171,10 @@ export const createRowLedger = <TRow>(
     rowRead(rowId, row, startedAt) {
       const record = records.get(rowId);
       if (record === undefined) return;
+      // The row was unloaded with a patch in the queue: this answer is newer than that patch.
+      for (const [field, { at }] of record.queued) {
+        if (at < startedAt) record.queued.delete(field);
+      }
       record.reads.push({ startedAt, endedAt: tick(), row: row as Fields });
       if (record.reads.length > MAX_READS) record.reads.shift();
     },
