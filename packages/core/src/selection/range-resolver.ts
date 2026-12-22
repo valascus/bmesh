@@ -203,7 +203,7 @@ const finish = <TRow>(
   const all = [...new Map(refs.map((ref) => [ref.id, ref])).values()];
   if (isCut) all.pop();
   const reason =
-    all.length > limit || (isCut && all.length === limit) ? "limit" : isCut ? "unloaded" : capped;
+    all.length > limit ? "limit" : isCut ? (all.length < limit ? "unloaded" : "limit") : capped;
   const ids = all.slice(0, limit).filter(({ id }) => {
     const news = heard.get(id);
     return news !== "row-delete" && news !== "row-insert";
@@ -232,7 +232,6 @@ const readGaps = async <TRow>(
   const { maxPageSize = Infinity, pagination, totalCount } = adapter.capabilities;
   const grouped = query.isGrouped();
   const idsOnly = !grouped && adapter.getRowIds !== undefined;
-  let { gaps } = found;
 
   /** `count` items of a list from `offset`, or fewer where it ends. */
   const page = async (gap: Gap<TRow>, offset: number, count: number): Promise<unknown[]> => {
@@ -333,11 +332,10 @@ const readGaps = async <TRow>(
       const child = groupTree.child(group, item as GroupRow<TRow>);
       const { rowCount, childCount, level } = child.group;
       if (!child.open || rowCount === 0) continue;
-      if (gaps === MAX_GAPS || room <= 0) {
+      if (inside.length === MAX_GAPS || room <= 0) {
         inside.push(CUT);
         break;
       }
-      gaps += 1;
       room -= rowCount ?? 1;
       const groups = level + 1 < query.committed().groupBy!.length;
       inside.push({
@@ -381,7 +379,10 @@ const resolve = <TRow>(
   return readGaps(host, run, found, anchor.rowId, limit)
     .then(
       (refs) => finish(refs, found, run, limit),
-      (reason: RangeResult) => reason,
+      (reason: unknown): RangeResult =>
+        reason instanceof Error
+          ? failed(gridError("adapter", reason.message, reason))
+          : (reason as RangeResult),
     )
     .then((result) => (run.signal.aborted ? aborted() : result));
 };

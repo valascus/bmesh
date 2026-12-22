@@ -310,6 +310,17 @@ describe("resolveRange in a flat view", () => {
     expect(t.picked()).toEqual(span(3, 805));
   });
 
+  it("T-RR-10 an answer that cannot be read selects nothing", async () => {
+    const t = await setup({}, (a) => ({
+      ...a,
+      getRowIds: () => Promise.resolve({ ok: true, value: null as never }),
+    }));
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    expect(await t.range("r805")).toMatchObject({ status: "error", error: { kind: "adapter" } });
+    expect(ids(t.grid)).toEqual(["r3"]);
+  });
+
   it("T-RR-11 lines and detail rows are not in a range (D-25)", async () => {
     const t = await setup({ childRows: childRows(), detailRows: true });
     t.grid.selectRows(["r3"]);

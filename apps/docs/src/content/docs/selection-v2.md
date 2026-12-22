@@ -81,14 +81,48 @@ toggleGroupSelection(grid, groupId);
 
 All members are optional. `InMemoryAdapter` implements them all.
 
-| Adapter member                       | Used for                                                                                                    | Without it                                            |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `countSelection`                     | One exact count when the view cannot tell it, for example after a filter change, a refresh or a live insert | The count stays `approximate`                         |
-| `summariseSelection`                 | Summaries of select-all, groups and rows that are not loaded                                                | `getSelectionSummary` returns an error for those      |
-| `matches`                            | `hiddenCount`                                                                                               | `hiddenCount` is `undefined`                          |
-| `getRowIds`                          | Ids of rows that are not loaded, for a Shift-range                                                          | —                                                     |
-| `normaliseGroupKey`                  | The group of a selected row, when group keys differ from values                                             | The raw row value is the key                          |
-| `capabilities.exportSelectionFilter` | Exporting a selection with whole groups                                                                     | That export is refused; other selections still export |
+| Adapter member                       | Used for                                                                                                    | Without it                                                                  |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `countSelection`                     | One exact count when the view cannot tell it, for example after a filter change, a refresh or a live insert | The count stays `approximate`                                               |
+| `summariseSelection`                 | Summaries of select-all, groups and rows that are not loaded                                                | `getSelectionSummary` returns an error for those                            |
+| `matches`                            | `hiddenCount`                                                                                               | `hiddenCount` is `undefined`                                                |
+| `getRowIds`                          | Ids of rows that are not loaded, for a Shift-range                                                          | The rows themselves are read; a cursor view ends the range at the first gap |
+| `normaliseGroupKey`                  | The group of a selected row, when group keys differ from values                                             | The raw row value is the key                                                |
+| `capabilities.exportSelectionFilter` | Exporting a selection with whole groups                                                                     | That export is refused; other selections still export                       |
+
+### Shift-range
+
+```ts
+import { selectRange } from "@bmesh/core";
+
+void selectRange(api, rowId); // what Shift+click, Shift+Space and Shift+Enter do
+```
+
+`selectRange(api, rowId, options?)` selects from the anchor (the last row that was toggled) to `rowId`, as
+`SelectionPolicy.rangeMode` says:
+
+- `"toggle-to-target"` (default): the whole range takes the opposite of the state of `rowId`, which becomes the next anchor.
+- `"replace-layer"`: the last range from the same anchor is undone and this one selected. The anchor stays, so a second
+  Shift+click shrinks or grows the range.
+
+Rows that are loaded are selected before the function returns. For the others the grid asks the adapter; meanwhile
+`snapshot.rangeResolving` is `true`, and the toolbar disables its bulk actions. Group headers, collapsed groups, detail
+rows and child rows add nothing. A range has at most `limit` rows (default 1,000; `interaction.rangeLimit` for the
+gestures), the ones nearest to the anchor.
+
+`events.rangeSelect` (`RangeSelectEvent`) tells how it ended, with the `RangeResult`:
+
+| `result.status`  | Meaning                                                                                                                                                               |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"ok"`           | `count` rows. `capped` when it is shorter than asked for; `reason` (`RangeCapReason`) is `"limit"` or `"unloaded"`: rows that the adapter cannot read. Tell the user. |
+| `"stale-anchor"` | The query changed since the anchor was set, or its row is not on display any more: only `rowId` was toggled.                                                          |
+| `"error"`        | Nothing was selected: a request failed, or the rows changed while they were being read. The same gesture can be made again.                                           |
+
+A newer gesture, a query change, `stop()` and `destroy()` give a range up; there is no event then. A range is the rows that
+were between its ends when the gesture was made: rows that arrive or leave while it is read are not selected.
+
+`resolveRange(api, anchor, focus, options?)` (`ResolveRangeOptions`) gives the ids alone. Its ends are `RangeEndpoint`s, from
+`rangeEndpoint(api, rowId)`.
 
 ### Saved states
 
