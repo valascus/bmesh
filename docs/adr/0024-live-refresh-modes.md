@@ -24,7 +24,7 @@ The log, and the patches applied at once, are only right when all adapters mean 
 
 - The inserts, deletes and moves of an adapter are **successive steps**. Each index refers to the list after all patches before it, in the same push and in earlier ones.
 - A row that only shifts because of another change is **not a move**. A move takes the row out at `fromIndex` and puts it in at `toIndex` of what is left.
-- An adapter that does not know these places sends `onInvalidate`. With cursor pages, a cursor follows its row.
+- An adapter that does not know these places sends `onInvalidate`. With cursor pages, a cursor is a place between two rows. It follows every change, also when the row before it is deleted or moved. An adapter that cannot tell where the place is now answers with an error and sends `onInvalidate`, so no row is skipped.
 
 `InMemoryAdapter.setData` keeps it: deletes from the end, then the rows that changed their order, then inserts from the start. Before, it sent old and new places mixed, and one move per shifted row. In development the grid warns about patches that contradict each other (`contradicting-patches`). Whatever an adapter sent, `applyPending()` after an error and `refresh()` read everything again.
 
@@ -44,6 +44,19 @@ Requests and patches share one numbering (phase plan D-P3-23). A request is numb
 6. Pages of one refresh with another total, or with a row in two places, are from before and after a change. They are read again, up to 4 times; then the list is marked.
 7. A block that a refresh left behind (state `stale`) is of an older list. Patches are not applied next to it: it is dropped when it is off screen, otherwise the rows are read again.
 
+8. The pages that confirm an apply land together too: a row that one page gives up is in another.
+9. A row that is not loaded, or that moves twice, is not placed in the list. The rows are read again first.
+10. A newer list is read only when a _place_ in the viewport has no row. An apply moves blocks, so a row can be in the block before the one of its number.
+
+## Selection
+
+The selection is about the list on screen. A change that waits is heard only by what is being read (a Shift-range, an action). The rest hears it when it is applied, or when the rows are read again:
+
+- A row whose deletion waits stays selected, and can be selected. It leaves the selection with the apply.
+- A count is the one of the list on screen until then.
+- A Shift-range over rows that are not loaded is read through the log. When nothing tells where the rows are (an invalidate or a grouped view that waits), it selects nothing and says that the rows changed.
+- An action gets the rows of the server. A ticked row that the server does not have any more leaves the selection.
+
 ## What cannot be detected
 
 Only a message of the adapter tells of these for sure:
@@ -51,12 +64,11 @@ Only a message of the adapter tells of these for sure:
 - Without an exact count: a row that is missing between two pages, because a row before it was deleted between the two requests.
 - With an exact count: an insert and a delete between two pages of one refresh, when the total stays the same and no row comes twice.
 - A cursor refresh that fails on its way can leave rows of two states on screen. The list is marked.
-- With cursor pages and without a count: a page behind a cursor whose own row was deleted or moved, when the adapter then goes by the old offset. `InMemoryAdapter` does that.
 - A value that changed without a message, until its row is read again.
 - A grid without this option does not compare pages at all. A change between two pages of one refresh can skip or repeat a row there, without a mark, until the next refresh.
 
 ## Consequences
 
 - Rejected: defer only (tickers need `apply`), and queueing in the app (the grid owns the order of patches and answers).
-- The hooks cost every grid about 0.5 KB gzip.
+- What is left in every grid costs 0.5 KB gzip (core-only) and 0.6 KB (a-typical), with the fixes of `InMemoryAdapter`. The mode puts its methods on the api and stands between the adapter and the grid by itself; fetch and projection ask it through one object.
 - A grouped view is never patched in place (ADR-0003), so any row patch that waits means reading again.

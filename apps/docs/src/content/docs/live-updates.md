@@ -99,8 +99,9 @@ places, call `onInvalidate()`. In development the grid warns with `contradicting
 indices cannot be steps; `refresh()` puts the list right. `InMemoryAdapter.setData()` sends patches this
 way.
 
-With cursor pages, a cursor must follow its row: the next page starts behind the last row of the page
-before, also when rows before it came or went.
+With cursor pages, a cursor is a place between two rows, and the next page starts there: also when rows
+before it came or went, and when the row before it was deleted or moved. If you cannot tell where the
+place is now, answer with an error and call `onInvalidate()`. Never skip rows.
 
 ## What the grid cannot detect
 
@@ -112,6 +113,13 @@ A server that changes without a message can do this unseen:
 
 Send `onInvalidate()` when anything changed, and the list is marked. A grid without the `live` option
 does not compare the pages of a refresh at all.
+
+## Selection while changes wait
+
+The selection is about the list on screen. A row whose deletion waits stays selected until you apply, and
+`getSelectionCount()` counts the list on screen. A Shift-range selects what is between its ends on
+screen, also rows that are not loaded. `materialiseSelection()` gets the rows of the server: a ticked row
+that is gone there leaves the selection.
 
 ## Switch the mode
 
