@@ -20,7 +20,7 @@ import { ROOT_PATH_KEY, pathKeyDepth, type PathKey } from "../group-tree/path-ke
 import type { VisibleRange } from "../grid/viewport";
 import type { BlockScope } from "./block-cache";
 import { firstStartable, walkCursors } from "./cursor-walk";
-import { createExtent, knownEnd, notePage, type Extent } from "./extent";
+import { createExtent, knownEnd, notePage, seenEnd, type Extent, type PageFacts } from "./extent";
 import { allFailed, firstError, planBlockRuns } from "./fetch-scheduler";
 import {
   blocksOf,
@@ -136,7 +136,7 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
    */
   const countAfter = (
     scope: PathKey,
-    page: { issued: number; offset: number; got: number; last: boolean },
+    page: Omit<PageFacts, "count" | "exact">,
     reported: number | undefined,
   ): number => {
     let extent = extents.get(scope);
@@ -145,7 +145,8 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     notePage(extent, { ...page, count: reported ?? fromParent(scope), exact });
     const known = knownEnd(extent);
     if (exact) return Math.max(0, known!);
-    if (extent.end !== undefined) return extent.end;
+    const seen = seenEnd(extent);
+    if (seen !== undefined) return seen;
     if (known !== undefined) return Math.max(known, extent.reached);
     // Unknown end: one more slot, so that scrolling to it asks for the next block.
     return extent.reached + 1;
@@ -187,7 +188,13 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
         : flight.count;
     // Blocks that a capped page did not reach are asked again.
     for (let b = first + blocks; b < first + flight.count; b += 1) tree.abort(scope, b);
-    const page = { issued: flight.issued, offset: first * bs, got: items.length, last: terminal };
+    const page = {
+      issued: flight.issued,
+      offset: first * bs,
+      got: items.length,
+      limit: range.limit,
+      last: terminal,
+    };
     const count = countAfter(scope, page, countOf(response));
     for (let i = 0; i < blocks; i += 1) {
       const b = first + i;

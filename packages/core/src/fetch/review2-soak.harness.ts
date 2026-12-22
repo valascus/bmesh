@@ -804,7 +804,12 @@ export const soak = async (
       const sent = log.length;
       await clock.run(400, always);
       // A browser never leaves its scroller past the end of the content.
-      if (topRow() > Math.max(0, size() - VISIBLE)) scrollTo(size());
+      if (topRow() > Math.max(0, size() - VISIBLE)) {
+        // Moving the scroller is not rest: what it asks for belongs to this round, not to the
+        // "request at rest" check that follows.
+        scrollTo(size());
+        continue;
+      }
       if (sent === log.length && !log.some((r) => r.open) && !shared?.getMetrics().queued) return;
       if (log.length - before > 150) break;
     }

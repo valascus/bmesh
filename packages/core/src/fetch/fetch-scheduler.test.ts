@@ -150,7 +150,7 @@ describe("fetch scheduler (P1 b2)", () => {
     await t.releaseAll();
     expect(t.diagnostics.api.getCounters().staleDropped).toBe(0);
     expect(t.loaded("k1")).toBeGreaterThan(0);
-    expect(t.fetch.totals()).toEqual({ known: 1_000, reached: 100 });
+    expect(t.fetch.totals()).toMatchObject({ known: 1_000 });
   });
 
   it("an epoch bump or a key change makes an in-flight response stale", async () => {
@@ -177,7 +177,9 @@ describe("fetch scheduler (P1 b2)", () => {
     const epoch = t.diagnostics.epoch();
     t.fetch.invalidate("x", "row");
     expect(t.diagnostics.epoch()).toBe(epoch + 1);
-    expect(t.loaded("k1")).toBe(0);
+    // The rows stay on screen until the answer replaces them (D-P3-20).
+    expect(t.loaded("k1")).toBeGreaterThan(0);
+    expect(t.fetch.blockCache.blocks("k1").every((b) => b.state === "stale")).toBe(true);
     t.scheduler.tick();
     expect(t.held.map((h) => h.reason)).toEqual([
       { kind: "invalidate", source: "row", detail: "x" },

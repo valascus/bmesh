@@ -66,6 +66,7 @@ import {
   knownEnd,
   notePage,
   reopenExtent,
+  seenEnd,
   shiftExtent,
   type Extent,
 } from "./extent";
@@ -355,7 +356,7 @@ export const createFetchScheduler = <TRow>(
   /** Rows of the view: counted, estimated, or (a view that grows) once its end was seen. */
   const knownTotal = (viewKey: string): number | undefined => {
     const of = views.get(viewKey);
-    return of && (grows() ? of.end : knownEnd(of));
+    return of && (grows() ? seenEnd(of) : knownEnd(of));
   };
 
   const notePinned = (viewKey: string, response: GetRowsResponse<TRow>): void => {
@@ -546,7 +547,7 @@ export const createFetchScheduler = <TRow>(
   /** After a shrink: drops what is cached past the end, so it is fetched again if the data grows. */
   const dropPastEnd = (viewKey: string): void => {
     // An estimate may be low: only an exact count or an observed end removes rows.
-    if (viewOf(viewKey).end === undefined && ctx.capabilities().totalCount !== "exact") return;
+    if (seenEnd(viewOf(viewKey)) === undefined && ctx.capabilities().totalCount !== "exact") return;
     const total = knownTotal(viewKey);
     if (total === undefined) return;
     const bs = geometry.blockSize;
@@ -611,9 +612,10 @@ export const createFetchScheduler = <TRow>(
     // The total moved: the window may cover rows it did not before. Plans fetch missing blocks only.
     const moved = publishedTotal?.viewKey === viewKey && publishedTotal.total !== total;
     publishedTotal = { viewKey, total };
-    if (isRestart(reason) && (moved || isCursor())) noteReason(reason);
-    // The next step of a cursor walk goes out before a refresh that waits for the walk.
-    if (isCursor()) planAndFetch();
+    if (isRestart(reason) && (moved || grows())) noteReason(reason);
+    // A view that grows may need the next page, or a cursor walk its next step. That goes out before
+    // a refresh that waits for this one.
+    if (grows()) planAndFetch();
     else if (moved) schedulePlan();
     runQueuedRestart();
   };
@@ -679,6 +681,7 @@ export const createFetchScheduler = <TRow>(
           issued: flight.issued,
           offset,
           got: rows.length,
+          limit: range.limit,
           last: isCursor() ? nextCursor === undefined : rows.length < range.limit,
           count: response.totalCount,
           exact: !grows() && ctx.capabilities().totalCount === "exact",
@@ -862,7 +865,10 @@ export const createFetchScheduler = <TRow>(
     const total = knownTotal(viewKey);
     const blockCount = total !== undefined ? Math.ceil(total / bs) : undefined;
     const totalRows = projection.scrollExtent(snap, { provisional: true });
-    const w = viewport.planRange(snap.viewport, totalRows, policy.overscanRows);
+    // Without a count there is nowhere to jump to yet: a view that grows starts at its top.
+    const fresh = grows() && view.reached === 0;
+    const at = fresh ? { ...snap.viewport, scrollTop: 0 } : snap.viewport;
+    const w = viewport.planRange(at, totalRows, policy.overscanRows);
     // An empty view has no window: a refresh still asks for its first block.
     const recheckEmpty = total === 0 && view.unconfirmed === true;
     const windowBlocks = (first: number, last: number): readonly number[] =>
@@ -931,7 +937,8 @@ export const createFetchScheduler = <TRow>(
     let runs = planBlockRuns({
       pinned: wanted,
       visible,
-      direction,
+      // A view that grows reads whole pages, whatever brought the user near its end.
+      direction: direction === "none" && grows() ? "down" : direction,
       prefetchBlocks: direction === "none" ? 0 : prefetchCount,
       maxBlocksPerRequest: geometry.maxBlocksPerRequest,
       blockCount,

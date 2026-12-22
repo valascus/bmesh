@@ -176,7 +176,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     grid.destroy();
   });
 
-  it("honors maxLoadedRows for incremental caches", async () => {
+  it("maxLoadedRows bounds a view without a count, never at the cost of its window", async () => {
     const scheduler = createManualScheduler();
     const adapter = makeAdapter(40);
     adapter.capabilities.totalCount = "none";
@@ -191,9 +191,18 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     });
 
     await drain(scheduler);
+    expect(grid.getSnapshot().rowIdByIndex.slice(0, 10)).toEqual(
+      Array.from({ length: 10 }, (_, i) => String(i)),
+    );
+    for (const at of [5, 10, 15, 20, 25]) {
+      grid.setViewport({ scrollTop: at * 32 });
+      await drain(scheduler);
+    }
 
     expect(grid.getRow("0")).toBeUndefined();
-    expect(grid.getRow("5")?.id).toBe("5");
+    expect(grid.getRow("25")?.id).toBe("25");
+    // The 10 visible rows touch at most 3 blocks of 5.
+    expect(grid.getLoadedRowIds().length).toBeLessThanOrEqual(15);
     grid.destroy();
   });
 
