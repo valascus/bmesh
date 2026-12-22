@@ -489,7 +489,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         if (children.kind === "groups") {
           visit(children.groups);
         } else {
-          leaves.push(...children.rows);
+          for (const row of children.rows) leaves.push(row);
         }
       }
     };

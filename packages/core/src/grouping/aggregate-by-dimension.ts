@@ -70,9 +70,9 @@ const aggregateBucket = (
       case "avg":
         return numbers.reduce((acc, value) => acc + value, 0) / numbers.length;
       case "min":
-        return Math.min(...numbers);
+        return numbers.reduce((a, b) => Math.min(a, b));
       case "max":
-        return Math.max(...numbers);
+        return numbers.reduce((a, b) => Math.max(a, b));
       default:
         return numbers.length;
     }
