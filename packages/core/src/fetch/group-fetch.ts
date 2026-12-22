@@ -19,7 +19,7 @@ import type { GroupRow } from "../grouping/group-rows";
 import { ROOT_PATH_KEY, pathKeyDepth, type PathKey } from "../group-tree/path-key";
 import type { VisibleRange } from "../grid/viewport";
 import type { BlockScope } from "./block-cache";
-import { firstStartable, leadingTo, walkCursors } from "./cursor-walk";
+import { firstStartable, leadingTo, pageRange, walkCursors } from "./cursor-walk";
 import {
   createExtent,
   knownEnd,
@@ -177,10 +177,11 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     // A guess is a slot short of what has to be looked at next.
     if (extent.guess !== undefined) return Math.min(extent.guess + 1, extent.empty ?? Infinity);
     if (known !== undefined) {
-      const past = page.offset + page.got;
-      // A group row that is out of date may say too little: a full last page needs a look past it.
-      const open = reported === undefined && past >= known && !groups.isListed(scope);
-      return Math.max(known, extent.reached, open ? past + 1 : 0);
+      const { reached } = extent;
+      // A group row that is out of date may say too little: a full last page needs a look past it,
+      // until that look was taken, whatever page comes in between (D-P3-30).
+      const open = reported === undefined && reached >= known && !groups.isListed(scope);
+      return Math.max(known, open ? reached + 1 : reached);
     }
     // Unknown end: one more slot, so that scrolling to it asks for the next block.
     return extent.reached + 1;
@@ -266,16 +267,8 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
   // ─── Requests ──────────────────────────────────────────────────────────────────
   const rangeOf = (scope: PathKey, run: Pick<BlockRun, "first" | "count">): Range => {
     const bs = groups.tree().blockSize;
-    if (ctx.capabilities().pagination !== "cursor") {
-      return { kind: "offset", offset: run.first * bs, limit: run.count * bs };
-    }
     const cursor = cursors.get(blockId(scope, run.first));
-    return {
-      kind: "cursor",
-      direction: "next",
-      limit: run.count * bs,
-      ...(cursor !== undefined ? { cursor } : {}),
-    };
+    return pageRange(ctx.capabilities(), run.first * bs, run.count * bs, cursor);
   };
 
   /** The `getRows` form of a child request: the path in the filter, the remaining levels. */

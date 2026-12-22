@@ -13,7 +13,7 @@ export interface Extent {
   end?: number | undefined;
   /** Lowest offset at which a page came back empty: the end is there or before. */
   empty?: number | undefined;
-  /** Where to look for the end next, after pages that came back empty. */
+  /** Where to look for the end while it was not seen: after an empty page or a live patch. */
   guess?: number | undefined;
   /** Rows the next guess goes back; doubles, so the end is found in a few requests. */
   back: number;
@@ -25,9 +25,18 @@ export interface Extent {
   reached: number;
   /** Number of the request (or of the live patch) this comes from. */
   asOf: number;
+  /** The same for the end alone: a page that says nothing about it does not make it any newer. */
+  told: number;
 }
 
-export const createExtent = (): Extent => ({ back: 0, found: 0, before: 0, reached: 0, asOf: 0 });
+export const createExtent = (): Extent => ({
+  back: 0,
+  found: 0,
+  before: 0,
+  reached: 0,
+  asOf: 0,
+  told: 0,
+});
 
 /** The end of the data as seen, or the place to look for it. */
 export const seenEnd = (extent: Extent): number | undefined => extent.end ?? extent.guess;
@@ -45,9 +54,11 @@ export interface PageFacts {
   readonly exact: boolean;
 }
 
+// A comparison with a number that is not known (`undefined`) is false.
 export const notePage = (extent: Extent, page: PageFacts): void => {
   const { offset, got, count } = page;
   const newest = page.issued >= extent.asOf;
+  const newer = page.issued >= extent.told;
   const past = offset + got;
   if (newest) {
     extent.asOf = page.issued;
@@ -56,7 +67,7 @@ export const notePage = (extent: Extent, page: PageFacts): void => {
   if (page.exact && count !== undefined) {
     if (newest) extent.end = extent.empty = extent.guess = undefined;
   } else if (got === 0 && offset > 0) {
-    if (extent.end === undefined || offset < extent.end) {
+    if (extent.end === undefined || (newer && offset < extent.end)) {
       const { found, back } = extent;
       extent.empty = Math.min(offset, extent.empty ?? offset);
       // The row before it was seen: this is the end. An estimate that ends earlier is tried first.
@@ -64,23 +75,25 @@ export const notePage = (extent: Extent, page: PageFacts): void => {
       if (extent.before >= extent.empty) extent.before = 0;
       // At least one item: only an empty first page says that there is none.
       extent.guess =
-        (extent.count ?? Infinity) <= offset
+        extent.end !== undefined || extent.count! <= offset
           ? undefined
-          : Math.max(1, found, extent.before, extent.empty - back);
+          : Math.max(1, found, extent.before, extent.empty - (back || 1));
       extent.back = Math.max(page.limit, back * 2);
     }
   } else {
     if (page.last) {
-      if (newest || extent.end === undefined) extent.end = past;
-    } else if (newest && past > (extent.end ?? Infinity)) extent.end = undefined;
-    if (newest && past > (extent.empty ?? Infinity)) extent.empty = undefined;
-    extent.guess = undefined;
+      if (newer || extent.end === undefined) {
+        extent.end = past;
+        extent.told = page.issued;
+      }
+    } else if (newer && past > extent.end!) extent.end = undefined;
+    if (newer && past > extent.empty!) extent.empty = undefined;
+    // Rows before the guess say nothing about it.
+    if (page.last || past >= extent.guess!) extent.guess = undefined;
     extent.back = 0;
-    extent.found = page.last && newest ? past : Math.max(extent.found, past);
+    extent.found = page.last && newer ? past : Math.max(extent.found, past);
   }
-  extent.reached =
-    seenEnd(extent) ??
-    (got > 0 ? Math.max(extent.reached, past) : Math.min(extent.reached, offset));
+  extent.reached = seenEnd(extent) ?? (got > 0 ? Math.max : Math.min)(extent.reached, past);
 };
 
 /** The end of the data, when it is known or estimated. */
@@ -89,20 +102,24 @@ export const knownEnd = (extent: Extent): number | undefined =>
   (extent.count === undefined ? undefined : Math.min(extent.count, extent.empty ?? Infinity));
 
 /**
- * A live patch added or removed one item (`by` 0: it moved nothing here, but the end was told by an
- * answer that may not have known of it). An answer may have counted the change before the patch came,
- * so the end has to be seen again.
+ * A live patch, numbered `issued`, added or removed one item; without a number it moved nothing here,
+ * but what is known of the end may be older. An answer may have counted the change before the patch
+ * came, so the end is a guess until it is seen again (D-P3-30), and its bounds move only the safe
+ * way: `found` never up, `empty` never down.
  */
-export const shiftExtent = (extent: Extent, by: number, issued: number): void => {
-  for (const field of ["count", "end", "empty", "guess", "found", "before", "reached"] as const) {
+export const shiftExtent = (extent: Extent, by = 0, issued?: number): void => {
+  const bound = by > 0 ? "empty" : "found";
+  for (const field of ["count", "end", "guess", "before", "reached", bound] as const) {
     const value = extent[field];
     if (value !== undefined) extent[field] = Math.max(0, value + by);
   }
-  extent.asOf = issued;
-  if (extent.end !== undefined) {
-    extent.guess = extent.end;
-    extent.end = undefined;
+  if (issued) extent.asOf = extent.told = issued;
+  else {
+    extent.found = 0;
+    extent.empty = undefined;
   }
+  extent.guess = extent.end ?? extent.guess;
+  extent.end = undefined;
 };
 
 /** A refresh: the count is only a hint now, and the old end must not hold up a change. */
