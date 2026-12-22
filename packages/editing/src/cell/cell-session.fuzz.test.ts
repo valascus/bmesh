@@ -201,7 +201,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       known: [
         toldValue(key) ?? null,
         savedOver.get(key) ?? null,
-        row?.[field] ?? null,
+        // Of a row that went meanwhile: what the user saw when the editor opened.
+        row === undefined ? (h.session.getView().editor?.row[field] ?? null) : row[field],
         history.get(key)!.at(-1)!.value,
       ],
       isVisible:
