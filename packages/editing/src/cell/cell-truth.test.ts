@@ -959,6 +959,121 @@ describe("a saved value is only compared, never shown instead of the grid's", ()
   });
 });
 
+describe("when the row is read again", () => {
+  const said = (h: H, amount: string, previousValue: string): void =>
+    h.emit([{ kind: "cell-update", rowId: "r0", field: "amount", value: amount, previousValue }]);
+
+  it("T-ED-13 a read from before the doubt does not end it, nor one that a patch overtook", async () => {
+    const h = await mountCells({ live: true });
+    h.server.stream = false;
+    await saved(h, "r0", "amount", "5");
+    h.holdReads = true;
+    h.api.refresh();
+    await h.settle();
+    h.reads[0]!.read();
+    said(h, "7.00", "1.00"); // late, from before the save
+    await flush();
+    expect(h.reads).toHaveLength(2); // the refresh, and the row
+    h.reads[0]!.answer();
+    await flush();
+    expect(phaseOf(h, "r0", "amount")).toBe("unknown");
+    h.reads[0]!.read();
+    said(h, "8.00", "7.00"); // another late one, after the server read the row
+    h.reads[0]!.answer();
+    await flush();
+    expect(phaseOf(h, "r0", "amount")).toBe("unknown");
+    h.reads[0]!.answer();
+    await h.settle();
+    expect(h.session.getView().marks).toEqual([]);
+    expect(h.api.getRow("r0")?.amount).toBe("5");
+  });
+
+  it("T-ED-13 only while it is not sure: not for an echo, and once for what others write later", async () => {
+    const h = await mountCells({ live: true });
+    await saved(h, "r0", "amount", "5");
+    save(h, "r0", "amount", "6");
+    const row = h.saves[0]!.handle(); // echoes 6 before the answer
+    await h.settle();
+    h.saves[0]!.answer(row);
+    await h.settle();
+    expect(h.requests).toEqual([]);
+    for (const amount of ["7.00", "8.00", "9.00"]) {
+      h.emit([patchOf(h, "r0", { amount })]);
+      await h.settle();
+      expect(h.shown("r0", "amount")).toBe(amount);
+      expect(h.requests).toHaveLength(1); // the first one could have been older than the save
+    }
+  });
+
+  it("T-ED-13 a save that is sent while nobody hears the patches is checked", async () => {
+    let settle!: () => void;
+    const h = await mountCells({
+      live: true,
+      validateCell: () =>
+        new Promise<undefined>((resolve) => void (settle = () => resolve(undefined))),
+    });
+    h.edit("r0", "amount", "5");
+    void h.session.commit("blur");
+    h.session.attach()(); // unmounted
+    settle();
+    await flush();
+    const answer = h.saves[0]!.handle();
+    h.emit([patchOf(h, "r0", { amount: "7.00" })]); // someone else, afterwards
+    h.session.attach();
+    h.saves[0]!.answer(answer);
+    await h.settle();
+    expect(h.requests).toHaveLength(1);
+    expect(h.shown("r0", "amount")).toBe("7.00");
+    expect(h.api.getRow("r0")?.amount).toBe("7.00");
+  });
+
+  it("T-ED-12 what a request says that the grid dropped is kept until the grid has it too", async () => {
+    const h = await mountCells();
+    save(h, "r0", "amount", "5");
+    h.saves[0]!.handle();
+    h.saves[0]!.fail(new Error("network")); // stored all the same
+    await h.settle();
+    h.holdReads = true;
+    h.api.refresh();
+    await h.settle();
+    h.api.setSort([{ field: "id", direction: "asc" }]); // the grid wants this one now
+    await h.settle();
+    h.reads[0]!.answer();
+    await flush();
+    h.requests.length = 0;
+    h.session.discard("r0", "amount");
+    await flush();
+    expect(h.shown("r0", "amount")).toBe("£5.00");
+    expect(h.requests).toEqual([]);
+  });
+
+  it("T-ED-18 after `destroy` no answer says or asks anything", async () => {
+    const h = await mountCells();
+    save(h, "r0", "amount", "5");
+    h.api.setAdapter(h.nextAdapter());
+    await h.settle();
+    h.session.destroy();
+    h.requests.length = 0;
+    h.said.length = 0;
+    h.saves[0]!.answer(h.saves[0]!.handle());
+    await h.settle();
+    expect(h.said).toEqual([]);
+    expect(h.requests).toEqual([]);
+  });
+
+  it("T-ED-09 a change of locale writes the marks again", async () => {
+    const h = await mountCells();
+    save(h, "r0", "amount", "1234.5");
+    expect(h.session.getView().marks[0]!.text).toBe("£1,234.50");
+    let calls = 0;
+    h.session.subscribe(() => void (calls += 1));
+    h.api.setLocale("de-DE");
+    await h.settle();
+    expect(calls).toBeGreaterThan(0);
+    expect(h.session.getView().marks[0]!.text).toMatch(/^1\.234,50/);
+  });
+});
+
 describe("a way out of everything", () => {
   it("T-ED-12 a doubt off screen can be dismissed, also when its read failed", async () => {
     let reject!: (error: Error) => void;

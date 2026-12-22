@@ -538,7 +538,11 @@ export const createEditSession = <TRow>(
     let cell = cells.get(key);
     if (cell === undefined) {
       const untrack = ledger.track(rowId);
-      const off = api.subscribeRow(rowId, () => cellsOf(rowId).forEach(settleCell));
+      const off = api.subscribeRow(rowId, () => {
+        cellsOf(rowId).forEach(settleCell);
+        // The grid writes every row again after `setLocale`, and tells nobody else.
+        if (view !== undefined && viewLocale !== context().locale) notify();
+      });
       cell = {
         key,
         rowId,
@@ -900,6 +904,7 @@ export const createEditSession = <TRow>(
     };
 
     const settle = (error?: { readonly reason: unknown }, answer?: TRow): void => {
+      if (controller.signal.aborted) return; // the session was destroyed
       if (flight.orphan !== undefined) orphaned(flight.orphan, error);
       if (from !== generation) return;
       if (flight.isLate) late(error);
@@ -915,7 +920,6 @@ export const createEditSession = <TRow>(
             flight.isLate = true;
           }, saveTimeout)
         : undefined;
-    controller.signal.addEventListener("abort", () => clearTimeout(timer));
     const answered = (error?: { readonly reason: unknown }, row?: TRow): void => {
       clearTimeout(timer);
       controllers.delete(controller);
@@ -1388,7 +1392,6 @@ export const createEditSession = <TRow>(
   /** After every publication. */
   const published = (): void => {
     if (cells.size === 0 && open === undefined && lost.size === 0) return;
-    if (view !== undefined && viewLocale !== context().locale) notify();
     for (const cell of cells.values()) settleCell(cell);
     if (!isAtRest()) return;
     const hidden = hiddenOf();

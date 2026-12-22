@@ -248,7 +248,7 @@ export const createRowLedger = <TRow>(
           );
         if (contradicted) isDoubtful = true;
         next[own] = value;
-        if (!isDoubtful) record?.confirmed.set(own, { at: tick(), value });
+        record?.confirmed.set(own, { at: tick(), value });
       }
       if (record !== undefined && answer !== undefined) {
         record.answeredSeq = Math.max(record.answeredSeq, seq);

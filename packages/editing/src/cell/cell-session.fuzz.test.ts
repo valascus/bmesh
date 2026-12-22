@@ -722,14 +722,13 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       log.push(h.failReads ? "requests fail" : "requests work");
       h.api.refresh();
     },
-    async () => {
+    () => {
       isGerman = !isGerman;
       log.push(isGerman ? "de-DE" : "en-GB");
       if ([...entered.values()].some(({ draft }) => draft !== undefined)) {
         reach("a draft in another locale");
       }
       h.api.setLocale(isGerman ? "de-DE" : "en-GB");
-      await tick(true); // the grid writes its cells again with the frame, and so do the marks
     },
     () => {
       h.holdReads = next(2) === 0;

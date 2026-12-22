@@ -146,7 +146,6 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
 
   // ── Cells ──
 
-  const hasOwnFocus = (): boolean => host.contains(doc.activeElement);
   const focusEditor = (): void => {
     const control =
       host.querySelector<HTMLElement>(`[id^="bmesh-edit-"]`) ??
@@ -378,7 +377,7 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
   };
   /** An editor that is scrolled out of the document gets no blur: any new focus leaves it. */
   const onPageFocusIn = (event: FocusEvent): void => {
-    if (editor === undefined || host.isConnected) return;
+    if (editor === undefined) return;
     const element = event.target as Element;
     if (element.closest(`[${EDITOR_ATTR}]`)) return;
     const target = targetOf(event);
@@ -438,9 +437,6 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
       place();
     },
     focusCell(target) {
-      const active = doc.activeElement;
-      // Not when the focus went elsewhere in the meantime (an async check, a commit by the app).
-      if (active !== null && active !== doc.body && !hasOwnFocus()) return;
       const cell = cellOf(target);
       if (cell === undefined) return;
       if (!cell.hasAttribute("tabindex")) cell.tabIndex = -1;

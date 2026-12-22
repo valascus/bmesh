@@ -123,6 +123,22 @@ describe("a callback belongs to one editor", () => {
     expect(h.session.getView().marks).toMatchObject([{ phase: "draft", text: "half" }]);
   });
 
+  it("T-ED-07 the editor that moves with its cell does not take the focus from its own popup", async () => {
+    await mount();
+    fireEvent.dblClick(cell("r0", "name"));
+    const popup = document.createElement("input");
+    popup.setAttribute("data-bmesh-editor", "");
+    document.body.append(popup);
+    act(() => popup.focus());
+    const host = document.querySelector(".bmesh-edit-host")!;
+    act(() => host.remove()); // the grid makes the cell again
+    await eventually(() => expect(cell("r0", "name").contains(host)).toBe(true));
+    expect(document.activeElement).toBe(popup);
+    act(() => popup.remove());
+    act(() => host.remove());
+    await eventually(() => expect(document.activeElement).toBe(input()));
+  });
+
   it("T-ED-14 discarding an entry of the list hands the focus to the next one, the last to the grid", async () => {
     const h = await mount();
     for (const rowId of ["r0", "r1"]) {

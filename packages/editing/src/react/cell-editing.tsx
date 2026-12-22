@@ -238,12 +238,10 @@ export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactEl
 
   const onBlur = (event: FocusEvent): void => {
     if (host === undefined) return;
-    const openId = editor?.id;
     const isInside = (element: Element | null): boolean =>
       element !== null && (host.contains(element) || element.closest(`[${EDITOR_ATTR}]`) !== null);
     const next = event.relatedTarget;
     const leave = (): void => {
-      if (session.getView().editor?.id !== openId) return;
       const why = surface.current?.leaving();
       if (why === "user") void session.commit("blur");
       else if (why === "app") session.park();
