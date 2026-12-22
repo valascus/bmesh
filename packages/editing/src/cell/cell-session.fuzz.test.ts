@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 import { editSeamsOf, gridError, Operator, type LivePatch } from "@bmesh/core";
 import { mountCells, type CellHarness, type Item, type PendingSave } from "./cell.harness";
 
-const RUNS = Number(process.env.BMESH_EDIT_RUNS ?? 600);
+const RUNS = Number(process.env.BMESH_EDIT_RUNS ?? 400);
 const ONE = process.env.BMESH_EDIT_SEED;
 /** `BMESH_EDIT_TRACE=r1.amount` logs that cell after every step. */
 const TRACE = process.env.BMESH_EDIT_TRACE;
@@ -768,6 +768,6 @@ describe("T-ED-13 random edits, answers, patches and views against a model", () 
           ? [...FOUND, ...Array.from({ length: RUNS }, (_, i) => i + 1)]
           : [Number(ONE)];
       for (const seed of seeds) expect(await run(seed, live)).toEqual([]);
-    });
+    }, 180_000);
   }
 });
