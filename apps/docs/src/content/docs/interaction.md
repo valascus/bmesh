@@ -146,5 +146,7 @@ channel.size(); // number of subscribed rows (diagnostics and tests)
 `@bmesh/react` does this for you: its row composer writes `aria-selected`, `aria-current` (the open
 row only), `aria-rowindex`, and the selected, open, range and highlight classes onto the row
 element from this channel. A selection, focus or open-row change therefore re-renders no row, and a
-row that scrolls out of the window leaves nothing behind on another row. Build your own channel
+row that scrolls out of the window leaves nothing behind on another row. Selection is written on the
+row only: style the cells of a selected row through it (`.bmesh-row-selected .bmesh-cell`), or better,
+paint the row. Of the cells, the focused one and those of a range carry `aria-selected` too. Build your own channel
 only when you render rows outside `@bmesh/react`.

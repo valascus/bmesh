@@ -1142,6 +1142,8 @@ describe("P2 render layer gates (INV-9)", () => {
     const ctx = await mount();
     const api = ctx.api();
     const isCell = ({ element }: { element: HTMLElement }) => element.matches("[role='gridcell']");
+    // The first publication after cells were mounted looks for tab stops in them, once.
+    await act(async () => api.highlight([], "none"));
     const all = await costOf("select-all writes", ctx, () => {
       viewportEl().dispatchEvent(
         new KeyboardEvent("keydown", { key: "a", ctrlKey: true, bubbles: true }),
@@ -1196,6 +1198,26 @@ describe("P2 render layer gates (INV-9)", () => {
     const written = new Set(move.writes.map(({ element }) => element));
     expect(written).toEqual(new Set([cellEl("r3", "amount"), next, rowEl("r3"), rowEl("r4")]));
     expect(move.writes.length).toBeLessThanOrEqual(8);
+  });
+
+  it("PF-FOCUS an app listener that moves the focus on from inside a move has the last word", async () => {
+    const ctx = await mount();
+    const api = ctx.api();
+    await act(async () => void api.focusCell("r3", "amount"));
+    await settle();
+    const down = (target: Element) =>
+      target.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    const skip = ({ target }: Event) => {
+      if (target === cellEl("r4", "amount")) down(target as Element);
+    };
+    document.addEventListener("focusin", skip);
+    onTestFinished(() => document.removeEventListener("focusin", skip));
+    await act(async () => void down(cellEl("r3", "amount")));
+    await settle();
+    expect(document.activeElement).toBe(cellEl("r5", "amount"));
+    expect(api.getSnapshot().focusedCell).toEqual({ rowId: "r5", columnId: "amount" });
+    expect(document.querySelectorAll(".bmesh-viewport [tabindex='0']")).toHaveLength(1);
+    expect(document.querySelectorAll("[data-bmesh-focused], .bmesh-cell-focused")).toHaveLength(1);
   });
 
   it("T-RN-07 an open-row change re-renders only the old and new rows", async () => {

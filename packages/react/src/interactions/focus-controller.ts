@@ -229,15 +229,18 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
         element.scrollIntoView({ block: "nearest", inline: "nearest" });
       }
       setStop(element);
-      const tasks: (() => void)[] = (held = []);
+      // An app listener may move the focus on from inside the call: the outer move runs all tasks, in
+      // the order of the events.
+      const isOuter = held === undefined;
+      const tasks = (held ??= []);
       try {
         element.focus({ preventScroll: true });
       } finally {
-        held = undefined;
+        if (isOuter) held = undefined;
       }
-      for (const task of tasks) task();
+      if (isOuter) for (const task of tasks) task();
     } else setStop(element);
-    if (target.kind === "cell") {
+    if (target.kind === "cell" && targetsEqual(current, target)) {
       const hasFocus = element.ownerDocument.activeElement === element;
       deps.onCellFocus?.(target.rowId, target.columnId, hasFocus);
     }
