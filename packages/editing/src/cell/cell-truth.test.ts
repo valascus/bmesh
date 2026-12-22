@@ -1130,6 +1130,22 @@ describe("a way out of everything", () => {
       expect(h.api.getRow("r0")?.amount).toBe("5");
     });
 
+    it("T-ED-13 its late answer during the next save: nobody knows which came last", async () => {
+      const h = await mountCells();
+      save(h, "r0", "amount", "5");
+      save(h, "r0", "amount", "6");
+      vi.advanceTimersByTime(30_000);
+      await flush();
+      const [first, second] = h.saves;
+      const newer = second!.handle();
+      first!.answer(first!.handle()); // the server ends with 5
+      await flush();
+      second!.answer(newer);
+      await h.settle();
+      expect(h.shown("r0", "amount")).toBe("5");
+      expect(h.api.getRow("r0")?.amount).toBe("5");
+    });
+
     it("T-ED-12 alone it is marked as failed, and its late answer ends that", async () => {
       const h = await mountCells({ saveTimeout: 1_000 });
       save(h, "r0", "amount", "5");

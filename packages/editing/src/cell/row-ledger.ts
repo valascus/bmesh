@@ -193,10 +193,6 @@ export const createRowLedger = <TRow>(
     rowRead(rowId, row, startedAt) {
       const record = records.get(rowId);
       if (record === undefined) return;
-      // The row was unloaded with a patch in the queue: this answer is newer than that patch.
-      for (const [field, { at }] of record.queued) {
-        if (at < startedAt) record.queued.delete(field);
-      }
       record.reads.push({ startedAt, endedAt: tick(), row: row as Fields });
       if (record.reads.length > MAX_READS) record.reads.shift();
     },
