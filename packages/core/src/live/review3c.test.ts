@@ -65,7 +65,12 @@ const run = async (live: object | undefined, how: "insert" | "delete" | "move", 
   }
   const { rows: own, rowsStartIndex } = grid.getSnapshot();
   const screen = own.slice(0 - rowsStartIndex, VISIBLE).map((r) => r.rowId);
-  console.log(live ? "deferred" : "plain", how, after, { waiting, after3Applies: got, asked, screen: screen.join() });
+  console.log(live ? "deferred" : "plain", how, after, {
+    waiting,
+    after3Applies: got,
+    asked,
+    screen: screen.join(),
+  });
   grid.destroy();
   return { screen, want: rows.slice(0, VISIBLE).map((r) => r.id), state: got[0] };
 };

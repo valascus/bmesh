@@ -45,9 +45,15 @@ describe("an apply soon after an apply, with a scroll between them", () => {
         await g.clock.run(5_000);
         const { live, rows, rowsStartIndex, viewport } = g.grid.getSnapshot();
         const first = Math.floor(viewport.scrollTop / ROW);
-        const got = rows.slice(first - rowsStartIndex).slice(0, VISIBLE).map((r) => r.rowId);
-        const want = order(g).slice(first, first + VISIBLE).map((r) => r.id);
-        if (live!.stale) marked.push(`seed ${seed}: ok ${ok}, ${live!.reason}, ${live!.pendingCount} wait`);
+        const got = rows
+          .slice(first - rowsStartIndex)
+          .slice(0, VISIBLE)
+          .map((r) => r.rowId);
+        const want = order(g)
+          .slice(first, first + VISIBLE)
+          .map((r) => r.id);
+        if (live!.stale)
+          marked.push(`seed ${seed}: ok ${ok}, ${live!.reason}, ${live!.pendingCount} wait`);
         if (got.join() !== want.join()) wrong.push(`seed ${seed}: ${got.join()} / ${want.join()}`);
         g.grid.destroy();
       }
@@ -66,7 +72,10 @@ describe("a sort undone before its answer, then a row that comes far away in tha
         v: number;
       }
       const clock = new Clock();
-      const rows: R[] = Array.from({ length: 1_000 }, (_, i) => ({ id: `r${i}`, v: (i * 7919) % 1_000 }));
+      const rows: R[] = Array.from({ length: 1_000 }, (_, i) => ({
+        id: `r${i}`,
+        v: (i * 7919) % 1_000,
+      }));
       const adapter = new InMemoryAdapter<R>({
         rows,
         columns: [{ id: "v", field: "v", type: "number" }],
@@ -97,7 +106,10 @@ describe("a sort undone before its answer, then a row that comes far away in tha
       await clock.run(500);
       if (deferred) void grid.applyPending();
       await clock.run(3_000);
-      const screen = grid.getSnapshot().rows.slice(0, VISIBLE).map((r) => r.rowId);
+      const screen = grid
+        .getSnapshot()
+        .rows.slice(0, VISIBLE)
+        .map((r) => r.rowId);
       console.log({ deferred, live: grid.getSnapshot().live, screen: screen.join() });
       expect(screen).toEqual(next.slice(0, VISIBLE).map((r) => r.id));
       grid.destroy();

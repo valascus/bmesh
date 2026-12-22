@@ -46,7 +46,8 @@ const run = async (deferred: boolean, change: (rows: Row[]) => Row[]) => {
   await act(() => sleep(400));
   const text = () =>
     [...view.container.querySelectorAll("[data-bmesh-row-id]")].map(
-      (row) => `${row.getAttribute("data-bmesh-row-id")}=${row.querySelector('[data-bmesh-column-id="n"]')?.textContent}`,
+      (row) =>
+        `${row.getAttribute("data-bmesh-row-id")}=${row.querySelector('[data-bmesh-column-id="n"]')?.textContent}`,
     );
   const before = text();
   commits = 0;
@@ -89,7 +90,15 @@ describe("what renders while a change waits, and at the apply", () => {
     const change = (rows: Row[]) => [{ id: "new", n: 50 }, ...rows.filter((x) => x.id !== "r3")];
     const r = await run(true, change);
     const plain = await run(false, change);
-    console.log("structure", r.waiting, r.applied, r.marked, r.after, "plain commits", plain.waiting);
+    console.log(
+      "structure",
+      r.waiting,
+      r.applied,
+      r.marked,
+      r.after,
+      "plain commits",
+      plain.waiting,
+    );
     expect(r.waiting).toEqual({ commits: 0, same: true });
     expect(r.text).toEqual(r.want);
     expect(r.after).toBe(0);
