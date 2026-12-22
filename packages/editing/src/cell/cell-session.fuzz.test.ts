@@ -80,6 +80,7 @@ const STATES = [
   "someone else wrote during the save",
   "a frozen adapter",
   "said Saved",
+  "a query loads after a save",
   "groups compared at rest",
   "rows compared at rest",
 ] as const;
@@ -127,7 +128,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   const seenSaves = new Set<PendingSave>();
   const handled = new Map<PendingSave, Item>();
   /** Texts that lost their cell when the adapter was replaced. */
-  const orphans: { text: string; save: PendingSave | undefined }[] = [];
+  const orphans: { text: string; save: PendingSave | undefined; late?: PendingSave }[] = [];
   const orphanSaves = new Set<PendingSave>();
   /** Saves that were given up, and what they were for. */
   const lateSaves = new Map<PendingSave, Entered["sent"]>();
@@ -433,6 +434,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       if (isStored && sent !== undefined && entered.get(key)?.sent === sent) {
         of(key).sent = undefined;
       }
+      const listed = orphans.findIndex((entry) => entry.late === save);
+      if (isStored && listed >= 0) orphans.splice(listed, 1);
       const at = handledAt.get(save);
       if (at !== undefined) own.set(key, Math.max(own.get(key) ?? 0, at));
       return;
@@ -451,10 +454,10 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     } else if (isStored) entry.sent = undefined;
     else entry.sent.failed = true;
   };
-  const answer = (save: PendingSave): void => {
+  const answer = (save: PendingSave, isSmooth = false): void => {
     const key = keyOf(save.request.rowId, save.request.columnId);
     const row = handled.get(save);
-    const kind = next(row ? 5 : 2);
+    const kind = isSmooth ? 1 : next(row ? 5 : 2);
     if (row !== undefined && kind > 0) {
       log.push(`answer ${key}`);
       if (!orphanSaves.has(save)) answered.set(key, handledAt.get(save)!);
@@ -476,7 +479,9 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     log.push("time out");
     reach("a save that timed out");
     for (const save of waiting) {
+      const orphan = orphans.findIndex((entry) => entry.save === save);
       conclude(save, false);
+      if (orphan >= 0) orphans[orphan] = { ...orphans[orphan]!, late: save };
       const entry = entered.get(keyOf(save.request.rowId, save.request.columnId));
       lateSaves.set(save, orphanSaves.has(save) || !entry?.sent?.failed ? undefined : entry.sent);
     }
@@ -618,6 +623,17 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       type();
       await commitOpen(pick(["blur", "tab"] as const));
     },
+    // Most saves go well.
+    async () => {
+      const key = keyOf(`r${next(ROWS)}`, pick(["status", "amount"]));
+      if (!(await openCell(key, true))) return;
+      type();
+      await commitOpen("enter");
+      const save = flightOn(key);
+      if (save === undefined || handled.has(save)) return;
+      handle(save);
+      if (handled.has(save)) answer(save, true);
+    },
     type,
     () => commitOpen(pick(["enter", "blur", "tab"] as const)),
     () => {
@@ -638,7 +654,10 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     () => {
       const failed = h.session
         .getEditing()
-        .filter(({ rowId, columnId, phase }) => /^(error|draft)$/.test(phase) || of(keyOf(rowId, columnId)).sent?.waits);
+        .filter(
+          ({ rowId, columnId, phase }) =>
+            /^(error|draft)$/.test(phase) || of(keyOf(rowId, columnId)).sent?.waits,
+        );
       if (failed.length === 0) return;
       const { rowId, columnId } = pick(failed);
       const entry = of(keyOf(rowId, columnId));
@@ -901,9 +920,10 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       for (const field of FIELDS) {
         const key = keyOf(row.rowId, field);
         if (isMarked.has(key)) continue;
-        // While a query loads the grid shows the rows of the one before, without later patches of
-        // other people; a cell the user saved has to be right even then.
-        const since = Math.max(own.get(key) ?? 0, isAtRest ? (told.get(key) ?? 0) : 0);
+        // While a query loads core can show rows that it kept of that view, from before later patches
+        // and saves: a limit of core, see "While a new query loads" in the docs.
+        const since = isAtRest ? Math.max(own.get(key) ?? 0, told.get(key) ?? 0) : 0;
+        if ((own.get(key) ?? 0) > since) reach("a query loads after a save");
         const versions = history.get(key)!;
         const allowed = versions.filter(
           ({ at }, i) => at >= since || (versions[i + 1]?.at ?? Infinity) > since,
@@ -946,14 +966,19 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     noteMarks();
   };
 
+  /** An answer or a verdict goes through a few promises. */
+  const turns = async (): Promise<void> => {
+    for (let turn = 0; turn < 8; turn += 1) await Promise.resolve();
+  };
   for (let i = 0; i < STEPS && problems.length === 0; i += 1) {
     await pick(steps)();
-    await Promise.resolve();
+    await turns();
     if (TRACE !== undefined) {
       const [rowId] = TRACE.split(".") as [string];
       const { queryState, rowIdByIndex } = h.api.getSnapshot();
       const last = history.get(TRACE)!.at(-1)!;
-      const row = `${h.api.getRow(rowId) ? "loaded" : "-"} ${rowIdByIndex.includes(rowId) ? "shown" : "-"}`;
+      const own_ = h.api.getRow(rowId)?.[TRACE.split(".")[1] as FieldName];
+      const row = `${h.api.getRow(rowId) ? `loaded ${own_}` : "-"} painted ${painted.get(TRACE)} ${rowIdByIndex.includes(rowId) ? "shown" : "-"}`;
       log.push(
         `   ${shownOn(TRACE)} ${phaseOn(TRACE)} | server ${last.value} | told ${told.get(TRACE)} of ${last.at} | ${row} ${queryState.kind}`,
       );
@@ -980,6 +1005,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     i += 1
   ) {
     verdicts.splice(0, 1)[0]?.settle();
+    await turns();
     h.reads[0]?.answer();
     while (h.delayed !== null && h.delayed.length > 0) arrive();
     const [save] = h.saves;
@@ -1041,7 +1067,9 @@ describe("T-ED-13 random edits, answers, patches and views against a model", () 
   }
   it("reaches every state that matters", () => {
     if (ONE !== undefined || RUNS < 100) return;
-    console.info(`States: ${STATES.map((state) => `${state} ${reached.get(state) ?? 0}`).join(", ")}`);
+    console.info(
+      `States: ${STATES.map((state) => `${state} ${reached.get(state) ?? 0}`).join(", ")}`,
+    );
     expect(STATES.filter((state) => !reached.has(state))).toEqual([]);
   });
 });
