@@ -138,10 +138,12 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     control.focus({ preventScroll: true });
     if (!isNew) return;
     isNew = false;
-    if (!(control instanceof doc.defaultView!.HTMLInputElement)) return;
-    if (editor?.trigger === "type")
+    // A line is replaced by what is typed; a longer text is added to.
+    const isText = control instanceof doc.defaultView!.HTMLTextAreaElement;
+    if (!isText && !(control instanceof doc.defaultView!.HTMLInputElement)) return;
+    if (isText || editor?.trigger === "type") {
       control.setSelectionRange(control.value.length, control.value.length);
-    else control.select();
+    } else control.select();
   };
   const leaveCell = (): void => {
     if (editorCell === undefined) return;

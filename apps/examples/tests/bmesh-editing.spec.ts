@@ -52,6 +52,7 @@ test("T-ED-04 Tab goes through the editable cells and on to the next row; no key
   page,
 }) => {
   await cell(page, 1, "payee").dblclick();
+  await page.keyboard.press("Control+a"); // a text of several lines is added to, not replaced
   await page.keyboard.type("Ann");
   await page.keyboard.press("Tab");
   await page.keyboard.type("5");
@@ -63,7 +64,7 @@ test("T-ED-04 Tab goes through the editable cells and on to the next row; no key
   await expect(page.getByRole("radiogroup")).toBeFocused();
   await page.keyboard.press("3"); // the custom editor
   await page.keyboard.press("Tab");
-  await expect(cell(page, 2, "payee").locator("input")).toBeFocused();
+  await expect(cell(page, 2, "payee").locator(".bmesh-edit-input")).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(page.getByRole("radiogroup")).toBeFocused();
   await page.keyboard.press("Escape");
@@ -237,4 +238,30 @@ test("T-ED-08 a text with a line break keeps it when something is added to it", 
   await expect(cell.locator(".bmesh-edit-mark")).toHaveText(/Line one\nLine two 0!/, {
     useInnerText: false,
   });
+});
+
+test("T-ED-07 what the app interrupts is kept as a draft, listed while it is off screen, and never sent", async ({
+  page,
+}) => {
+  const api = "window.gridApi";
+  await cell(page, 2, "amount").dblclick();
+  await editor(page).fill("15");
+  await page.evaluate(`${api}.setSort([{ field: "amount", direction: "desc" }])`);
+  const notice = page.getByRole("group", { name: "1 change that is not on screen is not saved" });
+  await expect(notice).toContainText("Amount of PAY-0002: 15 (Not saved yet)");
+  const results = await new AxeBuilder({ page }).include(".bmesh-root").analyze();
+  expect(exemptBodyScroller(results.violations)).toEqual([]);
+  // The user goes on elsewhere: still nothing is sent.
+  await page.locator('[data-bmesh-column-id="amount"][role="gridcell"]').first().click();
+  await expect(said(page)).not.toHaveText(/Saving/);
+  await page.evaluate(`${api}.setSort([])`);
+  await expect(notice).toHaveCount(0);
+  await expect(cell(page, 2, "amount")).toHaveAccessibleName("15, Not saved yet");
+  await cell(page, 2, "amount").click();
+  await page.keyboard.press("F2");
+  await expect(editor(page)).toHaveValue("15");
+  await page.keyboard.type("1500");
+  await page.keyboard.press("Enter");
+  await expect(cell(page, 2, "amount")).toHaveText("£1,500.00");
+  await expect(cell(page, 2, "amount")).not.toHaveAttribute("aria-busy", /.*/);
 });
