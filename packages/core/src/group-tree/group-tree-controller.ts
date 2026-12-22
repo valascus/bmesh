@@ -29,10 +29,10 @@ import {
   type GroupScopePart,
 } from "../grouping/group-rows";
 import {
-  createGroupTree,
+  createGroupTreeCore,
   type ExpansionDefault,
   type ExpansionState,
-  type GroupTree as PureGroupTree,
+  type GroupTreeCore,
 } from "./group-tree";
 import { ROOT_PATH_KEY, encodePathKey, pathKeyDepth, type PathKey } from "./path-key";
 
@@ -55,7 +55,7 @@ export interface GroupTreeControllerDeps<TRow> {
 }
 
 export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<TRow> {
-  tree(): PureGroupTree<TRow, GroupRow<TRow>>;
+  tree(): GroupTreeCore<TRow, GroupRow<TRow>>;
   /** Children the adapter delivered inline with the group; they need no request. */
   inlineChildren(pathKey: PathKey): GroupChildren<TRow> | undefined;
   /** The group row at a path key (`undefined` for the root or an unknown group). */
@@ -117,8 +117,8 @@ export const createGroupTreeController = <TRow>(
   let expansion: GroupExpansion = { expandedGroups: [] };
   let version = 0;
 
-  const createTree = (state?: ExpansionState): PureGroupTree<TRow, GroupRow<TRow>> =>
-    createGroupTree<TRow, GroupRow<TRow>>({
+  const createTree = (state?: ExpansionState): GroupTreeCore<TRow, GroupRow<TRow>> =>
+    createGroupTreeCore<TRow, GroupRow<TRow>>({
       groupBy: fieldsOf(query.committed().groupBy),
       getRowId: ctx.getRowId,
       blockSize: deps.blockSize(),

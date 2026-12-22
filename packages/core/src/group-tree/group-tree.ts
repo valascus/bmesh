@@ -461,10 +461,47 @@ const ROOT = ROOT_PATH_KEY;
 const scopeOf = (pk: PathKey): BlockScope => (pk === ROOT ? "root" : pk);
 const asSlot = (size: number, exact: boolean): Slot => ({ size, exact });
 
-/** Creates the pure group tree (master plan §7.2). No side effects. */
-export const createGroupTree = <TRow, TMeta = unknown>(
+/** Members only `createGroupTree` adds; the grid runs on the core alone, so it does not ship them. */
+type GroupTreeExtras =
+  | "getNode"
+  | "setRootCounts"
+  | "applyPatch"
+  | "isExact"
+  | "windowDemand"
+  | "ariaRowIndex"
+  | "ariaRowCount"
+  | "getChildrenWindow"
+  | "getParentPath"
+  | "rowMoved"
+  | "retry"
+  | "subscribeGroup"
+  | "subscribe";
+
+/** The tree the grid runs on: node store, expansion and index space. */
+export type GroupTreeCore<TRow, TMeta = unknown> = Omit<GroupTree<TRow, TMeta>, GroupTreeExtras>;
+
+/** What the extras of `createGroupTree` read of the core. */
+interface GroupTreeInternals<TRow, TMeta> {
+  readonly nodes: ReadonlyMap<PathKey, NodeRec<TMeta>>;
+  readonly childIndex: ReadonlyMap<PathKey, ReadonlyMap<number, PathKey>>;
+  region(rec: NodeRec<TMeta>): Slot;
+  dirty(pk: PathKey): void;
+  isLeafLevel(rec: NodeRec<TMeta>): boolean;
+  expandedRec(rec: NodeRec<TMeta>): boolean;
+  rowAt(scope: PathKey, offset: number): { id: string; row: TRow } | undefined;
+}
+
+/** Called after every change to the index space or a node (`changed`) and for the node itself. */
+interface GroupTreeHooks {
+  changed(): void;
+  groupChanged(pathKey: PathKey): void;
+}
+
+/** `createGroupTree` without its extras. No side effects. */
+export const createGroupTreeCore = <TRow, TMeta = unknown>(
   options: CreateGroupTreeOptions<TRow, TMeta>,
-): GroupTree<TRow, TMeta> => {
+  hooks?: GroupTreeHooks,
+): GroupTreeCore<TRow, TMeta> & { readonly internals: GroupTreeInternals<TRow, TMeta> } => {
   const blockSize = options.blockSize ?? DEFAULT_BLOCK_CACHE_POLICY.blockSize;
   const isSentinel =
     options.isSentinel ??
@@ -496,8 +533,6 @@ export const createGroupTree = <TRow, TMeta = unknown>(
   let gen = 0;
   let held: ReadonlySet<string> = new Set<string>();
   const rowChildren = new Map<string, number | null>();
-  const groupListeners = new Map<PathKey, Set<() => void>>();
-  const listeners = new Set<() => void>();
 
   const makeRoot = (): NodeRec<TMeta> => ({
     pathKey: ROOT,
@@ -516,13 +551,8 @@ export const createGroupTree = <TRow, TMeta = unknown>(
   nodes.set(ROOT, makeRoot());
   const root = (): NodeRec<TMeta> => nodes.get(ROOT) as NodeRec<TMeta>;
 
-  const notify = (): void => {
-    for (const cb of listeners) cb();
-  };
-  const notifyGroup = (pk: PathKey): void => {
-    const set = groupListeners.get(pk);
-    if (set) for (const cb of set) cb();
-  };
+  const notify = (): void => hooks?.changed();
+  const notifyGroup = (pk: PathKey): void => hooks?.groupChanged(pk);
 
   const isLeafLevel = (rec: NodeRec<TMeta>): boolean => rec.level === groupBy.length - 1;
   const expandedRec = (rec: NodeRec<TMeta>): boolean =>
@@ -901,52 +931,6 @@ export const createGroupTree = <TRow, TMeta = unknown>(
     return out;
   };
 
-  const windowDemand = (first: number, last: number): readonly GroupTreeBlockDemand[] => {
-    const out: GroupTreeBlockDemand[] = [];
-    for (const { scope, blockIndex, state } of windowBlocks(first, last)) {
-      if (state === "missing" || state === "stale") out.push({ scope, blockIndex, state });
-    }
-    return out;
-  };
-
-  const heldResolved = (): boolean => {
-    for (const id of held) if (!locateRow(id)) return false;
-    return true;
-  };
-
-  const isExact = (): boolean => {
-    const rec = root();
-    return region(rec).exact && heldResolved();
-  };
-
-  const snapshot = (rec: NodeRec<TMeta>): GroupNode<TMeta> => {
-    const scope = rec.pathKey;
-    const s0 = blockState(scope, 0);
-    let status: NodeStatus = s0 === "missing" ? "unloaded" : s0;
-    let error: GridError | undefined;
-    for (const b of cache.blocks(queryKey, scopeOf(scope))) {
-      if (b.state === "error") {
-        status = "error";
-        error = b.error;
-        break;
-      }
-    }
-    return {
-      pathKey: rec.pathKey,
-      path: rec.path,
-      level: rec.level,
-      isLeafLevel: isLeafLevel(rec),
-      rowCount: rec.rowCount,
-      childCount: rec.childCount,
-      aggregates: rec.aggregates,
-      meta: rec.meta,
-      status,
-      ...(error ? { error } : {}),
-      version: rec.version,
-      dataVersion: rec.dataVersion,
-    };
-  };
-
   const resetNodes = (): void => {
     nodes.clear();
     nodes.set(ROOT, makeRoot());
@@ -983,15 +967,10 @@ export const createGroupTree = <TRow, TMeta = unknown>(
     notify();
   };
 
-  const tree: GroupTree<TRow, TMeta> = {
+  return {
     cache,
     blockSize,
     getGroupBy: () => groupBy,
-    getNode(pathKey) {
-      const rec = nodes.get(pathKey);
-      if (!rec || rec.removed || pathKey === ROOT) return undefined;
-      return snapshot(rec);
-    },
     getExpansion: () => expansion,
     setExpansion: setExpansionInternal,
     isExpanded(pathKey) {
@@ -1068,13 +1047,6 @@ export const createGroupTree = <TRow, TMeta = unknown>(
       if (counts.rowCount !== undefined) rec.rowCount = counts.rowCount;
       if (counts.childCount !== undefined) rec.childCount = counts.childCount;
       dirty(pathKey);
-      notify();
-    },
-    setRootCounts(counts) {
-      const rec = root();
-      if (counts.rowCount !== undefined) rec.rowCount = counts.rowCount;
-      if (counts.childCount !== undefined) rec.childCount = counts.childCount;
-      layouts.delete(ROOT);
       notify();
     },
     request(scope, blockIndex, epoch) {
@@ -1190,6 +1162,104 @@ export const createGroupTree = <TRow, TMeta = unknown>(
       notify();
       return evicted;
     },
+    setHeldRows(rowIds) {
+      held = new Set(rowIds);
+      gen += 1;
+      notify();
+    },
+    setRowChildren(rowId, count) {
+      const before = rowChildren.has(rowId);
+      if (count === undefined || count === 0) {
+        if (!before) return;
+        rowChildren.delete(rowId);
+      } else rowChildren.set(rowId, count);
+      const at = locateRow(rowId);
+      if (at) dirty(at.scope);
+      notify();
+    },
+    size: () => region(root()).size,
+    locate,
+    displayIndexOf,
+    displayIndexOfGroup,
+    windowBlocks,
+    countsOf(pathKey) {
+      const rec = nodes.get(pathKey);
+      return rec && { rowCount: rec.rowCount, childCount: rec.childCount };
+    },
+    slotOfRow: locateRow,
+    internals: { nodes, childIndex, region, dirty, isLeafLevel, expandedRec, rowAt },
+  };
+};
+
+/** Creates the pure group tree (master plan §7.2). No side effects. */
+export const createGroupTree = <TRow, TMeta = unknown>(
+  options: CreateGroupTreeOptions<TRow, TMeta>,
+): GroupTree<TRow, TMeta> => {
+  const groupListeners = new Map<PathKey, Set<() => void>>();
+  const listeners = new Set<() => void>();
+  const notify = (): void => {
+    for (const cb of listeners) cb();
+  };
+  const notifyGroup = (pk: PathKey): void => {
+    const set = groupListeners.get(pk);
+    if (set) for (const cb of set) cb();
+  };
+  const { internals, ...core } = createGroupTreeCore<TRow, TMeta>(options, {
+    changed: notify,
+    groupChanged: notifyGroup,
+  });
+  const { nodes, childIndex, region, dirty, isLeafLevel, expandedRec, rowAt } = internals;
+  const { cache, slotOfRow: locateRow } = core;
+  let held: ReadonlySet<string> = new Set<string>();
+  const blocksOf = (scope: PathKey): readonly Block<GroupTreeEntry<TRow>>[] =>
+    cache.blocks(cache.currentKey()!, scopeOf(scope));
+
+  const isExact = (): boolean => {
+    if (!region(nodes.get(ROOT)!).exact) return false;
+    for (const id of held) if (!locateRow(id)) return false;
+    return true;
+  };
+
+  const snapshot = (rec: NodeRec<TMeta>): GroupNode<TMeta> => {
+    const scope = rec.pathKey;
+    const s0 = cache.stateOf({
+      queryKey: cache.currentKey()!,
+      scope: scopeOf(scope),
+      blockIndex: 0,
+    });
+    let status: NodeStatus = s0 === "missing" ? "unloaded" : s0;
+    let error: GridError | undefined;
+    for (const b of blocksOf(scope)) {
+      if (b.state === "error") {
+        status = "error";
+        error = b.error;
+        break;
+      }
+    }
+    return {
+      pathKey: rec.pathKey,
+      path: rec.path,
+      level: rec.level,
+      isLeafLevel: isLeafLevel(rec),
+      rowCount: rec.rowCount,
+      childCount: rec.childCount,
+      aggregates: rec.aggregates,
+      meta: rec.meta,
+      status,
+      ...(error ? { error } : {}),
+      version: rec.version,
+      dataVersion: rec.dataVersion,
+    };
+  };
+
+  return {
+    ...core,
+    getNode(pathKey) {
+      const rec = nodes.get(pathKey);
+      if (!rec || rec.removed || pathKey === ROOT) return undefined;
+      return snapshot(rec);
+    },
+    setRootCounts: (counts) => core.setNodeCounts(ROOT, counts),
     applyPatch(patch) {
       const rec = nodes.get(patch.pathKey);
       if (!rec || rec.removed || patch.pathKey === ROOT) return { applied: false, removed: [] };
@@ -1211,35 +1281,20 @@ export const createGroupTree = <TRow, TMeta = unknown>(
     },
     setHeldRows(rowIds) {
       held = new Set(rowIds);
-      gen += 1;
-      notify();
+      core.setHeldRows(held);
     },
-    setRowChildren(rowId, count) {
-      const before = rowChildren.has(rowId);
-      if (count === undefined || count === 0) {
-        if (!before) return;
-        rowChildren.delete(rowId);
-      } else rowChildren.set(rowId, count);
-      const at = locateRow(rowId);
-      if (at) dirty(at.scope);
-      notify();
-    },
-    size: () => region(root()).size,
     isExact,
-    locate,
-    displayIndexOf,
-    displayIndexOfGroup,
-    windowDemand,
-    windowBlocks,
-    countsOf(pathKey) {
-      const rec = nodes.get(pathKey);
-      return rec && { rowCount: rec.rowCount, childCount: rec.childCount };
+    windowDemand(first, last) {
+      const out: GroupTreeBlockDemand[] = [];
+      for (const { scope, blockIndex, state } of core.windowBlocks(first, last)) {
+        if (state === "missing" || state === "stale") out.push({ scope, blockIndex, state });
+      }
+      return out;
     },
-    slotOfRow: locateRow,
     ariaRowIndex: groupTreeAriaRowIndex,
     ariaRowCount(bands) {
       if (!isExact()) return -1;
-      return bands.h + bands.d + bands.k + region(root()).size + (bands.f ?? 0);
+      return bands.h + bands.d + bands.k + core.size() + (bands.f ?? 0);
     },
     getChildrenWindow(pathKey, from, to) {
       const rec = nodes.get(pathKey);
@@ -1264,8 +1319,7 @@ export const createGroupTree = <TRow, TMeta = unknown>(
       return { oldPath, revalidate };
     },
     retry(pathKey) {
-      return cache
-        .blocks(queryKey, scopeOf(pathKey))
+      return blocksOf(pathKey)
         .filter((b) => b.state === "error")
         .map((b) => b.key);
     },
@@ -1288,5 +1342,4 @@ export const createGroupTree = <TRow, TMeta = unknown>(
       };
     },
   };
-  return tree;
 };
