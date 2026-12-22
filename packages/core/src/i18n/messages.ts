@@ -19,6 +19,15 @@ export const defaultMessages = {
   "grid.sortChanged": "Sorted by {field} {direction}",
   "grid.sortCleared": "Sort cleared",
   "grid.selectedRows": { one: "{rowCount} row selected", other: "{rowCount} rows selected" },
+  "grid.selectedRowsApproximate": {
+    one: "About {rowCount} row selected",
+    other: "About {rowCount} rows selected",
+  },
+  "grid.selectedRowsUnknown": "Rows selected",
+  "grid.hiddenRowsDeselected": {
+    one: "{rowCount} selected row that the filter hides was deselected",
+    other: "{rowCount} selected rows that the filter hides were deselected",
+  },
   "grid.allMatchingSelected": "All matching rows selected",
   "grid.rangeSelected": { one: "{cellCount} cell selected", other: "{cellCount} cells selected" },
   "grid.copiedCells": { one: "Copied {cellCount} cell", other: "Copied {cellCount} cells" },
@@ -115,6 +124,7 @@ export const defaultMessages = {
   "bmesh.bulk.label": "Bulk actions",
   "bmesh.bulk.allMatching": "All matching rows selected",
   "bmesh.bulk.count": "{count} selected",
+  "bmesh.bulk.countApproximate": "About {count} selected",
   "bmesh.bulk.clear": "Clear",
   "bmesh.selection.clear": "Clear selection",
   "bmesh.confirm.title": "Confirm action",

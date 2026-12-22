@@ -10,6 +10,7 @@
  * - `Body`: always mounted; state content renders inside a `row` > `gridcell` wrapper.
  * - `Overlay reserve`: its measured size becomes scroll padding on the Body (WCAG 2.4.11).
  */
+import { shownCount } from "../selection/shown-count";
 import {
   Children,
   createContext,
@@ -405,19 +406,31 @@ const useAnnouncements = <TRow,>(
         ),
       );
     });
-    const unsubscribeSelection = api.events.selectionChange.subscribe((event) => {
+    let selected = "";
+    const unsubscribeSelection = api.events.selectionChange.subscribe(({ selection }) => {
       const current = api.getSnapshot();
-      const count = api.getSelectionCount();
-      debounced.announce(
-        formatLiveAnnouncement(
-          {
-            kind: "selectedRows",
-            rowCount: count.precision === "unknown" ? undefined : count.value,
-            allMatching: event.selection.base === "all",
-          },
-          { messages: current.messages, locale: current.locale },
-        ),
+      const { count, precision } = shownCount(api);
+      selected = formatLiveAnnouncement(
+        {
+          kind: "selectedRows",
+          rowCount: count,
+          allMatching:
+            selection.base === "all" && selection.exclude.size + selection.rules.size === 0,
+          approximate: precision !== "exact",
+        },
+        { messages: current.messages, locale: current.locale },
       );
+      debounced.announce(selected);
+    });
+    const unsubscribeNarrowed = api.events.selectionNarrowed.subscribe(({ ids }) => {
+      if (ids === undefined) return;
+      const current = api.getSnapshot();
+      const hidden = formatLiveAnnouncement(
+        { kind: "hiddenRowsDeselected", rowCount: ids.length },
+        { messages: current.messages, locale: current.locale },
+      );
+      // Together: the announcer says only the last message.
+      debounced.announce(selected ? `${selected}. ${hidden}` : hidden);
     });
     const unsubscribeRanges = api.events.cellRangesChange.subscribe(({ cellRanges }) => {
       const range = cellRanges[0];
@@ -433,6 +446,7 @@ const useAnnouncements = <TRow,>(
     return () => {
       unsubscribeSort();
       unsubscribeSelection();
+      unsubscribeNarrowed();
       unsubscribeRanges();
       debounced.cancel();
     };

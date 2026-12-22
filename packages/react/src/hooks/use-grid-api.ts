@@ -87,6 +87,8 @@ interface Bookkeeping {
   columns: readonly ReactColumnOverlay<never>[] | undefined;
   /** Bumped by every effect mount and cleanup; a deferred destroy runs only if unchanged. */
   epoch: number;
+  /** The `selectionPolicy` option was applied: taking it away restores the default. */
+  hasPolicy: boolean;
   readonly warned: Set<string>;
 }
 
@@ -101,6 +103,7 @@ const bookkeepingOf = <TRow>(holder: GridHolder<TRow>): Bookkeeping => {
     entry = {
       columns: holder.initialColumns as Bookkeeping["columns"],
       epoch: 0,
+      hasPolicy: false,
       warned: new Set(),
     };
     bookkeeping.set(key, entry);
@@ -176,8 +179,9 @@ const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> 
   const { gridOptions, channel } = splitOptions(options);
   // Side-effect free (INV-2): the grid is started by the layout effect, never during render.
   const api = createGrid<TRow>({
-    selection: scopedSelection(options.selectionPolicy),
     ...gridOptions,
+    // Also for `selection: undefined`: a grid of this hook always selects.
+    selection: gridOptions.selection ?? scopedSelection(options.selectionPolicy),
     enabled: false,
   });
   initGridOptions(api, channel);
@@ -231,11 +235,20 @@ const readOnceValues = <TRow>(options: UseGridApiOptions<TRow>): ReadonlyMap<str
  * Applies the controlled §7.6 options (structurally compared: inline objects recreated every
  * render cost 0 setter calls, T-FD-13) and stores the latest-ref ones.
  */
-const syncChannelOptions = <TRow>(api: GridApi<TRow>, options: UseGridApiOptions<TRow>): void => {
+const syncChannelOptions = <TRow>(
+  holder: GridHolder<TRow>,
+  options: UseGridApiOptions<TRow>,
+): void => {
+  const { api } = holder;
+  const entry = bookkeepingOf(holder);
   const channel = gridOptionsOf(api);
   const { selectionPolicy } = options;
   // Sets a value that the next query change reads: nothing is published, so nothing is compared.
-  if (selectionPolicy) api.setSelectionPolicy({ ...defaultSelectionPolicy, ...selectionPolicy });
+  // Without the option (or no longer with it) `api.setSelectionPolicy` and a `selection` model decide.
+  if (selectionPolicy || entry.hasPolicy) {
+    api.setSelectionPolicy({ ...defaultSelectionPolicy, ...selectionPolicy });
+    entry.hasPolicy = selectionPolicy !== undefined;
+  }
   for (const name of CONTROLLED_OPTIONS) channel.applyControlled(name, options[name] as never);
   const latest: Record<string, unknown> = {};
   for (const name of LATEST_REF_OPTIONS) latest[name] = options[name];
@@ -355,7 +368,7 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
   // Controlled-by-value and latest-ref §7.6 options: every commit, structurally compared.
   useLayoutEffect(() => {
     if (api.status === "destroyed") return;
-    syncChannelOptions(api, options);
+    syncChannelOptions(holder, options);
   });
 
   // Latest-ref: columns are applied in place; identity alone never rebuilds or fetches.

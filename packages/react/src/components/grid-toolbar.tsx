@@ -3,6 +3,7 @@ import { useMemo, useReducer } from "react";
 import type { BulkAction, GridApi } from "@bmesh/core";
 import { resolveBulkActionState } from "@bmesh/core";
 import { createActionRunner } from "../interactions/action-runner";
+import { shownCount } from "../selection/shown-count";
 import { readMessage } from "../i18n/read-message";
 import { formatLiveAnnouncement } from "../interactions/live-announcements";
 import { shallowEqual, useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
@@ -22,13 +23,6 @@ export interface BMeshToolbarProps<TRow> {
   renderEnd?: (context: GridToolbarContext<TRow>) => ReactNode;
 }
 
-const selectionCountOf = <TRow,>(api: GridApi<TRow>) => {
-  const { value, precision } = api.getSelectionCount();
-  return precision === "unknown"
-    ? { count: undefined, precision: "none" as const }
-    : { count: value, precision };
-};
-
 export const BMeshToolbar = <TRow,>({
   api,
   bulkActions = [],
@@ -40,7 +34,7 @@ export const BMeshToolbar = <TRow,>({
   const snapshot = useGridSelector(
     api,
     (current) => ({
-      ...selectionCountOf(api),
+      ...shownCount(api),
       messages: current.messages,
       locale: current.locale,
       selection: current.selection,

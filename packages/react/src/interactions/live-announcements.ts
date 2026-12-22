@@ -11,6 +11,9 @@ export type AnnouncementKey =
   | "grid.sortChanged"
   | "grid.sortCleared"
   | "grid.selectedRows"
+  | "grid.selectedRowsApproximate"
+  | "grid.selectedRowsUnknown"
+  | "grid.hiddenRowsDeselected"
   | "grid.allMatchingSelected"
   | "grid.selectAllExact"
   | "grid.selectAllApproximate"
@@ -32,7 +35,14 @@ export type LiveAnnouncement<TRow> =
   | { kind: "loading" }
   | { kind: "loadedRows"; rowCount: number }
   | { kind: "sortChanged"; sort: readonly SortClause<TRow>[] | undefined }
-  | { kind: "selectedRows"; rowCount: number | undefined; allMatching?: boolean }
+  /** `rowCount: undefined`: the number is not known; `approximate`: it is not certain (INV-7). */
+  | {
+      kind: "selectedRows";
+      rowCount: number | undefined;
+      allMatching?: boolean;
+      approximate?: boolean;
+    }
+  | { kind: "hiddenRowsDeselected"; rowCount: number }
   | { kind: "rangeSelected"; cellCount: number }
   | { kind: "copiedCells"; cellCount: number; skippedRowCount?: number }
   | { kind: "copyEmpty" }
@@ -134,14 +144,24 @@ export const formatLiveAnnouncement = <TRow>(
     case "sortChanged":
       return formatSortChangedAnnouncement(announcement.sort, input);
     case "selectedRows":
-      if (announcement.allMatching === true && announcement.rowCount === undefined) {
-        return message(input, "grid.allMatchingSelected");
+      if (announcement.rowCount === undefined) {
+        return message(
+          input,
+          announcement.allMatching ? "grid.allMatchingSelected" : "grid.selectedRowsUnknown",
+        );
       }
       return message(
         input,
-        "grid.selectedRows",
-        { rowCount: announcement.rowCount ?? 0 },
-        announcement.rowCount ?? 0,
+        announcement.approximate ? "grid.selectedRowsApproximate" : "grid.selectedRows",
+        { rowCount: announcement.rowCount },
+        announcement.rowCount,
+      );
+    case "hiddenRowsDeselected":
+      return message(
+        input,
+        "grid.hiddenRowsDeselected",
+        { rowCount: announcement.rowCount },
+        announcement.rowCount,
       );
     case "rangeSelected":
       return formatRangeSelectedAnnouncement(announcement.cellCount, input);

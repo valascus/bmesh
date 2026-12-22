@@ -37,6 +37,10 @@ describe("useSelectionBanner", () => {
       selectAllAcrossPages: true,
       totalCount: "approximate",
     });
+    (api as { getSelectionCount: () => unknown }).getSelectionCount = () => ({
+      value: 900,
+      precision: "approximate",
+    });
     const { result } = renderHook(() => useSelectionBanner(api));
     expect(result.current.selectAllLabel).toBe("Select all ~1000");
     expect(result.current.selectedCountPrecision).toBe("approximate");
@@ -47,6 +51,10 @@ describe("useSelectionBanner", () => {
     (api as { getCapabilities: () => unknown }).getCapabilities = () => ({
       selectAllAcrossPages: true,
       totalCount: "none",
+    });
+    (api as { getSelectionCount: () => unknown }).getSelectionCount = () => ({
+      value: 0,
+      precision: "unknown",
     });
     const { result } = renderHook(() => useSelectionBanner(api));
     expect(result.current.selectAllLabel).toBe("Select all matching rows");

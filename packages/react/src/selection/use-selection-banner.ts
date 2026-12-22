@@ -1,5 +1,6 @@
 import type { GridApi } from "@bmesh/core";
 import { readMessage } from "../i18n/read-message";
+import { shownCount } from "./shown-count";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 
 export interface SelectionBannerCopy {
@@ -28,7 +29,7 @@ export const useSelectionBanner = <TRow>(api: GridApi<TRow>): SelectionBannerCon
   const capabilities = api.getCapabilities();
   const precision = capabilities.totalCount; // TotalCountPrecision: "exact" | "approximate" | "none"
   const messages = snapshot.messages;
-  const counted = api.getSelectionCount();
+  const counted = shownCount(api);
   const { base, rules, include } = snapshot.selection;
 
   const total = snapshot.totalCount;
@@ -54,8 +55,8 @@ export const useSelectionBanner = <TRow>(api: GridApi<TRow>): SelectionBannerCon
     isAllMatching,
     canSelectAll: capabilities.selectAllAcrossPages,
     selectAllLabel,
-    selectedCount: counted.precision === "unknown" ? undefined : counted.value,
-    selectedCountPrecision: precision,
+    selectedCount: counted.count,
+    selectedCountPrecision: counted.precision,
     selectAll: () => {
       api.selectAllMatching();
     },
