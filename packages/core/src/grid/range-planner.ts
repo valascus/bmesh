@@ -86,7 +86,7 @@ const planRandomAccess = (input: RandomAccessPlanInput): Range[] => {
   return out;
 };
 
-const planIncremental = (input: IncrementalPlanInput): Range[] => {
+export const planIncremental = (input: IncrementalPlanInput): Range[] => {
   if (input.terminalReached) return [];
   if (input.pagination === "cursor") {
     const range: Range =

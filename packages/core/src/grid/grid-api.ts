@@ -79,6 +79,7 @@ export interface CreateGridOptions<TRow> {
    */
   overscanRows?: number;
   maxRowsPerRequest?: number;
+  /** No effect: the block cache bounds flat views (`blockCache.maxBlocks`), `maxLoadedRows` incremental ones. */
   maxCachedRanges?: number;
   maxLoadedRows?: number;
   gapPolicy?: "skeleton" | "clamp";

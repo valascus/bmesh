@@ -97,7 +97,6 @@ const setup = () => {
     isDestroyed: () => false,
     options: {
       maxRowsPerRequest: 100,
-      maxCachedRanges: 8,
       prefetchRows: 0,
       blockPolicy: DEFAULT_BLOCK_CACHE_POLICY,
     },

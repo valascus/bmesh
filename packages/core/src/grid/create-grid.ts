@@ -267,7 +267,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       blockPolicy,
       requestScheduler: options.requestScheduler,
       maxRowsPerRequest,
-      maxCachedRanges: options.maxCachedRanges ?? 8,
       maxLoadedRows: options.maxLoadedRows,
       prefetchRows,
       initialRange: options.initialRange,

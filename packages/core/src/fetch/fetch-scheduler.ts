@@ -30,7 +30,7 @@ import type {
   TaskScope,
 } from "../grid/internal/seams";
 import { canonicalizeRange } from "../grid/query-key";
-import { planRanges, selectPlanner, type PlannerMode } from "../grid/range-planner";
+import { planIncremental, selectPlanner, type PlannerMode } from "../grid/range-planner";
 import { createRowCache, type RowCache } from "../grid/row-cache";
 import type { Patch } from "../live/patch";
 import type { LegacyProjection } from "../projection/projection";
@@ -58,7 +58,6 @@ import {
 
 export interface FetchSchedulerOptions {
   readonly maxRowsPerRequest: number;
-  readonly maxCachedRanges: number;
   readonly maxLoadedRows?: number | undefined;
   readonly prefetchRows: number;
   readonly initialRange?: Range | undefined;
@@ -242,7 +241,7 @@ export const createFetchScheduler = <TRow>(
 ): GridFetchScheduler<TRow> => {
   const { ctx, query, tasks, store, viewport, projection, options } = deps;
   const { diagnostics } = ctx;
-  const { maxRowsPerRequest, maxCachedRanges, prefetchRows } = options;
+  const { maxRowsPerRequest, prefetchRows } = options;
 
   let plannerMode: PlannerMode = selectPlanner(ctx.capabilities());
 
@@ -252,19 +251,8 @@ export const createFetchScheduler = <TRow>(
     const blockId = entry.range.kind === "offset" ? entry.range.offset : key.ok ? key.value : "";
     diagnostics.noteEvicted(`${viewKey}|root|${blockId}`);
   };
-  // Flat random-access views: the block cache owns eviction (maxBlocks, pinning, INV-8).
-  const cachedRangesLimit = (): number => (blockMode() ? Infinity : maxCachedRanges);
   const buildRowCache = (mode: PlannerMode): RowCache<TRow> =>
-    createRowCache<TRow>(
-      options.maxLoadedRows !== undefined
-        ? {
-            mode,
-            maxCachedRanges: cachedRangesLimit,
-            maxLoadedRows: options.maxLoadedRows,
-            onEvict: noteBlockEvicted,
-          }
-        : { mode, maxCachedRanges: cachedRangesLimit, onEvict: noteBlockEvicted },
-    );
+    createRowCache<TRow>({ mode, maxLoadedRows: options.maxLoadedRows, onEvict: noteBlockEvicted });
   // `let`: rebuilt by `swapAdapter` when the new adapter selects a different planner mode.
   let rowCache = buildRowCache(plannerMode);
   const cache = createBlockCacheView<TRow>({
@@ -1297,7 +1285,8 @@ export const createFetchScheduler = <TRow>(
     // Total rows for the scroll extent. Before a new random-access view has a count, provision
     // enough rows to issue the first visible request.
     const totalRows = projection.scrollExtent(snap, { provisional: true });
-    const visible = viewport.planRange(snap.viewport, totalRows, prefetchRows);
+    // Moves the virtualizer to this scroll position, which the plans below read.
+    viewport.planRange(snap.viewport, totalRows, prefetchRows);
 
     // FetchReason for every request of this plan (INV-1).
     const scrollTop = snap.viewport.scrollTop;
@@ -1342,41 +1331,22 @@ export const createFetchScheduler = <TRow>(
       syncWindowError(viewKey);
       return;
     }
-    let ranges: Range[];
-    if (plannerMode === "random-access") {
-      const loadedRanges: { offset: number; length: number }[] = [];
-      rowCache.forEach(viewKey, (_key, entry) => {
-        if (entry.state === "success" && entry.range.kind === "offset") {
-          loadedRanges.push({ offset: entry.startIndex, length: entry.length });
-        }
-      });
-      ranges = planRanges("random-access", {
-        visibleRange: visible,
-        maxRowsPerRequest,
-        loadedRanges,
-      });
-    } else {
-      const { observedTerminal } = totalsOf(viewKey);
-      const terminalReached =
-        observedTerminal !== undefined && rowCache.loadedRowCount(viewKey) >= observedTerminal;
-      if (ctx.capabilities().pagination === "cursor") {
-        const cursor = rowCache.entriesByStartIndex(viewKey).at(-1)?.nextCursor;
-        ranges = planRanges("incremental-window", {
-          pagination: "cursor",
-          direction: "next",
-          ...(cursor !== undefined ? { cursor } : {}),
-          maxRowsPerRequest,
-          terminalReached,
-        });
-      } else {
-        ranges = planRanges("incremental-window", {
-          pagination: "offset",
-          loadedRowCount: rowCache.loadedRowCount(viewKey),
-          maxRowsPerRequest,
-          terminalReached,
-        });
-      }
-    }
+    // Incremental views: the next page after what is loaded, until the end is seen.
+    const { observedTerminal } = totalsOf(viewKey);
+    const loadedRowCount = rowCache.loadedRowCount(viewKey);
+    const terminalReached = observedTerminal !== undefined && loadedRowCount >= observedTerminal;
+    const cursor = rowCache.entriesByStartIndex(viewKey).at(-1)?.nextCursor;
+    const ranges = planIncremental(
+      ctx.capabilities().pagination === "cursor"
+        ? {
+            pagination: "cursor",
+            direction: "next",
+            ...(cursor !== undefined ? { cursor } : {}),
+            maxRowsPerRequest,
+            terminalReached,
+          }
+        : { pagination: "offset", loadedRowCount, maxRowsPerRequest, terminalReached },
+    );
 
     if (ranges.length === 0) {
       publishCached(snap, viewKey);

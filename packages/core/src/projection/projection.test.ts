@@ -31,7 +31,7 @@ const rng = (seed: number) => () => {
 
 const setup = (seed: number) => {
   const random = rng(seed);
-  const rowCache = createRowCache<Row>({ mode: "random-access", maxCachedRanges: 64 });
+  const rowCache = createRowCache<Row>({ mode: "random-access" });
   const blockSize = 50;
   const total = 2000;
   // Load a random subset of blocks (gaps included).
