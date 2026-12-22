@@ -250,6 +250,46 @@ describe("focus in a grouped view", () => {
     expect(focusedRow()).toBe("a");
   });
 
+  it("T-KB-04d keys pressed while a row loads each count: the next one starts where the last one goes", async () => {
+    const { api, gate } = await setup([row("a", 1), row("b", 1), row("c", 1), row("d", 2)]);
+    act(() => cell(G(1)).focus());
+    let release = (): void => {};
+    gate.hold = new Promise((resolve) => (release = resolve));
+    act(() => void api.toggleGroup(G(1)));
+    const down = (key = "ArrowDown") =>
+      act(() => void fireEvent.keyDown(document.activeElement!, { key }));
+    down();
+    down();
+    down();
+    down("ArrowUp");
+    release();
+    await settle(300);
+    expect(focusedRow()).toBe("b");
+  });
+
+  it("T-KB-04e keys pressed at the edge of the drawn rows each count", async () => {
+    const { api } = await setup(
+      Array.from({ length: 500 }, (_, i) => row(`r${i}`, i)),
+      false,
+      false,
+    );
+    act(() => void api.setViewport({ scrollTop: 32 * 200 }));
+    await settle(20);
+    const drawn = mounted(document.body);
+    const at = Math.max(...drawn.map((id) => Number(id.slice(1))));
+    // The next row is loaded, and outside the window. (Inside it but not drawn yet: T-A11Y-07.)
+    expect(api.getRow(`r${at + 1}`)).toBeDefined();
+    act(() => cell(`r${at}`).focus());
+    act(() => {
+      for (let i = 0; i < 3; i += 1)
+        fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    });
+    // happy-dom does not fire `scroll` when a script sets `scrollTop`.
+    act(() => void fireEvent.scroll(document.querySelector(".bmesh-viewport")!));
+    await settle(300);
+    expect(focusedRow()).toBe(`r${at + 3}`);
+  });
+
   it("T-KB-04b collapsing the group drops the waiting move", async () => {
     const { api, gate } = await setup([row("a", 1), row("b", 1), row("c", 2)]);
     act(() => cell(G(1)).focus());

@@ -19,7 +19,6 @@ export interface FocusController {
    * the first header cell.
    */
   restoreAfterStructureChange(): void;
-  retainedRowId(): string | undefined;
 }
 
 export interface FocusControllerRuntime extends FocusController {
@@ -32,10 +31,6 @@ export interface FocusControllerRuntime extends FocusController {
   ensureTabStop(): void;
   /** Whether focus is currently inside the grid. */
   hasFocus(): boolean;
-  /** Remembers the focused element as the return point for a menu or popover. */
-  rememberOrigin(): void;
-  /** Returns focus to the remembered origin (or the active stop). */
-  returnFocus(): void;
   enterWidget(): boolean;
   exitWidget(): void;
   inWidget(): boolean;
@@ -139,7 +134,6 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
   let stop: HTMLElement | null = null;
   let lastRowIndex = 0;
   let lastColumnId: string | undefined;
-  let origin: HTMLElement | null = null;
   let widget = false;
   /** A move to a cell that is not mounted yet (scrolled in, loading). */
   let awaiting = false;
@@ -357,16 +351,6 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       const active = gridElement.ownerDocument.activeElement;
       const lostFocus = active === null || active === gridElement.ownerDocument.body;
       moveTo(fallback, { focus: lostFocus, scroll: false });
-    },
-    retainedRowId: () => (current?.kind === "cell" ? current.rowId : undefined),
-    rememberOrigin() {
-      const active = gridElement?.ownerDocument.activeElement;
-      origin = active instanceof HTMLElement && gridElement?.contains(active) ? active : stop;
-    },
-    returnFocus() {
-      const target = origin !== null && origin.isConnected ? origin : stop;
-      origin = null;
-      target?.focus({ preventScroll: true });
     },
     enterWidget() {
       if (stop === null) return false;

@@ -91,9 +91,13 @@ export interface FetchSchedulerOptions {
 
 /**
  * Seconds of scroll the read-ahead covers (speed-scaled prefetch, D-7 amended): at v rows/s the
- * policy prefetches `ceil(v * READ_AHEAD_SECONDS / blockSize)` blocks, at least `prefetchBlocks`.
+ * policy prefetches `ceil(v * READ_AHEAD_SECONDS / blockSize)` blocks, at least `prefetchBlocks`,
+ * and no more than half a request while that is less than one request.
  */
 export const READ_AHEAD_SECONDS = 0.3;
+
+/** The scroll speed is averaged over about this long: one short or long frame hardly moves it. */
+const VELOCITY_WINDOW_MS = 100;
 
 export interface PlanBlockRunsInput {
   /** Window + overscan blocks, ascending. */
@@ -840,7 +844,12 @@ export const createFetchScheduler = <TRow>(
     if (scrollDelta !== 0) {
       const dt = lastScrollAt === undefined ? 0 : now - lastScrollAt;
       const rowsMoved = Math.abs(scrollDelta) / Math.max(1, snap.viewport.rowHeight);
-      velocity = dt > 0 && dt <= policy.settleMs ? (rowsMoved / dt) * 1000 : 0;
+      if (dt > 0 && dt <= policy.settleMs) {
+        const current = (rowsMoved / dt) * 1000;
+        // The first frame of a scroll says little by itself.
+        const weight = velocity === 0 ? 0.5 : dt / (dt + VELOCITY_WINDOW_MS);
+        velocity += (current - velocity) * weight;
+      } else velocity = 0;
       lastScrollAt = now;
     } else if (lastScrollAt !== undefined && now - lastScrollAt >= policy.settleMs) {
       velocity = 0;
@@ -928,15 +937,21 @@ export const createFetchScheduler = <TRow>(
     const sequential =
       planReason.kind === "window" && planReason.direction !== "jump" && scrollDelta !== 0;
     const direction: PrefetchDirection = !sequential ? "none" : scrollDelta > 0 ? "down" : "up";
+    // Speed-scaled, but level at half a request until the speed asks for more than a whole one: in
+    // that range the position alone decides when the next request goes out.
+    const bySpeed = Math.ceil((velocity * READ_AHEAD_SECONDS) / bs);
+    const perRequest = geometry.maxBlocksPerRequest;
     const prefetchCount = Math.max(
       policy.prefetchBlocks,
-      Math.ceil((velocity * READ_AHEAD_SECONDS) / bs),
+      bySpeed > perRequest ? bySpeed : Math.min(bySpeed, Math.ceil(perRequest / 2)),
     );
 
-    // Abort / drop requests whose blocks all left window + overscan + prefetch + keepAlive.
+    // Abort / drop requests whose blocks all left window + overscan + prefetch + keepAlive. A request
+    // further ahead was sent at a higher speed: the scroll still gets there.
+    const ahead = prefetchCount + perRequest;
     const keep = new Set(
       keepAliveSet(
-        [...pinned, ...prefetchBlocksIn(pinned, direction, prefetchCount, blockCount)],
+        [...pinned, ...prefetchBlocksIn(pinned, direction, ahead, blockCount)],
         policy.keepAliveBlocks,
         blockCount,
       ),

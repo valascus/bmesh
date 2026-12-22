@@ -189,6 +189,38 @@ describe("block-aligned fetch policy (P3 stream a2)", () => {
     expect(await callsFor([16, 16, 16, 30, 16, 17, 24, 16, 16])).toBe(steady);
   });
 
+  it("T-BC-28 uneven frames in a steady scroll change neither the requests nor their number", async () => {
+    const requestsFor = async (frameMs: readonly number[]): Promise<string[]> => {
+      const h = await mount(100_000, { latencyMs: 100 });
+      h.adapter.resetCalls();
+      for (let i = 1; i <= 25; i += 1) {
+        await h.advance(frameMs[i % frameMs.length]!);
+        await scrollToRow(h, i * 40);
+      }
+      for (const ms of [80, 100, 100]) await h.advance(ms);
+      expect(loadedIds(h).has("r1000")).toBe(true);
+      h.destroy();
+      return rangesOf(h).map((r) => `${r.offset}+${r.limit}`);
+    };
+    // 40 rows per 33 ms on average: about 1,200 rows/s.
+    const steady = await requestsFor([33]);
+    expect(steady).toEqual(["500+500", "1000+500"]);
+    for (const uneven of [
+      [33, 16, 50, 33],
+      [16, 50],
+      [50, 33, 33, 33, 16],
+      [33, 20, 46],
+      [16, 66, 17],
+    ]) {
+      expect(await requestsFor(uneven), uneven.join()).toEqual(steady);
+    }
+    // At any speed: a request that is still ahead of the scroll is never dropped and sent again.
+    for (const ms of [20, 24, 28, 40, 66]) {
+      const calls = await requestsFor([ms, ms, ms, ms + 16]);
+      expect(new Set(calls).size, `${ms} ms: ${calls.join(" ")}`).toBe(calls.length);
+    }
+  });
+
   it("T-BC-05 a query change drops the old key's in-flight response as stale (integrated)", async () => {
     const h = await mount(1_000, { latencyMs: 100, ignoreAbort: true });
     h.adapter.resetCalls();

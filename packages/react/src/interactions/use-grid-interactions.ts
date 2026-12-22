@@ -593,13 +593,11 @@ export const createGridInteractions = <TRow>(
           element?.querySelector<HTMLElement>("[data-bmesh-header-control] [aria-haspopup]") ??
           element?.querySelector<HTMLElement>("[data-bmesh-header-control] button");
         if (trigger) {
-          focus.rememberOrigin();
           trigger.click();
         }
         return;
       }
       case "context-menu": {
-        focus.rememberOrigin();
         // Without an attached Grid element, resolve the cell from the event's scope.
         const scope = asElement(event.target);
         const fallback =
@@ -647,8 +645,12 @@ export const createGridInteractions = <TRow>(
     if (element?.closest(EDITOR) || element?.closest(MENU)) return;
     // A control outside any roving cell (app chrome, a portal) owns its keys.
     if (element?.closest(INNER_CONTROL) && targetOfElement(element) === undefined) return;
-    const target = currentTarget(event.target);
+    // While a move waits for its row, DOM focus is still on the old one: this key goes on from where
+    // that move goes, or a held arrow key would lose steps.
+    const waitsForRow = pendingMove === undefined && focus.isAwaiting() && focus.active();
+    const target = waitsForRow || currentTarget(event.target);
     if (target === undefined) return;
+    const waitingIndex = pendingMove && pendingIndex(pendingMove);
     const snapshot = api.getSnapshot();
     const model = bodyModelOf(api, snapshot);
     const columnIds = getVisibleColumnIds(snapshot);
@@ -661,7 +663,7 @@ export const createGridInteractions = <TRow>(
         ? -1
         : target.kind === "control-row"
           ? Math.max(0, controls.indexOf(target.rowKey))
-          : controls.length + model.indexOf(target.rowId);
+          : controls.length + (waitingIndex ?? model.indexOf(target.rowId));
     if (target.kind === "cell" && model.indexOf(target.rowId) < 0) return;
     const grid = focus.grid();
     const renderRow = target.kind === "cell" ? api.getRenderRow(target.rowId) : undefined;
@@ -890,7 +892,6 @@ export const createGridInteractions = <TRow>(
         if (element !== null && api.getRenderRow(cell.rowId)?.kind === "group") {
           const target = focus.adopt(element);
           if (target !== undefined) focus.moveTo(target, { scroll: false });
-          focus.rememberOrigin();
           const box = focus.grid()?.contains(element) ? element.getBoundingClientRect() : undefined;
           const handled = api._notifyContextMenu({
             target: "group",
@@ -916,7 +917,6 @@ export const createGridInteractions = <TRow>(
         const cellElement = focus.elementOf({ kind: "cell", ...cell });
         const rect = cellElement?.getBoundingClientRect();
         focus.moveTo({ kind: "cell", ...cell }, { scroll: false });
-        focus.rememberOrigin();
         const handled = api._notifyContextMenu({
           target: "cell",
           rowId: cell.rowId,
