@@ -124,7 +124,9 @@ export class SelectionOracle {
           encodePathKey(shown.group.path.map((p) => ({ field: String(p.field), value: p.key }))),
         );
         const chosen = members.filter(algebra);
-        const odd = members.some((r) => this.loose.has(r.id));
+        const odd =
+          grid.getSnapshot().selectionResolving === true ||
+          members.some((r) => this.loose.has(r.id));
         if (!odd && state !== "partial" && chosen.length !== (state === "all" ? members.length : 0))
           out.push(`${shown.rowId}: shows ${state}, ${chosen.length} of ${members.length}`);
       }

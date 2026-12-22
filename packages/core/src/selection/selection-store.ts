@@ -137,6 +137,8 @@ const createSelectionStore = <TRow>(
   const seen = new Set<string>();
   /** The leaf count of a grouped view is older than this generation. */
   let rootStale = false;
+  /** A `group-update` came: an answer on its way may have counted before it. */
+  let regrown = false;
   /** The server's count of exactly this selection. */
   let recount: { readonly selection: Selection<TRow>; readonly value: number } | undefined;
   let requests = new AbortController();
@@ -167,12 +169,11 @@ const createSelectionStore = <TRow>(
       }),
     );
   };
-  const rowOf = (id: string): TRow | undefined => rows.get(id) ?? projection.row(id);
   /** The group of a row; `null` when nothing tells. */
   const pathOf = (id: string): PathKey | null => {
     const listed = query.isGrouped() ? groupTree.tree().slotOfRow(id)?.scope : undefined;
     if (listed !== undefined) return listed;
-    const row = rowOf(id);
+    const row = rows.get(id) ?? projection.row(id);
     return row === undefined ? null : pathOfRow(row);
   };
   /** The view holds this row, in a block that is up to date. */
@@ -189,9 +190,16 @@ const createSelectionStore = <TRow>(
     }
     for (const ids of [selection.include, selection.exclude]) {
       for (const id of ids.keys()) {
-        const row = rowOf(id);
+        const fresh = isFresh(id);
+        if (fresh) seen.add(id);
+        if (rows.has(id)) continue;
+        // Live patches change the loaded rows of flat views only: those of a grouped one may be old.
+        const row = query.isGrouped()
+          ? fresh
+            ? projection.row(id)
+            : undefined
+          : fetch.cache.row(id);
         if (row !== undefined) rows.set(id, row);
-        if (!seen.has(id) && isFresh(id)) seen.add(id);
       }
     }
   };
@@ -257,18 +265,23 @@ const createSelectionStore = <TRow>(
   };
   const resolvePaths = async (signal: AbortSignal): Promise<void> => {
     const adapter = ctx.adapter();
-    const ids = unplaced();
-    for (let i = 0; i < ids.length; i += IDS_PER_REQUEST) {
-      const page = ids.slice(i, i + IDS_PER_REQUEST);
+    let ids = unplaced();
+    while (ids.length > 0) {
+      const page = ids.slice(0, IDS_PER_REQUEST);
       const since = changes;
       const range = pageRange(adapter.capabilities, 0, page.length);
       const answer = await fetch.aux("resolve-paths", "aux", signal, (s, reason) =>
         adapter.getRows({ filter: { kind: "id-in", ids: page }, range }, { signal: s, reason }),
       );
       if (signal.aborted || !ctx.isLive()) return;
-      if (!answer.ok || answer.value.kind !== "flat") continue;
-      noteAux(answer.value.rows, since);
-      place(answer.value.rows.map((row) => [ctx.getRowId(row), pathOfRow(row)]));
+      // Still unknown: asked again when something lands.
+      if (!answer.ok || answer.value.kind !== "flat") return;
+      const { rows: found, totalCount = 0 } = answer.value;
+      noteAux(found, since);
+      place(found.map((row) => [ctx.getRowId(row), pathOfRow(row)]));
+      // A server may answer with less than it was asked for; what it does not count is gone.
+      const cutShort = found.length > 0 && found.length < totalCount;
+      ids = cutShort ? unplaced() : ids.slice(IDS_PER_REQUEST);
     }
     setResolving(false);
   };
@@ -287,6 +300,11 @@ const createSelectionStore = <TRow>(
     }
     recount = { selection: get(), value: answer.value };
     store.update((s) => ({ ...s }));
+  };
+  /** Finds the groups of ids that are not loaded; group checkboxes wait for them (§8.4.4b). */
+  const placeAll = (): void => {
+    setResolving(unplaced().length > 0);
+    ask();
   };
   /** Reads what nothing in the view tells, after a short delay: missing groups, an exact count. */
   const ask = (): void => {
@@ -308,6 +326,7 @@ const createSelectionStore = <TRow>(
     version += 1;
     recount = undefined;
     rootStale = true;
+    regrown = false;
   };
 
   // ─── Writing ─────────────────────────────────────────────────────────────────
@@ -345,6 +364,7 @@ const createSelectionStore = <TRow>(
       o.anchorId ?? ids.at(-1),
       !o.replace && ids.every(isFresh),
     );
+    if (refs.some(({ parent }) => parent === null)) placeAll();
   };
 
   const destroyed = (): AdapterResult<void> =>
@@ -411,7 +431,7 @@ const createSelectionStore = <TRow>(
       ask();
     },
     noteGroups(scope, groups) {
-      if (fetch.isOutdated()) return;
+      if (fetch.isOutdated() || regrown) return;
       if (scope === ROOT_PATH_KEY) rootStale = false;
       const { rules } = get();
       amend(
@@ -434,6 +454,7 @@ const createSelectionStore = <TRow>(
         if (rowCount === undefined) return;
         // The groups above and below it may have other counts too, and nobody told.
         self.countsStale();
+        regrown = true;
         amend(refreshCounts(selection, [{ pathKey, rowCount, dataVersion: version }]));
         return;
       }
@@ -487,8 +508,8 @@ const createSelectionStore = <TRow>(
         if (narrowed && !restored) events.selectionNarrowed.emit({ dropped });
         // An id that did not resolve is not asked for again before the grouping changes.
         const { selectionResolving } = store.getSnapshot();
-        if (restored || moved || selectionResolving) setResolving(unplaced().length > 0);
-        ask();
+        if (restored || moved || selectionResolving) placeAll();
+        else ask();
       };
     },
     exportPayload() {
@@ -511,8 +532,8 @@ const createSelectionStore = <TRow>(
       getSelectedRows() {
         const ids = [...get().include.keys()];
         return {
-          rows: ids.map(rowOf).filter((row) => row !== undefined),
-          missingIds: ids.filter((id) => rowOf(id) === undefined),
+          rows: ids.map((id) => rows.get(id)).filter((row) => row !== undefined),
+          missingIds: ids.filter((id) => !rows.has(id)),
         };
       },
       setSelection(next) {
@@ -531,6 +552,7 @@ const createSelectionStore = <TRow>(
           }
         }
         write(rehome(next), "api");
+        placeAll();
         return ok(undefined);
       },
       selectAllMatching() {
@@ -552,7 +574,7 @@ const createSelectionStore = <TRow>(
   };
   registerSelectionHost(self.api, {
     ...deps,
-    row: rowOf,
+    row: (id) => rows.get(id),
     noteAux,
     changes: () => changes,
     version: () => version,

@@ -666,6 +666,7 @@ export const soak = async (
   };
   const tell = (patches: readonly LivePatch<Item>[]): void => {
     const from = server;
+      console.log(clock.t, "tell", JSON.stringify(patches).slice(0, 300), from.observers.size);
     if (from.observers.size === 0) unheard(patches);
     if (!config.extended || (onTheWay === 0 && rand() < 0.4)) {
       from.emit(patches);
@@ -682,6 +683,7 @@ export const soak = async (
       // is not loaded the count is off by one until the next answer (D-P3-23).
       if (positions) loose = true;
       if (positions && viewKey() !== madeIn) {
+        unheard(patches);
         for (const o of from.observers) o.onInvalidate?.("positions of an earlier view");
       } else from.emit(patches);
     });
@@ -898,11 +900,18 @@ export const soak = async (
       if (!row) return;
       const { region, account } = server.make(0, config.regions, config.accounts);
       const next = { ...row, region, account };
+      const fromIndex = viewNow().indexOf(row);
       server.rows[j] = next;
+      const toIndex = viewNow().indexOf(next);
       oracle.loose.add(row.id);
       if (!heard() && !config.extended) silent = true;
       loose = true;
-      tell([{ kind: "row-update", rowId: row.id, row: next, previousRow: row }]);
+      tell([
+        { kind: "row-update", rowId: row.id, row: next, previousRow: row },
+        ...(fromIndex === toIndex
+          ? []
+          : [{ kind: "row-move" as const, rowId: row.id, fromIndex, toIndex }]),
+      ]);
     },
     neighbour() {
       if (!shared) return;
@@ -984,6 +993,8 @@ export const soak = async (
 
   const quiet = async (): Promise<void> => {
     const before = log.length;
+    // A selection asks for its count 150 ms after the last answer.
+    let idle = config.select ? 0 : 1;
     for (let i = 0; i < 60; i += 1) {
       const sent = log.length;
       await clock.run(400, always);
@@ -996,7 +1007,10 @@ export const soak = async (
         if (grid.getScroll().top !== top) continue;
       }
       if (onTheWay > 0) continue;
-      if (sent === log.length && !log.some((r) => r.open) && !shared?.getMetrics().queued) return;
+      if (sent === log.length && !log.some((r) => r.open) && !shared?.getMetrics().queued) {
+        if (idle > 0) return;
+        idle += 1;
+      }
       if (log.length - before > 150) break;
     }
     fail(
@@ -1018,6 +1032,7 @@ export const soak = async (
     // Patches that are older than a silent change must not arrive after the refresh that makes up for
     // it: they would put the older value back, and no grid could tell.
     while (silent && onTheWay > 0) await clock.run(50, always);
+    const refreshed = silent;
     if (silent) {
       const how = pick(["revalidate", "invalidate", "reset"] as const);
       trace.push(`${clock.t} settle:${how}`);
@@ -1046,6 +1061,8 @@ export const soak = async (
       const wrong = oracle.problems(server, grid, viewNow());
       const { value, precision } = grid.getSelectionCount();
       trace.push(`${clock.t} selected ${value} ${precision}`);
+      // The view was read again and the server counts: nothing keeps the count from being exact.
+      if (refreshed && config.counts && precision !== "exact") wrong.push(`count ${precision}`);
       if (wrong.length > 0) found.push(...wrong.slice(0, 4), `(${wrong.length})`);
     }
     if (found.length > 0) fail(found.join(" | "));
@@ -1060,6 +1077,20 @@ export const soak = async (
   for (; done < steps && !failure; done += 1) {
     const name = next();
     trace.push(`${clock.t} ${name} top=${topRow()}`);
+      console.log(
+        clock.t,
+        name,
+        JSON.stringify(groupByNow()),
+        grid.getSnapshot().selectionResolving,
+        JSON.stringify(
+          [...grid.getSelection().include].filter(([i]) =>
+          ),
+        ),
+        JSON.stringify(
+          [...grid.getSelection().exclude].filter(([i]) =>
+          ),
+        ),
+      );
     verbose?.push(
       `${clock.t} -- ${name} top=${topRow()} rows=${grid.getSnapshot().rows.length} ${grid.getSnapshot().queryState.kind} ${JSON.stringify(grid.getEffectiveFilter() ?? null)}`,
     );

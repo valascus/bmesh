@@ -7,7 +7,8 @@ import { selectionHostOf } from "./selection-host";
 /**
  * A click on a group's checkbox (master plan §8.4.3): selects or deselects every row of the group,
  * loaded or not. `mode` defaults to the target of `SelectionPolicy.groupToggleFromPartial` (OD-11).
- * `groupId` is the row id of a loaded group row. Sends no request.
+ * `groupId` is the row id of a loaded group row. Sends no request. An error while
+ * `snapshot.selectionResolving` is set: group checkboxes are disabled then (§8.4.4b).
  */
 export const toggleGroupSelection = <TRow>(
   api: GridApi<TRow>,
@@ -20,6 +21,10 @@ export const toggleGroupSelection = <TRow>(
   const row = groupTree.renderRow(groupId);
   if (row?.kind !== "group") {
     return err(gridError("validation", `Group "${groupId}" is not loaded.`));
+  }
+  if (api.getSnapshot().selectionResolving) {
+    // An id of this group that is not known to be in it would keep its state.
+    return err(gridError("validation", "The groups of the selected rows are still being read."));
   }
   const { path, rowCount } = row.group;
   const pathKey = encodePathKey(path.map((p) => ({ field: String(p.field), value: p.key })));
