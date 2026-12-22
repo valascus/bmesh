@@ -22,7 +22,7 @@ const COLUMNS = ["pinned", "start", "end", "center"] as const;
 
 const open = async (
   page: Page,
-  options: { red: string; text: string; dir?: "ltr" | "rtl" },
+  options: { red: string; text: string; dir?: "ltr" | "rtl"; mixed?: "1" },
 ): Promise<void> => {
   const query = new URLSearchParams({ dir: "ltr", ...options });
   await page.goto(`/tests/fixtures/cell-clip.html?${query.toString()}`);
@@ -334,3 +334,30 @@ test("T-CF-07 focused, range-selected and hovered cells keep their clip", async 
   await expect(cells.nth(4)).toHaveCSS("font-size", "24px");
   expect(await escapingAfter(page, "() => {}")).toEqual([]);
 });
+
+/**
+ * A pane of text columns clones its cells from a template; a pane with an app renderer leaves them to
+ * React. Rows that enter after a late rule must be right in both.
+ */
+for (const mixed of [undefined, "1"] as const) {
+  const kind = mixed === undefined ? "all-text pane" : "mixed pane";
+  test(`T-CF-08 ${kind}: rows that enter after a late rule keep their clip`, async ({ page }) => {
+    await open(page, { red: "start", text: "medium text", ...(mixed ? { mixed } : {}) });
+    expect((await page.locator(".bmesh-viewport b").count()) > 0).toBe(mixed === "1");
+    await expect(fitting(page, "start").first()).toBeAttached();
+    await page.addStyleTag({ content: `[data-dark] ${START} { font-size: 24px }` });
+    expect(await escapingAfter(page, DARK)).toEqual([]);
+    await expect(fitting(page, "start")).toHaveCount(0);
+    const scroll = '() => { document.querySelector(".bmesh-viewport").scrollTop = 32 * 25; }';
+    expect(await escapingAfter(page, scroll)).toEqual([]);
+    await expect(page.locator('.bmesh-viewport [data-bmesh-row-id="30"]')).toBeAttached();
+    expect(await escapingAfter(page, "() => {}")).toEqual([]);
+    await expect(fitting(page, "start")).toHaveCount(0);
+    await expect(fitting(page, "gap1").first()).toBeAttached();
+    // Selected rows, in both paths.
+    await page.addStyleTag({ content: ".bmesh-row-selected .bmesh-cell { font-size: 40px }" });
+    const select =
+      '(clip) => clip.api.setSelection({ kind: "explicit", rowIds: new Set(["26", "27"]) })';
+    expect(await escapingAfter(page, select)).toEqual([]);
+  });
+}

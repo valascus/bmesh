@@ -41,6 +41,14 @@ const makeRows = (text: string): ClipRow[] =>
   }));
 
 const ids = ["pinned", "gap1", "start", "gap2", "end", "gap3", "center"] as const;
+/** `mixed=1`: "gap2" and "gap3" have a renderer, so React, not the row writer, owns their panes' cells. */
+const overlays =
+  params.get("mixed") === "1"
+    ? (["gap2", "gap3"] as const).map((id) => ({
+        id,
+        renderCell: ({ row }: { row: ClipRow }) => <b>{row[id]}</b>,
+      }))
+    : [];
 const columns: ColumnDef<ClipRow>[] = ids.map((id) => ({
   id,
   field: id,
@@ -59,6 +67,7 @@ const App = () => {
     adapter,
     getRowId,
     rowHeight: 32,
+    columns: overlays,
     initialState: {
       version: 3,
       columns: { order: [...ids], widths: {}, hidden: [], pinned: { pinned: "start" } },
