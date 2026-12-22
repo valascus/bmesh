@@ -60,6 +60,18 @@ export const toServer = <TRow>(
   return { from, to };
 };
 
+/** What is at `index` on the server: a row that the log put there, or the place it had in the list. */
+export const originOf = <TRow>(log: Log<TRow>, index: number): string | number => {
+  for (let i = log.length - 1; i >= 0; i -= 1) {
+    const { patch } = log[i]!;
+    const { out, into } = placesOf(patch);
+    if (into === index) return patch.rowId;
+    if (into !== undefined && into < index) index -= 1;
+    if (out !== undefined && out <= index) index += 1;
+  }
+  return index;
+};
+
 /** A row that moved away from here, and is not in the page. */
 export interface MovedAway {
   readonly movedAway: string;

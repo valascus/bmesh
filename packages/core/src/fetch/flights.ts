@@ -147,7 +147,7 @@ export interface FlightPlan<TRow> extends Pick<Flight, "cache" | "scope" | "land
 export const MAX_ASKS = 4;
 
 export interface FlightsDeps<TRow> {
-  readonly ctx: Pick<GridContext<TRow>, "diagnostics">;
+  readonly ctx: Pick<GridContext<TRow>, "diagnostics" | "deferred">;
   readonly query: { rowKey(): string };
   readonly request: FetchScheduler<TRow>["request"];
   blockSize(): number;
@@ -265,7 +265,7 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
       const replaces = blocksOf(flight).filter((b) => cache.get(keyOf(flight, b))!.rows.length > 0);
       for (const b of replaces) deps.noteRefetchable(viewKey, scope, b);
       // Only a request that replaces rows on screen waits for the others: a blank block never does.
-      if (plan.landing && replaces.length === flight.count) {
+      if (plan.landing && (replaces.length === flight.count || deps.ctx.deferred?.whole())) {
         flight.landing = plan.landing;
         plan.landing.add(flight);
       }
@@ -308,6 +308,9 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
         if (answer.ok) plan.fail(flight, gridError("validation", problem as string));
         else if (answer.error.kind === "aborted") unload(flight);
         else plan.fail(flight, answer.error);
+        const failed = answer.ok || answer.error.kind !== "aborted";
+        // The pages of a refresh show one state of the server: all of them, or none.
+        if (failed && group && deps.ctx.deferred?.whole()) drop([...group]);
         if (!land(group)) deps.idle();
       });
     },

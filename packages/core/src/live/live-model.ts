@@ -7,7 +7,7 @@ import type { AdapterResult } from "../adapter/errors";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { GetRowsResult } from "../adapter/adapter";
 import type { Range } from "../adapter/query";
-import type { BlockCacheCore } from "../fetch/block-cache";
+import type { Block, BlockCacheCore } from "../fetch/block-cache";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import type {
   GridContext,
@@ -133,10 +133,13 @@ export interface DeferredLive<TRow> {
     options: RequestOptions<TRow>,
   ): DeferredPage<TRow> | undefined;
   /**
-   * True when nothing is to be requested: what waits cannot be placed in the list any more. A place
-   * without a row in the viewport (`isBlank`) has the rows on screen read again, as a newer list.
+   * True when nothing is to be requested: what waits cannot be placed in the list any more. A place in
+   * the viewport without a row of the list (`onScreen` has its blocks) has the rows on screen read
+   * again, as a newer list.
    */
-  stops(isBlank: () => boolean): boolean;
+  stops(onScreen: readonly (Block<unknown> | undefined)[]): boolean;
+  /** The pages of a plan land together or not at all: they replace the list. */
+  whole(): boolean;
   /** `refresh()` or `invalidate()`: once its answer has landed, nothing has to wait. */
   rereads(): void;
   /** No refresh is being answered, and none is about to be asked. */

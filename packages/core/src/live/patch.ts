@@ -1,6 +1,14 @@
 import type { GroupUpdatePatch } from "../group-tree/group-tree";
 import type { Field } from "../columns/column-def";
 
+/**
+ * One live change. The patches of an adapter are successive steps: each index refers to the list as it
+ * is after all patches before it, in the same push and in earlier ones. A row that only shifts because
+ * of another change is not a move; a move takes the row out at `fromIndex` and puts it in at
+ * `toIndex` of what is left. The list is the view of the query the grid asked last (all rows that
+ * match, in their order), or all rows in adapter order before any query. An adapter that does not know
+ * these positions sends `onInvalidate` instead. `InMemoryAdapter.setData` is a reference.
+ */
 export type Patch<TRow> =
   | {
       kind: "cell-update";
@@ -19,22 +27,22 @@ export type Patch<TRow> =
       kind: "row-insert";
       rowId: string;
       row: TRow;
-      /** Index in the adapter-authoritative materialized view, or raw adapter order before any query is active. */
+      /** Where the row is now. */
       index: number;
     }
   | {
       kind: "row-delete";
       rowId: string;
       row: TRow;
-      /** Index in the adapter-authoritative materialized view, or raw adapter order before any query is active. */
+      /** Where the row was, right before this step. */
       index: number;
     }
   | {
       kind: "row-move";
       rowId: string;
-      /** Previous index in the adapter-authoritative materialized view, or raw adapter order before any query is active. */
+      /** Where the row was, right before this step. */
       fromIndex: number;
-      /** Next index in the adapter-authoritative materialized view, or raw adapter order before any query is active. */
+      /** Where the row is, right after this step. */
       toIndex: number;
     };
 

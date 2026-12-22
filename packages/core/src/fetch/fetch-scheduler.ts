@@ -994,8 +994,9 @@ export const createFetchScheduler = <TRow>(
     // Fling: nothing is fetched until the velocity settles.
     if (flinging) return false;
     // A view that grows cannot show that more follows: it has to look ahead.
-    const isBlank = (b: number): boolean => isRequestable(stateOf(b), false);
-    if (ctx.deferred?.stops(() => (grows() ? pinned : visible).some(isBlank))) return false;
+    const wantsNow = grows() ? pinned : visible;
+    if (ctx.deferred?.stops(wantsNow.map((b) => blockCache.get(blockKey(viewKey, b)))))
+      return false;
     syncWindowError(viewKey);
 
     // A retry covers every block that failed in the same request as a block of the window.

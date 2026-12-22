@@ -415,15 +415,8 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       ),
     );
 
-    if (
-      ctx.deferred?.stops(() =>
-        blocksIn(w.firstVisibleIndex, w.lastVisibleIndex).some(({ state }) =>
-          isRequestable(state, false),
-        ),
-      )
-    ) {
-      return "settled";
-    }
+    const onScreen = blocksIn(w.firstVisibleIndex, w.lastVisibleIndex);
+    if (ctx.deferred?.stops(onScreen.map(blockOf))) return "settled";
 
     // The answer of a group list brings the children that came inline: those of the groups in a
     // list that this plan (or a request on its way) reads again are not asked for until then.

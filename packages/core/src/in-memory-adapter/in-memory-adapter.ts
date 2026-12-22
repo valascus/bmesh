@@ -21,6 +21,7 @@ import { aggregateRows } from "../grouping/aggregate";
 import { groupKeyId, groupRows, type GroupChildren, type GroupRow } from "../grouping/group-rows";
 import type { Patch, PatchObserver } from "../live/patch";
 import { decodeCursor, encodeCursor } from "./cursor";
+import { structuralSteps } from "../live/structural-steps";
 import { diffRows } from "./diff-rows";
 import { exportCsv } from "./export-csv";
 import { validateAggregations, validateGroupBy } from "../grid/group-validation";
@@ -657,39 +658,22 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     nextViewRows: readonly TRow[],
   ): Patch<TRow>[] {
     const previousViewSet = new Set(previousViewIds);
-    const nextViewIds = nextViewRows.map(this.#getRowId);
-    const nextViewSet = new Set(nextViewIds);
+    const nextViewSet = new Set(nextViewRows.map(this.#getRowId));
     const previousById = new Map(previousRows.map((row) => [this.#getRowId(row), row]));
-    const previousIndexById = new Map(previousViewIds.map((rowId, index) => [rowId, index]));
-
-    const patches = dataPatches.filter((patch) => {
-      if (patch.kind === "cell-update" || patch.kind === "row-update") {
-        return previousViewSet.has(patch.rowId) && nextViewSet.has(patch.rowId);
-      }
-      return false;
-    });
-
-    for (const [index, rowId] of previousViewIds.entries()) {
-      if (!nextViewSet.has(rowId)) {
-        patches.push({ kind: "row-delete", rowId, row: previousById.get(rowId) as TRow, index });
-      }
-    }
-
-    for (const [index, row] of nextViewRows.entries()) {
-      const rowId = this.#getRowId(row);
-      if (!previousViewSet.has(rowId)) {
-        patches.push({ kind: "row-insert", rowId, row, index });
-      }
-    }
-
-    for (const [toIndex, rowId] of nextViewIds.entries()) {
-      const fromIndex = previousIndexById.get(rowId) ?? -1;
-      if (fromIndex !== -1 && fromIndex !== toIndex) {
-        patches.push({ kind: "row-move", rowId, fromIndex, toIndex });
-      }
-    }
-
-    return patches;
+    const values = dataPatches.filter(
+      (patch) =>
+        (patch.kind === "cell-update" || patch.kind === "row-update") &&
+        previousViewSet.has(patch.rowId) &&
+        nextViewSet.has(patch.rowId),
+    );
+    return values.concat(
+      structuralSteps(
+        previousViewIds,
+        (rowId) => previousById.get(rowId)!,
+        nextViewRows,
+        this.#getRowId,
+      ),
+    );
   }
 }
 

@@ -415,13 +415,12 @@ describe("InMemoryAdapter", () => {
     expect(patches).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ kind: "row-delete", rowId: "b" }),
-        expect.objectContaining({ kind: "row-move", rowId: "c" }),
+        expect.objectContaining({ kind: "row-move" }), // of "a" and "c" one passes the other
         expect.objectContaining({ kind: "cell-update", rowId: "a" }),
-        expect.objectContaining({ kind: "row-move", rowId: "a" }),
         expect.objectContaining({ kind: "row-insert", rowId: "d" }),
       ]),
     );
-    expect(patches).toHaveLength(5);
+    expect(patches).toHaveLength(4);
     expect(patches).toContainEqual({
       kind: "cell-update",
       rowId: "a",
@@ -509,7 +508,9 @@ describe("InMemoryAdapter", () => {
       rows[2]!,
     ]);
 
-    expect(patches).toContainEqual({ kind: "row-move", rowId: "a", fromIndex: 1, toIndex: 0 });
+    expect(patches.filter(({ kind }) => kind === "row-move")).toEqual([
+      { kind: "row-move", rowId: "a", fromIndex: 1, toIndex: 0 },
+    ]);
   });
 
   it("emits active-view insert and delete patches when filter membership changes", async () => {
@@ -536,7 +537,7 @@ describe("InMemoryAdapter", () => {
       row: { id: "b", status: "break", amount: 5, note: "empty" },
       index: 0,
     });
-    expect(patches).toContainEqual({ kind: "row-move", rowId: "c", fromIndex: 0, toIndex: 1 });
+    expect(patches.some(({ kind }) => kind === "row-move")).toBe(false); // "c" only made room
   });
 
   it("filters structural raw patches out of active-view patch streams", async () => {
@@ -545,13 +546,7 @@ describe("InMemoryAdapter", () => {
 
     const patches = adapter.setData([rows[2]!, rows[0]!, rows[1]!]);
 
-    expect(patches).toEqual(
-      expect.arrayContaining([
-        { kind: "row-move", rowId: "c", fromIndex: 2, toIndex: 0 },
-        { kind: "row-move", rowId: "a", fromIndex: 0, toIndex: 1 },
-        { kind: "row-move", rowId: "b", fromIndex: 1, toIndex: 2 },
-      ]),
-    );
+    expect(patches).toEqual([{ kind: "row-move", rowId: "c", fromIndex: 2, toIndex: 0 }]);
   });
 
   // D-24 replaced the old "field values only" rule: the value model (sortValue, filterValue,
@@ -890,11 +885,7 @@ describe("InMemoryAdapter", () => {
 
       const patches = adapter.setData([{ ...rows[0]!, amount: 5 }, rows[1]!, rows[2]!]);
 
-      expect(patches.map((patch) => patch.kind).sort()).toEqual([
-        "cell-update",
-        "row-move",
-        "row-move",
-      ]);
+      expect(patches.map((patch) => patch.kind).sort()).toEqual(["cell-update", "row-move"]);
       expect(onPatches).toHaveBeenCalledWith(patches);
       const after = await adapter.getRows(page(0, 10));
       expect(idsOf(after)).toEqual(["a", "c", "b"]);

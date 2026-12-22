@@ -19,7 +19,7 @@
 import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type { Range } from "../adapter/query";
-import type { BlockCacheCore } from "../fetch/block-cache";
+import type { Block, BlockCacheCore } from "../fetch/block-cache";
 import { isRestart } from "../fetch/flights";
 import { countOf } from "../fetch/short-page";
 import { encodePathKey, ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
@@ -37,10 +37,12 @@ import type {
   WaitingPatch,
 } from "./live-model";
 import type { LivePatch } from "./patch";
+import { outOfOrder } from "./structural-steps";
 import {
   firstPlaceOf,
   growthOf,
   isMovedAway,
+  originOf,
   toList,
   toServer,
   type LoggedChange,
@@ -51,6 +53,8 @@ const DEFAULT_HIGHLIGHT = { className: "bmesh-row-changed", ttlMs: 8_000 };
 const MAX_LOG = 5_000;
 /** Requests for one page while changes keep coming that it may or may not contain. */
 const MAX_TRIES = 4;
+/** Rows of one page that are asked for one by one, because they wait to move away. */
+const MAX_MOVED = 5;
 
 type Applied = AdapterResult<{ readonly changedRowIds: readonly string[] }>;
 
@@ -65,49 +69,11 @@ const sameRow = (a: unknown, b: unknown): boolean => {
   );
 };
 
-/** Which of `values` are not part of a longest increasing run: the ones that changed their order. */
-const outOfOrder = (values: readonly number[]): ReadonlySet<number> => {
-  /** For each length, where the run of that length with the lowest end stops. */
-  const ends: number[] = [];
-  const before: number[] = [];
-  values.forEach((value, i) => {
-    let low = 0;
-    let high = ends.length;
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      if (values[ends[middle]!]! < value) low = middle + 1;
-      else high = middle;
-    }
-    before.push(ends[low - 1] ?? -1);
-    ends[low] = i;
-  });
-  const out = new Set(values.keys());
-  for (let i = ends.at(-1) ?? -1; i >= 0; i = before[i]!) out.delete(i);
-  return out;
-};
-
-/**
- * How many moves of one push only follow from its other changes. An adapter that compares two
- * versions of its view sends a move for every row whose index changed, also when an insert above is
- * all that happened to it.
- */
-const impliedMoves = <TRow>(patches: readonly LivePatch<TRow>[]): number => {
-  const moves = patches
-    .flatMap((patch) => (patch.kind === "row-move" ? [patch] : []))
-    .sort((a, b) => a.fromIndex - b.fromIndex);
-  const moved = outOfOrder(moves.map(({ toIndex }) => toIndex)).size;
-  // Rows that all kept their order were moved by something else, or one by one.
-  const alone = moved === 0 && !patches.some((p) => isPositional(p) && p.kind !== "row-move");
-  return alone ? 0 : moves.length - moved;
-};
-
 /** What waits. */
 interface Waiting<TRow> {
   /** Values and group rows, in order; a later change of the same cell replaces the earlier one. */
   readonly values: Map<string, { patch: LivePatch<TRow>; readonly issued: number }>;
   log: LoggedChange<TRow>[];
-  /** Moves in the log that are no change of their own. */
-  implied: number;
   /** Deleted rows: they leave the selection when the list without them is on screen. */
   readonly gone: Set<string>;
   /** The rows have to be read again to show what changed. */
@@ -117,7 +83,6 @@ interface Waiting<TRow> {
 const nothing = <TRow>(): Waiting<TRow> => ({
   values: new Map(),
   log: [],
-  implied: 0,
   gone: new Set(),
   reread: undefined,
   since: undefined,
@@ -128,13 +93,8 @@ interface Sizes {
 }
 const isEmpty = ({ values, log, reread }: Pick<Waiting<unknown>, "reread"> & Sizes): boolean =>
   values.size + log.length === 0 && reread === undefined;
-const countIn = ({
-  values,
-  log,
-  implied,
-  reread,
-}: Pick<Waiting<unknown>, "reread" | "implied"> & Sizes): number =>
-  reread === "invalidate" ? 1 : values.size + log.length - implied;
+const countIn = ({ values, log, reread }: Pick<Waiting<unknown>, "reread"> & Sizes): number =>
+  reread === "invalidate" ? 1 : values.size + log.length;
 
 const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): DeferredLive<TRow> => {
   const { ctx, fetch, query, store } = deps;
@@ -154,6 +114,13 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   /** The rows are being read as a newer list, because the user scrolled past the loaded ones. */
   let newer = false;
   let failed = false;
+  /** Another query, or a start: it is read once nothing is on its way any more. */
+  let opening = false;
+  /** Blocks that hold rows of the list on screen, although they are to be read again. */
+  let exact = new WeakSet<object>();
+  /** What the pages of the refresh told: they have to be of one state of the server. */
+  let told = new Map<string, { count: number | undefined; readonly places: Map<string, number> }>();
+  let torn = false;
   /** The size of the list before that newer one, and the rows that it has more: they do not show. */
   let cap: number | undefined;
   let hidden = 0;
@@ -162,6 +129,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   /** The pinned rows of the view. They hold totals, so they change with the list only. */
   let bands: Pick<GetRowsResponse<TRow>, "pinnedTop" | "pinnedBottom"> | undefined;
   let bandsHeld = false;
+  let complete: (() => Applied) | undefined;
   let running: { readonly promise: Promise<Applied>; end(result: Applied): void } | undefined;
 
   // ─── State ───────────────────────────────────────────────────────────────────
@@ -193,9 +161,34 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     else cancelPublish ??= tasks.frame(publish);
   };
 
+  /** The block holds rows of the list on screen. */
+  const isOwn = (block: Pick<Block<unknown>, "state">): boolean =>
+    block.state === "ready" || exact.has(block);
+  const viewBlocks = (): readonly Block<unknown>[] => {
+    const blocks = blocksNow();
+    return blocks.blocks(blocks.currentKey() ?? "");
+  };
+  const isAsking = (): boolean => viewBlocks().some(({ state }) => state === "loading");
+  /** The patch is a step from the list that the log leads to, as far as its rows are loaded. */
+  const follows = (patch: StructuralPatch<TRow>): boolean => {
+    if (patch.kind === "row-insert") {
+      const isHere = fetch.blockCache
+        .locate(patch.rowId)
+        .some(({ block }) => isOwn(block) && block.key.queryKey === fetch.blockCache.currentKey());
+      return !isHere || waiting.gone.has(patch.rowId);
+    }
+    const from = originOf(waiting.log, patch.kind === "row-move" ? patch.fromIndex : patch.index);
+    if (typeof from === "string") return from === patch.rowId;
+    const block = viewBlocks().find(
+      (b) => isOwn(b) && from >= b.start && from < b.start + b.rows.length,
+    );
+    return !block || block.ids[from - block.start] === patch.rowId;
+  };
+
   // ─── What waits ──────────────────────────────────────────────────────────────
   const wait = (patch: LivePatch<TRow>, issued = fetch.stamp(), to = waiting): void => {
     if (isPositional(patch)) {
+      if (to === waiting && !taken && !query.isGrouped() && !follows(patch)) certain = false;
       if (patch.kind === "row-delete") to.gone.add(patch.rowId);
       if (patch.kind === "row-insert") to.gone.delete(patch.rowId);
       if (to.log.length < MAX_LOG) {
@@ -220,8 +213,19 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       const earlier = values.get(key)?.patch;
       if (patch.kind === "cell-update" && earlier?.kind === "cell-update") {
         next = { ...patch, previousValue: earlier.previousValue };
-      } else if (patch.kind === "row-update" && earlier?.kind === "row-update") {
-        next = { ...patch, previousRow: earlier.previousRow };
+      } else if (patch.kind === "row-update") {
+        // The row as it is in the list, before the cells that changed first; it replaces those.
+        let previousRow = patch.previousRow;
+        for (const field of Object.keys(patch.previousRow as object)) {
+          const cell = values.get(keyOf(patch.rowId, field))?.patch;
+          if (cell?.kind !== "cell-update") continue;
+          previousRow = { ...previousRow, [field]: cell.previousValue };
+          values.delete(keyOf(patch.rowId, field));
+        }
+        next = {
+          ...patch,
+          previousRow: earlier?.kind === "row-update" ? earlier.previousRow : previousRow,
+        };
       }
     }
     values.delete(key);
@@ -241,7 +245,6 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   const join = (before: Waiting<TRow>, after: Waiting<TRow>): Waiting<TRow> => {
     for (const { patch, issued } of after.values.values()) wait(patch, issued, before);
     before.log.push(...after.log);
-    before.implied += after.implied;
     for (const rowId of after.gone) before.gone.add(rowId);
     if (before.reread !== "invalidate") before.reread = after.reread ?? before.reread;
     before.since ??= after.since;
@@ -249,11 +252,13 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   };
   /** The list on screen is about to become another one: moves what waits to `taken`. */
   const take = (): Waiting<TRow> => {
+    for (const block of viewBlocks()) if (block.state === "ready") exact.add(block);
     taken = taken ? join(taken, waiting) : waiting;
     waiting = nothing();
     frame += 1;
     certain = true;
-    failed = newer = bandsHeld = false;
+    failed = newer = bandsHeld = opening = torn = false;
+    told = new Map();
     cap = undefined;
     hidden = 0;
     return taken;
@@ -263,13 +268,29 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     waiting = join(was, waiting);
     taken = undefined;
     waiting.reread ??= "marked";
-    certain = newer = false;
+    waiting.since ??= Date.now();
+    certain = newer = opening = false;
+    // Some pages landed (a cursor walk): the loaded rows are not of one list any more.
+    if (viewBlocks().some((block) => block.state === "ready" && !exact.has(block))) {
+      exact = new WeakSet();
+    }
+  };
+  /** Another query, or a start: what waits goes when the rows have been read, not before. */
+  const open = (): void => {
+    take();
+    opening = true;
+    bands = undefined;
+    complete = undefined;
+    finish(err(gridError("aborted", "The rows are read again for another reason.")));
   };
   /** Nothing waits any more: the list is read from the start. */
   const drop = (): void => {
     forget(take());
     taken = undefined;
+    opening = false;
+    exact = new WeakSet();
     bands = undefined;
+    complete = undefined;
     finish(err(gridError("aborted", "The rows are read again for another reason.")));
   };
 
@@ -359,7 +380,10 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const flat = scope === "root" && !query.isGrouped();
     const offset = (init.block ?? 0) * blockSize;
     /** The app asked for the newest rows: they need not fit those on screen. */
-    const refreshes = isRestart(init.reason) || taken !== undefined;
+    const { reason } = init;
+    // After an apply the moved blocks are read again. That confirms the list, it is no newer one.
+    const confirms = reason.kind === "invalidate" && reason.source === "row";
+    const refreshes = taken !== undefined || (isRestart(reason) && !confirms);
     const isFresh = (): boolean => !(query.isGrouped() ? deps.groups.hasRoot() : fetch.hasData());
     let tries = 1;
     let at = frame;
@@ -371,7 +395,6 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         // The answer has these changes, and there is no list to keep.
         forget(waiting);
         waiting.log = [];
-        waiting.implied = 0;
         waiting.gone.clear();
         certain = true;
         clearedAt = fetch.stamp();
@@ -411,10 +434,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         o.onStart?.();
         return finishPage(await ask(start()), ask);
       };
-      // Without an up-to-date row on screen there is no list that it has to fit.
-      const isReady = ({ state }: { readonly state: string }): boolean => state === "ready";
-      const scoped = blocksNow().blocks(init.queryKey, scope as "root");
-      const reread = refreshes || !(scope === "root" ? scoped : [{ state: "ready" }]).some(isReady);
+      const reread = refreshes || isFresh();
       const known = sizeOf(scope);
       let { value } = answer;
       const count = countOf(value);
@@ -445,18 +465,18 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
 
       // Changes that came while the answer did may be in it or not.
       const late = waiting.log.slice(flat ? logged : waiting.log.length);
-      const exact = known !== undefined && count !== undefined;
+      const counted = known !== undefined && count !== undefined;
       const size = (known ?? 0) + hidden;
       const growth = growthOf(log);
       const fits = (n: number): boolean => count === size + growth + growthOf(late.slice(0, n));
       const touches = late.some((change) => firstPlaceOf(change) < place.to);
-      const sure = !touches || (!reread && exact && fits(0) && !late.some((_, i) => fits(i + 1)));
+      const sure = !touches || (!reread && counted && fits(0) && !late.some((_, i) => fits(i + 1)));
       if (readAt < clearedAt || (late.length > 0 && (reread || !sure))) {
         if (tries < MAX_TRIES) return again();
         if (!reread) return refuse();
         lose();
       }
-      if (!reread && exact && ![undefined, ...late].some((_, i) => fits(i))) return refuse();
+      if (!reread && counted && ![undefined, ...late].some((_, i) => fits(i))) return refuse();
 
       // The page as the list has it.
       if (logged > 0) {
@@ -467,12 +487,16 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
           lose();
         } else {
           const own: TRow[] = [];
+          let asked = 0;
           for (const item of items) {
             if (!isMovedAway(item)) {
               own.push(item);
               continue;
             }
-            const row = await findMoved(log, item.movedAway, range, ask);
+            const row =
+              (asked += 1) > MAX_MOVED
+                ? undefined
+                : await findMoved(log, item.movedAway, range, ask);
             if (at !== frame) return answer;
             if (row === undefined) return refuse();
             own.push(row);
@@ -480,12 +504,10 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
           rows = own;
         }
       }
+      const exactly = count !== undefined && ctx.adapter().capabilities.totalCount === "exact";
       let shown = count;
-      if (
-        exact ||
-        (reread && count !== undefined && ctx.adapter().capabilities.totalCount === "exact")
-      ) {
-        shown = exact && !reread ? known : count! - growth;
+      if (counted || (reread && exactly)) {
+        shown = counted && !reread ? known : count! - growth;
         if (newer && flat) {
           cap ??= known;
           hidden = Math.max(0, shown - (cap ?? shown));
@@ -494,36 +516,49 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         if (value.kind === "flat") rows = rows.slice(0, Math.max(0, shown - offset));
       } else if (waiting.log.length > 0) shown = undefined; // an estimate of another list
 
-      // Loaded rows show once, and none of them is past the end.
-      if (!reread) {
-        const { queryKey } = init;
-        const ids =
-          value.kind === "flat"
-            ? rows.map(getRowId)
-            : value.groups.map(
-                ({ path }) =>
-                  `\u0000group:${encodePathKey(path.map((p) => ({ field: String(p.field), value: p.key })))}`,
-              );
+      const { queryKey } = init;
+      const ids =
+        value.kind === "flat"
+          ? rows.map(getRowId)
+          : value.groups.map(
+              ({ path }) =>
+                `\u0000group:${encodePathKey(path.map((p) => ({ field: String(p.field), value: p.key })))}`,
+            );
+      if (reread) {
+        // Pages that differ in the count, or have a row in two places, are of different moments.
+        const total = shown === undefined ? undefined : shown + hidden;
+        const pages = told.get(scope) ?? { count: total, places: new Map<string, number>() };
+        told.set(scope, pages);
+        if (taken && exactly && pages.count !== total) torn = true;
+        ids.forEach((id, i) => {
+          if (taken && (pages.places.get(id) ?? offset + i) !== offset + i) torn = true;
+          pages.places.set(id, offset + i);
+        });
+      } else {
+        // Loaded rows show once, and none of them is past the end.
         const blocks = blocksNow();
-        const isOther = ({ block }: ReturnType<typeof blocks.locate>[number]): boolean =>
-          block.state === "ready" && block.key.queryKey === queryKey;
-        const short = !exact && ids.length < range.limit && value.nextCursor === undefined;
+        const isElsewhere = (id: string, i: number): boolean =>
+          blocks
+            .locate(id)
+            .some(
+              ({ block, index }) =>
+                block.key.queryKey === queryKey &&
+                isOwn(block) &&
+                !(flat && block.start + index === offset + i),
+            );
+        const short = !counted && ids.length < range.limit && value.nextCursor === undefined;
         const past = offset + ids.length;
+        const isPast = ({ state, key, rows: own }: Block<unknown>): boolean =>
+          state === "ready" && own.length > 0 && key.blockIndex * blockSize >= past;
         if (
-          ids.some((id) => blocks.locate(id).some(isOther)) ||
-          (short &&
-            blocks
-              .blocks(queryKey, scope as "root")
-              .some(
-                ({ state, key, rows: own }) =>
-                  state === "ready" && own.length > 0 && key.blockIndex * blockSize >= past,
-              ))
+          ids.some(isElsewhere) ||
+          (short && blocks.blocks(queryKey, scope as "root").some(isPast))
         ) {
           return refuse();
         }
       }
 
-      const keeps = flat && !refreshes && init.reason.kind === "window";
+      const keeps = flat && !refreshes && (confirms || reason.kind === "window");
       const { pinnedTop, pinnedBottom, totalCount: _, ...rest } = value;
       const own = { ...(pinnedTop && { pinnedTop }), ...(pinnedBottom && { pinnedBottom }) };
       if (bands && !reread && !isEmpty(waiting)) {
@@ -547,9 +582,12 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     return { start, finish: finishPage };
   };
 
-  const stops: DeferredLive<TRow>["stops"] = (isBlank) => {
+  const stops: DeferredLive<TRow>["stops"] = (onScreen) => {
     if (certain || taken) return false;
-    if (isBlank()) readNewer();
+    // Rows that a refresh left behind are of an older list than those next to them.
+    if (onScreen.some((block) => !block || (block.state === "stale" && !exact.has(block)))) {
+      readNewer();
+    }
     return true;
   };
   const readNewer = (): void => {
@@ -589,7 +627,6 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     return [...changed];
   };
 
-  let complete: (() => Applied) | undefined;
   const applyPending = (): Promise<Applied> => {
     if (running) return running.promise;
     if (!ctx.isLive()) {
@@ -597,7 +634,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         err(gridError("lifecycle", "applyPending needs a grid that is running.")),
       );
     }
-    if (!stateNow().stale) return Promise.resolve(ok({ changedRowIds: [] }));
+    const hasError = fetchError() !== undefined;
+    if (!stateNow().stale && !hasError) return Promise.resolve(ok({ changedRowIds: [] }));
     const before = new Map(deps.rows.getLoadedRows().map((row) => [getRowId(row), row]));
     const added = new Set<string>();
     const moved = new Set<string>();
@@ -612,6 +650,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       (a, b) => a.issued - b.issued,
     );
     const again =
+      hasError ||
       !!taken ||
       waiting.reread !== undefined ||
       bandsHeld ||
@@ -621,7 +660,6 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       deps.live.apply(all);
       now.values.clear();
       now.log = [];
-      now.implied = 0;
       now.gone.clear();
       // It is still stale until the rest has landed.
       if (again) now.reread ??= "marked";
@@ -663,8 +701,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       const hasGap = rows
         .slice(Math.max(0, first), last)
         .some((row) => row.kind === "placeholder" && row.state === "loading");
-      const isAsking = blocks.blocks(queryKey ?? "").some(({ state }) => state === "loading");
-      if (hasGap && !isAsking && !failed) readNewer();
+      if (hasGap && !isAsking() && !failed) readNewer();
       return;
     }
     const isTorn = store
@@ -688,6 +725,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       if (mode === "defer") mend();
       return;
     }
+    if (opening && isAsking()) return;
     const error = fetchError();
     const was = taken;
     if (error) {
@@ -697,7 +735,17 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       publish();
       return;
     }
+    if (torn && mended < MAX_TRIES) {
+      mended += 1;
+      torn = false;
+      told = new Map();
+      fetch.refresh("revalidate", { kind: "invalidate", source: "row", detail: "torn" });
+      return;
+    }
+    if (torn) waiting.reread ??= "marked"; // the server never rests: at least it is said
     taken = undefined;
+    opening = false;
+    exact = new WeakSet();
     forget(was);
     if (newer) {
       // The user sees newer rows, but the app has not applied anything.
@@ -710,14 +758,13 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     finish(result);
     // The mode changed meanwhile: nothing waits in `apply` mode.
     if (mode === "defer") mend();
-    else if (waiting.values.size + waiting.log.length > 0) void applyPending();
+    else if (!isEmpty(waiting) && waiting.reread !== "marked") void applyPending();
   };
   /** A refresh leaves no old error behind, so one that is there now is its own, on screen or not. */
   const fetchError = (): GridError | undefined => {
     const { queryState } = store.getSnapshot();
     if (queryState.kind === "error") return queryState.error;
-    const blocks = blocksNow();
-    return blocks.blocks(blocks.currentKey() ?? "").find(({ error }) => error)?.error;
+    return viewBlocks().find(({ error }) => error)?.error;
   };
 
   // ─── Highlights with an end ──────────────────────────────────────────────────
@@ -756,6 +803,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       },
     },
     active: () => mode === "defer",
+    whole: () => taken !== undefined && !opening,
     page,
     stops,
     settled,
@@ -763,7 +811,6 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       // In `apply` mode only behind what still waits: an older value must not come after a newer one.
       if (mode === "apply" && !running && isEmpty(waiting)) return false;
       for (const patch of list) wait(patch);
-      waiting.implied += impliedMoves(list);
       const { values, log } = waiting;
       if (waiting.reread !== "invalidate" && values.size + log.length > maxPending) {
         ctx.events.diagnostic.emit({
@@ -776,17 +823,19 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         });
         readAgain("invalidate");
       } else if (!isEmpty(waiting)) publishSoon();
+      // What failed before is read again, or the newer changes would wait for ever.
+      if (mode === "apply" && !taken) void applyPending();
       return true;
     },
     invalidated() {
-      if (mode === "apply" && !running) return false;
+      if (mode === "apply" && !running && isEmpty(waiting)) return false;
       certain = false;
       readAgain("invalidate");
+      if (mode === "apply" && !taken) void applyPending();
       return true;
     },
     rereads() {
-      if (!isEmpty(waiting) || taken) take();
-      frame += 1;
+      if (mode === "defer" || !isEmpty(waiting) || taken) take();
     },
     retry() {
       if (failed) void applyPending();
@@ -797,8 +846,10 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     reset(kind) {
       if (kind === "query") {
         // Rows kept for an undone query change do not have what waited.
-        if (stateNow().stale) fetch.outdateViews();
-        drop();
+        if (stateNow().stale) {
+          fetch.outdateViews();
+          open();
+        } else drop();
       } else if (kind === "adapter-swap") drop();
       else if (kind === "refresh") bands = undefined;
       publish();
@@ -806,7 +857,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     start() {
       // An adapter that sends patches was not heard: every loaded row is read again.
       if (!ctx.adapter().subscribe) return;
-      drop();
+      if (query.isGrouped() ? deps.groups.hasRoot() : fetch.hasData()) open();
+      else drop();
       publish();
     },
     halt() {

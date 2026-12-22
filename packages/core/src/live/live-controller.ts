@@ -8,7 +8,10 @@ import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchScheduler, GridContext, LiveController } from "../grid/internal/seams";
 import { mergeLastChange } from "../grid/last-change";
 import type { LastChange, LivePatch, PatchObserver } from "./patch";
+import { contradicts } from "./patch-check";
 import { createPatchQueue } from "./patch-queue";
+
+declare const process: { readonly env: Record<string, string | undefined> };
 
 export interface LivePatchQueueOptions {
   maxQueueSize?: number;
@@ -33,7 +36,8 @@ export interface LiveControllerDeps<TRow> {
     isGrouped(): boolean;
     rowKey(): string;
   };
-  readonly fetch: Pick<FetchScheduler<TRow>, "patchRow" | "applyStructural" | "outdateViews">;
+  readonly fetch: Pick<FetchScheduler<TRow>, "patchRow" | "applyStructural" | "outdateViews"> &
+    Partial<Pick<FetchScheduler<TRow>, "cache">>;
   readonly projection: LiveProjection;
   readonly selection: { pruneDeleted(rowId: string): void };
   readonly store: {
@@ -205,6 +209,17 @@ export const createLiveController = <TRow>(
       if (adapterUnsubscribe || !currentAdapter.subscribe) return;
       const observer: PatchObserver<TRow> = {
         onPatches: (patches) => {
+          if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
+            const placeOf = (rowId: string): number | undefined => {
+              const at = fetch.cache?.locate(rowId).at(-1);
+              return at && at.block.start + at.index;
+            };
+            if (!query.isGrouped() && contradicts(patches, placeOf)) {
+              const message =
+                "Live patches contradict each other: an index refers to the list after the patches before it, and a row that only shifts is not a move.";
+              ctx.diagnostics.warn({ kind: "contradicting-patches", message });
+            }
+          }
           if (ctx.deferred?.patches(patches)) return;
           for (const p of patches) patchQueue.enqueue(p);
         },
