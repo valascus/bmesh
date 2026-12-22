@@ -18,6 +18,7 @@ import type { SelectionIdRef } from "./sel";
 import {
   NO_SELECTION,
   peekSelectionHost,
+  rowsChanged,
   selectionHostOf,
   type RangeRun,
   type SelectionHost,
@@ -88,15 +89,12 @@ type Part<TRow> = SelectionIdRef | Gap<TRow>;
 /** What is between the ends, from the anchor on. */
 interface Walk<TRow> {
   readonly parts: readonly Part<TRow>[];
-  readonly gaps: boolean;
   readonly up: boolean;
   readonly capped: RangeCapReason | undefined;
 }
 
 const STALE = { status: "stale-anchor" } as const;
 const failed = (error: GridError) => ({ status: "error", error }) as const;
-const changed = () =>
-  failed(gridError("adapter", "The rows changed while the range was being read."));
 /** Stands for the rest of a range that cannot be read. */
 const CUT: SelectionIdRef = { id: "", parent: null };
 
@@ -141,7 +139,6 @@ const walk = <TRow>(
   /** The last loaded slot of each list. */
   const last = new Map<PathKey, Slot>();
   let gap: Gap<TRow> | undefined;
-  let gaps = false;
   const open = ({ scope, offset, groups = false, counted = true }: Slot, size: number): void => {
     const near = last.get(scope);
     gap = {
@@ -153,7 +150,6 @@ const walk = <TRow>(
       before: near?.offset === offset - 1 ? near.id : undefined,
       after: near?.offset === offset + size ? near.id : undefined,
     };
-    gaps = true;
     parts.push(gap);
   };
   let room = limit;
@@ -163,7 +159,7 @@ const walk = <TRow>(
     if (slot && !(slot.groups && slot.id !== undefined)) {
       if (room === 0) {
         if (same) gap!.cut = true;
-        return { parts, gaps, up, capped: "limit" };
+        return { parts, up, capped: "limit" };
       }
       if (!slot.groups) room -= 1;
     }
@@ -186,7 +182,7 @@ const walk = <TRow>(
     } else if (slot) {
       open(slot, 1);
     }
-    if (i === end) return { parts, gaps, up, capped: undefined };
+    if (i === end) return { parts, up, capped: undefined };
   }
 };
 
@@ -231,6 +227,8 @@ const readGaps = async <TRow>(
   const levels = query.committed().groupBy?.length ?? 0;
   const idsOnly = levels === 0 && adapter.getRowIds !== undefined;
   const childOf = groupTree.child();
+  /** A group, or a row: then `pathKey` is its id. */
+  type Item = Partial<ReturnType<typeof childOf>> & { readonly pathKey: PathKey };
   let requests: number;
   let usable: boolean;
 
@@ -273,7 +271,10 @@ const readGaps = async <TRow>(
           return ok(response.rows.map(ctx.getRowId));
         },
       );
-      if (!answer.ok) throw failed(answer.error);
+      if (!answer.ok) {
+        run.end(answer.error);
+        break;
+      }
       items.push(...answer.value);
       done ||= answer.value.length === 0;
     }
@@ -281,7 +282,7 @@ const readGaps = async <TRow>(
   };
 
   /** The items of a gap, from the first one; clears `usable` when they may be others than it had. */
-  const itemsIn = async (gap: Gap<TRow>): Promise<unknown[]> => {
+  const itemsIn = async (gap: Gap<TRow>): Promise<Item[]> => {
     const { scope, group, groups, size = limit, before, after, cut } = gap;
     /** Where a row around it is now: live patches and answers may have moved it. */
     const place = (id: string | undefined): number | undefined => {
@@ -299,42 +300,43 @@ const readGaps = async <TRow>(
       return [];
     }
     // One more at an end that no loaded row marks: the list may have grown.
-    const got = await page(gap, from - head, head + count + (cut && after === undefined ? 0 : 1));
-    const ids = groups
-      ? got.map((item) => childOf(group, item as GroupRow<TRow>).pathKey)
-      : (got as string[]);
+    const more = cut && after === undefined ? 0 : 1;
+    const got = (await page(gap, from - head, head + count + more)).map(
+      (item): Item =>
+        groups ? childOf(group, item as GroupRow<TRow>) : { pathKey: item as PathKey },
+    );
     const isElsewhere = (id: string): boolean => {
       const at = slotOf(id);
-      if (!at) return false;
-      const isOutside =
-        at.offset <= (place(before) ?? -1) || at.offset >= (place(after) ?? Infinity);
-      return at.scope !== scope || isOutside;
+      return (
+        at !== undefined &&
+        (at.scope !== scope ||
+          at.offset <= (place(before) ?? -1) ||
+          at.offset >= (place(after) ?? Infinity))
+      );
     };
-    const inside = ids.slice(head, after === undefined ? undefined : head + count);
+    const inside = got.slice(head, gap.size === undefined ? undefined : head + count);
     usable &&=
-      (before === undefined || ids[0] === before) &&
-      (after === undefined || ids[head + count] === after) &&
-      (gap.size === undefined || inside.length <= size) &&
-      new Set(inside).size === inside.length &&
-      (groups || inside.every((id) => !run.heard.get(id) && !isElsewhere(id)));
-    return got.slice(head, head + inside.length);
+      got[head - 1]?.pathKey === before &&
+      (gap.size === undefined || (got[head + count]?.pathKey === after && inside.length <= size)) &&
+      new Set(inside.map((item) => item.pathKey)).size === inside.length &&
+      (groups || inside.every(({ pathKey: id }) => !run.heard.get(id) && !isElsewhere(id)));
+    return inside;
   };
 
   const read = async (gap: Gap<TRow>): Promise<readonly SelectionIdRef[]> => {
-    const { scope, group, size } = gap;
+    const { scope, size } = gap;
     requests += Math.ceil((size ?? limit) / maxPageSize) || 1;
     if ((pagination === "cursor" && !idsOnly) || requests > MAX_REQUESTS) return [CUT];
     const items = await itemsIn(gap);
     // Its end is out of reach, and the range comes from there.
     if (size === undefined && up && items.length > limit) return [CUT];
     if (up) items.reverse();
-    if (!gap.groups) return items.map((id) => ({ id: id as string, parent: scope }));
+    if (!gap.groups) return items.map(({ pathKey: id }) => ({ id, parent: scope }));
     const inside: Part<TRow>[] = [];
     let room = limit;
     for (const item of items) {
-      const child = childOf(group, item as GroupRow<TRow>);
-      const { rowCount, childCount, level } = child.group;
-      if (!child.open || rowCount === 0) continue;
+      const { rowCount, childCount, level } = item.group!;
+      if (!item.open || rowCount === 0) continue;
       if (room <= 0) {
         inside.push(CUT);
         break;
@@ -342,8 +344,8 @@ const readGaps = async <TRow>(
       room -= rowCount ?? 1;
       const groups = level + 1 < levels;
       inside.push({
-        scope: child.pathKey,
-        group: child.group,
+        scope: item.pathKey,
+        group: item.group,
         groups,
         from: 0,
         size: (groups ? childCount : rowCount) ?? undefined,
@@ -358,18 +360,18 @@ const readGaps = async <TRow>(
     return end < 0 ? all : all.slice(0, end + 1);
   };
 
-  for (let again = false; !run.broken; again = true) {
+  for (let again = false; !run.error; again = true) {
     requests = 0;
     usable = true;
     run.rows.length = 0;
     const refs = await readAll(found.parts);
-    if (usable && !run.broken && new Set(refs.map((ref) => ref.id)).size === refs.length) {
+    if (usable && new Set(refs.map((ref) => ref.id)).size === refs.length) {
       return finish(refs, found, run, limit);
     }
     if (again) break;
   }
   // An anchor that is not loaded may be somewhere else by now.
-  return run.broken || slotOf(anchorId) ? changed() : STALE;
+  return slotOf(anchorId) ? failed(rowsChanged()) : STALE;
 };
 
 /** The rows between the ends: at once when they are loaded. */
@@ -387,20 +389,17 @@ const resolve = <TRow>(
       ? walk(host, anchor, focus, limit)
       : undefined;
   if (!found) return STALE;
-  if (!found.gaps) return finish(found.parts as SelectionIdRef[], found, run, limit);
+  if (found.parts.every((part) => "id" in part)) return finish(found.parts, found, run, limit);
   const guard = host.guard("resolveRange");
   if (guard && !guard.ok) return failed(guard.error);
   run.wait();
   return Promise.race([
-    readGaps(host, run, found, anchor.rowId, limit).catch(
-      (reason: unknown): RangeResult =>
-        reason instanceof Error
-          ? failed(gridError("adapter", reason.message, reason))
-          : (reason as RangeResult),
+    readGaps(host, run, found, anchor.rowId, limit).catch((reason: unknown) =>
+      run.end(gridError("adapter", String(reason), reason)),
     ),
     // An adapter may never answer, not even to an abort.
     new Promise<void>((given) => run.signal.addEventListener("abort", () => given())),
-  ]).then((result) => (run.error || !result ? failed(run.error!) : result));
+  ]).then((result) => (result && !run.error ? result : failed(run.error!)));
 };
 
 /** Where a data row of the grid is, for {@link resolveRange}; undefined when it is not loaded. */

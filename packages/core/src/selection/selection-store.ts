@@ -57,7 +57,7 @@ import {
   type SelectionPolicy,
   type SerializedSelection,
 } from "./sel";
-import { registerSelectionHost, type RangeRun } from "./selection-host";
+import { registerSelectionHost, rowsChanged, type RangeRun } from "./selection-host";
 
 /** Delay before the requests of the selection (§8.4.6). */
 const ASK_DELAY_MS = 150;
@@ -257,11 +257,11 @@ const createSelectionStore = <TRow>(
     (query.isGrouped() ? groupTree.tree().cache : fetch.cache)
       .locate(id)
       .some(({ block }) => block.state === "ready" && block.key.queryKey === query.rowKey());
-  const setResolving = (on: boolean): void => {
-    const selectionResolving = on || undefined;
-    if (store.getSnapshot().selectionResolving === selectionResolving) return;
-    store.update((s) => ({ ...s, selectionResolving }));
+  const setFlag = (flag: "selectionResolving" | "rangeResolving", on: boolean): void => {
+    const value = on || undefined;
+    if (store.getSnapshot()[flag] !== value) store.update((s) => ({ ...s, [flag]: value }));
   };
+  const setResolving = (on: boolean): void => setFlag("selectionResolving", on);
   /** Captures the rows of new ids and forgets what is known of dropped ones. */
   const retain = (): void => {
     const selection = get();
@@ -323,11 +323,6 @@ const createSelectionStore = <TRow>(
   };
 
   // ─── Shift-range (`range-resolver.ts`) ───────────────────────────────────────
-  const setRanging = (on: boolean): void => {
-    const rangeResolving = on || undefined;
-    if (store.getSnapshot().rangeResolving === rangeResolving) return;
-    store.update((s) => ({ ...s, rangeResolving }));
-  };
   const slotOf = (id: string): Pick<RangeEndpoint, "scope" | "offset"> | undefined => {
     if (query.isGrouped()) return groupTree.tree().slotOfRow(id);
     const at = fetch.cache.locate(id).at(-1);
@@ -350,12 +345,11 @@ const createSelectionStore = <TRow>(
       error: undefined,
       heard: new Map(),
       gone: new Set(),
-      broken: false,
       rows: [],
       wait() {
         const late = (): void => run.end(gridError("network", "The adapter did not answer."));
         stopTimer = deps.tasks.after(RANGE_TIMEOUT_MS, late);
-        if (forGesture) setRanging(true);
+        if (forGesture) setFlag("rangeResolving", true);
       },
       end(error = gridError("aborted", "The range was given up.")) {
         if (!runs.delete(run)) return;
@@ -364,7 +358,7 @@ const createSelectionStore = <TRow>(
         abort.abort();
         if (gesture !== run) return;
         gesture = undefined;
-        setRanging(false);
+        setFlag("rangeResolving", false);
       },
       select(ids, on, from, next = from?.rowId) {
         run.end(); // done: the change below is its own
@@ -395,12 +389,6 @@ const createSelectionStore = <TRow>(
     signal?.addEventListener("abort", () => run.end(), { once: true });
     return run;
   };
-  /** A change of one of these fields can change which rows are in the view, or their order. */
-  const shapesView = (fields: readonly string[]): boolean => {
-    const key = query.rowKey();
-    return !key.includes("|c=|") || fields.some((field) => key.slice(3).includes(field));
-  };
-
   // ─── Count (INV-7) ───────────────────────────────────────────────────────────
   const count = (): SelectionCount => {
     const selection = get();
@@ -668,17 +656,17 @@ const createSelectionStore = <TRow>(
     halt: restartRequests,
     announced(patch) {
       for (const run of runs) {
-        if (!patch || patch.kind === "group-update") run.broken = true;
+        // Anything may be different, and nobody said what.
+        if (!patch || patch.kind === "group-update") run.end(rowsChanged());
         else if (patch.kind === "row-delete") run.gone.add(patch.rowId);
         else {
-          const { rowId } = patch;
-          let shapes = true;
-          if (patch.kind === "cell-update") shapes = shapesView([patch.field]);
-          else if (patch.kind === "row-update") {
-            const [now, before] = [patch.row, patch.previousRow ?? {}] as Record<string, unknown>[];
-            shapes = shapesView(Object.keys(now!).filter((key) => now![key] !== before![key]));
-          }
-          run.heard.set(rowId, shapes || run.heard.get(rowId) === true);
+          // A new value of a field that the query does not name moves no row.
+          const key = query.rowKey();
+          const shapes =
+            patch.kind !== "cell-update" ||
+            !key.includes("|c=|") ||
+            key.slice(3).includes(patch.field);
+          run.heard.set(patch.rowId, shapes || run.heard.get(patch.rowId) === true);
         }
       }
     },

@@ -21,6 +21,10 @@ export type AuxRequest = <T>(
   run: (signal: AbortSignal, reason: FetchReason) => Promise<AdapterResult<T>>,
 ) => Promise<AdapterResult<T>>;
 
+/** Why a range is not selected although every request was answered. */
+export const rowsChanged = (): GridError =>
+  gridError("adapter", "The rows changed while the range was being read.");
+
 /** A Shift-range that is being resolved (`range-resolver.ts`). */
 export interface RangeRun<TRow> {
   /** Aborted when it ends: by a newer gesture, a query change, a stop, or after a time without answer. */
@@ -34,8 +38,6 @@ export interface RangeRun<TRow> {
   readonly heard: Map<string, boolean>;
   /** Rows deleted since the gesture. */
   readonly gone: Set<string>;
-  /** Anything may be different, and nobody said what (an invalidate). */
-  broken: boolean;
   /** Rows that its requests returned, with the time each was sent at (see `noteAnswer`). */
   readonly rows: (readonly [rows: readonly TRow[], since: number])[];
   /** It waits for an answer, for a while: `snapshot.rangeResolving`. */
