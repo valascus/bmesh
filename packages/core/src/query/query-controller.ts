@@ -116,6 +116,8 @@ export interface GridQueryController<TRow>
   /** Emits the initial-state column-filter warnings, once (on the first start). */
   emitInitialWarnings(): void;
   clearInitialWarnings(): void;
+  /** The initial state had column filters that were dropped: its query matches more than it says. */
+  lostFilters(): boolean;
 }
 
 export interface QueryControllerDeps<TRow> {
@@ -508,6 +510,7 @@ export const createQueryController = <TRow>(
     clearInitialWarnings() {
       pendingInitialWarnings = [];
     },
+    lostFilters: () => pendingInitialWarnings.length > 0,
     reset() {},
     dispose() {
       cancelPending();

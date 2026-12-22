@@ -68,9 +68,14 @@ export interface SelectionChangeEvent<TRow> {
   source: "api" | "state" | "patch" | "view-change";
 }
 
-/** A query change dropped a part of the selection (`SelectionPolicy.onQueryChange`, D-11). */
+/**
+ * A part of the selection was dropped: by a query change (`SelectionPolicy.onQueryChange`, D-11), or
+ * because a restored state describes rows of another query. With `ids`: select-all or a ticked group
+ * replaced these ticked rows, which the filter hides, so it does not cover them.
+ */
 export interface SelectionNarrowedEvent {
   readonly dropped: readonly SelectionDroppedPart[];
+  readonly ids?: readonly string[];
 }
 
 /** Selected ids that `materialiseSelection` did not find any more (E-57). */

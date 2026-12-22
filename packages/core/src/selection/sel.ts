@@ -12,12 +12,14 @@ import { canonicalRepr } from "../grid/query-key";
 import {
   ancestorOrSelfKeys,
   decodePathKey,
+  encodePathKey,
   isAncestorKey,
   isSameOrAncestorKey,
   ROOT_PATH_KEY,
   type GroupPath,
   type PathKey,
 } from "../group-tree/path-key";
+import { canonicalFilterKey } from "../query/canonical-key";
 
 // ---------------------------------------------------------------------------------------------
 // Types (master plan §7.1)
@@ -84,8 +86,9 @@ export interface SelectionRangeLayer {
  * - I1 setting a rule at P deletes every rule strictly under P and every include/exclude entry
  *   whose recorded path is P or under P;
  * - I2 a rule equal to its parent's effective mode is not stored;
- * - I3 include ids exist only where the effective rule mode is "none", exclude ids only where
- *   "all" (for ids with a known, non-null path);
+ * - I3 a gesture writes include ids only where the effective rule mode is "none", exclude ids only
+ *   where "all" (for ids with a known, non-null path). An entry stays when its row moves to another
+ *   group, where it may say nothing: a row that comes back is what the user made it;
  * - I4 base/rules are meaningful only under `scope`; include ids are valid under any scope.
  */
 export interface Selection<TRow> {
@@ -162,9 +165,14 @@ export interface SelectionQueryChangeResult<TRow> {
   readonly dropped: readonly SelectionDroppedPart[];
 }
 
-/** JSON form of a selection, without its scope (the view owns the scope) and without the range layer. */
+/** JSON form of a selection, without the range layer. */
 export interface SerializedSelection {
   readonly version: 1;
+  /**
+   * The query a select-all or whole groups were selected in: under any other they are other rows, and
+   * are not restored. Absent for a list of ids, which is valid everywhere (I4).
+   */
+  readonly scope?: QueryScope<unknown>;
   readonly base: "none" | "all";
   readonly groupBy: readonly string[];
   readonly rules: readonly {
@@ -213,11 +221,16 @@ type Draft<TRow> = Omit<Selection<TRow>, "range" | "exceptionsUnverified"> & {
   readonly exceptionsUnverified?: boolean | undefined;
 };
 
-const build = <TRow>({ range, exceptionsUnverified, ...parts }: Draft<TRow>): Selection<TRow> => ({
-  ...parts,
-  ...(range && { range }),
-  ...(exceptionsUnverified && parts.exclude.size > 0 && { exceptionsUnverified: true }),
-});
+const build = <TRow>({ range, exceptionsUnverified, ...parts }: Draft<TRow>): Selection<TRow> => {
+  // Nothing but ids is selected: there is nothing left to except from.
+  const exclude = parts.base === "none" && parts.rules.size === 0 ? EMPTY_IDS : parts.exclude;
+  return {
+    ...parts,
+    exclude,
+    ...(range && { range }),
+    ...(exceptionsUnverified && exclude.size > 0 && { exceptionsUnverified: true }),
+  };
+};
 
 /** The mode of the deepest rule at or above `key`, else the base. */
 const modeAt = (
@@ -539,9 +552,9 @@ export const groupToggleTarget = <TRow>(
  * - "unknown" when base is "all" and `total` is unknown;
  * - "exact" only when `total` (if used) and every rule count are known and read at `totalVersion`,
  *   the exclude ids are verified against the scope (`exceptionsUnverified` unset), and every id
- *   entry provably inverts its effective mode (I3): a known path under "all" for an exclude id (an
- *   unknown path may lie outside the scope), under "none" for an include id when base or rules
- *   could also select it;
+ *   entry is provably counted once: a known path for an exclude id (an unknown one may lie outside
+ *   the scope; under "none" it subtracts nothing), and one under "none" for an include id when base
+ *   or rules could also select it;
  * - else "approximate".
  */
 export const count = <TRow>(
@@ -556,17 +569,15 @@ export const count = <TRow>(
     value += mode === "all" ? (rows ?? 0) : -(rows ?? 0);
     if (rows === null || dataVersion !== totalVersion) exact = false;
   }
-  // Every id entry must be verifiably counted once: a known path whose effective mode it inverts.
-  const check = (ids: ReadonlyMap<string, PathKey | null>, mode: "all" | "none"): void => {
-    value += mode === "all" ? -ids.size : ids.size;
-    for (const p of ids.values()) {
-      if (!exact) return;
-      exact = p !== null && modeAt(s, p) === mode;
-    }
-  };
-  check(s.exclude, "all");
-  if (needsMaterialisation(s)) check(s.include, "none");
-  else value += s.include.size;
+  for (const p of s.exclude.values()) {
+    if (p === null) exact = false;
+    else if (modeAt(s, p) === "none") continue; // its row left the ticked group
+    value -= 1;
+  }
+  value += s.include.size;
+  if (exact && needsMaterialisation(s)) {
+    exact = [...s.include.values()].every((p) => p !== null && modeAt(s, p) === "none");
+  }
   return {
     value: Math.max(0, value),
     precision: unknown ? "unknown" : exact ? "exact" : "approximate",
@@ -705,7 +716,11 @@ export const refreshCounts = <TRow>(
   return rules ? build({ ...s, rules }) : s;
 };
 
-/** Applies paths resolved by `aux:resolve-paths` (master plan §7.1, §8.4.4b); never changes membership. */
+/**
+ * Records where the rows of ids are now (master plan §7.1, §8.4.4b); never changes membership. The
+ * exception of an unticked row that moved to a group that is not selected stays (I3): should the row
+ * come back, or its new group be part of a wider one, it is still unticked.
+ */
 export const repathIds = <TRow>(
   s: Selection<TRow>,
   paths: ReadonlyMap<string, PathKey | null>,
@@ -713,12 +728,8 @@ export const repathIds = <TRow>(
   editIds(
     s,
     ({ include, exclude }) => {
-      for (const [id, path] of paths) {
-        if (include.has(id)) include.set(id, path);
-        // An exclude id that lands under "none" is redundant (unselected either way): dropped for I3.
-        if (path !== null && modeAt(s, path) === "none") exclude.delete(id);
-        else if (exclude.has(id)) exclude.set(id, path);
-      }
+      for (const [id, path] of paths)
+        for (const ids of [include, exclude]) if (ids.has(id)) ids.set(id, path);
     },
     s.range,
   );
@@ -748,11 +759,12 @@ const pruneMissing = <TRow>(
   return { selection: pruned.length > 0 ? removeIds(s, pruned) : s, pruned };
 };
 
-/** JSON form (master plan §7.1). Scope and range layer are not serialised. */
+/** JSON form (master plan §7.1), with the scope of what needs one; the range layer is left out. */
 export const serialize = <TRow>(s: Selection<TRow>): SerializedSelection => {
   const { base, groupBy, rules, include, exclude, exceptionsUnverified } = s;
   return {
     version: 1,
+    ...(needsMaterialisation(s) && { scope: s.scope as QueryScope<unknown> }),
     base,
     groupBy,
     rules: sortedKeys(rules).map((path) => {
@@ -767,50 +779,109 @@ export const serialize = <TRow>(s: Selection<TRow>): SerializedSelection => {
 const byId = ([a]: readonly [string, unknown], [b]: readonly [string, unknown]): number =>
   a < b ? -1 : 1;
 
-/** Parses a serialised selection under `scope` (master plan §7.1); malformed input → `validation`. */
+/** The same query: under it, a select-all and whole groups are the same rows. */
+export const sameScope = <TRow>(
+  { filter: a, ...restA }: QueryScope<TRow>,
+  { filter: b, ...restB }: QueryScope<TRow>,
+): boolean => {
+  const [left, right] = [canonicalFilterKey(a), canonicalFilterKey(b)];
+  return (
+    left.ok &&
+    right.ok &&
+    left.value === right.value &&
+    canonicalRepr(restA) === canonicalRepr(restB)
+  );
+};
+
+/**
+ * Reads a saved selection, of this form or of the one before the scoped model, under the scope it was
+ * saved with. A saved state may come from anywhere: what is not understood is a `validation` error,
+ * never a guess that could select more.
+ */
+export const parse = <TRow>(raw: unknown): AdapterResult<Selection<TRow>> => {
+  const must = <T>(value: unknown, valid: boolean): T => {
+    if (!valid) throw new TypeError(`Unexpected ${String(value)}.`);
+    return value as T;
+  };
+  const text = (value: unknown): string => must(value, typeof value === "string");
+  const mode = (value: unknown): "all" | "none" => must(value, value === "all" || value === "none");
+  const list = <T>(value: unknown, read: (item: unknown) => T): T[] =>
+    must<unknown[]>(value, Array.isArray(value)).map(read);
+  const scopeOf = (value: unknown): QueryScope<TRow> => {
+    const scope = must<QueryScope<TRow>>(
+      value,
+      typeof value === "object" && value !== null && !Array.isArray(value),
+    );
+    return must(scope, canonicalFilterKey(scope.filter).ok);
+  };
+  try {
+    const saved = raw as Record<string, unknown>;
+    if (saved.kind !== undefined) {
+      if (saved.kind === "explicit") return ok(fromIds(list(saved.rowIds, text)));
+      must(saved.kind, saved.kind === "all-matching");
+      const { include: exclude } = fromIds(list(saved.excludedRowIds, text));
+      return ok({ ...selectAll(empty(scopeOf(saved.scope), [])), exclude });
+    }
+    must(saved.version, saved.version === 1);
+    const groupBy = list(saved.groupBy, text);
+    const rules = new Map<PathKey, GroupRule>();
+    for (const rule of list(saved.rules, (item) => item as Record<string, unknown>)) {
+      const key = text(rule.path) as PathKey;
+      const path = decodePathKey(key);
+      // A group of this grouping, written the way the grid writes it, and named once.
+      must(key, path.length > 0 && encodePathKey(path) === key && !rules.has(key));
+      must(
+        key,
+        path.every((part, i) => part.field === groupBy[i]),
+      );
+      const { count: rows, dataVersion } = rule;
+      rules.set(key, {
+        path,
+        mode: mode(rule.mode),
+        count: must(rows, rows === null || (Number.isInteger(rows) && (rows as number) >= 0)),
+        dataVersion: must(dataVersion, typeof dataVersion === "number"),
+      });
+    }
+    const ids = (value: unknown): Map<string, PathKey | null> =>
+      new Map(
+        list(value, (entry) => {
+          const [id, path] = must<unknown[]>(entry, Array.isArray(entry));
+          return [text(id), path === null ? null : (text(path) as PathKey)];
+        }),
+      );
+    const include = ids(saved.include);
+    const exclude = ids(saved.exclude);
+    for (const id of exclude.keys()) must(id, !include.has(id));
+    const base = mode(saved.base);
+    return ok(
+      build({
+        base,
+        scope: base === "all" || rules.size > 0 ? scopeOf(saved.scope) : {},
+        groupBy,
+        rules,
+        include,
+        exclude,
+        exceptionsUnverified: saved.exceptionsUnverified === true,
+      }),
+    );
+  } catch (cause) {
+    return err(gridError("validation", "Invalid saved selection.", cause));
+  }
+};
+
+/**
+ * Parses a serialised selection for `scope` (master plan §7.1). A `validation` error when it is
+ * malformed, or when it describes rows of another scope.
+ */
 export const deserialize = <TRow>(
   raw: SerializedSelection,
   scope: QueryScope<TRow>,
 ): AdapterResult<Selection<TRow>> => {
-  const must = <T>(value: T, valid: boolean): T => {
-    if (!valid) throw new TypeError(String(value));
-    return value;
-  };
-  const text = <T extends string>(value: T): T => must(value, typeof value === "string");
-  const mode = <T extends string>(value: T): T => must(value, value === "all" || value === "none");
-  const ids = (entries: SerializedSelection["include"]): Map<string, PathKey | null> =>
-    new Map(
-      entries.map(([id, path]) => [text(id), path === null ? null : (text(path) as PathKey)]),
-    );
-  try {
-    must(raw.version, raw.version === 1);
-    const rules = raw.rules.map((rule): [PathKey, GroupRule] => {
-      const key = text(rule.path) as PathKey;
-      const { count: rows, dataVersion } = rule;
-      return [
-        key,
-        {
-          path: decodePathKey(key),
-          mode: mode(rule.mode),
-          count: must(rows, rows === null || typeof rows === "number"),
-          dataVersion,
-        },
-      ];
-    });
-    return ok(
-      build({
-        base: mode(raw.base),
-        scope,
-        groupBy: raw.groupBy.map(text),
-        rules: new Map(rules),
-        include: ids(raw.include),
-        exclude: ids(raw.exclude),
-        exceptionsUnverified: raw.exceptionsUnverified,
-      }),
-    );
-  } catch (cause) {
-    return err(gridError("validation", "Invalid serialised selection.", cause));
-  }
+  const parsed = parse<TRow>(raw);
+  if (!parsed.ok) return parsed;
+  return needsMaterialisation(parsed.value) && !sameScope(parsed.value.scope, scope)
+    ? err(gridError("validation", "The selection was saved under another query."))
+    : ok({ ...parsed.value, scope });
 };
 
 export const library: SelectionPolicy = /* @__PURE__ */ Object.freeze({

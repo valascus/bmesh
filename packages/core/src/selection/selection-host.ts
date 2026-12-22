@@ -7,6 +7,7 @@ import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchPriority } from "../fetch/request-scheduler";
 import type { GridApi } from "../grid/grid-api";
+import type { Selection } from "./sel";
 import type { SelectionStoreDeps } from "./selection-store";
 
 export type AuxOp = Extract<FetchReason, { kind: "aux" }>["op"];
@@ -20,14 +21,20 @@ export type AuxRequest = <T>(
 ) => Promise<AdapterResult<T>>;
 
 export interface SelectionHost<TRow> extends SelectionStoreDeps<TRow> {
-  /** The retained or resident row of a selected id. */
+  /** The row kept for a selected id. */
   row(rowId: string): TRow | undefined;
-  /** Counts the refreshes, answers and patches; see `noteAux`. */
-  changes(): number;
+  /** Nothing can have changed that row unheard since it was read. */
+  isCertain(rowId: string): boolean;
+  /** The clock of refreshes, answers and patches: pass it back with an answer asked for now. */
+  now(): number;
   /** The data generation, see `GroupRule.dataVersion`. */
   version(): number;
-  /** Rows of a request sent at `since`: refreshes the retained ones, unless anything changed since. */
-  noteAux(rows: readonly TRow[], since: number): void;
+  /** Rows of a request sent at `since`: taken for each selected id that nothing was heard of since. */
+  noteAnswer(rows: readonly TRow[], since: number): void;
+  /** Ticked ids that an answer to a request sent at `since` says do not exist. */
+  prune(ids: readonly string[], since: number): void;
+  /** Reports the ticked rows of `before` that a wider gesture dropped although the filter hides them. */
+  noteHidden(before: Selection<TRow>): Promise<void>;
 }
 
 /** Keyed by the selection's own method, which every copy of the api carries. */

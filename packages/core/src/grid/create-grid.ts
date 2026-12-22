@@ -357,8 +357,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     guard: (operation) => ensureNotDestroyed() ?? ensureRunning(operation),
     isDestroyed,
   });
-  // A saved select-all is honoured only when the adapter supports it; otherwise it is dropped.
-  selection.change([], initialState?.selection ?? EMPTY_SELECTION_STATE);
+  selection.init(initialState?.selection ?? EMPTY_SELECTION_STATE, query.lostFilters());
 
   // Rows kept outside the cache (INV-8): the selected ids' and the open row's.
   const openRow = () => attachedInteractionOf(api);
@@ -387,7 +386,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     rowPatched: childRows?.patched,
     invalidate(reason, source) {
       if (destroyed) return;
-      selection.countsStale();
+      // A patch of a grouped view: the rows kept for the selection have heard it.
+      selection.countsStale(source === "grouped-row-move");
       fetch.invalidate(reason, source);
     },
     demand: (reason) => fetch.demand(reason),
@@ -427,6 +427,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     store.flushOwed(); // its frame was just cancelled
     viewportTasks.cancelAll();
     selectionTasks.cancelAll();
+    selection.halt();
     viewport.halt();
     fetch.halt();
     childRows?.halt();
@@ -606,6 +607,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       store.notifyViewport();
       // Selection belongs to the old dataset (D-4): clear it (emits selectionChange when non-empty).
       if (options.selection) api.clearSelection();
+      api.setCellRanges([]);
       if (started) {
         live.attach();
         fetch.start();

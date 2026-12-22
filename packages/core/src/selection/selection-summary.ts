@@ -38,6 +38,8 @@ interface Entry<TRow> {
   readonly summary: SelectionSummary;
 }
 interface Cache<TRow> {
+  /** The sums read the values its columns define, and its rows. */
+  readonly adapter: unknown;
   /** Per aggregation set. */
   readonly last: Map<string, Entry<TRow>>;
   readonly local: Map<string, Local<TRow>>;
@@ -47,21 +49,21 @@ interface Cache<TRow> {
 }
 
 const caches = /* @__PURE__ */ new WeakMap<object, Cache<unknown>>();
-const cacheOf = <TRow>(api: GridApi<TRow>): Cache<TRow> => {
+const cacheOf = <TRow>(api: GridApi<TRow>, adapter: unknown): Cache<TRow> => {
   let cache = caches.get(api) as Cache<TRow> | undefined;
-  if (!cache) {
-    cache = { last: new Map(), local: new Map(), matchKey: "", matches: new Map() };
+  if (cache?.adapter !== adapter) {
+    cache = { adapter, last: new Map(), local: new Map(), matchKey: "", matches: new Map() };
     caches.set(api, cache as Cache<unknown>);
   }
-  return cache;
+  return cache as Cache<TRow>;
 };
 
 const keyOf = <TRow>(aggregations: readonly AggregationClause<TRow>[]): string =>
   JSON.stringify(aggregations.map((a) => [a.function, a.field, a.as, a.by]));
 
 /** Changes with the query and with the data: what a cached answer is valid for. */
-const dataKeyOf = <TRow>({ changes, query }: SelectionHost<TRow>): string =>
-  `${changes()}|${query.rowKey()}`;
+const dataKeyOf = <TRow>({ now, query }: SelectionHost<TRow>): string =>
+  `${now()}|${query.rowKey()}`;
 
 /** Adds (or subtracts) partial sums; `undefined` when only a full pass is exact. */
 const merge = (
@@ -142,7 +144,7 @@ const hiddenCountOf = async <TRow>(
 ): Promise<AdapterResult<number | undefined>> => {
   const adapter = host.ctx.adapter();
   if (!adapter.matches) return ok(undefined);
-  const cache = cacheOf(api);
+  const cache = cacheOf(api, adapter);
   const key = dataKeyOf(host);
   if (cache.matchKey !== key) {
     cache.matchKey = key;
@@ -166,8 +168,10 @@ const hiddenCountOf = async <TRow>(
 
 /**
  * Count, hidden count and aggregates of the grid's selection. `source: "loaded"` when every selected
- * row is held by the grid, else the adapter's `summariseSelection`; without that capability the
- * result is a `validation` error, never a partial sum (R-APP-09). While it loads, show
+ * row is held by the grid and was read since the last refresh, else the adapter's
+ * `summariseSelection`. Without that capability, sums over rows from before the refresh are
+ * `approximate`, and a selection that is not held is a `validation` error, never a partial sum
+ * (R-APP-09). While it loads, show
  * {@link peekSelectionSummary}.
  */
 export const getSelectionSummary = async <TRow>(
@@ -177,11 +181,11 @@ export const getSelectionSummary = async <TRow>(
   const found = selectionHostOf(api, "getSelectionSummary");
   if (!found.ok) return found;
   const host = found.value;
-  const cache = cacheOf(api);
+  const adapter = host.ctx.adapter();
+  const cache = cacheOf(api, adapter);
   const key = keyOf(aggregations);
   const selection = api.getSelection();
   const dataKey = dataKeyOf(host);
-  const adapter = host.ctx.adapter();
   const abort = signal ?? new AbortController().signal;
 
   const rows = new Map<string, TRow>();
@@ -191,14 +195,22 @@ export const getSelectionSummary = async <TRow>(
       if (row !== undefined) rows.set(id, row);
     }
   }
-  const isLocal = !needsMaterialisation(selection) && rows.size === selection.include.size;
+  const isLoaded = !needsMaterialisation(selection) && rows.size === selection.include.size;
+  // A row that a refresh did not read again may have another amount by now.
+  const isCertain = isLoaded && [...rows.keys()].every(host.isCertain);
+  const isLocal = isCertain || (isLoaded && !adapter.summariseSelection);
   let base: Omit<SelectionSummary, "hiddenCount">;
   if (isLocal) {
     const previous = cache.local.get(key);
     const columns = valueColumns(adapter.columns);
     const byClause = localAggregates(previous, rows, aggregations, columns);
     cache.local.set(key, { rows, byClause });
-    base = { count: rows.size, precision: "exact", byDimension: byClause.flat(), source: "loaded" };
+    base = {
+      count: rows.size,
+      precision: isCertain ? "exact" : "approximate",
+      byDimension: byClause.flat(),
+      source: "loaded",
+    };
   } else {
     const last = cache.last.get(key);
     if (last?.selection === selection && last.dataKey === dataKey) return ok(last.summary);
@@ -220,10 +232,13 @@ export const getSelectionSummary = async <TRow>(
   const hidden = await hiddenCountOf(api, host, selection, abort);
   if (!hidden.ok) return hidden;
   const summary: SelectionSummary = { ...base, hiddenCount: hidden.value };
-  // A slow answer never replaces the summary of a newer selection.
-  if (api.getSelection() === selection && dataKeyOf(host) === dataKey) {
-    cache.last.set(key, { selection, dataKey, summary });
+  if (dataKeyOf(host) !== dataKey) {
+    // The answer is about the data before the last change (DV-05-23).
+    const { precision } = summary;
+    return ok({ ...summary, precision: precision === "exact" ? "approximate" : precision });
   }
+  // A slow answer never replaces the summary of a newer selection.
+  if (api.getSelection() === selection) cache.last.set(key, { selection, dataKey, summary });
   return ok(summary);
 };
 
@@ -235,9 +250,9 @@ export const peekSelectionSummary = <TRow>(
   api: GridApi<TRow>,
   { aggregations }: Pick<SelectionSummaryOptions<TRow>, "aggregations">,
 ): { readonly summary: SelectionSummary; readonly stale: boolean } | undefined => {
-  const last = cacheOf(api).last.get(keyOf(aggregations));
+  const host = peekSelectionHost(api);
+  const last = host && cacheOf(api, host.ctx.adapter()).last.get(keyOf(aggregations));
   if (!last) return undefined;
-  const stale =
-    last.selection !== api.getSelection() || last.dataKey !== dataKeyOf(peekSelectionHost(api)!);
+  const stale = last.selection !== api.getSelection() || last.dataKey !== dataKeyOf(host);
   return { summary: last.summary, stale };
 };

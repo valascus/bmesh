@@ -119,6 +119,8 @@ export const createGridExport = <TRow>(deps: GridExportDeps<TRow>): GridExport<T
           const selectionPayload = deps.selectionPayload();
           if (!selectionPayload.ok) return selectionPayload;
           Object.assign(request, selectionPayload.value);
+          // A ticked row is exported whether or not the filter shows it: the count counts it (§7.17).
+          if (request.selection?.kind === "explicit") delete request.filter;
         }
 
         const exportReason: FetchReason = { kind: "aux", op: "export" };

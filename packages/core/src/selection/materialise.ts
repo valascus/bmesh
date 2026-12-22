@@ -2,7 +2,7 @@ import { err, gridError, type AdapterResult, type GridError } from "../adapter/e
 import type { Query } from "../adapter/query";
 import { pageRange } from "../fetch/cursor-walk";
 import type { GridApi } from "../grid/grid-api";
-import { removeIds, toFilter } from "./sel";
+import { toFilter } from "./sel";
 import { selectionHostOf } from "./selection-host";
 
 export interface MaterialiseOptions {
@@ -29,7 +29,7 @@ export const materialiseSelection = async <TRow>(
   const found = selectionHostOf(api, "materialiseSelection");
   if (!found.ok) return { status: "error", error: found.error };
   const host = found.value;
-  const since = host.changes();
+  const since = host.now();
   const selection = api.getSelection();
   const filter = toFilter(selection);
   if (filter.kind === "false") return { status: "ready", rows: [] };
@@ -80,16 +80,11 @@ export const materialiseSelection = async <TRow>(
     if (result.value.done) break;
   }
   if (rows.length > limit) return { status: "over-limit", limit };
-  host.noteAux(rows, since);
-  if (selection.include.size > 0) {
-    const returned = new Set(rows.map((row) => api.getRowId(row)));
-    // Ids that were deselected meanwhile are not reported.
-    const { include } = api.getSelection();
-    const ids = [...selection.include.keys()].filter((id) => !returned.has(id) && include.has(id));
-    if (ids.length > 0) {
-      api.setSelection(removeIds(api.getSelection(), ids));
-      host.ctx.events.selectionPruned.emit({ ids });
-    }
-  }
+  host.noteAnswer(rows, since);
+  const returned = new Set(rows.map((row) => api.getRowId(row)));
+  host.prune(
+    [...selection.include.keys()].filter((id) => !returned.has(id)),
+    since,
+  );
   return { status: "ready", rows };
 };

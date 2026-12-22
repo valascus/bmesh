@@ -51,7 +51,7 @@ export interface ApplyStateDeps<TRow> {
     LegacyProjection<TRow>,
     "expandedDetail" | "assignExpandedDetail" | "republish" | "pinnedTop" | "pinnedBottom"
   >;
-  readonly selection: Pick<ScopedSelectionStore<TRow>, "save" | "change">;
+  readonly selection: Pick<ScopedSelectionStore<TRow>, "save" | "read" | "change">;
   readonly store: {
     getSnapshot(): GridSnapshot<TRow>;
     update(updater: (s: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
@@ -91,7 +91,7 @@ export const createApplyState = <TRow>(
     if (!aggregationValidation.ok) return aggregationValidation;
     // A select-all restore with a missing capability is NOT rejected here: per design §5 Phase 12
     // edge c a state/URL restore must be resilient and clears the selection instead
-    // (`selection.restore` below). `setSelection` remains a hard validation
+    // (`selection.change` below). `setSelection` remains a hard validation
     // reject because it is programmatic misuse.
     const refs = extractStateRefs(state);
     const verify = columns.normalizeFor(ctx.adapter().columns, refs);
@@ -219,6 +219,13 @@ export const createApplyState = <TRow>(
       capabilities: ctx.capabilities(),
     });
     if (!processed.ok) return processed;
+    // A patch without `selection` is a query change like any other: the policy decides.
+    const saved =
+      effectiveState.selection === undefined ||
+      (opts?.partial === true && !Object.hasOwn(state, "selection"))
+        ? undefined
+        : selection.read(effectiveState.selection);
+    if (saved && !saved.ok) return saved;
     const previousSort = query.desired().sort;
     const previousGroupBy = query.desired().groupBy;
     const previousAggregations = query.desired().aggregations;
@@ -245,13 +252,12 @@ export const createApplyState = <TRow>(
       deps.fetch.noteReason({ kind: "query-changed", facets: commit.facets });
       deps.resetData("query", { fromApplyState: true });
     }
-    // A patch without `selection` is a query change like any other: the policy decides. A saved
-    // selection that cannot be kept is cleared (tagged 'view-change' rather than 'state').
+    // Of a saved selection that belongs to another query, or whose filter was dropped, only the
+    // ticked ids are kept (tagged 'view-change' rather than 'state').
     const announceSelection = selection.change(
       commit.facets,
-      opts?.partial === true && !Object.hasOwn(state, "selection")
-        ? undefined
-        : effectiveState.selection,
+      saved?.value,
+      processed.value.warnings.length > 0,
     );
     store.update((s) => {
       const next: GridSnapshot<TRow> = {

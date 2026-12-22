@@ -10,7 +10,8 @@ const nothing = (): void => {};
 
 /**
  * The model of a grid created without `selection`: nothing is ever selected. The methods that return a
- * result say why; the others emit one development warning per grid.
+ * result say why, and so do an export of the selection and `applyState` with one; the others, and an
+ * initial state with a selection, emit one development warning per grid.
  */
 export const noSelection: SelectionModel = {
   create({ ctx }) {
@@ -23,16 +24,29 @@ export const noSelection: SelectionModel = {
           message: NO_SELECTION,
         });
     }
+    /** A saved selection that selects something is not dropped in silence. */
+    const selects = (saved: unknown): boolean => {
+      const { base, kind, rules, include, rowIds } = (saved ?? {}) as Record<string, unknown>;
+      return (
+        base === "all" ||
+        kind === "all-matching" ||
+        [rules, include, rowIds].some((list) => Array.isArray(list) && list.length > 0)
+      );
+    };
     return {
       save: () => EMPTY_SELECTION_STATE,
       start: nothing,
+      halt: nothing,
       countsStale: nothing,
       noteRows: nothing,
       notePatch: nothing,
       noteGroups: nothing,
       onQueryCommitted: nothing,
+      read: (raw) =>
+        selects(raw) ? err(gridError("validation", NO_SELECTION)) : ok(nothingSelected()),
+      init: (raw) => void (selects(raw) && ignored()),
       change: () => nothing,
-      exportPayload: () => ok({ selection: { kind: "explicit", rowIds: [] } }),
+      exportPayload: () => err(gridError("validation", NO_SELECTION)),
       api: {
         getSelection: nothingSelected,
         getSelectionCount: () => ({ value: 0, precision: "exact" }),

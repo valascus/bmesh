@@ -7,8 +7,10 @@ import { selectionHostOf } from "./selection-host";
 /**
  * A click on a group's checkbox (master plan §8.4.3): selects or deselects every row of the group,
  * loaded or not. `mode` defaults to the target of `SelectionPolicy.groupToggleFromPartial` (OD-11).
- * `groupId` is the row id of a loaded group row. Sends no request. An error while
- * `snapshot.selectionResolving` is set: group checkboxes are disabled then (§8.4.4b).
+ * `groupId` is the row id of a loaded group row. An error while `snapshot.selectionResolving` is set:
+ * group checkboxes are disabled then (§8.4.4b). A ticked group covers its rows in the current query:
+ * rows of it that were ticked before and that the filter hides are dropped (I1), and
+ * `events.selectionNarrowed` names them, after one `matches` request when some may be hidden.
  */
 export const toggleGroupSelection = <TRow>(
   api: GridApi<TRow>,
@@ -33,11 +35,8 @@ export const toggleGroupSelection = <TRow>(
   const node = { pathKey, rowCount: rowCount ?? null, dataVersion: current ? version() : -1 };
   const selection = api.getSelection();
   const { groupToggleFromPartial } = api.getSelectionPolicy();
-  return api.setSelection(
-    setGroup(
-      selection,
-      node,
-      mode ?? groupToggleTarget(selection, node.pathKey, groupToggleFromPartial),
-    ),
-  );
+  const target = mode ?? groupToggleTarget(selection, node.pathKey, groupToggleFromPartial);
+  const result = api.setSelection(setGroup(selection, node, target));
+  if (target === "all") void host.value.noteHidden(selection);
+  return result;
 };

@@ -27,7 +27,9 @@ export interface ExportRequest<TRow> {
   aggregations?: readonly AggregationClause<TRow>[];
   /**
    * The selection when it is a list of ids, or every match except some. For all-matching the
-   * matched set is `request.filter`. Absent when `selectionFilter` describes it.
+   * matched set is `request.filter`. With a list of ids there is no `filter`: ticked rows that the
+   * grid's filter hides are part of the selection, and of its count. Absent when `selectionFilter`
+   * describes it.
    */
   selection?: ExportSelectionPayload;
   /** Default false: pinned rows are excluded unless explicitly requested. */
