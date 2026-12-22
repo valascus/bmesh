@@ -757,11 +757,16 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   }
 };
 
+/** Seeds beyond the usual ones that found a bug once. */
+const FOUND = [865, 944, 1292, 1990, 4409, 5487, 5795];
+
 describe("T-ED-13 random edits, answers, patches and views against a model", () => {
   for (const live of [false, true]) {
     it(`after every step an unmarked cell is the server's (${live ? "live" : "polled"})`, async () => {
       const seeds =
-        ONE === undefined ? Array.from({ length: RUNS }, (_, i) => i + 1) : [Number(ONE)];
+        ONE === undefined
+          ? [...FOUND, ...Array.from({ length: RUNS }, (_, i) => i + 1)]
+          : [Number(ONE)];
       for (const seed of seeds) expect(await run(seed, live)).toEqual([]);
     });
   }

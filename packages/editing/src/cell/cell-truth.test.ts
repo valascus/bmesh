@@ -637,6 +637,27 @@ describe("patches that wait for the editor", () => {
     }
   });
 
+  it("T-ED-15 one that waited in a grouped view does not overwrite what was read or said since", async () => {
+    const h = await mountCells({ rows: 3, live: true });
+    const due = (value: string): void => {
+      const before = h.server.rows[0]!;
+      h.server.rows[0] = { ...before, due: value };
+      h.emit([{ kind: "row-update", rowId: "r0", row: h.server.rows[0], previousRow: before }]);
+    };
+    h.api.setGroupBy([{ field: "status" }] as never);
+    h.api.expandAllGroups();
+    await h.settle();
+    save(h, "r0", "name", "x");
+    due("2027-01-01"); // waits: it would read the groups again under the save
+    h.api.setGroupBy([]);
+    await h.settle();
+    due("2027-02-02");
+    await h.settle();
+    h.saves[0]!.fail(gridError("validation", "no"));
+    await h.settle();
+    expect(h.api.getRow("r0")?.due).toBe("2027-02-02");
+  });
+
   it("T-ED-15 too many of them are replaced by one refresh", async () => {
     const h = await mountCells({ rows: 6, live: true });
     h.edit("r0", "amount", "9");
