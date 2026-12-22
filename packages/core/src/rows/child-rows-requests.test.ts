@@ -4,45 +4,10 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { createRequestScheduler } from "../fetch/request-scheduler";
-import { open, type Config, type Item } from "../fetch/soak.harness";
 import { createGrid } from "../grid/create-grid";
-import type { CreateGridOptions } from "../grid/grid-api";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { childRows } from "./child-rows";
-
-const parents = (count: number, lines = 2): Partial<Item>[] =>
-  Array.from({ length: count }, () => ({ childCount: lines, lineValue: 1 }));
-
-const start = async (
-  rows: readonly Partial<Item>[],
-  config: Partial<Config> = {},
-  options: Partial<CreateGridOptions<Item>> = {},
-) => {
-  const view = await open(rows, { lines: true, ...config }, { childRows: childRows(), ...options });
-  const { grid, log, server } = view;
-  return {
-    ...view,
-    toggle(id: string) {
-      server.opened.add(id);
-      expect(grid.toggleChildren(id).ok).toBe(true);
-    },
-    /** Requests for lines, as `parent` or `parent aborted`. */
-    asked: (): string[] =>
-      log
-        .filter((r) => r.reason?.kind === "row-children")
-        .map((r) => `${r.path.slice("children:".length)}${r.aborted ? " aborted" : ""}`),
-    under: (id: string): string[] =>
-      grid
-        .getSnapshot()
-        .rows.flatMap((r) => (r.kind === "child" && r.parentRowId === id ? [r.rowId] : [])),
-    patch(id: string, change: Partial<Item>) {
-      const row = server.rows.find((r) => r.id === id)!;
-      const next = { ...row, ...change };
-      server.rows[server.rows.indexOf(row)] = next;
-      server.emit([{ kind: "row-update", rowId: id, row: next, previousRow: row }]);
-    },
-  };
-};
+import { line, parents, start } from "./child-rows.harness";
 
 describe("child rows are opt-in", () => {
   it("T-TR-08 without the option, asking for the state warns once, on the console and to subscribers", () => {
@@ -133,7 +98,7 @@ describe("requests for child rows", () => {
     toggle("r0");
     await clock.run(500);
     expect(asked()).toEqual(["r0 aborted", "r0"]);
-    expect(under("r0")).toEqual(["r0/1", "r0/2"]);
+    expect(under("r0")).toEqual([line("r0", 1), line("r0", 2)]);
     grid.destroy();
   });
 
@@ -149,7 +114,7 @@ describe("requests for child rows", () => {
     net.ms = 20;
     await scroll(0);
     expect(asked()).toEqual(["r1 aborted", "r1"]);
-    expect(under("r1")).toEqual(["r1/1", "r1/2"]);
+    expect(under("r1")).toEqual([line("r1", 1), line("r1", 2)]);
 
     net.ms = 2000;
     toggle("r2");
@@ -187,10 +152,10 @@ describe("requests for child rows", () => {
       server.rows[0] = { ...server.rows[0]!, lineValue: 7 };
       grid[how]();
       await clock.run(60);
-      expect(under("r0")).toEqual(["r0/1", "r0/2"]);
-      expect(grid.getCellValue("r0/1", "v")).toBe(10);
+      expect(under("r0")).toEqual([line("r0", 1), line("r0", 2)]);
+      expect(grid.getCellValue(line("r0", 1), "v")).toBe(10);
       await clock.run(1000);
-      expect(grid.getCellValue("r0/1", "v")).toBe(70);
+      expect(grid.getCellValue(line("r0", 1), "v")).toBe(70);
       expect(asked()).toEqual(["r0", "r0"]);
       grid.destroy();
     },
@@ -221,7 +186,7 @@ describe("requests for child rows", () => {
       grid.refresh();
       await clock.run(60);
     }
-    expect(under("r0")).toEqual(["r0/1", "r0/2"]);
+    expect(under("r0")).toEqual([line("r0", 1), line("r0", 2)]);
     grid.destroy();
   });
 
@@ -247,7 +212,7 @@ describe("requests for child rows", () => {
 
     patch("r0", { childCount: 1 });
     await clock.run(500);
-    expect(under("r0")).toEqual(["r0/1"]);
+    expect(under("r0")).toEqual([line("r0", 1)]);
     grid.destroy();
   });
 
@@ -258,7 +223,7 @@ describe("requests for child rows", () => {
     await clock.run(20);
     patch("r0", { childCount: 2 });
     await clock.run(500);
-    expect(under("r0")).toEqual(["r0/1", "r0/2"]);
+    expect(under("r0")).toEqual([line("r0", 1), line("r0", 2)]);
     expect(asked()).toEqual(["r0", "r0"]);
     grid.destroy();
   });
@@ -285,7 +250,7 @@ describe("requests for child rows", () => {
     server.rows[1] = { ...row, pos: 4.5 };
     server.emit([{ kind: "row-move", rowId: "r1", fromIndex: 1, toIndex: 4 }]);
     await clock.run(500);
-    expect(shown().slice(3, 8)).toEqual(["r4", "r1", "r1/1", "r1/2", "r5"]);
+    expect(shown().slice(3, 8)).toEqual(["r4", "r1", line("r1", 1), line("r1", 2), "r5"]);
     server.rows = server.rows.filter((r) => r.id !== "r1");
     server.emit([{ kind: "row-delete", rowId: "r1", row, index: 4 }]);
     await clock.run(500);

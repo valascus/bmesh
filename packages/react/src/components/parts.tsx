@@ -26,7 +26,7 @@ import {
 } from "react";
 import { effectiveLayout } from "../columns/money-floor";
 import {
-  formatMessage,
+  formatGridMessage,
   geometryOf,
   type GridApi,
   type GridQueryState,
@@ -712,7 +712,7 @@ const Footer = <TRow,>({
   const count = chrome.totalCount ?? chrome.rowCount;
   const content =
     renderFooter?.(context) ??
-    formatMessage(
+    formatGridMessage(
       chrome.messages,
       "footer.count",
       chrome.locale ?? "en-US",

@@ -1,15 +1,15 @@
-import { defaultMessages, resolveMessage } from "@bmesh/core";
+import { gridMessages, resolveGridMessage } from "@bmesh/core";
 import type {
-  BMeshMessageKey,
   BMeshMessages,
+  GridMessageKey,
   RangeSelection,
   Selection,
   SortClause,
 } from "@bmesh/core";
 
 // Sourced from the core catalog so the inline announcements cannot drift from the defaults.
-export const blockedCopyAnnouncement: string = defaultMessages["grid.copyBlocked"];
-export const emptyCopyAnnouncement: string = defaultMessages["grid.copyEmpty"];
+export const blockedCopyAnnouncement: string = gridMessages["grid.copyBlocked"];
+export const emptyCopyAnnouncement: string = gridMessages["grid.copyEmpty"];
 
 export type AnnouncementKey =
   | "grid.loading"
@@ -47,10 +47,10 @@ export type LiveAnnouncement<TRow> =
 
 const message = (
   messages: BMeshMessages | undefined,
-  key: BMeshMessageKey,
+  key: GridMessageKey,
   count?: number,
   locale = "en-US",
-): string => resolveMessage(messages ?? {}, key, locale, count);
+): string => resolveGridMessage(messages ?? {}, key, locale, count);
 
 const interpolate = (template: string, values: Readonly<Record<string, string | number>>): string =>
   template.replace(/\{([a-zA-Z]+)\}/g, (match, key: string) => {

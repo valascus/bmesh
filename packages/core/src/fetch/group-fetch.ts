@@ -319,6 +319,13 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
         blockSize: tree.blockSize,
         expectedCount: fromParent(scope),
       },
+      problem(answer) {
+        if (answer.kind !== "grouped") return undefined;
+        const field = tree.getGroupBy()[pathKeyDepth(scope)];
+        return answer.groups.some((group) => group.field !== field)
+          ? `Adapter returned other groups than of "${field}".`
+          : undefined;
+      },
       apply,
       fail,
       landed: deps.landed,

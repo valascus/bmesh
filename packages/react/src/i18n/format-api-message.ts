@@ -1,5 +1,5 @@
-import { formatMessage } from "@bmesh/core";
-import type { BMeshMessageKey, BMeshMessages, MessageParams } from "@bmesh/core";
+import { formatGridMessage } from "@bmesh/core";
+import type { GridMessageKey, BMeshMessages, MessageParams } from "@bmesh/core";
 
 interface ApiWithSnapshot {
   readonly getSnapshot?: () => { readonly messages?: BMeshMessages; readonly locale?: string };
@@ -11,9 +11,9 @@ interface ApiWithSnapshot {
  */
 export const formatApiMessage = (
   api: ApiWithSnapshot | undefined,
-  key: BMeshMessageKey,
+  key: GridMessageKey,
   params?: MessageParams,
 ): string => {
   const snapshot = api?.getSnapshot?.();
-  return formatMessage(snapshot?.messages, key, snapshot?.locale ?? "en-US", params);
+  return formatGridMessage(snapshot?.messages, key, snapshot?.locale ?? "en-US", params);
 };

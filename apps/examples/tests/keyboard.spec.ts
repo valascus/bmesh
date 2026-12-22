@@ -216,6 +216,8 @@ test("T-KB-10 focused row retained across a far wheel scroll", async ({ page }) 
 });
 
 test("T-KB-01 one tab stop in Firefox (tabIndex=-1 Body scroller)", async ({ baseURL }) => {
+  // Starting a second browser is most of this test: on a busy machine it alone takes 30 s.
+  test.setTimeout(120_000);
   let server;
   try {
     server = await firefox.launchServer();

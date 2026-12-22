@@ -5,7 +5,13 @@ import { isTruncateColumn } from "../../interactions/truncation-tooltip";
 import { ROW_CLIP_ATTR } from "../../rendering/row-composer";
 import { FITS_ATTR, fitKeyOf, type CellFit } from "../../rendering/cell-fit";
 import type { BodyContextValue } from "./virtual-row";
-import { columnTypeOf, CustomCell, FLASH_DURATION_MS, isComponentColumn } from "./custom-cell";
+import {
+  columnTypeOf,
+  CustomCell,
+  FLASH_DURATION_MS,
+  isComponentColumn,
+  treeText,
+} from "./custom-cell";
 import { renderChevron } from "./child-rows";
 import type { TreeInfo } from "@bmesh/core";
 
@@ -44,6 +50,13 @@ const hostCellAttrs = <TRow,>(column: NormalizedColumn<TRow>, ariaColIndex: numb
   "data-bmesh-truncate": isTruncateColumn(column) ? "" : undefined,
   [HOST_TEXT_ATTR]: "",
 });
+
+/**
+ * One owner per element (DV-04-45): what is inside an element is React's, or the row writer's, for as
+ * long as it lives. A cell that changes hands gets a new element, so its React key names the owner:
+ * the column id alone is React's, with this prefix the writer's.
+ */
+const WRITTEN = "text:";
 
 /** React draws the component cells and the cell of the chevron; the row draws the others. */
 const isReactCell = <TRow,>(ctx: BodyContextValue<TRow>, column: NormalizedColumn<TRow>): boolean =>
@@ -85,15 +98,6 @@ export const renderPaneCells = <TRow,>(
       );
     }
     const isTreeCell = column.id === ctx.treeColumnId;
-    const chevron = isTreeCell
-      ? renderChevron({
-          api: ctx.api,
-          rowId,
-          tree,
-          locale: ctx.locale,
-          messages: ctx.messages,
-        })
-      : null;
     if (isComponentColumn(column, ctx.registry)) {
       const cell = (
         <CustomCell
@@ -110,17 +114,13 @@ export const renderPaneCells = <TRow,>(
           messages={ctx.messages}
           actionsDisplayMax={ctx.actionsDisplayMax}
           requestConfirm={ctx.requestConfirm}
+          tree={isTreeCell ? (tree ?? "none") : undefined}
         />
       );
       // Component cells keep a positioner in the main pane, so a column move/resize re-positions
       // them without re-rendering the app renderer. Host cells are positioned directly.
-      return pane === "main" || isTreeCell ? (
-        <div
-          key={column.id}
-          className={isTreeCell ? "bmesh-cell-positioner bmesh-tree-cell" : "bmesh-cell-positioner"}
-          style={style}
-        >
-          {chevron}
+      return pane === "main" ? (
+        <div key={column.id} className="bmesh-cell-positioner" style={style}>
           {cell}
         </div>
       ) : (
@@ -131,7 +131,7 @@ export const renderPaneCells = <TRow,>(
       // The row writes the text into the inner element, beside the chevron.
       return (
         <div
-          key={column.id}
+          key={`${WRITTEN}tree:${column.id}`}
           role="gridcell"
           aria-colindex={ariaColIndex}
           className="bmesh-cell bmesh-tree-cell"
@@ -139,19 +139,20 @@ export const renderPaneCells = <TRow,>(
           data-bmesh-column-id={column.id}
           data-bmesh-column-type={type}
         >
-          {chevron}
-          <span
-            className="bmesh-tree-text"
-            data-bmesh-text-of={column.id}
-            data-bmesh-truncate={isTruncateColumn(column) ? "" : undefined}
-            data-bmesh-host-text="styled"
-          />
+          {renderChevron({
+            api: ctx.api,
+            rowId,
+            tree: tree ?? "none",
+            locale: ctx.locale,
+            messages: ctx.messages,
+          })}
+          {treeText(column)}
         </div>
       );
     }
     return (
       <div
-        key={column.id}
+        key={WRITTEN + column.id}
         className="bmesh-cell"
         style={style}
         {...hostCellAttrs(column, ariaColIndex)}
@@ -226,11 +227,15 @@ const COLUMN_ID = "data-bmesh-column-id";
 const TEXT_OF = "data-bmesh-text-of";
 /**
  * The element of a React cell whose text the row writes, if any: the cell itself, the cell in a
- * positioner (format rules), or the text beside a chevron.
+ * positioner (format rules), or the text beside a chevron in either.
  */
 const rowTextIn = (cell: Element): HTMLElement | null => {
-  const text = cell.hasAttribute(HOST_TEXT_ATTR) ? cell : cell.lastElementChild;
-  return text?.hasAttribute(HOST_TEXT_ATTR) ? (text as HTMLElement) : null;
+  let text: Element | null = cell;
+  for (let i = 0; i < 3 && text !== null; i += 1) {
+    if (text.hasAttribute(HOST_TEXT_ATTR)) return text as HTMLElement;
+    text = text.lastElementChild;
+  }
+  return null;
 };
 const textColumnOf = (text: Element): string =>
   (text.getAttribute(COLUMN_ID) ?? text.getAttribute(TEXT_OF))!;

@@ -766,7 +766,7 @@ export const createFetchScheduler = <TRow>(
       if (edit.total === 0) shiftExtent(view);
       else if (counted && hasData()) shiftExtent(view, edit.total, flights.stamp());
     }
-    blockCache.recheck();
+    recheck();
     const range = patchedRange(patch);
     const from = Math.min(range.from, edit.at ?? Infinity);
     // A cursor block starts where the one before it ended, so all that follow moved with it.
@@ -1159,8 +1159,10 @@ export const createFetchScheduler = <TRow>(
   };
 
   /** The user moved on: a block found out of date before may be found so again. */
-  const recheck = (): void =>
+  const recheck = (): void => {
+    flights.renew();
     (query.isGrouped() ? deps.groups().tree().cache : blockCache).recheck();
+  };
 
   const planAndFetch = (): void => {
     if (!ctx.isLive()) return;
@@ -1347,7 +1349,10 @@ export const createFetchScheduler = <TRow>(
     shifted: (delta) => void (lastPlannedScrollTop += delta),
     noteReason,
     demand(reason) {
-      if (reason !== undefined) noteReason(reason);
+      if (reason !== undefined) {
+        flights.renew();
+        noteReason(reason);
+      }
       if (pendingPlanReason?.kind === "query-changed") scheduleQueryPlan();
       else schedulePlan();
     },
@@ -1364,6 +1369,8 @@ export const createFetchScheduler = <TRow>(
     outdateViews: () => outdateViews(),
     groupedTotal: () => groupFetch?.totalCount(),
     expansionChanged(kind) {
+      // Without groups there is nothing to show or load: the expansion waits for a `groupBy`.
+      if (!query.isGrouped()) return;
       // Not running (INV-2): show the expansion; start() loads it. A pending plan loads it too.
       if (!ctx.isLive() || pendingPlanCancel || kind === "bulk") {
         if (deps.groups().hasRoot()) projection.republish();
@@ -1396,6 +1403,7 @@ export const createFetchScheduler = <TRow>(
     retry() {
       retryAttempt += 1;
       retryPending = true;
+      flights.renew();
       const of: FetchReason = { kind: "window", direction: "down" };
       noteReason({ kind: "retry", attempt: retryAttempt, of });
       schedulePlan();

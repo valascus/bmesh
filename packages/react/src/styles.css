@@ -634,6 +634,12 @@
 }
 /* ==== END section (d) ==== */
 
+/* The glyph of a closed chevron points to where the row opens. */
+:is(.bmesh-group-toggle, .bmesh-tree-toggle)[aria-expanded="false"]:dir(rtl) > [aria-hidden] {
+  display: inline-block;
+  transform: scaleX(-1);
+}
+
 /* Child (tree) rows: the chevron cell, the indent of the lines and the status row. */
 .bmesh-tree-cell {
   display: flex;
@@ -641,9 +647,12 @@
   gap: 0.25rem;
 }
 
-.bmesh-tree-cell > .bmesh-cell {
+.bmesh-tree-content {
   flex: 1;
   min-inline-size: 0;
+  block-size: 100%;
+  overflow: inherit;
+  text-overflow: inherit;
 }
 
 .bmesh-tree-text {

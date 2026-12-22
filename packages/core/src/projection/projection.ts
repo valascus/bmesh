@@ -103,8 +103,13 @@ export interface LegacyProjection<TRow>
   settle(): void;
   /** Rows the scroll extent covers and the height overrides, for the viewport controller. */
   geometry(snap: GridSnapshot<TRow>): { count: number; overrides: ReadonlyMap<number, number> };
-  /** Grouped views keep the first visible row in place when rows above it change (INV-24). */
+  /**
+   * Views with groups or child rows keep the first visible row in place when rows above it change
+   * (INV-24). Not across a query change: that orders the rows anew, and the scroll position stays.
+   */
   anchorsByRow(): boolean;
+  /** The rows on screen are of an earlier query. */
+  isNewView(): boolean;
   /** An index range of a flat view as server offsets, when child rows sit between the rows. */
   serverRange(range: VisibleRange): VisibleRange;
   pinnedTop(): readonly TRow[];
@@ -201,6 +206,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
    * `getCellValue`) until the new rows are published.
    */
   const held = new Map<string, RenderRow<TRow>>();
+  /** The view that the rows on screen belong to. */
+  let shownKey: string | undefined;
   let expandedDetail = uniqueStrings(deps.initialExpandedDetail ?? []);
   /** The grouped index space with the current detail rows placed in it. */
   const groups = (): GroupedRows<TRow> => {
@@ -492,6 +499,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       scrollExtent(live),
       heightOverrides(),
     );
+    shownKey = query.rowKey();
     const snap = viewport === live.viewport ? live : { ...live, viewport };
     return buildWindow(current, snap, window);
   };
@@ -616,7 +624,9 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     scrollExtent,
     settle: () => held.clear(),
     geometry: (snap) => ({ count: scrollExtent(snap), overrides: heightOverrides() }),
-    anchorsByRow: () => query.isGrouped() || children?.active() === true,
+    anchorsByRow: () =>
+      !projection.isNewView() && (query.isGrouped() || children?.active() === true),
+    isNewView: () => shownKey !== query.rowKey(),
     serverRange: (range) => children?.serverRange(range, walkBlocks) ?? range,
     pinnedTop: mergedPinnedTop,
     pinnedBottom: mergedPinnedBottom,
