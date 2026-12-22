@@ -178,7 +178,13 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     }
   };
 
+  // True after a full sweep while the stop and the DOM stayed put: a publication that changed no
+  // DOM (a horizontal scroll frame) then skips the two whole-grid queries (PF-VS h-scroll trace).
+  // Added subtrees are swept by the observer, which clears it.
+  let swept = false;
+
   const setStop = (element: HTMLElement): void => {
+    if (stop !== element) swept = false;
     if (stop !== null && stop !== element && stop.isConnected) stop.tabIndex = -1;
     stop = element;
     if (element.tabIndex !== 0) element.tabIndex = 0;
@@ -247,6 +253,8 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     const grid = gridElement;
     if (grid === null) return;
     let element = current === undefined ? null : elementOf(current);
+    if (swept && element !== null && element === stop && element.tabIndex === 0) return;
+    swept = false;
     if (element === null) {
       // Not mounted (scrolled away, removed, or nothing focused yet): the first header cell
       // holds the stop so the Grid stays exactly one tab stop.
@@ -268,6 +276,7 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       if (other !== element) other.tabIndex = -1;
     }
     forceNested(grid);
+    swept = true;
   };
 
   return {
@@ -356,6 +365,7 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     inWidget: () => widget,
     sweepNested(roots) {
       if (gridElement === null) return;
+      swept = false;
       if (roots === undefined) {
         forceNested(gridElement);
         return;
