@@ -99,7 +99,10 @@ export interface DeferredLiveDeps<TRow> {
     askAgain(): void;
     demand(): void;
   };
-  readonly live: Pick<LiveController<TRow>, "apply" | "flushNow" | "forgetRow">;
+  readonly live: Pick<LiveController<TRow>, "apply" | "flushNow" | "forgetRow"> & {
+    /** For the rows kept outside the cache: a refresh does not read them again. */
+    notePatch(patch: LivePatch<TRow>): void;
+  };
   readonly rows: { getLoadedRows(): readonly TRow[] };
   readonly marks: {
     highlight(rowIds: readonly string[], className: string): void;

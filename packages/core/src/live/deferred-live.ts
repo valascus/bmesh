@@ -244,9 +244,16 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   };
   const keyOf = (rowId: string, field: string): string => `=${rowId}\u0000${field}`;
   const readAgain = (reason: "invalidate" | "marked"): void => {
-    if (reason === "invalidate") waiting.values.clear();
+    if (reason === "invalidate") {
+      noteValues();
+      waiting.values.clear();
+    }
     if (waiting.reread !== "invalidate") waiting.reread = reason;
     publishSoon();
+  };
+  /** Rows are about to be read again: a ticked row that is not loaded has its new values from here. */
+  const noteValues = (): void => {
+    for (const { patch } of waiting.values.values()) deps.live.notePatch(patch);
   };
   /** The rows that these changes deleted are not in the list any more. */
   const forget = ({ gone }: Waiting<TRow>): void => {
@@ -263,6 +270,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   };
   /** The list on screen is about to become another one: moves what waits to `taken`. */
   const take = (): Waiting<TRow> => {
+    noteValues();
     for (const block of viewBlocks()) if (block.state === "ready") exact.add(block);
     taken = taken ? join(taken, waiting) : waiting;
     waiting = nothing();
