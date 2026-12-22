@@ -4,4 +4,6 @@
 "@bmesh/adapter-kit": minor
 ---
 
-Child (tree) rows. An adapter with `getChildren(parentId, { signal })` (and optionally `childCount(row)`) gets a chevron on parent rows, lazily loaded and cached lines, and loading, error-with-retry and empty status rows. New on the grid api: `toggleChildren`, `retryChildren`, `invalidateRow`, `getChildRowsState`. New render row kind `child` (**code that switches on `RenderRow.kind` must handle it**) and `DataRenderRow.tree`. New message keys `bmesh.tree.*`. `createLatencyAdapter` delays `getChildren`.
+Child (tree) rows, opt-in: `createGrid({ childRows: childRows() })`, or the same option of `useGridApi`, with an adapter that has `getChildren(parentId, { signal })` (and optionally `childCount(row)`). Parent rows get a chevron, lazily loaded and cached lines, and loading, error-with-retry and empty status rows. Requests for lines use the grid's request scheduler and follow its rules for aborts, refreshes and errors. Without the option nothing changes and the code is not bundled in core.
+
+New on the grid api: `toggleChildren`, `retryChildren`, `invalidateRow` (an error result without the option) and `getChildRowsState`. New render row kind `child` (**TypeScript code that switches exhaustively on `RenderRow.kind` must handle it**) and `DataRenderRow.tree`. New message keys `bmesh.tree.*`. `createLatencyAdapter` delays `getChildren`.
