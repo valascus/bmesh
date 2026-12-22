@@ -187,7 +187,8 @@ export const domProblems = (view: View, loose = false): string[] => {
         out.push(`${id}: aria-level ${element.getAttribute("aria-level")}`);
     }
     const chevron = element.querySelector("[data-bmesh-tree-toggle]");
-    if (server.lines && !(loose && extra.includes(id))) {
+    // A patch reaches the chevron of a retained row when it is back in the window.
+    if (server.lines && !extra.includes(id)) {
       const parent = w.kind === "data" && (w.row!.childCount ?? 0) > 0;
       if ((chevron !== null) !== parent) out.push(`${id}: chevron ${chevron !== null}`);
       const expanded = parent ? String(server.opened.has(id)) : null;

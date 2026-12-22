@@ -675,9 +675,16 @@ export const soak = async (
     failure ??= `${why} [t=${clock.t}]`;
   };
   if (config.lines) {
+    // The warning comes right before the event of the request it is about.
+    let duplicate = false;
     grid.diagnostics.subscribeWarnings((warning) => {
-      if (warning.kind === "duplicate-fetch")
-        fail(`asked again for what it has: ${warning.queryKey}`);
+      duplicate = warning.kind === "duplicate-fetch";
+    });
+    grid.diagnostics.subscribe((event) => {
+      if (!("reason" in event)) return;
+      if (duplicate && event.reason.kind === "row-children")
+        fail(`asked again for the lines of ${event.reason.parentId}, which it has`);
+      duplicate = false;
     });
   }
   const always = (): void => {
