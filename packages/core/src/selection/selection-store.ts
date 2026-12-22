@@ -348,11 +348,11 @@ const createSelectionStore = <TRow>(
       gone: new Set(),
       rows: [],
       wait() {
-        const late = (): void => run.end(gridError("network", "The adapter did not answer."));
+        const late = (): void => run.end(gridError("network", "The adapter request timed out."));
         stopTimer = deps.tasks.after(RANGE_TIMEOUT_MS, late);
         if (forGesture) setFlag("rangeResolving", true);
       },
-      end(error = gridError("aborted", "The range was given up.")) {
+      end(error = gridError("aborted", "Request cancelled.")) {
         if (!runs.delete(run)) return;
         run.error = error;
         stopTimer?.();

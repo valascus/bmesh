@@ -22,8 +22,7 @@ export type AuxRequest = <T>(
 ) => Promise<AdapterResult<T>>;
 
 /** Why a range is not selected although every request was answered. */
-export const rowsChanged = (): GridError =>
-  gridError("adapter", "The rows changed while the range was being read.");
+export const rowsChanged = (): GridError => gridError("adapter", "The rows changed meanwhile.");
 
 /** A Shift-range that is being resolved (`range-resolver.ts`). */
 export interface RangeRun<TRow> {

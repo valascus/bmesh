@@ -995,35 +995,39 @@ describe("a range is what lay between its ends at the gesture (DV-05-34)", () =>
     await t.drain(20);
     return { ...diff(ids(t.grid), span(3, 805)), status: (await done).status };
   };
-  it("T-RR-13 a row that is moved out of the gap is not left out in silence", async () => {
-    let act: (() => void) | undefined;
-    let answer = (): void => {};
-    const t = await live({}, (a) => ({
-      ...a,
-      getRowIds: async (r) => {
-        const first = act;
-        act = undefined;
-        first?.();
-        const got = await a.getRowIds!(r);
-        if (first) await new Promise<void>((go) => (answer = go));
-        return got;
-      },
-    }));
-    act = () => {
-      const x = t.rows().find((r) => r.id === "r400")!;
-      t.set([x, ...t.rows().filter((r) => r !== x)]);
-      t.patch({ kind: "row-move", rowId: "r400", fromIndex: 400, toIndex: 0 });
-    };
-    t.grid.selectRows(["r3"]);
-    await t.jump(800);
-    const done = selectRange(t.grid, "r805");
-    // The grid has moved its rows by the time of the answer, so the second one fits: one row short.
-    await t.drain();
-    answer();
-    await t.drain(20);
-    expect(await done).toMatchObject({ status: "error", error: { kind: "adapter" } });
-    expect(ids(t.grid)).toEqual(["r3"]);
-  });
+  it.each([false, true])(
+    "T-RR-13 a row that is moved out of the gap is not left out in silence, a row deleted elsewhere: %s",
+    async (other) => {
+      let act: (() => void) | undefined;
+      let answer = (): void => {};
+      const t = await live({}, (a) => ({
+        ...a,
+        getRowIds: async (r) => {
+          const first = act;
+          act = undefined;
+          first?.();
+          const got = await a.getRowIds!(r);
+          if (first) await new Promise<void>((go) => (answer = go));
+          return got;
+        },
+      }));
+      act = () => {
+        const x = t.rows().find((r) => r.id === "r400")!;
+        t.set([x, ...t.rows().filter((r) => r !== x)]);
+        t.patch({ kind: "row-move", rowId: "r400", fromIndex: 400, toIndex: 0 });
+        if (other) t.remove("r1500");
+      };
+      t.grid.selectRows(["r3"]);
+      await t.jump(800);
+      const done = selectRange(t.grid, "r805");
+      // The grid has moved its rows by the time of the answer, so the second one fits: one row short.
+      await t.drain();
+      answer();
+      await t.drain(20);
+      expect(await done).toMatchObject({ status: "error", error: { kind: "adapter" } });
+      expect(ids(t.grid)).toEqual(["r3"]);
+    },
+  );
   it("T-RR-13 a patch counts when it arrives, not with the next frame", async () => {
     const t = await live();
     const land = await reading(t);

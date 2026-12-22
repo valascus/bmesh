@@ -263,7 +263,7 @@ const readGaps = async <TRow>(
           if (!got.ok) return got;
           const response = got.value;
           if ((response.kind === "grouped") !== gap.groups) {
-            return err(gridError("validation", `Unexpected ${response.kind} response.`));
+            return err(gridError("validation", `Adapter returned a ${response.kind} response.`));
           }
           done = totalCount === "exact" && at + itemsOf(response).length >= countOf(response)!;
           if (response.kind === "grouped") return ok(response.groups);

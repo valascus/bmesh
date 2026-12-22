@@ -44,9 +44,9 @@ import { createLiveRegion } from "../interactions/announcer";
 import {
   createDebouncedAnnouncer,
   formatLiveAnnouncement,
+  type LiveAnnouncement,
   formatLoadedRowsAnnouncement,
   formatLoadingAnnouncement,
-  formatRangeSelectedAnnouncement,
   rangeCellCount,
 } from "../interactions/live-announcements";
 import { useLongPressContextMenu } from "../interactions/long-press";
@@ -398,67 +398,46 @@ const useAnnouncements = <TRow,>(
 
   useEffect(() => {
     const debounced = createDebouncedAnnouncer(250, (message) => announce(message, "selection"));
-    const unsubscribeSort = api.events.sortChange.subscribe((event) => {
-      const current = api.getSnapshot();
-      debounced.announce(
-        formatLiveAnnouncement(
-          { kind: "sortChanged", sort: event.sort },
-          { messages: current.messages, locale: current.locale },
-        ),
-      );
-    });
+    const { events } = api;
+    const format = (announcement: LiveAnnouncement<TRow>): string =>
+      formatLiveAnnouncement(announcement, api.getSnapshot());
     let selected = "";
-    const unsubscribeSelection = api.events.selectionChange.subscribe(({ selection }) => {
-      const current = api.getSnapshot();
-      const { count, precision } = shownCount(api);
-      selected = formatLiveAnnouncement(
-        {
+    const subscriptions = [
+      events.sortChange.subscribe(({ sort }) =>
+        debounced.announce(format({ kind: "sortChanged", sort })),
+      ),
+      events.selectionChange.subscribe(({ selection }) => {
+        const { count, precision } = shownCount(api);
+        selected = format({
           kind: "selectedRows",
           rowCount: count,
           allMatching: isWholeMatch(selection),
           approximate: precision !== "exact",
-        },
-        { messages: current.messages, locale: current.locale },
-      );
-      debounced.announce(selected);
-    });
-    const unsubscribeNarrowed = api.events.selectionNarrowed.subscribe(({ ids }) => {
-      if (ids === undefined) return;
-      const current = api.getSnapshot();
-      const hidden = formatLiveAnnouncement(
-        { kind: "hiddenRowsDeselected", rowCount: ids.length },
-        { messages: current.messages, locale: current.locale },
-      );
-      // Together: the announcer says only the last message.
-      debounced.announce(selected ? `${selected}. ${hidden}` : hidden);
-    });
-    const unsubscribeRange = api.events.rangeSelect.subscribe(({ result }) => {
-      const failed = result.status === "error";
-      if (!failed && !(result.status === "ok" && result.capped)) return;
-      const current = api.getSnapshot();
-      const said = formatLiveAnnouncement(
-        failed ? { kind: "rangeFailed" } : { kind: "rangeCapped", rowCount: result.count },
-        { messages: current.messages, locale: current.locale },
-      );
-      debounced.announce(failed ? said : `${selected}. ${said}`);
-    });
-    const unsubscribeRanges = api.events.cellRangesChange.subscribe(({ cellRanges }) => {
-      const range = cellRanges[0];
-      if (range === undefined) return;
-      const current = api.getSnapshot();
-      debounced.announce(
-        formatRangeSelectedAnnouncement(
-          rangeCellCount(range, current.rowIdByIndex, getVisibleColumnIds(current)),
-          { messages: current.messages, locale: current.locale },
-        ),
-      );
-    });
+        });
+        debounced.announce(selected);
+      }),
+      // Together with the number of rows: the announcer says only the last message.
+      events.selectionNarrowed.subscribe(({ ids }) => {
+        if (ids === undefined) return;
+        const hidden = format({ kind: "hiddenRowsDeselected", rowCount: ids.length });
+        debounced.announce(selected ? `${selected}. ${hidden}` : hidden);
+      }),
+      events.rangeSelect.subscribe(({ result }) => {
+        if (result.status === "error") debounced.announce(format({ kind: "rangeFailed" }));
+        else if (result.status === "ok" && result.capped)
+          debounced.announce(
+            `${selected}. ${format({ kind: "rangeCapped", rowCount: result.count })}`,
+          );
+      }),
+      events.cellRangesChange.subscribe(({ cellRanges: [range] }) => {
+        if (range === undefined) return;
+        const current = api.getSnapshot();
+        const cellCount = rangeCellCount(range, current.rowIdByIndex, getVisibleColumnIds(current));
+        debounced.announce(format({ kind: "rangeSelected", cellCount }));
+      }),
+    ];
     return () => {
-      unsubscribeSort();
-      unsubscribeSelection();
-      unsubscribeNarrowed();
-      unsubscribeRange();
-      unsubscribeRanges();
+      for (const unsubscribe of subscriptions) unsubscribe();
       debounced.cancel();
     };
   }, [api, announce]);

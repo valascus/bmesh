@@ -255,14 +255,13 @@ export const createGridInteractions = <TRow>(
   const copySelection = (): void => {
     const range = selectedRangeForCopy(api);
     const snapshot = api.getSnapshot();
-    const format = { messages: snapshot.messages, locale: snapshot.locale };
     if (!range) {
-      announce(formatLiveAnnouncement({ kind: "copyEmpty" }, format));
+      announce(formatLiveAnnouncement({ kind: "copyEmpty" }, snapshot));
       return;
     }
     const result = buildTsvForRange({ api, snapshot, range });
     if (!result.ok) {
-      announce(formatBlockedCopyAnnouncement(format));
+      announce(formatBlockedCopyAnnouncement(snapshot));
       return;
     }
     if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
@@ -271,7 +270,8 @@ export const createGridInteractions = <TRow>(
           if (disposedRef.current) return;
           announce(
             formatCopiedCellsAnnouncement(result.cellCount, {
-              ...format,
+              messages: snapshot.messages,
+              locale: snapshot.locale,
               ...(result.skippedRowCount !== undefined
                 ? { skippedRowCount: result.skippedRowCount }
                 : {}),

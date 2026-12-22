@@ -1,5 +1,11 @@
-import { gridMessages, resolveGridMessage } from "@bmesh/core";
-import type { GridMessageKey, BMeshMessages, RangeSelection, SortClause } from "@bmesh/core";
+import { gridMessages, formatGridMessage } from "@bmesh/core";
+import type {
+  GridMessageKey,
+  BMeshMessages,
+  MessageParams,
+  RangeSelection,
+  SortClause,
+} from "@bmesh/core";
 
 // Sourced from the core catalog so the inline announcements cannot drift from the defaults.
 export const blockedCopyAnnouncement: string = gridMessages["grid.copyBlocked"];
@@ -58,15 +64,11 @@ export type LiveAnnouncement<TRow> =
 
 /** A message of the catalog with its `{placeholders}` filled in; `count` picks the plural form. */
 const message = (
-  { messages = {}, locale = "en-US" }: AnnouncementFormatInput,
+  { messages, locale = "en-US" }: AnnouncementFormatInput,
   key: GridMessageKey,
-  values: Readonly<Record<string, string | number>> = {},
+  values?: MessageParams,
   count?: number,
-): string =>
-  resolveGridMessage(messages, key, locale, count).replace(
-    /\{([a-zA-Z]+)\}/g,
-    (match, name: string) => String(values[name] ?? match),
-  );
+): string => formatGridMessage(messages, key, locale, values, count);
 
 export const formatLoadingAnnouncement = (input: AnnouncementFormatInput = {}): string =>
   message(input, "grid.loading");
@@ -174,7 +176,12 @@ export const formatLiveAnnouncement = <TRow>(
     case "rangeSelected":
       return formatRangeSelectedAnnouncement(announcement.cellCount, input);
     case "rangeCapped":
-      return message(input, "grid.rangeCapped", announcement, announcement.rowCount);
+      return message(
+        input,
+        "grid.rangeCapped",
+        { rowCount: announcement.rowCount },
+        announcement.rowCount,
+      );
     case "rangeResolving":
     case "rangeFailed":
       return message(input, `grid.${announcement.kind}`);
