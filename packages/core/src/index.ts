@@ -249,6 +249,7 @@ export type {
   ExportResult,
   FilterChangeOptions,
   GridApi,
+  RefreshOptions,
 } from "./grid/grid-api";
 export type {
   ClearableGridStatePatch,

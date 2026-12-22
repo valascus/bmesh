@@ -545,10 +545,24 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       }
       return ok(undefined);
     },
-    refetch() {
-      const guard = ensureNotDestroyed() ?? ensureRunning("refetch");
+    refresh(opts) {
+      const guard = ensureNotDestroyed() ?? ensureRunning("refresh");
       if (guard) return guard;
-      fetch.refresh();
+      const mode = opts?.mode ?? "revalidate";
+      if (opts?.selection === "clear") selection.set(emptySelection<TRow>(), "api");
+      fetch.refresh(mode);
+      if (mode === "reset" && store.getSnapshot().viewport.scrollTop !== 0) {
+        api.setViewport({ scrollTop: 0 });
+      }
+      return ok(undefined);
+    },
+    refetch() {
+      return api.refresh({ mode: "reset" });
+    },
+    retry() {
+      const guard = ensureNotDestroyed() ?? ensureRunning("retry");
+      if (guard) return guard;
+      fetch.retry();
       return ok(undefined);
     },
     invalidate(reason) {

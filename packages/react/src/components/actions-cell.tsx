@@ -52,7 +52,7 @@ export const ActionsCell = <TRow,>({
     [api],
   );
   const ctx: ActionContext<TRow> = useMemo(
-    () => ({ gridApi: api, refresh: () => api.refetch(), closeMenu: () => setOpen(false) }),
+    () => ({ gridApi: api, refresh: () => api.refresh(), closeMenu: () => setOpen(false) }),
     [api],
   );
   const visible = actions.filter((action) => resolveRowActionState(action, row, ctx).visible);

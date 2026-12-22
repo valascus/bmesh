@@ -94,7 +94,7 @@ describe("BMeshToolbar", () => {
       getSnapshot: () => snapshot,
       getCapabilities: () => ({ totalCount: "exact" }),
       setSelection,
-      refetch: vi.fn(),
+      refresh: vi.fn(),
       clearAllColumnFilters: () => ({ ok: true, value: undefined }),
     } as unknown as GridApi<Row>;
 
@@ -126,7 +126,7 @@ describe("BMeshToolbar", () => {
       getSnapshot: () => snapshot,
       getCapabilities: () => ({ totalCount: "exact" }),
       setSelection: vi.fn(),
-      refetch: vi.fn(),
+      refresh: vi.fn(),
       clearAllColumnFilters: () => ({ ok: true, value: undefined }),
     } as unknown as GridApi<Row>;
 
@@ -158,7 +158,7 @@ describe("BMeshToolbar", () => {
       getSnapshot: () => snapshot,
       getCapabilities: () => ({ totalCount: "exact" }),
       setSelection: vi.fn(),
-      refetch: vi.fn(),
+      refresh: vi.fn(),
       clearAllColumnFilters: () => ({ ok: true, value: undefined }),
     } as unknown as GridApi<Row>;
 
@@ -192,7 +192,7 @@ describe("BMeshToolbar", () => {
       getSnapshot: () => snapshot,
       getCapabilities: () => ({ totalCount: "exact" }),
       setSelection: vi.fn(),
-      refetch: vi.fn(),
+      refresh: vi.fn(),
       clearAllColumnFilters: () => ({ ok: true, value: undefined }),
       _emitWarning: (event: unknown) => warnings.push(event),
     } as unknown as GridApi<Row>;
@@ -232,7 +232,7 @@ describe("BMeshToolbar", () => {
       getSnapshot: () => snapshot,
       getCapabilities: () => ({ totalCount: "none" }),
       setSelection: vi.fn(),
-      refetch: vi.fn(),
+      refresh: vi.fn(),
       clearAllColumnFilters: () => ({ ok: true, value: undefined }),
     } as unknown as GridApi<Row>;
 

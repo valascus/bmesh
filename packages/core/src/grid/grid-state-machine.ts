@@ -11,12 +11,24 @@ export interface LastGoodSnapshot<TRow> {
 export type GridQueryState<TRow> =
   | { kind: "idle" }
   | { kind: "loading"; viewQueryKey: string }
-  | { kind: "success"; viewQueryKey: string; fetchedAt: number }
+  | {
+      kind: "success";
+      viewQueryKey: string;
+      fetchedAt: number;
+      /**
+       * INV-15: some blocks of the visible window failed while rows are still on screen (other
+       * blocks, or the failed blocks' revalidated rows). The body shows an inline "Try again"
+       * (`api.retry()`); the grid is not in `error`.
+       */
+      blockError?: GridError;
+    }
   | {
       kind: "refreshing";
       viewQueryKey: string;
       previousViewQueryKey?: string;
       lastGood?: LastGoodSnapshot<TRow>;
+      /** INV-15: see the `success` variant. */
+      blockError?: GridError;
     }
   | {
       kind: "error";
@@ -29,6 +41,8 @@ export type StateEvent<TRow> =
   | { kind: "start-query"; viewQueryKey: string; lastGood?: LastGoodSnapshot<TRow> }
   | { kind: "visible-range-success"; viewQueryKey: string; fetchedAt: number }
   | { kind: "visible-range-error"; viewQueryKey: string; error: GridError }
+  /** INV-15: sets (or clears, `undefined`) the window's block error without leaving success/refreshing. */
+  | { kind: "block-error"; viewQueryKey: string; error: GridError | undefined }
   | { kind: "invalidate"; lastGood?: LastGoodSnapshot<TRow> }
   | { kind: "destroyed" };
 
@@ -68,6 +82,18 @@ export const reduceQueryState = <TRow>(
       (next as { lastGood?: LastGoodSnapshot<TRow> }).lastGood = event.lastGood;
     }
     return next;
+  }
+
+  if (event.kind === "block-error") {
+    if (state.kind !== "success" && state.kind !== "refreshing") return state;
+    if (state.viewQueryKey !== event.viewQueryKey) return state;
+    if (state.blockError === event.error) return state;
+    if (event.error === undefined || event.error.kind === "aborted") {
+      if (state.blockError === undefined) return state;
+      const { blockError: _dropped, ...rest } = state;
+      return rest as GridQueryState<TRow>;
+    }
+    return { ...state, blockError: event.error };
   }
 
   // Cache events — ignore if view-query key doesn't match.

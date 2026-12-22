@@ -16,6 +16,7 @@ import { PerfMemoryExample } from "./perf-memory";
 import { PerfFinanceSplitExample } from "./perf-finance-split";
 import { FinanceExample } from "./finance";
 import { SelectAllExample } from "./select-all";
+import { SharedSchedulerExample } from "./shared-scheduler";
 import { StickyPinnedExample } from "./sticky-pinned";
 import { ThemesExample } from "./themes";
 import type { ExampleDefinition, ExampleManifest } from "./types";
@@ -176,6 +177,14 @@ export const examples: ExampleManifest = [
     summary: "Coordinated multiple grids sharing selection and layout.",
     usesBatteries: true,
     component: MultiGridExample,
+  },
+  {
+    id: "shared-scheduler",
+    title: "Shared request scheduler",
+    summary:
+      "Two grids sharing one RequestScheduler; refresh (revalidate/reset) and inline block retry.",
+    usesBatteries: true,
+    component: SharedSchedulerExample,
   },
   // A dedicated themes demo (the pixel-stable VR fixture stays `basic`). This entry surfaces the
   // active theme/density/direction so the @bmesh/themes switching is visibly demonstrated.

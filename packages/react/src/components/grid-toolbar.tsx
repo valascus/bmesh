@@ -51,7 +51,7 @@ export const BMeshToolbar = <TRow,>({
   const messages: MessageReader = (key, fallback) => readMessage(snapshot.messages, key, fallback);
   const precision = api.getCapabilities().totalCount;
   const { count } = getSelectedRowCount(snapshot.selection, snapshot.totalCount, precision);
-  const ctxRow = { gridApi: api, refresh: () => api.refetch(), closeMenu: () => {} };
+  const ctxRow = { gridApi: api, refresh: () => api.refresh(), closeMenu: () => {} };
 
   const selection: GridToolbarSelectionContext<TRow> = {
     selection: snapshot.selection,

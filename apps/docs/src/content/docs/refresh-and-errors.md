@@ -1,0 +1,69 @@
+---
+title: Refresh and errors
+summary: refresh() stale-while-revalidate or reset, block-scoped errors with inline retry, abort vs timeout.
+group: reference
+order: 32
+---
+
+The grid fetches rows in blocks (see [Block cache](./block-cache/)). Refresh and errors work per
+block, so a refresh never empties the screen and a failed block never takes the whole grid down
+(D-27, D-28, INV-14, INV-15; ADR-0016).
+
+## `refresh(opts?)`
+
+```ts
+import type { RefreshOptions } from "@bmesh/core";
+
+api.refresh(); // { mode: "revalidate", selection: "keep" }
+api.refresh({ mode: "reset" });
+api.refresh({ selection: "clear" });
+
+const opts: RefreshOptions = { mode: "revalidate", selection: "keep" };
+api.refresh(opts);
+```
+
+| Mode                   | What happens                                                                                                                                                                                                                                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `revalidate` (default) | Rows stay on screen. Every cached block is marked stale; the window's blocks are refetched first (reason `refresh`, `mode: "revalidate"`). Off-window blocks are refetched only when scrolled back into view (`stale-revalidate`). Expansion, focus, open row and scroll position are kept. |
+| `reset`                | The current key's cache is cleared and the grid scrolls to the top (reason `refresh`, `mode: "reset"`).                                                                                                                                                                                     |
+
+`selection: "clear"` also clears the selection (finance's "hard refresh"); the default keeps it.
+Responses of requests issued before a refresh are dropped (`stale-dropped`), never displayed.
+
+`refetch()` is deprecated: it is an alias of `refresh({ mode: "reset" })`.
+
+Grouped and incremental (cursor) views are not on the block cache yet, so for them `revalidate`
+still clears the view's rows (D-P3-6; grouped views move to blocks in P4).
+
+## Errors are scoped to blocks
+
+A failed request puts only its blocks into `error`. Blocks are never retried automatically, so a
+failing block cannot loop; it is retried by `api.retry()` or a `refresh()`.
+
+- **Some blocks of the window failed, or the failed blocks still have rows** (a failed
+  revalidation keeps its rows): the grid stays `success` (or `refreshing`) and
+  `queryState.blockError` holds the error. `<BMesh>` shows an inline "Try again" row; a custom
+  `renderError` slot receives it with `hasRows: true`.
+- **Every block of the visible window failed and nothing is on screen** (no rows, no `lastGood`
+  rows of the previous query): `queryState.kind` is `error`, the body error state.
+
+`api.retry()` re-requests every errored block of the visible window, with reason `retry`.
+
+```ts
+const qs = api.getSnapshot().queryState;
+if (qs.kind === "error") showBodyError(qs.error, () => api.retry());
+else if ((qs.kind === "success" || qs.kind === "refreshing") && qs.blockError) {
+  showInlineRetry(qs.blockError, () => api.retry());
+}
+```
+
+## Abort is not an error; timeout is
+
+A caller abort (the block scrolled out of window + overscan + keep-alive, a newer query
+superseded it, `destroy()`) is never public error state: the block returns to `missing` (or
+`stale` when it still has rows) and is fetched again when needed. A timeout is a
+`GridError` with `kind: "timeout"` and `retryable: true`, scoped to its block like any other
+failure.
+
+`destroy()` aborts the grid's in-flight requests and calls `requestScheduler.cancelOwner` for the
+grid, so a shared [request scheduler](./request-scheduler/) frees its slots for the other grids.

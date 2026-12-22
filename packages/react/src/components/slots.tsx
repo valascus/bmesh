@@ -126,6 +126,20 @@ export const resolveGridState = <TRow,>(
       ),
     };
   }
+  // INV-15: some window blocks failed while rows are on screen: an inline "Try again" row.
+  if (
+    (queryState.kind === "success" || queryState.kind === "refreshing") &&
+    queryState.blockError !== undefined
+  ) {
+    const retry = input.retry ?? (() => undefined);
+    const context: GridErrorRenderContext = { error: queryState.blockError, retry, hasRows: true };
+    return {
+      kind: "error",
+      content: slots?.renderError?.(context) ?? (
+        <ErrorBanner error={queryState.blockError} retry={input.retry} />
+      ),
+    };
+  }
   if (queryState.kind === "success" && rowCount === 0) {
     const base = input.empty ?? {
       hasFilter: false,

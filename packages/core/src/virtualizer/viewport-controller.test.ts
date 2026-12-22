@@ -186,7 +186,7 @@ describe("viewport controller (P1 stream c)", () => {
 
     // 50 rows deleted server-side, including the anchor row "280".
     adapter.setData(makeRows(250));
-    h.grid.refetch();
+    h.grid.refresh();
     await h.settle();
 
     const snap = h.grid.getSnapshot();
@@ -209,7 +209,7 @@ describe("viewport controller (P1 stream c)", () => {
     h.grid.setViewport({ scrollTop: 1_000 });
     await h.settle();
     adapter.setData(makeRows(200));
-    h.grid.refetch();
+    h.grid.refresh();
     await h.settle();
     expect(h.grid.getSnapshot().viewport.scrollTop).toBe(1_000);
     h.destroy();

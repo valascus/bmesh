@@ -316,9 +316,13 @@ const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactE
 const sameQueryState = <TRow,>(a: GridQueryState<TRow>, b: GridQueryState<TRow>): boolean => {
   if (a === b) return true;
   if (a.kind !== b.kind) return false;
-  const left = a as { viewQueryKey?: string; error?: unknown };
-  const right = b as { viewQueryKey?: string; error?: unknown };
-  return left.viewQueryKey === right.viewQueryKey && left.error === right.error;
+  const left = a as { viewQueryKey?: string; error?: unknown; blockError?: unknown };
+  const right = b as { viewQueryKey?: string; error?: unknown; blockError?: unknown };
+  return (
+    left.viewQueryKey === right.viewQueryKey &&
+    left.error === right.error &&
+    left.blockError === right.blockError
+  );
 };
 
 const selectChrome = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
@@ -612,7 +616,8 @@ const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
     queryState: chrome.queryState,
     rowCount: chrome.hasRows ? 1 : 0, // only emptiness matters to the state resolver
     slots: props,
-    retry: () => void api.refetch(),
+    // INV-15: re-requests the errored window blocks only (grid error and inline block error).
+    retry: () => void api.retry(),
     empty: {
       hasFilter: activeSlots.length > 0,
       activeSlots,
@@ -624,7 +629,7 @@ const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
   });
   const banner = props.renderBanner?.({
     live: PLACEHOLDER_LIVE,
-    applyPending: () => void api.refetch(),
+    applyPending: () => void api.refresh(),
   });
   const customRenderers =
     props.customRenderers ?? (EMPTY_CUSTOM_RENDERERS as unknown as CustomRendererRegistry<TRow>);

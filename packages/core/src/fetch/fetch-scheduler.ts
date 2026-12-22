@@ -199,8 +199,15 @@ export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
     reason?: string,
     source?: Extract<FetchReason, { kind: "invalidate" }>["source"],
   ): void;
-  /** `refetch()`: clears the current key's blocks and replans with a `refresh` reason. */
-  refresh(): void;
+  /**
+   * `refresh({ mode })` (D-27). `revalidate`: every block of the current key goes stale and keeps
+   * its rows; the window is refetched first, off-window blocks on re-entry (`stale-revalidate`).
+   * `reset`: clears the current key's blocks. Views outside the block cache (grouped, incremental)
+   * always reset (D-P3-6).
+   */
+  refresh(mode?: "revalidate" | "reset"): void;
+  /** `api.retry()` (INV-15): re-requests the errored blocks of the window on the next plan. */
+  retry(): void;
   /** stop / destroy / adapter swap: cancels frames, aborts requests, drops `loading` blocks. */
   halt(): void;
   /** First fetch after start / adapter swap: the initial range when nothing is cached, else a plan. */
@@ -294,6 +301,11 @@ export const createFetchScheduler = <TRow>(
   let velocity = 0;
   let lastScrollAt: number | undefined;
   let cancelSettle: (() => void) | undefined;
+  // INV-15: the visible blocks of the last plan (undefined before the first plan).
+  let lastVisible: readonly number[] | undefined;
+  // `api.retry()`: the next plan re-requests errored window blocks (D-P3-4: never automatic).
+  let retryPending = false;
+  let retryAttempt = 0;
 
   const inFlight = new Map<string, AbortController>();
   let pendingPlanCancel: (() => void) | undefined;
@@ -547,14 +559,18 @@ export const createFetchScheduler = <TRow>(
         return;
       }
       const fail = (error: GridError): void => {
-        // INV-15: the error belongs to these blocks; the grid flips only for visible ones.
+        // INV-15: the error belongs to these blocks. A failed revalidation keeps its rows.
         settleBlocks((key, b) => {
           if (blockCache.reject(key, epoch, error) !== "applied") return;
+          if (blockCache.get(key)!.rows.length > 0) return;
           rowCache.markLoading(viewKey, blockRangeKey(b), blockRange(b), b * bs);
           rowCache.commitError(viewKey, blockRangeKey(b), error);
         });
-        if (run.priority === "visible") {
+        const visibleBlocks = lastVisible ?? Array.from({ length: count }, (_, i) => first + i);
+        if (windowFailedWithoutRows(viewKey, visibleBlocks)) {
           store.dispatch({ kind: "visible-range-error", viewQueryKey: viewKey, error });
+        } else {
+          syncWindowError(viewKey);
         }
       };
       diagnostics.endRequest(tracked, fetchOutcome(result));
@@ -602,11 +618,49 @@ export const createFetchScheduler = <TRow>(
         rowCache.commitSuccess(viewKey, rangeKey, data);
       });
       evictBlocks();
+      retryAttempt = 0;
       projection.refresh();
-      store.dispatch({ kind: "visible-range-success", viewQueryKey: viewKey, fetchedAt });
+      // INV-15: an off-window success does not clear a window that failed with nothing on screen.
+      if (lastVisible === undefined || !windowFailedWithoutRows(viewKey, lastVisible)) {
+        store.dispatch({ kind: "visible-range-success", viewQueryKey: viewKey, fetchedAt });
+        syncWindowError(viewKey);
+      }
       projection.republish();
       onApplied?.();
     });
+  };
+
+  /**
+   * INV-15: the grid-level `error` state only when every visible block failed and nothing is on
+   * screen for them (no revalidated rows, no `lastGood` of the previous key).
+   */
+  const windowFailedWithoutRows = (viewKey: string, visible: readonly number[]): boolean => {
+    if (visible.length === 0) return false;
+    for (const b of visible) {
+      const block = blockCache.get(blockKey(viewKey, b));
+      if (block?.state !== "error" || block.rows.length > 0) return false;
+    }
+    if (blockCache.displayKey() !== viewKey) return false;
+    const qs = store.getSnapshot().queryState;
+    return !(qs.kind === "refreshing" && qs.lastGood !== undefined);
+  };
+
+  /** The first error among the visible blocks (the inline "Try again" row), if any. */
+  const windowErrorOf = (viewKey: string): GridError | undefined => {
+    for (const b of lastVisible ?? []) {
+      const block = blockCache.get(blockKey(viewKey, b));
+      if (block?.state === "error" && block.error !== undefined) return block.error;
+    }
+    return undefined;
+  };
+
+  /** Publishes (or clears) `queryState.blockError` for the window; no-op when unchanged. */
+  const syncWindowError = (viewKey: string): void => {
+    const qs = store.getSnapshot().queryState;
+    if (qs.kind !== "success" && qs.kind !== "refreshing") return;
+    const error = windowErrorOf(viewKey);
+    if (qs.blockError === error) return;
+    store.dispatch({ kind: "block-error", viewQueryKey: viewKey, error });
   };
 
   /** Requestable now: missing or stale, or loading under an older epoch (aborted by a halt). */
@@ -614,6 +668,8 @@ export const createFetchScheduler = <TRow>(
     const key = blockKey(viewKey, b);
     const state = blockCache.stateOf(key);
     if (state === "missing" || state === "stale") return true;
+    // D-P3-4: an errored block is re-requested only by an explicit retry or refresh.
+    if (state === "error") return retryPending;
     return state === "loading" && blockCache.get(key)!.epoch !== diagnostics.epoch();
   };
 
@@ -652,6 +708,7 @@ export const createFetchScheduler = <TRow>(
       blockSize: bs,
       totalCount: total,
     });
+    lastVisible = visible;
     const pinnedKeys = pinned.map((b) => blockKey(viewKey, b));
     blockCache.pin(pinnedKeys);
     // LRU touch on projection: the window's blocks are the projected ones.
@@ -702,6 +759,7 @@ export const createFetchScheduler = <TRow>(
       armSettle();
       return false;
     }
+    syncWindowError(viewKey);
 
     const runs = planBlockRuns({
       pinned,
@@ -712,7 +770,15 @@ export const createFetchScheduler = <TRow>(
       blockCount,
       isMissing: (b) => isMissingBlock(viewKey, b),
     });
-    for (const run of runs) issueBlocks(run, planReason);
+    retryPending = false;
+    for (const run of runs) {
+      // Re-entry into blocks a revalidate left stale (D-27): the stale-revalidate reason.
+      let staleRun = planReason.kind === "window";
+      for (let b = run.first; b < run.first + run.count && staleRun; b += 1) {
+        staleRun = blockCache.stateOf(blockKey(viewKey, b)) === "stale";
+      }
+      issueBlocks(run, staleRun ? { kind: "stale-revalidate", cause: "refresh" } : planReason);
+    }
     return runs.length > 0;
   };
 
@@ -767,7 +833,17 @@ export const createFetchScheduler = <TRow>(
         viewport.publishPending();
         return;
       }
+      // INV-15: a window whose blocks all failed, with nothing on screen, is the grid error.
+      const failed = windowFailedWithoutRows(viewKey, lastVisible ?? [])
+        ? windowErrorOf(viewKey)
+        : undefined;
+      if (failed !== undefined) {
+        store.dispatch({ kind: "visible-range-error", viewQueryKey: viewKey, error: failed });
+        viewport.publishPending();
+        return;
+      }
       publishCached(snap, viewKey);
+      syncWindowError(viewKey);
       return;
     }
     let ranges: Range[];
@@ -944,14 +1020,37 @@ export const createFetchScheduler = <TRow>(
       deps.resetForRefetch("invalidate");
       schedulePlan();
     },
-    refresh() {
+    refresh(mode = "reset") {
       diagnostics.bumpEpoch();
-      noteReason({ kind: "refresh", mode: "reset", source: "api" });
+      noteReason({ kind: "refresh", mode, source: "api" });
+      retryPending = false;
+      if (mode === "revalidate" && blockMode()) {
+        // Stale-while-revalidate (D-27): rows stay; in-flight responses of the old epoch drop.
+        abortInFlight();
+        // The count is revalidated too: a shrink (E-24) must not be held up by the old end.
+        observedTerminal = undefined;
+        blockCache.markAllStale(query.rowKey());
+        // Error blocks without rows are re-requested like stale ones.
+        for (const block of blockCache.blocks(query.rowKey(), "root")) {
+          if (block.state === "error") blockCache.remove(block.key);
+        }
+        syncWindowError(query.rowKey());
+        schedulePlan();
+        return;
+      }
       deps.resetForRefetch("refresh");
+      schedulePlan();
+    },
+    retry() {
+      retryAttempt += 1;
+      retryPending = true;
+      const of: FetchReason = { kind: "window", direction: "down" };
+      noteReason({ kind: "retry", attempt: retryAttempt, of });
       schedulePlan();
     },
     halt() {
       tasks.cancelAll();
+      retryPending = false;
       pendingPlanCancel = undefined;
       cancelSettle = undefined;
       velocity = 0;

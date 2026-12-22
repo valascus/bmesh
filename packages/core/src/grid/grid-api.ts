@@ -302,8 +302,26 @@ export interface GridApi<TRow> extends LifecycleApi<TRow> {
   selectAllMatching(): AdapterResult<void>;
 
   // Lifecycle (`start`, `stop`, `destroy`, `setAdapter`, `status`) comes from `LifecycleApi`.
-  /** Adapter-bound: returns `err({ kind: "lifecycle" })` unless the grid is `running`. */
+  /**
+   * Refreshes the data (D-27). Adapter-bound: returns `err({ kind: "lifecycle" })` unless the grid
+   * is `running`.
+   *
+   * - `mode: "revalidate"` (default): stale-while-revalidate. Rows stay on screen, every cached
+   *   block is marked stale, the window is refetched first (reason `refresh`/`revalidate`) and
+   *   off-window blocks are refetched only when scrolled back into view (`stale-revalidate`).
+   *   Expansion, focus, open row and scroll position are kept.
+   * - `mode: "reset"`: the cache is cleared and the grid scrolls to the top.
+   * - `selection: "clear"` also clears the selection (default `"keep"`).
+   */
+  refresh(opts?: RefreshOptions): AdapterResult<void>;
+  /** @deprecated Use `refresh({ mode: "reset" })`. Kept as an alias (D-27). */
   refetch(): AdapterResult<void>;
+  /**
+   * INV-15: re-requests every errored block of the visible window (reason `retry`). Blocks are
+   * never retried automatically (D-P3-4); this is the inline "Try again" of an errored block and
+   * of the grid-level error state. Adapter-bound like `refresh`.
+   */
+  retry(): AdapterResult<void>;
   /** Adapter-bound: returns `err({ kind: "lifecycle" })` unless the grid is `running`. */
   invalidate(reason?: string): AdapterResult<void>;
 
@@ -325,6 +343,12 @@ export interface GridApi<TRow> extends LifecycleApi<TRow> {
   /** @internal */ _emitWarning(event: GridWarningEvent): void;
   /** @internal */ _ackScrollRequest(id: number): void;
   /** @internal */ _ackFocusRequest(id: number): void;
+}
+
+/** Options of `GridApi.refresh` (D-27). */
+export interface RefreshOptions {
+  readonly mode?: "revalidate" | "reset";
+  readonly selection?: "keep" | "clear";
 }
 
 export type { GridSnapshot, ScrollToRowOptions } from "./grid-snapshot";
