@@ -189,6 +189,8 @@ describe("Soak", () => {
 
   // Seeds that found a defect, at 100 steps.
   const found: readonly (readonly [string, number])[] = [
+    ["counted: flat offset", 41016],
+    ["two levels, approximate count", 41049],
     ["flat offset, detail rows", 1002],
     ["extended: flat offset, no count", 7084],
     ["extended: flat offset, no count", 20167],
