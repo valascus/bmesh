@@ -242,6 +242,34 @@ test("T-CF-02 a selected-row rule of the app re-decides its cells", async ({ pag
   ).toEqual([]);
 });
 
+test("T-CF-09 selected rows get their clip back only while an app rule enlarges them", async ({
+  page,
+}) => {
+  await open(page, { red: "start", text: "medium text" });
+  await expect(fitting(page, "start").first()).toBeAttached();
+  const select =
+    '(clip) => clip.api.setSelection({ kind: "explicit", rowIds: new Set(["1", "2"]) })';
+  const clipped = page.locator(".bmesh-viewport .bmesh-row-selected[data-bmesh-row-clip]");
+  expect(await escapingAfter(page, select)).toEqual([]);
+  await expect(page.locator('.bmesh-viewport [data-bmesh-row-id="1"]')).toHaveClass(
+    /bmesh-row-selected/,
+  );
+  await expect(clipped).toHaveCount(0);
+  // The rule starts to apply while the rows are selected, to odd rows only: decided before the paint.
+  await page.addStyleTag({
+    content:
+      '[data-dark] [data-bmesh-row-parity="odd"][aria-selected] .bmesh-cell-selected { font-size: 24px }',
+  });
+  expect(
+    await escapingAfter(page, '() => { document.documentElement.dataset.dark = ""; }'),
+  ).toEqual([]);
+  await expect(clipped).toHaveCount(2);
+  expect(
+    await escapingAfter(page, "() => { delete document.documentElement.dataset.dark; }"),
+  ).toEqual([]);
+  await expect(clipped).toHaveCount(0);
+});
+
 const DARK = '() => { document.documentElement.dataset.dark = ""; }';
 const START = '.bmesh-cell[data-bmesh-column-id="start"]';
 

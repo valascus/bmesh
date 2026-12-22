@@ -58,7 +58,7 @@
     [data-bmesh-row-format],
     [data-bmesh-row-highlighted],
     [aria-expanded="true"],
-    .bmesh-row-selected,
+    [data-bmesh-row-clip],
     .bmesh-row-open,
     :hover,
     :focus-within

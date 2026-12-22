@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import type { GridApi, NormalizedColumn } from "@bmesh/core";
 import { createStyleComposer, type StyleComposer } from "../../rendering/style-composer";
 import { isTruncateColumn } from "../../interactions/truncation-tooltip";
+import { ROW_CLIP_ATTR } from "../../rendering/row-composer";
 import { FITS_ATTR, fitKeyOf, type CellFit } from "../../rendering/cell-fit";
 import type { BodyContextValue } from "./virtual-row";
 import { columnTypeOf, CustomCell, FLASH_DURATION_MS, isComponentColumn } from "./custom-cell";
@@ -265,6 +266,9 @@ export const createHostCellWriter = <TRow,>(
       }
     },
     refit() {
+      if (row.classList.contains("bmesh-row-selected")) {
+        row.toggleAttribute(ROW_CLIP_ATTR, fit.clipsSelection());
+      }
       for (const [columnId, cell] of cells) decide(columnId, cell);
     },
   });

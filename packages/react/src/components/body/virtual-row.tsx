@@ -123,7 +123,7 @@ const VirtualRowImpl = ({
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const composer = createRowComposer(element);
+    const composer = createRowComposer(element, ctx.fit.clipsSelection);
     const writer = createHostCellWriter(api, rowId, element, ctx.fit);
     composerRef.current = composer;
     writerRef.current = writer;

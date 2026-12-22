@@ -113,11 +113,18 @@ export interface HorizontalColumnWindow<TRow> {
 
 interface WindowSlice<TRow> {
   layout: ColumnLayoutState<TRow>;
-  firstIndex: number;
-  lastIndex: number;
+  /** The window indices as ONE number, so an unchanged window is `Object.is`-equal. */
+  key: number;
   /** Every main column is mounted (within the cell budget): no hysteresis window. */
   all: boolean;
 }
+
+const WINDOW_KEY_RADIX = 1 << 16;
+const windowKeyOf = (first: number, last: number): number => first * WINDOW_KEY_RADIX + last + 1;
+const indicesOf = (key: number): [first: number, last: number] => [
+  Math.floor(key / WINDOW_KEY_RADIX),
+  (key % WINDOW_KEY_RADIX) - 1,
+];
 
 /** Cell budget of the adaptive column window (amended D-5): mounted rows x mounted columns. */
 export const COLUMN_CELL_BUDGET = 1_400;
@@ -154,49 +161,35 @@ export const useHorizontalColumnWindow = <TRow>(
       const n = prefix.ids.length;
       const prev = previous.current;
       const { containerHeight, containerWidth, rowHeight, scrollLeft } = snapshot.viewport;
-      if (n <= columnBudgetFor(containerHeight, rowHeight)) {
-        if (prev !== undefined && prev.layout === layout && prev.all) return prev;
-        const all = { layout, firstIndex: 0, lastIndex: n - 1, all: true };
-        previous.current = all;
-        return all;
+      const all = n <= columnBudgetFor(containerHeight, rowHeight);
+      let first = 0;
+      let last = n - 1;
+      if (!all) {
+        // RTL scroll offsets are negative in the browser; the window is measured from inline start.
+        [first, last] = visibleColumnRange(prefix, Math.abs(scrollLeft), containerWidth);
+        if (prev !== undefined && prev.layout === layout && !prev.all) {
+          const [from, to] = indicesOf(prev.key);
+          if (first >= from && last <= to) return prev;
+        }
+        first = Math.max(0, first - prefetchColumns);
+        last = Math.min(n - 1, last + prefetchColumns);
       }
-      // RTL scroll offsets are negative in the browser; the window is measured from inline start.
-      const [first, last] = visibleColumnRange(prefix, Math.abs(scrollLeft), containerWidth);
-      if (
-        prev !== undefined &&
-        prev.layout === layout &&
-        !prev.all &&
-        (n === 0 || (first >= prev.firstIndex && last <= prev.lastIndex))
-      ) {
-        return prev;
-      }
-      const next = {
-        layout,
-        firstIndex: n === 0 ? 0 : Math.max(0, first - prefetchColumns),
-        lastIndex: n === 0 ? -1 : Math.min(n - 1, last + prefetchColumns),
-        all: false,
-      };
-      previous.current = next;
-      return next;
+      return (previous.current = { layout, key: windowKeyOf(first, last), all });
     },
     [api, prefetchColumns],
   );
   const selected = useSnapshotSelector(
     api,
     selector,
-    (a, b) => a.layout === b.layout && a.firstIndex === b.firstIndex && a.lastIndex === b.lastIndex,
+    (a, b) => a.layout === b.layout && a.key === b.key,
   );
-  // The window indices as ONE number, so an unchanged window is `Object.is`-equal and a layout
-  // change alone (a resize with every column mounted) schedules no deferred re-render.
-  const key = selected.firstIndex * WINDOW_KEY_RADIX + (selected.lastIndex + 1);
-  const deferredKey = useDeferredValue(key);
+  // A layout change alone (a resize with every column mounted) schedules no deferred re-render.
+  const deferredKey = useDeferredValue(selected.key);
   const n = selected.layout.visibleMain.length;
-  let firstIndex = Math.floor(deferredKey / WINDOW_KEY_RADIX);
-  let lastIndex = (deferredKey % WINDOW_KEY_RADIX) - 1;
+  let [firstIndex, lastIndex] = indicesOf(deferredKey);
   if (lastIndex > n - 1 || firstIndex > Math.max(0, n - 1)) {
     // The deferred window does not fit the new layout (columns removed): use the urgent one.
-    firstIndex = selected.firstIndex;
-    lastIndex = selected.lastIndex;
+    [firstIndex, lastIndex] = indicesOf(selected.key);
   }
   const { layout } = selected;
   return useMemo(() => {
@@ -208,8 +201,6 @@ export const useHorizontalColumnWindow = <TRow>(
     };
   }, [layout, firstIndex, lastIndex]);
 };
-
-const WINDOW_KEY_RADIX = 1 << 16;
 
 /** The CSS variable a pane container outside the Body scroller carries; its strips move by it. */
 export const SCROLL_X_VAR = "--bmesh-scroll-x";

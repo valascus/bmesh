@@ -81,7 +81,13 @@ const cellsDiffer = (a: RowState, b: RowState): boolean =>
   a.focusedColumnId !== b.focusedColumnId ||
   a.rangeSpans !== b.rangeSpans;
 
-export const createRowComposer = (row: HTMLElement): RowComposer => {
+/** On a selected row whose cells keep their overflow clip (`CellFit.clipsSelection`). */
+export const ROW_CLIP_ATTR = "data-bmesh-row-clip";
+
+export const createRowComposer = (
+  row: HTMLElement,
+  clipsSelection: () => boolean = () => true,
+): RowComposer => {
   let state: RowState | undefined;
   let ownedHighlights: readonly string[] = [];
 
@@ -90,6 +96,7 @@ export const createRowComposer = (row: HTMLElement): RowComposer => {
     state = next;
     // Row.
     toggle(row, "bmesh-row-selected", next.selected);
+    setAttr(row, ROW_CLIP_ATTR, next.selected && clipsSelection() ? "" : undefined);
     toggle(row, "bmesh-row-open", next.open);
     setAttr(row, "aria-selected", next.selected ? "true" : undefined);
     setAttr(row, "aria-current", next.open ? "true" : undefined);
@@ -141,6 +148,7 @@ export const createRowComposer = (row: HTMLElement): RowComposer => {
         "aria-setsize",
         "aria-expanded",
         "data-bmesh-row-parity",
+        ROW_CLIP_ATTR,
         "data-bmesh-row-highlighted",
       ]) {
         row.removeAttribute(name);

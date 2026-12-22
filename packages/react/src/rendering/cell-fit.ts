@@ -18,8 +18,9 @@
  * ResizeObserver runs after layout and before paint: the cells are re-decided in the frame that
  * changed them. A probe that renders larger than the arithmetic says enlarges the estimate.
  *
- * States of one row or cell (selected, focused, hovered, highlighted, formatted...) are not
- * detected: structural CSS gives those cells their clip back while the state applies (styles.css).
+ * Selected rows have probes of their own: they need the clip only when an app rule enlarges them
+ * (`clipsSelection`). Other states of one row or cell (focused, hovered, highlighted, formatted...)
+ * are not detected: structural CSS gives those cells their clip back while the state applies.
  */
 
 /** Set by the row writer on a host-text cell whose text fits (structural CSS drops its clip). */
@@ -109,6 +110,11 @@ export interface CellFit {
   sample(key: string, cell: HTMLElement): void;
   /** True only when `text` certainly fits. An unknown key answers false and asks for a `settle`. */
   fits(key: string, text: string, width: number | undefined, height: number): boolean;
+  /**
+   * False once the probes show that no rule enlarges the text of selected rows. Until then, and
+   * whenever such a rule exists, the row composer asks for the clip of the rows it selects.
+   */
+  clipsSelection(): boolean;
   register(host: CellFitHost): () => void;
   /**
    * After a commit, before it paints: decides the cells of columns seen for the first time. This is
@@ -121,11 +127,7 @@ export interface CellFit {
 }
 
 /** What a probe cell measured: its text, its inline padding and border, its text's lower edge. */
-interface ProbeSize {
-  readonly text: number;
-  readonly inlineBox: number;
-  readonly blockExtent: number;
-}
+type ProbeSize = readonly [text: number, inlineBox: number, blockExtent: number];
 
 /** Attributes of a real cell that its probe must not carry. */
 const NOT_ON_PROBE = ["style", "tabindex", "aria-selected", "data-bmesh-host-text", FITS_ATTR];
@@ -145,6 +147,7 @@ export const createCellFit = (
   const unprobed = new Map<string, HTMLElement>();
   const probes = new Map<string, HTMLElement[]>();
   let sizes = new WeakMap<Element, ProbeSize>();
+  let clipsSelection = true;
 
   const readMetrics = (cell: HTMLElement): ColumnMetrics | null => {
     if (measure === null) measure = measurer();
@@ -216,61 +219,65 @@ export const createCellFit = (
     const metrics = columns.get(key);
     if (!metrics) return false;
     let grew = false;
-    for (const probe of probes.get(key) ?? []) {
+    // The selected ones answer `clipsSelection` instead.
+    for (const probe of probes.get(key)?.slice(0, 2) ?? []) {
       const size = sizes.get(probe);
       if (size === undefined) continue;
-      const scale = size.text / widthOf(metrics, FIT_SAMPLE);
+      const [text, inlineBox, blockExtent] = size;
+      const scale = text / widthOf(metrics, FIT_SAMPLE);
       // Half a pixel is rounding: the margin covers it.
       if (
         scale > metrics.scale ||
-        size.inlineBox > metrics.inlineBox + 0.5 ||
-        size.blockExtent > metrics.blockExtent + 0.5
+        inlineBox > metrics.inlineBox + 0.5 ||
+        blockExtent > metrics.blockExtent + 0.5
       ) {
         grew = true;
         metrics.scale = Math.max(scale, metrics.scale);
-        metrics.inlineBox = Math.max(size.inlineBox, metrics.inlineBox);
-        metrics.blockExtent = Math.max(size.blockExtent, metrics.blockExtent);
+        metrics.inlineBox = Math.max(inlineBox, metrics.inlineBox);
+        metrics.blockExtent = Math.max(blockExtent, metrics.blockExtent);
       }
     }
     return grew;
   };
 
-  /** Copies a real cell into the even and the odd probe row, under the same pane. */
+  /** The pane of the probe row that stands for `pane`, made on first use. */
+  const twinOf = (pane: Element, row: Element): Element => {
+    if (pane.hasAttribute("data-bmesh-row-id")) return row;
+    const parent = twinOf(pane.parentElement!, row);
+    let twin = [...parent.children].find((child) => child.className === pane.className);
+    if (twin === undefined) {
+      twin = document.createElement("div");
+      twin.className = pane.className;
+      parent.append(twin);
+    }
+    return twin;
+  };
+
+  /** Copies a real cell into every probe row (even, odd, and both selected), under the same pane. */
   const addProbes = (): void => {
     if (container === undefined || observer === undefined || unprobed.size === 0) return;
     if (container.firstChild === null) {
-      for (const parity of ["even", "odd"]) {
-        const row = document.createElement("div");
-        row.className = "bmesh-row";
-        row.setAttribute("data-bmesh-row-parity", parity);
-        container.append(row);
+      for (const className of ["bmesh-row", "bmesh-row bmesh-row-selected"]) {
+        for (const parity of ["even", "odd"]) {
+          const row = document.createElement("div");
+          row.className = className;
+          row.setAttribute("data-bmesh-row-parity", parity);
+          if (className !== "bmesh-row") row.setAttribute("aria-selected", "true");
+          container.append(row);
+        }
       }
     }
     for (const [key, cell] of unprobed) {
       const cells: HTMLElement[] = [];
       for (const row of container.children) {
-        const path: string[] = [];
-        let from = cell.parentElement;
-        for (
-          ;
-          from !== null && !from.hasAttribute("data-bmesh-row-id");
-          from = from.parentElement
-        ) {
-          path.unshift(from.className);
-        }
-        let parent: Element = row;
-        for (const className of path) {
-          let next = [...parent.children].find((child) => child.className === className);
-          if (next === undefined) {
-            next = document.createElement("div");
-            next.className = className;
-            parent.append(next);
-          }
-          parent = next;
-        }
+        const parent = twinOf(cell.parentElement!, row);
         const probe = cell.cloneNode(false) as HTMLElement;
         for (const name of NOT_ON_PROBE) probe.removeAttribute(name);
         probe.className = "bmesh-cell";
+        if (row.hasAttribute("aria-selected")) {
+          probe.classList.add("bmesh-cell-selected");
+          probe.setAttribute("aria-selected", "true");
+        }
         probe.setAttribute("data-bmesh-fit-sample", FIT_SAMPLE);
         parent.append(probe);
         observer.observe(probe, { box: "border-box" });
@@ -295,20 +302,31 @@ export const createCellFit = (
     decideAll();
   };
 
+  /** True unless the selected probe is known to need no more room than the plain one. */
+  const enlarges = (selected: Element, plain: Element): boolean => {
+    const before = sizes.get(plain);
+    return !sizes.get(selected)?.every((size, i) => size <= (before?.[i] ?? 0) + 0.5);
+  };
+
   const onResize = (entries: readonly ResizeObserverEntry[] | undefined): void => {
     let changed = false;
     for (const { target, contentRect, borderBoxSize } of entries ?? []) {
       if (contentRect.width === 0) continue; // hidden grid
       changed ||= sizes.has(target);
-      sizes.set(target, {
-        text: contentRect.width,
-        inlineBox: (borderBoxSize[0]?.inlineSize ?? 0) - contentRect.width,
-        blockExtent: contentRect.bottom,
-      });
+      sizes.set(target, [
+        contentRect.width,
+        (borderBoxSize[0]?.inlineSize ?? 0) - contentRect.width,
+        contentRect.bottom,
+      ]);
     }
+    clipsSelection = [...probes.values()].some(
+      (cells) => enlarges(cells[2]!, cells[0]!) || enlarges(cells[3]!, cells[1]!),
+    );
     // First sizes only refine the decision the mount took; any later one is a change of style.
     if (changed) redecide();
-    else if ([...probes.keys()].filter(refine).length > 0) for (const host of hosts) host.refit();
+    else if ([...probes.keys()].filter(refine).length > 0 || clipsSelection) {
+      for (const host of hosts) host.refit();
+    }
   };
 
   return {
@@ -332,6 +350,7 @@ export const createCellFit = (
       if (!(blockExtent + MARGIN_PX <= height - 1)) return false;
       return widthOf(metrics, text) * scale * MARGIN + MARGIN_PX + inlineBox <= width;
     },
+    clipsSelection: () => clipsSelection,
     register(host) {
       hosts.add(host);
       return () => {
