@@ -45,8 +45,10 @@ const hostCellAttrs = <TRow,>(column: NormalizedColumn<TRow>, ariaColIndex: numb
 
 /**
  * Renders the cells of a pane that has component cells (`CustomCell`: app renderers, actions,
- * format rules). Its default text cells are HOST ELEMENTS without children: the row writes their
- * text imperatively. A pane of text cells only does not come here, see {@link stripTemplateOf}.
+ * format rules). In the main pane that is all: the row clones the text cells between them, see
+ * {@link stripTemplateOf}. A pinned pane is a flex row, where a cell that came later would move the
+ * others under the layout effects of app renderers: React renders its text cells too, as HOST
+ * ELEMENTS without children whose text the row writes. A pinned pane of text cells only is cloned.
  */
 export const renderPaneCells = <TRow,>(
   ctx: BodyContextValue<TRow>,
@@ -87,7 +89,7 @@ export const renderPaneCells = <TRow,>(
         cell
       );
     }
-    return (
+    return pane === "main" ? null : (
       <div
         key={column.id}
         className="bmesh-cell"
@@ -99,12 +101,15 @@ export const renderPaneCells = <TRow,>(
 };
 
 /**
- * The cells of one all-text pane for one column slice. Every row clones it: replacing all rows (a
- * sort) builds no cell attribute by attribute, and React neither creates nor deletes a fiber per
- * cell (PF-VS sort). Rows stay keyed by row id; a cell element never moves between rows.
+ * The text cells of a pane for one column slice. Every row clones them: a commit that mounts many
+ * rows (a sort, a group that opens) builds no text cell attribute by attribute, and React neither
+ * creates nor deletes a fiber for it (PF-VS sort, PF-GROUP). Rows stay keyed by row id; a cell
+ * element never moves between rows.
  */
 export interface StripTemplate {
   readonly cells: DocumentFragment;
+  /** The columns of `cells`. The others of `columnIds` are component cells, which React owns. */
+  readonly textIds: ReadonlySet<string>;
   readonly columnIds: readonly string[];
   /** Same object: same column offsets and widths, so cells already placed need no new geometry. */
   readonly geometry: object;
@@ -123,7 +128,10 @@ export const stripTemplateOf = <TRow,>(
   if (template === undefined) {
     const first = ariaColIndexOf(ctx, pane, mainFirstIndex);
     const cells = document.createDocumentFragment();
+    const textIds = new Set<string>();
     columns.forEach((column, index) => {
+      if (isComponentColumn(column, ctx.registry)) return;
+      textIds.add(column.id);
       const cell = document.createElement("div");
       cell.className = "bmesh-cell";
       for (const [name, value] of Object.entries(hostCellAttrs(column, first + index))) {
@@ -139,13 +147,14 @@ export const stripTemplateOf = <TRow,>(
       cell.append(document.createTextNode(""));
       cells.append(cell);
     });
-    template = { cells, columnIds: columns.map((column) => column.id), geometry: ctx.templates };
+    const columnIds = columns.map((column) => column.id);
+    template = { cells, textIds, columnIds, geometry: ctx.templates };
     ctx.templates.set(key, template);
   }
   return template;
 };
 
-/** A pane of a row: with a template the writer owns its cells, without one React does. */
+/** A pane of a row: with a template the writer owns its text cells, without one React does. */
 export interface RowPane {
   readonly side?: Pane;
   readonly element: Element;
@@ -160,50 +169,66 @@ const GEOMETRY_ATTRS = ["aria-colindex", "data-bmesh-column-type", "data-bmesh-t
  * element and, when only the window or a width changed, its place, so DOM focus inside it survives
  * (INV-12). New cells are visited (text, attributes) before they enter the document, and enter it
  * one run at a time: the column fill during a vertical scroll is one short commit.
+ *
+ * React creates, orders and removes the component cells and knows no other: one it adds lands
+ * before its next component cell, or last. That is never too early, so walking the columns moves
+ * the new one back into its place and leaves the cells that stay alone.
  */
 const placeCells = (
   strip: Element,
-  { cells, columnIds, geometry }: StripTemplate,
+  { cells, textIds, columnIds, geometry }: StripTemplate,
   previous: StripTemplate | undefined,
   visit: (columnId: string, cell: HTMLElement) => void,
 ): void => {
   const kept = new Map<string, HTMLElement>();
+  const components: HTMLElement[] = [];
   for (const cell of [...strip.children] as HTMLElement[]) {
     const id = cell.getAttribute(COLUMN_ID)!;
-    if (columnIds.includes(id)) kept.set(id, cell);
+    if (cell.getAttribute(HOST_TEXT_ATTR) !== "") components.push(cell);
+    else if (textIds.has(id)) kept.set(id, cell);
     else cell.remove();
   }
   let at = strip.firstElementChild;
   let run: Node[] = [];
   const flush = (): void => {
-    const detached = document.createDocumentFragment();
-    detached.append(...run);
-    strip.insertBefore(detached, at);
+    if (at === null) strip.append(...run);
+    else if (run.length > 0) at.before(...run);
     run = [];
   };
   // A new row clones the whole strip at once.
   const isNew = kept.size === 0;
   const sources = isNew ? (cells.cloneNode(true) as DocumentFragment) : cells;
   let source = sources.firstElementChild as HTMLElement | null;
+  let component = 0;
   for (const id of columnIds) {
-    const cell = kept.get(id) ?? (isNew ? source! : (source!.cloneNode(true) as HTMLElement));
-    if (!kept.has(id)) run.push(cell);
-    else {
-      if (previous?.geometry !== geometry) {
+    const isText = textIds.has(id);
+    const stays = isText ? kept.get(id) : components[component++];
+    if (stays !== undefined) {
+      if (isText && previous?.geometry !== geometry) {
         for (const name of GEOMETRY_ATTRS) {
           const value = source!.getAttribute(name);
-          if (value === null) cell.removeAttribute(name);
-          else if (cell.getAttribute(name) !== value) cell.setAttribute(name, value);
+          if (value === null) stays.removeAttribute(name);
+          else if (stays.getAttribute(name) !== value) stays.setAttribute(name, value);
         }
-        cell.style.insetInlineStart = source!.style.insetInlineStart;
-        cell.style.inlineSize = source!.style.inlineSize;
+        stays.style.insetInlineStart = source!.style.insetInlineStart;
+        stays.style.inlineSize = source!.style.inlineSize;
       }
       flush();
-      if (cell === at) at = at.nextElementSibling;
-      else strip.insertBefore(cell, at);
+      // An app renderer that was here does not move (focus, frames): the text cells do.
+      if (!isText && previous?.columnIds.includes(id)) at = stays;
+      if (stays === at) at = at.nextElementSibling;
+      else strip.insertBefore(stays, at);
     }
-    visit(id, cell);
-    source = source!.nextElementSibling as HTMLElement | null;
+    if (isText) {
+      const cell = stays ?? (isNew ? source! : (source!.cloneNode(true) as HTMLElement));
+      if (stays === undefined) run.push(cell);
+      visit(id, cell);
+      source = source!.nextElementSibling as HTMLElement | null;
+    } else {
+      // A cell with format rules, inside its positioner: React's element, the row's text.
+      const cell = stays?.lastElementChild;
+      if (cell?.hasAttribute(HOST_TEXT_ATTR)) visit(id, cell as HTMLElement);
+    }
   }
   flush();
 };
@@ -325,15 +350,7 @@ export const createHostCellWriter = <TRow,>(
       for (const { side: paneSide, element: pane, template } of panes) {
         side = paneSide;
         if (template !== undefined) {
-          const previous = placed.get(pane);
-          if (previous !== template) placeCells(pane, template, previous, visit);
-          else {
-            let cell = pane.firstElementChild;
-            for (const columnId of template.columnIds) {
-              visit(columnId, cell as HTMLElement);
-              cell = cell!.nextElementSibling;
-            }
-          }
+          placeCells(pane, template, placed.get(pane), visit);
           placed.set(pane, template);
           continue;
         }

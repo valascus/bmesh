@@ -197,13 +197,11 @@ const BodyRowsImpl = <TRow,>({
     [layout, mainColumns, columnWindow.firstIndex],
   );
 
-  // Over all columns, not the mounted window: a horizontal scroll never changes who owns a pane.
   const textPanes = useMemo(() => {
     const isText = (columns: readonly NormalizedColumn<TRow>[]): boolean =>
       columns.every((column) => !isComponentColumn(column, registry));
     return {
       start: isText(layout.visibleStart),
-      main: isText(layout.visibleMain),
       end: isText(layout.visibleEnd),
     };
   }, [layout, registry]);

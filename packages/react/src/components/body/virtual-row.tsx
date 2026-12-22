@@ -52,9 +52,9 @@ export interface BodyContextValue<TRow> {
   readonly actionsDisplayMax: number | undefined;
   readonly requestConfirm: BMeshSlots<TRow>["requestConfirm"] | undefined;
   readonly rowRegistry: Map<string, RowRegistration>;
-  /** Panes whose every column (not only the mounted window) is a plain text cell. */
-  readonly textPanes: Readonly<Record<"start" | "main" | "end", boolean>>;
-  /** Cell templates of those panes, per column slice. */
+  /** Pinned panes whose every column is a plain text cell: the row clones their cells. */
+  readonly textPanes: Readonly<Record<"start" | "end", boolean>>;
+  /** Text cell templates of those panes and of the main pane, per column slice. */
   readonly templates: Map<string, StripTemplate>;
   /** Decides which text cells need no overflow clip. */
   readonly fit: CellFit;
@@ -177,9 +177,10 @@ const VirtualRowImpl = ({
     ): RowPane => ({
       side,
       element,
-      template: textPanes[side]
-        ? stripTemplateOf(ctx, side, columns, mainFirst, height)
-        : undefined,
+      template:
+        side === "main" || textPanes[side]
+          ? stripTemplateOf(ctx, side, columns, mainFirst, height)
+          : undefined,
     });
     writerRef.current?.sync({ widths: ctx.widths, height }, [
       pane("start", start!, layoutColumns.start),
@@ -207,12 +208,8 @@ const VirtualRowImpl = ({
           {textPanes.start ? null : renderPaneCells(ctx, rowId, "start", layoutColumns.start)}
         </PinnedColumnPane>
         <div className="bmesh-row-main">
-          <div
-            key={`${textPanes.main}`}
-            className="bmesh-row-inner"
-            style={{ width: ctx.totalWidth }}
-          >
-            {textPanes.main ? null : renderPaneCells(ctx, rowId, "main", mainColumns, mainFirst)}
+          <div className="bmesh-row-inner" style={{ width: ctx.totalWidth }}>
+            {renderPaneCells(ctx, rowId, "main", mainColumns, mainFirst)}
           </div>
         </div>
         <PinnedColumnPane key={`e${textPanes.end}`} side="end">
