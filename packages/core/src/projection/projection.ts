@@ -99,6 +99,8 @@ export interface LegacyProjection<TRow>
   republish(): void;
   /** Rows the scroll extent covers; `provisional` reserves rows for the first visible request. */
   scrollExtent(snap: GridSnapshot<TRow>, opts?: { provisional?: boolean }): number;
+  /** A live value for a row of a group, or one that a reset held on screen; the changed row. */
+  patchRow(rowId: string, patch: (row: TRow) => TRow): TRow | undefined;
   /** New rows are about to be published: the ones a reset held on screen are let go. */
   settle(): void;
   /** Rows the scroll extent covers and the height overrides, for the viewport controller. */
@@ -612,6 +614,14 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     republish,
     scrollExtent,
     settle: () => held.clear(),
+    patchRow(rowId, patch) {
+      const grouped = deps.groups.patchRow(rowId, patch);
+      const kept = held.get(rowId);
+      if (kept?.kind !== "data") return grouped;
+      const row = patch(kept.row);
+      held.set(rowId, { ...kept, row });
+      return row;
+    },
     geometry: (snap) => ({ count: scrollExtent(snap), overrides: heightOverrides() }),
     anchorsByRow: () =>
       !projection.isNewView() && (query.isGrouped() || children?.active() === true),
