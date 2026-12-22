@@ -1,3 +1,4 @@
+import { viewFacets } from "../query/view-facets";
 import type {
   Adapter,
   GetRowsResponse,
@@ -343,10 +344,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     // so #materialize validates filter/sort/groupBy but we keep ALL matching rows (no #paginate).
     const query: Query<TRow> = {
       range: this.#fullRange(),
-      ...(request.filter !== undefined ? { filter: request.filter } : {}),
-      ...(request.sort !== undefined ? { sort: request.sort } : {}),
-      ...(request.groupBy !== undefined ? { groupBy: request.groupBy } : {}),
-      ...(request.aggregations !== undefined ? { aggregations: request.aggregations } : {}),
+      ...viewFacets(request),
       ...(request.search !== undefined ? { search: request.search } : {}),
     };
 

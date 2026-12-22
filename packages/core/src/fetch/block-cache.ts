@@ -3,6 +3,7 @@
 // Framework-free: no timers, no adapter calls, no clock. The fetch policy (stream a2) decides
 // what to request and when; this module only records block state and enforces the rules.
 
+import { definedProps } from "../grid/internal/defined-props";
 import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type { PathKey } from "../diagnostics/fetch-reason";
 
@@ -71,7 +72,10 @@ export const resolveBlockCachePolicy = (
   partial: Partial<BlockCachePolicy> | undefined,
   ctx: ResolveBlockCachePolicyContext = {},
 ): AdapterResult<BlockCachePolicy> => {
-  const merged: BlockCachePolicy = { ...DEFAULT_BLOCK_CACHE_POLICY, ...stripUndefined(partial) };
+  const merged: BlockCachePolicy = {
+    ...DEFAULT_BLOCK_CACHE_POLICY,
+    ...definedProps(partial ?? {}),
+  };
   for (const field of Object.keys(DEFAULT_BLOCK_CACHE_POLICY) as (keyof BlockCachePolicy)[]) {
     const value = merged[field];
     const min = MIN_ONE.has(field) ? 1 : 0;
@@ -94,13 +98,6 @@ export const resolveBlockCachePolicy = (
     );
   }
   return ok(Object.freeze(merged));
-};
-
-const stripUndefined = (p: Partial<BlockCachePolicy> | undefined): Partial<BlockCachePolicy> => {
-  const out: Record<string, number> = {};
-  if (p === undefined) return out;
-  for (const [k, v] of Object.entries(p)) if (v !== undefined) out[k] = v;
-  return out as Partial<BlockCachePolicy>;
 };
 
 // ─── Block math ────────────────────────────────────────────────────────────────

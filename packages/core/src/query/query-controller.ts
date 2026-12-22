@@ -19,14 +19,9 @@
  * - A committed key change notes one `query-changed` reason with its facets and demands a plan:
  *   the fetch scheduler merges every reason of a frame into one plan (E-8, T-FD-09).
  */
+import { viewFacets } from "./view-facets";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
-import type {
-  AggregationClause,
-  FilterExpr,
-  GroupClause,
-  Query,
-  SortClause,
-} from "../adapter/query";
+import type { AggregationClause, FilterExpr, GroupClause, SortClause } from "../adapter/query";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import {
   getColumnFilterOperators,
@@ -179,12 +174,6 @@ export const createQueryController = <TRow>(
   };
 
   // ─── Initial state checks ─────────────────────────────────────────────────────
-  const initialViewQuery: ViewQueryState<TRow> = {};
-  if (initialState?.sort !== undefined) initialViewQuery.sort = initialState.sort;
-  if (initialState?.groupBy !== undefined) initialViewQuery.groupBy = initialState.groupBy;
-  if (initialState?.aggregations !== undefined) {
-    initialViewQuery.aggregations = initialState.aggregations;
-  }
   // ADR-0011 / T0.1: an unknown columnFilter ref at the initialState RESTORE ingress rejects the
   // whole restore (no sub-predicate surgery) rather than dropping it — dropping a predicate
   // silently broadens a financial dataset. (Live column-schema drift after load still drops.)
@@ -205,9 +194,10 @@ export const createQueryController = <TRow>(
   });
   if (!initialFilterProcess.ok) throw new GridConfigError(initialFilterProcess.error);
   let pendingInitialWarnings: readonly ColumnFilterWarning[] = initialFilterProcess.value.warnings;
-  if (initialFilterProcess.value.filter !== undefined) {
-    initialViewQuery.filter = initialFilterProcess.value.filter;
-  }
+  const initialViewQuery: ViewQueryState<TRow> = viewFacets({
+    ...initialState,
+    filter: initialFilterProcess.value.filter,
+  });
 
   let committedState: QueryState<TRow> = {
     programmaticFilter: initialState?.filter,
@@ -282,10 +272,8 @@ export const createQueryController = <TRow>(
     const refs = extractStateRefs<TRow>({
       version: 3,
       columns: columns.columnsState(),
-      sort: viewQuery.sort ?? [],
-      ...(viewQuery.filter !== undefined ? { filter: viewQuery.filter } : {}),
-      ...(viewQuery.groupBy !== undefined ? { groupBy: viewQuery.groupBy } : {}),
-      ...(viewQuery.aggregations !== undefined ? { aggregations: viewQuery.aggregations } : {}),
+      sort: [],
+      ...viewFacets(viewQuery),
       expandedGroups: [],
       expandedDetail: [],
       selection: { kind: "explicit", rowIds: [] },
@@ -313,14 +301,12 @@ export const createQueryController = <TRow>(
     });
     if (!processed.ok) return processed;
 
-    const nextViewQuery: ViewQueryState<TRow> = {};
-    if (processed.value.filter !== undefined) nextViewQuery.filter = processed.value.filter;
-    const sort = input.hasSort ? input.sort : base.viewQuery.sort;
-    const groupBy = input.hasGroupBy ? input.groupBy : base.viewQuery.groupBy;
-    const aggregations = input.hasAggregations ? input.aggregations : base.viewQuery.aggregations;
-    if (sort !== undefined) nextViewQuery.sort = sort;
-    if (groupBy !== undefined) nextViewQuery.groupBy = groupBy;
-    if (aggregations !== undefined) nextViewQuery.aggregations = aggregations;
+    const nextViewQuery: ViewQueryState<TRow> = viewFacets({
+      filter: processed.value.filter,
+      sort: input.hasSort ? input.sort : base.viewQuery.sort,
+      groupBy: input.hasGroupBy ? input.groupBy : base.viewQuery.groupBy,
+      aggregations: input.hasAggregations ? input.aggregations : base.viewQuery.aggregations,
+    });
 
     const validation = validateViewQueryRefs(nextViewQuery);
     if (!validation.ok) return validation;
@@ -383,15 +369,10 @@ export const createQueryController = <TRow>(
     };
   };
 
-  const toQuery: QueryController<TRow>["toQuery"] = (range) => {
-    const vq = committedState.viewQuery;
-    const q: Query<TRow> = { range };
-    if (vq.filter !== undefined) q.filter = vq.filter;
-    if (vq.sort !== undefined) q.sort = vq.sort;
-    if (vq.groupBy !== undefined) q.groupBy = vq.groupBy;
-    if (vq.aggregations !== undefined) q.aggregations = vq.aggregations;
-    return q;
-  };
+  const toQuery: QueryController<TRow>["toQuery"] = (range) => ({
+    range,
+    ...viewFacets(committedState.viewQuery),
+  });
 
   // ─── Setters api fragment ─────────────────────────────────────────────────────
   // `{ debounce: true }` is the input path (filter editors); an API call commits immediately.

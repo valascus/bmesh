@@ -3,6 +3,7 @@
  * resolution (selection payload, committed query) and the guard stay owned by their regions and
  * are passed in.
  */
+import { viewFacets } from "../query/view-facets";
 import type { ExportRequest, ExportSelectionPayload } from "../adapter/export-request";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr } from "../adapter/query";
@@ -111,14 +112,7 @@ export const createGridExport = <TRow>(deps: GridExportDeps<TRow>): GridExport<T
         const request: ExportRequest<TRow> = {
           scope: scope === "selection" ? "selection" : "all-filtered",
           format: opts.format,
-          ...(query.committed().filter !== undefined ? { filter: query.committed().filter } : {}),
-          ...(query.committed().sort !== undefined ? { sort: query.committed().sort } : {}),
-          ...(query.committed().groupBy !== undefined
-            ? { groupBy: query.committed().groupBy }
-            : {}),
-          ...(query.committed().aggregations !== undefined
-            ? { aggregations: query.committed().aggregations }
-            : {}),
+          ...viewFacets(query.committed()),
           ...(opts.includePinned !== undefined ? { includePinned: opts.includePinned } : {}),
         };
 

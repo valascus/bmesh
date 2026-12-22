@@ -5,6 +5,8 @@
  * debounced facet is committed with it, since `getState` reads the desired state) and produces at
  * most one `query-changed` plan.
  */
+import { definedProps } from "../grid/internal/defined-props";
+import { viewFacets } from "./view-facets";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
 import { processColumnFilters } from "../filtering/column-filter-process";
@@ -37,7 +39,7 @@ import { deserializeSelection, serializeSelection } from "../selection/selection
 import type { LegacySelectionStore } from "../selection/selection-store";
 import { startQueryState } from "../store/grid-store";
 import type { ColumnValuesModule } from "../values/column-values";
-import type { GridQueryController, ViewQueryState } from "./query-controller";
+import type { GridQueryController } from "./query-controller";
 import { extractStateRefs, programmaticFilterFieldIds } from "./state-refs";
 
 export interface ApplyStateDeps<TRow> {
@@ -69,10 +71,7 @@ export interface ApplyStateDeps<TRow> {
 const expansionModeOf = (
   expansionDefaults: GroupExpansion["expansionDefaults"],
   collapsedGroups: GroupExpansion["collapsedGroups"],
-): Omit<GroupExpansion, "expandedGroups"> => ({
-  ...(expansionDefaults !== undefined ? { expansionDefaults } : {}),
-  ...(collapsedGroups !== undefined ? { collapsedGroups } : {}),
-});
+): Omit<GroupExpansion, "expandedGroups"> => definedProps({ expansionDefaults, collapsedGroups });
 
 export type ApplyStateKeys = "applyState" | "getState" | "getDefaultState";
 
@@ -120,88 +119,73 @@ export const createApplyState = <TRow>(
     return ok(undefined);
   };
 
-  const mergePatch = (patch: ClearableGridStatePatch<TRow>, currentState: GridState<TRow>) => {
-    const has = (key: keyof ClearableGridStatePatch<TRow>): boolean =>
-      Object.prototype.hasOwnProperty.call(patch, key);
+  const mergePatch = (
+    patch: ClearableGridStatePatch<TRow>,
+    currentState: GridState<TRow>,
+  ): GridState<TRow> => {
+    // A key that is present replaces the current value; present with undefined clears it to
+    // `cleared` (design §3 T0.1: groupBy, aggregations and sort clear to [], not to undefined).
+    const pick = <T extends object, K extends keyof T, V>(
+      from: T,
+      key: K,
+      current: V,
+      cleared: V,
+    ): V =>
+      Object.prototype.hasOwnProperty.call(from, key)
+        ? ((from[key] as V | undefined) ?? cleared)
+        : current;
 
     // columns: top-level present clears all sub-keys; otherwise per-sub-key presence.
-    const defaultColumns = columns.defaultState();
-    let nextColumns = currentState.columns;
-    if (has("columns")) {
-      const cp = patch.columns;
-      if (cp === undefined) {
-        nextColumns = defaultColumns;
-      } else {
-        const hasSub = (k: keyof typeof cp): boolean => Object.prototype.hasOwnProperty.call(cp, k);
-        nextColumns = {
-          order: hasSub("order") ? (cp.order ?? defaultColumns.order) : currentState.columns.order,
-          widths: hasSub("widths") ? (cp.widths ?? {}) : currentState.columns.widths,
-          hidden: hasSub("hidden") ? (cp.hidden ?? []) : currentState.columns.hidden,
-          pinned: hasSub("pinned") ? (cp.pinned ?? {}) : currentState.columns.pinned,
-        };
-      }
-    }
-
-    const effectiveState: GridState<TRow> = {
+    const defaults = columns.defaultState();
+    const currentColumns = currentState.columns;
+    const columnsPatch = pick(patch, "columns", currentColumns, defaults);
+    return {
       version: 3,
-      columns: nextColumns,
-      sort: has("sort") ? (patch.sort ?? []) : currentState.sort,
-      expandedGroups: has("expandedGroups")
-        ? (patch.expandedGroups ?? [])
-        : currentState.expandedGroups,
-      ...expansionModeOf(
-        has("expansionDefaults") ? patch.expansionDefaults : currentState.expansionDefaults,
-        has("collapsedGroups") ? patch.collapsedGroups : currentState.collapsedGroups,
-      ),
-      expandedDetail: has("expandedDetail")
-        ? (patch.expandedDetail ?? [])
-        : currentState.expandedDetail,
-      selection: has("selection")
-        ? (patch.selection ?? { kind: "explicit", rowIds: [] })
-        : currentState.selection,
+      columns:
+        columnsPatch === currentColumns
+          ? currentColumns
+          : {
+              order: pick(columnsPatch, "order", currentColumns.order, defaults.order),
+              widths: pick(columnsPatch, "widths", currentColumns.widths, {}),
+              hidden: pick(columnsPatch, "hidden", currentColumns.hidden, []),
+              pinned: pick(columnsPatch, "pinned", currentColumns.pinned, {}),
+            },
+      sort: pick(patch, "sort", currentState.sort, []),
+      expandedGroups: pick(patch, "expandedGroups", currentState.expandedGroups, []),
+      expandedDetail: pick(patch, "expandedDetail", currentState.expandedDetail, []),
+      selection: pick(patch, "selection", currentState.selection, { kind: "explicit", rowIds: [] }),
+      ...definedProps({
+        expansionDefaults: pick(
+          patch,
+          "expansionDefaults",
+          currentState.expansionDefaults,
+          undefined,
+        ),
+        collapsedGroups: pick(patch, "collapsedGroups", currentState.collapsedGroups, undefined),
+        filter: pick(patch, "filter", currentState.filter, undefined),
+        columnFilters: pick(patch, "columnFilters", currentState.columnFilters, {}),
+        groupBy: pick(patch, "groupBy", currentState.groupBy, []),
+        aggregations: pick(patch, "aggregations", currentState.aggregations, []),
+      }),
     };
-    if (has("filter")) {
-      if (patch.filter !== undefined) effectiveState.filter = patch.filter;
-    } else if (currentState.filter !== undefined) {
-      effectiveState.filter = currentState.filter;
-    }
-    if (has("columnFilters")) {
-      effectiveState.columnFilters = patch.columnFilters ?? {};
-    } else if (currentState.columnFilters !== undefined) {
-      effectiveState.columnFilters = currentState.columnFilters;
-    }
-    // Clearing Table (design §3 T0.1): present-with-undefined clears groupBy/aggregations to
-    // [] (empty array), NOT undefined — matching the sort default above.
-    if (has("groupBy")) {
-      effectiveState.groupBy = patch.groupBy ?? [];
-    } else if (currentState.groupBy !== undefined) {
-      effectiveState.groupBy = currentState.groupBy;
-    }
-    if (has("aggregations")) {
-      effectiveState.aggregations = patch.aggregations ?? [];
-    } else if (currentState.aggregations !== undefined) {
-      effectiveState.aggregations = currentState.aggregations;
-    }
-    return effectiveState;
   };
 
   const getState = (): GridState<TRow> => {
     const desired = query.desired();
-    const result: GridState<TRow> = {
+    return {
       version: 3,
       columns: columns.columnsState(),
       sort: desired.sort,
       ...groupTree.expansion(),
       expandedDetail: projection.expandedDetail(),
       selection: serializeSelection(store.getSnapshot().selection),
+      ...definedProps({
+        filter: query.programmaticFilter(),
+        columnFilters: query.columnFilters(),
+        groupBy: desired.groupBy,
+        aggregations: desired.aggregations,
+      }),
     };
-    const programmaticFilter = query.programmaticFilter();
-    const columnFilters = query.columnFilters();
-    if (programmaticFilter !== undefined) result.filter = programmaticFilter;
-    if (columnFilters !== undefined) result.columnFilters = columnFilters;
-    if (desired.groupBy !== undefined) result.groupBy = desired.groupBy;
-    if (desired.aggregations !== undefined) result.aggregations = desired.aggregations;
-    return result;
   };
 
   const applyState = (
@@ -246,17 +230,10 @@ export const createApplyState = <TRow>(
     const previousExpandedDetail = projection.expandedDetail();
     const previousSelection = selection.get();
     columns.setColumnsState(effectiveState.columns);
-    const nextViewQuery: ViewQueryState<TRow> = {};
-    if (processed.value.filter !== undefined) nextViewQuery.filter = processed.value.filter;
-    if (effectiveState.sort !== undefined) nextViewQuery.sort = effectiveState.sort;
-    if (effectiveState.groupBy !== undefined) nextViewQuery.groupBy = effectiveState.groupBy;
-    if (effectiveState.aggregations !== undefined) {
-      nextViewQuery.aggregations = effectiveState.aggregations;
-    }
     const commit = query.assign({
       programmaticFilter: effectiveState.filter,
       columnFilters: processed.value.columnFilters,
-      viewQuery: nextViewQuery,
+      viewQuery: viewFacets({ ...effectiveState, filter: processed.value.filter }),
     });
     const nextColumnFilters: ColumnFiltersState | undefined = processed.value.columnFilters;
     const previousExpansion = groupTree.assign({
