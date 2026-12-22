@@ -797,12 +797,12 @@ export const createEditSession = <TRow>(
         return;
       }
       if (inDoubt || doubts.includes(sent.field ?? "")) {
-        if (flight.gone && !isVisible) {
+        if (flight.gone && !isShown(rowId)) {
           // A live patch took the row out of the view: because of this edit, or because it is gone.
           announce(
             editingMessage(isLeaving ? "editing.leftFilter" : "editing.rowRemoved", {}, context()),
           );
-          cell.saved = undefined;
+          // If the row comes back, the patch or the answer that brings it is compared with `saved`.
           changed(rowId, columnId);
           return;
         }

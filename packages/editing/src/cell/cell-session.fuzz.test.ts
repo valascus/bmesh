@@ -165,7 +165,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     committed.add(`${key}=${text}`);
     if (entry.sent && !entry.sent.failed) {
       if (entry.sent.value === text) return; // on its way already
-    } else if (!entry.sent && !isUnknown && known.includes(text) && phaseOn(key) === undefined) {
+    } else if (!entry.sent && known.includes(text) && phaseOn(key) === undefined) {
       return; // no change: the cell showed it, or the server has it
     }
     entry.sent = { value: text, failed: false, waits };
@@ -418,6 +418,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
         typed = undefined;
       }
       log.push(`delete ${id}`);
+      arriving = arriving.filter(([key]) => !key.startsWith(`${id}.`)); // the delete replaces them
       h.emit([{ kind: "row-delete", rowId: id, row: row!, index }]);
       return;
     }
