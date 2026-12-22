@@ -18,19 +18,57 @@ let root: Root | undefined;
 
 const api = {
   /** ms from root.render to the paint of the frame where BOTH grids show data rows. */
-  async mount(): Promise<number> {
+  async mount(grouped = false): Promise<number> {
     root?.unmount();
     root = undefined;
     await nextPaint();
     const t0 = performance.now();
     root = createRoot(document.getElementById("root")!);
-    root.render(<PerfFinanceSplitExample />);
+    root.render(<PerfFinanceSplitExample grouped={grouped} />);
     for (;;) {
       const grids = gridRoots();
       if (grids.length === 2 && grids.every(hasRows)) break;
       await new Promise((resolve) => requestAnimationFrame(resolve));
     }
     return (await nextPaint()) - t0;
+  },
+  /**
+   * PF-GROUP: toggles the left grid's first group of an `aria-level`; its children are cached after
+   * the first expand. `scriptMs` ends when the click's commit is done, `paintMs` after the next paint.
+   */
+  async toggleGroup(level = 1): Promise<{ scriptMs: number; paintMs: number }> {
+    const button = gridRoots()[0]!.querySelector<HTMLElement>(
+      `[aria-level="${level}"] [data-bmesh-group-toggle]`,
+    )!;
+    const start = performance.now();
+    button.click();
+    await new Promise<void>((resolve) => queueMicrotask(() => queueMicrotask(resolve)));
+    const scriptMs = performance.now() - start;
+    return { scriptMs, paintMs: (await nextPaint()) - start };
+  },
+  /** PF-EXPANDALL: expand-all on both grids, then the requests it caused. */
+  async expandAll() {
+    const split = window.__bmeshPerfSplit!;
+    const sides = [split.left, split.right];
+    const before = sides.map(({ adapter }) => adapter.calls);
+    split.inFlight.max = split.inFlight.now;
+    const start = performance.now();
+    for (const { api: grid } of sides) grid.expandAllGroups();
+    const stateMs = performance.now() - start;
+    let quiet = 0;
+    while (quiet < 30) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      quiet = split.inFlight.now === 0 ? quiet + 1 : 0;
+    }
+    return {
+      stateMs,
+      maxInFlight: split.inFlight.max,
+      requestsPerGrid: sides.map(({ adapter }, i) => adapter.calls - before[i]!),
+      placeholders: sides.map(
+        ({ api: grid }) =>
+          grid.getSnapshot().rows.filter((row) => row.kind === "placeholder").length,
+      ),
+    };
   },
   async unmount(): Promise<void> {
     root?.unmount();

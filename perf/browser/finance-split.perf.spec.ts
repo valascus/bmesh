@@ -11,7 +11,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { busyMs, frameStats, median, startTrace } from "./cdp";
 
 const THROTTLE = Number(process.env.PERF_CPU_THROTTLE ?? 4);
@@ -19,7 +19,14 @@ const RESULTS_DIR = resolve(process.cwd(), "perf/results");
 const HOSTS = (process.env.PERF_HOSTS ?? "bmesh,othergrid").split(",");
 
 type SplitApi = {
-  mount(): Promise<number>;
+  mount(grouped?: boolean): Promise<number>;
+  toggleGroup(level?: number): Promise<{ scriptMs: number; paintMs: number }>;
+  expandAll(): Promise<{
+    stateMs: number;
+    maxInFlight: number;
+    requestsPerGrid: number[];
+    placeholders: number[];
+  }>;
   unmount(): Promise<void>;
   domNodesPerGrid(): number[];
   scrollRun(axis: "x" | "y", steps: number, delta: number): Promise<void>;
@@ -93,4 +100,55 @@ test("perf scenarios: finance-split (2 grids, 200k rows, latency)", async ({ pag
     `${JSON.stringify(out, null, 2)}\n`,
   );
   console.log(JSON.stringify(out, null, 2));
+});
+
+// T-PF-09 on the grouped variant (`perf-finance-split-grouped`): PF-GROUP and PF-EXPANDALL.
+test("perf scenarios: finance-split grouped (3 levels, shared scheduler)", async ({ page }) => {
+  test.skip(!HOSTS.includes("bmesh"), "bmesh not selected");
+  const response = await page.goto("/finance-split.html");
+  test.skip(!response?.ok(), "finance-split page not built");
+  await page.waitForFunction(() => "__perfSplit" in window);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: THROTTLE });
+
+  await split(page, (api) => api.mount(true));
+  // The first expand of a level loads the children; the toggles after it run from the cache. Level 1
+  // shows 4 child groups, level 3 shows a window of data rows.
+  const toggle = (level: number) =>
+    split(page, (api, l) => api.toggleGroup(l as number), level);
+  const run = async (level: number) => {
+    await toggle(level);
+    await page.waitForTimeout(400);
+    const samples: { scriptMs: number; paintMs: number }[] = [];
+    for (let i = 0; i < 10; i += 1) samples.push(await toggle(level));
+    return {
+      scriptMs: median(samples.map((sample) => sample.scriptMs)),
+      paintMs: median(samples.map((sample) => sample.paintMs)),
+    };
+  };
+  const groupsOfGroups = await run(1);
+  await toggle(2);
+  await page.waitForTimeout(400);
+  const groupsOfRows = await run(3);
+  await split(page, (api) => api.mount(true));
+  const expandAll = await split(page, (api) => api.expandAll());
+  await split(page, (api) => api.unmount());
+
+  const out = {
+    host: "finance-split-grouped",
+    cpuThrottle: THROTTLE,
+    date: new Date().toISOString(),
+    group: { groupsOfGroups, groupsOfRows },
+    expandAll,
+  };
+  mkdirSync(RESULTS_DIR, { recursive: true });
+  writeFileSync(
+    resolve(RESULTS_DIR, "browser-finance-split-grouped.json"),
+    `${JSON.stringify(out, null, 2)}\n`,
+  );
+  console.log(JSON.stringify(out, null, 2));
+  // PF-EXPANDALL is a count: exact on any machine.
+  expect(expandAll.maxInFlight).toBeLessThanOrEqual(5);
+  expect(expandAll.placeholders).toEqual([0, 0]);
+  for (const requests of expandAll.requestsPerGrid) expect(requests).toBeLessThanOrEqual(12);
 });
