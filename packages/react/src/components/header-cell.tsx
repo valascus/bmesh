@@ -44,6 +44,15 @@ export interface HeaderCellProps<TRow> {
 
 const stopPropagation = (event: { stopPropagation(): void }): void => event.stopPropagation();
 
+/** The resize guide line (R-PRO-26): styles.css draws it while the Root carries the variable. */
+const guide = (handle: Element, x?: number): void => {
+  const root = handle.closest<HTMLElement>(".bmesh-root");
+  root?.style.setProperty(
+    "--bmesh-resize-x",
+    x === undefined ? "" : `${x - root.getBoundingClientRect().left}px`,
+  );
+};
+
 /** App controls inside a header cell: their clicks neither sort the column nor start a drag. */
 const headerControl = (className: string, children: ReactNode): ReactNode =>
   children ? (
@@ -120,7 +129,9 @@ export const HeaderCell = <TRow,>({
     if (!session) return;
     event.preventDefault();
     event.stopPropagation();
-    session.move(event.clientX);
+    // The line stands where the column's edge will be, clamps included.
+    const next = session.move(event.clientX);
+    guide(event.currentTarget, event.clientX - next.delta + next.width - width);
   };
 
   const handleResizePointerUp = (event: PointerEvent<HTMLSpanElement>) => {
@@ -129,6 +140,7 @@ export const HeaderCell = <TRow,>({
     event.preventDefault();
     event.stopPropagation();
     session.commit();
+    guide(event.currentTarget);
     resizeSessionRef.current = undefined;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);

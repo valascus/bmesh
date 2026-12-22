@@ -464,6 +464,17 @@
   cursor: col-resize;
 }
 
+.bmesh-root[style*="--bmesh-resize-x"]::after {
+  content: "";
+  position: absolute;
+  z-index: 5;
+  inset-block: 0;
+  left: var(--bmesh-resize-x);
+  inline-size: var(--bmesh-column-drop-indicator-width, 2px);
+  background: var(--bmesh-header-resize-handle-color, CanvasText);
+  pointer-events: none;
+}
+
 .bmesh-header-cell-drop-before::before,
 .bmesh-header-cell-drop-after::after {
   content: "";

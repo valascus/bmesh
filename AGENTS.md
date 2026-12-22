@@ -25,7 +25,7 @@ Write ESM TypeScript under strict settings from `tsconfig.base.json`, including 
 
 ## Testing Guidelines
 
-Vitest matches `packages/**/*.test.ts`. React DOM tests can use the configured `happy-dom` environment under `packages/react/**/*.test.tsx`. Playwright tests live in `apps/examples/tests` and start the examples dev server automatically. Add focused tests for behavior changes, adapter contracts, filtering, grouping, selection, and export logic. Run at least `bun run test` and `bun run typecheck` before submitting changes.
+Vitest matches `packages/**/*.test.ts`. React DOM tests can use the configured `happy-dom` environment under `packages/react/**/*.test.tsx`. Playwright tests live in `apps/examples/tests` and start the examples dev server automatically. Set `BMESH_BROWSER_PORT` to run them beside another checkout. Add focused tests for behavior changes, adapter contracts, filtering, grouping, selection, and export logic. Run at least `bun run test` and `bun run typecheck` before submitting changes.
 
 ## Commit & Pull Request Guidelines
 
