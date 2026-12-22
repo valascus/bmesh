@@ -120,8 +120,20 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     return blocksIn(w.firstVisibleIndex, w.lastVisibleIndex);
   };
 
-  const blockOf = (b: GroupTreeWindowBlock) =>
+  const blockOf = (b: Pick<GroupTreeWindowBlock, "scope" | "blockIndex">) =>
     groups.tree().cache.get(cacheKey(pathOf(b.scope), b.blockIndex));
+
+  /** The groups that these blocks list. */
+  const groupsIn = (
+    blocks: readonly Pick<GroupTreeWindowBlock, "scope" | "blockIndex">[],
+  ): ReadonlySet<BlockScope> => {
+    const out = new Set<BlockScope>();
+    for (const b of blocks) {
+      for (const entry of blockOf(b)?.rows ?? [])
+        if (entry.kind === "group") out.add(entry.pathKey);
+    }
+    return out;
+  };
 
   // ─── Applying a reply ──────────────────────────────────────────────────────────
   /** Children of a scope as its group row reports them. */
@@ -200,6 +212,16 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       const b = first + i;
       if (i >= flight.count && !tree.request(scope, b, epoch)) continue;
       landBlock(scope, b, epoch, items, first, count);
+    }
+    if (response.kind === "grouped" && response.groups.some((group) => group.children)) {
+      // Their children came inline, newer than what is on its way for the same groups.
+      const landed = groupsIn(
+        blocksOf({ first, count: blocks }).map((blockIndex) => ({
+          scope: flight.scope,
+          blockIndex,
+        })),
+      );
+      flights.drop([...flights.all].filter((other) => landed.has(other.scope)));
     }
     // A shrink: blocks past the new end hold rows that no longer exist. The first block of an
     // empty list stays: known to be empty, nothing to fetch.
@@ -378,12 +400,12 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
 
     // The answer of a group list brings the children that came inline: those of the groups in a
     // list that this plan (or a request on its way) reads again are not asked for until then.
-    const listed = new Set<string>();
-    for (const b of wanted) {
-      if (isLeafScope(pathOf(b.scope)) || b.state === "ready" || b.state === "error") continue;
-      for (const entry of blockOf(b)?.rows ?? [])
-        if (entry.kind === "group") listed.add(entry.pathKey);
-    }
+    const reading = [...flights.all].flatMap((flight) =>
+      blocksOf(flight).map((blockIndex) => ({ scope: flight.scope, blockIndex })),
+    );
+    const listed = groupsIn(
+      [...wanted, ...reading].filter((b) => !["ready", "error"].includes(blockOf(b)?.state ?? "")),
+    );
     const byScope = new Map<PathKey, number[]>();
     for (const { scope, blockIndex } of wanted) {
       const pathKey = pathOf(scope);

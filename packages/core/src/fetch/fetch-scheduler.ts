@@ -1336,8 +1336,10 @@ export const createFetchScheduler = <TRow>(
       cancelSettle = undefined;
       velocity = 0;
       lastScrollAt = undefined;
-      // A refresh that was still waiting is not lost: the next start revalidates.
-      if (queuedRestart && !deps.isDestroyed()) markStale();
+      // The next start reads the window again when a refresh was still waiting, and when the
+      // adapter sends live patches: none are heard while the grid is stopped.
+      const missed = queuedRestart !== undefined || ctx.adapter().subscribe !== undefined;
+      if (missed && !deps.isDestroyed()) markStale();
       flights.abortAll();
       forgetWindow();
       requestScheduler.cancelOwner(owner);

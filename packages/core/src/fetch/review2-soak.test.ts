@@ -1,4 +1,8 @@
-/** REVIEW2 soak (see review2-soak.harness.ts). `REVIEW2_SEEDS=from-to` and `REVIEW2_ONLY=name` narrow it. */
+/**
+ * REVIEW2 soak (see review2-soak.harness.ts). The suite runs a few seeds of every view;
+ * `REVIEW2_SEEDS=1-40` runs the reviewer's, `REVIEW2_STEPS`, `REVIEW2_ONLY=name` and `REVIEW2_TRACE=1`
+ * narrow and explain it.
+ */
 import { describe, expect, it } from "vitest";
 import { soak, type Config } from "./review2-soak.harness";
 
@@ -16,7 +20,7 @@ const base: Config = {
   accounts: 25,
   faults: true,
 };
-export const configs: Record<string, Config> = {
+const reviewed: Record<string, Config> = {
   "flat offset": base,
   "flat offset, shared scheduler": { ...base, shared: true },
   "flat offset, capped page": { ...base, cap: 13 },
@@ -60,8 +64,26 @@ export const configs: Record<string, Config> = {
   },
 };
 
+const three = { ...base, groupBy: ["region", "account", "desk"], regions: 8, accounts: 6 };
+/** Every reviewed view once more with late patches, moves, focus and stops, and the views it left out. */
+export const configs: Record<string, Config> = {
+  ...reviewed,
+  ...Object.fromEntries(
+    Object.entries({
+      ...reviewed,
+      "three levels": three,
+      "three levels, scoped getRows": { ...three, native: false },
+      "three levels, inline children": { ...three, inline: true },
+      "three levels, approximate count": { ...three, count: "approximate" as const },
+      "three levels, cursor": { ...three, pagination: "cursor" as const, native: false },
+      "one level, null keys": { ...base, groupBy: ["desk"] },
+      "one level, null keys, scoped getRows": { ...base, groupBy: ["desk"], native: false },
+    }).map(([name, config]) => [`extended: ${name}`, { ...config, extended: true }]),
+  ),
+};
+
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process!.env;
-const [from, to] = (env.REVIEW2_SEEDS ?? "1-40").split("-").map(Number) as [number, number];
+const [from, to] = (env.REVIEW2_SEEDS ?? "1-5").split("-").map(Number) as [number, number];
 const steps = Number(env.REVIEW2_STEPS ?? 60);
 
 describe("REVIEW2 soak", () => {

@@ -41,6 +41,7 @@ const open = async (count: number, over: Partial<ViewConfig> = {}): Promise<View
       id: `r${i}`,
       region: "R0",
       account: "A0",
+      desk: null,
       n: i,
       v: 0,
       pos: i,

@@ -66,7 +66,7 @@ interface NodeMeta {
   readonly meta?: { readonly sentinel?: unknown } | undefined;
 }
 
-const metaOf = ({ meta }: NodeMeta): NodeMeta => ({ meta });
+const metaOf = (group: object): NodeMeta => ({ meta: (group as NodeMeta).meta });
 
 /** Rows and groups a group row brings with it. */
 const inlineSize = <TRow>(children: GroupChildren<TRow> | undefined): number =>

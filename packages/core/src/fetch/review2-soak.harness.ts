@@ -20,6 +20,8 @@ export interface Item {
   id: string;
   region: string;
   account: string;
+  /** The third group level; some rows have none. */
+  desk: string | null;
   n: number;
   v: number;
   /** Server order; never changes. */
@@ -97,10 +99,14 @@ const order =
     for (const { field, direction } of sort ?? []) {
       const x = a[field as keyof Item];
       const y = b[field as keyof Item];
+      if (x === null || y === null) throw new Error(`sort by ${field}`);
       if (x !== y) return (x < y ? -1 : 1) * (direction === "desc" ? -1 : 1);
     }
     return a.pos - b.pos;
   };
+
+/** Groups in key order, the rows without a key last. */
+const keyRank = (key: string | null): string => (key === null ? "~" : key);
 
 export class Server {
   rows: Item[] = [];
@@ -118,6 +124,7 @@ export class Server {
       id: `r${(this.nextId += 1)}`,
       region: `R${p(skew(regions))}`,
       account: `A${p(skew(accounts))}`,
+      desk: this.nextId % 10 < 3 ? null : `D${this.nextId % 4}`,
       n: Math.floor(this.rand() * 100),
       v: 0,
       pos,
@@ -127,15 +134,15 @@ export class Server {
     return this.rows.filter((r) => matches(r, q.filter)).sort(order(q.sort));
   }
   groups(rows: readonly Item[], groupBy: readonly string[], path: readonly GroupScopePart<Item>[]) {
-    const field = groupBy[path.length] as "region" | "account";
-    const by = new Map<string, Item[]>();
+    const field = groupBy[path.length] as "region" | "account" | "desk";
+    const by = new Map<string | null, Item[]>();
     for (const r of rows) {
       const list = by.get(r[field]);
       if (list) list.push(r);
       else by.set(r[field], [r]);
     }
     return [...by.entries()]
-      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .sort(([a], [b]) => (keyRank(a) < keyRank(b) ? -1 : 1))
       .map(([key, members]) => ({ key, members, field, path: [...path, { field, key }] }));
   }
   emit(patches: readonly LivePatch<Item>[]): void {
@@ -163,6 +170,8 @@ export interface Config {
   faults: boolean;
   /** Detail rows, as tall as data rows. */
   detail?: boolean;
+  /** Patches that arrive late, row moves, focus, and stops that nobody makes up for. */
+  extended?: boolean;
   initial?: CreateGridOptions<Item>["initialState"];
 }
 
@@ -238,9 +247,9 @@ export const adapterOn = (
       const list = server.groups(all, groupBy, path);
       const { slice, cursor } = page(
         list,
-        (g) => g.key,
+        (g) => keyRank(g.key),
         (c) => {
-          const i = list.findIndex((g) => g.key > c);
+          const i = list.findIndex((g) => keyRank(g.key) > c);
           return i < 0 ? list.length : i;
         },
       );
@@ -338,6 +347,7 @@ export const adapterOn = (
     columns: [
       { id: "region", field: "region", type: "string" },
       { id: "account", field: "account", type: "string" },
+      { id: "desk", field: "desk", type: "string" },
       { id: "n", field: "n", type: "number" },
       { id: "v", field: "v", type: "number" },
     ],
@@ -612,6 +622,34 @@ export const soak = async (
   const isGrouped = (): boolean => (grid.getState().groupBy ?? []).length > 0;
   const heard = (): boolean => server.observers.size > 0;
 
+  // The channel of the patches keeps their order and may be slower than the answers. A patch names
+  // positions of the view its change was made in: an adapter whose view changed since must ask for
+  // an invalidate instead.
+  let onTheWay = 0;
+  let lastArrival = 0;
+  const viewKey = (): string =>
+    JSON.stringify([grid.getEffectiveFilter(), grid.getState().sort, grid.getState().groupBy]);
+  const tell = (patches: readonly LivePatch<Item>[]): void => {
+    const from = server;
+    if (!config.extended || (onTheWay === 0 && rand() < 0.4)) {
+      from.emit(patches);
+      return;
+    }
+    const madeIn = viewKey();
+    lastArrival = Math.max(lastArrival, clock.t + int(300));
+    onTheWay += 1;
+    clock.scheduleAfter(lastArrival - clock.t, () => {
+      onTheWay -= 1;
+      const positions = patches.some((p) => p.kind !== "cell-update" && p.kind !== "row-update");
+      // An answer may have counted the change already, and nothing in the patch tells: for a row that
+      // is not loaded the count is off by one until the next answer (D-P3-23).
+      if (positions) loose = true;
+      if (positions && viewKey() !== madeIn) {
+        for (const o of from.observers) o.onInvalidate?.("positions of an earlier view");
+      } else from.emit(patches);
+    });
+  };
+
   const ops: Record<string, () => void | Promise<void>> = {
     scroll: () => scrollTo(topRow() + int(30) - 12),
     jump: () => scrollTo(int(size())),
@@ -650,7 +688,13 @@ export const soak = async (
       ),
     groupBy() {
       if (config.groupBy.length === 0 && rand() < 0.7) return;
-      const next = pick([[], ["region"], ["region", "account"], ["account"]]);
+      const next = pick([
+        [],
+        ["region"],
+        ["region", "account"],
+        ["account"],
+        ...(config.extended ? [["desk"], ["region", "account", "desk"]] : []),
+      ]);
       grid.setGroupBy(next.map((field) => ({ field: field as "region" })));
     },
     revalidate: () => void grid.refresh(),
@@ -681,8 +725,8 @@ export const soak = async (
       if (!row) return;
       const next = { ...row, v: int(1000) };
       server.rows[j] = next;
-      if (!heard()) silent = true;
-      server.emit([
+      if (!heard() && !config.extended) silent = true;
+      tell([
         rand() < 0.5
           ? { kind: "cell-update", rowId: row.id, field: "v", value: next.v, previousValue: row.v }
           : { kind: "row-update", rowId: row.id, row: next, previousRow: row },
@@ -696,8 +740,8 @@ export const soak = async (
       const row = server.make(pos, config.regions, config.accounts);
       server.rows.push(row);
       const index = viewNow().findIndex((r) => r.id === row.id);
-      if (!heard()) silent = true;
-      if (index >= 0) server.emit([{ kind: "row-insert", rowId: row.id, row, index }]);
+      if (!heard() && !config.extended) silent = true;
+      if (index >= 0) tell([{ kind: "row-insert", rowId: row.id, row, index }]);
     },
     pushDelete() {
       if (overtakes(true)) return;
@@ -707,8 +751,25 @@ export const soak = async (
       const row = view[index];
       if (!row) return;
       server.rows = server.rows.filter((r) => r.id !== row.id);
-      if (!heard()) silent = true;
-      server.emit([{ kind: "row-delete", rowId: row.id, row, index }]);
+      if (!heard() && !config.extended) silent = true;
+      tell([{ kind: "row-delete", rowId: row.id, row, index }]);
+    },
+    pushMove() {
+      if (overtakes(true)) return;
+      loose = true;
+      const view = viewNow();
+      const row = rand() < 0.6 ? view[topRow() + int(20)] : pick(view);
+      const next = rand() < 0.6 ? view[topRow() + int(20)] : pick(view);
+      if (!row || !next) return;
+      const fromIndex = view.indexOf(row);
+      const moved = { ...row, pos: next.pos + (rand() - 0.5) * 0.001 };
+      server.rows[server.rows.indexOf(row)] = moved;
+      const toIndex = viewNow().indexOf(moved);
+      if (toIndex !== fromIndex) tell([{ kind: "row-move", rowId: row.id, fromIndex, toIndex }]);
+    },
+    focus() {
+      const rows = grid.getSnapshot().rows.filter((row) => row.kind !== "detail");
+      if (rows.length > 0) grid.focusCell(pick(rows).rowId, "n");
     },
     groupUpdate() {
       if (!isGrouped()) return;
@@ -724,7 +785,7 @@ export const soak = async (
       const now = viewNow().filter((r) =>
         group.path.every((p) => r[p.field as keyof Item] === p.key),
       );
-      server.emit([
+      tell([
         {
           kind: "group-update",
           pathKey: encodePathKey(group.path.map((p) => ({ field: String(p.field), value: p.key }))),
@@ -736,7 +797,8 @@ export const soak = async (
     },
     async stopStart() {
       grid.stop();
-      silent = true; // queued patches are dropped, and later ones are not heard
+      // Queued patches are dropped, and later ones are not heard: start() makes up for it.
+      if (!config.extended) silent = true;
       await clock.run(int(300), always);
       grid.start();
     },
@@ -789,6 +851,12 @@ export const soak = async (
     ["retry", 1],
     ["neighbour", 3],
     ["detail", 6],
+    ...(config.extended
+      ? ([
+          ["pushMove", 4],
+          ["focus", 3],
+        ] as [string, number][])
+      : []),
   ];
   const bag = weights.filter(([name]) => !only || only.has(name));
   const weight = bag.reduce((sum, [, w]) => sum + w, 0);
@@ -811,6 +879,7 @@ export const soak = async (
         scrollTo(size());
         if (grid.getScroll().top !== top) continue;
       }
+      if (onTheWay > 0) continue;
       if (sent === log.length && !log.some((r) => r.open) && !shared?.getMetrics().queued) return;
       if (log.length - before > 150) break;
     }
@@ -856,11 +925,7 @@ export const soak = async (
     const found = problems(server, grid, config, loose);
     if (found.length > 0) fail(found.join(" | "));
     const cap = (config.maxBlocks + 12) * config.blockSize;
-    if (
-      config.pagination === "offset" &&
-      config.count !== "none" &&
-      grid.getLoadedRowIds().length > cap
-    )
+    if (grid.getLoadedRowIds().length > cap)
       fail(`${grid.getLoadedRowIds().length} rows loaded, cap ${cap}`);
     calm = !config.faults;
   };
@@ -904,6 +969,7 @@ export const open = async (
     id: `r${i}`,
     region: "R0",
     account: "A0",
+    desk: null,
     n: i,
     v: 0,
     pos: i,
