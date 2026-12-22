@@ -47,7 +47,7 @@ export interface GridSnapshot<TRow> {
   rowFormat?: RowFormatConfig<TRow>;
   columnFilters?: ColumnFiltersState;
   pendingScrollRequest?: PendingScrollRequest;
-  pendingFocusRequest?: PendingFocusRequest;
+  pendingFocusRequest?: PendingFocusRequest | undefined;
   selection: Selection<TRow>;
   focusedCell?: FocusedCell;
 }

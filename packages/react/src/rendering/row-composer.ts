@@ -1,10 +1,15 @@
 /**
  * Row composer (phase v2-02 §3, D-5). Writes a row's interaction state to its DOM without a React
  * render: `aria-selected`, `aria-current` (open row), `aria-rowindex` (INV-18), the selected /
- * open / highlight / banded classes on the row, and the focused / selected / range classes and
- * attributes on its cells. Every class and attribute it writes is owned and cleared by `dispose`,
- * so a row element never carries another row's styling (T-RN-09).
+ * open / highlight / banded classes on the row, and the focused and range classes and attributes on
+ * its cells. Every class and attribute it writes is owned and cleared by `dispose`, so a row element
+ * never carries another row's styling (T-RN-09).
+ *
+ * Selecting a row writes the row alone, so select-all costs a few writes per row and not one per
+ * cell (PF-SELECT). `aria-selected` is on the row, and on the cells that a screen reader needs it on:
+ * the focused cell of a selected row and the cells of a range.
  */
+import { cellIn } from "../interactions/focus-controller";
 import type { RowState } from "../store/grid-source";
 
 export interface RowAria {
@@ -26,8 +31,6 @@ export interface RowComposer {
   dispose(): void;
 }
 
-const CELL_SELECTOR = "[data-bmesh-column-id]";
-
 const setAttr = (element: Element, name: string, value: string | undefined): void => {
   if (value === undefined) {
     if (element.hasAttribute(name)) element.removeAttribute(name);
@@ -40,47 +43,49 @@ const toggle = (element: Element, className: string, on: boolean): void => {
   if (element.classList.contains(className) !== on) element.classList.toggle(className, on);
 };
 
-const inRange = (state: RowState, visibleIndex: number): boolean =>
-  state.rangeSpans.some(([start, end]) => visibleIndex >= start && visibleIndex <= end);
-
 /** Cells of THIS row (skips cells of a grid nested inside a cell). */
-const cellsOf = (row: HTMLElement): HTMLElement[] => {
-  const result: HTMLElement[] = [];
-  const nested = row.querySelector("[data-bmesh-row-id]") !== null;
-  for (const cell of row.querySelectorAll<HTMLElement>(CELL_SELECTOR)) {
-    if (!nested || cell.closest("[data-bmesh-row-id]") === row) result.push(cell);
-  }
-  return result;
-};
+const cellsOf = (row: HTMLElement): HTMLElement[] =>
+  [...row.querySelectorAll<HTMLElement>("[data-bmesh-column-id]")].filter(
+    (cell) => cell.closest("[data-bmesh-row-id]") === row,
+  );
 
 const applyCell = (cell: HTMLElement, state: RowState | undefined): void => {
   const columnId = cell.getAttribute("data-bmesh-column-id");
-  const focused = state !== undefined && state.focusedColumnId === columnId;
-  const selected = state?.selected ?? false;
-  const colIndex = Number(cell.getAttribute("aria-colindex") ?? "0") - 1;
-  const ranged = state !== undefined && state.rangeSpans.length > 0 && inRange(state, colIndex);
+  const focused = state?.focusedColumnId === columnId;
+  const index = Number(cell.getAttribute("aria-colindex")) - 1;
+  const ranged = state?.rangeSpans.some(([start, end]) => index >= start && index <= end) ?? false;
   toggle(cell, "bmesh-cell-focused", focused);
-  toggle(cell, "bmesh-cell-selected", selected);
   toggle(cell, "bmesh-cell-range-selected", ranged);
-  setAttr(cell, "aria-selected", selected || ranged ? "true" : undefined);
+  setAttr(cell, "aria-selected", ranged || (focused && state?.selected) ? "true" : undefined);
   // `aria-current` belongs to the open row only (§8.17); the focus controller owns `tabIndex=0`.
   setAttr(cell, "data-bmesh-focused", focused ? "true" : undefined);
-  if (focused) {
-    if (!cell.hasAttribute("tabindex")) cell.tabIndex = -1;
-  } else if (cell.tabIndex === 0 && cell.ownerDocument.activeElement !== cell) {
+  const { activeElement } = cell.ownerDocument;
+  if (focused ? !cell.hasAttribute("tabindex") : cell.tabIndex === 0 && activeElement !== cell) {
     cell.tabIndex = -1;
   }
 };
 
-/** Nothing a cell shows: freshly created cells already match it. */
-const isPlain = (state: RowState): boolean =>
-  !state.selected && state.focusedColumnId === undefined && state.rangeSpans.length === 0;
+/**
+ * Brings the cells of `row` from `previous` to `next`. Without a range only the focused cell, before
+ * and now, shows anything: freshly created cells already match a state that shows nothing.
+ */
+const applyCells = (
+  row: HTMLElement,
+  previous: RowState | undefined,
+  next: RowState | undefined,
+): void => {
+  if (previous?.rangeSpans[0] || next?.rangeSpans[0]) {
+    for (const cell of cellsOf(row)) applyCell(cell, next);
+    return;
+  }
+  for (const id of new Set([previous?.focusedColumnId, next?.focusedColumnId])) {
+    const cell = id === undefined ? null : cellIn(row, id);
+    if (cell !== null) applyCell(cell, next);
+  }
+};
 
-const cellsDiffer = (a: RowState, b: RowState): boolean =>
-  a.selected !== b.selected ||
-  a.focusedColumnId !== b.focusedColumnId ||
-  a.rangeSpans !== b.rangeSpans;
-
+/** On the row of the focused cell: its cells keep their overflow clip (styles.css). */
+const ROW_FOCUSED_ATTR = "data-bmesh-row-focused";
 /** On a selected row whose cells keep their overflow clip (`CellFit.clipsSelection`). */
 export const ROW_CLIP_ATTR = "data-bmesh-row-clip";
 
@@ -89,6 +94,8 @@ export const createRowComposer = (
   clipsSelection: () => boolean = () => true,
 ): RowComposer => {
   let state: RowState | undefined;
+  /** What the structural attributes say: most changes are of the state alone. */
+  let shownAria: RowAria | undefined;
   let ownedHighlights: readonly string[] = [];
 
   const apply = (next: RowState, aria: RowAria): void => {
@@ -97,48 +104,43 @@ export const createRowComposer = (
     // Row.
     toggle(row, "bmesh-row-selected", next.selected);
     setAttr(row, ROW_CLIP_ATTR, next.selected && clipsSelection() ? "" : undefined);
+    setAttr(row, ROW_FOCUSED_ATTR, next.focusedColumnId === undefined ? undefined : "");
     toggle(row, "bmesh-row-open", next.open);
     setAttr(row, "aria-selected", next.selected ? "true" : undefined);
     setAttr(row, "aria-current", next.open ? "true" : undefined);
-    setAttr(row, "aria-rowindex", String(aria.rowIndex));
-    setAttr(row, "aria-level", aria.level === undefined ? undefined : String(aria.level));
-    setAttr(row, "aria-posinset", aria.posInSet === undefined ? undefined : String(aria.posInSet));
-    setAttr(row, "aria-setsize", aria.setSize === undefined ? undefined : String(aria.setSize));
-    setAttr(row, "aria-expanded", aria.expanded === undefined ? undefined : String(aria.expanded));
-    const parityIndex = aria.displayIndex ?? aria.rowIndex;
-    setAttr(row, "data-bmesh-row-parity", parityIndex % 2 === 0 ? "even" : "odd");
+    if (aria !== shownAria) {
+      shownAria = aria;
+      setAttr(row, "aria-rowindex", String(aria.rowIndex));
+      setAttr(row, "aria-level", aria.level?.toString());
+      setAttr(row, "aria-posinset", aria.posInSet?.toString());
+      setAttr(row, "aria-setsize", aria.setSize?.toString());
+      setAttr(row, "aria-expanded", aria.expanded?.toString());
+      const isOdd = (aria.displayIndex ?? aria.rowIndex) % 2;
+      setAttr(row, "data-bmesh-row-parity", isOdd ? "odd" : "even");
+    }
     if (ownedHighlights !== next.highlights) {
       // App classes may change the row's font: its cells keep their overflow clip (cell-fit.ts).
       setAttr(row, "data-bmesh-row-highlighted", next.highlights.length > 0 ? "" : undefined);
       for (const className of ownedHighlights) {
         if (!next.highlights.includes(className)) row.classList.remove(className);
       }
+      // One by one: `add()` without a class would still write the attribute.
       for (const className of next.highlights) row.classList.add(className);
       ownedHighlights = next.highlights;
     }
-    // Cells: only when something cell-visible changed.
-    if (
-      (previous === undefined && !isPlain(next)) ||
-      (previous !== undefined && cellsDiffer(previous, next))
-    ) {
-      for (const cell of cellsOf(row)) applyCell(cell, next);
-    }
+    if (previous !== next) applyCells(row, previous, next);
   };
 
   return {
     apply,
     refreshCells() {
-      if (state === undefined || isPlain(state)) return;
-      for (const cell of cellsOf(row)) applyCell(cell, state);
+      applyCells(row, undefined, state);
     },
     dispose() {
-      if (state !== undefined && !isPlain(state)) {
-        for (const cell of cellsOf(row)) applyCell(cell, undefined);
-      }
-      state = undefined;
-      for (const className of ownedHighlights) row.classList.remove(className);
+      applyCells(row, state, undefined);
+      state = shownAria = undefined;
+      row.classList.remove("bmesh-row-selected", "bmesh-row-open", ...ownedHighlights);
       ownedHighlights = [];
-      row.classList.remove("bmesh-row-selected", "bmesh-row-open");
       for (const name of [
         "aria-selected",
         "aria-current",
@@ -149,6 +151,7 @@ export const createRowComposer = (
         "aria-expanded",
         "data-bmesh-row-parity",
         ROW_CLIP_ATTR,
+        ROW_FOCUSED_ATTR,
         "data-bmesh-row-highlighted",
       ]) {
         row.removeAttribute(name);

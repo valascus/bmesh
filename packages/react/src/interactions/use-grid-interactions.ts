@@ -229,14 +229,18 @@ export const createGridInteractions = <TRow>(
   let pending: PendingPointerRange | undefined;
   let detach: (() => void) | undefined;
 
+  /** `hasFocus`: the DOM focus is on the cell, so the grid need not ask for it. */
+  const recordFocus = (rowId: string, columnId: string, hasFocus: boolean): void => {
+    const focused = api.getSnapshot().focusedCell;
+    if (focused?.rowId === rowId && focused.columnId === columnId) return;
+    if (hasFocus) api.focusCell(rowId, columnId, true);
+    else api.focusCell(rowId, columnId);
+  };
+
   const focus = createFocusController({
     rowIds: () => getNavigableRowIds(api.getSnapshot()),
     columnIds: () => getVisibleColumnIds(api.getSnapshot()),
-    onCellFocus: (rowId, columnId) => {
-      const focused = api.getSnapshot().focusedCell;
-      if (focused?.rowId === rowId && focused.columnId === columnId) return;
-      api.focusCell(rowId, columnId);
-    },
+    onCellFocus: recordFocus,
     collapsedInto(rowId) {
       let id = api._parentGroupId(rowId);
       while (id !== undefined) {
@@ -315,11 +319,10 @@ export const createGridInteractions = <TRow>(
   const controlKeys = (): string[] => {
     const grid = focus.grid();
     if (grid === null) return [];
-    return Array.from(
-      grid.querySelectorAll<HTMLElement>("[data-bmesh-state]:not([data-bmesh-state='loading'])"),
-    ).flatMap((row) => {
+    // State rows are children of the Grid element: no query over every cell on each key.
+    return Array.from(grid.children).flatMap((row) => {
       const key = row.getAttribute("data-bmesh-state");
-      return key && row.querySelector("[data-bmesh-state-cell]") ? [key] : [];
+      return key && key !== "loading" && row.querySelector("[data-bmesh-state-cell]") ? [key] : [];
     });
   };
 
@@ -469,12 +472,17 @@ export const createGridInteractions = <TRow>(
     api._notifyRowFocus(rowId, "keyboard");
   };
 
-  const runCommand = (command: GridCommand, target: FocusTarget, event: KeyEventLike): void => {
-    const snapshot = api.getSnapshot();
-    const model = bodyModelOf(api, snapshot);
-    const columnIds = getVisibleColumnIds(snapshot);
-    const controls = controlKeys();
-    const element = focus.elementOf(target);
+  /** Runs on what the key press was resolved against (`element`: the target's, if mounted). */
+  const runCommand = (
+    command: GridCommand,
+    target: FocusTarget,
+    event: KeyEventLike,
+    snapshot: GridSnapshot<TRow>,
+    model: BodyModel<TRow>,
+    columnIds: readonly string[],
+    controls: readonly string[],
+    element: HTMLElement | null,
+  ): void => {
     switch (command.type) {
       case "move": {
         let next: FocusTarget | undefined;
@@ -742,7 +750,7 @@ export const createGridInteractions = <TRow>(
       return;
     }
     event.preventDefault();
-    runCommand(command, target, event);
+    runCommand(command, target, event, snapshot, model, columnIds, controls, cellElement);
   };
 
   // ── Pointer and click ──
@@ -863,6 +871,18 @@ export const createGridInteractions = <TRow>(
     });
   };
 
+  /** An element of the grid got the DOM focus. */
+  const focusArrived = (element: Element): void => {
+    const before = focus.active();
+    const target = focus.adopt(element);
+    // Someone moved the focus while a far row was awaited: the keys go on from here.
+    if (target !== undefined && !targetsEqual(before, target)) dropMove();
+    if (target?.kind !== "cell") return;
+    // From a control inside the cell the focus moves on to the cell itself.
+    recordFocus(target.rowId, target.columnId, element.hasAttribute("data-bmesh-column-id"));
+    api._notifyRowFocus(target.rowId, "mouse");
+  };
+
   const attachGrid = (element: HTMLElement | null): void => {
     detach?.();
     detach = undefined;
@@ -976,20 +996,7 @@ export const createGridInteractions = <TRow>(
       focusin(event) {
         hadFocus = true;
         const element = asElement(event.target);
-        if (element === null) return;
-        const before = focus.active();
-        const target = focus.adopt(element);
-        // Someone moved the focus while a far row was awaited: the keys go on from here.
-        if (target !== undefined && !targetsEqual(before, target)) dropMove();
-        if (target?.kind === "cell") {
-          const focused = api.getSnapshot().focusedCell;
-          if (focused?.rowId !== target.rowId || focused.columnId !== target.columnId) {
-            if (isDataRow(target.rowId) || api.getRenderRow(target.rowId) !== undefined) {
-              api.focusCell(target.rowId, target.columnId);
-            }
-          }
-          api._notifyRowFocus(target.rowId, "mouse");
-        }
+        if (element !== null) focus.afterFocus(() => focusArrived(element));
       },
       focusout(event) {
         const related = event.relatedTarget;
