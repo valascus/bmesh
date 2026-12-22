@@ -26,8 +26,30 @@ concurrency cap holds for the whole page (D-8).
 
 ## Two grids sharing one scheduler
 
-Grid wiring (`createGrid({ requestScheduler })`) lands with the fetch policy; the scheduler itself
-works on its own today.
+Pass the same instance to every grid on the route. Each grid is one owner: its block requests are
+scheduled at `visible`, `overscan` or `prefetch` priority, served round-robin with the other
+grid's, and `destroy()` (or unmount) calls `cancelOwner` for that grid only. Without the option a
+grid uses a private scheduler with `maxConcurrent: 4`.
+
+```tsx
+import { createRequestScheduler } from "@bmesh/adapter-kit";
+import { BMesh, useGridApi } from "@bmesh/react";
+
+// Created once where the route mounts, never per grid.
+const requestScheduler = createRequestScheduler({ maxConcurrent: 4 });
+
+const Pane = ({ adapter }: { adapter: Adapter<Row> }) => {
+  // `requestScheduler` is read once per grid (`gridKey`).
+  const api = useGridApi<Row>({ adapter, getRowId, requestScheduler });
+  return <BMesh api={api} />;
+};
+```
+
+The runnable version is the `shared-scheduler` example (`?example=shared-scheduler` in
+`apps/examples`): a bank and a ledger pane on one scheduler with live `getMetrics()`, refresh in
+both modes and a switch that makes requests fail so the inline "Try again" shows.
+
+The scheduler also works on its own, for the app's grid-adjacent fetches:
 
 ```ts
 import {
