@@ -207,7 +207,7 @@ describe("InMemoryAdapter", () => {
     const rowOf = (id: string) => ({ id });
     const adapter = new InMemoryAdapter<{ id: string }>({
       rows: ["é1", "b", "c", "d", "e"].map(rowOf),
-      columns: [{ type: "text", field: "id" }],
+      columns: [{ id: "id", header: "Id", type: "string", field: "id" }],
       getRowId: (row) => row.id,
       pagination: "cursor",
     });
