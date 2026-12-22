@@ -1,0 +1,979 @@
+/**
+ * REVIEW2 soak: a grid driven at random against a small server written for this file. Nothing is
+ * shared with the harnesses of the author: own clock, own server, own oracle (the display list is
+ * derived from the server's rows and the public grid state).
+ */
+import type { Adapter, GetRowsResponse, GetRowsResult } from "../adapter/adapter";
+import { defaultInMemoryCapabilities, type AdapterCapabilities } from "../adapter/capabilities";
+import { err, gridError, ok } from "../adapter/errors";
+import type { FilterExpr, Query, Range } from "../adapter/query";
+import type { FetchReason } from "../diagnostics/fetch-reason";
+import { createGrid } from "../grid/create-grid";
+import type { CreateGridOptions, GridApi } from "../grid/grid-api";
+import type { Scheduler } from "../grid/scheduler";
+import { encodePathKey } from "../group-tree/path-key";
+import { groupKeyId, type GroupRow, type GroupScopePart } from "../grouping/group-rows";
+import type { LivePatch, PatchObserver } from "../live/patch";
+import { createRequestScheduler, type RequestScheduler } from "./request-scheduler";
+
+export interface Item {
+  id: string;
+  region: string;
+  account: string;
+  n: number;
+  v: number;
+  /** Server order; never changes. */
+  pos: number;
+}
+
+export type Rand = () => number;
+export const prng = (seed: number): Rand => {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+
+// ─── Clock ────────────────────────────────────────────────────────────────────
+export class Clock implements Scheduler {
+  t = 0;
+  private seq = 0;
+  private tasks: { at: number; seq: number; run: () => void }[] = [];
+  private add(ms: number, run: () => void): () => void {
+    const task = { at: this.t + ms, seq: (this.seq += 1), run };
+    this.tasks.push(task);
+    return () => {
+      const i = this.tasks.indexOf(task);
+      if (i >= 0) this.tasks.splice(i, 1);
+    };
+  }
+  scheduleFrame = (run: () => void): (() => void) => this.add(16 - (this.t % 16) || 16, run);
+  scheduleAfter = (ms: number, run: () => void): (() => void) => this.add(Math.max(0, ms), run);
+  now = (): number => this.t;
+  static drain = (): Promise<void> => new Promise((r) => setImmediate(r));
+  async run(ms: number, each?: () => void): Promise<void> {
+    const end = this.t + ms;
+    await Clock.drain();
+    for (;;) {
+      let next: (typeof this.tasks)[number] | undefined;
+      for (const task of this.tasks) {
+        if (task.at > end) continue;
+        if (!next || task.at < next.at || (task.at === next.at && task.seq < next.seq)) next = task;
+      }
+      if (!next) break;
+      this.tasks.splice(this.tasks.indexOf(next), 1);
+      this.t = Math.max(this.t, next.at);
+      next.run();
+      await Clock.drain();
+      each?.();
+    }
+    this.t = end;
+  }
+}
+
+// ─── Server ───────────────────────────────────────────────────────────────────
+const matches = (row: Item, filter: FilterExpr<Item> | undefined): boolean => {
+  if (!filter) return true;
+  if (filter.kind === "and") return filter.children.every((c) => matches(row, c));
+  if (filter.kind === "or") return filter.children.some((c) => matches(row, c));
+  if (filter.kind === "not") return !matches(row, filter.child);
+  if (filter.kind === "predicate") {
+    const { field, op, value } = filter.predicate;
+    const own = row[field as keyof Item];
+    if (op === "eq") return own === value;
+    if (op === "gte") return (own as number) >= (value as number);
+    if (op === "lt") return (own as number) < (value as number);
+    throw new Error(`op ${op}`);
+  }
+  throw new Error(`filter ${filter.kind}`);
+};
+const order =
+  (sort: Query<Item>["sort"]) =>
+  (a: Item, b: Item): number => {
+    for (const { field, direction } of sort ?? []) {
+      const x = a[field as keyof Item];
+      const y = b[field as keyof Item];
+      if (x !== y) return (x < y ? -1 : 1) * (direction === "desc" ? -1 : 1);
+    }
+    return a.pos - b.pos;
+  };
+
+export class Server {
+  rows: Item[] = [];
+  observers = new Set<PatchObserver<Item>>();
+  private nextId = 0;
+  constructor(readonly rand: Rand) {}
+  seed(count: number, regions: number, accounts: number): void {
+    for (let i = 0; i < count; i += 1) this.rows.push(this.make(i, regions, accounts));
+  }
+  make(pos: number, regions: number, accounts: number): Item {
+    const p = (k: number): string => String(k).padStart(4, "0");
+    // Uneven groups: low numbers are large.
+    const skew = (n: number): number => Math.floor(this.rand() ** 2 * n);
+    return {
+      id: `r${(this.nextId += 1)}`,
+      region: `R${p(skew(regions))}`,
+      account: `A${p(skew(accounts))}`,
+      n: Math.floor(this.rand() * 100),
+      v: 0,
+      pos,
+    };
+  }
+  view(q: Pick<Query<Item>, "filter" | "sort">): Item[] {
+    return this.rows.filter((r) => matches(r, q.filter)).sort(order(q.sort));
+  }
+  groups(rows: readonly Item[], groupBy: readonly string[], path: readonly GroupScopePart<Item>[]) {
+    const field = groupBy[path.length] as "region" | "account";
+    const by = new Map<string, Item[]>();
+    for (const r of rows) {
+      const list = by.get(r[field]);
+      if (list) list.push(r);
+      else by.set(r[field], [r]);
+    }
+    return [...by.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([key, members]) => ({ key, members, field, path: [...path, { field, key }] }));
+  }
+  emit(patches: readonly LivePatch<Item>[]): void {
+    for (const o of this.observers) o.onPatches?.(patches);
+  }
+}
+
+export interface Config {
+  pagination: "offset" | "cursor";
+  groupBy: readonly string[];
+  count: "exact" | "approximate" | "none";
+  native: boolean;
+  inline: boolean;
+  shared: boolean;
+  /** Undeclared page cap. */
+  cap?: number | undefined;
+  /** Declared page cap (`capabilities.maxPageSize`). */
+  maxPage?: number | undefined;
+  blockSize: number;
+  maxBlocks: number;
+  rows: number;
+  regions: number;
+  accounts: number;
+  /** The server mutates while answers are on the way. */
+  faults: boolean;
+  /** Detail rows, as tall as data rows. */
+  detail?: boolean;
+  initial?: CreateGridOptions<Item>["initialState"];
+}
+
+export interface Req {
+  readonly at: number;
+  readonly path: string;
+  readonly range: Range;
+  readonly reason: FetchReason | undefined;
+  readonly query: Query<Item>;
+  open: boolean;
+  aborted: boolean;
+}
+
+/** Ids without quotes, for happy-dom's selectors. Not for scoped requests: the grid builds those ids. */
+export const idStyle = { plain: false };
+const idOfPath = (path: readonly GroupScopePart<Item>[]): string =>
+  idStyle.plain
+    ? `g-${path.map((p) => String(p.key)).join("-")}`
+    : `group:${path.map((p) => `${String(p.field)}:${groupKeyId(p.key)}`).join("|")}`;
+
+export interface Net {
+  delay(): number;
+  fate(): "ok" | "error" | "reject" | "short";
+  lateRead(): boolean;
+  honoursAbort(): boolean;
+}
+
+export const adapterOn = (
+  server: Server,
+  config: Config,
+  clock: Clock,
+  net: Net,
+  log: Req[],
+): Adapter<Item> => {
+  const capabilities: AdapterCapabilities = {
+    ...defaultInMemoryCapabilities(config.pagination),
+    totalCount: config.count,
+    pageSize: config.blockSize,
+    ...(config.maxPage !== undefined ? { maxPageSize: config.maxPage } : {}),
+  };
+  const respond = (
+    q: Query<Item>,
+    path: readonly GroupScopePart<Item>[],
+    range: Range,
+    short: boolean,
+  ): GetRowsResponse<Item> => {
+    const groupBy = (q.groupBy ?? []).map((g) => String(g.field));
+    const all = server.view(q).filter((r) => path.every((p) => r[p.field as keyof Item] === p.key));
+    const page = <T>(
+      items: readonly T[],
+      keyOf: (item: T) => string,
+      after: (c: string) => number,
+    ) => {
+      const start =
+        range.kind === "offset"
+          ? range.offset
+          : range.cursor === undefined
+            ? 0
+            : after(range.cursor);
+      let limit = Math.min(range.limit, config.cap ?? Infinity);
+      if (short) limit = Math.max(1, Math.floor(limit * server.rand()));
+      const slice = items.slice(start, start + limit);
+      const more = start + limit < items.length && slice.length > 0;
+      return {
+        slice,
+        cursor:
+          range.kind === "cursor" && more ? { nextCursor: keyOf(slice.at(-1)!) } : ({} as object),
+      };
+    };
+    const counted = (n: number): number | undefined =>
+      config.count === "exact" ? n : config.count === "none" ? undefined : Math.ceil(n * 1.1);
+    if (path.length < groupBy.length) {
+      const list = server.groups(all, groupBy, path);
+      const { slice, cursor } = page(
+        list,
+        (g) => g.key,
+        (c) => {
+          const i = list.findIndex((g) => g.key > c);
+          return i < 0 ? list.length : i;
+        },
+      );
+      const total = counted(all.length);
+      const groupCount = counted(list.length);
+      const rowOf = (g: (typeof list)[number], inline: boolean): GroupRow<Item> => {
+        const leaf = g.path.length === groupBy.length;
+        const subs = leaf ? [] : server.groups(g.members, groupBy, g.path);
+        return {
+          kind: "group",
+          id: idOfPath(g.path),
+          level: g.path.length - 1,
+          field: g.field,
+          key: g.key,
+          path: g.path,
+          rowCount: g.members.length,
+          ...(leaf ? {} : { childCount: subs.length }),
+          aggregations: {},
+          ...(inline
+            ? {
+                children: leaf
+                  ? { kind: "rows" as const, rows: g.members }
+                  : { kind: "groups" as const, groups: subs.map((s) => rowOf(s, true)) },
+              }
+            : {}),
+        };
+      };
+      return {
+        kind: "grouped",
+        groups: slice.map((g) => rowOf(g, config.inline)),
+        ...(total !== undefined ? { totalCount: total } : {}),
+        ...(groupCount !== undefined ? { groupCount } : {}),
+        ...cursor,
+      };
+    }
+    const cmp = order(q.sort);
+    const { slice, cursor } = page(
+      all,
+      (r) => JSON.stringify(r),
+      (c) => {
+        const last = JSON.parse(c) as Item;
+        const i = all.findIndex((r) => cmp(r, last) > 0);
+        return i < 0 ? all.length : i;
+      },
+    );
+    const total = counted(all.length);
+    return {
+      kind: "flat",
+      rows: slice.map((r) => ({ ...r })),
+      ...(total !== undefined ? { totalCount: total } : {}),
+      ...cursor,
+    };
+  };
+  const send = (
+    query: Query<Item>,
+    path: readonly GroupScopePart<Item>[],
+    range: Range,
+    signal: AbortSignal | undefined,
+    reason: FetchReason | undefined,
+  ): Promise<GetRowsResult<Item>> =>
+    new Promise((resolve, reject) => {
+      const req: Req = {
+        at: clock.t,
+        path: path.map((p) => String(p.key)).join("/"),
+        range,
+        reason,
+        query,
+        open: true,
+        aborted: false,
+      };
+      log.push(req);
+      const fate = net.fate();
+      const early = net.lateRead() ? undefined : respond(query, path, range, fate === "short");
+      const cancel = clock.scheduleAfter(net.delay(), () => {
+        req.open = false;
+        if (fate === "error") resolve(err(gridError("network", "HTTP 500")));
+        else if (fate === "reject") reject(new Error("socket hang up"));
+        else resolve(ok(early ?? respond(query, path, range, fate === "short")));
+      });
+      const honours = net.honoursAbort();
+      signal?.addEventListener(
+        "abort",
+        () => {
+          req.aborted = true;
+          if (!honours || !req.open) return;
+          req.open = false;
+          cancel();
+          reject(new DOMException("aborted", "AbortError"));
+        },
+        { once: true },
+      );
+    });
+  return {
+    capabilities,
+    columns: [
+      { id: "region", field: "region", type: "string" },
+      { id: "account", field: "account", type: "string" },
+      { id: "n", field: "n", type: "number" },
+      { id: "v", field: "v", type: "number" },
+    ],
+    getRows: (q, ctx) => send(q, [], q.range, ctx?.signal, ctx?.reason),
+    ...(config.native
+      ? {
+          getGroupChildren: (r) => send(r.query, r.path, r.range, r.signal, r.reason),
+        }
+      : {}),
+    subscribe: (observer) => {
+      server.observers.add(observer);
+      return () => server.observers.delete(observer);
+    },
+  };
+};
+
+// ─── Oracle ───────────────────────────────────────────────────────────────────
+export interface Want {
+  id: string;
+  kind: "group" | "data" | "detail";
+  row?: Item;
+  rowCount?: number;
+  expanded?: boolean;
+  pos: number;
+  size: number;
+}
+export const truth = (server: Server, grid: GridApi<Item>): Want[] => {
+  const state = grid.getState();
+  const groupBy = (state.groupBy ?? []).map((g) => String(g.field));
+  const rows = server.view({
+    ...(grid.getEffectiveFilter() ? { filter: grid.getEffectiveFilter()! } : {}),
+    sort: state.sort ?? [],
+  });
+  const open = new Set(state.expandedGroups);
+  const closed = new Set(state.collapsedGroups ?? []);
+  const defaults = state.expansionDefaults ?? ["collapsed"];
+  const details = new Set(state.expandedDetail);
+  const out: Want[] = [];
+  const walk = (members: readonly Item[], path: readonly GroupScopePart<Item>[]): void => {
+    if (path.length === groupBy.length) {
+      members.forEach((row, i) => {
+        out.push({ id: row.id, kind: "data", row, pos: i + 1, size: members.length });
+        if (details.has(row.id))
+          out.push({ id: `detail:${row.id}`, kind: "detail", pos: 0, size: 0 });
+      });
+      return;
+    }
+    const list = server.groups(members, groupBy, path);
+    list.forEach((g, i) => {
+      const id = idOfPath(g.path);
+      const byDefault = defaults[Math.min(path.length, defaults.length - 1)] === "expanded";
+      const expanded = byDefault ? !closed.has(id) : open.has(id);
+      out.push({
+        id,
+        kind: "group",
+        rowCount: g.members.length,
+        expanded,
+        pos: i + 1,
+        size: list.length,
+      });
+      if (expanded) walk(g.members, g.path);
+    });
+  };
+  walk(rows, []);
+  return out;
+};
+
+export const ROW = 32;
+export const VISIBLE = 12;
+
+/** The problems of a grid at rest, against the server's truth. */
+export const problems = (
+  server: Server,
+  grid: GridApi<Item>,
+  config: Config,
+  /** Blocks outside the window may be out of date (E-25), and the size with them. */
+  loose = false,
+): string[] => {
+  // The size counts only the detail rows of loaded parents.
+  if ((grid.getState().expandedDetail ?? []).length > 0) loose = true;
+  const out: string[] = [];
+  const want = truth(server, grid);
+  const snap = grid.getSnapshot();
+  const { rows, rowsStartIndex } = snap;
+  const flatCursor =
+    config.pagination === "cursor" &&
+    !snap.rows.some((r) => r.kind === "group") &&
+    (grid.getState().groupBy ?? []).length === 0;
+  if (snap.queryState.kind !== "success") out.push(`queryState ${snap.queryState.kind}`);
+  if (want.length === 0) {
+    if (rows.length > 0) out.push(`rows ${rows.length} but the server has none`);
+    return out;
+  }
+  if (rows.length === 0) return [...out, `blank window, server has ${want.length} display rows`];
+  const size = grid._displayRows().size();
+  const top = snap.viewport.scrollTop;
+  const first = Math.min(size - 1, Math.floor(top / ROW));
+  const last = Math.min(size - 1, Math.ceil((top + ROW * VISIBLE) / ROW) - 1);
+  if (rowsStartIndex > first || rowsStartIndex + rows.length - 1 < last)
+    out.push(`window ${rowsStartIndex}+${rows.length} misses visible ${first}..${last} of ${size}`);
+  const exact = grid._groupedRowCount() >= 0 && config.count === "exact";
+  const grouped = (grid.getState().groupBy ?? []).length > 0;
+  if (
+    !loose &&
+    config.count === "exact" &&
+    !flatCursor &&
+    (!grouped || exact) &&
+    size !== want.length
+  )
+    out.push(`size ${size}, server ${want.length}`);
+  const ids = rows.map((r) => r.rowId);
+  if (new Set(ids).size !== ids.length)
+    out.push(`duplicates ${ids.filter((id, i) => ids.indexOf(id) !== i).join(",")}`);
+  const holes = rows.filter((r) => r.kind === "placeholder");
+  if (holes.length > 0)
+    out.push(
+      `placeholders ${holes.length}/${rows.length}: ${holes
+        .slice(0, 3)
+        .map((r) => `${r.rowId}${r.kind === "placeholder" ? `:${r.state}` : ""}`)
+        .join(",")}`,
+    );
+  const known = rows.findIndex((r) => r.kind !== "placeholder");
+  if (known < 0) return out;
+  const at = want.findIndex((w) => w.id === ids[known]);
+  if (at < 0) return [...out, `row ${ids[known]} is not on the server's list`];
+  if (
+    !(loose && (grouped || config.detail)) &&
+    (!grouped || exact) &&
+    at !== rowsStartIndex + known
+  )
+    out.push(`row ${ids[known]} shown at ${rowsStartIndex + known}, server ${at}`);
+  for (let i = known; i < rows.length; i += 1) {
+    const row = rows[i]!;
+    const w = want[at + i - known];
+    if (row.kind === "placeholder") continue;
+    if (!w || w.id !== row.rowId) {
+      out.push(`at ${rowsStartIndex + i}: shows ${row.rowId}, server ${w?.id ?? "nothing"}`);
+      break;
+    }
+    // Live patches write the row and notify its cells; the snapshot keeps the older object.
+    if (row.kind === "data" && grid.getCellValue(row.rowId, "v") !== w.row!.v)
+      out.push(`${row.rowId}: v ${String(grid.getCellValue(row.rowId, "v"))}, server ${w.row!.v}`);
+    if (row.kind === "group" && row.group.rowCount !== w.rowCount)
+      out.push(`${row.rowId}: count ${row.group.rowCount}, server ${w.rowCount}`);
+    if (row.kind === "group" && row.expanded !== w.expanded) out.push(`${row.rowId}: expanded`);
+    if (
+      (row.kind === "group" || (row.kind === "data" && grouped)) &&
+      config.count === "exact" &&
+      (row.posInSet !== w.pos || row.setSize !== w.size)
+    )
+      out.push(`${row.rowId}: pos ${row.posInSet}/${row.setSize}, server ${w.pos}/${w.size}`);
+  }
+  const lastShown = rowsStartIndex + rows.length - 1;
+  if (at + rows.length - known < want.length && lastShown >= size - 1 && !flatCursor)
+    out.push(`ends at ${lastShown}, server has ${want.length}`);
+  return out;
+};
+
+// ─── Run ──────────────────────────────────────────────────────────────────────
+export interface Outcome {
+  readonly failure?: string;
+  readonly steps: number;
+  readonly requests: number;
+  readonly trace: readonly string[];
+}
+
+export const describe_ = (r: Req): string =>
+  `${r.at}ms ${r.path || "root"} ${
+    r.range.kind === "offset" ? `${r.range.offset}+${r.range.limit}` : `c+${r.range.limit}`
+  } ${r.reason?.kind}${r.aborted ? " aborted" : ""}${r.open ? " open" : ""}`;
+
+export const soak = async (
+  config: Config,
+  seed: number,
+  steps: number,
+  only?: ReadonlySet<string>,
+  /** Leaves out patches that overtake an answer (REVIEW2-03, -04), to look past them. */
+  skipKnown = false,
+): Promise<Outcome> => {
+  const rand = prng(seed);
+  const int = (n: number): number => Math.floor(rand() * n);
+  const pick = <T>(list: readonly T[]): T => list[int(list.length)]!;
+  const clock = new Clock();
+  let server = new Server(rand);
+  server.seed(config.rows, config.regions, config.accounts);
+  let calm = !config.faults;
+  /** A request failed: its block may be outside the visible rows, where nothing offers a retry. */
+  let failed = false;
+  const net: Net = {
+    delay: () => 5 + int(calm ? 80 : 350),
+    fate: () => {
+      if (calm) return "ok";
+      const r = rand();
+      if (r < 0.1) {
+        failed = true;
+        return r < 0.06 ? "error" : "reject";
+      }
+      return r < 0.16 && (config.count === "exact" || config.pagination === "cursor")
+        ? "short"
+        : "ok";
+    },
+    lateRead: () => rand() < 0.5,
+    honoursAbort: () => rand() < 0.5,
+  };
+  const log: Req[] = [];
+  const trace: string[] = [];
+  const shared: RequestScheduler | undefined = config.shared
+    ? createRequestScheduler({ maxConcurrent: 2 })
+    : undefined;
+  const other = {};
+  const grid = createGrid<Item>({
+    adapter: adapterOn(server, config, clock, net, log),
+    getRowId: (r) => r.id,
+    scheduler: clock,
+    rowHeight: ROW,
+    prefetchRows: 20,
+    overscanRows: 5,
+    filterDebounceMs: 0,
+    initialViewport: { containerHeight: ROW * VISIBLE, rowHeight: ROW },
+    initialState:
+      config.initial ??
+      ({
+        version: 3,
+        columns: { order: [], widths: {}, hidden: [], pinned: {} },
+        groupBy: config.groupBy.map((field) => ({ field })),
+        expandedGroups: [],
+        expandedDetail: [],
+        selection: { kind: "explicit", rowIds: [] },
+      } as never),
+    blockCache: { blockSize: config.blockSize, maxBlocks: config.maxBlocks },
+    ...(shared ? { requestScheduler: shared } : {}),
+    ...(config.detail ? { detailRows: true, detailRowEstimatedHeight: ROW } : {}),
+  });
+  const verbose = (globalThis as { REVIEW2_DEBUG?: string[] }).REVIEW2_DEBUG;
+  if (verbose) {
+    grid.diagnostics.subscribe((e) => {
+      verbose.push(`${clock.t} ${JSON.stringify(e)}`);
+    });
+  }
+  let failure: string | undefined;
+  const fail = (why: string): void => {
+    failure ??= `${why} [t=${clock.t}]`;
+  };
+  const always = (): void => {
+    const ids = grid.getSnapshot().rows.map((r) => r.rowId);
+    if (new Set(ids).size !== ids.length) fail("a row id is in the window twice");
+    const running = log.filter((r) => r.open && !r.aborted);
+    if (running.length > (shared ? 2 : 4)) fail(`${running.length} requests at once`);
+    const keys = running.map((r) =>
+      JSON.stringify([r.path, r.range, r.query.filter, r.query.sort]),
+    );
+    if (new Set(keys).size !== keys.length) fail(`same request twice at once: ${keys.join(" ")}`);
+  };
+  /** The server changed and nobody told the grid. */
+  let silent = false;
+  /** Something changed since everything was dropped: blocks out of the window may be old. */
+  let loose = false;
+  const overtakes = (structural: boolean): boolean =>
+    skipKnown &&
+    !isGrouped() &&
+    (!structural || config.pagination === "cursor" || config.count === "none") &&
+    log.some((r) => r.open);
+  const size = (): number => Math.max(1, grid._displayRows().size());
+  const scrollTo = (index: number): void =>
+    void grid.setViewport({ scrollTop: Math.max(0, Math.min(index, size() - VISIBLE)) * ROW });
+  const topRow = (): number => Math.floor(grid.getSnapshot().viewport.scrollTop / ROW);
+  const viewNow = (): Item[] =>
+    server.view({
+      ...(grid.getEffectiveFilter() ? { filter: grid.getEffectiveFilter()! } : {}),
+      sort: grid.getState().sort ?? [],
+    });
+  const isGrouped = (): boolean => (grid.getState().groupBy ?? []).length > 0;
+  const heard = (): boolean => server.observers.size > 0;
+
+  const ops: Record<string, () => void | Promise<void>> = {
+    scroll: () => scrollTo(topRow() + int(30) - 12),
+    jump: () => scrollTo(int(size())),
+    end: () => scrollTo(size()),
+    async fling() {
+      const step = (rand() < 0.5 ? -1 : 1) * (10 + int(60));
+      for (let i = 0; i < 8; i += 1) {
+        scrollTo(topRow() + step);
+        await clock.run(16, always);
+      }
+    },
+    toggle() {
+      const groups = grid.getSnapshot().rows.filter((r) => r.kind === "group");
+      if (groups.length > 0) grid.toggleGroup(pick(groups).rowId);
+    },
+    toggleTwice() {
+      const groups = grid.getSnapshot().rows.filter((r) => r.kind === "group");
+      if (groups.length === 0) return;
+      const { rowId } = pick(groups);
+      grid.toggleGroup(rowId);
+      grid.toggleGroup(rowId);
+    },
+    expandAll: () => void (isGrouped() && grid.expandAllGroups(rand() < 0.4 ? 0 : undefined)),
+    collapseAll: () => void (isGrouped() && grid.collapseAllGroups(rand() < 0.4 ? 0 : undefined)),
+    sort: () =>
+      void grid.setSort(
+        rand() < 0.3
+          ? undefined
+          : [{ field: pick(["n", "account"]) as "n", direction: pick(["asc", "desc"]) }],
+      ),
+    filter: () =>
+      void grid.setFilter(
+        rand() < 0.4
+          ? undefined
+          : { kind: "predicate", predicate: { field: "n", op: "gte", value: int(110) } },
+      ),
+    groupBy() {
+      if (config.groupBy.length === 0 && rand() < 0.7) return;
+      const next = pick([[], ["region"], ["region", "account"], ["account"]]);
+      grid.setGroupBy(next.map((field) => ({ field: field as "region" })));
+    },
+    revalidate: () => void grid.refresh(),
+    reset() {
+      grid.refresh({ mode: "reset" });
+      loose = false;
+    },
+    invalidate: () => void grid.invalidate("soak"),
+    drift() {
+      for (let i = 0; i < 1 + int(4); i += 1) {
+        const r = rand();
+        if (r < 0.4 && server.rows.length > 0) server.rows.splice(int(server.rows.length), 1);
+        else if (r < 0.8) {
+          const pos = rand() * server.rows.length;
+          server.rows.push(server.make(pos, config.regions, config.accounts));
+        } else if (server.rows.length > 0) {
+          const j = int(server.rows.length);
+          server.rows[j] = { ...server.rows[j]!, v: int(1000) };
+        }
+      }
+      silent = true;
+      loose = true;
+    },
+    pushUpdate() {
+      if (overtakes(false)) return;
+      const j = int(server.rows.length);
+      const row = server.rows[j];
+      if (!row) return;
+      const next = { ...row, v: int(1000) };
+      server.rows[j] = next;
+      if (!heard()) silent = true;
+      server.emit([
+        rand() < 0.5
+          ? { kind: "cell-update", rowId: row.id, field: "v", value: next.v, previousValue: row.v }
+          : { kind: "row-update", rowId: row.id, row: next, previousRow: row },
+      ]);
+    },
+    pushInsert() {
+      if (overtakes(true)) return;
+      loose = true;
+      const top = viewNow()[topRow() + int(20) - 4];
+      const pos = rand() < 0.6 && top ? top.pos + (rand() - 0.5) * 0.001 : rand() * config.rows;
+      const row = server.make(pos, config.regions, config.accounts);
+      server.rows.push(row);
+      const index = viewNow().findIndex((r) => r.id === row.id);
+      if (!heard()) silent = true;
+      if (index >= 0) server.emit([{ kind: "row-insert", rowId: row.id, row, index }]);
+    },
+    pushDelete() {
+      if (overtakes(true)) return;
+      loose = true;
+      const view = viewNow();
+      const index = rand() < 0.6 ? Math.min(view.length - 1, topRow() + int(20)) : int(view.length);
+      const row = view[index];
+      if (!row) return;
+      server.rows = server.rows.filter((r) => r.id !== row.id);
+      if (!heard()) silent = true;
+      server.emit([{ kind: "row-delete", rowId: row.id, row, index }]);
+    },
+    groupUpdate() {
+      if (!isGrouped()) return;
+      const groups = grid.getSnapshot().rows.filter((r) => r.kind === "group");
+      if (groups.length === 0) return;
+      const { group } = pick(groups);
+      const grow = 1 + int(6);
+      for (let i = 0; i < grow; i += 1) {
+        const row = server.make(rand() * config.rows, config.regions, config.accounts);
+        for (const p of group.path) (row as never as Record<string, unknown>)[p.field] = p.key;
+        server.rows.push(row);
+      }
+      const now = viewNow().filter((r) =>
+        group.path.every((p) => r[p.field as keyof Item] === p.key),
+      );
+      server.emit([
+        {
+          kind: "group-update",
+          pathKey: encodePathKey(group.path.map((p) => ({ field: String(p.field), value: p.key }))),
+          rowCount: now.length,
+        },
+      ]);
+      loose = true;
+      silent = true; // parents, full blocks and new sub-groups are not covered by the patch
+    },
+    async stopStart() {
+      grid.stop();
+      silent = true; // queued patches are dropped, and later ones are not heard
+      await clock.run(int(300), always);
+      grid.start();
+    },
+    adapter() {
+      server.observers.clear();
+      server = new Server(rand);
+      server.seed(config.rows, config.regions, config.accounts);
+      silent = false;
+      grid.setAdapter(adapterOn(server, config, clock, net, log));
+    },
+    retry: () => void grid.retry(),
+    detail() {
+      const rows = grid.getSnapshot().rows.filter((row) => row.kind === "data");
+      if (config.detail && rows.length > 0) grid.toggleDetail(pick(rows).rowId);
+    },
+    neighbour() {
+      if (!shared) return;
+      for (let i = 0; i < 3; i += 1)
+        void shared
+          .schedule(() => new Promise<void>((r) => clock.scheduleAfter(100 + int(200), r)), {
+            owner: other,
+            priority: pick(["visible", "overscan", "prefetch"]),
+            signal: new AbortController().signal,
+          })
+          .catch(() => {});
+    },
+  };
+  const weights: [string, number][] = [
+    ["scroll", 10],
+    ["jump", 6],
+    ["end", 2],
+    ["fling", 4],
+    ["toggle", 10],
+    ["toggleTwice", 2],
+    ["expandAll", 2],
+    ["collapseAll", 1],
+    ["sort", 2],
+    ["filter", 2],
+    ["groupBy", 1],
+    ["revalidate", 4],
+    ["reset", 1],
+    ["invalidate", 3],
+    ["drift", 4],
+    ["pushUpdate", 3],
+    ["pushInsert", 4],
+    ["pushDelete", 4],
+    ["groupUpdate", 2],
+    ["stopStart", 1],
+    ["adapter", 0.3],
+    ["retry", 1],
+    ["neighbour", 3],
+    ["detail", 6],
+  ];
+  const bag = weights.filter(([name]) => !only || only.has(name));
+  const weight = bag.reduce((sum, [, w]) => sum + w, 0);
+  const next = (): string => {
+    let r = rand() * weight;
+    for (const [name, w] of bag) if ((r -= w) < 0) return name;
+    return bag[0]![0];
+  };
+
+  const quiet = async (): Promise<void> => {
+    const before = log.length;
+    for (let i = 0; i < 60; i += 1) {
+      const sent = log.length;
+      await clock.run(400, always);
+      // A browser never leaves its scroller past the end of the content.
+      if (topRow() > Math.max(0, size() - VISIBLE)) scrollTo(size());
+      if (sent === log.length && !log.some((r) => r.open) && !shared?.getMetrics().queued) return;
+      if (log.length - before > 150) break;
+    }
+    fail(
+      `still asking: ${log.length - before} requests, ${log.slice(-4).map(describe_).join("; ")}`,
+    );
+  };
+  const check = async (): Promise<void> => {
+    calm = true;
+    if (failed) {
+      if (rand() < 0.5) {
+        await quiet();
+        grid.retry();
+        if (rand() < 0.5) await quiet();
+      }
+      await quiet();
+      silent = true;
+      failed = false;
+    }
+    if (silent) {
+      const how = pick(["revalidate", "invalidate", "reset"] as const);
+      trace.push(`${clock.t} settle:${how}`);
+      await ops[how]!();
+      silent = false;
+    } else trace.push(`${clock.t} settle`);
+    await quiet();
+    for (
+      let i = 0;
+      (i < 3 &&
+        grid.getSnapshot().rows.some((r) => r.kind === "placeholder" && r.state === "error")) ||
+      (i < 3 &&
+        (grid.getSnapshot().queryState.kind === "error" ||
+          ("blockError" in grid.getSnapshot().queryState &&
+            (grid.getSnapshot().queryState as { blockError?: unknown }).blockError !== undefined)));
+      i += 1
+    ) {
+      grid.retry();
+      await quiet();
+    }
+    const sent = log.length;
+    await clock.run(3000, always);
+    if (log.length !== sent) fail("a request at rest");
+    const found = problems(server, grid, config, loose);
+    if (found.length > 0) fail(found.join(" | "));
+    const cap = (config.maxBlocks + 12) * config.blockSize;
+    if (
+      config.pagination === "offset" &&
+      config.count !== "none" &&
+      grid.getLoadedRowIds().length > cap
+    )
+      fail(`${grid.getLoadedRowIds().length} rows loaded, cap ${cap}`);
+    calm = !config.faults;
+  };
+
+  let done = 0;
+  await clock.run(int(200), always);
+  for (; done < steps && !failure; done += 1) {
+    const name = next();
+    trace.push(`${clock.t} ${name} top=${topRow()}`);
+    verbose?.push(
+      `${clock.t} -- ${name} top=${topRow()} rows=${grid.getSnapshot().rows.length} ${grid.getSnapshot().queryState.kind} ${JSON.stringify(grid.getEffectiveFilter() ?? null)}`,
+    );
+    try {
+      await ops[name]!();
+    } catch (error) {
+      fail(`threw in ${name}: ${String(error)}`);
+    }
+    await clock.run(rand() < 0.3 ? 0 : int(rand() < 0.5 ? 40 : 400), always);
+    if (rand() < 0.15) await check();
+  }
+  if (!failure) await check();
+  grid.destroy();
+  return {
+    ...(failure !== undefined ? { failure } : {}),
+    steps: done,
+    requests: log.length,
+    trace: [...trace.slice(-14), `last: ${log.slice(-8).map(describe_).join("; ")}`],
+  };
+};
+
+// ─── Single scenarios ─────────────────────────────────────────────────────────
+/** A grid on given rows and a network of 100 ms; `net` can be changed between steps. */
+export const open = async (
+  rows: readonly Partial<Item>[],
+  config: Partial<Config> = {},
+  options: Partial<CreateGridOptions<Item>> = {},
+) => {
+  const clock = new Clock();
+  const server = new Server(prng(1));
+  server.rows = rows.map((r, i) => ({
+    id: `r${i}`,
+    region: "R0",
+    account: "A0",
+    n: i,
+    v: 0,
+    pos: i,
+    ...r,
+  }));
+  const full: Config = {
+    pagination: "offset",
+    groupBy: [],
+    count: "exact",
+    native: true,
+    inline: false,
+    shared: false,
+    blockSize: 10,
+    maxBlocks: 40,
+    rows: rows.length,
+    regions: 1,
+    accounts: 1,
+    faults: false,
+    ...config,
+  };
+  const net = {
+    ms: 100,
+    /** The answer is read when it is sent, not when the request arrives. */
+    late: false,
+    result: "ok" as "ok" | "error" | "reject" | "short",
+    honours: true,
+  };
+  const log: Req[] = [];
+  const connect = (to: Server, c: Partial<Config> = {}): Adapter<Item> =>
+    adapterOn(
+      to,
+      { ...full, ...c },
+      clock,
+      {
+        delay: () => net.ms,
+        fate: () => net.result,
+        lateRead: () => net.late,
+        honoursAbort: () => net.honours,
+      },
+      log,
+    );
+  const grid = createGrid<Item>({
+    adapter: connect(server),
+    getRowId: (r) => r.id,
+    scheduler: clock,
+    rowHeight: ROW,
+    prefetchRows: 20,
+    overscanRows: 5,
+    filterDebounceMs: 0,
+    initialViewport: { containerHeight: ROW * VISIBLE, rowHeight: ROW },
+    initialState: {
+      version: 3,
+      columns: { order: [], widths: {}, hidden: [], pinned: {} },
+      groupBy: full.groupBy.map((field) => ({ field: field as "region" })),
+      expandedGroups: [],
+      expandedDetail: [],
+      selection: { kind: "explicit", rowIds: [] },
+    } as never,
+    blockCache: { blockSize: full.blockSize, maxBlocks: full.maxBlocks },
+    ...options,
+  });
+  await clock.run(1000);
+  return {
+    grid,
+    clock,
+    server,
+    net,
+    log,
+    connect,
+    config: full,
+    problems: (): string[] => problems(server, grid, full),
+    scroll: async (index: number): Promise<void> => {
+      await clock.run(300);
+      grid.setViewport({ scrollTop: index * ROW });
+      await clock.run(1000);
+    },
+    shown: (): string[] => grid.getSnapshot().rows.map((r) => r.rowId),
+  };
+};

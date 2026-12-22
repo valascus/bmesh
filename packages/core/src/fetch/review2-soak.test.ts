@@ -1,0 +1,87 @@
+/** REVIEW2 soak (see review2-soak.harness.ts). `REVIEW2_SEEDS=from-to` and `REVIEW2_ONLY=name` narrow it. */
+import { describe, expect, it } from "vitest";
+import { soak, type Config } from "./review2-soak.harness";
+
+const base: Config = {
+  pagination: "offset",
+  groupBy: [],
+  count: "exact",
+  native: true,
+  inline: false,
+  shared: false,
+  blockSize: 10,
+  maxBlocks: 14,
+  rows: 400,
+  regions: 30,
+  accounts: 25,
+  faults: true,
+};
+export const configs: Record<string, Config> = {
+  "flat offset": base,
+  "flat offset, shared scheduler": { ...base, shared: true },
+  "flat offset, capped page": { ...base, cap: 13 },
+  "flat offset, no count": { ...base, count: "none" },
+  "flat offset, approximate count": { ...base, count: "approximate" },
+  "flat offset, one block per request": { ...base, maxPage: 10 },
+  "flat offset, one block per request, shared": { ...base, maxPage: 10, shared: true },
+  "flat offset, detail rows": { ...base, detail: true },
+  "one level, detail rows": { ...base, groupBy: ["region"], detail: true },
+  "two levels, detail rows": { ...base, groupBy: ["region", "account"], detail: true },
+  "flat cursor": { ...base, pagination: "cursor", rows: 150 },
+  "flat cursor, shared scheduler": { ...base, pagination: "cursor", rows: 150, shared: true },
+  "one level": { ...base, groupBy: ["region"] },
+  "one level, shared scheduler": { ...base, groupBy: ["region"], shared: true },
+  "one level, scoped getRows": { ...base, groupBy: ["region"], native: false },
+  "one level, capped page": { ...base, groupBy: ["region"], cap: 13 },
+  "one level, one block per request": { ...base, groupBy: ["region"], maxPage: 10 },
+  "two levels, one block per request": {
+    ...base,
+    groupBy: ["region", "account"],
+    maxPage: 10,
+    shared: true,
+  },
+  "two levels": { ...base, groupBy: ["region", "account"] },
+  "two levels, shared scheduler": { ...base, groupBy: ["region", "account"], shared: true },
+  "two levels, scoped getRows": { ...base, groupBy: ["region", "account"], native: false },
+  "two levels, inline children": { ...base, groupBy: ["region", "account"], inline: true },
+  "two levels, no count": { ...base, groupBy: ["region", "account"], count: "none" },
+  "two levels, approximate count": {
+    ...base,
+    groupBy: ["region", "account"],
+    count: "approximate",
+  },
+  "grouped cursor": { ...base, groupBy: ["region"], pagination: "cursor", native: false },
+  "grouped cursor, two levels": {
+    ...base,
+    groupBy: ["region", "account"],
+    pagination: "cursor",
+    native: false,
+    shared: true,
+  },
+};
+
+const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process!.env;
+const [from, to] = (env.REVIEW2_SEEDS ?? "1-40").split("-").map(Number) as [number, number];
+const steps = Number(env.REVIEW2_STEPS ?? 60);
+
+describe("REVIEW2 soak", () => {
+  for (const [name, config] of Object.entries(configs)) {
+    if (env.REVIEW2_ONLY && !name.includes(env.REVIEW2_ONLY)) continue;
+    it(`${name}: seeds ${from}-${to}, ${steps} steps each`, async () => {
+      const failures: string[] = [];
+      let requests = 0;
+      for (let seed = from; seed <= to; seed += 1) {
+        const out = await soak(config, seed, steps, undefined, env.REVIEW2_KNOWN === "skip");
+        requests += out.requests;
+        if (out.failure !== undefined)
+          failures.push(
+            `seed ${seed} step ${out.steps}: ${out.failure}${env.REVIEW2_TRACE ? `\n    ${out.trace.join("\n    ")}` : ""}`,
+          );
+      }
+      console.log(
+        `${name}: ${to - from + 1} seeds, ${requests} requests, ${failures.length} failed`,
+      );
+      expect(failures.join("\n")).toBe("");
+    }, 120_000);
+  }
+});
