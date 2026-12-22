@@ -220,7 +220,9 @@ export const createLiveController = <TRow>(
       adapterUnsubscribe = undefined;
       patchQueue.discard();
     },
-    lastChange: (rowId, col) => lastChangeByCell.get(lastChangeKey(rowId, col)),
+    // Asked once per mounted cell: no key is built while nothing has changed.
+    lastChange: (rowId, col) =>
+      lastChangeByCell.size === 0 ? undefined : lastChangeByCell.get(lastChangeKey(rowId, col)),
     flushNow: () => patchQueue.flushNow(),
     reset(kind) {
       // `refetch()` keeps the ledger: the rows are re-fetched, not replaced by a new view.

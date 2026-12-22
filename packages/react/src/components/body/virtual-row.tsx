@@ -176,7 +176,9 @@ const VirtualRowImpl = ({
       columns: typeof mainColumns,
     ): RowPane => ({
       element,
-      template: textPanes[side] ? stripTemplateOf(ctx, side, columns, mainFirst) : undefined,
+      template: textPanes[side]
+        ? stripTemplateOf(ctx, side, columns, mainFirst, height)
+        : undefined,
     });
     writerRef.current?.sync({ widths: ctx.widths, height }, [
       pane("start", start!, layoutColumns.start),

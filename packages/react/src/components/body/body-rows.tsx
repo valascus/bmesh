@@ -250,7 +250,10 @@ const BodyRowsImpl = <TRow,>({
     return probe === null ? undefined : fit.observe(probe);
   }, [fit]);
   // Runs after the rows' effects: cells of columns this commit mounted for the first time.
-  useLayoutEffect(() => fit.settle());
+  // Later rows then start from templates that know those columns.
+  useLayoutEffect(() => {
+    if (fit.settle()) ctx.templates.clear();
+  });
 
   // Push structural aria (INV-18 index, level, expanded) to mounted rows when it changes; the
   // composer writes it without re-rendering them.

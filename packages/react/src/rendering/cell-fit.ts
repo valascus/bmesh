@@ -102,8 +102,9 @@ export interface CellFit {
   /**
    * After a commit, before it paints: decides the cells of columns seen for the first time. This is
    * the only decision that reads styles; rows entering later cost arithmetic alone.
+   * True when it decided anything.
    */
-  settle(): void;
+  settle(): boolean;
   /** Watches the probe cell and font loads. Returns the detach function. */
   observe(probe: HTMLElement): () => void;
 }
@@ -229,7 +230,9 @@ export const createCellFit = (
       };
     },
     settle() {
-      if (unsettled) decideAll();
+      const due = unsettled;
+      if (due) decideAll();
+      return due;
     },
     observe(element) {
       probe = element;

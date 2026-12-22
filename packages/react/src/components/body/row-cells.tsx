@@ -111,6 +111,7 @@ export const stripTemplateOf = <TRow,>(
   pane: Pane,
   columns: readonly NormalizedColumn<TRow>[],
   mainFirstIndex: number,
+  height: number,
 ): StripTemplate => {
   const key = `${pane}${mainFirstIndex}:${columns.length}`;
   let template = ctx.templates.get(key);
@@ -125,6 +126,10 @@ export const stripTemplateOf = <TRow,>(
       }
       for (const [name, value] of Object.entries(cellStyleOf(ctx, pane, column.id))) {
         if (value !== undefined) cell.style[name as "inlineSize"] = `${value}px`;
+      }
+      // Most text fits: start from the usual answer. Every cell is still decided for its own text.
+      if (ctx.fit.fits(column.id, "", ctx.widths[column.id], height)) {
+        cell.setAttribute(FITS_ATTR, "");
       }
       cell.append(document.createTextNode(""));
       cells.append(cell);
@@ -149,10 +154,6 @@ const GEOMETRY_ATTRS = ["aria-colindex", "data-bmesh-column-type", "data-bmesh-t
  * the window or a width changed, its place, so DOM focus inside it survives (INV-12).
  */
 const placeCells = (strip: Element, { cells, columnIds }: StripTemplate): void => {
-  if (strip.firstChild === null) {
-    strip.append(cells.cloneNode(true));
-    return;
-  }
   const kept = new Map<string, HTMLElement>();
   for (const cell of [...strip.children] as HTMLElement[]) {
     const id = cell.getAttribute(COLUMN_ID)!;
@@ -287,15 +288,19 @@ export const createHostCellWriter = <TRow,>(
       };
       for (const { element: pane, template } of panes) {
         if (template !== undefined) {
-          if (placed.get(pane) !== template) {
-            placeCells(pane, template);
-            placed.set(pane, template);
-          }
-          let cell = pane.firstElementChild;
+          // A new row's cells get their text and attributes before they enter the document.
+          const fresh =
+            pane.firstChild === null
+              ? (template.cells.cloneNode(true) as DocumentFragment)
+              : undefined;
+          if (fresh === undefined && placed.get(pane) !== template) placeCells(pane, template);
+          placed.set(pane, template);
+          let cell = (fresh ?? pane).firstElementChild;
           for (const columnId of template.columnIds) {
             visit(columnId, cell as HTMLElement);
             cell = cell!.nextElementSibling;
           }
+          if (fresh !== undefined) pane.append(fresh);
           continue;
         }
         const nested = pane.querySelector("[data-bmesh-row-id]") !== null;
