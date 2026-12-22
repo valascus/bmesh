@@ -339,6 +339,8 @@ interface Cell<TRow> {
 
 type Lost = { -readonly [K in keyof HiddenEdit]: HiddenEdit[K] } & {
   readonly value: unknown;
+  /** Its text now: a number is written in the locale of today. */
+  readonly textNow: () => string;
   /** A save that failed in a way that may have stored it. */
   isUnsure: boolean;
 };
@@ -394,7 +396,8 @@ export const createEditSession = <TRow>(
   /** Raised when the adapter is replaced: what the old one says means nothing for these rows. */
   let generation = 0;
   let detach: (() => void) | undefined;
-  let locale: string | undefined;
+  /** The locale of the texts in `view`. */
+  let viewLocale = "";
 
   const context = (): TextContext => {
     const { locale: own = "en-US", messages = {} } = api.getSnapshot();
@@ -581,13 +584,10 @@ export const createEditSession = <TRow>(
     const { saved, rowId, columnId, rules } = cell;
     if (saved === undefined || saved.isShown) return;
     const row = api.getRow(rowId);
-    // A row can be on screen that is not loaded (any more): it may show an older value.
-    const isShownNow =
-      row === undefined
-        ? !api.getSnapshot().rowIdByIndex.includes(rowId)
-        : rules.same(valueIn(cell, row), saved.value);
-    if (!isShownNow) return;
-    if (saved.isOver) cell.saved = undefined;
+    // Not loaded: older rows can still be on screen, or come back while a query loads.
+    if (row === undefined || !rules.same(valueIn(cell, row), saved.value)) return;
+    // Without live patches nothing older can come any more.
+    if (saved.isOver || !channel.isLive()) cell.saved = undefined;
     else saved.isShown = true;
     changed(rowId, columnId);
   };
@@ -630,15 +630,18 @@ export const createEditSession = <TRow>(
     const { row, isNew } = ledger.absorb(rowId, read, startedAt);
     for (const cell of cellsOf(rowId)) {
       const { saved, doubt: doubted, rules, columnId } = cell;
-      if (cell.unsureSince !== undefined && cell.unsureSince < startedAt) {
+      const isUnsure = cell.unsureSince !== undefined && cell.unsureSince < startedAt;
+      if (isUnsure) {
         cell.unsureSince = undefined;
         if (cell.failed !== undefined) cell.failed = { ...cell.failed, refused: true };
       }
       const value = valueIn(cell, row);
       if (doubted === undefined || doubted.since > startedAt) {
-        // News: the grid shows it by itself.
-        if (saved !== undefined && saved.at < startedAt && !rules.same(value, saved.value)) {
-          cell.saved = undefined;
+        const isNews =
+          saved !== undefined && saved.at < startedAt && !rules.same(value, saved.value);
+        if (doubted === undefined && (isUnsure || isNews)) {
+          // The grid may drop this answer, for a newer request.
+          cell.saved = { value, at: ledger.tick(), isShown: false, isOver: false };
           changed(rowId, columnId);
         }
         continue;
@@ -859,16 +862,16 @@ export const createEditSession = <TRow>(
     /** The answer of a save that was given up: the user may have gone on since. */
     const late = (error: { readonly reason: unknown } | undefined): void => {
       const isLast = cell.failed?.of === commit;
-      if (error === undefined) {
-        if (isLast) {
-          cell.failed = undefined;
-          cell.unsureSince = undefined;
-          doubt(cell, commit.value, true);
-        } else verify({ rowId, columnId, label: cell.label, value: commit.value });
-      } else if (isLast && isRefusal(error.reason)) {
+      if (error !== undefined && isRefusal(error.reason)) {
+        if (!isLast) return;
         cell.unsureSince = undefined;
         cell.failed = { ...cell.failed!, message: failureText(error.reason), refused: true };
         changed(rowId, columnId);
+      } else if (!isLast) verify({ rowId, columnId, label: cell.label, value: commit.value });
+      else if (error === undefined) {
+        cell.failed = undefined;
+        cell.unsureSince = undefined;
+        doubt(cell, commit.value, true);
       }
     };
 
@@ -1255,7 +1258,8 @@ export const createEditSession = <TRow>(
       rowId: cell.rowId,
       columnId: cell.columnId,
       label: cell.label,
-      text: textOf(cell, layer),
+      text: "",
+      textNow: () => textOf(cell, layer),
       value: layer.value,
       phase: isSettled(layer) ? "unknown" : (layer.phase as CellPhase),
       message: layer.message,
@@ -1369,16 +1373,14 @@ export const createEditSession = <TRow>(
       const phase = top.phase as CellPhase;
       hidden.push({ id: key, rowId, columnId, label, text, phase, message, canDiscard });
     }
-    hidden.push(...lost.values());
+    for (const entry of lost.values()) hidden.push({ ...entry, text: entry.textNow() });
     return hidden;
   };
 
   /** After every publication. */
   const published = (): void => {
     if (cells.size === 0 && open === undefined && lost.size === 0) return;
-    const { locale: now } = context();
-    if (now !== locale) notify(); // the texts of the marks
-    locale = now;
+    if (view !== undefined && viewLocale !== context().locale) notify();
     for (const cell of cells.values()) settleCell(cell);
     if (!isAtRest()) return;
     const hidden = hiddenOf();
@@ -1641,7 +1643,12 @@ export const createEditSession = <TRow>(
       const top = cell && topOf(cell);
       return top && textOf(cell, top);
     },
-    getView: () => (view ??= buildView()),
+    getView() {
+      const { locale } = context();
+      if (view === undefined || viewLocale !== locale) view = buildView();
+      viewLocale = locale;
+      return view;
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);

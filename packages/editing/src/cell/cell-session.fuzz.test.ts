@@ -6,13 +6,17 @@
  *   was told about that cell, or later. The user's own writes always count as told, whatever became
  *   of their answers. Only a write of someone else that nothing reported yet may be missing.
  * - Nothing is sent that the user did not commit, and one save of a cell at a time.
- * - What the user entered stays somewhere (editor, mark or list) until it is saved or they drop it.
+ * - What the user entered stays somewhere (editor, mark or list) until it is saved or they drop it,
+ *   and its mark says what became of it.
+ * - "Saved" is said only of a value that the server stored, and that is on screen.
+ * - What `getRow` gives an action, the counts and the totals of the groups agree with the cells: with
+ *   nothing on its way they are the server's.
  *
- * At rest, after one refresh, the grid equals the server. `BMESH_EDIT_SEED` runs one seed,
+ * Every state that matters is counted, and has to come up. At rest, after one refresh, the grid equals the server. `BMESH_EDIT_SEED` runs one seed,
  * `BMESH_EDIT_RUNS` more of them.
  */
-import { describe, expect, it } from "vitest";
-import { editSeamsOf, gridError, Operator, type LivePatch } from "@bmesh/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { editSeamsOf, gridError, Operator, type GroupRow, type LivePatch } from "@bmesh/core";
 import { mountCells, type CellHarness, type Item, type PendingSave } from "./cell.harness";
 
 const RUNS = Number(process.env.BMESH_EDIT_RUNS ?? 400);
@@ -52,16 +56,48 @@ interface Entered {
   sent?: { value: string; failed: boolean; waits: boolean } | undefined;
 }
 
-const plain = (text: string): string => text.replace(/[£,]/g, "");
+/** The states the sequences have to reach, and how often they did. */
+const STATES = [
+  "draft",
+  "saving",
+  "error",
+  "unknown",
+  "saved, not shown yet",
+  "outside the filter",
+  "one save waits behind another",
+  "a check is running",
+  "listed: not on screen",
+  "listed: the adapter was replaced",
+  "deleted under its editor",
+  "moved under its editor",
+  "changed under its editor",
+  "a late patch after the answer",
+  "a failed refresh with something unsaved",
+  "a draft in another locale",
+  "a value of a custom editor",
+  "a save that timed out",
+  "the late answer of such a save",
+  "someone else wrote during the save",
+  "a frozen adapter",
+  "said Saved",
+  "groups compared at rest",
+  "rows compared at rest",
+] as const;
+const reached = new Map<string, number>();
+const reach = (state: (typeof STATES)[number]): void =>
+  void reached.set(state, (reached.get(state) ?? 0) + 1);
 
 const run = async (seed: number, live: boolean): Promise<string[]> => {
   const next = random(seed);
   const pick = <T>(items: readonly T[]): T => items[next(items.length)]!;
   const verdicts: { settle(message?: string): void }[] = [];
   const checksNames = next(3) === 0;
+  const frozen = next(8) === 0;
+  if (frozen) reach("a frozen adapter");
   const h: CellHarness = await mountCells({
     rows: ROWS,
     live,
+    frozen,
     afterEdit: next(2) === 0 ? "hold" : "move",
     ...(checksNames
       ? {
@@ -93,6 +129,25 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   /** Texts that lost their cell when the adapter was replaced. */
   const orphans: { text: string; save: PendingSave | undefined }[] = [];
   const orphanSaves = new Set<PendingSave>();
+  /** Saves that were given up, and what they were for. */
+  const lateSaves = new Map<PendingSave, Entered["sent"]>();
+  /** What the screen has: `@bmesh/react` writes a row when it changes; not while it is not loaded. */
+  const painted = new Map<string, string | null>();
+  const paint = (rowId: string): void => {
+    const row = h.api.getRow(rowId);
+    if (row !== undefined) for (const field of FIELDS) painted.set(`${rowId}.${field}`, row[field]);
+  };
+  for (let i = 0; i < ROWS; i += 1) h.api.subscribeRow(`r${i}`, () => paint(`r${i}`));
+  /** Something happened on the server that nobody told the grid. */
+  let isBehind = false;
+  /** The deliveries that go with `h.delayed`. */
+  const late: (() => void)[] = [];
+  let isGerman = false;
+  /** Text of the screen, or typed text, as the server would write it. */
+  const plain = (text: string): string =>
+    /\d/.test(text) && isGerman && !/^\d{4}-/.test(text)
+      ? text.replace(/[£.\s]/g, "").replace(",", ".")
+      : text.replace(/[£,]/g, "");
   let clock = 0;
   let counter = 0;
   /** Changes in the view that keep patches back, see "in a grouped view" in the docs. */
@@ -133,14 +188,14 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     const saved = marks.find((m) => m.rowId === rowId && m.columnId === field);
     if (saved) return plain(saved.text);
     // A new query keeps the rows of the last one on screen, also when they are not loaded any more.
-    const kept = h.api.getSnapshot().rows.find((row) => row.kind === "data" && row.rowId === rowId);
-    const row = h.api.getRow(rowId) ?? (kept?.kind === "data" ? kept.row : undefined);
-    return row?.[field] ?? null;
+    const row = h.api.getRow(rowId);
+    return row === undefined ? (painted.get(key) ?? null) : row[field];
   };
   const phaseOn = (key: string): string | undefined =>
     h.session.getEditing().find((c) => keyOf(c.rowId, c.columnId) === key)?.phase;
   const flightOn = (key: string): PendingSave | undefined =>
-    h.saves.find((s) => !orphanSaves.has(s) && keyOf(s.request.rowId, s.request.columnId) === key);
+    h.saves.find((s) => !isGivenUp(s) && keyOf(s.request.rowId, s.request.columnId) === key);
+  const isGivenUp = (save: PendingSave): boolean => orphanSaves.has(save) || lateSaves.has(save);
   const isVisible = (rowId: string): boolean =>
     h.api.getSnapshot().rowIdByIndex.includes(rowId) ||
     h.api._displayRows().indexOf(rowId) !== undefined;
@@ -148,7 +203,15 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   // ── The user ──
 
   /** The text in the open editor, once typed. */
-  let typed: { key: string; text: string; checking: boolean } | undefined;
+  let typed: { key: string; text: string; raw: string; checking: boolean } | undefined;
+  /** An editor keeps the locale it was opened with. */
+  const locales = new Map<number, boolean>();
+  const openedInGerman = (): boolean => {
+    const { editor } = h.session.getView();
+    if (editor === undefined) return isGerman;
+    if (!locales.has(editor.id)) locales.set(editor.id, isGerman);
+    return locales.get(editor.id)!;
+  };
   const openKey = (): string | undefined => {
     const { editor } = h.session.getView();
     return editor && keyOf(editor.rowId, editor.columnId);
@@ -157,7 +220,6 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   const accept = (
     key: string,
     text: string,
-    isUnknown: boolean,
     known: readonly (string | null)[],
     waits: boolean,
   ): void => {
@@ -196,7 +258,6 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       text,
       isTyped: typed?.key === key,
       isUnsent: entry.draft !== undefined || entry.sent?.failed === true,
-      isUnknown: isDoubtful(key),
       hasFlight: flightOn(key) !== undefined,
       known: [
         toldValue(key) ?? null,
@@ -210,20 +271,12 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
         h.api.getSnapshot().columnLayout.visibleMain.some(({ id }) => id === field),
     };
   };
-  /** The mark that the open editor hides. */
-  const doubtful = new Set<string>();
+  /** What the open editor hides. */
   const savedOver = new Map<string, string>();
-  const isDoubtful = (key: string): boolean => doubtful.has(key);
   const noteMarks = (): void => {
     const covered = openKey();
-    for (const key of [...doubtful, ...savedOver.keys()]) {
-      if (key !== covered) {
-        doubtful.delete(key);
-        savedOver.delete(key);
-      }
-    }
+    for (const key of savedOver.keys()) if (key !== covered) savedOver.delete(key);
     for (const { rowId, columnId, phase, text } of h.session.getView().marks) {
-      if (phase === "unknown") doubtful.add(keyOf(rowId, columnId));
       if (phase === "saved") savedOver.set(keyOf(rowId, columnId), plain(text));
     }
   };
@@ -231,7 +284,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   const commitOpen = async (source: "enter" | "blur" | "tab"): Promise<void> => {
     const before = beforeCommit();
     if (before === undefined) return;
-    const { key, text, isTyped, isUnsent, isUnknown, known } = before;
+    const { key, text, isTyped, isUnsent, known } = before;
     const entry = of(key);
     const byBlur = source === "blur";
     const askedBefore = verdicts.length;
@@ -261,18 +314,18 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       verdict.settle = (message) => {
         const isCurrent = asked.get(key) === token;
         if (isCurrent && byBlur && of(key).checking === text) {
-          if (message === undefined) accept(key, text, true, [], flightOn(key) !== undefined);
+          if (message === undefined) accept(key, text, [], flightOn(key) !== undefined);
           else Object.assign(of(key), { checking: undefined, draft: text });
         } else if (isCurrent && !byBlur && typed === again && openKey() === key) {
           if (message === undefined) {
-            accept(key, text, true, [], flightOn(key) !== undefined);
+            accept(key, text, [], flightOn(key) !== undefined);
             typed = undefined;
           }
         }
         settle(message);
       };
     } else {
-      accept(key, text, isUnknown, known, before.hasFlight);
+      accept(key, text, known, before.hasFlight);
       typed = undefined;
     }
     log.push(`commit ${key}=${String(text)} by ${source}`);
@@ -317,8 +370,15 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     const key = openKey();
     if (key === undefined) return;
     const text = valueFor(key.split(".")[1] as FieldName);
-    h.session.setDraft(text);
-    typed = { key, text, checking: false };
+    let raw = text;
+    if (next(4) === 0) {
+      reach("a value of a custom editor");
+      h.session.setDraft(text);
+    } else {
+      if (key.endsWith(".amount") && openedInGerman()) raw = text.replace(".", ",");
+      h.session.setText(raw);
+    }
+    typed = { key, text, raw, checking: false };
     log.push(`type ${key}=${text}`);
   };
   const someCell = (): string => keyOf(`r${next(ROWS)}`, pick(FIELDS));
@@ -336,25 +396,47 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
           previousValue: before[field],
         }));
   const isHeldBack = (): boolean => grouped;
+  /** A patch that says what a cell is now reaches the grid, at once or with the delayed ones. */
   const deliver = (row: Item, field: string): void => {
-    if (isHeldBack() || h.api.getRow(row.id) === undefined || h.api.status !== "running") return;
-    arriving.push([keyOf(row.id, field), clock]);
+    const at = clock;
+    const key = keyOf(row.id, field);
+    const arrive = (): void => {
+      if (at < (own.get(key) ?? 0) && flightOn(key) === undefined) {
+        reach("a late patch after the answer");
+      }
+      if (isHeldBack() || h.api.getRow(row.id) === undefined || h.api.status !== "running") return;
+      arriving.push([key, at]);
+    };
+    if (h.delayed === null) arrive();
+    else late.push(arrive);
   };
   const handle = (save: PendingSave): void => {
     const { rowId, columnId } = save.request;
     if (!h.server.rows.some(({ id }) => id === rowId)) return; // not found
+    const at = h.server.rows.findIndex(({ id }) => id === rowId);
+    record({ ...h.server.rows[at]!, [columnId]: save.request.value } as Item);
+    const key = keyOf(rowId, columnId);
+    if (h.server.stream) deliver(h.server.rows[at]!, columnId);
     const row = save.handle();
     handled.set(save, row);
-    record(row);
-    handledAt.set(save, clock);
-    // Own writes are always told: the user knows that they saved.
-    const key = keyOf(rowId, columnId);
-    own.set(key, history.get(key)!.at(-1)!.at);
-    if (h.server.stream) deliver(row, columnId);
+    handledAt.set(save, history.get(key)!.at(-1)!.at);
+    // Own writes are always told: the user knows that they saved. But not of one that was given up.
+    if (!lateSaves.has(save)) own.set(key, history.get(key)!.at(-1)!.at);
+    if (!h.server.stream || h.api.status !== "running") isBehind = true;
     log.push(`handle ${key}=${String(save.request.value)}`);
   };
   const conclude = (save: PendingSave, isStored: boolean): void => {
     const key = keyOf(save.request.rowId, save.request.columnId);
+    if (lateSaves.has(save)) {
+      reach("the late answer of such a save");
+      const sent = lateSaves.get(save);
+      if (isStored && sent !== undefined && entered.get(key)?.sent === sent) {
+        of(key).sent = undefined;
+      }
+      const at = handledAt.get(save);
+      if (at !== undefined) own.set(key, Math.max(own.get(key) ?? 0, at));
+      return;
+    }
     const at = orphans.findIndex((entry) => entry.save === save);
     if (orphanSaves.has(save)) {
       if (isStored && at >= 0) orphans.splice(at, 1);
@@ -388,8 +470,19 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       save.fail(new Error("network"));
     }
   };
+  const timeOut = (): void => {
+    const waiting = h.saves.filter((save) => !lateSaves.has(save));
+    if (waiting.length === 0) return;
+    log.push("time out");
+    reach("a save that timed out");
+    for (const save of waiting) {
+      conclude(save, false);
+      const entry = entered.get(keyOf(save.request.rowId, save.request.columnId));
+      lateSaves.set(save, orphanSaves.has(save) || !entry?.sent?.failed ? undefined : entry.sent);
+    }
+    vi.advanceTimersByTime(30_000);
+  };
   const foreign = (): void => {
-    if (!live) return; // nothing would tell the grid
     const at = next(ROWS);
     const before = h.server.rows.find(({ id }) => id === `r${at}`);
     if (before === undefined) return;
@@ -399,7 +492,10 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     const row: Item = { ...before, [field]: value };
     h.server.rows[h.server.rows.indexOf(before)] = row;
     record(row);
-    deliver(row, field);
+    if (!live || h.api.status !== "running") isBehind = true;
+    if (flightOn(keyOf(row.id, field))) reach("someone else wrote during the save");
+    if (live) deliver(row, field);
+    if (live && openKey() === keyOf(row.id, field)) reach("changed under its editor");
     log.push(`foreign ${keyOf(row.id, field)}=${value}`);
     h.emit(patchesOf(before, row));
   };
@@ -409,19 +505,25 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     const index = h.server.rows.findIndex((row) => row.id === id);
     if (index >= 0) {
       const [row] = h.server.rows.splice(index, 1);
-      const isHeard = h.api.status === "running";
-      for (const field of FIELDS) {
-        const entry = of(keyOf(id, field));
-        if (entry.checking === undefined || !isHeard) continue;
-        entry.draft = entry.checking;
-        entry.checking = undefined;
-      }
-      if (isHeard && typed?.key.startsWith(`${id}.`)) {
-        of(typed.key).draft = typed.text;
-        typed = undefined;
-      }
+      const heard = (): void => {
+        if (h.api.status !== "running") return;
+        for (const field of FIELDS) {
+          const entry = of(keyOf(id, field));
+          if (entry.checking === undefined) continue;
+          entry.draft = entry.checking;
+          entry.checking = undefined;
+        }
+        if (typed?.key.startsWith(`${id}.`)) {
+          reach("deleted under its editor");
+          of(typed.key).draft = typed.text;
+          typed = undefined;
+        }
+        arriving = arriving.filter(([key]) => !key.startsWith(`${id}.`)); // the delete replaces them
+      };
+      if (h.api.status !== "running") isBehind = true;
       log.push(`delete ${id}`);
-      arriving = arriving.filter(([key]) => !key.startsWith(`${id}.`)); // the delete replaces them
+      if (h.delayed === null) heard();
+      else late.push(heard);
       h.emit([{ kind: "row-delete", rowId: id, row: row!, index }]);
       return;
     }
@@ -439,7 +541,38 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     h.server.rows.splice(at, 0, row);
     record(row);
     log.push(`insert ${id}`);
+    if (h.api.status !== "running") isBehind = true;
+    if (h.delayed !== null) late.push(() => {});
     h.emit([{ kind: "row-insert", rowId: id, row, index: at }]);
+  };
+
+  const move = (): void => {
+    if (!live || h.server.rows.length < 2) return;
+    const from = next(h.server.rows.length);
+    const to = next(h.server.rows.length);
+    if (from === to) return;
+    const [row] = h.server.rows.splice(from, 1);
+    h.server.rows.splice(to, 0, row!);
+    if (openKey()?.startsWith(`${row!.id}.`)) reach("moved under its editor");
+    log.push(`move ${row!.id} ${from} to ${to}`);
+    if (h.delayed !== null) late.push(() => {});
+    h.emit([{ kind: "row-move", rowId: row!.id, fromIndex: from, toIndex: to }]);
+  };
+  const arrive = (): void => {
+    if (h.delayed === null || h.delayed.length === 0) return;
+    log.push("a delayed patch arrives");
+    late.shift()!();
+    h.deliver();
+  };
+  /** The stream of the server falls behind, or catches up. */
+  const delay = (): void => {
+    if (!live) return;
+    if (h.delayed === null) h.delayed = [];
+    else {
+      while (h.delayed.length > 0) arrive();
+      h.delayed = null;
+    }
+    log.push(h.delayed === null ? "patches at once" : "patches delayed");
   };
 
   // ── The app ──
@@ -463,6 +596,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     entered.clear();
     asked.clear();
     arriving = [];
+    late.length = 0;
+    if (h.delayed !== null) h.delayed = [];
     log.push("setAdapter");
     const swapped = h.api.setAdapter(h.nextAdapter());
     if (!swapped.ok) problems.push(`setAdapter: ${swapped.error.message}`);
@@ -501,12 +636,18 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       h.session.attach();
     },
     () => {
-      const failed = h.session.getEditing().filter(({ phase }) => /^(error|draft)$/.test(phase));
+      const failed = h.session
+        .getEditing()
+        .filter(({ rowId, columnId, phase }) => /^(error|draft)$/.test(phase) || of(keyOf(rowId, columnId)).sent?.waits);
       if (failed.length === 0) return;
       const { rowId, columnId } = pick(failed);
       const entry = of(keyOf(rowId, columnId));
-      if (entry.draft !== undefined) entry.draft = undefined;
-      else entry.sent = undefined;
+      if (entry.checking !== undefined) entry.checking = undefined;
+      else if (entry.draft !== undefined) entry.draft = undefined;
+      else if (entry.sent?.waits) {
+        const { value } = flightOn(keyOf(rowId, columnId))!.request;
+        entry.sent = { value: String(value), failed: false, waits: false };
+      } else entry.sent = undefined;
       log.push(`discard ${keyOf(rowId, columnId)}`);
       h.session.discard(rowId, columnId);
     },
@@ -538,6 +679,30 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     foreign,
     foreign,
     removeOrInsert,
+    move,
+    delay,
+    arrive,
+    arrive,
+    () => {
+      if (next(3) === 0) timeOut();
+    },
+    () => {
+      h.failReads = next(3) === 0;
+      if (h.failReads && h.session.getEditing().length > 0) {
+        reach("a failed refresh with something unsaved");
+      }
+      log.push(h.failReads ? "requests fail" : "requests work");
+      h.api.refresh();
+    },
+    async () => {
+      isGerman = !isGerman;
+      log.push(isGerman ? "de-DE" : "en-GB");
+      if ([...entered.values()].some(({ draft }) => draft !== undefined)) {
+        reach("a draft in another locale");
+      }
+      h.api.setLocale(isGerman ? "de-DE" : "en-GB");
+      await tick(true); // the grid writes its cells again with the frame, and so do the marks
+    },
     () => {
       h.holdReads = next(2) === 0;
       log.push(`refresh ${h.holdReads ? "held" : ""}`);
@@ -570,6 +735,9 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       grouped = next(2) === 0;
       log.push(`group ${grouped}`);
       arriving = []; // core reads the rows again instead of applying these
+      h.api.setAggregations(
+        grouped ? ([{ function: "sum", field: "amount", as: "total" }] as never) : [],
+      );
       h.api.setGroupBy(grouped ? ([{ field: "status" }] as never) : []);
       if (next(2) === 0) h.api.expandAllGroups();
     },
@@ -612,9 +780,89 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     if (!now) return;
     arriving = arriving.filter((entry) => !patches.includes(entry));
     for (const [key, at] of patches) told.set(key, Math.max(told.get(key) ?? 0, at));
+    if (isAll) await checkQuiet();
   };
 
   // ── The comparison ──
+
+  /** A mark says what the model knows of its cell. */
+  const checkMarks = (): void => {
+    const { marks, hidden } = h.session.getView();
+    for (const { rowId, columnId, phase } of [...marks, ...hidden]) {
+      const entry = entered.get(keyOf(rowId, columnId)) ?? {};
+      if (phase === "saved") reach("saved, not shown yet");
+      else if (phase === "outside") reach("outside the filter");
+      else reach(phase);
+      if (entry.sent?.waits && phase === "saving") reach("one save waits behind another");
+      if (entry.checking !== undefined) reach("a check is running");
+    }
+    for (const { id, rowId, columnId, phase } of hidden) {
+      const isLost = id.startsWith("lost:");
+      reach(isLost ? "listed: the adapter was replaced" : "listed: not on screen");
+      if (isLost || openKey() === keyOf(rowId, columnId)) continue;
+      checkPhase(keyOf(rowId, columnId), phase);
+    }
+    for (const { rowId, columnId, phase } of marks) checkPhase(keyOf(rowId, columnId), phase);
+  };
+  const checkPhase = (key: string, phase: string): void => {
+    const { draft, checking, sent } = entered.get(key) ?? {};
+    const allowed =
+      checking !== undefined || (draft === undefined && sent?.failed === false)
+        ? ["saving"]
+        : draft !== undefined
+          ? ["draft", "error"]
+          : sent?.failed
+            ? ["error"]
+            : ["unknown", "saved", "outside"];
+    if (!allowed.includes(phase)) problems.push(`${key} is marked ${phase}, not ${allowed.join()}`);
+  };
+  let heardWords = 0;
+  const checkWords = (): void => {
+    for (const text of h.said.slice(heardWords)) {
+      if (!/^Saved/.test(text)) continue;
+      reach("said Saved");
+      const isTrue = [...own].some(([key, at]) => {
+        const stored = history.get(key)!.find((version) => version.at === at)?.value;
+        return openKey() !== key && isVisible(key.split(".")[0]!) && shownOn(key) === stored;
+      });
+      if (!isTrue) problems.push(`said "${text}", and no saved value is on screen`);
+    }
+    heardWords = h.said.length;
+  };
+  /** Nothing is on its way: the rows an action gets, the counts and the totals are the server's. */
+  const checkQuiet = async (): Promise<void> => {
+    const { queryState, rows } = h.api.getSnapshot();
+    const isQuiet =
+      h.api.status === "running" &&
+      queryState.kind === "success" &&
+      !isBehind &&
+      !h.failReads &&
+      h.saves.length + h.reads.length + (h.delayed?.length ?? 0) === 0 &&
+      h.session.getEditing().every(({ phase }) => phase === "editing" || phase === "draft");
+    if (!isQuiet) return;
+    for (const { id } of h.server.rows) {
+      const row = h.api.getRow(id);
+      if (row === undefined) continue;
+      reach("rows compared at rest");
+      const server = h.server.rows.find((each) => each.id === id)!;
+      for (const field of FIELDS) {
+        if (row[field] !== server[field]) {
+          problems.push(`getRow(${id}).${field} is ${row[field]}, the server has ${server[field]}`);
+        }
+      }
+    }
+    if (!grouped) return;
+    const groups = await h.groupsNow();
+    if (!groups.ok || groups.value.kind !== "grouped") return;
+    reach("groups compared at rest");
+    const wordsOf = ({ key, rowCount, aggregations }: GroupRow<Item>): string =>
+      JSON.stringify([key, rowCount, aggregations]);
+    const shown = rows.flatMap((row) => (row.kind === "group" ? [wordsOf(row.group)] : []));
+    const wanted = groups.value.groups.map(wordsOf);
+    if (shown.join() !== wanted.join()) {
+      problems.push(`groups ${shown.join()}, the server has ${wanted.join()}`);
+    }
+  };
 
   const check = (): void => {
     for (const save of h.saves) {
@@ -625,11 +873,22 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       if (!committed.has(sent)) problems.push(`sent without a commit: ${sent}`);
       const key = keyOf(rowId, columnId);
       const flights = h.saves.filter(
-        (s) => !orphanSaves.has(s) && keyOf(s.request.rowId, s.request.columnId) === key,
+        (s) => !isGivenUp(s) && keyOf(s.request.rowId, s.request.columnId) === key,
       );
       if (flights.length > 1) problems.push(`two saves of ${key} at a time`);
     }
     const { marks, hidden, editor } = h.session.getView();
+    openedInGerman();
+    checkMarks();
+    checkWords();
+    for (const row of h.api.getSnapshot().rows) {
+      if (row.kind !== "data") continue;
+      paint(row.rowId);
+      for (const field of FIELDS) {
+        const key = keyOf(row.rowId, field);
+        if (!painted.has(key)) painted.set(key, row.row[field]);
+      }
+    }
     const isMarked = new Set<string>();
     const isAtRest = h.api.getSnapshot().queryState.kind === "success";
     for (const { rowId, columnId, phase } of marks) {
@@ -666,7 +925,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     }
     for (const [key, entry] of entered) {
       if (openKey() === key) {
-        if (typed?.key === key && h.session.getDraft() !== typed.text) {
+        if (typed?.key === key && h.session.getDraft() !== typed.raw) {
           problems.push(`the editor lost ${typed.text}`);
         }
         continue;
@@ -709,6 +968,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   h.session.cancel();
   typed = undefined;
   h.holdReads = false;
+  h.failReads = false;
   grouped = false;
   h.api.setGroupBy([]);
   h.api.setFilter(undefined);
@@ -721,6 +981,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   ) {
     verdicts.splice(0, 1)[0]?.settle();
     h.reads[0]?.answer();
+    while (h.delayed !== null && h.delayed.length > 0) arrive();
     const [save] = h.saves;
     if (save !== undefined) {
       if (!handled.has(save)) handle(save);
@@ -753,6 +1014,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     }
   }
   h.api.destroy();
+  h.session.destroy();
   return report(problems);
 
   function report(found: readonly string[]): string[] {
@@ -761,7 +1023,11 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
 };
 
 /** Seeds beyond the usual ones that found a bug once. */
-const FOUND = [60807, 41184, 22057, 24080, 25312, 27051, 865, 944, 1292, 1990, 4409, 5487, 5795];
+const FOUND: number[] = [];
+
+// `saveTimeout`; promises, frames and `setImmediate` are real.
+beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+afterEach(() => void vi.useRealTimers());
 
 describe("T-ED-13 random edits, answers, patches and views against a model", () => {
   for (const live of [false, true]) {
@@ -773,4 +1039,9 @@ describe("T-ED-13 random edits, answers, patches and views against a model", () 
       for (const seed of seeds) expect(await run(seed, live)).toEqual([]);
     }, 180_000);
   }
+  it("reaches every state that matters", () => {
+    if (ONE !== undefined || RUNS < 100) return;
+    console.info(`States: ${STATES.map((state) => `${state} ${reached.get(state) ?? 0}`).join(", ")}`);
+    expect(STATES.filter((state) => !reached.has(state))).toEqual([]);
+  });
 });

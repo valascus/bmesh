@@ -6,7 +6,9 @@ import {
   createGrid,
   defaultInMemoryCapabilities,
   editSeamsOf,
+  err,
   evaluateFilter,
+  gridError,
   InMemoryAdapter,
   ok,
   scopedSelection,
@@ -103,6 +105,14 @@ export interface CellHarness {
   readonly focused: string[];
   /** Hold row requests until the test answers them. */
   holdReads: boolean;
+  /** Row requests fail from now on. */
+  failReads: boolean;
+  /** Patches of the server wait here until `deliver`; null: they go at once. */
+  delayed: (readonly LivePatch<Item>[])[] | null;
+  /** The first of the delayed patches arrives. */
+  deliver(): void;
+  /** The groups as the server has them now. */
+  groupsNow(): Promise<GetRowsResult<Item>>;
   emit(patches: readonly LivePatch<Item>[]): void;
   /** Another adapter of the same server, connected to the channel. */
   nextAdapter(): Adapter<Item>;
@@ -120,6 +130,7 @@ export interface HarnessOptions extends Partial<
   readonly live?: boolean;
   readonly columns?: readonly ColumnDef<Item>[];
   readonly attach?: boolean;
+  readonly frozen?: boolean;
 }
 
 export const itemAdapter = (
@@ -134,7 +145,7 @@ export const itemAdapter = (
 });
 
 export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarness> => {
-  const { rows = 20, live = false, columns, attach = true, ...rest } = options;
+  const { rows = 20, live = false, columns, attach = true, frozen = false, ...rest } = options;
   const scheduler = createManualScheduler();
   const channel = createEditChannel<Item>();
   const server = { rows: makeItems(rows), stream: live };
@@ -167,9 +178,15 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     return out;
   };
 
-  const harness: { holdReads: boolean } = { holdReads: false };
+  const harness: Pick<CellHarness, "holdReads" | "failReads" | "delayed"> = {
+    holdReads: false,
+    failReads: false,
+    delayed: null,
+  };
+  const failure = () => Promise.resolve(err(gridError("network", "The server is down.")));
   const getRows = (query: Query<Item>): Promise<AdapterResult<never> | GetRowsResult<Item>> => {
     requests.push(query);
+    if (harness.failReads) return failure();
     const { range } = query;
     const offset = range.kind === "offset" ? range.offset : 0;
     let result: GetRowsResult<Item> | undefined;
@@ -206,11 +223,17 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
       columns: itemColumns,
       getRowId: ({ id }) => id,
     });
+  let lastGroups: Query<Item> | undefined;
+  const topGroups = (query: Query<Item>): Promise<GetRowsResult<Item>> => {
+    grouped.push("top");
+    lastGroups = query;
+    return harness.failReads ? failure() : memory().getRows(query);
+  };
   const makeAdapter = (): Adapter<Item> => ({
     ...itemAdapter(
       (query) =>
         query.groupBy?.length
-          ? (grouped.push("top"), memory().getRows(query))
+          ? topGroups(query)
           : (getRows as (query: Query<Item>) => Promise<GetRowsResult<Item>>)(query),
       columns,
       live
@@ -222,12 +245,12 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     ),
     getGroupChildren: (request) => {
       grouped.push(String(request.reason?.kind));
-      return memory().getGroupChildren(request);
+      return harness.failReads ? failure() : memory().getGroupChildren(request);
     },
     countSelection: (request) => memory().countSelection(request),
     matches: (request) => memory().matches(request),
   });
-  const adapter = makeAdapter();
+  const adapter = frozen ? Object.freeze(makeAdapter()) : makeAdapter();
   const api = createGrid<Item>({
     adapter: channel.connect(adapter),
     getRowId: ({ id }) => id,
@@ -236,6 +259,10 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     selection: scopedSelection(),
   });
   const emit = (patches: readonly LivePatch<Item>[]): void => {
+    if (harness.delayed !== null) harness.delayed.push(patches);
+    else send(patches);
+  };
+  const send = (patches: readonly LivePatch<Item>[]): void => {
     for (const observer of observers) observer.onPatches?.(patches);
   };
   const session = createEditSession<Item>({
@@ -309,6 +336,8 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     said,
     focused,
     emit,
+    deliver: () => send(harness.delayed?.shift() ?? []),
+    groupsNow: () => memory().getRows(lastGroups!),
     nextAdapter: () => channel.connect(makeAdapter()),
     settle,
     edit(rowId: string, columnId: string, draft: unknown) {
