@@ -831,7 +831,7 @@ export const createEditSession = <TRow>(
     const succeeded = (answer: TRow | undefined): void => {
       const field = fieldOf(column);
       const said = answer ?? ((field === undefined ? {} : { [field]: commit.value }) as TRow);
-      const { row, isNew, disputed } = ledger.answer(rowId, said, flight.sentAt);
+      const { row, isNew, disputed } = ledger.answer(rowId, said, flight.sentAt, field);
       // Without a field and without a row nobody knows what the column shows now.
       const wasPast = isPast();
       const wanted = wasPast ? cell.doubt : { value: commit.value, isOwn: true };
@@ -846,6 +846,7 @@ export const createEditSession = <TRow>(
           flight.isGone ||
           flight.isUnsure ||
           cell.out.size > 0 || // C
+          (wasPast && cell.isUnsure) || // C: a later save was lost
           !isTold ||
           !channel.isConnected());
       const stored = { previous: value, seen: isKept ? value : commit.value };
@@ -856,7 +857,7 @@ export const createEditSession = <TRow>(
       if (cell.flying === flight) cell.flying = undefined;
       if (cell.failed?.of === flight) cell.failed = undefined;
       if (isRepeat) cell.next = undefined;
-      cell.isUnsure = false;
+      if (!wasPast) cell.isUnsure = false;
 
       if (options.afterEdit === "move") needsMove ||= !channel.isLive();
       else held.add(rowId);
@@ -867,8 +868,7 @@ export const createEditSession = <TRow>(
       }
       const isLast = follower === undefined || isRepeat === true;
       if (inDoubt) doubt(cell, (wanted ?? commit).value, isLast && wanted?.isOwn);
-      // A. Only when the grid has it all, and nothing older is on its way, is there nothing to hand
-      // over: a grouped view reads its groups again for every patch.
+      // A. A grouped view reads its groups again for every patch, so not twice.
       // Without a row in the answer only the field is known.
       if (isGone || !(isNew || asked.size > 0)) settleCell(cell);
       else push(rowId, row, answer === undefined ? field : undefined);

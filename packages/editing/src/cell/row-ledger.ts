@@ -3,8 +3,9 @@
  * goes through here: the answer of a save, a row that was read (by itself or with a refresh), and a
  * live patch. None of them says what it is older than, so these are the rules of the whole session:
  *
- * A. Every confirmed answer is handed to the grid, also when the grid shows it already and a request
- *    is out that may be older: core puts it over the answers that were asked for before it.
+ * A. Every confirmed answer is handed to the grid, also when the grid shows it already: core puts it
+ *    over older patches in its queue and over the answers that were asked for before it. Not when the
+ *    grid heard of the save already (its echo, or a read since), and no request is out.
  * B. What was read counts only if nothing else was said since it was asked for, and no save of the
  *    cell was out in between. Otherwise it is ignored, and read again if a doubt depends on it.
  * C. While a request may still be stored, nothing that is read settles its cell. It stays marked until
@@ -58,11 +59,15 @@ export interface RowLedger<TRow> {
   isQueued(rowId: string, field?: string): boolean;
   /** A patch on its way to the grid; returns what it puts in doubt. */
   patch(patch: LivePatch<TRow>): Disputed;
-  /** The answer of a save that was sent at `sentAt`. `row` is what the grid gets. */
+  /**
+   * The answer of a save of `own` that was sent at `sentAt`. `row` is what the grid gets; not `isNew`
+   * when the grid has it all, because its echo or a read was faster.
+   */
   answer(
     rowId: string,
     said: Partial<TRow>,
     sentAt: number,
+    own: string | undefined,
   ): { readonly row: TRow; readonly isNew: boolean; readonly disputed: Disputed };
   /** A row that was asked for at `startedAt`, perhaps to end a doubt; false when it does not count. */
   read(rowId: string, row: TRow, startedAt: number, isForDoubt: boolean): boolean;
@@ -153,14 +158,16 @@ export const createRowLedger = <TRow>(
       }
       return doubts;
     },
-    answer(rowId, answer, sentAt) {
+    answer(rowId, answer, sentAt, own = "") {
       const record = records.get(rowId)!;
       // Both: the grid can have another value in its queue, or have dropped the queue when it stopped.
       const known = [api.getRow(rowId), latest(rowId)] as (Fields | undefined)[];
       const doubts = disputed(record, answer as Fields, sentAt);
       const row: Record<string, unknown> = { ...known[1], ...answer };
       const at = tick();
-      let isNew = false;
+      // Heard of since: the grid has it. Else an older patch can be in its queue, also one from before
+      // this row was followed.
+      let isNew = (record.said.get(own)?.at ?? 0) < sentAt;
       for (const [field, value] of Object.entries(answer)) {
         const isNews = known.some((each) => !each || !sameValue(each[field], value));
         const isUnclear = doubts.has(field);

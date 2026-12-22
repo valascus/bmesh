@@ -942,6 +942,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     for (const { rowId, columnId, phase } of marks) checkPhase(keyOf(rowId, columnId), phase);
   };
   const checkPhase = (key: string, phase: string): void => {
+    // What becomes of an edit of a deleted row depends on when the grid heard of it.
+    if (!h.server.rows.some(({ id }) => key.startsWith(`${id}.`))) return;
     const { draft, checking, sent } = entered.get(key) ?? {};
     const allowed =
       checking !== undefined || (draft === undefined && sent?.failed === false)

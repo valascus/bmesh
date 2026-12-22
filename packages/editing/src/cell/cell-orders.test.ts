@@ -397,6 +397,36 @@ describe("while it is not known what the server has", () => {
     expect(h.session.getView().editor).toMatchObject({ seed: "50", hint: undefined });
   });
 
+  it("T-ED-11 the grid shows the saved value, and has an older patch in its queue", async () => {
+    const h = await mountCells({ rows: 3, live: true });
+    h.server.stream = false;
+    write(h, { status: "matched" });
+    h.emit([cellPatch("status", "matched")]); // a colleague; the grid shows it with the next frame
+    save(h, "r1", "name", "x");
+    h.edit("r1", "status", "open"); // what the screen still says
+    void h.session.commit("enter");
+    for (const each of [...h.saves]) each.answer(each.handle());
+    await h.settle();
+    expect(h.api.getRow("r1")).toEqual(h.server.rows[1]);
+  });
+
+  it("T-ED-12 a save timed out, the next one was lost: the late answer of the first settles nothing", async () => {
+    const h = await mountCells({ rows: 3, saveTimeout: 20 });
+    save(h, "r1", "amount", "50");
+    await wait(40);
+    save(h, "r1", "amount", "60");
+    const [first, second] = [...h.saves];
+    const row = first!.handle();
+    second!.handle();
+    second!.fail(new Error("network"));
+    await h.settle();
+    first!.answer(row);
+    await h.settle();
+    h.session.discard("r1", "amount");
+    await h.settle();
+    expect(state(h, "r1", "amount")).toEqual({ shown: "60", marked: false });
+  });
+
   it("T-ED-12 after a timeout Escape does not settle it, and a second Escape stops the waiting", async () => {
     const h = await mountCells({ rows: 3, saveTimeout: 20 });
     save(h, "r1", "amount", "50");
