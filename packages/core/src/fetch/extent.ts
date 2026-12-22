@@ -19,13 +19,15 @@ export interface Extent {
   back: number;
   /** Items seen since the last refresh. */
   found: number;
+  /** Items seen before it: the first place to look for the end. */
+  before: number;
   /** Items the view shows as existing, while neither a count nor an end says more. */
   reached: number;
   /** Number of the request (or of the live patch) this comes from. */
   asOf: number;
 }
 
-export const createExtent = (): Extent => ({ back: 0, found: 0, reached: 0, asOf: 0 });
+export const createExtent = (): Extent => ({ back: 0, found: 0, before: 0, reached: 0, asOf: 0 });
 
 /** The end of the data as seen, or the place to look for it. */
 export const seenEnd = (extent: Extent): number | undefined => extent.end ?? extent.guess;
@@ -59,9 +61,12 @@ export const notePage = (extent: Extent, page: PageFacts): void => {
       extent.empty = Math.min(offset, extent.empty ?? offset);
       // The row before it was seen: this is the end. An estimate that ends earlier is tried first.
       extent.end = found >= offset ? offset : undefined;
+      if (extent.before >= extent.empty) extent.before = 0;
       // At least one item: only an empty first page says that there is none.
       extent.guess =
-        (extent.count ?? Infinity) <= offset ? undefined : Math.max(1, found, extent.empty - back);
+        (extent.count ?? Infinity) <= offset
+          ? undefined
+          : Math.max(1, found, extent.before, extent.empty - back);
       extent.back = Math.max(page.limit, back * 2);
     }
   } else {
@@ -88,7 +93,7 @@ export const knownEnd = (extent: Extent): number | undefined =>
  * any other, an answer may have left it out before the patch came, so the end has to be seen again.
  */
 export const shiftExtent = (extent: Extent, by: number, issued: number, sure: boolean): void => {
-  for (const field of ["count", "end", "empty", "guess", "found", "reached"] as const) {
+  for (const field of ["count", "end", "empty", "guess", "found", "before", "reached"] as const) {
     const value = extent[field];
     if (value !== undefined) extent[field] = Math.max(0, value + by);
   }
@@ -102,5 +107,6 @@ export const shiftExtent = (extent: Extent, by: number, issued: number, sure: bo
 /** A refresh: the count is only a hint now, and the old end must not hold up a change. */
 export const reopenExtent = (extent: Extent): void => {
   extent.end = extent.empty = extent.guess = undefined;
+  extent.before = Math.max(extent.before, extent.found);
   extent.back = extent.found = 0;
 };

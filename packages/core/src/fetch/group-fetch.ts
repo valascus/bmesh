@@ -25,7 +25,6 @@ import {
   knownEnd,
   notePage,
   reopenExtent,
-  seenEnd,
   type Extent,
   type PageFacts,
 } from "./extent";
@@ -174,8 +173,9 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     notePage(extent, { ...page, count: reported ?? fromParent(scope), exact });
     const known = knownEnd(extent);
     if (exact) return Math.max(0, known!);
-    const seen = seenEnd(extent);
-    if (seen !== undefined) return seen;
+    if (extent.end !== undefined) return extent.end;
+    // A guess is a slot short of what has to be looked at next.
+    if (extent.guess !== undefined) return Math.min(extent.guess + 1, extent.empty ?? Infinity);
     if (known !== undefined) {
       const past = page.offset + page.got;
       // A group row that is out of date may say too little: a full last page needs a look past it.

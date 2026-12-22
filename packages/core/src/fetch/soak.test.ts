@@ -115,6 +115,7 @@ describe("Soak", () => {
     ["extended: flat cursor, shared scheduler", 20086],
     ["extended: two levels, no count", 5107],
     ["extended: two levels, no count", 7002],
+    ["two levels, no count", 60022],
     ["extended: two levels, inline children", 40134],
     ["extended: three levels, approximate count", 40071],
   ];
