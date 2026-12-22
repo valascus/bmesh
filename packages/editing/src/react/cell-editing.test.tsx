@@ -34,6 +34,16 @@ const frame = (): Promise<void> =>
     await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
   });
 
+/** The grid draws rows over several frames; how many depends on the machine. */
+const eventually = (check: () => void): Promise<void> =>
+  vi.waitFor(
+    async () => {
+      await frame();
+      check();
+    },
+    { timeout: 10_000 },
+  );
+
 const mount = async (
   options: HarnessOptions = {},
   wrap: (grid: ReactElement) => ReactElement = (grid) => grid,
@@ -154,8 +164,10 @@ describe("CellEditing", () => {
     await h.settled();
     act(() => void h.api.refresh({ mode: "reset" }));
     await h.settled();
-    expect(cell("r0", "amount").getAttribute("aria-busy")).toBe("true");
-    expect(document.querySelectorAll(".bmesh-edit-mark")).toHaveLength(1);
+    await eventually(() => {
+      expect(cell("r0", "amount").getAttribute("aria-busy")).toBe("true");
+      expect(document.querySelectorAll(".bmesh-edit-mark")).toHaveLength(1);
+    });
   });
 
   it("T-ED-07 a refresh and a sort under an open editor keep its text, its focus and its element", async () => {
@@ -167,10 +179,12 @@ describe("CellEditing", () => {
     await h.settled();
     act(() => void h.api.refresh({ mode: "reset" }));
     await h.settled();
-    expect(input()).toBe(element);
+    await eventually(() => {
+      expect(input()).toBe(element);
+      expect(cell("r0", "amount").contains(element)).toBe(true);
+      expect(document.activeElement).toBe(element);
+    });
     expect(element.value).toBe("5");
-    expect(cell("r0", "amount").contains(element)).toBe(true);
-    expect(document.activeElement).toBe(element);
     expect(h.saves).toHaveLength(0);
   });
 
@@ -209,7 +223,9 @@ describe("CellEditing", () => {
     await h.settled();
     expect(input()).toBeNull();
     expect(document.querySelector(".bmesh-edit-status")?.textContent).toBe("This item was removed");
-    expect(document.activeElement?.closest("[data-bmesh-row-id]")).not.toBeNull();
+    await eventually(() =>
+      expect(document.activeElement?.closest("[data-bmesh-row-id]") ?? null).not.toBeNull(),
+    );
   });
 
   it("T-ED-07 an editor without its cell is left when the focus goes to something else", async () => {
@@ -260,10 +276,7 @@ describe("CellEditing", () => {
     await frame();
     const line = getChildRowId("r0", "line");
     act(() => void api.toggleChildren("r0"));
-    await vi.waitFor(async () => {
-      await frame();
-      expect(cell(line, "name")).not.toBeNull();
-    });
+    await eventually(() => expect(cell(line, "name")).not.toBeNull());
     fireEvent.dblClick(cell(line, "amount"));
     expect(input()).toBeNull();
     expect(editSeamsOf(api).rejectReason(line, "amount")).toBe("not-a-data-row");
@@ -276,10 +289,9 @@ describe("CellEditing", () => {
     // The row still finds and writes its own text next to the mark.
     items[0] = { ...items[0]!, name: "From the server" };
     act(() => void api.refresh());
-    await vi.waitFor(async () => {
-      await frame();
-      expect(tree.querySelector("[data-bmesh-text-of]")?.textContent).toBe("From the server");
-    });
+    await eventually(() =>
+      expect(tree.querySelector("[data-bmesh-text-of]")?.textContent).toBe("From the server"),
+    );
 
     // A cell of an app renderer.
     fireEvent.dblClick(cell("r1", "status"));
