@@ -9,10 +9,35 @@ Adapters (the `Adapter` contract, `@bmesh/adapter-kit`, `@bmesh/adapter-rest`, a
 `@bmesh/adapter-devextreme-datasource-loader`) are documented in Phases 16-17. This section is
 filled in by those phases' docs DoD.
 
+## Paging groups
+
+A grouped grid loads every level in blocks: the groups in the window, then the children of the open
+ones. An adapter answers those requests in one of two ways.
+
+- **`getRows` only.** The grid sends the group's path as extra `eq` filters and the remaining levels
+  as `groupBy` (empty for the rows of a group). Every adapter that supports filters works this way.
+- **`getGroupChildren(req)`** (optional). It receives a `GroupChildrenRequest`: the grid's full
+  `query`, the group's `path`, a `range` among its direct children, `signal` and `reason`. Return a
+  `grouped` response with `groupCount` above the last level, and a `flat` one with `totalCount` for
+  rows. Server and in-memory adapters implement it. A wrapper that only forwards `getRows` still
+  works, through the filter form.
+
+```ts
+import type { GroupChildrenRequest } from "@bmesh/core";
+
+const getGroupChildren = ({ query, path, range, signal }: GroupChildrenRequest<Row>) =>
+  api.children({ groupBy: query.groupBy, path, skip: range.offset, take: range.limit, signal });
+```
+
+Return `rowCount` on every group (it sizes the scrollbar before the rows load) and `childCount` when
+you know it. A group with `rowCount: 0` is not shown but keeps its server position. Children sent
+inline as `GroupRow.children` are used without a request. `InMemoryAdapter` does that with
+`groupChildren: "inline"`; by default it pages.
+
 ## Simulating server latency
 
 `createLatencyAdapter(inner, { seed, baseMs, jitterMs })` from `@bmesh/adapter-kit` wraps any
-`Adapter` and delays each `getRows` and `exportRows` call by a seeded `baseMs ± jitterMs`. An
+`Adapter` and delays each `getRows`, `getGroupChildren` and `exportRows` call by a seeded `baseMs ± jitterMs`. An
 `AbortSignal` that fires before or during the delay resolves with an `aborted` error and the wrapped
 adapter is never called. The result is a `LatencyAdapter` (configured with `LatencyAdapterOptions`)
 that also reports `calls`, `aborted` and `delays`. It exists for perf fixtures and reproducible

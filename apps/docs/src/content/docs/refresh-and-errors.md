@@ -32,8 +32,9 @@ Responses of requests issued before a refresh are dropped (`stale-dropped`), nev
 
 `refetch()` is deprecated: it is an alias of `refresh({ mode: "reset" })`.
 
-Grouped and incremental (cursor) views are not on the block cache yet, so for them `revalidate`
-still clears the view's rows (D-P3-6; grouped views move to blocks in P4).
+Grouped views keep their rows too: the group list and the open groups in the window are refetched
+first, other open groups when they are scrolled back into view. Flat cursor views are not on the
+block cache, so for them `revalidate` still clears the rows (D-P3-6).
 
 ## Errors are scoped to blocks
 
