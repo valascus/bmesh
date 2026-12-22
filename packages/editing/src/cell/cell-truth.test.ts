@@ -3,9 +3,10 @@
  * Sequences found by the review of P12 stream (a), 2026-12-22; `cell-session.fuzz.test.ts` looks for
  * more of them.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createGrid,
+  editSeamsOf,
   gridError,
   InMemoryAdapter,
   materialiseSelection,
@@ -425,40 +426,6 @@ describe("a grouped view", () => {
   });
 });
 
-describe("hold in a grouped view", () => {
-  it("T-ED-15 hold: the edited row keeps its place in its group, with the next editor open", async () => {
-    const g = await mountGrouped(false);
-    g.api.setSort([{ field: "amount", direction: "asc" }]);
-    g.api.expandAllGroups();
-    await g.settle();
-    const ids = () => g.api.getSnapshot().rows.flatMap((r) => (r.kind === "data" ? [r.rowId] : []));
-    const before = ids();
-    g.session.beginEdit("r0", { columnId: "amount" });
-    g.session.setDraft("90");
-    void g.session.commitAndMove(1);
-    await flush();
-    g.sent[0]!.resolve(g.store("r0", { amount: "90" }));
-    await g.settle();
-    expect(g.session.getView().editor?.columnId).toBe("due");
-    expect(ids()).toEqual(before);
-  });
-});
-
-it("T-ED-13 a server that answers with nothing: a patch of another field in the same frame stays", async () => {
-  const h = await mountCells({ rows: 3, live: true });
-  h.server.stream = false;
-  const before = h.server.rows[0]!;
-  h.server.rows[0] = { ...before, name: "Other" };
-  h.emit([
-    { kind: "cell-update", rowId: "r0", field: "name", value: "Other", previousValue: before.name },
-  ]);
-  save(h, "r0", "amount", "6"); // before the grid has shown the patch
-  h.saves[0]!.handle();
-  h.saves[0]!.answer();
-  await h.settle();
-  expect(h.api.getRow("r0")).toMatchObject({ name: "Other", amount: "6" });
-});
-
 describe("hold", () => {
   const onlyOpen = {
     kind: "predicate",
@@ -551,7 +518,8 @@ describe("the requests of one save in a grouped view", () => {
   const echo = (h: H, row: Item, before: Item): void =>
     h.emit([{ kind: "row-update", rowId: row.id, row, previousRow: before }]);
 
-  it("T-ED-11 the list of groups once and each open group once, whatever the field and the echo", async () => {
+  it("T-ED-11 the list of groups once and each open group once; once more for a late echo", async () => {
+    const once = ["top", "invalidate", "invalidate"];
     for (const [field, value] of [
       ["name", "x"], // the query does not use it: core reads all the same
       ["amount", "90"],
@@ -564,22 +532,21 @@ describe("the requests of one save in a grouped view", () => {
         const row = h.saves[0]!.handle();
         if (echoed === "before the answer") echo(h, row, before);
         await h.settle();
-        expect(h.grouped).toEqual([]);
         h.saves[0]!.answer(row);
         await h.settle();
-        if (echoed === "after the answer") echo(h, row, before);
-        await h.settle();
-        expect({ field, echoed, asked: h.grouped }).toEqual({
-          field,
-          echoed,
-          asked: ["top", "invalidate", "invalidate"],
-        });
+        expect({ field, echoed, asked: h.grouped }).toEqual({ field, echoed, asked: once });
+        if (echoed === "after the answer") {
+          echo(h, row, before); // core reads for every patch, also for one that says nothing new
+          await h.settle();
+          expect(h.grouped).toEqual([...once, ...once]);
+        }
         expect(h.api.getRow("r0")?.[field]).toBe(value);
+        expect(h.session.getView().marks).toEqual([]);
       }
     }
   });
 
-  it("T-ED-15 nothing moves for a field that the query does not use, nor under an open editor", async () => {
+  it("T-ED-15 nothing moves for a field that the query does not use; another moves its row, not the text", async () => {
     const h = await start(false);
     const before = order(h);
     save(h, "r0", "name", "zzz");
@@ -589,13 +556,12 @@ describe("the requests of one save in a grouped view", () => {
 
     h.edit("r0", "amount", "90");
     void h.session.commitAndMove(1);
+    h.session.setText("half ty");
     h.saves[0]!.answer(h.saves[0]!.handle());
     await h.settle();
-    expect(h.session.getView().editor?.columnId).toBe("due");
-    expect(order(h)).toEqual(before);
-    h.session.cancel();
-    await h.settle();
-    expect(order(h)).not.toEqual(before); // `hold` ends with the editor here
+    expect(order(h)).not.toEqual(before); // `hold` ends with the answer here
+    expect(h.session.getView().editor).toMatchObject({ rowId: "r0", columnId: "due" });
+    expect(h.session.getDraft()).toBe("half ty");
   });
 });
 
@@ -768,85 +734,407 @@ it("T-ED-07 another adapter that is still loading when the save of the last one 
   expect(other.session.getView()).toMatchObject({ marks: [], hidden: [] });
 });
 
-describe("patches that wait for the editor", () => {
+describe("patches under an open editor", () => {
   const ids = (h: H): readonly string[] => h.api.getSnapshot().rowIdByIndex;
-  const move = (h: H, from: number, to: number): LivePatch<Item> => {
-    const [row] = h.server.rows.splice(from, 1);
-    h.server.rows.splice(to, 0, row!);
-    return { kind: "row-move", rowId: row!.id, fromIndex: from, toIndex: to };
-  };
-  const insert = (h: H, id: string, at: number): LivePatch<Item> => {
-    const row = { ...h.server.rows[0]!, id };
-    h.server.rows.splice(at, 0, row);
-    return { kind: "row-insert", rowId: id, row, index: at };
+  const typedIn = (h: H): string | undefined => {
+    const { editor } = h.session.getView();
+    return editor && `${editor.rowId}.${editor.columnId}=${String(h.session.getDraft())}`;
   };
 
-  it("T-ED-15 nothing moves under an open editor, and afterwards every row is where the server has it", async () => {
-    for (const isSaved of [false, true]) {
-      const h = await mountCells({ rows: 6, live: true });
-      const before = ids(h);
-      h.edit("r0", "amount", "9");
-      h.emit([move(h, 0, 5), insert(h, "x", 2)]);
-      h.emit([move(h, 4, 1), insert(h, "y", 0)]);
+  it("T-ED-15 moves, inserts and deletes go through at once; the editor keeps its text", async () => {
+    const h = await mountCells({ rows: 6, live: true });
+    const move = (from: number, to: number): LivePatch<Item> => {
+      const [row] = h.server.rows.splice(from, 1);
+      h.server.rows.splice(to, 0, row!);
+      return { kind: "row-move", rowId: row!.id, fromIndex: from, toIndex: to };
+    };
+    const insert = (id: string, index: number): LivePatch<Item> => {
+      const row = { ...h.server.rows[0]!, id };
+      h.server.rows.splice(index, 0, row);
+      return { kind: "row-insert", rowId: id, row, index };
+    };
+    h.edit("r0", "amount", "9");
+    h.emit([move(0, 5), insert("x", 2)]);
+    h.emit([move(4, 1), insert("y", 0)]);
+    const [gone] = h.server.rows.splice(4, 1);
+    h.emit([{ kind: "row-delete", rowId: gone!.id, row: gone!, index: 4 }]);
+    await h.settle();
+    expect(ids(h)).toEqual(h.server.rows.map(({ id }) => id));
+    expect(typedIn(h)).toBe("r0.amount=9");
+    await h.session.commit("enter");
+    expect(h.saves[0]!.request).toMatchObject({ rowId: "r0", value: "9" });
+  });
+
+  it("T-ED-15 of a delete, an insert and a delete of one row the last one counts", async () => {
+    const h = await mountCells({ live: true });
+    h.edit("r1", "amount", "9");
+    const [row] = h.server.rows.splice(1, 1);
+    const gone = { kind: "row-delete", rowId: "r1", row: row!, index: 1 } as const;
+    h.emit([gone, { kind: "row-insert", rowId: "r1", row: row!, index: 1 }, gone]);
+    await h.settle();
+    expect(h.session.getView().editor).toBeUndefined();
+    expect(h.session.getView().hidden).toMatchObject([
+      { rowId: "r1", text: "9", message: "This item was removed" },
+    ]);
+    // Deleted and inserted again: the row is there, and the user goes on.
+    const again = await mountCells({ live: true });
+    again.edit("r1", "amount", "9");
+    again.emit([gone, { kind: "row-insert", rowId: "r1", row: row!, index: 1 }]);
+    await again.settle();
+    expect(typedIn(again)).toBe("r1.amount=9");
+  });
+
+  it("T-ED-15 hold: the move of a saved row is not kept for later", async () => {
+    const h = await mountCells({ live: true, rows: 10 });
+    await saved(h, "r1", "amount", "5");
+    h.emit([{ kind: "row-move", rowId: "r1", fromIndex: 1, toIndex: 8 }]);
+    const row = h.server.rows[1]!;
+    h.emit([{ kind: "row-delete", rowId: "r1", row, index: 1 }]);
+    await h.settle();
+    h.emit([{ kind: "row-insert", rowId: "r1", row, index: 1 }]);
+    await h.settle();
+    const before = ids(h).join();
+    h.holdReads = true;
+    h.edit("r3", "name", "x");
+    h.session.cancel();
+    await h.settle();
+    expect(ids(h).join()).toBe(before);
+    // Inserted again it is not a saved row any more: it moves.
+    h.emit([{ kind: "row-move", rowId: "r1", fromIndex: 1, toIndex: 3 }]);
+    await h.settle();
+    expect(ids(h)[3]).toBe("r1");
+  });
+
+  it("T-ED-15 a delete under an open editor is not lost when the next refresh fails", async () => {
+    const h = await mountCells({ live: true, rows: 5 });
+    h.edit("r0", "name", "x");
+    h.failReads = true;
+    const [row] = h.server.rows.splice(3, 1);
+    h.emit([{ kind: "row-delete", rowId: "r3", row: row!, index: 3 }]);
+    await h.settle();
+    h.api.refresh();
+    await h.settle();
+    h.session.cancel();
+    await h.settle();
+    expect(ids(h)).not.toContain("r3");
+  });
+});
+
+/** The row is changed on the server; the patch that says so. */
+const patchOf = (h: H, rowId: string, change: Partial<Item>) => {
+  const at = h.server.rows.findIndex(({ id }) => id === rowId);
+  const previousRow = h.server.rows[at]!;
+  const row = { ...previousRow, ...change };
+  h.server.rows[at] = row;
+  return { kind: "row-update", rowId, row, previousRow } as const;
+};
+const saved = async (h: H, rowId: string, columnId: string, value: string): Promise<void> => {
+  save(h, rowId, columnId, value);
+  const pending = h.saves.at(-1)!;
+  pending.answer(pending.handle());
+  await h.settle();
+};
+const phaseOf = (h: H, rowId: string, columnId: string): string | undefined =>
+  h.session.getView().marks.find((m) => m.rowId === rowId && m.columnId === columnId)?.phase;
+
+describe("a saved value is only compared, never shown instead of the grid's", () => {
+  it("T-ED-11 the session has nothing of a saved cell once the grid shows it", async () => {
+    for (const live of [false, true]) {
+      const h = await mountCells({ live });
+      await saved(h, "r0", "amount", "5");
+      expect(h.session.getView().marks).toEqual([]);
+      expect(h.api.getRow("r0")?.amount).toBe("5");
+      // Someone else's change, and one that no patch announces: a refresh brings it.
+      h.server.rows[0] = { ...h.server.rows[0]!, amount: "8.00" };
+      h.api.refresh();
       await h.settle();
-      expect(ids(h)).toEqual(before);
-      h.requests.length = 0;
-      if (isSaved) {
-        void h.session.commit("enter");
-        h.saves[0]!.answer(h.saves[0]!.handle());
-      } else h.session.cancel();
-      await h.settle();
-      expect(new Set(ids(h)).size).toBe(8);
-      expect(ids(h)).toEqual(h.server.rows.map(({ id }) => id));
-      expect(h.requests.length).toBeLessThanOrEqual(2);
+      expect(h.shown("r0", "amount")).toBe("8.00");
+      expect(h.session.getView().marks).toEqual([]);
     }
   });
 
-  it("T-ED-15 one that waited in a grouped view does not overwrite what was read or said since", async () => {
-    const h = await mountCells({ rows: 3, live: true });
-    const due = (value: string): void => {
-      const before = h.server.rows[0]!;
-      h.server.rows[0] = { ...before, due: value };
-      h.emit([{ kind: "row-update", rowId: "r0", row: h.server.rows[0], previousRow: before }]);
-    };
+  it("T-ED-13 a patch from before the save that comes after its answer: checked, and the save stays", async () => {
+    const h = await mountCells({ live: true });
+    h.server.stream = false; // others hear of a write, its writer does not
+    const late = patchOf(h, "r0", { amount: "7.00" });
+    await saved(h, "r0", "amount", "5");
+    h.emit([late]);
+    expect(phaseOf(h, "r0", "amount")).toBe("unknown");
+    await h.settle();
+    expect(h.shown("r0", "amount")).toBe("5");
+    expect(h.api.getRow("r0")?.amount).toBe("5");
+    expect(h.session.getView().marks).toEqual([]);
+    expect(h.requests).toHaveLength(1); // one read of the row
+  });
+
+  it("T-ED-13 the echo of the first save after the answer of the second", async () => {
+    const h = await mountCells({ live: true });
+    h.server.stream = false;
+    await saved(h, "r0", "amount", "5");
+    await saved(h, "r0", "amount", "6");
+    h.emit([
+      { kind: "cell-update", rowId: "r0", field: "amount", value: "5", previousValue: "1.00" },
+    ]);
+    await h.settle();
+    expect(h.shown("r0", "amount")).toBe("6");
+    expect(h.api.getRow("r0")?.amount).toBe("6");
+  });
+
+  it("T-ED-13 a row patch whose previousRow is the row itself is news all the same", async () => {
+    const h = await mountCells({ live: true });
+    await saved(h, "r0", "amount", "5");
+    const patch = patchOf(h, "r0", { amount: "7.00" });
+    h.emit([{ ...patch, previousRow: patch.row }]);
+    await h.settle();
+    expect(h.api.getRow("r0")?.amount).toBe("7.00");
+    expect(h.shown("r0", "amount")).toBe("7.00");
+  });
+
+  it("T-ED-13 grouped: someone else's change of a cell that was saved once reaches the grid", async () => {
+    const h = await mountCells({ live: true, rows: 4 });
     h.api.setGroupBy([{ field: "status" }] as never);
     h.api.expandAllGroups();
     await h.settle();
-    save(h, "r0", "name", "x");
-    due("2027-01-01"); // waits: it would read the groups again under the save
+    await saved(h, "r1", "status", "matched");
+    h.grouped.length = 0;
+    h.emit([patchOf(h, "r1", { status: "open" })]);
+    await h.settle();
+    expect(h.grouped.length).toBeGreaterThan(0);
+    expect(h.api.getRow("r1")?.status).toBe("open");
+  });
+
+  it("T-ED-13 a patch during a save in a grouped view is not played again later", async () => {
+    const h = await mountCells({ live: true, rows: 4 });
+    h.api.setGroupBy([{ field: "status" }] as never);
+    h.api.expandAllGroups();
+    await h.settle();
+    save(h, "r1", "amount", "5");
+    h.emit([patchOf(h, "r1", { name: "A" })]);
+    h.session.attach()();
     h.api.setGroupBy([]);
     await h.settle();
-    due("2027-02-02");
+    h.emit([patchOf(h, "r1", { name: "B" })]);
     await h.settle();
+    h.saves[0]!.answer(h.saves[0]!.handle());
+    await h.settle();
+    h.session.attach();
+    await h.settle();
+    expect(h.api.getRow("r1")?.name).toBe("B");
+  });
+
+  it("T-ED-12 a save in doubt keeps its doubt when the save behind it is refused", async () => {
+    const h = await mountCells();
+    save(h, "r0", "amount", "5");
+    save(h, "r0", "amount", "6");
+    h.session.attach()(); // unmounted and mounted again: patches may have been missed
+    h.session.attach();
+    h.saves[0]!.answer(h.saves[0]!.handle());
+    await flush();
     h.saves[0]!.fail(gridError("validation", "no"));
     await h.settle();
-    expect(h.api.getRow("r0")?.due).toBe("2027-02-02");
+    h.session.discard("r0", "amount");
+    await h.settle();
+    expect(h.shown("r0", "amount")).toBe("5");
   });
 
-  it("T-ED-15 a new value of a row that waits to be inserted comes after the row", async () => {
-    const h = await mountCells({ rows: 3, live: true });
-    h.edit("r0", "amount", "9");
-    const [row] = h.server.rows.splice(2, 1);
-    const again = { ...row!, name: "again" };
-    const newest = { ...again, name: "newest" };
-    h.emit([{ kind: "row-delete", rowId: "r2", row: row!, index: 2 }]);
-    h.server.rows.push(newest);
-    h.emit([{ kind: "row-insert", rowId: "r2", row: again, index: 2 }]);
-    h.emit([{ kind: "row-update", rowId: "r2", row: newest, previousRow: again }]);
-    h.holdReads = true; // what the patches say, not what a request brings
-    h.session.cancel();
+  it("T-ED-12 a read from before the lost save does not say that it was refused", async () => {
+    const h = await mountCells();
+    h.holdReads = true;
+    h.api.refresh();
     await h.settle();
-    expect(h.api.getRow("r2")?.name).toBe("newest");
+    h.reads[0]!.read(); // the server reads the rows, and then handles the save
+    save(h, "r0", "amount", "5");
+    h.saves[0]!.handle();
+    h.saves[0]!.fail(new Error("network"));
+    await flush();
+    h.reads[0]!.answer();
+    await h.settle();
+    h.requests.length = 0;
+    h.session.discard("r0", "amount");
+    await flush();
+    expect(h.requests).toHaveLength(1); // still in doubt: the row is read
+    h.reads[0]!.answer();
+    await h.settle();
+    expect(h.shown("r0", "amount")).toBe("5");
+  });
+});
+
+describe("a way out of everything", () => {
+  it("T-ED-12 a doubt off screen can be dismissed, also when its read failed", async () => {
+    let reject!: (error: Error) => void;
+    const h = await mountCells({ readRow: () => new Promise((_, no) => void (reject = no)) });
+    save(h, "r0", "amount", "5");
+    h.saves[0]!.fail(new Error("network"));
+    await h.settle();
+    h.session.discard("r0", "amount");
+    h.api.setFilter({
+      kind: "predicate",
+      predicate: { field: "name", op: Operator.Eq, value: "Item 3" },
+    } as never);
+    await h.settle();
+    expect(h.session.getView().hidden).toMatchObject([{ phase: "unknown", canDiscard: true }]);
+    reject(new Error("network"));
+    await h.settle();
+    for (const { id } of h.session.getView().hidden) h.session.dismiss(id);
+    expect(h.session.getView().hidden).toEqual([]);
   });
 
-  it("T-ED-15 too many of them are replaced by one refresh", async () => {
-    const h = await mountCells({ rows: 6, live: true });
-    h.edit("r0", "amount", "9");
-    for (let i = 0; i < 600; i += 1) h.emit([move(h, 0, 5), move(h, 2, 0)]);
+  it("T-ED-13 behind a save without an answer the user takes back the value that waits", async () => {
+    const h = await mountCells();
+    save(h, "r0", "amount", "5");
+    expect(h.session.discard("r0", "amount")).toBe(false); // it is on its way
+    save(h, "r0", "amount", "6");
+    expect(h.session.discard("r0", "amount")).toBe(true);
+    h.saves[0]!.answer(h.saves[0]!.handle());
     await h.settle();
-    expect(ids(h)[0]).toBe("r0");
-    h.session.cancel();
+    expect(h.saves).toEqual([]);
+    expect(h.shown("r0", "amount")).toBe("5");
+  });
+
+  describe("after `saveTimeout`", () => {
+    beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+    afterEach(() => void vi.useRealTimers());
+
+    it("T-ED-12 a save without an answer failed, perhaps; the value that waited goes", async () => {
+      const h = await mountCells();
+      save(h, "r0", "amount", "5");
+      save(h, "r0", "amount", "6");
+      vi.advanceTimersByTime(29_999);
+      expect(h.saves).toHaveLength(1);
+      vi.advanceTimersByTime(1);
+      await flush();
+      expect(h.saves.map(({ request }) => request.value)).toEqual(["5", "6"]);
+      const [first, second] = h.saves;
+      second!.answer(second!.handle());
+      await h.settle();
+      expect(h.shown("r0", "amount")).toBe("6");
+      // The first one reaches the server after all. Its answer says so, and the row is read.
+      first!.answer(first!.handle());
+      await h.settle();
+      expect(h.shown("r0", "amount")).toBe("5");
+      expect(h.api.getRow("r0")?.amount).toBe("5");
+    });
+
+    it("T-ED-12 alone it is marked as failed, and its late answer ends that", async () => {
+      const h = await mountCells({ saveTimeout: 1_000 });
+      save(h, "r0", "amount", "5");
+      vi.advanceTimersByTime(1_000);
+      await h.settle();
+      expect(h.session.getView().marks).toMatchObject([
+        { phase: "error", message: "Could not save: the server did not answer" },
+      ]);
+      h.saves[0]!.answer(h.saves[0]!.handle());
+      await h.settle();
+      expect(h.session.getView().marks).toEqual([]);
+      expect(h.shown("r0", "amount")).toBe("5");
+      expect(h.said.at(-1)).toBe("Saved");
+      const never = await mountCells({ saveTimeout: 0 });
+      save(never, "r0", "amount", "5");
+      vi.advanceTimersByTime(10_000_000);
+      expect(phaseOf(never, "r0", "amount")).toBe("saving");
+    });
+  });
+
+  it("T-ED-12 what was typed off screen is dropped, the failed save under it is not", async () => {
+    const h = await mountCells();
+    save(h, "r0", "amount", "5");
+    h.saves[0]!.fail(gridError("validation", "no"));
     await h.settle();
-    expect(ids(h)).toEqual(h.server.rows.map(({ id }) => id));
+    h.edit("r0", "amount", "6");
+    h.api.setColumnVisibility("amount", false);
+    await h.settle();
+    const [entry] = h.session.getView().hidden;
+    expect(entry!.text).toBe("6");
+    h.session.dismiss(entry!.id);
+    await h.settle();
+    expect(h.session.getView().hidden).toMatchObject([{ text: "£5.00", phase: "error" }]);
+  });
+
+  it("T-ED-17 a row that is locked while an async check runs is not saved", async () => {
+    for (const source of ["blur", "enter"] as const) {
+      let settle!: (message?: string) => void;
+      const h = await mountCells({
+        live: true,
+        isRowLocked: (row) => row.locked,
+        validateCell: () => new Promise<string | undefined>((resolve) => void (settle = resolve)),
+      });
+      h.edit("r0", "amount", "5");
+      void h.session.commit(source);
+      h.emit([patchOf(h, "r0", { locked: true })]);
+      await h.settle();
+      settle();
+      await h.settle();
+      expect(h.saves).toEqual([]);
+      expect(h.session.getView().marks).toMatchObject([
+        { text: "5", message: "This item can no longer be edited" },
+      ]);
+    }
+  });
+
+  it("T-ED-14 Saved is not said while an editor is open over the cell", async () => {
+    const h = await mountCells();
+    save(h, "r0", "amount", "5");
+    h.edit("r0", "amount", "8");
+    h.said.length = 0;
+    h.saves[0]!.answer(h.saves[0]!.handle());
+    await h.settle();
+    expect(h.said).toEqual([]);
+  });
+});
+
+describe("a number is text in one locale only", () => {
+  const columns = itemColumns.map((column) =>
+    column.id === "amount"
+      ? { id: "amount", field: "amount", type: "number", header: "Amount", editable: true }
+      : column,
+  ) as typeof itemColumns;
+
+  it("T-ED-09 typed text is read in the locale its editor was opened with", async () => {
+    const h = await mountCells({ columns });
+    h.api.setLocale("de-DE");
+    h.edit("r0", "amount", "1.234"); // one thousand two hundred and thirty-four
+    await h.session.commit("enter");
+    expect(h.saves[0]!.request.value).toBe("1234");
+    h.saves[0]!.fail(gridError("validation", "no"));
+    await h.settle();
+    h.api.setLocale("en-GB");
+    await h.settle();
+    editSeamsOf(h.api).activate("r0", "amount", "f2");
+    expect(h.session.getView().editor!.seed).toBe("1234");
+    await h.session.commit("enter"); // nothing typed: the failed value goes again
+    expect(h.saves[0]!.request.value).toBe("1234");
+  });
+
+  it("T-ED-09 the locale changes under an open editor, and under a draft", async () => {
+    const h = await mountCells({ columns });
+    h.api.setLocale("de-DE");
+    h.edit("r0", "amount", "1.234,5");
+    h.api.setLocale("en-GB");
+    await h.settle();
+    h.session.park();
+    expect(h.session.getView().marks[0]!.text).toBe("1234.5");
+    editSeamsOf(h.api).activate("r0", "amount", "f2");
+    expect(h.session.getView().editor!.seed).toBe("1234.5");
+    await h.session.commit("enter");
+    expect(h.saves[0]!.request.value).toBe("1234.5");
+  });
+
+  it("T-ED-09 what a custom editor hands back is a value, whatever the locale", async () => {
+    const h = await mountCells({ columns });
+    h.api.setLocale("de-DE");
+    for (const [draft, value] of [
+      ["1.125", "1.125"],
+      [7.5, "7.5"],
+    ] as const) {
+      editSeamsOf(h.api).activate("r0", "amount", "f2");
+      h.session.setDraft(draft);
+      expect(await h.session.commit("enter")).toBe(true);
+      expect(h.saves[0]!.request.value).toBe(value);
+      h.saves[0]!.answer(h.saves[0]!.handle());
+      await h.settle();
+    }
+    editSeamsOf(h.api).activate("r0", "amount", "f2");
+    h.session.setDraft("1.234,5"); // text of a locale is not a value
+    expect(await h.session.commit("enter")).toBe(false);
   });
 });

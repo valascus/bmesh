@@ -472,7 +472,7 @@ export const createEditSession = <TRow>(
     if (doubt !== undefined) return { ...rest, phase: "unknown", value: doubt.value };
     if (outside.get(cell.rowId) === cell.columnId) {
       const message = editingMessage("editing.leftFilter", {}, context());
-      return { ...rest, phase: "outside", message, value: knownOf(cell) };
+      return { ...rest, phase: "outside", message, value: knownOf(cell, ledger.latest(cell.rowId)) };
     }
     if (saved === undefined || saved.isShown) return undefined;
     return { ...rest, phase: "saved", value: saved.value };
@@ -832,6 +832,7 @@ export const createEditSession = <TRow>(
         // Without a row in the answer only the field is known: the others may have newer patches in
         // the queue of the grid.
         if (isNew) push(rowId, row, answer === undefined ? sent.field : undefined);
+        else settleCell(cell); // a live patch was faster
       }
       const isLast = follower === undefined || isRepeat;
       if (inDoubt) doubt(cell, commit.value, isLast);

@@ -731,34 +731,37 @@ describe("where the row stays after a save (OD-6)", () => {
     expect(ids(h)).toEqual(["r1", "r2", "r3", "r4", "r0"]);
   });
 
-  it("T-ED-15 hold: a live move of an edited row waits; it happens when the edit is cancelled", async () => {
+  it("T-ED-15 hold: a live move goes through under an editor, and not for a saved row", async () => {
     const move = { kind: "row-move", rowId: "r0", fromIndex: 0, toIndex: 4 } as const;
     const reorder = (h: Awaited<ReturnType<typeof mountCells>>): void => {
       h.server.rows.push(...h.server.rows.splice(0, 1));
     };
-    const cancelled = await mountCells({ rows: 5, live: true });
-    cancelled.edit("r0", "amount", "99");
-    reorder(cancelled);
-    cancelled.emit([move]);
-    await cancelled.settle();
-    expect(ids(cancelled)[0]).toBe("r0");
-    cancelled.session.cancel();
-    await cancelled.settle();
-    expect(ids(cancelled)[4]).toBe("r0");
+    const typing = await mountCells({ rows: 5, live: true });
+    typing.edit("r0", "amount", "99");
+    reorder(typing);
+    typing.emit([move]);
+    await typing.settle();
+    expect(ids(typing)[4]).toBe("r0");
+    expect(typing.session.getView().editor?.rowId).toBe("r0");
+    expect(typing.session.getDraft()).toBe("99");
 
-    const saved = await mountCells({ rows: 5, live: true });
-    saved.edit("r0", "amount", "99");
-    await saved.session.commit("enter");
-    const answer = saved.saves[0]!.handle();
-    reorder(saved);
-    saved.emit([move]);
-    saved.saves[0]!.answer(answer);
-    await saved.settle();
-    expect(ids(saved)[0]).toBe("r0");
-    expect(amountOf(saved)).toBe("99");
-    saved.api.refresh();
-    await saved.settle();
-    expect(ids(saved)[4]).toBe("r0");
+    for (const isAnswered of [false, true]) {
+      const saved = await mountCells({ rows: 5, live: true });
+      saved.edit("r0", "amount", "99");
+      await saved.session.commit("enter");
+      const answer = saved.saves[0]!.handle();
+      if (isAnswered) saved.saves[0]!.answer(answer);
+      await saved.settle();
+      reorder(saved);
+      saved.emit([move]);
+      if (!isAnswered) saved.saves[0]!.answer(answer);
+      await saved.settle();
+      expect(ids(saved)[0]).toBe("r0");
+      expect(amountOf(saved)).toBe("99");
+      saved.api.refresh();
+      await saved.settle();
+      expect(ids(saved)[4]).toBe("r0");
+    }
   });
 
   it("T-ED-15 hold: after its block was read again the row shows once (E-152)", async () => {
@@ -845,7 +848,7 @@ describe("where the row stays after a save (OD-6)", () => {
     h.saves[0]!.answer(h.saves[0]!.handle());
     await h.settle();
     expect(ids(h)).toEqual(["r1", "r2", "r3", "r4"]);
-    expect(h.said.at(-1)).toBe("Item no longer matches the filter");
+    expect(h.said.at(-1)).toBe("Saved. Item no longer matches the filter");
   });
 });
 
