@@ -91,14 +91,28 @@ const far = async (t: Server, index: number): Promise<void> => {
 describe("ranges", () => {
   it("a deletion of a row on display does not explain a row that is missing in a gap", async () => {
     let late = (): void => {};
+    let pages = 0;
     const t: Server = setup(
       { prefetchRows: 0 },
-      afterFirst("resolve-range", 300, () => {
-        // On the server between the two pages; its patch comes after the answer.
-        const row = t.rows().find((r) => r.id === "r150")!;
-        const index = t.rows().indexOf(row);
-        deleteRow(t, "r150", false);
-        late = () => t.patch({ kind: "row-delete", rowId: "r150", row, index });
+      (a) => ({
+        ...a,
+        capabilities: { ...a.capabilities, maxPageSize: 300 },
+        getRowIds: async (r) => {
+          const answer = await a.getRowIds!(r);
+          pages += 1;
+          if (pages === 1) {
+            deleteRow(t, "r50"); // in the gap, announced: the range is read again
+            deleteRow(t, "r804"); // on display, announced
+          }
+          if (pages === 4) {
+            // Between two pages of the second read; its patch comes after the answer.
+            const row = t.rows().find((x) => x.id === "r150")!;
+            const index = t.rows().indexOf(row);
+            deleteRow(t, "r150", false);
+            late = () => t.patch({ kind: "row-delete", rowId: "r150", row, index });
+          }
+          return answer;
+        },
       }),
       makeRows(2000),
     );
@@ -106,34 +120,39 @@ describe("ranges", () => {
     t.grid.selectRows(["r3"]);
     await far(t, 800);
     const pending = selectRange(t.grid, "r805");
-    deleteRow(t, "r804"); // on display: it was never in the gap
     await t.drain();
     late();
     await t.drain();
     const result: RangeResult = await pending;
-    const want = t.rows().slice(3, 804).map((r) => r.id).filter((id) => id !== "r805");
     const got = new Set(ids(t.grid));
-    const missing = want.filter((id) => !got.has(id));
-    // Either everything that is still there, or nothing but the anchor (refused).
-    expect({ status: result.status, missing: result.status === "ok" ? missing : [] }).toEqual({
-      status: result.status,
-      missing: [],
-    });
+    const covered = t.rows().map((r) => r.id).filter((id) => Number(id.slice(1)) >= 3 && Number(id.slice(1)) <= 805);
+    const missing = covered.filter((id) => !got.has(id));
+    // Every row that is still there, or a refusal: never a selection with a hole.
+    expect(result.status === "ok" ? missing : []).toEqual([]);
   });
 
   it("a range cut by the limit takes no row that came unannounced", async () => {
-    const t: Server = setup({ prefetchRows: 0 }, undefined, makeRows(2000));
+    let come = true;
+    const t: Server = setup(
+      { prefetchRows: 0 },
+      (a) => ({
+        ...a,
+        getRowIds: (r) => {
+          const [first] = t.rows();
+          if (come) t.set(t.rows().toSpliced(100, 0, { ...first!, id: "new" }));
+          come = false;
+          return a.getRowIds!(r);
+        },
+      }),
+      makeRows(2000),
+    );
     await t.drain();
     t.grid.selectRows(["r3"]);
     await far(t, 800);
     const pending = selectRange(t.grid, "r805", { limit: 200 });
-    t.set([...t.rows().slice(0, 100), { ...t.rows()[0]!, id: "new" }, ...t.rows().slice(100)]);
     await t.drain();
-    const result = await pending;
-    expect({ status: result.status, hasNew: ids(t.grid).includes("new") }).toEqual({
-      status: result.status,
-      hasNew: false,
-    });
+    await pending;
+    expect(ids(t.grid)).not.toContain("new");
   });
 
   it("a range that was given up selects nothing, however late", async () => {
