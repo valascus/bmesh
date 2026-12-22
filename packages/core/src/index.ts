@@ -287,6 +287,7 @@ export {
 export {
   computeRenderRowMetrics,
   flattenRenderRows,
+  getChildRowId,
   getDetailRowId,
   getRenderRowId,
   insertDetailRows,

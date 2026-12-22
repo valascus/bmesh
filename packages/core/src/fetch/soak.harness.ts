@@ -10,6 +10,7 @@ import type { FilterExpr, Query, Range } from "../adapter/query";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions, GridApi } from "../grid/grid-api";
+import { getChildRowId } from "../grid/render-row";
 import type { Scheduler } from "../grid/scheduler";
 import { encodePathKey } from "../group-tree/path-key";
 import { childRows } from "../rows/child-rows";
@@ -446,7 +447,8 @@ export const truth = (server: Server, grid: GridApi<Item>): Want[] => {
           out.push({ id: `detail:${row.id}`, kind: "detail", pos: 0, size: 0 });
         if (!server.opened.has(row.id)) return;
         server.linesOf(row).forEach((line, n, lines) => {
-          out.push({ id: line.id, kind: "line", row: line, pos: n + 1, size: lines.length });
+          const id = getChildRowId(row.id, line.id);
+          out.push({ id, kind: "line", row: line, pos: n + 1, size: lines.length });
         });
       });
       return;

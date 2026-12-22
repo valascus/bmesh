@@ -10,6 +10,7 @@ import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions, GridApi } from "../grid/grid-api";
 import type { ChildRenderRow, RenderRow } from "../grid/render-row";
 import { childRows as childRowsOption } from "./child-rows";
+import { line } from "./child-rows.harness";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 
 interface Row {
@@ -128,10 +129,10 @@ describe.each([
     expect(api._childRowCount()).toBe(-1);
 
     await until(() => api.getChildRowsState("p0")?.status === "ready");
-    expect(ids(api).slice(0, 5)).toEqual(["p0", "p0/1", "p0/2", "p0/3", "p1"]);
+    expect(ids(api).slice(0, 5)).toEqual(["p0", line("p0", 1), line("p0", 2), line("p0", 3), "p1"]);
     expect(childRows(api)[2]).toMatchObject({ posInSet: 3, setSize: 3, parentRowId: "p0" });
     expect(rowOf(api, "p0")).toMatchObject({ tree: { expanded: true } });
-    expect(api.getRow("p0/2")?.cents).toBe(333);
+    expect(api.getRow(line("p0", 2))?.cents).toBe(333);
     expect(api._childRowCount()).toBe(3);
     expect(src.calls).toEqual(["p0"]);
     api.destroy();
@@ -158,7 +159,7 @@ describe.each([
     api.toggleChildren("p0");
     await until(() => api.getChildRowsState("p0")?.status === "ready");
     expect(api.getSnapshot().totalCount).toBe(30);
-    expect(api.getLoadedRowIds()).not.toContain("p0/1");
+    expect(api.getLoadedRowIds()).not.toContain(line("p0", 1));
     expect(api.getRowRangeIds("p0", "p2")).toEqual(["p0", "p1", "p2"]);
     api.destroy();
   });
@@ -190,7 +191,7 @@ describe.each([
     api.setFilter({ kind: "predicate", predicate: { field: "region", op: "eq", value: "B" } });
     await until(() => ids(api)[0] === "p15");
     expect(childRows(api)).toEqual([]);
-    expect(api.getRow("p0/1")).toBeUndefined();
+    expect(api.getRow(line("p0", 1))).toBeUndefined();
     api.setFilter(undefined);
     await until(() => ids(api)[0] === "p0" && childRows(api).length === 3);
     expect(src.calls).toEqual(["p0"]);
@@ -262,7 +263,7 @@ describe.each([
     api.toggleChildren("p0");
     await until(() => childRows(api).length === 3);
     const at = ids(api).indexOf("p0");
-    expect(ids(api).slice(at, at + 5)).toEqual(["p0", "p0/1", "p0/2", "p0/3", "p1"]);
+    expect(ids(api).slice(at, at + 5)).toEqual(["p0", line("p0", 1), line("p0", 2), line("p0", 3), "p1"]);
     expect(childRows(api)[0]).toMatchObject({ level: 2 });
     expect(api._groupedRowCount()).toBe(size + 3);
     api.toggleChildren("p0");
