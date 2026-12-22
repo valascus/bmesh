@@ -218,23 +218,30 @@ export const createViewportController = <TRow>(
       vCount > 0 && count > 0 && (densityChange || shrink || (overridesChange && !countChange));
     let anchor: { index: number; delta: number } | undefined;
     let anchorId: string | undefined;
-    // Grouped views: a group above the viewport grew, shrank or moved. The first fully visible row
-    // stays where it is; at the very top the top stays in view instead.
+    // Grouped views and child rows: rows above the viewport came, went or moved. The first fully
+    // visible row that is still there stays where it is; at the very top the top stays in view.
     let movedTo: number | undefined;
     if (vCount > 0 && count > 0 && viewport.scrollTop > 0 && deps.projection().anchorsByRow?.()) {
       v.setScrollTop(viewport.scrollTop);
-      const at = v.captureAnchor();
-      const snap = store.getSnapshot();
-      const id = at && snap.rowIdByIndex[at.index - snap.rowsStartIndex];
-      const index = id === undefined ? undefined : deps.projection().indexOf(id);
-      if (at && index !== undefined && index < count && index !== at.index) {
+      const at = v.captureAnchor()!;
+      const { rowIdByIndex, rowsStartIndex } = store.getSnapshot();
+      let old = at.index;
+      let index: number | undefined;
+      for (; index === undefined && old - rowsStartIndex < rowIdByIndex.length; old += 1) {
+        const id = rowIdByIndex[old - rowsStartIndex];
+        if (id === undefined) break; // the window is behind the scroll position
+        index = deps.projection().indexOf(id);
+      }
+      old -= 1;
+      if (index !== undefined && index < count && index !== old) {
         movedTo = index;
         anchored = true;
+        anchor = { index: old, delta: at.delta + v.offsetOf(old) - v.offsetOf(at.index) };
       }
     }
     if (anchored) {
       v.setScrollTop(viewport.scrollTop);
-      anchor = v.captureAnchor();
+      anchor ??= v.captureAnchor();
       if (anchor && shrink) {
         const snap = store.getSnapshot();
         anchorId = snap.rowIdByIndex[anchor.index - snap.rowsStartIndex];
