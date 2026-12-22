@@ -94,11 +94,20 @@ export const createRowLedger = <TRow>(
     return found;
   };
 
+  /** What the grid does not show yet. A row that is not loaded can still be on screen, as it was. */
+  const waiting = (rowId: string): Map<string, Said> | undefined => {
+    const row = api.getRow(rowId) as Fields | undefined;
+    const queued = records.get(rowId)?.queued;
+    for (const [field, { value }] of queued ?? []) {
+      if (row !== undefined && sameValue(row[field], value)) queued!.delete(field);
+    }
+    return queued;
+  };
   const latest = (rowId: string): TRow | undefined => {
     const row = api.getRow(rowId);
     if (row === undefined) return row;
     const next: Record<string, unknown> = { ...(row as Fields) };
-    for (const [field, { value }] of records.get(rowId)?.queued ?? []) next[field] = value;
+    for (const [field, { value }] of waiting(rowId) ?? []) next[field] = value;
     return next as TRow;
   };
 
@@ -106,9 +115,8 @@ export const createRowLedger = <TRow>(
     tick,
     latest,
     isFollowed: (rowId) => records.has(rowId),
-    isQueued: (rowId) => (records.get(rowId)?.queued.size ?? 0) > 0,
+    isQueued: (rowId) => (waiting(rowId)?.size ?? 0) > 0,
     queue(rowId, fields) {
-      if (api.getRow(rowId) === undefined) return; // nothing would say that they arrived
       const at = tick();
       for (const [field, value] of Object.entries(fields)) {
         records.get(rowId)?.queued.set(field, { at, value });
@@ -116,21 +124,14 @@ export const createRowLedger = <TRow>(
     },
     follow(rowId) {
       if (records.has(rowId)) return;
-      const queued = new Map<string, Said>();
-      const off = api.subscribeRow(rowId, () => {
-        const row = api.getRow(rowId) as Fields | undefined;
-        for (const [field, { value }] of queued) {
-          if (row === undefined || sameValue(row[field], value)) queued.delete(field);
-        }
-      });
-      records.set(rowId, { said: new Map(), told: new Map(), queued, off });
+      const off = api.subscribeRow(rowId, () => void waiting(rowId));
+      records.set(rowId, { said: new Map(), told: new Map(), queued: new Map(), off });
     },
     patch(patch) {
       if (patch.kind === "group-update" || patch.kind === "row-move") return NONE;
       const record = records.get(patch.rowId);
       if (record === undefined) return NONE;
       const { said, told, queued } = record;
-      if (patch.kind === "row-insert") queued.clear();
       if (patch.kind === "row-delete") return NONE;
       const at = tick();
       const doubts = new Map<string, unknown>();
@@ -138,7 +139,7 @@ export const createRowLedger = <TRow>(
         patch.kind === "cell-update" ? { [patch.field]: patch.value } : (patch.row as Fields);
       for (const [field, value] of Object.entries(values)) {
         said.set(field, { at, value, isPatch: true });
-        if (patch.kind !== "row-insert") queued.set(field, { at, value });
+        queued.set(field, { at, value });
         if (told.has(field) && !isSame(field, told.get(field), value)) {
           doubts.set(field, told.get(field));
         }

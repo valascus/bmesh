@@ -322,6 +322,8 @@ interface Cell<TRow> {
   readonly out: Set<Flight>;
   /** All requests without an answer, also those that the user does not wait for. */
   pending: number;
+  /** What the user sent and nobody refused: not someone else's change when the server has it. */
+  mine: readonly unknown[];
   /** When the last of its requests ended. */
   quietSince: number;
   /** A save ended without a clear answer: it may have been stored. */
@@ -567,6 +569,7 @@ export const createEditSession = <TRow>(
         out: new Set(),
         pending: 0,
         quietSince: 0,
+        mine: [],
         isUnsure: false,
       };
       cells.set(key, cell);
@@ -781,7 +784,8 @@ export const createEditSession = <TRow>(
    * A save of the adapter before was stored, or may have been. The new one may ask the same server,
    * and may have read the row before it had this value.
    */
-  const verify = ({ rowId, columnId, label, value }: Lost): void => {
+  const verify = (save: Pick<Lost, "rowId" | "columnId" | "label" | "value">): void => {
+    const { rowId, columnId, label, value } = save;
     if (api.status === "destroyed") return;
     const column = columnOf(columnId);
     const rules = column && rulesOf(column);
@@ -803,6 +807,7 @@ export const createEditSession = <TRow>(
       orphan: undefined,
     };
     cell.out.add(flight);
+    cell.mine = [...cell.mine, commit.value];
     cell.pending += 1;
     cell.flying = flight;
     cell.next = undefined;
@@ -876,6 +881,7 @@ export const createEditSession = <TRow>(
 
     const failed = (error: unknown): void => {
       const isUnclear = !isRefusal(error);
+      if (!isUnclear) cell.mine = cell.mine.filter((value) => value !== commit.value);
       const wasPast = isPast();
       if (isUnclear && !cell.out.has(flight)) {
         cell.isUnsure = true;
@@ -917,7 +923,13 @@ export const createEditSession = <TRow>(
     const settle = (error?: { readonly reason: unknown }, answer?: TRow): void => {
       if (controller.signal.aborted) return; // the session was destroyed
       if (flight.orphan !== undefined) orphaned(flight.orphan, error);
-      if (from !== generation) return;
+      if (from !== generation) {
+        // Given up before the adapter was replaced, and perhaps stored after all.
+        const { label } = cell;
+        const isStored = error === undefined || !isRefusal(error.reason);
+        if (!flight.orphan && isStored) verify({ rowId, columnId, label, value: commit.value });
+        return;
+      }
       if (error === undefined) succeeded(answer);
       else failed(error.reason);
       moveRows();
@@ -1136,7 +1148,7 @@ export const createEditSession = <TRow>(
     if (row === undefined) return undefined;
     const now = valueIn({ column }, row);
     // The user's own value, stored after all, is not someone else's change.
-    const isOwn = cell?.failed !== undefined && rules.same(now, cell.failed.value);
+    const isOwn = cell?.mine.some((value) => rules.same(now, value));
     if (isOwn || rules.same(now, seen)) return undefined;
     // Shown already when the editor opened, as the value of the cell.
     if (cell?.failed === undefined && cell?.draft === undefined && rules.same(now, previous)) {

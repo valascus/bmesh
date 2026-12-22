@@ -199,6 +199,11 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     }
     return isPooled ? pick(["A", "B"]) : `N${counter}`;
   };
+  /**
+   * Rows that were deleted or inserted since the last frame. While a query loads core applies neither,
+   * and a new value in the same batch goes with the insert: the copy on screen stays as it was.
+   */
+  const churned = new Set<string>();
   const isValid = (text: string): boolean => !/\.\d{3}/.test(text);
   const shownOn = (key: string): string | null => {
     const [rowId, field] = key.split(".") as [string, FieldName];
@@ -421,6 +426,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       if (at < (own.get(key) ?? 0) && flightOn(key) === undefined) {
         reach("a late patch after the answer");
       }
+      if (churned.has(row.id)) return;
       if (h.api.getRow(row.id) === undefined || h.api.status !== "running") return;
       arriving.push([key, at]);
     };
@@ -567,6 +573,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     if (index >= 0) {
       const [row] = h.server.rows.splice(index, 1);
       const heard = (): void => {
+        churned.add(id);
         if (h.api.status !== "running") return;
         for (const field of FIELDS) {
           const entry = of(keyOf(id, field));
@@ -604,7 +611,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     for (const field of FIELDS) others.add(`${keyOf(id, field)}=${row[field]}`);
     log.push(`insert ${id}`);
     if (h.api.status !== "running") isBehind = true;
-    if (h.delayed !== null) late.push(() => {});
+    if (h.delayed !== null) late.push(() => void churned.add(id));
+    else churned.add(id);
     h.emit([{ kind: "row-insert", rowId: id, row, index: at }]);
   };
 
@@ -646,6 +654,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       if (flight !== undefined) {
         orphans.push({ key, text: String(flight.request.value), save: flight });
         orphanSaves.add(flight);
+        others.add(`${key}=${String(flight.request.value)}`); // of a session with another adapter
       }
       const top = typed?.key === key ? typed.text : (entry.draft ?? entry.checking);
       if (top !== undefined) orphans.push({ key, text: top, save: undefined });
@@ -874,6 +883,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     if (isAll) await h.settle();
     else h.scheduler.tick();
     log.push(isAll ? "settle" : "frame");
+    churned.clear();
     if (!now) return;
     arriving = arriving.filter((entry) => !patches.includes(entry));
     for (const [key, at] of patches) told.set(key, Math.max(told.get(key) ?? 0, at));
@@ -1165,7 +1175,17 @@ describe("T-ED-13 random edits, answers, patches and views against a model", () 
         ONE === undefined
           ? [...FOUND, ...Array.from({ length: RUNS }, (_, i) => FROM + i)]
           : [Number(ONE)];
-      for (const seed of seeds) expect(await run(seed, live)).toEqual([]);
+      const failed: string[][] = [];
+      for (const seed of seeds) {
+        const problems = await run(seed, live);
+        if (problems.length > 0) failed.push(problems);
+      }
+      if (failed.length > 1) {
+        console.info(
+          `Failed ${failed.length}: ${failed.map((each) => each.slice(0, 2).join(": ")).join("\n")}`,
+        );
+      }
+      expect(failed[0] ?? []).toEqual([]);
     }, 180_000);
   }
   it("reaches every state that matters", () => {
