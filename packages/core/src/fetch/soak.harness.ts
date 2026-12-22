@@ -1023,6 +1023,7 @@ export const soak = async (
     new Map(grid.getLoadedRows().map((row) => [row.id, row.v]));
   const applyPending = (): ReturnType<typeof grid.applyPending> => {
     const before = values();
+    news += 1; // it may read the rows again, as `refresh()` does
     const result = grid.applyPending();
     for (const [id, v] of values()) {
       if (v < before.get(id)! && !crossed.has(id)) {
