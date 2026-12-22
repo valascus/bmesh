@@ -138,6 +138,7 @@ const run = async (view: View, seed: number, steps: number): Promise<string | un
     } else if (what < 0.94) {
       name = "apply";
       const done = grid.applyPending();
+      if (!grid.getSnapshot().live!.stale) adopt();
       if (rand() < 0.3) {
         // In place: what comes right after it waits again.
         const inPlace = !grid.getSnapshot().live!.stale;

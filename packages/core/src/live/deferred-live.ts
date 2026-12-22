@@ -478,6 +478,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       }
       if (!reread && counted && ![undefined, ...late].some((_, i) => fits(i))) return refuse();
 
+      /** Rows of the answer. Others come from the log: what waits is newer than those. */
+      const answered = new Set(rows);
       // The page as the list has it.
       if (logged > 0) {
         const list = toList(log, place.from, rows, getRowId);
@@ -499,6 +501,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
                 : await findMoved(log, item.movedAway, range, ask);
             if (at !== frame) return answer;
             if (row === undefined) return refuse();
+            answered.add(row);
             own.push(row);
           }
           rows = own;
@@ -572,7 +575,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         ...(value.kind === "flat"
           ? {
               rows: rows.map((row) => {
-                const own = asInList(row, readAt);
+                const own = asInList(row, answered.has(row) ? readAt : 0);
                 return keeps ? asLoaded(own) : own;
               }),
             }
