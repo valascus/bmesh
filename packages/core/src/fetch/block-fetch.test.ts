@@ -185,12 +185,12 @@ describe("block-aligned fetch policy (P3 stream a2)", () => {
     h.destroy();
   });
 
-  it("T-BC-06 refetch drops the previous epoch's in-flight response", async () => {
+  it("T-BC-06 refresh drops the previous epoch's in-flight response", async () => {
     const h = await mount(1_000, { latencyMs: 100, ignoreAbort: true });
     h.adapter.resetCalls();
     await scrollToRow(h, 600);
     expect(h.adapter.calls).toHaveLength(1);
-    expect(h.grid.refetch().ok).toBe(true);
+    expect(h.grid.refresh().ok).toBe(true);
     await h.settle();
     await h.advance(100);
     await h.advance(100);
