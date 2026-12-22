@@ -133,9 +133,18 @@ export interface FlightPlan<TRow> extends Pick<Flight, "cache" | "scope" | "land
   /** What tells a request that is not made of blocks from others: its offset or its range key. */
   readonly at?: number | string;
   readonly options?: RequestOptions<TRow>;
+  /** What is wrong with an answer of the right kind; it fails like one of the wrong kind. */
+  problem?(response: GetRowsResponse<TRow>): string | undefined;
   apply(flight: Flight, response: GetRowsResponse<TRow>): void;
-  fail(flight: Flight, error: GridError): void;
+  fail(flight: Pick<Flight, "scope" | "first" | "count" | "epoch">, error: GridError): void;
 }
+
+/**
+ * Requests that may start at the same block between two causes (a scroll, an expansion, a query
+ * change, a refresh, a retry, a live patch). An answer may lead to more requests, but those start
+ * at other blocks; so this bounds what a grid at rest can ask, whatever its adapter answers.
+ */
+export const MAX_ASKS = 4;
 
 export interface FlightsDeps<TRow> {
   readonly ctx: Pick<GridContext<TRow>, "diagnostics">;
@@ -150,9 +159,12 @@ export interface FlightsDeps<TRow> {
   idle(): void;
 }
 
-export const createFlights = <TRow>(deps: FlightsDeps<TRow>) => {
+export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS) => {
   const { diagnostics } = deps.ctx;
   const all = new Set<Flight>();
+  /** Requests per first block since the last cause; a new epoch is one. */
+  const asked = new Map<string, number>();
+  let askedIn: number | undefined;
   let issued = 0;
   const keyOf = ({ viewKey, scope }: Flight, blockIndex: number): BlockKey => ({
     queryKey: viewKey,
@@ -212,6 +224,8 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>) => {
     all: all as ReadonlySet<Flight>,
     /** The next issue number, for a live patch: requests issued before it are older. */
     stamp: (): number => (issued += 1),
+    /** The user, the app or the data moved: its blocks may be asked for again (`MAX_ASKS`). */
+    renew: (): void => asked.clear(),
     /** A refresh or invalidate of `viewKey` is still being answered. */
     restarting(viewKey: string): boolean {
       for (const f of all) if (f.restart && f.viewKey === viewKey) return true;
@@ -225,6 +239,16 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>) => {
         cache.request({ queryKey: viewKey, scope, blockIndex }, epoch),
       );
       if (!accepted) return;
+      if (askedIn !== epoch) asked.clear();
+      askedIn = epoch;
+      const id = `${viewKey}|${scope}|${accepted.first}`;
+      const times = (asked.get(id) ?? 0) + 1;
+      asked.set(id, times);
+      if (times > maxAsks) {
+        const message = "The adapter's answers contradict each other: these rows never load.";
+        plan.fail({ scope, ...accepted, epoch }, gridError("validation", message));
+        return;
+      }
       const flight: Flight = {
         issued: (issued += 1),
         patched: new Map(),
@@ -270,16 +294,19 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>) => {
           if (live) unload(flight);
           return;
         }
-        if (answer.ok && answer.value.kind === plan.wants) {
+        const problem =
+          answer.ok &&
+          (answer.value.kind === plan.wants
+            ? plan.problem?.(answer.value)
+            : `Adapter returned a ${answer.value.kind} response for a ${plan.wants} query.`);
+        if (answer.ok && !problem) {
           flight.apply = () => plan.apply(flight, answer.value);
           land((flight.landing ??= new Set([flight])));
           return;
         }
         const group = remove(flight);
-        if (answer.ok) {
-          const message = `Adapter returned a ${answer.value.kind} response for a ${plan.wants} query.`;
-          plan.fail(flight, gridError("validation", message));
-        } else if (answer.error.kind === "aborted") unload(flight);
+        if (answer.ok) plan.fail(flight, gridError("validation", problem as string));
+        else if (answer.error.kind === "aborted") unload(flight);
         else plan.fail(flight, answer.error);
         if (!land(group)) deps.idle();
       });
