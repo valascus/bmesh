@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "incremental": false,
+    "paths": {
+      "@examples/*": ["../examples/src/*"],
+      "@bmesh/core/testing": ["../../packages/core/src/testing/index.ts"],
+      "@bmesh/adapter-kit/testing": ["../../packages/adapter-kit/src/testing/index.ts"],
+      "@bmesh/*": ["../../packages/*/src/index.ts"]
+    }
+  }
+}

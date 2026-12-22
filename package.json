@@ -10,7 +10,7 @@
     "lint": "oxlint -c .oxlintrc.json . --deny-warnings && bun scripts/lint/check-invariants.ts && bun scripts/lint/check-no-snapshot-prop.ts",
     "format": "oxfmt -c .oxfmtrc.json --check package.json tsconfig.json tsconfig.base.json tsdown.config.ts vitest.config.ts playwright.config.ts README.md '.changeset/**/*.json' 'apps/**/*' 'packages/**/*' 'scripts/**/*'",
     "format:write": "oxfmt -c .oxfmtrc.json package.json tsconfig.json tsconfig.base.json tsdown.config.ts vitest.config.ts playwright.config.ts README.md '.changeset/**/*.json' 'apps/**/*' 'packages/**/*' 'scripts/**/*'",
-    "typecheck": "tsgo -p tsconfig.typecheck.json && tsgo -p apps/docs/tsconfig.json --noEmit",
+    "typecheck": "tsgo -p tsconfig.typecheck.json && tsgo -p apps/docs/tsconfig.typecheck.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
