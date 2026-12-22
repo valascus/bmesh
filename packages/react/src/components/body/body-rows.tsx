@@ -14,6 +14,7 @@ import {
   computeRenderRowMetrics,
   type GridSnapshot,
   type GroupTreeNodeStatus,
+  type NormalizedColumn,
   type RenderRow,
 } from "@bmesh/core";
 import { computeAriaRowIndex, resolveGridRole } from "../../aria/aria-attrs";
@@ -33,6 +34,7 @@ import {
   useScrollXController,
   visibleColumnRange,
 } from "../horizontal-window";
+import { isComponentColumn } from "./custom-cell";
 import { useRetainedRow } from "./retained-rows";
 import {
   BodyContext,
@@ -186,6 +188,17 @@ const BodyRowsImpl = <TRow,>({
     [layout, mainColumns, columnWindow.firstIndex],
   );
 
+  // Over all columns, not the mounted window: a horizontal scroll never changes who owns a pane.
+  const textPanes = useMemo(() => {
+    const isText = (columns: readonly NormalizedColumn<TRow>[]): boolean =>
+      columns.every((column) => !isComponentColumn(column, registry));
+    return {
+      start: isText(layout.visibleStart),
+      main: isText(layout.visibleMain),
+      end: isText(layout.visibleEnd),
+    };
+  }, [layout, registry]);
+
   const ariaRef = useRef(ariaById);
   ariaRef.current = ariaById;
   const ctx = useMemo<BodyContextValue<TRow>>(
@@ -205,6 +218,8 @@ const BodyRowsImpl = <TRow,>({
       actionsDisplayMax,
       requestConfirm,
       rowRegistry,
+      textPanes,
+      templates: new Map(),
       fit,
       // Read lazily: structural aria reaches mounted rows through the layout effect below.
       ariaOf: (rowId) => ariaRef.current.get(rowId),
@@ -225,6 +240,7 @@ const BodyRowsImpl = <TRow,>({
       actionsDisplayMax,
       requestConfirm,
       rowRegistry,
+      textPanes,
       fit,
     ],
   );
@@ -234,7 +250,10 @@ const BodyRowsImpl = <TRow,>({
     return probe === null ? undefined : fit.observe(probe);
   }, [fit]);
   // Runs after the rows' effects: cells of columns this commit mounted for the first time.
-  useLayoutEffect(() => fit.settle());
+  // Later rows then start from templates that know those columns.
+  useLayoutEffect(() => {
+    if (fit.settle()) ctx.templates.clear();
+  });
 
   // Push structural aria (INV-18 index, level, expanded) to mounted rows when it changes; the
   // composer writes it without re-rendering them.
