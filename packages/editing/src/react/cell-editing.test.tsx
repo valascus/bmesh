@@ -1,0 +1,273 @@
+// @vitest-environment happy-dom
+/** The editor host on a real `<BMesh>`; what needs a layout is in `bmesh-editing.spec.ts`. */
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { Profiler, StrictMode, type ReactElement } from "react";
+import {
+  childRows,
+  createGrid,
+  editSeamsOf,
+  getChildRowId,
+  interactionOf,
+} from "@bmesh/core";
+import { BMesh, type ReactColumnOverlay } from "@bmesh/react";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { createEditSession } from "../cell/cell-session";
+import { createEditChannel } from "../cell/edit-channel";
+import {
+  itemAdapter,
+  itemColumns,
+  makeItems,
+  mountCells,
+  type CellHarness,
+  type HarnessOptions,
+  type Item,
+} from "../cell/cell.harness";
+import { CellEditing } from "./cell-editing";
+
+afterEach(cleanup);
+// happy-dom does not parse escaped attribute selectors.
+beforeAll(() => vi.stubGlobal("CSS", { escape: (value: string) => value }));
+afterAll(() => vi.unstubAllGlobals());
+
+const cell = (rowId: string, columnId: string): HTMLElement =>
+  document.querySelector<HTMLElement>(
+    `[data-bmesh-row-id="${rowId}"] [data-bmesh-column-id="${columnId}"]`,
+  )!;
+const input = (): HTMLInputElement =>
+  document.querySelector<HTMLInputElement>(".bmesh-edit-host .bmesh-edit-input")!;
+const frame = (): Promise<void> =>
+  act(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+  });
+
+const mount = async (
+  options: HarnessOptions = {},
+  wrap: (grid: ReactElement) => ReactElement = (grid) => grid,
+): Promise<CellHarness & { settled(): Promise<void> }> => {
+  const h = await mountCells({ ...options, attach: false });
+  render(
+    wrap(
+      <BMesh api={h.api} aria-label="Items" overlay={<CellEditing<Item> session={h.session} />} />,
+    ),
+  );
+  const settled = async (): Promise<void> => {
+    await act(() => h.settle());
+    await frame();
+  };
+  await settled();
+  return Object.assign(h, { settled });
+};
+const open = (rowId: string, columnId: string, key = "F2"): void => {
+  act(() => cell(rowId, columnId).focus());
+  fireEvent.keyDown(cell(rowId, columnId), { key });
+};
+
+describe("CellEditing", () => {
+  it("T-ED-04 F2, Enter and a double click open a labelled editor with the focus in it", async () => {
+    const h = await mount({ rowName: ({ id }) => id });
+    act(() => void h.api.focusCell("r0", "amount"));
+    open("r0", "amount");
+    expect(document.activeElement).toBe(input());
+    expect(input().value).toBe("1.00");
+    expect(input().getAttribute("aria-label")).toBe("Amount of r0");
+    fireEvent.keyDown(input(), { key: "Escape" });
+    expect(input()).toBeNull();
+    expect(document.activeElement).toBe(cell("r0", "amount"));
+    fireEvent.keyDown(cell("r0", "amount"), { key: "Enter" });
+    expect(document.activeElement).toBe(input());
+    fireEvent.keyDown(input(), { key: "Escape" });
+    fireEvent.dblClick(cell("r1", "name"));
+    expect(input().value).toBe("Item 1");
+  });
+
+  it("T-ED-04 PF-TYPE: a keystroke renders nothing outside the editor", async () => {
+    let commits = 0;
+    await mount({}, (grid) => (
+      <Profiler id="grid" onRender={() => void (commits += 1)}>
+        {grid}
+      </Profiler>
+    ));
+    fireEvent.dblClick(cell("r0", "name"));
+    commits = 0;
+    for (const value of ["a", "ab", "abc"]) fireEvent.input(input(), { target: { value } });
+    expect(commits).toBe(0);
+  });
+
+  it("T-ED-05 Escape in a dialog closes the editor only; a failed cell takes one Escape too", async () => {
+    const closed = vi.fn();
+    const h = await mount({}, (grid) => (
+      <div role="dialog" onKeyDown={(event) => event.key === "Escape" && closed()}>
+        {grid}
+      </div>
+    ));
+    // Not with F2: the grid leaves every key alone when any ancestor is a dialog.
+    const onDocument = vi.fn();
+    document.addEventListener("keydown", onDocument);
+    fireEvent.dblClick(cell("r0", "amount"));
+    fireEvent.input(input(), { target: { value: "x" } });
+    fireEvent.keyDown(input(), { key: "Escape" });
+    expect(h.session.getEditing()).toEqual([]);
+    fireEvent.dblClick(cell("r0", "amount"));
+    fireEvent.input(input(), { target: { value: "x" } });
+    await act(() => h.session.commit("blur"));
+    act(() => cell("r0", "amount").focus());
+    onDocument.mockClear();
+    fireEvent.keyDown(cell("r0", "amount"), { key: "Escape" });
+    expect(h.session.getEditing()).toEqual([]);
+    expect(closed).not.toHaveBeenCalled();
+    expect(onDocument).not.toHaveBeenCalled();
+    document.removeEventListener("keydown", onDocument);
+  });
+
+  it("T-ED-17 Enter while composing does not commit", async () => {
+    const h = await mount();
+    open("r0", "name");
+    fireEvent.input(input(), { target: { value: "に" } });
+    fireEvent.keyDown(input(), { key: "Enter", isComposing: true });
+    expect(h.session.getView().editor).toBeDefined();
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(h.saves[0]?.request.value).toBe("に");
+  });
+
+  it("T-ED-10, T-ED-11 a pending cell is marked over the grid's text, and the mark goes with the answer", async () => {
+    const h = await mount();
+    open("r0", "amount");
+    fireEvent.input(input(), { target: { value: "5" } });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    const target = cell("r0", "amount");
+    expect(target.getAttribute("aria-busy")).toBe("true");
+    expect(target.getAttribute("aria-label")).toBe("£5.00, Saving");
+    expect(target.querySelector(".bmesh-edit-mark")?.textContent).toBe("£5.00");
+    expect(document.querySelector(".bmesh-edit-status")?.textContent).toBe("Saving");
+    h.saves[0]!.answer(h.saves[0]!.handle());
+    await h.settled();
+    expect(target.textContent).toBe("£5.00");
+    for (const name of ["aria-busy", "aria-label", "data-bmesh-edit"]) {
+      expect(target.hasAttribute(name)).toBe(false);
+    }
+  });
+
+  it("T-ED-07 the marks come back when the rows are drawn again, and under StrictMode", async () => {
+    const h = await mount({ rows: 3 }, (grid) => <StrictMode>{grid}</StrictMode>);
+    open("r0", "amount");
+    fireEvent.input(input(), { target: { value: "5" } });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    act(() => void h.api.setSort([{ field: "amount", direction: "desc" }]));
+    await h.settled();
+    act(() => void h.api.setColumnVisibility("amount", false));
+    await h.settled();
+    act(() => void h.api.setColumnVisibility("amount", true));
+    await h.settled();
+    act(() => void h.api.refresh({ mode: "reset" }));
+    await h.settled();
+    expect(cell("r0", "amount").getAttribute("aria-busy")).toBe("true");
+    expect(document.querySelectorAll(".bmesh-edit-mark")).toHaveLength(1);
+  });
+
+  it("T-ED-07 a refresh and a sort under an open editor keep its text, its focus and its element", async () => {
+    const h = await mount({ rows: 3 });
+    open("r0", "amount");
+    const element = input();
+    fireEvent.input(element, { target: { value: "5" } });
+    act(() => void h.api.setSort([{ field: "amount", direction: "desc" }]));
+    await h.settled();
+    act(() => void h.api.refresh({ mode: "reset" }));
+    await h.settled();
+    expect(input()).toBe(element);
+    expect(element.value).toBe("5");
+    expect(cell("r0", "amount").contains(element)).toBe(true);
+    expect(document.activeElement).toBe(element);
+    expect(h.saves).toHaveLength(0);
+  });
+
+  it("T-ED-03 F2 on a locked cell: `editRejected`, no editor, aria-readonly", async () => {
+    const h = await mount({ isRowLocked: ({ id }) => id === "r1" });
+    const reasons: string[] = [];
+    interactionOf(h.api).events.editRejected.subscribe(({ reason }) => reasons.push(reason));
+    open("r1", "amount");
+    fireEvent.dblClick(cell("r1", "amount"));
+    expect(reasons).toEqual(["row-locked", "row-locked"]);
+    expect(input()).toBeNull();
+    expect(cell("r1", "amount").getAttribute("aria-readonly")).toBe("true");
+    open("r0", "amount");
+    expect(cell("r0", "amount").hasAttribute("aria-readonly")).toBe(false);
+  });
+
+  it("T-ED-07 leaving the page's window keeps the editor; unmounting the grid saves nothing", async () => {
+    const h = await mount();
+    open("r0", "amount");
+    fireEvent.input(input(), { target: { value: "5" } });
+    // The window lost the focus: the element stays the active one.
+    fireEvent.blur(input());
+    await act(async () => {});
+    expect(h.session.getView().editor).toBeDefined();
+    cleanup();
+    await h.settle();
+    expect(h.saves).toHaveLength(0);
+  });
+
+  it("T-ED-02, T-ED-06 a parent row's chevron cell can be edited, its lines cannot", async () => {
+    const items = makeItems(3);
+    const channel = createEditChannel<Item>();
+    const adapter = {
+      ...itemAdapter(
+        () => Promise.resolve({ ok: true, value: { kind: "flat", rows: items, totalCount: 3 } }),
+        itemColumns.filter(({ id }) => id !== "id"),
+      ),
+      getChildren: () =>
+        Promise.resolve({ ok: true as const, value: [{ ...items[0]!, id: "line" }] }),
+      childCount: (row: Item) => (row.id === "r0" ? 1 : 0),
+    };
+    const overlays: ReactColumnOverlay<Item>[] = [
+      { id: "status", renderCell: ({ value }) => <b>{String(value)}</b> },
+    ];
+    const api = createGrid<Item>({
+      adapter: channel.connect(adapter),
+      getRowId: ({ id }) => id,
+      childRows: childRows(),
+      columns: overlays,
+    });
+    const session = createEditSession<Item>({
+      api,
+      channel,
+      mode: "cell",
+      onCellEdit: () => new Promise(() => {}),
+    });
+    render(
+      <BMesh api={api} aria-label="Items" overlay={<CellEditing<Item> session={session} />} />,
+    );
+    await frame();
+    await frame();
+    const line = getChildRowId("r0", "line");
+    act(() => void api.toggleChildren("r0"));
+    await vi.waitFor(async () => {
+      await frame();
+      expect(cell(line, "name")).not.toBeNull();
+    });
+    fireEvent.dblClick(cell(line, "amount"));
+    expect(input()).toBeNull();
+    expect(editSeamsOf(api).rejectReason(line, "amount")).toBe("not-a-data-row");
+
+    const tree = cell("r0", "name");
+    fireEvent.dblClick(tree);
+    fireEvent.input(input(), { target: { value: "New" } });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(tree.querySelector(".bmesh-edit-mark")?.textContent).toBe("New");
+    // The row still finds and writes its own text next to the mark.
+    items[0] = { ...items[0]!, name: "From the server" };
+    act(() => void api.refresh());
+    await vi.waitFor(async () => {
+      await frame();
+      expect(tree.querySelector("[data-bmesh-text-of]")?.textContent).toBe("From the server");
+    });
+
+    // A cell of an app renderer.
+    fireEvent.dblClick(cell("r1", "status"));
+    const select = document.querySelector<HTMLSelectElement>(".bmesh-edit-host select")!;
+    fireEvent.change(select, { target: { value: "matched" } });
+    fireEvent.keyDown(select, { key: "Enter" });
+    expect(cell("r1", "status").querySelector(".bmesh-edit-mark")?.textContent).toBe("matched");
+    expect(cell("r1", "status").querySelector("b")?.textContent).toBe("open");
+    api.destroy();
+  });
+});

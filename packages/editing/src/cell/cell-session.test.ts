@@ -370,6 +370,25 @@ describe("saving", () => {
     }
   });
 
+  it("T-ED-13 a field that only the server sets comes from the answer of the later save", async () => {
+    const h = await mountCells();
+    h.edit("r0", "amount", "5");
+    h.edit("r0", "due", "2027-01-01");
+    await h.session.commit("enter");
+    const [first, second] = [...h.saves];
+    const a = { ...first!.handle(), name: "after the first" };
+    const b = { ...second!.handle(), name: "after the second" };
+    second!.answer(b);
+    await h.settle();
+    first!.answer(a);
+    await h.settle();
+    expect(h.api.getRow("r0")).toMatchObject({
+      amount: "5",
+      due: "2027-01-01",
+      name: "after the second",
+    });
+  });
+
   it("T-ED-13 an answer that never comes leaves the cell pending, and a new save replaces it", async () => {
     const h = await mountCells();
     h.edit("r0", "amount", "5");

@@ -56,10 +56,11 @@
   outline-color: var(--bmesh-tone-danger-border, CanvasText);
 }
 
+/* The same box as the text of a cell: the value does not jump when it is saved. */
 .bmesh-edit-mark {
   display: flex;
-  align-items: center;
   gap: 4px;
+  padding-block: var(--bmesh-row-padding-block, 0);
   padding-inline: var(--bmesh-cell-padding-inline, 8px);
 }
 
@@ -73,6 +74,7 @@
 
 .bmesh-edit-icon {
   flex: none;
+  align-self: center;
   box-sizing: border-box;
   inline-size: 12px;
   block-size: 12px;
@@ -134,6 +136,7 @@
   border-radius: 4px;
   background: var(--bmesh-tone-danger-bg, Canvas);
   color: var(--bmesh-tone-danger-fg, CanvasText);
+  font-family: var(--bmesh-font-family, inherit);
   font-size: 12px;
   pointer-events: none;
 }
