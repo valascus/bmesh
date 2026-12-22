@@ -42,7 +42,7 @@ jobs:
         run: bun run changeset:status -- --since=origin/main
 
       - name: Install Playwright Chromium
-        run: bunx playwright install --with-deps chromium
+        run: bunx playwright install --with-deps chromium firefox
 
       - name: Accessibility checks (axe + treegrid semantics)
         run: bun run test:a11y

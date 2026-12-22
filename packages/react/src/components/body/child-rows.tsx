@@ -4,7 +4,7 @@
  */
 import type { CSSProperties, ReactNode } from "react";
 import {
-  formatMessage,
+  formatGridMessage,
   type BMeshMessages,
   type ChildRenderRow,
   type GridApi,
@@ -15,8 +15,8 @@ import type { BMeshSlots } from "../../types/bmesh-props";
 export interface TreeCellInput<TRow> {
   readonly api: GridApi<TRow>;
   readonly rowId: string;
-  /** Set on a parent row; `"line"` on a child row. */
-  readonly tree: TreeInfo | "line" | undefined;
+  /** Set on a parent row; `"line"` on a child row, `"none"` on a row without lines. */
+  readonly tree: TreeInfo | "line" | "none";
   readonly locale: string | undefined;
   readonly messages: BMeshMessages | undefined;
 }
@@ -29,7 +29,7 @@ export const renderChevron = <TRow,>({
   messages,
 }: TreeCellInput<TRow>): ReactNode => {
   if (tree === "line") return null;
-  if (tree === undefined) return <span className="bmesh-tree-spacer" />;
+  if (tree === "none") return <span className="bmesh-tree-spacer" />;
   return (
     <button
       type="button"
@@ -38,7 +38,7 @@ export const renderChevron = <TRow,>({
       data-bmesh-group-toggle=""
       data-bmesh-tree-toggle=""
       aria-expanded={tree.expanded}
-      aria-label={formatMessage(
+      aria-label={formatGridMessage(
         messages,
         tree.expanded ? "bmesh.tree.hide" : "bmesh.tree.show",
         locale ?? "en-US",
@@ -75,8 +75,8 @@ export const ChildStatusRow = <TRow,>({
   messages,
   render,
 }: ChildStatusRowProps<TRow>) => {
-  const text = (key: Parameters<typeof formatMessage>[1]) =>
-    formatMessage(messages, key, locale ?? "en-US");
+  const text = (key: Parameters<typeof formatGridMessage>[1]) =>
+    formatGridMessage(messages, key, locale ?? "en-US");
   const retry = () => void api.retryChildren(parentId);
   return (
     <div className="bmesh-row-positioner" style={style}>

@@ -3,9 +3,9 @@ import type { CSSProperties, ReactNode } from "react";
 import {
   defaultFormatValue,
   encodePathKey,
-  formatMessage,
+  formatGridMessage,
   type AggregateValue,
-  type BMeshMessageKey,
+  type GridMessageKey,
   type BMeshMessages,
   type ColumnLayoutState,
   type GridApi,
@@ -43,7 +43,7 @@ export interface GroupRowEnv<TRow> {
   readonly headerOf: (field: string) => string;
   readonly labelOf: (group: GroupData<TRow>) => string;
   readonly count: (value: number) => string;
-  readonly format: (key: BMeshMessageKey, params?: MessageParams, count?: number) => string;
+  readonly format: (key: GridMessageKey, params?: MessageParams, count?: number) => string;
 }
 
 const numberFormats = new Map<string, Intl.NumberFormat>();
@@ -131,7 +131,7 @@ export const createGroupRowEnv = <TRow,>(input: {
   };
   const numbers = numberFormatOf(locale);
   const format: GroupRowEnv<TRow>["format"] = (key, params, count) =>
-    formatMessage(messages, key, locale, params, count);
+    formatGridMessage(messages, key, locale, params, count);
   const context = { locale, messages, now: () => Date.now() };
   return {
     api,

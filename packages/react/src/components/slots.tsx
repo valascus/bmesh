@@ -5,7 +5,7 @@
  */
 import type { ReactNode } from "react";
 import type { GridError, GridQueryState } from "@bmesh/core";
-import { useGridMessages } from "../i18n/use-grid-messages";
+import { useOwnMessages } from "../i18n/use-grid-messages";
 import type {
   BMeshSlots,
   GridEmptyRenderContext,
@@ -57,7 +57,7 @@ export const ErrorBanner = ({
   error: GridError;
   retry?: (() => void) | undefined;
 }) => {
-  const format = useGridMessages();
+  const format = useOwnMessages();
   return (
     <div role="alert" className="bmesh-error-banner">
       <span>{error.message}</span>
@@ -71,7 +71,7 @@ export const ErrorBanner = ({
 };
 
 export const EmptyState = ({ context }: { context?: GridEmptyRenderContext }) => {
-  const format = useGridMessages();
+  const format = useOwnMessages();
   return (
     <div role="status" className="bmesh-empty-state">
       {context?.reason === "no-results" ? (

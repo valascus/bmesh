@@ -1,5 +1,5 @@
 import { memo, useCallback, useReducer, useSyncExternalStore } from "react";
-import type { CSSProperties, PointerEvent } from "react";
+import type { CSSProperties, PointerEvent, ReactNode } from "react";
 import type {
   ActionsColumnDef,
   BMeshMessages,
@@ -9,6 +9,7 @@ import type {
   GridApi,
   NormalizedColumn,
   RowAction,
+  TreeInfo,
 } from "@bmesh/core";
 import { gridOptionsOf } from "../../hooks/grid-options";
 import { readMessage } from "../../i18n/read-message";
@@ -20,6 +21,7 @@ import { gridSourceOf } from "../../store/grid-source";
 import type { BMeshSlots, RenderContext } from "../../types/bmesh-props";
 import type { CustomRendererRegistry, ReactColumnOverlay } from "../../types/react-column-overlay";
 import { ActionsCell } from "../actions-cell";
+import { renderChevron } from "./child-rows";
 
 export { FLASH_DURATION_MS } from "../../rendering/use-cell-format-composer";
 
@@ -187,7 +189,19 @@ export interface CustomCellProps<TRow> {
   messages: BMeshMessages | undefined;
   actionsDisplayMax?: number | undefined;
   requestConfirm?: BMeshSlots<TRow>["requestConfirm"] | undefined;
+  /** Set on the cell of the chevrons: a parent, a line, or a row without lines. */
+  tree?: TreeInfo | "line" | "none" | undefined;
 }
+
+/** The text of a chevron cell: the row writes it, beside the chevron that React owns. */
+export const treeText = <TRow,>(column: NormalizedColumn<TRow>): ReactNode => (
+  <span
+    className="bmesh-tree-text"
+    data-bmesh-text-of={column.id}
+    data-bmesh-truncate={isTruncateColumn(column) ? "" : undefined}
+    data-bmesh-host-text="styled"
+  />
+);
 
 /**
  * A component cell: an app renderer, row actions or a cell with format rules. Its props are
@@ -207,6 +221,7 @@ const CustomCellImpl = <TRow,>({
   messages,
   actionsDisplayMax,
   requestConfirm,
+  tree,
 }: CustomCellProps<TRow>) => {
   const overlay = overlayOf(column);
   const subtype = subtypeOf(column);
@@ -214,6 +229,7 @@ const CustomCellImpl = <TRow,>({
   const rowActions = actionsOf(column);
   const hasRenderer = overlay?.renderCell != null || Registered != null;
   const isLive = hasRenderer || rowActions !== undefined;
+  const row = isLive ? (api.getRow(rowId) as TRow) : undefined;
   const [, tick] = useReducer(bump, 0);
   const composer = useCellFormatComposer<TRow>({
     api,
@@ -222,6 +238,8 @@ const CustomCellImpl = <TRow,>({
     locale,
     messages,
     config: cellConfigOf(overlay),
+    row,
+    shape: `${isLive}${tree === undefined}`,
     // An app renderer renders again on each patch of its row, and its cell flashes (Phase 13).
     tick: isLive ? tick : undefined,
   });
@@ -241,13 +259,16 @@ const CustomCellImpl = <TRow,>({
     ref: composer.ref,
     role: "gridcell",
     "aria-colindex": ariaColIndex,
-    className: "bmesh-cell",
+    className: tree === undefined ? "bmesh-cell" : "bmesh-cell bmesh-tree-cell",
     style,
     "data-bmesh-column-id": column.id,
     "data-bmesh-column-type": columnTypeOf(column),
     ...(isTruncateColumn(column) ? { "data-bmesh-truncate": "" } : {}),
     ...portalAttrs,
   } as const;
+
+  /** The chevron sits inside the gridcell (§8.20), before what the cell shows. */
+  const chevron = tree && renderChevron({ api, rowId, tree, locale, messages });
 
   if (hasRenderer) {
     const ctx: RenderContext<TRow> = {
@@ -261,30 +282,31 @@ const CustomCellImpl = <TRow,>({
       isInRangeSelection,
     };
     const value = api.getCellValue(rowId, column.id);
-    const row = api.getRow(rowId) as TRow;
+    const input = { value, row: row as TRow, rowId, column, ctx };
+    const content = overlay?.renderCell
+      ? overlay.renderCell(input)
+      : Registered && <Registered {...input} />;
     return (
       <div {...common}>
-        {overlay?.renderCell
-          ? overlay.renderCell({ value, row, rowId, column, ctx })
-          : Registered && (
-              <Registered value={value} row={row} rowId={rowId} column={column} ctx={ctx} />
-            )}
+        {chevron}
+        {tree ? <div className="bmesh-tree-content">{content}</div> : content}
       </div>
     );
   }
 
   if (rowActions) {
-    const row = api.getRow(rowId) as TRow;
     return (
       <div {...common}>
         <ActionsCell
           api={api}
-          row={row}
+          row={row as TRow}
           rowId={rowId}
           actions={rowActions}
           displayMax={actionsDisplayMax ?? DEFAULT_ACTIONS_DISPLAY_MAX}
           rowName={
-            gridOptionsOf(api).get("interaction")?.rowName?.(row) ??
+            gridOptionsOf(api)
+              .get("interaction")
+              ?.rowName?.(row as TRow) ??
             readMessage(messages, "grid.rowNameFallback", "item without a reference")
           }
           {...(requestConfirm ? { requestConfirm } : {})}
@@ -293,8 +315,18 @@ const CustomCellImpl = <TRow,>({
     );
   }
 
-  // Format rules only: the text is written by the row like any host cell.
-  return <div {...common} data-bmesh-host-text="styled" />;
+  // Format rules only: the text is written by the row like any host cell. Another key than the cells
+  // above: what they show is React's, so the element is never shared (see `WRITTEN` in row-cells.tsx).
+  return (
+    <div
+      key={tree ? "tree" : "text"}
+      {...common}
+      data-bmesh-host-text={tree ? undefined : "styled"}
+    >
+      {chevron}
+      {tree && treeText(column)}
+    </div>
+  );
 };
 
 export const CustomCell = /*#__PURE__*/ memo(

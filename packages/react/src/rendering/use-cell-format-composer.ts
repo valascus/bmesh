@@ -16,8 +16,13 @@ export interface UseCellFormatComposerInput<TRow> {
   locale: string | undefined;
   messages: BMeshMessages | undefined;
   config: CellFormatConfig<TRow> | undefined;
-  /** The row object the cell rendered with; a new identity re-derives (row replaced in place). */
+  /**
+   * The row object the cell rendered with; a new identity re-derives (row replaced in place), and one
+   * that is no longer the row when the cell starts to listen is a patch that it missed.
+   */
   row?: unknown;
+  /** Which element the cell renders: another one starts without the classes of its format rules. */
+  shape?: unknown;
   /** Called on each patch of the row, after the format rules: re-renders the cell's content. */
   tick?: (() => void) | undefined;
 }
@@ -73,6 +78,10 @@ class CellComposerController<TRow> implements CellFormatComposer {
   }
 
   readonly ref = (element: HTMLElement | null): void => {
+    // StrictMode and a hidden tree take the element away and give the same one back: its classes
+    // stay. The effect that writes them may not run again.
+    if (element === null) this.clearFlash();
+    if (element === null || element === this.element) return;
     this.composer?.recycle();
     this.composer = undefined;
     this.element = element;
@@ -97,6 +106,7 @@ class CellComposerController<TRow> implements CellFormatComposer {
     if (composer === undefined) return;
     const value = this.api.getCellValue(current.rowId, current.columnId);
     const row = this.api.getRow(current.rowId);
+    this.shown = row;
     const ctx: FormatContext = {
       locale: current.locale ?? "en-US",
       messages: current.messages ?? {},
@@ -109,6 +119,9 @@ class CellComposerController<TRow> implements CellFormatComposer {
 
   /** A change flashes once: a refetch that repaints the row later is not that live change again. */
   private flashed: unknown;
+
+  /** The row as rendered or derived last. */
+  shown: unknown;
 
   /** The cell's one row-patch subscription: format rules, then content, then the flash. */
   readonly subscribe = (): (() => void) => {
@@ -125,6 +138,11 @@ class CellComposerController<TRow> implements CellFormatComposer {
       }
       this.flashed = change;
     });
+    // This runs after the paint: a patch may have come since the cell read its row.
+    if (this.api.getRow(rowId) !== this.shown) {
+      this.derive();
+      this.inputs.tick?.();
+    }
     return () => {
       unsubscribe();
       this.clearFlash();
@@ -149,6 +167,7 @@ export const useCellFormatComposer = <TRow>({
   messages,
   config,
   row,
+  shape,
   tick,
 }: UseCellFormatComposerInput<TRow>): CellFormatComposer => {
   const controllerRef = useRef<CellComposerController<TRow> | null>(null);
@@ -168,11 +187,13 @@ export const useCellFormatComposer = <TRow>({
     controller.inputs = { rowId, columnId, locale, messages, config, tick };
   }
 
+  if (row !== undefined) controller.shown = row;
+
   const live = config !== undefined || tick !== undefined;
   const { derive, subscribe } = controller;
   useEffect(() => (live ? subscribe() : undefined), [api, subscribe, rowId, columnId, live]);
 
-  useLayoutEffect(derive, [derive, api, rowId, columnId, locale, messages, config, row]);
+  useLayoutEffect(derive, [derive, api, rowId, columnId, locale, messages, config, row, shape]);
 
   return controller;
 };

@@ -10,6 +10,7 @@ import type { FilterExpr, Query, Range } from "../adapter/query";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions, GridApi } from "../grid/grid-api";
+import { getChildRowId } from "../grid/render-row";
 import type { Scheduler } from "../grid/scheduler";
 import { encodePathKey } from "../group-tree/path-key";
 import { childRows } from "../rows/child-rows";
@@ -121,6 +122,10 @@ export class Server {
   readonly opened = new Set<string>();
   /** Requests for the lines of a parent that was collapsed. */
   readonly strays: string[] = [];
+  /** Ids of lines are those of data rows, or of other parents' lines. */
+  clash = false;
+  /** Answers rows to every query, grouped or not. */
+  ignoresGroupBy = false;
   constructor(
     readonly rand: Rand,
     /** Some rows have lines. */
@@ -129,7 +134,7 @@ export class Server {
   linesOf(row: Item): Item[] {
     return Array.from({ length: row.childCount ?? 0 }, (_, i) => ({
       ...row,
-      id: `${row.id}/${i + 1}`,
+      id: !this.clash || i % 3 === 2 ? `${row.id}/${i + 1}` : i % 3 === 0 ? `r${i + 1}` : `x${i}`,
       v: (row.lineValue ?? 0) * 10 + i,
       childCount: 0,
     }));
@@ -205,6 +210,12 @@ export interface Config {
    * and after `applyPending` or a refresh the grid equals the server.
    */
   deferred?: boolean;
+  /**
+   * What apps and servers do against the rules: ids of lines that are those of rows or of other
+   * lines, a `groupBy` that is refused or ignored. And the oracles that the third review of P4 asked
+   * for: a sort leaves the scroll position, a failed refresh leaves the lines.
+   */
+  odd?: boolean;
   initial?: CreateGridOptions<Item>["initialState"];
 }
 
@@ -251,7 +262,7 @@ export const adapterOn = (
     range: Range,
     short: boolean,
   ): GetRowsResponse<Item> => {
-    const groupBy = (q.groupBy ?? []).map((g) => String(g.field));
+    const groupBy = server.ignoresGroupBy ? [] : (q.groupBy ?? []).map((g) => String(g.field));
     const all = server.view(q).filter((r) => path.every((p) => r[p.field as keyof Item] === p.key));
     const page = <T>(
       items: readonly T[],
@@ -323,6 +334,7 @@ export const adapterOn = (
       all,
       (r) => JSON.stringify(r),
       (c) => {
+        if (!c.startsWith("{")) return 0; // it is of a list of groups (`ignoresGroupBy`)
         const last = JSON.parse(c) as Item;
         const i = all.findIndex((r) => cmp(r, last) > 0);
         return i < 0 ? all.length : i;
@@ -452,7 +464,8 @@ export const truth = (server: Server, grid: GridApi<Item>): Want[] => {
           out.push({ id: `detail:${row.id}`, kind: "detail", pos: 0, size: 0 });
         if (!server.opened.has(row.id)) return;
         server.linesOf(row).forEach((line, n, lines) => {
-          out.push({ id: line.id, kind: "line", row: line, pos: n + 1, size: lines.length });
+          const id = getChildRowId(row.id, line.id);
+          out.push({ id, kind: "line", row: line, pos: n + 1, size: lines.length });
         });
       });
       return;
@@ -496,11 +509,13 @@ export const problems = (
   if (server.opened.size > 0) {
     const flat = (grid.getState().groupBy ?? []).length === 0;
     if (!loose && flat && config.count === "exact" && config.pagination === "offset") {
-      // A loaded parent that still has lines: those it was given, or the one status row.
+      // A loaded parent that still has lines: those it was given, with an error row below them when
+      // reading them again failed off display; or the one status row.
       const under = grid
         .getLoadedRowIds()
         .filter((id) => server.opened.has(id) && (grid.getRow(id)!.childCount ?? 0) > 0)
-        .reduce((n, id) => n + (grid.getChildRowsState(id)?.count || 1), 0);
+        .map((id) => grid.getChildRowsState(id))
+        .reduce((n, l) => n + ((l?.count ?? 0) + (l?.status === "error" ? 1 : 0) || 1), 0);
       const rows = want.filter((w) => w.kind === "data").length;
       const shown = grid._displayRows().size();
       if (shown !== rows + under) out.push(`size ${shown}, ${rows} rows and ${under} lines`);
@@ -623,6 +638,7 @@ export const soak = async (
   const pick = <T>(list: readonly T[]): T => list[int(list.length)]!;
   const clock = new Clock();
   let server = new Server(rand, config.lines);
+  server.clash = config.odd === true;
   server.seed(config.rows, config.regions, config.accounts);
   let calm = !config.faults;
   /** A request failed: its block may be outside the visible rows, where nothing offers a retry. */
@@ -697,7 +713,41 @@ export const soak = async (
       duplicate = false;
     });
   }
+  /** Open parents whose lines were read: a request that fails must not take them away. */
+  const hadLines = new Set<string>();
+  /** A sort on its way: where the user was. */
+  let sorted: { readonly from: string; readonly top: number; readonly rows: unknown } | undefined;
+  const oddChecks = (): void => {
+    for (const id of hadLines) if (!server.opened.has(id)) hadLines.delete(id);
+    for (const id of server.opened) {
+      const lines = grid.getChildRowsState(id);
+      if (lines === undefined) continue;
+      if (lines.count > 0) hadLines.add(id);
+      else if (lines.status === "error" && hadLines.has(id))
+        fail(`the lines of ${id} went when reading them again failed`);
+      else if (lines.status === "ready") hadLines.delete(id);
+    }
+  };
+  /** At the publication that brings the sorted rows; later ones may follow rows above the window. */
+  const sortCheck = (): void => {
+    if (!sorted) return;
+    const { queryState, viewport, rows } = grid.getSnapshot();
+    if (rows === sorted.rows) return;
+    if (queryState.kind === "success" && queryState.viewQueryKey !== sorted.from) {
+      const last = Math.max(0, grid._displayRows().size() * ROW - viewport.containerHeight);
+      // Past the end it goes to the end. Lines (5 at most) and detail rows count for it once their
+      // parents are loaded, which may be after the sort was published.
+      const open = server.opened.size * 5 + (grid.getState().expandedDetail ?? []).length;
+      const { scrollTop } = viewport;
+      const atEnd = scrollTop < sorted.top && scrollTop <= last && scrollTop >= last - open * ROW;
+      if (scrollTop !== sorted.top && !atEnd)
+        fail(`a sort moved the scroll position from ${sorted.top} to ${scrollTop}, last ${last}`);
+      sorted = undefined;
+    }
+  };
+  if (config.odd) grid.subscribe(sortCheck);
   const always = (): void => {
+    if (config.odd) oddChecks();
     if (server.strays.length > 0) fail(`lines asked for while collapsed: ${server.strays.join()}`);
     const ids = grid.getSnapshot().rows.map((r) => r.rowId);
     if (new Set(ids).size !== ids.length) fail("a row id is in the window twice");
@@ -935,6 +985,7 @@ export const soak = async (
     revalidate: () => void grid.refresh(),
     reset() {
       grid.refresh({ mode: "reset" });
+      hadLines.clear();
       loose = false;
     },
     invalidate: () => void grid.invalidate("soak"),
@@ -1079,7 +1130,9 @@ export const soak = async (
     adapter() {
       server.observers.clear();
       server = new Server(rand, config.lines);
+      server.clash = config.odd === true;
       server.seed(config.rows, config.regions, config.accounts);
+      hadLines.clear();
       silent = false;
       grid.setAdapter(adapterOn(server, config, clock, net, log));
     },
@@ -1102,6 +1155,31 @@ export const soak = async (
     linesRetry() {
       for (const row of grid.getSnapshot().rows)
         if (row.kind === "child" && row.status === "error") grid.retryChildren(row.parentRowId);
+    },
+    /** A sort with nothing else going on: the rows change, the scroll position does not. */
+    async sortOnly() {
+      const { queryState, rows } = grid.getSnapshot();
+      if (queryState.kind !== "success" || onTheWay > 0) return;
+      sorted = { from: queryState.viewQueryKey, top: grid.getScroll().top, rows };
+      grid.setSort([
+        { field: pick(["n", "account"]) as "n", direction: pick(["asc", "desc"]) },
+        { field: "region", direction: pick(["asc", "desc"]) },
+      ]);
+      await clock.run(400, always);
+      sorted = undefined;
+    },
+    /** Refused: the view stays as it is, and expanding its groups asks for nothing by itself. */
+    async groupByNothing() {
+      if (grid.setGroupBy([{ field: "nope" as "region" }]).ok) fail("grouped by an unknown field");
+      if (isGrouped()) return;
+      const all = rand() < 0.7;
+      if (all) grid.expandAllGroups();
+      else grid.setGroupExpansion(['group:region:string:"R0001"']);
+    },
+    /** For a while the server ignores `groupBy`. */
+    flatAnswers() {
+      server.ignoresGroupBy = true;
+      failed = true; // what was asked meanwhile needs a retry or a refresh
     },
     /** The parent says that it has another number of lines. */
     pushCount() {
@@ -1128,6 +1206,7 @@ export const soak = async (
       if (!row) return;
       server.rows[server.rows.indexOf(row)] = { ...row, lineValue: int(100) };
       grid.invalidateRow(row.id);
+      hadLines.delete(row.id);
     },
     applyPending: () => void applyPending(),
     /** The user switches the live mode; back in `apply` nothing waits. */
@@ -1238,6 +1317,13 @@ export const soak = async (
           ["repeated", 4],
         ] as [string, number][])
       : []),
+    ...(config.odd
+      ? ([
+          ["sortOnly", 6],
+          ["groupByNothing", 3],
+          ["flatAnswers", 2],
+        ] as [string, number][])
+      : []),
     ...(config.lines
       ? ([
           ["lines", 14],
@@ -1296,6 +1382,10 @@ export const soak = async (
   };
   const check = async (): Promise<void> => {
     calm = true;
+    if (server.ignoresGroupBy) {
+      await quiet(); // wrong answers are no reason to go on asking
+      server.ignoresGroupBy = false;
+    }
     if (failed) {
       if (rand() < 0.5) {
         await quiet();

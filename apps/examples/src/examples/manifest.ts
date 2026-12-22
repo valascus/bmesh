@@ -11,8 +11,10 @@ import { FilteringExample } from "./filtering";
 import { GroupingExample } from "./grouping";
 import { HeadlessUnstyledExample } from "./headless-unstyled";
 import { InteractionsExample } from "./interactions";
+import { ItemsExample } from "./items";
 import { LiveExample } from "./live";
 import { MultiGridExample } from "./multi-grid";
+import { NestedGridsExample } from "./nested-grids";
 import { PerfMemoryExample } from "./perf-memory";
 import { PerfFinanceSplitExample, PerfFinanceSplitGroupedExample } from "./perf-finance-split";
 import { FinanceExample } from "./finance";
@@ -64,6 +66,13 @@ export const examples: ExampleManifest = [
     summary: "Tree rows loaded through adapter.getChildren, with loading, retry and keyboard.",
     usesBatteries: true,
     component: ChildRowsExample,
+  },
+  {
+    id: "nested-grids",
+    title: "Nested grids",
+    summary: "A grid inside a detail row of another grid, both with child rows.",
+    usesBatteries: true,
+    component: NestedGridsExample,
   },
   {
     id: "conditional",
@@ -134,6 +143,14 @@ export const examples: ExampleManifest = [
     summary: "Keyboard navigation, focus management, and cell activation.",
     usesBatteries: true,
     component: InteractionsExample,
+  },
+  {
+    id: "items",
+    title: "Items page skeleton",
+    summary:
+      "Root with toolbar, chips and bulk bar, a banner row, density and look, and an open-row panel.",
+    usesBatteries: true,
+    component: ItemsExample,
   },
   {
     id: "export",

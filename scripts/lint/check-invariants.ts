@@ -40,10 +40,9 @@ export const GUARDED_FAMILIES = [
  * that turns the placeholder into a real test. The list must be empty when P2 exits.
  */
 export const PENDING_TODO_IDS: ReadonlySet<string> = new Set([
-  // P2 stream (a): render layer
-  // P2 stream (b): parts, geometry
+  // React Compiler with zero bailouts: the files that still bail out are listed in
+  // packages/react/src/hooks/use-grid-api.compiler.test.ts.
   "T-LC-07",
-  // P2 stream (c): keyboard
 ]);
 
 const FAMILIES = GUARDED_FAMILIES.join("|");

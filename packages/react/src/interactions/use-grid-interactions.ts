@@ -25,6 +25,7 @@ import {
   createFocusController,
   GROUP_TOGGLE,
   targetOfElement,
+  targetsEqual,
   type FocusControllerRuntime,
 } from "./focus-controller";
 import {
@@ -107,6 +108,8 @@ const MOVE_REASSERT_LIMIT_MS = 1_000;
 
 /** Inner controls of a cell (also counted when forced to `tabIndex=-1`). */
 const INNER_CONTROL = "a[href],button,input,select,textarea,[data-bmesh-interactive]";
+/** The controls that widget mode reaches: a chevron acts for its cell instead. */
+const WIDGET_CONTROL = `:is(${INNER_CONTROL}):not(${GROUP_TOGGLE})`;
 const EDITOR = "[data-bmesh-editor]";
 const MENU = '[role="menu"],[role="dialog"],[role="listbox"]';
 
@@ -712,7 +715,7 @@ export const createGridInteractions = <TRow>(
           target.kind === "cell" && rowKind === "data" && editSeamsOf(api).hasController()
             ? editSeamsOf(api).canEdit(target.rowId, target.columnId)
             : false,
-        innerControls: cellElement?.querySelectorAll(INNER_CONTROL).length ?? 0,
+        innerControls: cellElement?.querySelectorAll(WIDGET_CONTROL).length ?? 0,
         treeToggle: cellElement?.querySelector("[data-bmesh-tree-toggle]") != null,
         expanded:
           renderRow?.kind === "data" && renderRow.tree !== undefined
@@ -974,7 +977,10 @@ export const createGridInteractions = <TRow>(
         hadFocus = true;
         const element = asElement(event.target);
         if (element === null) return;
+        const before = focus.active();
         const target = focus.adopt(element);
+        // Someone moved the focus while a far row was awaited: the keys go on from here.
+        if (target !== undefined && !targetsEqual(before, target)) dropMove();
         if (target?.kind === "cell") {
           const focused = api.getSnapshot().focusedCell;
           if (focused?.rowId !== target.rowId || focused.columnId !== target.columnId) {

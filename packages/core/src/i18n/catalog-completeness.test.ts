@@ -58,6 +58,8 @@ const isStringLike = (node: ts.Node): node is ts.StringLiteral | ts.NoSubstituti
 const KEY_CONSUMERS = new Set([
   "resolveMessage",
   "formatMessage",
+  "resolveGridMessage",
+  "formatGridMessage",
   "formatApiMessage",
   "readMessage",
   "message",

@@ -13,7 +13,17 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { act, cleanup, render } from "@testing-library/react";
 import { useLayoutEffect, useState } from "react";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  onTestFinished,
+} from "vitest";
 import { createGrid, interactionOf, type GridApi } from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
 import { columnBudgetFor, mainPrefixOf, visibleColumnRange } from "../components/horizontal-window";
@@ -868,6 +878,10 @@ describe("P2 render layer gates (INV-9)", () => {
     const idle: (() => void)[] = [];
     vi.stubGlobal("requestIdleCallback", (callback: () => void) => idle.push(callback));
     vi.stubGlobal("cancelIdleCallback", (handle: number) => (idle[handle - 1] = () => {}));
+    // The clock stands still: after a second without a pause the fill stops waiting for idle time,
+    // and a busy machine takes that long here.
+    const clock = vi.spyOn(performance, "now").mockReturnValue(performance.now());
+    onTestFinished(() => clock.mockRestore());
     const ctx = await mount();
     const columns = ctx.api().getSnapshot().columnLayout.visibleMain.length;
     const cellCounts = (): number[] =>
@@ -906,6 +920,10 @@ describe("P2 render layer gates (INV-9)", () => {
     const idle: (() => void)[] = [];
     vi.stubGlobal("requestIdleCallback", (callback: () => void) => idle.push(callback));
     vi.stubGlobal("cancelIdleCallback", (handle: number) => (idle[handle - 1] = () => {}));
+    // The clock stands still: after a second without a pause the fill stops waiting for idle time,
+    // and a busy machine takes that long here.
+    const clock = vi.spyOn(performance, "now").mockReturnValue(performance.now());
+    onTestFinished(() => clock.mockRestore());
     let ran = 0;
     const slices = async (count: number): Promise<void> => {
       for (let i = 0; i < count && ran < idle.length; i += 1) {
@@ -977,6 +995,10 @@ describe("P2 render layer gates (INV-9)", () => {
     const idle: (() => void)[] = [];
     vi.stubGlobal("requestIdleCallback", (callback: () => void) => idle.push(callback));
     vi.stubGlobal("cancelIdleCallback", (handle: number) => (idle[handle - 1] = () => {}));
+    // The clock stands still: after a second without a pause the fill stops waiting for idle time,
+    // and a busy machine takes that long here.
+    const clock = vi.spyOn(performance, "now").mockReturnValue(performance.now());
+    onTestFinished(() => clock.mockRestore());
     const ctx = await mount();
     await act(async () => {
       scrollTo(5_600, 0);

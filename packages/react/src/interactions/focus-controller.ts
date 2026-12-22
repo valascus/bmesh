@@ -358,7 +358,10 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
         stop.querySelectorAll<HTMLElement>(
           NESTED_FOCUSABLE.replace(',[tabindex]:not([tabindex="-1"])', ",[tabindex]"),
         ),
-      ).find((element) => element !== stop && !element.hasAttribute("disabled"));
+      ).find(
+        (element) =>
+          element !== stop && !element.hasAttribute("disabled") && !element.matches(GROUP_TOGGLE),
+      );
       if (control === undefined) return false;
       widget = true;
       control.focus();

@@ -1,7 +1,7 @@
 import { useMemo, useReducer, useRef, useState } from "react";
 import type { ActionContext, GridApi, RowAction } from "@bmesh/core";
 import { resolveRowActionState } from "@bmesh/core";
-import { useGridMessages } from "../i18n/use-grid-messages";
+import { useOwnMessages } from "../i18n/use-grid-messages";
 import { createActionRunner } from "../interactions/action-runner";
 import { runRowActionWithConfirm, type RequestConfirm } from "../interactions/run-row-action";
 
@@ -42,7 +42,7 @@ export const ActionsCell = <TRow,>({
 }: ActionsCellProps<TRow>) => {
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const [open, setOpen] = useState(false);
-  const format = useGridMessages<TRow>(api);
+  const format = useOwnMessages<TRow>(api);
   // Actions whose confirm dialog is currently open but not yet resolved. The runner only tracks
   // pending state once onClick is invoked (after confirm), so a separate guard is needed to stop a
   // second click from opening a second dialog.

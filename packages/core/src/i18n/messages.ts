@@ -12,7 +12,8 @@ export type BMeshMessageValue = string | CldrVariantRecord;
 
 export type BMeshMessages = Readonly<Record<string, BMeshMessageValue>>;
 
-export const defaultMessages = {
+/** The messages that the grid itself uses: all that a grid without the other packages bundles. */
+export const gridMessages = {
   // Live-region announcements (react: live-announcements.ts).
   "grid.loading": "Loading rows",
   "grid.loadedRows": { one: "{rowCount} row loaded", other: "{rowCount} rows loaded" },
@@ -41,6 +42,40 @@ export const defaultMessages = {
   },
   "grid.bulkActionRunNoCount": "{label} applied to selected rows",
 
+  // Group rows (react: group-row.tsx).
+  "bmesh.tree.show": "Show the {count} lines of {label}",
+  "bmesh.tree.hide": "Hide the {count} lines of {label}",
+  "bmesh.tree.loading": "Loading lines",
+  "bmesh.tree.error": "Lines could not be loaded",
+  "bmesh.tree.empty": "No lines",
+  "bmesh.group.expand": "Show {label}",
+  "bmesh.group.collapse": "Hide {label}",
+  "bmesh.group.label": "{header}: {value}",
+  "bmesh.group.empty": "(empty)",
+  "bmesh.group.select": "Select the {count} items in {label}",
+  "bmesh.group.itemCount": { one: "{count} item", other: "{count} items" },
+
+  // Header cell and row actions (react: header-cell.tsx, actions-cell.tsx).
+  "bmesh.header.sortPriority": "Sort priority {position}",
+  "bmesh.header.resize": "Resize {label}",
+  "bmesh.actions.more": "More actions",
+  "bmesh.actions.moreFor": "More actions: {rowName}",
+  "grid.rowNameFallback": "item without a reference",
+
+  // Body states and footer (react: slots.tsx, parts.tsx).
+  "bmesh.state.retry": "Try again",
+  "bmesh.state.noRows": "No rows match.",
+  "bmesh.state.clearFilters": "Clear filters",
+  "footer.count": { one: "{count} row", other: "{count} rows" },
+
+  // Row-action warnings (react: action-runner.ts, use-confirm-dialog-state.ts).
+  "bmesh.action.failed": 'Action "{actionId}" failed.',
+  "bmesh.action.confirmDismissed":
+    'Action "{actionId}" was dismissed because its target row was removed.',
+} as const satisfies Record<string, BMeshMessageValue>;
+
+/** The messages of the packages around the grid. */
+const uiMessages = {
   // Toolbar + filter UI (base-ui: filter-messages.ts).
   "toolbar.label": "Grid toolbar",
   "filter.op.eq": "Equals",
@@ -79,37 +114,6 @@ export const defaultMessages = {
   "bmesh.columnMenu.unpin": "Unpin",
   "bmesh.columnMenu.hide": "Hide column",
   "bmesh.columnMenu.autosize": "Autosize column",
-
-  // Group rows (react: group-row.tsx).
-  "bmesh.tree.show": "Show the {count} lines of {label}",
-  "bmesh.tree.hide": "Hide the {count} lines of {label}",
-  "bmesh.tree.loading": "Loading lines",
-  "bmesh.tree.error": "Lines could not be loaded",
-  "bmesh.tree.empty": "No lines",
-  "bmesh.group.expand": "Show {label}",
-  "bmesh.group.collapse": "Hide {label}",
-  "bmesh.group.label": "{header}: {value}",
-  "bmesh.group.empty": "(empty)",
-  "bmesh.group.select": "Select the {count} items in {label}",
-  "bmesh.group.itemCount": { one: "{count} item", other: "{count} items" },
-
-  // Header cell and row actions (react: header-cell.tsx, actions-cell.tsx).
-  "bmesh.header.sortPriority": "Sort priority {position}",
-  "bmesh.header.resize": "Resize {label}",
-  "bmesh.actions.more": "More actions",
-  "bmesh.actions.moreFor": "More actions: {rowName}",
-  "grid.rowNameFallback": "item without a reference",
-
-  // Body states and footer (react: slots.tsx, parts.tsx).
-  "bmesh.state.retry": "Try again",
-  "bmesh.state.noRows": "No rows match.",
-  "bmesh.state.clearFilters": "Clear filters",
-  "footer.count": { one: "{count} row", other: "{count} rows" },
-
-  // Row-action warnings (react: action-runner.ts, use-confirm-dialog-state.ts).
-  "bmesh.action.failed": 'Action "{actionId}" failed.',
-  "bmesh.action.confirmDismissed":
-    'Action "{actionId}" was dismissed because its target row was removed.',
 
   // Bulk toolbar, selection banner, confirm dialog (base-ui).
   "bmesh.bulk.label": "Bulk actions",
@@ -163,6 +167,11 @@ export const defaultMessages = {
   },
 } as const satisfies Record<string, BMeshMessageValue>;
 
+/** The English catalog. */
+export const defaultMessages: typeof gridMessages & typeof uiMessages =
+  /* @__PURE__ */ Object.assign({}, gridMessages, uiMessages);
+
+export type GridMessageKey = keyof typeof gridMessages;
 export type BMeshMessageKey = keyof typeof defaultMessages;
 
 export const BMESH_MESSAGE_KEYS = /* @__PURE__ */ Object.keys(
