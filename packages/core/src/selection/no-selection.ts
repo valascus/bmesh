@@ -38,6 +38,7 @@ export const noSelection: SelectionModel = {
       start: nothing,
       halt: nothing,
       countsStale: nothing,
+      announced: nothing,
       noteRows: nothing,
       notePatch: nothing,
       noteGroups: nothing,

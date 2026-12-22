@@ -66,6 +66,9 @@ const IDS_PER_REQUEST = 500;
 /** A failed `resolve-paths` is asked again after 1 s, then after twice as long each time, up to this. */
 const MAX_RETRY_MS = 30_000;
 
+/** A range that has no answer by then is given up: bulk actions wait for it. */
+const RANGE_TIMEOUT_MS = 30_000;
+
 type Source = SelectionChangeEvent<unknown>["source"];
 
 export interface SelectionCount {
@@ -139,6 +142,8 @@ export interface ScopedSelectionStore<TRow> extends SelectionStore<TRow> {
   /** Rows of the view that a request returned; `scope`: the group they are in. */
   noteRows(rows: readonly TRow[], scope?: PathKey): void;
   notePatch(patch: LivePatch<TRow>): void;
+  /** What the adapter says, when it says it: the ranges being read depend on it. */
+  announced(patch?: LivePatch<TRow>): void;
   /** The groups of `scope` that a request returned: re-reads the rule counts (E-68). */
   noteGroups(scope: PathKey, groups: readonly PathKey[]): void;
   /** Reads the selection of a saved state; a `validation` error when it is not understood. */
@@ -199,10 +204,9 @@ const createSelectionStore = <TRow>(
   let cancelTimer: (() => void) | undefined;
   /** The query of the time when the Shift anchor was set, and where its row was, if it was loaded. */
   let anchored: { readonly queryKey: string; readonly slot: ReturnType<typeof slotOf> } | undefined;
-  /** The Shift-range being resolved. */
-  let range:
-    | { readonly abort: AbortController; readonly heard: RangeRun<TRow>["heard"] }
-    | undefined;
+  /** The ranges being read, and the one of the last gesture. */
+  const runs = new Set<RangeRun<TRow>>();
+  let gesture: RangeRun<TRow> | undefined;
 
   const get = (): Selection<TRow> => store.getSnapshot().selection;
   const has = (id: string, { include, exclude } = get()): boolean =>
@@ -324,11 +328,6 @@ const createSelectionStore = <TRow>(
     if (store.getSnapshot().rangeResolving === rangeResolving) return;
     store.update((s) => ({ ...s, rangeResolving }));
   };
-  const stopRange = (): void => {
-    range?.abort.abort();
-    range = undefined;
-    setRanging(false);
-  };
   const slotOf = (id: string): Pick<RangeEndpoint, "scope" | "offset"> | undefined => {
     if (query.isGrouped()) return groupTree.tree().slotOfRow(id);
     const at = fetch.cache.locate(id).at(-1);
@@ -343,29 +342,35 @@ const createSelectionStore = <TRow>(
     const slot = slotOf(rowId);
     return slot && { rowId, queryKey: query.rowKey(), ...slot };
   };
-  const startRange = (signal?: AbortSignal): RangeRun<TRow> => {
-    stopRange();
+  const startRange = (forGesture: boolean, signal?: AbortSignal): RangeRun<TRow> => {
     const abort = new AbortController();
-    const heard: RangeRun<TRow>["heard"] = new Map();
-    const own = (range = { abort, heard });
-    const rows: [readonly TRow[], number][] = [];
-    const end = (): void => {
-      if (range === own) stopRange();
-    };
-    if (signal?.aborted) end();
-    signal?.addEventListener("abort", end, { once: true });
-    return {
+    let stopTimer: (() => void) | undefined;
+    const run: RangeRun<TRow> = {
       signal: abort.signal,
-      heard,
-      rows,
-      wait: () => setRanging(range === own),
-      end,
+      error: undefined,
+      heard: new Map(),
+      gone: new Set(),
+      broken: false,
+      rows: [],
+      wait() {
+        const late = (): void => run.end(gridError("network", "The adapter did not answer."));
+        stopTimer = deps.tasks.after(RANGE_TIMEOUT_MS, late);
+        if (forGesture) setRanging(true);
+      },
+      end(error = gridError("aborted", "The range was given up.")) {
+        if (!runs.delete(run)) return;
+        run.error = error;
+        stopTimer?.();
+        abort.abort();
+        if (gesture !== run) return;
+        gesture = undefined;
+        setRanging(false);
+      },
       select(ids, on, from, next = from?.rowId) {
-        range = undefined; // done: the change below is its own
+        run.end(); // done: the change below is its own
         const refs = ids
           .filter(({ id }) => isRow(id))
-          // A row that was heard of may be in another group by now.
-          .map(({ id, parent }) => ({ id, parent: pathOf(id) ?? (heard.has(id) ? null : parent) }));
+          .map(({ id, parent }) => ({ id, parent: pathOf(id) ?? parent }));
         if (next !== from?.rowId) setAnchor(next!);
         const input = {
           anchorId: from?.rowId ?? next!,
@@ -374,15 +379,26 @@ const createSelectionStore = <TRow>(
           targetState: on,
         };
         write(applyRange(get(), input, policy.rangeMode), "api", next);
-        for (const [answer, since] of rows) {
-          noteAnswer(
-            answer.filter((row) => !heard.has(ctx.getRowId(row))),
-            since,
-          );
+        for (const [answer, since] of run.rows) {
+          const unheard = answer.filter((row) => !run.heard.has(ctx.getRowId(row)));
+          noteAnswer(unheard, since);
         }
         if (query.isGrouped() || needsMaterialisation(get())) placeAll();
       },
     };
+    if (forGesture) {
+      gesture?.end();
+      gesture = run;
+    }
+    runs.add(run);
+    if (signal?.aborted) run.end();
+    signal?.addEventListener("abort", () => run.end(), { once: true });
+    return run;
+  };
+  /** A change of one of these fields can change which rows are in the view, or their order. */
+  const shapesView = (fields: readonly string[]): boolean => {
+    const key = query.rowKey();
+    return !key.includes("|c=|") || fields.some((field) => key.slice(3).includes(field));
   };
 
   // ─── Count (INV-7) ───────────────────────────────────────────────────────────
@@ -408,7 +424,7 @@ const createSelectionStore = <TRow>(
 
   // ─── Requests ────────────────────────────────────────────────────────────────
   const restartRequests = (): void => {
-    stopRange();
+    for (const run of runs) run.end();
     requests.abort();
     requests = new AbortController();
   };
@@ -510,7 +526,7 @@ const createSelectionStore = <TRow>(
     added?: number,
   ): void => {
     // The newest gesture counts; a live patch is none.
-    if (source !== "patch") stopRange();
+    if (source !== "patch") gesture?.end();
     const { selection: previous, selectionAnchorId: anchorId } = store.getSnapshot();
     const same = selectionsEqual(previous, next);
     if (same && selectionAnchorId === anchorId) return;
@@ -650,7 +666,24 @@ const createSelectionStore = <TRow>(
       owed = [];
     },
     halt: restartRequests,
+    announced(patch) {
+      for (const run of runs) {
+        if (!patch || patch.kind === "group-update") run.broken = true;
+        else if (patch.kind === "row-delete") run.gone.add(patch.rowId);
+        else {
+          const { rowId } = patch;
+          let shapes = true;
+          if (patch.kind === "cell-update") shapes = shapesView([patch.field]);
+          else if (patch.kind === "row-update") {
+            const [now, before] = [patch.row, patch.previousRow ?? {}] as Record<string, unknown>[];
+            shapes = shapesView(Object.keys(now!).filter((key) => now![key] !== before![key]));
+          }
+          run.heard.set(rowId, shapes || run.heard.get(rowId) === true);
+        }
+      }
+    },
     countsStale(heard) {
+      if (!heard) self.announced();
       outdate();
       staleAt = clock;
       if (!heard) {
@@ -698,7 +731,6 @@ const createSelectionStore = <TRow>(
         return;
       }
       const { rowId, kind } = patch;
-      range?.heard.set(rowId, kind);
       if (kind === "row-insert" || kind === "row-delete") {
         outdate();
         if (!query.isGrouped()) ask();
@@ -811,6 +843,7 @@ const createSelectionStore = <TRow>(
       return slot && anchored && { rowId: rowId!, queryKey: anchored.queryKey, ...slot };
     },
     startRange,
+    cancelRange: () => gesture?.end(),
     prune(missing, since) {
       const ids = missing.filter((id) => get().include.has(id) && known.get(id)!.rowAt <= since);
       if (ids.length === 0) return;

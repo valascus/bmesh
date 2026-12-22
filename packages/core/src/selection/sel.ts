@@ -273,6 +273,13 @@ const editIds = <TRow>(
   return build({ ...s, ...ids, range });
 };
 
+/** The range layer of `s` with another memory of what was before it. */
+const withPrior = <TRow>(
+  { range }: Selection<TRow>,
+  change: (own: readonly [string, SelectionIdEntry]) => (readonly [string, SelectionIdEntry])[],
+): SelectionRangeLayer | undefined =>
+  range && { ...range, prior: new Map([...range.prior].flatMap(change)) };
+
 const sortedKeys = <K extends string>(map: ReadonlyMap<K, unknown>): K[] => [...map.keys()].sort();
 
 // FilterExpr construction with constant folding (`true`/`false` stand for the empty and/or).
@@ -731,7 +738,7 @@ export const repathIds = <TRow>(
       for (const [id, path] of paths)
         for (const ids of [include, exclude]) if (ids.has(id)) ids.set(id, path);
     },
-    s.range,
+    withPrior(s, ([id, own]) => [[id, paths.has(id) ? { ...own, path: paths.get(id)! } : own]]),
   );
 
 /**
@@ -741,8 +748,6 @@ export const repathIds = <TRow>(
  */
 export const removeIds = <TRow>(s: Selection<TRow>, ids: Iterable<string>): Selection<TRow> => {
   const gone = new Set(ids);
-  const { range } = s;
-  const prior = new Map([...(range?.prior ?? [])].filter(([id]) => !gone.has(id)));
   return editIds(
     s,
     ({ include, exclude }) => {
@@ -751,7 +756,7 @@ export const removeIds = <TRow>(s: Selection<TRow>, ids: Iterable<string>): Sele
         exclude.delete(id);
       }
     },
-    range && { ...range, prior },
+    withPrior(s, (own) => (gone.has(own[0]) ? [] : [own])),
   );
 };
 

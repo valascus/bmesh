@@ -102,11 +102,14 @@ export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<
   inlineChildren(pathKey: PathKey): GroupChildren<TRow> | "outdated" | undefined;
   /** The group row at a path key (`undefined` for the root or an unknown group). */
   group(pathKey: PathKey): GroupRow<TRow> | undefined;
-  /** A group that a child query of `parent` returned, as it would be on display (not kept). */
-  child(
+  /**
+   * Groups that child queries return, as they would be on display with what is open now, also when
+   * that changes later. Nothing is kept.
+   */
+  child(): (
     parent: GroupRow<TRow> | undefined,
     group: GroupRow<TRow>,
-  ): { readonly group: GroupRow<TRow>; readonly pathKey: PathKey; readonly open: boolean };
+  ) => { readonly group: GroupRow<TRow>; readonly pathKey: PathKey; readonly open: boolean };
   /** The list that holds this group is loaded and up to date, and so are its counts. */
   isListed(pathKey: PathKey): boolean;
   /** True when the scope or one of its ancestors is collapsed. */
@@ -190,8 +193,7 @@ export const createGroupTreeController = <TRow>(
   let tree = createTree();
 
   // ─── Expansion ───────────────────────────────────────────────────────────────
-  const defaultAt = (level: number): ExpansionDefault => {
-    const { defaults } = tree.getExpansion();
+  const defaultAt = (level: number, { defaults } = tree.getExpansion()): ExpansionDefault => {
     return defaults[Math.min(level, defaults.length - 1)] ?? "collapsed";
   };
   const hasExpandedDefault = (defaults: readonly ExpansionDefault[]): boolean =>
@@ -569,14 +571,17 @@ export const createGroupTreeController = <TRow>(
       return inline && (freshInline.has(pathKey) ? inline : "outdated");
     },
     group: (pathKey) => groups.get(pathKey),
-    child(parent, raw) {
-      const group = adopt(parent, raw);
+    child() {
       const { expandedGroups, collapsedGroups } = expansion;
-      const open =
-        defaultAt(group.level) === "expanded"
-          ? !collapsedGroups?.includes(group.id)
-          : expandedGroups.includes(group.id);
-      return { group, pathKey: pathKeyOf(group), open };
+      const then = tree.getExpansion();
+      return (parent, raw) => {
+        const group = adopt(parent, raw);
+        const open =
+          defaultAt(group.level, then) === "expanded"
+            ? !collapsedGroups?.includes(group.id)
+            : expandedGroups.includes(group.id);
+        return { group, pathKey: pathKeyOf(group), open };
+      };
     },
     isListed: (pathKey) => tree.listOf(pathKey)?.state === "ready",
     isHidden(pathKey) {

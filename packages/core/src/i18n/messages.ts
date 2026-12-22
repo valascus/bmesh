@@ -31,12 +31,12 @@ export const gridMessages = {
   },
   "grid.allMatchingSelected": "All matching rows selected",
   "grid.rangeSelected": { one: "{cellCount} cell selected", other: "{cellCount} cells selected" },
-  "grid.rangeResolving": "Selecting rows…",
+  "grid.rangeResolving": "Selecting rows… Press Esc to cancel.",
   "grid.rangeCapped": {
     one: "The range was limited to {rowCount} row",
     other: "The range was limited to {rowCount} rows",
   },
-  "grid.rangeFailed": "The range was not selected. Try again.",
+  "grid.rangeFailed": "The range was not selected.",
   "grid.copiedCells": { one: "Copied {cellCount} cell", other: "Copied {cellCount} cells" },
   "grid.copiedCellsWithSkipped": {
     one: "Copied {cellCount} cells; skipped {skippedRowCount} non-data row",

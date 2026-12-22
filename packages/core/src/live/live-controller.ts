@@ -37,6 +37,8 @@ export interface LiveControllerDeps<TRow> {
   readonly projection: LiveProjection;
   /** Rows kept outside the cache (selected ids, the open row): every patch reaches them. */
   notePatch(patch: LivePatch<TRow>): void;
+  /** The adapter has just said something, before the queue; without a patch anything may be different. */
+  announced(patch?: LivePatch<TRow>): void;
   readonly store: {
     notifyCell(rowId: string, columnId: string): void;
     notifyRow(rowId: string): void;
@@ -215,6 +217,7 @@ export const createLiveController = <TRow>(
       const observer: PatchObserver<TRow> = {
         onPatches: (patches) => {
           for (const p of patches) {
+            deps.announced(p);
             // At once, and again from the queue (an older answer may land before): an invalidate or a
             // stop drops the queue, and the rows kept outside the view may not be read again.
             if (isValuePatch(p)) deps.notePatch(p);
@@ -222,6 +225,7 @@ export const createLiveController = <TRow>(
           }
         },
         onInvalidate: (reason) => {
+          deps.announced();
           patchQueue.enqueueInvalidate(reason ?? "adapter-invalidate");
         },
       };

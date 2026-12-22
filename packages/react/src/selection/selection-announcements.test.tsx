@@ -88,7 +88,7 @@ describe("what is announced about the selection", () => {
     await act(async () => fail());
     await settle(400);
     expect(grid.hasAttribute("data-bmesh-ranging")).toBe(false);
-    expect(said(container)).toContain("The range was not selected. Try again.");
+    expect(said(container)).toContain("The range was not selected.");
     expect([...api.getSelection().include.keys()]).toEqual(["r0"]);
     api.destroy();
   });

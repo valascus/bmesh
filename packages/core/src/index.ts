@@ -391,7 +391,7 @@ export type {
 export { Sel, unionSelections } from "./selection/sel";
 export { toggleGroupSelection } from "./selection/group-selection";
 export { materialiseSelection } from "./selection/materialise";
-export { rangeEndpoint, resolveRange, selectRange } from "./selection/range-resolver";
+export { cancelRange, rangeEndpoint, resolveRange, selectRange } from "./selection/range-resolver";
 export type {
   RangeCapReason,
   RangeEndpoint,

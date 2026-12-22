@@ -45,7 +45,7 @@ describe("BMeshBulkToolbar", () => {
     rerender(<BMeshBulkToolbar context={bar({ count: 98, precision: "approximate" })} />);
     expect(screen.getByText("About 98 selected")).toBeTruthy();
     rerender(<BMeshBulkToolbar context={bar({ resolving: true })} />);
-    expect(screen.getByText("Selecting rows…")).toBeTruthy();
+    expect(screen.getByText("Selecting rows… Press Esc to cancel.")).toBeTruthy();
   });
 
   it("marks a bulk action button aria-busy and disabled while it is pending", () => {

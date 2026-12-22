@@ -2,8 +2,8 @@
  * Shift-range (master plan §7.5, §8.4.4, D-12): the rows between two rows on display, loaded or not.
  *
  * What is on display is read at the gesture, in one step; only its gaps are asked for. An answer about
- * a gap counts when it still fits between the rows around it (DV-05-34): the list may have changed on
- * the way, and a row that the user did not cover must never be selected.
+ * a gap counts only when it can be nothing else than what was there at the gesture (DV-05-34): the
+ * list may have changed on the way, and a row that the user did not cover must never be selected.
  *
  * Functions, not `GridApi` methods, like the others of the selection: a grid that does not import them
  * does not bundle them (DV-05-6).
@@ -11,7 +11,7 @@
 import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import { countOf, itemsOf } from "../fetch/short-page";
 import type { GridApi } from "../grid/grid-api";
-import { buildGroupScopeFilter, remainingGroupClauses } from "../grid/group-scope";
+import { scopedGroupQuery } from "../grid/group-scope";
 import type { GroupRow } from "../grouping/group-rows";
 import { ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
 import type { SelectionIdRef } from "./sel";
@@ -57,8 +57,8 @@ export type RangeResult =
   | { readonly status: "stale-anchor" }
   | { readonly status: "error"; readonly error: GridError };
 
-/** Gaps that one range asks for; with more it ends there. */
-const MAX_GAPS = 100;
+/** Requests that one read of a range may take; it ends before the gap that needs more. */
+const MAX_REQUESTS = 100;
 
 /** Slots of one list that are not loaded: rows of a group, or groups. */
 interface Gap<TRow> {
@@ -88,7 +88,7 @@ type Part<TRow> = SelectionIdRef | Gap<TRow>;
 /** What is between the ends, from the anchor on. */
 interface Walk<TRow> {
   readonly parts: readonly Part<TRow>[];
-  readonly gaps: number;
+  readonly gaps: boolean;
   readonly up: boolean;
   readonly capped: RangeCapReason | undefined;
 }
@@ -97,7 +97,6 @@ const STALE = { status: "stale-anchor" } as const;
 const failed = (error: GridError) => ({ status: "error", error }) as const;
 const changed = () =>
   failed(gridError("adapter", "The rows changed while the range was being read."));
-const aborted = () => failed(gridError("aborted", "The range was given up."));
 /** Stands for the rest of a range that cannot be read. */
 const CUT: SelectionIdRef = { id: "", parent: null };
 
@@ -142,7 +141,7 @@ const walk = <TRow>(
   /** The last loaded slot of each list. */
   const last = new Map<PathKey, Slot>();
   let gap: Gap<TRow> | undefined;
-  let gaps = 0;
+  let gaps = false;
   const open = ({ scope, offset, groups = false, counted = true }: Slot, size: number): void => {
     const near = last.get(scope);
     gap = {
@@ -154,7 +153,7 @@ const walk = <TRow>(
       before: near?.offset === offset - 1 ? near.id : undefined,
       after: near?.offset === offset + size ? near.id : undefined,
     };
-    gaps += 1;
+    gaps = true;
     parts.push(gap);
   };
   let room = limit;
@@ -185,7 +184,6 @@ const walk = <TRow>(
         gap!.size = to - gap!.from;
       }
     } else if (slot) {
-      if (gaps === MAX_GAPS) return { parts, gaps, up, capped: "unloaded" };
       open(slot, 1);
     }
     if (i === end) return { parts, gaps, up, capped: undefined };
@@ -196,18 +194,14 @@ const walk = <TRow>(
 const finish = <TRow>(
   refs: readonly SelectionIdRef[],
   { capped, up }: Walk<TRow>,
-  { heard }: RangeRun<TRow>,
+  { gone }: RangeRun<TRow>,
   limit: number,
 ): RangeResult => {
   const isCut = refs.at(-1) === CUT;
-  const all = [...new Map(refs.map((ref) => [ref.id, ref])).values()];
-  if (isCut) all.pop();
+  const all = isCut ? refs.slice(0, -1) : refs;
   const reason =
     all.length > limit ? "limit" : isCut ? (all.length < limit ? "unloaded" : "limit") : capped;
-  const ids = all.slice(0, limit).filter(({ id }) => {
-    const news = heard.get(id);
-    return news !== "row-delete" && news !== "row-insert";
-  });
+  const ids = all.slice(0, limit).filter(({ id }) => !gone.has(id));
   if (up) ids.reverse();
   return {
     status: "ok",
@@ -218,20 +212,27 @@ const finish = <TRow>(
   };
 };
 
-/** Asks for the gaps; throws a {@link RangeResult} that is not a list of rows. */
+/**
+ * Reads the gaps, twice at most (DV-05-34). The answers count when each gap has the rows around it
+ * that it had, no more items than it had, no item twice or shown somewhere else, and none that a live
+ * patch named since the gesture. Deleted rows are left out later.
+ */
 const readGaps = async <TRow>(
   host: SelectionHost<TRow>,
   run: RangeRun<TRow>,
   found: Walk<TRow>,
   anchorId: string,
   limit: number,
-): Promise<readonly SelectionIdRef[]> => {
+): Promise<RangeResult> => {
   const { ctx, fetch, groupTree, query, slotOf } = host;
   const { up } = found;
   const adapter = ctx.adapter();
   const { maxPageSize = Infinity, pagination, totalCount } = adapter.capabilities;
-  const grouped = query.isGrouped();
-  const idsOnly = !grouped && adapter.getRowIds !== undefined;
+  const levels = query.committed().groupBy?.length ?? 0;
+  const idsOnly = levels === 0 && adapter.getRowIds !== undefined;
+  const childOf = groupTree.child();
+  let requests: number;
+  let usable: boolean;
 
   /** `count` items of a list from `offset`, or fewer where it ends. */
   const page = async (gap: Gap<TRow>, offset: number, count: number): Promise<unknown[]> => {
@@ -246,18 +247,20 @@ const readGaps = async <TRow>(
         run.signal,
         async (signal, reason): Promise<AdapterResult<readonly unknown[]>> => {
           const since = host.now();
-          let rowQuery = query.toQuery(range);
-          if (idsOnly) return adapter.getRowIds!({ query: rowQuery, range, signal });
           const { group } = gap;
-          if (group && !adapter.getGroupChildren) {
-            const { filter, groupBy } = query.committed();
-            const scoped = buildGroupScopeFilter(filter, group.path);
-            if (!scoped.ok) return scoped;
-            rowQuery = { ...rowQuery, groupBy: remainingGroupClauses(groupBy, group.level) };
-            if (scoped.value) rowQuery.filter = scoped.value;
-          }
-          const got = await (group && adapter.getGroupChildren
-            ? adapter.getGroupChildren({ query: rowQuery, path: group.path, range, signal, reason })
+          if (idsOnly) return adapter.getRowIds!({ query: query.toQuery(range), range, signal });
+          const native = group && adapter.getGroupChildren;
+          const child = group && !native ? scopedGroupQuery(query, group, range) : undefined;
+          if (child && !child.ok) return child;
+          const rowQuery = child?.value ?? query.toQuery(range);
+          const got = await (native
+            ? adapter.getGroupChildren!({
+                query: rowQuery,
+                path: group.path,
+                range,
+                signal,
+                reason,
+              })
             : adapter.getRows(rowQuery, { signal, reason }));
           if (!got.ok) return got;
           const response = got.value;
@@ -277,51 +280,49 @@ const readGaps = async <TRow>(
     return items;
   };
 
-  /** The items of a gap as it was at the gesture. */
-  const itemsIn = async (gap: Gap<TRow>, size: number): Promise<unknown[]> => {
-    const { scope, before, after, cut } = gap;
-    const idOf = (item: unknown): unknown =>
-      gap.groups && item ? groupTree.child(gap.group, item as GroupRow<TRow>).pathKey : item;
+  /** The items of a gap, from the first one; clears `usable` when they may be others than it had. */
+  const itemsIn = async (gap: Gap<TRow>): Promise<unknown[]> => {
+    const { scope, group, groups, size = limit, before, after, cut } = gap;
     /** Where a row around it is now: live patches and answers may have moved it. */
     const place = (id: string | undefined): number | undefined => {
       const at = id === undefined ? undefined : slotOf(id);
       return at?.scope === scope ? at.offset : undefined;
     };
     const head = before === undefined ? 0 : 1;
-    let asked: string | undefined;
-    for (;;) {
-      const lo = place(before);
-      const hi = place(after);
-      const from =
-        lo !== undefined ? lo + 1 : hi === undefined ? gap.from : head || cut ? hi - size : 0;
-      const count = hi === undefined ? size : hi - from;
-      const ask = `${from} ${count}`;
-      if (count < 0 || from < head || ask === asked) {
-        const lost =
-          (before === anchorId && lo === undefined) || (after === anchorId && hi === undefined);
-        throw lost ? STALE : changed();
-      }
-      asked = ask;
-      // One more at an end that no loaded row marks: the list may have grown.
-      const got = await page(gap, from - head, head + count + (cut && after === undefined ? 0 : 1));
-      const fits =
-        (before === undefined || idOf(got[0]) === before) &&
-        (after === undefined || idOf(got[head + count]) === after);
-      if (!fits) continue;
-      const items = got
-        .slice(head, after === undefined ? undefined : -1)
-        .filter((id) => run.heard.get(id as string) !== "row-insert");
-      if (items.length > size || items.some((id) => run.heard.get(id as string) === "row-move")) {
-        throw changed();
-      }
-      return items;
+    const lo = place(before);
+    const hi = place(after);
+    const from =
+      lo !== undefined ? lo + 1 : hi === undefined ? gap.from : head || cut ? hi - size : 0;
+    const count = hi === undefined ? size : hi - from;
+    if (count < 0 || from < head) {
+      usable = false;
+      return [];
     }
+    // One more at an end that no loaded row marks: the list may have grown.
+    const got = await page(gap, from - head, head + count + (cut && after === undefined ? 0 : 1));
+    const ids = groups
+      ? got.map((item) => childOf(group, item as GroupRow<TRow>).pathKey)
+      : (got as string[]);
+    const start = (place(before) ?? from - 1) + 1;
+    const inside = ids.slice(head, after === undefined ? undefined : head + count);
+    usable &&=
+      (before === undefined || ids[0] === before) &&
+      (after === undefined || ids[head + count] === after) &&
+      (gap.size === undefined || inside.length <= size) &&
+      new Set(inside).size === inside.length &&
+      (groups ||
+        inside.every((id, i) => {
+          const at = slotOf(id);
+          return !run.heard.get(id) && (!at || (at.scope === scope && at.offset === start + i));
+        }));
+    return got.slice(head, head + inside.length);
   };
 
   const read = async (gap: Gap<TRow>): Promise<readonly SelectionIdRef[]> => {
     const { scope, group, size } = gap;
-    if (pagination === "cursor" && !idsOnly) return [CUT];
-    const items = await (size === undefined ? page(gap, 0, limit + 1) : itemsIn(gap, size));
+    requests += Math.ceil((size ?? limit) / maxPageSize) || 1;
+    if ((pagination === "cursor" && !idsOnly) || requests > MAX_REQUESTS) return [CUT];
+    const items = await itemsIn(gap);
     // Its end is out of reach, and the range comes from there.
     if (size === undefined && up && items.length > limit) return [CUT];
     if (up) items.reverse();
@@ -329,15 +330,15 @@ const readGaps = async <TRow>(
     const inside: Part<TRow>[] = [];
     let room = limit;
     for (const item of items) {
-      const child = groupTree.child(group, item as GroupRow<TRow>);
+      const child = childOf(group, item as GroupRow<TRow>);
       const { rowCount, childCount, level } = child.group;
       if (!child.open || rowCount === 0) continue;
-      if (inside.length === MAX_GAPS || room <= 0) {
+      if (room <= 0) {
         inside.push(CUT);
         break;
       }
       room -= rowCount ?? 1;
-      const groups = level + 1 < query.committed().groupBy!.length;
+      const groups = level + 1 < levels;
       inside.push({
         scope: child.pathKey,
         group: child.group,
@@ -354,7 +355,19 @@ const readGaps = async <TRow>(
     const end = all.indexOf(CUT);
     return end < 0 ? all : all.slice(0, end + 1);
   };
-  return readAll(found.parts);
+
+  for (let again = false; !run.broken; again = true) {
+    requests = 0;
+    usable = true;
+    run.rows.length = 0;
+    const refs = await readAll(found.parts);
+    if (usable && !run.broken && new Set(refs.map((ref) => ref.id)).size === refs.length) {
+      return finish(refs, found, run, limit);
+    }
+    if (again) break;
+  }
+  // An anchor that is not loaded may be somewhere else by now.
+  return run.broken || slotOf(anchorId) ? changed() : STALE;
 };
 
 /** The rows between the ends: at once when they are loaded. */
@@ -365,26 +378,27 @@ const resolve = <TRow>(
   focus: RangeEndpoint,
   limit: number,
 ): RangeResult | Promise<RangeResult> => {
-  if (run.signal.aborted) return aborted();
+  if (run.error) return failed(run.error);
   const key = host.query.rowKey();
   const found =
     anchor.queryKey === key && focus.queryKey === key
       ? walk(host, anchor, focus, limit)
       : undefined;
   if (!found) return STALE;
-  if (found.gaps === 0) return finish(found.parts as SelectionIdRef[], found, run, limit);
+  if (!found.gaps) return finish(found.parts as SelectionIdRef[], found, run, limit);
   const guard = host.guard("resolveRange");
   if (guard && !guard.ok) return failed(guard.error);
   run.wait();
-  return readGaps(host, run, found, anchor.rowId, limit)
-    .then(
-      (refs) => finish(refs, found, run, limit),
+  return Promise.race([
+    readGaps(host, run, found, anchor.rowId, limit).catch(
       (reason: unknown): RangeResult =>
         reason instanceof Error
           ? failed(gridError("adapter", reason.message, reason))
           : (reason as RangeResult),
-    )
-    .then((result) => (run.signal.aborted ? aborted() : result));
+    ),
+    // An adapter may never answer, not even to an abort.
+    new Promise<void>((given) => run.signal.addEventListener("abort", () => given())),
+  ]).then((result) => (run.error || !result ? failed(run.error!) : result));
 };
 
 /** Where a data row of the grid is, for {@link resolveRange}; undefined when it is not loaded. */
@@ -394,8 +408,8 @@ export const rangeEndpoint = <TRow>(api: GridApi<TRow>, rowId: string): RangeEnd
 /**
  * The data rows from `anchor` to `focus`, both included, in display order (master plan §7.5). Rows
  * that are not loaded are asked for by id; group headers, collapsed groups and rows under a row add
- * nothing. Selects nothing: `selectRange` does. One range is read at a time: the next one, a change of
- * the selection or of the query, `stop()` and `destroy()` give it up (an `aborted` error).
+ * nothing. Selects nothing: `selectRange` does. A change of the query, `stop()` and `destroy()` give it
+ * up (an `aborted` error).
  */
 export const resolveRange = async <TRow>(
   api: GridApi<TRow>,
@@ -405,7 +419,7 @@ export const resolveRange = async <TRow>(
 ): Promise<RangeResult> => {
   const host = selectionHostOf(api, "resolveRange");
   if (!host.ok) return failed(host.error);
-  const run = host.value.startRange(signal);
+  const run = host.value.startRange(false, signal);
   const result = await resolve(host.value, run, anchor, focus, limit);
   run.end();
   return result;
@@ -416,7 +430,7 @@ export const resolveRange = async <TRow>(
  * that was toggled) to `rowId`, as `SelectionPolicy.rangeMode` says. Rows that are loaded are selected
  * before it returns; otherwise `snapshot.rangeResolving` is set until the rest is known. Without an
  * anchor that is still on display it is a click on that row alone. `events.rangeSelect` tells the end
- * of it, unless something newer took its place.
+ * of it, unless something newer took its place or `cancelRange` gave it up.
  */
 export const selectRange = async <TRow>(
   api: GridApi<TRow>,
@@ -430,7 +444,10 @@ export const selectRange = async <TRow>(
   }
   const toggles = api.getSelectionPolicy().rangeMode === "toggle-to-target";
   const on = !toggles || !api.isRowSelected(rowId);
-  const run = host.startRange(signal);
+  if (host.isDestroyed()) {
+    return failed(gridError("lifecycle", "Grid has been destroyed."));
+  }
+  const run = host.startRange(true, signal);
   const anchor = host.anchor();
   const focus = host.endpoint(rowId);
   const found = anchor && focus ? resolve(host, run, anchor, focus, limit) : STALE;
@@ -443,3 +460,7 @@ export const selectRange = async <TRow>(
   }
   return result;
 };
+
+/** Gives up the range that the last `selectRange` is still reading; Escape does it. */
+export const cancelRange = <TRow>(api: GridApi<TRow>): void =>
+  peekSelectionHost(api)?.cancelRange();

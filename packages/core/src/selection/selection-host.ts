@@ -3,11 +3,10 @@
  * `selection-summary.ts`, `group-selection.ts`), so that a grid that does not use them does not
  * bundle them.
  */
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchPriority } from "../fetch/request-scheduler";
 import type { GridApi } from "../grid/grid-api";
-import type { LivePatch } from "../live/patch";
 import type { RangeEndpoint } from "./range-resolver";
 import type { Selection, SelectionIdRef } from "./sel";
 import type { SelectionStoreDeps } from "./selection-store";
@@ -24,18 +23,27 @@ export type AuxRequest = <T>(
 
 /** A Shift-range that is being resolved (`range-resolver.ts`). */
 export interface RangeRun<TRow> {
-  /** Aborted by a newer range or gesture, a query change, a stop. */
+  /** Aborted when it ends: by a newer gesture, a query change, a stop, or after a time without answer. */
   readonly signal: AbortSignal;
-  /** The last live patch of each row since the gesture. */
-  readonly heard: Map<string, LivePatch<TRow>["kind"]>;
+  /** Why it ended early. */
+  error: GridError | undefined;
+  /**
+   * Rows that a live patch named since the gesture; `true` when it may have changed their place, or
+   * whether they are in the view.
+   */
+  readonly heard: Map<string, boolean>;
+  /** Rows deleted since the gesture. */
+  readonly gone: Set<string>;
+  /** Anything may be different, and nobody said what (an invalidate). */
+  broken: boolean;
   /** Rows that its requests returned, with the time each was sent at (see `noteAnswer`). */
   readonly rows: (readonly [rows: readonly TRow[], since: number])[];
-  /** It waits for an answer: `snapshot.rangeResolving`. */
+  /** It waits for an answer, for a while: `snapshot.rangeResolving`. */
   wait(): void;
   /** Applies it as the policy says. The anchor is `next`, or stays where it is. */
   select(ids: readonly SelectionIdRef[], on: boolean, from?: RangeEndpoint, next?: string): void;
   /** Ends it without a change. */
-  end(): void;
+  end(error?: GridError): void;
 }
 
 export interface SelectionHost<TRow> extends SelectionStoreDeps<TRow> {
@@ -58,8 +66,10 @@ export interface SelectionHost<TRow> extends SelectionStoreDeps<TRow> {
   endpoint(rowId: string): RangeEndpoint | undefined;
   /** The row that a Shift-range starts from, where it was when it was last loaded. */
   anchor(): RangeEndpoint | undefined;
-  /** Starts a range; the one before it is given up. */
-  startRange(signal?: AbortSignal): RangeRun<TRow>;
+  /** Starts a range; one for a gesture takes the place of the last gesture. */
+  startRange(forGesture: boolean, signal?: AbortSignal): RangeRun<TRow>;
+  /** Gives up the range of the last gesture. */
+  cancelRange(): void;
   /** Reports the ticked rows of `before` that a wider gesture dropped although the filter hides them. */
   noteHidden(before: Selection<TRow>): Promise<void>;
 }

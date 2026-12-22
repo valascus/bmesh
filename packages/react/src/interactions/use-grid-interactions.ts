@@ -4,6 +4,7 @@
  * click policy; the roving focus controller (`focus-controller.ts`) moves focus imperatively.
  */
 import {
+  cancelRange,
   editSeamsOf,
   interactionOf,
   resolveInteractionOptions,
@@ -571,6 +572,11 @@ export const createGridInteractions = <TRow>(
         copySelection();
         return;
       case "escape": {
+        if (snapshot.rangeResolving) {
+          cancelRange(api);
+          announce(formatLiveAnnouncement({ kind: "rangeFailed" }, snapshot));
+          return;
+        }
         if ((snapshot.cellRanges?.length ?? 0) > 0) api.setCellRanges([]);
         else if (command.clear === "range-then-selection") api.clearSelection();
         return;
