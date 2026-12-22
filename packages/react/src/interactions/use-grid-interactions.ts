@@ -658,12 +658,18 @@ export const createGridInteractions = <TRow>(
     void event;
   };
 
+  /** In a match of `selector` that is in the grid or in a portal: not one that holds the grid. */
+  const isInside = (element: Element | null, selector: string): boolean => {
+    const found = element?.closest(selector);
+    return found != null && !found.contains(focus.grid());
+  };
+
   const handleKeyDown = (event: KeyEventLike): void => {
     if (event.defaultPrevented) return;
     const element = asElement(event.target);
-    if (element?.closest(EDITOR) || element?.closest(MENU)) return;
+    if (isInside(element, `${EDITOR},${MENU}`)) return;
     // A control outside any roving cell (app chrome, a portal) owns its keys.
-    if (element?.closest(INNER_CONTROL) && targetOfElement(element) === undefined) return;
+    if (element && isInside(element, INNER_CONTROL) && !targetOfElement(element)) return;
     // While a move waits for its row, DOM focus is still on the old one: this key goes on from where
     // that move goes, or a held arrow key would lose steps.
     const waitsForRow = pendingMove === undefined && focus.isAwaiting() && focus.active();
@@ -767,8 +773,7 @@ export const createGridInteractions = <TRow>(
   };
 
   const isInteractive = (eventTarget: EventTarget | null): boolean => {
-    const element = asElement(eventTarget);
-    return element !== null && element.closest(policy().interactiveSelector) !== null;
+    return isInside(asElement(eventTarget), policy().interactiveSelector);
   };
 
   const isDataRow = (rowId: string): boolean => {
