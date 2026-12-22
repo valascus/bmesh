@@ -629,13 +629,15 @@ const BannerRow = <TRow,>({
   readonly render: NonNullable<BMeshBodyProps<TRow>["renderBanner"]>;
   readonly colCount: number;
 }): ReactElement | null => {
+  // It renders when its content changes, and hardly ever otherwise: nothing to keep.
+  "use no memo";
   const api = useGridApiContext<TRow>();
   const live = useGridSelector(api, (snapshot: GridSnapshot<TRow>) => snapshot.live);
   const banner = render({
     live: live ?? NOT_DEFERRED,
     applyPending: () => void (live ? api.applyPending() : api.refresh()),
   });
-  return banner === undefined || banner === null || banner === false ? null : (
+  return (banner ?? false) === false ? null : (
     <StateRow kind="banner" colCount={colCount}>
       {banner}
     </StateRow>

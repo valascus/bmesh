@@ -9,7 +9,7 @@ interface Row {
 }
 const row = (id: string): Row => ({ id });
 const steps = (before: readonly string[], after: readonly string[]) =>
-  structuralSteps(before, row, after.map(row), (r) => r.id)!;
+  structuralSteps(new Map(before.map((id) => [id, row(id)])), after.map(row), (r) => r.id)!;
 
 /** Applies the patches one after the other, and checks that each finds its row where it says. */
 const replay = (before: readonly string[], patches: readonly Patch<Row>[]): string[] => {

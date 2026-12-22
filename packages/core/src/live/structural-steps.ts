@@ -33,8 +33,7 @@ const MAX_MOVES = 5_000;
 
 /** `undefined` when more rows than {@link MAX_MOVES} changed their order: reading again is cheaper. */
 export const structuralSteps = <TRow>(
-  previousIds: readonly string[],
-  previousRow: (rowId: string) => TRow,
+  previous: ReadonlyMap<string, TRow>,
   nextRows: readonly TRow[],
   getRowId: (row: TRow) => string,
 ): Patch<TRow>[] | undefined => {
@@ -43,11 +42,12 @@ export const structuralSteps = <TRow>(
   const next = new Set(nextIds);
   /** The rows that stay, with their places once the deleted ones are out. */
   const places = new Map<string, number>();
-  for (const rowId of previousIds) if (next.has(rowId)) places.set(rowId, places.size);
+  for (const rowId of previous.keys()) if (next.has(rowId)) places.set(rowId, places.size);
   // From the end, so that no delete changes the index of the ones that follow.
-  for (let index = previousIds.length - 1; index >= 0; index -= 1) {
-    const rowId = previousIds[index]!;
-    if (!next.has(rowId)) steps.push({ kind: "row-delete", rowId, row: previousRow(rowId), index });
+  let index = previous.size;
+  for (const [rowId, row] of [...previous].reverse()) {
+    index -= 1;
+    if (!next.has(rowId)) steps.push({ kind: "row-delete", rowId, row, index });
   }
 
   // Each mover goes right behind the row it follows in the new order, the first one first. It sits in
@@ -71,9 +71,9 @@ export const structuralSteps = <TRow>(
     if (fromIndex !== toIndex) steps.push({ kind: "row-move", rowId, fromIndex, toIndex });
   });
 
-  nextRows.forEach((row, index) => {
-    const rowId = nextIds[index]!;
-    if (!places.has(rowId)) steps.push({ kind: "row-insert", rowId, row, index });
+  nextRows.forEach((row, i) => {
+    const rowId = nextIds[i]!;
+    if (!places.has(rowId)) steps.push({ kind: "row-insert", rowId, row, index: i });
   });
   return steps;
 };

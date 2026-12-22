@@ -5,9 +5,8 @@ export interface CursorPayload {
   readonly offset: number;
   /** Version of the data. */
   readonly version: number;
-  /** The view whose changes are kept, and how many of them came before the cursor. */
-  readonly view?: number | undefined;
-  readonly steps: number;
+  /** How many inserts, deletes and moves came before it; -1 when they are not about its rows. */
+  readonly step: number;
 }
 
 export const encodeCursor = (cursor: CursorPayload): string => btoa(JSON.stringify(cursor));
