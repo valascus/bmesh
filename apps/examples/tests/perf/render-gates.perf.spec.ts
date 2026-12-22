@@ -24,20 +24,20 @@ const measuredBy = (id: string, budgets: readonly string[], scenarios: readonly 
 };
 
 test("T-PF-01 PF-SCROLL and PF-DOM are measured by perf/browser/grid.perf.spec.ts", () => {
-  measuredBy("T-PF-01", ["PF-SCROLL", "PF-DOM"], ["vertical 1 row/frame", "domNodesPerGrid"]);
+  measuredBy("T-PF-01", ["PF-SCROLL", "PF-DOM"], ['"vertical 1 row/frame"', "domNodesPerGrid"]);
 });
 
 test("T-PF-03 PF-HSCROLL is measured by perf/browser/grid.perf.spec.ts", () => {
-  measuredBy("T-PF-03", ["PF-HSCROLL"], ["horizontal 12 px/frame"]);
+  measuredBy("T-PF-03", ["PF-HSCROLL"], ['"horizontal 12 px/frame"']);
 });
 
 // The harness times the paint; scripting milliseconds (PF-FOCUS, PF-SELECT) are not measured yet.
 test("T-PF-04 PF-FOCUS is measured by perf/browser/grid.perf.spec.ts", () => {
-  measuredBy("T-PF-04", ["PF-FOCUS"], ["focusMove"]);
+  measuredBy("T-PF-04", ["PF-FOCUS"], ['"focusMove"']);
 });
 
 test("T-PF-05 PF-SELECT is measured by perf/browser/grid.perf.spec.ts", () => {
-  measuredBy("T-PF-05", ["PF-SELECT"], ["toggleRowSelection", "selectAll"]);
+  measuredBy("T-PF-05", ["PF-SELECT"], ['"toggleRowSelection"', '"selectAll"']);
 });
 
 /** React calls this hook on every commit, in development and production builds. */
