@@ -43,13 +43,6 @@ const sameStructuralRows = <TRow>(
   (a.length === b.length &&
     a.every((row, i) => row === b[i] || (row.kind === "data" && b[i]!.kind === "data")));
 
-/**
- * The body draws nothing for a row without an id. A slot that is not loaded has no row data, so app
- * renderers must not run for it; its space stays reserved because offsets come from the index.
- */
-const drawable = <TRow>(row: RenderRow<TRow>): RenderRow<TRow> =>
-  row.kind === "placeholder" ? { ...row, rowId: undefined as unknown as string } : row;
-
 let unserialisable = 0;
 const stableJson = (value: unknown): string => {
   try {
@@ -105,9 +98,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
         prev !== undefined && sameIds(prev.windowRowIds, windowRowIds)
           ? prev.windowRowIds
           : windowRowIds,
-      rows: snapshot.rows.some((row) => row.kind === "placeholder")
-        ? snapshot.rows.map(drawable)
-        : snapshot.rows,
+      rows: snapshot.rows,
       firstIndex,
       startOffset,
       scrollHeight,

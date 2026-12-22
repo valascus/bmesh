@@ -234,12 +234,14 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       setAdapterPinned: (response) => projection.setAdapterPinned(response),
       refresh: () => projection.refresh(),
       republish: () => projection.republish(),
+      row: (rowId) => projection.row(rowId),
     },
     groups: () => groupTree,
     moveFocus: (rowId) =>
       store.update((s) =>
         s.focusedCell === undefined ? s : { ...s, focusedCell: { ...s.focusedCell, rowId } },
       ),
+    rowReplaced: (rowId, previous, next) => rowReplaced(rowId, previous, next),
     resetForRefetch: (kind) => {
       resetData(kind);
       store.update((s) => ({ ...s, queryState: invalidateQueryState(s), ...pinnedBands() }));

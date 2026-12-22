@@ -287,7 +287,8 @@ export interface BlockCache<TRow> {
   abort(key: BlockKey): boolean;
   /**
    * Refresh revalidate (D-27): ready and error blocks with rows become `stale` and keep their rows;
-   * in-flight blocks are invalidated so their responses drop (T-BC-06).
+   * in-flight blocks are invalidated so their responses drop (T-BC-06). Ready blocks without rows
+   * are dropped: rows may have appeared there since.
    */
   markAllStale(queryKey: string): void;
   /**
@@ -295,6 +296,12 @@ export interface BlockCache<TRow> {
    * a row moved between (E-41). Loading blocks of that scope are dropped like in `markAllStale`.
    */
   markScopeStale(queryKey: string, scope: BlockScope): void;
+  /**
+   * A structural patch moved the server offsets of blocks `from`..`to` (inclusive) of a scope:
+   * settled blocks with rows become `stale`, ready blocks without rows are dropped. Loading blocks
+   * and errors without rows are left alone. Returns true when a block changed.
+   */
+  markRangeStale(queryKey: string, scope: BlockScope, from: number, to: number): boolean;
   /**
    * Drops one block without counting an eviction (its rows were invalidated by a structural
    * patch). Returns false when the block was not cached.
@@ -532,11 +539,30 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
         if (e.rows.length > 0) {
           e.state = "stale";
           delete e.error;
-        } else if (e.state === "loading") {
+        } else if (e.state === "loading" || e.state === "ready") {
+          // An empty ready block says "no rows here", which is what a refresh re-checks.
           remove(e);
         }
         // An error block without rows stays `error`: it is re-requested like a stale one.
       }
+    },
+
+    markRangeStale(queryKey, scope, from, to) {
+      let changed = false;
+      for (const e of entries.values()) {
+        const { blockIndex } = e.key;
+        if (e.key.queryKey !== queryKey || e.key.scope !== scope) continue;
+        if (blockIndex < from || blockIndex > to || e.state === "loading") continue;
+        if (e.rows.length > 0) {
+          if (e.state === "stale") continue;
+          e.state = "stale";
+          delete e.error;
+        } else if (e.state === "ready") {
+          remove(e);
+        } else continue;
+        changed = true;
+      }
+      return changed;
     },
 
     remove(key) {

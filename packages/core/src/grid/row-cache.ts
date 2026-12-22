@@ -65,6 +65,19 @@ export interface RowCache<TRow> {
   clear(viewKey?: string): void;
   /** Removes one entry (block eviction / a superseded entry); not reported to `onEvict`. */
   delete(viewKey: string, rangeKey: string): boolean;
+  /**
+   * Replaces the rows and the start of a loaded entry (a live patch applied in place, or rows a
+   * landing block took over). An entry left without rows is removed.
+   */
+  setRows(
+    viewKey: string,
+    rangeKey: string,
+    startIndex: number,
+    rows: readonly TRow[],
+    rowIds: readonly string[],
+  ): void;
+  /** Every view key with entries. */
+  viewKeys(): readonly string[];
   /** Remove entries still in `loading` state (their request was aborted, e.g. on grid stop). */
   dropLoading(viewKey?: string): void;
   applyStructuralPatch(
@@ -284,6 +297,24 @@ export const createRowCache = <TRow>(opts: CreateRowCacheOptions): RowCache<TRow
       if (removed) structureVersion += 1;
       return removed;
     },
+    setRows(viewKey, rangeKey, startIndex, rows, rowIds) {
+      const existing = views.get(viewKey)?.byKey.get(rangeKey);
+      if (!existing) return;
+      structureVersion += 1;
+      if (rows.length === 0) {
+        views.get(viewKey)?.byKey.delete(rangeKey);
+        return;
+      }
+      // A new entry object: the projection memo and the patch map key on it.
+      existing.entry = {
+        ...existing.entry,
+        startIndex,
+        length: rows.length,
+        rows,
+        rowIdByIndex: rowIds,
+      };
+    },
+    viewKeys: () => [...views.keys()],
     dropLoading(viewKey) {
       structureVersion += 1;
       const buckets = viewKey === undefined ? [...views.values()] : [views.get(viewKey)];

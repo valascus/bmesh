@@ -30,6 +30,11 @@ api.refresh(opts);
 `selection: "clear"` also clears the selection (finance's "hard refresh"); the default keeps it.
 Responses of requests issued before a refresh are dropped (`stale-dropped`), never displayed.
 
+A `revalidate` that arrives while another is still in flight does not abort it: the running one
+lands, then one more runs for everything that was asked meanwhile. Calling `refresh()` faster than
+the server answers therefore still updates the grid. The window's revalidated blocks are shown
+together, once all of them have answered.
+
 `refetch()` is deprecated: it is an alias of `refresh({ mode: "reset" })`.
 
 Grouped views keep their rows too: the group list and the open groups in the window are refetched
@@ -48,7 +53,16 @@ failing block cannot loop; it is retried by `api.retry()` or a `refresh()`.
 - **Every block of the visible window failed and nothing is on screen** (no rows, no `lastGood`
   rows of the previous query): `queryState.kind` is `error`, the body error state.
 
-`api.retry()` re-requests every errored block of the visible window, with reason `retry`.
+`api.retry()` re-requests every errored block of the visible window, with reason `retry`, plus the
+other blocks that failed in the same request (a failed read-ahead needs one retry, not one per block).
+
+An adapter whose `getRows` promise rejects is treated as a failed request with a `network` error.
+
+When a failed or loading block sits above loaded rows in the window, `snapshot.rows` holds a
+`PlaceholderRenderRow` (`{ kind: "placeholder", rowId, level, state }`, `state` is `"loading"` or `"error"`) for each missing position, so the loaded
+rows keep their place. A placeholder has no data: `getRow(rowId)` is `undefined`, and `<BMesh>`
+draws it as a skeleton line that is hidden from assistive technology. Code that reads
+`snapshot.rows` should check `row.kind`.
 
 ```ts
 const qs = api.getSnapshot().queryState;
