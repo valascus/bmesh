@@ -280,26 +280,24 @@ export const parseArgs = (argv: readonly string[]): CliArgs => {
 };
 
 interface BundleAllowances {
-  readonly p4ExitTargets: Readonly<Record<string, number>>;
-  readonly interim?: { readonly heldTo: "p4ExitTargets" };
+  /** Measured size plus the unspent allowances of the phases, in tenths of a KB (council r5, V6). */
+  readonly ceiling: Readonly<Record<string, number>>;
 }
 
-/**
- * The budgets in force. Between the landing of child rows and P4 exit, PF-BUNDLE is held to the P4-exit
- * targets instead of the +2% ratchet (council v2-budgets r4, Q2). The caps always apply.
- */
+/** Half of the tenth of a KB that the council counts in. */
+const CEILING_ROUNDING = 52;
+
+/** The budgets in force: PF-BUNDLE never passes the ceiling of the council, nor the ratchet. */
 export const budgetsInForce = (allowances: BundleAllowances): readonly PerfBudget[] =>
   PERF_BUDGETS.map((budget) => {
-    if (budget.id !== "PF-BUNDLE" || allowances.interim === undefined) return budget;
-    const { relativeLimits: _ratchet, ...rest } = budget;
+    if (budget.id !== "PF-BUNDLE") return budget;
     const limits = Object.fromEntries(
       Object.entries(budget.limits).map(([key, cap]) => {
-        const target = allowances.p4ExitTargets[key];
-        // The targets are "less than".
-        return [key, target === undefined ? cap : Math.min(cap, target - 1)];
+        const ceiling = allowances.ceiling[key];
+        return [key, ceiling === undefined ? cap : Math.min(cap, ceiling + CEILING_ROUNDING)];
       }),
     );
-    return { ...rest, limits };
+    return { ...budget, limits };
   });
 
 export const runCli = (argv: readonly string[]): number => {

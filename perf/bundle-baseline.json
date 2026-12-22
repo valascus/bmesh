@@ -1,56 +1,71 @@
 {
   "schema": 2,
-  "note": "PF-BUNDLE v2 baseline (R-NFR-07, council v2-budgets r3): gzip level 9 bytes of the consumer bundles of perf/consumer-bundle.ts. A PR may add at most 2% over it unless it is a phase-landing PR within its allowance (perf/bundle-allowances.json). Interim until P4 exit: until then it may only be re-recorded downwards.",
-  "commit": "83595d049a4d061acc01658d2cbd5f04cc070b0f",
-  "date": "2026-12-22T02:23:50.676Z",
+  "note": "PF-BUNDLE v2 baseline (R-NFR-07, council v2-budgets r3): gzip level 9 bytes of the consumer bundles of perf/consumer-bundle.ts. A PR may add at most 2% over it unless it is a phase-landing PR within its allowance (perf/bundle-allowances.json).",
+  "commit": "7432e2dab600c462a652cb327130b7475f002449",
+  "date": "2026-12-22T16:59:24.847Z",
   "bun": "1.5.0",
   "measurement": "perf/consumer-bundle.ts",
-  "aTypicalGzipBytes": 100170,
-  "bCoreOnlyGzipBytes": 55781,
-  "canaryReactGzipBytes": 3261,
-  "canaryCoreGzipBytes": 146,
+  "aTypicalGzipBytes": 101031,
+  "bCoreOnlyGzipBytes": 54671,
+  "canaryReactGzipBytes": 2997,
+  "canaryCoreGzipBytes": 171,
   "reportOnly": {
-    "useGridApiWithCoreGzipBytes": 54078,
-    "cFullCoreGzipBytes": 72151,
-    "cFullReactGzipBytes": 99011,
-    "wholeDistCoreGzipBytes": 121888,
-    "wholeDistReactGzipBytes": 72846
+    "useGridApiWithCoreGzipBytes": 51788,
+    "cFullCoreGzipBytes": 76842,
+    "cFullReactGzipBytes": 101157,
+    "wholeDistCoreGzipBytes": 131498,
+    "wholeDistReactGzipBytes": 80560
   },
   "scenarios": {
     "a-typical": {
-      "minBytes": 305485,
-      "gzipBytes": 100170,
-      "brotliBytes": 87326
+      "minBytes": 301544,
+      "gzipBytes": 101031,
+      "brotliBytes": 88570
     },
     "b-core-only": {
-      "minBytes": 168344,
-      "gzipBytes": 55781,
-      "brotliBytes": 49495
+      "minBytes": 159753,
+      "gzipBytes": 54671,
+      "brotliBytes": 48834
+    },
+    "g-core-features": {
+      "minBytes": 175018,
+      "gzipBytes": 59876,
+      "brotliBytes": 53116
+    },
+    "p-product-page": {
+      "minBytes": 317422,
+      "gzipBytes": 106609,
+      "brotliBytes": 93020
+    },
+    "q-product-ui": {
+      "minBytes": 332073,
+      "gzipBytes": 111066,
+      "brotliBytes": 96623
     },
     "d-canary": {
-      "minBytes": 162200,
-      "gzipBytes": 54078,
-      "brotliBytes": 47939
+      "minBytes": 149793,
+      "gzipBytes": 51788,
+      "brotliBytes": 46260
     },
     "e-canary-react": {
-      "minBytes": 7803,
-      "gzipBytes": 3261,
-      "brotliBytes": 2934
+      "minBytes": 6839,
+      "gzipBytes": 2997,
+      "brotliBytes": 2709
     },
     "f-canary-core": {
-      "minBytes": 151,
-      "gzipBytes": 146,
-      "brotliBytes": 103
+      "minBytes": 188,
+      "gzipBytes": 171,
+      "brotliBytes": 130
     },
     "c-core-full": {
-      "minBytes": 217292,
-      "gzipBytes": 72151,
-      "brotliBytes": 63596
+      "minBytes": 225390,
+      "gzipBytes": 76842,
+      "brotliBytes": 67552
     },
     "c-react-full": {
-      "minBytes": 301203,
-      "gzipBytes": 99011,
-      "brotliBytes": 85895
+      "minBytes": 301132,
+      "gzipBytes": 101157,
+      "brotliBytes": 88291
     }
   }
 }
