@@ -309,6 +309,21 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     }
     return shown;
   };
+  /**
+   * A row that a scroll read again, for the cursor after it or with the rows next to it, stays as it
+   * is on screen. Another value that no patch has told makes the list stale.
+   */
+  const asLoaded = (row: TRow): TRow => {
+    const { blockCache } = fetch;
+    const queryKey = blockCache.currentKey();
+    const copy = blockCache
+      .locate(getRowId(row))
+      .find(({ block }) => block.key.queryKey === queryKey);
+    const loaded = copy?.block.rows[copy.index];
+    if (loaded === undefined || sameRow(loaded, row)) return row;
+    readAgain("marked");
+    return loaded;
+  };
   const groupInList = (group: GroupRow<TRow>, readAt: number): GroupRow<TRow> => {
     const { children } = group;
     if (!children) return group;
@@ -508,6 +523,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         }
       }
 
+      const keeps = flat && !refreshes && init.reason.kind === "window";
       const { pinnedTop, pinnedBottom, totalCount: _, ...rest } = value;
       const own = { ...(pinnedTop && { pinnedTop }), ...(pinnedBottom && { pinnedBottom }) };
       if (bands && !reread && !isEmpty(waiting)) {
@@ -519,7 +535,12 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         ...(scope === "root" ? bands : own),
         ...(total !== undefined && { totalCount: total }),
         ...(value.kind === "flat"
-          ? { rows: rows.map((row) => asInList(row, readAt)) }
+          ? {
+              rows: rows.map((row) => {
+                const own = asInList(row, readAt);
+                return keeps ? asLoaded(own) : own;
+              }),
+            }
           : { groups: value.groups.map((group) => groupInList(group, readAt)) }),
       } as GetRowsResponse<TRow>);
     };
@@ -634,6 +655,18 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   const mend = (): void => {
     const blocks = blocksNow();
     const queryKey = blocks.currentKey();
+    if (!certain) {
+      // Detail rows shift the places of the rows, so a plan can take a gap on screen for overscan.
+      const { rows, rowsStartIndex, viewport } = store.getSnapshot();
+      const first = Math.floor(viewport.scrollTop / viewport.rowHeight) - rowsStartIndex;
+      const last = first + Math.ceil(viewport.containerHeight / viewport.rowHeight);
+      const hasGap = rows
+        .slice(Math.max(0, first), last)
+        .some((row) => row.kind === "placeholder" && row.state === "loading");
+      const isAsking = blocks.blocks(queryKey ?? "").some(({ state }) => state === "loading");
+      if (hasGap && !isAsking && !failed) readNewer();
+      return;
+    }
     const isTorn = store
       .getSnapshot()
       .rowIdByIndex.some(

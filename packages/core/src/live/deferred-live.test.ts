@@ -1016,6 +1016,22 @@ describe("deferred live mode: answers and changes that cross", () => {
     g.grid.destroy();
   });
 
+  it("T-LV-25 a cursor page that is read again for its cursor does not change loaded rows", async () => {
+    const g = await openLive(150, {}, { ...PAGED, pagination: "cursor", maxBlocks: 6 });
+    for (let top = 0; top <= 60; top += 10) await g.scroll(top);
+    const before = painted(g);
+    for (let i = 40; i < 80; i += 1) set(g, `r${i}`, 9); // nobody tells
+    for (let top = 62; top <= 90; top += 4) {
+      const was = new Map(painted(g).map((p) => p.split(":") as [string, string]));
+      await g.scroll(top);
+      for (const [at, text] of painted(g).map((p) => p.split(":") as [string, string])) {
+        if (was.has(at)) expect(`${at}:${text}`).toBe(`${at}:${was.get(at)}`);
+      }
+    }
+    expect(before).toHaveLength(VISIBLE);
+    g.grid.destroy();
+  });
+
   it("T-LV-26 a row that waits to move away is shown in its old place", async () => {
     const g = await openLive(400, {}, PAGED);
     const row = inOrder(g)[205]!;

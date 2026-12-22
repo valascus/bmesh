@@ -750,6 +750,9 @@ export const soak = async (
   if (config.odd) grid.subscribe(sortCheck);
   const always = (): void => {
     if (config.deferred) watchList();
+    const open = log.some((req) => req.open);
+    if (open || wasOpen) busyAt = clock.t;
+    wasOpen = open;
     if (config.odd) oddChecks();
     if (server.strays.length > 0) fail(`lines asked for while collapsed: ${server.strays.join()}`);
     const ids = grid.getSnapshot().rows.map((r) => r.rowId);
@@ -799,6 +802,9 @@ export const soak = async (
   let blurred = false;
   let heardOf = 0;
   let restartedAt = -Infinity;
+  /** When an answer was last on its way: the next request may follow within a frame. */
+  let busyAt = 0;
+  let wasOpen = false;
   const watchList = (): void => {
     for (; heardOf < log.length; heardOf += 1) {
       const { reason, aborted } = log[heardOf]!;
@@ -866,8 +872,9 @@ export const soak = async (
   /** At rest a list whose changes wait has no gaps, and it is the one of when the first of them came. */
   const compareList = (): void => {
     const { live, queryState } = grid.getSnapshot();
-    // A failed page explains a gap.
-    if (live!.mode !== "defer" || queryState.kind !== "success" || failed) return;
+    // A failed page explains a gap, also one that the server cut short twice.
+    if (live!.mode !== "defer" || queryState.kind !== "success") return;
+    if (failed || queryState.blockError) return;
     const { top, rows } = screen();
     const count = Math.min(VISIBLE, size() - top);
     watchList();
@@ -1039,7 +1046,7 @@ export const soak = async (
     revalidate: () => void grid.refresh(),
     reset() {
       grid.refresh({ mode: "reset" });
-      blurred = false;
+      blurred = onTheWay > 0;
       hadLines.clear();
       loose = false;
     },
@@ -1532,7 +1539,7 @@ export const soak = async (
       }
       const { live, queryState } = grid.getSnapshot();
       const idle = !log.some((r) => r.open) && !shared?.getMetrics().queued;
-      const atRest = idle && onTheWay === 0 && clock.t - askedAt > 300;
+      const atRest = idle && clock.t - busyAt > 40 && onTheWay === 0 && clock.t - askedAt > 300;
       if (live!.mode !== "defer" || asks.has(name)) shown = undefined;
       else if (!shown && atRest && queryState.kind === "success") {
         shown = screen();
