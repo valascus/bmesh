@@ -608,6 +608,11 @@ export const createEditSession = <TRow>(
     for (const each of [before, columnId]) if (each !== undefined) changed(rowId, each);
   };
 
+  /** "hold": the cell says that its row stays although it does not match the filter any more. */
+  const noteFilter = ({ rowId, columnId }: Cell<TRow>, row: TRow): void => {
+    if (options.afterEdit !== "move") setOutside(rowId, leavesFilter(row) ? columnId : undefined);
+  };
+
   /** Hands a row to the grid, which shows it with the next frame. */
   const push = (rowId: string, row: TRow, field?: string): void => {
     // What the grid has: it reads from the difference which fields changed (counts, matches).
@@ -663,6 +668,7 @@ export const createEditSession = <TRow>(
       const isOver = rules.same(ledger.noteOf(rowId, fieldOf(cell.column)), value);
       cell.doubt = undefined;
       cell.saved = { value, at: ledger.tick(), isShown: false, isOver };
+      if (doubted.isOwn) noteFilter(cell, row);
       if (isTop && doubted.isOwn) announceSaved(cell, value, rules.same(value, doubted.value));
       changed(rowId, columnId);
     }
@@ -686,42 +692,36 @@ export const createEditSession = <TRow>(
   };
 
   const readAgain = (rowId: string): void => {
-    if (!channel.isConnected()) return; // when the grid starts again, see `attach`
-    if (toRead.size === 0) {
-      queueMicrotask(() => {
-        const rowIds = [...toRead];
-        toRead.clear();
-        let isRefreshNeeded = false;
-        const from = generation;
-        const reads = rowIds.map(async (id) => {
-          const startedAt = ledger.tick();
-          let row: TRow | undefined;
-          let isAnswered = true;
-          try {
-            row = await (options.readRow?.(id) ?? channel.readRow(id, api.getRowId));
-          } catch {
-            isAnswered = false;
-          }
-          if (from !== generation) return;
-          if (row !== undefined) {
-            rowKnown(id, row, startedAt, true);
-            return;
-          }
-          for (const cell of cellsOf(id)) {
-            if (cell.doubt === undefined) continue;
-            // The server has no such row and the grid shows none: nothing is left to find out.
-            if (isAnswered && !isShown(id)) {
-              cell.doubt = undefined;
-              changed(id, cell.columnId);
-            } else isRefreshNeeded = true; // The next answer that has the row ends the doubt.
-          }
-        });
-        void Promise.all(reads).then(() => {
-          if (isRefreshNeeded && from === generation) api.refresh();
-        });
-      });
-    }
+    // Without a connection when the grid starts again, see `attach`. Once for all cells of a row.
+    if (!channel.isConnected() || toRead.has(rowId)) return;
     toRead.add(rowId);
+    const from = generation;
+    queueMicrotask(() => {
+      toRead.delete(rowId);
+      if (from !== generation) return;
+      const startedAt = ledger.tick();
+      const known = (row: TRow | undefined, isAnswered: boolean): void => {
+        if (from !== generation) return;
+        if (row !== undefined) {
+          rowKnown(rowId, row, startedAt, true);
+          return;
+        }
+        const doubted = cellsOf(rowId).filter((cell) => cell.doubt !== undefined);
+        if (doubted.length === 0) return;
+        // The next answer that has the row ends the doubt.
+        if (!isAnswered || isShown(rowId)) api.refresh();
+        // The server has no such row and the grid shows none: nothing is left to find out.
+        else for (const cell of doubted) endDoubt(cell);
+      };
+      (async () => options.readRow?.(rowId) ?? channel.readRow(rowId, api.getRowId))().then(
+        (row) => known(row, true),
+        () => known(undefined, false),
+      );
+    });
+  };
+  const endDoubt = (cell: Cell<TRow>): void => {
+    cell.doubt = undefined;
+    changed(cell.rowId, cell.columnId);
   };
 
   // ── Where the row goes (OD-6) ──
@@ -829,15 +829,12 @@ export const createEditSession = <TRow>(
         follower !== undefined && isKept && !inDoubt && rules.same(follower.value, value);
       if (isRepeat) cell.next = undefined;
 
-      const isLeaving = leavesFilter(row);
       if (options.afterEdit === "move") needsMove ||= !channel.isLive();
       else held.add(rowId);
       if (!inDoubt) {
         cell.doubt = undefined;
         cell.saved = { value, at: ledger.tick(), isShown: isGone, isOver: false };
-        if (options.afterEdit !== "move" && !isGone) {
-          setOutside(rowId, isLeaving ? columnId : undefined);
-        }
+        if (!isGone) noteFilter(cell, row);
         // Without a row in the answer only the field is known: the others may have newer patches in
         // the queue of the grid.
         if (isNew) push(rowId, row, answer === undefined ? sent.field : undefined);
@@ -850,7 +847,11 @@ export const createEditSession = <TRow>(
         if (isGone) {
           // A live patch took the row out of the view: because of this edit, or because it is gone.
           announce(
-            editingMessage(isLeaving ? "editing.leftFilter" : "editing.rowRemoved", {}, context()),
+            editingMessage(
+              leavesFilter(row) ? "editing.leftFilter" : "editing.rowRemoved",
+              {},
+              context(),
+            ),
           );
         } else if (cell.draft === undefined) announceSaved(cell, value, isKept);
         changed(rowId, columnId);
@@ -1631,8 +1632,7 @@ export const createEditSession = <TRow>(
       const cell = cells.get(id);
       if (cell === undefined || session.discard(cell.rowId, cell.columnId)) return;
       // Checking, and perhaps nobody answers: the row is not on screen, and is read when it is.
-      cell.doubt = undefined;
-      changed(cell.rowId, cell.columnId);
+      endDoubt(cell);
     },
     setDraft(value) {
       const editor = open;

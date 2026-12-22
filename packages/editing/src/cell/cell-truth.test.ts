@@ -1027,6 +1027,24 @@ describe("when the row is read again", () => {
     expect(h.api.getRow("r0")?.amount).toBe("7.00");
   });
 
+  it("T-ED-15 hold: a save that a read confirmed says too that its row left the filter", async () => {
+    const h = await mountCells({ rows: 4 });
+    h.api.setFilter({
+      kind: "predicate",
+      predicate: { field: "status", op: Operator.Eq, value: "open" },
+    } as never);
+    await h.settle();
+    save(h, "r1", "status", "matched");
+    h.session.attach()(); // the answer alone is not enough then
+    h.session.attach();
+    h.saves[0]!.answer(h.saves[0]!.handle());
+    await h.settle();
+    expect(h.session.getView().marks).toMatchObject([
+      { rowId: "r1", phase: "outside", text: "matched" },
+    ]);
+    expect(h.said.at(-1)).toBe("Saved. Item no longer matches the filter");
+  });
+
   it("T-ED-12 what a request says that the grid dropped is kept until the grid has it too", async () => {
     const h = await mountCells();
     save(h, "r0", "amount", "5");
