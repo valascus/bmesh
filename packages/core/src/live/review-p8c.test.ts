@@ -76,6 +76,19 @@ describe("review: scrolling while changes wait", () => {
     expect(missing).toEqual([]);
     g.grid.destroy();
   });
+  it("S1b the same with the default pages of 500 rows", async () => {
+    const g = await openLive(3_000, {}, { blockSize: 100 });
+    g.server.emit([insert(g, "new", 1_204.5)]);
+    const read = new Set<string>();
+    for (let top = 1_000; top < 1_700; top += 10) {
+      g.grid.setViewport({ scrollTop: top * ROW });
+      await g.clock.run(200);
+      for (const id of ids(g)) read.add(id);
+    }
+    const all = Array.from({ length: 700 }, (_, i) => `r${1_000 + i}`);
+    expect(all.filter((id) => !read.has(id))).toEqual([]);
+    g.grid.destroy();
+  });
   it("S2 a page that lacks a row whose delete waits leaves no loading slot after it", async () => {
     const g = await openLive(400, {}, PAGED);
     g.server.emit([remove(g, "r205")]);
@@ -296,6 +309,15 @@ describe("review: selection and lifecycle", () => {
     g.grid.refresh();
     await g.clock.run(1_000);
     expect(ids(g)).not.toContain("r1");
+    expect(selected(g)).toEqual(["r2"]);
+    g.grid.destroy();
+  });
+  it("L1b a new sort while the delete of a selected row waits prunes the selection", async () => {
+    const g = await openLive();
+    g.grid.setSelection({ kind: "explicit", rowIds: new Set(["r1", "r2"]) });
+    g.server.emit([remove(g, "r1")]);
+    g.grid.setSort([{ field: "n", direction: "desc" }]);
+    await g.clock.run(1_000);
     expect(selected(g)).toEqual(["r2"]);
     g.grid.destroy();
   });
