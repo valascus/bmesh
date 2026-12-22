@@ -1,4 +1,4 @@
-import type { Selection } from "../selection/selection";
+import type { Selection } from "../selection/sel";
 import type { ActionContext, BulkAction, RowAction } from "./column-def";
 
 export interface ResolvedActionState {

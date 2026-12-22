@@ -1,4 +1,5 @@
 import { type AdapterResult, err, gridError, ok } from "../adapter/errors";
+import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import type { NormalizedColumn } from "./column-overlay";
 import type { GridState, PersistedGridState } from "./grid-state";
 import { validateSerializableValue } from "./query-key";
@@ -196,31 +197,26 @@ export const getDefaultState = <TRow>(
   sort: [],
   expandedGroups: [],
   expandedDetail: [],
-  selection: { kind: "explicit", rowIds: [] },
+  selection: EMPTY_SELECTION_STATE,
 });
 
 /** Structural equality of plain values, where the only non-plain ones are Date and bigint. */
 export const deepValueEquals = (a: unknown, b: unknown): boolean => {
-  if (Object.is(a, b) || a === b) return true;
+  if (a === b || Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
   if (a instanceof Date || b instanceof Date) {
     return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
   }
-  if (typeof a === "bigint" || typeof b === "bigint") {
-    return a === b;
-  }
-  if (Array.isArray(a) && Array.isArray(b)) {
-    if (a.length !== b.length) return false;
-    return a.every((item, index) => deepValueEquals(item, b[index]));
-  }
-  if (a !== null && b !== null && typeof a === "object" && typeof b === "object") {
-    const aKeys = Object.keys(a as Record<string, unknown>);
-    const bKeys = Object.keys(b as Record<string, unknown>);
-    if (aKeys.length !== bKeys.length) return false;
-    return aKeys.every((key) =>
-      deepValueEquals((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
-    );
-  }
-  return false;
+  const keys = Object.keys(a);
+  return (
+    Array.isArray(a) === Array.isArray(b) &&
+    keys.length === Object.keys(b).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(b, key) &&
+        deepValueEquals((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
+    )
+  );
 };
 
 // Compare two string arrays order-insensitively (as sets). Used for set-like state

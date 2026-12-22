@@ -24,7 +24,7 @@ import {
   vi,
   onTestFinished,
 } from "vitest";
-import { createGrid, interactionOf, type GridApi } from "@bmesh/core";
+import { Sel, createGrid, scopedSelection, interactionOf, type GridApi } from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
 import { columnBudgetFor, mainPrefixOf, visibleColumnRange } from "../components/horizontal-window";
 import { useGridApi } from "../hooks/use-grid-api";
@@ -285,6 +285,7 @@ const mount = async (
     return { adapter, api: () => current! };
   }
   const api = createGrid<PerfRow>({
+    selection: scopedSelection(),
     adapter,
     getRowId: perfGetRowId,
     columns: overlays,
@@ -719,8 +720,7 @@ describe("P2 render layer gates (INV-9)", () => {
       expect(readTally().commits, `drag frame ${frame}`).toBeLessThanOrEqual(1);
     }
     // The drag did select a multi-cell range (the test is not vacuous).
-    const selection = api.getSnapshot().selection;
-    expect(selection.kind === "explicit" ? (selection.ranges?.length ?? 0) : 0).toBeGreaterThan(0);
+    expect(api.getSnapshot().cellRanges?.length ?? 0).toBeGreaterThan(0);
     await act(async () => fire("pointerup", cellEl(c, "account"), 150, 130));
     await settle();
   });
@@ -728,6 +728,7 @@ describe("P2 render layer gates (INV-9)", () => {
   it("T-RN-03 the header and chrome never re-render on vertical scroll", async () => {
     const adapter = createSyntheticAdapter({ rowCount: 100_000 });
     const api = createGrid<PerfRow>({
+      selection: scopedSelection(),
       adapter,
       getRowId: perfGetRowId,
       columns: overlays,
@@ -951,10 +952,7 @@ describe("P2 render layer gates (INV-9)", () => {
     const cell = target.querySelector<HTMLElement>("[data-bmesh-column-id='amount']")!;
     await act(async () => {
       api.focusCell(idOf(target), "amount");
-      api.setSelection({
-        kind: "explicit",
-        rowIds: new Set(Array.from({ length: 80 }, (_, index) => `r${index}`)),
-      });
+      api.setSelection(Sel.fromIds(Array.from({ length: 80 }, (_, index) => `r${index}`)));
     });
     await settle();
     cell.focus();
@@ -1156,7 +1154,7 @@ describe("P2 render layer gates (INV-9)", () => {
     expect(all.gridQueries).toEqual([]);
 
     const clear = await costOf("clear writes", ctx, () => {
-      api.setSelection({ kind: "explicit", rowIds: new Set() });
+      api.clearSelection();
     });
     expect(clear.writes.filter(isCell).length).toBe(0);
 
@@ -1274,7 +1272,7 @@ describe("P2 render layer gates (INV-9)", () => {
     const ids = api.getSnapshot().rows.map((row) => row.rowId);
     const styled = ids[3]!;
     await act(async () => {
-      api.setSelection({ kind: "explicit", rowIds: new Set([styled]) });
+      api.setSelection(Sel.fromIds([styled]));
       api.highlight([styled], "side-token");
       interactionOf(api).setOpenRow(styled, "api");
     });
@@ -1309,7 +1307,7 @@ describe("P2 render layer gates (INV-9)", () => {
 
     // Clearing every facet removes every owned class and attribute from the live row.
     await act(async () => {
-      api.setSelection({ kind: "explicit", rowIds: new Set() });
+      api.setSelection(Sel.fromIds([]));
       api.clearHighlight("side-token");
       interactionOf(api).setOpenRow(undefined, "api");
     });

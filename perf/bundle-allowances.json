@@ -22,9 +22,10 @@
       "status": "spent"
     },
     "P5": {
-      "aTypicalGzipBytes": 10752,
-      "bCoreOnlyGzipBytes": 410,
-      "scope": "selection algebra wired into createGrid"
+      "aTypicalGzipBytes": 0,
+      "bCoreOnlyGzipBytes": 0,
+      "scope": "selection algebra wired into createGrid",
+      "status": "spent"
     },
     "P6": {
       "aTypicalGzipBytes": 0,

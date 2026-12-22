@@ -1,5 +1,7 @@
 # State & selection contract for partial apply, selection scope, and lifecycle
 
+Status: "All-matching selection scope" and "Selection lifecycle" are superseded by [ADR-0018](0018-scoped-selection-policies-and-range-resolution.md) (2026-12-22). The partial-apply rules stand.
+
 `GridState` persistence, URL sync, and the selection model share three public contracts that must be settled once because they are breaking to change after the first published tag. (1) **Partial `applyState`** takes a derived `ClearableGridStatePatch<TRow>` — *not* the versioned `PersistedGridState` union — under a single key-presence clearing rule, with an `onUnknownRef` field-class split that never silently broadens a financial dataset. (2) The **all-matching selection** stores a filter-only `AllMatchingScope<TRow> = { filter? }` (never a range-bearing `Query`), and membership/count is computed by pure core helpers that are precision-aware and defined over data rows only. (3) The **selection lifecycle** prunes deleted ids, auto-clears stale all-matching scopes on a view-query change, validates all-matching filter equality at every ingress, and tags every `selectionChange` with its source.
 
 These are recorded together because they are one coherent state/selection surface that Phases 12 (select-all), 13 (live updates), and 14 (state/URL) all build on. The render-side concerns (the imperative class/style composer, highlight rendering) are deliberately **not** here — see ADR-0014.

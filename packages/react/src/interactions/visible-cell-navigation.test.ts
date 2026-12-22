@@ -1,3 +1,4 @@
+import { Sel } from "@bmesh/core";
 import type { GridSnapshot, NormalizedColumn } from "@bmesh/core";
 import { describe, expect, it } from "vitest";
 import {
@@ -44,10 +45,7 @@ const snapshot = (overrides: Partial<GridSnapshot<Row>> = {}): GridSnapshot<Row>
     totalWidth: 400,
   },
   highlights: new Map(),
-  selection: {
-    kind: "explicit",
-    rowIds: new Set(),
-  },
+  selection: Sel.fromIds([]),
   ...overrides,
 });
 

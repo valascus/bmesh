@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { useMemo, useReducer } from "react";
 import type { BulkAction, GridApi } from "@bmesh/core";
-import { getSelectedRowCount, resolveBulkActionState } from "@bmesh/core";
+import { resolveBulkActionState } from "@bmesh/core";
 import { createActionRunner } from "../interactions/action-runner";
+import { isWholeMatch, shownCount } from "../selection/shown-count";
 import { readMessage } from "../i18n/read-message";
 import { formatLiveAnnouncement } from "../interactions/live-announcements";
 import { shallowEqual, useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
@@ -33,10 +34,11 @@ export const BMeshToolbar = <TRow,>({
   const snapshot = useGridSelector(
     api,
     (current) => ({
+      ...shownCount(api),
       messages: current.messages,
       locale: current.locale,
       selection: current.selection,
-      totalCount: current.totalCount,
+      resolving: current.rangeResolving === true,
       columnFilters: current.columnFilters,
       columnLayout: current.columnLayout,
     }),
@@ -49,16 +51,16 @@ export const BMeshToolbar = <TRow,>({
     [api],
   );
   const messages: MessageReader = (key, fallback) => readMessage(snapshot.messages, key, fallback);
-  const precision = api.getCapabilities().totalCount;
-  const { count } = getSelectedRowCount(snapshot.selection, snapshot.totalCount, precision);
+  const { count, precision } = snapshot;
   const ctxRow = { gridApi: api, refresh: () => api.refresh(), closeMenu: () => {} };
 
   const selection: GridToolbarSelectionContext<TRow> = {
     selection: snapshot.selection,
     count,
-    precision: snapshot.selection.kind === "explicit" ? "exact" : precision,
-    isAllMatching: snapshot.selection.kind === "all-matching",
-    clear: () => api.setSelection({ kind: "explicit", rowIds: new Set() }),
+    precision,
+    isAllMatching: isWholeMatch(snapshot.selection),
+    resolving: snapshot.resolving,
+    clear: () => api.clearSelection(),
   };
 
   const context: GridToolbarContext<TRow> = {
@@ -85,13 +87,21 @@ export const BMeshToolbar = <TRow,>({
           if (!succeeded) return;
           onAnnounce?.(
             formatLiveAnnouncement(
-              { kind: "bulkActionRun", label: action.label, rowCount: count },
+              {
+                kind: "bulkActionRun",
+                label: action.label,
+                rowCount: precision === "exact" ? count : undefined,
+              },
               { messages: snapshot.messages, locale: snapshot.locale },
             ),
           );
         });
     },
-    resolveBulkAction: (action) => resolveBulkActionState(action, snapshot.selection, ctxRow),
+    // Until a Shift-range is known, an action would run on the rows from before it.
+    resolveBulkAction: (action) => {
+      const state = resolveBulkActionState(action, snapshot.selection, ctxRow);
+      return snapshot.resolving ? { ...state, disabled: true } : state;
+    },
     isBulkActionPending: (actionId) => runner.isPending(actionId),
   };
 

@@ -73,7 +73,9 @@ export const createActionRunner = <TRow>(
     runRow(action, row, closeMenu) {
       return run(action, (ctx) => action.onClick(row, ctx), closeMenu);
     },
-    runBulk(action, selection, closeMenu) {
+    async runBulk(action, selection, closeMenu) {
+      // A Shift-range is being read: these are the rows from before it.
+      if (options.api.getSnapshot().rangeResolving) return false;
       return run(action, (ctx) => action.onClick(selection, ctx), closeMenu);
     },
     isPending(actionId) {

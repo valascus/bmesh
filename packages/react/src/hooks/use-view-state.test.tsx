@@ -2,7 +2,7 @@
 
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { GridConfigError, InMemoryAdapter, createGrid, viewState } from "@bmesh/core";
+import { GridConfigError, InMemoryAdapter, Sel, createGrid, viewState } from "@bmesh/core";
 import { useGridApi } from "./use-grid-api";
 import { useViewState } from "./use-view-state";
 
@@ -79,7 +79,7 @@ describe("useViewState", () => {
     act(() => {
       api.setViewport({ scrollTop: 400, containerHeight: 300 });
       api.setViewport({ scrollTop: 800 });
-      api.setSelection({ kind: "explicit", rowIds: new Set(["1"]) });
+      api.setSelection(Sel.fromIds(["1"]));
     });
     expect(gridNotifications).toBeGreaterThan(0);
     expect(renders).toBe(initialRenders);

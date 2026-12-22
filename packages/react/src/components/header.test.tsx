@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defaultInMemoryCapabilities } from "@bmesh/core";
+import { Sel, defaultInMemoryCapabilities } from "@bmesh/core";
 import type { GridApi, GridSnapshot, NormalizedColumn } from "@bmesh/core";
 import { BMeshProvider } from "../hooks/use-grid-api-context";
 import type { BMeshSlots } from "../types/bmesh-props";
@@ -48,7 +48,7 @@ const snapshot: GridSnapshot<Row> = {
     totalWidth: 320,
   },
   highlights: new Map(),
-  selection: { kind: "explicit", rowIds: new Set() },
+  selection: Sel.fromIds([]),
 };
 
 const makeApi = (

@@ -7,14 +7,15 @@
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import { processColumnFilters } from "../filtering/column-filter-process";
-import { deserializeSelection, type Selection } from "../selection/selection";
 import {
   createGroupTreeController,
   type GroupTreeController,
 } from "../group-tree/group-tree-controller";
+import type { PathKey } from "../group-tree/path-key";
 import { noChildRowsApi, type ChildRows } from "../rows/child-rows-model";
 import { createProjection, type LegacyProjection } from "../projection/projection";
-import { createSelectionStore, emptySelection } from "../selection/selection-store";
+import { nothingSelected, EMPTY_SELECTION_STATE } from "../selection/sel";
+import { noSelection } from "../selection/no-selection";
 import type { RowFormatConfig } from "./conditional-format";
 import { createDiagnostics } from "../diagnostics/diagnostics";
 import { createGridEventChannels, gridEventObservables } from "./internal/events";
@@ -50,7 +51,6 @@ import {
 } from "../virtualizer/viewport-controller";
 import { noViewStateApi } from "../view-state/view-state-model";
 import { createLifecycleMachine, lifecycleErr } from "../lifecycle/lifecycle";
-import { filtersCanonicallyEqual } from "./internal/equality";
 import { GridConfigError } from "./grid-config-error";
 
 export { GridConfigError } from "./grid-config-error";
@@ -127,6 +127,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const queryTasks = createTaskScope(scheduler);
   const fetchTasks = createTaskScope(scheduler);
   const viewportTasks = createTaskScope(scheduler);
+  const selectionTasks = createTaskScope(scheduler);
 
   // ─── Modules ──────────────────────────────────────────────────────────────────
   const columnsResult = createColumnValues<TRow>({
@@ -193,19 +194,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   if (visibleColumnCount(initialColumnLayout) === 0) {
     throw new GridConfigError(gridError("validation", "At least one column must remain visible."));
   }
-  // All-matching ingress invariant (T0.3 + design §5 Phase 12 edge c): a restored all-matching
-  // scope is honoured only when the adapter supports `selectAllAcrossPages` AND its filter equals
-  // the effective filter; otherwise the restore auto-clears (no throw).
-  let initialSelection: Selection<TRow> = initialState?.selection
-    ? deserializeSelection(initialState.selection)
-    : { kind: "explicit", rowIds: new Set<string>() };
-  if (
-    initialSelection.kind === "all-matching" &&
-    (!capabilities.selectAllAcrossPages ||
-      !filtersCanonicallyEqual(initialSelection.scope.filter, query.committed().filter))
-  ) {
-    initialSelection = { kind: "explicit", rowIds: new Set<string>() };
-  }
 
   const viewport: ViewportController<TRow> = createViewportController<TRow>({
     store: {
@@ -260,6 +248,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         s.focusedCell === undefined ? s : { ...s, focusedCell: { ...s.focusedCell, rowId } },
       ),
     rowReplaced: (rowId, previous, next) => rowReplaced(rowId, previous, next),
+    rowsLanded: (rows) => rowsLanded(rows),
     resetForRefetch: (kind) => {
       resetData(kind);
       store.update((s) => ({ ...s, queryState: invalidateQueryState(s), ...pinnedBands() }));
@@ -301,6 +290,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     initialExpansion: initialState,
     isDestroyed,
     expansionChanged: (kind) => fetch.expansionChanged(kind),
+    rowsLanded: (rows, scope) => rowsLanded(rows, scope),
+    groupsLanded: (scope, keys) => selection.noteGroups(scope, keys),
     children: () => childRows,
   });
 
@@ -350,19 +341,32 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     highlights: new Map(),
     messages: columns.messages(),
     ...(rowFormat !== undefined ? { rowFormat } : {}),
-    selection: initialSelection,
+    selection: nothingSelected(),
   };
   const initialColumnFilters = query.columnFilters();
   if (initialColumnFilters !== undefined) initialSnapshot.columnFilters = initialColumnFilters;
   const store = createGridStore<TRow>({ initial: initialSnapshot, scheduler });
 
-  const selection = createSelectionStore<TRow>({
+  const selection = (options.selection ?? noSelection).create<TRow>({
     ctx,
     store,
-    effectiveFilter: () => query.committed().filter,
-    flushQuery: () => query.flush(),
+    query,
+    fetch,
+    groupTree,
+    projection,
+    tasks: selectionTasks,
+    guard: (operation) => ensureNotDestroyed() ?? ensureRunning(operation),
     isDestroyed,
   });
+  selection.init(initialState?.selection ?? EMPTY_SELECTION_STATE, query.lostFilters());
+
+  // Rows kept outside the cache (INV-8): the selected ids' and the open row's.
+  const openRow = () => attachedInteractionOf(api);
+  const rowsLanded = (rows: readonly TRow[], scope?: PathKey): void => {
+    if (fetch.isOutdated()) return;
+    selection.noteRows(rows, scope);
+    openRow()?.noteRows(rows);
+  };
 
   const live: LiveController<TRow> = createLiveController<TRow>({
     ctx,
@@ -374,11 +378,24 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       onRowDeleted: (rowId) => projection.onRowDeleted(rowId),
       republish: () => projection.republish(),
     },
-    selection,
+    notePatch(patch) {
+      selection.notePatch(patch);
+      openRow()?.notePatch(patch);
+    },
     store,
     updateGroup: (patch) => groupTree.update(patch),
     rowPatched: childRows?.patched,
-    invalidate: (reason, source) => (destroyed ? undefined : fetch.invalidate(reason, source)),
+    invalidate(reason, source) {
+      if (destroyed) return;
+      // A patch of a grouped view: the rows kept for the selection have heard it.
+      selection.countsStale(source === "grouped-row-move");
+      fetch.invalidate(reason, source);
+    },
+    countsStale: () => selection.countsStale(),
+    announced(patch) {
+      fetch.announced(patch);
+      selection.announced(patch);
+    },
     demand: (reason) => fetch.demand(reason),
   });
 
@@ -415,6 +432,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     queryTasks.cancelAll();
     store.flushOwed(); // its frame was just cancelled
     viewportTasks.cancelAll();
+    selectionTasks.cancelAll();
+    selection.halt();
     viewport.halt();
     fetch.halt();
     childRows?.halt();
@@ -427,7 +446,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     query,
     loadedRows: () => api.getLoadedRows(),
     formattedCellValue: (rowId, columnId) => api.getFormattedCellValue(rowId, columnId),
-    selectionPayload: (filter) => selection.exportPayload(filter),
+    selectionPayload: selection.exportPayload,
   });
   const applyState = createApplyState<TRow>({
     ctx,
@@ -490,6 +509,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       }
       fetch.start();
       live.attach();
+      selection.start();
       return ok(undefined);
     },
     stop() {
@@ -592,7 +612,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       });
       store.notifyViewport();
       // Selection belongs to the old dataset (D-4): clear it (emits selectionChange when non-empty).
-      selection.set(emptySelection<TRow>(), "api");
+      if (options.selection) api.clearSelection();
+      api.setCellRanges([]);
       if (started) {
         live.attach();
         fetch.start();
@@ -603,7 +624,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const guard = ensureNotDestroyed() ?? ensureRunning("refresh");
       if (guard) return guard;
       const mode = opts?.mode ?? "revalidate";
-      if (opts?.selection === "clear") selection.set(emptySelection<TRow>(), "api");
+      if (opts?.selection === "clear") api.clearSelection();
+      selection.countsStale();
       fetch.refresh(mode);
       if (mode === "reset" && store.getSnapshot().viewport.scrollTop !== 0) {
         api.setViewport({ scrollTop: 0 });
@@ -622,6 +644,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     invalidate(reason) {
       const guard = ensureNotDestroyed() ?? ensureRunning("invalidate");
       if (guard) return guard;
+      selection.countsStale();
       fetch.invalidate(reason);
       return ok(undefined);
     },

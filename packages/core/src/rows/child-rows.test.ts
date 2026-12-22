@@ -9,6 +9,8 @@ import { err, gridError, ok } from "../adapter/errors";
 import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions, GridApi } from "../grid/grid-api";
 import type { ChildRenderRow, RenderRow } from "../grid/render-row";
+import { open as openSoak } from "../fetch/soak.harness";
+import { scopedSelection } from "../selection/selection-store";
 import { childRows as childRowsOption } from "./child-rows";
 import { line } from "./child-rows.harness";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
@@ -263,12 +265,42 @@ describe.each([
     api.toggleChildren("p0");
     await until(() => childRows(api).length === 3);
     const at = ids(api).indexOf("p0");
-    expect(ids(api).slice(at, at + 5)).toEqual(["p0", line("p0", 1), line("p0", 2), line("p0", 3), "p1"]);
+    expect(ids(api).slice(at, at + 5)).toEqual([
+      "p0",
+      line("p0", 1),
+      line("p0", 2),
+      line("p0", 3),
+      "p1",
+    ]);
     expect(childRows(api)[0]).toMatchObject({ level: 2 });
     expect(api._groupedRowCount()).toBe(size + 3);
     api.toggleChildren("p0");
     expect(childRows(api)).toEqual([]);
     expect(api._groupedRowCount()).toBe(size);
     api.destroy();
+  });
+});
+
+describe("lines and the selection", () => {
+  it("T-TR-03 a line whose group was just collapsed is on screen for a frame, and not selected", async () => {
+    const rows = Array.from({ length: 80 }, (_, i) => ({
+      region: i < 40 ? "A" : "B",
+      childCount: i === 0 ? 2 : 0,
+    }));
+    const t = await openSoak(
+      rows,
+      { groupBy: ["region"], lines: true },
+      { selection: scopedSelection(), childRows: childRowsOption() },
+    );
+    t.grid.expandAllGroups();
+    await t.clock.run(500);
+    t.grid.toggleChildren("r0");
+    await t.clock.run(500);
+    // The rows of the second group are not loaded: the display waits a frame for them.
+    t.grid.toggleGroup(t.shown()[0]!);
+    expect(t.shown()).toContain(line("r0", 1));
+    t.grid.selectRows([line("r0", 1)]);
+    expect(t.grid.getSelection().include.size).toBe(0);
+    t.grid.destroy();
   });
 });

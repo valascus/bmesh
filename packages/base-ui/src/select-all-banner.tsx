@@ -1,4 +1,5 @@
 import { useGridMessages, type SelectionBannerContext } from "@bmesh/react";
+import { countMessage } from "./count-message";
 
 export interface BMeshSelectAllBannerProps {
   context: SelectionBannerContext;
@@ -12,7 +13,9 @@ export const BMeshSelectAllBanner = ({ context }: BMeshSelectAllBannerProps) => 
       <span className="bmesh-select-all-banner-summary">
         {context.isAllMatching
           ? format("bmesh.bulk.allMatching")
-          : format("bmesh.bulk.count", { count: context.selectedCount ?? 0 })}
+          : format(countMessage(context.selectedCountPrecision), {
+              count: context.selectedCount ?? 0,
+            })}
       </span>
       {context.isAllMatching ? (
         <button type="button" className="bmesh-select-all-banner-action" onClick={context.clear}>

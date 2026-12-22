@@ -1,3 +1,4 @@
+import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_STATE_PROJECTION,
@@ -24,7 +25,7 @@ const baseState = (): GridState<Row> => ({
   sort: [{ field: "amount", direction: "asc" }],
   expandedGroups: [],
   expandedDetail: [],
-  selection: { kind: "explicit", rowIds: [] },
+  selection: EMPTY_SELECTION_STATE,
 });
 
 describe("state-codec round trip", () => {
@@ -86,7 +87,7 @@ describe("state-codec projection", () => {
 
   it("omits selection and expandedDetail from the default-projected payload", () => {
     const state = baseState();
-    state.selection = { kind: "explicit", rowIds: ["a", "b"] };
+    state.selection = { ...EMPTY_SELECTION_STATE, include: [["a", null]] };
     state.expandedDetail = ["a"];
     const result = deserializeState<Row>(serializeState(state));
     expect(result.ok).toBe(true);
@@ -139,7 +140,7 @@ describe("getDefaultState", () => {
     expect(state.sort).toEqual([]);
     expect(state.expandedGroups).toEqual([]);
     expect(state.expandedDetail).toEqual([]);
-    expect(state.selection).toEqual({ kind: "explicit", rowIds: [] });
+    expect(state.selection).toEqual(EMPTY_SELECTION_STATE);
   });
 });
 

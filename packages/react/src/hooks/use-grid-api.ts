@@ -1,6 +1,13 @@
 import { useLayoutEffect, useState } from "react";
-import { createGrid, type CreateGridOptions, type GridApi } from "@bmesh/core";
+import {
+  createGrid,
+  defaultSelectionPolicy,
+  scopedSelection,
+  type CreateGridOptions,
+  type GridApi,
+} from "@bmesh/core";
 import { attachDensityLook } from "../rendering/look";
+import { shallowEqual } from "../store/shallow-equal";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import {
   CONTROLLED_OPTIONS,
@@ -68,14 +75,10 @@ interface GridHolder<TRow> {
   readonly gridKey: string | undefined;
   readonly api: GridApi<TRow>;
   readonly getRowId: UseGridApiOptions<TRow>["getRowId"];
-  readonly initialStateKey: string | undefined;
-  /** The `viewState` option by content: an inline `viewState({ initial })` is new on each render. */
-  readonly viewStateKey: string;
-  readonly scalars: ReadonlyMap<string, unknown>;
   /** Overlays handed to the grid at construction. */
   readonly initialColumns: readonly ReactColumnOverlay<TRow>[] | undefined;
-  /** Structural keys of the read-once §7.6 options at construction. */
-  readonly readOnceKeys: ReadonlyMap<string, string>;
+  /** What the read-once options were at construction. Development only: for the warnings. */
+  readonly readOnce: ReadonlyMap<string, unknown> | undefined;
 }
 
 /** Mutable per-api bookkeeping, touched only from effects (never during render). */
@@ -84,6 +87,8 @@ interface Bookkeeping {
   columns: readonly ReactColumnOverlay<never>[] | undefined;
   /** Bumped by every effect mount and cleanup; a deferred destroy runs only if unchanged. */
   epoch: number;
+  /** The `selectionPolicy` option was applied: taking it away restores the default. */
+  hasPolicy: boolean;
   readonly warned: Set<string>;
 }
 
@@ -98,6 +103,7 @@ const bookkeepingOf = <TRow>(holder: GridHolder<TRow>): Bookkeeping => {
     entry = {
       columns: holder.initialColumns as Bookkeeping["columns"],
       epoch: 0,
+      hasPolicy: false,
       warned: new Set(),
     };
     bookkeeping.set(key, entry);
@@ -173,25 +179,28 @@ const viewStateKey = <TRow>({ viewState }: UseGridApiOptions<TRow>): string =>
 const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> => {
   const { gridOptions, channel } = splitOptions(options);
   // Side-effect free (INV-2): the grid is started by the layout effect, never during render.
-  const api = createGrid<TRow>({ ...gridOptions, enabled: false });
+  const api = createGrid<TRow>({
+    ...gridOptions,
+    // Also for `selection: undefined`: a grid of this hook always selects.
+    selection: gridOptions.selection ?? scopedSelection(options.selectionPolicy),
+    enabled: false,
+  });
   initGridOptions(api, channel);
   attachDensityLook(api); // controlled density/look -> core's density host (P2 stream d)
   return {
     gridKey: options.gridKey,
     api,
     getRowId: options.getRowId,
-    initialStateKey: stableKey(options.initialState),
-    viewStateKey: viewStateKey(options),
-    scalars: new Map(READ_ONCE_SCALARS.map((name) => [name, options[name]] as const)),
     initialColumns: options.columns,
-    readOnceKeys: new Map(
-      READ_ONCE_OPTIONS.map((name) => [name, readOnceKey(options[name])] as const),
-    ),
+    readOnce:
+      typeof process !== "undefined" && process.env.NODE_ENV !== "production"
+        ? readOnceValues(options)
+        : undefined,
   };
 };
 
 /** Read-once options compare structurally; a scheduler instance compares by identity. */
-const schedulerIds = new WeakMap<object, number>();
+const schedulerIds = /* @__PURE__ */ new WeakMap<object, number>();
 let nextSchedulerId = 0;
 const readOnceKey = (value: unknown): string => {
   if (typeof value === "object" && value !== null && !Array.isArray(value)) {
@@ -209,12 +218,33 @@ const readOnceKey = (value: unknown): string => {
   return structuralKey(value);
 };
 
+const readOnceValues = <TRow>(options: UseGridApiOptions<TRow>): ReadonlyMap<string, unknown> =>
+  new Map<string, unknown>([
+    ["initialState", stableKey(options.initialState)],
+    // By content: an inline `viewState({ initial })` is new on each render.
+    ["viewState", viewStateKey(options)],
+    ...READ_ONCE_SCALARS.map((name) => [name, options[name]] as const),
+    ...READ_ONCE_OPTIONS.map((name) => [name, readOnceKey(options[name])] as const),
+  ]);
+
 /**
  * Applies the controlled §7.6 options (structurally compared: inline objects recreated every
  * render cost 0 setter calls, T-FD-13) and stores the latest-ref ones.
  */
-const syncChannelOptions = <TRow>(api: GridApi<TRow>, options: UseGridApiOptions<TRow>): void => {
+const syncChannelOptions = <TRow>(
+  holder: GridHolder<TRow>,
+  options: UseGridApiOptions<TRow>,
+): void => {
+  const { api } = holder;
+  const entry = bookkeepingOf(holder);
   const channel = gridOptionsOf(api);
+  const { selectionPolicy } = options;
+  // Sets a value that the next query change reads: nothing is published, so nothing is compared.
+  // Without the option (or no longer with it) `api.setSelectionPolicy` and a `selection` model decide.
+  if (selectionPolicy || entry.hasPolicy) {
+    api.setSelectionPolicy({ ...defaultSelectionPolicy, ...selectionPolicy });
+    entry.hasPolicy = selectionPolicy !== undefined;
+  }
   for (const name of CONTROLLED_OPTIONS) channel.applyControlled(name, options[name] as never);
   const latest: Record<string, unknown> = {};
   for (const name of LATEST_REF_OPTIONS) latest[name] = options[name];
@@ -288,26 +318,15 @@ const mountLifecycle = <TRow>(holder: GridHolder<TRow>, enabled: boolean): (() =
   };
 };
 
-const shallowEqualObject = (a: object, b: object): boolean => {
-  if (a === b) return true;
-  const aKeys = Object.keys(a);
-  if (aKeys.length !== Object.keys(b).length) return false;
-  return aKeys.every((key) =>
-    Object.is((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
-  );
-};
-
 const overlaysEqual = <TRow>(
   a: readonly ReactColumnOverlay<TRow>[] | undefined,
   b: readonly ReactColumnOverlay<TRow>[] | undefined,
-): boolean => {
-  if (a === b) return true;
-  if (a === undefined || b === undefined || a.length !== b.length) return false;
-  return a.every((overlay, index) => {
-    const other = b[index];
-    return other !== undefined && shallowEqualObject(overlay, other);
-  });
-};
+): boolean =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.length === b.length &&
+    a.every((overlay, index) => shallowEqual(overlay, b[index]!)));
 
 /**
  * Owns one `GridApi` per `gridKey` (master plan §7.6, INV-2):
@@ -345,7 +364,7 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
   // Controlled-by-value and latest-ref §7.6 options: every commit, structurally compared.
   useLayoutEffect(() => {
     if (api.status === "destroyed") return;
-    syncChannelOptions(api, options);
+    syncChannelOptions(holder, options);
   });
 
   // Latest-ref: columns are applied in place; identity alone never rebuilds or fetches.
@@ -371,44 +390,26 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
 
   // Read-once and latest-ref options: dev warnings only, never a rebuild.
   useLayoutEffect(() => {
-    if (typeof process === "undefined" || process.env.NODE_ENV === "production") return;
-    if (options.getRowId !== holder.getRowId && api.status !== "created") {
-      warnOnce(
-        holder,
-        "getRowId-changed",
-        "getRowId changed after start and is ignored. Pass a stable (module-level or memoised) function.",
-      );
-    }
-    if (stableKey(options.initialState) !== holder.initialStateKey) {
-      warnOnce(
-        holder,
-        "option-ignored:initialState",
-        "initialState is read once per gridKey; the change is ignored. Change gridKey to rebuild.",
-      );
-    }
-    if (viewStateKey(options) !== holder.viewStateKey) {
-      warnOnce(
-        holder,
-        "option-ignored:viewState",
-        "viewState is read once per gridKey; the change is ignored. Apply a view that loads later with applyViewState.",
-      );
-    }
-    for (const name of READ_ONCE_OPTIONS) {
-      if (readOnceKey(options[name]) !== holder.readOnceKeys.get(name)) {
+    if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
+      if (options.getRowId !== holder.getRowId && api.status !== "created") {
         warnOnce(
           holder,
-          `option-ignored:${name}`,
-          `${name} is read once per gridKey; the change is ignored. Change gridKey to rebuild.`,
+          "getRowId-changed",
+          "getRowId changed after start and is ignored. Pass a stable (module-level or memoised) function.",
         );
       }
-    }
-    for (const name of READ_ONCE_SCALARS) {
-      if (!Object.is(options[name], holder.scalars.get(name))) {
-        warnOnce(
-          holder,
-          `option-ignored:${name}`,
-          `${name} is read once per gridKey; the change is ignored. Change gridKey to rebuild.`,
-        );
+      for (const [name, value] of readOnceValues(options)) {
+        if (!Object.is(value, holder.readOnce?.get(name))) {
+          warnOnce(
+            holder,
+            `option-ignored:${name}`,
+            `${name} is read once per gridKey; the change is ignored. ${
+              name === "viewState"
+                ? "Apply a view that loads later with applyViewState."
+                : "Change gridKey to rebuild."
+            }`,
+          );
+        }
       }
     }
   });

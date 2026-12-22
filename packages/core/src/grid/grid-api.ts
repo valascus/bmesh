@@ -14,7 +14,13 @@ import type {
 } from "../adapter/query";
 import type { ColumnFilterModel } from "../filtering/column-filter-model";
 import type { BMeshMessages } from "../i18n/messages";
-import type { Selection } from "../selection/selection";
+import type { Selection, SelectionPolicy } from "../selection/sel";
+import type { RangeSelection } from "../selection/selection";
+import type {
+  SelectionCount,
+  SelectionModel,
+  SelectRowsOptions,
+} from "../selection/selection-store";
 import type { ColumnOverlay, NormalizedColumn } from "./column-overlay";
 import type { RowFormatConfig } from "./conditional-format";
 import type { GridDiagnosticEvent } from "./diagnostic";
@@ -37,7 +43,11 @@ import type {
   RowClickEvent,
   RowContextMenuEvent,
   RowFocusEvent,
+  CellRangesChangeEvent,
   SelectionChangeEvent,
+  SelectionNarrowedEvent,
+  RangeSelectEvent,
+  SelectionPrunedEvent,
   SortChangeEvent,
 } from "./events";
 import type { ClearableGridStatePatch, GridState, PersistedGridState } from "./grid-state";
@@ -112,6 +122,11 @@ export interface CreateGridOptions<TRow> {
    * block cache policy (4). `destroy` cancels this grid's queued and running requests.
    */
   requestScheduler?: RequestScheduler;
+  /**
+   * Row selection: `scopedSelection(policy?)`. Without it nothing can be selected (`setSelection`
+   * and `selectAllMatching` return an error) and the selection code is not bundled. `useGridApi` passes it by itself.
+   */
+  selection?: SelectionModel;
   /**
    * Child (tree) rows: `childRows()`, with an adapter that has `getChildren`. Without it a grid has
    * none (`toggleChildren` returns an error) and their code is not bundled.
@@ -239,6 +254,10 @@ export interface GridApi<TRow> extends LifecycleApi<TRow>, ChildRowsApi {
     rowFocus: Observable<RowFocusEvent<TRow>>;
     scroll: Observable<GridScrollEvent>;
     selectionChange: Observable<SelectionChangeEvent<TRow>>;
+    selectionNarrowed: Observable<SelectionNarrowedEvent>;
+    selectionPruned: Observable<SelectionPrunedEvent>;
+    rangeSelect: Observable<RangeSelectEvent>;
+    cellRangesChange: Observable<CellRangesChangeEvent>;
     sortChange: Observable<SortChangeEvent<TRow>>;
     groupByChange: Observable<GroupByChangeEvent<TRow>>;
     aggregationsChange: Observable<AggregationsChangeEvent<TRow>>;
@@ -337,13 +356,38 @@ export interface GridApi<TRow> extends LifecycleApi<TRow>, ChildRowsApi {
   subscribeViewState(listener: ViewStateListener): () => void;
   /** @internal Columns the grid was constructed with, for sensitive-filter detection by useUrlState. */
   getNormalizedColumns(): readonly NormalizedColumn<TRow>[];
+  /** The row selection (master plan §7.1). Read it with `Sel.*`, or with the methods below. */
+  getSelection(): Selection<TRow>;
+  /**
+   * Selected rows with precision (INV-7): `exact` only when every count behind it is known and
+   * current; say "About N" for `approximate` and omit the number for `unknown`.
+   */
+  getSelectionCount(): SelectionCount;
+  /** Effective state of a row, resident or not. */
+  isRowSelected(rowId: string): boolean;
+  /**
+   * The rows of the ticked ids, kept fresh by fetches and patches and never evicted (INV-8).
+   * `missingIds`: ticked ids whose row was never loaded (`materialiseSelection` loads them). A
+   * select-all or a ticked group is not listed here.
+   */
+  getSelectedRows(): { readonly rows: readonly TRow[]; readonly missingIds: readonly string[] };
+  /**
+   * Replaces the selection. A select-all or group rules must be described under the active filter
+   * (and groupBy); ids without a recorded group get the one the grid knows.
+   */
   setSelection(selection: Selection<TRow>): AdapterResult<void>;
   /**
-   * Escalate to an all-matching selection over the current effective filter. Builds the
-   * scope from the active filter via `buildAllMatchingScope`, so it always satisfies the
-   * all-matching filter-equality invariant. Requires `capabilities.selectAllAcrossPages`.
+   * Selects every row that matches the active query, loaded or not, in constant time. Commits a
+   * pending debounced filter first. Requires `capabilities.selectAllAcrossPages`.
    */
   selectAllMatching(): AdapterResult<void>;
+  /** Merges into the current policy; applies from the next query change or gesture. */
+  setSelectionPolicy(policy: Partial<SelectionPolicy>): AdapterResult<void>;
+  getSelectionPolicy(): SelectionPolicy;
+  /** Selects these rows, resident or not. Changes no other row and sends no request. */
+  selectRows(ids: readonly string[], options?: SelectRowsOptions): void;
+  deselectRows(ids: readonly string[]): void;
+  clearSelection(): void;
 
   // Lifecycle (`start`, `stop`, `destroy`, `setAdapter`, `status`) comes from `LifecycleApi`.
   /**
@@ -377,6 +421,8 @@ export interface GridApi<TRow> extends LifecycleApi<TRow>, ChildRowsApi {
    * `hasFocus` (internal): the renderer has moved it already, so nothing is asked.
    */
   focusCell(rowId: string, columnId?: string, hasFocus?: boolean): AdapterResult<void>;
+  /** Replaces the cell ranges (independent of the row selection). */
+  setCellRanges(ranges: readonly RangeSelection[]): void;
   highlight(rowIds: readonly string[], className: string): void;
   clearHighlight(className?: string): void;
 

@@ -100,14 +100,15 @@ const getRowId = (row) => String(row.id);
 const adapter = new InMemoryAdapter({ rows: [{ id: 1 }], columns, getRowId });
 globalThis.__grid = createGrid({ adapter, getRowId });
 `,
-  // Report only (council r4): core with its opt-in features on. Selection joins when P5 lands.
+  // Report only (council r4): core with its opt-in features on.
   "g-core-features": `
-import { childRows, createGrid, InMemoryAdapter, viewState } from "@bmesh/core";
+import { childRows, createGrid, InMemoryAdapter, scopedSelection, viewState } from "@bmesh/core";
 
 const columns = [{ id: "id", field: "id", header: "Id" }];
 const getRowId = (row) => String(row.id);
 const adapter = new InMemoryAdapter({ rows: [{ id: 1 }], columns, getRowId });
-globalThis.__grid = createGrid({ adapter, getRowId, childRows: childRows(), viewState: viewState() });
+const options = { childRows: childRows(), selection: scopedSelection(), viewState: viewState() };
+globalThis.__grid = createGrid({ adapter, getRowId, ...options });
 `,
   "p-product-page": productPage("", ""),
   "q-product-ui": productPage(

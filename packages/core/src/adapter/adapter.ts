@@ -7,6 +7,7 @@ import type { ColumnDef } from "../columns/column-def";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { GroupRow, GroupScopePart } from "../grouping/group-rows";
 import type { PatchObserver } from "../live/patch";
+import type { RowIdResolverCapability } from "./selection-filter";
 
 export interface GetRowsRequest<TRow> {
   query: Query<TRow>;
@@ -52,7 +53,7 @@ export interface GroupChildrenRequest<TRow> {
   readonly reason?: FetchReason;
 }
 
-export interface Adapter<TRow> {
+export interface Adapter<TRow> extends RowIdResolverCapability<TRow> {
   readonly capabilities: AdapterCapabilities;
   readonly columns: readonly ColumnDef<TRow>[];
   /**
@@ -69,6 +70,17 @@ export interface Adapter<TRow> {
    * grid calls `getRows` with the group's path added to the filter and the remaining `groupBy`.
    */
   getGroupChildren?(req: GroupChildrenRequest<TRow>): Promise<GetRowsResult<TRow>>;
+  /**
+   * The group key of a raw row value, when it differs from the value itself (master plan §8.4.4b,
+   * R-APP-30). The grid uses it to find the group of a selected row after `groupBy` changes.
+   */
+  normaliseGroupKey?(field: string, value: unknown): unknown;
+  /**
+   * Names the data behind this adapter: the same after a reload, another for another dataset, tenant
+   * or entity. A saved select-all (or whole groups) is restored only over the same source. Without it
+   * the grid can tell only that the adapter object is the same.
+   */
+  readonly sourceId?: string | undefined;
   /**
    * Lines of a parent row (tree rows, e.g. split items). Not part of the Query: never selected,
    * summed or counted. Used by a grid with the `childRows` option.

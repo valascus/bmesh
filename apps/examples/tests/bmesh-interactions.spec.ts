@@ -21,15 +21,12 @@ const gridState = async (page: Page) =>
             focusedCell?: { rowId: string; columnId: string };
             rowIdByIndex: readonly string[];
             viewport: { containerHeight: number; rowHeight: number };
-            selection: {
-              kind: "explicit";
-              rowIds: Set<string>;
-              rowAnchorId?: string;
-              ranges?: readonly {
-                anchor: { rowId: string; columnId: string };
-                focus: { rowId: string; columnId: string };
-              }[];
-            };
+            selection: { base: "none" | "all"; include: Map<string, string | null> };
+            selectionAnchorId?: string;
+            cellRanges?: readonly {
+              anchor: { rowId: string; columnId: string };
+              focus: { rowId: string; columnId: string };
+            }[];
           };
         };
       }
@@ -38,9 +35,10 @@ const gridState = async (page: Page) =>
       focusedCell: snapshot.focusedCell,
       loadedRowIds: [...snapshot.rowIdByIndex],
       visibleRowCount: Math.floor(snapshot.viewport.containerHeight / snapshot.viewport.rowHeight),
-      selectedRowIds: [...snapshot.selection.rowIds],
-      rowAnchorId: snapshot.selection.rowAnchorId,
-      ranges: snapshot.selection.ranges,
+      selectionBase: snapshot.selection.base,
+      selectedRowIds: [...snapshot.selection.include.keys()],
+      rowAnchorId: snapshot.selectionAnchorId,
+      ranges: snapshot.cellRanges,
     };
   });
 
@@ -131,16 +129,16 @@ test("keyboard navigation, range selection, select-all, and Escape update grid s
   await expect(cell(page, "1", "account")).toHaveAttribute("aria-selected", "true");
 
   await page.keyboard.press("Control+A");
-  const selected = await gridState(page);
-  expect(selected.selectedRowIds).toEqual(selected.loadedRowIds);
+  // One step to every matching row (master plan §8.4.11).
+  expect((await gridState(page)).selectionBase).toBe("all");
 
   // D-22 `escape: "clear-range"` (default): the first Escape clears the range ...
   await page.keyboard.press("Escape");
-  await expect.poll(async () => (await gridState(page)).ranges).toBeUndefined();
-  expect((await gridState(page)).selectedRowIds).toEqual(selected.loadedRowIds);
+  await expect.poll(async () => (await gridState(page)).ranges).toEqual([]);
+  expect((await gridState(page)).selectionBase).toBe("all");
   // ... and a second Escape never clears the row selection.
   await page.keyboard.press("Escape");
-  expect((await gridState(page)).selectedRowIds).toEqual(selected.loadedRowIds);
+  expect((await gridState(page)).selectionBase).toBe("all");
 });
 
 test("row click modifiers and pointer drag update selection", async ({ page }) => {

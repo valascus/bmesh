@@ -54,7 +54,7 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
     query: { isGrouped: () => grouped, rowKey: () => "view" },
     fetch: {
       // The patch map (b2): one lookup per coalesced cell application.
-      patchRow(rowId, patch) {
+      patchRow({ rowId }, patch) {
         forEachCalls += 1;
         const index = rows.findIndex((r) => r.id === rowId);
         if (index === -1) return { row: undefined, awaited: false };
@@ -68,13 +68,15 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
       onRowDeleted: () => {},
       republish: () => {},
     },
-    selection: { pruneDeleted: () => {} },
+    notePatch: () => {},
     updateGroup: () => false,
     store: {
       notifyCell: (id, col) => void notifiedCells.push(`${id}|${col}`),
       notifyRow: () => {},
     },
     invalidate,
+    countsStale: () => {},
+    announced: () => {},
     demand: () => {},
   });
   return {

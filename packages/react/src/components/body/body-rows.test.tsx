@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Sel } from "@bmesh/core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot, NormalizedColumn } from "@bmesh/core";
@@ -55,7 +56,7 @@ const makeSnapshot = (row: Row, rowsStartIndex: number): GridSnapshot<Row> => ({
     totalWidth: 320,
   },
   highlights: new Map(),
-  selection: { kind: "explicit", rowIds: new Set() },
+  selection: Sel.fromIds([]),
 });
 
 describe("<BodyRows>", () => {
@@ -68,6 +69,7 @@ describe("<BodyRows>", () => {
         return () => listeners.delete(listener);
       },
       getSnapshot: () => snapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: [] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       getLastChange: () => undefined,
@@ -139,6 +141,7 @@ describe("<BodyRows>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: ["r1"] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       getLastChange: () => undefined,
@@ -191,6 +194,7 @@ describe("<BodyRows>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: [] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       getLastChange: () => undefined,
@@ -238,6 +242,7 @@ describe("<BodyRows>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: ["r1"] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       getLastChange: () => undefined,
@@ -266,6 +271,7 @@ describe("<BodyRows>", () => {
       ({
         subscribe: () => () => {},
         getSnapshot: () => snapshot,
+        getSelectionCount: () => ({ value: 0, precision: "exact" }),
         getState: () => ({ expandedDetail: [] }),
         getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
         getLastChange: () => undefined,
@@ -311,6 +317,7 @@ describe("<BodyRows>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: [] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       getLastChange: () => undefined,
@@ -341,6 +348,7 @@ describe("<BodyRows>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: [] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       getLastChange: () => undefined,

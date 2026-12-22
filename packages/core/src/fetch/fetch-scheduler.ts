@@ -14,6 +14,8 @@
  * diagnostics epoch was bumped (invalidate, refresh, query change, stop/destroy, adapter swap)
  * since it was requested. A later plan of the same key never makes an in-flight response stale.
  */
+import type { LivePatch } from "../live/patch";
+import { changesMatch, namesField } from "../live/names-field";
 import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, gridError, type AdapterResult, type GridError } from "../adapter/errors";
@@ -32,6 +34,7 @@ import type {
   TaskScope,
 } from "../grid/internal/seams";
 import type { LegacyProjection } from "../projection/projection";
+import type { AuxRequest } from "../selection/selection-host";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import type { ChildRows } from "../rows/child-rows-model";
 import type { ViewportController } from "../virtualizer/viewport-controller";
@@ -213,6 +216,8 @@ export interface FetchSchedulerDeps<TRow> {
   moveFocus(rowId: string): void;
   /** A landing answered a loaded flat row again: notifies the cells and the row that changed. */
   rowReplaced(rowId: string, previous: TRow, next: TRow): void;
+  /** Flat rows landed. */
+  rowsLanded?(rows: readonly TRow[]): void;
   /**
    * The coordinated data reset of an invalidate / refresh (`resetData(kind)` plus the store's
    * invalidated query state). The scheduler bumps the epoch and notes the reason first.
@@ -250,6 +255,12 @@ export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
   expansionChanged(kind: "single" | "bulk"): void;
   /** Leaf rows of a grouped match, as last reported by the group list. */
   groupedTotal(): number | undefined;
+  /** Rows of the flat match; `sure` unless a refresh, an insert or a delete came after the count. */
+  matches(): { readonly count: number | undefined; readonly sure: boolean };
+  /** What the adapter says, when it says it: the count of the view may not hold any more. */
+  announced(patch?: LivePatch<TRow>): void;
+  /** A refresh waits for the one being answered: what lands until then is out of date already. */
+  isOutdated(): boolean;
   /** What flights outside the blocks need to follow the same rules (child rows). */
   readonly flightDeps: FlightsDeps<TRow>;
   /** Rows above the window changed and it followed them: not a scroll, so nothing is read ahead. */
@@ -367,6 +378,8 @@ export const createFetchScheduler = <TRow>(
   // What is known of each flat view next to its rows; kept with the rows, so undoing a query change
   // shows both. Grouped views count in `group-fetch.ts`.
   interface FlatView<T> extends Extent {
+    /** Issue number of the last refresh, insert or delete: an answer from before it may miscount. */
+    doubt?: number;
     /** The pinned bands of the latest response. */
     pinned?: Pick<GetRowsResponse<T>, "pinnedTop" | "pinnedBottom">;
     /** Cursor views: the cursor that starts a block, learnt from the answer before it. */
@@ -481,10 +494,26 @@ export const createFetchScheduler = <TRow>(
         }
         // An adapter that rejects (or throws) instead of returning an error result: a failed
         // request like any other, so the blocks fail and can be retried.
-        const message = error instanceof Error ? error.message : "The adapter's getRows rejected.";
+        const message = error instanceof Error ? error.message : "The adapter request rejected.";
         return err(gridError("network", message, error));
       });
     return { request: tracked, result };
+  };
+
+  const aux: AuxRequest = async (op, priority, signal, run) => {
+    let taskSignal: AbortSignal | undefined;
+    const queryKey = query.rowKey();
+    const reason: FetchReason = { kind: "aux", op };
+    const { request: tracked, result } = track(
+      { reason, queryKey, scope: "root", block: null, priority, dedupeKey: `${queryKey}|${op}` },
+      (s) => run((taskSignal = s), reason),
+      signal,
+    );
+    let answer = await result;
+    // Stopped meanwhile: an adapter that ignores the abort must not be heard.
+    if (taskSignal?.aborted) answer = err(gridError("aborted", "Request cancelled."));
+    diagnostics.endRequest(tracked, outcomeOf(answer));
+    return answer;
   };
 
   /** The number of items a page is part of, when it is exact; `expected` when it does not say. */
@@ -705,10 +734,12 @@ export const createFetchScheduler = <TRow>(
           count: response.totalCount,
           exact: !grows() && ctx.capabilities().totalCount === "exact",
         });
+        if (view.asOf === flight.issued && flight.issued > (view.doubt ?? 0)) delete view.doubt;
         if (nextCursor !== undefined) {
           view.cursors.set(flight.first + Math.floor(rows.length / bs), nextCursor);
         }
         rememberPainted(rows.map(ctx.getRowId));
+        deps.rowsLanded?.(rows);
         blocksOf(flight).forEach((b, i) => {
           const key = blockKey(viewKey, b);
           // A capped page did not reach this block: it is asked again.
@@ -752,12 +783,13 @@ export const createFetchScheduler = <TRow>(
   const applyStructural = (patch: StructuralPatch<TRow>) => {
     const viewKey = query.rowKey();
     const view = viewOf(viewKey);
-    outdateViews(viewKey);
+    outdateViews((key) => key === viewKey);
     const edit = applyPatchInPlace(blockCache, viewKey, patch);
     // Past what a view that grows has read, a row is not known to it yet. A row deleted past the end
     // is one that the answer which told the end had left out already.
     const total = knownTotal(viewKey);
     if (patch.kind !== "row-move") {
+      view.doubt = flights.stamp();
       const counted =
         patch.kind === "row-delete"
           ? patch.index < (total ?? view.reached)
@@ -802,10 +834,14 @@ export const createFetchScheduler = <TRow>(
    * the row before the change, so its answer gets the patch as well (D-P3-23): no request is
    * needed, however fast patches come.
    */
-  const patchRow: FetchScheduler<TRow>["patchRow"] = (rowId, patch) => {
+  const patchRow: FetchScheduler<TRow>["patchRow"] = (source, patch) => {
+    const { rowId } = source;
+    const current = query.rowKey();
+    // The row may match another query now, or none. The current view keeps it until it is read again.
+    outdateViews((viewKey) => viewKey === current || !namesField(source, viewKey));
     let awaited = false;
     for (const { viewKey, scope, started, patched } of flights.all) {
-      if (!started || scope !== "root" || viewKey !== query.rowKey()) continue;
+      if (!started || scope !== "root" || viewKey !== current) continue;
       awaited = true;
       const earlier = patched.get(rowId) as RowPatch<TRow> | undefined;
       patched.set(rowId, earlier ? (row: TRow) => patch(earlier(row)) : patch);
@@ -1314,13 +1350,14 @@ export const createFetchScheduler = <TRow>(
    * Every cached flat view, or all but the current one, has to be read again: the rows of an earlier
    * query are kept for an undone change, and a refresh or a moved row concerns them as well.
    */
-  const outdateViews = (except?: string): void => {
+  const outdateViews = (keeps: (viewKey: string) => boolean = () => false): void => {
     for (const [viewKey, view] of views) {
-      if (viewKey === except) continue;
+      if (keeps(viewKey)) continue;
       blockCache.markAllStale(viewKey);
       // The end is read again too: a shrink (E-24) must not be held up by the old one.
       reopenExtent(view);
       view.cursors.clear();
+      view.doubt = flights.stamp();
       // An empty view has no window: its first block is where the end is looked for.
       if (knownTotal(viewKey) === 0) view.guess = 0;
     }
@@ -1359,6 +1396,7 @@ export const createFetchScheduler = <TRow>(
     initial,
     track,
     request,
+    aux,
     totals() {
       const viewKey = query.rowKey();
       return { known: knownTotal(viewKey), reached: views.get(viewKey)?.reached ?? 0 };
@@ -1367,7 +1405,17 @@ export const createFetchScheduler = <TRow>(
     patchRow,
     applyStructural,
     outdateViews: () => outdateViews(),
+    announced(patch) {
+      const viewKey = query.rowKey();
+      const view = views.get(viewKey);
+      if (view && (!patch || changesMatch(patch, viewKey))) view.doubt = flights.stamp();
+    },
     groupedTotal: () => groupFetch?.totalCount(),
+    matches() {
+      const view = viewOf(query.rowKey());
+      return { count: knownEnd(view), sure: view.doubt === undefined };
+    },
+    isOutdated: () => queuedRestart !== undefined,
     expansionChanged(kind) {
       // Without groups there is nothing to show or load: the expansion waits for a `groupBy`.
       if (!query.isGrouped()) return;

@@ -1,3 +1,4 @@
+import { Sel } from "@bmesh/core";
 import { describe, expect, it, vi } from "vitest";
 import type { GridApi, Selection } from "@bmesh/core";
 import {
@@ -12,8 +13,8 @@ interface Row {
 
 const makeApi = (selection: Selection<Row>, notify: ReturnType<typeof vi.fn>) =>
   ({
-    getSnapshot: () => ({ selection }),
-    setSelection: vi.fn(),
+    isRowSelected: (rowId: string) => Sel.isSelected(selection, rowId, null),
+    selectRows: vi.fn(),
     _notifyContextMenu: notify,
   }) as unknown as GridApi<Row>;
 
@@ -30,14 +31,10 @@ const event = (preventDefault: () => void, stopPropagation: () => void = () => {
 describe("handleRowContextMenu", () => {
   it("selects an unselected row before emitting and calls preventDefault when a listener handled it", () => {
     const notify = vi.fn(() => true);
-    const api = makeApi({ kind: "explicit", rowIds: new Set() }, notify);
+    const api = makeApi(Sel.fromIds([]), notify);
     const preventDefault = vi.fn();
     handleRowContextMenu(api, "a", event(preventDefault));
-    expect(api.setSelection).toHaveBeenCalledWith({
-      kind: "explicit",
-      rowIds: new Set(["a"]),
-      rowAnchorId: "a",
-    });
+    expect(api.selectRows).toHaveBeenCalledWith(["a"], { replace: true });
     expect(notify).toHaveBeenCalledWith(
       expect.objectContaining({
         target: "row",
@@ -50,40 +47,36 @@ describe("handleRowContextMenu", () => {
 
   it("does not re-select a row already in an explicit selection", () => {
     const notify = vi.fn(() => false);
-    const api = makeApi({ kind: "explicit", rowIds: new Set(["a"]) }, notify);
+    const api = makeApi(Sel.fromIds(["a"]), notify);
     handleRowContextMenu(
       api,
       "a",
       event(() => {}),
     );
-    expect(api.setSelection).not.toHaveBeenCalled();
+    expect(api.selectRows).not.toHaveBeenCalled();
   });
 
   it("does not demote an all-matching selection that already includes the row", () => {
     const notify = vi.fn(() => false);
-    const api = makeApi({ kind: "all-matching", scope: {}, excludedRowIds: new Set() }, notify);
+    const api = makeApi(Sel.selectAll(Sel.empty({}, [])), notify);
     handleRowContextMenu(
       api,
       "a",
       event(() => {}),
     );
-    expect(api.setSelection).not.toHaveBeenCalled();
+    expect(api.selectRows).not.toHaveBeenCalled();
   });
 });
 
 describe("handleCellContextMenu", () => {
   it("emits a cell payload, selects the unselected row, preventDefaults, and stops propagation", () => {
     const notify = vi.fn(() => true);
-    const api = makeApi({ kind: "explicit", rowIds: new Set() }, notify);
+    const api = makeApi(Sel.fromIds([]), notify);
     const preventDefault = vi.fn();
     const stopPropagation = vi.fn();
     handleCellContextMenu(api, "a", "col1", event(preventDefault, stopPropagation));
 
-    expect(api.setSelection).toHaveBeenCalledWith({
-      kind: "explicit",
-      rowIds: new Set(["a"]),
-      rowAnchorId: "a",
-    });
+    expect(api.selectRows).toHaveBeenCalledWith(["a"], { replace: true });
     expect(notify).toHaveBeenCalledWith(
       expect.objectContaining({
         target: "cell",
@@ -99,19 +92,19 @@ describe("handleCellContextMenu", () => {
 
   it("does not re-select a row already in the explicit selection", () => {
     const notify = vi.fn(() => false);
-    const api = makeApi({ kind: "explicit", rowIds: new Set(["a"]) }, notify);
+    const api = makeApi(Sel.fromIds(["a"]), notify);
     handleCellContextMenu(
       api,
       "a",
       "col1",
       event(() => {}),
     );
-    expect(api.setSelection).not.toHaveBeenCalled();
+    expect(api.selectRows).not.toHaveBeenCalled();
   });
 
   it("does not preventDefault when no listener handled the cell event but still stops propagation", () => {
     const notify = vi.fn(() => false);
-    const api = makeApi({ kind: "explicit", rowIds: new Set(["a"]) }, notify);
+    const api = makeApi(Sel.fromIds(["a"]), notify);
     const preventDefault = vi.fn();
     const stopPropagation = vi.fn();
     handleCellContextMenu(api, "a", "col1", event(preventDefault, stopPropagation));
@@ -123,7 +116,7 @@ describe("handleCellContextMenu", () => {
 describe("handleHeaderContextMenu", () => {
   it("emits a header payload with the anchor and preventDefaults when handled", () => {
     const notify = vi.fn(() => true);
-    const api = makeApi({ kind: "explicit", rowIds: new Set() }, notify);
+    const api = makeApi(Sel.fromIds([]), notify);
     const preventDefault = vi.fn();
     handleHeaderContextMenu(api, "col1", event(preventDefault));
 
@@ -135,13 +128,13 @@ describe("handleHeaderContextMenu", () => {
       }),
     );
     // A header context menu never mutates selection.
-    expect(api.setSelection).not.toHaveBeenCalled();
+    expect(api.selectRows).not.toHaveBeenCalled();
     expect(preventDefault).toHaveBeenCalled();
   });
 
   it("does not preventDefault when no listener handled the header event", () => {
     const notify = vi.fn(() => false);
-    const api = makeApi({ kind: "explicit", rowIds: new Set() }, notify);
+    const api = makeApi(Sel.fromIds([]), notify);
     const preventDefault = vi.fn();
     handleHeaderContextMenu(api, "col1", event(preventDefault));
     expect(preventDefault).not.toHaveBeenCalled();
