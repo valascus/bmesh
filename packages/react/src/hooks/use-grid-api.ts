@@ -103,12 +103,12 @@ const bookkeepingOf = <TRow>(holder: GridHolder<TRow>): Bookkeeping => {
   return entry;
 };
 
-const isDev = (): boolean =>
-  typeof process !== "undefined" && process.env.NODE_ENV !== "production";
-
+// The development checks below are written out in place: bundlers drop the code of a production build
+// only when they can fold the condition itself, not a call.
 const warnOnce = <TRow>(holder: GridHolder<TRow>, code: string, message: string): void => {
   const { warned } = bookkeepingOf(holder);
-  if (!isDev() || warned.has(code)) return;
+  if (typeof process === "undefined" || process.env.NODE_ENV === "production" || warned.has(code))
+    return;
   warned.add(code);
   // NOT routed through api.diagnostics: `DiagnosticsApi` only exposes `subscribeWarnings` (listen);
   // emitting a warning is `DiagnosticsController.warn`, which stays internal to the grid.
@@ -176,7 +176,7 @@ const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> 
   if (options.initialViewState !== undefined) {
     // A created api records view state without fetching (INV-2); start() loads it.
     const applied = api.applyViewState(options.initialViewState);
-    if (!applied.ok && isDev()) {
+    if (!applied.ok && typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
       console.error(`[bmesh] initialViewState was rejected: ${applied.error.message}`);
     }
   }
@@ -235,7 +235,7 @@ const syncColumns = <TRow>(
   }
   entry.columns = columns as Bookkeeping["columns"];
   const result = holder.api.setColumnOverlays(columns ?? []);
-  if (!result.ok && isDev()) {
+  if (!result.ok && typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
     console.error(`[bmesh] setColumnOverlays rejected the columns: ${result.error.message}`);
   }
 };
@@ -340,7 +340,7 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
   useLayoutEffect(() => {
     if (api.status === "destroyed") return;
     const result = api.setAdapter(options.adapter);
-    if (!result.ok && isDev()) {
+    if (!result.ok && typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
       console.error(`[bmesh] setAdapter rejected the new adapter: ${result.error.message}`);
     }
   }, [api, options.adapter]);
@@ -374,7 +374,7 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
 
   // Read-once and latest-ref options: dev warnings only, never a rebuild.
   useLayoutEffect(() => {
-    if (!isDev()) return;
+    if (typeof process === "undefined" || process.env.NODE_ENV === "production") return;
     if (options.getRowId !== holder.getRowId && api.status !== "created") {
       warnOnce(
         holder,

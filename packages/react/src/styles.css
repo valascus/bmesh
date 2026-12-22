@@ -188,18 +188,61 @@
   background: inherit;
 }
 
-/* Unthemed fallback so pinned panes are opaque: layered, so ANY unlayered theme row background
+/* Unthemed fallback so pinned panes and the grid are opaque: layered, so ANY unlayered theme row background
    (stripes, hover, selection) wins regardless of specificity or load order. */
 @layer bmesh-structural-fallback {
+  .bmesh,
   .bmesh-row,
   .bmesh-group-row,
   .bmesh-pinned-row {
     background-color: Canvas;
   }
+
+  /* Opaque like the grid it sits in: the compositor then scrolls the Body without a repaint. */
+  .bmesh-viewport {
+    background-color: inherit;
+  }
+}
+
+/* The header follows the Body's native x-scroll on the compositor: 1 px of scroll is 1 px of the
+   animation range, so the keyframes need no width. Without scroll timelines, or when an app turns
+   the animation off, `createScrollXController` writes the variable above instead. `!important`: a
+   reduced-motion reset (`* { animation: none !important }`) must not detach the header. */
+@supports (animation-timeline: scroll()) {
+  .bmesh {
+    timeline-scope: --bmesh-body-x;
+  }
+
+  .bmesh-viewport {
+    scroll-timeline: --bmesh-body-x inline;
+  }
+
+  .bmesh-header-inner[data-bmesh-scrolled] {
+    animation: bmesh-scroll-x linear both !important;
+    animation-timeline: --bmesh-body-x !important;
+    animation-range: 0px 1000000px !important;
+  }
+
+  .bmesh-header-inner[data-bmesh-scrolled]:dir(rtl) {
+    animation-name: bmesh-scroll-x-rtl !important;
+  }
+}
+
+@keyframes bmesh-scroll-x {
+  to {
+    transform: translateX(-1000000px);
+  }
+}
+
+@keyframes bmesh-scroll-x-rtl {
+  to {
+    transform: translateX(1000000px);
+  }
 }
 
 /* Pinned-row panels sit outside the Body scroller: their strips follow the ONE `--bmesh-scroll-x`
    write on the panel (amended D-5: "otherwise they follow with one write per pane container"). */
+.bmesh-header-inner,
 .bmesh-pinned-panel .bmesh-row-strip {
   transform: translateX(var(--bmesh-scroll-x, 0px));
 }
@@ -270,6 +313,12 @@
   justify-self: start;
   max-inline-size: 100%;
   border-inline-end: 0;
+}
+
+/* Until the first fill (`ScrollXController.widen`; a horizontal scroll fills first) labels need not
+   stick: a sticky box is a compositor layer per row in the frame of the first rows. */
+.bmesh-header[data-bmesh-settling] ~ .bmesh-viewport .bmesh-group-row > .bmesh-group-cell {
+  position: relative;
 }
 
 .bmesh-group-cell,

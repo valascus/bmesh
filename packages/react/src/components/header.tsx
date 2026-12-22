@@ -1,12 +1,5 @@
-import { useRef, useState } from "react";
-import type {
-  AdapterResult,
-  ColumnLayoutState,
-  Field,
-  NormalizedColumn,
-  SortClause,
-} from "@bmesh/core";
-import { computeAriaColIndex } from "../aria/aria-attrs";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { AdapterResult, ColumnLayoutState, Field, NormalizedColumn } from "@bmesh/core";
 import { autosizeColumn } from "../column-ui/autosize";
 import {
   clearAllSorts,
@@ -42,7 +35,11 @@ import type {
   MessageReader,
 } from "../types/bmesh-props";
 import { HeaderCell, type HeaderReorderEvent } from "./header-cell";
-import { useHorizontalColumnWindow, useScrollXStrip } from "./horizontal-window";
+import {
+  useHorizontalColumnWindow,
+  useScrollXController,
+  useScrollXPane,
+} from "./horizontal-window";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
 export interface HeaderProps<TRow> {
@@ -53,46 +50,18 @@ export interface HeaderProps<TRow> {
   onAnnounce?: ((message: string) => void) | undefined;
 }
 
-const headerText = <TRow,>(column: NormalizedColumn<TRow>): string => {
-  if (column.kind === "schema") return column.overlay?.header ?? column.column.header ?? column.id;
-  return column.overlay.header ?? column.id;
-};
+const headerText = <TRow,>(column: NormalizedColumn<TRow>): string =>
+  column.overlay?.header ??
+  (column.kind === "schema" ? column.column.header : undefined) ??
+  column.id;
 
 const fieldForSort = <TRow,>(column: NormalizedColumn<TRow>): string | undefined => {
   if (column.kind === "schema" && "field" in column.column) return column.column.field;
   return undefined;
 };
 
-const sortIndexForColumn = <TRow,>(
-  sort: readonly SortClause<TRow>[] | undefined,
-  column: NormalizedColumn<TRow>,
-): number | undefined => {
-  const field = fieldForSort(column);
-  if (!field) return undefined;
-  const index = sort?.findIndex((clause) => clause.field === field);
-  return index === undefined || index < 0 ? undefined : index;
-};
-
-const sortForColumn = <TRow,>(
-  sort: readonly SortClause<TRow>[] | undefined,
-  column: NormalizedColumn<TRow>,
-): SortClause<TRow>["direction"] | undefined => {
-  const field = fieldForSort(column);
-  if (!field) return undefined;
-  return sort?.find((clause) => clause.field === field)?.direction;
-};
-
 const isHeaderControlTarget = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest("[data-bmesh-header-control]") !== null;
-
-const zoneForColumn = <TRow,>(
-  columnLayout: ColumnLayoutState<TRow>,
-  columnId: string,
-): ColumnReorderZone => {
-  if (columnLayout.visibleStart.some((column) => column.id === columnId)) return "visibleStart";
-  if (columnLayout.visibleEnd.some((column) => column.id === columnId)) return "visibleEnd";
-  return "visibleMain";
-};
 
 const layoutIds = <TRow,>(columnLayout: ColumnLayoutState<TRow>) => ({
   visibleStart: columnLayout.visibleStart.map((column) => column.id),
@@ -115,9 +84,9 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     }),
     shallowEqual,
   );
-  // The header sits outside the Body scroller: its main strip is ONE container that follows the
-  // Body's native x-scroll with one transform write per frame (amended D-5).
-  const scrollXStrip = useScrollXStrip();
+  // The header sits outside the Body scroller: its main strip is ONE container that structural
+  // CSS (or one write per frame, see `createScrollXController`) moves with the Body (D-5).
+  const scrollXPane = useScrollXPane();
   // Slot contexts expose the snapshot (public API); read it fresh at render.
   const snapshot = api.getSnapshot();
   const {
@@ -125,6 +94,11 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     window: horizontalWindow,
     mainColumns,
   } = useHorizontalColumnWindow(api, prefetchColumns);
+  // Visible-first (`ScrollXController.widen`).
+  const scrollX = useScrollXController();
+  const [wide, setWide] = useState(() => scrollX === null || scrollX.isWide());
+  useLayoutEffect(() => scrollX?.onWiden(() => setWide(true)), [scrollX]);
+  const startCount = columnLayout.visibleStart.length;
   const headerRootRef = useRef<HTMLDivElement | null>(null);
   const columnLayoutRef = useRef(columnLayout);
   columnLayoutRef.current = columnLayout;
@@ -145,9 +119,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
   const dragCleanupRef = useRef<(() => void) | undefined>(undefined);
   const sort = api.getState().sort;
   const visibleColumnCount =
-    columnLayout.visibleStart.length +
-    columnLayout.visibleMain.length +
-    columnLayout.visibleEnd.length;
+    startCount + columnLayout.visibleMain.length + columnLayout.visibleEnd.length;
 
   const messages: MessageReader = (key, fallback) => readMessage(snapshot.messages, key, fallback);
   const announceResult = (result: AdapterResult<void>): AdapterResult<void> => {
@@ -159,15 +131,15 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     column: NormalizedColumn<TRow>,
   ): ColumnHeaderSlotContext<TRow>["actions"] => {
     const field = fieldForSort(column) as Field<TRow> | undefined;
+    const onField = (run: (field: Field<TRow>) => AdapterResult<void>) =>
+      field ? announceResult(run(field)) : undefined;
     return {
-      cycleSort: (multi) =>
-        field ? announceResult(cycleColumnSort(api, field, { multi })) : undefined,
-      setSort: (direction) =>
-        field ? announceResult(setColumnSortDirection(api, field, direction)) : undefined,
-      clearSort: () => (field ? announceResult(clearColumnSort(api, field)) : undefined),
+      cycleSort: (multi) => onField((f) => cycleColumnSort(api, f, { multi })),
+      setSort: (direction) => onField((f) => setColumnSortDirection(api, f, direction)),
+      clearSort: () => onField((f) => clearColumnSort(api, f)),
       clearAllSorts: () => announceResult(clearAllSorts(api)),
-      groupBy: () => (field ? announceResult(groupColumn(api, field)) : undefined),
-      ungroup: () => (field ? announceResult(ungroupColumn(api, field)) : undefined),
+      groupBy: () => onField((f) => groupColumn(api, f)),
+      ungroup: () => onField((f) => ungroupColumn(api, f)),
       pinStart: () => announceResult(pinColumnStart(api, column.id)),
       pinEnd: () => announceResult(pinColumnEnd(api, column.id)),
       unpin: () => announceResult(unpinColumn(api, column.id)),
@@ -197,28 +169,26 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     };
   };
 
-  const reorderTargets = (): ColumnReorderTarget[] => {
-    const root = headerRootRef.current;
-    if (!root) return [];
-    return Array.from(
-      root.querySelectorAll<HTMLElement>("[role='columnheader'][data-bmesh-reorder-zone]"),
-    ).map((element) => {
-      const rect = element.getBoundingClientRect();
-      return {
-        columnId: element.dataset.bmeshColumnId ?? "",
-        zone: element.dataset.bmeshReorderZone as ColumnReorderZone,
-        left: rect.left,
-        right: rect.right,
-      };
-    });
-  };
+  const reorderTargets = (): ColumnReorderTarget[] =>
+    Array.from(
+      headerRootRef.current?.querySelectorAll<HTMLElement>("[data-bmesh-reorder-zone]") ?? [],
+      (element) => {
+        const { left, right } = element.getBoundingClientRect();
+        const { bmeshColumnId: columnId = "", bmeshReorderZone: zone } = element.dataset;
+        return { columnId, zone: zone as ColumnReorderZone, left, right };
+      },
+    );
 
-  const handleReorderPointerDown = (column: NormalizedColumn<TRow>, event: HeaderReorderEvent) => {
+  const handleReorderPointerDown = (
+    column: NormalizedColumn<TRow>,
+    zone: ColumnReorderZone,
+    event: HeaderReorderEvent,
+  ) => {
     if (isHeaderControlTarget(event.target)) return;
     dragCleanupRef.current?.();
     dragRef.current = {
       columnId: column.id,
-      zone: zoneForColumn(columnLayoutRef.current, column.id),
+      zone,
       startClientX: event.clientX,
       active: false,
     };
@@ -257,10 +227,6 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     }
   };
 
-  const handleReorderPointerMove = (_column: NormalizedColumn<TRow>, event: HeaderReorderEvent) => {
-    updateReorderDrag(event.clientX);
-  };
-
   const commitReorderDrag = () => {
     dragCleanupRef.current?.();
     const drag = dragRef.current;
@@ -279,20 +245,18 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     }
   };
 
-  const handleReorderPointerUp = (_column: NormalizedColumn<TRow>, event?: HeaderReorderEvent) => {
-    if (event) updateReorderDrag(event.clientX);
-    commitReorderDrag();
-  };
-
   const renderCell = (
     column: NormalizedColumn<TRow>,
     ariaColIndex: number,
+    zone: ColumnReorderZone,
     style?: React.CSSProperties,
   ) => {
     const width = columnLayout.widths[column.id] ?? 120;
     const label = headerText(column);
     const actions = makeActions(column);
     const field = fieldForSort(column);
+    const sortIndex =
+      field === undefined ? -1 : (sort?.findIndex((clause) => clause.field === field) ?? -1);
     const groupBy = api.getState().groupBy ?? [];
     const grouped = field !== undefined && groupBy.some((clause) => clause.field === field);
     const groupingCapabilities = api.getCapabilities().grouping;
@@ -308,8 +272,8 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
       column,
       label,
       portalContainer,
-      sortDirection: sortForColumn(sort, column),
-      sortIndex: sortIndexForColumn(sort, column),
+      sortDirection: sort?.[sortIndex]?.direction,
+      sortIndex: sortIndex < 0 ? undefined : sortIndex,
       canSort: field !== undefined,
       canGroup,
       grouped,
@@ -354,48 +318,47 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
           suppressNextSortClickRef.current = false;
           return true;
         }}
-        reorderZone={zoneForColumn(columnLayout, column.id)}
+        reorderZone={zone}
         dropIndicator={dropIndicator?.columnId === column.id ? dropIndicator.placement : undefined}
-        onReorderPointerDown={(_, event) => handleReorderPointerDown(column, event)}
-        onReorderPointerMove={(_, event) => handleReorderPointerMove(column, event)}
-        onReorderPointerUp={(_, event) => handleReorderPointerUp(column, event)}
+        onReorderPointerDown={(_, event) => handleReorderPointerDown(column, zone, event)}
+        onReorderPointerUp={(_, event) => {
+          updateReorderDrag(event.clientX);
+          commitReorderDrag();
+        }}
         onContextMenu={(event) => handleHeaderContextMenu(api, column.id, event)}
       />
     );
   };
 
   return (
-    <div ref={headerRootRef} role="row" aria-rowindex={1} className="bmesh-header">
+    <div
+      ref={headerRootRef}
+      role="row"
+      aria-rowindex={1}
+      className="bmesh-header"
+      data-bmesh-settling={wide ? undefined : ""}
+    >
       <PinnedColumnPane side="start">
         {columnLayout.visibleStart.map((column, index) =>
-          renderCell(
-            column,
-            computeAriaColIndex({
-              pane: "start",
-              index,
-              visibleStartCount: columnLayout.visibleStart.length,
-              visibleMainCount: columnLayout.visibleMain.length,
-            }),
-          ),
+          renderCell(column, index + 1, "visibleStart"),
         )}
       </PinnedColumnPane>
       <div className="bmesh-header-main">
         <div
-          ref={scrollXStrip}
+          ref={scrollXPane}
           className="bmesh-header-inner"
           style={{ width: horizontalWindow.totalWidth }}
         >
           {mainColumns.map((column, index) => {
+            const offset = horizontalWindow.offsets[column.id] ?? 0;
+            if (!wide && offset > globalThis.innerWidth) return null;
             return renderCell(
               column,
-              computeAriaColIndex({
-                pane: "main",
-                index,
-                mainFirstIndex: horizontalWindow.firstIndex,
-                visibleStartCount: columnLayout.visibleStart.length,
-                visibleMainCount: columnLayout.visibleMain.length,
-              }),
-              { insetInlineStart: horizontalWindow.offsets[column.id] ?? 0 },
+              startCount + horizontalWindow.firstIndex + index + 1,
+              "visibleMain",
+              {
+                insetInlineStart: offset,
+              },
             );
           })}
         </div>
@@ -404,12 +367,8 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
         {columnLayout.visibleEnd.map((column, index) =>
           renderCell(
             column,
-            computeAriaColIndex({
-              pane: "end",
-              index,
-              visibleStartCount: columnLayout.visibleStart.length,
-              visibleMainCount: columnLayout.visibleMain.length,
-            }),
+            startCount + columnLayout.visibleMain.length + index + 1,
+            "visibleEnd",
           ),
         )}
       </PinnedColumnPane>

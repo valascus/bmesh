@@ -153,11 +153,8 @@ const useGridRuntime = (part: string): GridRuntime => {
 };
 
 const EMPTY_CUSTOM_RENDERERS = /* @__PURE__ */ Object.freeze({}) as CustomRendererRegistry<never>;
-const isDev = (): boolean =>
-  typeof process !== "undefined" && process.env.NODE_ENV !== "production";
 const devErrored = new WeakMap<object, Set<string>>();
 const devErrorOnce = (api: object, code: string, message: string): void => {
-  if (!isDev()) return;
   let codes = devErrored.get(api);
   if (codes === undefined) {
     codes = new Set();
@@ -486,7 +483,9 @@ const Grid = <TRow,>({
     return () => clearTimeout(timer);
   }, [announce, chrome.queryState.kind, chrome.hasRows, chrome.messages, chrome.locale]);
 
-  if (isDev()) {
+  // Written out in place: a bundler drops this from a production build only when it can fold the
+  // condition itself, not a call.
+  if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
     if (!ariaLabel && !ariaLabelledBy) {
       devErrorOnce(
         api,

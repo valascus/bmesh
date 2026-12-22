@@ -72,6 +72,8 @@ export interface ViewportControllerDeps<TRow> {
   /** Content height above which the scaled domain engages (default 10,000,000 px). */
   readonly scaleThresholdPx?: number | undefined;
   isDestroyed(): boolean;
+  /** Running: a frame may be scheduled. */
+  isLive(): boolean;
 }
 
 export interface ViewportController<TRow> {
@@ -328,6 +330,13 @@ export const createViewportController = <TRow>(
     });
   };
 
+  const publishPending = (): void => {
+    if (!pendingViewport) return;
+    const viewport = pendingViewport;
+    pendingViewport = undefined;
+    store.update((s) => (s.viewport === viewport ? s : { ...s, viewport }));
+  };
+
   const destroyedErr = (): AdapterResult<void> | undefined =>
     deps.isDestroyed() ? err(gridError("lifecycle", "Grid has been destroyed.")) : undefined;
 
@@ -397,7 +406,15 @@ export const createViewportController = <TRow>(
       store.notifyViewport();
       checkScroll();
       scheduleScrollEmit();
-      deps.fetch().demand();
+      if (pendingViewport !== next || next.scrollTop !== base.scrollTop || !deps.isLive()) {
+        deps.fetch().demand();
+      } else {
+        // A horizontal scroll moves no row window: its offset is published alone, without a plan or
+        // a projection. With a vertical scroll in the same frame, the plan publishes both.
+        tasks.frame(() => {
+          if (pendingViewport?.scrollTop === base.scrollTop) publishPending();
+        });
+      }
       return ok(undefined);
     },
     scrollToRow(rowId, opts) {
@@ -446,12 +463,7 @@ export const createViewportController = <TRow>(
     clearPending: () => {
       pendingViewport = undefined;
     },
-    publishPending() {
-      if (!pendingViewport) return;
-      const viewport = pendingViewport;
-      pendingViewport = undefined;
-      store.update((s) => (s.viewport === viewport ? s : { ...s, viewport }));
-    },
+    publishPending,
     frame,
     planRange,
     getScroll,

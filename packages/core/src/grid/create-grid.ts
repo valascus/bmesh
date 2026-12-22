@@ -224,6 +224,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       options.detailRowEstimatedHeight ?? DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT,
     overscanRows,
     isDestroyed,
+    isLive: () => ctx.isLive(),
   });
 
   // INV-8: a block holding one of these rows is never evicted.

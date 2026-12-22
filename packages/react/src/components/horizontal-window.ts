@@ -1,13 +1,4 @@
-import {
-  createContext,
-  createElement,
-  useCallback,
-  useContext,
-  useDeferredValue,
-  useMemo,
-  useRef,
-} from "react";
-import type { HTMLAttributes, ReactElement } from "react";
+import { createContext, useCallback, useContext, useDeferredValue, useMemo, useRef } from "react";
 import type { ColumnLayoutState, GridApi, GridSnapshot, NormalizedColumn } from "@bmesh/core";
 import { effectiveLayout } from "../columns/money-floor";
 import { useSnapshotSelector } from "../hooks/use-grid-selector";
@@ -99,9 +90,6 @@ export const visibleColumnRange = (
 
 export const computeHorizontalWindow = (input: ComputeHorizontalWindowInput): HorizontalWindow => {
   const prefix = buildColumnPrefix(input.order, input.widths);
-  if (input.order.length === 0) {
-    return { firstIndex: 0, lastIndex: -1, offsets: prefix.offsets, totalWidth: 0 };
-  }
   // RTL scroll offsets are negative in the browser; the window is measured from inline start.
   const [first, last] = visibleColumnRange(
     prefix,
@@ -223,63 +211,71 @@ export const useHorizontalColumnWindow = <TRow>(
 
 const WINDOW_KEY_RADIX = 1 << 16;
 
-/** The CSS variable the body pane container carries; row strips translate by it (D-5). */
+/** The CSS variable a pane container outside the Body scroller carries; its strips move by it. */
 export const SCROLL_X_VAR = "--bmesh-scroll-x";
 
 /**
- * Horizontal scroll, applied imperatively with no React render (PF-HSCROLL). Pane containers (the
- * body rows' container) get ONE CSS-variable write per frame that every row strip inside reads
- * (decision D-P2-1: one write per pane container, not per row strip). Stand-alone strips (header,
- * pinned-row panels, group rows) still take a transform each; there are a handful of them.
+ * Horizontal scroll of what sits outside the Body scroller (header, pinned-row panels), applied
+ * with no React render (PF-HSCROLL): at most ONE CSS-variable write per frame and pane container.
  */
 export interface ScrollXController {
-  /** Ref callback target: registers a strip and applies the current offset. */
+  /** Ref callback target: registers a pane container and applies the current offset. */
   attach(element: HTMLElement): void;
   detach(element: HTMLElement): void;
-  /** Registers a pane container: it gets the `--bmesh-scroll-x` variable. */
-  attachPane(element: HTMLElement): void;
-  detachPane(element: HTMLElement): void;
   set(scrollLeft: number): void;
-  get(): number;
+  /**
+   * Visible-first header: until the first fill it leaves out the columns that start beyond the
+   * window's edge. The body calls `widen` with its own fill, so both arrive in one commit.
+   */
+  isWide(): boolean;
+  widen(): void;
+  onWiden(listener: () => void): void;
   /** Called synchronously on every offset change (before the frame paints). */
   subscribe(listener: (scrollLeft: number) => void): () => void;
 }
 
-const transformFor = (scrollLeft: number): string =>
-  scrollLeft === 0 ? "" : `translateX(${-scrollLeft}px)`;
-
 export const createScrollXController = (): ScrollXController => {
   let scrollLeft = 0;
-  const strips = new Set<HTMLElement>();
-  const panes = new Set<HTMLElement>();
+  let wide = false;
+  let widened: (() => void) | undefined;
+  /**
+   * Value: structural CSS moves the pane with the Body scroller (a scroll-driven animation), so the
+   * compositor moves both in one frame and no script writes. Turned on and read at the first scroll
+   * (a mount does not pay for the animation). False
+   * in browsers without scroll timelines and in apps that switch the animation off.
+   */
+  const panes = new Map<HTMLElement, boolean | undefined>();
   const listeners = new Set<(scrollLeft: number) => void>();
-  const writePane = (element: HTMLElement): void => {
+  const write = (element: HTMLElement): void => {
     element.style.setProperty(SCROLL_X_VAR, `${-scrollLeft}px`);
   };
   return {
     attach(element) {
-      strips.add(element);
-      element.style.transform = transformFor(scrollLeft);
+      panes.set(element, undefined);
+      write(element);
     },
     detach(element) {
-      strips.delete(element);
-    },
-    attachPane(element) {
-      panes.add(element);
-      writePane(element);
-    },
-    detachPane(element) {
       panes.delete(element);
     },
     set(next) {
       if (next === scrollLeft) return;
       scrollLeft = next;
-      const transform = transformFor(next);
-      for (const element of strips) element.style.transform = transform;
-      for (const element of panes) writePane(element);
+      for (const [element, known] of panes) {
+        if (known === undefined) element.setAttribute("data-bmesh-scrolled", "");
+        const driven = known ?? getComputedStyle(element).animationName?.startsWith("bmesh");
+        panes.set(element, driven);
+        if (!driven) write(element);
+      }
       for (const listener of listeners) listener(next);
     },
-    get: () => scrollLeft,
+    isWide: () => wide,
+    widen() {
+      wide = true;
+      widened?.();
+    },
+    onWiden(listener) {
+      widened = listener;
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => {
@@ -293,8 +289,8 @@ const ScrollXContext = /*#__PURE__*/ createContext<ScrollXController | null>(nul
 export const ScrollXProvider = ScrollXContext.Provider;
 export const useScrollXController = (): ScrollXController | null => useContext(ScrollXContext);
 
-/** Stable ref callback that keeps a main-pane strip aligned with the horizontal scroll. */
-export const useScrollXStrip = (): ((element: HTMLElement | null) => void) => {
+/** Stable ref callback for a pane container that follows the horizontal scroll. */
+export const useScrollXPane = (): ((element: HTMLElement | null) => void) => {
   const controller = useContext(ScrollXContext);
   const current = useRef<HTMLElement | null>(null);
   return useCallback(
@@ -305,24 +301,4 @@ export const useScrollXStrip = (): ((element: HTMLElement | null) => void) => {
     },
     [controller],
   );
-};
-
-/** Stable ref callback for a pane container (one `--bmesh-scroll-x` write per frame). */
-export const useScrollXPane = (): ((element: HTMLElement | null) => void) => {
-  const controller = useContext(ScrollXContext);
-  const current = useRef<HTMLElement | null>(null);
-  return useCallback(
-    (element: HTMLElement | null) => {
-      if (current.current && controller) controller.detachPane(current.current);
-      current.current = element;
-      if (element && controller) controller.attachPane(element);
-    },
-    [controller],
-  );
-};
-
-/** A `<div>` main-pane strip that follows the horizontal scroll (for rows rendered in loops). */
-export const ScrollXStripDiv = (props: HTMLAttributes<HTMLDivElement>): ReactElement => {
-  const ref = useScrollXStrip();
-  return createElement("div", { ...props, ref });
 };

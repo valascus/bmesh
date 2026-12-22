@@ -369,4 +369,48 @@ describe("viewport controller (P1 stream c)", () => {
     off();
     h.destroy();
   });
+
+  it("a horizontal scroll publishes its offset once per frame and projects nothing", async () => {
+    const h = createFetchHarness<Row>({
+      adapter: memoryAdapter(2_000),
+      getRowId: (r) => r.id,
+      initialViewport: VIEWPORT,
+    });
+    await h.settle();
+    h.adapter.resetCalls();
+    const before = h.grid.getSnapshot();
+    let published = 0;
+    const off = h.grid.subscribe(() => {
+      published += 1;
+    });
+    h.grid.setViewport({ scrollLeft: 10 });
+    h.grid.setViewport({ scrollLeft: 24 });
+    expect(published).toBe(0);
+    await h.settle();
+    expect(published).toBe(1);
+    const after = h.grid.getSnapshot();
+    expect(after).toEqual({ ...before, viewport: { ...before.viewport, scrollLeft: 24 } });
+    // Not even rebuilt with equal contents.
+    for (const key of Object.keys(before) as (keyof typeof before)[]) {
+      if (key !== "viewport") expect(after[key], key).toBe(before[key]);
+    }
+    expectRequests(h.adapter, { rows: 0 });
+
+    // Both axes in one frame, in either order: one publication, and the plan still runs.
+    for (const [first, second] of [
+      [{ scrollLeft: 30 }, { scrollTop: 32_000 }],
+      [{ scrollTop: 0 }, { scrollLeft: 40 }],
+    ]) {
+      published = 0;
+      h.grid.setViewport(first!);
+      h.grid.setViewport(second!);
+      h.scheduler.tick();
+      expect(published).toBeLessThanOrEqual(1);
+      await h.settle();
+      expect(h.grid.getSnapshot().viewport).toMatchObject({ ...first, ...second });
+    }
+    expect(h.grid.getSnapshot().rowIdByIndex[0]).toBe("0");
+    off();
+    h.destroy();
+  });
 });

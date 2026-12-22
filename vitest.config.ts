@@ -37,6 +37,10 @@ const workspaceAlias = {
   "@bmesh/i18n-i18next": resolve("packages/i18n-i18next/src/index.ts"),
 };
 
+// The slowest tests take 1 to 2 s alone and passed the default 5 s when other builds kept the machine
+// busy. A test that hangs still fails.
+const testTimeout = 20_000;
+
 export default defineConfig({
   resolve: {
     alias: workspaceAlias,
@@ -51,6 +55,7 @@ export default defineConfig({
         resolve: { alias: workspaceAlias },
         test: {
           name: "node",
+          testTimeout,
           environment: "node",
           include: ["packages/**/*.test.ts"],
           // The explicit `exclude` replaces Vitest's defaults, so re-add `**/node_modules/**`
@@ -63,6 +68,7 @@ export default defineConfig({
         resolve: { alias: workspaceAlias },
         test: {
           name: "react",
+          testTimeout,
           environment: "happy-dom",
           include: ["packages/react/**/*.test.ts", "packages/react/**/*.test.tsx"],
         },
@@ -71,6 +77,7 @@ export default defineConfig({
         resolve: { alias: workspaceAlias },
         test: {
           name: "base-ui",
+          testTimeout,
           environment: "happy-dom",
           include: ["packages/base-ui/**/*.test.ts", "packages/base-ui/**/*.test.tsx"],
         },
@@ -80,6 +87,7 @@ export default defineConfig({
         resolve: { alias: workspaceAlias },
         test: {
           name: "examples",
+          testTimeout,
           environment: "node",
           // Pure helpers in the examples harness (e.g. the example manifest). The `.test.tsx`
           // exclude keeps DOM-bearing example tests, if any, out of this no-DOM node project.
@@ -91,6 +99,7 @@ export default defineConfig({
         resolve: { alias: workspaceAlias },
         test: {
           name: "leaf-dom",
+          testTimeout,
           environment: "happy-dom",
           // DOM-bearing leaf tests (.test.tsx). Pure-logic leaf .test.ts files
           // are covered by the node project.
@@ -103,6 +112,7 @@ export default defineConfig({
         resolve: { alias: workspaceAlias },
         test: {
           name: "scripts",
+          testTimeout,
           environment: "node",
           include: ["scripts/**/*.test.ts", "perf/**/*.test.ts", "apps/docs/tests/**/*.test.ts"],
         },

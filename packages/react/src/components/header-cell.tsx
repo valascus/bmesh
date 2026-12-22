@@ -36,12 +36,27 @@ export interface HeaderCellProps<TRow> {
   onAutosize?: (() => void) | undefined;
   shouldSuppressSortClick?: (() => boolean) | undefined;
   onReorderPointerDown?: ((columnId: string, event: HeaderReorderEvent) => void) | undefined;
-  onReorderPointerMove?: ((columnId: string, event: HeaderReorderEvent) => void) | undefined;
   onReorderPointerUp?: ((columnId: string, event: HeaderReorderEvent) => void) | undefined;
   onContextMenu?: ((event: MouseEvent<HTMLDivElement>) => void) | undefined;
   reorderZone?: string | undefined;
   dropIndicator?: "before" | "after" | undefined;
 }
+
+const stopPropagation = (event: { stopPropagation(): void }): void => event.stopPropagation();
+
+/** App controls inside a header cell: their clicks neither sort the column nor start a drag. */
+const headerControl = (className: string, children: ReactNode): ReactNode =>
+  children ? (
+    <span
+      className={className}
+      data-bmesh-header-control=""
+      onClick={stopPropagation}
+      onPointerDown={stopPropagation}
+      onMouseDown={stopPropagation}
+    >
+      {children}
+    </span>
+  ) : null;
 
 export const HeaderCell = <TRow,>({
   column,
@@ -58,7 +73,6 @@ export const HeaderCell = <TRow,>({
   onAutosize,
   shouldSuppressSortClick,
   onReorderPointerDown,
-  onReorderPointerMove,
   onReorderPointerUp,
   onContextMenu,
   reorderZone,
@@ -142,13 +156,9 @@ export const HeaderCell = <TRow,>({
     }
   };
 
-  const className = [
-    "bmesh-header-cell",
-    dropIndicator === "before" ? "bmesh-header-cell-drop-before" : "",
-    dropIndicator === "after" ? "bmesh-header-cell-drop-after" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  const className = `bmesh-header-cell${
+    dropIndicator === undefined ? "" : ` bmesh-header-cell-drop-${dropIndicator}`
+  }`;
 
   return (
     <div
@@ -166,7 +176,6 @@ export const HeaderCell = <TRow,>({
       tabIndex={-1}
       onClick={handleClick}
       onContextMenu={onContextMenu}
-      onPointerMove={(event) => onReorderPointerMove?.(column.id, event)}
       onPointerUp={handleReorderPointerUp}
     >
       <span className="bmesh-header-cell-label">{label}</span>
@@ -179,28 +188,8 @@ export const HeaderCell = <TRow,>({
           {sortIndex + 1}
         </span>
       ) : null}
-      {controls ? (
-        <span
-          className="bmesh-header-cell-controls"
-          data-bmesh-header-control=""
-          onClick={(event) => event.stopPropagation()}
-          onPointerDown={(event) => event.stopPropagation()}
-          onMouseDown={(event) => event.stopPropagation()}
-        >
-          {controls}
-        </span>
-      ) : null}
-      {filterControl ? (
-        <span
-          className="bmesh-header-cell-filter-control"
-          data-bmesh-header-control=""
-          onClick={(event) => event.stopPropagation()}
-          onPointerDown={(event) => event.stopPropagation()}
-          onMouseDown={(event) => event.stopPropagation()}
-        >
-          {filterControl}
-        </span>
-      ) : null}
+      {headerControl("bmesh-header-cell-controls", controls)}
+      {headerControl("bmesh-header-cell-filter-control", filterControl)}
       {onWidthChange ? (
         <span
           role="separator"

@@ -134,6 +134,14 @@ test("filter popover is non-modal and passes axe", async ({ page }) => {
   const focusTrace: { inPopover: boolean; isFocusGuard: boolean }[] = [];
   for (let i = 0; i < 6; i += 1) {
     await page.keyboard.press("Tab");
+    // A guard hands the focus on in the same turn; on a busy machine this can look in between.
+    await page
+      .waitForFunction(
+        () => !document.activeElement?.hasAttribute("data-base-ui-focus-guard"),
+        undefined,
+        { timeout: 1_000 },
+      )
+      .catch(() => {});
     focusTrace.push(
       await page.evaluate(() => {
         const active = document.activeElement as HTMLElement | null;
