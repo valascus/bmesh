@@ -620,23 +620,17 @@ const selectFilterState = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
 const PLACEHOLDER_LIVE: GridBannerRenderContext["live"] = { mode: "auto", pending: 0 };
 
 const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
+  // Reads `api.getState()` in render: compiled, the empty state would keep the first filter for ever.
+  "use no memo";
   const api = useGridApiContext<TRow>();
   const { interactions, colCount, prefetchColumns } = useGridRuntime("Body");
   const chrome = useChrome(api);
   // Filter facets only matter for the empty state; the key keeps them in sync with queries.
-  // `filter` is read in the selector: a plain `api.getState()` in render is a store read that the
-  // React Compiler keeps from the first render on.
-  const selectFilters = useCallback(
-    (snapshot: GridSnapshot<TRow>) => ({
-      ...selectFilterState(snapshot),
-      filter: api.getState().filter,
-    }),
-    [api],
-  );
-  const filters = useGridSelector(api, selectFilters, shallowEqual);
+  const filters = useGridSelector(api, selectFilterState<TRow>, shallowEqual);
+  const state = api.getState();
   const columnFilterIds = Object.keys(filters.columnFilters ?? {});
   const activeSlots = [
-    ...(filters.filter !== undefined ? ["user"] : []),
+    ...(state.filter !== undefined ? ["user"] : []),
     ...(columnFilterIds.length > 0 ? ["column"] : []),
   ];
   const resolved = resolveGridState<TRow>({

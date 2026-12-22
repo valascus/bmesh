@@ -124,7 +124,7 @@ const KNOWN_BAILOUTS: Readonly<Record<string, string>> = {
   "packages/react/src/components/horizontal-window.ts":
     "The selector keeps its last window in a ref (hysteresis); any window it returns covers the view.",
   "packages/react/src/components/parts.tsx":
-    "Root: `liveRegion.attach` is taken for a ref. Grid: reads grouping from the api in render. Body, Overlay: dist only.",
+    "Root: `liveRegion.attach` is taken for a ref. Grid, Body: read the state from the api in render. Overlay: dist only.",
   "packages/react/src/components/viewport.tsx": "dist only.",
   "packages/react/src/intent/pending-intents.ts":
     "Compiler limit (`?.` inside `&&`): two effects, nothing to keep, and compiling adds 0.1 KB.",
