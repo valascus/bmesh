@@ -28,3 +28,18 @@ Amends ADR-0011 (numbered 0023 as assigned to D-15 in the finance workspace mast
 - Apps get other-grid's saved-view workflow (snapshot, apply, reset, dirty marker) on top of bmesh without touching session state, and a reset is a single update.
 - `GridApi`, `GridState` and `RenderContext` stay backwards compatible; the change is additive.
 - The view token, page-level view strings and the `ViewStorage` seam (D-15) build on `encodeViewState`/`decodeViewState` and `subscribeViewState` rather than on `GridState`.
+
+## Amendment 2026-12-22: views are opt-in
+
+Council v2-budgets, round 5 (unanimous), approved by the owner. `createGrid({ viewState: viewState({ initial }) })`, and the same
+option of `useGridApi`; `initialViewState` is gone. A grid without the option does not bundle the view code (2.5 KB gzip).
+
+- Without it `applyViewState` and `resetViewState` return a `validation` error; `getViewState`, `getDefaultViewState`,
+  `subscribeViewState` and `useViewState` throw `GridConfigError`, in production too. They cannot return an error, and an
+  empty view could be saved over a real one.
+- `initial` is applied by core before `start()`, so it is in the first request. A rejected view, or one that names unknown
+  columns, is reported with `console.error` in every build: nobody can listen to the grid at that moment, and the user sees
+  other rows than they saved.
+- `useGridApi` reads the option once per `gridKey` and compares `initial` by content: an inline `viewState({ initial })` costs
+  nothing, and a view that changes later is ignored with the development warning `option-ignored:viewState`.
+- It does not make a page that uses views smaller. The size of such a page is measured on its own (`p-product-page`).

@@ -64,14 +64,14 @@ export interface ScenarioSize {
 const productPage = (imports: string, parts: string): string => `
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { childRows, InMemoryAdapter } from "@bmesh/core";
+import { childRows, InMemoryAdapter, viewState } from "@bmesh/core";
 import { BMesh, useGridApi, useViewState } from "@bmesh/react";
 ${imports}
 const columns = [{ id: "id", field: "id", header: "Id" }, { id: "name", field: "name", header: "Name" }];
 const getRowId = (row) => String(row.id);
 const adapter = new InMemoryAdapter({ rows: [{ id: 1, name: "a" }], columns, getRowId });
 const App = () => {
-  const api = useGridApi({ adapter, getRowId, childRows: childRows() });
+  const api = useGridApi({ adapter, getRowId, childRows: childRows(), viewState: viewState() });
   globalThis.__view = useViewState(api);
   return createElement("main", null, ${parts}createElement(BMesh, { api }));
 };
@@ -102,12 +102,12 @@ globalThis.__grid = createGrid({ adapter, getRowId });
 `,
   // Report only (council r4): core with its opt-in features on. Selection joins when P5 lands.
   "g-core-features": `
-import { childRows, createGrid, InMemoryAdapter } from "@bmesh/core";
+import { childRows, createGrid, InMemoryAdapter, viewState } from "@bmesh/core";
 
 const columns = [{ id: "id", field: "id", header: "Id" }];
 const getRowId = (row) => String(row.id);
 const adapter = new InMemoryAdapter({ rows: [{ id: 1 }], columns, getRowId });
-globalThis.__grid = createGrid({ adapter, getRowId, childRows: childRows() });
+globalThis.__grid = createGrid({ adapter, getRowId, childRows: childRows(), viewState: viewState() });
 `,
   "p-product-page": productPage("", ""),
   "q-product-ui": productPage(
