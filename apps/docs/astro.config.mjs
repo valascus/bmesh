@@ -34,6 +34,15 @@ export default defineConfig({
         { find: "@bmesh/base-ui", replacement: fromRoot("packages/base-ui/src/index.ts") },
         { find: "@bmesh/finance", replacement: fromRoot("packages/finance/src/index.ts") },
         {
+          find: "@bmesh/editing/styles.css",
+          replacement: fromRoot("packages/editing/src/styles.css"),
+        },
+        {
+          find: "@bmesh/editing/react",
+          replacement: fromRoot("packages/editing/src/react/index.ts"),
+        },
+        { find: "@bmesh/editing", replacement: fromRoot("packages/editing/src/index.ts") },
+        {
           find: "@bmesh/multi-grid",
           replacement: fromRoot("packages/multi-grid/src/index.ts"),
         },

@@ -35,6 +35,7 @@ describe("examples manifest", () => {
       "actions",
       "select-all",
       "live",
+      "editing",
       "detail",
       "grouping",
       "filtering",

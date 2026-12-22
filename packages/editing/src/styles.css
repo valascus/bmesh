@@ -1,0 +1,153 @@
+/* Structure of the cell editor and of cells that are not saved yet. Colours come from the theme
+   tokens, with system colours as the fallback. */
+
+/* The cell keeps its box; what it shows is covered, not removed: the grid still writes it. */
+.bmesh-cell[data-bmesh-edit] {
+  overflow: hidden;
+  contain: content;
+  color: transparent;
+}
+
+.bmesh-cell[data-bmesh-edit] > :not(.bmesh-edit-host, .bmesh-edit-mark) {
+  visibility: hidden;
+}
+
+.bmesh-edit-host,
+.bmesh-edit-mark {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  color: var(--bmesh-color-text, CanvasText);
+}
+
+.bmesh-edit-form {
+  display: flex;
+  block-size: 100%;
+}
+
+.bmesh-edit-form > * {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.bmesh-edit-input {
+  box-sizing: border-box;
+  margin: 0;
+  padding-block: 0;
+  padding-inline: var(--bmesh-cell-padding-inline, 8px);
+  border: 0;
+  border-radius: 0;
+  outline: 2px solid var(--bmesh-color-accent, Highlight);
+  outline-offset: -2px;
+  background: var(--bmesh-color-surface, Canvas);
+  color: inherit;
+  font: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.bmesh-edit-number {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.bmesh-edit-input[aria-invalid="true"] {
+  outline-color: var(--bmesh-tone-danger-border, CanvasText);
+}
+
+.bmesh-edit-mark {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: var(--bmesh-cell-padding-inline, 8px);
+}
+
+.bmesh-edit-mark > :first-child {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bmesh-edit-icon {
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 50%;
+}
+
+[data-bmesh-edit="saving"] .bmesh-edit-icon {
+  border: 2px solid currentColor;
+  border-block-start-color: transparent;
+  animation: bmesh-edit-spin 0.8s linear infinite;
+}
+
+.bmesh-cell[data-bmesh-edit="error"] {
+  box-shadow: inset 0 0 0 1px var(--bmesh-tone-danger-border, CanvasText);
+}
+
+[data-bmesh-edit="error"] > .bmesh-edit-mark {
+  background: var(--bmesh-tone-danger-bg, Canvas);
+  color: var(--bmesh-tone-danger-fg, CanvasText);
+}
+
+[data-bmesh-edit="error"] .bmesh-edit-icon::before {
+  content: "!";
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
+}
+
+@keyframes bmesh-edit-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-bmesh-edit="saving"] .bmesh-edit-icon {
+    animation: none;
+  }
+}
+
+/* A forced text colour would show the covered value next to the new one. */
+@media (forced-colors: active) {
+  .bmesh-edit-mark {
+    background: Canvas;
+  }
+}
+
+.bmesh-edit-message {
+  position: fixed;
+  inset: auto;
+  z-index: 10;
+  box-sizing: border-box;
+  max-inline-size: min(320px, 100vw);
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--bmesh-tone-danger-border, CanvasText);
+  border-radius: 4px;
+  background: var(--bmesh-tone-danger-bg, Canvas);
+  color: var(--bmesh-tone-danger-fg, CanvasText);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.bmesh-edit-message:not([data-visible]) {
+  display: none;
+}
+
+.bmesh-edit-status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

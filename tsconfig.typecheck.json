@@ -19,6 +19,7 @@
       "@bmesh/core": ["./packages/core/src/index.ts"],
       "@bmesh/core/testing": ["./packages/core/src/testing/index.ts"],
       "@bmesh/editing": ["./packages/editing/src/index.ts"],
+      "@bmesh/editing/react": ["./packages/editing/src/react/index.ts"],
       "@bmesh/export-excel": ["./packages/export-excel/src/index.ts"],
       "@bmesh/i18n-i18next": ["./packages/i18n-i18next/src/index.ts"],
       "@bmesh/multi-grid": ["./packages/multi-grid/src/index.ts"],

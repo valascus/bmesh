@@ -91,9 +91,9 @@ export interface OpenCellEditor<TRow = unknown> {
   readonly kind: CellEditorKind;
   readonly options: readonly CellEditorOption[];
   readonly required: boolean;
-  /** What the editor starts with: text, or the value that a custom editor set before. */
-  readonly seed: unknown;
-  /** The value the cell had, unparsed; what a custom editor may want instead of `seed`. */
+  /** The text a text editor starts with. */
+  readonly seed: string;
+  /** The value a custom editor starts with: the cell's, or what the user entered before. */
   readonly value: unknown;
   readonly trigger: EditTrigger;
   readonly label: string;
@@ -130,6 +130,7 @@ export type EditSessionEvent =
 
 export interface EditSession<TRow> {
   readonly mode: "cell";
+  readonly editTriggers: readonly ("type" | "delete")[];
   /** Attaches the session to the grid; returns the detach. `CellEditing` does this. */
   attach(): () => void;
   /** Cells with an open editor, a save on its way, or a failed save. */
@@ -170,7 +171,8 @@ interface Editor<TRow> {
   readonly trigger: EditTrigger;
   readonly row: TRow;
   readonly value: unknown;
-  readonly seed: unknown;
+  readonly seed: string;
+  readonly start: unknown;
   readonly untrack: () => void;
   readonly unwatch: () => void;
   draft: unknown;
@@ -611,7 +613,9 @@ export const createEditSession = <TRow>(
     const before = saves.get(keyOf(rowId, columnId));
     const stored = api.getCellValue(rowId, columnId);
     const value = before?.phase === "saving" ? before.value : stored;
-    const seed = typed ?? (before ? before.draft : rules.seed(value, context()));
+    const start = typed ?? (before ? before.draft : value);
+    const isText = typed !== undefined || (before !== undefined && typeof start === "string");
+    const seed = isText ? String(start) : rules.seed(start, context());
     open = {
       id: (editorId += 1),
       rowId,
@@ -622,9 +626,10 @@ export const createEditSession = <TRow>(
       row,
       value,
       seed,
+      start,
       untrack: ledger.track(rowId),
       unwatch: api.subscribeRow(rowId, () => rowChanged(stored)),
-      draft: seed,
+      draft: before ? start : seed,
       dirty: typed !== undefined || before?.phase === "error",
       typed: typed !== undefined,
       error: before?.message,
@@ -805,7 +810,7 @@ export const createEditSession = <TRow>(
       marks.push({ rowId, columnId, phase, text, message, label: `${text}, ${state}` });
     }
     if (open === undefined) return { editor: undefined, marks };
-    const { id, rowId, columnId, column, rules, seed, value, trigger, error, hint, checking } =
+    const { id, rowId, columnId, column, rules, seed, start, trigger, error, hint, checking } =
       open;
     const row = ledger.latest(rowId) ?? open.row;
     const editor: OpenCellEditor<TRow> = {
@@ -818,7 +823,7 @@ export const createEditSession = <TRow>(
       options: rules.options,
       required: rules.required,
       seed,
-      value,
+      value: start,
       trigger,
       label: labelOf(column, row),
       error,
@@ -830,6 +835,9 @@ export const createEditSession = <TRow>(
 
   const session: EditSession<TRow> = {
     mode: "cell",
+    get editTriggers() {
+      return options.editTriggers ?? [];
+    },
     attach() {
       if (detach !== undefined) return detach;
       const attached = seams.attachEditController(controller);
@@ -922,6 +930,7 @@ export const createEditSession = <TRow>(
       const save = saves.get(keyOf(rowId, columnId));
       if (save?.phase !== "error") return false;
       removeSave(save);
+      announce(editingMessage("editing.discarded", {}, context()));
       return true;
     },
     setDraft(value) {

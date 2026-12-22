@@ -85,6 +85,7 @@ export type {
   MessageReader,
   RenderContext,
 } from "./types/bmesh-props";
+export type { EditorRenderContext, RenderEditor } from "./types/editor";
 export type {
   CellRendererProps,
   CustomRendererRegistry,

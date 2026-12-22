@@ -1,7 +1,7 @@
 {
   "name": "@bmesh/editing",
   "version": "0.0.0",
-  "description": "Headless editing for bmesh: paste parsing, per-cell normalisers, commit-time validators and the draft store behind create-items.",
+  "description": "Editing for bmesh: cell editing with async saves, paste parsing, normalisers, validators and the draft store behind create-items. React editors under ./react.",
   "keywords": [
     "bmesh",
     "data-grid",
@@ -26,12 +26,19 @@
     "README.md"
   ],
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/styles.css"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.js"
+    },
+    "./styles.css": "./dist/styles.css"
   },
   "publishConfig": {
     "access": "public"
@@ -41,6 +48,22 @@
   },
   "dependencies": {
     "@bmesh/core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@bmesh/react": "workspace:*",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@bmesh/react": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
   },
   "engines": {
     "node": ">=20.0.0"
