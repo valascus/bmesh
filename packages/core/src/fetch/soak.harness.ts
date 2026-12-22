@@ -1230,17 +1230,22 @@ export const soak = async (
       }
       for (let i = int(5); i > 0 && grid.getSnapshot().rangeResolving; i -= 1) {
         const name = pick([
-          ...["swapInside", "swapInside", "pushInsert", "pushDelete", "pushMove", "pushUpdate"],
-          ...[
-            "regroup",
-            "groupUpdate",
-            "toggle",
-            "expandAll",
-            "collapseAll",
-            "scroll",
-            "invalidate",
-          ],
-          ...["lateInsert", "pushUpdate", "scroll"],
+          "swapInside",
+          "swapInside",
+          "pushInsert",
+          "pushDelete",
+          "pushMove",
+          "pushUpdate",
+          "regroup",
+          "groupUpdate",
+          "toggle",
+          "expandAll",
+          "collapseAll",
+          "scroll",
+          "invalidate",
+          "lateInsert",
+          "pushUpdate",
+          "scroll",
         ]);
         trace.push(`  ${clock.t} meanwhile ${name}`);
         await ops[name]!();
@@ -1653,7 +1658,10 @@ export const soak = async (
   };
 
   const quiet = async (): Promise<void> => {
-    const before = log.length;
+    // A Shift-range may take 100 requests, twice.
+    const asked = (): number =>
+      log.filter(({ reason: r }) => !(r?.kind === "aux" && r.op === "resolve-range")).length;
+    const before = asked();
     // A selection asks for its count 150 ms after the last answer.
     let idle = config.select ? 0 : 1;
     for (let i = 0; i < 60; i += 1) {
@@ -1674,7 +1682,7 @@ export const soak = async (
         if (idle > 0) return;
         idle += 1;
       }
-      if (log.length - before > 150) break;
+      if (asked() - before > 150) break;
     }
     fail(
       `still asking: ${log.length - before} requests, ${log.slice(-4).map(describe_).join("; ")}`,

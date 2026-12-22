@@ -299,6 +299,7 @@ const readGaps = async <TRow>(
       usable = false;
       return [];
     }
+    const gone = run.gone.size;
     // One more at an end that no loaded row marks: the list may have grown.
     const more = cut && after === undefined ? 0 : 1;
     const got = (await page(gap, from - head, head + count + more)).map(
@@ -320,13 +321,14 @@ const readGaps = async <TRow>(
     const start = at(before, -1);
     const end = at(after, got.length);
     const inside = got.slice(start + 1, Math.max(0, end));
+    // A row that is deleted between two pages moves the next one: then the gap is read again.
     const missing = size - inside.length;
     usable &&=
       start >= head - 1 &&
       end >= 0 &&
       (gap.size === undefined ||
         missing === 0 ||
-        (!cut && !run.moved && missing > 0 && missing <= run.gone.size)) &&
+        (!cut && !run.moved && missing > 0 && missing <= gone && gone === run.gone.size)) &&
       (groups || inside.every(({ pathKey: id }) => !run.heard.get(id) && !isElsewhere(id)));
     return inside;
   };
