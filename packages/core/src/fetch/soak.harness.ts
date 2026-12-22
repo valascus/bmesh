@@ -708,7 +708,7 @@ export const soak = async (
   /** Open parents whose lines were read: a request that fails must not take them away. */
   const hadLines = new Set<string>();
   /** A sort on its way: where the user was. */
-  let sorted: { readonly from: string; readonly top: number } | undefined;
+  let sorted: { readonly from: string; readonly top: number; readonly rows: unknown } | undefined;
   const oddChecks = (): void => {
     for (const id of hadLines) if (!server.opened.has(id)) hadLines.delete(id);
     for (const id of server.opened) {
@@ -719,8 +719,13 @@ export const soak = async (
         fail(`the lines of ${id} went when reading them again failed`);
       else if (lines.status === "ready") hadLines.delete(id);
     }
-    const { queryState, viewport } = grid.getSnapshot();
-    if (sorted && queryState.kind === "success" && queryState.viewQueryKey !== sorted.from) {
+  };
+  /** At the publication that brings the sorted rows; later ones may follow rows above the window. */
+  const sortCheck = (): void => {
+    if (!sorted) return;
+    const { queryState, viewport, rows } = grid.getSnapshot();
+    if (rows === sorted.rows) return;
+    if (queryState.kind === "success" && queryState.viewQueryKey !== sorted.from) {
       const last = Math.max(0, grid._displayRows().size() * ROW - viewport.containerHeight);
       // Past the end it goes to the end. Lines (5 at most) and detail rows count for it once their
       // parents are loaded, which may be after the sort was published.
@@ -732,6 +737,7 @@ export const soak = async (
       sorted = undefined;
     }
   };
+  if (config.odd) grid.subscribe(sortCheck);
   const always = (): void => {
     if (config.odd) oddChecks();
     if (server.strays.length > 0) fail(`lines asked for while collapsed: ${server.strays.join()}`);
@@ -1022,9 +1028,9 @@ export const soak = async (
     },
     /** A sort with nothing else going on: the rows change, the scroll position does not. */
     async sortOnly() {
-      const { queryState } = grid.getSnapshot();
+      const { queryState, rows } = grid.getSnapshot();
       if (queryState.kind !== "success" || onTheWay > 0) return;
-      sorted = { from: queryState.viewQueryKey, top: grid.getScroll().top };
+      sorted = { from: queryState.viewQueryKey, top: grid.getScroll().top, rows };
       grid.setSort([
         { field: pick(["n", "account"]) as "n", direction: pick(["asc", "desc"]) },
         { field: "region", direction: pick(["asc", "desc"]) },
