@@ -78,6 +78,7 @@ export const ItemsExample = () => {
           <label>
             Rows{" "}
             <select
+              aria-label="Row height"
               value={density?.rowHeight ?? ""}
               onChange={(event) => setDensity({ rowHeight: Number(event.currentTarget.value) })}
             >
@@ -146,6 +147,7 @@ export const ItemsExample = () => {
               actionsDisplayMax={1}
               renderBanner={() => <button type="button">Refresh items</button>}
             />
+            <BMesh.Footer />
           </BMesh.Grid>
         </BMesh.Root>
       </GridFrame>

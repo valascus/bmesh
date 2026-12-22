@@ -1,6 +1,7 @@
 import {
   InMemoryAdapter,
   interactionOf,
+  ok,
   type AdapterCapabilities,
   type BulkAction,
   type ColumnDef,
@@ -32,18 +33,20 @@ export const getRowId = (row: Row): string => row.id;
  * rows get the danger tone, `region`/`segment` cycle for grouping/filtering). Generating on
  * demand lets focused examples pick a small or large dataset without duplicating seed logic.
  */
+export const makeRow = (index: number): Row => ({
+  id: String(index),
+  account: `Account ${index.toString().padStart(6, "0")}`,
+  amount: index + 0.5,
+  status: index % 17 === 0 ? "hold" : index % 7 === 0 ? "review" : "ok",
+  region: index % 3 === 0 ? "amer" : index % 3 === 1 ? "emea" : "apac",
+  owner: `Owner ${index % 97}`,
+  score: (index * 13) % 100,
+  segment: index % 5 === 0 ? "enterprise" : index % 2 === 0 ? "midmarket" : "smb",
+  updatedAt: `2026-05-${String((index % 28) + 1).padStart(2, "0")}`,
+});
+
 export const makeRows = (count: number): Row[] =>
-  Array.from({ length: count }, (_, index) => ({
-    id: String(index),
-    account: `Account ${index.toString().padStart(6, "0")}`,
-    amount: index + 0.5,
-    status: index % 17 === 0 ? "hold" : index % 7 === 0 ? "review" : "ok",
-    region: index % 3 === 0 ? "amer" : index % 3 === 1 ? "emea" : "apac",
-    owner: `Owner ${index % 97}`,
-    score: (index * 13) % 100,
-    segment: index % 5 === 0 ? "enterprise" : index % 2 === 0 ? "midmarket" : "smb",
-    updatedAt: `2026-05-${String((index % 28) + 1).padStart(2, "0")}`,
-  }));
+  Array.from({ length: count }, (_, index) => makeRow(index));
 
 /** A modest dataset for feature demos that do not need virtualization scale. */
 export const sampleRows: Row[] = makeRows(500);
@@ -289,6 +292,21 @@ export const makeSelectAllAdapter = (): InMemoryAdapter<Row> =>
     rows: largeRows,
     capabilities: { selectAllAcrossPages: true, totalCount: "exact" },
   });
+
+/**
+ * `total` rows that exist only when asked for, as a server holds them: each request builds its own
+ * window. No sort or filter. For row counts too large to keep in memory (T-PF-08).
+ */
+export const makeWindowedAdapter = (total: number): InMemoryAdapter<Row> => {
+  const adapter = makeAdapter({ rows: [], capabilities: { totalCount: "exact" } });
+  adapter.getRows = async ({ range }) => {
+    const offset = range.kind === "offset" ? range.offset : 0;
+    const length = Math.max(0, Math.min(range.limit, total - offset));
+    const rows = Array.from({ length }, (_, i) => makeRow(offset + i));
+    return ok({ kind: "flat", rows, totalCount: total });
+  };
+  return adapter;
+};
 
 declare global {
   interface Window {
