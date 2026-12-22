@@ -1473,6 +1473,7 @@ export const createFetchScheduler = <TRow>(
     },
     swapAdapter(capabilities) {
       firstFetchReason = { kind: "adapter-swap" };
+      pendingPlanReason = undefined; // it was about the rows of the other adapter
       geometry = geometryFor(capabilities);
       blockCache.clear();
     },

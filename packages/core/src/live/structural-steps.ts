@@ -57,7 +57,7 @@ export const structuralSteps = <TRow>(
     const waiting = new Fenwick(places.map(() => 0));
     for (const i of movers) waiting.add(places[i]!, 1);
     /** For each old place, the new place of the next row behind it that does not move. */
-    const nextStayer = new Array<number>(places.length + 1).fill(places.length);
+    const nextStayer = Array.from({ length: places.length + 1 }, () => places.length);
     places.forEach((place, i) => {
       if (!movers.has(i)) nextStayer[place] = i;
     });
