@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { Clock, open, prng, ROW, VISIBLE, type Item } from "../fetch/soak.harness";
+import type { FetchReason } from "../diagnostics/fetch-reason";
 import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions } from "../grid/grid-api";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
@@ -26,7 +27,7 @@ const inMemory = async (count: number, options: Partial<CreateGridOptions<R>>, s
   const newerLists: string[] = [];
   const getRows = adapter.getRows.bind(adapter);
   adapter.getRows = (query, ctx) => {
-    const reason = ctx?.reason;
+    const { reason } = (ctx ?? {}) as { reason?: FetchReason };
     if (reason?.kind === "invalidate" && reason.detail === "newer-list") newerLists.push("x");
     return getRows(query, ctx);
   };
@@ -110,6 +111,51 @@ describe("review 2, controls", () => {
     const g = await oneDelete({});
     expect(g.screen()).toEqual(g.screen().map(([at]) => [at, g.next[at]!.id]));
     expect(g.screen()).toHaveLength(VISIBLE);
+    g.grid.destroy();
+  });
+  // These pass; no test of the author fails when the line they name is broken.
+  it("a row-update that waits takes the newer row of a later answer (asInList)", async () => {
+    const g = await paged();
+    const at = g.server.rows.findIndex((r) => r.id === "r205");
+    const previousRow = g.server.rows[at]!;
+    const row = (g.server.rows[at] = { ...previousRow, v: 1 });
+    g.server.emit([{ kind: "row-update", rowId: "r205", row, previousRow }]);
+    set(g, "r205", 2);
+    await g.scroll(200);
+    await g.grid.applyPending();
+    await g.clock.run(1_000);
+    expect(g.grid.getCellValue("r205", "v")).toBe(2);
+    g.grid.destroy();
+  });
+  it("moves that only follow stay uncounted after a failed read (join)", async () => {
+    const g = await paged();
+    g.grid.markStale();
+    g.net.result = "error";
+    void g.grid.applyPending();
+    await g.clock.run(50);
+    const patches = [insert(g, "a", 2.5)];
+    for (let i = 3; i < 13; i += 1) {
+      patches.push({ kind: "row-move", rowId: `r${i}`, fromIndex: i, toIndex: i + 1 });
+    }
+    g.server.emit(patches);
+    await g.clock.run(1_000);
+    expect(live(g).pendingCount).toBe(1);
+    g.grid.destroy();
+  });
+  it("after a failed read of a grouped view nothing is placed by guess (giveBack)", async () => {
+    const g = await paged(400, { maxPage: 10, groupBy: ["region"] });
+    g.grid.toggleGroup(g.grid.getSnapshot().rows[0]!.rowId);
+    await g.clock.run(1_000);
+    // The size of the group stays the same, so the count of an answer does not tell.
+    g.server.emit([remove(g, "r3"), insert(g, "a", 101.5)]);
+    g.net.result = "error";
+    void g.grid.applyPending();
+    await g.clock.run(1_000);
+    g.net.result = "ok";
+    expect(live(g).pendingCount).toBe(2);
+    await g.scroll(100);
+    // One newer list was read: nothing is left to place, and the mark stays.
+    expect(live(g)).toMatchObject({ stale: true, pendingCount: 0, reason: "marked" });
     g.grid.destroy();
   });
 });
