@@ -122,7 +122,7 @@ const compare = (a: unknown, b: unknown): number =>
 /** An HTTP server in miniature: no live updates, so the grid only knows what it asked for. */
 const createServer = () => {
   let rows = makePayments();
-  const settings = { delay: 1500, failNext: false, failSome: false };
+  let settings = { delay: 1500, failNext: false, failSome: false };
   let handled = 0;
   const wait = (): Promise<void> => new Promise((done) => setTimeout(done, settings.delay));
   const adapter: Adapter<Payment> = {
@@ -146,7 +146,9 @@ const createServer = () => {
   };
   return {
     adapter,
-    settings,
+    configure(next: Partial<typeof settings>): void {
+      settings = { ...settings, ...next };
+    },
     async save({ rowId, columnId, value }: CellCommitRequest<Payment>): Promise<Payment> {
       handled += 1;
       const fails = settings.failNext || (settings.failSome && handled % 3 === 0);
@@ -207,7 +209,7 @@ export const EditingExample = () => {
             Server answers after{" "}
             <select
               defaultValue="1500"
-              onChange={(event) => (server.settings.delay = Number(event.currentTarget.value))}
+              onChange={(event) => server.configure({ delay: Number(event.currentTarget.value) })}
             >
               <option value="0">0 s</option>
               <option value="300">0.3 s</option>
@@ -218,11 +220,11 @@ export const EditingExample = () => {
           <label>
             <input
               type="checkbox"
-              onChange={(event) => (server.settings.failSome = event.currentTarget.checked)}
+              onChange={(event) => server.configure({ failSome: event.currentTarget.checked })}
             />{" "}
             Every third save fails
           </label>
-          <button type="button" onClick={() => (server.settings.failNext = true)}>
+          <button type="button" onClick={() => server.configure({ failNext: true })}>
             Fail the next save
           </button>
           <label>

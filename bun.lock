@@ -149,8 +149,11 @@
       "dependencies": {
         "@bmesh/core": "workspace:*",
       },
-      "peerDependencies": {
+      "devDependencies": {
         "@bmesh/react": "workspace:*",
+      },
+      "peerDependencies": {
+        "@bmesh/react": "*",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
       },
