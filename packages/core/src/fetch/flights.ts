@@ -44,7 +44,7 @@ export const acceptRun = (
 
 /** The plan of a refresh or an invalidate: another one waits for its answers (D-P3-12). */
 export const isRestart = (reason: FetchReason): boolean =>
-  reason.kind === "refresh" || reason.kind === "invalidate" || reason.kind === "apply-pending";
+  ["refresh", "invalidate", "apply-pending"].includes(reason.kind);
 
 /** Missing or stale; a failed block only by an explicit retry (D-P3-4). */
 export const isRequestable = (state: BlockState, retry: boolean): boolean =>

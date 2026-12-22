@@ -257,7 +257,6 @@ const readGaps = async <TRow>(
         "interactive",
         run.signal,
         async (signal, reason): Promise<AdapterResult<readonly unknown[]>> => {
-          const { deferred } = ctx;
           const since = host.now();
           const read = async (range: OffsetRange): Promise<AdapterResult<readonly unknown[]>> => {
             const { group } = gap;
@@ -288,9 +287,10 @@ const readGaps = async <TRow>(
             return ok(response.rows.map(ctx.getRowId));
           };
           // While inserts, deletes and moves wait, the server has the rows somewhere else.
-          return deferred
-            ? deferred.readIds(at, size, maxPageSize, read as ReadIds)
-            : read({ kind: "offset", offset: at, limit: size });
+          return (
+            ctx.deferred?.readIds(at, size, maxPageSize, read as ReadIds) ??
+            read({ kind: "offset", offset: at, limit: size })
+          );
         },
       );
       if (!answer.ok) {
