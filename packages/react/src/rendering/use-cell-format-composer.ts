@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import {
   deriveCellClasses,
   deriveCellStyle,
@@ -61,13 +61,18 @@ interface CellComposerInputs<TRow> {
 class CellComposerController<TRow> implements CellFormatComposer {
   private element: HTMLElement | null = null;
   private composer: StyleComposer | undefined = undefined;
-  inputs: CellComposerInputs<TRow>;
+  private api!: GridApi<TRow>;
+  private inputs!: CellComposerInputs<TRow>;
 
-  api: GridApi<TRow>;
-
-  constructor(api: GridApi<TRow>, inputs: CellComposerInputs<TRow>) {
+  /**
+   * Takes over what the cell committed with, then derives. Called from a layout effect, never in
+   * render: a row patch must not derive from a render that React discarded.
+   */
+  commit(api: GridApi<TRow>, inputs: CellComposerInputs<TRow>, row: unknown): void {
     this.api = api;
     this.inputs = inputs;
+    if (row !== undefined) this.shown = row;
+    this.derive();
   }
 
   private ensureComposer(): StyleComposer | undefined {
@@ -95,7 +100,7 @@ class CellComposerController<TRow> implements CellFormatComposer {
     this.composer?.clearFlash();
   };
 
-  readonly derive = (): void => {
+  private derive(): void {
     const current = this.inputs;
     if (current.config === undefined) {
       // Clear formatting left over from a prior config; nothing to do when none was ever owned.
@@ -115,13 +120,13 @@ class CellComposerController<TRow> implements CellFormatComposer {
     const classes = row === undefined ? [] : deriveCellClasses(current.config, value, row, ctx);
     const style = row === undefined ? undefined : deriveCellStyle(current.config, value, row, ctx);
     composer.apply({ classes, style });
-  };
+  }
 
   /** A change flashes once: a refetch that repaints the row later is not that live change again. */
   private flashed: unknown;
 
   /** The row as rendered or derived last. */
-  shown: unknown;
+  private shown: unknown;
 
   /** The cell's one row-patch subscription: format rules, then content, then the flash. */
   readonly subscribe = (): (() => void) => {
@@ -170,30 +175,17 @@ export const useCellFormatComposer = <TRow>({
   shape,
   tick,
 }: UseCellFormatComposerInput<TRow>): CellFormatComposer => {
-  const controllerRef = useRef<CellComposerController<TRow> | null>(null);
-  let controller = controllerRef.current;
-  if (controller === null) {
-    controller = new CellComposerController(api, {
-      rowId,
-      columnId,
-      locale,
-      messages,
-      config,
-      tick,
-    });
-    controllerRef.current = controller;
-  } else {
-    controller.api = api;
-    controller.inputs = { rowId, columnId, locale, messages, config, tick };
-  }
-
-  if (row !== undefined) controller.shown = row;
-
+  // Runs per cell: effects only, so the compiler has nothing to keep and adds 0.2 KB.
+  "use no memo";
+  const [controller] = useState(() => new CellComposerController<TRow>());
   const live = config !== undefined || tick !== undefined;
-  const { derive, subscribe } = controller;
+  const { subscribe } = controller;
   useEffect(() => (live ? subscribe() : undefined), [api, subscribe, rowId, columnId, live]);
 
-  useLayoutEffect(derive, [derive, api, rowId, columnId, locale, messages, config, row, shape]);
+  useLayoutEffect(
+    () => controller.commit(api, { rowId, columnId, locale, messages, config, tick }, row),
+    [controller, api, rowId, columnId, locale, messages, config, tick, row, shape],
+  );
 
   return controller;
 };

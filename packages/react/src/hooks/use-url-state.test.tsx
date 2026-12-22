@@ -61,6 +61,27 @@ describe("useUrlState", () => {
     expect(window.location.hash).toContain("grid=");
   });
 
+  it("writes with the include and exclude of the last render", () => {
+    const adapter = makeAdapter();
+    const { result, rerender } = renderHook(
+      (opts: NonNullable<Parameters<typeof useUrlState>[1]>) => {
+        const api = useGridApi<Row>({ adapter, getRowId });
+        useUrlState<Row>(api, opts);
+        return api;
+      },
+      { initialProps: {} },
+    );
+    rerender({ exclude: ["sort"] });
+    act(() => {
+      result.current.setSort([{ field: "amount", direction: "desc" }]);
+    });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    const written = new URLSearchParams(window.location.hash.slice(1)).get("grid") ?? "";
+    expect(written).toBe(serializeState(result.current.getState(), { exclude: ["sort"] }));
+  });
+
   it("applies the hash on mount", () => {
     const adapter = makeAdapter();
     const api = createSeedApi(adapter);

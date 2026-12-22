@@ -1233,20 +1233,12 @@ describe("P2 render layer gates (INV-9)", () => {
         if (row) touched.add(idOf(row as HTMLElement));
       }
     });
-    // happy-dom 20 holds an observer's delivery callback only through a WeakRef, so a garbage
-    // collection silences the observer. Hold it strongly for this one.
-    const { WeakRef: native } = globalThis;
-    globalThis.WeakRef = class<T> {
-      constructor(private readonly target: T) {}
-      deref = (): T => this.target;
-    } as unknown as WeakRefConstructor;
     observer.observe(document.querySelector(".bmesh-viewport")!, {
       attributes: true,
       childList: true,
       subtree: true,
       characterData: true,
     });
-    globalThis.WeakRef = native;
 
     const open = async (name: string, rowId: string): Promise<RenderTally> => {
       touched.clear();
