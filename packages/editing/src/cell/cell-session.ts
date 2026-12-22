@@ -627,7 +627,7 @@ export const createEditSession = <TRow>(
   /** The server said what a row is; `startedAt` is when it was asked. */
   const rowKnown = (rowId: string, read: TRow, startedAt: number, isOwnRead: boolean): void => {
     ledger.rowRead(rowId, read, startedAt);
-    const { row, isNew } = ledger.absorb(rowId, read, startedAt);
+    const row = ledger.absorb(rowId, read, startedAt);
     for (const cell of cellsOf(rowId)) {
       const { saved, doubt: doubted, rules, columnId } = cell;
       const isUnsure = cell.unsureSince !== undefined && cell.unsureSince < startedAt;
@@ -657,7 +657,8 @@ export const createEditSession = <TRow>(
       if (isTop && doubted.isOwn) announceSaved(cell, value, rules.same(value, doubted.value));
       changed(rowId, columnId);
     }
-    if (isOwnRead && isNew) push(rowId, row);
+    // Also when the grid shows the same: an older patch can still be in its queue.
+    if (isOwnRead) push(rowId, row);
     cellsOf(rowId).forEach(settleCell);
   };
 
@@ -832,9 +833,10 @@ export const createEditSession = <TRow>(
         // the queue of the grid.
         if (isNew) push(rowId, row, answer === undefined ? sent.field : undefined);
       }
-      if (follower !== undefined && !isRepeat) fly(cell, follower);
-      else if (inDoubt) doubt(cell, commit.value, true);
-      else {
+      const isLast = follower === undefined || isRepeat;
+      if (inDoubt) doubt(cell, commit.value, isLast);
+      if (!isLast) fly(cell, follower);
+      else if (!inDoubt) {
         if (isGone) {
           // A live patch took the row out of the view: because of this edit, or because it is gone.
           announce(

@@ -128,7 +128,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   const seenSaves = new Set<PendingSave>();
   const handled = new Map<PendingSave, Item>();
   /** Texts that lost their cell when the adapter was replaced. */
-  const orphans: { text: string; save: PendingSave | undefined; late?: PendingSave }[] = [];
+  const orphans: { key: string; text: string; save: PendingSave | undefined; late?: PendingSave }[] = [];
   const orphanSaves = new Set<PendingSave>();
   /** Saves that were given up, and what they were for. */
   const lateSaves = new Map<PendingSave, Entered["sent"]>();
@@ -587,16 +587,16 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       const flight = flightOn(key);
       const isWaiting = entry.sent?.waits === true;
       if (flight !== undefined) {
-        orphans.push({ text: String(flight.request.value), save: flight });
+        orphans.push({ key, text: String(flight.request.value), save: flight });
         orphanSaves.add(flight);
       }
       const top = typed?.key === key ? typed.text : (entry.draft ?? entry.checking);
-      if (top !== undefined) orphans.push({ text: top, save: undefined });
+      if (top !== undefined) orphans.push({ key, text: top, save: undefined });
       else if (entry.sent && (isWaiting || entry.sent.failed)) {
-        orphans.push({ text: entry.sent.value, save: undefined });
+        orphans.push({ key, text: entry.sent.value, save: undefined });
       }
     }
-    if (typed && !entered.has(typed.key)) orphans.push({ text: typed.text, save: undefined });
+    if (typed && !entered.has(typed.key)) orphans.push({ key: typed.key, text: typed.text, save: undefined });
     typed = undefined;
     entered.clear();
     asked.clear();
@@ -675,8 +675,11 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
         .getView()
         .hidden.filter(({ id, phase }) => id.startsWith("lost:") && phase !== "saving");
       if (entries.length === 0) return;
-      const { id, text } = pick(entries);
-      const at = orphans.findIndex((o) => o.save === undefined && o.text === plain(text));
+      const { id, rowId, columnId, text } = pick(entries);
+      const key = keyOf(rowId, columnId);
+      const at = orphans.findIndex(
+        (o) => o.key === key && o.save === undefined && o.text === plain(text),
+      );
       if (at >= 0) orphans.splice(at, 1);
       log.push(`dismiss ${text}`);
       h.session.dismiss(id);
@@ -895,6 +898,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
         (s) => !isGivenUp(s) && keyOf(s.request.rowId, s.request.columnId) === key,
       );
       if (flights.length > 1) problems.push(`two saves of ${key} at a time`);
+      // A value that waited behind the same value goes too when that answer was not sure.
+      if (flights.length > 0) of(key).sent ??= { value: String(value), failed: false, waits: false };
     }
     const { marks, hidden, editor } = h.session.getView();
     openedInGerman();
@@ -1019,10 +1024,14 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
         save.fail(gridError("not-found", "gone"));
       }
     }
+    await turns();
+    checkWords(); // before the next answer brings something newer
     await h.settle();
+    heardWords = h.said.length;
   }
   h.api.refresh();
   await h.settle();
+  heardWords = h.said.length;
   check();
   const phases = h.session.getEditing().filter(({ rowId, phase }) => {
     const exists = h.server.rows.some(({ id }) => id === rowId);
@@ -1049,7 +1058,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
 };
 
 /** Seeds beyond the usual ones that found a bug once. */
-const FOUND: number[] = [];
+const FOUND = [31, 893, 2138, 2852, 5289, 8737, 8992, 9854, 10250, 16763];
 
 // `saveTimeout`; promises, frames and `setImmediate` are real.
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));

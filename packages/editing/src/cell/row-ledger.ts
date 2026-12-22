@@ -80,7 +80,7 @@ export interface RowLedger<TRow> {
     answer: TRow | undefined,
   ): MergedRow<TRow> & { readonly isDoubtful: boolean };
   /** A row as it was read at `startedAt`, with everything that was said since. */
-  absorb(rowId: string, row: TRow, startedAt: number): MergedRow<TRow>;
+  absorb(rowId: string, row: TRow, startedAt: number): TRow;
 }
 
 const MAX_READS = 20;
@@ -161,6 +161,10 @@ export const createRowLedger = <TRow>(
       const record = records.get(patch.rowId);
       if (record === undefined) return;
       const at = tick();
+      const set = (field: string, value: unknown): void => {
+        record.notes.set(field, { at, value });
+        record.queued.set(field, { at, value });
+      };
       if (patch.kind === "row-delete" || patch.kind === "row-insert") {
         // Whatever was on its way to the row before is over; an insert says all of its fields.
         record.queued.clear();
@@ -170,10 +174,6 @@ export const createRowLedger = <TRow>(
         }
         return;
       }
-      const set = (field: string, value: unknown): void => {
-        record.notes.set(field, { at, value });
-        record.queued.set(field, { at, value });
-      };
       if (patch.kind === "cell-update") {
         set(patch.field, patch.value);
         return;
@@ -265,10 +265,8 @@ export const createRowLedger = <TRow>(
           if (at > startedAt && !(other !== undefined && other.at > at)) next[field] = value;
         }
       }
-      return {
-        row: next as TRow,
-        isNew: queue(record, latest(rowId) as Fields | undefined, next),
-      };
+      queue(record, latest(rowId) as Fields | undefined, next);
+      return next as TRow;
     },
   };
 };
