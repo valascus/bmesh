@@ -554,7 +554,7 @@ export const createFetchScheduler = <TRow>(
       const adapter = ctx.adapter();
       const of = list ? list.start() : range;
       const ranged = { ...rowQuery, range: of };
-      if (!path) askedFor = ranged; // that of a group names its path
+      if (init.scope === "root") askedFor = ranged; // the query of a group is not the one of the view
       return path && of.kind === "offset" && adapter.getGroupChildren
         ? adapter.getGroupChildren({ query: ranged, path, range: of, signal: s, reason })
         : adapter.getRows(ranged, { signal: s, reason });
