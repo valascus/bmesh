@@ -25,7 +25,7 @@ import { diffRows } from "./diff-rows";
 import { exportCsv } from "./export-csv";
 import { validateAggregations, validateGroupBy } from "../grid/group-validation";
 import { canonicalQueryKey } from "../query/canonical-key";
-import { computedColumnDef } from "../query/computed-column-def";
+import type { ColumnComputer, RowSource } from "./compute-columns";
 import {
   createColumnValuesModel,
   createSearchPredicate,
@@ -60,20 +60,10 @@ export interface InMemoryAdapterOptions<TRow> {
    */
   groupChildren?: "paged" | "inline";
   /**
-   * The value of a computed column (`Query.computedColumns`) for one row. The rows of an answer carry
-   * it under the column id, and filters, sorting, search, totals and export use it. Money is a
-   * decimal string (INV-10; see `parseDecimal`), and a date what the column's `dateFormat` reads.
-   * A computed column with a `valueGetter` of its own is not asked for. Without this the adapter
+   * Answers `Query.computedColumns`: `computeColumns((column, row) => …)`. Without it the adapter
    * declares no `computedColumns` capability.
    */
-  evaluateComputed?: (column: ComputedColumnRequest, row: TRow) => unknown;
-}
-
-/** The rows and columns a query reads: the adapter's own, plus its computed columns. */
-interface Source<TRow> {
-  readonly rows: readonly TRow[];
-  readonly columns: readonly ColumnDef<TRow>[];
-  readonly values: ColumnValuesModel<TRow>;
+  computedColumns?: ColumnComputer<TRow>;
 }
 
 interface MaterializedRows<TRow> {
@@ -134,9 +124,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   readonly local = true;
 
   #rows: readonly TRow[];
-  readonly #evaluate: InMemoryAdapterOptions<TRow>["evaluateComputed"];
-  /** The source of the last query with computed columns: its rows keep their identity. */
-  #computed: { key: string; version: number; source: Source<TRow> } | undefined;
+  readonly #computer: ColumnComputer<TRow> | undefined;
   #lastQuery: Query<TRow> | undefined;
   #lastViewIds: readonly string[] | undefined;
   /** Bumped on every change to `#rows`; cached views are only valid for their own version. */
@@ -161,7 +149,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     this.#nullSortPolicy = options.nullSortPolicy ?? "nulls-last";
     this.#inlineGroupChildren = options.groupChildren === "inline";
     this.#values = createColumnValuesModel(this.columns);
-    this.#evaluate = options.evaluateComputed;
+    this.#computer = options.computedColumns;
     const defaults = defaultInMemoryCapabilities(options.pagination);
     this.capabilities = mergeCapabilities(
       {
@@ -172,7 +160,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         },
         aggregations: { ...defaults.aggregations, byDimension: true, totalsDelivery: "inline" },
         search: { fields: "any" },
-        ...(options.evaluateComputed ? { computedColumns: true } : {}),
+        ...(options.computedColumns ? { computedColumns: true } : {}),
       },
       options.capabilities,
     );
@@ -434,35 +422,12 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     return rows.filter((row) => !excluded.has(this.#getRowId(row)));
   }
 
-  /** The rows and columns of a query: the adapter's own unless it asks for computed columns. */
-  #sourceOf(query: Query<TRow> | undefined): Source<TRow> {
-    const evaluate = this.#evaluate;
-    const requests = query?.computedColumns?.filter(({ id, expression }) => {
-      const own = this.#values.get(id)?.column;
-      return !own?.valueGetter || own.source?.expression !== expression;
-    });
-    if (!evaluate || !requests?.length) {
-      return { rows: this.#rows, columns: this.columns, values: this.#values };
-    }
-    const key = JSON.stringify(requests);
-    if (this.#computed?.key !== key || this.#computed.version !== this.#dataVersion) {
-      const defs = new Map(
-        requests.map((r) => [r.id, computedColumnDef(r, this.#values.get(r.id)?.column)]),
-      );
-      const columns = this.columns.map((column) => {
-        const def = defs.get(column.id);
-        defs.delete(column.id);
-        return def ?? column;
-      });
-      columns.push(...defs.values());
-      const rows = this.#rows.map((row) => ({
-        ...row,
-        ...Object.fromEntries(requests.map((request) => [request.id, evaluate(request, row)])),
-      }));
-      const source = { rows, columns, values: createColumnValuesModel(columns) };
-      this.#computed = { key, version: this.#dataVersion, source };
-    }
-    return this.#computed.source;
+  /** The rows and columns a query reads: the adapter's own, plus its computed columns. */
+  #sourceOf(query: Query<TRow> | undefined): RowSource<TRow> {
+    const own = { rows: this.#rows, columns: this.columns, values: this.#values };
+    return query?.computedColumns
+      ? (this.#computer?.source(own, query.computedColumns) ?? own)
+      : own;
   }
 
   #materialize(query: Query<TRow>): AdapterResult<MaterializedRows<TRow>> {
@@ -539,7 +504,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
    */
   #searchPredicate(
     search: SearchSpec | undefined,
-    { values }: Source<TRow>,
+    { values }: RowSource<TRow>,
   ): ((row: TRow) => boolean) | undefined {
     const active = this.#activeSearch(search);
     if (!active) return undefined;
@@ -563,7 +528,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   #sortRows(
     rows: readonly TRow[],
     sort: readonly SortClause<TRow>[],
-    { values }: Source<TRow>,
+    { values }: RowSource<TRow>,
   ): readonly TRow[] {
     const clauses = sort.map((clause): ResolvedSortClause<TRow> => {
       const sortValue = values.get(clause.field)
@@ -619,7 +584,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     return ok(response);
   }
 
-  #validateQuery(query: Query<TRow>, { columns, values }: Source<TRow>): AdapterResult<void> {
+  #validateQuery(query: Query<TRow>, { columns, values }: RowSource<TRow>): AdapterResult<void> {
     const unknown = query.computedColumns?.find(({ id }) => !values.get(id));
     if (unknown) {
       return err(gridError("validation", `Computed column "${unknown.id}" is not supported.`));

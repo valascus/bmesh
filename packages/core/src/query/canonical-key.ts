@@ -47,7 +47,8 @@ const encodeFilterOrderFree = <TRow>(filter: NormalizedFilter<TRow>): string => 
   }
   if (filter.kind === "and" || filter.kind === "or") {
     const children = sortedUnique(filter.children.map((child) => encodeFilterOrderFree(child)));
-    return `${filter.kind}(${children.join(",")})`;
+    // The same filter twice is that filter once.
+    return children.length === 1 ? children[0]! : `${filter.kind}(${children.join(",")})`;
   }
   return encodeFilter(filter);
 };

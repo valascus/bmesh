@@ -11,6 +11,7 @@ import {
 } from "../fetch/fetch-determinism.harness";
 import { Operator } from "../filtering/operators";
 import type { CreateGridOptions } from "../grid/grid-api";
+import { computeColumns } from "../in-memory-adapter/compute-columns";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { formatMoney, parseDecimal } from "../values/money";
 import { querySurface, type QuerySurfaceOptions } from "./query-surface";
@@ -52,7 +53,7 @@ const memory = (o: { columns?: readonly ColumnDef<Row>[] } = {}): InMemoryAdapte
     rows,
     columns: o.columns ?? columns,
     getRowId: (r) => r.id,
-    evaluateComputed: evaluate,
+    computedColumns: computeColumns(evaluate),
   });
 
 /** The in-memory adapter behind a wrapper: a remote adapter as far as the grid knows. */
@@ -325,6 +326,23 @@ describe("filter slots", () => {
     expect(h.grid.validateFilter(unknown)).toMatchObject(refused);
     expect(h.grid.validateFilter(is("status", "open"))).toMatchObject({ ok: true });
     await h.settle();
+    expectRequests(h.adapter, { rows: 0 });
+  });
+
+  it("T-QS-04 a slot with the filter of another one asks for nothing, and its listeners hear", async () => {
+    const h = await setup();
+    h.grid.setFilterSlot("user", is("status", "open"));
+    await h.settle();
+    h.adapter.resetCalls();
+    let heard = 0;
+    h.grid.subscribe(() => (heard += 1));
+    const warnings: string[] = [];
+    h.grid.diagnostics.subscribeWarnings((w) => warnings.push(w.kind));
+    h.grid.setFilterSlot("quick:open", is("status", "open"));
+    expect(Object.keys(h.grid.getFilterSlots())).toEqual(["user", "quick:open"]);
+    await h.settle();
+    expect(heard).toBe(1);
+    expect(warnings).toEqual(["no-op-query-change"]);
     expectRequests(h.adapter, { rows: 0 });
   });
 

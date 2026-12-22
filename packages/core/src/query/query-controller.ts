@@ -177,6 +177,7 @@ const destroyedErr = (): AdapterResult<void> =>
 
 /** True when the input replaces a facet with a different object (a caller expected a change). */
 const touchesFacet = <TRow>(input: SetViewQueryInput<TRow>, base: QueryState<TRow>): boolean =>
+  input.surface !== undefined ||
   (input.hasProgrammaticFilter === true && input.programmaticFilter !== base.programmaticFilter) ||
   (input.hasColumnFilters === true && input.columnFilters !== base.columnFilters) ||
   (input.hasSort === true && input.sort !== base.viewQuery.sort) ||
@@ -400,8 +401,9 @@ export const createQueryController = <TRow>(
       published = true;
     }
     // `getState` reads the desired state: a change the store has not published yet (a pending
-    // debounced filter, aggregations on a flat grid) still notifies grid subscribers once.
-    if (!published && facetsChanged) deps.store.update((s) => ({ ...s }));
+    // debounced filter, aggregations on a flat grid, a slot with the filter of another slot) still
+    // notifies grid subscribers once.
+    if (!published && (facetsChanged || input.surface)) deps.store.update((s) => ({ ...s }));
     return ok(undefined);
   };
 

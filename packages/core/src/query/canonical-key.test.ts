@@ -7,7 +7,7 @@ import type {
   SortClause,
 } from "../adapter/query";
 import { Operator } from "../filtering/operators";
-import { canonicalQueryKey, rowBlockKey } from "./canonical-key";
+import { canonicalFilterKey, canonicalQueryKey, rowBlockKey } from "./canonical-key";
 
 type Row = { a: string; b: number; c: string; d: string };
 type Q = Omit<Query<Row>, "range">;
@@ -398,4 +398,11 @@ describe("property: determinism and order independence", () => {
       expect(key(flipped), `seed ${seed}`).not.toBe(key(base));
     }
   });
+});
+
+it("the same filter twice is that filter once", () => {
+  const eu = { kind: "predicate", predicate: { field: "region", op: "eq", value: "EU" } } as const;
+  for (const kind of ["and", "or"] as const) {
+    expect(canonicalFilterKey({ kind, children: [eu, eu] })).toEqual(canonicalFilterKey(eu));
+  }
 });

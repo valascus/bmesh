@@ -538,6 +538,8 @@ export type {
   EditSeamsRuntime,
   EditTrigger,
 } from "./editing/edit-seams";
+export { computeColumns } from "./in-memory-adapter/compute-columns";
+export type { ColumnComputer, RowSource } from "./in-memory-adapter/compute-columns";
 export { querySurface } from "./query/query-surface";
 export type { QuerySurfaceOptions } from "./query/query-surface";
 export type {

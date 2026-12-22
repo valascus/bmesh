@@ -43,12 +43,15 @@ const sameStructuralRows = <TRow>(
   (a.length === b.length &&
     a.every((row, i) => row === b[i] || (row.kind === "data" && b[i]!.kind === "data")));
 
-/** True when `b` is `a` with another viewport (a scroll that moves no row, a resize). */
+/**
+ * True when `b` is `a` with another viewport (a scroll that moves no row, a resize). A snapshot with
+ * nothing new in it announces what is not in it: a search or filter that waits for its debounce.
+ */
 const movedViewportOnly = <TRow>(a: GridSnapshot<TRow>, b: GridSnapshot<TRow>): boolean => {
   for (const key in { ...a, ...b }) {
     if (key !== "viewport" && a[key as "rows"] !== b[key as "rows"]) return false;
   }
-  return a !== b && a.viewport.rowHeight === b.viewport.rowHeight;
+  return a.viewport !== b.viewport && a.viewport.rowHeight === b.viewport.rowHeight;
 };
 
 let unserialisable = 0;
@@ -165,9 +168,14 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
         expandedGroups: state.expandedGroups,
         expandedDetail: state.expandedDetail,
       }),
-      search: stable("search", api.getSearch()),
+      // Read when a selector asks: most grids have no search and no slots.
+      get search() {
+        return stable("search", api.getSearch());
+      },
       effectiveFilter: stable("filter", state.filter),
-      filterSlots: api.getFilterSlots(),
+      get filterSlots() {
+        return api.getFilterSlots();
+      },
       density: stable("density", { rowHeight: snapshot.viewport.rowHeight }),
       look: DEFAULT_LOOK,
       totals: undefined,
