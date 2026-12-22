@@ -14,6 +14,46 @@ const hasRows = (grid: HTMLElement): boolean =>
   grid.querySelector('[role="row"][data-bmesh-row-id] [role="gridcell"]') !== null &&
   (grid.querySelector('[role="row"][data-bmesh-row-id]')?.textContent ?? "") !== "";
 
+/** The positioned wrappers of the rows (data and group rows) the left grid shows. */
+const shownRows = (): HTMLElement[] =>
+  [...gridRoots()[0]!.querySelectorAll<HTMLElement>(".bmesh-row[data-bmesh-row-id]")].map(
+    (row) => row.parentElement!,
+  );
+
+export interface GroupSample {
+  readonly kind: "expand" | "collapse" | "floor";
+  /** Rows (group rows included) and their cells in the left grid when the work ends, before any later fill. */
+  readonly rows: number;
+  readonly cells: number;
+  readonly scriptMs: number;
+  readonly workMs: number;
+  readonly paintMs: number;
+}
+
+/** Copies of the data rows exactly as the last expand left them, for `insertReadyRows`. */
+let expanded: HTMLElement[] = [];
+
+const cellCount = (rows: readonly HTMLElement[]): number =>
+  rows.reduce((sum, row) => sum + row.querySelectorAll('[role="gridcell"]').length, 0);
+
+const timed = async (
+  act: () => void,
+  atEnd: () => void,
+): Promise<Pick<GroupSample, "scriptMs" | "workMs" | "paintMs">> => {
+  await nextPaint();
+  const start = performance.now();
+  act();
+  await new Promise<void>((resolve) => queueMicrotask(() => queueMicrotask(resolve)));
+  const scriptMs = performance.now() - start;
+  void document.body.offsetHeight; // the style and layout the next frame would do
+  const workMs = performance.now() - start;
+  const painted = nextPaint();
+  const before = performance.now();
+  atEnd(); // counting and copying is not part of the action
+  const spent = performance.now() - before;
+  return { scriptMs, workMs, paintMs: (await painted) - start - spent };
+};
+
 let root: Root | undefined;
 
 const api = {
@@ -34,17 +74,45 @@ const api = {
   },
   /**
    * PF-GROUP: toggles the left grid's first group of an `aria-level`; its children are cached after
-   * the first expand. `scriptMs` ends when the click's commit is done, `paintMs` after the next paint.
+   * the first expand. `scriptMs` ends when the click's commit is done, `workMs` after the style and
+   * layout it needs (not rounded up to a frame), `paintMs` after the next paint.
    */
-  async toggleGroup(level = 1): Promise<{ scriptMs: number; paintMs: number }> {
-    const button = gridRoots()[0]!.querySelector<HTMLElement>(
-      `[aria-level="${level}"] [data-bmesh-group-toggle]`,
+  async toggleGroup(level = 1): Promise<GroupSample> {
+    const row = gridRoots()[0]!.querySelector<HTMLElement>(
+      `[role="row"][aria-level="${level}"]:has([data-bmesh-group-toggle])`,
     )!;
-    const start = performance.now();
-    button.click();
-    await new Promise<void>((resolve) => queueMicrotask(() => queueMicrotask(resolve)));
-    const scriptMs = performance.now() - start;
-    return { scriptMs, paintMs: (await nextPaint()) - start };
+    const kind = row.getAttribute("aria-expanded") === "true" ? "collapse" : "expand";
+    const button = row.querySelector<HTMLElement>("[data-bmesh-group-toggle]")!;
+    let rows = 0;
+    let cells = 0;
+    const sample = await timed(
+      () => button.click(),
+      () => {
+        const shown = shownRows();
+        rows = shown.length;
+        cells = cellCount(shown);
+        if (kind === "expand") expanded = shown.map((row) => row.cloneNode(true) as HTMLElement);
+      },
+    );
+    return { ...sample, kind, rows, cells };
+  },
+  /**
+   * The floor of an expand: copies of the data rows, with the cells the last expand had mounted when
+   * its work ended, are inserted in one call. What this costs is the browser's; no grid can show the
+   * same new rows for less.
+   */
+  async insertReadyRows(): Promise<GroupSample> {
+    const added = expanded.map((row) => row.cloneNode(true) as HTMLElement);
+    const copies = document.createDocumentFragment();
+    copies.append(...added);
+    const parent = shownRows()[0]!.parentElement!;
+    const sample = await timed(
+      () => parent.append(copies),
+      () => {},
+    );
+    for (const row of added) row.remove();
+    await nextPaint();
+    return { ...sample, kind: "floor", rows: added.length, cells: cellCount(added) };
   },
   /** PF-EXPANDALL: expand-all on both grids, then the requests it caused. */
   async expandAll() {

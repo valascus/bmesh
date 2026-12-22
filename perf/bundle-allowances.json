@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "note": "Per-phase gzip allowance on the consumer bundle (R-NFR-07, council v2-budgets r2 and r3). A phase-landing PR may move perf/bundle-baseline.json by at most its allowance on (a) and (b); every other PR is held to baseline + 2%. P3 and P4 are spent: both overran 4 KB, and the interim baseline at 31c37ae includes them. P5 and P7 are held at 0 until both P4-exit targets are measured as met, and then get their onRelease values; P5 does not land before that. If a target is missed, the council decides. P6, P8 and P9 ship as opt-in imports, so a flat grid does not grow. baseline + allowances must stay under the caps (perf/check-bundle.test.ts). Changing a value is a council item, not an edit to pass a build.",
+  "note": "Per-phase gzip allowance on the consumer bundle (R-NFR-07, council v2-budgets r2 to r4). A phase-landing PR may move perf/bundle-baseline.json by at most its allowance on (a) and (b); every other PR is held to baseline + 2%, and once child rows have landed to the P4-exit targets until P4 exit. P3 and P4 are spent. P5 and P7 are held at 0 until both P4-exit targets are measured as met with child rows included, and then get their onRelease values; P5 also waits for the owner's answer on opt-in selection. One re-record of the baseline is authorised at P4 exit, at most at the targets. What the targets and the held allowances leave under a cap is an unallocated reserve that only the council can assign (r4: 1 KB on (b), none on (a)). P6, P8 and P9 ship as opt-in imports, so a flat grid does not grow. baseline + allowances must stay under the caps (perf/check-bundle.test.ts). Changing a value is a council item, not an edit to pass a build.",
   "units": "bytes, gzip level 9",
   "caps": {
     "bCoreOnlyGzipBytes": 61440,
@@ -9,9 +9,9 @@
     "canaryCoreGzipBytes": 512
   },
   "baselineAt": {
-    "commit": "31c37ae",
-    "aTypicalGzipBytes": 101252,
-    "bCoreOnlyGzipBytes": 59609
+    "commit": "83595d0",
+    "aTypicalGzipBytes": 100170,
+    "bCoreOnlyGzipBytes": 55781
   },
   "phases": {
     "P3": {
@@ -32,7 +32,7 @@
       "scope": "selection algebra wired into createGrid",
       "onRelease": {
         "aTypicalGzipBytes": 4096,
-        "bCoreOnlyGzipBytes": 4096
+        "bCoreOnlyGzipBytes": 2048
       }
     },
     "P6": {
@@ -61,7 +61,7 @@
     }
   },
   "p4ExitTargets": {
-    "bCoreOnlyGzipBytes": 56320,
+    "bCoreOnlyGzipBytes": 57344,
     "aTypicalGzipBytes": 104448
   }
 }

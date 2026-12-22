@@ -93,6 +93,7 @@ describe("PF-BUNDLE v2 baseline and allowances (R-NFR-07)", () => {
     expect(baseline.bCoreOnlyGzipBytes).toBeLessThanOrEqual(BUNDLE_CAPS.bCoreOnlyGzipBytes);
   });
 
+  // Retired by the one re-record the council authorised at P4 exit (r4).
   it("the interim baseline only moves down until P4 exit", () => {
     expect(baseline.aTypicalGzipBytes).toBeLessThanOrEqual(allowances.baselineAt.aTypicalGzipBytes);
     expect(baseline.bCoreOnlyGzipBytes).toBeLessThanOrEqual(
@@ -119,13 +120,13 @@ describe("PF-BUNDLE v2 baseline and allowances (R-NFR-07)", () => {
     );
   });
 
-  it("the P4-exit targets are the caps minus the allowances still held back", () => {
+  it("the P4-exit targets plus the allowances still held back stay within the caps", () => {
     for (const key of ["aTypicalGzipBytes", "bCoreOnlyGzipBytes"] as const) {
       const held = Object.values(allowances.phases).reduce(
         (total, phase) => total + (phase.onRelease?.[key] ?? 0),
         0,
       );
-      expect(allowances.p4ExitTargets[key], key).toBe(BUNDLE_CAPS[key] - held);
+      expect(allowances.p4ExitTargets[key] + held, key).toBeLessThanOrEqual(BUNDLE_CAPS[key]);
     }
   });
 });
