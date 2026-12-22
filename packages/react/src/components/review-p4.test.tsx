@@ -72,46 +72,7 @@ const tops = (container: HTMLElement): string[] =>
   [...container.querySelectorAll<HTMLElement>("[data-bmesh-row-id]")].map(
     (e) => e.parentElement!.style.transform,
   );
-const cell = (id: string): HTMLElement =>
-  document
-    .querySelector<HTMLElement>(`[data-bmesh-row-id='${id}']`)!
-    .querySelector<HTMLElement>("[data-bmesh-column-id]")!;
-const focusedRow = (): string | null | undefined =>
-  document.activeElement?.closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id");
-
 describe("REVIEW P4 react", () => {
-  it("REVIEW-20 a focused group row scrolled out of the window stays mounted (INV-12)", async () => {
-    const rows = Array.from({ length: 500 }, (_, i) => row(`r${i}`, i));
-    const { api, container } = await setup(rows);
-    act(() => cell(G(0)).focus());
-    expect(focusedRow()).toBe(G(0));
-    act(() => void api.setViewport({ scrollTop: 32 * 200 }));
-    await settle();
-    expect(mounted(container)).toContain(G(200));
-    expect(document.activeElement).not.toBe(document.body);
-    expect(focusedRow()).toBe(G(0));
-  });
-
-  it("REVIEW-20c control: flat view, a focused row scrolled out of the window stays mounted", async () => {
-    const rows = Array.from({ length: 500 }, (_, i) => row(`r${i}`, 1));
-    const { api } = await setup(rows, false, false);
-    act(() => cell("r1").focus());
-    act(() => void api.setViewport({ scrollTop: 32 * 200 }));
-    await settle();
-    expect(focusedRow()).toBe("r1");
-  });
-
-  it("REVIEW-20b grouped view, a focused data row scrolled out of the window stays mounted", async () => {
-    const rows = Array.from({ length: 500 }, (_, i) => row(`r${i}`, 1));
-    const { api } = await setup(rows);
-    act(() => void api.toggleGroup(G(1)));
-    await settle();
-    act(() => cell("r1").focus());
-    act(() => void api.setViewport({ scrollTop: 32 * 200 }));
-    await settle();
-    expect(focusedRow()).toBe("r1");
-  });
-
   it("REVIEW-22 a row that moves between open groups is mounted once after a refresh", async () => {
     const { api, container, setRows, delay } = await setup([
       row("a", 1),

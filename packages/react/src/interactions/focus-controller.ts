@@ -8,39 +8,16 @@
 import type { FocusTarget } from "./keyboard-map";
 import { cssEscape } from "./css-escape";
 
-const focusedRowIndex = new WeakMap<
-  object,
-  { readonly rowId: string; readonly index: number; readonly view: string | undefined }
->();
-
-/** The query the remembered index belongs to: a sort, filter or search change invalidates it. */
-const viewOf = (api: object): string | undefined =>
-  (api as { getSnapshot?: () => { queryState?: { viewQueryKey?: string } } }).getSnapshot?.()
-    ?.queryState?.viewQueryKey;
-
-/** Records the focused row's absolute display index (the retained slot uses it off-window). */
-export const rememberFocusedRowIndex = (api: object, rowId: string, index: number): void => {
-  focusedRowIndex.set(api, { rowId, index, view: viewOf(api) });
-};
-
-/**
- * The focused row's last known absolute display index, so the retained slot can keep it mounted
- * at its natural offset after it left the loaded window (INV-12, E-31). Valid only for the query
- * it was recorded under: after a sort or filter change the row's position is unknown, and a stale
- * index would overlay another row at that offset.
- */
-export const focusedRowIndexOf = (api: object, rowId: string): number | undefined => {
-  const entry = focusedRowIndex.get(api);
-  return entry?.rowId === rowId && entry.view === viewOf(api) ? entry.index : undefined;
-};
-
 export interface FocusController {
   active(): FocusTarget | undefined;
   moveTo(
     target: FocusTarget,
     options?: { readonly scroll?: boolean; readonly focus?: boolean },
   ): boolean;
-  /** INV-12: same row id, else the same index clamped, else the first header cell. */
+  /**
+   * INV-12: same row id, else the collapsed group that hides it, else the same index clamped, else
+   * the first header cell.
+   */
   restoreAfterStructureChange(): void;
   retainedRowId(): string | undefined;
 }
@@ -83,6 +60,10 @@ export interface FocusControllerDeps {
   readonly columnIds: () => readonly string[];
   /** Notifies the grid state of a body-cell focus (api.focusCell). */
   readonly onCellFocus?: (rowId: string, columnId: string) => void;
+  /** The collapsed group on display that hides a row, if that is why the row is gone. */
+  readonly collapsedInto?: (rowId: string) => string | undefined;
+  /** Rows of the window are still loading: a missing row may be among them. */
+  readonly loading?: () => boolean;
   /** Scrolls an off-window row in (api.scrollToRow). */
   readonly scrollToRow?: (rowId: string) => void;
 }
@@ -251,6 +232,11 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     const columnIds = deps.columnIds();
     const columnId =
       lastColumnId !== undefined && columnIds.includes(lastColumnId) ? lastColumnId : columnIds[0];
+    const group = current?.kind === "cell" ? deps.collapsedInto?.(current.rowId) : undefined;
+    if (group !== undefined && columnId !== undefined) {
+      return { kind: "cell", rowId: group, columnId };
+    }
+    if (current?.kind === "cell" && deps.loading?.()) return undefined;
     if (rowIds.length > 0 && columnId !== undefined) {
       const index = Math.min(Math.max(0, lastRowIndex), rowIds.length - 1);
       const rowId = rowIds[index];

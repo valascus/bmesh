@@ -8,6 +8,7 @@ import {
   interactionOf,
   resolveInteractionOptions,
   type CellRef,
+  type DisplayRows,
   type GridApi,
   type GridSnapshot,
   type RangeSelection,
@@ -16,15 +17,14 @@ import {
 } from "@bmesh/core";
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { useEffect, useMemo, useRef } from "react";
+import { offsetOutside } from "../components/body/retained-rows";
 import { gridOptionsOf } from "../hooks/grid-options";
 import { buildTsvForRange } from "./copy-tsv";
 import { cssEscape } from "./css-escape";
 import { attachDelegatedEvents } from "./delegated-events";
 import {
   createFocusController,
-  focusedRowIndexOf,
   GROUP_TOGGLE,
-  rememberFocusedRowIndex,
   targetOfElement,
   type FocusControllerRuntime,
 } from "./focus-controller";
@@ -119,46 +119,50 @@ const getNavigableRowIds = <TRow>(snapshot: GridSnapshot<TRow>): readonly string
 };
 
 /**
- * The body's data-row index space. Flat data (no groups, no detail rows) uses absolute indices over
- * `totalCount`, so Ctrl+End / PageDown reach rows outside the loaded window (§8.20: an off-window
- * target scrolls in and fetches one window). Otherwise: the loaded rows.
+ * The body's index space: absolute display indices, so Ctrl+End, PageDown and a focused row outside
+ * the window reach every row (§8.20: an off-window target scrolls in and fetches one window).
  */
-interface BodyModel {
+interface BodyModel<TRow> {
+  readonly rows: DisplayRows<TRow>;
   readonly count: number;
-  readonly absolute: boolean;
+  /** -1 when the row is not on display. */
   indexOf(rowId: string): number;
+  /** Undefined for a target that is not mounted yet: outside the window, or still loading. */
   idAt(index: number): string | undefined;
+  /** Rows the keyboard passes over: detail rows, and slots whose block failed. */
+  skips(index: number): boolean;
 }
 
-const bodyModelOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): BodyModel => {
-  const flat =
-    snapshot.totalCount !== undefined &&
-    snapshot.rows.every((row) => row.kind === "data" || row.kind === "placeholder") &&
-    (api.getState().groupBy?.length ?? 0) === 0;
-  if (!flat) {
-    const ids = getNavigableRowIds(snapshot);
-    return {
-      count: ids.length,
-      absolute: false,
-      indexOf: (rowId) => ids.indexOf(rowId),
-      idAt: (index) => ids[index],
-    };
-  }
-  const start = snapshot.rowsStartIndex ?? 0;
-  // A placeholder is an off-window target: no id until its row loads.
-  const ids: readonly (string | undefined)[] =
-    snapshot.rows.length === 0
-      ? snapshot.rowIdByIndex
-      : snapshot.rows.map((row) => (row.kind === "placeholder" ? undefined : row.rowId));
+const bodyModelOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): BodyModel<TRow> => {
+  const rows = api._displayRows();
   return {
-    count: Math.max(snapshot.totalCount ?? 0, start + ids.length),
-    absolute: true,
-    indexOf: (rowId) => {
-      const local = ids.indexOf(rowId);
-      return local < 0 ? -1 : start + local;
+    rows,
+    count: rows.size(),
+    indexOf: (rowId) => rows.indexOf(rowId) ?? -1,
+    idAt(index) {
+      const row = rows.rowAt(index);
+      return row !== undefined &&
+        row.kind !== "placeholder" &&
+        snapshot.rowIdByIndex.includes(row.rowId)
+        ? row.rowId
+        : undefined;
     },
-    idAt: (index) => ids[index - start],
+    skips(index) {
+      const row = rows.rowAt(index);
+      return row?.kind === "detail" || (row?.kind === "placeholder" && row.state === "error");
+    },
   };
+};
+
+/** The row a move to `index` lands on; -1 is the header. Turns back at the end of the body. */
+const landingOf = <TRow>(model: BodyModel<TRow>, index: number, from: number): number => {
+  const step = index < from ? -1 : 1;
+  let at = index;
+  while (model.skips(at)) at += step;
+  if (at < model.count) return at;
+  at = index;
+  while (model.skips(at)) at -= 1;
+  return at;
 };
 
 const selectableDataRowIds = <TRow>(api: GridApi<TRow>): string[] => {
@@ -227,13 +231,22 @@ export const createGridInteractions = <TRow>(
     rowIds: () => getNavigableRowIds(api.getSnapshot()),
     columnIds: () => getVisibleColumnIds(api.getSnapshot()),
     onCellFocus: (rowId, columnId) => {
-      const model = bodyModelOf(api, api.getSnapshot());
-      const index = model.absolute ? model.indexOf(rowId) : -1;
-      if (index >= 0) rememberFocusedRowIndex(api, rowId, index);
       const focused = api.getSnapshot().focusedCell;
       if (focused?.rowId === rowId && focused.columnId === columnId) return;
       api.focusCell(rowId, columnId);
     },
+    collapsedInto(rowId) {
+      let id = api._parentGroupId(rowId);
+      while (id !== undefined) {
+        const group = api.getRenderRow(id);
+        // An open group on display does not hide the row: it was deleted or moved.
+        if (group?.kind === "group") return group.expanded ? undefined : id;
+        id = api._parentGroupId(id);
+      }
+      return undefined;
+    },
+    loading: () =>
+      api.getSnapshot().rows.some((row) => row.kind === "placeholder" && row.state === "loading"),
     scrollToRow: (rowId) => {
       api.scrollToRow(rowId);
     },
@@ -339,6 +352,8 @@ export const createGridInteractions = <TRow>(
   // ── Off-window moves (§8.20: the target scrolls in; one window is fetched) ──
   interface PendingMove {
     readonly index: number;
+    /** The loading slot in a group: it keeps its place when groups above change size. */
+    readonly slot: string | undefined;
     readonly columnId: string;
     /** `Date.now()` after which the move is dropped instead of re-asserted. */
     readonly expiresAt: number;
@@ -350,6 +365,15 @@ export const createGridInteractions = <TRow>(
     if (reassertTimer !== undefined) clearTimeout(reassertTimer);
     reassertTimer = undefined;
   };
+  const dropMove = (): void => {
+    if (pendingMove === undefined) return;
+    pendingMove = undefined;
+    cancelReassert();
+    focus.setAwaiting(false);
+  };
+  /** Where the pending move goes now; undefined once its slot is gone (its group collapsed). */
+  const pendingIndex = (move: PendingMove): number | undefined =>
+    move.slot === undefined ? move.index : api._displayRows().indexOf(move.slot);
 
   /**
    * Wheel movement queued before the key press can land after the move's scroll and drag the target
@@ -361,23 +385,34 @@ export const createGridInteractions = <TRow>(
     reassertTimer = setTimeout(() => {
       reassertTimer = undefined;
       const move = pendingMove;
+      const index = move && pendingIndex(move);
       // In view but not there yet: its block is still loading, however long that takes.
-      if (move === undefined || isIndexInView(move.index)) return;
-      if (Date.now() >= move.expiresAt) {
-        pendingMove = undefined;
-        focus.setAwaiting(false);
+      if (move === undefined || (index !== undefined && isIndexInView(index))) return;
+      if (index === undefined || Date.now() >= move.expiresAt) {
+        dropMove();
         return;
       }
-      scrollToIndex(move.index, api.getSnapshot());
+      scrollToIndex(index, api.getSnapshot());
       armReassert();
     }, MOVE_REASSERT_QUIET_MS);
+  };
+
+  const topOf = <T>(index: number, snapshot: GridSnapshot<T>): number => {
+    const { rows, renderRowMetrics: metrics, viewport } = snapshot;
+    const first = snapshot.rowsStartIndex ?? 0;
+    const start = snapshot.rowsStartOffset ?? 0;
+    const inside = metrics?.offsets[index - first];
+    if (inside !== undefined) return start + inside;
+    const height = metrics?.totalHeight ?? rows.length * viewport.rowHeight;
+    return offsetOutside(index, { first, count: rows.length, start, height }, viewport.rowHeight);
   };
 
   const isIndexInView = (index: number): boolean => {
     const scroller = focus.grid()?.querySelector<HTMLElement>(".bmesh-viewport");
     if (!scroller) return false;
-    const { rowHeight, containerHeight } = api.getSnapshot().viewport;
-    const top = index * rowHeight - scroller.scrollTop;
+    const snapshot = api.getSnapshot();
+    const { rowHeight, containerHeight } = snapshot.viewport;
+    const top = topOf(index, snapshot) - scroller.scrollTop;
     return top > -rowHeight && top < (scroller.clientHeight || containerHeight);
   };
 
@@ -387,26 +422,37 @@ export const createGridInteractions = <TRow>(
     const rowHeight = snapshot.viewport.rowHeight;
     const start = snapshot.rowsStartIndex ?? 0;
     const height = scroller.clientHeight || snapshot.viewport.containerHeight;
-    scroller.scrollTop =
-      index >= start
-        ? Math.max(0, (index + 1) * rowHeight - height)
-        : Math.max(0, index * rowHeight);
+    const top = topOf(index, snapshot);
+    scroller.scrollTop = Math.max(0, index >= start ? top + rowHeight - height : top);
     return true;
   };
 
   const moveOffWindow = <T>(index: number, columnId: string, snapshot: GridSnapshot<T>): void => {
     if (focus.grid()?.querySelector(".bmesh-viewport") == null) return;
-    pendingMove = { index, columnId, expiresAt: Date.now() + MOVE_REASSERT_LIMIT_MS };
+    const rows = api._displayRows();
+    const id = rows.rowAt(index)?.rowId;
+    pendingMove = {
+      index,
+      slot: id !== undefined && rows.indexOf(id) !== undefined ? id : undefined,
+      columnId,
+      expiresAt: Date.now() + MOVE_REASSERT_LIMIT_MS,
+    };
     focus.setAwaiting(true);
-    scrollToIndex(index, snapshot);
+    if (!isIndexInView(index)) scrollToIndex(index, snapshot);
     armReassert();
   };
 
   const settlePendingMove = (): void => {
     if (pendingMove === undefined) return;
-    const rowId = bodyModelOf(api, api.getSnapshot()).idAt(pendingMove.index);
+    const index = pendingIndex(pendingMove);
+    const model = bodyModelOf(api, api.getSnapshot());
+    if (index === undefined || model.skips(index)) {
+      dropMove(); // its group collapsed, or its block failed: focus stays where it is
+      return;
+    }
+    const rowId = model.idAt(index);
     if (rowId === undefined) {
-      if (!isIndexInView(pendingMove.index)) armReassert(); // re-armed until scrolling is quiet
+      if (!isIndexInView(index)) armReassert(); // re-armed until scrolling is quiet
       return;
     }
     const { columnId } = pendingMove;
@@ -419,13 +465,6 @@ export const createGridInteractions = <TRow>(
     api._notifyRowFocus(rowId, "keyboard");
   };
 
-  /** A row's body index; a retained row outside the loaded window uses its remembered index. */
-  const bodyIndexOf = (model: BodyModel, rowId: string): number => {
-    const index = model.indexOf(rowId);
-    if (index >= 0 || !model.absolute) return index;
-    return focusedRowIndexOf(api, rowId) ?? -1;
-  };
-
   const runCommand = (command: GridCommand, target: FocusTarget, event: KeyEventLike): void => {
     const snapshot = api.getSnapshot();
     const model = bodyModelOf(api, snapshot);
@@ -435,17 +474,21 @@ export const createGridInteractions = <TRow>(
     switch (command.type) {
       case "move": {
         let next: FocusTarget | undefined;
-        if (command.row < 0) {
+        const from = target.kind === "cell" ? model.indexOf(target.rowId) : -1;
+        const index =
+          command.row < controls.length
+            ? -1
+            : landingOf(model, command.row - controls.length, from);
+        if (command.row < 0 || (index < 0 && controls.length === 0)) {
           const columnId = columnIds[command.column];
           if (columnId !== undefined) next = { kind: "header", columnId };
         } else if (command.row < controls.length) {
           const rowKey = controls[command.row];
           if (rowKey !== undefined) next = { kind: "control-row", rowKey };
         } else {
-          const index = command.row - controls.length;
           const rowId = model.idAt(index);
           const columnId = columnIds[command.column];
-          if (rowId === undefined && model.absolute && columnId !== undefined) {
+          if (rowId === undefined && columnId !== undefined) {
             moveOffWindow(index, columnId, snapshot);
             return;
           }
@@ -619,8 +662,8 @@ export const createGridInteractions = <TRow>(
         ? -1
         : target.kind === "control-row"
           ? Math.max(0, controls.indexOf(target.rowKey))
-          : controls.length + bodyIndexOf(model, target.rowId);
-    if (target.kind === "cell" && bodyIndexOf(model, target.rowId) < 0) return;
+          : controls.length + model.indexOf(target.rowId);
+    if (target.kind === "cell" && model.indexOf(target.rowId) < 0) return;
     const grid = focus.grid();
     const renderRow = target.kind === "cell" ? api.getRenderRow(target.rowId) : undefined;
     const editState =
@@ -885,6 +928,7 @@ export const createGridInteractions = <TRow>(
         if (handled) event.preventDefault();
       },
       pointerdown(event) {
+        dropMove(); // the click decides where focus goes
         const cell = cellRefOf(event.target);
         if (cell) pointerDown(cell, event);
       },
@@ -913,9 +957,6 @@ export const createGridInteractions = <TRow>(
         if (element === null) return;
         const target = focus.adopt(element);
         if (target?.kind === "cell") {
-          const model = bodyModelOf(api, api.getSnapshot());
-          const index = model.absolute ? model.indexOf(target.rowId) : -1;
-          if (index >= 0) rememberFocusedRowIndex(api, target.rowId, index);
           const focused = api.getSnapshot().focusedCell;
           if (focused?.rowId !== target.rowId || focused.columnId !== target.columnId) {
             if (isDataRow(target.rowId) || api.getRenderRow(target.rowId) !== undefined) {

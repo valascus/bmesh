@@ -246,6 +246,7 @@ export type {
 export type {
   ApplyStateOptions,
   CreateGridOptions,
+  DisplayRows,
   ExportContentBuilder,
   ExportContentInput,
   ExportDataOptions,
