@@ -95,6 +95,11 @@
   overflow: visible;
 }
 
+/* Nothing in here moves with the scroller. */
+.bmesh-fit-probe .bmesh-pane {
+  position: static;
+}
+
 .bmesh-fit-probe .bmesh-cell::before {
   content: attr(data-bmesh-fit-sample);
 }
