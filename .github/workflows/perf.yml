@@ -59,10 +59,10 @@ jobs:
         continue-on-error: true
         run: bunx playwright install --with-deps chromium firefox
 
-      # T-PF-10: browser fetch-determinism session (default Playwright config, dev server).
+      # Fetch determinism and policy, PF-MEM and PF-LEAK (default Playwright config, dev server).
       # Writes perf/results/fetch-*.json for the compare step; the spec itself asserts the gates.
-      - name: Fetch determinism (T-PF-10, PF-FETCH-0/DUP/QUERY)
-        run: bunx playwright test --grep "@perf fetch"
+      - name: Fetch, cache-memory and leak gates (T-PF-07/10/11, T-LC-06)
+        run: bunx playwright test --grep "@perf (fetch|memory)"
 
       # PERF_HOSTS=bmesh: the other-grid comparison host needs a sibling checkout that CI does not have.
       - name: Browser perf (Chromium, 4x CPU throttle)
