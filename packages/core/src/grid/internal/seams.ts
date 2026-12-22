@@ -77,7 +77,7 @@ export interface GridContext<TRow> {
   /** `started && !destroyed`. */
   isLive(): boolean;
   /** The deferred live mode, with the `live` option. */
-  deferred?(): DeferredLive<TRow> | undefined;
+  deferred?: DeferredLive<TRow> | undefined;
 }
 
 export interface ApiFragment<TRow, K extends keyof GridApi<TRow>> {

@@ -74,7 +74,9 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   /** An `applyPending` that is reading, or that failed: the state it is to clear. */
   let open: { readonly count: number; readonly since: number | undefined } | undefined;
   let failed = false;
-  let running: { readonly promise: Promise<Applied>; end(result: Applied): void } | undefined;
+  let running:
+    | { readonly promise: Promise<Applied>; end(result: Applied): void; settled(): void }
+    | undefined;
 
   const stateNow = (): LiveState => {
     const stale = open !== undefined || reread !== undefined || patches.size > 0;
@@ -87,8 +89,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       reason: reread ?? (patches.size > 0 ? "patches" : open && "marked"),
     };
   };
-  const initial = stateNow();
-  let published: LiveState = initial;
+  let published = stateNow();
+  store.update((s) => ({ ...s, live: published }));
   let cancelPublish: (() => void) | undefined;
   const publish = (): void => {
     cancelPublish?.();
@@ -209,7 +211,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
 
   /** Rows that hold other values than `before`, and the ones in `moved`, as far as they are loaded. */
   const changes = (before: ReadonlyMap<string, TRow>, moved: ReadonlySet<string>): string[] =>
-    deps.loadedRows().flatMap((row) => {
+    deps.rows.getLoadedRows().flatMap((row) => {
       const rowId = getRowId(row);
       const old = before.get(rowId);
       const changed = moved.has(rowId) || (old !== undefined && old !== row && !sameRow(old, row));
@@ -225,7 +227,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     }
     const was = stateNow();
     if (!was.stale) return Promise.resolve(ok({ changedRowIds: [] }));
-    const before = new Map(deps.loadedRows().map((row) => [getRowId(row), row]));
+    const before = new Map(deps.rows.getLoadedRows().map((row) => [getRowId(row), row]));
     const moved = new Set<string>();
     const taken: { patch: LivePatch<TRow>; age: PatchAge }[] = [];
     let again = reread !== undefined || mixed || open !== undefined;
@@ -244,7 +246,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     }
     drop();
     failed = false;
-    if (!(again && query.isGrouped())) deps.apply(taken);
+    if (!(again && query.isGrouped())) deps.live.apply(taken);
     const complete = (): Applied => {
       const changedRowIds = changes(before, moved);
       open = undefined;
@@ -260,9 +262,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     reading = was.reason;
     let resolve!: (result: Applied) => void;
     const promise = new Promise<Applied>((r) => (resolve = r));
-    const own = (running = { promise, end: resolve });
-    fetch.refresh("revalidate", { kind: "apply-pending" }, () => {
-      if (running !== own) return;
+    const settled = (): void => {
       const { queryState } = store.getSnapshot();
       const error =
         queryState.kind === "error"
@@ -282,7 +282,9 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       publish();
       // The mode changed meanwhile: nothing waits in `apply` mode.
       if (mode === "apply" && (patches.size > 0 || reread === "invalidate")) void applyPending();
-    });
+    };
+    running = { promise, end: resolve, settled };
+    fetch.refresh("revalidate", { kind: "apply-pending" });
     publish();
     return promise;
   };
@@ -293,25 +295,24 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const own = timed.get(className) ?? new Map<string, object>();
     timed.set(className, own);
     for (const rowId of rowIds) own.delete(rowId);
-    deps.highlight(rowIds, className);
+    deps.marks.highlight(rowIds, className);
     if (o?.ttlMs === undefined) return;
     const turn = {};
     for (const rowId of rowIds) own.set(rowId, turn);
     tasks.after(o.ttlMs, () => {
       const over = rowIds.filter((rowId) => own.get(rowId) === turn && own.delete(rowId));
-      if (over.length > 0) deps.unhighlight(className, over);
+      if (over.length > 0) deps.marks.clearHighlight(className, over);
     });
   };
 
   return {
-    initial,
     api: {
       highlight,
       applyPending,
       markStale: () => readAgain("marked"),
       setLiveMode(next) {
         if (next === mode) return ok(undefined);
-        if (next === "defer") deps.flush();
+        if (next === "defer") deps.live.flushNow();
         mode = next;
         publish();
         if (next === "apply") void applyPending();
@@ -418,6 +419,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       failed = false;
       publish();
     },
+    settled: () => running?.settled(),
     retry() {
       if (failed) void applyPending();
       return failed || running !== undefined;
@@ -431,9 +433,11 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       superseded();
       publish();
     },
-    start(again) {
-      if (again) drop();
-      if (again) superseded();
+    start() {
+      // An adapter that sends patches was not heard: every loaded row is read again.
+      if (!ctx.adapter().subscribe) return;
+      drop();
+      superseded();
       publish();
     },
     halt() {
@@ -445,7 +449,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       tasks.cancelAll();
       cancelPublish = undefined;
       for (const [className, own] of timed) {
-        if (own.size > 0) deps.unhighlight(className, [...own.keys()]);
+        if (own.size > 0) deps.marks.clearHighlight(className, [...own.keys()]);
       }
       timed.clear();
       publish();

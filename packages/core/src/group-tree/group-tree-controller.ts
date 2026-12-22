@@ -177,7 +177,7 @@ export const createGroupTreeController = <TRow>(
       blockSize: deps.blockSize(),
       maxBlocks: deps.maxBlocks,
       retained: deps.retained,
-      holds: () => ctx.deferred?.()?.holds(),
+      holds: () => ctx.deferred?.holds(),
       queryKey: query.rowKey(),
       ...(state !== undefined ? { expansion: state } : {}),
       isSentinel: (input) => input.meta?.meta?.sentinel === true,

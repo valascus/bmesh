@@ -2,16 +2,15 @@
  * Child (tree) rows as an option (master plan §7.2, D-25): what `createGrid({ childRows })` receives
  * and what the rest of the grid asks of it. A grid without the option bundles only this file.
  */
-import { err, gridError, type AdapterResult } from "../adapter/errors";
+import type { AdapterResult } from "../adapter/errors";
 import type { Block } from "../fetch/block-cache";
 import type { FlightsDeps } from "../fetch/flights";
 import type { GridApi } from "../grid/grid-api";
 import type { BlockCacheView, GridContext, GroupedRows, ResetKind } from "../grid/internal/seams";
+import { missingOption } from "../grid/internal/missing-option";
 import type { ChildRenderRow, DataRenderRow, RenderRow } from "../grid/render-row";
 import type { VisibleRange } from "../grid/viewport";
 import type { NodeStatus } from "../group-tree/group-tree";
-
-declare const process: { readonly env: Record<string, string | undefined> };
 
 export interface ChildRowsState {
   /** `unloaded`: expanded, but not on display since. `stale`: read again when on display. */
@@ -107,21 +106,14 @@ export interface ChildRowsModel {
   create<TRow>(deps: ChildRowsDeps<TRow>): ChildRows<TRow>;
 }
 
-const NO_CHILD_ROWS = "Pass `childRows: childRows()` to createGrid for child rows.";
-const refused = (): AdapterResult<void> => err(gridError("validation", NO_CHILD_ROWS));
-
 /** The methods of a grid without the option: those that return no result warn in development. */
-export const noChildRowsApi = ({
-  diagnostics,
-}: Pick<GridContext<unknown>, "diagnostics">): ChildRowsApi => ({
-  toggleChildren: refused,
-  retryChildren: refused,
-  invalidateRow: refused,
-  getChildRowsState() {
-    if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-      diagnostics.warn({ kind: "option-missing", option: "childRows", message: NO_CHILD_ROWS });
-    }
-    return undefined;
-  },
-  _childRowCount: () => undefined,
-});
+export const noChildRowsApi = (ctx: Pick<GridContext<unknown>, "diagnostics">): ChildRowsApi => {
+  const { refused, warn } = missingOption(ctx, "childRows");
+  return {
+    toggleChildren: refused,
+    retryChildren: refused,
+    invalidateRow: refused,
+    getChildRowsState: warn,
+    _childRowCount: () => undefined,
+  };
+};

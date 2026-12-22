@@ -3,17 +3,21 @@
  * and what the rest of the grid asks of it. A grid without the option applies live patches at once
  * and bundles only this file.
  */
-import { err, gridError, type AdapterResult } from "../adapter/errors";
+import type { AdapterResult } from "../adapter/errors";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { Block } from "../fetch/block-cache";
 import type { PageFacts } from "../fetch/extent";
 import type { Flight } from "../fetch/flights";
-import type { BlockCacheView, GridContext, ResetKind } from "../grid/internal/seams";
+import type {
+  BlockCacheView,
+  GridContext,
+  LiveController,
+  ResetKind,
+} from "../grid/internal/seams";
+import { missingOption } from "../grid/internal/missing-option";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import type { RenderRow } from "../grid/render-row";
 import type { LivePatch } from "./patch";
-
-declare const process: { readonly env: Record<string, string | undefined> };
 
 export interface LiveOptions {
   /** `defer`: live changes wait until `applyPending()`. `apply`: they show at once. */
@@ -82,16 +86,15 @@ export interface DeferredLiveDeps<TRow> {
     readonly cache: Pick<BlockCacheView<TRow>, "blocks" | "locate">;
     /** The next issue number of requests and patches. */
     stamp(): number;
-    refresh(mode: "revalidate", reason: FetchReason, settled: () => void): void;
+    refresh(mode: "revalidate", reason: FetchReason): void;
     outdateViews(): void;
   };
-  /** Applies patches in order, as one flush. */
-  apply(patches: readonly { readonly patch: LivePatch<TRow>; readonly age: PatchAge }[]): void;
-  /** Applies what the frame queue of the `apply` mode still holds. */
-  flush(): void;
-  loadedRows(): readonly TRow[];
-  highlight(rowIds: readonly string[], className: string): void;
-  unhighlight(className: string, rowIds: readonly string[]): void;
+  readonly live: Pick<LiveController<TRow>, "apply" | "flushNow">;
+  readonly rows: { getLoadedRows(): readonly TRow[] };
+  readonly marks: {
+    highlight(rowIds: readonly string[], className: string): void;
+    clearHighlight(className: string, rowIds: readonly string[]): void;
+  };
 }
 
 /** The deferred mode of a grid; made by `deferredLive()`. */
@@ -99,7 +102,6 @@ export interface DeferredLive<TRow> {
   readonly api: LiveApi & {
     highlight(rowIds: readonly string[], className: string, options?: HighlightOptions): void;
   };
-  readonly initial: LiveState;
   /** Live changes wait now: rows on screen keep their place and values until the app says so. */
   active(): boolean;
   /** Something waits. */
@@ -135,11 +137,13 @@ export interface DeferredLive<TRow> {
   ): void;
   /** `refresh()` or `invalidate()`: everything is read again, nothing has to wait for it. */
   superseded(): void;
+  /** No refresh is being answered, and none is about to be asked. */
+  settled(): void;
   /** True when it repeats a failed `applyPending`. */
   retry(): boolean;
   reset(kind: ResetKind): void;
-  /** Start: with `reread` every loaded row is read again. */
-  start(reread: boolean): void;
+  /** Start, or another adapter. */
+  start(): void;
   halt(): void;
 }
 
@@ -148,16 +152,8 @@ export interface LiveModel extends LiveOptions {
   create<TRow>(deps: DeferredLiveDeps<TRow>): DeferredLive<TRow>;
 }
 
-const NO_LIVE = "Pass `live: deferredLive()` to createGrid for the deferred live mode.";
-const refused = <T>(): AdapterResult<T> => err(gridError("validation", NO_LIVE));
-
 /** The methods of a grid without the option. */
-export const noLiveApi = ({ diagnostics }: Pick<GridContext<unknown>, "diagnostics">): LiveApi => ({
-  setLiveMode: refused,
-  applyPending: async () => refused(),
-  markStale() {
-    if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-      diagnostics.warn({ kind: "option-missing", option: "live", message: NO_LIVE });
-    }
-  },
-});
+export const noLiveApi = (ctx: Pick<GridContext<unknown>, "diagnostics">): LiveApi => {
+  const { refused, warn } = missingOption(ctx, "live");
+  return { setLiveMode: refused, applyPending: async () => refused(), markStale: warn };
+};

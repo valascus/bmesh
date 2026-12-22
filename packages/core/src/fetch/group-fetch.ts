@@ -214,7 +214,7 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     const { first, epoch } = flight;
     const scope = pathOf(flight.scope);
     const items = itemsOf(response);
-    const deferred = ctx.deferred?.();
+    const deferred = ctx.deferred;
     deferred?.landing(flight, []);
     deps.beforeLanding(response.kind === "flat" ? response.rows.map(ctx.getRowId) : []);
     const range = rangeOf(scope, flight);
@@ -240,7 +240,7 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     };
     const told = countAfter(scope, page, countOf(response));
     const shown = () => tree.cache.blocks(query.rowKey(), flight.scope);
-    const count = deferred ? deferred.end(flight, told, shown(), bs) : told;
+    const count = deferred?.end(flight, told, shown(), bs) ?? told;
     for (let i = 0; i < blocks; i += 1) {
       const b = first + i;
       if (i >= flight.count && !tree.request(scope, b, epoch)) continue;

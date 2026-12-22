@@ -209,7 +209,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
   };
   const copyOf = (rowId: string) => {
     const copies = cache.locate(rowId);
-    return ctx.deferred?.()?.shown(rowId, copies) ?? copies.at(-1);
+    return ctx.deferred?.shown(rowId, copies) ?? copies.at(-1);
   };
   /** Where a data row, or the parent of a detail row or a child row, is loaded. */
   const locate = (rowId: string) =>
@@ -373,7 +373,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       }
       return { rows, rowIds };
     }
-    const deferred = ctx.deferred?.();
+    const deferred = ctx.deferred;
     const keepsCopies = deferred?.active();
     const seen = new Set<string>();
     const isOldCopy = (block: Block<TRow>, rowId: string): boolean => {
@@ -629,7 +629,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     settle: () => held.clear(),
     geometry: (snap) => ({ count: scrollExtent(snap), overrides: heightOverrides() }),
     anchorsByRow: () =>
-      query.isGrouped() || children?.active() === true || ctx.deferred?.()?.active() === true,
+      query.isGrouped() || children?.active() === true || ctx.deferred?.active() === true,
     serverRange: (range) => children?.serverRange(range, walkBlocks) ?? range,
     pinnedTop: mergedPinnedTop,
     pinnedBottom: mergedPinnedBottom,

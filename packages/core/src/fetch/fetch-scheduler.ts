@@ -236,7 +236,7 @@ export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
    * its rows; the window is refetched first, off-window blocks on re-entry (`stale-revalidate`).
    * `reset`: clears the current key's blocks.
    */
-  refresh(mode?: "revalidate" | "reset", reason?: FetchReason, settled?: () => void): void;
+  refresh(mode?: "revalidate" | "reset", reason?: FetchReason): void;
   /** The next issue number, for a live patch that waits. */
   stamp(): number;
   /** `api.retry()` (INV-15): re-requests the errored blocks of the window on the next plan. */
@@ -310,7 +310,7 @@ export const createFetchScheduler = <TRow>(
     retained: (rowId) => deps.retained?.(rowId) === true,
     getRowId: ctx.getRowId,
     onOutdated: () => schedulePlan(),
-    holds: () => ctx.deferred?.()?.holds(),
+    holds: () => ctx.deferred?.holds(),
   });
   const blockKey = (queryKey: string, blockIndex: number): BlockKey => ({
     queryKey,
@@ -342,8 +342,6 @@ export const createFetchScheduler = <TRow>(
   let failedRuns: { viewKey: string; first: number; count: number }[] = [];
   // A refresh or an invalidate during another one: it runs when that one has landed.
   let queuedRestart: (() => void) | undefined;
-  // Called once what a refresh asked for has landed or failed.
-  let onSettled: (() => void) | undefined;
   // The total the last plan went by (undefined: it knew none), to notice that an answer moved it.
   let plannedTotal: number | undefined;
   // Fling (D-7): velocity in rows/s from scroll deltas between plans; one settle timer per grid.
@@ -630,10 +628,7 @@ export const createFetchScheduler = <TRow>(
   };
 
   const checkSettled = (): void => {
-    if (!onSettled || pendingPlanReason || restarting()) return;
-    const settled = onSettled;
-    onSettled = undefined;
-    settled();
+    if (!pendingPlanReason && !restarting()) ctx.deferred?.settled();
   };
 
   /** After blocks landed: evict, project, publish, and plan again when the total changed. */
@@ -672,10 +667,10 @@ export const createFetchScheduler = <TRow>(
   ): void => {
     const bs = geometry.blockSize;
     const viewKey = query.rowKey();
-    const deferred = ctx.deferred?.();
+    const deferred = ctx.deferred;
     const rangeOf = (flight: Flight): Range => {
       const { first, count } = flight;
-      const offset = deferred ? deferred.offset(flight, first * bs) : first * bs;
+      const offset = deferred?.offset(flight, first * bs) ?? first * bs;
       return pageRange(ctx.capabilities(), offset, count * bs, viewOf(viewKey).cursors.get(first));
     };
     flights.issue({
@@ -709,7 +704,7 @@ export const createFetchScheduler = <TRow>(
           const patch = flight.patched.get(ctx.getRowId(row)) as RowPatch<TRow> | undefined;
           return patch ? patch(row) : row;
         });
-        const rows = deferred ? deferred.landing(flight, patched) : patched;
+        const rows = deferred?.landing(flight, patched) ?? patched;
         const range = rangeOf(flight);
         const offset = flight.first * bs;
         const cutShort = isCutShort(response, range, exactCount(response));
@@ -951,7 +946,7 @@ export const createFetchScheduler = <TRow>(
         totalCount: settles ? undefined : total,
       });
       const b = blocks.at(-1)!;
-      if (settles && stateOf(b) === "ready" && !ctx.deferred?.()?.waiting()) {
+      if (settles && stateOf(b) === "ready" && !ctx.deferred?.waiting()) {
         staleRange(viewKey, b, b);
       }
       return blocks;
@@ -1408,11 +1403,10 @@ export const createFetchScheduler = <TRow>(
         schedulePlan();
       });
     },
-    refresh(mode = "reset", reason = { kind: "refresh", mode, source: "api" }, settled) {
+    refresh(mode = "reset", reason = { kind: "refresh", mode, source: "api" }) {
       const run = (): void => {
         diagnostics.bumpEpoch();
         noteReason(reason);
-        onSettled = settled ?? onSettled;
         retryPending = false;
         if (mode === "revalidate") revalidate();
         else deps.resetForRefetch("refresh");

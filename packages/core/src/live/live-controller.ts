@@ -202,14 +202,15 @@ export const createLiveController = <TRow>(
   return {
     attach() {
       const currentAdapter = ctx.adapter();
+      ctx.deferred?.start();
       if (adapterUnsubscribe || !currentAdapter.subscribe) return;
       const observer: PatchObserver<TRow> = {
         onPatches: (patches) => {
-          if (ctx.deferred?.()?.patches(patches)) return;
+          if (ctx.deferred?.patches(patches)) return;
           for (const p of patches) patchQueue.enqueue(p);
         },
         onInvalidate: (reason) => {
-          if (ctx.deferred?.()?.invalidated()) return;
+          if (ctx.deferred?.invalidated()) return;
           patchQueue.enqueueInvalidate(reason ?? "adapter-invalidate");
         },
       };
