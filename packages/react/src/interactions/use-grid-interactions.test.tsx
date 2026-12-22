@@ -1,7 +1,14 @@
 import { Sel } from "@bmesh/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot, GroupRow, NormalizedColumn, Selection } from "@bmesh/core";
+import type {
+  GridApi,
+  GridSnapshot,
+  GroupRow,
+  NormalizedColumn,
+  RangeSelection,
+  SelectRowsOptions,
+} from "@bmesh/core";
 import { useGridInteractions } from "./use-grid-interactions";
 
 interface Row {
@@ -275,6 +282,7 @@ describe("useGridInteractions", () => {
 
   it("selects loaded rows with Ctrl+A and clears ranges before rows with Escape", () => {
     const { api, getSnapshot } = makeApi();
+    vi.mocked(api.getCapabilities).mockReturnValue({ selectAllAcrossPages: false } as never);
     render(<Harness api={api} />);
     const viewport = screen.getByTestId("viewport");
 
@@ -291,21 +299,16 @@ describe("useGridInteractions", () => {
     expect([...getSnapshot().selection.include.keys()]).toEqual(["r1", "r2", "r3"]);
   });
 
-  it("Ctrl/Cmd+A selects loaded rows; a second press escalates to all-matching when supported", () => {
+  it("Ctrl/Cmd+A selects every matching row in one step (§8.4.11)", () => {
     const { api, getSnapshot } = makeApi();
     render(<Harness api={api} />);
-    const viewport = screen.getByTestId("viewport");
 
-    fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
-    expect(getSnapshot().selection.base).toBe("none");
-    expect([...getSnapshot().selection.include.keys()]).toEqual(["r1", "r2", "r3"]);
-
-    fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
+    fireEvent.keyDown(screen.getByTestId("viewport"), { key: "a", ctrlKey: true });
     expect(getSnapshot().selection.base).toBe("all");
     expect(api.selectAllMatching).toHaveBeenCalledTimes(1);
   });
 
-  it("does not escalate Ctrl/Cmd+A to all-matching without selectAllAcrossPages capability", () => {
+  it("Ctrl/Cmd+A selects the loaded rows without the selectAllAcrossPages capability", () => {
     const { api, getSnapshot } = makeApi();
     (api.getCapabilities as ReturnType<typeof vi.fn>).mockReturnValue({
       selectAllAcrossPages: false,
@@ -331,6 +334,7 @@ describe("useGridInteractions", () => {
       ],
       rowIdByIndex: ["r1", "detail:r1", "r2"],
     });
+    vi.mocked(api.getCapabilities).mockReturnValue({ selectAllAcrossPages: false } as never);
     render(<Harness api={api} hasDetailRows />);
     const viewport = screen.getByTestId("viewport");
 

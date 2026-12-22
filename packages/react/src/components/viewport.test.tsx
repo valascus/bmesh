@@ -56,6 +56,7 @@ describe("<Viewport>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: [] }),
       setViewport,
       focusCell: () => ({ ok: true, value: undefined }),
@@ -85,6 +86,7 @@ describe("<Viewport>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => programmaticSnapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: [] }),
       setViewport: vi.fn(),
       focusCell: () => ({ ok: true, value: undefined }),
@@ -106,6 +108,7 @@ describe("<Viewport>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: [] }),
       setViewport: vi.fn(),
       focusCell: () => ({ ok: true, value: undefined }),
@@ -148,6 +151,7 @@ describe("<Viewport>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshotWithDetail,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: ["r1"] }),
       setViewport: vi.fn(),
       getRow: () => row,
@@ -192,6 +196,7 @@ describe("<Viewport>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshotWithDetail,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: ["r1"] }),
       setViewport: vi.fn(),
       getRow: () => row,

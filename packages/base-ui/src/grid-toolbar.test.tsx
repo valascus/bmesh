@@ -50,6 +50,7 @@ describe("DefaultBMeshToolbar", () => {
       subscribe: vi.fn(() => () => undefined),
       getSnapshot: vi.fn(() => snapshot),
       getCapabilities: () => ({ totalCount: "exact" }),
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       clearAllColumnFilters: vi.fn(() => ({ ok: true, value: undefined })),
       setColumnFilter: vi.fn(() => ({ ok: true, value: undefined })),
     } as unknown as GridApi<Row>;

@@ -50,7 +50,7 @@ const baseState = (sort: GridState<Row>["sort"] = undefined): GridState<Row> => 
   sort,
   expandedGroups: [],
   expandedDetail: [],
-  selection: { kind: "explicit", rowIds: [] },
+  selection: Sel.serialize(Sel.fromIds([])),
 });
 
 const groupedState = (groupBy: GridState<Row>["groupBy"] = undefined): GridState<Row> => ({

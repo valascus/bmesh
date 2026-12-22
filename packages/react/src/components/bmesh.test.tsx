@@ -53,6 +53,7 @@ const makeApi = (): GridApi<Row> => {
   };
   return {
     subscribe: () => () => {},
+    getSelectionCount: () => ({ value: 0, precision: "exact" as const }),
     getSnapshot: () => snapshot,
     getCapabilities: () => defaultInMemoryCapabilities(),
     subscribeCell: () => () => {},
@@ -73,6 +74,7 @@ const makeApi = (): GridApi<Row> => {
       rowFocus: { subscribe: () => () => {} },
       scroll: { subscribe: () => () => {} },
       selectionChange: { subscribe: () => () => {} },
+      cellRangesChange: { subscribe: () => () => {} },
       sortChange: { subscribe: () => () => {} },
       diagnostic: { subscribe: () => () => {} },
       warning: { subscribe: () => () => {} },

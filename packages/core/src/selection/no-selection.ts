@@ -1,16 +1,16 @@
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
-import { nothingSelected, EMPTY_SELECTION_STATE, type SelectionPolicy } from "./sel";
+import { EMPTY_SELECTION_STATE, library, nothingSelected } from "./sel";
 import type { SelectionModel } from "./selection-store";
 
 const MESSAGE =
   "This grid has no row selection: pass `selection: scopedSelection()` to createGrid.";
 const refused = (): AdapterResult<void> => err(gridError("validation", MESSAGE));
-const refuse = (): never => {
-  throw new TypeError(MESSAGE);
-};
 const nothing = (): void => {};
 
-/** The model of a grid created without `selection`: always empty, and it says so when used. */
+/**
+ * The model of a grid created without `selection`: nothing is ever selected. Gestures do nothing, and
+ * the methods that return a result say why.
+ */
 export const noSelection: SelectionModel = {
   create: () => ({
     get: nothingSelected,
@@ -36,9 +36,9 @@ export const noSelection: SelectionModel = {
       setSelection: refused,
       selectAllMatching: refused,
       setSelectionPolicy: refused,
-      getSelectionPolicy: (): SelectionPolicy => refuse(),
-      selectRows: refuse,
-      deselectRows: refuse,
+      getSelectionPolicy: () => library,
+      selectRows: nothing,
+      deselectRows: nothing,
       clearSelection: nothing,
     },
   }),

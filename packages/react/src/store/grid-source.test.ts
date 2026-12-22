@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { Sel, createGrid, type GridApi } from "@bmesh/core";
+import { Sel, createGrid, scopedSelection, type GridApi } from "@bmesh/core";
 import { createManualScheduler, type ManualScheduler } from "@bmesh/core/testing";
 import { makeCountingAdapter, testGetRowId, type TestRow } from "../hooks/test-adapters";
 import { gridSourceOf } from "./grid-source";
@@ -15,7 +15,13 @@ const drain = async (scheduler: ManualScheduler): Promise<void> => {
 const startedGrid = async (): Promise<{ api: GridApi<TestRow>; scheduler: ManualScheduler }> => {
   const scheduler = createManualScheduler();
   const { adapter } = makeCountingAdapter();
-  const api = createGrid<TestRow>({ adapter, getRowId: testGetRowId, rowHeight: 32, scheduler });
+  const api = createGrid<TestRow>({
+    selection: scopedSelection(),
+    adapter,
+    getRowId: testGetRowId,
+    rowHeight: 32,
+    scheduler,
+  });
   api.setViewport({ scrollTop: 0, containerHeight: 320, containerWidth: 600 });
   await drain(scheduler);
   return { api, scheduler };

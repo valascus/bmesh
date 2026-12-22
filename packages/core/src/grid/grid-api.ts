@@ -114,8 +114,8 @@ export interface CreateGridOptions<TRow> {
    */
   requestScheduler?: RequestScheduler;
   /**
-   * Row selection: `scopedSelection(policy?)`. Without it the grid selects nothing, the selection
-   * methods refuse, and the selection code is not bundled. `useGridApi` passes it by itself.
+   * Row selection: `scopedSelection(policy?)`. Without it nothing can be selected (`setSelection`
+   * and `selectAllMatching` return an error) and the selection code is not bundled. `useGridApi` passes it by itself.
    */
   selection?: SelectionModel;
   patchQueue?: {

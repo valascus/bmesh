@@ -13,8 +13,8 @@ interface Row {
 
 const makeApi = (selection: Selection<Row>, notify: ReturnType<typeof vi.fn>) =>
   ({
-    getSnapshot: () => ({ selection }),
-    setSelection: vi.fn(),
+    isRowSelected: (rowId: string) => Sel.isSelected(selection, rowId, null),
+    selectRows: vi.fn(),
     _notifyContextMenu: notify,
   }) as unknown as GridApi<Row>;
 
@@ -34,7 +34,7 @@ describe("handleRowContextMenu", () => {
     const api = makeApi(Sel.fromIds([]), notify);
     const preventDefault = vi.fn();
     handleRowContextMenu(api, "a", event(preventDefault));
-    expect(api.setSelection).toHaveBeenCalledWith(Sel.fromIds(["a"]));
+    expect(api.selectRows).toHaveBeenCalledWith(["a"], { replace: true });
     expect(notify).toHaveBeenCalledWith(
       expect.objectContaining({
         target: "row",
@@ -53,7 +53,7 @@ describe("handleRowContextMenu", () => {
       "a",
       event(() => {}),
     );
-    expect(api.setSelection).not.toHaveBeenCalled();
+    expect(api.selectRows).not.toHaveBeenCalled();
   });
 
   it("does not demote an all-matching selection that already includes the row", () => {
@@ -64,7 +64,7 @@ describe("handleRowContextMenu", () => {
       "a",
       event(() => {}),
     );
-    expect(api.setSelection).not.toHaveBeenCalled();
+    expect(api.selectRows).not.toHaveBeenCalled();
   });
 });
 
@@ -76,7 +76,7 @@ describe("handleCellContextMenu", () => {
     const stopPropagation = vi.fn();
     handleCellContextMenu(api, "a", "col1", event(preventDefault, stopPropagation));
 
-    expect(api.setSelection).toHaveBeenCalledWith(Sel.fromIds(["a"]));
+    expect(api.selectRows).toHaveBeenCalledWith(["a"], { replace: true });
     expect(notify).toHaveBeenCalledWith(
       expect.objectContaining({
         target: "cell",
@@ -99,7 +99,7 @@ describe("handleCellContextMenu", () => {
       "col1",
       event(() => {}),
     );
-    expect(api.setSelection).not.toHaveBeenCalled();
+    expect(api.selectRows).not.toHaveBeenCalled();
   });
 
   it("does not preventDefault when no listener handled the cell event but still stops propagation", () => {
@@ -128,7 +128,7 @@ describe("handleHeaderContextMenu", () => {
       }),
     );
     // A header context menu never mutates selection.
-    expect(api.setSelection).not.toHaveBeenCalled();
+    expect(api.selectRows).not.toHaveBeenCalled();
     expect(preventDefault).toHaveBeenCalled();
   });
 

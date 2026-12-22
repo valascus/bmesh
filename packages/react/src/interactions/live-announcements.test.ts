@@ -7,7 +7,6 @@ import {
   formatLiveAnnouncement,
   formatLoadedRowsAnnouncement,
   formatLoadingAnnouncement,
-  getSelectedRowCount,
   rangeCellCount,
 } from "./live-announcements";
 
@@ -125,31 +124,8 @@ describe("catalog-sourced fallbacks", () => {
   });
 });
 
-describe("getSelectedRowCount", () => {
-  it("counts explicit selected rows", () => {
-    const selection: Selection<Row> = Sel.fromIds(["r1", "r2"]);
-
-    expect(getSelectedRowCount(selection, 10)).toBe(2);
-  });
-
-  it("counts all-matching selected rows from totalCount minus exclusions", () => {
-    const selection: Selection<Row> = Sel.setIds(
-      Sel.selectAll(Sel.empty({}, [])),
-      ["r3", "r4"].map((id) => ({ id, parent: null })),
-      false,
-    );
-
-    expect(getSelectedRowCount(selection, 10)).toBe(8);
-  });
-
-  it("returns undefined for all-matching selection without a known total count", () => {
-    const selection: Selection<Row> = Sel.setIds(
-      Sel.selectAll(Sel.empty({}, [])),
-      ["r3", "r4"].map((id) => ({ id, parent: null })),
-      false,
-    );
-
-    expect(getSelectedRowCount(selection)).toBeUndefined();
+describe("selected rows announcement", () => {
+  it("names no number for a select-all without a known total count", () => {
     expect(
       formatLiveAnnouncement({ kind: "selectedRows", rowCount: undefined, allMatching: true }),
     ).toBe("All matching rows selected");

@@ -63,7 +63,7 @@ const state: GridState<Row> = {
   sort: [{ field: "amount", direction: "asc" }],
   expandedGroups: [],
   expandedDetail: [],
-  selection: { kind: "explicit", rowIds: [] },
+  selection: Sel.serialize(Sel.fromIds([])),
 };
 
 const makeApi = (): GridApi<Row> =>

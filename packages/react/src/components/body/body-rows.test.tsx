@@ -65,10 +65,12 @@ describe("<BodyRows>", () => {
     const listeners = new Set<() => void>();
     const api = {
       subscribe: (listener: () => void) => {
-        listeners.add(listener);
+        getSelectionCount: (() => ({ value: 0, precision: "exact" as const }),
+          listeners.add(listener));
         return () => listeners.delete(listener);
       },
       getSnapshot: () => snapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: [] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       getLastChange: () => undefined,
@@ -140,6 +142,7 @@ describe("<BodyRows>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: ["r1"] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       getLastChange: () => undefined,
@@ -192,6 +195,7 @@ describe("<BodyRows>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: [] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       getLastChange: () => undefined,
@@ -239,6 +243,7 @@ describe("<BodyRows>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: ["r1"] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       getLastChange: () => undefined,
@@ -267,6 +272,7 @@ describe("<BodyRows>", () => {
       ({
         subscribe: () => () => {},
         getSnapshot: () => snapshot,
+        getSelectionCount: () => ({ value: 0, precision: "exact" }),
         getState: () => ({ expandedDetail: [] }),
         getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
         getLastChange: () => undefined,
@@ -312,6 +318,7 @@ describe("<BodyRows>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: [] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       getLastChange: () => undefined,
@@ -342,6 +349,7 @@ describe("<BodyRows>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: [] }),
       getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
       getLastChange: () => undefined,

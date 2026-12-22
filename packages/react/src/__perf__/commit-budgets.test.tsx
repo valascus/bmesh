@@ -14,7 +14,7 @@ import { dirname, resolve } from "node:path";
 import { act, cleanup, render } from "@testing-library/react";
 import { useLayoutEffect, useState } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { Sel, createGrid, interactionOf, type GridApi } from "@bmesh/core";
+import { Sel, createGrid, scopedSelection, interactionOf, type GridApi } from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
 import { columnBudgetFor, mainPrefixOf, visibleColumnRange } from "../components/horizontal-window";
 import { useGridApi } from "../hooks/use-grid-api";
@@ -274,6 +274,7 @@ const mount = async (
     return { adapter, api: () => current! };
   }
   const api = createGrid<PerfRow>({
+    selection: scopedSelection(),
     adapter,
     getRowId: perfGetRowId,
     columns: overlays,
@@ -707,8 +708,7 @@ describe("P2 render layer gates (INV-9)", () => {
       expect(readTally().commits, `drag frame ${frame}`).toBeLessThanOrEqual(1);
     }
     // The drag did select a multi-cell range (the test is not vacuous).
-    const selection = api.getSnapshot().selection;
-    expect(selection.base === "none" ? (selection.ranges?.length ?? 0) : 0).toBeGreaterThan(0);
+    expect(api.getSnapshot().cellRanges?.length ?? 0).toBeGreaterThan(0);
     await act(async () => fire("pointerup", cellEl(c, "account"), 150, 130));
     await settle();
   });
@@ -716,6 +716,7 @@ describe("P2 render layer gates (INV-9)", () => {
   it("T-RN-03 the header and chrome never re-render on vertical scroll", async () => {
     const adapter = createSyntheticAdapter({ rowCount: 100_000 });
     const api = createGrid<PerfRow>({
+      selection: scopedSelection(),
       adapter,
       getRowId: perfGetRowId,
       columns: overlays,

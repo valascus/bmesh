@@ -7,6 +7,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import {
   Sel,
   createGrid,
+  scopedSelection,
   gridError,
   InMemoryAdapter,
   type Adapter,
@@ -76,6 +77,7 @@ const setup = async () => {
     },
   } as unknown as ColumnOverlay<Row>;
   const api: GridApi<Row> = createGrid<Row>({
+    selection: scopedSelection(),
     adapter,
     getRowId: (r) => r.id,
     columns: [status],
@@ -217,7 +219,7 @@ describe("flat rows with unchanged ids", () => {
     expect(document.activeElement).toBe(active);
     const snap = t.api.getSnapshot();
     expect(snap.focusedCell).toMatchObject({ rowId: "r1", columnId: "name" });
-    expect(snap.selection).toMatchObject({ rowIds: new Set(["r1"]) });
+    expect([...snap.selection.include.keys()]).toEqual(["r1"]);
     expect(snap.highlights.get("r1")?.has("flagged")).toBe(true);
     expect(t.notified.filter((n) => n.startsWith("r1"))).toEqual([]);
   });

@@ -58,6 +58,7 @@ describe("BMeshToolbar", () => {
       }),
       getSnapshot: vi.fn(() => snapshot),
       getCapabilities: () => ({ totalCount: "exact" }),
+      getSelectionCount: () => ({ value: snapshot.selection.include.size, precision: "exact" }),
       clearAllColumnFilters,
     } as unknown as GridApi<Row>;
 
@@ -86,7 +87,7 @@ describe("BMeshToolbar", () => {
   });
 
   it("exposes a precision-aware selection count and a clear handler in the toolbar context", () => {
-    const setSelection = vi.fn(() => ({ ok: true, value: undefined }));
+    const clearSelection = vi.fn();
     const snapshot = makeSnapshot(false);
     snapshot.selection = Sel.fromIds(["a", "b"]);
     snapshot.totalCount = 100;
@@ -94,7 +95,8 @@ describe("BMeshToolbar", () => {
       subscribe: () => () => undefined,
       getSnapshot: () => snapshot,
       getCapabilities: () => ({ totalCount: "exact" }),
-      setSelection,
+      getSelectionCount: () => ({ value: snapshot.selection.include.size, precision: "exact" }),
+      clearSelection,
       refresh: vi.fn(),
       clearAllColumnFilters: () => ({ ok: true, value: undefined }),
     } as unknown as GridApi<Row>;
@@ -115,7 +117,7 @@ describe("BMeshToolbar", () => {
 
     expect(screen.getByText("Count 2")).toBeTruthy();
     screen.getByRole("button", { name: "Clear selection" }).click();
-    expect(setSelection).toHaveBeenCalledWith(Sel.fromIds([]));
+    expect(clearSelection).toHaveBeenCalledTimes(1);
   });
 
   it("runs a bulk action with the current selection and an ActionContext", () => {
@@ -126,6 +128,7 @@ describe("BMeshToolbar", () => {
       subscribe: () => () => undefined,
       getSnapshot: () => snapshot,
       getCapabilities: () => ({ totalCount: "exact" }),
+      getSelectionCount: () => ({ value: snapshot.selection.include.size, precision: "exact" }),
       setSelection: vi.fn(),
       refresh: vi.fn(),
       clearAllColumnFilters: () => ({ ok: true, value: undefined }),
@@ -158,6 +161,7 @@ describe("BMeshToolbar", () => {
       subscribe: () => () => undefined,
       getSnapshot: () => snapshot,
       getCapabilities: () => ({ totalCount: "exact" }),
+      getSelectionCount: () => ({ value: snapshot.selection.include.size, precision: "exact" }),
       setSelection: vi.fn(),
       refresh: vi.fn(),
       clearAllColumnFilters: () => ({ ok: true, value: undefined }),
@@ -192,6 +196,7 @@ describe("BMeshToolbar", () => {
       subscribe: () => () => undefined,
       getSnapshot: () => snapshot,
       getCapabilities: () => ({ totalCount: "exact" }),
+      getSelectionCount: () => ({ value: snapshot.selection.include.size, precision: "exact" }),
       setSelection: vi.fn(),
       refresh: vi.fn(),
       clearAllColumnFilters: () => ({ ok: true, value: undefined }),
@@ -227,11 +232,12 @@ describe("BMeshToolbar", () => {
     const onAnnounce = vi.fn();
     const snapshot = makeSnapshot(false);
     snapshot.selection = Sel.selectAll(Sel.empty({}, []));
-    // totalCount is left unset (undefined) so getSelectedRowCount yields count: undefined.
+    // totalCount is left unset (undefined) so the count is unknown.
     const api = {
       subscribe: () => () => undefined,
       getSnapshot: () => snapshot,
       getCapabilities: () => ({ totalCount: "none" }),
+      getSelectionCount: () => ({ value: 0, precision: "unknown" }),
       setSelection: vi.fn(),
       refresh: vi.fn(),
       clearAllColumnFilters: () => ({ ok: true, value: undefined }),

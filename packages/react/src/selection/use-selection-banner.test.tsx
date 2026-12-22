@@ -18,7 +18,8 @@ const makeApi = (overrides: Record<string, unknown> = {}) => {
     getCapabilities: () => ({ selectAllAcrossPages: true, totalCount: "exact" }),
     subscribe: () => () => {},
     selectAllMatching: () => ({ ok: true as const, value: undefined }),
-    setSelection: () => ({ ok: true as const, value: undefined }),
+    getSelectionCount: () => ({ value: 2, precision: "exact" }),
+    clearSelection: () => {},
   } as never;
 };
 
