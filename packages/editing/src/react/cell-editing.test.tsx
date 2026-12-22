@@ -224,6 +224,21 @@ describe("a callback belongs to one editor", () => {
     expect(h.session.getView().marks).toMatchObject([{ phase: "draft", text: "half" }]);
   });
 
+  it("T-ED-07 a press counts for the focus that it moves itself, not for a later one", async () => {
+    const h = await mount();
+    fireEvent.mouseDown(document.body); // its release is never heard
+    await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+    fireEvent.dblClick(cell("r0", "name"));
+    fireEvent.input(input(), { target: { value: "half" } });
+    const other = document.createElement("input");
+    document.body.append(other);
+    await act(async () => other.focus());
+    await h.settled();
+    other.remove();
+    expect(h.saves).toEqual([]);
+    expect(h.session.getView().marks).toMatchObject([{ phase: "draft", text: "half" }]);
+  });
+
   it("T-ED-07 the editor that moves with its cell does not take the focus from its own popup", async () => {
     await mount();
     fireEvent.dblClick(cell("r0", "name"));

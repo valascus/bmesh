@@ -668,13 +668,16 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       if (flight !== undefined) {
         orphans.push({ key, text: String(flight.request.value), save: flight });
         orphanSaves.add(flight);
-        others.add(`${key}=${String(flight.request.value)}`); // of a session with another adapter
       }
       const top = typed?.key === key ? typed.text : (entry.draft ?? entry.checking);
       if (top !== undefined) orphans.push({ key, text: top, save: undefined });
       else if (entry.sent && (isWaiting || entry.sent.failed)) {
         orphans.push({ key, text: entry.sent.value, save: undefined });
       }
+    }
+    // The next session does not know whose these are.
+    for (const { request } of h.saves) {
+      others.add(`${keyOf(request.rowId, request.columnId)}=${String(request.value)}`);
     }
     if (typed && !entered.has(typed.key))
       orphans.push({ key: typed.key, text: typed.text, save: undefined });
@@ -1187,7 +1190,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
 };
 
 /** Seeds beyond the usual ones that found a bug once. */
-const FOUND: number[] = [];
+const FOUND = [2436, 4352, 14437, 35037, 45522, 51609, 75575, 96290, 210852, 217446];
 
 // `saveTimeout`; promises, frames and `setImmediate` are real.
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));

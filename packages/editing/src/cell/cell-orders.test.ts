@@ -360,6 +360,62 @@ describe("what `getEditing()` tells an app before an export or an action", () =>
   );
 });
 
+describe("while it is not known what the server has", () => {
+  /** r1 is saved as 50; a patch of a colleague's 7 from before that comes after it. */
+  const inDoubt = async (): Promise<H> => {
+    const h = await mountCells({ rows: 3, live: true });
+    h.server.stream = false;
+    write(h, { amount: "7" });
+    h.holdReads = true;
+    h.api.refresh();
+    await h.settle();
+    h.reads[0]!.read(); // reads 7, and is slow
+    save(h, "r1", "amount", "50");
+    h.saves[0]!.answer(h.saves[0]!.handle());
+    await h.settle();
+    h.emit([cellPatch("amount", "7")]);
+    await h.settle();
+    return h;
+  };
+
+  it("T-ED-13 a late patch and a slow read that say the same are both from before the save", async () => {
+    const h = await inDoubt();
+    expect(state(h, "r1", "amount")).toEqual({ shown: "£50.00", marked: true });
+    h.reads[0]!.answer();
+    await h.settle();
+    expect(state(h, "r1", "amount")).toEqual({ shown: "£50.00", marked: true });
+    h.reads[0]!.answer(); // the read of the row
+    await h.settle();
+    expect(state(h, "r1", "amount")).toEqual({ shown: "50", marked: false });
+    expect(h.api.getRow("r1")?.amount).toBe("50");
+  });
+
+  it("T-ED-06 an editor starts from what the user sees, not from the late value under it", async () => {
+    const h = await inDoubt();
+    expect(h.api.getRow("r1")?.amount).toBe("7");
+    h.session.beginEdit("r1", { columnId: "amount" });
+    expect(h.session.getView().editor).toMatchObject({ seed: "50", hint: undefined });
+  });
+
+  it("T-ED-12 after a timeout Escape does not settle it, and a second Escape stops the waiting", async () => {
+    const h = await mountCells({ rows: 3, saveTimeout: 20 });
+    save(h, "r1", "amount", "50");
+    await wait(40);
+    expect(h.session.discard("r1", "amount")).toBe(true);
+    h.api.refresh();
+    await h.settle();
+    expect(h.session.getEditing()).toMatchObject([{ rowId: "r1", phase: "unknown" }]);
+    h.requests.length = 0;
+    expect(h.session.discard("r1", "amount")).toBe(true);
+    await h.settle();
+    expect(h.requests).toHaveLength(1);
+    expect(state(h, "r1", "amount")).toEqual({ shown: "2.00", marked: false });
+    h.saves[0]!.answer(h.saves[0]!.handle()); // stored after all
+    await h.settle();
+    expect(state(h, "r1", "amount")).toEqual({ shown: "50", marked: false });
+  });
+});
+
 describe("`hold` and the blocks of a long list", () => {
   it("T-ED-15 a saved row that the server moved far away: one row at a block's edge is left out until the next query", async () => {
     // Known, DV-12-23: the row keeps its place (OD-6), and so the blocks that load later are one off.
