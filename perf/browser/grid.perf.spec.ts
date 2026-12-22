@@ -42,6 +42,7 @@ type PerfApi = {
     name: string,
     repeats?: number,
     arg?: number,
+    prepare?: boolean,
   ): Promise<{ medianMs: number; commitsPerAction: number } | null>;
   patchThroughput(perBatch: number, batches: number): Promise<number | null>;
   resetCommits(): void;
@@ -261,21 +262,21 @@ for (const host of HOSTS) {
         await mount({ rows: 100_000 });
         const timed = await perf(page, (api, n) => api.interact(n as string, 5), name);
         if (timed === null || !SCRIPTED.includes(name)) return timed;
-        // Mean of a second round: everything the page runs for the action, up to its paint, less
-        // what the same loop costs without an action.
-        const scriptOf = async (action: string): Promise<number> => {
-          const before = await scriptTime(cdp);
-          await perf(
-            page,
-            (api, a) => {
-              const [n, runs] = a as [string, number];
-              return api.interact(n, runs);
-            },
-            [action, SCRIPT_RUNS],
-          );
-          return ((await scriptTime(cdp)) - before) / SCRIPT_RUNS;
-        };
-        const scriptMs = (await scriptOf(name)) - (await scriptOf("none"));
+        // One action at a time, up to its paint, next to the same loop without an action (what the
+        // harness costs). Medians: work the page does on its own falls into a few samples only.
+        const samples: Record<string, number[]> = { [name]: [], none: [] };
+        for (let i = 0; i < SCRIPT_RUNS; i += 1) {
+          for (const action of [name, "none"]) {
+            const before = await scriptTime(cdp);
+            await perf(page, (api, n) => api.interact(n as string, 1, undefined, false), action);
+            samples[action]!.push((await scriptTime(cdp)) - before);
+          }
+        }
+        // Toggles alternate (select, clear): the slower of the two is the one that is reported.
+        const slower = Math.max(
+          ...[0, 1].map((turn) => median(samples[name]!.filter((_, i) => i % 2 === turn))),
+        );
+        const scriptMs = slower - median(samples.none!);
         return { ...timed, scriptMs: Math.round(scriptMs * 100) / 100 };
       });
     }

@@ -274,7 +274,7 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     "commit-counts.json focus move + browser-bmesh.json interactions.focusMove",
     {
       notes:
-        "scriptingMs is the page's script time per move (mean of 20); paintMedianMs is dispatch to paint",
+        "scriptingMs is the page's script time per move (median of 20); paintMedianMs is dispatch to paint",
     },
   );
   add(
@@ -289,7 +289,7 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     "browser-bmesh.json interactions.toggleRowSelection/selectAll + commit-counts.json selection toggle",
     {
       notes:
-        "scriptingMs is the page's script time per toggle (mean of 20); select-all alternates with clearing",
+        "scriptingMs is the page's script time per toggle, the slower of select and clear (medians of 10)",
     },
   );
   add(
