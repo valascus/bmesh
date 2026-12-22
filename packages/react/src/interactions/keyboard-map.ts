@@ -193,7 +193,8 @@ const resolveBody = (ctx: KeyContext, chord: KeyChord, key: string): GridCommand
   if (isNavigationKey(key)) {
     if (chord.alt) return NONE;
     // Child rows: Right expands and Left collapses on the chevron cell; Left on a line goes up.
-    if (!chord.shift && !chord.mod) {
+    const isPlain = !chord.shift && !chord.mod;
+    if (isPlain) {
       if (ctx.treeToggle && key === (ctx.expanded ? "ArrowLeft" : "ArrowRight")) {
         return { type: "toggle-children" };
       }
@@ -202,20 +203,15 @@ const resolveBody = (ctx: KeyContext, chord: KeyChord, key: string): GridCommand
       }
     }
     // Group rows: Left collapses (or moves to the parent), Right expands.
-    if (kind === "group" && !chord.shift && !chord.mod) {
+    if (kind === "group" && isPlain) {
       if (key === "ArrowRight") return ctx.expanded ? NOOP : { type: "expand-group" };
       if (key === "ArrowLeft") {
         if (ctx.expanded) return { type: "collapse-group" };
         return ctx.hasParentGroup ? { type: "focus-parent-group" } : NOOP;
       }
     }
-    if (kind === "data" && ctx.hasDetail && !chord.shift && !chord.mod) {
-      if (key === "ArrowRight" && !ctx.expanded) {
-        return { type: "toggle-detail" };
-      }
-      if (key === "ArrowLeft" && ctx.expanded) {
-        return { type: "toggle-detail" };
-      }
+    if (kind === "data" && ctx.hasDetail && isPlain) {
+      if (key === (ctx.expanded ? "ArrowLeft" : "ArrowRight")) return { type: "toggle-detail" };
     }
     const extend = chord.shift && kind !== "control";
     return navigate(ctx, key, chord.mod, extend);

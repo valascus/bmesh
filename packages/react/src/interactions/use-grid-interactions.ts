@@ -20,7 +20,7 @@ import { offsetOutside } from "../components/body/retained-rows";
 import { gridOptionsOf } from "../hooks/grid-options";
 import { buildTsvForRange } from "./copy-tsv";
 import { cssEscape } from "./css-escape";
-import { attachDelegatedEvents } from "./delegated-events";
+import { attachDelegatedEvents, frameClock } from "./delegated-events";
 import {
   createFocusController,
   GROUP_TOGGLE,
@@ -191,6 +191,14 @@ const hasMultiCellRange = (ranges: readonly RangeSelection[] | undefined): boole
 
 const asElement = (target: EventTarget | null): Element | null =>
   target !== null && typeof (target as Element).closest === "function" ? (target as Element) : null;
+
+/** Where a menu opens: at the pointer, with the size of the element under it. */
+const pointerAnchor = (event: { clientX: number; clientY: number }, element: Element | null) => {
+  const { width = 0, height = 0 } = element?.getBoundingClientRect() ?? {};
+  return { x: event.clientX, y: event.clientY, width, height };
+};
+
+const cellOf = ({ rowId, columnId }: CellRef): CellRef => ({ rowId, columnId });
 
 export const interactionPolicyOf = <TRow>(api: GridApi<TRow>): ResolvedInteractionOptions<TRow> =>
   resolveInteractionOptions(gridOptionsOf(api).get("interaction"));
@@ -500,13 +508,7 @@ export const createGridInteractions = <TRow>(
         }
         if (next === undefined) return;
         if (command.extend && next.kind === "cell" && target.kind === "cell") {
-          api.setCellRanges(
-            extendCellRange(
-              snapshot.cellRanges,
-              { rowId: next.rowId, columnId: next.columnId },
-              { rowId: target.rowId, columnId: target.columnId },
-            ),
-          );
+          api.setCellRanges(extendCellRange(snapshot.cellRanges, cellOf(next), cellOf(target)));
         }
         if (!focus.moveTo(next) && next.kind === "cell") return;
         if (next.kind === "cell") api._notifyRowFocus(next.rowId, "keyboard");
@@ -755,9 +757,7 @@ export const createGridInteractions = <TRow>(
   const cellRefOf = (eventTarget: EventTarget | null): CellRef | undefined => {
     const element = asElement(eventTarget);
     const resolved = element === null ? undefined : targetOfElement(element);
-    return resolved?.target.kind === "cell"
-      ? { rowId: resolved.target.rowId, columnId: resolved.target.columnId }
-      : undefined;
+    return resolved?.target.kind === "cell" ? cellOf(resolved.target) : undefined;
   };
 
   const isInteractive = (eventTarget: EventTarget | null): boolean => {
@@ -813,6 +813,9 @@ export const createGridInteractions = <TRow>(
     pending.dragging = true;
     api.setCellRanges([{ anchor: pending.anchor, focus: cell }]);
   };
+  const pointerCancel = (): void => {
+    pending = undefined;
+  };
   const pointerUp = (cell: CellRef): void => {
     if (!pending) return;
     const { anchor, dragging } = pending;
@@ -828,11 +831,7 @@ export const createGridInteractions = <TRow>(
   let sweptStart: number | undefined;
   const scheduleRestore = (): void => {
     if (restoreFrame !== undefined || focus.grid() === null) return;
-    const raf =
-      typeof requestAnimationFrame === "function"
-        ? requestAnimationFrame
-        : (cb: () => void) => setTimeout(cb, 16) as unknown as number;
-    restoreFrame = raf(() => {
+    restoreFrame = frameClock.request(() => {
       restoreFrame = undefined;
       if (focus.grid() === null) return;
       // The observer sweeps the rows that mount. A control that became focusable in a row that stays
@@ -880,9 +879,7 @@ export const createGridInteractions = <TRow>(
     cancelReassert();
     pendingMove = undefined;
     if (restoreFrame !== undefined) {
-      (typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : clearTimeout)(
-        restoreFrame as never,
-      );
+      frameClock.cancel(restoreFrame);
       restoreFrame = undefined;
     }
     focus.attach(element);
@@ -922,16 +919,11 @@ export const createGridInteractions = <TRow>(
         if (element !== null && api.getRenderRow(cell.rowId)?.kind === "group") {
           const target = focus.adopt(element);
           if (target !== undefined) focus.moveTo(target, { scroll: false });
-          const box = focus.grid()?.contains(element) ? element.getBoundingClientRect() : undefined;
+          const box = focus.grid()?.contains(element) ? element : null;
           const handled = api._notifyContextMenu({
             target: "group",
             rowId: cell.rowId,
-            anchor: {
-              x: event.clientX,
-              y: event.clientY,
-              width: box?.width ?? 0,
-              height: box?.height ?? 0,
-            },
+            anchor: pointerAnchor(event, box),
           });
           if (handled) event.preventDefault();
           return;
@@ -944,19 +936,9 @@ export const createGridInteractions = <TRow>(
           replaceRowSelection(api, cell.rowId);
         }
         const cellElement = focus.elementOf({ kind: "cell", ...cell });
-        const rect = cellElement?.getBoundingClientRect();
+        const anchor = pointerAnchor(event, cellElement);
         focus.moveTo({ kind: "cell", ...cell }, { scroll: false });
-        const handled = api._notifyContextMenu({
-          target: "cell",
-          rowId: cell.rowId,
-          columnId: cell.columnId,
-          anchor: {
-            x: event.clientX,
-            y: event.clientY,
-            width: rect?.width ?? 0,
-            height: rect?.height ?? 0,
-          },
-        });
+        const handled = api._notifyContextMenu({ target: "cell", ...cell, anchor });
         if (handled) event.preventDefault();
       },
       pointerdown(event) {
@@ -972,11 +954,9 @@ export const createGridInteractions = <TRow>(
       pointerup(event) {
         const cell = cellRefOf(event.target);
         if (cell) pointerUp(cell);
-        else pending = undefined;
+        else pointerCancel();
       },
-      pointercancel() {
-        pending = undefined;
-      },
+      pointercancel: pointerCancel,
       copy(event) {
         const element = asElement(event.target);
         if (element?.closest(`${EDITOR},input,textarea,[contenteditable="true"]`)) return;
@@ -1033,13 +1013,11 @@ export const createGridInteractions = <TRow>(
   return {
     attachGrid,
     focus,
-    onViewportKeyDown: (event) => handleKeyDown(event),
-    onRowClick: (rowId, event) => rowClick(rowId, event),
-    onCellPointerDown: (cell, event) => pointerDown(cell, event),
-    onCellPointerMove: (cell, event) => pointerMove(cell, event),
-    onCellPointerUp: (cell) => pointerUp(cell),
-    onCellPointerCancel: () => {
-      pending = undefined;
-    },
+    onViewportKeyDown: handleKeyDown,
+    onRowClick: rowClick,
+    onCellPointerDown: pointerDown,
+    onCellPointerMove: pointerMove,
+    onCellPointerUp: pointerUp,
+    onCellPointerCancel: pointerCancel,
   };
 };
