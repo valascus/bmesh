@@ -300,11 +300,22 @@ export const createFetchScheduler = <TRow>(
     blockIndex,
   });
   const flatBlock = (b: number): BlockKey => blockKey(query.rowKey(), b);
+  // Asked several times per frame, and by cell reads: walked once per change.
+  let walked = { viewKey: "", structure: -1, blocks: [] as readonly Block<TRow>[] };
   const cache: BlockCacheView<TRow> = {
-    blocks: () => blockCache.blocks(query.rowKey(), "root").filter((b) => b.rows.length > 0),
+    blocks() {
+      const viewKey = query.rowKey();
+      const structure = blockCache.structure();
+      if (walked.structure !== structure || walked.viewKey !== viewKey) {
+        const blocks = blockCache.blocks(viewKey, "root").filter((b) => b.rows.length > 0);
+        walked = { viewKey, structure, blocks };
+      }
+      return walked.blocks;
+    },
     stateAt: (offset) => blockCache.stateOf(flatBlock(Math.floor(offset / geometry.blockSize))),
-    locate: (rowId) => blockCache.locate(rowId),
-    writeRow: (rowId, row) => blockCache.writeRow(rowId, row),
+    locate: blockCache.locate,
+    row: blockCache.row,
+    writeRow: blockCache.writeRow,
   };
   // Blocks whose request a live patch already restarted: the next one lands first, so a stream of
   // patches faster than the server cannot starve the window.

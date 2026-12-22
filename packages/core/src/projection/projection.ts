@@ -205,13 +205,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
   const locate = (rowId: string) =>
     cache.locate(rowId).at(-1) ??
     (rowId.startsWith(DETAIL) ? cache.locate(rowId.slice(DETAIL.length)).at(-1) : undefined);
-  /** The loaded row; where several blocks hold a copy, the one that landed last. */
-  const flatRow = (rowId: string): TRow | undefined => {
-    const at = cache.locate(rowId).at(-1);
-    return at?.block.rows[at.index];
-  };
   const rowOf = (rowId: string): TRow | undefined => {
-    const row = query.isGrouped() ? groups().row(rowId) : flatRow(rowId);
+    const row = query.isGrouped() ? groups().row(rowId) : cache.row(rowId);
     if (row !== undefined || held.size === 0) return row;
     const kept = held.get(rowId);
     return kept?.kind === "data" ? kept.row : undefined;
@@ -509,7 +504,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     getLoadedRows: () =>
       query.isGrouped()
         ? loadedDataRows().map((row) => row.row)
-        : loadedFlatIds().map((rowId) => flatRow(rowId)!),
+        : loadedFlatIds().map((rowId) => cache.row(rowId)!),
     getLoadedRowIds: () =>
       query.isGrouped() ? loadedDataRows().map((row) => row.rowId) : loadedFlatIds(),
     getRowRangeIds(anchorId, focusId) {
@@ -636,7 +631,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       // values as they were painted, live patches included.
       for (const row of kind === "invalidate" ? [] : deps.store.getSnapshot().rows) {
         if (held.has(row.rowId)) continue;
-        const latest = row.kind === "data" ? flatRow(row.rowId) : undefined;
+        const latest = row.kind === "data" ? cache.row(row.rowId) : undefined;
         held.set(row.rowId, latest && row.kind === "data" ? { ...row, row: latest } : row);
       }
     },

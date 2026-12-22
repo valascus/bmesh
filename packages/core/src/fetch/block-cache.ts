@@ -332,6 +332,8 @@ export interface BlockCache<TRow> {
    */
   setQueryKey(queryKey: string): void;
   currentKey(): string | undefined;
+  /** Changes whenever a block with rows comes, goes or gets other rows (not on `writeRow`). */
+  structure(): number;
   /** The key whose rows to display: the current key, or `lastGood` (dimmed) until its first block lands. */
   displayKey(): string | undefined;
   /** Replaces the pinned set (window + overscan blocks). Pinned blocks are never evicted. */
@@ -353,6 +355,8 @@ export interface BlockCache<TRow> {
   blocks(queryKey: string, scope?: BlockScope): readonly Block<TRow>[];
   /** Patch map: every resident location of `rowId`, O(1). The copy that landed last comes last. */
   locate(rowId: string): readonly { readonly block: Block<TRow>; readonly index: number }[];
+  /** The row itself, from the copy that landed last. The hot path of every cell read. */
+  row(rowId: string): TRow | undefined;
   /**
    * Replaces the row in place at every location and bumps those blocks' versions. Returns false
    * when the row is not resident or `getRowId(row) !== rowId`.
@@ -384,7 +388,7 @@ interface Entry<TRow> {
 }
 
 interface Location<TRow> {
-  readonly entry: Entry<TRow>;
+  readonly block: Entry<TRow>;
   readonly index: number;
 }
 
@@ -410,6 +414,8 @@ export const createBlockCacheCore = <TRow>(
 ): BlockCacheCore<TRow> & { readonly internals: BlockCacheInternals<TRow> } => {
   const entries = new Map<string, Entry<TRow>>();
   const patchMap = new Map<string, Location<TRow>[]>();
+  const NOWHERE: readonly Location<TRow>[] = [];
+  let structure = 0;
   /** Blocks a landing already found out of date, see `resolve`. */
   const rechecked = new Set<string>();
   let pinned = new Set<string>();
@@ -420,14 +426,15 @@ export const createBlockCacheCore = <TRow>(
   const view = (e: Entry<TRow>): Block<TRow> => e;
 
   const unindex = (e: Entry<TRow>): void => {
+    structure += 1;
     for (const rowId of e.ids) {
       const locs = patchMap.get(rowId);
       if (!locs) continue;
-      if (locs.length === 1 && locs[0]!.entry === e) {
+      if (locs.length === 1 && locs[0]!.block === e) {
         patchMap.delete(rowId);
         continue;
       }
-      const kept = locs.filter((l) => l.entry !== e);
+      const kept = locs.filter((l) => l.block !== e);
       if (kept.length === 0) patchMap.delete(rowId);
       else patchMap.set(rowId, kept);
     }
@@ -435,14 +442,14 @@ export const createBlockCacheCore = <TRow>(
 
   const index = (e: Entry<TRow>): void => {
     e.ids.forEach((rowId, i) => {
-      const at = { entry: e, index: i };
+      const at = { block: e, index: i };
       const locs = patchMap.get(rowId);
       if (!locs) {
         patchMap.set(rowId, [at]);
         return;
       }
       let place = locs.length;
-      while (place > 0 && locs[place - 1]!.entry.landed > e.landed) place -= 1;
+      while (place > 0 && locs[place - 1]!.block.landed > e.landed) place -= 1;
       locs.splice(place, 0, at);
     });
   };
@@ -469,7 +476,7 @@ export const createBlockCacheCore = <TRow>(
   const outdateCopies = (landed: Entry<TRow>): void => {
     let found = false;
     for (const rowId of landed.ids) {
-      for (const { entry } of patchMap.get(rowId)!) {
+      for (const { block: entry } of patchMap.get(rowId)!) {
         if (entry === landed || entry.state !== "ready") continue;
         if (entry.key.queryKey !== current || rechecked.has(entry.id)) continue;
         rechecked.add(entry.id);
@@ -631,6 +638,7 @@ export const createBlockCacheCore = <TRow>(
 
     clear(queryKey) {
       if (queryKey === undefined) {
+        structure += 1;
         entries.clear();
         patchMap.clear();
         rechecked.clear();
@@ -647,6 +655,8 @@ export const createBlockCacheCore = <TRow>(
     recheck: () => rechecked.clear(),
 
     currentKey: () => current,
+
+    structure: () => structure,
 
     displayKey() {
       if (lastGood !== undefined && current !== undefined && !hasRows(current)) return lastGood;
@@ -715,9 +725,14 @@ export const createBlockCacheCore = <TRow>(
     },
 
     locate(rowId) {
+      return patchMap.get(rowId) ?? NOWHERE;
+    },
+
+    row(rowId) {
       const locs = patchMap.get(rowId);
-      if (!locs) return [];
-      return locs.map((l) => ({ block: view(l.entry), index: l.index }));
+      if (locs === undefined) return undefined;
+      const { block, index } = locs[locs.length - 1]!;
+      return block.rows[index];
     },
 
     writeRow(rowId, row) {
@@ -725,8 +740,8 @@ export const createBlockCacheCore = <TRow>(
       // A row whose id changed is a structural change, not an in-place write.
       if (!locs || opts.getRowId(row) !== rowId) return false;
       for (const l of locs) {
-        l.entry.rows[l.index] = row;
-        l.entry.version += 1;
+        l.block.rows[l.index] = row;
+        l.block.version += 1;
       }
       return true;
     },

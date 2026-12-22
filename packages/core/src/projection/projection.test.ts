@@ -166,6 +166,7 @@ const makeProjection = (ctx: ReturnType<typeof setup>, snapRef: { current: GridS
         blockIndex: Math.floor(offset / BLOCK),
       }),
     locate: (rowId) => ctx.cache.locate(rowId),
+    row: (rowId) => ctx.cache.row(rowId),
     writeRow: (rowId, row) => ctx.cache.writeRow(rowId, row),
   };
   const virtualizer = createVirtualizer({ rowHeight: ROW_HEIGHT, viewportHeight: 640 });

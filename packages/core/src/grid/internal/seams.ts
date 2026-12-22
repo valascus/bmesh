@@ -153,6 +153,8 @@ export interface BlockCacheView<TRow> {
   stateAt(offset: number): BlockState;
   /** Every copy of a row, O(1); the one that landed last comes last. */
   locate(rowId: string): readonly { readonly block: Block<TRow>; readonly index: number }[];
+  /** The row itself, from the copy that landed last. */
+  row(rowId: string): TRow | undefined;
   /** In place; bumps the version of each block that holds the row. */
   writeRow(rowId: string, row: TRow): boolean;
 }
