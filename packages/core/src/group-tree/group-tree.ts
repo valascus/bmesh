@@ -662,7 +662,7 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
   const buildGroup = (rec: NodeRec<TMeta>): GroupLayout => {
     const n = Math.max(0, rec.childCount ?? 0);
     // Every slot starts unknown; only resident children are visited (10,000 groups, 50 loaded).
-    const sizes = Array.from<number>({ length: n }).fill(0);
+    const sizes = Array.from<number>({ length: n }).fill(1);
     const inexact = new Uint8Array(n).fill(1);
     const hidden: number[] = [];
     let inexactCount = n;
@@ -688,7 +688,7 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
     const floor = spread ? (rec.rowCount ?? 0) + n - loadedRows - unknown : 0;
     const below = Math.max(floor, (unknownSlot(rec.level + 1).size - 1) * unknown);
     let seen = 0;
-    for (let i = 0; seen < unknown; i += 1) {
+    for (let i = 0; below > 0 && seen < unknown; i += 1) {
       if (known?.has(i)) continue;
       const before = Math.floor((seen * below) / unknown);
       seen += 1;
