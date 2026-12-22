@@ -336,31 +336,35 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     this.#dataVersion++;
     this.#materializeCache = [];
     const next = this.#sourceOf(query);
-    if (last && (!query || query.groupBy?.length)) {
-      for (const observer of this.#observers) observer.onInvalidate?.("Grouped query changed.");
-      this.#lastViewIds = [];
-      return [];
-    }
     const view = query && this.#materialize(query);
     const shapes = query !== undefined && this.#queryShapesRows(query);
     const previousById = new Map(previousRows.map((row) => [this.#getRowId(row), row]));
     const previousIds = (shapes && this.#lastViewIds) || [...previousById.keys()];
     const nextRowsInView = view?.ok ? view.value.rows : next.rows;
+    const steps =
+      last && (!query || query.groupBy?.length)
+        ? undefined
+        : structuralSteps(
+            previousIds,
+            (rowId) => previousById.get(rowId)!,
+            nextRowsInView,
+            this.#getRowId,
+          );
+    this.#lastViewIds = shapes && view?.ok ? this.#viewIds(view.value) : undefined;
+    // A grouped view, or most rows went to another place: it is read again.
+    if (!steps) {
+      this.#newView(this.#view.key);
+      for (const observer of this.#observers) observer.onInvalidate?.("The view changed.");
+      return [];
+    }
+    this.#view.steps.push(...steps);
+    if (this.#view.steps.length > MAX_STEPS) this.#newView(this.#view.key);
     let patches = changedCells(previousById, nextRowsInView, next.columns, this.#getRowId);
     if (shapes) {
       const before = new Set(previousIds);
       patches = patches.filter((patch) => before.has(patch.rowId));
     }
-    const steps = structuralSteps(
-      previousIds,
-      (rowId) => previousById.get(rowId)!,
-      nextRowsInView,
-      this.#getRowId,
-    );
     patches = patches.concat(steps);
-    this.#lastViewIds = shapes && view?.ok ? this.#viewIds(view.value) : undefined;
-    this.#view.steps.push(...steps);
-    if (this.#view.steps.length > MAX_STEPS) this.#newView(this.#view.key);
 
     if (patches.length > 0) {
       for (const observer of this.#observers) {

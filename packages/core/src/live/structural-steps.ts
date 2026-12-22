@@ -2,7 +2,6 @@
  * Inserts, deletes and moves that lead from one version of a view to the next, as the contract of
  * `Patch` wants them: successive steps, and no move for a row that only shifts.
  */
-import { Fenwick } from "../group-tree/fenwick";
 import type { Patch } from "./patch";
 
 /**
@@ -29,61 +28,52 @@ export const outOfOrder = (values: readonly number[]): ReadonlySet<number> => {
   return out;
 };
 
+/** The most rows that may change their order at once; both ways of taking patches read again before. */
+const MAX_MOVES = 5_000;
+
+/** `undefined` when more rows than {@link MAX_MOVES} changed their order: reading again is cheaper. */
 export const structuralSteps = <TRow>(
   previousIds: readonly string[],
   previousRow: (rowId: string) => TRow,
   nextRows: readonly TRow[],
   getRowId: (row: TRow) => string,
-): Patch<TRow>[] => {
+): Patch<TRow>[] | undefined => {
   const steps: Patch<TRow>[] = [];
   const nextIds = nextRows.map(getRowId);
   const next = new Set(nextIds);
+  /** The rows that stay, with their places once the deleted ones are out. */
+  const places = new Map<string, number>();
+  for (const rowId of previousIds) if (next.has(rowId)) places.set(rowId, places.size);
   // From the end, so that no delete changes the index of the ones that follow.
   for (let index = previousIds.length - 1; index >= 0; index -= 1) {
     const rowId = previousIds[index]!;
     if (!next.has(rowId)) steps.push({ kind: "row-delete", rowId, row: previousRow(rowId), index });
   }
 
-  // The rows that stay, in their new order; `places` are their old ones.
-  const oldPlace = new Map<string, number>();
-  for (const rowId of previousIds) if (next.has(rowId)) oldPlace.set(rowId, oldPlace.size);
-  const kept = nextIds.filter((rowId) => oldPlace.has(rowId));
-  const places = kept.map((rowId) => oldPlace.get(rowId)!);
-  const movers = outOfOrder(places);
-  if (movers.size > 0) {
-    // Each mover goes right behind the row it follows in the new order. Counted are the rows in front
-    // of a place: those that are where they belong (by new place), and movers to come (by old place).
-    const settled = new Fenwick(places.map((_, i) => (movers.has(i) ? 0 : 1)));
-    const waiting = new Fenwick(places.map(() => 0));
-    for (const i of movers) waiting.add(places[i]!, 1);
-    /** For each old place, the new place of the next row behind it that does not move. */
-    const nextStayer = Array.from({ length: places.length + 1 }, () => places.length);
-    places.forEach((place, i) => {
-      if (!movers.has(i)) nextStayer[place] = i;
+  // Each mover goes right behind the row it follows in the new order, the first one first. It sits in
+  // a gap between rows that do not move: `from` and `to` are how many of those are in front of it.
+  const kept = nextIds.filter((rowId) => places.has(rowId));
+  const outside = [...outOfOrder(kept.map((rowId) => places.get(rowId)!))];
+  if (outside.length > MAX_MOVES) return undefined;
+  const oldPlaces = outside.map((i) => places.get(kept[i]!)!).sort((a, b) => a - b);
+  const movers = outside.map((i, k) => {
+    const rowId = kept[i]!;
+    const old = places.get(rowId)!;
+    return { rowId, old, from: old - oldPlaces.indexOf(old), to: i - k };
+  });
+  movers.forEach(({ rowId, old, from, to }, k) => {
+    let fromIndex = from;
+    let toIndex = to + k; // all movers before it are in front of it
+    movers.forEach((other, j) => {
+      if (j < k ? other.to <= from : j > k && other.old < old) fromIndex += 1;
+      if (j > k && other.from < to) toIndex += 1;
     });
-    for (let place = places.length - 1; place >= 0; place -= 1) {
-      nextStayer[place] = Math.min(nextStayer[place]!, nextStayer[place + 1]!);
-    }
-    /** The old place of the last row before the current one that does not move. */
-    let stayer = -1;
-    places.forEach((place, i) => {
-      if (!movers.has(i)) {
-        stayer = place;
-        return;
-      }
-      const fromIndex = settled.prefix(nextStayer[place]!) + waiting.prefix(place);
-      waiting.add(place, -1);
-      const toIndex = settled.prefix(i) + waiting.prefix(stayer + 1);
-      settled.add(i, 1);
-      if (fromIndex !== toIndex) {
-        steps.push({ kind: "row-move", rowId: kept[i]!, fromIndex, toIndex });
-      }
-    });
-  }
+    if (fromIndex !== toIndex) steps.push({ kind: "row-move", rowId, fromIndex, toIndex });
+  });
 
   nextRows.forEach((row, index) => {
     const rowId = nextIds[index]!;
-    if (!oldPlace.has(rowId)) steps.push({ kind: "row-insert", rowId, row, index });
+    if (!places.has(rowId)) steps.push({ kind: "row-insert", rowId, row, index });
   });
   return steps;
 };
