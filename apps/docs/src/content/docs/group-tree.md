@@ -25,6 +25,51 @@ window load. A group the user closes afterwards stays closed through refreshes a
 `getState()` saves `expandedGroups` as before. While a level is expanded by default it also has
 `expansionDefaults` and `collapsedGroups`, so a saved expand-all view opens the same way.
 
+## Child rows
+
+Child (tree) rows are the lines under a data row, for example those of a split item. They are off by
+default. To turn them on, pass `childRows()` to the grid and implement
+`getChildren(parentId, { signal })` in the adapter:
+
+```tsx
+import { childRows, createGrid, InMemoryAdapter, ok } from "@bmesh/core";
+
+const adapter = Object.assign(new InMemoryAdapter({ rows, columns, getRowId }), {
+  getChildren: async (parentId: string) => ok(linesOf(parentId)),
+});
+
+const grid = createGrid({ adapter, getRowId, childRows: childRows() });
+// In React, the same option:
+const api = useGridApi({ adapter, getRowId, childRows: childRows() });
+```
+
+A row is a parent when `adapter.childCount?.(row)`, or else `row.childCount`, is above 0. Without the
+option the grid shows no lines, `toggleChildren`, `retryChildren` and `invalidateRow` return an error,
+and the code is not in your bundle. The option is read once, when the grid is created. `childRows()`
+returns a `ChildRowsModel` and takes `ChildRowsOptions`: `maxParents` is the number of parents whose
+lines stay cached (default 50).
+
+- The `ChildRowsApi` part of the grid api: `toggleChildren(parentId, expanded?)`,
+  `retryChildren(parentId)`, `invalidateRow(rowId)` (drop the cached lines, and request them again
+  if the parent is expanded) and `getChildRowsState(parentId)`, which returns a `ChildRowsState`.
+- Lines are requested when their expanded parent is on display, through the same scheduler as rows and
+  groups, so they count towards the concurrency cap. Collapsing the parent, scrolling it away or
+  filtering it out aborts the request. A stopped grid keeps its parents expanded and `start()` asks for
+  what is missing.
+- Lines are cached per parent; expanded parents are never dropped. Sort and filter changes keep them. A
+  refresh or invalidate keeps them on screen and reads them again, once their parent is on display.
+- A live patch that changes a parent's number of children reads its lines again. Any other patch does
+  not: after a change that the count does not show, call `invalidateRow`. Lines cannot be patched.
+- A request that fails shows an error row, and is sent again only by `retryChildren` ("Try again"), a
+  refresh, or closing and opening the parent.
+- Lines are `ChildRenderRow`s (`kind: "child"`) under the parent; a parent's data row has
+  `tree: TreeInfo`. Lines are not selected, summed, counted or exported. They sit inside the
+  parent's slot, so block ranges stay in server offsets and the row in view stays put.
+- In React the first non-system column gets the chevron. Right and Left on that cell expand and
+  collapse, Enter toggles, and Left on a line goes to its parent. A status row shows loading, "No
+  lines" or the error with "Try again"; `renderChildRowsStatus` replaces the loading and error
+  content.
+
 ## Group rows
 
 A group row has one label cell that spans the columns, plus one cell for each column that has an

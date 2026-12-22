@@ -128,8 +128,16 @@ const createDevWarnings = () => {
   const listeners = new Set<WarningListener>();
   const noOpQueryChange = createNoOpQueryChangeDetector();
   const adapterChurn = createAdapterChurnDetector();
+  const missing = new Set<string>();
   const warn = (warning: DevWarning | undefined): void => {
-    if (warning) for (const listener of listeners) listener(warning);
+    if (!warning) return;
+    if (warning.kind === "option-missing") {
+      // Once per grid and option, and on the console: a call that does nothing must not go unseen.
+      if (missing.has(warning.option)) return;
+      missing.add(warning.option);
+      console.warn(`[bmesh] ${warning.message}`);
+    }
+    for (const listener of listeners) listener(warning);
   };
   return {
     listeners,

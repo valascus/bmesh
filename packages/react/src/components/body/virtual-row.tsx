@@ -1,5 +1,11 @@
 import { createContext, memo, useCallback, useContext, useLayoutEffect, useRef } from "react";
-import type { BMeshMessages, GridApi, NormalizedColumn, RowFormatConfig } from "@bmesh/core";
+import type {
+  BMeshMessages,
+  GridApi,
+  NormalizedColumn,
+  RowFormatConfig,
+  TreeInfo,
+} from "@bmesh/core";
 import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
 import type { RowElementMap } from "../../intent/row-element-map";
 import type { CellFit } from "../../rendering/cell-fit";
@@ -56,6 +62,8 @@ export interface BodyContextValue<TRow> {
   readonly textPanes: Readonly<Record<"start" | "main" | "end", boolean>>;
   /** Cell templates of those panes, per column slice. */
   readonly templates: Map<string, StripTemplate>;
+  /** The column holding the chevrons; unset without child rows. */
+  readonly treeColumnId: string | undefined;
   /** Decides which text cells need no overflow clip. */
   readonly fit: CellFit;
   /** Structural aria of a row id as of the current structure (undefined while unknown). */
@@ -77,6 +85,8 @@ export interface VirtualRowProps {
   readonly height: number;
   readonly columnLayoutVersion: number;
   readonly columnWindow: readonly [number, number];
+  /** Set on a parent row; `"line"` on a child row. */
+  readonly tree?: TreeInfo | "line" | undefined;
 }
 
 const NO_HIGHLIGHTS: ReadonlyMap<string, ReadonlySet<string>> = new Map();
@@ -94,6 +104,7 @@ const VirtualRowImpl = ({
   height,
   columnLayoutVersion,
   columnWindow,
+  tree,
 }: VirtualRowProps) => {
   const ctx = useBodyContext<unknown>();
   const { api, source, layoutColumns, rowMap, textPanes } = ctx;
@@ -187,7 +198,7 @@ const VirtualRowImpl = ({
       pane("end", end!, layoutColumns.end),
     ]);
     composerRef.current?.refreshCells();
-  }, [api, rowId, height, columnLayoutVersion, columnWindow, ctx]);
+  }, [api, rowId, height, columnLayoutVersion, columnWindow, ctx, tree]);
 
   // Pointer, click, context-menu and focus handling are delegated on the Grid element
   // (P2 stream (c), `interactions/delegated-events.ts`).
@@ -200,11 +211,13 @@ const VirtualRowImpl = ({
         tabIndex={-1}
         data-bmesh-row-id={rowId}
         data-bmesh-row-format={ctx.rowFormat === undefined ? undefined : ""}
-        className="bmesh-row"
+        className={tree === "line" ? "bmesh-row bmesh-child-row" : "bmesh-row"}
       >
         {/* A pane that changes kind gets a new element: React and the writer never share one. */}
         <PinnedColumnPane key={`s${textPanes.start}`} side="start">
-          {textPanes.start ? null : renderPaneCells(ctx, rowId, "start", layoutColumns.start)}
+          {textPanes.start
+            ? null
+            : renderPaneCells(ctx, rowId, "start", layoutColumns.start, 0, tree)}
         </PinnedColumnPane>
         <div className="bmesh-row-main">
           <div
@@ -212,11 +225,13 @@ const VirtualRowImpl = ({
             className="bmesh-row-inner"
             style={{ width: ctx.totalWidth }}
           >
-            {textPanes.main ? null : renderPaneCells(ctx, rowId, "main", mainColumns, mainFirst)}
+            {textPanes.main
+              ? null
+              : renderPaneCells(ctx, rowId, "main", mainColumns, mainFirst, tree)}
           </div>
         </div>
         <PinnedColumnPane key={`e${textPanes.end}`} side="end">
-          {textPanes.end ? null : renderPaneCells(ctx, rowId, "end", layoutColumns.end)}
+          {textPanes.end ? null : renderPaneCells(ctx, rowId, "end", layoutColumns.end, 0, tree)}
         </PinnedColumnPane>
       </div>
     </div>

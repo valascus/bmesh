@@ -17,7 +17,7 @@ export interface LatencyAdapterOptions {
 }
 
 export type LatencyAdapter<TRow> = Adapter<TRow> & {
-  /** Number of delayed calls that started (`getRows`, `getGroupChildren`, `exportRows`, selection). */
+  /** Number of delayed calls that started (`getRows`, `getGroupChildren`, `getChildren`, `exportRows`, selection). */
   readonly calls: number;
   /** Calls whose delay was cut short by an abort. */
   readonly aborted: number;
@@ -121,6 +121,17 @@ export const createLatencyAdapter = <TRow>(
       }
       return inner.getRows(query, ctx);
     },
+    ...(inner.getChildren
+      ? {
+          async getChildren(parentId: string, ctx: { readonly signal: AbortSignal }) {
+            if (!(await wait(ctx.signal))) {
+              return err(gridError("aborted", "The query was aborted."));
+            }
+            return inner.getChildren!(parentId, ctx);
+          },
+        }
+      : {}),
+    ...(inner.childCount ? { childCount: (row: TRow) => inner.childCount!(row) } : {}),
     ...(inner.getGroupChildren
       ? {
           async getGroupChildren(req) {

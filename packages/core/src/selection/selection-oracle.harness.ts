@@ -119,6 +119,9 @@ export class SelectionOracle {
         const want = algebra(row);
         if (grid.isRowSelected(row.id) !== want) out.push(`${row.id}: isRowSelected ${!want}`);
         if (states.getRowState(row.id).selected !== want) out.push(`${row.id}: painted ${!want}`);
+      } else if (shown.kind === "child") {
+        if (grid.isRowSelected(shown.rowId) || states.getRowState(shown.rowId).selected)
+          out.push(`line ${shown.rowId} is selected`);
       } else if (shown.kind === "group") {
         const keys = shown.group.path.map((p) => p.key as string | null);
         const members = view.filter((r) => covers(keys, SelectionOracle.pathOf(r, groupBy)));

@@ -59,6 +59,8 @@ export const configs: Record<string, Config> = {
   "two levels, inline children": { ...two, select: Sel.policies.itemsPage, inline: true },
   "two levels, scoped getRows": { ...two, native: false, shared: true },
   "two levels, cursor": { ...two, pagination: "cursor", native: false },
+  "flat, follow, child rows": { ...base, select: Sel.policies.itemsPage, lines: true },
+  "one level, follow, child rows": { ...one, select: Sel.policies.itemsPage, lines: true },
   "one level, null keys": { ...base, groupBy: ["desk"], select: Sel.policies.itemsPage },
 };
 

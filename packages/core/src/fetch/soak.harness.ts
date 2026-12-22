@@ -5,13 +5,14 @@
  */
 import type { Adapter, GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import { defaultInMemoryCapabilities, type AdapterCapabilities } from "../adapter/capabilities";
-import { err, gridError, ok } from "../adapter/errors";
+import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, Query, Range } from "../adapter/query";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions, GridApi } from "../grid/grid-api";
 import type { Scheduler } from "../grid/scheduler";
 import { encodePathKey } from "../group-tree/path-key";
+import { childRows } from "../rows/child-rows";
 import { groupKeyId, type GroupRow, type GroupScopePart } from "../grouping/group-rows";
 import type { LivePatch, PatchObserver } from "../live/patch";
 import { toggleGroupSelection } from "../selection/group-selection";
@@ -30,6 +31,9 @@ export interface Item {
   v: number;
   /** Server order; never changes. */
   pos: number;
+  /** Views with child rows: how many lines the row has, and what they say. */
+  childCount?: number;
+  lineValue?: number;
 }
 
 export type Rand = () => number;
@@ -105,7 +109,7 @@ const order =
     for (const { field, direction } of sort ?? []) {
       const x = a[field as keyof Item];
       const y = b[field as keyof Item];
-      if (x === null || y === null) throw new Error(`sort by ${field}`);
+      if (x == null || y == null) throw new Error(`sort by ${field}`);
       if (x !== y) return (x < y ? -1 : 1) * (direction === "desc" ? -1 : 1);
     }
     return a.pos - b.pos;
@@ -118,7 +122,23 @@ export class Server {
   rows: Item[] = [];
   observers = new Set<PatchObserver<Item>>();
   private nextId = 0;
-  constructor(readonly rand: Rand) {}
+  /** The parents the user expanded: the grid has to show exactly their lines. */
+  readonly opened = new Set<string>();
+  /** Requests for the lines of a parent that was collapsed. */
+  readonly strays: string[] = [];
+  constructor(
+    readonly rand: Rand,
+    /** Some rows have lines. */
+    readonly lines = false,
+  ) {}
+  linesOf(row: Item): Item[] {
+    return Array.from({ length: row.childCount ?? 0 }, (_, i) => ({
+      ...row,
+      id: `${row.id}/${i + 1}`,
+      v: (row.lineValue ?? 0) * 10 + i,
+      childCount: 0,
+    }));
+  }
   seed(count: number, regions: number, accounts: number): void {
     for (let i = 0; i < count; i += 1) this.rows.push(this.make(i, regions, accounts));
   }
@@ -134,6 +154,9 @@ export class Server {
       n: Math.floor(this.rand() * 100),
       v: 0,
       pos,
+      ...(this.lines
+        ? { childCount: this.nextId % 3 === 0 ? 1 + (this.nextId % 5) : 0, lineValue: 0 }
+        : {}),
     };
   }
   view(q: Pick<Query<Item>, "filter" | "sort">): Item[] {
@@ -176,6 +199,8 @@ export interface Config {
   faults: boolean;
   /** Detail rows, as tall as data rows. */
   detail?: boolean;
+  /** Child rows, as tall as data rows. */
+  lines?: boolean;
   /** Patches that arrive late, row moves, focus, and stops that nobody makes up for. */
   extended?: boolean;
   initial?: CreateGridOptions<Item>["initialState"];
@@ -313,17 +338,18 @@ export const adapterOn = (
       ...cursor,
     };
   };
-  const send = (
+  const ask = <T>(
     query: Query<Item>,
-    path: readonly GroupScopePart<Item>[],
+    path: string,
     range: Range,
     signal: AbortSignal | undefined,
     reason: FetchReason | undefined,
-  ): Promise<GetRowsResult<Item>> =>
+    read: (short: boolean) => T,
+  ): Promise<AdapterResult<T>> =>
     new Promise((resolve, reject) => {
       const req: Req = {
         at: clock.t,
-        path: path.map((p) => String(p.key)).join("/"),
+        path,
         range,
         reason,
         query,
@@ -332,12 +358,12 @@ export const adapterOn = (
       };
       log.push(req);
       const fate = net.fate();
-      const early = net.lateRead() ? undefined : respond(query, path, range, fate === "short");
+      const early = net.lateRead() ? undefined : read(fate === "short");
       const cancel = clock.scheduleAfter(net.delay(), () => {
         req.open = false;
         if (fate === "error") resolve(err(gridError("network", "HTTP 500")));
         else if (fate === "reject") reject(new Error("socket hang up"));
-        else resolve(ok(early ?? respond(query, path, range, fate === "short")));
+        else resolve(ok(early ?? read(fate === "short")));
       });
       const honours = net.honoursAbort();
       signal?.addEventListener(
@@ -352,6 +378,16 @@ export const adapterOn = (
         { once: true },
       );
     });
+  const send = (
+    query: Query<Item>,
+    path: readonly GroupScopePart<Item>[],
+    range: Range,
+    signal: AbortSignal | undefined,
+    reason: FetchReason | undefined,
+  ): Promise<GetRowsResult<Item>> =>
+    ask(query, path.map((p) => String(p.key)).join("/"), range, signal, reason, (short) =>
+      respond(query, path, range, short),
+    );
   return {
     capabilities,
     columns: [
@@ -392,6 +428,18 @@ export const adapterOn = (
             }),
         }
       : {}),
+    ...(config.lines
+      ? {
+          getChildren: (id: string, { signal }: { readonly signal: AbortSignal }) => {
+            const range: Range = { kind: "offset", offset: 0, limit: 1 };
+            const reason: FetchReason = { kind: "row-children", parentId: id };
+            if (!server.opened.has(id)) server.strays.push(id);
+            return ask({ range }, `children:${id}`, range, signal, reason, () =>
+              server.rows.filter((r) => r.id === id).flatMap((r) => server.linesOf(r)),
+            );
+          },
+        }
+      : {}),
     subscribe: (observer) => {
       server.observers.add(observer);
       return () => server.observers.delete(observer);
@@ -402,7 +450,7 @@ export const adapterOn = (
 // ─── Oracle ───────────────────────────────────────────────────────────────────
 export interface Want {
   id: string;
-  kind: "group" | "data" | "detail";
+  kind: "group" | "data" | "detail" | "line";
   row?: Item;
   rowCount?: number;
   expanded?: boolean;
@@ -427,6 +475,10 @@ export const truth = (server: Server, grid: GridApi<Item>): Want[] => {
         out.push({ id: row.id, kind: "data", row, pos: i + 1, size: members.length });
         if (details.has(row.id))
           out.push({ id: `detail:${row.id}`, kind: "detail", pos: 0, size: 0 });
+        if (!server.opened.has(row.id)) return;
+        server.linesOf(row).forEach((line, n, lines) => {
+          out.push({ id: line.id, kind: "line", row: line, pos: n + 1, size: lines.length });
+        });
       });
       return;
     }
@@ -465,6 +517,21 @@ export const problems = (
   if ((grid.getState().expandedDetail ?? []).length > 0) loose = true;
   const out: string[] = [];
   const want = truth(server, grid);
+  // And the lines of loaded parents: one that was never on display has not been asked for them.
+  if (server.opened.size > 0) {
+    const flat = (grid.getState().groupBy ?? []).length === 0;
+    if (!loose && flat && config.count === "exact" && config.pagination === "offset") {
+      // A loaded parent that still has lines: those it was given, or the one status row.
+      const under = grid
+        .getLoadedRowIds()
+        .filter((id) => server.opened.has(id) && (grid.getRow(id)!.childCount ?? 0) > 0)
+        .reduce((n, id) => n + (grid.getChildRowsState(id)?.count || 1), 0);
+      const rows = want.filter((w) => w.kind === "data").length;
+      const shown = grid._displayRows().size();
+      if (shown !== rows + under) out.push(`size ${shown}, ${rows} rows and ${under} lines`);
+    }
+    loose = true;
+  }
   const snap = grid.getSnapshot();
   const { rows, rowsStartIndex } = snap;
   const flatCursor =
@@ -509,7 +576,7 @@ export const problems = (
   const at = want.findIndex((w) => w.id === ids[known]);
   if (at < 0) return [...out, `row ${ids[known]} is not on the server's list`];
   if (
-    !(loose && (grouped || config.detail)) &&
+    !(loose && (grouped || config.detail || config.lines)) &&
     (!grouped || exact) &&
     at !== rowsStartIndex + known
   )
@@ -525,6 +592,21 @@ export const problems = (
     // Live patches write the row and notify its cells; the snapshot keeps the older object.
     if (row.kind === "data" && grid.getCellValue(row.rowId, "v") !== w.row!.v)
       out.push(`${row.rowId}: v ${String(grid.getCellValue(row.rowId, "v"))}, server ${w.row!.v}`);
+    if (row.kind === "child") {
+      if (grid.getCellValue(row.rowId, "v") !== w.row!.v)
+        out.push(
+          `${row.rowId}: v ${String(grid.getCellValue(row.rowId, "v"))}, server ${w.row!.v}`,
+        );
+      if (row.posInSet !== w.pos || row.setSize !== w.size)
+        out.push(`${row.rowId}: pos ${row.posInSet}/${row.setSize}, server ${w.pos}/${w.size}`);
+    }
+    if (row.kind === "data" && config.lines) {
+      const count = w.row!.childCount ?? 0;
+      if ((row.tree?.count ?? 0) !== count)
+        out.push(`${row.rowId}: ${row.tree?.count} lines, server ${count}`);
+      if (count > 0 && row.tree?.expanded !== server.opened.has(row.rowId))
+        out.push(`${row.rowId}: lines expanded ${row.tree?.expanded}`);
+    }
     if (row.kind === "group" && row.group.rowCount !== w.rowCount)
       out.push(`${row.rowId}: count ${row.group.rowCount}, server ${w.rowCount}`);
     if (row.kind === "group" && row.expanded !== w.expanded) out.push(`${row.rowId}: expanded`);
@@ -564,7 +646,7 @@ export const soak = async (
   const int = (n: number): number => Math.floor(rand() * n);
   const pick = <T>(list: readonly T[]): T => list[int(list.length)]!;
   const clock = new Clock();
-  let server = new Server(rand);
+  let server = new Server(rand, config.lines);
   server.seed(config.rows, config.regions, config.accounts);
   let calm = !config.faults;
   /** A request failed: its block may be outside the visible rows, where nothing offers a retry. */
@@ -614,6 +696,7 @@ export const soak = async (
     ...(shared ? { requestScheduler: shared } : {}),
     ...(config.detail ? { detailRows: true, detailRowEstimatedHeight: ROW } : {}),
     ...(config.select ? { selection: scopedSelection(config.select) } : {}),
+    ...(config.lines ? { childRows: childRows() } : {}),
   });
   const oracle = new SelectionOracle({ ...Sel.policies.library, ...config.select });
   const verbose = (globalThis as { SOAK_DEBUG?: string[] }).SOAK_DEBUG;
@@ -626,7 +709,21 @@ export const soak = async (
   const fail = (why: string): void => {
     failure ??= `${why} [t=${clock.t}]`;
   };
+  if (config.lines) {
+    // The warning comes right before the event of the request it is about.
+    let duplicate = false;
+    grid.diagnostics.subscribeWarnings((warning) => {
+      duplicate = warning.kind === "duplicate-fetch";
+    });
+    grid.diagnostics.subscribe((event) => {
+      if (!("reason" in event)) return;
+      if (duplicate && event.reason.kind === "row-children")
+        fail(`asked again for the lines of ${event.reason.parentId}, which it has`);
+      duplicate = false;
+    });
+  }
   const always = (): void => {
+    if (server.strays.length > 0) fail(`lines asked for while collapsed: ${server.strays.join()}`);
     const ids = grid.getSnapshot().rows.map((r) => r.rowId);
     if (new Set(ids).size !== ids.length) fail("a row id is in the window twice");
     const running = log.filter((r) => r.open && !r.aborted);
@@ -687,6 +784,18 @@ export const soak = async (
         for (const o of from.observers) o.onInvalidate?.("positions of an earlier view");
       } else from.emit(patches);
     });
+  };
+
+  const toggleLines = (rowId: string): void => {
+    const flip = (): void => {
+      if (!server.opened.delete(rowId)) server.opened.add(rowId);
+    };
+    flip();
+    if (!grid.toggleChildren(rowId).ok) flip(); // on screen, but its view is gone
+  };
+  const expandedRow = (): Item | undefined => {
+    const rows = server.rows.filter((row) => server.opened.has(row.id));
+    return rows.length > 0 ? pick(rows) : undefined;
   };
 
   const ops: Record<string, () => void | Promise<void>> = {
@@ -756,7 +865,11 @@ export const soak = async (
           server.rows.push(server.make(pos, config.regions, config.accounts));
         } else if (server.rows.length > 0) {
           const j = int(server.rows.length);
-          server.rows[j] = { ...server.rows[j]!, v: int(1000) };
+          server.rows[j] = {
+            ...server.rows[j]!,
+            v: int(1000),
+            ...(config.lines ? { childCount: int(5), lineValue: int(100) } : {}),
+          };
           oracle.unheard.add(server.rows[j]!.id);
         }
       }
@@ -845,7 +958,7 @@ export const soak = async (
     },
     adapter() {
       server.observers.clear();
-      server = new Server(rand);
+      server = new Server(rand, config.lines);
       server.seed(config.rows, config.regions, config.accounts);
       silent = false;
       grid.setAdapter(adapterOn(server, config, clock, net, log));
@@ -860,6 +973,16 @@ export const soak = async (
       const rows = grid.getSnapshot().rows.filter((row) => row.kind === "data");
       if (rows.length === 0) return;
       tickRow(pick(rows).rowId, true);
+    },
+    /** Lines are not rows of the query: ticking one does nothing. */
+    tickLine() {
+      const shown = grid.getSnapshot().rows.filter((row) => row.kind === "child");
+      if (shown.length === 0) return;
+      const before = grid.getSelection();
+      const { rowId } = pick(shown);
+      grid.selectRows([rowId]);
+      if (grid.isRowSelected(rowId) || grid.getSelection() !== before)
+        fail(`line ${rowId} was selected`);
     },
     /** By id, wherever the row is. */
     tickFar() {
@@ -912,6 +1035,66 @@ export const soak = async (
           ? []
           : [{ kind: "row-move" as const, rowId: row.id, fromIndex, toIndex }]),
       ]);
+    },
+    lines() {
+      const parents = grid.getSnapshot().rows.filter((row) => row.kind === "data" && row.tree);
+      if (parents.length > 0) toggleLines(pick(parents).rowId);
+    },
+    linesTwice() {
+      const parents = grid.getSnapshot().rows.filter((row) => row.kind === "data" && row.tree);
+      if (parents.length === 0) return;
+      const { rowId } = pick(parents);
+      toggleLines(rowId);
+      toggleLines(rowId);
+    },
+    linesRetry() {
+      for (const row of grid.getSnapshot().rows)
+        if (row.kind === "child" && row.status === "error") grid.retryChildren(row.parentRowId);
+    },
+    /** The parent says that it has another number of lines. */
+    pushCount() {
+      const row = rand() < 0.7 ? expandedRow() : pick(viewNow());
+      if (!row) return;
+      const next = { ...row, childCount: int(5) };
+      server.rows[server.rows.indexOf(row)] = next;
+      if (!heard() && !config.extended) silent = true;
+      tell([
+        rand() < 0.5
+          ? {
+              kind: "cell-update",
+              rowId: row.id,
+              field: "childCount",
+              value: next.childCount,
+              previousValue: row.childCount,
+            }
+          : { kind: "row-update", rowId: row.id, row: next, previousRow: row },
+      ]);
+    },
+    /** The app split a parent, and says so. */
+    linesInvalidate() {
+      const row = expandedRow();
+      if (!row) return;
+      server.rows[server.rows.indexOf(row)] = { ...row, lineValue: int(100) };
+      grid.invalidateRow(row.id);
+    },
+    /** An expanded parent moves or vanishes. */
+    parentGone() {
+      const row = expandedRow();
+      if (!row) return;
+      loose = true;
+      const view = viewNow();
+      const index = view.indexOf(row);
+      if (index < 0) return;
+      if (!heard() && !config.extended) silent = true;
+      if (rand() < 0.5) {
+        server.rows = server.rows.filter((r) => r.id !== row.id);
+        tell([{ kind: "row-delete", rowId: row.id, row, index }]);
+        return;
+      }
+      const moved = { ...row, pos: pick(view).pos + 0.0005 };
+      server.rows[server.rows.indexOf(row)] = moved;
+      const toIndex = viewNow().indexOf(moved);
+      if (toIndex !== index) tell([{ kind: "row-move", rowId: row.id, fromIndex: index, toIndex }]);
     },
     neighbour() {
       if (!shared) return;
@@ -973,6 +1156,7 @@ export const soak = async (
       ? ([
           ["tick", 10],
           ["tickFar", 2],
+          ...(config.lines ? [["tickLine", 3] as [string, number]] : []),
           ["tickMany", 4],
           ["tickGroup", 8],
           ["selectAll", 3],
@@ -980,6 +1164,16 @@ export const soak = async (
           ["regroup", 3],
           ["filter", 2],
           ["groupBy", 2],
+        ] as [string, number][])
+      : []),
+    ...(config.lines
+      ? ([
+          ["lines", 14],
+          ["linesTwice", 2],
+          ["linesRetry", 2],
+          ["linesInvalidate", 2],
+          ["pushCount", 4],
+          ["parentGone", 2],
         ] as [string, number][])
       : []),
   ];
@@ -1051,6 +1245,14 @@ export const soak = async (
       i += 1
     ) {
       grid.retry();
+      await quiet();
+    }
+    for (
+      let i = 0;
+      i < 3 && grid.getSnapshot().rows.some((r) => r.kind === "child" && r.status === "error");
+      i += 1
+    ) {
+      await ops.linesRetry!();
       await quiet();
     }
     const sent = log.length;

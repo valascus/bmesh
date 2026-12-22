@@ -27,6 +27,7 @@ import type {
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import { encodePathKey, ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
 import type { LivePatch } from "../live/patch";
+import type { LegacyProjection } from "../projection/projection";
 import {
   count as countOf,
   deserialize,
@@ -86,7 +87,7 @@ export interface SelectionStoreDeps<TRow> {
     "aux" | "cache" | "groupedTotal" | "isOutdated" | "matches"
   >;
   readonly groupTree: Pick<GroupTreeController<TRow>, "isListed" | "renderRow" | "tree">;
-  readonly projection: { row(rowId: string): TRow | undefined };
+  readonly projection: Pick<LegacyProjection<TRow>, "row" | "renderRow">;
   readonly tasks: TaskScope;
   /** `lifecycle` error unless the grid is running. */
   guard(operation: string): AdapterResult<void> | undefined;
@@ -170,6 +171,8 @@ const createSelectionStore = <TRow>(
     const row = rows.get(id) ?? projection.row(id);
     return row === undefined ? null : pathOfRow(row);
   };
+  /** Lines under a row are not rows of the query: never selected (D-25). */
+  const isRow = (id: string): boolean => projection.renderRow(id)?.kind !== "child";
   /** The view holds this row, in a block that is up to date. */
   const isFresh = (id: string): boolean =>
     !fetch.isOutdated() &&
@@ -340,7 +343,8 @@ const createSelectionStore = <TRow>(
   };
   const forgetAnchor = (): void => store.mutate((s) => void (s.selectionAnchorId = undefined));
 
-  const setRows = (ids: readonly string[], on: boolean, o: SelectRowsOptions = {}): void => {
+  const setRows = (all: readonly string[], on: boolean, o: SelectRowsOptions = {}): void => {
+    const ids = all.filter(isRow);
     if (deps.isDestroyed() || (ids.length === 0 && !o.replace)) return;
     if (ids.length === 0) forgetAnchor();
     const refs = ids.map((id) => ({ id, parent: pathOf(id) }));
@@ -515,7 +519,11 @@ const createSelectionStore = <TRow>(
     api: {
       getSelection: () => get(),
       getSelectionCount: count,
-      isRowSelected: (id) => isSelected(get(), id, pathOf(id)),
+      isRowSelected(id) {
+        const selection = get();
+        const path = selection.rules.size > 0 ? pathOf(id) : null;
+        return isSelected(selection, id, path) && isRow(id);
+      },
       getSelectedRows() {
         const ids = [...get().include.keys()];
         return {
@@ -538,7 +546,8 @@ const createSelectionStore = <TRow>(
             return invalid("The selection must be described under the active filter and groupBy.");
           }
         }
-        write(rehome(next), "api");
+        const lines = [...next.include.keys()].filter((id) => !isRow(id));
+        write(rehome(lines.length > 0 ? removeIds(next, lines) : next), "api");
         placeAll();
         return ok(undefined);
       },

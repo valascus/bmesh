@@ -14,7 +14,7 @@
 import type { ColumnLayoutState } from "../grid/column-layout";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import { deepValueEquals } from "../grid/state-codec";
-import { isSelected } from "../selection/sel";
+import { isSelected, needsMaterialisation } from "../selection/sel";
 
 export interface RowState {
   readonly selected: boolean;
@@ -100,7 +100,7 @@ const rangeModelOf = /* @__PURE__ */ memo((snapshot: GridSnapshot<unknown>): Ran
 /** Inputs of a row's state that are not on `GridSnapshot`. */
 export interface RowStateExtras {
   readonly openRowId?: string | undefined;
-  /** `api.isRowSelected`: under group rules the state of a row depends on its group. */
+  /** `api.isRowSelected`: knows the group of a row, and the lines a select-all leaves out. */
   readonly isSelected?: ((rowId: string) => boolean) | undefined;
 }
 
@@ -117,7 +117,7 @@ const rowStateOf = (
   const highlights = snapshot.highlights.get(rowId);
   return {
     selected:
-      selection.rules.size > 0 && extras?.isSelected
+      extras?.isSelected && needsMaterialisation(selection)
         ? extras.isSelected(rowId)
         : isSelected(selection, rowId, null),
     focusedColumnId: focusedCell?.rowId === rowId ? focusedCell.columnId : undefined,

@@ -20,6 +20,7 @@
  * Build first: `bun run build:packages`. Scenarios:
  *   a-typical      createGrid + InMemoryAdapter (core) and BMesh + useGridApi (react), one grid rendered
  *   b-core-only    createGrid + InMemoryAdapter
+ *   g-core-features b-core-only with the opt-in features turned on (report only)
  *   d-canary       `import { useGridApi } from "@bmesh/react"` alone, core bundled in (report only: it can
  *                  never be smaller than createGrid)
  *   e-canary-react the same import with `@bmesh/core` external (PF-BUNDLE-CANARY: React tree-shaking)
@@ -73,6 +74,16 @@ const columns = [{ id: "id", field: "id", header: "Id" }];
 const getRowId = (row) => String(row.id);
 const adapter = new InMemoryAdapter({ rows: [{ id: 1 }], columns, getRowId });
 globalThis.__grid = createGrid({ adapter, getRowId });
+`,
+  // Report only (council r4): core with its opt-in features on.
+  "g-core-features": `
+import { childRows, createGrid, InMemoryAdapter, scopedSelection } from "@bmesh/core";
+
+const columns = [{ id: "id", field: "id", header: "Id" }];
+const getRowId = (row) => String(row.id);
+const adapter = new InMemoryAdapter({ rows: [{ id: 1 }], columns, getRowId });
+const options = { childRows: childRows(), selection: scopedSelection() };
+globalThis.__grid = createGrid({ adapter, getRowId, ...options });
 `,
   "d-canary": `
 import { useGridApi } from "@bmesh/react";

@@ -40,6 +40,7 @@ export interface ViewportProps<TRow = unknown> {
   actionsDisplayMax?: number | undefined;
   requestConfirm?: BMeshSlots<TRow>["requestConfirm"] | undefined;
   renderGroupRow?: BMeshSlots<TRow>["renderGroupRow"] | undefined;
+  renderChildRowsStatus?: BMeshSlots<TRow>["renderChildRowsStatus"] | undefined;
 }
 
 const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
@@ -67,6 +68,7 @@ export const Viewport = <TRow,>({
   actionsDisplayMax,
   requestConfirm,
   renderGroupRow,
+  renderChildRowsStatus,
 }: ViewportProps<TRow>) => {
   const api = useGridApiContext<TRow>();
   const source = gridSourceOf(api);
@@ -243,6 +245,7 @@ export const Viewport = <TRow,>({
           actionsDisplayMax={actionsDisplayMax}
           requestConfirm={requestConfirm}
           renderGroupRow={renderGroupRow}
+          renderChildRowsStatus={renderChildRowsStatus}
         />
       </div>
     </div>

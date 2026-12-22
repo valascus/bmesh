@@ -11,6 +11,7 @@ import {
   createGroupTreeController,
   type GroupTreeController,
 } from "../group-tree/group-tree-controller";
+import { noChildRowsApi, type ChildRows } from "../rows/child-rows-model";
 import { createProjection, type LegacyProjection } from "../projection/projection";
 import { nothingSelected, EMPTY_SELECTION_STATE } from "../selection/sel";
 import { noSelection } from "../selection/no-selection";
@@ -240,6 +241,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       row: (rowId) => projection.row(rowId),
     },
     groups: () => groupTree,
+    children: () => childRows,
     moveFocus: (rowId) =>
       store.update((s) =>
         s.focusedCell === undefined ? s : { ...s, focusedCell: { ...s.focusedCell, rowId } },
@@ -289,6 +291,16 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     expansionChanged: (kind) => fetch.expansionChanged(kind),
     rowsLanded: (rows) => rowsLanded(rows),
     groupsLanded: (scope, keys) => selection.noteGroups(scope, keys),
+    children: () => childRows,
+  });
+
+  const childRows: ChildRows<TRow> | undefined = options.childRows?.create<TRow>({
+    ctx,
+    query,
+    fetch,
+    groupTree,
+    projection: () => projection,
+    isDestroyed,
   });
 
   const projection: LegacyProjection<TRow> = createProjection<TRow>({
@@ -297,6 +309,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     query,
     fetch,
     groups: groupTree,
+    children: childRows,
     heights: viewport.heights,
     viewport,
     store: { getSnapshot: () => store.getSnapshot(), update: (updater) => store.update(updater) },
@@ -371,6 +384,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     },
     store,
     updateGroup: (patch) => groupTree.update(patch),
+    rowPatched: childRows?.patched,
     invalidate(reason, source) {
       if (destroyed) return;
       selection.countsStale();
@@ -390,6 +404,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     // applyState keeps the live ledger (behaviour kept from before the extraction).
     if (!opts.fromApplyState) live.reset(kind);
     groupTree.reset(kind);
+    childRows?.reset(kind);
   };
 
   const ensureNotDestroyed = (): AdapterResult<void> | undefined =>
@@ -414,6 +429,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     selectionTasks.cancelAll();
     viewport.halt();
     fetch.halt();
+    childRows?.halt();
     live.detach();
   };
 
@@ -467,6 +483,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     events: gridEventObservables(events),
     ...query.api,
     ...groupTree.api,
+    ...(childRows?.api ?? noChildRowsApi(ctx)),
     ...applyState.api,
     ...viewState.api,
     ...selection.api,

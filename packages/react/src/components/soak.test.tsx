@@ -40,6 +40,9 @@ const configs: Record<string, ViewConfig> = {
     groupBy: ["region", "account"],
     select: Sel.policies.itemsPage,
   },
+  "flat, child rows": { ...base, lines: true },
+  "flat, child rows, custom renderer": { ...base, lines: true, renderer: true },
+  "one level, child rows": { ...base, lines: true, groupBy: ["region"] },
 };
 afterEach(cleanup);
 // happy-dom does not parse escaped attribute selectors.

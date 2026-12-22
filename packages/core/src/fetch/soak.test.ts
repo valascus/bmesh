@@ -64,13 +64,38 @@ const reviewed: Record<string, Config> = {
   },
 };
 
+/** Child rows: toggles, retries, patches to parents, and parents that move or vanish. */
+const lines: Record<string, Config> = {
+  "flat offset, child rows": { ...base, lines: true },
+  "flat offset, child rows, shared scheduler": { ...base, lines: true, shared: true },
+  "flat offset, child and detail rows": { ...base, lines: true, detail: true },
+  "flat offset, no count, child rows": { ...base, lines: true, count: "none" },
+  "flat cursor, child rows": { ...base, lines: true, pagination: "cursor", rows: 150 },
+  "one level, child rows": { ...base, lines: true, groupBy: ["region"] },
+  "two levels, child and detail rows, shared scheduler": {
+    ...base,
+    lines: true,
+    detail: true,
+    shared: true,
+    groupBy: ["region", "account"],
+  },
+  "one level, inline children, child rows": {
+    ...base,
+    lines: true,
+    inline: true,
+    groupBy: ["region"],
+  },
+};
+
 const three = { ...base, groupBy: ["region", "account", "desk"], regions: 8, accounts: 6 };
 /** Every reviewed view once more with late patches, moves, focus and stops, and the views it left out. */
 export const configs: Record<string, Config> = {
   ...reviewed,
+  ...lines,
   ...Object.fromEntries(
     Object.entries({
       ...reviewed,
+      ...lines,
       "three levels": three,
       "three levels, scoped getRows": { ...three, native: false },
       "three levels, inline children": { ...three, inline: true },

@@ -75,6 +75,16 @@ export interface Adapter<TRow> extends RowIdResolverCapability<TRow> {
    * R-APP-30). The grid uses it to find the group of a selected row after `groupBy` changes.
    */
   normaliseGroupKey?(field: string, value: unknown): unknown;
+  /**
+   * Lines of a parent row (tree rows, e.g. split items). Not part of the Query: never selected,
+   * summed or counted. Used by a grid with the `childRows` option.
+   */
+  getChildren?(
+    parentId: string,
+    ctx: { readonly signal: AbortSignal },
+  ): Promise<AdapterResult<readonly TRow[]>>;
+  /** A row's number of child rows; default `row.childCount ?? 0`. */
+  childCount?(row: TRow): number;
   subscribe?(observer: PatchObserver<TRow>): () => void;
   exportRows?(
     request: ExportRequest<TRow>,

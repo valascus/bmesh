@@ -16,16 +16,12 @@ export const noSelection: SelectionModel = {
   create({ ctx }) {
     let ignored = nothing;
     if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
-      let warned = false;
-      ignored = () => {
-        if (warned) return;
-        warned = true;
+      ignored = () =>
         ctx.diagnostics.warn({
           kind: "option-missing",
           option: "selection",
           message: NO_SELECTION,
         });
-      };
     }
     return {
       save: () => EMPTY_SELECTION_STATE,

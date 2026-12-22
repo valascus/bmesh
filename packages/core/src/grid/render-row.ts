@@ -10,6 +10,30 @@ export type DataRenderRow<TRow> = {
   posInSet?: number;
   /** Total leaf children of the parent group (treegrid `aria-setsize`). */
   setSize?: number;
+  /** Set on a row that has child rows. */
+  tree?: TreeInfo;
+};
+
+export interface TreeInfo {
+  /** Number of child rows the parent declares. */
+  readonly count: number;
+  readonly expanded: boolean;
+}
+
+/**
+ * A line under a parent data row (D-25), or the one status row standing for the lines: then
+ * `status` is set, `row` is not and `rowId` is `children:${parentRowId}`.
+ */
+export type ChildRenderRow<TRow> = {
+  kind: "child";
+  rowId: string;
+  parentRowId: string;
+  row?: TRow;
+  status?: "loading" | "error" | "empty";
+  /** 0-based hierarchy depth (parent data-row depth + 1). */
+  level: number;
+  posInSet?: number;
+  setSize?: number;
 };
 
 export type GroupRenderRow<TRow> = {
@@ -49,6 +73,7 @@ export type RenderRow<TRow> =
   | DataRenderRow<TRow>
   | GroupRenderRow<TRow>
   | DetailRenderRow<TRow>
+  | ChildRenderRow<TRow>
   | PlaceholderRenderRow;
 
 export type RenderRowHeightGetter<TRow> = (row: RenderRow<TRow>) => number;
