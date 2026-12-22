@@ -157,10 +157,17 @@ const run = async (
       }
       void grid.applyPending();
       await rest();
-      const step_ = `step ${step} ${undone ? "undone sort" : "two applies"}`;
-      if (grid.getSnapshot().live!.stale) failure ??= `${step_}: still stale`;
+      const what_ = `step ${step} ${undone ? "undone sort" : "two applies"}`;
+      // The second one is the first one while that reads (DV-08-19): what came between waits then.
+      const { stale, pendingCount } = grid.getSnapshot().live!;
+      if (stale && pendingCount === 0) failure ??= `${what_}: stale, and nothing waits`;
+      if (stale) {
+        void grid.applyPending();
+        await rest();
+      }
+      if (grid.getSnapshot().live!.stale) failure ??= `${what_}: still stale`;
       adopt();
-      compare(step_);
+      compare(what_);
       continue;
     }
     const what = rand();
