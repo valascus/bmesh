@@ -586,8 +586,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
           : { groups: value.groups.map((group) => groupInList(group, readAt)) }),
       } as GetRowsResponse<TRow>;
       if (!taken) {
-        // These blocks have rows of the list from now on, also while they are read again.
-        for (let at = init.block ?? 0; at * blockSize < offset + range.limit; at += 1) {
+        // The blocks that it fills have rows of the list from now on, also while they are read again.
+        for (let at = init.block ?? 0; at * blockSize < offset + ids.length; at += 1) {
           const block = blocksNow().get({ queryKey, scope: scope as "root", blockIndex: at });
           if (block) exact.add(block);
         }
@@ -675,10 +675,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     );
     // A move does not bring its row: one that is not loaded cannot be put in its place.
     const lacksRow = waiting.log.some(
-      ({ patch }) =>
-        patch.kind === "row-move" &&
-        !added.has(patch.rowId) &&
-        !fetch.blockCache.locate(patch.rowId).some(({ block }) => isOwn(block)),
+      ({ patch: { kind, rowId } }) =>
+        kind === "row-move" && !fetch.blockCache.locate(rowId).some(({ block }) => isOwn(block)),
     );
     const again =
       hasError ||

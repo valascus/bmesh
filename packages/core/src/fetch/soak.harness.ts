@@ -752,6 +752,12 @@ export const soak = async (
     if (config.deferred) watchList();
     const open = log.some((req) => req.open);
     if (open || wasOpen) busyAt = clock.t;
+    // Rows that left the viewport, for however short, may have been freed.
+    const { top } = grid.getScroll();
+    for (const at of shown?.rows.keys() ?? []) {
+      if (scrolled && (at + 1) * ROW <= top) shown!.rows.delete(at);
+      if (scrolled && at * ROW >= top + VISIBLE * ROW) shown!.rows.delete(at);
+    }
     wasOpen = open;
     if (config.odd) oddChecks();
     if (server.strays.length > 0) fail(`lines asked for while collapsed: ${server.strays.join()}`);
@@ -1592,6 +1598,7 @@ export const soak = async (
     verbose?.push(
       `${clock.t} -- ${name} top=${topRow()} rows=${grid.getSnapshot().rows.length} ${grid.getSnapshot().queryState.kind} ${JSON.stringify(grid.getEffectiveFilter() ?? null)}`,
     );
+    scrolled ||= scrolls.has(name);
     try {
       await ops[name]!();
     } catch (error) {
@@ -1599,7 +1606,6 @@ export const soak = async (
     }
     if (asks.has(name) || scrolls.has(name)) askedAt = clock.t;
     await clock.run(rand() < 0.3 ? 0 : int(rand() < 0.5 ? 40 : 400), always);
-    scrolled ||= scrolls.has(name);
     compareScreen();
     if (rand() < (config.deferred ? 0.06 : 0.15)) {
       await check();
