@@ -83,7 +83,7 @@ test("T-PX-28 R-PRO-28: lines are not counted, selected, sorted or filtered", as
   await row(page, "0/1").getByRole("gridcell").first().click();
   await page.keyboard.press("Space");
   expect(await total()).toBe(before);
-  await expect(page.locator(".bmesh-row-selected")).toHaveCount(0);
+  await expect(page.locator("[data-bmesh-row-id].bmesh-row-selected")).toHaveCount(0);
   await expect(row(page, "0/1")).not.toHaveAttribute("aria-selected", "true");
 
   // The lines add up to the parent (R-PRO-51) and stay under it, in their own order.

@@ -315,7 +315,10 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
     },
     published,
     patched(rowId, row) {
-      const shown = deps.projection().window().find((r) => r.rowId === rowId);
+      const shown = deps
+        .projection()
+        .window()
+        .find((r) => r.rowId === rowId);
       const before = shown?.kind === "data" ? (shown.tree?.count ?? 0) : undefined;
       if (inFlight(rowId)) patchedMeanwhile.add(rowId);
       else compare(rowId);
@@ -340,7 +343,7 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
         barren.clear();
       }
       if (kind === "adapter-swap" || kind === "refresh") {
-        for (const parentId of [...entries.keys()]) drop(parentId);
+        for (const parentId of entries.keys()) drop(parentId);
       }
     },
     halt: () => flights.abortAll(),
