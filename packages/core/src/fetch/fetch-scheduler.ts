@@ -544,15 +544,16 @@ export const createFetchScheduler = <TRow>(
       return result;
     };
     // A page that a server cut short inside a block: one more request brings the rest of it.
-    const whole = (answer: GetRowsResult<TRow>) => {
+    const whole = (answer: GetRowsResult<TRow>, of: Range = asked) => {
       if (blockSize === undefined || !answer.ok) return answer;
       const count = exactCount(answer.value, expectedCount);
-      if (!isCutShort(answer.value, asked, count)) return answer;
-      return completePage(answer.value, asked, blockSize, count, askRest);
+      if (!isCutShort(answer.value, of, count)) return answer;
+      return completePage(answer.value, of, blockSize, count, askRest);
     };
     const complete = list
-      ? async (answer: GetRowsResult<TRow>) => list.finish(await whole(answer), askRest)
-      : whole;
+      ? async (answer: GetRowsResult<TRow>) =>
+          list.finish(await whole(answer), async (of) => whole(await askRest(of), of))
+      : (answer: GetRowsResult<TRow>) => whole(answer);
     const send = (s: AbortSignal): Promise<GetRowsResult<TRow>> => {
       opts?.onStart?.();
       if (opts?.send) return opts.send(s);

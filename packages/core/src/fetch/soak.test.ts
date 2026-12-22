@@ -266,6 +266,8 @@ describe("Soak", () => {
     ["deferred: one level, inline children", 15018],
     // The last row of the list was in the block before the one of its number: taken for a blank place.
     ["deferred: flat offset", 17010],
+    // A page asked for a second time, for a change that crossed it, was cut short: rows were missing.
+    ["deferred: flat cursor", 18060],
   ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? found : []) {
     it(`${name}: seed ${seed} stays fixed`, async () => {

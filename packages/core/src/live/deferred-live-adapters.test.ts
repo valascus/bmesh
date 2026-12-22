@@ -450,6 +450,27 @@ describe("deferred live mode: adapters, applies and failures", () => {
     g.grid.destroy();
   });
 
+  it("T-LV-39 a page that is asked for again, and is cut short then, is completed", async () => {
+    const g = await paged(100, { maxPage: 20, pagination: "cursor" });
+    g.server.emit([insert(g, "a", 90.5)]);
+    let asked = 0;
+    Object.defineProperty(g.net, "result", {
+      get: () => ((asked += 1) === 2 ? "short" : "ok"),
+    });
+    g.grid.setSort([]);
+    g.grid.refresh();
+    await g.clock.run(50);
+    g.server.emit([insert(g, "b", 0.5)]); // crosses the answer: it is asked for again
+    await g.clock.run(3_000);
+    expect(asked).toBeGreaterThan(2);
+    expect(painted(g).map((text) => text.split("=")[0])).toEqual([
+      "r0",
+      "b",
+      ...Array.from({ length: VISIBLE - 2 }, (_, i) => `r${i + 1}`),
+    ]);
+    g.grid.destroy();
+  });
+
   it("T-LV-35 the view stays when the first row on screen is the one that moves", async () => {
     const g = await paged();
     await g.scroll(100);
