@@ -255,6 +255,9 @@ describe("Soak", () => {
     ["deferred: one level", 115],
     ["deferred: two levels", 115],
     ["deferred: told: one level", 36],
+    // A page read again for its cursor showed new values; detail rows hid a gap on screen.
+    ["deferred: grouped cursor", 11045],
+    ["deferred: flat offset, detail rows", 10052],
     ["deferred: flat offset, one block per request, shared", 41],
   ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? found : []) {

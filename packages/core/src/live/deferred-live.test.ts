@@ -1016,6 +1016,20 @@ describe("deferred live mode: answers and changes that cross", () => {
     g.grid.destroy();
   });
 
+  it("T-LV-25 when positions are lost nothing is requested for the loaded rows", async () => {
+    const g = await openLive(400, {}, PAGED);
+    for (const o of g.server.observers) o.onInvalidate?.("x");
+    const sent = g.log.length;
+    await g.scroll(16); // the read-ahead would ask for more
+    expect(ids(g)).toEqual(Array.from({ length: VISIBLE }, (_, i) => `r${16 + i}`));
+    expect(g.log).toHaveLength(sent);
+    await g.scroll(60);
+    const reasons = g.log.slice(sent).map(({ reason }) => reason);
+    expect(reasons[0]).toMatchObject({ kind: "invalidate", detail: "newer-list" });
+    expect(live(g).stale).toBe(true);
+    g.grid.destroy();
+  });
+
   it("T-LV-25 a cursor page that is read again for its cursor does not change loaded rows", async () => {
     const g = await openLive(150, {}, { ...PAGED, pagination: "cursor", maxBlocks: 6 });
     for (let top = 0; top <= 60; top += 10) await g.scroll(top);
