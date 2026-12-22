@@ -406,3 +406,19 @@ it("the same filter twice is that filter once", () => {
     expect(canonicalFilterKey({ kind, children: [eu, eu] })).toEqual(canonicalFilterKey(eu));
   }
 });
+
+it("T-QS-15 an invalid Date is a validation error, in a filter and in params", () => {
+  const value = new Date(Number.NaN);
+  const filter = { kind: "predicate", predicate: { field: "a", op: "eq", value } } as const;
+  expect(canonicalFilterKey(filter)).toMatchObject({ ok: false, error: { kind: "validation" } });
+  expect(canonicalQueryKey({ params: { at: value as never } })).toMatchObject({ ok: false });
+});
+
+it("T-QS-15 column ids with separators in them cannot make two queries one key", () => {
+  const sorts = (...fields: string[]) =>
+    canonicalQueryKey({ sort: fields.map((field) => ({ field, direction: "asc" })) } as never);
+  expect(sorts("a:asc:last,b")).not.toEqual(sorts("a", "b"));
+  const groups = (...fields: string[]) =>
+    canonicalQueryKey({ groupBy: fields.map((field) => ({ field })) } as never);
+  expect(groups("a:asc,b")).not.toEqual(groups("a", "b"));
+});
