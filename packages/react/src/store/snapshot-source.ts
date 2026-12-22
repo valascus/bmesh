@@ -43,6 +43,14 @@ const sameStructuralRows = <TRow>(
   (a.length === b.length &&
     a.every((row, i) => row === b[i] || (row.kind === "data" && b[i]!.kind === "data")));
 
+/** True when `b` is `a` with another viewport (a scroll that moves no row, a resize). */
+const movedViewportOnly = <TRow>(a: GridSnapshot<TRow>, b: GridSnapshot<TRow>): boolean => {
+  for (const key in { ...a, ...b }) {
+    if (key !== "viewport" && a[key as "rows"] !== b[key as "rows"]) return false;
+  }
+  return a !== b && a.viewport.rowHeight === b.viewport.rowHeight;
+};
+
 let unserialisable = 0;
 const stableJson = (value: unknown): string => {
   try {
@@ -193,30 +201,33 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   const structureListeners = new Set<() => void>();
   const chromeListeners = new Set<() => void>();
   const scrollListeners = new Set<() => void>();
+  let seen: Snap | undefined;
   let listenerCount = 0;
   let unsubscribeApi: (() => void) | undefined;
 
   const onSnapshot = (): void => {
     const pending: (() => void)[] = [];
-    if (structureListeners.size > 0) {
-      const next = getStructure();
-      if (next !== notifiedStructure) {
-        notifiedStructure = next;
-        pending.push(...structureListeners);
+    const previous = seen;
+    seen = api.getSnapshot();
+    // Nothing but the scroll channel depends on the offsets: a scroll derives nothing else.
+    if (previous === undefined || !movedViewportOnly(previous, seen)) {
+      if (structureListeners.size > 0) {
+        const next = getStructure();
+        if (next !== notifiedStructure) {
+          notifiedStructure = next;
+          pending.push(...structureListeners);
+        }
       }
-    }
-    rowState.publish();
-    if (chromeListeners.size > 0) {
-      const next = getSelectorState();
-      if (next !== notifiedSelector) {
-        notifiedSelector = next;
-        pending.push(...chromeListeners);
+      rowState.publish();
+      if (chromeListeners.size > 0) {
+        const next = getSelectorState();
+        if (next !== notifiedSelector) {
+          notifiedSelector = next;
+          pending.push(...chromeListeners);
+        }
       }
-    }
-    if (groupListeners.size > 0) {
-      const snapshot = api.getSnapshot();
       for (const [pathKey, listeners] of groupListeners) {
-        const row = groupRowOf(snapshot, pathKey);
+        const row = groupRowOf(seen, pathKey);
         if (row !== groupSeen.get(pathKey)) {
           groupSeen.set(pathKey, row);
           pending.push(...listeners);

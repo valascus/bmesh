@@ -68,6 +68,40 @@ describe("gridSourceOf (snapshot adapter)", () => {
     off();
   });
 
+  it("a horizontal scroll reaches the scroll channel only, and hides no later change", async () => {
+    const { api, scheduler } = await startedGrid();
+    const source = gridSourceOf(api);
+    const calls = { structure: vi.fn(), chrome: vi.fn(), row: vi.fn(), scroll: vi.fn() };
+    const offs = [
+      source.subscribeStructure(calls.structure),
+      source.subscribeChrome(calls.chrome),
+      source.subscribeRowState("1", calls.row),
+      source.subscribeScroll(calls.scroll),
+    ];
+    api.setViewport({ scrollLeft: 5 });
+    await drain(scheduler);
+    for (const call of Object.values(calls)) call.mockClear();
+    const state = source.getSelectorState();
+
+    api.setViewport({ scrollLeft: 40 });
+    await drain(scheduler);
+    expect(calls.scroll).toHaveBeenCalledTimes(1);
+    expect(source.getScroll()).toEqual({ top: 0, left: 40 });
+    expect(calls.structure).not.toHaveBeenCalled();
+    expect(calls.chrome).not.toHaveBeenCalled();
+    expect(calls.row).not.toHaveBeenCalled();
+
+    // A selection and a horizontal scroll in one frame: both arrive.
+    api.setViewport({ scrollLeft: 60 });
+    api.setSelection({ kind: "explicit", rowIds: new Set(["1"]) });
+    await drain(scheduler);
+    expect(calls.row).toHaveBeenCalledTimes(1);
+    expect(calls.chrome).toHaveBeenCalled();
+    expect(source.getSelectorState()).not.toBe(state);
+    expect(source.getScroll()).toEqual({ top: 0, left: 60 });
+    for (const off of offs) off();
+  });
+
   it("notifies only the rows whose state changed", async () => {
     const { api, scheduler } = await startedGrid();
     const source = gridSourceOf(api);
