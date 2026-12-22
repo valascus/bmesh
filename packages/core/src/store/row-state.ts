@@ -14,7 +14,8 @@
 import type { ColumnLayoutState } from "../grid/column-layout";
 import type { NormalizedColumn } from "../grid/column-overlay";
 import type { GridSnapshot } from "../grid/grid-snapshot";
-import { isRowSelected } from "../selection/selection";
+import { isSelected } from "../selection/sel";
+import type { PathKey } from "../group-tree/path-key";
 
 export interface RowState {
   readonly selected: boolean;
@@ -67,10 +68,8 @@ export const visibleColumnIdsOf = <TRow>(layout: ColumnLayoutState<TRow>): reado
 const rangeModels = /* @__PURE__ */ new WeakMap<object, RangeModel | null>();
 
 const rangeModelOf = <TRow>(snapshot: GridSnapshot<TRow>): RangeModel | null => {
-  const selection = snapshot.selection;
-  if (selection.kind !== "explicit" || !selection.ranges || selection.ranges.length === 0) {
-    return null;
-  }
+  const { cellRanges } = snapshot;
+  if (!cellRanges || cellRanges.length === 0) return null;
   const cached = rangeModels.get(snapshot);
   if (cached !== undefined) return cached;
   const rowIds = snapshot.rowIdByIndex;
@@ -78,7 +77,7 @@ const rangeModelOf = <TRow>(snapshot: GridSnapshot<TRow>): RangeModel | null => 
   const rowIndexById = new Map(rowIds.map((rowId, index) => [rowId, index] as const));
   const columnIndexById = new Map(columnIds.map((columnId, index) => [columnId, index] as const));
   const spans: RangeSpan[] = [];
-  for (const range of selection.ranges) {
+  for (const range of cellRanges) {
     const anchorRow = rowIndexById.get(range.anchor.rowId);
     const focusRow = rowIndexById.get(range.focus.rowId);
     const anchorColumn = columnIndexById.get(range.anchor.columnId);
@@ -103,6 +102,25 @@ const rangeModelOf = <TRow>(snapshot: GridSnapshot<TRow>): RangeModel | null => 
   return model;
 };
 
+const parentPaths = /* @__PURE__ */ new WeakMap<object, ReadonlyMap<string, PathKey>>();
+
+/** The group of a row in the window; only group rules need it. */
+const parentPathOf = <TRow>(snapshot: GridSnapshot<TRow>, rowId: string): PathKey | null => {
+  if (snapshot.selection.rules.size === 0) return null;
+  let paths = parentPaths.get(snapshot.rows);
+  if (!paths) {
+    paths = new Map(
+      snapshot.rows.flatMap((row) =>
+        row.kind === "data" && row.parentPath !== undefined
+          ? [[row.rowId, row.parentPath] as const]
+          : [],
+      ),
+    );
+    parentPaths.set(snapshot.rows, paths);
+  }
+  return paths.get(rowId) ?? null;
+};
+
 const SEP = "\u0001";
 
 /** Inputs of a row's state that are not on `GridSnapshot` yet (open row: P2 (c) / P5). */
@@ -116,7 +134,7 @@ export const rowStateKey = <TRow>(
   rowId: string,
   extras?: RowStateExtras,
 ): string => {
-  const selected = isRowSelected(snapshot.selection, rowId) ? "1" : "0";
+  const selected = isSelected(snapshot.selection, rowId, parentPathOf(snapshot, rowId)) ? "1" : "0";
   const focused = snapshot.focusedCell?.rowId === rowId ? snapshot.focusedCell.columnId : "";
   let spans = "";
   const model = rangeModelOf(snapshot);

@@ -33,6 +33,7 @@ import type { ApiFragment, GridStore, StructureView } from "../grid/internal/sea
 import type { RenderRow } from "../grid/render-row";
 import type { Scheduler } from "../grid/scheduler";
 import { createSubscriptionsStore } from "../grid/subscriptions";
+import { count } from "../selection/sel";
 
 export type { StructureView } from "../grid/internal/seams";
 
@@ -116,10 +117,8 @@ interface ChromeView<TRow> {
 }
 
 const selectionCountOf = <TRow>(snap: GridSnapshot<TRow>): number | undefined => {
-  const sel = snap.selection;
-  if (sel.kind === "explicit") return sel.rowIds.size;
-  if (snap.totalCount === undefined) return undefined;
-  return Math.max(0, snap.totalCount - sel.excludedRowIds.size);
+  const { value, precision } = count(snap.selection, snap.totalCount ?? null, 0);
+  return precision === "unknown" ? undefined : value;
 };
 
 const createChannelListeners = () => {

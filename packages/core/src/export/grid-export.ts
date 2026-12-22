@@ -3,7 +3,7 @@
  * resolution (selection payload, committed query) and the guard stay owned by their regions and
  * are passed in.
  */
-import type { ExportRequest, ExportSelectionPayload } from "../adapter/export-request";
+import type { ExportRequest } from "../adapter/export-request";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr } from "../adapter/query";
 import { trackedRequest } from "../diagnostics/diagnostics";
@@ -25,10 +25,10 @@ export interface GridExportDeps<TRow> {
   readonly loadedRows: () => readonly TRow[];
   /** `getFormattedCellValue` (looks the row up by id in the loaded rows). */
   readonly formattedCellValue: (rowId: string, columnId: string) => string;
-  /** The selection region's export payload for the active view filter. */
-  readonly selectionPayload: (
-    effectiveFilter: FilterExpr<TRow> | undefined,
-  ) => AdapterResult<ExportSelectionPayload>;
+  /** The selection part of the request. */
+  readonly selectionPayload: () => AdapterResult<
+    Pick<ExportRequest<TRow>, "selection" | "selectionFilter">
+  >;
 }
 
 export interface GridExport<TRow> extends ApiFragment<TRow, "exportData"> {
@@ -123,9 +123,9 @@ export const createGridExport = <TRow>(deps: GridExportDeps<TRow>): GridExport<T
         };
 
         if (scope === "selection") {
-          const selectionPayload = deps.selectionPayload(query.committed().filter);
+          const selectionPayload = deps.selectionPayload();
           if (!selectionPayload.ok) return selectionPayload;
-          request.selection = selectionPayload.value;
+          Object.assign(request, selectionPayload.value);
         }
 
         const exportReason: FetchReason = { kind: "aux", op: "export" };

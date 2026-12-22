@@ -182,6 +182,14 @@ export const validateFilter = <TRow>(
   }
 };
 
+const idSets = /* @__PURE__ */ new WeakMap<readonly string[], ReadonlySet<string>>();
+/** An `id-in` list is tested once per row: a set, built once per list. */
+const idSet = (ids: readonly string[]): ReadonlySet<string> => {
+  let set = idSets.get(ids);
+  if (!set) idSets.set(ids, (set = new Set(ids)));
+  return set;
+};
+
 export const evaluateFilter = <TRow>(
   expression: FilterExpr<TRow> | undefined,
   row: TRow,
@@ -201,7 +209,7 @@ export const evaluateFilter = <TRow>(
     case "false":
       return false;
     case "id-in":
-      return context.getRowId !== undefined && expression.ids.includes(context.getRowId(row));
+      return context.getRowId !== undefined && idSet(expression.ids).has(context.getRowId(row));
     case "predicate": {
       const column = findColumn(context.columns, expression.predicate.field);
       if (!column) {

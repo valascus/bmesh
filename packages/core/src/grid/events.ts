@@ -1,6 +1,7 @@
 import type { AggregationClause, GroupClause, SortClause } from "../adapter/query";
 import type { ExpansionDefault } from "../group-tree/group-tree";
-import type { Selection } from "../selection/selection";
+import type { SelectionDroppedPart, Selection } from "../selection/sel";
+import type { RangeSelection } from "../selection/selection";
 
 export interface Observable<T> {
   subscribe(listener: (event: T) => void): () => void;
@@ -65,6 +66,20 @@ export interface SelectionChangeEvent<TRow> {
   selection: Selection<TRow>;
   previousSelection: Selection<TRow>;
   source: "api" | "state" | "patch" | "view-change";
+}
+
+/** A query change dropped a part of the selection (`SelectionPolicy.onQueryChange`, D-11). */
+export interface SelectionNarrowedEvent {
+  readonly dropped: readonly SelectionDroppedPart[];
+}
+
+/** Selected ids that `materialiseSelection` did not find any more (E-57). */
+export interface SelectionPrunedEvent {
+  readonly ids: readonly string[];
+}
+
+export interface CellRangesChangeEvent {
+  readonly cellRanges: readonly RangeSelection[];
 }
 
 export interface SortChangeEvent<TRow> {

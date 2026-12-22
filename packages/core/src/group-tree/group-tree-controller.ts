@@ -32,8 +32,10 @@ import {
   createGroupTree,
   type ExpansionDefault,
   type ExpansionState,
+  type GroupNode,
   type GroupTree as PureGroupTree,
 } from "./group-tree";
+import type { SelectionGroupNode } from "../selection/sel";
 import { ROOT_PATH_KEY, encodePathKey, pathKeyDepth, type PathKey } from "./path-key";
 
 export interface GroupTreeControllerDeps<TRow> {
@@ -46,6 +48,10 @@ export interface GroupTreeControllerDeps<TRow> {
   readonly initialExpansion?: Partial<GroupExpansion> | undefined;
   /** A row that was already loaded came back as a new object: its mounted cells must repaint. */
   rowReplaced(rowId: string, previous: TRow, next: TRow): void;
+  /** Rows of a group landed. */
+  rowsLanded?(rows: readonly TRow[]): void;
+  /** Leaf counts that landed with their groups. */
+  groupsLanded?(nodes: readonly SelectionGroupNode[]): void;
   isDestroyed(): boolean;
   /**
    * The expansion changed: publish the rows and load what became visible. `single` = one group was
@@ -60,6 +66,8 @@ export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<
   inlineChildren(pathKey: PathKey): GroupChildren<TRow> | undefined;
   /** The group row at a path key (`undefined` for the root or an unknown group). */
   group(pathKey: PathKey): GroupRow<TRow> | undefined;
+  /** The tree node of a public group id. */
+  nodeOf(groupId: string): GroupNode<GroupRow<TRow>> | undefined;
   /** True when the scope or one of its ancestors is collapsed. */
   isHidden(pathKey: PathKey): boolean;
   landGroups(
@@ -277,10 +285,17 @@ export const createGroupTreeController = <TRow>(
             ? { childCount: group.childCount }
             : {}),
       })),
-      { childCount },
+      { childCount, dataVersion: epoch },
     );
     if (outcome !== "applied") return outcome;
     version += 1;
+    deps.groupsLanded?.(
+      adopted.map((group, i) => ({
+        pathKey: keys[i]!,
+        rowCount: (group.rowCount as number | null | undefined) ?? null,
+        dataVersion: epoch,
+      })),
+    );
     adopted.forEach((group, i) => {
       const pathKey = keys[i]!;
       const previous = groups.get(pathKey);
@@ -340,6 +355,7 @@ export const createGroupTreeController = <TRow>(
     for (const { id, previous, next } of replaced) deps.rowReplaced(id, previous, next);
     version += 1;
     childReported.set(scope, { count: rowCount, epoch });
+    deps.rowsLanded?.(rows);
     return outcome;
   };
 
@@ -376,6 +392,7 @@ export const createGroupTreeController = <TRow>(
     if (
       cached?.kind === "data" &&
       cached.row === row &&
+      cached.parentPath === scope &&
       cached.level === level &&
       cached.posInSet === posInSet &&
       cached.setSize === setSize
@@ -386,6 +403,7 @@ export const createGroupTreeController = <TRow>(
       kind: "data",
       rowId,
       row,
+      parentPath: scope,
       level,
       posInSet,
       ...(setSize !== undefined ? { setSize } : {}),
@@ -465,6 +483,10 @@ export const createGroupTreeController = <TRow>(
     tree: () => tree,
     inlineChildren: (pathKey) => groups.get(pathKey)?.children,
     group: (pathKey) => groups.get(pathKey),
+    nodeOf(groupId) {
+      const pathKey = pathById.get(groupId);
+      return pathKey === undefined ? undefined : tree.getNode(pathKey);
+    },
     isHidden(pathKey) {
       let key = "";
       for (const part of groups.get(pathKey)?.path ?? []) {

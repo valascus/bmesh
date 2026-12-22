@@ -1,7 +1,7 @@
 // Scoped selection algebra `Sel.*` (master plan §7.1, D-10, D-11, D-12, §8.4, INV-6, INV-7).
 //
-// Pure: no grid, adapter, timer or fetch dependency. It lives beside the legacy Explicit /
-// All-matching model (`selection.ts`), which the grid still uses until P5 stream (b) wires this in.
+// Pure: no grid, adapter, timer or fetch dependency. The grid (`selection-store.ts`) imports the
+// functions it needs by name, so a consumer that never touches `Sel` does not bundle the rest.
 
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { ComputedColumnRequest, FilterExpr, JsonValue, SearchSpec } from "../adapter/query";
@@ -176,6 +176,16 @@ export interface SerializedSelection {
   readonly exclude: readonly (readonly [string, string | null])[];
   readonly exceptionsUnverified?: true;
 }
+
+/** The JSON form of "nothing selected". */
+export const EMPTY_SELECTION_STATE: SerializedSelection = {
+  version: 1,
+  base: "none",
+  groupBy: [],
+  rules: [],
+  include: [],
+  exclude: [],
+};
 
 /** Result of `unionSelections` (master plan §7.1, §8.4.9). */
 export type SelectionUnion<TRow> =
@@ -357,7 +367,7 @@ const stableJson = (value: unknown): string => {
   return JSON.stringify(value) ?? "null";
 };
 
-const isEmptySelection = <TRow>(s: Selection<TRow>): boolean =>
+export const isEmptySelection = <TRow>(s: Selection<TRow>): boolean =>
   s.base === "none" && s.rules.size === 0 && s.include.size === 0;
 
 // ---------------------------------------------------------------------------------------------
@@ -365,7 +375,7 @@ const isEmptySelection = <TRow>(s: Selection<TRow>): boolean =>
 // ---------------------------------------------------------------------------------------------
 
 /** Nothing selected under `scope` and `groupBy` (master plan §7.1). */
-const empty = <TRow>(scope: QueryScope<TRow>, groupBy: readonly string[]): Selection<TRow> => ({
+export const empty = <TRow>(scope: QueryScope<TRow>, groupBy: readonly string[]): Selection<TRow> => ({
   base: "none",
   scope,
   groupBy,
@@ -374,8 +384,22 @@ const empty = <TRow>(scope: QueryScope<TRow>, groupBy: readonly string[]): Selec
   exclude: EMPTY_IDS,
 });
 
+/**
+ * An ids-only selection (`base: "none"`, no rules). Parent paths are unknown (`null`); the grid fills
+ * them in on `api.setSelection`. Addition to §7.1.
+ */
+export const fromIds = <TRow>(
+  ids: Iterable<string>,
+  scope: QueryScope<TRow> = {},
+  groupBy: readonly string[] = [],
+): Selection<TRow> => {
+  const include = new Map<string, PathKey | null>();
+  for (const id of ids) include.set(id, null);
+  return { ...empty(scope, groupBy), include };
+};
+
 /** `base: "all"`; rules, ids and the range layer cleared. O(1): shares the empty maps (PF-SELECTALL-1M). */
-const selectAll = <TRow>(s: Selection<TRow>): Selection<TRow> => ({
+export const selectAll = <TRow>(s: Selection<TRow>): Selection<TRow> => ({
   base: "all",
   scope: s.scope,
   groupBy: s.groupBy,
@@ -385,7 +409,7 @@ const selectAll = <TRow>(s: Selection<TRow>): Selection<TRow> => ({
 });
 
 /** Nothing selected; keeps scope and groupBy. O(1). */
-const clear = <TRow>(s: Selection<TRow>): Selection<TRow> => empty(s.scope, s.groupBy);
+export const clear = <TRow>(s: Selection<TRow>): Selection<TRow> => empty(s.scope, s.groupBy);
 
 /**
  * Sets one row to `on` (master plan §7.1, §8.4.1). Writes an id entry only where it differs from
@@ -393,7 +417,7 @@ const clear = <TRow>(s: Selection<TRow>): Selection<TRow> => empty(s.scope, s.gr
  * The caller passes rows in the current scope, or `parent: null` for a non-resident id. Any
  * non-range mutation commits (drops) the range layer.
  */
-const toggleRow = <TRow>(
+export const toggleRow = <TRow>(
   s: Selection<TRow>,
   id: string,
   parent: PathKey | null,
@@ -411,7 +435,7 @@ const toggleRow = <TRow>(
  * The root path is not a group: `"all"` → `selectAll`, `"none"` → `clear`. Ids with a `null`
  * recorded path cannot be pruned and keep their state.
  */
-const setGroup = <TRow>(
+export const setGroup = <TRow>(
   s: Selection<TRow>,
   node: SelectionGroupNode,
   mode: "all" | "none",
@@ -451,7 +475,7 @@ const setGroup = <TRow>(
  *   first (owned ids restored to their prior entries); then every id is set to `targetState` and
  *   becomes the new layer. Selections outside the layer are untouched.
  */
-const applyRange = <TRow>(
+export const applyRange = <TRow>(
   s: Selection<TRow>,
   range: SelectionRangeInput,
   mode: SelectionPolicy["rangeMode"],
@@ -503,7 +527,7 @@ const applyRange = <TRow>(
  * Effective state of a row (master plan §7.1): id exception → deepest rule at/above `parent` →
  * base. The row is assumed to be in `s.scope` (I4). With `parent: null` rules are not consulted.
  */
-const isSelected = <TRow>(s: Selection<TRow>, id: string, parent: PathKey | null): boolean => {
+export const isSelected = <TRow>(s: Selection<TRow>, id: string, parent: PathKey | null): boolean => {
   if (s.exclude.has(id)) return false;
   if (s.include.has(id)) return true;
   return modeAt(s.base, s.rules, parent) === "all";
@@ -519,7 +543,7 @@ const effectiveMode = <TRow>(s: Selection<TRow>, path: PathKey): "all" | "none" 
  * "partial". Never "all" from descendants alone. Ids with a `null` recorded path count only at the
  * root (the header).
  */
-const triState = <TRow>(s: Selection<TRow>, path: PathKey): TriState => {
+export const triState = <TRow>(s: Selection<TRow>, path: PathKey): TriState => {
   const mode = modeAt(s.base, s.rules, path);
   for (const k of s.rules.keys()) if (isAncestorKey(path, k)) return "partial";
   const under = (p: PathKey | null): boolean =>
@@ -546,7 +570,7 @@ const headerState = <TRow>(
  * - "select": "none" if the group shows "all", else "all" (a "partial" group becomes all-selected);
  * - "invert-stored": the opposite of the group's stored effective mode (a partial "all" group is deselected).
  */
-const groupToggleTarget = <TRow>(
+export const groupToggleTarget = <TRow>(
   s: Selection<TRow>,
   path: PathKey,
   behaviour: SelectionPolicy["groupToggleFromPartial"],
@@ -567,7 +591,7 @@ const groupToggleTarget = <TRow>(
  *   could also select it;
  * - else "approximate".
  */
-const count = <TRow>(
+export const count = <TRow>(
   s: Selection<TRow>,
   total: number | null,
   totalVersion: number,
@@ -611,7 +635,7 @@ const count = <TRow>(
  * order, so equal selections give equal filters. Empty → `{ kind: "false" }`; "everything" is the
  * empty `and`. `params` are not part of the expression: send `scope.params` with it.
  */
-const toFilter = <TRow>(s: Selection<TRow>): SelectionFilter<TRow> => {
+export const toFilter = <TRow>(s: Selection<TRow>): SelectionFilter<TRow> => {
   const children = new Map<PathKey | undefined, PathKey[]>();
   for (const key of sortedKeys(s.rules)) {
     let parent: PathKey | undefined;
@@ -659,7 +683,7 @@ const toFilter = <TRow>(s: Selection<TRow>): SelectionFilter<TRow> => {
 };
 
 /** false iff base==="none" && rules.size===0: an ids-only selection is already explicit (master plan §7.1). */
-const needsMaterialisation = <TRow>(s: Selection<TRow>): boolean =>
+export const needsMaterialisation = <TRow>(s: Selection<TRow>): boolean =>
   !(s.base === "none" && s.rules.size === 0);
 
 /**
@@ -677,7 +701,7 @@ const needsMaterialisation = <TRow>(s: Selection<TRow>): boolean =>
  * The new selection always takes `next` and `nextGroupBy`. The range layer is dropped on any
  * row-query facet change, because its anchor query key can no longer match.
  */
-const onQueryChange = <TRow>(
+export const onQueryChange = <TRow>(
   s: Selection<TRow>,
   changed: readonly QueryFacet[],
   next: QueryScope<TRow>,
@@ -757,7 +781,7 @@ const onQueryChange = <TRow>(
 };
 
 /** Re-reads rule counts from re-fetched nodes (master plan §7.1, E-68); never changes membership. */
-const refreshCounts = <TRow>(
+export const refreshCounts = <TRow>(
   s: Selection<TRow>,
   nodes: Iterable<SelectionGroupNode>,
 ): Selection<TRow> => {
@@ -772,7 +796,7 @@ const refreshCounts = <TRow>(
 };
 
 /** Applies paths resolved by `aux:resolve-paths` (master plan §7.1, §8.4.4b); never changes membership. */
-const repathIds = <TRow>(
+export const repathIds = <TRow>(
   s: Selection<TRow>,
   paths: ReadonlyMap<string, PathKey | null>,
 ): Selection<TRow> => {
@@ -793,7 +817,7 @@ const repathIds = <TRow>(
  * entries go, so a reinserted id is unselected in an explicit selection and follows base/rules
  * otherwise. Addition to §7.1 (store helper). Commits the range layer.
  */
-const removeIds = <TRow>(s: Selection<TRow>, ids: Iterable<string>): Selection<TRow> => {
+export const removeIds = <TRow>(s: Selection<TRow>, ids: Iterable<string>): Selection<TRow> => {
   const include = new Map(s.include);
   const exclude = new Map(s.exclude);
   for (const id of ids) {
@@ -816,7 +840,7 @@ const pruneMissing = <TRow>(
 };
 
 /** JSON form (master plan §7.1). Scope and range layer are not serialised. */
-const serialize = <TRow>(s: Selection<TRow>): SerializedSelection => {
+export const serialize = <TRow>(s: Selection<TRow>): SerializedSelection => {
   const out: SerializedSelection = {
     version: 1,
     base: s.base,
@@ -832,7 +856,7 @@ const serialize = <TRow>(s: Selection<TRow>): SerializedSelection => {
 };
 
 /** Parses a serialised selection under `scope` (master plan §7.1); malformed input → `validation`. */
-const deserialize = <TRow>(
+export const deserialize = <TRow>(
   raw: SerializedSelection,
   scope: QueryScope<TRow>,
 ): AdapterResult<Selection<TRow>> => {
@@ -899,7 +923,7 @@ const deserialize = <TRow>(
   );
 };
 
-const library: SelectionPolicy = /* @__PURE__ */ Object.freeze({
+export const library: SelectionPolicy = /* @__PURE__ */ Object.freeze({
   onQueryChange: "narrow",
   rangeMode: "toggle-to-target",
   groupToggleFromPartial: "select",
@@ -927,6 +951,7 @@ const financePane: SelectionPolicy = /* @__PURE__ */ Object.freeze({
 export const Sel = {
   empty,
   none: empty,
+  fromIds,
   selectAll,
   clear,
   toggleRow,

@@ -1,4 +1,5 @@
 import { type AdapterResult, err, gridError, ok } from "../adapter/errors";
+import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import type { NormalizedColumn } from "./column-overlay";
 import type { GridState, PersistedGridState } from "./grid-state";
 import { validateSerializableValue } from "./query-key";
@@ -196,7 +197,7 @@ export const getDefaultState = <TRow>(
   sort: [],
   expandedGroups: [],
   expandedDetail: [],
-  selection: { kind: "explicit", rowIds: [] },
+  selection: EMPTY_SELECTION_STATE,
 });
 
 /** Structural equality of plain values, where the only non-plain ones are Date and bigint. */

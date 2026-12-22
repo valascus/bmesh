@@ -25,7 +25,10 @@ export interface ExportRequest<TRow> {
   sort?: readonly SortClause<TRow>[];
   groupBy?: readonly GroupClause<TRow>[];
   aggregations?: readonly AggregationClause<TRow>[];
-  /** Required when scope === "selection". For all-matching the matched set is request.filter. */
+  /**
+   * The selection when it is a list of ids, or every match except some. For all-matching the
+   * matched set is `request.filter`. Absent when `selectionFilter` describes it.
+   */
   selection?: ExportSelectionPayload;
   /** Default false: pinned rows are excluded unless explicitly requested. */
   includePinned?: boolean;
@@ -38,8 +41,8 @@ export interface ExportRequest<TRow> {
   /** Computed columns the export must evaluate (master plan §7.17, D-17). */
   computedColumns?: readonly ComputedColumnRequest[];
   /**
-   * v2 selection filter; the plan's `selection?: SelectionFilter` replaces `ExportSelectionPayload`
-   * later, so it lives under its own name until that migration (master plan §7.17).
+   * The exact rows to export, set instead of `selection` when the selection contains whole groups.
+   * It replaces `filter`. Sent only to adapters with `capabilities.exportSelectionFilter`.
    */
   selectionFilter?: SelectionFilter<TRow>;
 }

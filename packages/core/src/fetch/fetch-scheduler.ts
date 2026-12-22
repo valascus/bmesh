@@ -16,9 +16,13 @@
  */
 import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
-import { err, gridError, type GridError } from "../adapter/errors";
+import { err, gridError, type AdapterResult, type GridError } from "../adapter/errors";
 import type { Range } from "../adapter/query";
-import { trackedRequest, type TrackedRequest } from "../diagnostics/diagnostics";
+import {
+  trackedRequest,
+  type TrackedRequest,
+  type TrackedRequestInit,
+} from "../diagnostics/diagnostics";
 import type { FetchOutcome, FetchReason } from "../diagnostics/fetch-reason";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import type { StateEvent } from "../grid/grid-state-machine";
@@ -37,6 +41,7 @@ import type { LegacyProjection } from "../projection/projection";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import type { ViewportController } from "../virtualizer/viewport-controller";
 import { createBlockCacheView } from "./block-cache-view";
+import type { AuxRequest } from "../selection/selection-host";
 import {
   blocksForWindow,
   createBlockCache,
@@ -191,6 +196,8 @@ export interface FetchSchedulerDeps<TRow> {
   moveFocus(rowId: string): void;
   /** A landing answered a loaded flat row again: notifies the cells and the row that changed. */
   rowReplaced(rowId: string, previous: TRow, next: TRow): void;
+  /** Flat rows landed. */
+  rowsLanded?(rows: readonly TRow[]): void;
   /**
    * The coordinated data reset of an invalidate / refresh (`resetData(kind)` plus the store's
    * invalidated query state). The scheduler bumps the epoch and notes the reason first.
@@ -232,7 +239,7 @@ export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
   blockGeometry(): { blockSize: number; maxBlocksPerRequest: number };
 }
 
-const fetchOutcome = <TRow>(result: GetRowsResult<TRow>): FetchOutcome =>
+const fetchOutcome = (result: AdapterResult<unknown>): FetchOutcome =>
   result.ok ? "ok" : result.error.kind === "aborted" ? "aborted" : "error";
 const staleOutcome = <TRow>(result: GetRowsResult<TRow>): FetchOutcome =>
   !result.ok && result.error.kind === "aborted" ? "aborted" : "stale-dropped";
@@ -488,25 +495,23 @@ export const createFetchScheduler = <TRow>(
   };
 
   /** The only way the grid calls `adapter.getRows` for rows: a request always has a reason (INV-1). */
-  const request: FetchScheduler<TRow>["request"] = (init, rowQuery, signal, opts) => {
+  /** Runs one tracked request in the shared scheduler; a rejection becomes an error result. */
+  const send = <T>(
+    init: TrackedRequestInit,
+    signal: AbortSignal,
+    run: (signal: AbortSignal) => Promise<AdapterResult<T>>,
+  ): { request: TrackedRequest; result: Promise<AdapterResult<T>> } => {
     const tracked = trackedRequest(init);
     diagnostics.beginRequest(tracked);
-    const { reason } = init;
-    const path = opts?.groupPath;
     let taskSignal: AbortSignal | undefined;
-    const send = (s: AbortSignal): Promise<GetRowsResult<TRow>> => {
+    const task = (s: AbortSignal): Promise<AdapterResult<T>> => {
       taskSignal = s;
-      opts?.onStart?.();
-      const adapter = ctx.adapter();
-      if (path === undefined || rowQuery.range.kind !== "offset" || !adapter.getGroupChildren) {
-        return adapter.getRows(rowQuery, { signal: s, reason });
-      }
-      const { range } = rowQuery;
-      return adapter.getGroupChildren({ query: rowQuery, path, range, signal: s, reason });
+      return run(s);
     };
+    const label = init.reason.kind;
     const result = requestScheduler
-      .schedule(send, { owner, priority: init.priority, signal, label: reason.kind })
-      .catch((error: unknown): GetRowsResult<TRow> => {
+      .schedule(task, { owner, priority: init.priority, signal, label })
+      .catch((error: unknown): AdapterResult<T> => {
         // Dropped while queued (scroll-away, cancelOwner), or an adapter that throws on abort.
         if (
           error instanceof SchedulerCancelledError ||
@@ -517,10 +522,38 @@ export const createFetchScheduler = <TRow>(
         }
         // An adapter that rejects (or throws) instead of returning an error result: a failed
         // request like any other, so the blocks fail and can be retried.
-        const message = error instanceof Error ? error.message : "The adapter's getRows rejected.";
+        const message = error instanceof Error ? error.message : "The adapter request rejected.";
         return err(gridError("network", message, error));
       });
     return { request: tracked, result };
+  };
+
+  const aux: AuxRequest = (op, priority, signal, run) => {
+    const queryKey = query.rowKey();
+    const reason: FetchReason = { kind: "aux", op };
+    const { request: tracked, result } = send(
+      { reason, queryKey, scope: "root", block: null, priority, dedupeKey: `${queryKey}|${op}` },
+      signal,
+      (s) => run(s, reason),
+    );
+    return result.then((value) => {
+      diagnostics.endRequest(tracked, fetchOutcome(value));
+      return value;
+    });
+  };
+
+  const request: FetchScheduler<TRow>["request"] = (init, rowQuery, signal, opts) => {
+    const { reason } = init;
+    const path = opts?.groupPath;
+    return send(init, signal, (s): Promise<GetRowsResult<TRow>> => {
+      opts?.onStart?.();
+      const adapter = ctx.adapter();
+      if (path === undefined || rowQuery.range.kind !== "offset" || !adapter.getGroupChildren) {
+        return adapter.getRows(rowQuery, { signal: s, reason });
+      }
+      const { range } = rowQuery;
+      return adapter.getGroupChildren({ query: rowQuery, path, range, signal: s, reason });
+    });
   };
 
   const dispatchError = (
@@ -607,6 +640,7 @@ export const createFetchScheduler = <TRow>(
       rowCache.commitSuccess(viewKey, rangeKey, successData);
       pruneOldKeys(viewKey);
       for (const row of response.rows) landed.add(ctx.getRowId(row));
+      deps.rowsLanded?.(response.rows);
       publishRows(() => {
         store.dispatch({ kind: "visible-range-success", viewQueryKey: viewKey, fetchedAt });
         projection.republish();
@@ -872,6 +906,7 @@ export const createFetchScheduler = <TRow>(
         notePinned(viewKey, response);
         const rows = response.rows;
         noteBlockCount(viewKey, range.offset, rows.length, range.limit, response.totalCount);
+        deps.rowsLanded?.(rows);
         const terminal = rows.length < range.limit;
         const fetchedAt = ctx.scheduler.now();
         settleBlocks((key, b, i) => {
@@ -1567,6 +1602,7 @@ export const createFetchScheduler = <TRow>(
     },
     initial,
     request,
+    aux,
     totals() {
       const { estimated, observedTerminal } = totalsByKey.get(query.rowKey()) ?? {};
       return {

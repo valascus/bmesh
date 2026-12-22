@@ -1,8 +1,8 @@
 /**
  * Live controller (phase v2-01 stream d). Owns the adapter subscription, the patch queue, the
  * per-cell `lastChange` ledger and `applyPatchToCache`. Every other region it touches is reached
- * through a narrow dependency: the block cache (`cache`), the projection (`projection`), the
- * selection (`selection`) and the store notifications (`store`).
+ * through a narrow dependency: the block cache (`cache`), the projection (`projection`), the rows
+ * kept outside the cache (`notePatch`) and the store notifications (`store`).
  */
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { BlockCacheView, GridContext, LiveController } from "../grid/internal/seams";
@@ -43,7 +43,8 @@ export interface LiveControllerDeps<TRow> {
   };
   readonly cache: Pick<BlockCacheView<TRow>, "locate" | "writeRow" | "applyStructural">;
   readonly projection: LiveProjection<TRow>;
-  readonly selection: { pruneDeleted(rowId: string): void };
+  /** Rows kept outside the cache (selected ids, the open row): every patch reaches them. */
+  notePatch(patch: Patch<TRow>): void;
   readonly store: {
     notifyCell(rowId: string, columnId: string): void;
     notifyRow(rowId: string): void;
@@ -59,7 +60,7 @@ export interface LiveControllerDeps<TRow> {
 export const createLiveController = <TRow>(
   deps: LiveControllerDeps<TRow>,
 ): LiveController<TRow> => {
-  const { ctx, cache, projection, query, selection, store } = deps;
+  const { ctx, cache, projection, query, store } = deps;
   const queueOptions = deps.patchQueue ?? {};
 
   // Transient per-(rowId, field) live-update delta ledger. Never serialized.
@@ -78,6 +79,7 @@ export const createLiveController = <TRow>(
   };
 
   const applyPatchToCache = (patch: Patch<TRow>): void => {
+    deps.notePatch(patch);
     // Grouped views cannot be patched in place — the group tree and aggregations
     // are adapter-authoritative (ADR-0003/0007). Any live patch on a grouped view
     // is invalidate-only: drop the patch and refetch the grouped result.
@@ -138,7 +140,6 @@ export const createLiveController = <TRow>(
     const result = cache.applyStructural(query.rowKey(), patch);
     if (patch.kind === "row-delete") {
       clearLastChangeForRow(patch.rowId);
-      selection.pruneDeleted(patch.rowId);
       projection.onRowDeleted(patch.rowId);
     }
     projection.refreshDetail();

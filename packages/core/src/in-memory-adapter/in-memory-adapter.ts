@@ -13,10 +13,20 @@ import {
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { ExportRequest } from "../adapter/export-request";
 import type { AggregateValue } from "../aggregates/aggregates";
-import type { Query, Range, SearchSpec, SortClause } from "../adapter/query";
+import type {
+  AggregationClause,
+  FilterExpr,
+  OffsetRange,
+  Query,
+  Range,
+  SearchSpec,
+  SortClause,
+} from "../adapter/query";
 import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
 import { evaluateFilter, validateFilter } from "../filtering/evaluate-filter";
+import type { SelectionFilter, SelectionSummary } from "../adapter/selection-filter";
 import { aggregateRows } from "../grouping/aggregate";
+import { aggregateByDimension } from "../grouping/aggregate-by-dimension";
 import { groupKeyId, groupRows, type GroupChildren, type GroupRow } from "../grouping/group-rows";
 import type { Patch, PatchObserver } from "../live/patch";
 import { decodeCursor, encodeCursor } from "./cursor";
@@ -344,13 +354,20 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
 
     // ExportRequest omits range; reuse the view-shaping query fields with a full-extent range
     // so #materialize validates filter/sort/groupBy but we keep ALL matching rows (no #paginate).
+    // `selectionFilter` describes exactly the rows to export, in place of the view's filter.
+    const { selectionFilter } = request;
+    const filter: FilterExpr<TRow> | undefined = selectionFilter
+      ? selectionFilter.kind === "expr"
+        ? selectionFilter.expr
+        : selectionFilter
+      : request.filter;
     const query: Query<TRow> = {
       range: this.#fullRange(),
-      ...(request.filter !== undefined ? { filter: request.filter } : {}),
+      ...(filter !== undefined ? { filter } : {}),
       ...(request.sort !== undefined ? { sort: request.sort } : {}),
       ...(request.groupBy !== undefined ? { groupBy: request.groupBy } : {}),
       ...(request.aggregations !== undefined ? { aggregations: request.aggregations } : {}),
-      ...(request.search !== undefined ? { search: request.search } : {}),
+      ...(request.search !== undefined && !selectionFilter ? { search: request.search } : {}),
     };
 
     const materialized = this.#materialize(query);
@@ -377,6 +394,74 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       : rows;
 
     return ok(exportCsv(exportRows, this.columns));
+  }
+
+  // ─── Selection (RowIdResolverCapability, master plan §7.5) ───────────────────
+
+  /** Ids of an offset range of the flat view, in display order. */
+  async getRowIds(req: {
+    readonly query: Query<TRow>;
+    readonly range: OffsetRange;
+    readonly signal: AbortSignal;
+  }): Promise<AdapterResult<readonly string[]>> {
+    if (req.signal.aborted) return err(gridError("aborted", "The query was aborted."));
+    const view = this.#materialize(req.query);
+    if (!view.ok) return view;
+    const { offset, limit } = req.range;
+    return ok(view.value.rows.slice(offset, offset + limit).map(this.#getRowId));
+  }
+
+  async countSelection(req: {
+    readonly filter: SelectionFilter<TRow>;
+    readonly signal: AbortSignal;
+  }): Promise<AdapterResult<number>> {
+    const rows = this.#selectedRows(req.filter, req.signal);
+    return rows.ok ? ok(rows.value.length) : rows;
+  }
+
+  /** `hiddenCount` depends on the view, which the filter does not name: the grid asks `matches`. */
+  async summariseSelection(req: {
+    readonly filter: SelectionFilter<TRow>;
+    readonly dimensions: readonly AggregationClause<TRow>[];
+    readonly signal: AbortSignal;
+  }): Promise<AdapterResult<SelectionSummary>> {
+    const rows = this.#selectedRows(req.filter, req.signal);
+    if (!rows.ok) return rows;
+    return ok({
+      count: rows.value.length,
+      precision: "exact",
+      hiddenCount: undefined,
+      byDimension: req.dimensions.flatMap((clause) =>
+        aggregateByDimension(rows.value, clause, this.columns),
+      ),
+      source: "adapter",
+    });
+  }
+
+  async matches(req: {
+    readonly query: Omit<Query<TRow>, "range">;
+    readonly ids: readonly string[];
+    readonly signal: AbortSignal;
+  }): Promise<AdapterResult<ReadonlySet<string>>> {
+    if (req.signal.aborted) return err(gridError("aborted", "The query was aborted."));
+    const { filter, search } = req.query;
+    const idIn: FilterExpr<TRow> = { kind: "id-in", ids: req.ids };
+    const view = this.#materialize({
+      range: this.#fullRange(),
+      filter: filter ? { kind: "and", children: [idIn, filter] } : idIn,
+      ...(search ? { search } : {}),
+    });
+    return view.ok ? ok(new Set(view.value.rows.map(this.#getRowId))) : view;
+  }
+
+  #selectedRows(
+    filter: SelectionFilter<TRow>,
+    signal: AbortSignal,
+  ): AdapterResult<readonly TRow[]> {
+    if (signal.aborted) return err(gridError("aborted", "The query was aborted."));
+    if (filter.kind === "false") return ok([]);
+    const view = this.#materialize({ range: this.#fullRange(), filter: filter.expr });
+    return view.ok ? ok(view.value.rows) : view;
   }
 
   #fullRange(): Range {

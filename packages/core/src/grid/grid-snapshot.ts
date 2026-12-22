@@ -1,4 +1,5 @@
-import type { FocusedCell, Selection } from "../selection/selection";
+import type { FocusedCell, RangeSelection } from "../selection/selection";
+import type { Selection } from "../selection/sel";
 import type { BMeshMessages } from "../i18n/messages";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
 import type { ColumnLayoutState } from "./column-layout";
@@ -49,5 +50,14 @@ export interface GridSnapshot<TRow> {
   pendingScrollRequest?: PendingScrollRequest;
   pendingFocusRequest?: PendingFocusRequest;
   selection: Selection<TRow>;
+  /** Row id a Shift-range starts from: the last row toggled by a user or `selectRows`. */
+  selectionAnchorId?: string;
+  /**
+   * `true` while `aux:resolve-paths` finds the groups of ids whose rows are not loaded. Group
+   * checkboxes are disabled meanwhile (master plan §8.4.4b).
+   */
+  selectionResolving?: true;
+  /** Cell ranges, a separate store from the row selection (`api.setCellRanges`). */
+  cellRanges?: readonly RangeSelection[];
   focusedCell?: FocusedCell;
 }

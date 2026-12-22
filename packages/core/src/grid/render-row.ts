@@ -1,9 +1,12 @@
+import type { PathKey } from "../group-tree/path-key";
 import type { GroupRow } from "../grouping/group-rows";
 
 export type DataRenderRow<TRow> = {
   kind: "data";
   rowId: string;
   row: TRow;
+  /** Path key of the row's group; set only when the row is nested under a group. */
+  parentPath?: PathKey;
   /** 0-based hierarchy depth; set only when the row is nested under a group (treegrid model). */
   level?: number;
   /** 1-based position among the parent group's leaf children (treegrid `aria-posinset`). */
