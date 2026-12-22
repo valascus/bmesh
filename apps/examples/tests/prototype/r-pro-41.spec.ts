@@ -27,9 +27,9 @@ const scrollToRow = async (page: Page, index: number) => {
   await body(page).evaluate((el, i) => el.scrollTo(0, i * 32), index);
   await expect(row(page, String(index))).toBeAttached();
   await expect.poll(async () => (await measure(page)).below).toBeGreaterThanOrEqual(10);
-  await expect.poll(async () => (await measure(page)).above).toBeGreaterThanOrEqual(
-    Math.min(index, 10),
-  );
+  await expect
+    .poll(async () => (await measure(page)).above)
+    .toBeGreaterThanOrEqual(Math.min(index, 10));
   return measure(page);
 };
 
@@ -53,15 +53,25 @@ test("T-PX-41 R-PRO-41: the DOM stays the same size, ten rows beyond each edge",
 });
 
 test("T-PX-41 R-PRO-41: scrolling does not touch the header", async ({ page }) => {
+  // The mount fills the columns after the first paint; observe from then on.
+  await expect(page.locator(".bmesh-header")).not.toHaveAttribute("data-bmesh-settling");
   await page.evaluate(() => {
     const w = window as unknown as { chrome: number };
     w.chrome = 0;
-    new MutationObserver((records) => (w.chrome += records.length)).observe(
-      document.querySelector(".bmesh-header")!,
-      { subtree: true, childList: true, characterData: true, attributes: true },
-    );
+    const seen = ((w as unknown as { seen: string[] }).seen = []);
+    new MutationObserver((records) => {
+      w.chrome += records.length;
+      seen.push(
+        ...records.map((r) => `${r.type} ${r.attributeName} ${(r.target as Element).className}`),
+      );
+    }).observe(document.querySelector(".bmesh-header")!, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    });
   });
   await scrollToRow(page, 50_000);
   await scrollToRow(page, 200);
-  expect(await page.evaluate(() => (window as unknown as { chrome: number }).chrome)).toBe(0);
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
 });

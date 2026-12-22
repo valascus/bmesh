@@ -49,7 +49,9 @@ test("T-PX-14 R-PRO-14: actions are in the DOM, revealed by hover, focus and an 
   await expect(actions(page, "1")).toHaveCSS("opacity", "1");
 });
 
-test("T-PX-14 R-PRO-14: Shift+F10 and a right click open the menu at the cell", async ({ page }) => {
+test("T-PX-14 R-PRO-14: Shift+F10 and a right click open the menu at the cell", async ({
+  page,
+}) => {
   await open(page);
   const cell = row(page, "1").locator('[data-bmesh-column-id="account"]');
   const menu = page.getByRole("menu");

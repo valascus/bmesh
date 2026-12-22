@@ -69,10 +69,14 @@ test("T-PX-20 R-PRO-20: a drag into another zone changes nothing", async ({ page
   await page.mouse.down();
   await page.mouse.move(target.x + 10, target.y + target.height / 2, { steps: 12 });
   await page.mouse.up();
-  await expect(page.locator(".bmesh-status")).toContainText("Use the column menu to change pinning");
+  await expect(page.locator(".bmesh-status")).toContainText(
+    "Use the column menu to change pinning",
+  );
   await zonesAre(page, ["id"], ["status", "actions"]);
   expect(
-    await page.evaluate(() => (window as unknown as Harness).gridApi.getState().columns.pinned.account),
+    await page.evaluate(
+      () => (window as unknown as Harness).gridApi.getState().columns.pinned.account,
+    ),
   ).toBeUndefined();
 });
 

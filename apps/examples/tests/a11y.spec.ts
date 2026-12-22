@@ -339,8 +339,9 @@ test.describe("P2 accessibility (R-NFR-02)", () => {
 
     // Data, with a chip and the bulk bar.
     await page.evaluate(() => {
-      const api = (window as unknown as { gridApi: Record<string, (...args: unknown[]) => unknown> })
-        .gridApi;
+      const api = (
+        window as unknown as { gridApi: Record<string, (...args: unknown[]) => unknown> }
+      ).gridApi;
       api["setColumnFilter"]!("account", { op: "contains", value: "Account" });
       api["setSelection"]!({ kind: "explicit", rowIds: new Set(["1", "2"]) });
     });

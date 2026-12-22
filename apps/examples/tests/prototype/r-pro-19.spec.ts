@@ -29,9 +29,13 @@ test("T-PX-19 R-PRO-19: the header and the banner stay; the header is not render
     banner: (await banner(page).boundingBox())!,
     grid: (await page.locator('[data-bmesh-part="grid"]').boundingBox())!,
   });
+  // The mount fills the columns after the first paint; observe from then on.
+  await expect(header(page)).not.toHaveAttribute("data-bmesh-settling");
   const before = await box();
   // Under the header, as wide as the grid.
-  expect(Math.abs(before.banner.y - (before.header.y + before.header.height))).toBeLessThanOrEqual(1);
+  expect(Math.abs(before.banner.y - (before.header.y + before.header.height))).toBeLessThanOrEqual(
+    1,
+  );
   expect(Math.abs(before.banner.width - before.grid.width)).toBeLessThanOrEqual(2);
 
   // Every DOM change in the header or the banner from here on.

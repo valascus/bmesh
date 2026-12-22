@@ -95,8 +95,8 @@ test("T-PX-02 R-PRO-02: an amount is never truncated, however narrow the column 
   await page.evaluate(() => {
     (window as unknown as Harness).gridApi.setColumnWidth("amount", 20);
   });
-  await expect.poll(async () => (await cell(page, "0", "amount").boundingBox())!.width).toBeLessThan(
-    140,
-  );
+  await expect
+    .poll(async () => (await cell(page, "0", "amount").boundingBox())!.width)
+    .toBeLessThan(140);
   expect(await overflows(page, "0", "amount")).toBe(false);
 });

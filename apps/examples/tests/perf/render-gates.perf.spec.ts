@@ -116,7 +116,9 @@ const rowsInView = (page: Page) =>
         account: row.querySelector('[data-bmesh-column-id="account"]')?.textContent,
         rect: row.getBoundingClientRect(),
       }))
-      .filter((row) => row.rect.bottom > box.top + 1 && row.rect.top < box.top + view.clientHeight - 1)
+      .filter(
+        (row) => row.rect.bottom > box.top + 1 && row.rect.top < box.top + view.clientHeight - 1,
+      )
       .sort((a, b) => a.rect.top - b.rect.top);
     const bottom = box.top + view.clientHeight;
     return {
