@@ -97,3 +97,43 @@ test("group rows by keyboard: any column, toggle, one tab stop", async ({ page }
   await expect(groups.first()).toHaveAttribute("aria-expanded", "false");
   expect(await page.locator('[data-bmesh-root] [tabindex="0"]').count()).toBe(1);
 });
+
+test("T-KB-10g a focused row of an open group keeps DOM focus across a far wheel scroll", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 420 });
+  await page.goto("/?example=grouping");
+  await page.waitForFunction(() => "gridApi" in window);
+  await page.evaluate(() => {
+    const { gridApi } = window as unknown as {
+      gridApi: { setGroupBy(clauses: { field: string }[]): void; expandAllGroups(): void };
+    };
+    gridApi.setGroupBy([{ field: "status" }]);
+    gridApi.expandAllGroups();
+  });
+  const rows = page.locator(".bmesh-viewport [data-bmesh-row-id]");
+  const data = page.locator(
+    '.bmesh-viewport [data-bmesh-row-id]:not([data-bmesh-row-id^="group:"])',
+  );
+  await expect(data.nth(3)).toBeVisible();
+  const focused = () =>
+    page.evaluate(() =>
+      document.activeElement?.closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id"),
+    );
+  for (const row of [data.nth(1), rows.first()]) {
+    const id = await row.getAttribute("data-bmesh-row-id");
+    await row
+      .locator("[data-bmesh-column-id]")
+      .first()
+      .click({ position: { x: 3, y: 3 } });
+    expect(await focused()).toBe(id);
+    const viewport = page.locator(".bmesh-viewport");
+    await viewport.evaluate((element) => (element.scrollTop = element.scrollHeight));
+    await page.waitForTimeout(400);
+    expect(await viewport.evaluate((element) => element.scrollTop)).toBeGreaterThan(400);
+    expect(await focused()).toBe(id);
+    await viewport.evaluate((element) => (element.scrollTop = 0));
+    await page.waitForTimeout(400);
+    expect(await focused()).toBe(id);
+  }
+});

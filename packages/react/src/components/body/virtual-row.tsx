@@ -175,6 +175,7 @@ const VirtualRowImpl = ({
       element: Element,
       columns: typeof mainColumns,
     ): RowPane => ({
+      side,
       element,
       template: textPanes[side]
         ? stripTemplateOf(ctx, side, columns, mainFirst, height)

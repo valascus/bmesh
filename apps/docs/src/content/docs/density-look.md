@@ -90,3 +90,14 @@ The actions column is always in the DOM. It is revealed on row `:hover`, `:focus
 one of its menus is open, and it is always visible on `(pointer: coarse)` devices. On a coarse
 pointer, a 500 ms long-press on a row opens the context menu, exactly like a right-click, and the
 click that ends the press is ignored.
+
+## Changing the font of cells
+
+You can change the font of cells from your own CSS: for a whole column, for odd or even rows, or for a
+state such as selected, focused, hovered, open or highlighted rows. Text that no longer fits stays
+clipped.
+
+Avoid making the text of single rows or cells larger in other ways, for example with `:nth-child` or a
+class you add to a row element yourself. The grid does not see such a rule, and long text can then run
+into the next column. Use the row options `rowClassName`,
+`rowClassRules` and `rowStyle`, or `api.highlight`, for single rows.

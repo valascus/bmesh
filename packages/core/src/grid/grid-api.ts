@@ -371,11 +371,22 @@ export interface GridApi<TRow> extends LifecycleApi<TRow> {
   ): boolean;
   /** @internal Display rows of the grouped index space; -1 while any size is unknown (INV-18). */
   _groupedRowCount(): number;
+  /** @internal The display index space of the current view: groups, rows, detail rows, unloaded slots. */
+  _displayRows(): DisplayRows<TRow>;
   /** @internal The id of the group a loaded group or row sits in. */
   _parentGroupId(rowId: string): string | undefined;
   /** @internal */ _emitWarning(event: GridWarningEvent): void;
   /** @internal */ _ackScrollRequest(id: number): void;
   /** @internal */ _ackFocusRequest(id: number): void;
+}
+
+/** @internal See `GridApi._displayRows`. Indices are absolute, not relative to the mounted window. */
+export interface DisplayRows<TRow> {
+  size(): number;
+  /** Undefined for a row that is not loaded, or inside a collapsed group. */
+  indexOf(rowId: string): number | undefined;
+  /** Undefined past the end, and for a flat row that is not loaded. */
+  rowAt(displayIndex: number): RenderRow<TRow> | undefined;
 }
 
 /** Options of `GridApi.refresh` (D-27). */

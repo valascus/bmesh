@@ -52,6 +52,7 @@ export type ProjectionApiKeys =
   | "getLoadedRows"
   | "getLoadedRowIds"
   | "getRowRangeIds"
+  | "_displayRows"
   | "toggleDetail"
   | "setDetailExpansion";
 
@@ -558,6 +559,11 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       }
       return ids;
     },
+    _displayRows: () => ({
+      size: () => scrollExtent(deps.store.getSnapshot()),
+      indexOf,
+      rowAt: (index) => windowRows({ firstIndex: index, lastIndex: index }).rows[0],
+    }),
     toggleDetail(rowId) {
       const guard = destroyedErr();
       if (guard) return guard;

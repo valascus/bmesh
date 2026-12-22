@@ -22,7 +22,7 @@ const COLUMNS = ["pinned", "start", "end", "center"] as const;
 
 const open = async (
   page: Page,
-  options: { red: string; text: string; dir?: "ltr" | "rtl" },
+  options: { red: string; text: string; dir?: "ltr" | "rtl"; mixed?: "1" },
 ): Promise<void> => {
   const query = new URLSearchParams({ dir: "ltr", ...options });
   await page.goto(`/tests/fixtures/cell-clip.html?${query.toString()}`);
@@ -215,3 +215,149 @@ test("app row classes keep the clip: they may change the font", async ({ page })
   expect(await escapingAfter(page, '(clip) => clip.api.highlight(["1"], "big")')).toEqual([]);
   expect((await redPixels(page, "start")).stray).toBe(0);
 });
+
+test("T-CF-01 a theme rule for one column re-decides its cells", async ({ page }) => {
+  await open(page, { red: "start", text: "medium text" });
+  await expect(
+    page.locator(`.bmesh-viewport [data-bmesh-column-id="start"]${FITS}`).first(),
+  ).toBeAttached();
+  await page.addStyleTag({
+    content: '[data-dark] .bmesh-cell[data-bmesh-column-id="start"] { font-size: 24px }',
+  });
+  expect(
+    await escapingAfter(page, '() => { document.documentElement.dataset.dark = ""; }'),
+  ).toEqual([]);
+});
+
+test("T-CF-02 a selected-row rule of the app re-decides its cells", async ({ page }) => {
+  await open(page, { red: "start", text: "medium text" });
+  await page.addStyleTag({
+    content: ".bmesh-row-selected .bmesh-cell { font-size: 24px }",
+  });
+  expect(
+    await escapingAfter(
+      page,
+      '(clip) => clip.api.setSelection({ kind: "explicit", rowIds: new Set(["1"]) })',
+    ),
+  ).toEqual([]);
+});
+
+const DARK = '() => { document.documentElement.dataset.dark = ""; }';
+const START = '.bmesh-cell[data-bmesh-column-id="start"]';
+
+/** Rules for a whole column that start to apply later: the probe cells see them. */
+const COLUMN_RULES: Readonly<Record<string, string>> = {
+  "letter-spacing": `[data-dark] ${START} { letter-spacing: 8px }`,
+  "font-weight and family": `[data-dark] ${START} { font: 900 17px "Arial Black", Impact, sans-serif }`,
+  padding: `[data-dark] ${START} { padding-inline: 30px }`,
+  "line height": `[data-dark] ${START} { line-height: 60px }`,
+  "size adjustment": `[data-dark] ${START} { font-size-adjust: 1.1 }`,
+  "text-transform": `[data-dark] ${START} { text-transform: uppercase; font-size: 15px }`,
+  "odd rows only": `[data-dark] [data-bmesh-row-parity="odd"] ${START} { font-size: 24px }`,
+  "even rows only": `[data-dark] [data-bmesh-row-parity="even"] ${START} { font-size: 24px }`,
+  "the main pane": "[data-dark] .bmesh-row-main .bmesh-cell { font-size: 24px }",
+  "the pinned pane": "[data-dark] .bmesh-pane-start .bmesh-cell { font-size: 24px }",
+  "a theme variable": "[data-dark] #app { --bmesh-font-size: 24px; font-size: 24px }",
+  "column type": '[data-dark] .bmesh-cell[data-bmesh-column-type="string"] { font-size: 24px }',
+};
+for (const [name, css] of Object.entries(COLUMN_RULES)) {
+  test(`T-CF-03 a late column rule re-decides its cells: ${name}`, async ({ page }) => {
+    await open(page, { red: "start", text: "medium text" });
+    await expect(fitting(page, "start").first()).toBeAttached();
+    await expect(fitting(page, "pinned").first()).toBeAttached();
+    await page.addStyleTag({ content: css });
+    expect(await escapingAfter(page, DARK)).toEqual([]);
+    // And back: the cells drop their clip again.
+    await escapingAfter(page, "() => { delete document.documentElement.dataset.dark; }");
+    await expect(fitting(page, "start").first()).toBeAttached();
+    await expect(fitting(page, "pinned").first()).toBeAttached();
+  });
+}
+
+test("T-CF-04 a rule for odd rows that is there from the start", async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent =
+        '[data-bmesh-row-parity="odd"] .bmesh-cell[data-bmesh-column-id="start"] { font-size: 24px }';
+      document.head.append(style);
+    });
+  });
+  await open(page, { red: "start", text: "medium text" });
+  expect(await escapingAfter(page, "() => {}")).toEqual([]);
+});
+
+test("T-CF-05 a column that is pinned later is measured in its pane", async ({ page }) => {
+  await open(page, { red: "start", text: "medium text" });
+  await page.addStyleTag({ content: ".bmesh-pane-end .bmesh-cell { font-size: 24px }" });
+  expect(await escapingAfter(page, '(clip) => clip.api.setColumnPinning("start", "end")')).toEqual(
+    [],
+  );
+  await expect(
+    page.locator(`.bmesh-row[data-bmesh-row-id] .bmesh-pane-end ${START}`).first(),
+  ).toBeAttached();
+  await expect(page.locator(`.bmesh-pane-end ${START}${FITS}`)).toHaveCount(0);
+});
+
+test("T-CF-06 page zoom and a zoomed grid", async ({ page }) => {
+  await open(page, { red: "start", text: "medium text" });
+  for (const zoom of ["1.5", "0.8"]) {
+    expect(await escapingAfter(page, `() => { document.body.style.zoom = "${zoom}"; }`)).toEqual(
+      [],
+    );
+  }
+});
+
+/** States of one row or cell: static CSS keeps the clip while they apply. */
+test("T-CF-07 focused, range-selected and hovered cells keep their clip", async ({ page }) => {
+  await open(page, { red: "start", text: "medium text" });
+  await page.addStyleTag({
+    content: [
+      ".bmesh-row:hover .bmesh-cell",
+      ".bmesh-cell:hover",
+      ".bmesh-row:focus-within .bmesh-cell",
+      ".bmesh-cell-focused",
+      ".bmesh-cell-range-selected",
+    ]
+      .map((selector) => `${selector} { font-size: 24px }`)
+      .join("\n"),
+  });
+  const cells = page.locator(`.bmesh-row[data-bmesh-row-id] ${START}`);
+  await cells.nth(2).hover();
+  await expect(cells.nth(2)).toHaveCSS("font-size", "24px");
+  expect(await escapingAfter(page, "() => {}")).toEqual([]);
+  await cells.nth(3).click();
+  await page.mouse.move(0, 0);
+  await expect(cells.nth(3)).toHaveCSS("font-size", "24px");
+  expect(await escapingAfter(page, "() => {}")).toEqual([]);
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(cells.nth(4)).toHaveCSS("font-size", "24px");
+  expect(await escapingAfter(page, "() => {}")).toEqual([]);
+});
+
+/**
+ * A pane of text columns clones its cells from a template; a pane with an app renderer leaves them to
+ * React. Rows that enter after a late rule must be right in both.
+ */
+for (const mixed of [undefined, "1"] as const) {
+  const kind = mixed === undefined ? "all-text pane" : "mixed pane";
+  test(`T-CF-08 ${kind}: rows that enter after a late rule keep their clip`, async ({ page }) => {
+    await open(page, { red: "start", text: "medium text", ...(mixed ? { mixed } : {}) });
+    expect((await page.locator(".bmesh-viewport b").count()) > 0).toBe(mixed === "1");
+    await expect(fitting(page, "start").first()).toBeAttached();
+    await page.addStyleTag({ content: `[data-dark] ${START} { font-size: 24px }` });
+    expect(await escapingAfter(page, DARK)).toEqual([]);
+    await expect(fitting(page, "start")).toHaveCount(0);
+    const scroll = '() => { document.querySelector(".bmesh-viewport").scrollTop = 32 * 25; }';
+    expect(await escapingAfter(page, scroll)).toEqual([]);
+    await expect(page.locator('.bmesh-viewport [data-bmesh-row-id="30"]')).toBeAttached();
+    expect(await escapingAfter(page, "() => {}")).toEqual([]);
+    await expect(fitting(page, "start")).toHaveCount(0);
+    await expect(fitting(page, "gap1").first()).toBeAttached();
+    // Selected rows, in both paths.
+    await page.addStyleTag({ content: ".bmesh-row-selected .bmesh-cell { font-size: 40px }" });
+    const select =
+      '(clip) => clip.api.setSelection({ kind: "explicit", rowIds: new Set(["26", "27"]) })';
+    expect(await escapingAfter(page, select)).toEqual([]);
+  });
+}

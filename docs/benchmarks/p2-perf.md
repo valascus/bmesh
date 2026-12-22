@@ -121,6 +121,12 @@ and the double-movement bug.
 - **Fix.** A plain-text cell whose text certainly fits gets `data-bmesh-fits` (`rendering/cell-fit.ts`) and only
   `contain: style`. The rest keep the clip. Fit = sum of canvas character advances x 1.15 + 2 px + padding and
   border, against the known column width; the line must also fit the row height.
+- **What re-decides (2026-12-22 review).** One hidden copy of a cell per column and pane, in an even and an odd
+  row, resizes under any rule for that column. Row and cell states (selected, open, expanded, focused, hovered,
+  range, flash, highlighted, row format) are not detected: static CSS keeps their clip. Not covered: a rule that
+  names single rows or cells some other way (`:nth-child`, an app attribute); use `rowFormat` or `highlight`.
+  A/B against the previous build, 28 interleaved h-scroll pairs each: p50 0.73x and 0.73x, p95 0.65x (was 0.71x),
+  p99 0.81x (was 0.85x). Single runs of p99 swing between 0.73x and 1.21x with either build.
 - **Cost of the check.** About 13 ms at 4x per mount, of which about 6 ms is a style recalculation the frame needs
   anyway. Entering rows only add up advances (about 0.9 ms at 4x for a full sort).
 - **V-scroll** (unpaired, 1 row/frame): p50 38 to 23 ms with the clips off.

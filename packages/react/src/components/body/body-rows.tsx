@@ -22,7 +22,7 @@ import { useCustomRenderers, useGridApiContext } from "../../hooks/use-grid-api-
 import { shallowEqual, useGridSelector, useSnapshotSelector } from "../../hooks/use-grid-selector";
 import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
 import { useRowElementMap } from "../../intent/row-element-map";
-import { createCellFit, FIT_SAMPLE } from "../../rendering/cell-fit";
+import { createCellFit } from "../../rendering/cell-fit";
 import type { RowAria } from "../../rendering/row-composer";
 import { gridSourceOf, type GridSelectorState, type StructureView } from "../../store/grid-source";
 import type { BMeshSlots, DetailRendererContext } from "../../types/bmesh-props";
@@ -35,7 +35,7 @@ import {
   visibleColumnRange,
 } from "../horizontal-window";
 import { isComponentColumn } from "./custom-cell";
-import { useRetainedRow } from "./retained-rows";
+import { offsetOutside, useRetainedRow } from "./retained-rows";
 import {
   BodyContext,
   VirtualRow,
@@ -159,12 +159,13 @@ const BodyRowsImpl = <TRow,>({
     return parents;
   }, [tree.expandedDetail, rows]);
 
+  const retained = useRetainedRow(api, structure.windowRowIds);
+
   /** Structural aria per row id for the current structure (composer input). */
   const ariaById = useMemo(() => {
     const map = new Map<string, RowAria>();
-    rows.forEach((row, index) => {
+    const add = (row: RenderRow<TRow>, absoluteIndex: number): void => {
       if (row.kind !== "data" || row.rowId === undefined) return;
-      const absoluteIndex = firstIndex + index;
       map.set(row.rowId, {
         rowIndex: computeAriaRowIndex(absoluteIndex, pinnedTopCount),
         displayIndex: absoluteIndex,
@@ -173,9 +174,11 @@ const BodyRowsImpl = <TRow,>({
         setSize: isTreegrid ? row.setSize : undefined,
         expanded: renderDetail !== undefined ? expandedDetailParents.has(row.rowId) : undefined,
       });
-    });
+    };
+    rows.forEach((row, index) => add(row, firstIndex + index));
+    if (retained !== undefined) add(retained.row, retained.index);
     return map;
-  }, [rows, firstIndex, pinnedTopCount, isTreegrid, renderDetail, expandedDetailParents]);
+  }, [rows, retained, firstIndex, pinnedTopCount, isTreegrid, renderDetail, expandedDetailParents]);
 
   const layoutColumns = useMemo<BodyLayoutColumns<TRow>>(
     () => ({
@@ -245,7 +248,7 @@ const BodyRowsImpl = <TRow,>({
     ],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const probe = fitProbeRef.current;
     return probe === null ? undefined : fit.observe(probe);
   }, [fit]);
@@ -284,8 +287,6 @@ const BodyRowsImpl = <TRow,>({
     [tree.grouped, api, layout, env.locale, env.messages, rowMap, renderGroupRow],
   );
 
-  const retained = useRetainedRow(api, structure.windowRowIds, rowRegistry, pinnedTopCount);
-
   // --- Visible-first fill state ---------------------------------------------------------------
   const scrollX = useScrollXController();
   const [fillEpoch, setFillEpoch] = useState(1);
@@ -312,6 +313,11 @@ const BodyRowsImpl = <TRow,>({
   );
   const visibleTop = viewport.scrollTop - rowHeight;
   const visibleBottom = viewport.scrollTop + viewport.containerHeight + rowHeight;
+  // The focused row never waits for the fill: leaving it out would drop DOM focus (INV-12).
+  const focusedId = api.getSnapshot().focusedCell?.rowId;
+  if (focusedId !== undefined && !seen.has(focusedId)) {
+    seen.set(focusedId, { epoch: fillEpoch, cold: false });
+  }
   let entering = 0;
   for (const row of rows) {
     if (
@@ -456,24 +462,43 @@ const BodyRowsImpl = <TRow,>({
     });
   }, [scrollX]);
   if (retained !== undefined) {
-    items.push(
-      <VirtualRow
-        key={retained.rowId}
-        rowId={retained.rowId}
-        top={retained.index * rowHeight}
-        height={rowHeight}
-        columnLayoutVersion={structure.columnLayoutVersion}
-        columnWindow={columnWindowTuple}
-      />,
+    const { row, index } = retained;
+    const { totalHeight } = rowMetrics;
+    const top = offsetOutside(
+      index,
+      { first: firstIndex, count: rows.length, start: startOffset, height: totalHeight },
+      rowHeight,
     );
+    if (row.kind === "data") {
+      items.push(
+        <VirtualRow
+          key={row.rowId}
+          rowId={row.rowId}
+          top={top}
+          height={rowHeight}
+          columnLayoutVersion={structure.columnLayoutVersion}
+          columnWindow={columnWindowTuple}
+        />,
+      );
+    } else if (groupEnv !== undefined) {
+      items.push(
+        <GroupRow
+          key={row.rowId}
+          env={groupEnv}
+          row={row}
+          ariaRowIndex={computeAriaRowIndex(index, pinnedTopCount)}
+          offset={top}
+          height={rowHeight}
+          status={childStatusOf(row, api._displayRows().rowAt(index + 1))}
+        />,
+      );
+    }
   }
 
   return (
     <>
       <BodyContext.Provider value={ctx as BodyContextValue<unknown>}>{items}</BodyContext.Provider>
-      <div className="bmesh-fit-probe" aria-hidden="true">
-        <div ref={fitProbeRef} className="bmesh-cell" data-bmesh-fit-sample={FIT_SAMPLE} />
-      </div>
+      <div ref={fitProbeRef} className="bmesh-fit-probe" aria-hidden="true" />
     </>
   );
 };

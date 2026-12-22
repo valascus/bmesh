@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** Independent review of P4 (2026-12-22): failing reproductions. */
+/** What a grouped view shows after a refresh moved or added rows. */
 import { act, cleanup, render } from "@testing-library/react";
 import { createGrid, InMemoryAdapter, type Adapter, type GridApi } from "@bmesh/core";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -68,51 +68,8 @@ const mounted = (container: HTMLElement): string[] =>
   [...container.querySelectorAll<HTMLElement>("[data-bmesh-row-id]")].map(
     (e) => e.getAttribute("data-bmesh-row-id")!,
   );
-const tops = (container: HTMLElement): string[] =>
-  [...container.querySelectorAll<HTMLElement>("[data-bmesh-row-id]")].map(
-    (e) => e.parentElement!.style.transform,
-  );
-const cell = (id: string): HTMLElement =>
-  document
-    .querySelector<HTMLElement>(`[data-bmesh-row-id='${id}']`)!
-    .querySelector<HTMLElement>("[data-bmesh-column-id]")!;
-const focusedRow = (): string | null | undefined =>
-  document.activeElement?.closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id");
-
-describe("REVIEW P4 react", () => {
-  it("REVIEW-20 a focused group row scrolled out of the window stays mounted (INV-12)", async () => {
-    const rows = Array.from({ length: 500 }, (_, i) => row(`r${i}`, i));
-    const { api, container } = await setup(rows);
-    act(() => cell(G(0)).focus());
-    expect(focusedRow()).toBe(G(0));
-    act(() => void api.setViewport({ scrollTop: 32 * 200 }));
-    await settle();
-    expect(mounted(container)).toContain(G(200));
-    expect(document.activeElement).not.toBe(document.body);
-    expect(focusedRow()).toBe(G(0));
-  });
-
-  it("REVIEW-20c control: flat view, a focused row scrolled out of the window stays mounted", async () => {
-    const rows = Array.from({ length: 500 }, (_, i) => row(`r${i}`, 1));
-    const { api } = await setup(rows, false, false);
-    act(() => cell("r1").focus());
-    act(() => void api.setViewport({ scrollTop: 32 * 200 }));
-    await settle();
-    expect(focusedRow()).toBe("r1");
-  });
-
-  it("REVIEW-20b grouped view, a focused data row scrolled out of the window stays mounted", async () => {
-    const rows = Array.from({ length: 500 }, (_, i) => row(`r${i}`, 1));
-    const { api } = await setup(rows);
-    act(() => void api.toggleGroup(G(1)));
-    await settle();
-    act(() => cell("r1").focus());
-    act(() => void api.setViewport({ scrollTop: 32 * 200 }));
-    await settle();
-    expect(focusedRow()).toBe("r1");
-  });
-
-  it("REVIEW-22 a row that moves between open groups is mounted once after a refresh", async () => {
+describe("grouped rows after a refresh", () => {
+  it("T-GT-19 a row that moves between open groups is mounted once after a refresh", async () => {
     const { api, container, setRows, delay } = await setup([
       row("a", 1),
       row("b", 1),
@@ -131,7 +88,7 @@ describe("REVIEW P4 react", () => {
     expect(during.length).toBe(new Set(during).size);
   });
 
-  it("REVIEW-24 the painted text of a row that moved to another group is the new one", async () => {
+  it("T-GT-18 the painted text of a row that moved to another group is the new one", async () => {
     const { api, container, setRows } = await setup([row("a", 1), row("b", 1), row("c", 2)]);
     act(() => void api.expandAllGroups());
     await settle();
@@ -144,7 +101,7 @@ describe("REVIEW P4 react", () => {
     expect(container.querySelector('[data-bmesh-row-id="b"]')!.textContent).toContain("NEW");
   });
 
-  it("REVIEW-27 aria-setsize follows a group that grew outside the window", async () => {
+  it("T-GT-26 aria-setsize follows a group that grew outside the window", async () => {
     const rows = [
       ...Array.from({ length: 200 }, (_, i) => row(`a${String(i).padStart(3, "0")}`, 1)),
       ...Array.from({ length: 10 }, (_, i) => row(`b${i}`, 2)),
