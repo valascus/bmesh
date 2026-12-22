@@ -9,7 +9,13 @@ import type { GridSource } from "../../store/grid-source";
 import type { BMeshSlots } from "../../types/bmesh-props";
 import type { CustomRendererRegistry } from "../../types/react-column-overlay";
 import { PinnedColumnPane } from "../pinned-column-pane";
-import { createHostCellWriter, renderPaneCells } from "./row-cells";
+import {
+  createHostCellWriter,
+  renderPaneCells,
+  stripTemplateOf,
+  type RowPane,
+  type StripTemplate,
+} from "./row-cells";
 
 export interface BodyLayoutColumns<TRow> {
   readonly start: readonly NormalizedColumn<TRow>[];
@@ -46,6 +52,10 @@ export interface BodyContextValue<TRow> {
   readonly actionsDisplayMax: number | undefined;
   readonly requestConfirm: BMeshSlots<TRow>["requestConfirm"] | undefined;
   readonly rowRegistry: Map<string, RowRegistration>;
+  /** Panes whose every column (not only the mounted window) is a plain text cell. */
+  readonly textPanes: Readonly<Record<"start" | "main" | "end", boolean>>;
+  /** Cell templates of those panes, per column slice. */
+  readonly templates: Map<string, StripTemplate>;
   /** Decides which text cells need no overflow clip. */
   readonly fit: CellFit;
   /** Structural aria of a row id as of the current structure (undefined while unknown). */
@@ -86,7 +96,7 @@ const VirtualRowImpl = ({
   columnWindow,
 }: VirtualRowProps) => {
   const ctx = useBodyContext<unknown>();
-  const { api, source, layoutColumns, rowMap } = ctx;
+  const { api, source, layoutColumns, rowMap, textPanes } = ctx;
   const ref = useRef<HTMLDivElement>(null);
   const composerRef = useRef<RowComposer | undefined>(undefined);
   const ariaRef = useRef<RowAria | undefined>(undefined);
@@ -147,16 +157,6 @@ const VirtualRowImpl = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, source, rowId, rowMap]);
 
-  // Runs right after the effect above on mount (and whenever that one re-runs).
-  // Cells React created for a new column window / layout: fill their text, apply the state.
-  useLayoutEffect(() => {
-    writerRef.current?.sync({ widths: ctx.widths, height });
-    composerRef.current?.refreshCells();
-  }, [api, rowId, height, columnLayoutVersion, columnWindow, ctx]);
-
-  // Pointer, click, context-menu and focus handling are delegated on the Grid element
-  // (P2 stream (c), `interactions/delegated-events.ts`).
-
   // Visible-first (§4.2): a row may mount a slice of the main window (`columnWindow` narrower than
   // the context's window); BodyRows widens it in a later non-urgent commit.
   const [windowFirst, windowLast] = columnWindow;
@@ -164,6 +164,30 @@ const VirtualRowImpl = ({
   const sliceTo = windowLast - layoutColumns.mainFirstIndex + 1;
   const isSlice = sliceFrom > 0 || sliceTo < layoutColumns.main.length;
   const mainColumns = isSlice ? layoutColumns.main.slice(sliceFrom, sliceTo) : layoutColumns.main;
+  const mainFirst = layoutColumns.mainFirstIndex + sliceFrom;
+
+  // Runs right after the effect above on mount (and whenever that one re-runs).
+  // Cells React created for a new column window / layout: fill their text, apply the state.
+  useLayoutEffect(() => {
+    const [start, main, end] = ref.current!.children;
+    const pane = (
+      side: "start" | "main" | "end",
+      element: Element,
+      columns: typeof mainColumns,
+    ): RowPane => ({
+      element,
+      template: textPanes[side] ? stripTemplateOf(ctx, side, columns, mainFirst) : undefined,
+    });
+    writerRef.current?.sync({ widths: ctx.widths, height }, [
+      pane("start", start!, layoutColumns.start),
+      pane("main", main!.firstElementChild!, mainColumns),
+      pane("end", end!, layoutColumns.end),
+    ]);
+    composerRef.current?.refreshCells();
+  }, [api, rowId, height, columnLayoutVersion, columnWindow, ctx]);
+
+  // Pointer, click, context-menu and focus handling are delegated on the Grid element
+  // (P2 stream (c), `interactions/delegated-events.ts`).
 
   return (
     <div className="bmesh-row-positioner" style={{ height, transform: `translateY(${top}px)` }}>
@@ -175,22 +199,21 @@ const VirtualRowImpl = ({
         data-bmesh-row-format={ctx.rowFormat === undefined ? undefined : ""}
         className="bmesh-row"
       >
-        <PinnedColumnPane side="start">
-          {renderPaneCells(ctx, rowId, "start", layoutColumns.start)}
+        {/* A pane that changes kind gets a new element: React and the writer never share one. */}
+        <PinnedColumnPane key={`s${textPanes.start}`} side="start">
+          {textPanes.start ? null : renderPaneCells(ctx, rowId, "start", layoutColumns.start)}
         </PinnedColumnPane>
         <div className="bmesh-row-main">
-          <div className="bmesh-row-inner" style={{ width: ctx.totalWidth }}>
-            {renderPaneCells(
-              ctx,
-              rowId,
-              "main",
-              mainColumns,
-              layoutColumns.mainFirstIndex + sliceFrom,
-            )}
+          <div
+            key={`${textPanes.main}`}
+            className="bmesh-row-inner"
+            style={{ width: ctx.totalWidth }}
+          >
+            {textPanes.main ? null : renderPaneCells(ctx, rowId, "main", mainColumns, mainFirst)}
           </div>
         </div>
-        <PinnedColumnPane side="end">
-          {renderPaneCells(ctx, rowId, "end", layoutColumns.end)}
+        <PinnedColumnPane key={`e${textPanes.end}`} side="end">
+          {textPanes.end ? null : renderPaneCells(ctx, rowId, "end", layoutColumns.end)}
         </PinnedColumnPane>
       </div>
     </div>
