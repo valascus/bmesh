@@ -236,8 +236,7 @@ const modeAt = (
  */
 const setIdInto = (
   s: Pick<Selection<never>, "base" | "rules">,
-  include: Map<string, PathKey | null>,
-  exclude: Map<string, PathKey | null>,
+  { include, exclude }: MutableIds,
   { id, parent }: SelectionIdRef,
   on: boolean,
 ): void => {
@@ -245,6 +244,19 @@ const setIdInto = (
   exclude.delete(id);
   const known = parent !== null || s.rules.size === 0;
   if (!known || (modeAt(s, parent) === "all") !== on) (on ? include : exclude).set(id, parent);
+};
+
+type MutableIds = Record<"include" | "exclude", Map<string, PathKey | null>>;
+
+/** `s` with its id entries edited by `change`, which also commits the range layer unless told not to. */
+const editIds = <TRow>(
+  s: Selection<TRow>,
+  change: (ids: MutableIds) => void,
+  range?: SelectionRangeLayer,
+): Selection<TRow> => {
+  const ids = { include: new Map(s.include), exclude: new Map(s.exclude) };
+  change(ids);
+  return build({ ...s, ...ids, range });
 };
 
 const sortedKeys = <K extends string>(map: ReadonlyMap<K, unknown>): K[] => [...map.keys()].sort();
@@ -376,12 +388,10 @@ export const setIds = <TRow>(
   s: Selection<TRow>,
   ids: Iterable<SelectionIdRef>,
   on: boolean,
-): Selection<TRow> => {
-  const include = new Map(s.include);
-  const exclude = new Map(s.exclude);
-  for (const ref of ids) setIdInto(s, include, exclude, ref, on);
-  return build({ ...s, include, exclude, range: undefined });
-};
+): Selection<TRow> =>
+  editIds(s, (into) => {
+    for (const ref of ids) setIdInto(s, into, ref, on);
+  });
 
 /** {@link setIds} for one row. */
 export const toggleRow = <TRow>(
@@ -466,7 +476,7 @@ export const applyRange = <TRow>(
     ownedIds.add(id);
     if (include.has(id)) prior.set(id, { kind: "include", path: include.get(id) ?? null });
     else if (exclude.has(id)) prior.set(id, { kind: "exclude", path: exclude.get(id) ?? null });
-    setIdInto(s, include, exclude, ref, range.targetState);
+    setIdInto(s, { include, exclude }, ref, range.targetState);
   }
   return build({
     ...s,
@@ -485,15 +495,8 @@ export const applyRange = <TRow>(
  * Effective state of a row (master plan §7.1): id exception → deepest rule at/above `parent` →
  * base. The row is assumed to be in `s.scope` (I4). With `parent: null` rules are not consulted.
  */
-export const isSelected = <TRow>(
-  s: Selection<TRow>,
-  id: string,
-  parent: PathKey | null,
-): boolean => {
-  if (s.exclude.has(id)) return false;
-  if (s.include.has(id)) return true;
-  return modeAt(s, parent) === "all";
-};
+export const isSelected = <TRow>(s: Selection<TRow>, id: string, parent: PathKey | null): boolean =>
+  s.include.has(id) || (!s.exclude.has(id) && modeAt(s, parent) === "all");
 
 /** Mode of the deepest rule at or above `path`, else base (the "stored" mode of a group, §8.4.3). */
 const effectiveMode = <TRow>(s: Selection<TRow>, path: PathKey): "all" | "none" => modeAt(s, path);
@@ -717,33 +720,32 @@ export const refreshCounts = <TRow>(
 export const repathIds = <TRow>(
   s: Selection<TRow>,
   paths: ReadonlyMap<string, PathKey | null>,
-): Selection<TRow> => {
-  const include = new Map(s.include);
-  const exclude = new Map(s.exclude);
-  for (const [id, path] of paths) {
-    if (include.has(id)) include.set(id, path);
-    if (!exclude.has(id)) continue;
-    // An exclude id that lands under "none" is redundant (unselected either way): dropped for I3.
-    if (path !== null && modeAt(s, path) === "none") exclude.delete(id);
-    else exclude.set(id, path);
-  }
-  return build({ ...s, include, exclude });
-};
+): Selection<TRow> =>
+  editIds(
+    s,
+    ({ include, exclude }) => {
+      for (const [id, path] of paths) {
+        if (include.has(id)) include.set(id, path);
+        // An exclude id that lands under "none" is redundant (unselected either way): dropped for I3.
+        if (path !== null && modeAt(s, path) === "none") exclude.delete(id);
+        else if (exclude.has(id)) exclude.set(id, path);
+      }
+    },
+    s.range,
+  );
 
 /**
  * Forgets ids removed by a `delete` patch (master plan §8.4.7, E-54, E-55): their include/exclude
  * entries go, so a reinserted id is unselected in an explicit selection and follows base/rules
  * otherwise. Addition to §7.1 (store helper). Commits the range layer.
  */
-export const removeIds = <TRow>(s: Selection<TRow>, ids: Iterable<string>): Selection<TRow> => {
-  const include = new Map(s.include);
-  const exclude = new Map(s.exclude);
-  for (const id of ids) {
-    include.delete(id);
-    exclude.delete(id);
-  }
-  return build({ ...s, include, exclude, range: undefined });
-};
+export const removeIds = <TRow>(s: Selection<TRow>, ids: Iterable<string>): Selection<TRow> =>
+  editIds(s, ({ include, exclude }) => {
+    for (const id of ids) {
+      include.delete(id);
+      exclude.delete(id);
+    }
+  });
 
 /**
  * Drops include ids that `materialise` did not return (master plan §8.4.7, E-57) and reports them
@@ -759,62 +761,62 @@ const pruneMissing = <TRow>(
 
 /** JSON form (master plan §7.1). Scope and range layer are not serialised. */
 export const serialize = <TRow>(s: Selection<TRow>): SerializedSelection => {
-  const out: SerializedSelection = {
+  const { base, groupBy, rules, include, exclude, exceptionsUnverified } = s;
+  return {
     version: 1,
-    base: s.base,
-    groupBy: [...s.groupBy],
-    rules: sortedKeys(s.rules).map((key) => {
-      const rule = s.rules.get(key) as GroupRule;
-      return { path: key, mode: rule.mode, count: rule.count, dataVersion: rule.dataVersion };
+    base,
+    groupBy,
+    rules: sortedKeys(rules).map((path) => {
+      const { mode, count: rows, dataVersion } = rules.get(path)!;
+      return { path, mode, count: rows, dataVersion };
     }),
-    include: sortedKeys(s.include).map((id) => [id, s.include.get(id) ?? null] as const),
-    exclude: sortedKeys(s.exclude).map((id) => [id, s.exclude.get(id) ?? null] as const),
+    include: [...include].sort(byId),
+    exclude: [...exclude].sort(byId),
+    ...(exceptionsUnverified && { exceptionsUnverified }),
   };
-  return s.exceptionsUnverified ? { ...out, exceptionsUnverified: true } : out;
 };
+const byId = ([a]: readonly [string, unknown], [b]: readonly [string, unknown]): number =>
+  a < b ? -1 : 1;
 
 /** Parses a serialised selection under `scope` (master plan §7.1); malformed input → `validation`. */
 export const deserialize = <TRow>(
   raw: SerializedSelection,
   scope: QueryScope<TRow>,
 ): AdapterResult<Selection<TRow>> => {
-  const text = (value: unknown): string => {
-    if (typeof value !== "string") throw new TypeError("text");
+  const must = <T>(value: T, valid: boolean): T => {
+    if (!valid) throw new TypeError(String(value));
     return value;
   };
-  const oneOf = <T extends string>(value: T): T => {
-    if (!["all", "none"].includes(value)) throw new TypeError("mode");
-    return value;
-  };
+  const text = <T extends string>(value: T): T => must(value, typeof value === "string");
+  const mode = <T extends string>(value: T): T => must(value, value === "all" || value === "none");
   const ids = (entries: SerializedSelection["include"]): Map<string, PathKey | null> =>
     new Map(
-      entries.map((entry) => {
-        if (!Array.isArray(entry)) throw new TypeError("entry");
-        return [text(entry[0]), entry[1] === null ? null : (text(entry[1]) as PathKey)];
-      }),
+      entries.map(([id, path]) => [text(id), path === null ? null : (text(path) as PathKey)]),
     );
   try {
-    if (raw.version !== 1) throw new TypeError("version");
-    const rules = raw.rules.map(({ path, mode, count: rows, dataVersion }) => {
-      if (typeof dataVersion !== "number" || (rows !== null && typeof rows !== "number")) {
-        throw new TypeError("rule");
-      }
-      const key = text(path) as PathKey;
+    must(raw.version, raw.version === 1);
+    const rules = raw.rules.map((rule): [PathKey, GroupRule] => {
+      const key = text(rule.path) as PathKey;
+      const { count: rows, dataVersion } = rule;
       return [
         key,
-        { path: decodePathKey(key), mode: oneOf(mode), count: rows, dataVersion },
-      ] as const;
+        {
+          path: decodePathKey(key),
+          mode: mode(rule.mode),
+          count: must(rows, rows === null || typeof rows === "number"),
+          dataVersion: must(dataVersion, typeof dataVersion === "number"),
+        },
+      ];
     });
     return ok(
       build({
-        base: oneOf(raw.base),
+        base: mode(raw.base),
         scope,
         groupBy: raw.groupBy.map(text),
         rules: new Map(rules),
         include: ids(raw.include),
         exclude: ids(raw.exclude),
-        range: undefined,
-        exceptionsUnverified: raw.exceptionsUnverified === true,
+        exceptionsUnverified: raw.exceptionsUnverified,
       }),
     );
   } catch (cause) {

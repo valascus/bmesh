@@ -399,19 +399,17 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     readonly range: OffsetRange;
     readonly signal: AbortSignal;
   }): Promise<AdapterResult<readonly string[]>> {
-    if (req.signal.aborted) return err(gridError("aborted", "The query was aborted."));
-    const view = this.#materialize(req.query);
-    if (!view.ok) return view;
-    const { offset, limit } = req.range;
-    return ok(view.value.rows.slice(offset, offset + limit).map(this.#getRowId));
+    const page = await this.getRows({ ...req.query, range: req.range }, req);
+    if (!page.ok) return page;
+    return ok(page.value.kind === "flat" ? page.value.rows.map(this.#getRowId) : []);
   }
 
   async countSelection(req: {
     readonly filter: SelectionFilter<TRow>;
     readonly signal: AbortSignal;
   }): Promise<AdapterResult<number>> {
-    const rows = this.#selectedRows(req.filter, req.signal);
-    return rows.ok ? ok(rows.value.length) : rows;
+    const summary = await this.summariseSelection({ ...req, dimensions: [] });
+    return summary.ok ? ok(summary.value.count) : summary;
   }
 
   /** `hiddenCount` depends on the view, which the filter does not name: the grid asks `matches`. */
@@ -420,7 +418,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     readonly dimensions: readonly AggregationClause<TRow>[];
     readonly signal: AbortSignal;
   }): Promise<AdapterResult<SelectionSummary>> {
-    const rows = this.#selectedRows(req.filter, req.signal);
+    const { filter, signal } = req;
+    const rows = this.#matching(filter.kind === "expr" ? filter.expr : filter, signal);
     if (!rows.ok) return rows;
     return ok({
       count: rows.value.length,
@@ -438,24 +437,27 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     readonly ids: readonly string[];
     readonly signal: AbortSignal;
   }): Promise<AdapterResult<ReadonlySet<string>>> {
-    if (req.signal.aborted) return err(gridError("aborted", "The query was aborted."));
     const { filter, search } = req.query;
     const idIn: FilterExpr<TRow> = { kind: "id-in", ids: req.ids };
-    const view = this.#materialize({
-      range: this.#fullRange(),
-      filter: filter ? { kind: "and", children: [idIn, filter] } : idIn,
-      ...(search ? { search } : {}),
-    });
-    return view.ok ? ok(new Set(view.value.rows.map(this.#getRowId))) : view;
+    const rows = this.#matching(
+      filter ? { kind: "and", children: [idIn, filter] } : idIn,
+      req.signal,
+      search,
+    );
+    return rows.ok ? ok(new Set(rows.value.map(this.#getRowId))) : rows;
   }
 
-  #selectedRows(
-    filter: SelectionFilter<TRow>,
+  #matching(
+    filter: FilterExpr<TRow>,
     signal: AbortSignal,
+    search?: SearchSpec,
   ): AdapterResult<readonly TRow[]> {
     if (signal.aborted) return err(gridError("aborted", "The query was aborted."));
-    if (filter.kind === "false") return ok([]);
-    const view = this.#materialize({ range: this.#fullRange(), filter: filter.expr });
+    const view = this.#materialize({
+      range: this.#fullRange(),
+      filter,
+      ...(search && { search }),
+    });
     return view.ok ? ok(view.value.rows) : view;
   }
 

@@ -51,12 +51,12 @@ export interface GridSnapshot<TRow> {
   pendingFocusRequest?: PendingFocusRequest;
   selection: Selection<TRow>;
   /** Row id a Shift-range starts from: the last row toggled by a user or `selectRows`. */
-  selectionAnchorId?: string;
+  selectionAnchorId?: string | undefined;
   /**
    * `true` while `aux:resolve-paths` finds the groups of ids whose rows are not loaded. Group
    * checkboxes are disabled meanwhile (master plan §8.4.4b).
    */
-  selectionResolving?: true;
+  selectionResolving?: true | undefined;
   /** Cell ranges, a separate store from the row selection (`api.setCellRanges`). */
   cellRanges?: readonly RangeSelection[];
   focusedCell?: FocusedCell;

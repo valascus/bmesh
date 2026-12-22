@@ -59,6 +59,10 @@ const cacheOf = <TRow>(api: GridApi<TRow>): Cache<TRow> => {
 const keyOf = <TRow>(aggregations: readonly AggregationClause<TRow>[]): string =>
   JSON.stringify(aggregations.map((a) => [a.function, a.field, a.as, a.by]));
 
+/** Changes with the query and with the data: what a cached answer is valid for. */
+const dataKeyOf = <TRow>({ changes, query }: SelectionHost<TRow>): string =>
+  `${changes()}|${query.rowKey()}`;
+
 /** Adds (or subtracts) partial sums; `undefined` when only a full pass is exact. */
 const merge = (
   into: readonly DimensionedAggregate[],
@@ -136,10 +140,10 @@ const hiddenCountOf = async <TRow>(
   selection: Selection<TRow>,
   signal: AbortSignal,
 ): Promise<AdapterResult<number | undefined>> => {
-  const adapter = host.adapter();
+  const adapter = host.ctx.adapter();
   if (!adapter.matches) return ok(undefined);
   const cache = cacheOf(api);
-  const key = host.dataKey();
+  const key = dataKeyOf(host);
   if (cache.matchKey !== key) {
     cache.matchKey = key;
     cache.matches = new Map();
@@ -148,8 +152,8 @@ const hiddenCountOf = async <TRow>(
   const visible = (id: string): boolean => api.getRow(id) !== undefined;
   const ids = [...selection.include.keys()].filter((id) => !visible(id) && !known.has(id));
   if (ids.length > 0) {
-    const query = host.query();
-    const result = await host.aux("matches", "aux", signal, (s) =>
+    const query = host.query.committed();
+    const result = await host.fetch.aux("matches", "aux", signal, (s) =>
       adapter.matches!({ query, ids, signal: s }),
     );
     if (!result.ok) return result;
@@ -176,8 +180,8 @@ export const getSelectionSummary = async <TRow>(
   const cache = cacheOf(api);
   const key = keyOf(aggregations);
   const selection = api.getSelection();
-  const dataKey = host.dataKey();
-  const adapter = host.adapter();
+  const dataKey = dataKeyOf(host);
+  const adapter = host.ctx.adapter();
   const abort = signal ?? new AbortController().signal;
 
   const rows = new Map<string, TRow>();
@@ -203,7 +207,7 @@ export const getSelectionSummary = async <TRow>(
         gridError("validation", "Adapter cannot summarise a selection that is not loaded."),
       );
     }
-    const result = await host.aux("selection-summary", "aux", abort, (s) =>
+    const result = await host.fetch.aux("selection-summary", "aux", abort, (s) =>
       adapter.summariseSelection!({
         filter: toFilter(selection),
         dimensions: aggregations,
@@ -217,7 +221,7 @@ export const getSelectionSummary = async <TRow>(
   if (!hidden.ok) return hidden;
   const summary: SelectionSummary = { ...base, hiddenCount: hidden.value };
   // A slow answer never replaces the summary of a newer selection.
-  if (api.getSelection() === selection && host.dataKey() === dataKey) {
+  if (api.getSelection() === selection && dataKeyOf(host) === dataKey) {
     cache.last.set(key, { selection, dataKey, summary });
   }
   return ok(summary);
@@ -234,6 +238,6 @@ export const peekSelectionSummary = <TRow>(
   const last = cacheOf(api).last.get(keyOf(aggregations));
   if (!last) return undefined;
   const stale =
-    last.selection !== api.getSelection() || last.dataKey !== peekSelectionHost(api)?.dataKey();
+    last.selection !== api.getSelection() || last.dataKey !== dataKeyOf(peekSelectionHost(api)!);
   return { summary: last.summary, stale };
 };

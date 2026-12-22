@@ -95,10 +95,6 @@ export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<
   group(pathKey: PathKey): GroupRow<TRow> | undefined;
   /** The list that holds this group is loaded and up to date, and so are its counts. */
   isListed(pathKey: PathKey): boolean;
-  /** The tree node of a public group id. */
-  nodeOf(
-    groupId: string,
-  ): { readonly pathKey: PathKey; readonly rowCount: number | null } | undefined;
   /** True when the scope or one of its ancestors is collapsed. */
   isHidden(pathKey: PathKey): boolean;
   /** Applies a `group-update` patch; false when the group is not loaded. */
@@ -541,11 +537,6 @@ export const createGroupTreeController = <TRow>(
     },
     group: (pathKey) => groups.get(pathKey),
     isListed: (pathKey) => tree.listOf(pathKey)?.state === "ready",
-    nodeOf(groupId) {
-      const pathKey = pathById.get(groupId);
-      const counts = pathKey && tree.countsOf(pathKey);
-      return counts && { pathKey, ...counts };
-    },
     isHidden(pathKey) {
       let key = "";
       for (const part of groups.get(pathKey)?.path ?? []) {

@@ -1,8 +1,8 @@
 import { err, gridError, type AdapterResult, type GridError } from "../adapter/errors";
-import type { Query, Range } from "../adapter/query";
+import type { Query } from "../adapter/query";
 import type { GridApi } from "../grid/grid-api";
-import { toFilter } from "./sel";
-import { selectionHostOf } from "./selection-host";
+import { removeIds, toFilter } from "./sel";
+import { pageRange, selectionHostOf } from "./selection-host";
 
 export interface MaterialiseOptions {
   /** The most rows the caller can handle. */
@@ -33,24 +33,16 @@ export const materialiseSelection = async <TRow>(
   const filter = toFilter(selection);
   if (filter.kind === "false") return { status: "ready", rows: [] };
 
-  const adapter = host.adapter();
+  const adapter = host.ctx.adapter();
   const { pagination, maxPageSize = Number.POSITIVE_INFINITY, totalCount } = adapter.capabilities;
-  const { sort } = host.query();
+  const { sort } = host.query.committed();
   const { params } = selection.scope;
   const abort = signal ?? new AbortController().signal;
   const rows: TRow[] = [];
   let cursor: string | undefined;
   while (rows.length <= limit) {
     const page = Math.min(limit + 1 - rows.length, maxPageSize);
-    const range: Range =
-      pagination === "cursor"
-        ? {
-            kind: "cursor",
-            direction: "next",
-            limit: page,
-            ...(cursor === undefined ? {} : { cursor }),
-          }
-        : { kind: "offset", offset: rows.length, limit: page };
+    const range = pageRange(adapter.capabilities, rows.length, page, cursor);
     const query: Query<TRow> = {
       range,
       filter: filter.expr,
@@ -58,7 +50,7 @@ export const materialiseSelection = async <TRow>(
       ...(params ? { params } : {}),
       ...(filter.computedColumns.length > 0 ? { computedColumns: filter.computedColumns } : {}),
     };
-    const result: AdapterResult<{ rows: readonly TRow[]; done: boolean }> = await host.aux(
+    const result: AdapterResult<{ rows: readonly TRow[]; done: boolean }> = await host.fetch.aux(
       "materialise",
       "interactive",
       abort,
@@ -90,10 +82,13 @@ export const materialiseSelection = async <TRow>(
   host.noteAux(rows, since);
   if (selection.include.size > 0) {
     const returned = new Set(rows.map((row) => api.getRowId(row)));
-    host.prune(
-      selection,
-      [...selection.include.keys()].filter((id) => !returned.has(id)),
-    );
+    // Ids that were deselected meanwhile are not reported.
+    const { include } = api.getSelection();
+    const ids = [...selection.include.keys()].filter((id) => !returned.has(id) && include.has(id));
+    if (ids.length > 0) {
+      api.setSelection(removeIds(api.getSelection(), ids));
+      host.ctx.events.selectionPruned.emit({ ids });
+    }
   }
   return { status: "ready", rows };
 };

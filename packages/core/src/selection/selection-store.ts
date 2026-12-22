@@ -10,7 +10,7 @@
  */
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { ExportRequest } from "../adapter/export-request";
-import type { GroupClause, Range } from "../adapter/query";
+import type { GroupClause } from "../adapter/query";
 import type { Precision } from "../adapter/selection-filter";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import type { GridFetchScheduler } from "../fetch/fetch-scheduler";
@@ -55,10 +55,10 @@ import {
   type SerializedSelection,
 } from "./sel";
 import type { GridStateSelection } from "./selection";
-import { registerSelectionHost } from "./selection-host";
+import { pageRange, registerSelectionHost } from "./selection-host";
 
-/** Delay before the exact re-count (§8.4.6). */
-const RECOUNT_DELAY_MS = 150;
+/** Delay before the requests of the selection (§8.4.6). */
+const ASK_DELAY_MS = 150;
 /** Ids per `aux:resolve-paths` request (the server `maxIdIn`). */
 const IDS_PER_REQUEST = 500;
 
@@ -90,7 +90,7 @@ export interface SelectionStoreDeps<TRow> {
     GridFetchScheduler<TRow>,
     "aux" | "cache" | "groupedTotal" | "isOutdated" | "matches"
   >;
-  readonly groupTree: Pick<GroupTreeController<TRow>, "isListed" | "nodeOf" | "tree">;
+  readonly groupTree: Pick<GroupTreeController<TRow>, "isListed" | "renderRow" | "tree">;
   readonly projection: { row(rowId: string): TRow | undefined };
   readonly tasks: TaskScope;
   /** `lifecycle` error unless the grid is running. */
@@ -139,7 +139,8 @@ const createSelectionStore = <TRow>(
   /** The server's count of exactly this selection. */
   let recount: { readonly selection: Selection<TRow>; readonly value: number } | undefined;
   let requests = new AbortController();
-  let counting: AbortSignal | undefined;
+  /** The requests of this signal are on their way. */
+  let asking: AbortSignal | undefined;
   let cancelTimer: (() => void) | undefined;
 
   const get = (): Selection<TRow> => store.getSnapshot().selection;
@@ -206,16 +207,14 @@ const createSelectionStore = <TRow>(
     if (recount?.selection === current) recount = { ...recount, selection: next };
     store.mutate((s) => void (s.selection = next));
   };
-  /** Records where these ids are now: a row may have moved to another group. */
-  const place = (ids: Iterable<string>, pathFor: (id: string) => PathKey | null = pathOf): void => {
+  /** Records where ids are now: a row may have moved to another group. */
+  const place = (found: readonly (readonly [string, PathKey | null])[]): void => {
     const { include, exclude } = get();
-    const moved = new Map<string, PathKey>();
-    for (const id of ids) {
-      const path = pathFor(id);
-      if (path !== null && path !== (include.get(id) ?? exclude.get(id))) moved.set(id, path);
-    }
-    if (moved.size === 0) return;
-    amend(repathIds(get(), moved));
+    const moved = found.filter(
+      ([id, path]) => path !== null && path !== (include.get(id) ?? exclude.get(id)),
+    );
+    if (moved.length === 0) return;
+    amend(repathIds(get(), new Map(moved)));
     retain();
   };
 
@@ -238,30 +237,68 @@ const createSelectionStore = <TRow>(
     return exact || result.precision !== "exact" ? result : { ...result, precision: "approximate" };
   };
 
-  /** Asks the server for the count, after a short delay, unless it is exact by then. */
-  const askCount = (): void => {
-    cancelTimer?.();
-    if (!needsMaterialisation(get())) return;
-    cancelTimer = deps.tasks.after(RECOUNT_DELAY_MS, async () => {
-      const selection = get();
-      const adapter = ctx.adapter();
-      const { signal } = requests;
-      if (!adapter.countSelection || !needsMaterialisation(selection)) return;
-      if (!ctx.isLive() || counting === signal || count().precision === "exact") return;
-      const at = version;
-      counting = signal;
-      const answer = await fetch.aux("count-selection", "aux", signal, (s) =>
-        adapter.countSelection!({ filter: toFilter(selection), signal: s }),
+  // ─── Requests ────────────────────────────────────────────────────────────────
+  const restartRequests = (): void => {
+    requests.abort();
+    requests = new AbortController();
+  };
+  const setResolving = (on: boolean): void => {
+    const selectionResolving = on || undefined;
+    if (store.getSnapshot().selectionResolving === selectionResolving) return;
+    store.update((s) => ({ ...s, selectionResolving }));
+  };
+  /** The ids whose group nothing tells. */
+  const unplaced = (): readonly string[] => {
+    const { groupBy, include, exclude } = get();
+    return [...include, ...exclude].flatMap(([id, path]) =>
+      path === null && groupBy.length > 0 && !rows.has(id) ? [id] : [],
+    );
+  };
+  const resolvePaths = async (signal: AbortSignal): Promise<void> => {
+    const adapter = ctx.adapter();
+    const ids = unplaced();
+    for (let i = 0; i < ids.length; i += IDS_PER_REQUEST) {
+      const page = ids.slice(i, i + IDS_PER_REQUEST);
+      const since = changes;
+      const range = pageRange(adapter.capabilities, 0, page.length);
+      const answer = await fetch.aux("resolve-paths", "aux", signal, (s, reason) =>
+        adapter.getRows({ filter: { kind: "id-in", ids: page }, range }, { signal: s, reason }),
       );
-      if (signal.aborted) return;
-      counting = undefined;
-      if (!answer.ok) return;
-      if (at !== version || !selectionsEqual(selection, get())) {
-        askCount();
-        return;
-      }
-      recount = { selection: get(), value: answer.value };
-      store.update((s) => ({ ...s }));
+      if (signal.aborted || !ctx.isLive()) return;
+      if (!answer.ok || answer.value.kind !== "flat") continue;
+      noteAux(answer.value.rows, since);
+      place(answer.value.rows.map((row) => [ctx.getRowId(row), pathOfRow(row)]));
+    }
+    setResolving(false);
+  };
+  const readCount = async (signal: AbortSignal): Promise<void> => {
+    const selection = get();
+    const adapter = ctx.adapter();
+    if (!adapter.countSelection || count().precision === "exact") return;
+    const at = version;
+    const answer = await fetch.aux("count-selection", "aux", signal, (s) =>
+      adapter.countSelection!({ filter: toFilter(selection), signal: s }),
+    );
+    if (signal.aborted || !answer.ok) return;
+    if (at !== version || !selectionsEqual(selection, get())) {
+      ask();
+      return;
+    }
+    recount = { selection: get(), value: answer.value };
+    store.update((s) => ({ ...s }));
+  };
+  /** Reads what nothing in the view tells, after a short delay: missing groups, an exact count. */
+  const ask = (): void => {
+    cancelTimer?.();
+    const { selectionResolving, selection } = store.getSnapshot();
+    if (!selectionResolving && !needsMaterialisation(selection)) return;
+    cancelTimer = deps.tasks.after(ASK_DELAY_MS, async () => {
+      const { signal } = requests;
+      if (!ctx.isLive() || asking === signal) return;
+      asking = signal;
+      if (store.getSnapshot().selectionResolving) await resolvePaths(signal);
+      if (!signal.aborted) await readCount(signal);
+      if (asking === signal) asking = undefined;
     });
   };
   /** Rows may have come, gone or changed groups: what was counted no longer holds. */
@@ -272,99 +309,55 @@ const createSelectionStore = <TRow>(
     rootStale = true;
   };
 
-  // ─── Paths of ids that were never loaded ─────────────────────────────────────
-  const setResolving = (on: boolean): void => {
-    if ((store.getSnapshot().selectionResolving === true) === on) return;
-    store.update(({ selectionResolving: _was, ...s }) =>
-      on ? { ...s, selectionResolving: true } : s,
-    );
-  };
-  const resolvePaths = async (): Promise<void> => {
-    const { groupBy, include, exclude } = get();
-    const ids = [...include, ...exclude].flatMap(([id, path]) =>
-      path === null && !rows.has(id) ? [id] : [],
-    );
-    const needed = groupBy.length > 0 && ids.length > 0;
-    setResolving(needed);
-    if (!needed || !ctx.isLive()) return; // start() asks again
-    const adapter = ctx.adapter();
-    const { signal } = requests;
-    const since = changes;
-    const found = new Map<string, PathKey>();
-    const pages: Promise<void>[] = [];
-    for (let i = 0; i < ids.length; i += IDS_PER_REQUEST) {
-      const page = ids.slice(i, i + IDS_PER_REQUEST);
-      const range = (
-        adapter.capabilities.pagination === "cursor"
-          ? { kind: "cursor", direction: "next", limit: page.length }
-          : { kind: "offset", offset: 0, limit: page.length }
-      ) satisfies Range;
-      const read = async (): Promise<void> => {
-        const answer = await fetch.aux("resolve-paths", "aux", signal, (s, reason) =>
-          adapter.getRows({ filter: { kind: "id-in", ids: page }, range }, { signal: s, reason }),
-        );
-        if (signal.aborted || !answer.ok || answer.value.kind !== "flat") return;
-        noteAux(answer.value.rows, since);
-        for (const row of answer.value.rows) found.set(ctx.getRowId(row), pathOfRow(row));
-      };
-      pages.push(read());
-    }
-    await Promise.all(pages);
-    if (signal.aborted || !ctx.isLive()) return;
-    place(found.keys(), (id) => found.get(id)!);
-    setResolving(false);
-  };
-
   // ─── Writing ─────────────────────────────────────────────────────────────────
-  /** `anchorId`: undefined keeps the anchor, null removes it. `known`: the view shows every row that changes. */
+  /** `known`: the view shows every row that changes. */
   const write = (
     next: Selection<TRow>,
     source: Source,
-    anchorId?: string | null,
+    selectionAnchorId = store.getSnapshot().selectionAnchorId,
     known = false,
   ): void => {
-    const { selection: previous, selectionAnchorId } = store.getSnapshot();
-    const anchor = anchorId === undefined ? selectionAnchorId : (anchorId ?? undefined);
+    const { selection: previous, selectionAnchorId: anchored } = store.getSnapshot();
     const same = selectionsEqual(previous, next);
-    if (same && anchor === selectionAnchorId) return;
+    if (same && selectionAnchorId === anchored) return;
     // Before the publication, so that its listeners read it.
     if (!same && known && recount?.selection === previous) {
       // The server's count moves with the rows; the same total on both sides cancels out.
       const size = (s: Selection<TRow>): number => countOf(s, 2 ** 52, 0).value;
       recount = { selection: next, value: recount.value + size(next) - size(previous) };
     }
-    store.update(({ selectionAnchorId: _was, ...s }) => ({
-      ...s,
-      selection: same ? previous : next,
-      ...(anchor !== undefined && { selectionAnchorId: anchor }),
-    }));
+    store.update((s) => ({ ...s, selection: same ? previous : next, selectionAnchorId }));
     if (same) return;
     retain();
     events.selectionChange.emit({ selection: next, previousSelection: previous, source });
   };
+  const forgetAnchor = (): void => store.mutate((s) => void (s.selectionAnchorId = undefined));
 
   const setRows = (ids: readonly string[], on: boolean, o: SelectRowsOptions = {}): void => {
     if (deps.isDestroyed() || (ids.length === 0 && !o.replace)) return;
+    if (ids.length === 0) forgetAnchor();
     const refs = ids.map((id) => ({ id, parent: pathOf(id) }));
+    const from = o.replace ? none() : get();
     write(
-      setIds(o.replace ? none() : get(), refs, on),
+      setIds(from, refs, on),
       "api",
-      o.anchorId ?? ids[ids.length - 1] ?? null,
+      o.anchorId ?? ids.at(-1),
       !o.replace && ids.every(isFresh),
     );
   };
 
+  const destroyed = (): AdapterResult<void> =>
+    err(gridError("lifecycle", "Grid has been destroyed."));
   const invalid = (message: string): AdapterResult<never> => err(gridError("validation", message));
 
   /** Under the committed scope, with the paths the grid knows. */
   const rehome = (s: Selection<TRow>): Selection<TRow> => {
     const groupBy = groupByNow();
     const all = regrouped(s, groupBy);
-    const paths = new Map<string, PathKey | null>();
-    for (const [id, path] of [...s.include, ...s.exclude]) {
-      if (path === null || all) paths.set(id, pathOf(id));
-    }
-    return repathIds({ ...s, scope: scopeNow(), groupBy }, paths);
+    const paths = [...s.include, ...s.exclude].flatMap(([id, path]) =>
+      path === null || all ? [[id, pathOf(id)] as const] : [],
+    );
+    return repathIds({ ...s, scope: scopeNow(), groupBy }, new Map(paths));
   };
 
   /** A saved selection under the committed query; `cleared` when it could not be kept. */
@@ -393,35 +386,28 @@ const createSelectionStore = <TRow>(
   };
 
   const self: ScopedSelectionStore<TRow> = {
-    get,
-    set: (next, source) => write(next, source),
     save: () => serialize(get()),
     start() {
-      requests.abort();
-      requests = new AbortController();
+      restartRequests();
       // No patch was heard while the grid did not run: what lands now tells.
       if (ctx.adapter().subscribe) self.countsStale();
-      else askCount();
-      void resolvePaths();
+      ask();
     },
     countsStale() {
       outdate();
       seen.clear();
-      askCount();
+      ask();
     },
     noteRows(landed) {
       changes += 1;
-      const ids: string[] = [];
       const selection = get();
-      for (const row of landed) {
-        const id = ctx.getRowId(row);
-        if (!has(id, selection)) continue;
-        rows.set(id, row);
-        seen.add(id);
-        ids.push(id);
+      const ours = landed.filter((row) => has(ctx.getRowId(row), selection));
+      for (const row of ours) {
+        rows.set(ctx.getRowId(row), row);
+        seen.add(ctx.getRowId(row));
       }
-      place(ids);
-      askCount();
+      place(ours.map(ctx.getRowId).map((id) => [id, pathOf(id)]));
+      ask();
     },
     noteGroups(scope, groups) {
       if (fetch.isOutdated()) return;
@@ -437,7 +423,7 @@ const createSelectionStore = <TRow>(
           ),
         ),
       );
-      askCount();
+      ask();
     },
     notePatch(patch) {
       changes += 1;
@@ -453,15 +439,11 @@ const createSelectionStore = <TRow>(
       const { rowId, kind } = patch;
       if (kind === "row-insert" || kind === "row-delete") {
         outdate();
-        if (!query.isGrouped()) askCount();
+        if (!query.isGrouped()) ask();
       }
       if (kind === "row-delete") {
-        const anchored = store.getSnapshot().selectionAnchorId === rowId;
-        write(
-          has(rowId) ? removeIds(selection, [rowId]) : selection,
-          "patch",
-          anchored ? null : undefined,
-        );
+        if (store.getSnapshot().selectionAnchorId === rowId) forgetAnchor();
+        if (has(rowId)) write(removeIds(selection, [rowId]), "patch");
       } else if (kind !== "row-move" && has(rowId)) {
         const before = rows.get(rowId);
         const row =
@@ -470,7 +452,7 @@ const createSelectionStore = <TRow>(
             : before && ({ ...before, [patch.field]: patch.value } as TRow);
         if (row === undefined) return;
         rows.set(rowId, row);
-        place([rowId], () => pathOfRow(row));
+        place([[rowId, pathOfRow(row)]]);
       }
     },
     onQueryCommitted: ({ facets }) => self.change(facets)(),
@@ -493,8 +475,8 @@ const createSelectionStore = <TRow>(
       if (changed) store.mutate((s) => void (s.selection = selection));
       else amend(selection);
       if (scoped) outdate();
-      requests.abort();
-      requests = new AbortController();
+      const moved = regrouped(previous);
+      restartRequests();
       return () => {
         retain();
         if (changed) {
@@ -502,8 +484,10 @@ const createSelectionStore = <TRow>(
           events.selectionChange.emit({ selection, previousSelection: previous, source });
         }
         if (narrowed && !restored) events.selectionNarrowed.emit({ dropped });
-        askCount();
-        void resolvePaths();
+        // An id that did not resolve is not asked for again before the grouping changes.
+        const { selectionResolving } = store.getSnapshot();
+        if (restored || moved || selectionResolving) setResolving(unplaced().length > 0);
+        ask();
       };
     },
     exportPayload() {
@@ -561,35 +545,16 @@ const createSelectionStore = <TRow>(
       selectRows: (ids, o) => setRows(ids, true, o),
       deselectRows: (ids) => setRows(ids, false),
       clearSelection() {
-        if (!deps.isDestroyed()) write(none(), "api", null);
+        self.api.selectRows([], { replace: true });
       },
     },
   };
-  const destroyed = (): AdapterResult<void> =>
-    err(gridError("lifecycle", "Grid has been destroyed."));
-
   registerSelectionHost(self.api, {
-    adapter: ctx.adapter,
-    guard: deps.guard,
-    aux: fetch.aux,
-    query: () => query.committed(),
-    dataKey: () => `${changes}|${query.rowKey()}`,
+    ...deps,
     row: rowOf,
-    groupNode(groupId) {
-      const node = groupTree.nodeOf(groupId);
-      if (!node) return undefined;
-      const current = groupTree.isListed(node.pathKey) && !fetch.isOutdated();
-      return { ...node, dataVersion: current ? version : -1 };
-    },
-    changes: () => changes,
     noteAux,
-    prune(from, missing) {
-      const current = get();
-      const ids = missing.filter((id) => from.include.has(id) && current.include.has(id));
-      if (ids.length === 0) return;
-      write(removeIds(current, ids), "api");
-      events.selectionPruned.emit({ ids });
-    },
+    changes: () => changes,
+    version: () => version,
   });
   return self;
 };

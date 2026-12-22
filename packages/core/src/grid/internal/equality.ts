@@ -1,12 +1,13 @@
 import type { AggregationClause, FilterExpr, GroupClause, SortClause } from "../../adapter/query";
-import type { ColumnFilterModel, ColumnFiltersState } from "../../filtering/column-filter-model";
-import type { Selection } from "../../selection/sel";
+import type { ColumnFiltersState } from "../../filtering/column-filter-model";
+import { needsMaterialisation, type Selection } from "../../selection/sel";
 import {
   canonicalFilterKey,
   encodeAggregations,
   encodeGroupBy,
   encodeSort,
 } from "../../query/canonical-key";
+import { deepValueEquals } from "../state-codec";
 
 /**
  * Equality helpers shared by the grid regions (P1.0: moved verbatim out of `create-grid.ts`).
@@ -18,23 +19,25 @@ import {
 // exactly when the key changes: a missing sort `nulls` equals "last", a missing group
 // `direction` equals "asc", aggregation `by` is normalised and aggregations are order-free.
 
-export const sortClausesEqual = <TRow>(
+const clausesEqual =
+  <C>(encode: (clauses: readonly C[]) => string) =>
+  (a: readonly C[] | undefined, b: readonly C[] | undefined): boolean =>
+    a === b || (!!a && !!b && a.length === b.length && encode(a) === encode(b));
+
+export const sortClausesEqual: <TRow>(
   a: readonly SortClause<TRow>[] | undefined,
   b: readonly SortClause<TRow>[] | undefined,
-): boolean => {
-  if (a === b) return true;
-  if (!a || !b) return a === b;
-  return a.length === b.length && encodeSort(a) === encodeSort(b);
-};
+) => boolean = /* @__PURE__ */ clausesEqual(encodeSort);
 
-export const groupClausesEqual = <TRow>(
+export const groupClausesEqual: <TRow>(
   a: readonly GroupClause<TRow>[] | undefined,
   b: readonly GroupClause<TRow>[] | undefined,
-): boolean => {
-  if (a === b) return true;
-  if (!a || !b) return a === b;
-  return a.length === b.length && encodeGroupBy(a) === encodeGroupBy(b);
-};
+) => boolean = /* @__PURE__ */ clausesEqual(encodeGroupBy);
+
+export const aggregationClausesEqual: <TRow>(
+  a: readonly AggregationClause<TRow>[] | undefined,
+  b: readonly AggregationClause<TRow>[] | undefined,
+) => boolean = /* @__PURE__ */ clausesEqual(encodeAggregations);
 
 export const groupClausesPrefix = <TRow>(
   prefix: readonly GroupClause<TRow>[] | undefined,
@@ -44,72 +47,18 @@ export const groupClausesPrefix = <TRow>(
   return prefix.every((clause, index) => clauses[index]?.field === clause.field);
 };
 
-export const aggregationClausesEqual = <TRow>(
-  a: readonly AggregationClause<TRow>[] | undefined,
-  b: readonly AggregationClause<TRow>[] | undefined,
-): boolean => {
-  if (a === b) return true;
-  if (!a || !b) return a === b;
-  return a.length === b.length && encodeAggregations(a) === encodeAggregations(b);
-};
-
 export const stringArraysEqual = (a: readonly string[], b: readonly string[]): boolean => {
   if (a === b) return true;
   if (a.length !== b.length) return false;
   return a.every((value, index) => value === b[index]);
 };
 
-export const uniqueStrings = (values: readonly string[]): string[] => {
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const value of values) {
-    if (seen.has(value)) continue;
-    seen.add(value);
-    result.push(value);
-  }
-  return result;
-};
-
-export const columnFilterModelsEqual = (
-  a: ColumnFilterModel | undefined,
-  b: ColumnFilterModel | undefined,
-): boolean => {
-  if (a === b) return true;
-  if (!a || !b || a.op !== b.op) return false;
-  if ("values" in a || "values" in b) {
-    if (!("values" in a) || !("values" in b) || a.values.length !== b.values.length) return false;
-    return a.values.every((value, index) => Object.is(value, b.values[index]));
-  }
-  if ("value" in a || "value" in b) {
-    if (!("value" in a) || !("value" in b)) return false;
-    const leftValue = a.value;
-    const rightValue = b.value;
-    if (Array.isArray(leftValue) || Array.isArray(rightValue)) {
-      return (
-        Array.isArray(leftValue) &&
-        Array.isArray(rightValue) &&
-        leftValue.length === rightValue.length &&
-        leftValue.every((value, index) => Object.is(value, rightValue[index]))
-      );
-    }
-    return Object.is(leftValue, rightValue);
-  }
-  // Nullary operators (`isNull` / `isNotNull`) are equal once the op matches.
-  return true;
-};
+export const uniqueStrings = (values: readonly string[]): string[] => [...new Set(values)];
 
 export const columnFiltersEqual = (
   a: ColumnFiltersState | undefined,
   b: ColumnFiltersState | undefined,
-): boolean => {
-  if (a === b) return true;
-  const left = a ?? {};
-  const right = b ?? {};
-  const leftKeys = Object.keys(left);
-  const rightKeys = Object.keys(right);
-  if (leftKeys.length !== rightKeys.length) return false;
-  return leftKeys.every((key) => columnFilterModelsEqual(left[key], right[key]));
-};
+): boolean => deepValueEquals(a ?? {}, b ?? {});
 
 /**
  * The one definition of "same filter" (query change detection, the all-matching ingress
@@ -129,23 +78,20 @@ export const filtersCanonicallyEqual = <TRow>(
   return left.ok && right.ok && left.value === right.value;
 };
 
-const sameKeys = (a: ReadonlyMap<string, unknown>, b: ReadonlyMap<string, unknown>): boolean => {
-  if (a === b) return true;
-  if (a.size !== b.size) return false;
-  for (const key of a.keys()) if (!b.has(key)) return false;
-  return true;
-};
+const sameEntries = <V>(
+  a: ReadonlyMap<string, V>,
+  b: ReadonlyMap<string, V>,
+  same: (x: V, y: V) => boolean = () => true,
+): boolean =>
+  a === b ||
+  (a.size === b.size && [...a].every(([key, x]) => b.has(key) && same(x, b.get(key) as V)));
 
 /** The same rows are selected in the same way; recorded paths and counts may differ. */
-export const selectionsEqual = <TRow>(a: Selection<TRow>, b: Selection<TRow>): boolean => {
-  if (a === b) return true;
-  if (a.base !== b.base || !sameKeys(a.include, b.include) || !sameKeys(a.exclude, b.exclude)) {
-    return false;
-  }
-  if (!sameKeys(a.rules, b.rules) || a.range !== b.range) return false;
-  for (const [key, rule] of a.rules) if (rule.mode !== b.rules.get(key)?.mode) return false;
-  return (
-    (a.base === "none" && a.rules.size === 0) ||
-    filtersCanonicallyEqual(a.scope.filter, b.scope.filter)
-  );
-};
+export const selectionsEqual = <TRow>(a: Selection<TRow>, b: Selection<TRow>): boolean =>
+  a === b ||
+  (a.base === b.base &&
+    a.range === b.range &&
+    sameEntries(a.include, b.include) &&
+    sameEntries(a.exclude, b.exclude) &&
+    sameEntries(a.rules, b.rules, (x, y) => x.mode === y.mode) &&
+    (!needsMaterialisation(a) || filtersCanonicallyEqual(a.scope.filter, b.scope.filter)));

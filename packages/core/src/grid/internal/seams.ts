@@ -298,8 +298,6 @@ export type SelectionApiKeys =
   | "clearSelection";
 
 export interface SelectionStore<TRow> extends ApiFragment<TRow, SelectionApiKeys> {
-  get(): Selection<TRow>;
-  set(s: Selection<TRow>, source: SelectionChangeEvent<TRow>["source"]): void;
   onQueryCommitted(c: QueryCommit): void;
 }
 

@@ -28,8 +28,6 @@ export const noSelection: SelectionModel = {
       };
     }
     return {
-      get: nothingSelected,
-      set: nothing,
       save: () => EMPTY_SELECTION_STATE,
       start: nothing,
       countsStale: nothing,

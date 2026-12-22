@@ -1,15 +1,15 @@
 /**
- * What the grid exposes to the selection services that live outside `GridApi` (`materialise.ts`,
+ * What a selecting grid offers to the selection functions that live outside `GridApi` (`materialise.ts`,
  * `selection-summary.ts`, `group-selection.ts`), so that a grid that does not use them does not
  * bundle them.
  */
-import type { Adapter } from "../adapter/adapter";
+import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
-import type { Query } from "../adapter/query";
+import type { Range } from "../adapter/query";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchPriority } from "../fetch/request-scheduler";
 import type { GridApi } from "../grid/grid-api";
-import type { Selection, SelectionGroupNode } from "./sel";
+import type { SelectionStoreDeps } from "./selection-store";
 
 export type AuxOp = Extract<FetchReason, { kind: "aux" }>["op"];
 
@@ -21,26 +21,27 @@ export type AuxRequest = <T>(
   run: (signal: AbortSignal, reason: FetchReason) => Promise<AdapterResult<T>>,
 ) => Promise<AdapterResult<T>>;
 
-export interface SelectionHost<TRow> {
-  adapter(): Adapter<TRow>;
-  /** `lifecycle` error unless the grid is running. */
-  guard(operation: string): AdapterResult<void> | undefined;
-  readonly aux: AuxRequest;
-  /** The committed view query without its range. */
-  query(): Omit<Query<TRow>, "range">;
-  /** Changes with the query and with the data: what a cached answer is valid for. */
-  dataKey(): string;
+export interface SelectionHost<TRow> extends SelectionStoreDeps<TRow> {
   /** The retained or resident row of a selected id. */
   row(rowId: string): TRow | undefined;
-  /** The group tree node of a loaded group row. */
-  groupNode(groupId: string): SelectionGroupNode | undefined;
   /** Counts the refreshes, answers and patches; see `noteAux`. */
   changes(): number;
-  /** Rows of a request sent at `since`: refreshes the retained ones that did not change after it. */
+  /** The data generation, see `GroupRule.dataVersion`. */
+  version(): number;
+  /** Rows of a request sent at `since`: refreshes the retained ones, unless anything changed since. */
   noteAux(rows: readonly TRow[], since: number): void;
-  /** Drops ids that no longer exist from `from`'s include set and emits `selectionPruned`. */
-  prune(from: Selection<TRow>, missing: readonly string[]): void;
 }
+
+/** `limit` rows from `offset`, or after `cursor` when the adapter pages with cursors. */
+export const pageRange = (
+  { pagination }: Pick<AdapterCapabilities, "pagination">,
+  offset: number,
+  limit: number,
+  cursor?: string,
+): Range =>
+  pagination === "cursor"
+    ? { kind: "cursor", direction: "next", limit, ...(cursor !== undefined && { cursor }) }
+    : { kind: "offset", offset, limit };
 
 /** Keyed by the selection's own method, which every copy of the api carries. */
 const hosts = /* @__PURE__ */ new WeakMap<object, SelectionHost<unknown>>();
