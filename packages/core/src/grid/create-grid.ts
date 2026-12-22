@@ -19,6 +19,7 @@ import type { GridContext, LiveController, ResetKind } from "./internal/seams";
 import type { CreateGridOptions, GridApi } from "./grid-api";
 import type { GridSnapshot } from "./grid-snapshot";
 import { migrateGridState } from "./grid-state";
+import { deepValueEquals } from "./state-codec";
 import { createGridExport } from "../export/grid-export";
 import { createFetchScheduler } from "../fetch/fetch-scheduler";
 import { resolveBlockCachePolicy } from "../fetch/block-cache";
@@ -222,7 +223,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       entryRenderRows: (entry) => projection.entryRenderRows(entry),
       refresh: () => projection.refresh(),
       republish: () => projection.republish(),
+      row: (rowId) => projection.row(rowId),
     },
+    rowReplaced: (rowId, previous, next) => rowReplaced(rowId, previous, next),
     groupTree: { prune: () => groupTree.prune() },
     resetForRefetch: (kind) => {
       resetData(kind);
@@ -290,6 +293,22 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const initialColumnFilters = query.columnFilters();
   if (initialColumnFilters !== undefined) initialSnapshot.columnFilters = initialColumnFilters;
   const store = createGridStore<TRow>({ initial: initialSnapshot, scheduler });
+
+  /**
+   * A refresh answered a loaded row again. Notifies the cells whose value changed, then the row (its
+   * host cells are written from the row channel). Identical data, compared by value, notifies nothing.
+   */
+  const rowReplaced = (rowId: string, previous: TRow, next: TRow): void => {
+    const before = previous as Record<string, unknown>;
+    const after = next as Record<string, unknown>;
+    let changed = false;
+    for (const field of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      if (deepValueEquals(before[field], after[field])) continue;
+      changed = true;
+      store.notifyCell(rowId, field);
+    }
+    if (changed) store.notifyRow(rowId);
+  };
 
   const groupTree = createLegacyGroupTree<TRow>({
     ctx,

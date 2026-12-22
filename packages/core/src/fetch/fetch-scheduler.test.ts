@@ -57,6 +57,7 @@ const setup = () => {
   let visible = { firstIndex: 0, lastIndex: 49, firstVisibleIndex: 0, lastVisibleIndex: 9 };
   const snapshot = {
     queryState: { kind: "loading", viewQueryKey: "k1" },
+    rows: [],
     viewport: {
       scrollTop: 0,
       scrollLeft: 0,
@@ -81,8 +82,10 @@ const setup = () => {
       entryRenderRows: () => [],
       refresh: () => {},
       republish: () => {},
+      row: () => undefined,
     } as unknown as LegacyProjection<Row>,
     groupTree: { prune: () => {} },
+    rowReplaced: () => {},
     resetForRefetch: (kind) => fetch.reset(kind),
     isDestroyed: () => false,
     options: {

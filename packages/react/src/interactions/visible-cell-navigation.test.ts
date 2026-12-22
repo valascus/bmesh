@@ -59,8 +59,12 @@ describe("visible cell navigation", () => {
   it("never targets a placeholder row", () => {
     const row = (id: string) => ({ kind: "data" as const, rowId: id, row: { id } });
     const withHole = snapshot({
-      rows: [row("r1"), { kind: "placeholder", rowId: "placeholder:1" }, row("r3")],
-      rowIdByIndex: ["r1", "placeholder:1", "r3"],
+      rows: [
+        row("r1"),
+        { kind: "placeholder", rowId: "root#1", level: 0, state: "loading" },
+        row("r3"),
+      ],
+      rowIdByIndex: ["r1", "root#1", "r3"],
     });
     expect(
       getVisibleCellNavigationTarget(

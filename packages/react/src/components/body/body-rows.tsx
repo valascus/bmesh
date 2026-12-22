@@ -341,7 +341,7 @@ const BodyRowsImpl = <TRow,>({
           key={row.rowId}
           aria-hidden="true"
           className="bmesh-row-positioner"
-          data-bmesh-placeholder-row=""
+          data-bmesh-placeholder-row={row.state}
           style={{ height, transform: `translateY(${top}px)` }}
         >
           <div className="bmesh-loading-skeleton-row" style={{ blockSize: height }} />

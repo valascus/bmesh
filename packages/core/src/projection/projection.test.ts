@@ -144,7 +144,7 @@ const oracle = (
     if (start > visible.lastIndex) break;
     if (start > cursor && ids.length === 0) startOffset = offsetOf(cursor);
     while (cursor < start) {
-      ids.push(`placeholder:${cursor}`);
+      ids.push(`root#${cursor - (start - entry.startIndex)}`);
       cursor += 1;
     }
     const offset = cursor - start;

@@ -181,8 +181,10 @@ export interface FetchSchedulerDeps<TRow> {
   readonly viewport: Pick<ViewportController<TRow>, "withLive" | "planRange" | "publishPending">;
   readonly projection: Pick<
     LegacyProjection<TRow>,
-    "scrollExtent" | "setAdapterPinned" | "entryRenderRows" | "refresh" | "republish"
+    "scrollExtent" | "setAdapterPinned" | "entryRenderRows" | "refresh" | "republish" | "row"
   >;
+  /** A landing answered a loaded flat row again: notifies the cells and the row that changed. */
+  rowReplaced(rowId: string, previous: TRow, next: TRow): void;
   readonly groupTree: { prune(): void };
   /**
    * The coordinated data reset of an invalidate / refresh (`resetData(kind)` plus the store's
@@ -408,6 +410,48 @@ export const createFetchScheduler = <TRow>(
     projection.setAdapterPinned(response);
   };
 
+  // Mounted cells take their text from the cell and row channels, not from the window: a row that
+  // keeps its id is repainted only when it is notified.
+  /** Rows the landing in progress brings, by id. */
+  const landed = new Set<string>();
+  /** The rows on screen when a reset dropped the row maps; compared once new rows are here. */
+  let paintedAtReset = new Map<string, TRow>();
+  const rememberPainted = (): void => {
+    const snap = store.getSnapshot();
+    const painted = new Map<string, TRow>();
+    // The row map first: a live patch changes it without publishing a snapshot.
+    for (const row of snap.rows) {
+      if (row.kind !== "data") continue;
+      const { rowId } = row;
+      painted.set(rowId, projection.row(rowId) ?? paintedAtReset.get(rowId) ?? row.row);
+    }
+    const focused = snap.focusedCell?.rowId;
+    const retained = focused === undefined ? undefined : projection.row(focused);
+    if (focused !== undefined && retained !== undefined) painted.set(focused, retained);
+    paintedAtReset = painted;
+  };
+  /**
+   * Rebuilds the row maps from the cache and publishes the window, then notifies the rows that
+   * hold other values than the ones on screen.
+   */
+  const publishRows = (publish: () => void): void => {
+    const previous = paintedAtReset;
+    paintedAtReset = new Map();
+    for (const rowId of landed) {
+      const row = projection.row(rowId);
+      if (row !== undefined) previous.set(rowId, row);
+    }
+    landed.clear();
+    projection.refresh();
+    publish();
+    for (const [rowId, before] of previous) {
+      const next = projection.row(rowId);
+      if (next !== undefined && next !== before) deps.rowReplaced(rowId, before, next);
+      // Not here yet: another block of the window may still bring it.
+      else if (next === undefined) paintedAtReset.set(rowId, before);
+    }
+  };
+
   /** Frees the rows of old queries: only the current key and the block cache's `lastGood` stay. */
   const pruneOldKeys = (viewKey: string): void => {
     for (const key of new Set([...rowCache.viewKeys(), ...totalsByKey.keys()])) {
@@ -563,9 +607,11 @@ export const createFetchScheduler = <TRow>(
       rowCache.commitSuccess(viewKey, rangeKey, successData);
       if (response.kind === "grouped") deps.groupTree.prune();
       else pruneOldKeys(viewKey);
-      projection.refresh();
-      store.dispatch({ kind: "visible-range-success", viewQueryKey: viewKey, fetchedAt });
-      projection.republish();
+      if (response.kind === "flat") for (const row of response.rows) landed.add(ctx.getRowId(row));
+      publishRows(() => {
+        store.dispatch({ kind: "visible-range-success", viewQueryKey: viewKey, fetchedAt });
+        projection.republish();
+      });
       onApplied?.();
     });
   };
@@ -693,17 +739,18 @@ export const createFetchScheduler = <TRow>(
     dropPastEnd(viewKey);
     pruneOldKeys(viewKey);
     retryAttempt = 0;
-    projection.refresh();
-    // INV-15: an off-window success does not clear a window that failed with nothing on screen.
-    if (lastVisible === undefined || !windowFailedWithoutRows(viewKey, lastVisible)) {
-      store.dispatch({
-        kind: "visible-range-success",
-        viewQueryKey: viewKey,
-        fetchedAt: ctx.scheduler.now(),
-      });
-      syncWindowError(viewKey);
-    }
-    projection.republish();
+    publishRows(() => {
+      // INV-15: an off-window success does not clear a window that failed with nothing on screen.
+      if (lastVisible === undefined || !windowFailedWithoutRows(viewKey, lastVisible)) {
+        store.dispatch({
+          kind: "visible-range-success",
+          viewQueryKey: viewKey,
+          fetchedAt: ctx.scheduler.now(),
+        });
+        syncWindowError(viewKey);
+      }
+      projection.republish();
+    });
     const total = knownTotal(viewKey);
     // The total moved: the window may cover rows it did not before. Plans fetch missing blocks only.
     if (publishedTotal?.viewKey === viewKey && publishedTotal.total !== total) {
@@ -833,6 +880,7 @@ export const createFetchScheduler = <TRow>(
           if (blockCache.resolve(key, epoch, slice) !== "applied") return;
           const rangeKey = blockRangeKey(b);
           const rowIdByIndex = slice.map((r) => ctx.getRowId(r));
+          for (const rowId of rowIdByIndex) landed.add(rowId);
           makeRoom(
             rowCache,
             viewKey,
@@ -1108,14 +1156,15 @@ export const createFetchScheduler = <TRow>(
         // An undone query change: the reset dropped the row maps and the pinned bands.
         const pinned = totalsOf(viewKey).pinned;
         if (pinned) projection.setAdapterPinned({ kind: "flat", rows: [], ...pinned });
-        projection.refresh();
-        store.dispatch({
-          kind: "visible-range-success",
-          viewQueryKey: viewKey,
-          fetchedAt: ctx.scheduler.now(),
+        publishRows(() => {
+          store.dispatch({
+            kind: "visible-range-success",
+            viewQueryKey: viewKey,
+            fetchedAt: ctx.scheduler.now(),
+          });
+          projection.republish();
         });
-      }
-      projection.republish();
+      } else projection.republish();
     } else {
       viewport.publishPending();
     }
@@ -1305,6 +1354,7 @@ export const createFetchScheduler = <TRow>(
 
   const reset = (kind: ResetKind): void => {
     const viewKey = query.rowKey();
+    rememberPainted();
     if (kind !== "adapter-swap") abortInFlight();
     forgetWindow();
     if (kind === "adapter-swap") totalsByKey.clear();

@@ -11,4 +11,5 @@ Fixes blank, stuck and miscounted grids in block-aligned fetching:
 - Undoing a sort or filter keeps the total and the rows. Rows of old queries are freed.
 - Live inserts, deletes and moves change the loaded rows and the total in place, without emptying the window, and the affected window blocks are fetched again.
 - Calling `refresh()` faster than the server answers still updates the grid. A sort or refresh during a scroll is fetched at once. Revalidated blocks appear together, without a repeated row.
+- Rows that keep their id but come back with other values are repainted after a refresh, retry, reset or live refetch. Only the changed cells and their rows are notified; identical data renders nothing.
 - `api.retry()` covers every block of the failed request.

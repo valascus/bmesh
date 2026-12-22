@@ -31,7 +31,6 @@ import { computeTotalForScrollExtent } from "../grid/range-planner";
 import {
   computeRenderRowMetrics,
   flattenRenderRows,
-  getPlaceholderRowId,
   getRenderRowId,
   insertDetailRows,
   type RenderRow,
@@ -373,16 +372,25 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     }
   };
 
-  // One object per index, so an unchanged window keeps its row identities.
-  const placeholders = new Map<number, RenderRow<TRow>>();
-  const placeholderAt = (index: number): RenderRow<TRow> => {
-    let row = placeholders.get(index);
+  // One object per slot and state, so an unchanged window keeps its row identities.
+  const placeholders = new Map<string, RenderRow<TRow>>();
+  const placeholderAt = (offset: number, state: "loading" | "error"): RenderRow<TRow> => {
+    const key = `${state}#${offset}`;
+    let row = placeholders.get(key);
     if (!row) {
       if (placeholders.size >= 1_000) placeholders.clear();
-      row = { kind: "placeholder", rowId: getPlaceholderRowId(index) };
-      placeholders.set(index, row);
+      row = { kind: "placeholder", rowId: `root#${offset}`, level: 0, state };
+      placeholders.set(key, row);
     }
     return row;
+  };
+  const hasFailed = (offset: number): boolean => {
+    let failed = false;
+    cache.forEach(query.rowKey(), (_key, { state, range }) => {
+      if (state !== "error" || range.kind !== "offset") return;
+      if (offset >= range.offset && offset < range.offset + range.limit) failed = true;
+    });
+    return failed;
   };
 
   /**
@@ -396,13 +404,16 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     const rowIds: string[] = [];
     let cursor = window.firstIndex;
     const fillsHoles = fetch.plannerMode === "random-access" && !query.isGrouped();
-    walkEntries((_entry, entryRows, start) => {
+    walkEntries((entry, entryRows, start) => {
       const end = start + entryRows.length - 1;
       if (end < cursor) return true;
       if (start > cursor) {
         if (!fillsHoles || start > window.lastIndex) return false;
+        // Detail rows before the hole shift projected indices away from server offsets.
+        const shift = start - entry.startIndex;
         for (; cursor < start; cursor += 1) {
-          const hole = placeholderAt(cursor);
+          const offset = cursor - shift;
+          const hole = placeholderAt(offset, hasFailed(offset) ? "error" : "loading");
           rows.push(hole);
           rowIds.push(hole.rowId);
         }

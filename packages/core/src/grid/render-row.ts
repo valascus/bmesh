@@ -29,13 +29,16 @@ export type DetailRenderRow<TRow> = {
 };
 
 /**
- * A row position of the window whose block is not loaded (its request failed or is in flight)
- * while rows after it are. It only keeps those rows at their own offsets: it has no data, is not
- * selectable or focusable, and `getRow(rowId)` is `undefined`.
+ * A slot whose block is not loaded: its position is known, its content is not. `rowId` is
+ * `${scope}#${offset}` (E-45). It is not selectable and has no row data.
  */
 export type PlaceholderRenderRow = {
   kind: "placeholder";
   rowId: string;
+  /** 0-based hierarchy depth. */
+  level: number;
+  /** `"error"`: the block failed and waits for `api.retry()`; it is never retried on its own. */
+  state: "loading" | "error";
 };
 
 export type RenderRow<TRow> =
@@ -47,8 +50,6 @@ export type RenderRow<TRow> =
 export type RenderRowHeightGetter<TRow> = (row: RenderRow<TRow>) => number;
 
 export const getRenderRowId = <TRow>(row: RenderRow<TRow>): string => row.rowId;
-
-export const getPlaceholderRowId = (index: number): string => `placeholder:${index}`;
 
 export const getDetailRowId = (parentRowId: string): string => `detail:${parentRowId}`;
 

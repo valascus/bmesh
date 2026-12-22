@@ -58,7 +58,7 @@ other blocks that failed in the same request (a failed read-ahead needs one retr
 An adapter whose `getRows` promise rejects is treated as a failed request with a `network` error.
 
 When a failed or loading block sits above loaded rows in the window, `snapshot.rows` holds a
-`PlaceholderRenderRow` (`{ kind: "placeholder", rowId }`) for each missing position, so the loaded
+`PlaceholderRenderRow` (`{ kind: "placeholder", rowId, level, state }`, `state` is `"loading"` or `"error"`) for each missing position, so the loaded
 rows keep their place. A placeholder has no data: `getRow(rowId)` is `undefined`, and `<BMesh>`
 draws it as a skeleton line that is hidden from assistive technology. Code that reads
 `snapshot.rows` should check `row.kind`.

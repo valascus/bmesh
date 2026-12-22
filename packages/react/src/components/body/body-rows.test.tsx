@@ -305,8 +305,8 @@ describe("<BodyRows>", () => {
     const base = makeSnapshot({ id: "r1", amount: 10, status: "open" }, 4);
     const snapshot: GridSnapshot<Row> = {
       ...base,
-      rows: [{ kind: "placeholder", rowId: "placeholder:4" }, ...base.rows],
-      rowIdByIndex: ["placeholder:4", "r1"],
+      rows: [{ kind: "placeholder", rowId: "root#4", level: 0, state: "loading" }, ...base.rows],
+      rowIdByIndex: ["root#4", "r1"],
     };
     const api = {
       subscribe: () => () => {},

@@ -47,7 +47,7 @@ describe("P3 review: failed and aborted requests", () => {
     const snap = h.grid.getSnapshot();
     expect(snap.queryState).toMatchObject({ kind: "success", blockError: { kind: "network" } });
     const hole = snap.rows[2_045 - snap.rowsStartIndex];
-    expect(hole?.kind).toBe("placeholder");
+    expect(hole).toEqual({ kind: "placeholder", rowId: "root#2045", level: 0, state: "error" });
     // A placeholder is not a row: nothing loaded, nothing to look up.
     expect(h.grid.getRow(hole!.rowId)).toBeUndefined();
     expect(h.grid.getLoadedRowIds()).not.toContain(hole!.rowId);
