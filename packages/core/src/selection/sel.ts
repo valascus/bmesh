@@ -295,7 +295,7 @@ type Expr<TRow> = FilterExpr<TRow> | boolean;
 /** `and` drops `true` and stops at `false`; `or` is its mirror image. */
 const join =
   (kind: "and" | "or") =>
-  <TRow>(...parts: readonly Expr<TRow>[]): Expr<TRow> => {
+  <TRow>(parts: readonly Expr<TRow>[]): Expr<TRow> => {
     const neutral = kind === "and";
     if (parts.includes(!neutral)) return !neutral;
     const children = parts.filter((part): part is FilterExpr<TRow> => typeof part !== "boolean");
@@ -630,9 +630,9 @@ export const toFilter = <TRow>(s: Selection<TRow>): SelectionFilter<TRow> => {
       const rule = s.rules.get(key)!;
       const inner = describe(rule.mode, key, rule.path.length);
       const own = rule.path.slice(depth).map((p) => predicate<TRow>(p.field, "eq", p.value));
-      terms.push(andX(...own, mode === "all" ? notX(inner) : inner));
+      terms.push(andX([...own, mode === "all" ? notX(inner) : inner]));
     }
-    return mode === "all" ? notX(orX(...terms)) : orX(...terms);
+    return mode === "all" ? notX(orX(terms)) : orX(terms);
   };
   const excludeIds = sortedKeys(s.exclude);
   const includeIds = sortedKeys(s.include);
@@ -1018,7 +1018,7 @@ export const unionSelections = <TRow>(
   }
   return {
     kind: "filter",
-    expr: toFilterExpr(orX(asFilter(a), asFilter(b))),
+    expr: toFilterExpr(orX([asFilter(a), asFilter(b)])),
     computedColumns: [...columns.keys()]
       .sort()
       .map((id) => columns.get(id) as ComputedColumnRequest),
