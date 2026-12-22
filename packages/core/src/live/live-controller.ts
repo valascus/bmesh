@@ -40,6 +40,8 @@ export interface LiveControllerDeps<TRow> {
     notifyCell(rowId: string, columnId: string): void;
     notifyRow(rowId: string): void;
   };
+  /** A value patch changed a loaded row. */
+  readonly rowPatched?: ((rowId: string, row: TRow) => void) | undefined;
   /** Applies a `group-update`; false when the group is not loaded. */
   updateGroup(patch: Extract<LivePatch<TRow>, { kind: "group-update" }>): boolean;
   /** Full invalidate + refetch of the current view (grouped patches, adapter invalidations). */
@@ -132,6 +134,7 @@ export const createLiveController = <TRow>(
         }
       }
       store.notifyRow(rowId);
+      deps.rowPatched?.(rowId, row);
       return;
     }
 

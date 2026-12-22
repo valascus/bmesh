@@ -53,6 +53,8 @@ export interface KeyContext {
   /** Group row: expanded. Data row: detail expanded. */
   readonly expanded: boolean;
   /** Data row: a detail row can be toggled. */
+  /** The active cell holds a child-rows chevron. */
+  readonly treeToggle?: boolean;
   readonly hasDetail: boolean;
   /** Group/child row: it sits inside a group. */
   readonly hasParentGroup: boolean;
@@ -88,6 +90,7 @@ export type GridCommand =
   | { readonly type: "edit"; readonly trigger: "enter" | "f2" }
   | { readonly type: "enter-widget" }
   | { readonly type: "exit-widget" }
+  | { readonly type: "toggle-children" }
   | { readonly type: "open-row" }
   | { readonly type: "run-control" }
   | { readonly type: "copy" }
@@ -189,6 +192,15 @@ const resolveBody = (ctx: KeyContext, chord: KeyChord, key: string): GridCommand
   const kind = ctx.rowKind;
   if (isNavigationKey(key)) {
     if (chord.alt) return NONE;
+    // Child rows: Right expands and Left collapses on the chevron cell; Left on a line goes up.
+    if (!chord.shift && !chord.mod) {
+      if (ctx.treeToggle && key === (ctx.expanded ? "ArrowLeft" : "ArrowRight")) {
+        return { type: "toggle-children" };
+      }
+      if (kind === "child" && ctx.hasParentGroup && key === "ArrowLeft") {
+        return { type: "focus-parent-group" };
+      }
+    }
     // Group rows: Left collapses (or moves to the parent), Right expands.
     if (kind === "group" && !chord.shift && !chord.mod) {
       if (key === "ArrowRight") return ctx.expanded ? NOOP : { type: "expand-group" };
@@ -218,6 +230,7 @@ const resolveBody = (ctx: KeyContext, chord: KeyChord, key: string): GridCommand
       if (kind === "group") return chord.shift ? NOOP : { type: "toggle-group" };
       if (chord.shift) return kind === "data" ? { type: "range-from-anchor" } : NOOP;
       if (kind === "data" && ctx.editable) return { type: "edit", trigger: "enter" };
+      if (ctx.treeToggle) return { type: "toggle-children" };
       if (ctx.innerControls > 0) return { type: "enter-widget" };
       return { type: "open-row" };
     }

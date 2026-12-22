@@ -62,6 +62,8 @@ export interface ViewportControllerDeps<TRow> {
     geometry(snap: GridSnapshot<TRow>): { count: number; overrides: ReadonlyMap<number, number> };
     /** Rows can move or appear above the viewport (grouped views): keep the anchor row by id. */
     anchorsByRow?(): boolean;
+    /** The server offsets of an index range, when child rows sit between the rows. */
+    serverRange?(range: VisibleRange): VisibleRange;
     republish(): void;
   };
   readonly fetch: () => { demand(): void };
@@ -277,7 +279,11 @@ export const createViewportController = <TRow>(
     return frame(snap.viewport, count, overrides).viewport;
   };
 
-  const planRange = (
+  const planRange: ViewportController<TRow>["planRange"] = (viewport, totalRows, prefetchRows) => {
+    const range = indexRange(viewport, totalRows, prefetchRows);
+    return deps.projection().serverRange?.(range) ?? range;
+  };
+  const indexRange = (
     viewport: ViewportState,
     totalRows: number,
     prefetchRows: number,

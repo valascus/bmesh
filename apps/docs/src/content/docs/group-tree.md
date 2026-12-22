@@ -25,6 +25,31 @@ window load. A group the user closes afterwards stays closed through refreshes a
 `getState()` saves `expandedGroups` as before. While a level is expanded by default it also has
 `expansionDefaults` and `collapsedGroups`, so a saved expand-all view opens the same way.
 
+## Child rows
+
+An adapter that implements `getChildren(parentId, { signal })` turns child (tree) rows on, for
+example the lines of a split item. A row is a parent when `adapter.childCount?.(row)`, or else
+`row.childCount`, is above 0.
+
+```ts
+const adapter = Object.assign(new InMemoryAdapter({ rows, columns, getRowId }), {
+  getChildren: async (parentId: string) => ok(linesOf(parentId)),
+});
+```
+
+- The `ChildRowsApi` part of the grid api: `toggleChildren(parentId, expanded?)`,
+  `retryChildren(parentId)`, `invalidateRow(rowId)` (drop the cached lines, and request them again
+  if the parent is expanded) and `getChildRowsState(parentId)`, which returns a `ChildRowsState`.
+- Lines are cached per parent (50 parents; expanded parents are never dropped). Sort and filter
+  changes keep them. A refresh or invalidate requests the expanded ones again.
+- Lines are `ChildRenderRow`s (`kind: "child"`) under the parent; a parent's data row has
+  `tree: TreeInfo`. Lines are not selected, summed, counted or exported. They sit inside the
+  parent's slot, so block ranges stay in server offsets and the row in view stays put.
+- In React the first non-system column gets the chevron. Right and Left on that cell expand and
+  collapse, Enter toggles, and Left on a line goes to its parent. A status row shows loading, "No
+  lines" or the error with "Try again"; `renderChildRowsStatus` replaces the loading and error
+  content.
+
 ## Group rows
 
 A group row has one label cell that spans the columns, plus one cell for each column that has an

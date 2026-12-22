@@ -21,7 +21,12 @@ import type {
   GroupTree,
   QueryController,
 } from "../grid/internal/seams";
-import { getDetailRowId, type GroupRenderRow, type RenderRow } from "../grid/render-row";
+import {
+  getDetailRowId,
+  type DataRenderRow,
+  type GroupRenderRow,
+  type RenderRow,
+} from "../grid/render-row";
 import {
   groupKeyId,
   type GroupChildren,
@@ -29,6 +34,7 @@ import {
   type GroupScopePart,
 } from "../grouping/group-rows";
 import { deepValueEquals } from "../grid/state-codec";
+import type { ChildRows } from "../rows/child-rows-model";
 import {
   createGroupTreeCore,
   type ExpansionDefault,
@@ -52,6 +58,7 @@ export interface GroupTreeControllerDeps<TRow> {
   readonly maxBlocks: number;
   readonly retained: (rowId: string) => boolean;
   readonly initialExpansion?: Partial<GroupExpansion> | undefined;
+  readonly children?: (() => ChildRows<TRow> | undefined) | undefined;
   isDestroyed(): boolean;
   /**
    * The expansion changed: publish the rows and load what became visible. `single` = one group was
@@ -78,6 +85,8 @@ const inlineSize = <TRow>(children: GroupChildren<TRow> | undefined): number =>
 
 export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<TRow> {
   tree(): GroupTreeCore<TRow, NodeMeta>;
+  /** The number of rows under a data row changed: resizes its slot. */
+  syncChildren(rowId: string): void;
   /** These blocks were evicted: the children that came inline with their groups go with them. */
   releaseInline(evicted: ReturnType<GroupTreeCore<TRow>["evict"]>): void;
   /** Forgets the groups that are on no list any more. */
@@ -387,6 +396,12 @@ export const createGroupTreeController = <TRow>(
   const dataRows = new Map<string, Exclude<RenderRow<TRow>, GroupRenderRow<TRow>>>();
   let details: readonly string[] = [];
 
+  const children = (): ChildRows<TRow> | undefined => deps.children?.();
+  /** The rows in the slot of a data row, after the row itself: its detail row, then its lines. */
+  const linesOf = (rowId: string) => children()?.below(rowId, tree.getGroupBy().length) ?? [];
+  const extraRows = (rowId: string): number =>
+    (detailSet.has(rowId) ? 1 : 0) + linesOf(rowId).length;
+
   const groupRenderRow = (
     pathKey: PathKey,
     expanded: boolean,
@@ -432,23 +447,23 @@ export const createGroupTreeController = <TRow>(
     const posInSet = offset + 1;
     const setSize = tree.countsOf(scope)?.rowCount ?? undefined;
     const cached = dataRows.get(rowId);
-    if (
+    const plain: DataRenderRow<TRow> =
       cached?.kind === "data" &&
       cached.row === row &&
       cached.level === level &&
       cached.posInSet === posInSet &&
       cached.setSize === setSize
-    ) {
-      return cached;
-    }
-    return remember({
-      kind: "data",
-      rowId,
-      row,
-      level,
-      posInSet,
-      ...(setSize !== undefined ? { setSize } : {}),
-    });
+        ? cached
+        : {
+            kind: "data",
+            rowId,
+            row,
+            level,
+            posInSet,
+            ...(setSize !== undefined ? { setSize } : {}),
+          };
+    const own = children()?.mark(plain) ?? plain;
+    return own === cached ? own : remember(own);
   };
 
   const rowAt = (displayIndex: number): RenderRow<TRow> | undefined => {
@@ -460,6 +475,8 @@ export const createGroupTreeController = <TRow>(
       if (at.childIndex === 0) {
         return dataRenderRow(at.rowId, at.row, scope, at.offset, at.level);
       }
+      const line = at.childIndex - (detailSet.has(at.rowId) ? 2 : 1);
+      if (line >= 0) return linesOf(at.rowId)[line];
       const rowId = getDetailRowId(at.rowId);
       const cached = dataRows.get(rowId);
       if (cached?.kind === "detail" && cached.row === at.row) return cached;
@@ -494,6 +511,12 @@ export const createGroupTreeController = <TRow>(
       const index = parent && tree.displayIndexOf(parent.scope, parent.offset);
       return index === undefined ? undefined : index + 1;
     }
+    const parentId = children()?.parentOf(rowId);
+    if (parentId !== undefined) {
+      const line = linesOf(parentId).findIndex((row) => row.rowId === rowId);
+      const at = line < 0 ? undefined : indexOf(parentId);
+      return at === undefined ? undefined : at + (detailSet.has(parentId) ? 2 : 1) + line;
+    }
     // A placeholder (`${scope}#${offset}`): its slot survives the landing (E-45).
     const hash = rowId.lastIndexOf("#");
     const offset = hash < 0 ? Number.NaN : Number(rowId.slice(hash + 1));
@@ -512,7 +535,8 @@ export const createGroupTreeController = <TRow>(
         const index = tree.displayIndexOf(scope, start + i);
         if (index === undefined) return;
         at.push(index);
-        if (entry.kind === "row" && detailSet.has(entry.id)) at.push(index + 1);
+        if (entry.kind !== "row") return;
+        for (let n = extraRows(entry.id); n > 0; n -= 1) at.push(index + n);
       });
     }
     at.sort((a, b) => a - b);
@@ -522,9 +546,10 @@ export const createGroupTreeController = <TRow>(
 
   const controller: GroupTreeController<TRow> = {
     tree: () => tree,
+    syncChildren: (rowId) => tree.setRowChildren(rowId, extraRows(rowId)),
     inlineChildren(pathKey) {
-      const children = groups.get(pathKey)?.children;
-      return children && (freshInline.has(pathKey) ? children : "outdated");
+      const inline = groups.get(pathKey)?.children;
+      return inline && (freshInline.has(pathKey) ? inline : "outdated");
     },
     group: (pathKey) => groups.get(pathKey),
     isListed: (pathKey) => tree.listOf(pathKey)?.state === "ready",
@@ -591,11 +616,11 @@ export const createGroupTreeController = <TRow>(
     },
     setDetails(ids) {
       if (ids === details) return;
-      const next = new Set(ids);
-      for (const id of details) if (!next.has(id)) tree.setRowChildren(id, undefined);
-      for (const id of ids) if (!detailSet.has(id)) tree.setRowChildren(id, 1);
+      const before = detailSet;
       details = ids;
-      detailSet = next;
+      detailSet = new Set(ids);
+      for (const id of before) if (!detailSet.has(id)) controller.syncChildren(id);
+      for (const id of ids) if (!before.has(id)) controller.syncChildren(id);
     },
 
     // GroupTree seam
@@ -685,8 +710,11 @@ export const createGroupTreeController = <TRow>(
       },
       expandAllGroups: (level) => setAll("expanded", level),
       collapseAllGroups: (level) => setAll("collapsed", level),
-      _groupedRowCount: () => tree.ariaRowCount({ h: 0, d: 0, k: 0 }),
+      _groupedRowCount: () =>
+        children()?.api._childRowCount() === -1 ? -1 : tree.ariaRowCount({ h: 0, d: 0, k: 0 }),
       _parentGroupId(rowId) {
+        const parentId = children()?.parentOf(rowId);
+        if (parentId !== undefined) return parentId;
         const own = pathById.get(rowId);
         const scope = own === undefined ? tree.slotOfRow(rowId)?.scope : parentPathKey(own);
         return scope === undefined ? undefined : groups.get(scope)?.id;

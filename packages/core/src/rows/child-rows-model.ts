@@ -1,0 +1,106 @@
+/**
+ * Child (tree) rows as an option (master plan §7.2, D-25): what `createGrid({ childRows })` receives
+ * and what the rest of the grid asks of it. A grid without the option bundles only this file.
+ */
+import { err, gridError, type AdapterResult } from "../adapter/errors";
+import type { Block } from "../fetch/block-cache";
+import type { FlightsDeps } from "../fetch/flights";
+import type { GridContext, ResetKind } from "../grid/internal/seams";
+import type { ChildRenderRow, DataRenderRow, RenderRow } from "../grid/render-row";
+import type { VisibleRange } from "../grid/viewport";
+import type { NodeStatus } from "../group-tree/group-tree";
+
+export interface ChildRowsState {
+  /** `unloaded`: expanded, but not on display since. `stale`: read again when on display. */
+  readonly status: NodeStatus;
+  readonly count: number;
+}
+
+export interface ChildRowsApi {
+  /**
+   * Expands or collapses the child rows of a loaded parent. The lines are requested while the parent
+   * is on display. An error without the `childRows` option.
+   */
+  toggleChildren(parentId: string, expanded?: boolean): AdapterResult<void>;
+  /** Requests the lines of a parent again after a failure. */
+  retryChildren(parentId: string): AdapterResult<void>;
+  /** Drops the cached child rows of a parent; requests them again if it is expanded. */
+  invalidateRow(rowId: string): AdapterResult<void>;
+  /** `undefined` for a parent that is collapsed and has no cached lines. */
+  getChildRowsState(parentId: string): ChildRowsState | undefined;
+  /**
+   * @internal Child rows on display, for `aria-rowcount`: -1 while some are unknown, `undefined`
+   * when the grid has no child rows.
+   */
+  _childRowCount(): number | undefined;
+}
+
+export interface ChildRowsDeps<TRow> {
+  readonly ctx: Pick<GridContext<TRow>, "adapter" | "getRowId" | "isLive">;
+  /** The request path that the blocks use (`fetch/flights.ts`). */
+  readonly flights: FlightsDeps<TRow>;
+  /** Rows are only passing by (a fling): nothing is requested. */
+  passing(): boolean;
+  /** A loaded parent row. */
+  row(rowId: string): TRow | undefined;
+  /** The published window. */
+  rows(): readonly RenderRow<TRow>[];
+  indexOf(rowId: string): number | undefined;
+  /** The number of rows under a parent changed: resize its slot. */
+  resize(parentId: string): void;
+  /** Publishes the rows and loads what they revealed. */
+  publish(): void;
+  isDestroyed(): boolean;
+}
+
+/** Calls `visit` with every loaded block of a flat view, its render rows and their first index. */
+export type BlockWalk<TRow> = (
+  visit: (block: Block<TRow>, rows: readonly RenderRow<TRow>[], start: number) => boolean | void,
+) => void;
+
+export interface ChildRows<TRow> {
+  readonly api: ChildRowsApi;
+  /** Changes whenever any row under any parent does (projection memo key). */
+  version(): number;
+  /** True once a parent was expanded: rows can appear above the viewport. */
+  active(): boolean;
+  /** The render row with its `tree` part; the same object while that did not change. */
+  mark(row: DataRenderRow<TRow>): DataRenderRow<TRow>;
+  /** Marks the parents and puts their lines below them (and below their detail rows). */
+  place(rows: readonly RenderRow<TRow>[]): RenderRow<TRow>[];
+  /** The lines, or the one status row, under a parent whose data row sits at `level`. */
+  below(parentId: string, level: number): readonly ChildRenderRow<TRow>[];
+  /** The parent of a line or status row. */
+  parentOf(rowId: string): string | undefined;
+  /** The data of a line on display. */
+  row(rowId: string): TRow | undefined;
+  /** An index range of a flat view without the rows under other rows: server offsets. */
+  serverRange(range: VisibleRange, walk: BlockWalk<TRow>): VisibleRange;
+  /** The window was published: requests the lines on display and drops the requests that left. */
+  published(): void;
+  /** A live patch changed the values of a loaded row. */
+  patched(rowId: string, row: TRow): void;
+  /** A refresh or invalidate: the lines stay on screen and are read again (D-27). */
+  outdate(): void;
+  /** Lines are being read again after a refresh: the next refresh waits (D-P3-12). */
+  restarting(): boolean;
+  reset(kind: ResetKind): void;
+  /** Stop / destroy: aborts the requests. Expanded parents stay expanded. */
+  halt(): void;
+}
+
+/** The child rows of a grid; made by `childRows()`. */
+export interface ChildRowsModel {
+  create<TRow>(deps: ChildRowsDeps<TRow>): ChildRows<TRow>;
+}
+
+const refused = (): AdapterResult<void> =>
+  err(gridError("validation", "Pass `childRows: childRows()` to createGrid for child rows."));
+
+export const noChildRowsApi: ChildRowsApi = {
+  toggleChildren: refused,
+  retryChildren: refused,
+  invalidateRow: refused,
+  getChildRowsState: () => undefined,
+  _childRowCount: () => undefined,
+};
