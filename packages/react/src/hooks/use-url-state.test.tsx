@@ -379,8 +379,8 @@ describe("useUrlState sensitive filter warning", () => {
     warnSpy.mockRestore();
   });
 
-  it("suppresses the sensitive warning in production (import.meta.env.DEV = false)", () => {
-    vi.stubEnv("DEV", false);
+  it("suppresses the sensitive warning in production (NODE_ENV)", () => {
+    vi.stubEnv("NODE_ENV", "production");
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const { result } = renderHook(() => {

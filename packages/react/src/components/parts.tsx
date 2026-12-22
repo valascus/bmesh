@@ -153,7 +153,8 @@ const useGridRuntime = (part: string): GridRuntime => {
 };
 
 const EMPTY_CUSTOM_RENDERERS = /* @__PURE__ */ Object.freeze({}) as CustomRendererRegistry<never>;
-const isDev = (): boolean => import.meta.env.DEV;
+const isDev = (): boolean =>
+  typeof process !== "undefined" && process.env.NODE_ENV !== "production";
 const devErrored = new WeakMap<object, Set<string>>();
 const devErrorOnce = (api: object, code: string, message: string): void => {
   if (!isDev()) return;

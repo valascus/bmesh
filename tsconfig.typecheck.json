@@ -1,0 +1,31 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "resolveJsonModule": true,
+    "types": ["./apps/examples/node_modules/vite/client", "node"],
+    "paths": {
+      "@bmesh/adapter-server": ["./packages/adapter-server/src/index.ts"],
+      "@bmesh/adapter-devextreme-datasource-loader": [
+        "./packages/adapter-devextreme-datasource-loader/src/index.ts"
+      ],
+      "@bmesh/adapter-kit": ["./packages/adapter-kit/src/index.ts"],
+      "@bmesh/adapter-kit/testing": ["./packages/adapter-kit/src/testing/index.ts"],
+      "@bmesh/adapter-rest": ["./packages/adapter-rest/src/index.ts"],
+      "@bmesh/base-ui": ["./packages/base-ui/src/index.ts"],
+      "@bmesh/core": ["./packages/core/src/index.ts"],
+      "@bmesh/core/testing": ["./packages/core/src/testing/index.ts"],
+      "@bmesh/editing": ["./packages/editing/src/index.ts"],
+      "@bmesh/export-excel": ["./packages/export-excel/src/index.ts"],
+      "@bmesh/i18n-i18next": ["./packages/i18n-i18next/src/index.ts"],
+      "@bmesh/multi-grid": ["./packages/multi-grid/src/index.ts"],
+      "@bmesh/react": ["./packages/react/src/index.ts"],
+      "@bmesh/finance": ["./packages/finance/src/index.ts"],
+      "@bmesh/themes": ["./packages/themes/src/index.ts"]
+    }
+  },
+  "include": ["packages/*/src", "apps/examples/src", "apps/examples/tests"]
+}

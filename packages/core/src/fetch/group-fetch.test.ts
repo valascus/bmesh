@@ -227,7 +227,8 @@ describe.each([
     expect(new Set(kinds(h))).toEqual(new Set(["group"]));
     expect(h.grid.getState()).not.toHaveProperty("expansionDefaults");
     h.destroy();
-  });
+    // About 1.4 s alone; over 5 s when the machine is busy.
+  }, 20_000);
 
   it("refresh keeps grouped rows on screen and reloads the window first (D-P3-6, E-25)", async () => {
     const h = await mount(wrap(memory(makeRows(40, 200))), options);

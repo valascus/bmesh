@@ -5,13 +5,5 @@
     "rootDir": "src",
     "outDir": "dist"
   },
-  "include": ["src"],
-  "references": [
-    {
-      "path": "../adapter-kit"
-    },
-    {
-      "path": "../core"
-    }
-  ]
+  "include": ["src"]
 }

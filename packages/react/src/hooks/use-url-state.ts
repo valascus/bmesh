@@ -8,15 +8,6 @@ import {
   type StateFieldKey,
 } from "@bmesh/core";
 
-// The library tsconfig does not pull in `vite/client`, so augment `import.meta.env`
-// locally. Vite (and Vitest) statically replace the literal `import.meta.env.DEV`
-// token, so this keeps the DEV-only branch tree-shakeable in production builds.
-declare global {
-  interface ImportMeta {
-    readonly env: { readonly DEV: boolean };
-  }
-}
-
 type RestoreReason = Extract<GridWarningEvent, { kind: "state-url-restore-failed" }>["reason"];
 
 const classifyRestoreFailure = (message: string): RestoreReason => {
@@ -103,7 +94,11 @@ export const useUrlState = <TRow>(api: GridApi<TRow>, opts?: UseUrlStateOptions)
 
     const write = (): void => {
       const state = api.getState();
-      if (import.meta.env.DEV && !sensitiveWarnedRef.current) {
+      if (
+        typeof process !== "undefined" &&
+        process.env.NODE_ENV !== "production" &&
+        !sensitiveWarnedRef.current
+      ) {
         const sensitiveIds = new Set(
           api
             .getNormalizedColumns()

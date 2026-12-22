@@ -6,28 +6,5 @@
     "outDir": "dist-types",
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "tests"],
-  "references": [
-    {
-      "path": "../../packages/adapter-kit"
-    },
-    {
-      "path": "../../packages/base-ui"
-    },
-    {
-      "path": "../../packages/core"
-    },
-    {
-      "path": "../../packages/multi-grid"
-    },
-    {
-      "path": "../../packages/react"
-    },
-    {
-      "path": "../../packages/finance"
-    },
-    {
-      "path": "../../packages/themes"
-    }
-  ]
+  "include": ["src", "tests"]
 }

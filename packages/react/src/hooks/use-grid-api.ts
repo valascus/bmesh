@@ -103,7 +103,8 @@ const bookkeepingOf = <TRow>(holder: GridHolder<TRow>): Bookkeeping => {
   return entry;
 };
 
-const isDev = (): boolean => import.meta.env.DEV;
+const isDev = (): boolean =>
+  typeof process !== "undefined" && process.env.NODE_ENV !== "production";
 
 const warnOnce = <TRow>(holder: GridHolder<TRow>, code: string, message: string): void => {
   const { warned } = bookkeepingOf(holder);

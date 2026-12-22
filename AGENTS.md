@@ -10,7 +10,7 @@ This is a Bun workspace TypeScript monorepo for `bmesh`. Library packages live i
 - `bun run lint`: run `oxlint` with warnings denied.
 - `bun run format`: check formatting with `oxfmt`.
 - `bun run format:write`: apply `oxfmt` formatting.
-- `bun run typecheck`: run project references via `tsgo -b`.
+- `bun run typecheck`: type-check every package, the examples and their tests from source (`tsconfig.typecheck.json`); no build needed, and nothing is written.
 - `bun run test`: run Vitest unit and contract tests.
 - `bun run test:coverage`: generate V8 coverage reports.
 - `bun run test:browser`: run Playwright tests against `apps/examples`.

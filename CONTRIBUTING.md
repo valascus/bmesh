@@ -12,7 +12,7 @@ bun install
 
 - `bun run lint` — oxlint (warnings denied)
 - `bun run format:write` — apply oxfmt formatting
-- `bun run typecheck` — project references via `tsgo -b`
+- `bun run typecheck` — type-check everything from source (`tsconfig.typecheck.json`); no build needed
 - `bun run test` — Vitest unit + contract tests
 - `bun run test:browser` — Playwright against `apps/examples`
 - `bun run build` — build packages with tsdown
