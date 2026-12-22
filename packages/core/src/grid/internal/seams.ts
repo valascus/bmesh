@@ -234,7 +234,6 @@ export interface FetchScheduler<TRow> extends Resettable {
   patchRow(
     source: Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }>,
     patch: (row: TRow) => TRow,
-    issued?: number,
   ): PatchedRow<TRow>;
   /** A live insert, delete or move on a flat view; the ranges it left out of date. */
   applyStructural(patch: StructuralPatch<TRow>): {
@@ -297,6 +296,8 @@ export interface LiveController<TRow> extends Resettable {
   flushNow(): void;
   /** Applies patches that waited, as one flush. */
   apply(patches: readonly WaitingPatch<TRow>[]): void;
+  /** Tells the rows kept outside the cache (selected ids, the open row) of a patch. */
+  notePatch(patch: LivePatch<TRow>): void;
   /** The row is gone from the list: from the selection and the detail rows too. */
   forgetRow(rowId: string): void;
   /** Applies what is queued: its positions belong to the view that has just been replaced. */

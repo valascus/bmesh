@@ -107,8 +107,7 @@ export interface LegacyProjection<TRow>
    * Views with groups or child rows keep the first visible row in place when rows above it change
    * (INV-24). Not across a query change: that orders the rows anew, and the scroll position stays.
    */
-  anchorsByRow(): boolean;
-  movesAway(rowId: string): boolean | undefined;
+  anchorsByRow(rowId?: string): boolean;
   /** The rows on screen are of an earlier query. */
   isNewView(): boolean;
   /** An index range of a flat view as server offsets, when child rows sit between the rows. */
@@ -614,10 +613,9 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     scrollExtent,
     settle: () => held.clear(),
     geometry: (snap) => ({ count: scrollExtent(snap), overrides: heightOverrides() }),
-    anchorsByRow: () =>
+    anchorsByRow: (rowId) =>
       !projection.isNewView() &&
-      (query.isGrouped() || children?.active() === true || ctx.deferred?.active() === true),
-    movesAway: (rowId) => ctx.deferred?.movesAway(rowId),
+      (ctx.deferred?.anchors(rowId) ?? (query.isGrouped() || children?.active() === true)),
     isNewView: () => shownKey !== query.rowKey(),
     serverRange: (range) => children?.serverRange(range, walkBlocks) ?? range,
     pinnedTop: mergedPinnedTop,

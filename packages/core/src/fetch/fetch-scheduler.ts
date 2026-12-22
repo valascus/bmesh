@@ -529,10 +529,6 @@ export const createFetchScheduler = <TRow>(
     const { reason } = init;
     const { groupPath: path, blockSize, expectedCount } = opts ?? {};
     const { range } = rowQuery;
-    let asked = range;
-    // While live changes wait, the list on screen is not the one of the server.
-    const list =
-      blockSize === undefined ? undefined : ctx.deferred?.page(init, range, blockSize, opts!);
     const askRest = async (rest: Range): Promise<GetRowsResult<TRow>> => {
       const dedupeKey = `${init.dedupeKey}+${rest.limit}`;
       const more = request({ ...init, dedupeKey }, { ...rowQuery, range: rest }, signal, {
@@ -544,27 +540,25 @@ export const createFetchScheduler = <TRow>(
       return result;
     };
     // A page that a server cut short inside a block: one more request brings the rest of it.
-    const whole = (answer: GetRowsResult<TRow>, of: Range = asked) => {
+    const whole = (answer: GetRowsResult<TRow>, of: Range = range) => {
       if (blockSize === undefined || !answer.ok) return answer;
       const count = exactCount(answer.value, expectedCount);
       if (!isCutShort(answer.value, of, count)) return answer;
       return completePage(answer.value, of, blockSize, count, askRest);
     };
-    const complete = list
-      ? async (answer: GetRowsResult<TRow>) =>
-          list.finish(await whole(answer), async (of) => whole(await askRest(of), of))
-      : (answer: GetRowsResult<TRow>) => whole(answer);
+    // While live changes wait, the list on screen is not the one of the server.
+    const list = blockSize && ctx.deferred?.page(init, range, blockSize, opts!, whole, askRest);
     const send = (s: AbortSignal): Promise<GetRowsResult<TRow>> => {
       opts?.onStart?.();
       if (opts?.send) return opts.send(s);
       const adapter = ctx.adapter();
-      if (list) asked = list.start();
-      const ranged = { ...rowQuery, range: asked };
-      return path && asked.kind === "offset" && adapter.getGroupChildren
-        ? adapter.getGroupChildren({ query: ranged, path, range: asked, signal: s, reason })
+      const of = list ? list.start() : range;
+      const ranged = { ...rowQuery, range: of };
+      return path && of.kind === "offset" && adapter.getGroupChildren
+        ? adapter.getGroupChildren({ query: ranged, path, range: of, signal: s, reason })
         : adapter.getRows(ranged, { signal: s, reason });
     };
-    return track(init, send, signal, complete);
+    return track(init, send, signal, list ? list.finish : whole);
   };
 
   /**
@@ -853,14 +847,14 @@ export const createFetchScheduler = <TRow>(
    * the row before the change, so its answer gets the patch as well (D-P3-23): no request is
    * needed, however fast patches come.
    */
-  const patchRow: FetchScheduler<TRow>["patchRow"] = (source, patch, issued) => {
+  const patchRow: FetchScheduler<TRow>["patchRow"] = (source, patch) => {
     const { rowId } = source;
     const current = query.rowKey();
     // The row may match another query now, or none. The current view keeps it until it is read again.
     outdateViews((viewKey) => viewKey === current || !namesField(source, viewKey));
     let awaited = false;
     for (const { viewKey, scope, started, patched } of flights.all) {
-      if (!started || started > issued! || scope !== "root" || viewKey !== current) continue;
+      if (!started || scope !== "root" || viewKey !== current) continue;
       awaited = true;
       const earlier = patched.get(rowId) as RowPatch<TRow> | undefined;
       patched.set(rowId, earlier ? (row: TRow) => patch(earlier(row)) : patch);
@@ -1032,14 +1026,7 @@ export const createFetchScheduler = <TRow>(
 
     // Fling: nothing is fetched until the velocity settles.
     if (flinging) return false;
-    // A view that grows cannot show that more follows: it has to look ahead.
-    const looksAhead = grows() && scrollDelta !== 0;
-    const wantsNow = (looksAhead ? pinned : visible).map((b) =>
-      blockCache.get(blockKey(viewKey, b)),
-    );
-    const first = looksAhead ? w.firstIndex : w.firstVisibleIndex;
-    const last = Math.min(looksAhead ? w.lastIndex : w.lastVisibleIndex, (total ?? Infinity) - 1);
-    if (ctx.deferred?.stops(wantsNow, first, last)) return false;
+    if (ctx.deferred?.stops(w, scrollDelta !== 0)) return false;
     syncWindowError(viewKey);
 
     // A retry covers every block that failed in the same request as a block of the window.

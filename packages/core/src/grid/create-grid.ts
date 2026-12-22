@@ -41,7 +41,6 @@ import {
 import { extractStateRefs } from "../query/state-refs";
 import { createColumnValues, visibleColumnCount } from "../values/column-values";
 import { createLiveController } from "../live/live-controller";
-import type { LivePatch } from "../live/patch";
 import { noLiveApi } from "../live/live-model";
 import { createDefaultScheduler } from "./scheduler";
 import {
@@ -382,10 +381,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     openRow()?.noteRows(rows);
   };
 
-  const notePatch = (patch: LivePatch<TRow>): void => {
-    selection.notePatch(patch);
-    openRow()?.notePatch(patch);
-  };
   const live: LiveController<TRow> = createLiveController<TRow>({
     ctx,
     isDestroyed,
@@ -396,7 +391,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       onRowDeleted: (rowId) => projection.onRowDeleted(rowId),
       republish: () => projection.republish(),
     },
-    notePatch,
+    notePatch(patch) {
+      selection.notePatch(patch);
+      openRow()?.notePatch(patch);
+    },
     store,
     updateGroup: (patch) => groupTree.update(patch),
     rowPatched: childRows?.patched,
@@ -498,29 +496,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ctx,
     query,
     store,
-    fetch: {
-      ...fetch,
-      refresh(mode, reason) {
-        selection.countsStale();
-        fetch.refresh(mode, reason);
-      },
-      outdateViews() {
-        selection.countsStale();
-        fetch.outdateViews();
-      },
-    },
-    live: {
-      ...live,
-      notePatch,
-      forgetRow(rowId) {
-        selection.pruneDeleted(rowId);
-        live.forgetRow(rowId);
-      },
-    },
-    rows: projection.api,
-    marks: storeApi.api,
-    groups: groupTree,
+    fetch,
+    live,
+    selection,
+    projection,
+    groupTree,
     retained,
+    marks: storeApi.api,
   });
   ctx.deferred = deferred;
 

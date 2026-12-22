@@ -6,8 +6,10 @@
 import type { AdapterResult } from "../adapter/errors";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { GetRowsResult } from "../adapter/adapter";
-import type { Range } from "../adapter/query";
-import type { Block, BlockCacheCore } from "../fetch/block-cache";
+import type { OffsetRange, Range } from "../adapter/query";
+import type { Block } from "../fetch/block-cache";
+import type { GridFetchScheduler } from "../fetch/fetch-scheduler";
+import type { VisibleRange } from "../grid/viewport";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import type {
   GridContext,
@@ -79,76 +81,77 @@ export interface WaitingPatch<TRow> {
 }
 
 export interface DeferredLiveDeps<TRow> {
-  readonly ctx: Pick<GridContext<TRow>, "adapter" | "events" | "getRowId" | "isLive" | "scheduler">;
+  readonly ctx: Pick<
+    GridContext<TRow>,
+    "adapter" | "capabilities" | "events" | "getRowId" | "isLive" | "scheduler"
+  >;
   readonly query: { isGrouped(): boolean };
   readonly store: {
     getSnapshot(): GridSnapshot<TRow>;
     update(updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
   };
-  readonly fetch: {
-    readonly blockCache: Pick<
-      BlockCacheCore<TRow>,
-      "blocks" | "currentKey" | "get" | "locate" | "remove" | "row"
-    >;
-    hasData(): boolean;
-    totals(): { readonly known: number | undefined };
-    /** The next issue number of requests and patches. */
-    stamp(): number;
-    refresh(mode: "revalidate", reason: FetchReason): void;
-    outdateViews(): void;
-    askAgain(): void;
-    demand(): void;
-  };
-  readonly live: Pick<LiveController<TRow>, "apply" | "flushNow" | "forgetRow"> & {
-    /** For the rows kept outside the cache: a refresh does not read them again. */
-    notePatch(patch: LivePatch<TRow>): void;
-  };
-  readonly rows: { getLoadedRows(): readonly TRow[] };
+  readonly fetch: Pick<
+    GridFetchScheduler<TRow>,
+    | "askAgain"
+    | "blockGeometry"
+    | "blockCache"
+    | "demand"
+    | "hasData"
+    | "outdateViews"
+    | "refresh"
+    | "stamp"
+    | "totals"
+  >;
+  readonly live: Pick<LiveController<TRow>, "apply" | "flushNow" | "forgetRow" | "notePatch">;
+  readonly selection: { countsStale(): void; pruneDeleted(rowId: string): void };
+  readonly projection: { readonly api: { getLoadedRows(): readonly TRow[] } };
   readonly marks: {
     highlight(rowIds: readonly string[], className: string): void;
     clearHighlight(className: string, rowIds: readonly string[]): void;
   };
   /** INV-8: rows whose block is never evicted. */
   retained(rowId: string): boolean;
-  readonly groups: Pick<GroupTreeController<TRow>, "group" | "hasRoot" | "isListed" | "tree">;
+  readonly groupTree: Pick<GroupTreeController<TRow>, "group" | "hasRoot" | "isListed" | "tree">;
 }
 
 /** A page of the list on screen, read from a server whose list is another one by now. */
 export interface DeferredPage<TRow> {
   /** The request reaches the adapter: the range to ask it for. */
   start(): Range;
-  /** The answer as a page of the list on screen; `ask` sends another request for it. */
-  finish(
-    answer: GetRowsResult<TRow>,
-    ask: (range: Range) => Promise<GetRowsResult<TRow>>,
-  ): Promise<GetRowsResult<TRow>>;
+  /** The answer as a page of the list on screen. */
+  finish(answer: GetRowsResult<TRow>): Promise<GetRowsResult<TRow>>;
 }
 
-/** Where the server has a part of the list on screen. */
-export interface ListSlice {
-  readonly from: number;
-  readonly count: number;
-  /** The ids of the answer as the list has them. */
-  back(ids: readonly string[]): readonly string[] | undefined;
-}
+type MaybePromise<T> = T | Promise<T>;
+/** Asks the server for ids. */
+export type ReadIds = (range: OffsetRange) => Promise<AdapterResult<readonly string[]>>;
 
 /** The deferred mode of a grid; made by `deferredLive()`. */
 export interface DeferredLive<TRow> {
   readonly api: LiveApi & {
     highlight(rowIds: readonly string[], className: string, options?: HighlightOptions): void;
   };
-  /** Live changes wait now: rows on screen keep their place and values until the app says so. */
-  active(): boolean;
+  /**
+   * True: rows on screen keep their place, and the view follows the one at its top. False for one that
+   * a change which is being applied moves.
+   */
+  anchors(rowId?: string): boolean | undefined;
   /** Live changes that come now wait. */
   waits(): boolean;
   /** Where the server has a loaded row by the log; -1 when that does not tell. */
   placeNow(rowId: string, place: number, block: Pick<Block<unknown>, "state" | "ids">): number;
   /** The server may have another row, or none, for this id: a change waits that names it, or anything. */
   isBehind(rowId: string): boolean;
-  /** A part of a list on screen, by ids; `undefined` when what waits does not tell where it is. */
-  slice(from: number, count: number): ListSlice | undefined;
-  /** A change that is being applied moves this row: the scroll position does not follow it. */
-  movesAway(rowId: string): boolean;
+  /**
+   * `size` ids of a list on screen from `offset`: `read` asks the server, at most `max` rows at once,
+   * for the place where it has them. An error when what waits does not tell where that is.
+   */
+  readIds(
+    offset: number,
+    size: number,
+    max: number,
+    read: ReadIds,
+  ): Promise<AdapterResult<readonly string[]>>;
   /** Takes what the adapter pushed; false when it is to be applied at once. */
   patches(patches: readonly LivePatch<TRow>[]): boolean;
   invalidated(): boolean;
@@ -158,14 +161,16 @@ export interface DeferredLive<TRow> {
     range: Range,
     blockSize: number,
     options: RequestOptions<TRow>,
+    /** Completes an answer that the server cut short. */
+    whole: (answer: GetRowsResult<TRow>, of: Range) => MaybePromise<GetRowsResult<TRow>>,
+    /** Sends another request for the page. */
+    askRest: (of: Range) => Promise<GetRowsResult<TRow>>,
   ): DeferredPage<TRow> | undefined;
   /**
    * True when nothing is to be requested: what waits cannot be placed in the list any more. A place in
-   * the viewport without a row of the list has the rows on screen read again, as a newer list. It has
-   * the blocks `onScreen`; in a flat list it is from `first` to `last`, and a block that an apply moved
-   * may have the rows of the next one.
+   * the viewport without a row of the list has the rows on screen read again, as a newer list.
    */
-  stops(onScreen: readonly (Block<unknown> | undefined)[], first?: number, last?: number): boolean;
+  stops(window: VisibleRange, scrolls?: boolean): boolean;
   /** The pages of a plan land together or not at all: they replace the list. */
   whole(): boolean;
   /** `refresh()` or `invalidate()`: once its answer has landed, nothing has to wait. */

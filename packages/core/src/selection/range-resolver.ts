@@ -14,7 +14,8 @@ import type { GridApi } from "../grid/grid-api";
 import { scopedGroupQuery } from "../grid/group-scope";
 import type { GroupRow } from "../grouping/group-rows";
 import { ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
-import type { ListSlice } from "../live/live-model";
+import type { OffsetRange } from "../adapter/query";
+import type { ReadIds } from "../live/live-model";
 import type { SelectionIdRef } from "./sel";
 import {
   NO_SELECTION,
@@ -101,8 +102,6 @@ interface Walk<TRow> {
 
 const STALE = { status: "stale-anchor" } as const;
 const failed = (error: GridError) => ({ status: "error", error }) as const;
-/** The list on screen is the one of the server. */
-const WHOLE: Partial<ListSlice> = {};
 /** Stands for the rest of a range that cannot be read. */
 const CUT: SelectionIdRef = { id: "", parent: null };
 
@@ -203,16 +202,12 @@ const finish = <TRow>(
   { capped, up }: Walk<TRow>,
   { gone }: RangeRun<TRow>,
   limit: number,
-  { ctx, slotOf }: SelectionHost<TRow>,
 ): RangeResult => {
   const isCut = refs.at(-1) === CUT;
   const all = isCut ? refs.slice(0, -1) : refs;
   const reason =
     all.length > limit ? "limit" : isCut ? (all.length < limit ? "unloaded" : "limit") : capped;
-  // A deletion that waits (deferred live mode) leaves the row on screen, and it can be selected.
-  const isGone = (id: string): boolean =>
-    gone.has(id) && !(ctx.deferred?.waits() && slotOf(id) !== undefined);
-  const ids = all.slice(0, limit).filter(({ id }) => !isGone(id));
+  const ids = all.slice(0, limit).filter(({ id }) => !gone.has(id));
   if (up) ids.reverse();
   return {
     status: "ok",
@@ -262,47 +257,40 @@ const readGaps = async <TRow>(
         "interactive",
         run.signal,
         async (signal, reason): Promise<AdapterResult<readonly unknown[]>> => {
+          const { deferred } = ctx;
           const since = host.now();
-          const { group } = gap;
-          // While inserts, deletes and moves wait, the server has the rows somewhere else.
-          const part = ctx.deferred ? ctx.deferred.slice(at, size) : WHOLE;
-          if (!part) return err(rowsChanged());
-          const range = {
-            kind: "offset",
-            offset: part.from ?? at,
-            limit: Math.min(part.count ?? size, maxPageSize),
-          } as const;
-          const asInList = (ids: readonly string[]): AdapterResult<readonly string[]> => {
-            const own = part.back ? part.back(ids) : ids;
-            return own ? ok(own) : err(rowsChanged());
+          const read = async (range: OffsetRange): Promise<AdapterResult<readonly unknown[]>> => {
+            const { group } = gap;
+            if (idsOnly) return adapter.getRowIds!({ query: query.toQuery(range), range, signal });
+            const native = group && adapter.getGroupChildren;
+            const child = group && !native ? scopedGroupQuery(query, group, range) : undefined;
+            if (child && !child.ok) return child;
+            const rowQuery = child?.value ?? query.toQuery(range);
+            const got = await (native
+              ? adapter.getGroupChildren!({
+                  query: rowQuery,
+                  path: group.path,
+                  range,
+                  signal,
+                  reason,
+                })
+              : adapter.getRows(rowQuery, { signal, reason }));
+            if (!got.ok) return got;
+            const response = got.value;
+            if ((response.kind === "grouped") !== gap.groups) {
+              return err(gridError("validation", `Adapter returned a ${response.kind} response.`));
+            }
+            done =
+              totalCount === "exact" &&
+              range.offset + itemsOf(response).length >= countOf(response)!;
+            if (response.kind === "grouped") return ok(response.groups);
+            run.rows.push([response.rows, since]);
+            return ok(response.rows.map(ctx.getRowId));
           };
-          if (idsOnly) {
-            const ids = await adapter.getRowIds!({ query: query.toQuery(range), range, signal });
-            return ids.ok ? asInList(ids.value) : ids;
-          }
-          const native = group && adapter.getGroupChildren;
-          const child = group && !native ? scopedGroupQuery(query, group, range) : undefined;
-          if (child && !child.ok) return child;
-          const rowQuery = child?.value ?? query.toQuery(range);
-          const got = await (native
-            ? adapter.getGroupChildren!({
-                query: rowQuery,
-                path: group.path,
-                range,
-                signal,
-                reason,
-              })
-            : adapter.getRows(rowQuery, { signal, reason }));
-          if (!got.ok) return got;
-          const response = got.value;
-          if ((response.kind === "grouped") !== gap.groups) {
-            return err(gridError("validation", `Adapter returned a ${response.kind} response.`));
-          }
-          done =
-            totalCount === "exact" && range.offset + itemsOf(response).length >= countOf(response)!;
-          if (response.kind === "grouped") return ok(response.groups);
-          run.rows.push([response.rows, since]);
-          return asInList(response.rows.map(ctx.getRowId));
+          // While inserts, deletes and moves wait, the server has the rows somewhere else.
+          return deferred
+            ? deferred.readIds(at, size, maxPageSize, read as ReadIds)
+            : read({ kind: "offset", offset: at, limit: size });
         },
       );
       if (!answer.ok) {
@@ -421,7 +409,7 @@ const readGaps = async <TRow>(
     run.rows.length = 0;
     const refs = await readAll(found.parts);
     if (usable && new Set(refs.map((ref) => ref.id)).size === refs.length) {
-      return finish(refs, found, run, limit, host);
+      return finish(refs, found, run, limit);
     }
     if (again) break;
   }
@@ -444,8 +432,7 @@ const resolve = <TRow>(
       ? walk(host, anchor, focus, limit)
       : undefined;
   if (!found) return STALE;
-  if (found.parts.every((part) => "id" in part))
-    return finish(found.parts, found, run, limit, host);
+  if (found.parts.every((part) => "id" in part)) return finish(found.parts, found, run, limit);
   const guard = host.guard("resolveRange");
   if (guard && !guard.ok) return failed(guard.error);
   run.wait();

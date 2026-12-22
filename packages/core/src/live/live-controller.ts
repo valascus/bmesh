@@ -96,7 +96,6 @@ export const createLiveController = <TRow>(
 
   /** In development: patches that break the contract of `Patch`. */
   const report = (patches: readonly LivePatch<TRow>[]): void => {
-    if (typeof process === "undefined" || process.env.NODE_ENV === "production") return;
     const placeOf = (rowId: string) => {
       const at = fetch.cache?.locate(rowId).at(-1);
       const place = at && at.block.start + at.index;
@@ -115,7 +114,7 @@ export const createLiveController = <TRow>(
   /** The query changed while patches were queued: their positions are those of the old view. */
   let positionsLost = false;
 
-  const applyPatchToCache = (patch: LivePatch<TRow>, issued?: number): void => {
+  const applyPatchToCache = (patch: LivePatch<TRow>): void => {
     const isValue = isValuePatch(patch);
     // A row that comes or goes is noted once the rows of a flat view and their count have changed.
     const inPlace =
@@ -145,13 +144,10 @@ export const createLiveController = <TRow>(
     }
     if (patch.kind === "cell-update" || patch.kind === "row-update") {
       const { rowId } = patch;
-      const { row, awaited } = fetch.patchRow(
-        patch,
-        (before) =>
-          patch.kind === "row-update"
-            ? patch.row
-            : ({ ...before, [patch.field]: patch.value } as TRow),
-        issued,
+      const { row, awaited } = fetch.patchRow(patch, (before) =>
+        patch.kind === "row-update"
+          ? patch.row
+          : ({ ...before, [patch.field]: patch.value } as TRow),
       );
       if (row === undefined) {
         if (awaited) return;
@@ -203,7 +199,7 @@ export const createLiveController = <TRow>(
       // ledger before applying so getLastChange only ever reflects this flush's patches
       // and never a delta spanning earlier flush windows. (Per-(rowId,field) coalescing
       // that preserves the earliest previousValue lives in the patch queue, not here.)
-      report(patches);
+      if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") report(patches);
       lastChangeByCell.clear();
       for (const patch of patches) applyPatchToCache(patch);
     },
@@ -246,9 +242,10 @@ export const createLiveController = <TRow>(
       if (adapterUnsubscribe || !currentAdapter.subscribe) return;
       const observer: PatchObserver<TRow> = {
         onPatches: (patches) => {
-          const { deferred } = ctx;
-          if (deferred?.waits()) report(patches);
-          const waits = deferred?.patches(patches);
+          if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
+            if (ctx.deferred?.waits()) report(patches);
+          }
+          const waits = ctx.deferred?.patches(patches);
           for (const p of patches) {
             deps.announced(p, waits);
             if (waits) continue;
@@ -278,12 +275,13 @@ export const createLiveController = <TRow>(
     flushNow: () => patchQueue.flushNow(),
     apply(patches) {
       lastChangeByCell.clear();
-      for (const { patch, issued } of patches) {
+      for (const { patch } of patches) {
         deps.announced(patch);
-        applyPatchToCache(patch, issued);
+        applyPatchToCache(patch);
       }
     },
     forgetRow,
+    notePatch: deps.notePatch,
     queryChanged() {
       positionsLost = true;
       patchQueue.flushNow();

@@ -110,8 +110,8 @@ export interface Flight {
   readonly restart: boolean;
   /** After its answer landed, alone or with its group. */
   readonly landed: (flight: Flight) => void;
-  /** Issue number at which the request left the queue and reached the adapter. */
-  started?: number;
+  /** The request left the queue and reached the adapter. */
+  started?: boolean;
   tracked?: TrackedRequest;
   /** Revalidations of one plan land together, so shifted rows never show twice. */
   landing?: Set<Flight> | undefined;
@@ -284,7 +284,7 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
         },
         plan.query(flight),
         flight.controller.signal,
-        { onStart: () => (flight.started = issued += 1), ...plan.options },
+        { onStart: () => (flight.started = true), ...plan.options },
       );
       flight.tracked = request;
       void result.then((answer) => {
@@ -311,13 +311,10 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
         const error = answer.ok ? gridError("validation", problem as string) : answer.error;
         if (error.kind === "aborted") unload(flight);
         else {
-          // The pages of a refresh show one state of the server: all of them, or none. A blank block
-          // would load for ever: it fails too, so that it shows a retry.
+          // The pages of a refresh show one state of the server: all of them, or none. They fail
+          // together: rows stay, and a blank place shows a retry.
           const rest = group && deps.ctx.deferred?.whole() ? [...group] : [];
-          const isBlank = (f: Flight): boolean =>
-            blocksOf(f).some((b) => !f.cache.get(keyOf(f, b))?.rows.length);
-          flight.fail(error);
-          for (const other of rest) if (isBlank(other)) other.fail(error);
+          for (const f of [flight, ...rest]) f.fail(error);
           drop(rest);
         }
         if (!land(group)) deps.idle();
