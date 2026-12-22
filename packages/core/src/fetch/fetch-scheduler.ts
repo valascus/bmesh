@@ -1032,9 +1032,13 @@ export const createFetchScheduler = <TRow>(
     // Fling: nothing is fetched until the velocity settles.
     if (flinging) return false;
     // A view that grows cannot show that more follows: it has to look ahead.
-    const wantsNow = grows() && scrollDelta !== 0 ? pinned : visible;
-    if (ctx.deferred?.stops(wantsNow.map((b) => blockCache.get(blockKey(viewKey, b)))))
-      return false;
+    const looksAhead = grows() && scrollDelta !== 0;
+    const wantsNow = (looksAhead ? pinned : visible).map((b) =>
+      blockCache.get(blockKey(viewKey, b)),
+    );
+    const first = looksAhead ? w.firstIndex : w.firstVisibleIndex;
+    const last = Math.min(looksAhead ? w.lastIndex : w.lastVisibleIndex, (total ?? Infinity) - 1);
+    if (ctx.deferred?.stops(wantsNow, first, last)) return false;
     syncWindowError(viewKey);
 
     // A retry covers every block that failed in the same request as a block of the window.

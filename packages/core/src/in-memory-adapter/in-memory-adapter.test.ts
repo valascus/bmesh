@@ -203,29 +203,76 @@ describe("InMemoryAdapter", () => {
     ]);
   });
 
-  it("T-LV-28 a cursor follows its row when rows before it came or went", async () => {
+  describe("T-LV-38 a cursor is a place, and follows every change", () => {
     const rowOf = (id: string) => ({ id });
-    const adapter = new InMemoryAdapter<{ id: string }>({
-      rows: ["é1", "b", "c", "d", "e"].map(rowOf),
-      columns: [{ id: "id", header: "Id", type: "string", field: "id" }],
-      getRowId: (row) => row.id,
-      pagination: "cursor",
-    });
-    const page = async (cursor?: string) => {
-      const result = await adapter.getRows({
-        range: { kind: "cursor", ...(cursor && { cursor }), direction: "next", limit: 2 },
+    const cursorAdapter = (ids: string) =>
+      new InMemoryAdapter<{ id: string }>({
+        rows: [...ids].map(rowOf),
+        columns: [{ id: "id", header: "Id", type: "string", field: "id" }],
+        getRowId: (row) => row.id,
+        pagination: "cursor",
       });
-      if (!result.ok || result.value.kind !== "flat") throw new Error("expected a page");
-      return { ids: result.value.rows.map((row) => row.id), next: result.value.nextCursor };
+    const ask = async (
+      adapter: ReturnType<typeof cursorAdapter>,
+      cursor?: string,
+      more: object = {},
+    ) => {
+      const result = await adapter.getRows({
+        range: { kind: "cursor", ...(cursor && { cursor }), direction: "next", limit: 3 },
+        ...more,
+      });
+      if (!result.ok || result.value.kind !== "flat") return { ids: "error", next: undefined };
+      return {
+        ids: result.value.rows.map((row) => row.id).join(""),
+        next: result.value.nextCursor,
+      };
     };
-    const { next } = await page();
-    adapter.setData(["new", "é1", "b", "c", "d", "e"].map(rowOf));
-    expect((await page(next)).ids).toEqual(["c", "d"]);
-    adapter.setData(["b", "c", "d", "e"].map(rowOf));
-    expect((await page(next)).ids).toEqual(["c", "d"]);
-    // The row of the cursor is gone: the page starts at the place it had.
-    adapter.setData(["é1", "c", "d", "e"].map(rowOf));
-    expect((await page(next)).ids).toHaveLength(2);
+
+    it.each([
+      ["a row came before it", "xabcdefg", "def"],
+      ["a row before it went", "bcdefg", "def"],
+      ["its own row went", "abdefg", "def"],
+      ["its own row and the one before went", "adefg", "def"],
+      ["its own row moved away", "abdefgc", "def"],
+      ["a row came right behind it", "abcxdefg", "xde"],
+      ["the row behind it went", "abcefg", "efg"],
+      ["a row from behind it moved to the front", "fabcdeg", "deg"],
+      ["everything before it went", "defg", "def"],
+    ])("%s", async (_, after, page) => {
+      const adapter = cursorAdapter("abcdefg");
+      const { next } = await ask(adapter);
+      adapter.setData([...after].map(rowOf));
+      expect((await ask(adapter, next)).ids).toBe(page);
+    });
+
+    it("through several changes, and after a read next to the view", async () => {
+      const adapter = cursorAdapter("abcdefg");
+      const { next } = await ask(adapter);
+      adapter.setData([..."abdefg"].map(rowOf));
+      await adapter.getRows(
+        {
+          range: { kind: "cursor", direction: "next", limit: 3 },
+          filter: { kind: "id-in", ids: ["a"] },
+        },
+        { reason: { kind: "aux", op: "materialise" } },
+      );
+      const patches = adapter.setData([..."xabdefg"].map(rowOf));
+      expect(patches).toMatchObject([{ kind: "row-insert", rowId: "x", index: 0 }]);
+      expect((await ask(adapter, next)).ids).toBe("def");
+    });
+
+    it("says so when nothing tells where it is, and the grid starts again", async () => {
+      const adapter = cursorAdapter("abcdefg");
+      const said: unknown[] = [];
+      adapter.subscribe({ onInvalidate: (reason) => said.push(reason) });
+      const { next } = await ask(adapter);
+      await ask(adapter, undefined, { sort: [{ field: "id", direction: "desc" }] });
+      expect((await ask(adapter, next)).ids).toBe("def"); // no row changed: it still holds
+      await ask(adapter, undefined, { sort: [{ field: "id", direction: "desc" }] });
+      adapter.setData([..."bcdefg"].map(rowOf));
+      expect((await ask(adapter, next)).ids).toBe("error");
+      expect(said).toHaveLength(1);
+    });
   });
 
   it("validates malformed cursors and mismatched pagination modes", async () => {

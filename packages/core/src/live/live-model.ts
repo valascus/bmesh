@@ -158,10 +158,11 @@ export interface DeferredLive<TRow> {
   ): DeferredPage<TRow> | undefined;
   /**
    * True when nothing is to be requested: what waits cannot be placed in the list any more. A place in
-   * the viewport without a row of the list (`onScreen` has its blocks) has the rows on screen read
-   * again, as a newer list.
+   * the viewport without a row of the list has the rows on screen read again, as a newer list. It has
+   * the blocks `onScreen`; in a flat list it is from `first` to `last`, and a block that an apply moved
+   * may have the rows of the next one.
    */
-  stops(onScreen: readonly (Block<unknown> | undefined)[]): boolean;
+  stops(onScreen: readonly (Block<unknown> | undefined)[], first?: number, last?: number): boolean;
   /** The pages of a plan land together or not at all: they replace the list. */
   whole(): boolean;
   /** `refresh()` or `invalidate()`: once its answer has landed, nothing has to wait. */

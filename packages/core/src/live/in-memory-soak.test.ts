@@ -197,10 +197,16 @@ describe("Soak of the deferred live mode over InMemoryAdapter", () => {
   }
 
   // Two applies in quick succession; a page that was answered and dropped before it landed, which
-  // made an older block count as part of the list.
-  for (const seed of env.SOAK_SEEDS === undefined ? [1190, 2011, 2042] : []) {
-    it(`T-LV-34 as given: seed ${seed}, which found a defect`, async () => {
-      expect(await run("as given", seed, 100)).toBeUndefined();
+  // made an older block count as part of the list; a cursor whose own row was deleted.
+  const found = [
+    ["as given", 1190],
+    ["as given", 2011],
+    ["as given", 2042],
+    ["cursor", 3051],
+  ] as const;
+  for (const [view, seed] of env.SOAK_SEEDS === undefined ? found : []) {
+    it(`T-LV-34 ${view}: seed ${seed}, which found a defect`, async () => {
+      expect(await run(view, seed, 100)).toBeUndefined();
     });
   }
 });

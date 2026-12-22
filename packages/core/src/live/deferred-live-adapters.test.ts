@@ -434,6 +434,22 @@ describe("deferred live mode: adapters, applies and failures", () => {
     g.grid.destroy();
   });
 
+  it("T-LV-29 the last row of a list that grew by an apply is not a blank place", async () => {
+    // 401 rows after the apply: the last one is in the block before the one of its number.
+    const g = await paged(400, { maxPage: 20 });
+    await g.scroll(388);
+    g.server.emit([insert(g, "a", 350.5)]);
+    expect((await g.grid.applyPending()).ok).toBe(true);
+    const before = painted(g);
+    expect(before.at(-1)).toContain("r399");
+    insert(g, "b", 395.5);
+    invalidate(g);
+    await g.clock.run(3_000);
+    expect(painted(g)).toEqual(before);
+    expect(live(g).stale).toBe(true);
+    g.grid.destroy();
+  });
+
   it("T-LV-35 the view stays when the first row on screen is the one that moves", async () => {
     const g = await paged();
     await g.scroll(100);

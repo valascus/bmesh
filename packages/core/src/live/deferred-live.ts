@@ -605,13 +605,25 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     return { start, finish: finishPage };
   };
 
-  const stops: DeferredLive<TRow>["stops"] = (onScreen) => {
+  const stops: DeferredLive<TRow>["stops"] = (onScreen, first, last) => {
     if (certain || taken) return false;
     // Rows that a refresh left behind are of an older list than those next to them.
-    if (onScreen.some((block) => !block || (block.state === "stale" && !isOwn(block)))) {
+    if (
+      onScreen.some((block) => !block || (block.state === "stale" && !isOwn(block))) &&
+      !(first !== undefined && hasRows(first, last!))
+    ) {
       readNewer();
     }
     return true;
+  };
+  /** Every place of the flat list from `first` to `last` has a row of the list. */
+  const hasRows = (first: number, last: number): boolean => {
+    let next = first;
+    for (const block of viewBlocks()) {
+      if (isOwn(block) && block.start <= next)
+        next = Math.max(next, block.start + block.ids.length);
+    }
+    return next > last;
   };
   const readNewer = (): void => {
     take();
