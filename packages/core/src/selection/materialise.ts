@@ -1,8 +1,9 @@
 import { err, gridError, type AdapterResult, type GridError } from "../adapter/errors";
 import type { Query } from "../adapter/query";
+import { pageRange } from "../fetch/cursor-walk";
 import type { GridApi } from "../grid/grid-api";
 import { removeIds, toFilter } from "./sel";
-import { pageRange, selectionHostOf } from "./selection-host";
+import { selectionHostOf } from "./selection-host";
 
 export interface MaterialiseOptions {
   /** The most rows the caller can handle. */

@@ -61,7 +61,7 @@ import {
 } from "./flights";
 import { createGroupFetch, type GroupFetch } from "./group-fetch";
 import { applyPatchInPlace, makeRoom, patchedRange } from "./block-rows";
-import { firstStartable, leadingTo, walkCursors } from "./cursor-walk";
+import { firstStartable, leadingTo, pageRange, walkCursors } from "./cursor-walk";
 import {
   createExtent,
   knownEnd,
@@ -672,17 +672,8 @@ export const createFetchScheduler = <TRow>(
   ): void => {
     const bs = geometry.blockSize;
     const viewKey = query.rowKey();
-    const rangeOf = ({ first, count }: Flight): Range => {
-      const limit = count * bs;
-      if (!isCursor()) return { kind: "offset", offset: first * bs, limit };
-      const cursor = viewOf(viewKey).cursors.get(first);
-      return {
-        kind: "cursor",
-        direction: "next",
-        limit,
-        ...(cursor !== undefined ? { cursor } : {}),
-      };
-    };
+    const rangeOf = ({ first, count }: Flight): Range =>
+      pageRange(ctx.capabilities(), first * bs, count * bs, viewOf(viewKey).cursors.get(first));
     flights.issue({
       cache: blockCache,
       scope: "root",

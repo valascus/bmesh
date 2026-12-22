@@ -2,6 +2,8 @@
  * Cursor pages are sequential: only the answer before a block brings the cursor it starts at. Flat
  * and grouped views reach a block of the window by the same walk (D-P3-21).
  */
+import type { AdapterCapabilities } from "../adapter/capabilities";
+import type { Range } from "../adapter/query";
 import type { BlockRun } from "./flights";
 
 export interface CursorWalk {
@@ -50,3 +52,14 @@ export const firstStartable = (
     .filter((run) => canStart(run.first))
     .sort((a, b) => a.first - b.first)
     .slice(0, 1);
+
+/** `limit` rows from `offset`; an adapter that pages with cursors starts after `cursor` instead. */
+export const pageRange = (
+  { pagination }: Pick<AdapterCapabilities, "pagination">,
+  offset: number,
+  limit: number,
+  cursor?: string,
+): Range =>
+  pagination === "cursor"
+    ? { kind: "cursor", direction: "next", limit, ...(cursor !== undefined && { cursor }) }
+    : { kind: "offset", offset, limit };

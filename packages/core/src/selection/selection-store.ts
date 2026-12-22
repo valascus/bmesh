@@ -13,6 +13,7 @@ import type { ExportRequest } from "../adapter/export-request";
 import type { GroupClause } from "../adapter/query";
 import type { Precision } from "../adapter/selection-filter";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
+import { pageRange } from "../fetch/cursor-walk";
 import type { GridFetchScheduler } from "../fetch/fetch-scheduler";
 import type { SelectionChangeEvent } from "../grid/events";
 import type { GridSnapshot } from "../grid/grid-snapshot";
@@ -55,7 +56,7 @@ import {
   type SerializedSelection,
 } from "./sel";
 import type { GridStateSelection } from "./selection";
-import { pageRange, registerSelectionHost } from "./selection-host";
+import { registerSelectionHost } from "./selection-host";
 
 /** Delay before the requests of the selection (§8.4.6). */
 const ASK_DELAY_MS = 150;

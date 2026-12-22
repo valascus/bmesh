@@ -3,9 +3,7 @@
  * `selection-summary.ts`, `group-selection.ts`), so that a grid that does not use them does not
  * bundle them.
  */
-import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
-import type { Range } from "../adapter/query";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchPriority } from "../fetch/request-scheduler";
 import type { GridApi } from "../grid/grid-api";
@@ -31,17 +29,6 @@ export interface SelectionHost<TRow> extends SelectionStoreDeps<TRow> {
   /** Rows of a request sent at `since`: refreshes the retained ones, unless anything changed since. */
   noteAux(rows: readonly TRow[], since: number): void;
 }
-
-/** `limit` rows from `offset`, or after `cursor` when the adapter pages with cursors. */
-export const pageRange = (
-  { pagination }: Pick<AdapterCapabilities, "pagination">,
-  offset: number,
-  limit: number,
-  cursor?: string,
-): Range =>
-  pagination === "cursor"
-    ? { kind: "cursor", direction: "next", limit, ...(cursor !== undefined && { cursor }) }
-    : { kind: "offset", offset, limit };
 
 /** Keyed by the selection's own method, which every copy of the api carries. */
 const hosts = /* @__PURE__ */ new WeakMap<object, SelectionHost<unknown>>();

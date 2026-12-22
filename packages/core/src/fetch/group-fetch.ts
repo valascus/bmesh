@@ -19,7 +19,7 @@ import type { GroupRow } from "../grouping/group-rows";
 import { ROOT_PATH_KEY, pathKeyDepth, type PathKey } from "../group-tree/path-key";
 import type { VisibleRange } from "../grid/viewport";
 import type { BlockScope } from "./block-cache";
-import { firstStartable, leadingTo, walkCursors } from "./cursor-walk";
+import { firstStartable, leadingTo, pageRange, walkCursors } from "./cursor-walk";
 import {
   createExtent,
   knownEnd,
@@ -266,16 +266,8 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
   // ─── Requests ──────────────────────────────────────────────────────────────────
   const rangeOf = (scope: PathKey, run: Pick<BlockRun, "first" | "count">): Range => {
     const bs = groups.tree().blockSize;
-    if (ctx.capabilities().pagination !== "cursor") {
-      return { kind: "offset", offset: run.first * bs, limit: run.count * bs };
-    }
     const cursor = cursors.get(blockId(scope, run.first));
-    return {
-      kind: "cursor",
-      direction: "next",
-      limit: run.count * bs,
-      ...(cursor !== undefined ? { cursor } : {}),
-    };
+    return pageRange(ctx.capabilities(), run.first * bs, run.count * bs, cursor);
   };
 
   /** The `getRows` form of a child request: the path in the filter, the remaining levels. */
