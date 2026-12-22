@@ -3,7 +3,7 @@
  * `createGrid({ querySurface })` receives and what the rest of the grid asks of it. A grid without
  * the option bundles only this file.
  */
-import type { AdapterCapabilities } from "../adapter/capabilities";
+import type { Adapter } from "../adapter/adapter";
 import { err, gridError, type AdapterResult } from "../adapter/errors";
 import type {
   ComputedColumnRequest,
@@ -13,10 +13,11 @@ import type {
   SearchSpec,
 } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
-import type { FilterChangeOptions } from "../grid/grid-api";
+import type { QueryFacet } from "../diagnostics/fetch-reason";
+import type { FilterChangeOptions, GridApi } from "../grid/grid-api";
+import type { GridSnapshot } from "../grid/grid-snapshot";
 import type { GridContext, QueryController, ViewQuery } from "../grid/internal/seams";
 import type { ColumnValuesModule } from "../values/column-values";
-import type { ExtractedStateRefs } from "./state-refs";
 
 /** A computed column given at run time: what the server evaluates, and its header. */
 export interface ComputedColumnDef extends ComputedColumnRequest {
@@ -36,6 +37,7 @@ export interface QuerySurfaceApi<TRow> {
   /**
    * Searches the searchable columns, visible or hidden, once the text has stopped changing for
    * `searchDebounceMs`. The text is trimmed; empty text ends the search. Not part of any saved state.
+   * The same text again, also in other capitals if the adapter's search ignores them, is no change.
    */
   setSearch(text: string): AdapterResult<void>;
   /** The search as last set, also while it waits for the debounce. */
@@ -45,7 +47,8 @@ export interface QuerySurfaceApi<TRow> {
   /**
    * Sets one named part of the filter; `undefined` clears it. All parts are ANDed, with each other,
    * with `setFilter` and with the column filters. Commits immediately; `{ debounce: true }` waits
-   * `filterDebounceMs`. `view` (the column filters) and `search` have setters of their own.
+   * `filterDebounceMs`. An equal filter again is no change, so an effect may set the same slot with
+   * every render. `view` (the column filters) and `search` have setters of their own.
    */
   setFilterSlot(
     name: FilterSlotName,
@@ -56,12 +59,13 @@ export interface QuerySurfaceApi<TRow> {
   getFilterSlots(): FilterSlots<TRow>;
   /** Whether the adapter can evaluate this filter: its fields, operators and column types. */
   validateFilter(filter: FilterExpr<TRow>): AdapterResult<void>;
-  /** Replaces the parameters that shape the query beside the filter; `{}` clears them. */
+  /** Replaces the parameters that shape the query beside the filter, with a copy; `{}` clears them. */
   setParams(params: QueryParams): AdapterResult<void>;
   getParams(): QueryParams | undefined;
   /**
    * Replaces the computed columns: the grid shows them as columns, and requests those that are
-   * visible or used by the query. A column that a sort, filter or group uses cannot be removed.
+   * visible or used by the query. A column that a sort, filter, group or aggregation uses cannot be
+   * removed, nor get a type that its filter does not fit.
    */
   setComputedColumns(columns: readonly ComputedColumnDef[]): AdapterResult<void>;
 }
@@ -76,59 +80,66 @@ export interface SurfaceState<TRow> {
 
 export interface ResolvedQuery<TRow> {
   readonly viewQuery: ViewQuery<TRow>;
-  /** The filter and the search as facets of their own, also when the search was lowered. */
-  readonly facets: Pick<ViewQuery<TRow>, "filter" | "search">;
+  /** With a surface: the filter and the search as facets of their own, also when it was lowered. */
+  readonly own?: Pick<ViewQuery<TRow>, "filter" | "search">;
 }
 
-/** What a query is resolved against, when that is not the grid as it is now. */
 export interface ResolveTarget<TRow> {
-  readonly schema?: readonly ColumnDef<TRow>[];
-  readonly capabilities?: AdapterCapabilities;
-  readonly local?: boolean;
-  readonly hidden?: readonly string[];
+  readonly hidden: readonly string[];
+  /** The adapter that is about to replace the current one. */
+  readonly adapter?: Adapter<TRow>;
 }
 
 export interface QuerySurface<TRow> {
   readonly api: QuerySurfaceApi<TRow>;
   readonly initial: SurfaceState<TRow>;
   /** The columns of an adapter with the computed columns merged in; an error if they do not fit. */
-  schemaFor(
-    columns: readonly ColumnDef<TRow>[],
-    capabilities: AdapterCapabilities,
-  ): AdapterResult<readonly ColumnDef<TRow>[]>;
+  schemaFor(adapter: Adapter<TRow>): AdapterResult<readonly ColumnDef<TRow>[]>;
   /** The merged columns of the current adapter. The same array until they change. */
   schema(): readonly ColumnDef<TRow>[];
-  /** Adds the slots, search, params and computed columns to a view query; `base` is the one before. */
+  /** The columns that the rows of the committed query have a value for. */
+  loadedColumns(): readonly ColumnDef<TRow>[];
+  /**
+   * Adds the slots, search, params and computed columns to a view query. `base` is the committed one:
+   * what does not change it leaves its computed columns alone.
+   */
   resolve(
     query: ViewQuery<TRow>,
     state: SurfaceState<TRow>,
-    base?: ViewQuery<TRow>,
-    target?: ResolveTarget<TRow>,
+    base: ViewQuery<TRow> | undefined,
+    target: ResolveTarget<TRow>,
   ): AdapterResult<ResolvedQuery<TRow>>;
+  /** Which of the filter, search, params and computed columns differ. */
+  changed(prev: ResolvedQuery<TRow>, next: ResolvedQuery<TRow>): QueryFacet[];
+  /** Whether `next` can match other rows than `prev`. */
+  matchesOther(prev: ResolvedQuery<TRow>, next: ResolvedQuery<TRow>): boolean;
 }
 
-export interface QuerySurfaceDeps<TRow> {
-  readonly ctx: Pick<GridContext<TRow>, "adapter" | "capabilities" | "events" | "isLive">;
-  readonly filterDebounceMs: number;
-  /** Late-bound: both are made with the surface. */
-  columns(): Pick<
+/** The grid the surface belongs to; read when it is used, since it is made with the surface. */
+export interface QuerySurfaceHost<TRow> {
+  readonly api: Pick<GridApi<TRow>, "status" | "getState">;
+  readonly columns: Pick<
     ColumnValuesModule<TRow>,
-    "columns" | "columnsState" | "normalizeFor" | "validateVisible" | "commit"
+    "columns" | "columnsState" | "normalizeFor" | "validateVisible" | "commit" | "layout"
   >;
-  query(): Pick<QueryController<TRow>, "change" | "desired" | "flush"> & {
+  readonly options: { readonly filterDebounceMs?: number };
+  readonly query: Pick<
+    QueryController<TRow>,
+    "change" | "committed" | "desired" | "flush" | "programmaticFilter" | "columnFilters"
+  > & {
     surface(): SurfaceState<TRow>;
     search(): SearchSpec | undefined;
   };
-  /** The columns that the sort, filters, groups and aggregations use. */
-  stateRefs(): ExtractedStateRefs;
-  /** Publishes the layout of the current columns. */
-  columnsReplaced(): void;
-  isDestroyed(): boolean;
+  readonly store: { update(updater: (s: GridSnapshot<TRow>) => GridSnapshot<TRow>): void };
 }
 
 /** The query surface of a grid; made by `querySurface()`. */
 export interface QuerySurfaceModel<TRow> {
-  create(deps: QuerySurfaceDeps<TRow>): QuerySurface<TRow>;
+  /** Throws a `GridConfigError` for initial computed columns that do not fit the adapter. */
+  create(
+    ctx: Pick<GridContext<TRow>, "adapter" | "events" | "isLive">,
+    host: () => QuerySurfaceHost<TRow>,
+  ): QuerySurface<TRow>;
 }
 
 const refused = (): AdapterResult<void> =>

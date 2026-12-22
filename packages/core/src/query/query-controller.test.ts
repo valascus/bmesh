@@ -194,7 +194,6 @@ describe("query controller (P1 b2)", () => {
       programmaticFilter: undefined,
       columnFilters: undefined,
       viewQuery: { sort: [{ field: "amount", direction: "desc" }] },
-      facets: {},
     });
     expect(result.facets).toEqual(["sort"]);
     expect(result.prevKey).not.toBe(result.nextKey);

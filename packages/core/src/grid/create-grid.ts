@@ -4,9 +4,7 @@
  * data reset and owns the lifecycle (INV-2). Modules read the adapter only through `ctx`, so the
  * in-place `setAdapter` swap (D-4) stays correct.
  */
-import type { Adapter } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
-import type { ColumnDef } from "../columns/column-def";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import { processColumnFilters } from "../filtering/column-filter-process";
 import { deserializeSelection, type Selection } from "../selection/selection";
@@ -32,7 +30,7 @@ import { resolveBlockCachePolicy } from "../fetch/block-cache";
 import { attachedInteractionOf } from "../interaction/open-row";
 import { attachedEditSeamsOf } from "../editing/edit-seams";
 import { createApplyState } from "../query/apply-state";
-import { createQueryController } from "../query/query-controller";
+import { createQueryController, DEFAULT_FILTER_DEBOUNCE_MS } from "../query/query-controller";
 import {
   noQuerySurfaceApi,
   type QuerySurface,
@@ -98,44 +96,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   if (!blockPolicyResult.ok) throw new GridConfigError(blockPolicyResult.error);
   const blockPolicy = blockPolicyResult.value;
   const scheduler = options.scheduler ?? createDefaultScheduler();
-  const filterDebounceMs = options.filterDebounceMs ?? 150;
-  const events = createGridEventChannels<TRow>();
   const initialState = options.initialState ? migrateGridState(options.initialState) : undefined;
-
-  const surface: QuerySurface<TRow> | undefined = options.querySurface?.create({
-    ctx: {
-      adapter: () => adapter,
-      capabilities: () => capabilities,
-      events,
-      isLive: () => ctx.isLive(),
-    },
-    filterDebounceMs,
-    columns: () => columns,
-    query: () => query,
-    stateRefs: () => extractStateRefs(api.getState()),
-    columnsReplaced: () => store.update((s) => ({ ...s, columnLayout: columns.layout() })),
-    isDestroyed: () => destroyed,
-  });
-  const schemaOf = (
-    of: Adapter<TRow>,
-    caps: AdapterCapabilities,
-  ): AdapterResult<readonly ColumnDef<TRow>[]> =>
-    surface?.schemaFor(of.columns, caps) ?? ok(of.columns);
-  const initialSchema = schemaOf(adapter, capabilities);
-  if (!initialSchema.ok) throw new GridConfigError(initialSchema.error);
-
-  const initialGroupValidation = validateGroupBy(
-    initialState?.groupBy,
-    initialSchema.value,
-    capabilities.grouping,
-  );
-  if (!initialGroupValidation.ok) throw new GridConfigError(initialGroupValidation.error);
-  const initialAggValidation = validateAggregations(
-    initialState?.aggregations,
-    initialSchema.value,
-    capabilities.aggregations,
-  );
-  if (!initialAggValidation.ok) throw new GridConfigError(initialAggValidation.error);
 
   // ─── Lifecycle state (INV-2) ──────────────────────────────────────────────────
   // `destroyed`/`started` mirror the machine for the hot paths: `started` is true only while running.
@@ -145,6 +106,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const isDestroyed = (): boolean => destroyed;
 
   // ─── Context ──────────────────────────────────────────────────────────────────
+  const events = createGridEventChannels<TRow>();
   const diagnostics = createDiagnostics();
   const ctx: GridContext<TRow> = {
     adapter: () => adapter,
@@ -156,6 +118,27 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     events,
     isLive: () => started && !destroyed,
   };
+  const surface: QuerySurface<TRow> | undefined = options.querySurface?.create(ctx, () => ({
+    api,
+    columns,
+    options,
+    query,
+    store,
+  }));
+
+  const initialGroupValidation = validateGroupBy(
+    initialState?.groupBy,
+    ctx.schema(),
+    capabilities.grouping,
+  );
+  if (!initialGroupValidation.ok) throw new GridConfigError(initialGroupValidation.error);
+  const initialAggValidation = validateAggregations(
+    initialState?.aggregations,
+    ctx.schema(),
+    capabilities.aggregations,
+  );
+  if (!initialAggValidation.ok) throw new GridConfigError(initialAggValidation.error);
+
   const queryTasks = createTaskScope(scheduler);
   const fetchTasks = createTaskScope(scheduler);
   const viewportTasks = createTaskScope(scheduler);
@@ -188,7 +171,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     surface,
     tasks: queryTasks,
     initialState,
-    filterDebounceMs,
+    filterDebounceMs: options.filterDebounceMs ?? DEFAULT_FILTER_DEBOUNCE_MS,
     store: { update: (updater) => store.update(updater) },
     fetch: { noteReason: (r) => fetch.noteReason(r), demand: (r) => fetch.demand(r) },
     selection: { onQueryCommitted: (c) => selection.onQueryCommitted(c) },
@@ -229,12 +212,14 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   // All-matching ingress invariant (T0.3 + design §5 Phase 12 edge c): a restored all-matching
   // scope is honoured only when the adapter supports `selectAllAcrossPages` AND its filter equals
   // the effective filter; otherwise the restore auto-clears (no throw).
+  const beyondFilter = (): boolean => !!(query.committed().search ?? query.committed().params);
   let initialSelection: Selection<TRow> = initialState?.selection
     ? deserializeSelection(initialState.selection)
     : { kind: "explicit", rowIds: new Set<string>() };
   if (
     initialSelection.kind === "all-matching" &&
     (!capabilities.selectAllAcrossPages ||
+      beyondFilter() ||
       !filtersCanonicallyEqual(initialSelection.scope.filter, query.committed().filter))
   ) {
     initialSelection = { kind: "explicit", rowIds: new Set<string>() };
@@ -393,6 +378,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ctx,
     store,
     effectiveFilter: () => query.committed().filter,
+    beyondFilter,
     flushQuery: () => query.flush(),
     isDestroyed,
   });
@@ -458,6 +444,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ctx,
     guard: () => ensureNotDestroyed() ?? ensureRunning("exportData"),
     query,
+    columns: () => surface?.loadedColumns() ?? adapter.columns,
     loadedRows: () => api.getLoadedRows(),
     formattedCellValue: (rowId, columnId) => api.getFormattedCellValue(rowId, columnId),
     selectionPayload: (filter) => selection.exportPayload(filter),
@@ -541,7 +528,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       query.flush();
       const nextCapabilities = next.capabilities;
       const committed = query.committed();
-      const nextSchema = schemaOf(next, nextCapabilities);
+      const nextSchema = surface?.schemaFor(next) ?? ok(next.columns);
       if (!nextSchema.ok) return nextSchema;
       // Validate the current view state against the new schema before touching anything, so an
       // incompatible adapter leaves the grid exactly as it was (D-4).
@@ -587,7 +574,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       }
       const nextQuery = query.resolve(
         viewFacets({ ...committed, filter: nextFilters.value.filter }),
-        { schema: nextSchema.value, capabilities: nextCapabilities, local: next.local === true },
+        { adapter: next },
       );
       if (!nextQuery.ok) return nextQuery;
       const nextKey = query.computeKey(nextQuery.value.viewQuery);
@@ -641,6 +628,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const guard = ensureNotDestroyed() ?? ensureRunning("refresh");
       if (guard) return guard;
       const mode = opts?.mode ?? "revalidate";
+      // A search that still waits goes along: one request, for the rows that were asked for last.
+      query.flush();
       if (opts?.selection === "clear") selection.set(emptySelection<TRow>(), "api");
       fetch.refresh(mode);
       if (mode === "reset" && store.getSnapshot().viewport.scrollTop !== 0) {

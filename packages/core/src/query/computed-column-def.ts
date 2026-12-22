@@ -2,16 +2,26 @@ import type { ComputedColumnRequest } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
 
 /**
- * The schema column of a computed column (master plan D-17). Its value is on the row, under its id,
- * as the adapter returned it; `own` is the adapter's column whose definition is replaced.
+ * The schema column of a computed column (master plan D-17); `own` is the adapter's column whose
+ * definition is replaced. The value is on the row as the adapter returned it, under the column's
+ * field (default: its id). Only a column that computes this very expression in the browser keeps its
+ * `valueGetter`, and with another expression what reads through it goes too.
  */
 export const computedColumnDef = <TRow>(
   { id, expression, dataType, header }: ComputedColumnRequest & { readonly header?: string },
   own?: ColumnDef<TRow>,
-): ColumnDef<TRow> =>
-  ({
-    ...(own ?? { id, field: id, header: id, ...(dataType === "enum" ? { values: [] } : {}) }),
-    type: dataType,
-    ...(header === undefined ? {} : { header }),
-    source: { kind: "computed", expression },
-  }) as unknown as ColumnDef<TRow>;
+): ColumnDef<TRow> & { readonly field?: string } => {
+  const replaced: Record<string, unknown> = { header: id, ...own, type: dataType };
+  if (!own?.valueGetter || own.source?.expression !== expression) {
+    replaced["field"] ??= own?.serverKey ?? id;
+    if (own?.valueGetter) {
+      for (const role of ["valueGetter", "sortValue", "filterValue", "exportValue", "copyValue"]) {
+        delete replaced[role];
+      }
+      if (own.searchText !== false) delete replaced["searchText"];
+    }
+  }
+  if (dataType === "enum") replaced["values"] ??= [];
+  if (header !== undefined) replaced["header"] = header;
+  return { ...replaced, id, source: { kind: "computed", expression } } as never;
+};

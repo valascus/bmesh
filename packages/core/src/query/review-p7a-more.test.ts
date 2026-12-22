@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { Adapter } from "../adapter/adapter";
 import type { FilterExpr } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
-import { createFetchHarness, describeReason, flushMicrotasks } from "../fetch/fetch-determinism.harness";
+import {
+  createFetchHarness,
+  describeReason,
+  flushMicrotasks,
+} from "../fetch/fetch-determinism.harness";
 import { evaluateFilter } from "../filtering/evaluate-filter";
 import { Operator } from "../filtering/operators";
 import { createGrid } from "../grid/create-grid";
@@ -49,12 +53,27 @@ describe("canonical key", () => {
       return (seed >> 8) % n;
     };
     const fields = ["x", "y", "x.y", 'q"', "z z"];
-    const values = [null, "", "1", 1, 0, "a,b", new Date(0), "1970-01-01T00:00:00.000Z", 1.5, "1.50"];
+    const values = [
+      null,
+      "",
+      "1",
+      1,
+      0,
+      "a,b",
+      new Date(0),
+      "1970-01-01T00:00:00.000Z",
+      1.5,
+      "1.50",
+    ];
     const data = Array.from({ length: 60 }, (_, i) => ({
       id: String(i),
       ...Object.fromEntries(fields.map((f) => [f, values[rnd(values.length)]])),
     })) as Row[];
-    const cols = fields.map((f) => ({ id: f, field: f, type: "custom" })) as never as ColumnDef<Row>[];
+    const cols = fields.map((f) => ({
+      id: f,
+      field: f,
+      type: "custom",
+    })) as never as ColumnDef<Row>[];
     const make = (depth: number): FilterExpr<Row> => {
       const kind = depth === 0 ? 0 : rnd(6);
       if (kind === 1 || kind === 2)
@@ -69,11 +88,18 @@ describe("canonical key", () => {
       const v = () => values[rnd(values.length)];
       return op === Operator.IsNull
         ? { kind: "predicate", predicate: { field, op } }
-        : { kind: "predicate", predicate: { field, op, value: op === Operator.In ? [v(), v()] : v() } };
+        : {
+            kind: "predicate",
+            predicate: { field, op, value: op === Operator.In ? [v(), v()] : v() },
+          };
     };
     const seen = new Map<string, { rows: string; filter: FilterExpr<Row> }>();
     let shared = 0;
-    const context = { columns: cols, capabilities: memory().capabilities, getRowId: (r: Row) => r.id };
+    const context = {
+      columns: cols,
+      capabilities: memory().capabilities,
+      getRowId: (r: Row) => r.id,
+    };
     for (let i = 0; i < 40000; i += 1) {
       const filter = make(3);
       const key = canonicalFilterKey(filter);
@@ -88,7 +114,9 @@ describe("canonical key", () => {
     console.log("K1 keys", seen.size, "shared", shared);
   });
   it("K2 a column id with : and , cannot make two sorts one key", () => {
-    const one = canonicalQueryKey<Row>({ sort: [{ field: "a:asc:last,b", direction: "asc" }] } as never);
+    const one = canonicalQueryKey<Row>({
+      sort: [{ field: "a:asc:last,b", direction: "asc" }],
+    } as never);
     const two = canonicalQueryKey<Row>({
       sort: [
         { field: "a", direction: "asc" },
@@ -98,8 +126,13 @@ describe("canonical key", () => {
     expect(one).not.toEqual(two);
   });
   it("K3 a column id with | cannot move text between facets", () => {
-    const one = canonicalQueryKey<Row>({ sort: [{ field: "a", direction: "asc" }], groupBy: [{ field: "b" }] } as never);
-    const two = canonicalQueryKey<Row>({ sort: [{ field: "a:asc:last|g=b", direction: "asc" }] } as never);
+    const one = canonicalQueryKey<Row>({
+      sort: [{ field: "a", direction: "asc" }],
+      groupBy: [{ field: "b" }],
+    } as never);
+    const two = canonicalQueryKey<Row>({
+      sort: [{ field: "a:asc:last|g=b", direction: "asc" }],
+    } as never);
     console.log("K3", one, two);
     expect(one).not.toEqual(two);
   });
@@ -209,7 +242,9 @@ describe("more", () => {
     h.grid.setColumnFilter("tag", { op: "contains", value: "0.20" });
     await h.settle();
     expect(h.grid.getLoadedRowIds()).toEqual(["b"]);
-    const answer = h.grid.setComputedColumns([{ id: "tag", expression: "len", dataType: "number" }]);
+    const answer = h.grid.setComputedColumns([
+      { id: "tag", expression: "len", dataType: "number" },
+    ]);
     await h.settle();
     console.log("M4", answer.ok, h.grid.getLoadedRowIds(), h.grid.getEffectiveFilter());
     expect(answer.ok && h.grid.getEffectiveFilter() === undefined).toBe(false);

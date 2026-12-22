@@ -7,6 +7,7 @@ import { viewFacets } from "../query/view-facets";
 import type { ExportRequest, ExportSelectionPayload } from "../adapter/export-request";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr } from "../adapter/query";
+import type { ColumnDef } from "../columns/column-def";
 import { trackedRequest } from "../diagnostics/diagnostics";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import { buildCsv } from "./build-csv";
@@ -24,6 +25,8 @@ export interface GridExportDeps<TRow> {
   guard(): AdapterResult<void> | undefined;
   readonly query: { committed(): ViewQuery<TRow>; rowKey(): string; flush(): void };
   readonly loadedRows: () => readonly TRow[];
+  /** The columns that the loaded rows have a value for. */
+  readonly columns: () => readonly ColumnDef<TRow>[];
   /** `getFormattedCellValue` (looks the row up by id in the loaded rows). */
   readonly formattedCellValue: (rowId: string, columnId: string) => string;
   /** The selection region's export payload for the active view filter. */
@@ -42,7 +45,7 @@ export const createGridExport = <TRow>(deps: GridExportDeps<TRow>): GridExport<T
 
   const formatRowForExport = (row: TRow): readonly string[] => {
     const rowId = ctx.getRowId(row);
-    return extractExportColumns(ctx.schema()).map((column) =>
+    return extractExportColumns(deps.columns()).map((column) =>
       deps.formattedCellValue(rowId, column.id),
     );
   };
@@ -61,7 +64,7 @@ export const createGridExport = <TRow>(deps: GridExportDeps<TRow>): GridExport<T
 
         const currentAdapter = ctx.adapter();
         const scope = opts.scope ?? "all-filtered";
-        const exportColumns = extractExportColumns(ctx.schema());
+        const exportColumns = extractExportColumns(deps.columns());
         const header = exportColumns.map(extractColumnHeader);
         const values = opts.values ?? "raw";
 

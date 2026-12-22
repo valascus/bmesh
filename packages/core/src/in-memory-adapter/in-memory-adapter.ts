@@ -159,7 +159,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
           nulls: this.#nullSortPolicy === "nulls-last-asc" ? "db-default" : "last",
         },
         aggregations: { ...defaults.aggregations, byDimension: true, totalsDelivery: "inline" },
-        search: { fields: "any" },
+        search: { fields: "any", ignoresCase: true },
         ...(options.computedColumns ? { computedColumns: true } : {}),
       },
       options.capabilities,
@@ -298,23 +298,28 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   }
 
   setData(nextRows: readonly TRow[]): readonly Patch<TRow>[] {
-    const previousRows = this.#sourceOf(this.#lastQuery).rows;
+    const last = this.#lastQuery;
+    const query =
+      last && this.#computer
+        ? this.#computer.live(this.#values, last, this.#observers.size > 1)
+        : last;
+    const previousRows = this.#sourceOf(query).rows;
     this.#rows = [...nextRows];
     this.#dataVersion++;
     this.#materializeCache = [];
-    const next = this.#sourceOf(this.#lastQuery);
+    const next = this.#sourceOf(query);
     const dataPatches = [...diffRows(previousRows, next.rows, next.columns, this.#getRowId)];
     let patches: Patch<TRow>[] = dataPatches;
 
-    if (this.#lastQuery) {
-      if (this.#lastQuery.groupBy?.length) {
+    if (last) {
+      if (!query || query.groupBy?.length) {
         for (const observer of this.#observers) {
           observer.onInvalidate?.("Grouped query changed.");
         }
         this.#lastViewIds = [];
         return [];
-      } else if (this.#queryShapesRows(this.#lastQuery)) {
-        const view = this.#materialize(this.#lastQuery);
+      } else if (this.#queryShapesRows(query)) {
+        const view = this.#materialize(query);
         if (view.ok) {
           const nextViewRows = view.value.rows;
           const nextViewIds = this.#viewIds(view.value);
@@ -425,9 +430,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   /** The rows and columns a query reads: the adapter's own, plus its computed columns. */
   #sourceOf(query: Query<TRow> | undefined): RowSource<TRow> {
     const own = { rows: this.#rows, columns: this.columns, values: this.#values };
-    return query?.computedColumns
-      ? (this.#computer?.source(own, query.computedColumns) ?? own)
-      : own;
+    return this.#computer?.source(own, query?.computedColumns ?? []) ?? own;
   }
 
   #materialize(query: Query<TRow>): AdapterResult<MaterializedRows<TRow>> {
@@ -585,10 +588,6 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   }
 
   #validateQuery(query: Query<TRow>, { columns, values }: RowSource<TRow>): AdapterResult<void> {
-    const unknown = query.computedColumns?.find(({ id }) => !values.get(id));
-    if (unknown) {
-      return err(gridError("validation", `Computed column "${unknown.id}" is not supported.`));
-    }
     const filterValidation = validateFilter(query.filter, {
       columns,
       capabilities: this.capabilities,

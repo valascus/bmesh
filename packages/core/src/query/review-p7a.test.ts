@@ -89,7 +89,11 @@ const is = (field: string, value: string): FilterExpr<Row> => ({
 const reasons = (h: FetchHarness<Row>) => h.adapter.calls.map((c) => describeReason(c.reason));
 const last = (h: FetchHarness<Row>): Query<Row> => h.adapter.calls.at(-1)!.query;
 const ids = (h: FetchHarness<Row>) => h.grid.getLoadedRowIds();
-const twice: ComputedColumnRequest = { id: "twice", expression: "amount * 2", dataType: "currency" };
+const twice: ComputedColumnRequest = {
+  id: "twice",
+  expression: "amount * 2",
+  dataType: "currency",
+};
 const shout: ComputedColumnRequest = { id: "shout", expression: "upper(name)", dataType: "string" };
 
 const local = async (adapter: InMemoryAdapter<Row>, surface: QuerySurfaceOptions<Row>) => {
@@ -144,7 +148,11 @@ describe("debounce matrix (what happens while a search waits)", () => {
     h.grid.refresh();
     await h.settle();
     await h.advance(1000);
-    console.log("refresh while waiting:", reasons(h), h.adapter.calls.map((c) => c.query.search?.text));
+    console.log(
+      "refresh while waiting:",
+      reasons(h),
+      h.adapter.calls.map((c) => c.query.search?.text),
+    );
     expect(ids(h)).toEqual(["a", "b"]);
   });
   it("stop and start: one request, with the search", async () => {
@@ -209,9 +217,9 @@ describe("computed columns and requests", () => {
   });
   it("R4 a computed column that an aggregation groups by cannot be removed", async () => {
     const h = await setup(remote(), { surface: { computedColumns: [shout] } });
-    expect(
-      h.grid.setAggregations([{ function: "count", as: "n", by: "shout" }]),
-    ).toMatchObject({ ok: true });
+    expect(h.grid.setAggregations([{ function: "count", as: "n", by: "shout" }])).toMatchObject({
+      ok: true,
+    });
     await h.settle();
     const removed = h.grid.setComputedColumns([]);
     await h.settle();
@@ -399,9 +407,9 @@ describe("selection", () => {
       range: { kind: "offset", offset: 0, limit: 100 },
       ...(filter ? { filter } : {}),
     });
-    expect(reached.ok && reached.value.kind === "flat" && reached.value.rows.map((r) => r.id)).toEqual(
-      ["a", "b"],
-    );
+    expect(
+      reached.ok && reached.value.kind === "flat" && reached.value.rows.map((r) => r.id),
+    ).toEqual(["a", "b"]);
   });
   it("S2 a saved all-matching selection is not restored into a search", async () => {
     const h = await setup();

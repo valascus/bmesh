@@ -1,7 +1,9 @@
-import type { ComputedColumnRequest } from "../adapter/query";
+import type { ComputedColumnRequest, Query } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
 import { computedColumnDef } from "../query/computed-column-def";
 import { createColumnValuesModel, type ColumnValuesModel } from "../values/column-values-model";
+
+declare const process: { readonly env: Record<string, string | undefined> };
 
 /** The rows and columns a query reads. */
 export interface RowSource<TRow> {
@@ -12,46 +14,107 @@ export interface RowSource<TRow> {
 
 /** Evaluates `Query.computedColumns` for the in-memory adapter; made by `computeColumns()`. */
 export interface ColumnComputer<TRow> {
-  /** `own` with the requested columns added: the same object for the same rows and requests. */
+  /**
+   * `own` with the requested columns, and without the computed columns that were not requested: the
+   * same object for the same rows and requests.
+   */
   source(own: RowSource<TRow>, requests: readonly ComputedColumnRequest[]): RowSource<TRow>;
+  /**
+   * The query whose rows a live change is told with. Grids that share the adapter each get the
+   * columns they asked for; `undefined` when they define one column differently, so that no one
+   * change fits them all.
+   */
+  live(own: ColumnValuesModel<TRow>, last: Query<TRow>, shared: boolean): Query<TRow> | undefined;
 }
+
+/** A copy of a row with more values; a class instance keeps its getters. */
+const extend = <TRow>(row: TRow, values: object): TRow => {
+  const prototype = Object.getPrototypeOf(row) as object | null;
+  return prototype === Object.prototype
+    ? { ...row, ...values }
+    : (Object.assign(Object.create(prototype) as object, row, values) as TRow);
+};
+
+/** Two grids on one adapter, each with its own columns, keep their rows. */
+const SOURCES_KEPT = 2;
 
 /**
  * Lets the in-memory adapter answer computed columns: `evaluate` returns the value of one column for
- * one row. The rows of an answer carry it under the column id, and filters, sorting, search, totals
- * and export use it. Return money as a decimal string (INV-10; see `parseDecimal`) and a date as the
- * rows have it. A column with a `valueGetter` of its own is not evaluated.
+ * one row, and depends on nothing else. The rows of an answer carry it under the column's field (default: the
+ * id), and filters, sorting, search, totals and export use it. Return money as a decimal string
+ * (INV-10; see `parseDecimal`) and a date as the rows have it. A column with a `valueGetter` of its
+ * own is not evaluated. A cell for which it throws has no value (`null`); the first is reported in
+ * development.
  */
 export const computeColumns = <TRow>(
   evaluate: (column: ComputedColumnRequest, row: TRow) => unknown,
 ): ColumnComputer<TRow> => {
-  const cache = new WeakMap<readonly TRow[], { key: string; source: RowSource<TRow> }>();
+  const cache = new WeakMap<
+    readonly TRow[],
+    readonly { readonly key: string; readonly source: RowSource<TRow> }[]
+  >();
+  /** Per adapter, what its grids asked for since the last conflict; `null` marks a conflict. */
+  const asked = new WeakMap<ColumnValuesModel<TRow>, Map<string, ComputedColumnRequest | null>>();
+  let reported = false;
+  const valueOf = (request: ComputedColumnRequest, row: TRow): unknown => {
+    try {
+      return evaluate(request, row);
+    } catch (error) {
+      if (!reported && typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
+        reported = true;
+        console.warn(`[bmesh] computeColumns: "${request.id}" failed for a row.`, error);
+      }
+      return null;
+    }
+  };
+
   return {
     source(own, all) {
-      const requests = all.filter(({ id, expression }) => {
+      const seen = asked.get(own.values) ?? new Map<string, ComputedColumnRequest | null>();
+      asked.set(own.values, seen);
+      const defs = new Map<string, ReturnType<typeof computedColumnDef<TRow>>>();
+      const requests = all.filter((request) => {
+        const { id, expression, dataType } = request;
+        const before = seen.get(id);
+        const same = before?.expression === expression && before.dataType === dataType;
+        seen.set(id, before === undefined || same ? request : null);
         const column = own.values.get(id)?.column;
-        return !column?.valueGetter || column.source?.expression !== expression;
+        if (column?.valueGetter && column.source?.expression === expression) return false;
+        defs.set(id, computedColumnDef(request, column));
+        return true;
       });
-      if (requests.length === 0) return own;
+      const isMissing = (column: ColumnDef<TRow>): boolean =>
+        !!column.source && !column.valueGetter && !defs.has(column.id);
+      if (requests.length === 0 && !own.columns.some(isMissing)) return own;
+
       const key = JSON.stringify(requests);
-      const cached = cache.get(own.rows);
-      if (cached?.key === key) return cached.source;
-      const defs = new Map(
-        requests.map((r) => [r.id, computedColumnDef(r, own.values.get(r.id)?.column)]),
-      );
-      const columns = own.columns.map((column) => {
-        const def = defs.get(column.id);
-        defs.delete(column.id);
-        return def ?? column;
-      });
+      const kept = cache.get(own.rows) ?? [];
+      const cached = kept.find((entry) => entry.key === key);
+      if (cached) return cached.source;
+      const names = requests.map(({ id }) => defs.get(id)!.field ?? id);
+      const columns = own.columns
+        .filter((column) => !isMissing(column))
+        .map((column) => {
+          const def = defs.get(column.id);
+          defs.delete(column.id);
+          return def ?? column;
+        });
       columns.push(...defs.values());
-      const rows = own.rows.map((row) => ({
-        ...row,
-        ...Object.fromEntries(requests.map((request) => [request.id, evaluate(request, row)])),
-      }));
+      const rows = own.rows.map((row) =>
+        extend(row, Object.fromEntries(requests.map((r, i) => [names[i], valueOf(r, row)]))),
+      );
       const source = { rows, columns, values: createColumnValuesModel(columns) };
-      cache.set(own.rows, { key, source });
+      cache.set(own.rows, [{ key, source }, ...kept].slice(0, SOURCES_KEPT));
       return source;
+    },
+    live(own, last, shared) {
+      const seen = asked.get(own);
+      if (!shared || !seen) return last;
+      const computedColumns = [...seen.values()];
+      if (computedColumns.every((request) => request !== null)) return { ...last, computedColumns };
+      // Every grid reads again, and with that says anew what it asks for.
+      seen.clear();
+      return undefined;
     },
   };
 };

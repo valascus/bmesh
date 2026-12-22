@@ -153,6 +153,11 @@ export interface HeaderContextMenuEvent {
 
 export type GridWarningEvent =
   | {
+      /** A saved all-matching selection was not restored: it would cover more rows than are shown. */
+      kind: "selection-dropped";
+      message: string;
+    }
+  | {
       kind: "column-filter-dropped";
       columnId: string;
       reason: "missing-column" | "unsupported-operator" | (string & {});
