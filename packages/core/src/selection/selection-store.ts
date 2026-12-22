@@ -2,13 +2,13 @@
  * SelectionStore (master plan §7.1, §8.4): the grid's scoped selection (`sel.ts`), its policy on a
  * query change, the rows of its ids (INV-8), pruning, re-pathing and the honest count (INV-7).
  *
- * A toggle issues no request and publishes one snapshot. The store itself issues only two kinds of
- * request, both `aux`: `resolve-paths` for ids without a row after a groupBy change, and one
- * `count-selection` after a `follow` re-scope.
+ * It is a model that `createGrid` receives (`selection: scopedSelection()`), so a grid that selects
+ * nothing does not bundle it. A toggle issues no request and publishes one snapshot; the two requests
+ * a query change may need are in `selection-requests.ts`.
  */
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { ExportRequest } from "../adapter/export-request";
-import type { GroupClause, Range } from "../adapter/query";
+import type { GroupClause } from "../adapter/query";
 import type { Precision } from "../adapter/selection-filter";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import type { SelectionChangeEvent } from "../grid/events";
@@ -18,7 +18,6 @@ import type { GridContext, SelectionStore, TaskScope, ViewQuery } from "../grid/
 import { encodePathKey, ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
 import type { Patch } from "../live/patch";
 import {
-  applyRange,
   count as countOf,
   deserialize,
   empty,
@@ -31,20 +30,19 @@ import {
   removeIds,
   repathIds,
   selectAll,
+  serialize,
+  setIds,
   toFilter,
   type QueryScope,
   type Selection,
   type SelectionDroppedPart,
   type SelectionGroupNode,
   type SelectionPolicy,
+  type SerializedSelection,
 } from "./sel";
-import type { GridStateSelection, RangeSelection } from "./selection";
+import type { GridStateSelection } from "./selection";
 import type { AuxRequest } from "./selection-host";
-
-/** Delay before the exact re-count after a `follow` re-scope (§8.4.6). */
-const RECOUNT_DELAY_MS = 150;
-/** Ids per `aux:resolve-paths` request (the server `maxIdIn`). */
-const IDS_PER_REQUEST = 500;
+import { createSelectionRequests } from "./selection-requests";
 
 type Source = SelectionChangeEvent<unknown>["source"];
 
@@ -71,10 +69,10 @@ export interface SelectionStoreDeps<TRow> {
     update(updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
     mutate(mutator: (snapshot: GridSnapshot<TRow>) => void): void;
   };
-  readonly tasks: TaskScope;
-  readonly policy: Partial<SelectionPolicy> | undefined;
   /** The committed view query. */
   query(): Pick<ViewQuery<TRow>, "filter" | "groupBy">;
+  readonly tasks: TaskScope;
+  readonly aux: AuxRequest;
   /** Commits a pending debounced query change (before a scope is captured or checked). */
   flushQuery(): void;
   /** A resident row. */
@@ -83,7 +81,6 @@ export interface SelectionStoreDeps<TRow> {
   parentOf(rowId: string): PathKey | null;
   /** Rows of the whole match, as last reported. */
   total(): number | undefined;
-  readonly aux: AuxRequest;
   isDestroyed(): boolean;
 }
 
@@ -98,6 +95,8 @@ export interface SelectionRescope<TRow> {
 export interface ScopedSelectionStore<TRow> extends SelectionStore<TRow> {
   /** Starts requests that waited for the grid to run. */
   start(): void;
+  /** The JSON form for `getState()`. */
+  save(): SerializedSelection;
   /** `refresh` / `invalidate`: counts are not exact until something was read again. */
   countsStale(): void;
   /** Rows a request returned. */
@@ -120,15 +119,13 @@ export interface ScopedSelectionStore<TRow> extends SelectionStore<TRow> {
 const fieldsOf = <TRow>(groupBy: readonly GroupClause<TRow>[] | undefined): readonly string[] =>
   (groupBy ?? []).map((clause) => String(clause.field));
 
-const sameRanges = (a: readonly RangeSelection[], b: readonly RangeSelection[]): boolean =>
-  JSON.stringify(a) === JSON.stringify(b);
-
-export const createSelectionStore = <TRow>(
+const createSelectionStore = <TRow>(
   deps: SelectionStoreDeps<TRow>,
+  initialPolicy: Partial<SelectionPolicy>,
 ): ScopedSelectionStore<TRow> => {
-  const { ctx, store, tasks } = deps;
+  const { ctx, store } = deps;
   const { events } = ctx;
-  let policy: SelectionPolicy = { ...library, ...deps.policy };
+  let policy: SelectionPolicy = { ...library, ...initialPolicy };
   /** Rows of the include and exclude ids (`selectedRows`, `exceptionRows`); never evicted. */
   const rows = new Map<string, TRow>();
   /** A refresh is due: the known total predates it. */
@@ -137,8 +134,6 @@ export const createSelectionStore = <TRow>(
   let recount: { readonly selection: Selection<TRow>; readonly value: number } | undefined;
   /** Bumped when the data may have changed under a running count. */
   let dataVersion = 0;
-  let requests = new AbortController();
-  let cancelRecount: (() => void) | undefined;
 
   const get = (): Selection<TRow> => store.getSnapshot().selection;
   const scopeNow = (): QueryScope<TRow> => {
@@ -176,87 +171,12 @@ export const createSelectionStore = <TRow>(
     }
   };
 
-  // ─── Requests ────────────────────────────────────────────────────────────────
+  /** The data may have changed under a server count. */
   const dataChanged = (): void => {
     dataVersion += 1;
     if (!recount) return;
     recount = undefined;
-    scheduleRecount();
-  };
-  const cancelRequests = (): void => {
-    requests.abort();
-    requests = new AbortController();
-    cancelRecount?.();
-    cancelRecount = undefined;
-    recount = undefined;
-    if (store.getSnapshot().selectionResolving) {
-      store.mutate((s) => void delete s.selectionResolving);
-    }
-  };
-  const scheduleRecount = (): void => {
-    cancelRecount?.();
-    cancelRecount = tasks.after(RECOUNT_DELAY_MS, () => {
-      cancelRecount = undefined;
-      const selection = get();
-      const adapter = ctx.adapter();
-      if (!ctx.isLive() || !adapter.countSelection || count().precision === "exact") return;
-      const version = dataVersion;
-      void deps
-        .aux("count-selection", "aux", requests.signal, (signal) =>
-          adapter.countSelection!({ filter: toFilter(selection), signal }),
-        )
-        .then((result) => {
-          if (!result.ok || get() !== selection || deps.isDestroyed()) return;
-          if (version !== dataVersion) return scheduleRecount();
-          recount = { selection, value: result.value };
-          store.update((s) => ({ ...s }));
-        });
-    });
-  };
-  /** Re-paths the ids that have no row (§8.4.4b). Group checkboxes are disabled meanwhile. */
-  const resolvePaths = (): void => {
-    if (groupByNow().length === 0) return;
-    const { include, exclude } = get();
-    const ids = [...include, ...exclude].flatMap(([id, path]) =>
-      path === null && !rows.has(id) ? [id] : [],
-    );
-    if (ids.length === 0) return;
-    store.mutate((s) => {
-      s.selectionResolving = true;
-    });
-    if (!ctx.isLive()) return; // start() asks again
-    const { signal } = requests;
-    const pages: Promise<void>[] = [];
-    for (let i = 0; i < ids.length; i += IDS_PER_REQUEST) {
-      const page = ids.slice(i, i + IDS_PER_REQUEST);
-      const range: Range =
-        ctx.capabilities().pagination === "cursor"
-          ? { kind: "cursor", direction: "next", limit: page.length }
-          : { kind: "offset", offset: 0, limit: page.length };
-      pages.push(
-        deps
-          .aux("resolve-paths", "aux", signal, (s, reason) =>
-            ctx.adapter().getRows({ filter: { kind: "id-in", ids: page }, range }, { signal: s, reason }),
-          )
-          .then((result) => {
-            if (signal.aborted || !result.ok || result.value.kind !== "flat") return;
-            for (const row of result.value.rows) rows.set(ctx.getRowId(row), row);
-          }),
-      );
-    }
-    void Promise.all(pages).then(() => {
-      if (signal.aborted || deps.isDestroyed()) return;
-      const paths = new Map<string, PathKey | null>();
-      for (const id of ids) {
-        const row = rows.get(id);
-        if (row !== undefined) paths.set(id, pathOfRow(row));
-      }
-      store.update(({ selectionResolving: _done, ...s }) => ({
-        ...s,
-        selection: repathIds(s.selection, paths),
-      }));
-      retain();
-    });
+    requests.recount();
   };
 
   // ─── Count (INV-7) ───────────────────────────────────────────────────────────
@@ -267,7 +187,9 @@ export const createSelectionStore = <TRow>(
     const total = precise === "none" ? null : (deps.total() ?? null);
     const result = countOf(selection, total, ctx.diagnostics.epoch());
     const unsure = needsMaterialisation(selection) && (awaiting || precise !== "exact");
-    return unsure && result.precision === "exact" ? { ...result, precision: "approximate" } : result;
+    return unsure && result.precision === "exact"
+      ? { ...result, precision: "approximate" }
+      : result;
   };
 
   // ─── Writing ─────────────────────────────────────────────────────────────────
@@ -276,7 +198,10 @@ export const createSelectionStore = <TRow>(
     const snapshot = store.getSnapshot();
     const previous = snapshot.selection;
     const same = selectionsEqual(previous, next);
-    if (same && (anchorId === undefined || (anchorId ?? undefined) === snapshot.selectionAnchorId)) {
+    if (
+      same &&
+      (anchorId === undefined || (anchorId ?? undefined) === snapshot.selectionAnchorId)
+    ) {
       return;
     }
     store.update((s) => {
@@ -286,7 +211,6 @@ export const createSelectionStore = <TRow>(
       return updated;
     });
     if (same) return;
-    if (!needsMaterialisation(next)) cancelRecount?.();
     retain();
     events.selectionChange.emit({ selection: next, previousSelection: previous, source });
   };
@@ -294,15 +218,10 @@ export const createSelectionStore = <TRow>(
   const setRows = (ids: readonly string[], on: boolean, o: SelectRowsOptions = {}): void => {
     if (deps.isDestroyed() || (ids.length === 0 && !o.replace)) return;
     const previous = get();
-    const next = applyRange(
+    const next = setIds(
       o.replace ? none() : previous,
-      {
-        anchorId: "",
-        anchorQueryKey: "",
-        ids: ids.map((id) => ({ id, parent: pathOf(id) })),
-        targetState: on,
-      },
-      "toggle-to-target",
+      ids.map((id) => ({ id, parent: pathOf(id) })),
+      on,
     );
     // An exact server count stays exact when only loaded rows (in the scope) change.
     let delta = 0;
@@ -335,11 +254,41 @@ export const createSelectionStore = <TRow>(
     return paths.size === 0 ? homed : repathIds(homed, paths);
   };
 
+  const requests = createSelectionRequests<TRow>({
+    ctx,
+    tasks: deps.tasks,
+    aux: deps.aux,
+    selection: get,
+    count,
+    rows,
+    pathOfRow,
+    dataVersion: () => dataVersion,
+    counted(selection, value) {
+      recount = { selection, value };
+      store.update((s) => ({ ...s }));
+    },
+    repathed(paths) {
+      store.update(({ selectionResolving: _done, ...s }) => ({
+        ...s,
+        selection: repathIds(s.selection, paths),
+      }));
+      retain();
+    },
+    resolving(on) {
+      if ((store.getSnapshot().selectionResolving === true) === on) return;
+      store.mutate((s) => {
+        if (on) s.selectionResolving = true;
+        else delete s.selectionResolving;
+      });
+    },
+  });
+
   const self: ScopedSelectionStore<TRow> = {
     get,
     set: (next, source) => write(next, source),
     row: (id) => deps.row(id) ?? rows.get(id),
-    start: resolvePaths,
+    start: requests.resolvePaths,
+    save: () => serialize(get()),
     countsStale() {
       awaiting = true;
       dataChanged();
@@ -414,20 +363,21 @@ export const createSelectionStore = <TRow>(
     adopted(previous, source, rescoped) {
       const selection = get();
       const { selectionResolving } = store.getSnapshot();
-      cancelRequests();
+      recount = undefined;
+      requests.cancel();
       retain();
       if (rescoped ? rescoped.changed : !selectionsEqual(previous, selection)) {
         events.selectionChange.emit({ selection, previousSelection: previous, source });
       }
       const dropped = rescoped?.dropped ?? [];
       if (dropped.some((part) => part !== "range")) events.selectionNarrowed.emit({ dropped });
-      if (rescoped?.changed && needsMaterialisation(selection)) scheduleRecount();
+      if (rescoped?.changed && needsMaterialisation(selection)) requests.recount();
       if (
         rescoped === undefined ||
         selectionResolving ||
         previous.groupBy.join("\0") !== selection.groupBy.join("\0")
       ) {
-        resolvePaths();
+        requests.resolvePaths();
       }
     },
     restore(raw) {
@@ -520,13 +470,23 @@ export const createSelectionStore = <TRow>(
       clearSelection() {
         if (!deps.isDestroyed()) write(none(), "api", null);
       },
-      setCellRanges(cellRanges) {
-        const previous = store.getSnapshot().cellRanges ?? [];
-        if (deps.isDestroyed() || sameRanges(previous, cellRanges)) return;
-        store.update((s) => ({ ...s, cellRanges }));
-        events.cellRangesChange.emit({ cellRanges });
-      },
     },
   };
   return self;
 };
+
+/** The row-selection model of a grid; made by {@link scopedSelection}. */
+export interface SelectionModel {
+  /** @internal */
+  create<TRow>(deps: SelectionStoreDeps<TRow>): ScopedSelectionStore<TRow>;
+}
+
+/**
+ * Row selection for `createGrid({ selection })` (master plan §7.1): ids, select-all with exceptions
+ * and whole groups, over loaded and unloaded rows. `policy` says what a query change, a Shift-range
+ * and a click on a partial group do; missing members use `Sel.policies.library`. `useGridApi`
+ * passes a model by itself.
+ */
+export const scopedSelection = (policy: Partial<SelectionPolicy> = {}): SelectionModel => ({
+  create: (deps) => createSelectionStore(deps, policy),
+});

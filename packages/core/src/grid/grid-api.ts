@@ -14,7 +14,11 @@ import type { ColumnFilterModel } from "../filtering/column-filter-model";
 import type { BMeshMessages } from "../i18n/messages";
 import type { Selection, SelectionPolicy } from "../selection/sel";
 import type { RangeSelection } from "../selection/selection";
-import type { SelectionCount, SelectRowsOptions } from "../selection/selection-store";
+import type {
+  SelectionCount,
+  SelectionModel,
+  SelectRowsOptions,
+} from "../selection/selection-store";
 import type { ColumnOverlay, NormalizedColumn } from "./column-overlay";
 import type { RowFormatConfig } from "./conditional-format";
 import type { GridDiagnosticEvent } from "./diagnostic";
@@ -109,8 +113,11 @@ export interface CreateGridOptions<TRow> {
    * block cache policy (4). `destroy` cancels this grid's queued and running requests.
    */
   requestScheduler?: RequestScheduler;
-  /** What a query change, a Shift-range and a click on a partial group do. Default `narrow`. */
-  selectionPolicy?: Partial<SelectionPolicy>;
+  /**
+   * Row selection: `scopedSelection(policy?)`. Without it the grid selects nothing, the selection
+   * methods refuse, and the selection code is not bundled. `useGridApi` passes it by itself.
+   */
+  selection?: SelectionModel;
   patchQueue?: {
     maxQueueSize?: number;
     maxQueueAge?: number;
@@ -348,8 +355,6 @@ export interface GridApi<TRow> extends LifecycleApi<TRow> {
   selectRows(ids: readonly string[], options?: SelectRowsOptions): void;
   deselectRows(ids: readonly string[]): void;
   clearSelection(): void;
-  /** Replaces the cell ranges (independent of the row selection). */
-  setCellRanges(ranges: readonly RangeSelection[]): void;
 
   // Lifecycle (`start`, `stop`, `destroy`, `setAdapter`, `status`) comes from `LifecycleApi`.
   /**
@@ -379,6 +384,8 @@ export interface GridApi<TRow> extends LifecycleApi<TRow> {
 
   scrollToRow(rowId: string, opts?: ScrollToRowOptions): AdapterResult<void>;
   focusCell(rowId: string, columnId?: string): AdapterResult<void>;
+  /** Replaces the cell ranges (independent of the row selection). */
+  setCellRanges(ranges: readonly RangeSelection[]): void;
   highlight(rowIds: readonly string[], className: string): void;
   clearHighlight(className?: string): void;
 

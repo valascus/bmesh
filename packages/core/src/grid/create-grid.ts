@@ -12,9 +12,9 @@ import {
   type GroupTreeController,
 } from "../group-tree/group-tree-controller";
 import { createProjection, type LegacyProjection } from "../projection/projection";
-import { empty, EMPTY_SELECTION_STATE } from "../selection/sel";
+import { nothingSelected, EMPTY_SELECTION_STATE } from "../selection/sel";
 import { registerSelectionHost } from "../selection/selection-host";
-import { createSelectionStore } from "../selection/selection-store";
+import { noSelection } from "../selection/no-selection";
 import { ROOT_PATH_KEY } from "../group-tree/path-key";
 import type { RowFormatConfig } from "./conditional-format";
 import { createDiagnostics } from "../diagnostics/diagnostics";
@@ -330,17 +330,17 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     highlights: new Map(),
     messages: columns.messages(),
     ...(rowFormat !== undefined ? { rowFormat } : {}),
-    selection: empty({}, []),
+    selection: nothingSelected(),
   };
   const initialColumnFilters = query.columnFilters();
   if (initialColumnFilters !== undefined) initialSnapshot.columnFilters = initialColumnFilters;
   const store = createGridStore<TRow>({ initial: initialSnapshot, scheduler });
 
-  const selection = createSelectionStore<TRow>({
+  const selection = (options.selection ?? noSelection).create<TRow>({
     ctx,
     store,
     tasks: selectionTasks,
-    policy: options.selectionPolicy,
+    aux: fetch.aux,
     query: () => query.committed(),
     flushQuery: () => query.flush(),
     row: (rowId) => projection.row(rowId),
@@ -355,7 +355,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const { estimated, observedTerminal } = fetch.totals();
       return observedTerminal ?? estimated;
     },
-    aux: fetch.aux,
     isDestroyed,
   });
   // A saved select-all is honoured only when the adapter supports it; otherwise it is dropped.

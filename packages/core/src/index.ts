@@ -377,7 +377,12 @@ export { materialiseSelection } from "./selection/materialise";
 export type { MaterialiseOptions, MaterialiseResult } from "./selection/materialise";
 export { getSelectionSummary, peekSelectionSummary } from "./selection/selection-summary";
 export type { SelectionSummaryOptions } from "./selection/selection-summary";
-export type { SelectionCount, SelectRowsOptions } from "./selection/selection-store";
+export { scopedSelection } from "./selection/selection-store";
+export type {
+  SelectionCount,
+  SelectionModel,
+  SelectRowsOptions,
+} from "./selection/selection-store";
 export type {
   GroupRule,
   QueryScope,
@@ -385,6 +390,7 @@ export type {
   SelectionDroppedPart,
   SelectionGroupNode,
   SelectionIdEntry,
+  SelectionIdRef,
   SelectionPolicy,
   SelectionPolicyFacet,
   SelectionQueryChangeResult,

@@ -33,7 +33,7 @@ import type {
 } from "../grid/internal/seams";
 import { getDefaultState as buildDefaultState } from "../grid/state-codec";
 import type { LegacyProjection } from "../projection/projection";
-import { EMPTY_SELECTION_STATE, serialize } from "../selection/sel";
+import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import type { ScopedSelectionStore } from "../selection/selection-store";
 import { startQueryState } from "../store/grid-store";
 import type { ColumnValuesModule } from "../values/column-values";
@@ -56,7 +56,7 @@ export interface ApplyStateDeps<TRow> {
   >;
   readonly selection: Pick<
     ScopedSelectionStore<TRow>,
-    "get" | "restore" | "rescope" | "adopted"
+    "get" | "save" | "restore" | "rescope" | "adopted"
   >;
   readonly store: {
     getSnapshot(): GridSnapshot<TRow>;
@@ -196,7 +196,7 @@ export const createApplyState = <TRow>(
       sort: desired.sort,
       ...groupTree.expansion(),
       expandedDetail: projection.expandedDetail(),
-      selection: serialize(selection.get()),
+      selection: selection.save(),
     };
     const programmaticFilter = query.programmaticFilter();
     const columnFilters = query.columnFilters();

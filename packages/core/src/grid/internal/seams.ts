@@ -300,8 +300,7 @@ export type SelectionApiKeys =
   | "getSelectionPolicy"
   | "selectRows"
   | "deselectRows"
-  | "clearSelection"
-  | "setCellRanges";
+  | "clearSelection";
 
 export interface SelectionStore<TRow> extends ApiFragment<TRow, SelectionApiKeys> {
   get(): Selection<TRow>;

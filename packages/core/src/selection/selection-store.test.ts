@@ -11,6 +11,7 @@ import { createManualScheduler } from "../testing/manual-scheduler";
 import { Sel } from "./sel";
 import { materialiseSelection } from "./materialise";
 import { getSelectionSummary, peekSelectionSummary } from "./selection-summary";
+import { scopedSelection } from "./selection-store";
 import { toggleGroupSelection } from "./group-selection";
 
 interface Row {
@@ -62,7 +63,14 @@ const setup = (
     observers.push(observer);
     return subscribe(observer);
   };
-  const grid = createGrid<Row>({ adapter, getRowId: (r) => r.id, scheduler, maxRowsPerRequest: 100, ...options });
+  const grid = createGrid<Row>({
+    adapter,
+    getRowId: (r) => r.id,
+    scheduler,
+    maxRowsPerRequest: 100,
+    selection: scopedSelection(),
+    ...options,
+  });
   const aux: string[] = [];
   let requests = 0;
   grid.diagnostics.subscribe((e) => {
@@ -145,7 +153,7 @@ describe("SelectionStore", () => {
   });
 
   it("T-SL-07 follow keeps the selection and re-counts it exactly with one count-selection", async () => {
-    const t = setup({ selectionPolicy: { onQueryChange: "follow" } });
+    const t = setup({ selection: scopedSelection({ onQueryChange: "follow" }) });
     await t.drain();
     t.grid.selectAllMatching();
     t.grid.deselectRows(["r0", "r1"]); // r0 GBP, r1 EUR
@@ -164,7 +172,9 @@ describe("SelectionStore", () => {
   });
 
   it("T-SL-07 without countSelection the count stays approximate and nothing is requested", async () => {
-    const t = setup({ selectionPolicy: { onQueryChange: "follow" } }, ["countSelection"]);
+    const t = setup({ selection: scopedSelection({ onQueryChange: "follow" }) }, [
+      "countSelection",
+    ]);
     await t.drain();
     t.grid.selectAllMatching();
     t.grid.deselectRows(["r1"]);
@@ -283,7 +293,7 @@ describe("SelectionStore", () => {
   });
 
   it("T-SL-31 the finance policy clears on a filter change", async () => {
-    const t = setup({ selectionPolicy: Sel.policies.financePane });
+    const t = setup({ selection: scopedSelection(Sel.policies.financePane) });
     await t.drain();
     t.grid.selectRows(["r1"]);
     t.grid.setFilter(eq("ccy", "GBP"));
@@ -292,7 +302,7 @@ describe("SelectionStore", () => {
   });
 
   it("T-SL-34 a grouping change narrows a selection with group rules to its ticked rows", async () => {
-    const t = setup({ selectionPolicy: Sel.policies.financePane });
+    const t = setup({ selection: scopedSelection(Sel.policies.financePane) });
     t.grid.setGroupBy(byCcy);
     await t.drain();
     toggleGroupSelection(t.grid, groupId(t.grid, "GBP"));
@@ -308,7 +318,7 @@ describe("SelectionStore", () => {
       ["select", 100],
       ["invert-stored", 0],
     ] as const) {
-      const t = setup({ selectionPolicy: { groupToggleFromPartial: mode } });
+      const t = setup({ selection: scopedSelection({ groupToggleFromPartial: mode }) });
       t.grid.setGroupBy(byCcy);
       await t.drain();
       const gbp = groupId(t.grid, "GBP");

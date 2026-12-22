@@ -33,7 +33,6 @@ import type { ApiFragment, GridStore, StructureView } from "../grid/internal/sea
 import type { RenderRow } from "../grid/render-row";
 import type { Scheduler } from "../grid/scheduler";
 import { createSubscriptionsStore } from "../grid/subscriptions";
-import { count } from "../selection/sel";
 
 export type { StructureView } from "../grid/internal/seams";
 
@@ -117,8 +116,11 @@ interface ChromeView<TRow> {
 }
 
 const selectionCountOf = <TRow>(snap: GridSnapshot<TRow>): number | undefined => {
-  const { value, precision } = count(snap.selection, snap.totalCount ?? null, 0);
-  return precision === "unknown" ? undefined : value;
+  const { base, rules, include, exclude } = snap.selection;
+  if (rules.size > 0) return undefined;
+  if (base === "none") return include.size;
+  if (snap.totalCount === undefined) return undefined;
+  return Math.max(0, snap.totalCount + include.size - exclude.size);
 };
 
 const createChannelListeners = () => {
@@ -381,6 +383,7 @@ export type GridStoreApiKeys =
   | "subscribeRow"
   | "subscribeViewport"
   | "focusCell"
+  | "setCellRanges"
   | "highlight"
   | "clearHighlight"
   | "_notifyRowClick"
@@ -435,6 +438,12 @@ export const createGridStoreApi = <TRow>(
         pendingFocusRequest: request,
       }));
       return ok(undefined);
+    },
+    setCellRanges(cellRanges) {
+      const previous = store.getSnapshot().cellRanges ?? [];
+      if (isDestroyed() || JSON.stringify(previous) === JSON.stringify(cellRanges)) return;
+      store.update((s) => ({ ...s, cellRanges }));
+      events.cellRangesChange.emit({ cellRanges });
     },
     highlight(rowIds, className) {
       if (isDestroyed()) return;
