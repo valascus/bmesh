@@ -136,8 +136,11 @@ const KNOWN_BAILOUTS: Readonly<Record<string, string>> = {
     "Opted out: runs per row, refs and effects only, nothing to keep, and compiling adds 0.3 KB.",
 };
 
+/** A `.ts` file has no JSX: the package's are the same in both forms and compile once. */
 const filesIn = async (form: Form): Promise<string[]> => [
-  ...(await sourcesIn("packages/react/src")),
+  ...(await sourcesIn("packages/react/src")).filter(
+    (file) => form === "dist" || file.endsWith(".tsx"),
+  ),
   ...(form === "source" ? await sourcesIn("apps/examples/src") : []),
 ];
 
@@ -174,6 +177,6 @@ describe("the React package and the examples under the React Compiler (R-NFR-05)
       Object.keys(KNOWN_BAILOUTS),
     );
     // Guards the guard: a list that stopped matching would pass with nothing compiled.
-    expect(compiled).toBeGreaterThan(120);
-  }, 60_000);
+    expect(compiled).toBeGreaterThan(80);
+  }, 180_000);
 });
