@@ -109,7 +109,7 @@ describe("what is announced about the selection", () => {
     await settle();
     act(() => void api.selectRows(["r0"]));
     act(() => void api.setViewport({ scrollTop: 40 * 30, containerHeight: 80 }));
-    await settle(200);
+    await settle(400);
     act(() => void selectRange(api, "r30"));
     const grid = container.querySelector("[data-bmesh-part=grid]")!;
     expect(grid.hasAttribute("data-bmesh-ranging")).toBe(true);

@@ -321,7 +321,6 @@ const readGaps = async <TRow>(
         (got[head + count]?.pathKey === after &&
           (inside.length === size ||
             (!run.moved && inside.length < size && size - inside.length <= run.gone.size)))) &&
-      new Set(inside.map((item) => item.pathKey)).size === inside.length &&
       (groups || inside.every(({ pathKey: id }) => !run.heard.get(id) && !isElsewhere(id)));
     return inside;
   };

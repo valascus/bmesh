@@ -221,6 +221,15 @@ describe("resolveRange in a flat view", () => {
     expect(t.picked()).toEqual(span(803, 805));
   });
 
+  it("T-RR-05 another row in the place of an anchor that is not loaded is never taken for it", async () => {
+    const t = await setup({ blockCache: { blockSize: 50, maxBlocks: 2 }, maxRowsPerRequest: 50 });
+    t.grid.selectRows(["r3"]);
+    for (const index of [600, 1200, 800]) await t.jump(index);
+    t.set(t.rows().map((row) => (row.id === "r3" ? { ...row, id: "r9001" } : row)));
+    expect(await t.range("r805")).toEqual({ status: "stale-anchor" });
+    expect(t.picked()).toEqual(["r3", "r805"]);
+  });
+
   it("T-RR-06 without `getRowIds` the rows themselves are read (D-12)", async () => {
     const t = await setup({}, ({ getRowIds: _none, ...rest }) => rest);
     t.grid.selectRows(["r3"]);
@@ -763,6 +772,42 @@ describe("a range is what lay between its ends at the gesture (DV-05-34)", () =>
     expect(result).toMatchObject({ status: "error", error: { kind: "adapter" } });
     expect(ids(t.grid)).toEqual(["r3"]);
   });
+  it("T-RR-15 a row that is in two gaps of one range is not taken", async () => {
+    const t = await live({}, (a) => ({
+      ...a,
+      getRowIds: async (r) => {
+        const got = await a.getRowIds!(r);
+        return got.ok
+          ? { ...got, value: got.value.map((id) => (id === "r600" ? "r300" : id)) }
+          : got;
+      },
+    }));
+    t.grid.selectRows(["r3"]);
+    await t.jump(450);
+    await t.jump(800);
+    const result = await t.range("r805");
+    expect(t.asked()).toBeGreaterThan(1);
+    expect(result).toMatchObject({ status: "error", error: { kind: "adapter" } });
+  });
+  it.each([true, false])(
+    "T-RR-15 a group that is not loaded and has another size than was shown is not taken, larger: %s",
+    async (grows) => {
+      const t = await live({ initialState: { groupBy: byCcy } as never });
+      t.grid.expandAllGroups();
+      await t.drain();
+      await t.jump(490);
+      t.grid.selectRows(["r1957"]); // in EUR; all of GBP is between it and JPY
+      await t.jump(1010);
+      const row = { ...t.rows()[0]!, id: "r9001" };
+      if (grows) t.set([...t.rows().slice(0, 800), row, ...t.rows().slice(800)]);
+      else t.set(t.rows().filter((r) => r.id !== "r800"));
+      const target = t.grid
+        .getSnapshot()
+        .rows.find((r) => r.kind === "data" && r.rowId.endsWith("3"))!;
+      expect(await t.range(target.rowId)).toMatchObject({ status: "error" });
+      expect(ids(t.grid)).toEqual(["r1957"]);
+    },
+  );
   it("T-RR-15 a row on display outside the range is not selected by an answer about the gap", async () => {
     const t = await live();
     t.grid.selectRows(["r3"]);
@@ -951,12 +996,33 @@ describe("a range is what lay between its ends at the gesture (DV-05-34)", () =>
     return { ...diff(ids(t.grid), span(3, 805)), status: (await done).status };
   };
   it("T-RR-13 a row that is moved out of the gap is not left out in silence", async () => {
-    const got = await racing((t) => {
+    let act: (() => void) | undefined;
+    let answer = (): void => {};
+    const t = await live({}, (a) => ({
+      ...a,
+      getRowIds: async (r) => {
+        const first = act;
+        act = undefined;
+        first?.();
+        const got = await a.getRowIds!(r);
+        if (first) await new Promise<void>((go) => (answer = go));
+        return got;
+      },
+    }));
+    act = () => {
       const x = t.rows().find((r) => r.id === "r400")!;
       t.set([x, ...t.rows().filter((r) => r !== x)]);
       t.patch({ kind: "row-move", rowId: "r400", fromIndex: 400, toIndex: 0 });
-    });
-    expect(got).toMatchObject({ status: "error", extra: [] });
+    };
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    const done = selectRange(t.grid, "r805");
+    // The grid has moved its rows by the time of the answer, so the second one fits: one row short.
+    await t.drain();
+    answer();
+    await t.drain(20);
+    expect(await done).toMatchObject({ status: "error", error: { kind: "adapter" } });
+    expect(ids(t.grid)).toEqual(["r3"]);
   });
   it("T-RR-13 a patch counts when it arrives, not with the next frame", async () => {
     const t = await live();
