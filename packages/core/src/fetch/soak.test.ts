@@ -232,6 +232,10 @@ describe("Soak", () => {
     ["counted: flat offset, approximate count, one block per request", 254],
     ["counted: flat offset, approximate count, one block per request", 977],
     ["counted: one level, no count", 40129],
+    // Review of the deferred live mode: these three fail.
+    ["deferred: flat offset, detail rows", 16],
+    ["deferred: one level", 115],
+    ["deferred: two levels", 115],
   ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? found : []) {
     it(`${name}: seed ${seed} stays fixed`, async () => {
