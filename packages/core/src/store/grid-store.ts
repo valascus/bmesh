@@ -3,9 +3,7 @@
  *
  * Wraps the legacy `SubscriptionsStore` (whose `subscribe`/`getSnapshot` behave exactly as
  * before) and adds:
- * - `batch(fn)`: at most one grid-listener notification per outermost call;
- * - versioned `structure` and `chrome` channels derived from the published snapshot;
- * - per-group listeners (`subscribeGroup`/`notifyGroup`);
+ * - render listeners that may hear about a state later (`updateOwed`/`flushOwed`);
  * - the query-state helpers (`queryState.start/invalidate/dispatch`);
  * - the intent id counter shared by scroll and focus requests.
  *
@@ -13,7 +11,6 @@
  * `focusCell`, `highlight`/`clearHighlight` and the `_notify*`/`_ack*` internals.
  */
 import { err, gridError, ok } from "../adapter/errors";
-import type { ColumnLayoutState } from "../grid/column-layout";
 import type { NormalizedColumn } from "../grid/column-overlay";
 import type {
   CellContextMenuEvent,
@@ -29,12 +26,9 @@ import {
 } from "../grid/grid-state-machine";
 import { createHighlightStore } from "../grid/highlights";
 import type { GridEventChannels } from "../grid/internal/events";
-import type { ApiFragment, GridStore, StructureView } from "../grid/internal/seams";
-import type { RenderRow } from "../grid/render-row";
+import type { ApiFragment, GridStore } from "../grid/internal/seams";
 import type { Scheduler } from "../grid/scheduler";
 import { createSubscriptionsStore } from "../grid/subscriptions";
-
-export type { StructureView } from "../grid/internal/seams";
 
 export interface CreateGridStoreOptions<TRow> {
   readonly initial: GridSnapshot<TRow>;
@@ -83,74 +77,10 @@ export const invalidateQueryState = <TRow>(
   return reduceQueryState(s.queryState, event);
 };
 
-const sameIds = (a: readonly string[], b: readonly string[]): boolean => {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
-  return true;
-};
-
-/**
- * Non-data rows (group, detail) carry structural state (expanded flag, child counts), so a
- * replaced group/detail row object is a structure change. A replaced DATA row object is a
- * content change: readers take row content from the row/cell channels, not from `structure`.
- */
-const sameStructuralRows = <TRow>(
-  a: readonly RenderRow<TRow>[],
-  b: readonly RenderRow<TRow>[],
-): boolean => {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    const x = a[i]!;
-    const y = b[i]!;
-    if (x !== y && (x.kind !== "data" || y.kind !== "data")) return false;
-  }
-  return true;
-};
-
-interface ChromeView<TRow> {
-  status: GridSnapshot<TRow>["queryState"]["kind"];
-  totalCount?: number;
-  selectionCount?: number;
-}
-
-const selectionCountOf = <TRow>(snap: GridSnapshot<TRow>): number | undefined => {
-  const sel = snap.selection;
-  if (sel.kind === "explicit") return sel.rowIds.size;
-  if (snap.totalCount === undefined) return undefined;
-  return Math.max(0, snap.totalCount - sel.excludedRowIds.size);
-};
-
-const createChannelListeners = () => {
-  const listeners = new Set<() => void>();
-  return {
-    listeners,
-    subscribe(l: () => void, destroyed: () => boolean): () => void {
-      if (destroyed()) return () => {};
-      listeners.add(l);
-      return () => {
-        listeners.delete(l);
-      };
-    },
-    notify(): void {
-      for (const l of Array.from(listeners)) l();
-    },
-  };
-};
-
 export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): GridStore<TRow> => {
   const inner = createSubscriptionsStore<GridSnapshot<TRow>>(options.initial);
   let destroyed = false;
-  const isDestroyed = () => destroyed;
-
-  // ─── batch ───────────────────────────────────────────────────────────────────
-  // During a batch, grid listeners are held back: `update` swaps the snapshot silently and the
-  // outermost batch notifies once if the snapshot identity changed.
-  let batchDepth = 0;
-  let batchStart: GridSnapshot<TRow> | undefined;
   const gridListeners = new Set<() => void>();
-  let innerUnsubscribe: (() => void) | undefined;
   // Renderers may hear about a state later than `subscribe` listeners (see `updateOwed`).
   const renderListeners = new Set<() => void>();
   let holdRender = false;
@@ -160,136 +90,23 @@ export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): Gr
     for (const l of Array.from(renderListeners)) l();
   };
   const fanOut = (): void => {
-    if (batchDepth > 0) return;
     if (holdRender) renderOwed = true;
     else notifyRender();
     for (const l of Array.from(gridListeners)) l();
-    publishChannels();
   };
-  const ensureInnerSubscription = (): void => {
-    if (!innerUnsubscribe) innerUnsubscribe = inner.subscribe(fanOut);
-  };
-  ensureInnerSubscription();
-
-  // ─── structure / chrome channels ─────────────────────────────────────────────
-  let structureSnap: GridSnapshot<TRow> | undefined;
-  let structure: StructureView<TRow> | undefined;
-  let structureVersion = 0;
-  let columnLayoutVersion = 0;
-  let lastLayout: ColumnLayoutState<TRow> | undefined;
-  const structureListeners = createChannelListeners();
-  const deriveStructure = (): StructureView<TRow> => {
-    const snap = inner.getSnapshot();
-    if (structure && structureSnap === snap) return structure;
-    structureSnap = snap;
-    if (lastLayout !== snap.columnLayout) {
-      if (lastLayout !== undefined) columnLayoutVersion += 1;
-      lastLayout = snap.columnLayout;
-    }
-    const firstIndex = snap.rowsStartIndex;
-    const startOffset = snap.rowsStartOffset ?? 0;
-    const scrollHeight = snap.scrollHeight ?? 0;
-    if (
-      structure &&
-      sameIds(structure.windowRowIds, snap.rowIdByIndex) &&
-      sameStructuralRows(structure.rows, snap.rows) &&
-      structure.firstIndex === firstIndex &&
-      structure.startOffset === startOffset &&
-      structure.scrollHeight === scrollHeight &&
-      structure.columnLayoutVersion === columnLayoutVersion
-    ) {
-      return structure;
-    }
-    structureVersion += 1;
-    structure = {
-      version: structureVersion,
-      windowRowIds: snap.rowIdByIndex,
-      rows: snap.rows,
-      firstIndex,
-      startOffset,
-      scrollHeight,
-      columnLayout: snap.columnLayout,
-      columnLayoutVersion,
-    };
-    return structure;
-  };
-
-  let chromeSnap: GridSnapshot<TRow> | undefined;
-  let chrome: ChromeView<TRow> | undefined;
-  let chromeVersion = 0;
-  const chromeListeners = createChannelListeners();
-  const deriveChrome = (): ChromeView<TRow> => {
-    const snap = inner.getSnapshot();
-    if (chrome && chromeSnap === snap) return chrome;
-    chromeSnap = snap;
-    const status = snap.queryState.kind;
-    const totalCount = snap.totalCount;
-    const selectionCount = selectionCountOf(snap);
-    if (
-      chrome &&
-      chrome.status === status &&
-      chrome.totalCount === totalCount &&
-      chrome.selectionCount === selectionCount
-    ) {
-      return chrome;
-    }
-    chromeVersion += 1;
-    const next: ChromeView<TRow> = { status };
-    if (totalCount !== undefined) next.totalCount = totalCount;
-    if (selectionCount !== undefined) next.selectionCount = selectionCount;
-    chrome = next;
-    return chrome;
-  };
-
-  const publishChannels = (): void => {
-    if (structureListeners.listeners.size > 0) {
-      const before = structure;
-      if (deriveStructure() !== before) structureListeners.notify();
-    }
-    if (chromeListeners.listeners.size > 0) {
-      const before = chrome;
-      if (deriveChrome() !== before) chromeListeners.notify();
-    }
-  };
-
-  // ─── groups ──────────────────────────────────────────────────────────────────
-  const groupListeners = new Map<string, Set<() => void>>();
+  inner.subscribe(fanOut);
 
   // ─── intents ─────────────────────────────────────────────────────────────────
   let nextIntent = 1;
 
   const store: GridStore<TRow> = {
-    getSnapshot: () => inner.getSnapshot(),
+    ...inner,
     subscribe(listener) {
       if (destroyed) return () => {};
       gridListeners.add(listener);
       return () => {
         gridListeners.delete(listener);
       };
-    },
-    subscribeCell: (rowId, columnId, listener) => inner.subscribeCell(rowId, columnId, listener),
-    subscribeRow: (rowId, listener) => inner.subscribeRow(rowId, listener),
-    subscribeViewport: (listener) => inner.subscribeViewport(listener),
-    update: (updater) => inner.update(updater),
-    mutate: (mutator) => inner.mutate(mutator),
-    notifyCell: (rowId, columnId) => inner.notifyCell(rowId, columnId),
-    notifyRow: (rowId) => inner.notifyRow(rowId),
-    notifyViewport: () => inner.notifyViewport(),
-    notifyAllCells: () => inner.notifyAllCells(),
-    notifyAllRows: () => inner.notifyAllRows(),
-    batch(fn) {
-      if (batchDepth === 0) batchStart = inner.getSnapshot();
-      batchDepth += 1;
-      try {
-        return fn();
-      } finally {
-        batchDepth -= 1;
-        if (batchDepth === 0) {
-          const changed = batchStart !== inner.getSnapshot();
-          batchStart = undefined;
-          if (changed && !destroyed) fanOut();
-        }
-      }
     },
     subscribeRender(listener) {
       if (destroyed) return () => {};
@@ -309,46 +126,7 @@ export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): Gr
     flushOwed() {
       if (renderOwed && !destroyed) notifyRender();
     },
-    structure: {
-      get: deriveStructure,
-      version: () => deriveStructure().version,
-      subscribe: (l) => structureListeners.subscribe(l, isDestroyed),
-    },
-    chrome: {
-      get: deriveChrome,
-      version: () => {
-        deriveChrome();
-        return chromeVersion;
-      },
-      subscribe: (l) => chromeListeners.subscribe(l, isDestroyed),
-    },
-    subscribeGroup(pathKey, listener) {
-      if (destroyed) return () => {};
-      let set = groupListeners.get(pathKey);
-      if (!set) {
-        set = new Set();
-        groupListeners.set(pathKey, set);
-      }
-      set.add(listener);
-      return () => {
-        const s = groupListeners.get(pathKey);
-        if (!s) return;
-        s.delete(listener);
-        if (s.size === 0) groupListeners.delete(pathKey);
-      };
-    },
-    notifyGroup(pathKey) {
-      if (destroyed) return;
-      const set = groupListeners.get(pathKey);
-      if (set) for (const l of Array.from(set)) l();
-    },
     queryState: {
-      start(key) {
-        inner.update((s) => ({ ...s, queryState: startQueryState(s, key) }));
-      },
-      invalidate() {
-        inner.update((s) => ({ ...s, queryState: invalidateQueryState(s) }));
-      },
       dispatch(event) {
         inner.update((s) => {
           const nextQuery = reduceQueryState(s.queryState, event);
@@ -360,14 +138,9 @@ export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): Gr
     nextIntentId: () => nextIntent++,
     destroy() {
       destroyed = true;
-      innerUnsubscribe?.();
-      innerUnsubscribe = undefined;
       inner.destroy();
       gridListeners.clear();
       renderListeners.clear();
-      structureListeners.listeners.clear();
-      chromeListeners.listeners.clear();
-      groupListeners.clear();
     },
   };
   return store;
