@@ -14,6 +14,10 @@ import type { Scheduler } from "../grid/scheduler";
 import { encodePathKey } from "../group-tree/path-key";
 import { groupKeyId, type GroupRow, type GroupScopePart } from "../grouping/group-rows";
 import type { LivePatch, PatchObserver } from "../live/patch";
+import { toggleGroupSelection } from "../selection/group-selection";
+import { Sel, type SelectionPolicy } from "../selection/sel";
+import { SelectionOracle } from "../selection/selection-oracle.harness";
+import { scopedSelection } from "../selection/selection-store";
 import { createRequestScheduler, type RequestScheduler } from "./request-scheduler";
 
 export interface Item {
@@ -91,7 +95,9 @@ const matches = (row: Item, filter: FilterExpr<Item> | undefined): boolean => {
     if (op === "lt") return (own as number) < (value as number);
     throw new Error(`op ${op}`);
   }
-  throw new Error(`filter ${filter.kind}`);
+  if (filter.kind === "false") return false;
+  if (filter.kind === "id-in") return filter.ids.includes(row.id);
+  throw new Error(`filter ${String((filter as { kind: string }).kind)}`);
 };
 const order =
   (sort: Query<Item>["sort"]) =>
@@ -173,6 +179,10 @@ export interface Config {
   /** Patches that arrive late, row moves, focus, and stops that nobody makes up for. */
   extended?: boolean;
   initial?: CreateGridOptions<Item>["initialState"];
+  /** Rows are selected under this policy, and compared with a model of the gestures. */
+  select?: Partial<SelectionPolicy>;
+  /** The server counts a selection (`countSelection`). */
+  counts?: boolean;
 }
 
 export interface Req {
@@ -357,6 +367,29 @@ export const adapterOn = (
     ...(config.native
       ? {
           getGroupChildren: (r) => send(r.query, r.path, r.range, r.signal, r.reason),
+        }
+      : {}),
+    ...(config.counts
+      ? {
+          countSelection: ({ filter, signal }) =>
+            new Promise((resolve) => {
+              const fate = net.fate();
+              const read = (): number =>
+                filter.kind === "false" ? 0 : server.view({ filter: filter.expr }).length;
+              const early = net.lateRead() ? undefined : read();
+              const cancel = clock.scheduleAfter(net.delay(), () =>
+                resolve(
+                  fate === "ok" || fate === "short"
+                    ? ok(early ?? read())
+                    : err(gridError("network", "HTTP 500")),
+                ),
+              );
+              if (!net.honoursAbort()) return;
+              signal.addEventListener("abort", () => {
+                cancel();
+                resolve(err(gridError("aborted", "aborted")));
+              });
+            }),
         }
       : {}),
     subscribe: (observer) => {
@@ -580,7 +613,9 @@ export const soak = async (
     blockCache: { blockSize: config.blockSize, maxBlocks: config.maxBlocks },
     ...(shared ? { requestScheduler: shared } : {}),
     ...(config.detail ? { detailRows: true, detailRowEstimatedHeight: ROW } : {}),
+    ...(config.select ? { selection: scopedSelection(config.select) } : {}),
   });
+  const oracle = new SelectionOracle({ ...Sel.policies.library, ...config.select });
   const verbose = (globalThis as { SOAK_DEBUG?: string[] }).SOAK_DEBUG;
   if (verbose) {
     grid.diagnostics.subscribe((e) => {
@@ -614,6 +649,7 @@ export const soak = async (
       ...(grid.getEffectiveFilter() ? { filter: grid.getEffectiveFilter()! } : {}),
       sort: grid.getState().sort ?? [],
     });
+  const groupByNow = (): string[] => (grid.getState().groupBy ?? []).map((g) => String(g.field));
   const isGrouped = (): boolean => (grid.getState().groupBy ?? []).length > 0;
   const heard = (): boolean => server.observers.size > 0;
 
@@ -624,8 +660,13 @@ export const soak = async (
   let lastArrival = 0;
   const viewKey = (): string =>
     JSON.stringify([grid.getEffectiveFilter(), grid.getState().sort, grid.getState().groupBy]);
+  /** Nobody listens: these changes never reach the grid as patches. */
+  const unheard = (patches: readonly LivePatch<Item>[]): void => {
+    for (const patch of patches) if ("rowId" in patch) oracle.unheard.add(patch.rowId);
+  };
   const tell = (patches: readonly LivePatch<Item>[]): void => {
     const from = server;
+    if (from.observers.size === 0) unheard(patches);
     if (!config.extended || (onTheWay === 0 && rand() < 0.4)) {
       from.emit(patches);
       return;
@@ -635,6 +676,7 @@ export const soak = async (
     onTheWay += 1;
     clock.scheduleAfter(lastArrival - clock.t, () => {
       onTheWay -= 1;
+      if (from.observers.size === 0) unheard(patches);
       const positions = patches.some((p) => p.kind !== "cell-update" && p.kind !== "row-update");
       // An answer may have counted the change already, and nothing in the patch tells: for a row that
       // is not loaded the count is off by one until the next answer (D-P3-23).
@@ -675,12 +717,15 @@ export const soak = async (
           ? undefined
           : [{ field: pick(["n", "account"]) as "n", direction: pick(["asc", "desc"]) }],
       ),
-    filter: () =>
-      void grid.setFilter(
+    filter() {
+      const before = JSON.stringify(grid.getEffectiveFilter());
+      grid.setFilter(
         rand() < 0.4
           ? undefined
           : { kind: "predicate", predicate: { field: "n", op: "gte", value: int(110) } },
-      ),
+      );
+      if (JSON.stringify(grid.getEffectiveFilter()) !== before) oracle.filterChanged();
+    },
     groupBy() {
       if (config.groupBy.length === 0 && rand() < 0.7) return;
       const next = pick([
@@ -690,7 +735,9 @@ export const soak = async (
         ["account"],
         ...(config.extended ? [["desk"], ["region", "account", "desk"]] : []),
       ]);
+      const before = JSON.stringify(groupByNow());
       grid.setGroupBy(next.map((field) => ({ field: field as "region" })));
+      if (JSON.stringify(groupByNow()) !== before) oracle.groupByChanged(server, next);
     },
     revalidate: () => void grid.refresh(),
     reset() {
@@ -708,6 +755,7 @@ export const soak = async (
         } else if (server.rows.length > 0) {
           const j = int(server.rows.length);
           server.rows[j] = { ...server.rows[j]!, v: int(1000) };
+          oracle.unheard.add(server.rows[j]!.id);
         }
       }
       silent = true;
@@ -799,11 +847,62 @@ export const soak = async (
       server.seed(config.rows, config.regions, config.accounts);
       silent = false;
       grid.setAdapter(adapterOn(server, config, clock, net, log));
+      oracle.reset();
     },
     retry: () => void grid.retry(),
     detail() {
       const rows = grid.getSnapshot().rows.filter((row) => row.kind === "data");
       if (config.detail && rows.length > 0) grid.toggleDetail(pick(rows).rowId);
+    },
+    tick() {
+      const rows = grid.getSnapshot().rows.filter((row) => row.kind === "data");
+      if (rows.length === 0) return;
+      tickRow(pick(rows).rowId, true);
+    },
+    /** By id, wherever the row is. */
+    tickFar() {
+      if (server.rows.length > 0) tickRow(pick(server.rows).id, false);
+    },
+    tickMany() {
+      const rows = grid.getSnapshot().rows.filter((row) => row.kind === "data");
+      const from = int(rows.length);
+      const ids = rows.slice(from, from + 1 + int(8)).map((row) => row.rowId);
+      const replace = rand() < 0.4;
+      if (replace) oracle.reset();
+      for (const id of ids) oracle.row(id, true, pathOf(id));
+      grid.selectRows(ids, { replace });
+    },
+    tickGroup() {
+      const groups = grid.getSnapshot().rows.filter((row) => row.kind === "group");
+      if (groups.length === 0) return;
+      const { group, rowId } = pick(groups);
+      const mode = pick(["all", "none"] as const);
+      if (!toggleGroupSelection(grid, rowId, mode).ok) return;
+      oracle.group(
+        group.path.map((p) => p.key as string | null),
+        mode === "all",
+      );
+    },
+    selectAll() {
+      grid.selectAllMatching();
+      oracle.reset(true);
+    },
+    clearSelection() {
+      grid.clearSelection();
+      oracle.reset();
+    },
+    /** A row moves to another group. */
+    regroup() {
+      const j = int(server.rows.length);
+      const row = server.rows[j];
+      if (!row) return;
+      const { region, account } = server.make(0, config.regions, config.accounts);
+      const next = { ...row, region, account };
+      server.rows[j] = next;
+      oracle.loose.add(row.id);
+      if (!heard() && !config.extended) silent = true;
+      loose = true;
+      tell([{ kind: "row-update", rowId: row.id, row: next, previousRow: row }]);
     },
     neighbour() {
       if (!shared) return;
@@ -816,6 +915,19 @@ export const soak = async (
           })
           .catch(() => {});
     },
+  };
+  const pathOf = (id: string): readonly (string | null)[] | undefined => {
+    const row = server.rows.find((r) => r.id === id);
+    return row && SelectionOracle.pathOf(row, groupByNow());
+  };
+  const tickRow = (id: string, loaded: boolean): void => {
+    const sent = log.length;
+    const on = !grid.isRowSelected(id);
+    if (!loaded && isGrouped() && grid.getRow(id) === undefined) oracle.loose.add(id);
+    oracle.row(id, on, pathOf(id));
+    if (on) grid.selectRows([id]);
+    else grid.deselectRows([id]);
+    if (log.length !== sent) fail("a row toggle sent a request");
   };
   const weights: [string, number][] = [
     ["scroll", 10],
@@ -846,6 +958,19 @@ export const soak = async (
       ? ([
           ["pushMove", 4],
           ["focus", 3],
+        ] as [string, number][])
+      : []),
+    ...(config.select
+      ? ([
+          ["tick", 10],
+          ["tickFar", 2],
+          ["tickMany", 4],
+          ["tickGroup", 8],
+          ["selectAll", 3],
+          ["clearSelection", 1],
+          ["regroup", 3],
+          ["filter", 2],
+          ["groupBy", 2],
         ] as [string, number][])
       : []),
   ];
@@ -917,6 +1042,12 @@ export const soak = async (
     await clock.run(3000, always);
     if (log.length !== sent) fail("a request at rest");
     const found = problems(server, grid, config, loose);
+    if (config.select) {
+      const wrong = oracle.problems(server, grid, viewNow());
+      const { value, precision } = grid.getSelectionCount();
+      trace.push(`${clock.t} selected ${value} ${precision}`);
+      if (wrong.length > 0) found.push(...wrong.slice(0, 4), `(${wrong.length})`);
+    }
     if (found.length > 0) fail(found.join(" | "));
     const cap = (config.maxBlocks + 12) * config.blockSize;
     if (grid.getLoadedRowIds().length > cap)
