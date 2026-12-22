@@ -5,6 +5,7 @@
 import {
   createGrid,
   defaultInMemoryCapabilities,
+  editSeamsOf,
   ok,
   type Adapter,
   type AdapterResult,
@@ -140,6 +141,10 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
   const select = (query: Query<Item>): readonly Item[] => {
     const [sort] = query.sort ?? [];
     const out = [...server.rows];
+    if (query.filter?.kind === "id-in") {
+      const { ids } = query.filter;
+      return out.filter(({ id }) => ids.includes(id));
+    }
     if (query.filter?.kind === "predicate") {
       const { field, value } = query.filter.predicate as { field: keyof Item; value: unknown };
       out.splice(0, out.length, ...out.filter((row) => row[field] === value));
@@ -277,8 +282,11 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     emit,
     settle,
     edit(rowId: string, columnId: string, draft: unknown) {
-      const opened = session.beginEdit(rowId, { columnId });
-      if (!opened.ok) throw new Error(opened.error.message);
+      // As a user does it: `beginEdit` is for the app, and does not commit the editor that is open.
+      const seams = editSeamsOf(api);
+      if (!seams.activate(rowId, columnId, "dblclick")) {
+        throw new Error(`cannot edit ${rowId}.${columnId}: ${seams.rejectReason(rowId, columnId)}`);
+      }
       session.setDraft(draft);
     },
     /** What the screen says: the unsaved value of a cell, else the grid's. */

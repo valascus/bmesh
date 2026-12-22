@@ -4,17 +4,19 @@
  * a `row-update` live patch. That path already has the ordering rules the grid needs: patches keep
  * their order, and an answer that was read before a patch gets the patch too (D-P3-23).
  *
- * The wrapper also sees every patch before the grid does. That tells a deleted row from one that is
- * only not loaded, and lets a row that is being edited keep its place (OD-6).
+ * The wrapper also sees every patch and every answer before the grid does. That tells a deleted row
+ * from one that is only not loaded, lets a row that is being edited keep its place (OD-6), and tells
+ * the session what the server said about a row, and when it was asked.
  */
-import type { Adapter, LivePatch, PatchObserver } from "@bmesh/core";
+import { gridError, type Adapter, type GetRowsResult, type LivePatch } from "@bmesh/core";
+import type { PatchObserver } from "@bmesh/core";
 
-export type RowMovePatch<TRow> = Extract<LivePatch<TRow>, { kind: "row-move" }>;
-
-/** What an edit session does with the live patches of the adapter. */
+/** What an edit session hears of the adapter. */
 export interface PatchTap<TRow> {
   /** Called with each batch before the grid gets it; returns what the grid gets. */
   filter(patches: readonly LivePatch<TRow>[]): readonly LivePatch<TRow>[];
+  /** A row request goes out; the returned function gets the rows of its answer, before the grid. */
+  reading(): (rows: readonly TRow[]) => void;
 }
 
 /**
@@ -27,22 +29,26 @@ export interface EditChannel<TRow> {
   /** True while a started grid listens to a connected adapter. */
   isConnected(): boolean;
   /** @internal False when no grid listens. */
-  push(patch: LivePatch<TRow>): boolean;
+  push(patches: readonly LivePatch<TRow>[]): boolean;
   /** @internal The adapter of the grid has live patches of its own. */
   isLive(): boolean;
+  /** @internal Reads one row by id, whatever the filter; undefined when the server has none. */
+  readRow(rowId: string, getRowId: (row: TRow) => string): Promise<TRow | undefined>;
   /** @internal One session per channel. */
   tap(tap: PatchTap<TRow>): () => void;
 }
 
 export const createEditChannel = <TRow>(): EditChannel<TRow> => {
   const wrapped = new WeakMap<object, object>();
-  let current: { readonly observer: PatchObserver<TRow>; readonly live: boolean } | undefined;
+  let current:
+    | { readonly observer: PatchObserver<TRow>; readonly adapter: Adapter<TRow> }
+    | undefined;
   let activeTap: PatchTap<TRow> | undefined;
 
   const subscribeTo =
     (adapter: Adapter<TRow>) =>
     (observer: PatchObserver<TRow>): (() => void) => {
-      const own = { observer, live: adapter.subscribe !== undefined };
+      const own = { observer, adapter };
       current = own;
       const off = adapter.subscribe?.({
         onPatches(patches) {
@@ -56,6 +62,19 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
         if (current === own) current = undefined;
       };
     };
+
+  /** Lets the session hear the rows of an answer; what the grid gets is the adapter's own answer. */
+  const heard = (method: (...args: never[]) => Promise<GetRowsResult<TRow>>) => {
+    return (...args: never[]): Promise<GetRowsResult<TRow>> => {
+      const tell = activeTap?.reading();
+      const answer = method(...args);
+      if (tell === undefined) return answer;
+      return answer.then((result) => {
+        if (result.ok && result.value.kind === "flat") tell(result.value.rows);
+        return result;
+      });
+    };
+  };
 
   return {
     connect<TAdapter extends Adapter<TRow>>(adapter: TAdapter): TAdapter {
@@ -72,7 +91,12 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
           if (typeof value !== "function") return value;
           let method = methods.get(key);
           if (method?.from !== value) {
-            method = { from: value, bound: value.bind(target) };
+            const bound: unknown = value.bind(target);
+            method = {
+              from: value,
+              bound:
+                key === "getRows" || key === "getGroupChildren" ? heard(bound as never) : bound,
+            };
             methods.set(key, method);
           }
           return method.bound;
@@ -83,12 +107,34 @@ export const createEditChannel = <TRow>(): EditChannel<TRow> => {
       return proxy;
     },
     isConnected: () => current !== undefined,
-    push(patch) {
+    push(patches) {
       if (current === undefined) return false;
-      current.observer.onPatches?.([patch]);
+      if (patches.length > 0) current.observer.onPatches?.(patches);
       return true;
     },
-    isLive: () => current?.live === true,
+    isLive: () => current?.adapter.subscribe !== undefined,
+    async readRow(rowId, getRowId) {
+      if (current === undefined) throw gridError("lifecycle", "The grid is not running.");
+      const { adapter } = current;
+      const result = await adapter.getRows(
+        {
+          range:
+            adapter.capabilities.pagination === "cursor"
+              ? { kind: "cursor", direction: "next", limit: 1 }
+              : { kind: "offset", offset: 0, limit: 1 },
+          filter: { kind: "id-in", ids: [rowId] },
+        },
+        { reason: { kind: "aux", op: "resolve-row" } },
+      );
+      if (!result.ok) throw result.error;
+      if (result.value.kind !== "flat") throw gridError("adapter", "Expected rows.");
+      const { rows } = result.value;
+      const row = rows.find((each) => getRowId(each) === rowId);
+      // Rows, but not this one: the adapter does not know the filter, so this says nothing.
+      if (row === undefined && rows.length > 0)
+        throw gridError("adapter", "Not the row asked for.");
+      return row;
+    },
     tap(tap) {
       activeTap = tap;
       return () => {

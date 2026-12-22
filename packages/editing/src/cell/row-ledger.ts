@@ -1,17 +1,18 @@
 /**
- * Decides, field by field, what the answer of a save may write (INV-3 for edits). An answer carries
- * the whole row as the server had it when it handled that save, and it can arrive late. So a value
- * that is newer than the answer stays:
+ * What is known of the rows that are being edited: live patches, answered row requests and answered
+ * saves, in the order of their events. It decides, field by field, what the answer of a save may
+ * write (INV-3 for edits), and where two sources contradict each other in a way that no order
+ * explains. Such a field is in doubt: the row has to be read again.
  *
- * 1. a live patch that arrived after the save was sent;
- * 2. the edited field of another save: of a later save of the same cell, or of any save of another
- *    cell that was confirmed after this one was sent;
- * 3. a value that differs from the one at the time of sending, when a row request that started after
- *    the save has been answered since (unless it is what the user saved in that cell before: such a
- *    request only came between two saves);
- * 4. for the fields nobody edited, what the answer of a later save said.
+ * An answer carries the whole row as the server had it when it handled that save, and may be late.
  *
- * Everything else comes from the answer. Time is a counter of events, never a clock.
+ * - The edited field: the answer holds, unless something else was said about the field while the
+ *   save was on its way. Then nobody knows which came last: doubt.
+ * - Another field: a patch that arrived after the save was sent is newer (patches come in order, so
+ *   the last one is right), and so is the save of that field, if it was confirmed since. A row
+ *   request that started after the save and says something else than the answer: doubt.
+ *
+ * Time is a counter of events, never a clock.
  */
 import type { GridApi, LivePatch } from "@bmesh/core";
 import { sameValue } from "./cell-values";
@@ -27,6 +28,8 @@ export interface SentSave<TRow> {
   readonly sentAt: number;
   /** The row when the save was sent, with the patches the grid had not shown yet. */
   readonly base: TRow;
+  /** Two spellings of one value of the edited field ("12.5", "12.50"). */
+  same(a: unknown, b: unknown): boolean;
 }
 
 interface Note {
@@ -34,13 +37,19 @@ interface Note {
   readonly value: unknown;
 }
 
+interface RowRead {
+  readonly startedAt: number;
+  readonly endedAt: number;
+  readonly row: Fields;
+}
+
 interface RowRecord {
   users: number;
   readonly notes: Map<string, Note>;
-  readonly confirmed: Map<string, Note & { readonly seq: number }>;
+  readonly confirmed: Map<string, Note>;
+  readonly reads: RowRead[];
   /** Values on their way through the patch queue (it is flushed on the next frame). */
   readonly queued: Map<string, unknown>;
-  readonly sent: SentSave<unknown>[];
   answeredSeq: number;
   off: () => void;
 }
@@ -48,28 +57,31 @@ interface RowRecord {
 export interface RowLedger<TRow> {
   /** Counts events; every value is larger than the one before. */
   tick(): number;
-  /** Follows the patches of a row until the returned function is called. */
+  /** Follows a row until the returned function is called. */
   track(rowId: string): () => void;
-  /** Registers a save that goes to the server now. Its row has to be tracked until the answer. */
-  sent(save: SentSave<TRow>): void;
+  isTracked(rowId: string): boolean;
   /** A patch on its way to the grid. */
   note(patch: LivePatch<TRow>): void;
-  requestStarted(id: number): void;
-  requestEnded(id: number, answered: boolean): void;
+  /** A row of an answered request that was sent at `startedAt`. */
+  rowRead(rowId: string, row: TRow, startedAt: number): void;
   /** The newest version of a row, including patches that are still queued. */
   latest(rowId: string): TRow | undefined;
   /** The row after this answer; `answer` undefined = the server only said yes. */
-  merge(save: SentSave<TRow>, answer: TRow | undefined): TRow;
+  merge(
+    save: SentSave<TRow>,
+    answer: TRow | undefined,
+  ): { readonly row: TRow; readonly doubts: readonly string[] };
+  /** A row as it was read at `startedAt`, with everything that was said since. */
+  absorb(rowId: string, row: TRow, startedAt: number): TRow;
 }
+
+const MAX_READS = 20;
 
 export const createRowLedger = <TRow>(
   api: Pick<GridApi<TRow>, "getRow" | "subscribeRow">,
 ): RowLedger<TRow> => {
   const records = new Map<string, RowRecord>();
-  const started = new Map<number, number>();
   let clock = 0;
-  /** When the youngest answered row request was sent. */
-  let readAt = 0;
   const tick = (): number => (clock += 1);
 
   const latest = (rowId: string): TRow | undefined => {
@@ -89,9 +101,18 @@ export const createRowLedger = <TRow>(
     records.delete(rowId);
   };
 
+  /** Remembers what `next` changes until the grid shows it. */
+  const queue = (record: RowRecord | undefined, row: Fields | undefined, next: Fields): void => {
+    if (record === undefined || row === undefined) return;
+    for (const [field, value] of Object.entries(next)) {
+      if (!sameValue(row[field], value)) record.queued.set(field, value);
+    }
+  };
+
   return {
     tick,
     latest,
+    isTracked: (rowId) => records.has(rowId),
     track(rowId) {
       let record = records.get(rowId);
       if (record === undefined) {
@@ -104,8 +125,8 @@ export const createRowLedger = <TRow>(
           users: 0,
           notes: new Map(),
           confirmed: new Map(),
+          reads: [],
           queued,
-          sent: [],
           answeredSeq: 0,
           off: api.subscribeRow(rowId, shown),
         };
@@ -121,7 +142,6 @@ export const createRowLedger = <TRow>(
         if (records.get(rowId) === own) drop(rowId);
       };
     },
-    sent: (save) => void records.get(save.rowId)?.sent.push(save),
     note(patch) {
       if (patch.kind !== "cell-update" && patch.kind !== "row-update") return;
       const record = records.get(patch.rowId);
@@ -147,11 +167,11 @@ export const createRowLedger = <TRow>(
         if (isNews) set(field, value);
       }
     },
-    requestStarted: (id) => void started.set(id, tick()),
-    requestEnded(id, answered) {
-      const at = started.get(id);
-      started.delete(id);
-      if (answered && at !== undefined) readAt = Math.max(readAt, at);
+    rowRead(rowId, row, startedAt) {
+      const record = records.get(rowId);
+      if (record === undefined) return;
+      record.reads.push({ startedAt, endedAt: tick(), row: row as Fields });
+      if (record.reads.length > MAX_READS) record.reads.shift();
     },
     merge(save, answer) {
       const { field: own, sentAt, seq } = save;
@@ -160,51 +180,65 @@ export const createRowLedger = <TRow>(
       const base = save.base as Fields;
       const current = row ?? base;
       const next: Fields = { ...current };
-
-      /** The newer value of a field, when there is one. */
-      const newer = (field: string): Note | undefined => {
+      const doubts: string[] = [];
+      const said = (answer ?? (own === undefined ? {} : { [own]: save.value })) as Fields;
+      const reads = record?.reads.filter(({ endedAt }) => endedAt > sentAt) ?? [];
+      const noteOf = (field: string): Note | undefined => {
         const note = record?.notes.get(field);
-        const confirmed = record?.confirmed.get(field);
-        const overtaken =
-          confirmed !== undefined && (field === own ? confirmed.seq > seq : confirmed.at > sentAt);
-        const patched = note !== undefined && note.at > sentAt;
-        if (overtaken && (!patched || confirmed.at > note.at)) return confirmed;
-        if (patched) return note;
-        if (row !== undefined && readAt > sentAt && !sameValue(row[field], base[field])) {
-          const isOwn =
-            field === own &&
-            record?.sent.some(
-              (other) =>
-                other.field === own && other.seq < seq && sameValue(other.value, row[field]),
-            );
-          if (isOwn !== true) return { at: readAt, value: row[field] };
-        }
-        return field !== own && record !== undefined && record.answeredSeq > seq
-          ? { at: 0, value: current[field] }
-          : undefined;
+        return note !== undefined && note.at > sentAt ? note : undefined;
       };
 
-      const said = (answer ?? (own === undefined ? {} : { [own]: save.value })) as Fields;
-      const fields =
-        answer === undefined ? Object.keys(said) : Object.keys({ ...current, ...said });
-      for (const field of fields) {
-        const kept = newer(field);
-        if (kept !== undefined) next[field] = kept.value;
-        else if (field in said) next[field] = said[field];
-        else delete next[field];
-        if (field === own && (kept === undefined || sameValue(kept.value, said[field]))) {
-          const newest = Math.max(seq, record?.confirmed.get(field)?.seq ?? 0);
-          record?.confirmed.set(field, { at: tick(), seq: newest, value: next[field] });
+      const others = answer === undefined ? [] : Object.keys({ ...current, ...said });
+      for (const field of others) {
+        if (field === own) continue;
+        const confirmed = record?.confirmed.get(field);
+        const note = noteOf(field);
+        if (confirmed !== undefined && confirmed.at > sentAt) {
+          next[field] = note !== undefined && note.at > confirmed.at ? note.value : confirmed.value;
+        } else if (note !== undefined) {
+          next[field] = note.value;
+        } else if (record !== undefined && record.answeredSeq > seq) {
+          continue; // a later save was answered already: it knew more
+        } else {
+          const read = reads.filter(({ startedAt }) => startedAt > sentAt).at(-1)?.row;
+          if (read !== undefined && !sameValue(read[field], said[field])) {
+            next[field] = read[field];
+            doubts.push(field);
+          } else if (field in said) next[field] = said[field];
+          else delete next[field];
         }
+      }
+      if (own !== undefined) {
+        const value = own in said ? said[own] : save.value;
+        const note = noteOf(own);
+        const contradicted =
+          (note !== undefined && !save.same(note.value, value)) ||
+          reads.some(
+            ({ startedAt, row: read }) =>
+              !save.same(read[own], value) &&
+              // A request from before the save may well say what was there before it.
+              (startedAt > sentAt || !save.same(read[own], base[own])),
+          );
+        if (contradicted) doubts.push(own);
+        next[own] = value;
+        record?.confirmed.set(own, { at: tick(), value });
       }
       if (record !== undefined && answer !== undefined) {
         record.answeredSeq = Math.max(record.answeredSeq, seq);
       }
-      if (row !== undefined) {
-        for (const [field, value] of Object.entries(next)) {
-          if (!sameValue(row[field], value)) record?.queued.set(field, value);
+      queue(record, row, next);
+      return { row: next as TRow, doubts };
+    },
+    absorb(rowId, read, startedAt) {
+      const record = records.get(rowId);
+      const next: Fields = { ...(read as Fields) };
+      for (const source of [record?.confirmed, record?.notes]) {
+        for (const [field, { at, value }] of source ?? []) {
+          const other = source === record?.notes ? record?.confirmed.get(field) : undefined;
+          if (at > startedAt && !(other !== undefined && other.at > at)) next[field] = value;
         }
       }
+      queue(record, latest(rowId) as Fields | undefined, next);
       return next as TRow;
     },
   };

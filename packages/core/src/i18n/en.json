@@ -136,7 +136,19 @@
   "editing.rowRemoved": "This item was removed",
   "editing.rowLocked": "This item can no longer be edited",
   "editing.leftFilter": "Item no longer matches the filter",
-  "editing.changedRemotely": "Changed by someone else",
+  "editing.changedRemotely": "Changed by someone else: now {value}",
+  "editing.draft": "Not saved yet",
+  "editing.unknown": "Checking what the server has",
+  "editing.serverHas": "The server has {value}",
+  "editing.hidden": {
+    "one": "{count} change that is not on screen is not saved",
+    "other": "{count} changes that are not on screen are not saved"
+  },
+  "editing.discard": "Discard",
+  "editing.unsavedExport": {
+    "one": "The export has the saved values, without {count} change that is not saved",
+    "other": "The export has the saved values, without {count} changes that are not saved"
+  },
   "editing.discarded": "Your change was not saved",
   "editing.paste.tooLarge": "The pasted text is too large to import (limit {limit} bytes)",
   "editing.paste.invalidInput": "The pasted content could not be read",
