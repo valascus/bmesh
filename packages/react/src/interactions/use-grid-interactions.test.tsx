@@ -64,6 +64,7 @@ const makeApi = (initialSnapshot: GridSnapshot<Row> = baseSnapshot()) => {
       return { ok: true, value: undefined };
     }),
     getRenderRow: vi.fn((rowId: string) => snapshot.rows.find((row) => row.rowId === rowId)),
+    _parentGroupId: () => undefined,
     toggleGroup: vi.fn((rowId: string) => {
       snapshot = {
         ...snapshot,

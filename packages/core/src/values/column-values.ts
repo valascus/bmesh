@@ -14,6 +14,7 @@ import {
   defaultFormatValue,
   type IntlFormatterCache,
 } from "../grid/default-format-value";
+import type { ColumnsChangeOrigin } from "../grid/events";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import type { GridState } from "../grid/grid-state";
 import type { ColumnValues, GridContext } from "../grid/internal/seams";
@@ -45,6 +46,11 @@ export const readColumnValue = <TRow>(col: NormalizedColumn<TRow>, row: TRow): u
 
 const indexColumns = <TRow>(columns: readonly NormalizedColumn<TRow>[]) =>
   new Map(columns.map((column) => [column.id, column] as const));
+
+const positions = (ids: readonly string[]): Readonly<Record<string, unknown>> =>
+  Object.fromEntries(ids.map((id, index) => [id, index]));
+const flags = (ids: readonly string[]): Readonly<Record<string, unknown>> =>
+  Object.fromEntries(ids.map((id) => [id, true]));
 
 /** The part of the grid store column values writes to. */
 export type ColumnValuesStore<TRow> = Pick<
@@ -161,6 +167,41 @@ export const createColumnValues = <TRow>(
   const notDestroyed = (): AdapterResult<void> | undefined =>
     deps.isDestroyed() ? err(gridError("lifecycle", "Grid has been destroyed.")) : undefined;
 
+  const emitChange = (previous: ColumnsState<TRow>, origin: ColumnsChangeOrigin): void => {
+    const next = columnsState;
+    if (!ctx.events.columnsChange.hasSubscribers()) return;
+    for (const [kind, before, after] of [
+      ["order", positions(previous.order), positions(next.order)],
+      ["width", previous.widths, next.widths],
+      ["hidden", flags(previous.hidden), flags(next.hidden)],
+      ["pinned", previous.pinned, next.pinned],
+    ] as const) {
+      const columnIds = Object.keys({ ...before, ...after }).filter(
+        (id) => before[id] !== after[id],
+      );
+      if (columnIds.length > 0) ctx.events.columnsChange.emit({ columnIds, kind, origin });
+    }
+  };
+
+  /** The single write path of the column setters. */
+  const writeColumns = (
+    patch: Partial<ColumnsState<TRow>>,
+    origin: ColumnsChangeOrigin,
+  ): AdapterResult<void> => {
+    const guard = notDestroyed();
+    if (guard) return guard;
+    const previous = columnsState;
+    const next = { ...previous, ...patch };
+    if (patch.hidden) {
+      const visible = validateVisible(next);
+      if (!visible.ok) return visible;
+    }
+    columnsState = next;
+    rerenderColumnLayout();
+    emitChange(previous, origin);
+    return ok(undefined);
+  };
+
   const normalizeFor = (
     schema: readonly ColumnDef<TRow>[],
     refs: StateRefs = deps.stateRefs(),
@@ -207,46 +248,22 @@ export const createColumnValues = <TRow>(
         rerenderColumnLayout();
         return ok(undefined);
       },
-      setColumnOrder(order) {
-        const guard = notDestroyed();
-        if (guard) return guard;
-        columnsState = { ...columnsState, order: [...order] };
-        rerenderColumnLayout();
-        return ok(undefined);
-      },
-      setColumnWidth(columnId, width) {
-        const guard = notDestroyed();
-        if (guard) return guard;
-        columnsState = {
-          ...columnsState,
-          widths: { ...columnsState.widths, [columnId]: width },
-        };
-        rerenderColumnLayout();
-        return ok(undefined);
-      },
+      setColumnOrder: (order) => writeColumns({ order: [...order] }, "user"),
+      setColumnWidth: (columnId, width) =>
+        writeColumns({ widths: { ...columnsState.widths, [columnId]: width } }, "user"),
       setColumnVisibility(columnId, visible) {
-        const guard = notDestroyed();
-        if (guard) return guard;
         const set = new Set(columnsState.hidden);
         if (visible) set.delete(columnId);
         else set.add(columnId);
-        const nextColumnsState = { ...columnsState, hidden: [...set] };
-        const visibleValidation = validateVisible(nextColumnsState);
-        if (!visibleValidation.ok) return visibleValidation;
-        columnsState = nextColumnsState;
-        rerenderColumnLayout();
-        return ok(undefined);
+        return writeColumns({ hidden: [...set] }, "user");
       },
       setColumnPinning(columnId, pin) {
-        const guard = notDestroyed();
-        if (guard) return guard;
         const pinned = { ...columnsState.pinned };
         if (pin === null) delete pinned[columnId];
         else pinned[columnId] = pin;
-        columnsState = { ...columnsState, pinned };
-        rerenderColumnLayout();
-        return ok(undefined);
+        return writeColumns({ pinned }, "user");
       },
+      applyColumnState: (patch, opts) => writeColumns(patch, opts?.origin ?? "api"),
       getNormalizedColumns: () => normalized,
       setMessages(next) {
         if (deps.isDestroyed()) return err(gridError("lifecycle", "Grid is destroyed."));
@@ -289,6 +306,7 @@ export const createColumnValues = <TRow>(
       columnsState = next;
       return ok(undefined);
     },
+    emitChange,
     value,
     format,
     formatters,

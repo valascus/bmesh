@@ -395,10 +395,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
                 visibleStartCount: columnLayout.visibleStart.length,
                 visibleMainCount: columnLayout.visibleMain.length,
               }),
-              {
-                position: "absolute",
-                insetInlineStart: horizontalWindow.offsets[column.id] ?? 0,
-              },
+              { insetInlineStart: horizontalWindow.offsets[column.id] ?? 0 },
             );
           })}
         </div>

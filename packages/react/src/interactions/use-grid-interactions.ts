@@ -23,6 +23,7 @@ import { attachDelegatedEvents } from "./delegated-events";
 import {
   createFocusController,
   focusedRowIndexOf,
+  GROUP_TOGGLE,
   rememberFocusedRowIndex,
   targetOfElement,
   type FocusControllerRuntime,
@@ -312,8 +313,7 @@ export const createGridInteractions = <TRow>(
     if (element !== null) {
       const adopted = targetOfElement(element);
       if (adopted !== undefined) {
-        focus.adopt(element);
-        return adopted.target;
+        return focus.adopt(element) ?? adopted.target;
       }
     }
     const active = focus.active();
@@ -505,6 +505,13 @@ export const createGridInteractions = <TRow>(
       case "toggle-group":
         if (target.kind === "cell") api.toggleGroup(target.rowId);
         return;
+      case "focus-parent-group": {
+        const parentId = target.kind === "cell" ? api._parentGroupId(target.rowId) : undefined;
+        if (parentId === undefined || target.kind !== "cell") return;
+        focus.moveTo({ ...target, rowId: parentId });
+        api._notifyRowFocus(parentId, "keyboard");
+        return;
+      }
       case "toggle-detail":
         if (target.kind === "cell") {
           (api as DetailInteractionApi<TRow>).toggleDetail?.(target.rowId);
@@ -576,12 +583,12 @@ export const createGridInteractions = <TRow>(
           return;
         }
         if (target.kind === "cell") {
-          api._notifyContextMenu({
-            target: "cell",
-            rowId: target.rowId,
-            columnId: target.columnId,
-            anchor,
-          });
+          const { rowId, columnId } = target;
+          api._notifyContextMenu(
+            rowKindOf(target) === "group"
+              ? { target: "group", rowId, anchor }
+              : { target: "cell", rowId, columnId, anchor },
+          );
         }
         return;
       }
@@ -625,7 +632,8 @@ export const createGridInteractions = <TRow>(
       cellElement !== null &&
       element !== null &&
       element !== cellElement &&
-      cellElement.contains(element);
+      cellElement.contains(element) &&
+      element.closest(GROUP_TOGGLE) === null;
     const column =
       columnId === undefined || typeof api.getNormalizedColumns !== "function"
         ? undefined
@@ -663,7 +671,10 @@ export const createGridInteractions = <TRow>(
               ? isDetailExpanded(api, target.rowId)
               : false,
         hasDetail: optionsRef.current.hasDetailRows === true,
-        parentRowIndex: undefined,
+        hasParentGroup:
+          rowKind === "group" &&
+          target.kind === "cell" &&
+          api._parentGroupId(target.rowId) !== undefined,
         escape: policy().escape,
         composing: event.isComposing === true,
       },
@@ -734,6 +745,7 @@ export const createGridInteractions = <TRow>(
     event: { pointerType: string; target: EventTarget | null; clientX: number; clientY: number },
   ): void => {
     if (event.pointerType === "touch" || isInteractive(event.target)) return;
+    if (api.getRenderRow(cell.rowId)?.kind === "group") return; // a group row starts no range
     pending = { anchor: cell, startX: event.clientX, startY: event.clientY, dragging: false };
   };
   const pointerMove = (cell: CellRef, event: { clientX: number; clientY: number }): void => {
@@ -828,7 +840,26 @@ export const createGridInteractions = <TRow>(
         const element = asElement(event.target);
         if (element?.closest('[role="columnheader"]')) return; // the header cell handles it
         const cell = cellRefOf(event.target);
-        if (cell === undefined || !isDataRow(cell.rowId)) return;
+        if (cell === undefined) return;
+        if (element !== null && api.getRenderRow(cell.rowId)?.kind === "group") {
+          const target = focus.adopt(element);
+          if (target !== undefined) focus.moveTo(target, { scroll: false });
+          focus.rememberOrigin();
+          const box = focus.grid()?.contains(element) ? element.getBoundingClientRect() : undefined;
+          const handled = api._notifyContextMenu({
+            target: "group",
+            rowId: cell.rowId,
+            anchor: {
+              x: event.clientX,
+              y: event.clientY,
+              width: box?.width ?? 0,
+              height: box?.height ?? 0,
+            },
+          });
+          if (handled) event.preventDefault();
+          return;
+        }
+        if (!isDataRow(cell.rowId)) return;
         const selection = api.getSnapshot().selection;
         if (
           policy().contextMenuSelection === "select-if-unselected" &&

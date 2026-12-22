@@ -63,7 +63,8 @@ export const usePendingIntents = <TRow>(api: GridApi<TRow>, rowMap: RowElementMa
     const row = rowMap.get(focusRequest.rowId);
     const target =
       focusRequest.columnId !== undefined ? findCellByColumnId(row, focusRequest.columnId) : row;
-    (target ?? row)?.focus();
+    // A group row has one cell for the columns without a value of their own.
+    (target ?? row?.querySelector<HTMLElement>("[data-bmesh-group-cell]") ?? row)?.focus();
     api._ackFocusRequest(focusRequest.id);
   }, [api, rowMap, focusRequest]);
 };

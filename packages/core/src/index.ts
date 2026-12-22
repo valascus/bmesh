@@ -233,6 +233,8 @@ export type {
   GridWarningEvent,
   HeaderContextMenuEvent,
   KeyModifiers,
+  ColumnsChangeEvent,
+  ColumnsChangeOrigin,
   LiveBackpressureEvent,
   Observable,
   RowClickEvent,
@@ -358,7 +360,13 @@ export {
 export type { ViewTokenContext } from "./view-state/view-token";
 export { InMemoryAdapter, aggregateInMemoryRows } from "./in-memory-adapter/in-memory-adapter";
 export type { InMemoryAdapterOptions, NullSortPolicy } from "./in-memory-adapter/in-memory-adapter";
-export type { LastChange, Patch, PatchChangeDirection, PatchObserver } from "./live/patch";
+export type {
+  LastChange,
+  LivePatch,
+  Patch,
+  PatchChangeDirection,
+  PatchObserver,
+} from "./live/patch";
 export type {
   AllMatchingScope,
   CellRef,

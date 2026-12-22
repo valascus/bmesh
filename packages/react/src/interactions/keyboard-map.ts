@@ -54,8 +54,8 @@ export interface KeyContext {
   readonly expanded: boolean;
   /** Data row: a detail row can be toggled. */
   readonly hasDetail: boolean;
-  /** Group/child row: index of the parent group row in the body, if mounted. */
-  readonly parentRowIndex: number | undefined;
+  /** Group/child row: it sits inside a group. */
+  readonly hasParentGroup: boolean;
   readonly escape: EscapePolicy;
   /** Text input composition in progress (IME): Enter never commits/acts. */
   readonly composing: boolean;
@@ -83,6 +83,7 @@ export type GridCommand =
   | { readonly type: "expand-group" }
   | { readonly type: "collapse-group" }
   | { readonly type: "toggle-group" }
+  | { readonly type: "focus-parent-group" }
   | { readonly type: "toggle-detail" }
   | { readonly type: "edit"; readonly trigger: "enter" | "f2" }
   | { readonly type: "enter-widget" }
@@ -193,9 +194,7 @@ const resolveBody = (ctx: KeyContext, chord: KeyChord, key: string): GridCommand
       if (key === "ArrowRight") return ctx.expanded ? NOOP : { type: "expand-group" };
       if (key === "ArrowLeft") {
         if (ctx.expanded) return { type: "collapse-group" };
-        return ctx.parentRowIndex === undefined
-          ? NOOP
-          : move(ctx, ctx.parentRowIndex, ctx.columnIndex, false);
+        return ctx.hasParentGroup ? { type: "focus-parent-group" } : NOOP;
       }
     }
     if (kind === "data" && ctx.hasDetail && !chord.shift && !chord.mod) {

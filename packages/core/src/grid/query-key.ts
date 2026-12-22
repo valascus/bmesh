@@ -253,7 +253,7 @@ const encodeSort = <TRow>(clauses: readonly SortClause<TRow>[]): string =>
   clauses.map((c) => `${String(c.field)}:${c.direction}`).join(",");
 
 const encodeGroupBy = <TRow>(clauses: readonly GroupClause<TRow>[]): string =>
-  clauses.map((c) => String(c.field)).join(",");
+  clauses.map((c) => `${String(c.field)}:${c.direction ?? "asc"}`).join(",");
 
 const encodeAggregations = <TRow>(clauses: readonly AggregationClause<TRow>[]): string => {
   const sorted = [...clauses].sort((a, b) => {

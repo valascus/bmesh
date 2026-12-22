@@ -7,7 +7,7 @@
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { BlockCacheView, GridContext, LiveController } from "../grid/internal/seams";
 import { mergeLastChange } from "../grid/last-change";
-import type { LastChange, Patch, PatchObserver } from "./patch";
+import type { LastChange, LivePatch, PatchObserver } from "./patch";
 import { createPatchQueue } from "./patch-queue";
 
 export interface LivePatchQueueOptions {
@@ -48,6 +48,8 @@ export interface LiveControllerDeps<TRow> {
     notifyCell(rowId: string, columnId: string): void;
     notifyRow(rowId: string): void;
   };
+  /** Applies a `group-update`; false when the group is not loaded. */
+  updateGroup(patch: Extract<LivePatch<TRow>, { kind: "group-update" }>): boolean;
   /** Full invalidate + refetch of the current view (grouped patches, adapter invalidations). */
   invalidate(
     reason: string,
@@ -77,7 +79,11 @@ export const createLiveController = <TRow>(
     else lastChangeByCell.set(key, merged);
   };
 
-  const applyPatchToCache = (patch: Patch<TRow>): void => {
+  const applyPatchToCache = (patch: LivePatch<TRow>): void => {
+    if (patch.kind === "group-update") {
+      if (deps.updateGroup(patch)) projection.republish();
+      return;
+    }
     // Grouped views cannot be patched in place — the group tree and aggregations
     // are adapter-authoritative (ADR-0003/0007). Any live patch on a grouped view
     // is invalidate-only: drop the patch and refetch the grouped result.

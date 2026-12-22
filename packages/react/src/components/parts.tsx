@@ -236,7 +236,9 @@ const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactE
   // scrolls and grid publications — only while someone listens.
   useLayoutEffect(() => {
     const host = geometryOf<TRow, HTMLElement>(api);
-    const detach = host.attach(createDomGeometryProvider(() => rootRef.current, rowMap));
+    const detach = host.attach(
+      createDomGeometryProvider(() => rootRef.current, rowMap, scrollX.set),
+    );
     let frame: number | undefined;
     const schedule = (): void => {
       if (frame !== undefined || host.listenerCount() === 0) return;
@@ -261,7 +263,7 @@ const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactE
       unsubscribe();
       detach();
     };
-  }, [api, rowMap]);
+  }, [api, rowMap, scrollX]);
 
   useLayoutEffect(() => {
     applyReserve();
@@ -507,6 +509,18 @@ const Grid = <TRow,>({
     });
   }
 
+  // INV-18: a grouped view counts its display rows, not its leaves; unknown (-1) while any group on
+  // display has an unknown size.
+  const selectAriaTotal = useCallback(
+    (snapshot: GridSnapshot<TRow>): number | undefined => {
+      if ((api.getState().groupBy?.length ?? 0) === 0) return snapshot.totalCount;
+      const size = api._groupedRowCount();
+      return size < 0 ? undefined : size;
+    },
+    [api],
+  );
+  const ariaTotal = useGridSelector(api, selectAriaTotal);
+
   const colCount = computeAriaColCount({
     start: chrome.startCount,
     main: chrome.mainCount,
@@ -536,7 +550,7 @@ const Grid = <TRow,>({
         aria-labelledby={ariaLabelledBy}
         aria-multiselectable={true}
         {...gridAriaAttrs({
-          totalCount: chrome.totalCount,
+          totalCount: ariaTotal,
           colCount,
           busy: isGridBusy(chrome.queryState),
           pinnedTopCount: chrome.pinnedTopCount,
@@ -661,6 +675,7 @@ const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
         detailRowMaxHeight={props.detailRowMaxHeight}
         actionsDisplayMax={props.actionsDisplayMax}
         requestConfirm={props.requestConfirm}
+        renderGroupRow={props.renderGroupRow}
       />
       {chrome.pinnedBottomCount > 0 ? (
         <ConnectedPinnedRowPanel api={api} position="bottom" prefetchColumns={bodyPrefetch} />

@@ -326,13 +326,19 @@ const typeRank = (v: unknown): number => {
 };
 
 /**
- * Group key order (§8.5, T-GT-12): ascending, empty keys (`null`, `undefined`, `""`, `NaN`) last.
+ * Group key order (§8.5, T-GT-12): by `direction` (ascending by default), empty keys (`null`,
+ * `undefined`, `""`, `NaN`) last in both directions.
  * The in-memory adapter sorts groups with it; server adapters keep the server order.
  */
-export const compareGroupKeys = (a: unknown, b: unknown): number => {
+export const compareGroupKeys = (
+  a: unknown,
+  b: unknown,
+  direction: "asc" | "desc" = "asc",
+): number => {
   const ea = isEmptyKey(a);
   const eb = isEmptyKey(b);
   if (ea || eb) return ea === eb ? 0 : ea ? 1 : -1;
+  if (direction === "desc") return compareGroupKeys(b, a);
   const ra = typeRank(a);
   const rb = typeRank(b);
   if (ra !== rb) return ra - rb;
@@ -465,11 +471,8 @@ const asSlot = (size: number, exact: boolean): Slot => ({ size, exact });
 type GroupTreeExtras =
   | "getNode"
   | "setRootCounts"
-  | "applyPatch"
-  | "isExact"
   | "windowDemand"
   | "ariaRowIndex"
-  | "ariaRowCount"
   | "getChildrenWindow"
   | "getParentPath"
   | "rowMoved"
@@ -484,8 +487,6 @@ export type GroupTreeCore<TRow, TMeta = unknown> = Omit<GroupTree<TRow, TMeta>, 
 interface GroupTreeInternals<TRow, TMeta> {
   readonly nodes: ReadonlyMap<PathKey, NodeRec<TMeta>>;
   readonly childIndex: ReadonlyMap<PathKey, ReadonlyMap<number, PathKey>>;
-  region(rec: NodeRec<TMeta>): Slot;
-  dirty(pk: PathKey): void;
   isLeafLevel(rec: NodeRec<TMeta>): boolean;
   expandedRec(rec: NodeRec<TMeta>): boolean;
   rowAt(scope: PathKey, offset: number): { id: string; row: TRow } | undefined;
@@ -625,24 +626,20 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
 
   const buildGroup = (rec: NodeRec<TMeta>): GroupLayout => {
     const n = Math.max(0, rec.childCount ?? 0);
-    const sizes: number[] = Array.from({ length: n });
-    const inexact = new Uint8Array(n);
-    let inexactCount = 0;
-    let unknownCount = 0;
-    const children = childIndex.get(rec.pathKey);
-    for (let i = 0; i < n; i += 1) {
-      const pk = children?.get(i);
-      const child = pk === undefined ? undefined : nodes.get(pk);
-      let s: Slot;
-      if (child) s = slotOf(child);
-      else {
-        s = unknownSlot(rec.level + 1);
-        unknownCount += 1;
-      }
+    // Every slot starts unknown; only resident children are visited (10,000 groups, 50 loaded).
+    const sizes = Array.from<number>({ length: n }).fill(unknownSlot(rec.level + 1).size);
+    const inexact = new Uint8Array(n).fill(1);
+    let inexactCount = n;
+    let unknownCount = n;
+    for (const [i, pk] of childIndex.get(rec.pathKey) ?? []) {
+      const child = nodes.get(pk);
+      if (child === undefined || i >= n) continue;
+      const s = slotOf(child);
       sizes[i] = s.size;
-      if (!s.exact) {
-        inexact[i] = 1;
-        inexactCount += 1;
+      unknownCount -= 1;
+      if (s.exact) {
+        inexact[i] = 0;
+        inexactCount -= 1;
       }
     }
     return {
@@ -931,6 +928,12 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
     return out;
   };
 
+  const isExact = (): boolean => {
+    if (!region(root()).exact) return false;
+    for (const id of held) if (!locateRow(id)) return false;
+    return true;
+  };
+
   const resetNodes = (): void => {
     nodes.clear();
     nodes.set(ROOT, makeRoot());
@@ -1162,6 +1165,25 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
       notify();
       return evicted;
     },
+    applyPatch(patch) {
+      const rec = nodes.get(patch.pathKey);
+      if (!rec || rec.removed || patch.pathKey === ROOT) return { applied: false, removed: [] };
+      const removed: PathKey[] = [];
+      if (patch.rowCount !== undefined) {
+        if (patch.rowCount === 0) {
+          rec.removed = true;
+          rec.rowCount = 0;
+          removed.push(rec.pathKey);
+        } else rec.rowCount = patch.rowCount;
+      }
+      if (patch.aggregates !== undefined) rec.aggregates = patch.aggregates;
+      if (patch.meta !== undefined) rec.meta = patch.meta;
+      rec.version += 1;
+      if (patch.rowCount !== undefined) dirty(rec.pathKey);
+      notifyGroup(rec.pathKey);
+      notify();
+      return { applied: true, removed };
+    },
     setHeldRows(rowIds) {
       held = new Set(rowIds);
       gen += 1;
@@ -1187,7 +1209,12 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
       return rec && { rowCount: rec.rowCount, childCount: rec.childCount };
     },
     slotOfRow: locateRow,
-    internals: { nodes, childIndex, region, dirty, isLeafLevel, expandedRec, rowAt },
+    isExact,
+    ariaRowCount(bands) {
+      if (!isExact()) return -1;
+      return bands.h + bands.d + bands.k + region(root()).size + (bands.f ?? 0);
+    },
+    internals: { nodes, childIndex, isLeafLevel, expandedRec, rowAt },
   };
 };
 
@@ -1208,17 +1235,10 @@ export const createGroupTree = <TRow, TMeta = unknown>(
     changed: notify,
     groupChanged: notifyGroup,
   });
-  const { nodes, childIndex, region, dirty, isLeafLevel, expandedRec, rowAt } = internals;
+  const { nodes, childIndex, isLeafLevel, expandedRec, rowAt } = internals;
   const { cache, slotOfRow: locateRow } = core;
-  let held: ReadonlySet<string> = new Set<string>();
   const blocksOf = (scope: PathKey): readonly Block<GroupTreeEntry<TRow>>[] =>
     cache.blocks(cache.currentKey()!, scopeOf(scope));
-
-  const isExact = (): boolean => {
-    if (!region(nodes.get(ROOT)!).exact) return false;
-    for (const id of held) if (!locateRow(id)) return false;
-    return true;
-  };
 
   const snapshot = (rec: NodeRec<TMeta>): GroupNode<TMeta> => {
     const scope = rec.pathKey;
@@ -1260,30 +1280,6 @@ export const createGroupTree = <TRow, TMeta = unknown>(
       return snapshot(rec);
     },
     setRootCounts: (counts) => core.setNodeCounts(ROOT, counts),
-    applyPatch(patch) {
-      const rec = nodes.get(patch.pathKey);
-      if (!rec || rec.removed || patch.pathKey === ROOT) return { applied: false, removed: [] };
-      const removed: PathKey[] = [];
-      if (patch.rowCount !== undefined) {
-        if (patch.rowCount === 0) {
-          rec.removed = true;
-          rec.rowCount = 0;
-          removed.push(rec.pathKey);
-        } else rec.rowCount = patch.rowCount;
-      }
-      if (patch.aggregates !== undefined) rec.aggregates = patch.aggregates;
-      if (patch.meta !== undefined) rec.meta = patch.meta;
-      rec.version += 1;
-      if (patch.rowCount !== undefined) dirty(rec.pathKey);
-      notifyGroup(rec.pathKey);
-      notify();
-      return { applied: true, removed };
-    },
-    setHeldRows(rowIds) {
-      held = new Set(rowIds);
-      core.setHeldRows(held);
-    },
-    isExact,
     windowDemand(first, last) {
       const out: GroupTreeBlockDemand[] = [];
       for (const { scope, blockIndex, state } of core.windowBlocks(first, last)) {
@@ -1292,10 +1288,6 @@ export const createGroupTree = <TRow, TMeta = unknown>(
       return out;
     },
     ariaRowIndex: groupTreeAriaRowIndex,
-    ariaRowCount(bands) {
-      if (!isExact()) return -1;
-      return bands.h + bands.d + bands.k + core.size() + (bands.f ?? 0);
-    },
     getChildrenWindow(pathKey, from, to) {
       const rec = nodes.get(pathKey);
       if (!rec || rec.removed || !expandedRec(rec)) return [];

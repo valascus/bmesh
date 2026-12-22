@@ -5,6 +5,7 @@ import {
   type ColumnDef,
   type Field,
 } from "../columns/column-def";
+import { compareGroupKeys } from "../group-tree/group-tree";
 import { aggregateRows, type AggregationResult } from "./aggregate";
 
 export type GroupChildren<TRow> =
@@ -103,7 +104,10 @@ const groupRowsLevel = <TRow>(
     }
   }
 
-  return Array.from(grouped.entries()).map(([key, groupRowsForKey]) => {
+  const entries = Array.from(grouped).sort(([a], [b]) =>
+    compareGroupKeys(a, b, groupClause.direction),
+  );
+  return entries.map(([key, groupRowsForKey]) => {
     const parts = [...parentParts, encodeGroupPart(groupClause.field, key, encodeGroupKey)];
     const path = [...parentPath, { field: groupClause.field, key }];
     const nestedGroups = groupRowsLevel(

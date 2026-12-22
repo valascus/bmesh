@@ -75,11 +75,11 @@ describe("grouped body", () => {
     const { api, setRows, container } = setup();
     await settle();
     const count = () => container.querySelector(".bmesh-group-count")?.textContent;
-    expect(count()).toBe("3");
+    expect(count()).toBe("3 items");
     setRows(rowsOf(4, "old"));
     act(() => void api.refresh());
     await settle();
-    expect(count()).toBe("4");
+    expect(count()).toBe("4 items");
 
     act(() => void api.toggleGroup(NORTH));
     await settle();

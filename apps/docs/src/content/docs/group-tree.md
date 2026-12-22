@@ -25,6 +25,46 @@ window load. A group the user closes afterwards stays closed through refreshes a
 `getState()` saves `expandedGroups` as before. While a level is expanded by default it also has
 `expansionDefaults` and `collapsedGroups`, so a saved expand-all view opens the same way.
 
+## Group rows
+
+A group row has one label cell that spans the columns, plus one cell for each column that has an
+aggregate. The label ("Status: open", "3 items") stays in view while the grid scrolls sideways.
+Moving up or down through a group row keeps the column you came from. Enter toggles the group, Right
+expands it, Left collapses it and then goes to the parent group.
+
+`renderGroupRow` on `<BMesh>` or `<BMesh.Body>` replaces the content of the label cell. Its
+`GroupRowRenderContext` has the `path`, `label`, `rowCount`, `aggregates`, `meta`, `expanded` and
+`status` of the group, `toggleProps` for a custom toggle, and `columnCells` for subtotals:
+
+```tsx
+const renderGroupRow = (group: GroupRowRenderContext<Row>) => (
+  <>
+    <button type="button" {...group.toggleProps}>
+      {group.label} ({group.rowCount})
+    </button>
+    {group.columnCells((columnId, value) =>
+      columnId === "amount" && value != null ? <strong>{String(value)}</strong> : null,
+    )}
+  </>
+);
+```
+
+Pass a stable function: a new one repaints every group row. Call `columnCells` while the renderer
+runs, not from a component it returns. `selection`, `toggleSelection` and `checkboxProps` are inert
+until group selection lands.
+
+An adapter that pushes patches (`LivePatch`) can send a `group-update` with new counts, aggregates or
+meta. Only that group row repaints; nothing collapses and nothing is requested. A refresh also
+repaints only the groups that changed.
+
+`api.events.groupContextMenu` fires for a context menu on a group row, by pointer or keyboard, with the
+group id as `rowId`. `useContextMenuState` reports it as `{ target: "group", rowId, anchor }`.
+
+`aria-rowcount` of a grouped grid counts the rows on display, and is -1 while the size of any group on
+display is unknown.
+
+## Unloaded slots
+
 A slot whose block is not loaded is a render row of kind `placeholder` (`PlaceholderRenderRow`), with
 `state` `"loading"` or `"error"`. It cannot be selected. If it has the focus, the focus moves to the
 row that lands there. A failed block shows the inline "Try again" row and waits for `api.retry()`.
@@ -68,7 +108,7 @@ a data row.
 - `reject`, `abort`, `markAllStale`, `setQueryKey` and `evict` pass through to the cache.
 - A node outlives the eviction of its parent's blocks.
 
-Server order is kept. In-memory adapters sort groups with `compareGroupKeys`: ascending, with empty
+Server order is kept. The in-memory adapter sorts groups with `compareGroupKeys`, by `GroupClause.direction`, with empty
 keys (`null`, `undefined`, `""`, `NaN`) last.
 
 ## Expansion

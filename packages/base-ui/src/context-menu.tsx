@@ -1,5 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import type { GridApi, RowAction } from "@bmesh/core";
+import { formatMessage, type BMeshMessageKey, type GridApi, type RowAction } from "@bmesh/core";
 import {
   createActionRunner,
   runRowActionWithConfirm,
@@ -30,11 +30,16 @@ export const BMeshContextMenu = <TRow,>({
 }: BMeshContextMenuProps<TRow>) => {
   const runner = useMemo(() => createActionRunner<TRow>({ api, onPendingChange: () => {} }), [api]);
   const confirmingRef = useRef<Set<string>>(new Set());
-  if (menu.target !== "row" && menu.target !== "cell") return null;
+  if (menu.target === "header") return null;
   const rowId = menu.rowId;
+  const group = menu.target === "group" ? api.getRenderRow(rowId) : undefined;
   const row = api.getRow(rowId);
-  if (row === undefined) return null;
-  const actions = resolveRowActions(rowId);
+  if (row === undefined && group?.kind !== "group") return null;
+  const actions = row === undefined ? [] : resolveRowActions(rowId);
+  const text = (key: BMeshMessageKey, label?: string): string => {
+    const { messages, locale } = api.getSnapshot();
+    return formatMessage(messages, key, locale ?? "en-US", label === undefined ? {} : { label });
+  };
 
   return (
     <Menu.Root open onOpenChange={(next) => !next && close()} modal={false}>
@@ -58,6 +63,20 @@ export const BMeshContextMenu = <TRow,>({
           }}
         >
           <Menu.Popup data-bmesh-context-menu="">
+            {group?.kind === "group" ? (
+              <Menu.Item
+                data-bmesh-action-id="toggle-group"
+                onClick={() => {
+                  api.toggleGroup(rowId);
+                  close();
+                }}
+              >
+                {text(
+                  group.expanded ? "bmesh.group.collapse" : "bmesh.group.expand",
+                  String(group.group.key ?? text("bmesh.group.empty")),
+                )}
+              </Menu.Item>
+            ) : null}
             {actions.map((action) => (
               <Menu.Item
                 key={action.id}
@@ -66,7 +85,7 @@ export const BMeshContextMenu = <TRow,>({
                   runRowActionWithConfirm({
                     runner,
                     action,
-                    row,
+                    row: row as TRow,
                     rowId,
                     closeMenu: close,
                     requestConfirm,

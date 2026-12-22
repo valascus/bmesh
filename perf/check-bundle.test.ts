@@ -55,11 +55,15 @@ interface BundleBaselineV2 {
   commit: string;
   aTypicalGzipBytes: number;
   bCoreOnlyGzipBytes: number;
-  canaryGzipBytes: number;
+  canaryReactGzipBytes: number;
+  canaryCoreGzipBytes: number;
 }
+type Allowance = Record<"aTypicalGzipBytes" | "bCoreOnlyGzipBytes", number>;
 interface Allowances {
-  caps: Record<"aTypicalGzipBytes" | "bCoreOnlyGzipBytes" | "canaryGzipBytes", number>;
-  phases: Record<string, { aTypicalGzipBytes: number; bCoreOnlyGzipBytes: number }>;
+  caps: Record<keyof typeof BUNDLE_CAPS, number>;
+  p4ExitTargets: Allowance;
+  baselineAt: Allowance;
+  phases: Record<string, Allowance & { onRelease?: Allowance }>;
 }
 
 const readJson = <T>(name: string): T =>
@@ -80,12 +84,20 @@ describe("PF-BUNDLE v2 baseline and allowances (R-NFR-07)", () => {
     expect(allowances.caps).toEqual(BUNDLE_CAPS);
     expect(BUNDLE_CAPS.bCoreOnlyGzipBytes).toBe(60 * 1024);
     expect(BUNDLE_CAPS.aTypicalGzipBytes).toBe(110 * 1024);
-    expect(BUNDLE_CAPS.canaryGzipBytes).toBe(5 * 1024);
+    expect(BUNDLE_CAPS.canaryReactGzipBytes).toBe(3.5 * 1024);
+    expect(BUNDLE_CAPS.canaryCoreGzipBytes).toBe(0.5 * 1024);
   });
 
   it("the baseline already sits under the caps (the gate is never off)", () => {
     expect(baseline.aTypicalGzipBytes).toBeLessThanOrEqual(BUNDLE_CAPS.aTypicalGzipBytes);
     expect(baseline.bCoreOnlyGzipBytes).toBeLessThanOrEqual(BUNDLE_CAPS.bCoreOnlyGzipBytes);
+  });
+
+  it("the interim baseline only moves down until P4 exit", () => {
+    expect(baseline.aTypicalGzipBytes).toBeLessThanOrEqual(allowances.baselineAt.aTypicalGzipBytes);
+    expect(baseline.bCoreOnlyGzipBytes).toBeLessThanOrEqual(
+      allowances.baselineAt.bCoreOnlyGzipBytes,
+    );
   });
 
   it("declares an allowance for each phase P3..P9, default at most 4 KB on (a)", () => {
@@ -96,7 +108,7 @@ describe("PF-BUNDLE v2 baseline and allowances (R-NFR-07)", () => {
     }
   });
 
-  it("baseline + the allowances of P3..P9 stays under the caps, even with the 2% ratchet on top", () => {
+  it("baseline + the allowances stays under the caps", () => {
     const sum = (key: "aTypicalGzipBytes" | "bCoreOnlyGzipBytes"): number =>
       Object.values(allowances.phases).reduce((total, phase) => total + phase[key], 0);
     expect(baseline.aTypicalGzipBytes + sum("aTypicalGzipBytes")).toBeLessThan(
@@ -105,5 +117,15 @@ describe("PF-BUNDLE v2 baseline and allowances (R-NFR-07)", () => {
     expect(baseline.bCoreOnlyGzipBytes + sum("bCoreOnlyGzipBytes")).toBeLessThan(
       BUNDLE_CAPS.bCoreOnlyGzipBytes,
     );
+  });
+
+  it("the P4-exit targets are the caps minus the allowances still held back", () => {
+    for (const key of ["aTypicalGzipBytes", "bCoreOnlyGzipBytes"] as const) {
+      const held = Object.values(allowances.phases).reduce(
+        (total, phase) => total + (phase.onRelease?.[key] ?? 0),
+        0,
+      );
+      expect(allowances.p4ExitTargets[key], key).toBe(BUNDLE_CAPS[key] - held);
+    }
   });
 });

@@ -42,7 +42,10 @@ export const bundleBaselineMetrics = (file: string): Record<string, MetricEntry>
     },
     "PF-BUNDLE-CANARY": {
       status: "measured",
-      values: { canaryGzipBytes: bytes("canaryGzipBytes") },
+      values: {
+        canaryReactGzipBytes: bytes("canaryReactGzipBytes"),
+        canaryCoreGzipBytes: bytes("canaryCoreGzipBytes"),
+      },
       source,
     },
   };

@@ -140,7 +140,29 @@ describe("groupRows", () => {
     expect(groups[0]?.children).toMatchObject({ kind: "groups" });
     const childGroups =
       groups[0]?.children && "groups" in groups[0].children ? groups[0].children.groups : [];
-    expect(childGroups[0]?.id).toBe('group:desk:string:"A"|currency:string:"USD"');
+    expect(childGroups.map((group) => group.id)).toEqual([
+      'group:desk:string:"A"|currency:string:"EUR"',
+      'group:desk:string:"A"|currency:string:"USD"',
+    ]);
+  });
+
+  it("T-GT-12 orders groups by key per level and keeps empty keys last in both directions", () => {
+    const data = ["b", null, "a", "", "c"].map((desk, i) => ({
+      id: String(i),
+      desk: desk as string,
+      currency: i % 2 === 0 ? "USD" : "EUR",
+      amount: 1,
+    }));
+    const keys = (direction?: "asc" | "desc") =>
+      groupRows(
+        data as never,
+        [{ field: "desk", ...(direction ? { direction } : {}) }] as never,
+        [],
+        columns,
+      ).map((group) => group.key);
+    expect(keys()).toEqual(["a", "b", "c", null, ""]);
+    expect(keys("asc")).toEqual(["a", "b", "c", null, ""]);
+    expect(keys("desc")).toEqual(["c", "b", "a", null, ""]);
   });
 
   it("stores group paths and inline child group rows", () => {

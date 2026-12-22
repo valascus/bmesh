@@ -13,7 +13,7 @@ import { InteractionsExample } from "./interactions";
 import { LiveExample } from "./live";
 import { MultiGridExample } from "./multi-grid";
 import { PerfMemoryExample } from "./perf-memory";
-import { PerfFinanceSplitExample } from "./perf-finance-split";
+import { PerfFinanceSplitExample, PerfFinanceSplitGroupedExample } from "./perf-finance-split";
 import { FinanceExample } from "./finance";
 import { SelectAllExample } from "./select-all";
 import { SharedSchedulerExample } from "./shared-scheduler";
@@ -150,6 +150,14 @@ export const examples: ExampleManifest = [
     component: PerfFinanceSplitExample,
   },
   {
+    id: "perf-finance-split-grouped",
+    title: "Perf: finance split, grouped",
+    summary:
+      "Master plan 10.1 grouped variant: the two 200k-row grids grouped by three levels on one request scheduler.",
+    usesBatteries: true,
+    component: PerfFinanceSplitGroupedExample,
+  },
+  {
     id: "perf-memory",
     title: "Perf: mount/unmount memory",
     summary:
@@ -174,7 +182,7 @@ export const examples: ExampleManifest = [
   {
     id: "multi-grid",
     title: "Multi-grid",
-    summary: "Coordinated multiple grids sharing selection and layout.",
+    summary: "Linked tables: shared column layout and horizontal scroll across two grids.",
     usesBatteries: true,
     component: MultiGridExample,
   },

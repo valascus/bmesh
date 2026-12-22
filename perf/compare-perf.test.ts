@@ -61,6 +61,7 @@ describe("budgets data", () => {
     expect([...gated].sort()).toEqual(
       [
         "PF-BUNDLE",
+        "PF-BUNDLE-CANARY",
         "PF-MOUNT",
         "PF-BURST",
         "PF-FETCH-0",
@@ -85,7 +86,7 @@ describe("budgets data", () => {
     }
   });
 
-  it("PF-BUNDLE gates (a) and (b) at the R-NFR-07 caps with the +2% ratchet, and the canary is non-gating until P3", () => {
+  it("PF-BUNDLE gates (a) and (b) at the R-NFR-07 caps with the +2% ratchet, and both canaries gate", () => {
     const bundle = budgetById("PF-BUNDLE")!;
     expect(bundle.gating).toBe(true);
     expect(bundle.limits).toEqual({
@@ -94,9 +95,11 @@ describe("budgets data", () => {
     });
     expect(bundle.relativeLimits).toEqual({ bCoreOnlyGzipBytes: 0.02, aTypicalGzipBytes: 0.02 });
     const canary = budgetById("PF-BUNDLE-CANARY")!;
-    expect(canary.gating).toBe(false);
-    expect(canary.gatePhase).toBe("P3");
-    expect(canary.limits).toEqual({ canaryGzipBytes: 5 * 1024 });
+    expect(canary.gating).toBe(true);
+    expect(canary.limits).toEqual({
+      canaryReactGzipBytes: 3.5 * 1024,
+      canaryCoreGzipBytes: 0.5 * 1024,
+    });
   });
 
   it("PF-MOUNT has a regression gate and no absolute limit until the lock rule runs", () => {
@@ -293,14 +296,17 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
   const bundleBudgets = PERF_BUDGETS.filter((budget) => budget.id.startsWith("PF-BUNDLE"));
   const bundleBaseline = snapshot({
     "PF-BUNDLE": measured({ bCoreOnlyGzipBytes: 44_000, aTypicalGzipBytes: 82_000 }),
-    "PF-BUNDLE-CANARY": measured({ canaryGzipBytes: 4_000 }),
+    "PF-BUNDLE-CANARY": measured({ canaryReactGzipBytes: 2_400, canaryCoreGzipBytes: 130 }),
   });
-  const run = (values: Record<string, number>, canary = 4_000) =>
+  const run = (values: Record<string, number>, react = 2_400, core = 130) =>
     comparePerf(
       bundleBaseline,
       {
         "PF-BUNDLE": measured(values),
-        "PF-BUNDLE-CANARY": measured({ canaryGzipBytes: canary }),
+        "PF-BUNDLE-CANARY": measured({
+          canaryReactGzipBytes: react,
+          canaryCoreGzipBytes: core,
+        }),
       },
       { maxRegression: 0.15, budgets: bundleBudgets },
     );
@@ -322,7 +328,10 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     });
     const result = comparePerf(
       high,
-      { "PF-BUNDLE": measured({ bCoreOnlyGzipBytes: 61_441, aTypicalGzipBytes: 112_641 }) },
+      {
+        "PF-BUNDLE": measured({ bCoreOnlyGzipBytes: 61_441, aTypicalGzipBytes: 112_641 }),
+        "PF-BUNDLE-CANARY": measured({ canaryReactGzipBytes: 2_400, canaryCoreGzipBytes: 130 }),
+      },
       { maxRegression: 0.15, budgets: bundleBudgets },
     );
     expect(result.failures).toHaveLength(2);
@@ -333,10 +342,10 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     expect(result.failures).toContain("PF-BUNDLE: gating metric has no current data");
   });
 
-  it("reports the canary above its cap as a warning, not a failure, until P3", () => {
-    const result = run({ bCoreOnlyGzipBytes: 44_000, aTypicalGzipBytes: 82_000 }, 74_000);
-    expect(result.failures).toEqual([]);
-    expect(result.warnings.some((w) => w.startsWith("PF-BUNDLE-CANARY"))).toBe(true);
+  it("fails when unused React or core code leaks into a small import", () => {
+    const ok = { bCoreOnlyGzipBytes: 44_000, aTypicalGzipBytes: 82_000 };
+    expect(run(ok, 3_585).failures).toEqual([expect.stringContaining("canaryReactGzipBytes")]);
+    expect(run(ok, 2_400, 513).failures).toEqual([expect.stringContaining("canaryCoreGzipBytes")]);
   });
 
   it("loads the committed v2 baseline", () => {

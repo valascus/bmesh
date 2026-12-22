@@ -4,9 +4,11 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import { computeRenderRowMetrics, type GridSnapshot, type RenderRow } from "@bmesh/core";
 import { effectiveLayout } from "../columns/money-floor";
 import { markViewportHost } from "../hooks/grid-options";
@@ -37,6 +39,7 @@ export interface ViewportProps<TRow = unknown> {
   detailRowMaxHeight?: number | undefined;
   actionsDisplayMax?: number | undefined;
   requestConfirm?: BMeshSlots<TRow>["requestConfirm"] | undefined;
+  renderGroupRow?: BMeshSlots<TRow>["renderGroupRow"] | undefined;
 }
 
 const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
@@ -63,6 +66,7 @@ export const Viewport = <TRow,>({
   detailRowMaxHeight,
   actionsDisplayMax,
   requestConfirm,
+  renderGroupRow,
 }: ViewportProps<TRow>) => {
   const api = useGridApiContext<TRow>();
   const source = gridSourceOf(api);
@@ -118,6 +122,25 @@ export const Viewport = <TRow,>({
       unmark();
     };
   }, [api, scrollX]);
+
+  // First rows in the first possible frame. `useSyncExternalStore` subscribes in a passive effect,
+  // which React runs after the first paint, so rows that are answered before it would wait for
+  // another task and an empty frame. Until then this layout-effect subscription commits them.
+  const [, commitFirstRows] = useReducer((n: number) => n + 1, 0);
+  const stopFirstRows = useRef<(() => void) | undefined>(undefined);
+  useLayoutEffect(() => {
+    const stop = source.subscribeStructure(() => {
+      if (source.getStructure().rows.length === 0) return;
+      stopFirstRows.current?.();
+      queueMicrotask(() => flushSync(commitFirstRows));
+    });
+    stopFirstRows.current = () => {
+      stop();
+      stopFirstRows.current = undefined;
+    };
+    return () => stopFirstRows.current?.();
+  }, [source]);
+  useEffect(() => stopFirstRows.current?.(), [source]);
 
   // Core → DOM for programmatic scrolls, outside React. User scrolls already match (the element
   // reported them), so the common path writes nothing and reads no layout.
@@ -219,6 +242,7 @@ export const Viewport = <TRow,>({
           detailRowMaxHeight={detailRowMaxHeight}
           actionsDisplayMax={actionsDisplayMax}
           requestConfirm={requestConfirm}
+          renderGroupRow={renderGroupRow}
         />
       </div>
     </div>

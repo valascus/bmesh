@@ -101,6 +101,20 @@ export interface DetailExpansionChangeEvent {
   source: "api" | "state";
 }
 
+/**
+ * Who changed the columns: `user` for the individual setters (what the UI calls), `api` for a whole
+ * state (`applyColumnState`, `applyState`, `applyViewState`), `link` for a linked grid's copy.
+ */
+export type ColumnsChangeOrigin = "user" | "api" | "link";
+
+/** One committed column change (master plan §7.7); one event per facet that changed. */
+export interface ColumnsChangeEvent {
+  /** The columns whose order position, width, visibility or pin changed. */
+  readonly columnIds: readonly string[];
+  readonly kind: "order" | "width" | "hidden" | "pinned";
+  readonly origin: ColumnsChangeOrigin;
+}
+
 export interface LiveBackpressureEvent {
   /** Why the patch queue shed its buffer; mirrors the diagnostic reason. */
   reason: "patch-queue-overwhelmed";

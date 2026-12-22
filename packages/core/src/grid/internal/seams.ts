@@ -27,7 +27,7 @@ import type { GroupScopePart } from "../../grouping/group-rows";
 import type { LastChange, Patch } from "../../live/patch";
 import type { Selection } from "../../selection/selection";
 import type { NormalizedColumn } from "../column-overlay";
-import type { SelectionChangeEvent } from "../events";
+import type { ColumnsChangeOrigin, SelectionChangeEvent } from "../events";
 import type { GridApi } from "../grid-api";
 import type { GridSnapshot } from "../grid-snapshot";
 import type { GridState } from "../grid-state";
@@ -217,6 +217,7 @@ export interface ColumnValues<TRow> extends ApiFragment<
   | "setColumnWidth"
   | "setColumnVisibility"
   | "setColumnPinning"
+  | "applyColumnState"
   | "getNormalizedColumns"
   | "setLocale"
   | "setMessages"
@@ -225,6 +226,8 @@ export interface ColumnValues<TRow> extends ApiFragment<
   byId(id: string): NormalizedColumn<TRow> | undefined;
   columnsState(): GridState<TRow>["columns"];
   setColumnsState(s: GridState<TRow>["columns"]): AdapterResult<void>;
+  /** Emits `columnsChange` for every facet that differs from `previous`. */
+  emitChange(previous: GridState<TRow>["columns"], origin: ColumnsChangeOrigin): void;
 }
 
 // ─── Live ──────────────────────────────────────────────────────────────────────
@@ -282,7 +285,12 @@ export interface GroupTree<TRow>
     Resettable,
     ApiFragment<
       TRow,
-      "toggleGroup" | "setGroupExpansion" | "expandAllGroups" | "collapseAllGroups"
+      | "toggleGroup"
+      | "setGroupExpansion"
+      | "expandAllGroups"
+      | "collapseAllGroups"
+      | "_groupedRowCount"
+      | "_parentGroupId"
     > {
   expansion(): GroupExpansion;
   /** Silent replace (applyState emits after its other events); returns the previous expansion. */
