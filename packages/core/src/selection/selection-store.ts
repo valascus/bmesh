@@ -184,7 +184,7 @@ const createSelectionStore = <TRow>(
   /** Asked for while it was asking. */
   let again = false;
   /** What an initial state could not keep: said when the grid starts and somebody can listen. */
-  let owed: readonly SelectionDroppedPart[] | undefined;
+  let owed: readonly SelectionDroppedPart[] = [];
   let retryMs = 0;
   let cancelTimer: (() => void) | undefined;
 
@@ -501,6 +501,47 @@ const createSelectionStore = <TRow>(
     return { selection: rehome({ ...kept, rules: new Map(uncounted) }, true), dropped };
   };
 
+  /** See `change`; `dropped`: what was not kept. */
+  const apply = (
+    changedFacets: readonly QueryFacet[],
+    saved?: Selection<TRow>,
+    widened = false,
+  ): { readonly announce: () => void; readonly dropped: readonly SelectionDroppedPart[] } => {
+    const previous = get();
+    // Only the order of the groups changed: the same groups, and the same rows in them.
+    const moved = regrouped(previous);
+    const facets = changedFacets.map((facet) => (facet === "groupBy" && !moved ? "sort" : facet));
+    const { selection, dropped } = saved
+      ? restore(saved, widened)
+      : onQueryChange(previous, facets, scopeNow(), groupByNow(), policy, (id) => {
+          const row = known.get(id)?.row;
+          return row === undefined ? "pending" : pathOfRow(row);
+        });
+    const narrowed = dropped.some((part) => part !== "range");
+    const scoped =
+      saved !== undefined ||
+      facets.some((facet) => facet === "filter" || facet === "search" || facet === "params");
+    const changed = saved
+      ? !selectionsEqual(previous, selection)
+      : narrowed || (scoped && needsMaterialisation(previous));
+    if (changed) store.mutate((s) => void (s.selection = selection));
+    else amend(selection);
+    if (scoped) outdate();
+    restartRequests();
+    const announce = (): void => {
+      retain();
+      // The group was read from a copy that a refresh did not confirm.
+      if (moved) for (const [id, own] of known) if (own.wholeAt < silentAt) lost.add(id);
+      if (changed) {
+        const source = saved && !narrowed ? "state" : "view-change";
+        events.selectionChange.emit({ selection, previousSelection: previous, source });
+      }
+      if (narrowed) events.selectionNarrowed.emit({ dropped });
+      placeAll();
+    };
+    return { announce, dropped };
+  };
+
   const self: ScopedSelectionStore<TRow> = {
     save: () => serialize(get()),
     start() {
@@ -509,8 +550,8 @@ const createSelectionStore = <TRow>(
       if (ctx.adapter().subscribe) self.countsStale();
       retain();
       placeAll();
-      if (owed) events.selectionNarrowed.emit({ dropped: owed });
-      owed = undefined;
+      if (owed.length > 0) events.selectionNarrowed.emit({ dropped: owed });
+      owed = [];
     },
     halt: restartRequests,
     countsStale(heard) {
@@ -588,44 +629,10 @@ const createSelectionStore = <TRow>(
     read: parse,
     init(raw, widened) {
       const saved = parse<TRow>(raw);
-      self.change([], saved.ok ? saved.value : undefined, widened);
-      if (!saved.ok) owed = ["base", "rules", "ids"];
+      const { dropped } = apply([], saved.ok ? saved.value : undefined, widened);
+      owed = saved.ok ? dropped : ["base", "rules", "ids"];
     },
-    change(changedFacets, saved, widened = false) {
-      const previous = get();
-      // Only the order of the groups changed: the same groups, and the same rows in them.
-      const facets = changedFacets.map((facet) =>
-        facet === "groupBy" && !regrouped(previous) ? "sort" : facet,
-      );
-      const { selection, dropped } = saved
-        ? restore(saved, widened)
-        : onQueryChange(previous, facets, scopeNow(), groupByNow(), policy, (id) => {
-            const row = known.get(id)?.row;
-            return row === undefined ? "pending" : pathOfRow(row);
-          });
-      const narrowed = dropped.some((part) => part !== "range");
-      const scoped =
-        saved !== undefined ||
-        facets.some((facet) => facet === "filter" || facet === "search" || facet === "params");
-      const changed = saved
-        ? !selectionsEqual(previous, selection)
-        : narrowed || (scoped && needsMaterialisation(previous));
-      if (changed) store.mutate((s) => void (s.selection = selection));
-      else amend(selection);
-      if (scoped) outdate();
-      restartRequests();
-      owed = narrowed ? dropped : undefined;
-      return () => {
-        owed = undefined;
-        retain();
-        if (changed) {
-          const source = saved && !narrowed ? "state" : "view-change";
-          events.selectionChange.emit({ selection, previousSelection: previous, source });
-        }
-        if (narrowed) events.selectionNarrowed.emit({ dropped });
-        placeAll();
-      };
-    },
+    change: (facets, saved, widened) => apply(facets, saved, widened).announce,
     exportPayload() {
       const selection = get();
       const { base, rules, include, exclude } = selection;

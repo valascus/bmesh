@@ -493,3 +493,39 @@ describe("T-LC-08 deferUntilSized (E-5, R-APP-34)", () => {
     expect(api?.status).toBe("destroyed");
   });
 });
+
+describe("useGridApi selection", () => {
+  it("T-SL-68 taking the selectionPolicy option away restores the default policy", () => {
+    const { adapter } = makeCountingAdapter();
+    const { result, rerender } = renderHook(
+      ({ follow }: { follow: boolean }) =>
+        useGridApi<TestRow>({
+          adapter,
+          getRowId: testGetRowId,
+          ...(follow ? { selectionPolicy: { onQueryChange: "follow" as const } } : {}),
+        }),
+      { initialProps: { follow: true } },
+    );
+    expect(result.current.getSelectionPolicy().onQueryChange).toBe("follow");
+    rerender({ follow: false });
+    expect(result.current.getSelectionPolicy().onQueryChange).toBe("narrow");
+  });
+
+  it("T-SL-68 a policy set through the api stays when there never was an option", () => {
+    const { adapter } = makeCountingAdapter();
+    const { result, rerender } = renderHook(() =>
+      useGridApi<TestRow>({ adapter, getRowId: testGetRowId }),
+    );
+    result.current.setSelectionPolicy({ onQueryChange: "clear" });
+    rerender();
+    expect(result.current.getSelectionPolicy().onQueryChange).toBe("clear");
+  });
+
+  it("T-SL-69 `selection: undefined` does not turn selection off", () => {
+    const { adapter } = makeCountingAdapter();
+    const { result } = renderHook(() =>
+      useGridApi<TestRow>({ adapter, getRowId: testGetRowId, selection: undefined as never }),
+    );
+    expect(result.current.selectAllMatching().ok).toBe(true);
+  });
+});

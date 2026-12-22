@@ -24,6 +24,21 @@ describe("BMeshSelectAllBanner", () => {
     expect(ctx.selectAll).toHaveBeenCalledTimes(1);
   });
 
+  it("T-SL-66 says when the number of selected rows is not certain, or not known", () => {
+    const { rerender } = render(<BMeshSelectAllBanner context={ctx} />);
+    expect(screen.getByText("2 selected")).toBeTruthy();
+    rerender(
+      <BMeshSelectAllBanner context={{ ...ctx, selectedCountPrecision: "approximate" as const }} />,
+    );
+    expect(screen.getByText("About 2 selected")).toBeTruthy();
+    rerender(
+      <BMeshSelectAllBanner
+        context={{ ...ctx, selectedCount: undefined, selectedCountPrecision: "none" as const }}
+      />,
+    );
+    expect(screen.getByText("Rows selected")).toBeTruthy();
+  });
+
   it("renders nothing when not visible", () => {
     const { container } = render(<BMeshSelectAllBanner context={{ ...ctx, visible: false }} />);
     expect(container.firstChild).toBeNull();

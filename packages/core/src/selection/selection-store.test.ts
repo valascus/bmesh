@@ -14,6 +14,7 @@ import { materialiseSelection } from "./materialise";
 import { getSelectionSummary, peekSelectionSummary } from "./selection-summary";
 import { scopedSelection } from "./selection-store";
 import { toggleGroupSelection } from "./group-selection";
+import { setup as setupServer } from "./selection-server.harness";
 
 interface Row {
   id: string;
@@ -543,8 +544,8 @@ describe("SelectionStore", () => {
     t.scheduler.tick();
     t.adapter.setData([moved, ...t.rows.slice(1)]);
     await t.drain();
-    // EUR is not ticked, so the exception says nothing there.
-    expect(t.grid.getSelection().exclude.size).toBe(0);
+    // EUR is not ticked: the exception changes nothing there, and holds when the row comes back.
+    expect(t.grid.getSelection().exclude.get("r0")).toBe("ccy=sEUR/");
     expect(t.grid.isRowSelected("r0")).toBe(false);
     expect(t.grid.getSelectionCount()).toEqual({ value: 99, precision: "exact" });
   });
@@ -635,6 +636,78 @@ describe("SelectionStore", () => {
     expect(t.grid.getSnapshot().cellRanges).toEqual([range]);
     t.grid.clearSelection();
     expect(t.grid.getSnapshot().cellRanges).toEqual([range]);
+  });
+
+  it("T-SL-55 turning the order of the groups around keeps the ticked groups", async () => {
+    const t = setupServer({ initialState: { groupBy: byCcy } as never });
+    await t.drain();
+    toggleGroupSelection(t.grid, groupId(t.grid, "GBP"), "all");
+    t.grid.setGroupBy([{ field: "ccy", direction: "desc" }]);
+    await t.drain();
+    expect(t.grid.getSelection().rules.size).toBe(1);
+  });
+
+  it("T-SL-56 without the option, an export of the selection says why it is empty", async () => {
+    const t = setupServer({ selection: undefined as never });
+    await t.drain();
+    const result = await t.grid.exportData({ format: "csv", scope: "selection" });
+    expect(result.ok).toBe(false);
+  });
+
+  it("T-SL-59 an export of ticked rows holds every ticked row", async () => {
+    const t = setupServer();
+    await t.drain();
+    t.grid.selectRows(["r0", "r1", "r2"]);
+    t.grid.setFilter(eq("ccy", "GBP"));
+    await t.drain();
+    expect(t.grid.getSelectionCount()).toEqual({ value: 3, precision: "exact" });
+    const result = await t.grid.exportData({ format: "csv", scope: "selection" });
+    if (!result.ok) throw result.error;
+    expect(String(result.value.content).trim().split("\n")).toHaveLength(4);
+  });
+
+  it("T-SL-60 ticking a group drops its ticked rows that the filter hides, and names them", async () => {
+    const t = setupServer({ initialState: { groupBy: byCcy } as never });
+    await t.drain();
+    t.grid.selectRows(["r1", "r5"]); // EUR, ledger
+    await t.drain();
+    t.grid.setFilter({ kind: "predicate", predicate: { field: "id", op: "neq", value: "r1" } });
+    await t.drain();
+    expect([...t.grid.getSelection().include.keys()]).toEqual(["r1", "r5"]);
+    const narrowed = vi.fn();
+    t.grid.events.selectionNarrowed.subscribe(narrowed);
+    toggleGroupSelection(t.grid, groupId(t.grid, "EUR"), "all");
+    await t.drain();
+    // The group covers r5, which the filter shows; I1 of D-10 drops both ids.
+    expect(narrowed).toHaveBeenCalledExactlyOnceWith({ dropped: ["ids"], ids: ["r1"] });
+    const rows = await materialiseSelection(t.grid, { limit: 1000 });
+    expect(rows.status === "ready" && rows.rows.map((r) => r.id)).not.toContain("r1");
+    expect(rows.status === "ready" && rows.rows).toHaveLength(99);
+  });
+
+  it("T-SL-60 select-all names the ticked rows that the filter hides too", async () => {
+    const t = setup();
+    await t.drain();
+    t.grid.selectRows(["r0", "r1"]);
+    t.grid.setFilter(eq("ccy", "GBP"));
+    await t.drain();
+    const narrowed = vi.fn();
+    t.grid.events.selectionNarrowed.subscribe(narrowed);
+    t.grid.selectAllMatching();
+    await t.drain();
+    expect(narrowed).toHaveBeenCalledExactlyOnceWith({ dropped: ["ids"], ids: ["r1"] });
+    t.grid.clearSelection();
+    await t.drain();
+    expect(narrowed).toHaveBeenCalledTimes(1);
+  });
+
+  it("T-SL-64 swapping the adapter clears the cell ranges: they name rows of the old one", async () => {
+    const t = setup();
+    await t.drain();
+    const at = { rowId: "r0", columnId: "id" };
+    t.grid.setCellRanges([{ anchor: at, focus: at }]);
+    t.grid.setAdapter(setup().adapter);
+    expect(t.grid.getSnapshot().cellRanges).toEqual([]);
   });
 
   it("T-KB-17 the open row keeps its data after eviction and still receives patches", async () => {
@@ -766,6 +839,58 @@ describe("getSelectionSummary", () => {
     await t.drain();
     t.grid.selectAllMatching();
     expect((await getSelectionSummary(t.grid, { aggregations })).ok).toBe(false);
+  });
+
+  it("T-SL-49 a sum over rows that a refresh did not read again is not called exact", async () => {
+    const t = setupServer({ blockCache: { maxBlocks: 4 } });
+    t.grid.setViewport({ height: 200 } as never);
+    await t.drain();
+    t.grid.selectRows(["r1"]);
+    t.grid.setViewport({ scrollTop: 10_000 });
+    await t.drain();
+    t.change("r1", { amount: "999.10" });
+    // No patch is sent: the adapter of a page that refreshes by hand.
+    const aggregations = [{ field: "amount" as const, function: "sum" as const, as: "amount" }];
+    t.grid.refresh();
+    await t.drain(20);
+    const summary = await getSelectionSummary(t.grid, { aggregations });
+    if (!summary.ok) throw summary.error;
+    const { precision, source, byDimension } = summary.value;
+    expect({ precision, source, value: byDimension[0]?.value }).toEqual({
+      precision: "exact",
+      source: "adapter",
+      value: "999.10",
+    });
+  });
+
+  it("T-SL-49 without summariseSelection a sum over rows from before a refresh is approximate", async () => {
+    const t = setup({ blockCache: { blockSize: 20, maxBlocks: 6 } }, ["summariseSelection"]);
+    await t.drain();
+    t.grid.selectRows(["r1"]);
+    t.grid.setFilter(eq("ccy", "GBP"));
+    await t.drain();
+    t.grid.refresh();
+    await t.drain();
+    const out = await getSelectionSummary(t.grid, { aggregations });
+    expect(out).toMatchObject({ ok: true, value: { precision: "approximate", source: "loaded" } });
+  });
+
+  it("T-SL-65 the sums of the old adapter are not carried over to the next one", async () => {
+    const t = setup();
+    await t.drain();
+    t.grid.selectRows(["r0", "r4"]);
+    await getSelectionSummary(t.grid, { aggregations });
+    // The next adapter shows the amounts in another unit.
+    const next = setup().adapter;
+    (next as { columns: unknown }).columns = next.columns.map((column) =>
+      column.id === "amount" ? { id: "amount", type: "custom", valueGetter: () => "1.00" } : column,
+    );
+    t.grid.setAdapter(next);
+    expect(peekSelectionSummary(t.grid, { aggregations })).toBeUndefined();
+    await t.drain();
+    t.grid.selectRows(["r8"]);
+    const out = await getSelectionSummary(t.grid, { aggregations });
+    expect(out.ok && out.value.byDimension.map((d) => d.value)).toEqual(["1.00"]);
   });
 
   it("T-SL-21 hiddenCount is the ticked rows outside the current filter", async () => {

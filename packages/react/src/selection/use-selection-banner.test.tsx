@@ -1,6 +1,7 @@
-import { Sel } from "@bmesh/core";
-import { cleanup, renderHook } from "@testing-library/react";
+import { Sel, toggleGroupSelection } from "@bmesh/core";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import { makeAdapter, makeGrid, settle } from "./test-grouped-grid";
 import { useSelectionBanner } from "./use-selection-banner";
 
 afterEach(() => cleanup());
@@ -78,5 +79,29 @@ describe("useSelectionBanner", () => {
     const { result } = renderHook(() => useSelectionBanner(api));
     expect(result.current.isAllMatching).toBe(true);
     expect(result.current.visible).toBe(true);
+  });
+
+  it("T-SL-66 the banner does not call an approximate count exact", async () => {
+    const api = makeGrid(makeAdapter());
+    await settle();
+    act(() => {
+      api.selectAllMatching();
+      api.deselectRows(["r30"]); // its group is not known yet
+    });
+    expect(api.getSelectionCount().precision).toBe("approximate");
+    const { result } = renderHook(() => useSelectionBanner(api));
+    expect(result.current.selectedCountPrecision).toBe("approximate");
+    api.destroy();
+  });
+
+  it("T-SL-66 a ticked group that the server does not count has no number", async () => {
+    const api = makeGrid(makeAdapter(false));
+    await settle();
+    const group = api.getSnapshot().rows.find((r) => r.kind === "group")!;
+    act(() => void toggleGroupSelection(api, group.rowId, "all"));
+    const { result } = renderHook(() => useSelectionBanner(api));
+    expect(result.current.selectedCount).toBeUndefined();
+    expect(result.current.selectedCountPrecision).toBe("none");
+    api.destroy();
   });
 });
