@@ -241,6 +241,19 @@ describe("deferred live mode", () => {
     g.grid.destroy();
   });
 
+  it("T-LV-04 a sort that is undone before its answer: the kept rows are read again", async () => {
+    const g = await openLive();
+    g.server.emit([set(g, "r1", 5), remove(g, "r3")]);
+    g.grid.setSort([{ field: "n", direction: "desc" }]);
+    await g.clock.run(40);
+    g.grid.setSort(undefined);
+    await g.clock.run(1_000);
+    expect(live(g).stale).toBe(false);
+    expect(value(g, "r1")).toBe(5);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
   it("T-LV-05 changed rows are highlighted for their time, longer when they change again", async () => {
     const g = await openLive(100, {
       changedHighlight: { className: "changed", ttlMs: 1_000 },
@@ -928,6 +941,78 @@ describe("deferred live mode: selection and lifecycle", () => {
     g.grid.applyState({ ...state, sort: [{ field: "n", direction: "desc" }] });
     await g.clock.run(1_000);
     expect(live(g)).toMatchObject({ stale: false, pendingCount: 0 });
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+});
+
+describe("deferred live mode: answers and changes that cross", () => {
+  it("T-LV-25 a change that comes while a page is on its way: the page is asked for again", async () => {
+    const g = await openLive(400, {}, PAGED);
+    g.net.ms = 300;
+    g.net.late = true; // the answer is read when it is sent: it has the insert
+    await g.clock.run(300);
+    g.grid.setViewport({ scrollTop: 200 * ROW });
+    await g.clock.run(100);
+    g.server.emit([insert(g, "new", 150.5)]);
+    await g.clock.run(3_000);
+    expect(ids(g)).toEqual(Array.from({ length: VISIBLE }, (_, i) => `r${200 + i}`));
+    expect(live(g)).toMatchObject({ stale: true, pendingCount: 1, reason: "patches" });
+    await g.grid.applyPending();
+    await g.clock.run(3_000);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
+  it("T-LV-25 the first pages of a view: a page of before a change is asked for again", async () => {
+    const g = await openLive(400, {}, PAGED);
+    const [first, second] = [400, 100];
+    let asked = 0;
+    g.net.ms = first;
+    g.grid.setSort([{ field: "n", direction: "asc" }]);
+    await g.clock.run(1);
+    asked = g.log.length;
+    g.net.ms = second;
+    g.server.emit([remove(g, "r2")]);
+    await g.clock.run(5_000);
+    expect(g.log.length).toBeGreaterThan(asked);
+    if (live(g).stale) void g.grid.applyPending();
+    await g.clock.run(1_000);
+    expect(ids(g)).not.toContain("r2");
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
+  it("T-LV-25 changes without end: the list says that it is stale, and requests stay bounded", async () => {
+    const g = await openLive(400, {}, PAGED);
+    g.net.ms = 200;
+    await g.clock.run(300);
+    const sent = g.log.length;
+    g.grid.setViewport({ scrollTop: 200 * ROW });
+    for (let i = 0; i < 40; i += 1) {
+      await g.clock.run(50);
+      g.server.emit([insert(g, `x${i}`, i % 2 ? 100 + i / 100 : 201 + i / 100)]);
+    }
+    await g.clock.run(5_000);
+    expect(live(g).stale).toBe(true);
+    expect(g.log.length - sent).toBeLessThan(40);
+    expect(ids(g).filter((id) => id.startsWith("("))).toEqual([]);
+    void g.grid.applyPending();
+    await g.clock.run(2_000);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
+  it("T-LV-26 a row that waits to move away is shown in its old place", async () => {
+    const g = await openLive(400, {}, PAGED);
+    const row = inOrder(g)[205]!;
+    row.pos = 20.5;
+    g.server.emit([{ kind: "row-move", rowId: "r205", fromIndex: 205, toIndex: 21 }]);
+    await g.scroll(200);
+    expect(ids(g)).toEqual(Array.from({ length: VISIBLE }, (_, i) => `r${200 + i}`));
+    expect(live(g)).toMatchObject({ pendingCount: 1, reason: "patches" });
+    void g.grid.applyPending();
+    await g.clock.run(1_000);
     expect(g.problems()).toEqual([]);
     g.grid.destroy();
   });
