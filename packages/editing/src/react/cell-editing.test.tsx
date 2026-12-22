@@ -19,8 +19,21 @@ import {
 import { CellEditing } from "./cell-editing";
 
 afterEach(cleanup);
-// happy-dom does not parse escaped attribute selectors.
-beforeAll(() => vi.stubGlobal("CSS", { escape: (value: string) => value }));
+beforeAll(() => {
+  // happy-dom does not parse escaped attribute selectors.
+  vi.stubGlobal("CSS", { escape: (value: string) => value });
+  // happy-dom keeps the callback of a MutationObserver in a WeakRef and nowhere else: after a garbage
+  // collection no observer hears anything. A browser keeps it as long as the observed element.
+  vi.stubGlobal(
+    "WeakRef",
+    class<T> {
+      constructor(private readonly value: T) {}
+      deref(): T {
+        return this.value;
+      }
+    },
+  );
+});
 afterAll(() => vi.unstubAllGlobals());
 
 const cell = (rowId: string, columnId: string): HTMLElement =>
