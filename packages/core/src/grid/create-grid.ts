@@ -405,9 +405,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       fetch.invalidate(reason, source);
     },
     countsStale: () => selection.countsStale(),
-    announced(patch, waits) {
-      if (!waits) fetch.announced(patch);
-      selection.announced(patch, waits);
+    announced(patch) {
+      fetch.announced(patch);
+      selection.announced(patch);
     },
     demand: (reason) => fetch.demand(reason),
   });
@@ -492,7 +492,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     visibleColumns: () => columns.visibleColumns(),
   });
 
-  const deferred = options.live?.create<TRow>({
+  ctx.deferred = options.live?.create<TRow>({
     ctx,
     query,
     store,
@@ -504,12 +504,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     retained,
     marks: storeApi.api,
   });
-  ctx.deferred = deferred;
 
   // ─── API ──────────────────────────────────────────────────────────────────────
   const api: GridApi<TRow> = {
     ...storeApi.api,
-    ...(deferred?.api ?? noLiveApi(ctx)),
+    ...noLiveApi(ctx),
     getCapabilities: () => ctx.capabilities(),
     ...columns.api,
     ...gridExport.api,
@@ -651,7 +650,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       // A search that still waits goes along: one request, for the rows that were asked for last.
       query.flush();
       if (opts?.selection === "clear") api.clearSelection();
-      deferred?.rereads();
       selection.countsStale();
       fetch.refresh(mode);
       if (mode === "reset" && store.getSnapshot().viewport.scrollTop !== 0) {
@@ -665,13 +663,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     retry() {
       const guard = ensureNotDestroyed() ?? ensureRunning("retry");
       if (guard) return guard;
-      if (!deferred?.retry()) fetch.retry();
+      fetch.retry();
       return ok(undefined);
     },
     invalidate(reason) {
       const guard = ensureNotDestroyed() ?? ensureRunning("invalidate");
       if (guard) return guard;
-      deferred?.rereads();
       selection.countsStale();
       fetch.invalidate(reason);
       return ok(undefined);
@@ -703,5 +700,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   options.viewState?.open(api);
   if (enabled) api.start();
+  ctx.deferred?.extend(api);
   return api;
 };

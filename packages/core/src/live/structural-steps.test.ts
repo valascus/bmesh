@@ -9,7 +9,7 @@ interface Row {
 }
 const row = (id: string): Row => ({ id });
 const steps = (before: readonly string[], after: readonly string[]) =>
-  structuralSteps(before, row, after.map(row), (r) => r.id);
+  structuralSteps(before, row, after.map(row), (r) => r.id)!;
 
 /** Applies the patches one after the other, and checks that each finds its row where it says. */
 const replay = (before: readonly string[], patches: readonly Patch<Row>[]): string[] => {
@@ -61,9 +61,12 @@ describe("structural steps", () => {
     }
   });
 
-  it("T-LV-27 a list in reverse takes a step per row, quickly", () => {
+  it("T-LV-27 a list in reverse takes a step per row, or is read again when that is too many", () => {
     const ids = Array.from({ length: 20_000 }, (_, i) => `r${i}`);
-    const patches = steps(ids, [...ids].reverse());
-    expect(patches).toHaveLength(19_999);
+    const some = ids.slice(0, 3_000);
+    const patches = steps(some, [...some].reverse());
+    expect(patches).toHaveLength(2_999);
+    expect(replay(some, patches)).toEqual([...some].reverse());
+    expect(steps(ids, [...ids].reverse())).toBeUndefined();
   });
 });

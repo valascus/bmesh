@@ -21,6 +21,8 @@ import { err, gridError, ok, type AdapterResult, type GridError } from "../adapt
 import type { Range } from "../adapter/query";
 import type { Block, BlockCacheCore, BlockScope } from "../fetch/block-cache";
 import type { FetchReason } from "../diagnostics/fetch-reason";
+import type { GridApi } from "../grid/grid-api";
+import { reportContradictions } from "./patch-check";
 import { isRestart } from "../fetch/flights";
 import { countOf } from "../fetch/short-page";
 import { encodePathKey, ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
@@ -29,6 +31,7 @@ import { deepValueEquals } from "../grid/state-codec";
 import type { StructuralPatch } from "../grid/internal/seams";
 import { createTaskScope } from "../grid/internal/task-scope";
 import type {
+  LiveApi,
   DeferredLive,
   DeferredLiveDeps,
   DeferredPage,
@@ -48,6 +51,8 @@ import {
   toServer,
   type LoggedChange,
 } from "./position-log";
+
+declare const process: { readonly env: Record<string, string | undefined> };
 
 const DEFAULT_HIGHLIGHT = { className: "bmesh-row-changed", ttlMs: 8_000 };
 /** Inserts, deletes and moves that are kept to place answers, also after `maxPending`. */
@@ -755,7 +760,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     if (inPlace || !again) {
       // Pages on their way, or waiting for each other, are placed in the list of before.
       fetch.askAgain();
-      live.apply(all);
+      live.reset("query"); // what `getLastChange` tells is about these changes
+      for (const { patch } of all) live.apply(patch);
       now.values.clear();
       now.log = [];
       now.gone.clear();
@@ -871,7 +877,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
 
   // ─── Highlights with an end ──────────────────────────────────────────────────
   const timed = new Map<string, Map<string, object>>();
-  const highlight: DeferredLive<TRow>["api"]["highlight"] = (rowIds, className, o) => {
+  const highlight: GridApi<TRow>["highlight"] = (rowIds, className, o) => {
     const own = timed.get(className) ?? new Map<string, object>();
     timed.set(className, own);
     for (const rowId of rowIds) own.delete(rowId);
@@ -885,31 +891,104 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     });
   };
 
+  const liveApi: LiveApi = {
+    applyPending,
+    markStale: () => readAgain("marked"),
+    setLiveMode(next, byOption = false) {
+      controlled ||= byOption;
+      if (next === mode) return ok(undefined);
+      if (controlled && !byOption) {
+        const message = '"live" is controlled by the useGridApi option; change its mode there.';
+        return err({ ...gridError("validation", message), code: "controlled-option" });
+      }
+      if (next === "defer") live.flushNow();
+      mode = next;
+      publish();
+      if (next === "apply") void applyPending();
+      return ok(undefined);
+    },
+  };
+
+  /** Takes what the adapter pushed; false when it is to be applied at once. */
+  const takes = (list: readonly LivePatch<TRow>[]): boolean => {
+    if (!waits()) return false;
+    if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
+      reportContradictions(deps, list, placeNow);
+    }
+    for (const patch of list) {
+      selection.announced(patch, true);
+      wait(patch);
+    }
+    const { values, log } = waiting;
+    if (waiting.reread !== "invalidate" && values.size + log.length > maxPending) {
+      const all = values.size + log.length;
+      ctx.events.diagnostic.emit({
+        kind: "patch-queue-overwhelmed",
+        details: { rawCount: all, coalescedCount: all, structuralCount: log.length },
+      });
+      readAgain("invalidate");
+    } else if (!isEmpty(waiting)) publishSoon();
+    // What failed before is read again, or the newer changes would wait for ever.
+    if (mode === "apply" && !taken) void applyPending();
+    return true;
+  };
+  /** `refresh()` or `invalidate()`: once its answer has landed, nothing has to wait. */
+  const rereads = (): void => {
+    if (ctx.isLive() && (mode === "defer" || !isEmpty(waiting) || taken)) take();
+  };
+  /** Where the server has a loaded row by the log; -1 when that does not tell. */
+  const placeNow = (rowId: string, place: number, block: Block<unknown>): number =>
+    taken || !isOwn(block) || waiting.log.some(({ patch }) => patch.rowId === rowId)
+      ? -1
+      : toServer(waiting.log, place, place + 1).from;
+
   return {
-    api: {
-      highlight,
-      applyPending,
-      markStale: () => readAgain("marked"),
-      setLiveMode(next, byOption = false) {
-        controlled ||= byOption;
-        if (next === mode) return ok(undefined);
-        if (controlled && !byOption) {
-          const message = '"live" is controlled by the useGridApi option; change its mode there.';
-          return err({ ...gridError("validation", message), code: "controlled-option" });
-        }
-        if (next === "defer") live.flushNow();
-        mode = next;
-        publish();
-        if (next === "apply") void applyPending();
-        return ok(undefined);
-      },
+    extend(api) {
+      const { invalidate, refresh, retry } = api;
+      Object.assign(api, liveApi, {
+        highlight,
+        refresh(o) {
+          rereads();
+          return refresh(o);
+        },
+        invalidate(reason) {
+          rereads();
+          return invalidate(reason);
+        },
+        retry() {
+          if (!ctx.isLive() || (!failed && (certain || taken))) return retry();
+          if (failed) void applyPending();
+          else readNewer();
+          return ok(undefined);
+        },
+      } satisfies Partial<GridApi<TRow>>);
+    },
+    observe(observer) {
+      // It was not heard until now: every loaded row is read again.
+      if (query.isGrouped() ? groupTree.hasRoot() : fetch.hasData()) open();
+      else drop();
+      publish();
+      return {
+        onPatches(patches) {
+          if (!takes(patches)) observer.onPatches!(patches);
+        },
+        onInvalidate(reason) {
+          if (!waits()) {
+            observer.onInvalidate!(reason);
+            return;
+          }
+          selection.announced(undefined, true);
+          certain = false;
+          readAgain("invalidate");
+          if (mode === "apply" && !taken) void applyPending();
+        },
+      };
     },
     anchors: (rowId) => (movers.has(rowId!) ? false : mode === "defer" || undefined),
     whole: () => taken !== undefined && !opening,
     page,
     stops,
     settled,
-    waits,
     isBehind: (rowId) =>
       [waiting, taken].some(
         (of) =>
@@ -939,45 +1018,6 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
           .map((item) => (isMovedAway(item) ? item.movedAway : item)),
       );
     },
-    placeNow: (rowId, place, block) =>
-      taken || !isOwn(block) || waiting.log.some(({ patch }) => patch.rowId === rowId)
-        ? -1
-        : toServer(waiting.log, place, place + 1).from,
-    patches(list) {
-      if (!waits()) return false;
-      for (const patch of list) wait(patch);
-      const { values, log } = waiting;
-      if (waiting.reread !== "invalidate" && values.size + log.length > maxPending) {
-        ctx.events.diagnostic.emit({
-          kind: "patch-queue-overwhelmed",
-          details: {
-            rawCount: values.size + log.length,
-            coalescedCount: values.size + log.length,
-            structuralCount: log.length,
-          },
-        });
-        readAgain("invalidate");
-      } else if (!isEmpty(waiting)) publishSoon();
-      // What failed before is read again, or the newer changes would wait for ever.
-      if (mode === "apply" && !taken) void applyPending();
-      return true;
-    },
-    invalidated() {
-      if (!waits()) return false;
-      certain = false;
-      readAgain("invalidate");
-      if (mode === "apply" && !taken) void applyPending();
-      return true;
-    },
-    rereads() {
-      if (mode === "defer" || !isEmpty(waiting) || taken) take();
-    },
-    retry() {
-      if (failed) void applyPending();
-      else if (!certain && !taken) readNewer();
-      else return false;
-      return true;
-    },
     reset(kind) {
       if (kind === "query") {
         // Rows kept for an undone query change do not have what waited.
@@ -988,13 +1028,6 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         } else drop();
       } else if (kind === "adapter-swap") drop();
       else if (kind === "refresh") bands = undefined;
-      publish();
-    },
-    start() {
-      // An adapter that sends patches was not heard: every loaded row is read again.
-      if (!ctx.adapter().subscribe) return;
-      if (query.isGrouped() ? groupTree.hasRoot() : fetch.hasData()) open();
-      else drop();
       publish();
     },
     halt() {

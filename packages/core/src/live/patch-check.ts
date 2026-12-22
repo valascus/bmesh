@@ -1,4 +1,6 @@
 /** Development check of the contract of structural patches (see `Patch`). */
+import type { Block } from "../fetch/block-cache";
+import type { FetchScheduler, GridContext } from "../grid/internal/seams";
 import type { LivePatch } from "./patch";
 
 const MAX_CHECKED = 200;
@@ -32,4 +34,30 @@ export const contradicts = <TRow>(
     steps.push(patch.kind === "row-move" ? { out, into: patch.toIndex } : { out });
   }
   return false;
+};
+
+/** Warns about patches that cannot be steps from the list as it is now, or as `placeNow` says. */
+export const reportContradictions = <TRow>(
+  {
+    ctx,
+    fetch,
+    query,
+  }: {
+    readonly ctx: Pick<GridContext<TRow>, "diagnostics">;
+    readonly fetch: Partial<Pick<FetchScheduler<TRow>, "cache">>;
+    readonly query: { isGrouped(): boolean };
+  },
+  patches: readonly LivePatch<TRow>[],
+  placeNow = (_rowId: string, place: number, _block: Block<TRow>): number => place,
+): void => {
+  const placeOf = (rowId: string) => {
+    const at = fetch.cache?.locate(rowId).at(-1);
+    if (!at) return undefined;
+    const place = placeNow(rowId, at.block.start + at.index, at.block);
+    return place < 0 ? undefined : { place, block: at.block };
+  };
+  if (query.isGrouped() || !contradicts(patches, placeOf)) return;
+  const message =
+    "Live patches contradict each other: an index refers to the list after the patches before it, and a row that only shifts is not a move.";
+  ctx.diagnostics.warn({ kind: "contradicting-patches", message });
 };

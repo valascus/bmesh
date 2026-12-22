@@ -8,7 +8,7 @@ import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchScheduler, GridContext, LiveController } from "../grid/internal/seams";
 import { mergeLastChange } from "../grid/last-change";
 import type { LastChange, LivePatch, PatchObserver } from "./patch";
-import { contradicts } from "./patch-check";
+import { reportContradictions } from "./patch-check";
 import { createPatchQueue } from "./patch-queue";
 
 declare const process: { readonly env: Record<string, string | undefined> };
@@ -41,11 +41,8 @@ export interface LiveControllerDeps<TRow> {
   readonly projection: LiveProjection;
   /** Rows kept outside the cache (selected ids, the open row): every patch reaches them. */
   notePatch(patch: LivePatch<TRow>): void;
-  /**
-   * The adapter has just said something, before the queue; without a patch anything may be different.
-   * What `waits` is said again when it is applied: until then only what is being read depends on it.
-   */
-  announced(patch?: LivePatch<TRow>, waits?: boolean): void;
+  /** The adapter has just said something, before the queue; without a patch anything may be different. */
+  announced(patch?: LivePatch<TRow>): void;
   readonly store: {
     notifyCell(rowId: string, columnId: string): void;
     notifyRow(rowId: string): void;
@@ -92,28 +89,6 @@ export const createLiveController = <TRow>(
     const merged = mergeLastChange(lastChangeByCell.get(key), previousValue, value);
     if (merged === undefined) lastChangeByCell.delete(key);
     else lastChangeByCell.set(key, merged);
-  };
-
-  /** In development: patches that break the contract of `Patch`. */
-  const report = (patches: readonly LivePatch<TRow>[], onlyIfTheyWait = false): void => {
-    if (typeof process === "undefined") return;
-    // An `if` of its own: a bundler drops the check with it.
-    if (process.env.NODE_ENV !== "production") {
-      const { deferred } = ctx;
-      if (query.isGrouped() || (onlyIfTheyWait && !deferred?.waits())) return;
-      const placeOf = (rowId: string) => {
-        const at = fetch.cache?.locate(rowId).at(-1);
-        if (!at) return undefined;
-        const { block, index } = at;
-        const place = block.start + index;
-        const now = deferred?.placeNow(rowId, place, block) ?? place;
-        return now < 0 ? undefined : { place: now, block };
-      };
-      if (!contradicts(patches, placeOf)) return;
-      const message =
-        "Live patches contradict each other: an index refers to the list after the patches before it, and a row that only shifts is not a move.";
-      ctx.diagnostics.warn({ kind: "contradicting-patches", message });
-    }
   };
 
   /** The query changed while patches were queued: their positions are those of the old view. */
@@ -204,7 +179,10 @@ export const createLiveController = <TRow>(
       // ledger before applying so getLastChange only ever reflects this flush's patches
       // and never a delta spanning earlier flush windows. (Per-(rowId,field) coalescing
       // that preserves the earliest previousValue lives in the patch queue, not here.)
-      report(patches);
+      if (typeof process !== "undefined") {
+        // An `if` of its own: a bundler drops the check with it.
+        if (process.env.NODE_ENV !== "production") reportContradictions(deps, patches);
+      }
       lastChangeByCell.clear();
       for (const patch of patches) applyPatchToCache(patch);
     },
@@ -243,15 +221,11 @@ export const createLiveController = <TRow>(
   return {
     attach() {
       const currentAdapter = ctx.adapter();
-      ctx.deferred?.start();
       if (adapterUnsubscribe || !currentAdapter.subscribe) return;
       const observer: PatchObserver<TRow> = {
         onPatches: (patches) => {
-          report(patches, true);
-          const waits = ctx.deferred?.patches(patches);
           for (const p of patches) {
-            deps.announced(p, waits);
-            if (waits) continue;
+            deps.announced(p);
             // At once, and again from the queue (an older answer may land before): an invalidate or a
             // stop drops the queue, and the rows kept outside the view may not be read again.
             if (isValuePatch(p)) deps.notePatch(p);
@@ -259,13 +233,13 @@ export const createLiveController = <TRow>(
           }
         },
         onInvalidate: (reason) => {
-          const waits = ctx.deferred?.invalidated();
-          deps.announced(undefined, waits);
-          if (waits) return;
+          deps.announced();
           patchQueue.enqueueInvalidate(reason ?? "adapter-invalidate");
         },
       };
-      adapterUnsubscribe = currentAdapter.subscribe(observer);
+      adapterUnsubscribe = currentAdapter.subscribe(
+        ctx.deferred ? ctx.deferred.observe(observer) : observer,
+      );
     },
     detach() {
       adapterUnsubscribe?.();
@@ -276,12 +250,9 @@ export const createLiveController = <TRow>(
     lastChange: (rowId, col) =>
       lastChangeByCell.size === 0 ? undefined : lastChangeByCell.get(lastChangeKey(rowId, col)),
     flushNow: () => patchQueue.flushNow(),
-    apply(patches) {
-      lastChangeByCell.clear();
-      for (const { patch } of patches) {
-        deps.announced(patch);
-        applyPatchToCache(patch);
-      }
+    apply(patch) {
+      deps.announced(patch);
+      applyPatchToCache(patch);
     },
     forgetRow,
     notePatch: deps.notePatch,

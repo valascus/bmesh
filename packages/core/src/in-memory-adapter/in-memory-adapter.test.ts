@@ -860,9 +860,30 @@ describe("InMemoryAdapter", () => {
     adapter.setData([{ ...rows[0]!, amount: 26 }, rows[1]!, rows[2]!]);
 
     expect(onInvalidate).toHaveBeenCalledTimes(1);
-    expect(onInvalidate).toHaveBeenCalledWith("Grouped query changed.");
+    expect(onInvalidate).toHaveBeenCalledWith("The view changed.");
     expect(onPatches).not.toHaveBeenCalled();
     expect(patches).toEqual([]);
+  });
+
+  it("T-LV-28 invalidates when most rows of a large list went to another place", async () => {
+    const ids = Array.from({ length: 6_000 }, (_, i) => `r${i}`);
+    const adapter = new InMemoryAdapter<{ id: string }>({
+      rows: ids.map((id) => ({ id })),
+      columns: [{ id: "id", header: "Id", type: "string", field: "id" }],
+      getRowId: (row) => row.id,
+    });
+    const onInvalidate = vi.fn();
+    const onPatches = vi.fn();
+    adapter.subscribe({ onInvalidate, onPatches });
+    await adapter.getRows({ range: { kind: "offset", offset: 0, limit: 10 } });
+    expect(adapter.setData([...ids].reverse().map((id) => ({ id })))).toEqual([]);
+    expect(onInvalidate).toHaveBeenCalledTimes(1);
+    expect(onPatches).not.toHaveBeenCalled();
+    // The next change is told from there.
+    const next = [...ids].reverse().slice(1);
+    expect(adapter.setData(next.map((id) => ({ id })))).toMatchObject([
+      { kind: "row-delete", rowId: "r5999", index: 0 },
+    ]);
   });
 
   it("validates unsupported grouping and aggregation capabilities", async () => {

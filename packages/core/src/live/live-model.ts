@@ -20,7 +20,8 @@ import type {
 } from "../grid/internal/seams";
 import { missingOption } from "../grid/internal/missing-option";
 import type { GridSnapshot } from "../grid/grid-snapshot";
-import type { LivePatch } from "./patch";
+import type { LivePatch, PatchObserver } from "./patch";
+import type { GridApi } from "../grid/grid-api";
 
 export interface LiveOptions {
   /** `defer`: live changes wait until `applyPending()`. `apply`: they show at once. */
@@ -83,7 +84,7 @@ export interface WaitingPatch<TRow> {
 export interface DeferredLiveDeps<TRow> {
   readonly ctx: Pick<
     GridContext<TRow>,
-    "adapter" | "capabilities" | "events" | "getRowId" | "isLive" | "scheduler"
+    "adapter" | "capabilities" | "diagnostics" | "events" | "getRowId" | "isLive" | "scheduler"
   >;
   readonly query: { isGrouped(): boolean };
   readonly store: {
@@ -95,6 +96,7 @@ export interface DeferredLiveDeps<TRow> {
     | "askAgain"
     | "blockGeometry"
     | "blockCache"
+    | "cache"
     | "demand"
     | "hasData"
     | "outdateViews"
@@ -102,8 +104,15 @@ export interface DeferredLiveDeps<TRow> {
     | "stamp"
     | "totals"
   >;
-  readonly live: Pick<LiveController<TRow>, "apply" | "flushNow" | "forgetRow" | "notePatch">;
-  readonly selection: { countsStale(): void; pruneDeleted(rowId: string): void };
+  readonly live: Pick<
+    LiveController<TRow>,
+    "apply" | "flushNow" | "forgetRow" | "notePatch" | "reset"
+  >;
+  readonly selection: {
+    announced(patch: LivePatch<TRow> | undefined, waits: true): void;
+    countsStale(): void;
+    pruneDeleted(rowId: string): void;
+  };
   readonly projection: { readonly api: { getLoadedRows(): readonly TRow[] } };
   readonly marks: {
     highlight(rowIds: readonly string[], className: string): void;
@@ -128,18 +137,15 @@ export type ReadIds = (range: OffsetRange) => Promise<AdapterResult<readonly str
 
 /** The deferred mode of a grid; made by `deferredLive()`. */
 export interface DeferredLive<TRow> {
-  readonly api: LiveApi & {
-    highlight(rowIds: readonly string[], className: string, options?: HighlightOptions): void;
-  };
+  /** Puts the methods of the option on the api, in place of those that refuse. */
+  extend(api: GridApi<TRow>): void;
+  /** Stands between the adapter and the grid: what waits does not get through. */
+  observe(observer: PatchObserver<TRow>): PatchObserver<TRow>;
   /**
    * True: rows on screen keep their place, and the view follows the one at its top. False for one that
    * a change which is being applied moves.
    */
   anchors(rowId?: string): boolean | undefined;
-  /** Live changes that come now wait. */
-  waits(): boolean;
-  /** Where the server has a loaded row by the log; -1 when that does not tell. */
-  placeNow(rowId: string, place: number, block: Pick<Block<unknown>, "state" | "ids">): number;
   /** The server may have another row, or none, for this id: a change waits that names it, or anything. */
   isBehind(rowId: string): boolean;
   /**
@@ -152,9 +158,6 @@ export interface DeferredLive<TRow> {
     max: number,
     read: ReadIds,
   ): Promise<AdapterResult<readonly string[]>>;
-  /** Takes what the adapter pushed; false when it is to be applied at once. */
-  patches(patches: readonly LivePatch<TRow>[]): boolean;
-  invalidated(): boolean;
   /** A request for `range` of the list; undefined while the list is the one of the server. */
   page(
     init: Pick<TrackedRequestInit, "reason" | "scope" | "block" | "queryKey">,
@@ -173,15 +176,9 @@ export interface DeferredLive<TRow> {
   stops(window: VisibleRange, scrolls?: boolean): boolean;
   /** The pages of a plan land together or not at all: they replace the list. */
   whole(): boolean;
-  /** `refresh()` or `invalidate()`: once its answer has landed, nothing has to wait. */
-  rereads(): void;
   /** No refresh is being answered, and none is about to be asked. */
   settled(): void;
-  /** True when it reads again what failed or could not be placed. */
-  retry(): boolean;
   reset(kind: ResetKind): void;
-  /** Start, or another adapter. */
-  start(): void;
   halt(): void;
 }
 

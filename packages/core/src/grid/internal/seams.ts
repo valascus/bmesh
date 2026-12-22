@@ -27,7 +27,7 @@ import type { ColumnDef } from "../../columns/column-def";
 import type { SurfaceState } from "../../query/query-surface-model";
 import type { ExpansionDefault } from "../../group-tree/group-tree";
 import type { GroupScopePart } from "../../grouping/group-rows";
-import type { DeferredLive, WaitingPatch } from "../../live/live-model";
+import type { DeferredLive } from "../../live/live-model";
 import type { LivePatch, LastChange, Patch } from "../../live/patch";
 import type { AuxRequest } from "../../selection/selection-host";
 import type { NormalizedColumn } from "../column-overlay";
@@ -295,7 +295,7 @@ export interface LiveController<TRow> extends Resettable {
   lastChange(rowId: string, col: string): LastChange | undefined;
   flushNow(): void;
   /** Applies patches that waited, as one flush. */
-  apply(patches: readonly WaitingPatch<TRow>[]): void;
+  apply(patch: LivePatch<TRow>): void;
   /** Tells the rows kept outside the cache (selected ids, the open row) of a patch. */
   notePatch(patch: LivePatch<TRow>): void;
   /** The row is gone from the list: from the selection and the detail rows too. */
