@@ -5,15 +5,15 @@ import {
   deriveRowClasses,
   deriveRowStyle,
   getColumnValue,
-  type CellFormatConfig,
   type BMeshMessages,
   type ColumnLayoutState,
-  type FormatContext,
   type NormalizedColumn,
   type RowFormatConfig,
   type ViewportState,
 } from "@bmesh/core";
 import { computeAriaColIndex } from "../aria/aria-attrs";
+import { formatContextOf } from "../rendering/format-context";
+import { cellConfigOf, overlayOf } from "./body/custom-cell";
 import { computeHorizontalWindow, useScrollXPane } from "./horizontal-window";
 import { PinnedColumnPane } from "./pinned-column-pane";
 
@@ -36,18 +36,6 @@ export interface PinnedRowPanelProps<TRow> {
   renderCell?: (row: TRow, columnId: string) => string;
   prefetchColumns?: number | undefined;
 }
-
-const cellText = <TRow,>(
-  row: TRow,
-  column: NormalizedColumn<TRow>,
-  formatContext: FormatContext,
-): string => {
-  const value =
-    column.kind === "schema"
-      ? getColumnValue(column.column, row)
-      : column.overlay.valueGetter?.(row);
-  return defaultFormatValue(value, row, column, formatContext);
-};
 
 export const PinnedRowPanel = <TRow,>({
   position,
@@ -74,35 +62,15 @@ export const PinnedRowPanel = <TRow,>({
     horizontalWindow.firstIndex,
     horizontalWindow.lastIndex + 1,
   );
-  const formatContext: FormatContext = {
-    locale: snapshot.locale ?? "en-US",
-    messages: snapshot.messages ?? {},
-    now: () => Date.now(),
-  };
-  const cellConfigFor = (column: NormalizedColumn<TRow>): CellFormatConfig<TRow> | undefined => {
-    const overlay = column.overlay;
-    if (!overlay) return undefined;
-    if (
-      overlay.cellClassName === undefined &&
-      overlay.cellClassRules === undefined &&
-      overlay.cellStyle === undefined
-    ) {
-      return undefined;
-    }
-    return {
-      ...(overlay.cellClassName !== undefined ? { cellClassName: overlay.cellClassName } : {}),
-      ...(overlay.cellClassRules !== undefined ? { cellClassRules: overlay.cellClassRules } : {}),
-      ...(overlay.cellStyle !== undefined ? { cellStyle: overlay.cellStyle } : {}),
-    };
-  };
+  const formatContext = formatContextOf(snapshot);
   const renderGridCell = (row: TRow, column: NormalizedColumn<TRow>, ariaColIndex: number) => {
     const value =
       column.kind === "schema"
         ? getColumnValue(column.column, row)
         : column.overlay.valueGetter?.(row);
-    const config = cellConfigFor(column);
-    const cellClasses = config ? deriveCellClasses(config, value, row, formatContext) : [];
-    const cellStyle = config ? deriveCellStyle(config, value, row, formatContext) : undefined;
+    const config = cellConfigOf(overlayOf(column));
+    const cellClasses = deriveCellClasses(config, value, row, formatContext);
+    const cellStyle = deriveCellStyle(config, value, row, formatContext);
     return (
       <div
         key={column.id}
@@ -112,7 +80,7 @@ export const PinnedRowPanel = <TRow,>({
         data-bmesh-column-id={column.id}
         style={{ width: columnLayout.widths[column.id] ?? 120, ...cellStyle }}
       >
-        {renderCell?.(row, column.id) ?? cellText(row, column, formatContext)}
+        {renderCell?.(row, column.id) ?? defaultFormatValue(value, row, column, formatContext)}
       </div>
     );
   };
@@ -132,12 +100,8 @@ export const PinnedRowPanel = <TRow,>({
             : snapshot.totalCount === undefined
               ? undefined
               : snapshot.pinnedTop.length + snapshot.totalCount + index + 2;
-        const rowClasses = snapshot.rowFormat
-          ? deriveRowClasses(snapshot.rowFormat, row, formatContext)
-          : [];
-        const rowStyle = snapshot.rowFormat
-          ? deriveRowStyle(snapshot.rowFormat, row, formatContext)
-          : undefined;
+        const rowClasses = deriveRowClasses(snapshot.rowFormat, row, formatContext);
+        const rowStyle = deriveRowStyle(snapshot.rowFormat, row, formatContext);
         return (
           <div
             key={rowId}
