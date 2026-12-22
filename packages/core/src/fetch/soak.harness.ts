@@ -1282,6 +1282,7 @@ export const soak = async (
         // "request at rest" check that follows.
         const { top } = grid.getScroll();
         scrollTo(size());
+        scrolled = true;
         if (grid.getScroll().top !== top) continue;
       }
       // A patch that has just come is answered in the next round.
