@@ -14,7 +14,8 @@
  * diagnostics epoch was bumped (invalidate, refresh, query change, stop/destroy, adapter swap)
  * since it was requested. A later plan of the same key never makes an in-flight response stale.
  */
-import { matchPart, namesField } from "../live/names-field";
+import type { LivePatch } from "../live/patch";
+import { changesMatch, namesField } from "../live/names-field";
 import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, gridError, type AdapterResult, type GridError } from "../adapter/errors";
@@ -256,6 +257,8 @@ export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
   groupedTotal(): number | undefined;
   /** Rows of the flat match; `sure` unless a refresh, an insert or a delete came after the count. */
   matches(): { readonly count: number | undefined; readonly sure: boolean };
+  /** What the adapter says, when it says it: the count of the view may not hold any more. */
+  announced(patch?: LivePatch<TRow>): void;
   /** A refresh waits for the one being answered: what lands until then is out of date already. */
   isOutdated(): boolean;
   /** What flights outside the blocks need to follow the same rules (child rows). */
@@ -836,8 +839,6 @@ export const createFetchScheduler = <TRow>(
     const current = query.rowKey();
     // The row may match another query now, or none. The current view keeps it until it is read again.
     outdateViews((viewKey) => viewKey === current || !namesField(source, viewKey));
-    const view = views.get(current);
-    if (view && namesField(source, current, matchPart(current))) view.doubt = flights.stamp();
     let awaited = false;
     for (const { viewKey, scope, started, patched } of flights.all) {
       if (!started || scope !== "root" || viewKey !== current) continue;
@@ -1404,6 +1405,11 @@ export const createFetchScheduler = <TRow>(
     patchRow,
     applyStructural,
     outdateViews: () => outdateViews(),
+    announced(patch) {
+      const viewKey = query.rowKey();
+      const view = views.get(viewKey);
+      if (view && (!patch || changesMatch(patch, viewKey))) view.doubt = flights.stamp();
+    },
     groupedTotal: () => groupFetch?.totalCount(),
     matches() {
       const view = viewOf(query.rowKey());

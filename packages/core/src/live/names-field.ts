@@ -20,5 +20,11 @@ export const namesField = <TRow>(patch: LivePatch<TRow>, key: string, part = key
   return fields.some((field) => part.slice(3).includes(field));
 };
 
-/** The part of a canonical row key that says which rows match: the filter and the search. */
-export const matchPart = (key: string): string => key.slice(0, key.lastIndexOf("|s="));
+/**
+ * May it change how many rows match the query, or are in one of its groups? The order of a flat view
+ * says nothing about that; a grouped one is read again after every patch.
+ */
+export const changesMatch = <TRow>(patch: LivePatch<TRow>, key: string): boolean =>
+  patch.kind !== "row-move" &&
+  // The filter and the search come before the sort.
+  namesField(patch, key, key.includes("|g=|") ? key.slice(0, key.lastIndexOf("|s=")) : key);

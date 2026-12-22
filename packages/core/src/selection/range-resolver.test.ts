@@ -1354,6 +1354,34 @@ describe("ranges that a deletion or the limit cannot excuse", () => {
     expect(result.status === "ok" ? missing : []).toEqual([]);
   });
 
+  it("T-RR-14 a deletion of a row on display does not excuse a row that is somewhere else now", async () => {
+    let act = (): void => {};
+    const t: Server = setupServer(
+      { prefetchRows: 0 },
+      (a) => ({
+        ...a,
+        getRowIds: (r) => {
+          act();
+          act = () => {};
+          return a.getRowIds!(r);
+        },
+      }),
+      makeRows(2000),
+    );
+    await t.drain();
+    t.grid.selectRows(["r3"]);
+    await far(t, 800);
+    act = () => {
+      const row = t.rows().find((r) => r.id === "r399")!;
+      t.set([...t.rows().filter((r) => r !== row), row]); // nobody says so
+      deleteRow(t, "r804");
+    };
+    const pending = selectRange(t.grid, "r805");
+    await t.drain();
+    expect((await pending).status).toBe("error");
+    expect(ids(t.grid)).toEqual(["r3"]);
+  });
+
   it("T-RR-15 a range cut by the limit takes no row that came unannounced", async () => {
     let come = true;
     const t: Server = setupServer(

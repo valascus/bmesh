@@ -1054,6 +1054,22 @@ export const soak = async (
           : { kind: "row-update", rowId: row.id, row: next, previousRow: row },
       ]);
     },
+    /** A new value of the field that the filter names: the row may not match any more, or only now. */
+    pushFiltered() {
+      const row = pick(viewNow());
+      if (!row) return;
+      const next = { ...row, n: int(120) };
+      server.rows[server.rows.indexOf(row)] = next;
+      if (!heard() && !config.extended) silent = true;
+      // The grid cannot know where the row is now, or whether it is in the view: a refresh tells.
+      failed = true;
+      loose = true;
+      tell([
+        rand() < 0.5
+          ? { kind: "row-update", rowId: row.id, row: next, previousRow: row }
+          : { kind: "cell-update", rowId: row.id, field: "n", value: next.n, previousValue: row.n },
+      ]);
+    },
     pushInsert() {
       loose = true;
       const top = viewNow()[topRow() + int(20) - 4];
@@ -1783,6 +1799,7 @@ export const soak = async (
           ["corrupt", 1],
           ["materialise", 1],
           ["act", 5],
+          ["pushFiltered", 5],
           ...(config.lines ? [["tickLine", 3] as [string, number]] : []),
           ["tickMany", 4],
           ["tickRange", 5],
@@ -1961,6 +1978,18 @@ export const soak = async (
       await ops[name]!();
     } catch (error) {
       fail(`threw in ${name}: ${String(error)}`);
+    }
+    if (config.select && !failure) {
+      // What is said to be exact is, also between two requests: everything has been announced.
+      const { value, precision } = grid.getSelectionCount();
+      const selection = grid.getSelection();
+      const describes = selection.base === "all" || selection.rules.size > 0;
+      if (precision === "exact" && describes && !silent && onTheWay === 0) {
+        const inView = new Set(viewNow());
+        const groupBy = groupByNow();
+        const want = server.rows.filter((r) => oracle.isSelected(r, groupBy, inView.has(r))).length;
+        if (value !== want) fail(`after ${name}: count ${value} said to be exact, is ${want}`);
+      }
     }
     if (queryText() !== lastQuery) oracle.commit();
     lastQuery = queryText();

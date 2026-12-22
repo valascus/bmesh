@@ -31,7 +31,7 @@ import type {
 } from "../grid/internal/seams";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import { encodePathKey, ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
-import { matchPart, namesField } from "../live/names-field";
+import { changesMatch, namesField } from "../live/names-field";
 import type { LivePatch } from "../live/patch";
 import type { LegacyProjection } from "../projection/projection";
 import type { RangeEndpoint } from "./range-resolver";
@@ -675,6 +675,8 @@ const createSelectionStore = <TRow>(
     },
     halt: restartRequests,
     announced(patch) {
+      // At once: the queue applies it with the next frame, and a count said to be exact is wrong now.
+      if (!patch || changesMatch(patch, query.rowKey())) outdate();
       for (const run of runs) {
         // Anything may be different, and nobody said what.
         if (!patch || patch.kind === "group-update") run.end(rowsChanged());
@@ -737,13 +739,7 @@ const createSelectionStore = <TRow>(
         return;
       }
       const { rowId, kind } = patch;
-      const key = query.rowKey();
-      if (
-        kind === "row-insert" ||
-        kind === "row-delete" ||
-        // The row may match no more. Grouped views are read again after every patch.
-        (kind !== "row-move" && !query.isGrouped() && namesField(patch, key, matchPart(key)))
-      ) {
+      if (changesMatch(patch, query.rowKey())) {
         outdate();
         if (!query.isGrouped()) ask();
       }

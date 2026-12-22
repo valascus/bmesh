@@ -65,6 +65,29 @@ for (const kind of ["cell-update", "row-update"] as const) {
       expect(precision === "exact" ? value : rows.length).toBe(rows.length);
     });
 
+    it("T-SL-77 a count that the server gave is asked again after the next patch", async () => {
+      const t = setup({}, undefined, makeRows(40));
+      await t.drain();
+      t.grid.setFilter(eq("ccy", "EUR"));
+      await t.drain();
+      t.grid.selectAllMatching();
+      for (const [id, count] of [
+        ["r1", 9],
+        ["r5", 8],
+      ] as const) {
+        update(t, id, { ccy: "GBP" }, kind);
+        expect(t.grid.getSelectionCount().precision).toBe("approximate");
+        await t.drain();
+        expect(t.grid.getSelectionCount()).toEqual({ value: count, precision: "exact" });
+      }
+      // A value that the filter does not name changes no count, and asks nothing.
+      const sent = t.log.length;
+      update(t, "r9", { amount: "5" }, kind);
+      expect(t.grid.getSelectionCount().precision).toBe("exact");
+      await t.drain();
+      expect(t.log.length).toBe(sent);
+    });
+
     it("T-SL-77 while another filter is on: the kept view does not count the row", async () => {
       const t = setup({}, undefined, makeRows(40));
       await t.drain();

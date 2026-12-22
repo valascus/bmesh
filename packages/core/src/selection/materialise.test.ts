@@ -123,21 +123,111 @@ describe("materialiseSelection in pages", () => {
     }
   });
 
-  it("T-SL-73 a ticked row that came back while it was asked for is not pruned", async () => {
-    const t = setup();
+  /** Ten rows a page of r0 to r29; `act` changes the server after the first page of the first read. */
+  const inPages = async (act: (t: Server) => void, tweak = (a: Adapter<Row>) => a) => {
+    let acted = false;
+    const t: Server = setup(
+      {},
+      (a) =>
+        tweak({
+          ...a,
+          capabilities: { ...a.capabilities, maxPageSize: 10 },
+          getRows: async (q, ctx) => {
+            const answer = await a.getRows(q, ctx);
+            if (!acted && ctx?.reason?.kind === "aux" && ctx.reason.op === "materialise") {
+              acted = true;
+              act(t);
+            }
+            return answer;
+          },
+        }),
+      makeRows(30),
+    );
+    await t.drain();
+    t.grid.selectAllMatching();
+    const pending = materialiseSelection(t.grid, { limit: 100 });
+    await t.drain(20);
+    const result = await pending;
+    const rows = result.status === "ready" ? result.rows.map((r) => r.id).sort() : result.status;
+    return {
+      rows,
+      server: t
+        .rows()
+        .map((r) => r.id)
+        .sort(),
+    };
+  };
+  const without = (t: Server, ...gone: string[]) => t.rows().filter((r) => !gone.includes(r.id));
+  const at = (t: Server, id: string): Row => t.rows().find((r) => r.id === id)!;
+  const fresh = (t: Server): Row => ({ ...t.rows()[0]!, id: "new" });
+  it.each<[string, (t: Server) => void]>([
+    [
+      "one goes from the page that was read, one comes behind it",
+      (t) => t.set([...without(t, "r2"), fresh(t)]),
+    ],
+    [
+      "one that was read is behind it now, one came before, one went",
+      (t) => t.set([fresh(t), ...without(t, "r2", "r25"), at(t, "r2")]),
+    ],
+    [
+      "one that was not read is before it now, one went",
+      (t) => t.set([at(t, "r25"), ...without(t, "r2", "r25")]),
+    ],
+    [
+      "the same, and one came behind it, all of it announced",
+      (t) => {
+        const [gone, moved] = [at(t, "r2"), at(t, "r25")];
+        t.set([moved, ...without(t, "r2", "r25"), fresh(t)]);
+        t.patch({ kind: "row-delete", rowId: "r2", row: gone, index: 2 });
+        t.patch({ kind: "row-move", rowId: "r25", fromIndex: 24, toIndex: 0 });
+        t.patch({ kind: "row-insert", rowId: "new", row: fresh(t), index: 29 });
+      },
+    ],
+  ])("T-SL-72 between two pages %s: the rows are read again", async (_name, act) => {
+    const { rows, server } = await inPages(act);
+    expect(rows).toEqual(server);
+  });
+
+  it("T-SL-72 a server that stops before the rows it counts is an error, not a shorter list", async () => {
+    const { rows } = await inPages(
+      () => {},
+      (a) => ({
+        ...a,
+        getRows: async (q, ctx) => {
+          const answer = await a.getRows(q, ctx);
+          const late = q.range.kind === "offset" && q.range.offset > 5;
+          if (ctx?.reason?.kind !== "aux" || !late || !answer.ok || answer.value.kind !== "flat")
+            return answer;
+          return { ok: true, value: { ...answer.value, rows: answer.value.rows.slice(0, 1) } };
+        },
+      }),
+    );
+    expect(rows).toBe("error");
+  });
+
+  it("T-SL-73 a ticked row that came back after the server was asked for it is not pruned", async () => {
+    let asked = 0;
+    const row = makeRows(3)[1]!;
+    const t: Server = setup({}, (a) => ({
+      ...a,
+      getRows: async (q, ctx) => {
+        const answer = await a.getRows(q, ctx);
+        if (ctx?.reason?.kind === "aux" && ctx.reason.op === "materialise") asked += 1;
+        if (asked === 2) {
+          asked += 1;
+          // This answer says that it does not exist; it does by the time it arrives.
+          t.set([...t.rows(), row]);
+          t.patch({ kind: "row-update", rowId: "r1", row, previousRow: row });
+        }
+        return answer;
+      },
+    }));
     await t.drain();
     t.grid.selectRows(["r1", "r2"]);
-    const row = t.rows()[1]!;
-    t.set(t.rows().filter((r) => r !== row));
-    t.hold("materialise");
+    t.set(t.rows().filter((r) => r.id !== "r1"));
     const pruned: string[] = [];
     t.grid.events.selectionPruned.subscribe((e) => pruned.push(...e.ids));
     const pending = materialiseSelection(t.grid, { limit: 100 });
-    await t.drain();
-    t.set([...t.rows(), row]);
-    t.patch({ kind: "row-update", rowId: "r1", row, previousRow: row });
-    await t.drain();
-    t.release("materialise");
     await t.drain();
     expect((await pending).status).toBe("ready");
     expect({ ticked: ids(t.grid), pruned }).toEqual({ ticked: ["r1", "r2"], pruned: [] });

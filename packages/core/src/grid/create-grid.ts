@@ -392,7 +392,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       fetch.invalidate(reason, source);
     },
     countsStale: () => selection.countsStale(),
-    announced: (patch) => selection.announced(patch),
+    announced(patch) {
+      fetch.announced(patch);
+      selection.announced(patch);
+    },
     demand: (reason) => fetch.demand(reason),
   });
 
