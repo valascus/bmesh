@@ -167,7 +167,7 @@ export const reuseProjection = <TRow>(
   return unchanged ? snap : reused;
 };
 
-const NOTHING_EXPANDED: ReadonlySet<string> = new Set();
+const NOTHING_EXPANDED: ReadonlySet<string> = /* @__PURE__ */ new Set();
 
 export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjection<TRow> => {
   const { ctx, cache, query, fetch, heights, detailRowsEnabled } = deps;

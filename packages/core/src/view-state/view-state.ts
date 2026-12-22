@@ -211,7 +211,7 @@ export const encodeViewState = (state: ViewState): string =>
     ...(state.density ? { density: state.density } : {}),
   });
 
-const KNOWN_TOP_LEVEL_KEYS = new Set([
+const KNOWN_TOP_LEVEL_KEYS = /* @__PURE__ */ new Set([
   "version",
   "columns",
   "computedColumns",

@@ -6,7 +6,7 @@ import {
   type CldrVariantRecord,
 } from "./messages";
 
-const pluralRulesCache = new Map<string, Intl.PluralRules>();
+const pluralRulesCache = /* @__PURE__ */ new Map<string, Intl.PluralRules>();
 
 const getPluralRules = (locale: string): Intl.PluralRules => {
   let rules = pluralRulesCache.get(locale);

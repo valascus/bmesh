@@ -38,7 +38,7 @@ export interface BlockCachePolicy {
 }
 
 /** The §7.3 defaults (D-7). */
-export const DEFAULT_BLOCK_CACHE_POLICY: BlockCachePolicy = Object.freeze({
+export const DEFAULT_BLOCK_CACHE_POLICY: BlockCachePolicy = /* @__PURE__ */ Object.freeze({
   blockSize: 50,
   maxBlocks: 100,
   overscanRows: 10,
@@ -54,7 +54,7 @@ export interface ResolveBlockCachePolicyContext {
   readonly maxRowsPerRequest?: number | undefined;
 }
 
-const MIN_ONE: ReadonlySet<keyof BlockCachePolicy> = new Set([
+const MIN_ONE: ReadonlySet<keyof BlockCachePolicy> = /* @__PURE__ */ new Set([
   "blockSize",
   "maxBlocks",
   "maxConcurrent",

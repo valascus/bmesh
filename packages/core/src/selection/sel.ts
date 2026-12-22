@@ -193,8 +193,8 @@ export type SelectionUnion<TRow> =
 // Internals
 // ---------------------------------------------------------------------------------------------
 
-const EMPTY_RULES: ReadonlyMap<PathKey, GroupRule> = new Map();
-const EMPTY_IDS: ReadonlyMap<string, PathKey | null> = new Map();
+const EMPTY_RULES: ReadonlyMap<PathKey, GroupRule> = /* @__PURE__ */ new Map();
+const EMPTY_IDS: ReadonlyMap<string, PathKey | null> = /* @__PURE__ */ new Map();
 
 interface Parts<TRow> {
   base: "none" | "all";
@@ -899,18 +899,18 @@ const deserialize = <TRow>(
   );
 };
 
-const library: SelectionPolicy = Object.freeze({
+const library: SelectionPolicy = /* @__PURE__ */ Object.freeze({
   onQueryChange: "narrow",
   rangeMode: "toggle-to-target",
   groupToggleFromPartial: "select",
 });
-const itemsPage: SelectionPolicy = Object.freeze({
+const itemsPage: SelectionPolicy = /* @__PURE__ */ Object.freeze({
   onQueryChange: "follow",
   rangeMode: "toggle-to-target",
   groupToggleFromPartial: "select",
 });
-const financePane: SelectionPolicy = Object.freeze({
-  onQueryChange: Object.freeze({
+const financePane: SelectionPolicy = /* @__PURE__ */ Object.freeze({
+  onQueryChange: /* @__PURE__ */ Object.freeze({
     filter: "clear",
     params: "clear",
     search: "clear-if-described",
@@ -949,7 +949,7 @@ export const Sel = {
   serialize,
   deserialize,
   /** Council-default policies (master plan §15 OD-1, OD-2, OD-11). */
-  policies: Object.freeze({ library, itemsPage, financePane }),
+  policies: /* @__PURE__ */ Object.freeze({ library, itemsPage, financePane }),
 } as const;
 
 /**

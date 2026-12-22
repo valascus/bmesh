@@ -118,7 +118,7 @@ export const createInteractionHost = <TRow>(api: GridApi<TRow>): InteractionHost
   };
 };
 
-const hosts = new WeakMap<object, InteractionHost<unknown>>();
+const hosts = /* @__PURE__ */ new WeakMap<object, InteractionHost<unknown>>();
 
 /** The interaction host of an api (created on first use; collected with the api). */
 export const interactionOf = <TRow>(api: GridApi<TRow>): InteractionHost<TRow> => {

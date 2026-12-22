@@ -47,7 +47,7 @@ interface RangeModel {
   spans: readonly RangeSpan[];
 }
 
-const visibleIdsByLayout = new WeakMap<object, readonly string[]>();
+const visibleIdsByLayout = /* @__PURE__ */ new WeakMap<object, readonly string[]>();
 
 /** Visible column ids in pane order (start, main, end), memoised per layout object. */
 export const visibleColumnIdsOf = <TRow>(layout: ColumnLayoutState<TRow>): readonly string[] => {
@@ -64,7 +64,7 @@ export const visibleColumnIdsOf = <TRow>(layout: ColumnLayoutState<TRow>): reado
   return ids;
 };
 
-const rangeModels = new WeakMap<object, RangeModel | null>();
+const rangeModels = /* @__PURE__ */ new WeakMap<object, RangeModel | null>();
 
 const rangeModelOf = <TRow>(snapshot: GridSnapshot<TRow>): RangeModel | null => {
   const selection = snapshot.selection;

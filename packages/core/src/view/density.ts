@@ -58,7 +58,10 @@ export interface DensityHost {
   applyLook(look: Partial<LookValue>): AdapterResult<void>;
 }
 
-export const DEFAULT_LOOK: LookValue = Object.freeze({ banded: false, lines: "horizontal" });
+export const DEFAULT_LOOK: LookValue = /* @__PURE__ */ Object.freeze({
+  banded: false,
+  lines: "horizontal",
+});
 
 const LINES: readonly LookLines[] = ["horizontal", "all", "none"];
 
@@ -191,7 +194,7 @@ export const createDensityHost = <TRow>(api: GridApi<TRow>): DensityHost => {
   };
 };
 
-const hosts = new WeakMap<object, DensityHost>();
+const hosts = /* @__PURE__ */ new WeakMap<object, DensityHost>();
 
 /** The density/look host of an api (created on first use; collected with the api). */
 export const densityOf = <TRow>(api: GridApi<TRow>): DensityHost => {

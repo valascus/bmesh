@@ -246,7 +246,7 @@ export const createEditSeams = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow
   };
 };
 
-const seams = new WeakMap<object, EditSeamsRuntime<unknown>>();
+const seams = /* @__PURE__ */ new WeakMap<object, EditSeamsRuntime<unknown>>();
 
 /** The edit seams of an api (created on first use; collected with the api). */
 export const editSeamsOf = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow> => {

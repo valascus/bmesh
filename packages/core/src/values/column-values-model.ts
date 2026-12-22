@@ -42,9 +42,13 @@ export interface ResolvedColumnValues<TRow> {
 }
 
 /** Column types searched by default (master plan §8.2: text, custom, progress). */
-const DEFAULT_SEARCHABLE_TYPES: ReadonlySet<string> = new Set(["string", "custom", "progress"]);
+const DEFAULT_SEARCHABLE_TYPES: ReadonlySet<string> = /* @__PURE__ */ new Set([
+  "string",
+  "custom",
+  "progress",
+]);
 /** Column types whose string values sort as exact decimals (money, INV-10). */
-const DECIMAL_TYPES: ReadonlySet<string> = new Set(["currency", "money"]);
+const DECIMAL_TYPES: ReadonlySet<string> = /* @__PURE__ */ new Set(["currency", "money"]);
 
 const toSortKey = (value: unknown, decimal: boolean): SortKey => {
   if (value == null || value === "") return null;

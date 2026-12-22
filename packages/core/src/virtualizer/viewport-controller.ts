@@ -115,7 +115,7 @@ const sameOverrides = (a: ReadonlyMap<number, number>, b: ReadonlyMap<number, nu
   return true;
 };
 
-const EMPTY_OVERRIDES: ReadonlyMap<number, number> = new Map();
+const EMPTY_OVERRIDES: ReadonlyMap<number, number> = /* @__PURE__ */ new Map();
 
 export const createViewportController = <TRow>(
   deps: ViewportControllerDeps<TRow>,

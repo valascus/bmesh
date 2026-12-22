@@ -81,9 +81,9 @@ export interface GeometryHost<TElement = unknown> extends GridGeometryApi<TEleme
   listenerCount(): number;
 }
 
-const ZERO_RECT: GridRect = Object.freeze({ x: 0, y: 0, width: 0, height: 0 });
+const ZERO_RECT: GridRect = /* @__PURE__ */ Object.freeze({ x: 0, y: 0, width: 0, height: 0 });
 
-const EMPTY_MEASUREMENTS: GeometryMeasurements = Object.freeze({
+const EMPTY_MEASUREMENTS: GeometryMeasurements = /* @__PURE__ */ Object.freeze({
   header: ZERO_RECT,
   body: ZERO_RECT,
   footer: undefined,
@@ -245,7 +245,7 @@ export const createGeometryHost = <TRow, TElement = unknown>(
   };
 };
 
-const hosts = new WeakMap<object, GeometryHost<unknown>>();
+const hosts = /* @__PURE__ */ new WeakMap<object, GeometryHost<unknown>>();
 
 /** The geometry host of an api (created on first use; collected with the api). */
 export const geometryOf = <TRow, TElement = unknown>(

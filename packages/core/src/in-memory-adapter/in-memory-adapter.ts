@@ -82,7 +82,7 @@ interface PaginatedRows<TItem> {
   prevCursor?: string;
 }
 
-const supportedExportFormats = new Set<ExportFormat>(["csv"]);
+const supportedExportFormats = /* @__PURE__ */ new Set<ExportFormat>(["csv"]);
 
 const mergeCapabilities = (
   defaults: AdapterCapabilities,

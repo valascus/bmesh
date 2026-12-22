@@ -8,7 +8,7 @@ import type { NormalizedColumn, FormatContext } from "./column-overlay";
  * Each grid owns one cache (`createIntlFormatterCache`), so a locale switch in one grid never
  * drops another grid's formatters (T-FD-12). Calls without a cache use the module-level one.
  */
-const EMPTY_OPTIONS: Readonly<Record<string, never>> = Object.freeze({});
+const EMPTY_OPTIONS: Readonly<Record<string, never>> = /* @__PURE__ */ Object.freeze({});
 
 export interface IntlFormatterCache {
   numbers: WeakMap<object, Map<string, Intl.NumberFormat>>;
@@ -29,7 +29,7 @@ export const createIntlFormatterCache = (): IntlFormatterCache => {
   return cache;
 };
 
-const sharedCache = createIntlFormatterCache();
+const sharedCache = /* @__PURE__ */ createIntlFormatterCache();
 
 /**
  * Drop the cached Intl formatters of the module-level cache (the one used when no per-grid cache

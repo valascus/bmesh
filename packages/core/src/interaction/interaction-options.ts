@@ -55,22 +55,23 @@ export interface ResolvedInteractionOptions<TRow> {
 }
 
 /** D-22 library defaults. */
-export const DEFAULT_INTERACTION_OPTIONS: ResolvedInteractionOptions<never> = Object.freeze({
-  rowClick: "replace",
-  contextMenuSelection: "preserve",
-  escape: "clear-range",
-  selectionColumn: Object.freeze({
-    enabled: false,
-    header: "checkbox",
-    width: undefined,
-    pin: "start",
-  }),
-  rangeLimit: 1000,
-  isRowSelectable: undefined,
-  isRowLocked: undefined,
-  rowName: undefined,
-  interactiveSelector: DEFAULT_INTERACTIVE_SELECTOR,
-}) as ResolvedInteractionOptions<never>;
+export const DEFAULT_INTERACTION_OPTIONS: ResolvedInteractionOptions<never> =
+  /* @__PURE__ */ Object.freeze({
+    rowClick: "replace",
+    contextMenuSelection: "preserve",
+    escape: "clear-range",
+    selectionColumn: Object.freeze({
+      enabled: false,
+      header: "checkbox",
+      width: undefined,
+      pin: "start",
+    }),
+    rangeLimit: 1000,
+    isRowSelectable: undefined,
+    isRowLocked: undefined,
+    rowName: undefined,
+    interactiveSelector: DEFAULT_INTERACTIVE_SELECTOR,
+  }) as ResolvedInteractionOptions<never>;
 
 /** Applies the D-22 defaults to a (possibly partial or absent) option object. Pure. */
 export const resolveInteractionOptions = <TRow>(

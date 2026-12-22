@@ -122,7 +122,10 @@ export interface FormatMoneyOptions {
   readonly scales?: Readonly<Record<string, number>>;
 }
 
-const separatorCache = new Map<string, { integer: Intl.NumberFormat; decimal: string }>();
+const separatorCache = /* @__PURE__ */ new Map<
+  string,
+  { integer: Intl.NumberFormat; decimal: string }
+>();
 
 const localeFormat = (locale: string): { integer: Intl.NumberFormat; decimal: string } => {
   let entry = separatorCache.get(locale);

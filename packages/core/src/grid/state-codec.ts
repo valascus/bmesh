@@ -34,9 +34,8 @@ const ALL_STATE_FIELDS: readonly StateFieldKey[] = [
 ];
 
 /** Default projection: the view subset, excluding `selection` and `expandedDetail`. */
-export const DEFAULT_STATE_PROJECTION: readonly StateFieldKey[] = ALL_STATE_FIELDS.filter(
-  (key) => key !== "selection" && key !== "expandedDetail",
-);
+export const DEFAULT_STATE_PROJECTION: readonly StateFieldKey[] =
+  /* @__PURE__ */ ALL_STATE_FIELDS.filter((key) => key !== "selection" && key !== "expandedDetail");
 
 export interface SerializeStateOptions {
   /** Field keys to include. When set, only these top-level keys are serialized. */

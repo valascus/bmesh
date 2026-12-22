@@ -157,4 +157,6 @@ export const defaultMessages = {
 
 export type BMeshMessageKey = keyof typeof defaultMessages;
 
-export const BMESH_MESSAGE_KEYS = Object.keys(defaultMessages) as readonly BMeshMessageKey[];
+export const BMESH_MESSAGE_KEYS = /* @__PURE__ */ Object.keys(
+  defaultMessages,
+) as readonly BMeshMessageKey[];
