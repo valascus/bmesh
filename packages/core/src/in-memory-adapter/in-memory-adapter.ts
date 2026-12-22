@@ -330,12 +330,12 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     const steps = isFlat ? structuralSteps(previousById, next, this.#getRowId) : undefined;
     // Or most rows went to another place: the view is read again.
     if (!steps) {
-      this.#newView(this.#view.key);
-      for (const observer of this.#observers) observer.onInvalidate?.("The view changed.");
+      this.#newView();
+      for (const observer of this.#observers) observer.onInvalidate?.();
       return [];
     }
     this.#view.steps.push(...steps);
-    if (this.#view.steps.length > MAX_STEPS) this.#newView(this.#view.key);
+    if (this.#view.steps.length > MAX_STEPS) this.#newView();
     const { columns } = this.#sourceOf(query);
     const patches = [...changedCells(previousById, next, columns, this.#getRowId), ...steps];
 
@@ -632,7 +632,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   }
 
   /** From here on the steps are about another view: no cursor of before can follow them. */
-  #newView(key: string): void {
+  #newView(key = this.#view.key): void {
     const { first, steps } = this.#view;
     this.#view = { key, first: first + steps.length + 1, steps: [] };
   }
@@ -671,7 +671,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       if (place === undefined) {
         // Rows would be skipped or come twice: the grid starts again.
         if (cursor && isView) for (const o of this.#observers) o.onInvalidate?.();
-        return err(gridError("adapter", "The cursor is malformed, or of rows that changed."));
+        return err(gridError("adapter", "Malformed or outdated cursor."));
       }
       position = place;
     }

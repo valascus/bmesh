@@ -183,7 +183,7 @@ const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> 
   const { live } = channel;
   const api = createGrid<TRow>({
     ...gridOptions,
-    ...(live ? { live } : {}),
+    ...(live && { live }),
     // Also for `selection: undefined`: a grid of this hook always selects.
     selection: gridOptions.selection ?? scopedSelection(options.selectionPolicy),
     enabled: false,

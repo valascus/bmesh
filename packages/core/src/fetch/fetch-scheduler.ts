@@ -241,8 +241,6 @@ export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
    * `reset`: clears the current key's blocks.
    */
   refresh(mode?: "revalidate" | "reset", reason?: FetchReason): void;
-  /** The next issue number, for a live patch that waits. */
-  stamp(): number;
   /** Drops what is on its way; the next plan asks for what is still missing. */
   askAgain(): void;
   /** `api.retry()` (INV-15): re-requests the errored blocks of the window on the next plan. */
@@ -653,8 +651,10 @@ export const createFetchScheduler = <TRow>(
   /** Runs what arrived during the last refresh or invalidate, once that one is done. */
   const runQueuedRestart = (): boolean => {
     const run = queuedRestart;
-    if (!run) checkSettled();
-    if (!run || restarting()) return false;
+    if (!run || restarting()) {
+      checkSettled();
+      return false;
+    }
     queuedRestart = undefined;
     run();
     return true;
@@ -1422,7 +1422,6 @@ export const createFetchScheduler = <TRow>(
     patchRow,
     applyStructural,
     outdateViews: () => outdateViews(),
-    stamp: flights.stamp,
     askAgain() {
       flights.drop([...flights.all]);
       schedulePlan();

@@ -18,7 +18,7 @@ import type { OffsetRange } from "../adapter/query";
 import type { ReadIds } from "../live/live-model";
 import type { SelectionIdRef } from "./sel";
 import {
-  NO_SELECTION,
+  noSelectionError,
   peekSelectionHost,
   rowsChanged,
   selectionHostOf,
@@ -484,7 +484,7 @@ export const selectRange = async <TRow>(
   const host = peekSelectionHost(api);
   if (!host) {
     api.selectRows([rowId]); // says once that there is no selection
-    return failed(gridError("validation", NO_SELECTION));
+    return failed(noSelectionError());
   }
   const toggles = api.getSelectionPolicy().rangeMode === "toggle-to-target";
   const on = !toggles || !api.isRowSelected(rowId);

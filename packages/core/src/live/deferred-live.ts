@@ -112,6 +112,9 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   let mode = options.mode;
   let controlled = false;
 
+  let stamps = 0;
+  /** Numbers requests, when they reach the adapter, and patches, when they come. */
+  const stamp = (): number => (stamps += 1);
   let waiting = nothing<TRow>();
   /** What a refresh, an `applyPending` or a newer list is reading; kept until it has landed. */
   let taken: Waiting<TRow> | undefined;
@@ -205,7 +208,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   };
 
   // ─── What waits ──────────────────────────────────────────────────────────────
-  const wait = (patch: LivePatch<TRow>, issued = fetch.stamp(), to = waiting): void => {
+  const wait = (patch: LivePatch<TRow>, issued = stamp(), to = waiting): void => {
     if (isPositional(patch)) {
       if (to === waiting && !taken && !query.isGrouped() && !follows(patch)) certain = false;
       if (patch.kind === "row-delete") to.gone.add(patch.rowId);
@@ -430,11 +433,11 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         waiting.log = [];
         waiting.gone.clear();
         certain = true;
-        clearedAt = fetch.stamp();
+        clearedAt = stamp();
         publish();
       }
       at = frame;
-      readAt = fetch.stamp();
+      readAt = stamp();
       logged = flat ? waiting.log.length : 0;
       if (logged === 0) return range;
       const { from, to } = toServer(

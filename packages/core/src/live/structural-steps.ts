@@ -11,7 +11,7 @@ import type { Patch } from "./patch";
 export const outOfOrder = (values: readonly number[]): ReadonlySet<number> => {
   /** For each length, where the run of that length with the lowest end stops. */
   const ends: number[] = [];
-  const before: number[] = [];
+  const before: (number | undefined)[] = [];
   values.forEach((value, i) => {
     let low = 0;
     let high = ends.length;
@@ -20,11 +20,11 @@ export const outOfOrder = (values: readonly number[]): ReadonlySet<number> => {
       if (values[ends[middle]!]! < value) low = middle + 1;
       else high = middle;
     }
-    before.push(ends[low - 1] ?? -1);
+    before.push(ends[low - 1]);
     ends[low] = i;
   });
   const out = new Set(values.keys());
-  for (let i = ends.at(-1) ?? -1; i >= 0; i = before[i]!) out.delete(i);
+  for (let i = ends.at(-1); i !== undefined; i = before[i]) out.delete(i);
   return out;
 };
 
@@ -42,13 +42,12 @@ export const structuralSteps = <TRow>(
   const next = new Set(nextIds);
   /** The rows that stay, with their places once the deleted ones are out. */
   const places = new Map<string, number>();
-  for (const rowId of previous.keys()) if (next.has(rowId)) places.set(rowId, places.size);
+  [...previous].forEach(([rowId, row], index) => {
+    if (next.has(rowId)) places.set(rowId, places.size);
+    else steps.push({ kind: "row-delete", rowId, row, index });
+  });
   // From the end, so that no delete changes the index of the ones that follow.
-  let index = previous.size;
-  for (const [rowId, row] of [...previous].reverse()) {
-    index -= 1;
-    if (!next.has(rowId)) steps.push({ kind: "row-delete", rowId, row, index });
-  }
+  steps.reverse();
 
   // Each row that changed its order goes right behind the one it follows now, the first one first.
   // The list is one of numbers, the old places: a search in it is quick.

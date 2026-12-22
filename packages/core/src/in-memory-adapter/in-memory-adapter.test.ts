@@ -860,7 +860,6 @@ describe("InMemoryAdapter", () => {
     adapter.setData([{ ...rows[0]!, amount: 26 }, rows[1]!, rows[2]!]);
 
     expect(onInvalidate).toHaveBeenCalledTimes(1);
-    expect(onInvalidate).toHaveBeenCalledWith("The view changed.");
     expect(onPatches).not.toHaveBeenCalled();
     expect(patches).toEqual([]);
   });
