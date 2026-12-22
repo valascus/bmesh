@@ -33,6 +33,7 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
   const ctx = {
     adapter: () => adapter,
     capabilities: () => adapter.capabilities,
+    schema: () => adapter.columns,
     getRowId: (r: Row) => r.id,
     scheduler,
     diagnostics: createDiagnostics(),

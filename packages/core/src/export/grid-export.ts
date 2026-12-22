@@ -42,7 +42,7 @@ export const createGridExport = <TRow>(deps: GridExportDeps<TRow>): GridExport<T
 
   const formatRowForExport = (row: TRow): readonly string[] => {
     const rowId = ctx.getRowId(row);
-    return extractExportColumns(ctx.adapter().columns).map((column) =>
+    return extractExportColumns(ctx.schema()).map((column) =>
       deps.formattedCellValue(rowId, column.id),
     );
   };
@@ -61,7 +61,7 @@ export const createGridExport = <TRow>(deps: GridExportDeps<TRow>): GridExport<T
 
         const currentAdapter = ctx.adapter();
         const scope = opts.scope ?? "all-filtered";
-        const exportColumns = extractExportColumns(currentAdapter.columns);
+        const exportColumns = extractExportColumns(ctx.schema());
         const header = exportColumns.map(extractColumnHeader);
         const values = opts.values ?? "raw";
 

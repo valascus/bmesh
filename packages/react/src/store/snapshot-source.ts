@@ -9,8 +9,8 @@
  * - groups: notified when the group render row for a path key changes identity;
  * - scroll: notified when `viewport.scrollTop/scrollLeft` change.
  *
- * Facets that land in later phases report documented defaults: `search` undefined, `filterSlots`
- * `{}`, `totals` undefined, `live` `{ mode: "auto", pending: 0 }`, `openRowId` undefined, `drafts`
+ * Facets that land in later phases report documented defaults:
+ * `totals` undefined, `live` `{ mode: "auto", pending: 0 }`, `openRowId` undefined, `drafts`
  * empty, `keepOnTopIds` `[]`, `density` from the snapshot row height, `look` banded/horizontal.
  * Row state: `open` false, `editing` false, `band` "data".
  *
@@ -165,9 +165,9 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
         expandedGroups: state.expandedGroups,
         expandedDetail: state.expandedDetail,
       }),
-      search: undefined,
+      search: stable("search", api.getSearch()),
       effectiveFilter: stable("filter", state.filter),
-      filterSlots: EMPTY_SLOTS,
+      filterSlots: api.getFilterSlots(),
       density: stable("density", { rowHeight: snapshot.viewport.rowHeight }),
       look: DEFAULT_LOOK,
       totals: undefined,
@@ -320,7 +320,6 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   };
 };
 
-const EMPTY_SLOTS = /* @__PURE__ */ Object.freeze({}) as Readonly<Record<string, never>>;
 const DEFAULT_LOOK = /* @__PURE__ */ Object.freeze({ banded: false, lines: "horizontal" as const });
 const DEFAULT_LIVE = /* @__PURE__ */ Object.freeze({ mode: "auto" as const, pending: 0 });
 const NO_IDS: readonly string[] = /* @__PURE__ */ Object.freeze([]);

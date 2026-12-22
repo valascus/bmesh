@@ -538,6 +538,15 @@ export type {
   EditSeamsRuntime,
   EditTrigger,
 } from "./editing/edit-seams";
+export { querySurface } from "./query/query-surface";
+export type { QuerySurfaceOptions } from "./query/query-surface";
+export type {
+  ComputedColumnDef,
+  FilterSlots,
+  QueryParams,
+  QuerySurfaceApi,
+  QuerySurfaceModel,
+} from "./query/query-surface-model";
 export { childRows } from "./rows/child-rows";
 export type { ChildRowsOptions } from "./rows/child-rows";
 export type { ChildRowsApi, ChildRowsModel, ChildRowsState } from "./rows/child-rows-model";

@@ -79,13 +79,13 @@ export const createApplyState = <TRow>(
   const validateApplyState = (state: GridState<TRow>): AdapterResult<void> => {
     const groupValidation = validateGroupBy(
       state.groupBy,
-      ctx.adapter().columns,
+      ctx.schema(),
       ctx.capabilities().grouping,
     );
     if (!groupValidation.ok) return groupValidation;
     const aggregationValidation = validateAggregations(
       state.aggregations,
-      ctx.adapter().columns,
+      ctx.schema(),
       ctx.capabilities().aggregations,
     );
     if (!aggregationValidation.ok) return aggregationValidation;
@@ -94,7 +94,7 @@ export const createApplyState = <TRow>(
     // the selection instead (`resolveRestored` below). `setSelection` remains a hard validation
     // reject because it is programmatic misuse.
     const refs = extractStateRefs(state);
-    const verify = columns.normalizeFor(ctx.adapter().columns, refs);
+    const verify = columns.normalizeFor(ctx.schema(), refs);
     if (!verify.ok) return err(verify.error);
     const known = columns.knownIds();
     const unknown = (id: string): AdapterResult<void> =>
@@ -219,6 +219,12 @@ export const createApplyState = <TRow>(
       capabilities: ctx.capabilities(),
     });
     if (!processed.ok) return processed;
+    // The slots, search and params are not part of a state: they stay as they are.
+    const resolved = query.resolve(
+      viewFacets({ ...effectiveState, filter: processed.value.filter }),
+      { hidden: effectiveState.columns.hidden },
+    );
+    if (!resolved.ok) return resolved;
     const previousSort = query.desired().sort;
     const previousGroupBy = query.desired().groupBy;
     const previousAggregations = query.desired().aggregations;
@@ -229,7 +235,7 @@ export const createApplyState = <TRow>(
     const commit = query.assign({
       programmaticFilter: effectiveState.filter,
       columnFilters: processed.value.columnFilters,
-      viewQuery: viewFacets({ ...effectiveState, filter: processed.value.filter }),
+      ...resolved.value,
     });
     const nextColumnFilters: ColumnFiltersState | undefined = processed.value.columnFilters;
     const previousExpansion = groupTree.assign({

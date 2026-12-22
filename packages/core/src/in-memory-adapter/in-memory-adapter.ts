@@ -14,7 +14,7 @@ import {
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { ExportRequest } from "../adapter/export-request";
 import type { AggregateValue } from "../aggregates/aggregates";
-import type { Query, Range, SearchSpec, SortClause } from "../adapter/query";
+import type { ComputedColumnRequest, Query, Range, SearchSpec, SortClause } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
 import { evaluateFilter, validateFilter } from "../filtering/evaluate-filter";
 import { aggregateRows } from "../grouping/aggregate";
@@ -25,6 +25,7 @@ import { diffRows } from "./diff-rows";
 import { exportCsv } from "./export-csv";
 import { validateAggregations, validateGroupBy } from "../grid/group-validation";
 import { canonicalQueryKey } from "../query/canonical-key";
+import { computedColumnDef } from "../query/computed-column-def";
 import {
   createColumnValuesModel,
   createSearchPredicate,
@@ -58,6 +59,21 @@ export interface InMemoryAdapterOptions<TRow> {
    * `GroupRow.children`, the shape of servers that answer with the whole tree at once.
    */
   groupChildren?: "paged" | "inline";
+  /**
+   * The value of a computed column (`Query.computedColumns`) for one row. The rows of an answer carry
+   * it under the column id, and filters, sorting, search, totals and export use it. Money is a
+   * decimal string (INV-10; see `parseDecimal`), and a date what the column's `dateFormat` reads.
+   * A computed column with a `valueGetter` of its own is not asked for. Without this the adapter
+   * declares no `computedColumns` capability.
+   */
+  evaluateComputed?: (column: ComputedColumnRequest, row: TRow) => unknown;
+}
+
+/** The rows and columns a query reads: the adapter's own, plus its computed columns. */
+interface Source<TRow> {
+  readonly rows: readonly TRow[];
+  readonly columns: readonly ColumnDef<TRow>[];
+  readonly values: ColumnValuesModel<TRow>;
 }
 
 interface MaterializedRows<TRow> {
@@ -114,7 +130,13 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
 
   readonly columns: readonly ColumnDef<TRow>[];
 
+  /** Answers at once: the grid does not debounce a search. */
+  readonly local = true;
+
   #rows: readonly TRow[];
+  readonly #evaluate: InMemoryAdapterOptions<TRow>["evaluateComputed"];
+  /** The source of the last query with computed columns: its rows keep their identity. */
+  #computed: { key: string; version: number; source: Source<TRow> } | undefined;
   #lastQuery: Query<TRow> | undefined;
   #lastViewIds: readonly string[] | undefined;
   /** Bumped on every change to `#rows`; cached views are only valid for their own version. */
@@ -139,6 +161,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     this.#nullSortPolicy = options.nullSortPolicy ?? "nulls-last";
     this.#inlineGroupChildren = options.groupChildren === "inline";
     this.#values = createColumnValuesModel(this.columns);
+    this.#evaluate = options.evaluateComputed;
     const defaults = defaultInMemoryCapabilities(options.pagination);
     this.capabilities = mergeCapabilities(
       {
@@ -149,6 +172,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         },
         aggregations: { ...defaults.aggregations, byDimension: true, totalsDelivery: "inline" },
         search: { fields: "any" },
+        ...(options.evaluateComputed ? { computedColumns: true } : {}),
       },
       options.capabilities,
     );
@@ -286,12 +310,13 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   }
 
   setData(nextRows: readonly TRow[]): readonly Patch<TRow>[] {
-    const previousRows = this.#rows;
-    const dataPatches = [...diffRows(previousRows, nextRows, this.columns, this.#getRowId)];
-    let patches: Patch<TRow>[] = dataPatches;
+    const previousRows = this.#sourceOf(this.#lastQuery).rows;
     this.#rows = [...nextRows];
     this.#dataVersion++;
     this.#materializeCache = [];
+    const next = this.#sourceOf(this.#lastQuery);
+    const dataPatches = [...diffRows(previousRows, next.rows, next.columns, this.#getRowId)];
+    let patches: Patch<TRow>[] = dataPatches;
 
     if (this.#lastQuery) {
       if (this.#lastQuery.groupBy?.length) {
@@ -345,7 +370,6 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     const query: Query<TRow> = {
       range: this.#fullRange(),
       ...viewFacets(request),
-      ...(request.search !== undefined ? { search: request.search } : {}),
     };
 
     const materialized = this.#materialize(query);
@@ -371,7 +395,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       ? [...this.#pinnedTop, ...rows, ...this.#pinnedBottom]
       : rows;
 
-    return ok(exportCsv(exportRows, this.columns));
+    return ok(exportCsv(exportRows, this.#sourceOf(query).columns));
   }
 
   #fullRange(): Range {
@@ -410,8 +434,40 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     return rows.filter((row) => !excluded.has(this.#getRowId(row)));
   }
 
+  /** The rows and columns of a query: the adapter's own unless it asks for computed columns. */
+  #sourceOf(query: Query<TRow> | undefined): Source<TRow> {
+    const evaluate = this.#evaluate;
+    const requests = query?.computedColumns?.filter(({ id, expression }) => {
+      const own = this.#values.get(id)?.column;
+      return !own?.valueGetter || own.source?.expression !== expression;
+    });
+    if (!evaluate || !requests?.length) {
+      return { rows: this.#rows, columns: this.columns, values: this.#values };
+    }
+    const key = JSON.stringify(requests);
+    if (this.#computed?.key !== key || this.#computed.version !== this.#dataVersion) {
+      const defs = new Map(
+        requests.map((r) => [r.id, computedColumnDef(r, this.#values.get(r.id)?.column)]),
+      );
+      const columns = this.columns.map((column) => {
+        const def = defs.get(column.id);
+        defs.delete(column.id);
+        return def ?? column;
+      });
+      columns.push(...defs.values());
+      const rows = this.#rows.map((row) => ({
+        ...row,
+        ...Object.fromEntries(requests.map((request) => [request.id, evaluate(request, row)])),
+      }));
+      const source = { rows, columns, values: createColumnValuesModel(columns) };
+      this.#computed = { key, version: this.#dataVersion, source };
+    }
+    return this.#computed.source;
+  }
+
   #materialize(query: Query<TRow>): AdapterResult<MaterializedRows<TRow>> {
-    const validation = this.#validateQuery(query);
+    const source = this.#sourceOf(query);
+    const validation = this.#validateQuery(query, source);
     if (!validation.ok) {
       return validation;
     }
@@ -428,25 +484,26 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       }
     }
 
+    const { columns } = source;
     let rows: readonly TRow[] =
       query.filter === undefined
-        ? this.#rows
-        : this.#rows.filter((row) =>
+        ? source.rows
+        : source.rows.filter((row) =>
             evaluateFilter(query.filter, row, {
-              columns: this.columns,
+              columns,
               capabilities: this.capabilities,
               getRowId: this.#getRowId,
             }),
           );
-    const search = this.#searchPredicate(query.search);
+    const search = this.#searchPredicate(query.search, source);
     if (search) rows = rows.filter(search);
-    rows = query.sort?.length ? this.#sortRows(rows, query.sort) : rows;
+    rows = query.sort?.length ? this.#sortRows(rows, query.sort, source) : rows;
     const groupedRows = query.groupBy?.length
-      ? groupRows(rows, query.groupBy, query.aggregations, this.columns)
+      ? groupRows(rows, query.groupBy, query.aggregations, columns)
       : [];
     const value: MaterializedRows<TRow> = { rows, groupedRows };
     if (query.aggregations?.length) {
-      value.aggregates = aggregateRows(rows, query.aggregations, this.columns) as Readonly<
+      value.aggregates = aggregateRows(rows, query.aggregations, columns) as Readonly<
         Record<string, AggregateValue>
       >;
     }
@@ -480,11 +537,14 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
    * Case-insensitive substring over the query's fields (master plan §8.2, OD-13). The adapter has
    * no notion of visibility: hidden searchable columns are searched when the query names them.
    */
-  #searchPredicate(search: SearchSpec | undefined): ((row: TRow) => boolean) | undefined {
+  #searchPredicate(
+    search: SearchSpec | undefined,
+    { values }: Source<TRow>,
+  ): ((row: TRow) => boolean) | undefined {
     const active = this.#activeSearch(search);
     if (!active) return undefined;
     const fields = active.fields.flatMap((field) => {
-      const searchText = this.#values.get(field)?.searchText;
+      const searchText = values.get(field)?.searchText;
       return searchText ? [searchText] : [];
     });
     return createSearchPredicate(active.text, fields);
@@ -500,10 +560,13 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
    * (rows, sort) (RK-16); nulls per `SortClause.nulls`, default last in both directions; ties by
    * row id (master plan §8.1.4, D-23).
    */
-  #sortRows(rows: readonly TRow[], sort: readonly SortClause<TRow>[] = []): readonly TRow[] {
-    if (sort.length === 0) return rows;
+  #sortRows(
+    rows: readonly TRow[],
+    sort: readonly SortClause<TRow>[],
+    { values }: Source<TRow>,
+  ): readonly TRow[] {
     const clauses = sort.map((clause): ResolvedSortClause<TRow> => {
-      const sortValue = this.#values.get(clause.field)
+      const sortValue = values.get(clause.field)
         ?.sortValue as ResolvedSortClause<TRow>["sortValue"];
       const nulls =
         this.#nullSortPolicy === "nulls-last-asc"
@@ -556,9 +619,13 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     return ok(response);
   }
 
-  #validateQuery(query: Query<TRow>): AdapterResult<void> {
+  #validateQuery(query: Query<TRow>, { columns, values }: Source<TRow>): AdapterResult<void> {
+    const unknown = query.computedColumns?.find(({ id }) => !values.get(id));
+    if (unknown) {
+      return err(gridError("validation", `Computed column "${unknown.id}" is not supported.`));
+    }
     const filterValidation = validateFilter(query.filter, {
-      columns: this.columns,
+      columns,
       capabilities: this.capabilities,
     });
     if (!filterValidation.ok) {
@@ -573,7 +640,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         return err(gridError("validation", "Multi-sort is not supported by this adapter."));
       }
       for (const clause of query.sort) {
-        if (!this.#values.get(clause.field)?.sortValue) {
+        if (!values.get(clause.field)?.sortValue) {
           return err(gridError("validation", `Unknown sort field "${clause.field}".`));
         }
         if (clause.nulls === "first" && this.capabilities.sorting.nulls === "db-default") {
@@ -589,7 +656,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         return err(gridError("validation", "Search is not supported by this adapter."));
       }
       for (const field of search.fields) {
-        const resolved = this.#values.get(field);
+        const resolved = values.get(field);
         if (!resolved) {
           return err(gridError("validation", `Unknown search field "${field}".`));
         }
@@ -602,7 +669,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       }
     }
 
-    const { columns, capabilities } = this;
+    const { capabilities } = this;
     const groupValidation = validateGroupBy(query.groupBy, columns, capabilities.grouping);
     if (!groupValidation.ok) return groupValidation;
 
@@ -621,7 +688,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
           }
           const dimensions = typeof aggregation.by === "string" ? [aggregation.by] : aggregation.by;
           for (const dimension of dimensions) {
-            if (!this.#values.get(dimension)) {
+            if (!values.get(dimension)) {
               return err(gridError("validation", `Unknown aggregation dimension "${dimension}".`));
             }
           }

@@ -23,6 +23,8 @@ import type {
 import type { FetchReason, QueryFacet } from "../../diagnostics/fetch-reason";
 import type { Block, BlockState } from "../../fetch/block-cache";
 import type { ColumnFiltersState } from "../../filtering/column-filter-model";
+import type { ColumnDef } from "../../columns/column-def";
+import type { SurfaceState } from "../../query/query-surface-model";
 import type { ExpansionDefault } from "../../group-tree/group-tree";
 import type { GroupScopePart } from "../../grouping/group-rows";
 import type { LastChange, Patch } from "../../live/patch";
@@ -69,6 +71,8 @@ export interface GridContext<TRow> {
   /** Never capture the result: P0's `setAdapter` swaps it in place. */
   adapter(): Adapter<TRow>;
   capabilities(): AdapterCapabilities;
+  /** The adapter's columns, with the computed columns of the query surface. */
+  schema(): readonly ColumnDef<TRow>[];
   readonly getRowId: (row: TRow) => string;
   readonly scheduler: Scheduler;
   readonly diagnostics: DiagnosticsController;
@@ -112,6 +116,8 @@ export interface SetViewQueryInput<TRow> {
   sort?: readonly SortClause<TRow>[] | undefined;
   groupBy?: readonly GroupClause<TRow>[] | undefined;
   aggregations?: readonly AggregationClause<TRow>[] | undefined;
+  /** The filter slots, search and params (`query/query-surface.ts`). */
+  surface?: SurfaceState<TRow>;
   hasProgrammaticFilter?: boolean;
   hasColumnFilters?: boolean;
   hasSort?: boolean;

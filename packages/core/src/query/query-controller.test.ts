@@ -40,6 +40,7 @@ const setup = (filterDebounceMs = 150) => {
   const ctx: GridContext<Row> = {
     adapter: () => adapter,
     capabilities: () => adapter.capabilities,
+    schema: () => adapter.columns,
     getRowId: (r) => r.id,
     scheduler,
     diagnostics,
@@ -193,6 +194,7 @@ describe("query controller (P1 b2)", () => {
       programmaticFilter: undefined,
       columnFilters: undefined,
       viewQuery: { sort: [{ field: "amount", direction: "desc" }] },
+      facets: {},
     });
     expect(result.facets).toEqual(["sort"]);
     expect(result.prevKey).not.toBe(result.nextKey);
