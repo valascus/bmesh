@@ -4,23 +4,64 @@
  */
 import type { Item, Server } from "../fetch/soak.harness";
 import type { GridApi } from "../grid/grid-api";
-import { encodePathKey } from "../group-tree/path-key";
+import { decodePathKey, encodePathKey } from "../group-tree/path-key";
 import { createRowStateChannel } from "../store/row-state";
-import { Sel, type SelectionPolicy, type SelectionQueryMode } from "./sel";
+import {
+  Sel,
+  type SelectionPolicy,
+  type SelectionQueryMode,
+  type SerializedSelection,
+} from "./sel";
+import { peekSelectionHost } from "./selection-host";
 
 type Path = readonly (string | null)[];
 const covers = (group: Path, path: Path): boolean =>
   group.length <= path.length && group.every((key, i) => key === path[i]);
+
+/** The model at the time of a `getState()`. */
+export interface SavedModel {
+  readonly base: boolean;
+  readonly groups: readonly { path: Path; on: boolean }[];
+  readonly ids: readonly (readonly [string, boolean])[];
+}
+
+/** Selections that no grid saves, made from one that it did. (`null` in a patch clears, like `undefined`.) */
+export const malformed = (saved: SerializedSelection): readonly unknown[] => {
+  const all = { ...saved, base: "all", scope: {} };
+  const rule = (path: string) => ({ path, mode: "all", count: 1, dataVersion: 0 });
+  const field = encodePathKey([{ field: "v", value: 1 }]);
+  return [
+    "all",
+    7,
+    [],
+    { kind: "none", scope: {}, excludedRowIds: [] },
+    { kind: "explicit" },
+    { kind: "explicit", rowIds: ["r1", 2] },
+    { kind: "all-matching", excludedRowIds: [] },
+    { kind: "all-matching", scope: {} },
+    { ...all, version: 2 },
+    { ...all, scope: undefined },
+    { ...all, scope: { filter: { kind: "perhaps" } } },
+    { ...all, base: "most" },
+    { ...all, include: undefined },
+    { ...all, exclude: [["r1"]] },
+    { ...all, include: [["r1", null]], exclude: [["r1", null]] },
+    { ...all, groupBy: undefined },
+    { ...all, rules: {} },
+    { ...all, rules: [rule("")] },
+    { ...all, rules: [rule(field)] },
+    { ...all, rules: [rule("region")] },
+    { ...all, groupBy: ["v"], rules: [{ ...rule(field), mode: "some" }] },
+    { ...all, groupBy: ["v"], rules: [{ ...rule(field), count: "3" }] },
+    { ...all, groupBy: ["v"], rules: [rule(field), rule(field)] },
+  ];
+};
 
 export class SelectionOracle {
   base = false;
   groups: { path: Path; on: boolean }[] = [];
   /** `path`: the group the row was in; undefined when the grid cannot know it. */
   ids = new Map<string, { on: boolean; path: Path | undefined }>();
-  /** Rows whose group the grid heard of late or not at all: only consistency is checked. */
-  readonly loose = new Set<string>();
-  /** Rows that changed without a patch reaching the grid: their copies may be old. */
-  readonly unheard = new Set<string>();
 
   constructor(readonly policy: SelectionPolicy) {}
 
@@ -53,6 +94,33 @@ export class SelectionOracle {
     for (const [id, own] of this.ids) if (own.path && covers(path, own.path)) this.ids.delete(id);
     if (this.groupMode(path) !== on) this.groups.push({ path, on });
   }
+  /** A click on a group is about the rows that the grid has in it, also when a move is on its way. */
+  believe(grid: GridApi<Item>): void {
+    const { include, exclude } = grid.getSelection();
+    for (const [id, own] of this.ids) {
+      const path = include.get(id) ?? exclude.get(id);
+      if (path != null) own.path = decodePathKey(path).map((part) => part.value as string | null);
+    }
+  }
+  save(): SavedModel {
+    const { base, groups, ids } = this;
+    return { base, groups: [...groups], ids: [...ids].map(([id, { on }]) => [id, on]) };
+  }
+  /** `same`: the query is the one it was saved under; otherwise only the ticked rows are certain. */
+  restore(saved: SavedModel, same: boolean, server: Server, groupBy: readonly string[]): void {
+    this.base = saved.base;
+    this.groups = [...saved.groups];
+    this.ids = new Map(saved.ids.map(([id, on]) => [id, { on, path: undefined }]));
+    if (!same && (this.base || this.groups.length > 0)) this.narrow();
+    this.repath(server, groupBy);
+  }
+  private repath(server: Server, groupBy: readonly string[]): void {
+    const rows = new Map(server.rows.map((row) => [row.id, row]));
+    for (const [id, own] of this.ids) {
+      const row = rows.get(id);
+      own.path = row && SelectionOracle.pathOf(row, groupBy);
+    }
+  }
   private narrow(): void {
     this.base = false;
     this.groups = [];
@@ -73,11 +141,25 @@ export class SelectionOracle {
   groupByChanged(server: Server, groupBy: readonly string[]): void {
     if (this.modeOf("groupBy") === "clear") this.reset();
     else if (this.groups.length > 0) this.narrow();
-    const rows = new Map(server.rows.map((row) => [row.id, row]));
-    for (const [id, own] of this.ids) {
-      const row = rows.get(id);
-      own.path = row && SelectionOracle.pathOf(row, groupBy);
-    }
+    this.repath(server, groupBy);
+  }
+
+  /** The selected rows, by the algebra. */
+  selected(server: Server, grid: GridApi<Item>, view: readonly Item[]): Item[] {
+    const selection = grid.getSelection();
+    const inView = new Set(view);
+    return server.rows.filter(
+      (row) =>
+        selection.include.has(row.id) ||
+        (inView.has(row) &&
+          Sel.isSelected(
+            selection,
+            row.id,
+            encodePathKey(
+              selection.groupBy.map((field) => ({ field, value: row[field as "region"] })),
+            ),
+          )),
+    );
   }
 
   /** What is wrong with the selection of a grid at rest. */
@@ -88,9 +170,16 @@ export class SelectionOracle {
     const inView = new Set(view);
     const pathKeyOf = (row: Item) =>
       encodePathKey(groupBy.map((field) => ({ field, value: row[field as "region"] })));
-    const algebra = (row: Item): boolean =>
-      selection.include.has(row.id) ||
-      (inView.has(row) && Sel.isSelected(selection, row.id, pathKeyOf(row)));
+    const chosenRows = new Set(this.selected(server, grid, view));
+    const algebra = (row: Item): boolean => chosenRows.has(row);
+
+    // Every group is known, and is the one the row is in now.
+    if (grid.getSnapshot().selectionResolving) out.push("still resolving");
+    for (const row of server.rows) {
+      const path = selection.include.get(row.id) ?? selection.exclude.get(row.id);
+      if (groupBy.length > 0 && path !== undefined && path !== pathKeyOf(row))
+        out.push(`${row.id}: recorded in ${path}, is in ${pathKeyOf(row)}`);
+    }
 
     // The rows, by the model, by the algebra and by the filter a server would get (INV-6).
     const filter = Sel.toFilter(selection);
@@ -101,8 +190,7 @@ export class SelectionOracle {
       const want = this.isSelected(row, groupBy, inView.has(row));
       const got = algebra(row);
       if (got !== sent.has(row.id)) out.push(`${row.id}: isSelected ${got}, toFilter ${!got}`);
-      if (got !== want && !this.loose.has(row.id))
-        out.push(`${row.id}: selected ${got}, model ${want}`);
+      if (got !== want) out.push(`${row.id}: selected ${got}, model ${want}`);
     }
     if (selection.rules.size !== this.groups.length)
       out.push(`${selection.rules.size} rules, model ${this.groups.length}`);
@@ -130,29 +218,25 @@ export class SelectionOracle {
           encodePathKey(shown.group.path.map((p) => ({ field: String(p.field), value: p.key }))),
         );
         const chosen = members.filter(algebra);
-        const odd =
-          grid.getSnapshot().selectionResolving === true ||
-          members.some((r) => this.loose.has(r.id));
-        if (!odd && state !== "partial" && chosen.length !== (state === "all" ? members.length : 0))
+        if (state !== "partial" && chosen.length !== (state === "all" ? members.length : 0))
           out.push(`${shown.rowId}: shows ${state}, ${chosen.length} of ${members.length}`);
       }
     }
 
-    // The count (INV-7). A ticked id counts until the grid hears that its row is gone.
+    // The count (INV-7). A list of ids counts its ids: one whose row was deleted unheard counts until
+    // `materialiseSelection` prunes it (E-57).
     const { value, precision } = grid.getSelectionCount();
-    const gone = [...selection.include.keys()].filter(
-      (id) => !server.rows.some((r) => r.id === id),
-    );
-    const count = server.rows.filter(algebra).length;
-    if (precision === "exact" && value !== count && value !== count + gone.length)
-      out.push(`count ${value} said to be exact, is ${count} (+${gone.length} gone)`);
+    const count = Sel.needsMaterialisation(selection) ? chosenRows.size : selection.include.size;
+    if (precision === "exact" && value !== count)
+      out.push(`count ${value} said to be exact, is ${count}`);
 
     // The rows kept for the ticked ids (INV-8).
     const { rows, missingIds } = grid.getSelectedRows();
     if (rows.length + missingIds.length !== selection.include.size) out.push("selected rows lost");
     for (const kept of rows) {
       const row = server.rows.find((r) => r.id === kept.id);
-      if (row === undefined || this.unheard.has(kept.id)) continue;
+      // A copy that the grid itself calls uncertain is not summed; see `sums` in the soak.
+      if (row === undefined || !peekSelectionHost(grid)!.isCertain(kept.id)) continue;
       if (kept.v !== row.v || kept.region !== row.region)
         out.push(`${kept.id}: kept v ${kept.v} ${kept.region}, server ${row.v} ${row.region}`);
     }

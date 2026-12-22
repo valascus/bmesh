@@ -7,18 +7,22 @@ import type { Adapter, GetRowsResponse, GetRowsResult } from "../adapter/adapter
 import { defaultInMemoryCapabilities, type AdapterCapabilities } from "../adapter/capabilities";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, Query, Range } from "../adapter/query";
+import type { SelectionFilter } from "../adapter/selection-filter";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions, GridApi } from "../grid/grid-api";
+import type { GridState } from "../grid/grid-state";
 import type { Scheduler } from "../grid/scheduler";
-import { encodePathKey } from "../group-tree/path-key";
+import { decodePathKey, encodePathKey } from "../group-tree/path-key";
 import { childRows } from "../rows/child-rows";
 import { groupKeyId, type GroupRow, type GroupScopePart } from "../grouping/group-rows";
 import type { LivePatch, PatchObserver } from "../live/patch";
 import { toggleGroupSelection } from "../selection/group-selection";
+import { materialiseSelection } from "../selection/materialise";
 import { Sel, type SelectionPolicy } from "../selection/sel";
-import { SelectionOracle } from "../selection/selection-oracle.harness";
+import { malformed, SelectionOracle, type SavedModel } from "../selection/selection-oracle.harness";
 import { scopedSelection } from "../selection/selection-store";
+import { getSelectionSummary } from "../selection/selection-summary";
 import { createRequestScheduler, type RequestScheduler } from "./request-scheduler";
 
 export interface Item {
@@ -162,7 +166,13 @@ export class Server {
   view(q: Pick<Query<Item>, "filter" | "sort">): Item[] {
     return this.rows.filter((r) => matches(r, q.filter)).sort(order(q.sort));
   }
-  groups(rows: readonly Item[], groupBy: readonly string[], path: readonly GroupScopePart<Item>[]) {
+  /** `desc`: per level, as in the group clauses. */
+  groups(
+    rows: readonly Item[],
+    groupBy: readonly string[],
+    path: readonly GroupScopePart<Item>[],
+    desc: readonly boolean[] = [],
+  ) {
     const field = groupBy[path.length] as "region" | "account" | "desk";
     const by = new Map<string | null, Item[]>();
     for (const r of rows) {
@@ -171,7 +181,7 @@ export class Server {
       else by.set(r[field], [r]);
     }
     return [...by.entries()]
-      .sort(([a], [b]) => (keyRank(a) < keyRank(b) ? -1 : 1))
+      .sort(([a], [b]) => (keyRank(a) < keyRank(b) === !desc[path.length] ? -1 : 1))
       .map(([key, members]) => ({ key, members, field, path: [...path, { field, key }] }));
   }
   emit(patches: readonly LivePatch<Item>[]): void {
@@ -206,8 +216,10 @@ export interface Config {
   initial?: CreateGridOptions<Item>["initialState"];
   /** Rows are selected under this policy, and compared with a model of the gestures. */
   select?: Partial<SelectionPolicy>;
-  /** The server counts a selection (`countSelection`). */
+  /** The server counts and sums a selection (`countSelection`, `summariseSelection`). */
   counts?: boolean;
+  /** The server does not count the rows of its groups (E-67). */
+  uncounted?: boolean;
 }
 
 export interface Req {
@@ -254,6 +266,7 @@ export const adapterOn = (
     short: boolean,
   ): GetRowsResponse<Item> => {
     const groupBy = (q.groupBy ?? []).map((g) => String(g.field));
+    const desc = (q.groupBy ?? []).map((g) => g.direction === "desc");
     const all = server.view(q).filter((r) => path.every((p) => r[p.field as keyof Item] === p.key));
     const page = <T>(
       items: readonly T[],
@@ -279,12 +292,14 @@ export const adapterOn = (
     const counted = (n: number): number | undefined =>
       config.count === "exact" ? n : config.count === "none" ? undefined : Math.ceil(n * 1.1);
     if (path.length < groupBy.length) {
-      const list = server.groups(all, groupBy, path);
+      const list = server.groups(all, groupBy, path, desc);
       const { slice, cursor } = page(
         list,
         (g) => keyRank(g.key),
         (c) => {
-          const i = list.findIndex((g) => keyRank(g.key) > c);
+          const i = list.findIndex((g) =>
+            desc[path.length] ? keyRank(g.key) < c : keyRank(g.key) > c,
+          );
           return i < 0 ? list.length : i;
         },
       );
@@ -292,7 +307,7 @@ export const adapterOn = (
       const groupCount = counted(list.length);
       const rowOf = (g: (typeof list)[number], inline: boolean): GroupRow<Item> => {
         const leaf = g.path.length === groupBy.length;
-        const subs = leaf ? [] : server.groups(g.members, groupBy, g.path);
+        const subs = leaf ? [] : server.groups(g.members, groupBy, g.path, desc);
         return {
           kind: "group",
           id: idOfPath(g.path),
@@ -300,7 +315,7 @@ export const adapterOn = (
           field: g.field,
           key: g.key,
           path: g.path,
-          rowCount: g.members.length,
+          rowCount: config.uncounted ? (undefined as never) : g.members.length,
           ...(leaf ? {} : { childCount: subs.length }),
           aggregations: {},
           ...(inline
@@ -388,6 +403,26 @@ export const adapterOn = (
     ask(query, path.map((p) => String(p.key)).join("/"), range, signal, reason, (short) =>
       respond(query, path, range, short),
     );
+  const selected = (filter: SelectionFilter<Item>): Item[] =>
+    filter.kind === "false" ? [] : server.view({ filter: filter.expr });
+  /** A question about a selection: read when it is asked or when it arrives, and it may fail. */
+  const service = <T>(signal: AbortSignal, read: () => T): Promise<AdapterResult<T>> =>
+    new Promise((resolve) => {
+      const fate = net.fate();
+      const early = net.lateRead() ? undefined : ok(read());
+      const cancel = clock.scheduleAfter(net.delay(), () =>
+        resolve(
+          fate === "ok" || fate === "short"
+            ? (early ?? ok(read()))
+            : err(gridError("network", "HTTP 500")),
+        ),
+      );
+      if (!net.honoursAbort()) return;
+      signal.addEventListener("abort", () => {
+        cancel();
+        resolve(err(gridError("aborted", "aborted")));
+      });
+    });
   return {
     capabilities,
     columns: [
@@ -407,25 +442,25 @@ export const adapterOn = (
       : {}),
     ...(config.counts
       ? {
-          countSelection: ({ filter, signal }) =>
-            new Promise((resolve) => {
-              const fate = net.fate();
-              const read = (): number =>
-                filter.kind === "false" ? 0 : server.view({ filter: filter.expr }).length;
-              const early = net.lateRead() ? undefined : read();
-              const cancel = clock.scheduleAfter(net.delay(), () =>
-                resolve(
-                  fate === "ok" || fate === "short"
-                    ? ok(early ?? read())
-                    : err(gridError("network", "HTTP 500")),
-                ),
-              );
-              if (!net.honoursAbort()) return;
-              signal.addEventListener("abort", () => {
-                cancel();
-                resolve(err(gridError("aborted", "aborted")));
-              });
+          countSelection: ({ filter, signal }) => service(signal, () => selected(filter).length),
+          summariseSelection: ({ filter, signal }) =>
+            service(signal, () => {
+              const rows = selected(filter);
+              const value = rows.reduce((sum, row) => sum + row.v, 0);
+              return {
+                count: rows.length,
+                precision: "exact" as const,
+                hiddenCount: undefined,
+                byDimension:
+                  rows.length > 0 ? [{ dimension: null, value, count: rows.length }] : [],
+                source: "adapter" as const,
+              };
             }),
+          matches: ({ query, ids, signal }) =>
+            service(
+              signal,
+              () => new Set(server.view(query).flatMap((r) => (ids.includes(r.id) ? [r.id] : []))),
+            ),
         }
       : {}),
     ...(config.lines
@@ -460,6 +495,7 @@ export interface Want {
 export const truth = (server: Server, grid: GridApi<Item>): Want[] => {
   const state = grid.getState();
   const groupBy = (state.groupBy ?? []).map((g) => String(g.field));
+  const desc = (state.groupBy ?? []).map((g) => g.direction === "desc");
   const rows = server.view({
     ...(grid.getEffectiveFilter() ? { filter: grid.getEffectiveFilter()! } : {}),
     sort: state.sort ?? [],
@@ -482,7 +518,7 @@ export const truth = (server: Server, grid: GridApi<Item>): Want[] => {
       });
       return;
     }
-    const list = server.groups(members, groupBy, path);
+    const list = server.groups(members, groupBy, path, desc);
     list.forEach((g, i) => {
       const id = idOfPath(g.path);
       const byDefault = defaults[Math.min(path.length, defaults.length - 1)] === "expanded";
@@ -515,6 +551,8 @@ export const problems = (
 ): string[] => {
   // The size counts only the detail rows of loaded parents.
   if ((grid.getState().expandedDetail ?? []).length > 0) loose = true;
+  // A group without a count takes its size from the blocks that landed.
+  if (config.uncounted && (grid.getState().groupBy ?? []).length > 0) loose = true;
   const out: string[] = [];
   const want = truth(server, grid);
   // And the lines of loaded parents: one that was never on display has not been asked for them.
@@ -607,12 +645,13 @@ export const problems = (
       if (count > 0 && row.tree?.expanded !== server.opened.has(row.rowId))
         out.push(`${row.rowId}: lines expanded ${row.tree?.expanded}`);
     }
-    if (row.kind === "group" && row.group.rowCount !== w.rowCount)
+    if (row.kind === "group" && !config.uncounted && row.group.rowCount !== w.rowCount)
       out.push(`${row.rowId}: count ${row.group.rowCount}, server ${w.rowCount}`);
     if (row.kind === "group" && row.expanded !== w.expanded) out.push(`${row.rowId}: expanded`);
     if (
       (row.kind === "group" || (row.kind === "data" && grouped)) &&
       config.count === "exact" &&
+      !config.uncounted &&
       (row.posInSet !== w.pos || row.setSize !== w.size)
     )
       out.push(`${row.rowId}: pos ${row.posInSet}/${row.setSize}, server ${w.pos}/${w.size}`);
@@ -680,7 +719,7 @@ export const soak = async (
     rowHeight: ROW,
     prefetchRows: 20,
     overscanRows: 5,
-    filterDebounceMs: 0,
+    filterDebounceMs: config.select ? 100 : 0,
     initialViewport: { containerHeight: ROW * VISIBLE, rowHeight: ROW },
     initialState:
       config.initial ??
@@ -733,6 +772,13 @@ export const soak = async (
     );
     if (new Set(keys).size !== keys.length) fail(`same request twice at once: ${keys.join(" ")}`);
   };
+  /** Rows that moved to another group, as they were before. */
+  const homes = new Map<string, Item>();
+  /** `materialiseSelection` runs: an app does not ask for the same rows twice. */
+  let reading = false;
+  let saved:
+    | { state: GridState<Item>; filter: string; groupBy: string[]; model: SavedModel }
+    | undefined;
   /** The server changed and nobody told the grid. */
   let silent = false;
   /** Something changed since everything was dropped: blocks out of the window may be old. */
@@ -757,14 +803,8 @@ export const soak = async (
   let lastArrival = 0;
   const viewKey = (): string =>
     JSON.stringify([grid.getEffectiveFilter(), grid.getState().sort, grid.getState().groupBy]);
-  /** Nobody listens: these changes never reach the grid as patches. */
-  const unheard = (patches: readonly LivePatch<Item>[]): void => {
-    for (const patch of patches) if ("rowId" in patch) oracle.unheard.add(patch.rowId);
-  };
   const tell = (patches: readonly LivePatch<Item>[]): void => {
     const from = server;
-    console.log(clock.t, "tell", JSON.stringify(patches).slice(0, 300), from.observers.size);
-    if (from.observers.size === 0) unheard(patches);
     if (!config.extended || (onTheWay === 0 && rand() < 0.4)) {
       from.emit(patches);
       return;
@@ -774,13 +814,11 @@ export const soak = async (
     onTheWay += 1;
     clock.scheduleAfter(lastArrival - clock.t, () => {
       onTheWay -= 1;
-      if (from.observers.size === 0) unheard(patches);
       const positions = patches.some((p) => p.kind !== "cell-update" && p.kind !== "row-update");
       // An answer may have counted the change already, and nothing in the patch tells: for a row that
       // is not loaded the count is off by one until the next answer (D-P3-23).
       if (positions) loose = true;
       if (positions && viewKey() !== madeIn) {
-        unheard(patches);
         for (const o of from.observers) o.onInvalidate?.("positions of an earlier view");
       } else from.emit(patches);
     });
@@ -870,7 +908,6 @@ export const soak = async (
             v: int(1000),
             ...(config.lines ? { childCount: int(5), lineValue: int(100) } : {}),
           };
-          oracle.unheard.add(server.rows[j]!.id);
         }
       }
       silent = true;
@@ -972,7 +1009,7 @@ export const soak = async (
     tick() {
       const rows = grid.getSnapshot().rows.filter((row) => row.kind === "data");
       if (rows.length === 0) return;
-      tickRow(pick(rows).rowId, true);
+      tickRow(pick(rows).rowId);
     },
     /** Lines are not rows of the query: ticking one does nothing. */
     tickLine() {
@@ -986,15 +1023,26 @@ export const soak = async (
     },
     /** By id, wherever the row is. */
     tickFar() {
-      if (server.rows.length > 0) tickRow(pick(server.rows).id, false);
+      if (server.rows.length > 0) tickRow(pick(server.rows).id);
+    },
+    /** Again while the group of the first one is being looked up. */
+    async tickFarTwice() {
+      if (server.rows.length === 0) return;
+      const first = pick(server.rows);
+      tickRow(first.id);
+      await clock.run(120 + int(250), always);
+      const near = server.rows.filter((r) => r.region === first.region && r.id !== first.id);
+      if (near.length > 0) tickRow(pick(near).id);
     },
     tickMany() {
       const rows = grid.getSnapshot().rows.filter((row) => row.kind === "data");
       const from = int(rows.length);
       const ids = rows.slice(from, from + 1 + int(8)).map((row) => row.rowId);
       const replace = rand() < 0.4;
+      const paths = ids.map(pathOf);
+      trace.push(`  ${ids.join()} on${replace ? ", nothing else" : ""}`);
       if (replace) oracle.reset();
-      for (const id of ids) oracle.row(id, true, pathOf(id));
+      ids.forEach((id, i) => oracle.row(id, true, paths[i]));
       grid.selectRows(ids, { replace });
     },
     tickGroup() {
@@ -1002,7 +1050,9 @@ export const soak = async (
       if (groups.length === 0) return;
       const { group, rowId } = pick(groups);
       const mode = pick(["all", "none"] as const);
+      oracle.believe(grid);
       if (!toggleGroupSelection(grid, rowId, mode).ok) return;
+      trace.push(`  ${rowId} ${mode}`);
       oracle.group(
         group.path.map((p) => p.key as string | null),
         mode === "all",
@@ -1016,17 +1066,22 @@ export const soak = async (
       grid.clearSelection();
       oracle.reset();
     },
-    /** A row moves to another group. */
+    /** A row moves to another group; one that did may move back. */
     regroup() {
-      const j = int(server.rows.length);
-      const row = server.rows[j];
+      const [away] = rand() < 0.5 ? (pick([...homes, undefined]) ?? []) : [];
+      const ticked = server.rows.filter((r) => oracle.ids.has(r.id));
+      const row =
+        server.rows.find((r) => r.id === away) ??
+        (ticked.length > 0 && rand() < 0.5 ? pick(ticked) : pick(server.rows));
       if (!row) return;
-      const { region, account } = server.make(0, config.regions, config.accounts);
+      const { region, account } =
+        homes.get(row.id) ?? server.make(0, config.regions, config.accounts);
+      if (!homes.delete(row.id)) homes.set(row.id, row);
       const next = { ...row, region, account };
       const fromIndex = viewNow().indexOf(row);
-      server.rows[j] = next;
+      server.rows[server.rows.indexOf(row)] = next;
+      trace.push(`  ${row.id} from ${row.region}/${row.account} to ${region}/${account}`);
       const toIndex = viewNow().indexOf(next);
-      oracle.loose.add(row.id);
       if (!heard() && !config.extended) silent = true;
       loose = true;
       tell([
@@ -1035,6 +1090,62 @@ export const soak = async (
           ? []
           : [{ kind: "row-move" as const, rowId: row.id, fromIndex, toIndex }]),
       ]);
+    },
+    /** The groups in the other order. */
+    groupOrder() {
+      const now = grid.getState().groupBy ?? [];
+      if (now.length === 0) return;
+      const level = int(now.length);
+      grid.setGroupBy(
+        now.map((g, i) =>
+          i === level ? { ...g, direction: g.direction === "desc" ? "asc" : "desc" } : g,
+        ),
+      );
+    },
+    /** `getState`, sometimes while a typed filter waits. */
+    save() {
+      const filter = JSON.stringify(grid.getEffectiveFilter());
+      const typed = rand() < 0.3;
+      if (typed)
+        grid.setFilter(
+          rand() < 0.5
+            ? undefined
+            : { kind: "predicate", predicate: { field: "n", op: "gte", value: int(110) } },
+          { debounce: true },
+        );
+      const state = JSON.parse(JSON.stringify(grid.getState())) as GridState<Item>;
+      oracle.believe(grid);
+      saved = { state, filter, groupBy: groupByNow(), model: oracle.save() };
+      if (typed && JSON.stringify(grid.getEffectiveFilter()) !== filter) oracle.filterChanged();
+    },
+    /** A saved state, or only its selection under the query of today. */
+    restore() {
+      if (saved === undefined) return;
+      const { state, filter, groupBy, model } = saved;
+      const all = rand() < 0.5;
+      const result = all
+        ? grid.applyState(state)
+        : grid.applyState({ selection: state.selection }, { partial: true });
+      if (!result.ok) fail(`applyState: ${result.error.message}`);
+      const same =
+        JSON.stringify(grid.getEffectiveFilter()) === filter &&
+        (model.groups.length === 0 || JSON.stringify(groupByNow()) === JSON.stringify(groupBy));
+      trace.push(`  ${all ? "state" : "selection"}, ${same ? "same" : "other"} query`);
+      oracle.restore(model, same, server, groupByNow());
+    },
+    /** A state that nobody can have saved changes nothing. */
+    corrupt() {
+      const before = JSON.stringify(grid.getState());
+      const selection = pick(malformed(grid.getState().selection));
+      const filter = { kind: "predicate", predicate: { field: "n", op: "lt", value: 5 } } as const;
+      if (grid.applyState({ filter, selection: selection as never }, { partial: true }).ok)
+        fail(`accepted ${JSON.stringify(selection)}`);
+      if (JSON.stringify(grid.getState()) !== before) fail("a refused state changed the grid");
+    },
+    materialise() {
+      if (reading) return;
+      reading = true;
+      void materialiseSelection(grid, { limit: 100_000 }).then(() => (reading = false));
     },
     lines() {
       const parents = grid.getSnapshot().rows.filter((row) => row.kind === "data" && row.tree);
@@ -1108,14 +1219,18 @@ export const soak = async (
           .catch(() => {});
     },
   };
+  /** A gesture is about the group that the grid heard of last for a ticked row, or shows for others. */
   const pathOf = (id: string): readonly (string | null)[] | undefined => {
-    const row = server.rows.find((r) => r.id === id);
+    const { include, exclude } = grid.getSelection();
+    const recorded = include.get(id) ?? exclude.get(id);
+    if (recorded != null) return decodePathKey(recorded).map((part) => part.value as string | null);
+    const row = grid.getRow(id);
     return row && SelectionOracle.pathOf(row, groupByNow());
   };
-  const tickRow = (id: string, loaded: boolean): void => {
+  const tickRow = (id: string): void => {
     const sent = log.length;
     const on = !grid.isRowSelected(id);
-    if (!loaded && isGrouped() && grid.getRow(id) === undefined) oracle.loose.add(id);
+    trace.push(`  ${id} ${on ? "on" : "off"} in ${pathOf(id)?.join("/")}`);
     oracle.row(id, on, pathOf(id));
     if (on) grid.selectRows([id]);
     else grid.deselectRows([id]);
@@ -1156,12 +1271,18 @@ export const soak = async (
       ? ([
           ["tick", 10],
           ["tickFar", 2],
+          ["tickFarTwice", 2],
+          ["groupOrder", 2],
+          ["save", 3],
+          ["restore", 3],
+          ["corrupt", 1],
+          ["materialise", 1],
           ...(config.lines ? [["tickLine", 3] as [string, number]] : []),
           ["tickMany", 4],
           ["tickGroup", 8],
           ["selectAll", 3],
           ["clearSelection", 1],
-          ["regroup", 3],
+          ["regroup", 6],
           ["filter", 2],
           ["groupBy", 2],
         ] as [string, number][])
@@ -1210,6 +1331,20 @@ export const soak = async (
     fail(
       `still asking: ${log.length - before} requests, ${log.slice(-4).map(describe_).join("; ")}`,
     );
+  };
+  /** The sum over the selection, when it is said to be exact. */
+  const sums = async (): Promise<string[]> => {
+    const aggregations = [{ field: "v" as const, function: "sum" as const, as: "v" }];
+    let summary: Awaited<ReturnType<typeof getSelectionSummary>> | undefined;
+    void getSelectionSummary(grid, { aggregations }).then((answer) => (summary = answer));
+    await clock.run(400, always);
+    if (summary === undefined) return ["no summary"];
+    if (!summary.ok) return config.counts ? [`summary: ${summary.error.message}`] : [];
+    const { precision, byDimension, source } = summary.value;
+    if (precision !== "exact") return config.counts ? [`sum ${precision}`] : [];
+    const got = byDimension.reduce((sum, part) => sum + Number(part.value), 0);
+    const want = oracle.selected(server, grid, viewNow()).reduce((sum, row) => sum + row.v, 0);
+    return got === want ? [] : [`sum ${got} (${source}) said to be exact, is ${want}`];
   };
   const check = async (): Promise<void> => {
     calm = true;
@@ -1263,8 +1398,17 @@ export const soak = async (
       const wrong = oracle.problems(server, grid, viewNow());
       const { value, precision } = grid.getSelectionCount();
       trace.push(`${clock.t} selected ${value} ${precision}`);
+      wrong.push(...(await sums()));
       // The view was read again and the server counts: nothing keeps the count from being exact.
       if (refreshed && config.counts && precision !== "exact") wrong.push(`count ${precision}`);
+      // The number moves with the next gestures, before the server is asked again.
+      for (let i = int(3); wrong.length === 0 && i > 0; i -= 1) {
+        const name = pick(["tick", "tick", "tickMany", "tickGroup"]);
+        await ops[name]!();
+        const now = grid.getSelectionCount();
+        trace.push(`${clock.t} ${name}, selected ${now.value} ${now.precision}`);
+        wrong.push(...oracle.problems(server, grid, viewNow()));
+      }
       if (wrong.length > 0) found.push(...wrong.slice(0, 4), `(${wrong.length})`);
     }
     if (found.length > 0) fail(found.join(" | "));
@@ -1296,7 +1440,7 @@ export const soak = async (
     ...(failure !== undefined ? { failure } : {}),
     steps: done,
     requests: log.length,
-    trace: [...trace.slice(-14), `last: ${log.slice(-8).map(describe_).join("; ")}`],
+    trace: [...trace.slice(-24), `last: ${log.slice(-8).map(describe_).join("; ")}`],
   };
 };
 

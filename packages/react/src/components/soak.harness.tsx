@@ -324,10 +324,7 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
           server.rows.push(
             server.make(rand() * server.rows.length, config.regions, config.accounts),
           );
-        else {
-          server.rows[j] = { ...server.rows[j]!, v: int(1000) };
-          oracle.unheard.add(server.rows[j]!.id);
-        }
+        else server.rows[j] = { ...server.rows[j]!, v: int(1000) };
       }
       silent = loose = true;
     },
