@@ -332,8 +332,8 @@ const BodyRowsImpl = <TRow,>({
   // not compete with this commit's frame. The effect below arms a new one.
   if (cold) fillToken.current += 1;
   const inWindow = new Set<string>();
-  let pending = false;
-  let pendingCold = false;
+  let pending = rows.length > 0 && scrollX?.isWide() === false;
+  let pendingCold = pending;
   // --------------------------------------------------------------------------------------------
 
   const isOverscan = (top: number, height: number): boolean =>
@@ -433,32 +433,48 @@ const BodyRowsImpl = <TRow,>({
   for (const rowId of seen.keys()) if (!inWindow.has(rowId)) seen.delete(rowId);
   pendingRef.current = pending;
 
-  // The fill: one non-urgent commit, re-armed by every commit. After a cold commit it runs once
-  // the window has been still for FILL_DELAY_MS; rows that entered one by one during a scroll fill
-  // when the browser is idle (never inside a scroll frame), or on the first horizontal scroll.
+  // The fill: one non-urgent commit, re-armed by every commit. After a mount it runs as soon as the
+  // browser is idle, so the first horizontal scroll finds every column. After a later cold commit,
+  // or once the grid is scrolled down (a sort or a scroll is often followed by another), it runs
+  // when the window has been still for FILL_DELAY_MS. Rows that entered one by one during a scroll
+  // fill when the browser is idle (never inside a scroll frame), or on the first horizontal scroll.
   useEffect(() => {
     if (!pending) return;
     const token = fillToken.current;
     const fill = () =>
-      startTransition(() =>
-        setFillEpoch((epoch) => (fillToken.current === token ? epoch + 1 : epoch)),
-      );
-    if (pendingCold) {
+      startTransition(() => {
+        scrollX?.widen();
+        setFillEpoch((epoch) => (fillToken.current === token ? epoch + 1 : epoch));
+      });
+    const canIdle = typeof requestIdleCallback === "function";
+    if (pendingCold && !(canIdle && fillEpoch === 1 && viewport.scrollTop === 0)) {
       const timer = setTimeout(fill, FILL_DELAY_MS);
       return () => clearTimeout(timer);
     }
-    if (typeof requestIdleCallback !== "function") return;
-    const handle = requestIdleCallback(fill);
-    return () => cancelIdleCallback(handle);
+    if (!canIdle) return;
+    // Idle time can come between a commit and its paint: wait for the frame, then for idle.
+    let handle: number;
+    const frame = requestAnimationFrame(() => {
+      handle = requestIdleCallback(fill);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      cancelIdleCallback(handle);
+    };
   });
 
   // A horizontal scroll fills before the frame paints: no missing column inside the viewport.
   useEffect(() => {
     if (scrollX === null) return;
     return scrollX.subscribe(() => {
-      if (!pendingRef.current) return;
+      if (!pendingRef.current && scrollX.isWide()) return;
       pendingRef.current = false;
-      queueMicrotask(() => flushSync(() => setFillEpoch((epoch) => epoch + 1)));
+      queueMicrotask(() =>
+        flushSync(() => {
+          scrollX.widen();
+          setFillEpoch((epoch) => epoch + 1);
+        }),
+      );
     });
   }, [scrollX]);
   if (retained !== undefined) {

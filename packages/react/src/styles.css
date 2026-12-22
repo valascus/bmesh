@@ -206,7 +206,7 @@
 
 /* The header follows the Body's native x-scroll on the compositor: 1 px of scroll is 1 px of the
    animation range, so the keyframes need no width. Without scroll timelines, or when an app turns
-   the animation off, `createScrollXController` writes the transform instead. `!important`: a
+   the animation off, `createScrollXController` writes the variable above instead. `!important`: a
    reduced-motion reset (`* { animation: none !important }`) must not detach the header. */
 @supports (animation-timeline: scroll()) {
   .bmesh {
@@ -217,13 +217,13 @@
     scroll-timeline: --bmesh-body-x inline;
   }
 
-  .bmesh-header-inner {
+  .bmesh-header-inner[data-bmesh-scrolled] {
     animation: bmesh-scroll-x linear both !important;
     animation-timeline: --bmesh-body-x !important;
     animation-range: 0px 100000px !important;
   }
 
-  .bmesh-header-inner:dir(rtl) {
+  .bmesh-header-inner[data-bmesh-scrolled]:dir(rtl) {
     animation-name: bmesh-scroll-x-rtl !important;
   }
 }
@@ -242,6 +242,7 @@
 
 /* Pinned-row panels sit outside the Body scroller: their strips follow the ONE `--bmesh-scroll-x`
    write on the panel (amended D-5: "otherwise they follow with one write per pane container"). */
+.bmesh-header-inner,
 .bmesh-pinned-panel .bmesh-row-strip {
   transform: translateX(var(--bmesh-scroll-x, 0px));
 }
@@ -312,6 +313,12 @@
   justify-self: start;
   max-inline-size: 100%;
   border-inline-end: 0;
+}
+
+/* Until the first fill (`ScrollXController.widen`; a horizontal scroll fills first) labels need not
+   stick: a sticky box is a compositor layer per row in the frame of the first rows. */
+.bmesh-header[data-bmesh-settling] ~ .bmesh-viewport .bmesh-group-row > .bmesh-group-cell {
+  position: relative;
 }
 
 .bmesh-group-cell,

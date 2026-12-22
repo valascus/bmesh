@@ -79,11 +79,13 @@ test("T-CP-17 the compositor moves the header; without its animation the script 
   page,
 }) => {
   await openBasic(page, "ltr");
-  const inlineTransform = (): Promise<string> =>
-    page.locator(".bmesh-header-inner").evaluate((element) => element.style.transform);
+  const written = (): Promise<string> =>
+    page
+      .locator(".bmesh-header-inner")
+      .evaluate((element) => element.style.getPropertyValue("--bmesh-scroll-x"));
   await scrollViewportTo(page, 300);
   expect((await misalignedColumns(page)).bad).toEqual([]);
-  expect(await inlineTransform(), "no script write in a scroll frame").toBe("");
+  expect(await written(), "no script write in a scroll frame").toBe("0px");
 
   await openBasic(page, "ltr");
   await page.addStyleTag({
@@ -91,5 +93,5 @@ test("T-CP-17 the compositor moves the header; without its animation the script 
   });
   await scrollViewportTo(page, 300);
   expect((await misalignedColumns(page)).bad).toEqual([]);
-  expect(await inlineTransform()).toBe("translateX(-300px)");
+  expect(await written()).toBe("-300px");
 });

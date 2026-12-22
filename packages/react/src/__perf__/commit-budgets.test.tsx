@@ -858,6 +858,78 @@ describe("P2 render layer gates (INV-9)", () => {
     expect(bodyRows().length).toBe(mountedBefore);
   });
 
+  it("T-RN-12 the fill after a mount waits for no timer: it runs when the browser is idle", async () => {
+    const idle: (() => void)[] = [];
+    vi.stubGlobal("requestIdleCallback", (callback: () => void) => idle.push(callback));
+    vi.stubGlobal("cancelIdleCallback", (handle: number) => (idle[handle - 1] = () => {}));
+    const ctx = await mount();
+    for (let i = 0; i < idle.length; i += 1) await act(async () => idle[i]!());
+    const columns = ctx.api().getSnapshot().columnLayout.visibleMain.length;
+    for (const row of bodyRows()) {
+      expect(row.querySelector(".bmesh-row-inner")!.childElementCount).toBe(columns);
+    }
+    expect(idle.length).toBeGreaterThan(0);
+    await act(async () => cleanup());
+    vi.unstubAllGlobals();
+  });
+
+  it("T-RN-12 a vertical jump before the mount's fill does not fill inside the scroll", async () => {
+    const idle: (() => void)[] = [];
+    vi.stubGlobal("requestIdleCallback", (callback: () => void) => idle.push(callback));
+    vi.stubGlobal("cancelIdleCallback", (handle: number) => (idle[handle - 1] = () => {}));
+    const ctx = await mount();
+    await act(async () => {
+      scrollTo(5_600, 0);
+      await drainMicrotasks();
+    });
+    for (let i = 0; i < 6; i += 1) {
+      await act(async () => {
+        scheduler.tick();
+        await drainMicrotasks();
+      });
+    }
+    expect(bodyRows().map(idOf)).toContain("r200");
+    await act(async () => idle.forEach((run) => run()));
+    const { length } = ctx.api().getSnapshot().columnLayout.visibleMain;
+    for (const row of bodyRows()) {
+      expect(row.querySelector(".bmesh-row-inner")!.childElementCount).toBeLessThan(length);
+    }
+    await act(async () => cleanup());
+    vi.unstubAllGlobals();
+  });
+
+  it("T-RN-12 visible-first header: columns beyond the window come with the fill or the first h-scroll", async () => {
+    const headers = (): number =>
+      document.querySelectorAll(".bmesh-header-inner > [role='columnheader']").length;
+    for (const comesFirst of ["fill", "h-scroll"]) {
+      const idle: (() => void)[] = [];
+      vi.stubGlobal("requestIdleCallback", (callback: () => void) => idle.push(callback));
+      vi.stubGlobal("cancelIdleCallback", (handle: number) => (idle[handle - 1] = () => {}));
+      vi.stubGlobal("innerWidth", 600);
+      const ctx = await mount();
+      const { visibleMain, widths } = ctx.api().getSnapshot().columnLayout;
+      let offset = 0;
+      const inside = visibleMain.filter((column) => {
+        const start = offset;
+        offset += widths[column.id] ?? 0;
+        return start <= 600;
+      });
+      expect(inside.length).toBeLessThan(visibleMain.length);
+      expect(headers()).toBe(inside.length);
+      const header = document.querySelector(".bmesh-header")!;
+      expect(header.hasAttribute("data-bmesh-settling")).toBe(true);
+      await act(async () => {
+        if (comesFirst === "fill") for (const run of idle) run();
+        else scrollTo(0, 40);
+        await drainMicrotasks();
+      });
+      expect(headers(), comesFirst).toBe(visibleMain.length);
+      expect(header.hasAttribute("data-bmesh-settling")).toBe(false);
+      await act(async () => cleanup());
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("T-RN-05 a focus move re-renders ≤ 2 cells", async () => {
     const ctx = await mount();
     const api = ctx.api();
