@@ -1,4 +1,4 @@
-import type { GridApi, Selection } from "@bmesh/core";
+import type { GridApi, GridSnapshot, Selection } from "@bmesh/core";
 
 /** Select-all, and nothing was unticked since: only then "all matching rows" is true. */
 export const isWholeMatch = <TRow>({ base, exclude, rules }: Selection<TRow>): boolean =>
@@ -12,13 +12,16 @@ export interface ShownCount {
 
 /**
  * The number of selected rows as it may be shown (INV-7). A ticked group that the server does not
- * count (E-67) is missing from the number, so there is none to show.
+ * count (E-67) is missing from the number, so there is none to show. A component that calls it while it
+ * renders passes the snapshot it renders: the React Compiler keeps what depends on `api` alone.
  */
-export const shownCount = <TRow>(api: GridApi<TRow>): ShownCount => {
+export const shownCount = <TRow>(
+  api: GridApi<TRow>,
+  { selection }: Pick<GridSnapshot<TRow>, "selection"> = api.getSnapshot(),
+): ShownCount => {
   const { value, precision } = api.getSelectionCount();
   if (precision === "exact") return { count: value, precision };
-  const { rules } = api.getSnapshot().selection;
-  const uncounted = [...rules.values()].some((rule) => rule.count === null);
+  const uncounted = [...selection.rules.values()].some((rule) => rule.count === null);
   return precision === "unknown" || uncounted
     ? { count: undefined, precision: "none" }
     : { count: value, precision };

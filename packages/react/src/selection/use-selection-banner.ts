@@ -30,7 +30,7 @@ export const useSelectionBanner = <TRow>(api: GridApi<TRow>): SelectionBannerCon
   const capabilities = api.getCapabilities();
   const precision = capabilities.totalCount; // TotalCountPrecision: "exact" | "approximate" | "none"
   const messages = snapshot.messages;
-  const counted = shownCount(api);
+  const counted = shownCount(api, snapshot);
   const { base, rules, include } = snapshot.selection;
 
   const total = snapshot.totalCount;

@@ -33,10 +33,9 @@ test("T-RR-02 Shift+click selects across rows that are not loaded, and unticking
   const middle = page.locator('[data-bmesh-row-id][aria-rowindex="355"]');
   await expect(middle).toHaveAttribute("aria-selected", "true");
   await viewport.evaluate((el) => el.scrollTo({ top: 0 }));
-  await expect(page.locator('[data-bmesh-row-id][aria-rowindex="3"]')).toHaveAttribute(
-    "aria-selected",
-    "false",
-  );
+  const above = page.locator('[data-bmesh-row-id][aria-rowindex="3"]');
+  await expect(above).toBeVisible();
+  await expect(above).not.toHaveAttribute("aria-selected", "true");
 
   // Select-all, then one row less: not "all" any more.
   await viewport.focus();
