@@ -399,6 +399,21 @@ describe("deferred live mode: adapters, applies and failures", () => {
     });
   }
 
+  it("T-LV-35 the view stays when the first row on screen is the one that moves", async () => {
+    const g = await paged();
+    await g.scroll(100);
+    const before = painted(g);
+    const row = order(g)[100]!;
+    row.pos = 160.5;
+    g.server.emit([{ kind: "row-move", rowId: "r100", fromIndex: 100, toIndex: 160 }]);
+    void g.grid.applyPending();
+    await g.clock.run(1_000);
+    expect(painted(g)[0]).toBe("r101=0");
+    expect(painted(g).slice(0, 11)).toEqual(before.slice(1));
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
   it("T-LV-33 an apply reads again after a failure, and clears the error", async () => {
     const g = await paged(400);
     g.net.result = "error";

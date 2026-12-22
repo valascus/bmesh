@@ -131,6 +131,8 @@ export interface DeferredLive<TRow> {
   waits(): boolean;
   /** Where the server has a loaded row by the log; -1 when that does not tell. */
   placeNow(rowId: string, place: number, block: Pick<Block<unknown>, "state">): number;
+  /** A change that is being applied moves this row: the scroll position does not follow it. */
+  movesAway(rowId: string): boolean;
   /** Takes what the adapter pushed; false when it is to be applied at once. */
   patches(patches: readonly LivePatch<TRow>[]): boolean;
   invalidated(): boolean;

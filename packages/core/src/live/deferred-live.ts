@@ -130,6 +130,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   let bands: Pick<GetRowsResponse<TRow>, "pinnedTop" | "pinnedBottom"> | undefined;
   let bandsHeld = false;
   let complete: (() => Applied) | undefined;
+  /** The rows that the current apply moves. */
+  let movers: ReadonlySet<string> = new Set();
   let running: { readonly promise: Promise<Applied>; end(result: Applied): void } | undefined;
 
   // ─── State ───────────────────────────────────────────────────────────────────
@@ -687,6 +689,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       waiting.reread !== undefined ||
       bandsHeld ||
       (grouped ? all.some(({ patch }) => patch.kind !== "group-update") : !certain);
+    movers = moved;
     const now = take();
     if (inPlace || !again) {
       deps.live.apply(all);
@@ -698,6 +701,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     }
     complete = () => {
       complete = undefined;
+      movers = new Set();
       const changedRowIds = changes(before, added, moved);
       if (changedHighlight && changedRowIds.length > 0) {
         highlight(changedRowIds, changedHighlight.className, changedHighlight);
@@ -843,6 +847,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     stops,
     settled,
     waits,
+    movesAway: (rowId) => movers.has(rowId),
     placeNow: (rowId, place, block) =>
       taken || !isOwn(block) || waiting.log.some(({ patch }) => patch.rowId === rowId)
         ? -1
