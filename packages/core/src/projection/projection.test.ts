@@ -173,7 +173,6 @@ const makeProjection = (ctx: ReturnType<typeof setup>, snapRef: { current: GridS
   const projection = createProjection<Row>({
     ctx: {
       capabilities: () => ({ totalCount: "exact", pinnedRows: false }) as AdapterCapabilities,
-      getRowId: (r) => r.id,
       events: createGridEventChannels<Row>(),
     },
     cache,
