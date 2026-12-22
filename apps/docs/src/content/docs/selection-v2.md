@@ -118,8 +118,12 @@ gestures), the ones nearest to the anchor.
 | `"stale-anchor"` | The query changed since the anchor was set, or its row is not on display any more: only `rowId` was toggled.                                                          |
 | `"error"`        | Nothing was selected: a request failed, or the rows changed while they were being read. The same gesture can be made again.                                           |
 
-A newer gesture, a query change, `stop()` and `destroy()` give a range up; there is no event then. A range is the rows that
-were between its ends when the gesture was made: rows that arrive or leave while it is read are not selected.
+A newer gesture, Escape or `cancelRange(api)`, a query change, `stop()` and `destroy()` give a range up; there is no event
+then. After 30 seconds without an answer it is an error.
+
+A range is what was between its ends when the gesture was made. Rows that are deleted while it is read are left out. When any
+other live patch names a row in it, or the adapter invalidates, nothing is selected: the grid cannot know what was there. A
+`cell-update` of a field that the query does not use is harmless; prefer it to a `row-update` on busy grids.
 
 `resolveRange(api, anchor, focus, options?)` (`ResolveRangeOptions`) gives the ids alone. Its ends are `RangeEndpoint`s, from
 `rangeEndpoint(api, rowId)`.

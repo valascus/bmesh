@@ -808,6 +808,43 @@ describe("a range is what lay between its ends at the gesture (DV-05-34)", () =>
       expect(ids(t.grid)).toEqual(["r1957"]);
     },
   );
+  it("T-RR-14 a range that the limit ends inside a gap still has as many rows, when others shift it", async () => {
+    let act = (): void => {};
+    const t = await live({}, (a) => ({
+      ...a,
+      getRowIds: (r) => {
+        act();
+        act = () => {};
+        return a.getRowIds!(r);
+      },
+    }));
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    act = () => {
+      t.insert("r9001", 0);
+      t.remove("r1500");
+    };
+    await t.range("r805", { limit: 300 });
+    expect(t.picked()).toEqual(span(3, 302));
+  });
+  it("T-RR-15 an answer that does not reach the row after the gap is not taken for an empty gap", async () => {
+    const t = await live();
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    const gap = span(3, 805).filter((id) => t.grid.getRow(id) === undefined);
+    const first = Number(gap[0]!.slice(1));
+    const more = gap.map((id) => ({ ...t.rows()[0]!, id: `x${id}` }));
+    t.set([...t.rows().slice(0, first), ...more, ...t.rows().slice(first)]); // no patch
+    const done = selectRange(t.grid, "r805");
+    // As many rows are deleted somewhere else, and that is announced.
+    for (const i of gap.keys()) {
+      const row = t.rows().find((r) => r.id === `r${1000 + i}`)!;
+      t.patch({ kind: "row-delete", rowId: row.id, row, index: 1000 + i });
+    }
+    await t.drain(20);
+    expect(await done).toMatchObject({ status: "error" });
+    expect(ids(t.grid)).toEqual(["r3"]);
+  });
   it("T-RR-15 a row on display outside the range is not selected by an answer about the gap", async () => {
     const t = await live();
     t.grid.selectRows(["r3"]);

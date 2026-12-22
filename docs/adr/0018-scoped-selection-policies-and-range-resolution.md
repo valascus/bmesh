@@ -1,6 +1,6 @@
 # Scoped selection model, selection policies and range resolution
 
-Status: Accepted for the model and the grid services (phase v2-05, streams a and b) and the range resolver (stream c). The checkbox column (stream d) is decided here and not built yet. Whether selection stays an option of `createGrid` waits for the owner (see "Opt-in"). Supersedes the selection parts of ADR-0011 ("All-matching selection scope" and "Selection lifecycle"); its partial-apply rules stand. Source: master plan `the v2 plan` D-10, D-11, D-12, §7.1, §7.5, §8.4; deviations DV-05-1 to DV-05-40 in `docs/plans/2026-12-21-phase-v2-05-selection.md`.
+Status: Accepted for the model and the grid services (phase v2-05, streams a and b) and the range resolver (stream c). The checkbox column (stream d) is decided here and not built yet. Whether selection stays an option of `createGrid` waits for the owner (see "Opt-in"). Supersedes the selection parts of ADR-0011 ("All-matching selection scope" and "Selection lifecycle"); its partial-apply rules stand. Source: master plan `the v2 plan` D-10, D-11, D-12, §7.1, §7.5, §8.4; deviations DV-05-1 to DV-05-42 in `docs/plans/2026-12-21-phase-v2-05-selection.md`.
 
 ADR-0011 knew two selections: a list of ids, and "all matching" with excluded ids. Neither can say "this group", so ticking a group meant loading its rows. And a deselected row that was not loaded could flip the meaning of the whole selection.
 
@@ -43,7 +43,7 @@ An id whose group is unknown while the view is grouped is looked up with `aux:re
 
 A range is resolved to ids over the rows on display: loaded rows from the cache, gaps with `getRowIds` or the group's child query. Collapsed groups add nothing. More than the limit (1,000) is trimmed toward the anchor and reported. The anchor goes stale only when the query changes or its row leaves the display. `rangeMode` says how it is applied: `toggle-to-target` (Items page) or `replace-layer` (finance). `Sel.applyRange` has both.
 
-A range is the rows that were between its ends **when the gesture was made**. Loaded rows are taken then. Rows that arrive or leave while the gaps are read are not selected. An answer counts only when it still fits between the loaded rows around its gap; when it does not, also after asking again, nothing is selected and the user is told (DV-05-34). A newer gesture, a query change, `stop()` and `destroy()` give the range up. The functions are `selectRange(api, id)` for the gesture and `resolveRange(api, anchor, focus)` for the rows alone.
+A range is fixed **when the gesture is made**: the rows on display between its ends, what is not loaded between them, the open groups and the query. The answers about its gaps are used only when they can be nothing else than what was there (DV-05-34 has the rule). Rows that are deleted meanwhile are left out; any other announced change that could matter makes the grid read once more, and then select nothing and say so. A newer gesture, Escape, a query change, `stop()`, `destroy()` and 30 seconds without an answer give the range up. The functions are `selectRange(api, id)` for the gesture, `cancelRange(api)`, and `resolveRange(api, anchor, focus)` for the rows alone.
 
 ### Opt-in
 
