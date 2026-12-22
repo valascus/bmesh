@@ -49,7 +49,7 @@ export interface BodyContextValue<TRow> {
   readonly ariaOf: (rowId: string) => RowAria | undefined;
 }
 
-export const BodyContext = createContext<BodyContextValue<unknown> | null>(null);
+export const BodyContext = /*#__PURE__*/ createContext<BodyContextValue<unknown> | null>(null);
 
 const useBodyContext = <TRow,>(): BodyContextValue<TRow> => {
   const ctx = useContext(BodyContext);
@@ -187,5 +187,6 @@ const VirtualRowImpl = ({
   );
 };
 
-(VirtualRowImpl as { displayName?: string }).displayName = "VirtualRow";
-export const VirtualRow = memo(VirtualRowImpl);
+export const VirtualRow = /*#__PURE__*/ memo(
+  /*#__PURE__*/ Object.assign(VirtualRowImpl, { displayName: "VirtualRow" }),
+);

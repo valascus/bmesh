@@ -311,5 +311,6 @@ const CustomCellImpl = <TRow,>({
   return <div {...common} data-bmesh-host-text="" />;
 };
 
-(CustomCellImpl as { displayName?: string }).displayName = "CustomCell";
-export const CustomCell = memo(CustomCellImpl) as typeof CustomCellImpl;
+export const CustomCell = /*#__PURE__*/ memo(
+  /*#__PURE__*/ Object.assign(CustomCellImpl, { displayName: "CustomCell" }),
+) as typeof CustomCellImpl;

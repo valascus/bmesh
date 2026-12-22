@@ -114,6 +114,15 @@ about 5 KB gzip heavier on (b) because it keeps top-level initialisers (`Object.
   `core/view-state`). Separately, land the react pure-annotation fix to restore subset
   tree-shaking.
 
+## Update 2026-12-22: pure annotations landed
+
+The finding-5 fix is in. The canary went from 81.5 to 46.3 KB gzip; (a) 87.7 and (b) 49.2 KB are
+unchanged. It does not reach the 5 KB cap, so PF-BUNDLE-CANARY stays non-gating. What remains is the
+`@bmesh/core` runtime that `useGridApi` reaches through `createGrid` (grid, query, fetch, view state,
+in-memory adapter helpers). With `@bmesh/core` external the React share is 3.4 KB gzip. The 2.1 KB
+of finding 5 cannot be reproduced with core bundled, and (b) alone is 49.2 KB, so no change in the
+React package can meet the cap as measured. That needs an owner or council decision.
+
 ## Reproduce
 
 ```

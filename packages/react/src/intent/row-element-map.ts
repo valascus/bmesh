@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 
 export type RowElementMap = Map<string, HTMLElement>;
 
-const RowElementMapContext = createContext<RowElementMap | null>(null);
+const RowElementMapContext = /*#__PURE__*/ createContext<RowElementMap | null>(null);
 
 export const RowElementMapProvider = RowElementMapContext.Provider;
 

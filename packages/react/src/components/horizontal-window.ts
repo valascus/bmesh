@@ -289,7 +289,7 @@ export const createScrollXController = (): ScrollXController => {
   };
 };
 
-const ScrollXContext = createContext<ScrollXController | null>(null);
+const ScrollXContext = /*#__PURE__*/ createContext<ScrollXController | null>(null);
 export const ScrollXProvider = ScrollXContext.Provider;
 export const useScrollXController = (): ScrollXController | null => useContext(ScrollXContext);
 

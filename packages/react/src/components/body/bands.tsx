@@ -32,5 +32,6 @@ const BandsImpl = () => {
   );
 };
 
-(BandsImpl as { displayName?: string }).displayName = "Bands";
-export const Bands = memo(BandsImpl);
+export const Bands = /*#__PURE__*/ memo(
+  /*#__PURE__*/ Object.assign(BandsImpl, { displayName: "Bands" }),
+);

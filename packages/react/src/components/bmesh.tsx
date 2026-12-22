@@ -94,4 +94,4 @@ const BMeshOnePiece = <TRow,>(props: BMeshProps<TRow>): ReactElement => {
 };
 
 /** `<BMesh>` plus the compound parts `BMesh.Root` … `BMesh.Overlay`. */
-export const BMesh = Object.assign(BMeshOnePiece, BMeshParts);
+export const BMesh = /*#__PURE__*/ Object.assign(BMeshOnePiece, BMeshParts);

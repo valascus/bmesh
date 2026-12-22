@@ -7,7 +7,7 @@ interface BMeshContextValue<TRow> {
   customRenderers: CustomRendererRegistry<TRow>;
 }
 
-export const BMeshContext = createContext<BMeshContextValue<unknown> | null>(null);
+export const BMeshContext = /*#__PURE__*/ createContext<BMeshContextValue<unknown> | null>(null);
 
 export const BMeshProvider = BMeshContext.Provider;
 

@@ -137,8 +137,8 @@ interface GridRuntime {
   readonly colCount: number;
 }
 
-const RootRuntimeContext = createContext<RootRuntime | null>(null);
-const GridRuntimeContext = createContext<GridRuntime | null>(null);
+const RootRuntimeContext = /*#__PURE__*/ createContext<RootRuntime | null>(null);
+const GridRuntimeContext = /*#__PURE__*/ createContext<GridRuntime | null>(null);
 
 const useRootRuntime = (part: string): RootRuntime => {
   const runtime = useContext(RootRuntimeContext);

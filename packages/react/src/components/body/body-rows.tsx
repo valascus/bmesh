@@ -62,8 +62,9 @@ const GroupRowItemImpl = <TRow,>({ api, ...props }: GroupRowItemProps<TRow>) => 
   }, [api, rowId]);
   return <GroupRow {...props} onToggle={onToggle} />;
 };
-(GroupRowItemImpl as { displayName?: string }).displayName = "GroupRowItem";
-const GroupRowItem = memo(GroupRowItemImpl) as typeof GroupRowItemImpl;
+const GroupRowItem = /*#__PURE__*/ memo(
+  /*#__PURE__*/ Object.assign(GroupRowItemImpl, { displayName: "GroupRowItem" }),
+) as typeof GroupRowItemImpl;
 
 const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
 
@@ -404,5 +405,6 @@ const BodyRowsImpl = <TRow,>({
   );
 };
 
-(BodyRowsImpl as { displayName?: string }).displayName = "BodyRows";
-export const BodyRows = memo(BodyRowsImpl) as typeof BodyRowsImpl;
+export const BodyRows = /*#__PURE__*/ memo(
+  /*#__PURE__*/ Object.assign(BodyRowsImpl, { displayName: "BodyRows" }),
+) as typeof BodyRowsImpl;
