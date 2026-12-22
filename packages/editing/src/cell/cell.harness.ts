@@ -66,7 +66,7 @@ export const makeItems = (count: number): Item[] =>
   }));
 
 /** Lets promise chains run. Not a wait: nothing in the tests depends on time. */
-export const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+export const flush = (): Promise<void> => new Promise((resolve) => void setImmediate(resolve));
 
 export interface PendingSave {
   readonly request: CellCommitRequest<Item>;

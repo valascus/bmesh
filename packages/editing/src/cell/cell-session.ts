@@ -389,6 +389,7 @@ export const createEditSession = <TRow>(
       base,
     };
     const untrack = ledger.track(rowId);
+    ledger.sent(sent);
     const from = generation;
     const controller = new AbortController();
     controllers.add(controller);
@@ -398,19 +399,23 @@ export const createEditSession = <TRow>(
     const succeeded = (answer: TRow | undefined): void => {
       if (removed.has(rowId)) {
         // A live patch took the row out of the view: because of this edit, or because it is gone.
-        const left = leavesFilter(answer ?? ledger.merge(sent, answer).row);
+        const left = leavesFilter(answer ?? ledger.merge(sent, answer));
         announce(editingMessage(left ? "editing.leftFilter" : "editing.rowRemoved", {}, context()));
         return;
       }
-      const { row, changed: hasChanged } = ledger.merge(sent, answer);
+      const row = ledger.merge(sent, answer);
       const current = isCurrent();
       if (options.afterEdit !== "move") {
         held.add(rowId);
         waitingMoves.delete(rowId);
       } else if (!channel.isLive()) toMove.set(rowId, row);
-      const pushed =
-        hasChanged &&
-        channel.push({ kind: "row-update", rowId, row, previousRow: ledger.latest(rowId) ?? base });
+      // Also when the grid shows this row already: a request on its way may still bring the old one.
+      const pushed = channel.push({
+        kind: "row-update",
+        rowId,
+        row,
+        previousRow: ledger.latest(rowId) ?? base,
+      });
       if (!current) return;
       announce(editingMessage("editing.saved", {}, context()));
       if (pushed) clearWhenShown(save);
@@ -843,9 +848,9 @@ export const createEditSession = <TRow>(
               held.clear();
               waitingMoves.clear();
             }
-          } else if (phase === "end" && outcome === "ok") {
-            ledger.requestAnswered(requestId);
-            placed = moving.size > 0 && reason.kind === "refresh";
+          } else if (phase === "end") {
+            ledger.requestEnded(requestId, outcome === "ok");
+            if (outcome === "ok" && reason.kind === "refresh" && moving.size > 0) placed = true;
           }
         } else if (event.kind === "adapter-swapped" || event.kind === "destroyed") forgetAll();
       });
