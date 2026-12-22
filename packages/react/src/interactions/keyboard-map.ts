@@ -95,8 +95,8 @@ export type GridCommand =
   | { readonly type: "open-column-menu" }
   | { readonly type: "context-menu"; readonly target: ContextMenuKind };
 
-const NONE: GridCommand = Object.freeze({ type: "none" });
-const NOOP: GridCommand = Object.freeze({ type: "noop" });
+const NONE: GridCommand = /* @__PURE__ */ Object.freeze({ type: "none" });
+const NOOP: GridCommand = /* @__PURE__ */ Object.freeze({ type: "noop" });
 
 /** PageUp/PageDown step: max(1, floor(viewport / rowHeight) − 2) rows. */
 export const pageStep = (viewportHeight: number, rowHeight: number): number =>

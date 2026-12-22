@@ -60,7 +60,7 @@ export const DEFAULT_INTERACTION_OPTIONS: ResolvedInteractionOptions<never> =
     rowClick: "replace",
     contextMenuSelection: "preserve",
     escape: "clear-range",
-    selectionColumn: Object.freeze({
+    selectionColumn: /* @__PURE__ */ Object.freeze({
       enabled: false,
       header: "checkbox",
       width: undefined,

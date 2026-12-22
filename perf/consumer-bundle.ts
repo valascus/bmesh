@@ -31,7 +31,15 @@
  * Read-only with respect to budgets: it writes nothing but the optional `--json` file.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
@@ -146,7 +154,19 @@ const bundle = async (
     : { text: await output.text() };
 };
 
+/**
+ * Fails when `packages/react/dist` is not the published build (tsdown plus React Compiler). Any other
+ * output, such as per-module `tsc` files, tree-shakes better and reads several KB too small.
+ */
+const assertPublishedBuild = (root: string): void => {
+  const file = join(root, "packages/react/dist/index.js");
+  if (!existsSync(file) || !readFileSync(file, "utf8").includes("react/compiler-runtime")) {
+    throw new Error(`${file} is not the published build. Run \`bun run build:packages\` first.`);
+  }
+};
+
 export const measureConsumerBundles = async (root: string): Promise<readonly ScenarioSize[]> => {
+  assertPublishedBuild(root);
   const dir = makeConsumerProject(root);
   try {
     const sizes: ScenarioSize[] = [];

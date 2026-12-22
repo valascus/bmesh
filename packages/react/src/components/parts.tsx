@@ -152,7 +152,7 @@ const useGridRuntime = (part: string): GridRuntime => {
   return runtime;
 };
 
-const EMPTY_CUSTOM_RENDERERS = Object.freeze({}) as CustomRendererRegistry<never>;
+const EMPTY_CUSTOM_RENDERERS = /* @__PURE__ */ Object.freeze({}) as CustomRendererRegistry<never>;
 const isDev = (): boolean => import.meta.env.DEV;
 const devErrored = new WeakMap<object, Set<string>>();
 const devErrorOnce = (api: object, code: string, message: string): void => {

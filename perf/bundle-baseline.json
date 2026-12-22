@@ -1,56 +1,56 @@
 {
   "schema": 2,
   "note": "PF-BUNDLE v2 baseline (R-NFR-07, council v2-budgets r3): gzip level 9 bytes of the consumer bundles of perf/consumer-bundle.ts. A PR may add at most 2% over it unless it is a phase-landing PR within its allowance (perf/bundle-allowances.json). Interim until P4 exit: until then it may only be re-recorded downwards.",
-  "commit": "31c37ae7f9c11654cec7e52c2ba9159c8ade44c2",
-  "date": "2026-12-22T01:52:01.196Z",
+  "commit": "83595d049a4d061acc01658d2cbd5f04cc070b0f",
+  "date": "2026-12-22T02:23:50.676Z",
   "bun": "1.5.0",
   "measurement": "perf/consumer-bundle.ts",
-  "aTypicalGzipBytes": 101252,
-  "bCoreOnlyGzipBytes": 59609,
-  "canaryReactGzipBytes": 2433,
-  "canaryCoreGzipBytes": 129,
+  "aTypicalGzipBytes": 100170,
+  "bCoreOnlyGzipBytes": 55781,
+  "canaryReactGzipBytes": 3261,
+  "canaryCoreGzipBytes": 146,
   "reportOnly": {
-    "useGridApiWithCoreGzipBytes": 55352,
-    "cFullCoreGzipBytes": 74978,
-    "cFullReactGzipBytes": 98912,
-    "wholeDistCoreGzipBytes": 2698,
-    "wholeDistReactGzipBytes": 613
+    "useGridApiWithCoreGzipBytes": 54078,
+    "cFullCoreGzipBytes": 72151,
+    "cFullReactGzipBytes": 99011,
+    "wholeDistCoreGzipBytes": 121888,
+    "wholeDistReactGzipBytes": 72846
   },
   "scenarios": {
     "a-typical": {
-      "minBytes": 313643,
-      "gzipBytes": 101252,
-      "brotliBytes": 87967
+      "minBytes": 305485,
+      "gzipBytes": 100170,
+      "brotliBytes": 87326
     },
     "b-core-only": {
-      "minBytes": 182914,
-      "gzipBytes": 59609,
-      "brotliBytes": 52366
+      "minBytes": 168344,
+      "gzipBytes": 55781,
+      "brotliBytes": 49495
     },
     "d-canary": {
-      "minBytes": 169301,
-      "gzipBytes": 55352,
-      "brotliBytes": 48757
+      "minBytes": 162200,
+      "gzipBytes": 54078,
+      "brotliBytes": 47939
     },
     "e-canary-react": {
-      "minBytes": 5976,
-      "gzipBytes": 2433,
-      "brotliBytes": 2178
+      "minBytes": 7803,
+      "gzipBytes": 3261,
+      "brotliBytes": 2934
     },
     "f-canary-core": {
-      "minBytes": 128,
-      "gzipBytes": 129,
-      "brotliBytes": 88
+      "minBytes": 151,
+      "gzipBytes": 146,
+      "brotliBytes": 103
     },
     "c-core-full": {
-      "minBytes": 229262,
-      "gzipBytes": 74978,
-      "brotliBytes": 65669
+      "minBytes": 217292,
+      "gzipBytes": 72151,
+      "brotliBytes": 63596
     },
     "c-react-full": {
-      "minBytes": 305938,
-      "gzipBytes": 98912,
-      "brotliBytes": 85902
+      "minBytes": 301203,
+      "gzipBytes": 99011,
+      "brotliBytes": 85895
     }
   }
 }

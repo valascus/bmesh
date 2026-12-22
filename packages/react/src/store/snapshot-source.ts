@@ -309,8 +309,8 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   };
 };
 
-const EMPTY_SLOTS = Object.freeze({}) as Readonly<Record<string, never>>;
-const DEFAULT_LOOK = Object.freeze({ banded: false, lines: "horizontal" as const });
-const DEFAULT_LIVE = Object.freeze({ mode: "auto" as const, pending: 0 });
-const NO_IDS: readonly string[] = Object.freeze([]);
-const NO_DRAFTS = Object.freeze({ count: 0, forcedVisibleColumns: NO_IDS });
+const EMPTY_SLOTS = /* @__PURE__ */ Object.freeze({}) as Readonly<Record<string, never>>;
+const DEFAULT_LOOK = /* @__PURE__ */ Object.freeze({ banded: false, lines: "horizontal" as const });
+const DEFAULT_LIVE = /* @__PURE__ */ Object.freeze({ mode: "auto" as const, pending: 0 });
+const NO_IDS: readonly string[] = /* @__PURE__ */ Object.freeze([]);
+const NO_DRAFTS = /* @__PURE__ */ Object.freeze({ count: 0, forcedVisibleColumns: NO_IDS });

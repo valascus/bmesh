@@ -88,7 +88,7 @@ const EMPTY_MEASUREMENTS: GeometryMeasurements = /* @__PURE__ */ Object.freeze({
   body: ZERO_RECT,
   footer: undefined,
   topBand: undefined,
-  scrollbar: Object.freeze({ vertical: 0, horizontal: 0 }),
+  scrollbar: /* @__PURE__ */ Object.freeze({ vertical: 0, horizontal: 0 }),
 });
 
 const sameRect = (a: GridRect | undefined, b: GridRect | undefined): boolean =>
