@@ -146,15 +146,24 @@ user leaves the page.
 
 ### Where the row goes
 
-`afterEdit: "hold"` (default) leaves the row where it is, even when its new value sorts elsewhere,
-until the next sort, filter, search or refresh. A row that does not match the filter any more leaves with
-one refresh, so that the total, the rows and "select all" agree. While an editor is open no live insert,
-delete or move is applied; they follow in the server's order when it closes. With `"move"` the row goes to its new place: by the server's own patch, or by one refresh when the adapter
+`afterEdit: "hold"` (default) leaves the row where it is, with its new value, until the next sort, filter,
+search or refresh. Nothing moves and nothing is requested, also when the value sorts elsewhere or the row
+does not match the filter any more. In that case the cell gets a sign and says "Item no longer matches the
+filter" (`phase: "outside"` of its `CellMark`). The total still counts the row; a select-all does not:
+the selection asks the server about the changed row, leaves it unticked, and gives an action exactly the
+rows that match.
+
+While an editor is open no live insert, delete or move is applied; they follow in the server's order when
+it closes.
+
+With `"move"` the row goes to its new place: by the server's own patch, or by one refresh when the adapter
 has no live patches, and never while an editor is open.
 
-In a grouped view every live patch reads the groups again, because counts and totals can change. So
-there all live patches wait until the editor is closed, and a saved row leads to one request then: it
-keeps its place until that moment, not longer.
+**In a grouped view `hold` ends when the editor closes.** The grid reads a grouped view again after every
+change of a row, whichever field it was, because it cannot tell which counts and totals change. One save
+therefore costs one request for the list of groups and one for each open group on screen, and with it the
+row goes to its place. For a field that the grouping, the sort, the filter and the totals do not use,
+nothing moves on screen. An open editor holds these requests, and all live patches, back.
 
 ### Without React
 
