@@ -46,6 +46,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   let counter = 0;
   const valueFor = (field: (typeof FIELDS)[number]): string => {
     counter += 1;
+    if (field === "amount" && next(5) === 0) return "1.234"; // not valid: too many decimals
     if (field === "amount") return `${next(4)}.${10 + next(3)}`; // few values: they come back (ABA)
     if (field === "due") return `2026-0${1 + next(9)}-1${next(9)}`;
     return field === "status" ? pick(["open", "matched"]) : pick(["A", "B", `N${counter}`]);
@@ -67,6 +68,21 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     log.push(`answer ${key} #${token}`);
   };
 
+  const dropTop = ({
+    rowId,
+    columnId,
+    error,
+  }: {
+    rowId: string;
+    columnId: string;
+    error?: string;
+  }) => {
+    const { editor } = h.session.getView();
+    if (editor?.rowId === rowId && editor.columnId === columnId) return;
+    h.session.discard(rowId, columnId);
+    log.push(`discard ${cell(rowId, columnId)}`);
+    if (error?.startsWith("Could not save") === true) expected.delete(cell(rowId, columnId));
+  };
   const edit = (): void => {
     const rowId = `r${next(ROWS)}`;
     const field = pick(FIELDS);
@@ -88,6 +104,11 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     },
     () => void h.session.commit(pick(["enter", "blur"] as const)),
     () => h.session.cancel(),
+    () => {
+      // Drops the value on top of a cell: an invalid text, or else the failed save under it.
+      const failed = h.session.getEditing().filter(({ phase }) => phase === "error");
+      if (failed.length > 0) dropTop(pick(failed));
+    },
     () => {
       // The server handles the saves of a cell in the order they were sent, others in any order.
       const open = h.saves.filter((save) => !answers.has(save));
@@ -162,22 +183,14 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       seen.add(request.token);
       noteSent();
     }
-    // Reverting a failed value to nothing-to-save clears it.
-    for (const [key, state] of expected) {
-      const [rowId, columnId] = key.split(".") as [string, string];
-      const editing = h.session.getView().editor;
-      if (editing?.rowId === rowId && editing.columnId === columnId) continue;
-      if (
-        state.state === "error" &&
-        !h.session.getEditing().some((c) => cell(c.rowId, c.columnId) === key)
-      ) {
-        expected.delete(key);
-      }
-    }
   }
 
   // Come to rest: close the editor, answer everything in a random order.
   h.session.cancel();
+  const invalid = h.session
+    .getEditing()
+    .filter(({ error }) => error?.startsWith("Enter ") === true);
+  for (const each of invalid) if (next(2) === 0) dropTop(each);
   h.holdReads = false;
   while (h.saves.length > 0 || h.reads.length > 0) {
     if (h.reads.length > 0 && next(2) === 0) pick(h.reads).answer();
@@ -197,6 +210,10 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     if (next(3) === 0) await h.settle();
   }
   await h.settle();
+
+  for (const each of h.session.getEditing()) {
+    if (each.error?.startsWith("Enter ") === true) dropTop(each);
+  }
 
   const problems: string[] = [];
   for (const row of h.server.rows) {

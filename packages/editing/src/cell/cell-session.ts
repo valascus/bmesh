@@ -200,7 +200,13 @@ interface Save<TRow> {
   sent: boolean;
   /** Answered; waits until the grid shows the row. */
   answered: boolean;
+  /** Under a value that was never sent (not valid, or still checked): the last save that was. */
+  under: Save<TRow> | undefined;
 }
+
+/** The newest save of a cell that the server knows about. */
+const sentOf = <TRow>(save: Save<TRow> | undefined): Save<TRow> | undefined =>
+  save?.sent === false ? save.under : save;
 
 const keyOf = (rowId: string, columnId: string): string => `${rowId}\u0000${columnId}`;
 
@@ -302,7 +308,8 @@ export const createEditSession = <TRow>(
 
   const isSaving = (rowId?: string): boolean => {
     for (const save of saves.values()) {
-      if (save.phase === "saving" && (rowId === undefined || save.rowId === rowId)) return true;
+      if (rowId !== undefined && save.rowId !== rowId) continue;
+      if (save.phase === "saving" || save.under?.phase === "saving") return true;
     }
     return false;
   };
@@ -349,8 +356,11 @@ export const createEditSession = <TRow>(
     emit({ kind: "focus-cell", rowId, columnId });
   const removeSave = (save: Save<TRow>): void => {
     const key = keyOf(save.rowId, save.columnId);
-    if (saves.get(key) !== save) return;
-    saves.delete(key);
+    const top = saves.get(key);
+    if (top?.under === save) top.under = undefined;
+    if (top !== save) return;
+    if (save.under === undefined) saves.delete(key);
+    else saves.set(key, save.under);
     changed(save.rowId, save.columnId);
   };
 
@@ -396,7 +406,9 @@ export const createEditSession = <TRow>(
     const controller = new AbortController();
     controllers.add(controller);
     save.sent = true;
-    const isCurrent = (): boolean => saves.get(keyOf(rowId, columnId)) === save;
+    save.under = undefined;
+    /** No later save of the cell was sent. */
+    const isNewest = (): boolean => sentOf(saves.get(keyOf(rowId, columnId))) === save;
 
     const succeeded = (answer: TRow | undefined): void => {
       if (removed.has(rowId)) {
@@ -406,7 +418,7 @@ export const createEditSession = <TRow>(
         return;
       }
       const row = ledger.merge(sent, answer);
-      const current = isCurrent();
+      const newest = isNewest();
       if (options.afterEdit !== "move") {
         held.add(rowId);
         waitingMoves.delete(rowId);
@@ -418,16 +430,16 @@ export const createEditSession = <TRow>(
         row,
         previousRow: ledger.latest(rowId) ?? base,
       });
-      if (!current) return;
+      if (!newest) return;
       announce(editingMessage("editing.saved", {}, context()));
       if (pushed) clearWhenShown(save);
       else removeSave(save);
     };
     const failed = (error: unknown): void => {
-      if (!isCurrent() && !removed.has(rowId)) return; // a newer save of the cell decides
+      if (!isNewest() && !removed.has(rowId)) return; // a newer save of the cell decides
       const message = failureText(messageOf(error));
       announce(message);
-      if (!isCurrent()) return;
+      if (!isNewest()) return;
       save.phase = "error";
       save.message = message;
       changed(rowId, columnId);
@@ -479,6 +491,7 @@ export const createEditSession = <TRow>(
       message,
       sent: false,
       answered: false,
+      under: sentOf(saves.get(keyOf(editor.rowId, editor.columnId))),
     };
     saves.set(keyOf(save.rowId, save.columnId), save);
     removed.delete(save.rowId);
@@ -538,10 +551,13 @@ export const createEditSession = <TRow>(
     const parsed = rules.parse(editor.draft, row, ctx);
     if (!parsed.ok) return reject(parsed.message);
     const { value } = parsed;
-    // What the server holds after a failed save is not certain, so then even the old value is sent.
-    const stored = before?.phase === "saving" ? before.value : editor.value;
-    if (!(before?.phase === "error" && before.sent) && rules.same(value, stored)) {
-      if (before?.phase === "error") saves.delete(keyOf(rowId, columnId));
+    // The value the cell has now, or is about to have. What the server holds after a failed save is
+    // not certain, so then even the old value is sent.
+    const last = sentOf(before);
+    const loaded =
+      api.getRow(rowId) === undefined ? editor.value : api.getCellValue(rowId, columnId);
+    if (last?.phase !== "error" && rules.same(value, last ? last.value : loaded)) {
+      if (before !== undefined && before !== last) removeSave(before);
       return finish();
     }
 
@@ -612,7 +628,8 @@ export const createEditSession = <TRow>(
     if (column === undefined || rules === undefined || row === undefined) return false;
     const before = saves.get(keyOf(rowId, columnId));
     const stored = api.getCellValue(rowId, columnId);
-    const value = before?.phase === "saving" ? before.value : stored;
+    const last = sentOf(before);
+    const value = last?.phase === "saving" ? last.value : stored;
     const start = typed ?? (before ? before.draft : value);
     const isText = typed !== undefined || (before !== undefined && typeof start === "string");
     const seed = isText ? String(start) : rules.seed(start, context());
@@ -715,8 +732,9 @@ export const createEditSession = <TRow>(
     for (const save of saves.values()) {
       if (save.rowId !== rowId) continue;
       // With a save on its way the answer tells whether the row still exists.
-      if (save.phase === "saving" && !save.answered) removed.add(rowId);
-      else had = true;
+      const last = sentOf(save);
+      if (last?.phase === "saving" && !last.answered) removed.add(rowId);
+      if (save.phase === "error") had = true;
       saves.delete(keyOf(rowId, save.columnId));
       changed(rowId, save.columnId);
     }
@@ -726,8 +744,9 @@ export const createEditSession = <TRow>(
   /** The adapter was replaced, or the grid was destroyed: no value here belongs to its rows. */
   const forgetAll = (): void => {
     generation += 1;
-    const lost = open?.typed === true || saves.size > 0;
     const cells = [...saves.values()];
+    // A save on its way may well be stored: nothing is said about that one.
+    const lost = open?.typed === true || cells.some(({ phase }) => phase === "error");
     saves.clear();
     close();
     for (const { rowId, columnId } of cells) changed(rowId, columnId);

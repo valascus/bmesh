@@ -400,6 +400,52 @@ describe("saving", () => {
     });
   });
 
+  it("T-ED-13 an invalid value over a pending save does not hide what happens to that save", async () => {
+    const start = async () => {
+      const h = await mountCells();
+      h.edit("r0", "amount", "5");
+      await h.session.commit("enter");
+      h.edit("r0", "amount", "x");
+      await h.session.commit("blur");
+      expect(h.session.getView().marks).toMatchObject([{ phase: "error", text: "x" }]);
+      return h;
+    };
+    // Still on its way: dropping the invalid text shows it again.
+    const pending = await start();
+    pending.session.discard("r0", "amount");
+    expect(pending.session.getView().marks).toMatchObject([{ phase: "saving", text: "£5.00" }]);
+    pending.saves[0]!.answer(pending.saves[0]!.handle());
+    await pending.settle();
+    expect(pending.session.getEditing()).toEqual([]);
+    expect(amountOf(pending)).toBe("5");
+
+    // It fails under the invalid text: said at once, shown after that text is dropped.
+    const failed = await start();
+    failed.saves[0]!.fail(new Error("closed"));
+    await failed.settle();
+    expect(failed.said.at(-1)).toBe("Could not save: closed");
+    expect(failed.session.getView().marks).toMatchObject([{ text: "x" }]);
+    failed.session.discard("r0", "amount");
+    expect(failed.session.getView().marks).toMatchObject([
+      { phase: "error", text: "£5.00", message: "Could not save: closed" },
+    ]);
+    failed.session.discard("r0", "amount");
+    expect(failed.session.getView().marks).toEqual([]);
+
+    // The old value typed over it is a change: the server is about to have 5.
+    const back = await start();
+    back.edit("r0", "amount", "1.00");
+    await back.session.commit("enter");
+    expect(back.saves.map(({ request }) => request.value)).toEqual(["5", "1.00"]);
+
+    // The pending value typed again is none.
+    const same = await start();
+    same.edit("r0", "amount", "5.0");
+    await same.session.commit("enter");
+    expect(same.saves).toHaveLength(1);
+    expect(same.session.getView().marks).toMatchObject([{ phase: "saving", text: "£5.00" }]);
+  });
+
   it("T-ED-13 an answer that never comes leaves the cell pending, and a new save replaces it", async () => {
     const h = await mountCells();
     h.edit("r0", "amount", "5");
@@ -485,6 +531,21 @@ describe("patches, refreshes and queries around an edit", () => {
     expect(h.saves[0]?.request).toMatchObject({ value: "5", previous: "1.00" });
   });
 
+  it("T-ED-14 typing the old value back over someone else's change saves it", async () => {
+    const h = await mountCells({ live: true });
+    h.edit("r0", "amount", "1.00");
+    h.emit([update(h.server.rows[0]!, { amount: "7" })]);
+    await h.settle();
+    await h.session.commit("enter");
+    expect(h.saves[0]?.request).toMatchObject({ value: "1.00", previous: "1.00" });
+    const same = await mountCells({ live: true });
+    same.edit("r0", "amount", "7");
+    same.emit([update(same.server.rows[0]!, { amount: "7" })]);
+    await same.settle();
+    await same.session.commit("enter");
+    expect(same.saves).toHaveLength(0); // it is that already
+  });
+
   it("T-ED-18 a deleted row closes its editor, drops its failed save and says so", async () => {
     const h = await mountCells({ live: true });
     h.edit("r0", "name", "x");
@@ -565,7 +626,13 @@ describe("patches, refreshes and queries around an edit", () => {
     await h.settle();
     expect(amountOf(h)).toBe("100.00");
     expect(editSeamsOf(h.api).canEdit("r0", "amount")).toBe(true);
+    // A save that was sent may well be stored: nothing is said about it.
+    h.said.length = 0;
+    h.edit("r0", "amount", "8");
+    await h.session.commit("enter");
+    h.said.length = 0;
     expect(h.api.setAdapter(itemAdapter(() => new Promise(() => {}))).ok).toBe(true);
+    expect(h.said).toEqual([]);
     expect(editSeamsOf(h.api).canEdit("r0", "amount")).toBe(false); // not connected
   });
 
