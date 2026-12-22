@@ -110,12 +110,35 @@ const counted: Record<string, Config> = Object.fromEntries(
   }).map(([name, config]) => [`counted: ${name}`, { ...config, extended: true, counted: true }]),
 );
 
+/** Live changes wait until the app shows them (P8, D-21). */
+const deferred: Record<string, Config> = Object.fromEntries(
+  Object.entries({
+    "flat offset": { ...base, maxPage: 20 },
+    "flat offset, one block per request, shared": { ...base, maxPage: 10, shared: true },
+    "flat offset, no count": { ...base, count: "none" as const, rows: 150, maxPage: 20 },
+    "flat offset, approximate count": { ...base, count: "approximate" as const, maxPage: 20 },
+    "flat offset, detail rows": { ...base, maxPage: 20, detail: true },
+    "flat offset, child rows": { ...base, maxPage: 20, lines: true },
+    "flat cursor": { ...base, pagination: "cursor" as const, rows: 150, maxPage: 20 },
+    "one level": { ...base, groupBy: ["region"], regions: 8 },
+    "two levels": { ...base, groupBy: ["region", "account"] },
+    "one level, inline children": { ...base, groupBy: ["region"], inline: true },
+    "grouped cursor": {
+      ...base,
+      groupBy: ["region"],
+      pagination: "cursor" as const,
+      native: false,
+    },
+  }).map(([name, config]) => [`deferred: ${name}`, { ...config, extended: true, deferred: true }]),
+);
+
 const three = { ...base, groupBy: ["region", "account", "desk"], regions: 8, accounts: 6 };
 /** Every reviewed view once more with late patches, moves, focus and stops, and the views it left out. */
 export const configs: Record<string, Config> = {
   ...reviewed,
   ...lines,
   ...counted,
+  ...deferred,
   ...Object.fromEntries(
     Object.entries({
       ...reviewed,
@@ -141,9 +164,11 @@ describe("Soak", () => {
     it(`${name}: seeds ${from}-${to}, ${steps} steps each`, async () => {
       const failures: string[] = [];
       let requests = 0;
+      let compared = 0;
       for (let seed = from; seed <= to; seed += 1) {
         const out = await soak(config, seed, steps);
         requests += out.requests;
+        compared += out.compared;
         if (out.failure !== undefined)
           failures.push(
             `seed ${seed} step ${out.steps}: ${out.failure}${env.SOAK_TRACE ? `\n    ${out.trace.join("\n    ")}` : ""}`,
@@ -153,6 +178,7 @@ describe("Soak", () => {
         `${name}: ${to - from + 1} seeds, ${requests} requests, ${failures.length} failed`,
       );
       expect(failures.join("\n")).toBe("");
+      if (config.deferred) expect(compared / (to - from + 1)).toBeGreaterThan(steps);
     }, 120_000);
   }
 
