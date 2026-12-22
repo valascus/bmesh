@@ -215,14 +215,12 @@ const BodyRowsImpl = <TRow,>({
     [layout, mainColumns, columnWindow.firstIndex],
   );
 
-  // Over all columns, not the mounted window: a horizontal scroll never changes who owns a pane.
-  // The pane of the chevrons is React's.
+  // The pinned pane of the chevrons is React's.
   const textPanes = useMemo(() => {
     const isText = (columns: readonly NormalizedColumn<TRow>[]): boolean =>
       columns.every((column) => column.id !== treeColumnId && !isComponentColumn(column, registry));
     return {
       start: isText(layout.visibleStart),
-      main: isText(layout.visibleMain),
       end: isText(layout.visibleEnd),
     };
   }, [layout, registry, treeColumnId]);

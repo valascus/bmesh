@@ -381,7 +381,8 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
         if (root !== stop && root.matches(NESTED_FOCUSABLE) && root.tabIndex !== -1) {
           root.tabIndex = -1;
         }
-        forceNested(root);
+        // Most added nodes are text cells: nothing nested to look for.
+        if (root.firstElementChild !== null) forceNested(root);
       }
     },
     setAwaiting(value) {

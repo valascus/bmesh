@@ -8,6 +8,7 @@ import {
   gridError,
   ok,
   type Adapter,
+  type ColumnOverlay,
 } from "@bmesh/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createLatencyAdapter } from "../../../adapter-kit/src/latency-adapter";
@@ -137,4 +138,57 @@ describe.each([
     expect($('[data-bmesh-row-id="children:a"]')!.textContent).toBe("No lines");
     expect(api.getChildRowsState("a")).toEqual({ status: "ready", count: 0 });
   });
+});
+
+it("T-TR-01 text cells beside the chevron and an app renderer keep the column order", async () => {
+  const columns = ["name", "note", "total"] as const;
+  type Line = { id: string; childCount?: number } & Record<(typeof columns)[number], string>;
+  const line = (id: string): Line => ({ id, name: `n ${id}`, note: `o ${id}`, total: `t ${id}` });
+  const adapter: Adapter<Line> = Object.assign(
+    new InMemoryAdapter<Line>({
+      rows: [{ ...line("a"), childCount: 1 }, line("b")],
+      columns: columns.map((id) => ({ id, field: id, type: "string" as const })),
+      getRowId: (r) => r.id,
+    }),
+    { getChildren: async () => ok([line("a0")]) },
+  );
+  const renderCell = ({ rowId }: { rowId: string }) => <i>{`t ${rowId}`}</i>;
+  const api = createGrid<Line>({
+    adapter,
+    getRowId: (r) => r.id,
+    childRows: childRows(),
+    columns: [{ id: "total", renderCell } as unknown as ColumnOverlay<Line>],
+  });
+  const { container } = render(<BMesh api={api} />);
+  await settle();
+  const row = (id: string) => container.querySelector<HTMLElement>(`[data-bmesh-row-id="${id}"]`)!;
+  const cells = (id: string) => [...row(id).querySelectorAll('[role="gridcell"]')];
+  const check = (order: readonly string[]): void => {
+    for (const id of ["a", "a0", "b"]) {
+      expect(cells(id).map((cell) => cell.getAttribute("data-bmesh-column-id"))).toEqual(order);
+      expect(cells(id).map((cell) => cell.getAttribute("aria-colindex"))).toEqual(["1", "2", "3"]);
+      for (const column of columns) {
+        const cell = cells(id)[order.indexOf(column)]!;
+        expect(cell.textContent).toContain(line(id)[column]);
+      }
+    }
+    const toggles = row("a").querySelectorAll("[data-bmesh-tree-toggle]");
+    expect(toggles).toHaveLength(1);
+  };
+  act(() => void fireEvent.click(row("a").querySelector("[data-bmesh-tree-toggle]")!));
+  await settle();
+  check(["name", "note", "total"]);
+  // The chevron moves to the new first column, whose text cell was a clone until now.
+  for (const order of [
+    ["note", "total", "name"],
+    ["total", "name", "note"],
+    ["name", "note", "total"],
+  ]) {
+    act(() => void api.setColumnOrder(order));
+    await settle();
+    check(order);
+  }
+  act(() => void fireEvent.click(row("a").querySelector("[data-bmesh-tree-toggle]")!));
+  await settle();
+  expect(row("a0")).toBeNull();
 });

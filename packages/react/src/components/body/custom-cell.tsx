@@ -1,9 +1,10 @@
-import { memo, useCallback, useEffect, useReducer, useSyncExternalStore } from "react";
-import type { CSSProperties, MouseEvent, PointerEvent } from "react";
+import { memo, useCallback, useReducer, useSyncExternalStore } from "react";
+import type { CSSProperties, PointerEvent } from "react";
 import type {
   ActionsColumnDef,
   BMeshMessages,
   CellFormatConfig,
+  CellRef,
   CustomColumnDef,
   GridApi,
   NormalizedColumn,
@@ -15,14 +16,12 @@ import { handleCellContextMenu } from "../../interactions/context-menu-events";
 import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
 import { useCellFormatComposer } from "../../rendering/use-cell-format-composer";
 import { isTruncateColumn } from "../../interactions/truncation-tooltip";
-import type { CellFormatComposer } from "../../rendering/use-cell-format-composer";
 import { gridSourceOf } from "../../store/grid-source";
 import type { BMeshSlots, RenderContext } from "../../types/bmesh-props";
 import type { CustomRendererRegistry, ReactColumnOverlay } from "../../types/react-column-overlay";
 import { ActionsCell } from "../actions-cell";
 
-/** Default flash duration; mirrors the `--bmesh-cell-flash-duration` theme token (Phase 13). */
-export const FLASH_DURATION_MS = 600;
+export { FLASH_DURATION_MS } from "../../rendering/use-cell-format-composer";
 
 const DEFAULT_ACTIONS_DISPLAY_MAX = 2;
 
@@ -106,62 +105,44 @@ export const isComponentColumn = <TRow,>(
 const isPortalEvent = (event: { target: EventTarget; currentTarget: Element }): boolean =>
   !(event.target instanceof Node) || !event.currentTarget.contains(event.target);
 
+const portalAttrsByGrid = new WeakMap<GridInteractionHandlers, object>();
+
+/** The handlers of every component cell of a grid: the cell an event is for is read off its element. */
 const portalInteractionAttrs = <TRow,>(
   api: GridApi<TRow>,
-  rowId: string,
-  columnId: string,
   interactions: GridInteractionHandlers,
-) => {
-  const cellRef = { rowId, columnId };
-  return {
-    onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
-      if (isPortalEvent(event)) interactions.onCellPointerDown(cellRef, event);
-    },
-    onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
-      if (isPortalEvent(event)) interactions.onCellPointerMove(cellRef, event);
-    },
-    onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
-      if (isPortalEvent(event)) interactions.onCellPointerUp(cellRef, event);
-    },
-    onPointerCancel: (event: PointerEvent<HTMLDivElement>) => {
-      if (isPortalEvent(event)) interactions.onCellPointerCancel();
-    },
-    onContextMenu: (event: MouseEvent<HTMLDivElement>) => {
-      if (isPortalEvent(event)) handleCellContextMenu(api, rowId, columnId, event);
-    },
-  };
+): object => {
+  let attrs = portalAttrsByGrid.get(interactions);
+  if (attrs === undefined) {
+    const forCell =
+      (handle: (cell: CellRef, event: PointerEvent<HTMLElement>) => void) =>
+      (event: PointerEvent<HTMLElement>): void => {
+        if (!isPortalEvent(event)) return;
+        const cell = event.currentTarget;
+        const row = cell.closest("[data-bmesh-row-id]")!;
+        handle(
+          {
+            rowId: row.getAttribute("data-bmesh-row-id")!,
+            columnId: cell.getAttribute("data-bmesh-column-id")!,
+          },
+          event,
+        );
+      };
+    attrs = {
+      onPointerDown: forCell(interactions.onCellPointerDown),
+      onPointerMove: forCell(interactions.onCellPointerMove),
+      onPointerUp: forCell(interactions.onCellPointerUp),
+      onPointerCancel: forCell(interactions.onCellPointerCancel),
+      onContextMenu: forCell(({ rowId, columnId }, event) =>
+        handleCellContextMenu(api, rowId, columnId, event),
+      ),
+    };
+    portalAttrsByGrid.set(interactions, attrs);
+  }
+  return attrs;
 };
 
 const bump = (version: number): number => version + 1;
-
-/** Re-renders an app renderer on each row patch and flashes the cell box (Phase 13). */
-const useRowTick = <TRow,>(
-  api: GridApi<TRow>,
-  rowId: string,
-  columnId: string,
-  composer: CellFormatComposer,
-  enabled: boolean,
-): void => {
-  const [, tick] = useReducer(bump, 0);
-  useEffect(() => {
-    if (!enabled) return;
-    // A change flashes once: a refetch that repaints the row later is not that live change again.
-    let flashed: unknown;
-    const onTick = () => {
-      tick();
-      const change = api.getLastChange(rowId, columnId);
-      if (change !== undefined && change !== flashed) {
-        composer.flash(change.direction, FLASH_DURATION_MS);
-      }
-      flashed = change;
-    };
-    const unsubscribe = api.subscribeRow(rowId, onTick);
-    return () => {
-      unsubscribe();
-      composer.clearFlash();
-    };
-  }, [api, rowId, columnId, composer, enabled]);
-};
 
 /**
  * The cell's own slice of the row state as a primitive (focused, selected, in range), so a cell
@@ -232,6 +213,8 @@ const CustomCellImpl = <TRow,>({
   const Registered = subtype ? registry[subtype] : undefined;
   const rowActions = actionsOf(column);
   const hasRenderer = overlay?.renderCell != null || Registered != null;
+  const isLive = hasRenderer || rowActions !== undefined;
+  const [, tick] = useReducer(bump, 0);
   const composer = useCellFormatComposer<TRow>({
     api,
     rowId,
@@ -239,16 +222,14 @@ const CustomCellImpl = <TRow,>({
     locale,
     messages,
     config: cellConfigOf(overlay),
+    // An app renderer renders again on each patch of its row, and its cell flashes (Phase 13).
+    tick: isLive ? tick : undefined,
   });
-  useRowTick(api, rowId, column.id, composer, hasRenderer || rowActions !== undefined);
   const flags = useCellFlags(api, rowId, column.id, ariaColIndex - 1);
   const isFocused = (flags & 1) !== 0;
   const isRowSelected = (flags & 2) !== 0;
   const isInRangeSelection = (flags & 4) !== 0;
-  const portalAttrs =
-    hasRenderer || rowActions
-      ? portalInteractionAttrs(api, rowId, column.id, interactions)
-      : undefined;
+  const portalAttrs = isLive ? portalInteractionAttrs(api, interactions) : undefined;
 
   const style: CSSProperties | undefined =
     left === undefined
