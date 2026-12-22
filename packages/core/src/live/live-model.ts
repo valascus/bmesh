@@ -122,11 +122,15 @@ export interface DeferredLive<TRow> {
     rowId: string,
     copies: readonly T[],
   ): T | undefined;
-  /** Leaves one copy of each row in the window from `first`: the one that is on screen. */
+  /**
+   * Leaves one copy of each row in the window from `first`: the one that is on screen. `visible` is
+   * the first row in the viewport.
+   */
   unique(
     rows: RenderRow<TRow>[],
     rowIds: string[],
     first: number,
+    visible: number | undefined,
     placeholder: (slot: string) => RenderRow<TRow>,
   ): void;
   /** `refresh()` or `invalidate()`: everything is read again, nothing has to wait for it. */

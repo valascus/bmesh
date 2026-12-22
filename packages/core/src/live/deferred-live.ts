@@ -392,15 +392,22 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         Math.abs(block.start + index - rowsStartIndex - i);
       return [...copies].sort((a, b) => distance(a) - distance(b))[0];
     },
-    unique(rows, rowIds, first, placeholder) {
-      const { rowIdByIndex, rowsStartIndex } = store.getSnapshot();
+    unique(rows, rowIds, first, visible = first, placeholder) {
+      const { rowIdByIndex, rowsStartIndex, viewport } = store.getSnapshot();
+      const end = visible + Math.ceil(viewport.containerHeight / viewport.rowHeight);
       const places = new Map<string, number>();
+      /** In the viewport, and there already. */
+      const claim = (rowId: string, i: number): number => {
+        const at = first + i;
+        if (at < visible || at > end) return 0;
+        return rowIdByIndex[at - rowsStartIndex] === rowId ? 2 : 1;
+      };
       rowIds.slice().forEach((rowId, i) => {
         const other = places.get(rowId);
-        const wasHere = rowIdByIndex[first + i - rowsStartIndex] === rowId;
-        if (other === undefined || wasHere) places.set(rowId, i);
+        const wins = other === undefined || claim(rowId, i) > claim(rowId, other);
+        if (wins) places.set(rowId, i);
         if (other === undefined) return;
-        const out = wasHere ? other : i;
+        const out = wins ? other : i;
         rows[out] = placeholder(`${first + out}:${rowId}`);
         rowIds[out] = rows[out].rowId;
       });

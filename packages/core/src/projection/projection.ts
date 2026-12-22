@@ -358,7 +358,9 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
    * hides the rows after it (INV-15). A hole at the end, or a window with no loaded row, adds
    * nothing.
    */
-  const windowRows = (window: Pick<VirtualWindow, "firstIndex" | "lastIndex">) => {
+  const windowRows = (
+    window: Pick<VirtualWindow, "firstIndex" | "lastIndex"> & Partial<VirtualWindow>,
+  ) => {
     const rows: RenderRow<TRow>[] = [];
     const rowIds: string[] = [];
     if (query.isGrouped()) {
@@ -417,7 +419,10 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       return cursor <= window.lastIndex;
     });
     if (keepsCopies) {
-      deferred!.unique(rows, rowIds, window.firstIndex, (slot) => placeholderAt(slot, "loading"));
+      const { firstIndex, firstVisibleIndex } = window;
+      deferred!.unique(rows, rowIds, firstIndex, firstVisibleIndex, (slot) =>
+        placeholderAt(slot, "loading"),
+      );
     }
     return { rows, rowIds };
   };

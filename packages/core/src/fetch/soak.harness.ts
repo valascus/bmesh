@@ -746,29 +746,34 @@ export const soak = async (
   const compareScreen = (): void => {
     // The window of a scroll is published up to a frame after it.
     if (!shown || grid.getScroll().top !== grid.getSnapshot().viewport.scrollTop) return;
+    const was = shown;
     const now = screen();
     const place = new Map([...now.rows].map(([at, { id }]) => [id, at]));
-    const votes = new Map<number, number>();
-    for (const [at, { id }] of shown.rows) {
-      const to = place.get(id);
-      if (to !== undefined) votes.set(to - at, (votes.get(to - at) ?? 0) + 1);
+    const under =
+      (grid.getState().expandedDetail ?? []).length + (config.lines ? server.opened.size * 5 : 0);
+    const shifts = new Set([0]);
+    for (const [at, { id }] of was.rows) {
+      const by = (place.get(id) ?? at) - at;
+      if (Math.abs(by) <= under) shifts.add(by);
     }
-    const [most = 0, count = 0] = [...votes].sort((a, b) => b[1] - a[1])[0] ?? [];
-    // One row that the server moved without a word says nothing about the others.
-    const overlap = [...shown.rows.keys()].filter((at) => now.rows.has(at + most)).length;
-    const by = count * 2 >= overlap ? most : 0;
-    for (const [at, was] of shown.rows) {
-      // A place that was still loading may get its row.
-      if (was.text === "loading") continue;
-      const is = now.rows.get(at + by);
-      if (is === undefined && scrolled) shown.rows.delete(at);
-      else if (is?.id !== was.id || is.text !== was.text) {
-        fail(`changed on its own at ${at}: ${JSON.stringify(was)} became ${JSON.stringify(is)}`);
-        return;
-      } else compared += 1;
-    }
-    if (!scrolled && now.top - shown.top !== by) {
-      fail(`moved on its own by ${by - (now.top - shown.top)} rows`);
+    /** What is wrong when all rows moved by `by`. */
+    const wrong = (by: number): string | undefined => {
+      if (!scrolled && now.top - was.top !== by) return `moved from ${was.top} to ${now.top}`;
+      for (const [at, before] of was.rows) {
+        const after = now.rows.get(at + by);
+        // A place that was still loading may get its row.
+        if (before.text === "loading" || (after === undefined && scrolled)) continue;
+        if (after?.id === before.id && after.text === before.text) continue;
+        return `at ${at}: ${JSON.stringify(before)} became ${JSON.stringify(after)}`;
+      }
+      return undefined;
+    };
+    const found = [...shifts].map(wrong);
+    if (!found.includes(undefined)) fail(`changed on its own ${found[0]}`);
+    const by = [...shifts][found.indexOf(undefined)] ?? 0;
+    for (const at of was.rows.keys()) {
+      if (now.rows.has(at + by)) compared += 1;
+      else was.rows.delete(at);
     }
   };
   /** With deferred changes values only grow, so an older one that comes back is seen. */
@@ -783,8 +788,11 @@ export const soak = async (
     const before = values();
     const result = grid.applyPending();
     for (const [id, v] of values()) {
-      if (v < before.get(id)!) fail(`${id}: ${before.get(id)} went back to ${v}`);
+      if (v < before.get(id)! && !crossed.has(id)) {
+        fail(`${id}: ${before.get(id)} went back to ${v}`);
+      }
     }
+    if (onTheWay === 0) crossed.clear();
     return result;
   };
   /** The server changed and nobody told the grid. */
@@ -807,6 +815,18 @@ export const soak = async (
   // positions of the view its change was made in: an adapter whose view changed since must ask for
   // an invalidate instead.
   let onTheWay = 0;
+  /**
+   * Rows whose patch travelled, or came while an answer did: nothing tells which of the two is newer
+   * (D-P3-23), so an older value may show until the next patch.
+   */
+  const crossed = new Set<string>();
+  const cross = (patches: readonly LivePatch<Item>[]): void => {
+    for (const patch of patches) if ("rowId" in patch) crossed.add(patch.rowId);
+  };
+  const emit = (patches: readonly LivePatch<Item>[]): void => {
+    if (log.some((r) => r.open)) cross(patches);
+    server.emit(patches);
+  };
   let lastArrival = 0;
   const viewKey = (): string =>
     JSON.stringify([grid.getEffectiveFilter(), grid.getState().sort, grid.getState().groupBy]);
@@ -814,9 +834,10 @@ export const soak = async (
   const tell = (patches: readonly LivePatch<Item>[], least = 0): void => {
     const from = server;
     if (least === 0 && (!config.extended || (onTheWay === 0 && rand() < 0.4))) {
-      from.emit(patches);
+      emit(patches);
       return;
     }
+    cross(patches);
     const madeIn = viewKey();
     lastArrival = Math.max(lastArrival, clock.t + least + int(300));
     onTheWay += 1;
@@ -1093,6 +1114,34 @@ export const soak = async (
     liveMode: () =>
       void grid.setLiveMode(grid.getSnapshot().live?.mode === "defer" ? "apply" : "defer"),
     markStale: () => grid.markStale("soak"),
+    /** A patch waits for a row whose value changes again before the user scrolls to it. */
+    async overtaken() {
+      const ahead = topRow() + 20 + int(40);
+      for (const row of viewNow().slice(ahead, ahead + 4)) {
+        const at = server.rows.indexOf(row);
+        const next = { ...row, v: nextValue() };
+        const told = { rowId: row.id, field: "v" as const, value: next.v, previousValue: row.v };
+        if (onTheWay === 0) emit([{ kind: "cell-update", ...told }]);
+        server.rows[at] = { ...next, v: nextValue() };
+      }
+      silent = true;
+      await clock.run(int(400), always);
+      scrollTo(ahead - int(8));
+    },
+    /** Rows appear above without a word: the next page repeats rows on screen, with other values. */
+    repeated() {
+      const view = viewNow();
+      for (const row of view.slice(topRow(), topRow() + VISIBLE)) {
+        server.rows[server.rows.indexOf(row)] = { ...row, v: nextValue() };
+      }
+      const pos = (view[0]?.pos ?? 0) - 1;
+      for (let i = 0; i < 4 + int(16); i += 1) {
+        server.rows.push(server.make(pos - i, config.regions, config.accounts));
+      }
+      silent = true;
+      loose = true;
+      scrollTo(topRow() + 4 + int(8));
+    },
     /** An expanded parent moves or vanishes. */
     parentGone() {
       const row = expandedRow();
@@ -1165,6 +1214,8 @@ export const soak = async (
           ["pushInsert", 4],
           ["scroll", 20],
           ["drift", 8],
+          ["overtaken", 6],
+          ["repeated", 4],
         ] as [string, number][])
       : []),
     ...(config.lines
@@ -1198,7 +1249,7 @@ export const soak = async (
       " ",
     ),
   );
-  const scrolls = new Set(["scroll", "jump", "end", "fling", "pushCounted"]);
+  const scrolls = new Set("scroll jump end fling pushCounted overtaken repeated".split(" "));
   const quiet = async (): Promise<void> => {
     const before = log.length;
     for (let i = 0; i < 60; i += 1) {
@@ -1323,6 +1374,7 @@ export const soak = async (
     } catch (error) {
       fail(`threw in ${name}: ${String(error)}`);
     }
+    if (asks.has(name) || scrolls.has(name)) askedAt = clock.t;
     await clock.run(rand() < 0.3 ? 0 : int(rand() < 0.5 ? 40 : 400), always);
     scrolled ||= scrolls.has(name);
     compareScreen();

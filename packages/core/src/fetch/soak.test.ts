@@ -171,7 +171,7 @@ describe("Soak", () => {
         compared += out.compared;
         if (out.failure !== undefined)
           failures.push(
-            `seed ${seed} step ${out.steps}: ${out.failure}${env.SOAK_TRACE ? `\n    ${out.trace.join("\n    ")}` : ""}`,
+            `${name}: seed ${seed} step ${out.steps}: ${out.failure}${env.SOAK_TRACE ? `\n    ${out.trace.join("\n    ")}` : ""}`,
           );
       }
       console.log(
