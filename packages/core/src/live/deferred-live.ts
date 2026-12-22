@@ -233,8 +233,10 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       if (patch.kind === "row-delete") to.gone.add(patch.rowId);
       if (patch.kind === "row-insert") to.gone.delete(patch.rowId);
       if (to.log.length < MAX_LOG) {
-        // Its row, when it is loaded in the list: an older block may have an older value.
+        // Its row, when it is loaded in the list: an older block may have an older value, and so has the
+        // list that is being read again.
         const at =
+          !taken &&
           patch.kind === "row-move" &&
           fetch.blockCache.locate(patch.rowId).find(({ block }) => isOwn(block));
         const row = at ? at.block.rows[at.index] : undefined;

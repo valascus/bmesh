@@ -820,3 +820,36 @@ describe("T-LV-53 an apply that takes every row on screen away, while an invalid
     });
   }
 });
+
+describe("T-LV-54 a row that waits to move, told while an apply reads the rows again", () => {
+  for (const pagination of ["offset", "cursor"] as const) {
+    it(`${pagination}: it has the value that this apply brings, not the one of the list before`, async () => {
+      const g = await paged(100, { pagination });
+      const move = (id: string, pos: number): LivePatch<Item> => {
+        const row = g.server.rows.find((r) => r.id === id)!;
+        const place = (): number =>
+          [...g.server.rows].sort((a, b) => a.pos - b.pos).findIndex((r) => r.id === id);
+        const fromIndex = place();
+        row.pos = pos;
+        return { kind: "row-move", rowId: id, fromIndex, toIndex: place() };
+      };
+      // A row that moves twice makes the apply read the rows again.
+      g.server.emit([set(g, "r5", 3)]);
+      g.server.emit([move("r9", 30.5)]);
+      g.server.emit([move("r9", 8.5)]);
+      void g.grid.applyPending();
+      await g.clock.run(50);
+      g.server.emit([move("r5", 60.5)]);
+      await g.clock.run(2_000);
+      const r5 = painted(g).find((text) => text.startsWith("r5="));
+      expect(r5 ?? "r5=3").toBe("r5=3");
+      for (let i = 0; i < 2 && live(g).stale; i += 1) {
+        void g.grid.applyPending();
+        await g.clock.run(2_000);
+      }
+      expect(live(g).stale).toBe(false);
+      expect(g.problems()).toEqual([]);
+      g.grid.destroy();
+    });
+  }
+});

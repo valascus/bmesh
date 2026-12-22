@@ -255,6 +255,8 @@ describe("Soak of the deferred live mode over InMemoryAdapter", () => {
     ["as given", 10019],
     // The page behind an outdated cursor was given up, and nothing asked for the viewport again.
     ["cursor", 80030],
+    // A row was told to move while an apply was reading: it kept its value of before that apply.
+    ["cursor", 80021],
     ["as given", 1190],
     ["as given", 2011],
     ["as given", 2042],
