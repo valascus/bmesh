@@ -216,14 +216,15 @@ test("T-KB-10 focused row retained across a far wheel scroll", async ({ page }) 
 });
 
 test("T-KB-01 one tab stop in Firefox (tabIndex=-1 Body scroller)", async ({ baseURL }) => {
-  let browser;
+  let server;
   try {
-    browser = await firefox.launch();
+    server = await firefox.launchServer();
   } catch {
     test.skip(true, "Playwright Firefox is not installed");
     return;
   }
   try {
+    const browser = await firefox.connect(server.wsEndpoint());
     const page = await browser.newPage(baseURL === undefined ? {} : { baseURL });
     await open(page);
     expect(await tabStops(page)).toBe(1);
@@ -232,6 +233,7 @@ test("T-KB-01 one tab stop in Firefox (tabIndex=-1 Body scroller)", async ({ bas
     await page.keyboard.press("Tab");
     expect(await active(page)).toBeUndefined();
   } finally {
-    await browser.close();
+    // Not `close()`: on Windows Firefox can take over 30 s to leave by itself.
+    await server.kill();
   }
 });
