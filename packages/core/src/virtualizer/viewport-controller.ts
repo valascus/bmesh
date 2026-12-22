@@ -60,6 +60,8 @@ export interface ViewportControllerDeps<TRow> {
     indexOf(rowId: string): number | undefined;
     /** Rows the scroll extent covers and the height overrides, for the live snapshot. */
     geometry(snap: GridSnapshot<TRow>): { count: number; overrides: ReadonlyMap<number, number> };
+    /** Rows can move or appear above the viewport (grouped views): keep the anchor row by id. */
+    anchorsByRow?(): boolean;
     republish(): void;
   };
   readonly fetch: () => { demand(): void };
@@ -204,10 +206,24 @@ export const createViewportController = <TRow>(
     const shrink = clamp && vCount > 0;
     // Anchor (INV-24): density changes, estimate corrections (overrides alone) and that clamp.
     // Insertions that change the count (detail toggles, data arrival) do not.
-    const anchored =
+    let anchored =
       vCount > 0 && count > 0 && (densityChange || shrink || (overridesChange && !countChange));
     let anchor: { index: number; delta: number } | undefined;
     let anchorId: string | undefined;
+    // Grouped views: a group above the viewport grew, shrank or moved. The first fully visible row
+    // stays where it is; at the very top the top stays in view instead.
+    let movedTo: number | undefined;
+    if (vCount > 0 && count > 0 && viewport.scrollTop > 0 && deps.projection().anchorsByRow?.()) {
+      v.setScrollTop(viewport.scrollTop);
+      const at = v.captureAnchor();
+      const snap = store.getSnapshot();
+      const id = at && snap.rowIdByIndex[at.index - snap.rowsStartIndex];
+      const index = id === undefined ? undefined : deps.projection().indexOf(id);
+      if (at && index !== undefined && index < count && index !== at.index) {
+        movedTo = index;
+        anchored = true;
+      }
+    }
     if (anchored) {
       v.setScrollTop(viewport.scrollTop);
       anchor = v.captureAnchor();
@@ -230,8 +246,8 @@ export const createViewportController = <TRow>(
     }
     let corrected = false;
     if (anchor) {
-      let index = anchor.index;
-      if (shrink) {
+      let index = movedTo ?? anchor.index;
+      if (shrink && movedTo === undefined) {
         const located = anchorId !== undefined ? deps.projection().indexOf(anchorId) : undefined;
         index = located !== undefined && located < count ? located : Math.min(index, count - 1);
       }

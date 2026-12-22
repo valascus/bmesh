@@ -24,7 +24,13 @@ import {
   sortClausesEqual,
   stringArraysEqual,
 } from "../grid/internal/equality";
-import type { FetchScheduler, GridContext, GroupTree, ResetKind } from "../grid/internal/seams";
+import type {
+  FetchScheduler,
+  GridContext,
+  GroupExpansion,
+  GroupTree,
+  ResetKind,
+} from "../grid/internal/seams";
 import { getDefaultState as buildDefaultState } from "../grid/state-codec";
 import type { LegacyProjection } from "../projection/projection";
 import { deserializeSelection, serializeSelection } from "../selection/selection";
@@ -38,7 +44,7 @@ export interface ApplyStateDeps<TRow> {
   readonly ctx: GridContext<TRow>;
   readonly columns: ColumnValuesModule<TRow>;
   readonly query: GridQueryController<TRow>;
-  readonly groupTree: Pick<GroupTree<TRow>, "expanded" | "assign">;
+  readonly groupTree: Pick<GroupTree<TRow>, "expansion" | "assign" | "changed" | "emitIfChanged">;
   readonly projection: Pick<
     LegacyProjection<TRow>,
     | "expandedDetail"
@@ -58,6 +64,15 @@ export interface ApplyStateDeps<TRow> {
   resetData(kind: ResetKind, opts: { fromApplyState: true }): void;
   isDestroyed(): boolean;
 }
+
+/** The expand-all part of a state; absent keys stay absent. */
+const expansionModeOf = (
+  expansionDefaults: GroupExpansion["expansionDefaults"],
+  collapsedGroups: GroupExpansion["collapsedGroups"],
+): Omit<GroupExpansion, "expandedGroups"> => ({
+  ...(expansionDefaults !== undefined ? { expansionDefaults } : {}),
+  ...(collapsedGroups !== undefined ? { collapsedGroups } : {}),
+});
 
 export type ApplyStateKeys = "applyState" | "getState" | "getDefaultState";
 
@@ -134,6 +149,10 @@ export const createApplyState = <TRow>(
       expandedGroups: has("expandedGroups")
         ? (patch.expandedGroups ?? [])
         : currentState.expandedGroups,
+      ...expansionModeOf(
+        has("expansionDefaults") ? patch.expansionDefaults : currentState.expansionDefaults,
+        has("collapsedGroups") ? patch.collapsedGroups : currentState.collapsedGroups,
+      ),
       expandedDetail: has("expandedDetail")
         ? (patch.expandedDetail ?? [])
         : currentState.expandedDetail,
@@ -172,7 +191,7 @@ export const createApplyState = <TRow>(
       version: 3,
       columns: columns.columnsState(),
       sort: desired.sort,
-      expandedGroups: groupTree.expanded(),
+      ...groupTree.expansion(),
       expandedDetail: projection.expandedDetail(),
       selection: serializeSelection(store.getSnapshot().selection),
     };
@@ -224,7 +243,6 @@ export const createApplyState = <TRow>(
     const previousSort = query.desired().sort;
     const previousGroupBy = query.desired().groupBy;
     const previousAggregations = query.desired().aggregations;
-    const previousExpandedGroups = groupTree.expanded();
     const previousExpandedDetail = projection.expandedDetail();
     const previousSelection = selection.get();
     columns.setColumnsState(effectiveState.columns);
@@ -241,11 +259,12 @@ export const createApplyState = <TRow>(
       viewQuery: nextViewQuery,
     });
     const nextColumnFilters: ColumnFiltersState | undefined = processed.value.columnFilters;
-    groupTree.assign(
-      groupClausesEqual(previousGroupBy, query.committed().groupBy)
+    const previousExpansion = groupTree.assign({
+      expandedGroups: groupClausesEqual(previousGroupBy, query.committed().groupBy)
         ? [...effectiveState.expandedGroups]
         : [],
-    );
+      ...expansionModeOf(effectiveState.expansionDefaults, effectiveState.collapsedGroups),
+    });
     projection.assignExpandedDetail(effectiveState.expandedDetail);
     query.clearInitialWarnings();
     const stateChangesViewQuery = commit.prevKey !== commit.nextKey;
@@ -296,12 +315,8 @@ export const createApplyState = <TRow>(
         source: "state",
       });
     }
-    if (!stringArraysEqual(previousExpandedGroups, groupTree.expanded())) {
-      events.groupExpansionChange.emit({
-        expandedGroups: groupTree.expanded(),
-        previousExpandedGroups,
-        source: "state",
-      });
+    if (groupTree.emitIfChanged(previousExpansion, "state") && !stateChangesViewQuery) {
+      groupTree.changed();
     }
     if (!stringArraysEqual(previousExpandedDetail, projection.expandedDetail())) {
       projection.refresh();

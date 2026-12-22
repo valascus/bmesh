@@ -14,6 +14,8 @@ export type StateFieldKey =
   | "groupBy"
   | "aggregations"
   | "expandedGroups"
+  | "expansionDefaults"
+  | "collapsedGroups"
   | "expandedDetail"
   | "selection";
 
@@ -25,6 +27,8 @@ const ALL_STATE_FIELDS: readonly StateFieldKey[] = [
   "groupBy",
   "aggregations",
   "expandedGroups",
+  "expansionDefaults",
+  "collapsedGroups",
   "expandedDetail",
   "selection",
 ];
@@ -196,9 +200,9 @@ export const getDefaultState = <TRow>(
   selection: { kind: "explicit", rowIds: [] },
 });
 
-// Structural equality over a state object whose only non-plain values are Date / bigint.
-const deepValueEquals = (a: unknown, b: unknown): boolean => {
-  if (a === b) return true;
+/** Structural equality of plain values, where the only non-plain ones are Date and bigint. */
+export const deepValueEquals = (a: unknown, b: unknown): boolean => {
+  if (Object.is(a, b) || a === b) return true;
   if (a instanceof Date || b instanceof Date) {
     return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
   }

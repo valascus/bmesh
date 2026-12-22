@@ -5,9 +5,31 @@ group: reference
 order: 34
 ---
 
-`@bmesh/core` exports a pure, framework-free group tree: no timers, no adapter calls. The fetch
-policy asks it which blocks a window needs, fetches them, and feeds the responses back. Grid wiring
-lands in a later phase; the module works on its own today.
+Every grouped grid runs on this tree. `@bmesh/core` also exports it on its own: it is pure and
+framework-free, with no timers and no adapter calls. The fetch policy asks it which blocks a window
+needs, fetches them, and feeds the responses back.
+
+## In a grid
+
+```ts
+api.toggleGroup(groupId);
+api.expandAllGroups(); // or one 0-based level: expandAllGroups(0)
+api.collapseAllGroups();
+api.setGroupExpansion([groupId]); // exactly these groups
+```
+
+`expandAllGroups` takes constant time whatever the number of groups, because only the groups in the
+window load. A group the user closes afterwards stays closed through refreshes and scrolling. Changing
+`groupBy` ends expand-all.
+
+`getState()` saves `expandedGroups` as before. While a level is expanded by default it also has
+`expansionDefaults` and `collapsedGroups`, so a saved expand-all view opens the same way.
+
+A slot whose block is not loaded is a render row of kind `placeholder` (`PlaceholderRenderRow`), with
+`state` `"loading"` or `"error"`. It cannot be selected. If it has the focus, the focus moves to the
+row that lands there. A failed block shows the inline "Try again" row and waits for `api.retry()`.
+
+## On its own
 
 ```ts
 import { ROOT_PATH_KEY, createGroupTree, encodePathKey } from "@bmesh/core";
@@ -99,7 +121,8 @@ keep-on-top row's natural slot has 0 rows (`setHeldRows`).
   Lookups are O(depth · log n) over Fenwick prefix sums.
 - `displayIndexOf(scope, offset)` and `displayIndexOfGroup(pathKey)` map back.
 - `windowDemand(first, last)` returns the `GroupTreeBlockDemand` list that fills a window. It never
-  includes collapsed or count-0 nodes.
+  includes collapsed or count-0 nodes. `windowBlocks(first, last)` lists every block behind the
+  window in any state (`GroupTreeWindowBlock`), for pinning and error scoping.
 - `getChildrenWindow` and `getParentPath` read resident children and leaves.
 
 ## Accessibility (INV-18)

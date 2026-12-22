@@ -476,7 +476,7 @@ export const createGridInteractions = <TRow>(
         selectAllMatching();
         return;
       case "toggle-row-selection":
-        if (target.kind === "cell") {
+        if (target.kind === "cell" && isDataRow(target.rowId)) {
           api.setSelection(toggleRowSelection(snapshot.selection, target.rowId));
         }
         return;
@@ -487,7 +487,7 @@ export const createGridInteractions = <TRow>(
           ?.click();
         return;
       case "range-from-anchor":
-        if (target.kind === "cell") {
+        if (target.kind === "cell" && isDataRow(target.rowId)) {
           api.setSelection(
             extendRowSelection(snapshot.selection, target.rowId, (anchorId, focusId) =>
               api.getRowRangeIds(anchorId, focusId),

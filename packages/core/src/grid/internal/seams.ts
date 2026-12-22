@@ -23,7 +23,8 @@ import type {
 } from "../../diagnostics/diagnostics";
 import type { FetchReason, QueryFacet } from "../../diagnostics/fetch-reason";
 import type { ColumnFiltersState } from "../../filtering/column-filter-model";
-import type { GroupRow } from "../../grouping/group-rows";
+import type { ExpansionDefault } from "../../group-tree/group-tree";
+import type { GroupScopePart } from "../../grouping/group-rows";
 import type { LastChange, Patch } from "../../live/patch";
 import type { Selection } from "../../selection/selection";
 import type { ColumnLayoutState } from "../column-layout";
@@ -185,6 +186,13 @@ export interface BlockCacheView<TRow> {
   clear(viewKey?: string): void;
 }
 
+export interface RequestOptions<TRow> {
+  /** Calls `adapter.getGroupChildren` for this path instead of `getRows`. */
+  readonly groupPath?: readonly GroupScopePart<TRow>[] | undefined;
+  /** The request left the queue and reached the adapter. */
+  readonly onStart?: (() => void) | undefined;
+}
+
 export interface FetchScheduler<TRow> extends Resettable {
   readonly cache: BlockCacheView<TRow>;
   readonly plannerMode: PlannerMode;
@@ -199,8 +207,9 @@ export interface FetchScheduler<TRow> extends Resettable {
     init: TrackedRequestInit,
     q: Query<TRow>,
     signal: AbortSignal,
+    opts?: RequestOptions<TRow>,
   ): { request: TrackedRequest; result: Promise<GetRowsResult<TRow>> };
-  totals(): { estimated?: number; observedTerminal?: number; groupCount?: number };
+  totals(): { estimated?: number; observedTerminal?: number };
 }
 
 // ─── Projection ────────────────────────────────────────────────────────────────
@@ -279,18 +288,48 @@ export interface SelectionStore<TRow> extends ApiFragment<
 
 // ─── Group tree ────────────────────────────────────────────────────────────────
 
+/** The expansion as public group ids; replaced, never mutated. */
+export interface GroupExpansion {
+  /** Groups expanded at levels that are collapsed by default, in the order they were opened. */
+  readonly expandedGroups: readonly string[];
+  /** Per-level defaults; present only while a level is expanded by default (expand-all). */
+  readonly expansionDefaults?: readonly ExpansionDefault[];
+  /** Groups the user closed at levels that are expanded by default. */
+  readonly collapsedGroups?: readonly string[];
+}
+
+/** The grouped index space as render rows: what the projection reads while a query is grouped. */
+export interface GroupedRows<TRow> {
+  /** Display rows, unloaded slots included. */
+  size(): number;
+  /** False until the first top-level response (nothing to display yet). */
+  hasRoot(): boolean;
+  rowAt(displayIndex: number): RenderRow<TRow> | undefined;
+  indexOf(rowId: string): number | undefined;
+  /** Every loaded render row on display, in display order. */
+  loaded(): readonly RenderRow<TRow>[];
+  row(rowId: string): TRow | undefined;
+  renderRow(rowId: string): RenderRow<TRow> | undefined;
+  /** Expanded detail rows: each takes one extra display row inside its parent's slot. */
+  setDetails(rowIds: readonly string[]): void;
+}
+
 export interface GroupTree<TRow>
-  extends Resettable, ApiFragment<TRow, "toggleGroup" | "setGroupExpansion"> {
-  expanded(): readonly string[];
+  extends
+    Resettable,
+    ApiFragment<
+      TRow,
+      "toggleGroup" | "setGroupExpansion" | "expandAllGroups" | "collapseAllGroups"
+    > {
   version(): number;
-  findLoaded(id: string): GroupRow<TRow> | undefined;
-  prune(): void;
-  onGroupByChanged(prev?: readonly GroupClause<TRow>[], next?: readonly GroupClause<TRow>[]): void;
-  setExpanded(ids: readonly string[], source: "api" | "state"): void;
-  /** P1.0 addition: silent replace (applyState emits after its other events); returns the previous ids. */
-  assign(ids: readonly string[]): readonly string[];
-  /** P1.0 addition: loads the expansions deferred while not running (INV-2); called by start(). */
-  start(): void;
-  /** P1.0 addition: aborts in-flight child requests (stop / destroy / adapter swap). */
-  halt(): void;
+  expansion(): GroupExpansion;
+  /** Silent replace (applyState emits after its other events); returns the previous expansion. */
+  assign(next: GroupExpansion): GroupExpansion;
+  /** Publishes and loads after a silent `assign` that did not change the query. */
+  changed(): void;
+  emitIfChanged(previous: GroupExpansion, source: "api" | "state"): boolean;
+  /** Emits the expansion change that the last committed groupBy change caused, if any. */
+  onGroupByChanged(): void;
+  /** Marks every block stale and keeps its rows on screen (D-27). */
+  revalidate(): void;
 }

@@ -20,8 +20,9 @@ const makeRows = (n: number): Row[] =>
     status: i % 2 === 0 ? "open" : "closed",
   }));
 
-const makeAdapter = (count = 10_000) =>
+const makeAdapter = (count = 10_000, groupChildren: "paged" | "inline" = "paged") =>
   new InMemoryAdapter<Row>({
+    groupChildren,
     rows: makeRows(count),
     columns: [
       { id: "amount", field: "amount", type: "number" },
@@ -29,6 +30,13 @@ const makeAdapter = (count = 10_000) =>
     ],
     getRowId: (r) => r.id,
   });
+
+/** A server that only implements `getRows`: children come from scoped child queries. */
+const rowsOnly = (inner: Adapter<Row>): Adapter<Row> => ({
+  capabilities: inner.capabilities,
+  columns: inner.columns,
+  getRows: inner.getRows.bind(inner),
+});
 
 const drain = async (scheduler: ReturnType<typeof createManualScheduler>): Promise<void> => {
   for (let i = 0; i < 5; i += 1) {
@@ -420,7 +428,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
   it("projects detail rows after grouped inline leaf rows but not after group rows", async () => {
     const scheduler = createManualScheduler();
     const grid = createGrid({
-      adapter: makeAdapter(20),
+      adapter: makeAdapter(20, "inline"),
       getRowId: (r) => r.id,
       scheduler,
       detailRows: true,
@@ -526,7 +534,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
 
   it("toggleGroup expands inline children without a new adapter request", async () => {
     const scheduler = createManualScheduler();
-    const adapter = makeAdapter(20);
+    const adapter = makeAdapter(20, "inline");
     const calls: unknown[] = [];
     const originalGetRows = adapter.getRows.bind(adapter);
     adapter.getRows = (query, ctx) => {
@@ -563,7 +571,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
 
   it("toggleGroup loads children with a scoped child query when inline children are absent", async () => {
     const scheduler = createManualScheduler();
-    const adapter = makeAdapter(20);
+    const adapter = rowsOnly(makeAdapter(20));
     const calls: unknown[] = [];
     adapter.getRows = async (query) => {
       calls.push(query);
@@ -629,7 +637,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     const scheduler = createManualScheduler();
     const parentId = 'group:status:string:"open"';
     const childId = 'group:status:string:"open"|amount:number:1';
-    const adapter = makeAdapter(20);
+    const adapter = rowsOnly(makeAdapter(20));
     adapter.getRows = async (query) => {
       if ((query.groupBy?.length ?? 0) > 1) {
         return ok({
@@ -697,11 +705,11 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     grid.destroy();
   });
 
-  it("prunes missing nested expansion ids after lazy children load", async () => {
+  it("keeps the expansion of a nested group its parent no longer lists (INV-19)", async () => {
     const scheduler = createManualScheduler();
     const parentId = 'group:status:string:"open"';
     const missingChildId = 'group:status:string:"open"|amount:number:2';
-    const adapter = makeAdapter(20);
+    const adapter = rowsOnly(makeAdapter(20));
     adapter.getRows = async (query) => {
       if ((query.groupBy?.length ?? 0) > 1) {
         return ok({
@@ -765,7 +773,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     expect(grid.toggleGroup(parentId).ok).toBe(true);
     await drain(scheduler);
 
-    expect(grid.getState().expandedGroups).toEqual([parentId]);
+    expect(new Set(grid.getState().expandedGroups)).toEqual(new Set([parentId, missingChildId]));
     grid.destroy();
   });
 
@@ -895,7 +903,7 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     grid.destroy();
   });
 
-  it("prunes expanded group ids that disappear after a grouped refetch", async () => {
+  it("keeps the expansion of a group that a filter hides, and shows it open again (INV-19)", async () => {
     const scheduler = createManualScheduler();
     const adapter = makeAdapter(6);
     const grid = createGrid({
@@ -918,12 +926,14 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     expect(result.ok).toBe(true);
     await drain(scheduler);
 
-    expect(grid.getState().expandedGroups).toEqual([]);
-    expect(events).toContainEqual({
-      expandedGroups: [],
-      previousExpandedGroups: ['group:status:string:"closed"'],
-      source: "state",
-    });
+    expect(grid.getState().expandedGroups).toEqual(['group:status:string:"closed"']);
+    expect(events).toEqual([]);
+
+    expect(grid.setFilter(undefined).ok).toBe(true);
+    await drain(scheduler);
+    const closed = grid.getRenderRow('group:status:string:"closed"');
+    expect(closed).toMatchObject({ kind: "group", expanded: true });
+    expect(grid.getRow("1")?.status).toBe("closed");
     grid.destroy();
   });
 

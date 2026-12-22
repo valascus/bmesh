@@ -10,7 +10,7 @@ export interface LatencyAdapterOptions {
 }
 
 export type LatencyAdapter<TRow> = Adapter<TRow> & {
-  /** Number of calls that started (delayed `getRows` and `exportRows`). */
+  /** Number of calls that started (delayed `getRows`, `getGroupChildren` and `exportRows`). */
   readonly calls: number;
   /** Calls whose delay was cut short by an abort. */
   readonly aborted: number;
@@ -31,7 +31,7 @@ const createRandom = (seed: number): (() => number) => {
 };
 
 /**
- * Wraps any adapter and delays each `getRows` / `exportRows` call by a seeded latency
+ * Wraps any adapter and delays each `getRows`, `getGroupChildren` and `exportRows` call by a seeded latency
  * (`baseMs ± jitterMs`). A caller abort, before or during the delay, resolves with
  * `err({ kind: "aborted" })` and never reaches the wrapped adapter; the timer is cleared at once.
  * Used for perf fixtures and for tests that need realistic, reproducible server latency.
@@ -100,6 +100,16 @@ export const createLatencyAdapter = <TRow>(
       }
       return inner.getRows(query, ctx);
     },
+    ...(inner.getGroupChildren
+      ? {
+          async getGroupChildren(req) {
+            if (!(await wait(req.signal))) {
+              return err(gridError("aborted", "The query was aborted."));
+            }
+            return inner.getGroupChildren!(req);
+          },
+        }
+      : {}),
     ...(inner.subscribe ? { subscribe: inner.subscribe.bind(inner) } : {}),
     ...(inner.exportRows
       ? {

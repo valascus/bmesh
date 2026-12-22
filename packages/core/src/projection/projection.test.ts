@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { createGridEventChannels } from "../grid/internal/events";
-import type { BlockCacheView } from "../grid/internal/seams";
+import type { BlockCacheView, GroupedRows } from "../grid/internal/seams";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import { computeTotalForScrollExtent } from "../grid/range-planner";
 import {
@@ -22,7 +22,6 @@ interface Row {
 const KEY = "view";
 const ROW_HEIGHT = 32;
 const DETAIL_HEIGHT = 96;
-const NO_GROUPS: readonly string[] = [];
 
 /** Seeded LCG so failures reproduce. */
 const rng = (seed: number) => () => {
@@ -180,8 +179,12 @@ const makeProjection = (ctx: ReturnType<typeof setup>, snapRef: { current: GridS
     },
     cache,
     query: { rowKey: () => KEY, isGrouped: () => false },
-    fetch: { plannerMode: "random-access", totals: () => ({ estimated: total }) },
-    groupTree: { expanded: () => NO_GROUPS, version: () => 0 },
+    fetch: {
+      plannerMode: "random-access",
+      totals: () => ({ estimated: total }),
+      groupedTotal: () => undefined,
+    },
+    groups: {} as GroupedRows<Row>,
     heights: { heightOf: heightOf(measured), version: () => 0, deleteMeasured: () => {} },
     viewport: {
       withLive: (s) => s,

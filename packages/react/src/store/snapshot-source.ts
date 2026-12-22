@@ -34,6 +34,22 @@ const sameIds = (a: readonly string[], b: readonly string[]): boolean => {
   return true;
 };
 
+/** Group, detail and placeholder rows carry structure (counts, expansion, load state). */
+const sameStructuralRows = <TRow>(
+  a: readonly RenderRow<TRow>[],
+  b: readonly RenderRow<TRow>[],
+): boolean =>
+  a === b ||
+  (a.length === b.length &&
+    a.every((row, i) => row === b[i] || (row.kind === "data" && b[i]!.kind === "data")));
+
+/**
+ * The body draws nothing for a row without an id. A slot that is not loaded has no row data, so app
+ * renderers must not run for it; its space stays reserved because offsets come from the index.
+ */
+const drawable = <TRow>(row: RenderRow<TRow>): RenderRow<TRow> =>
+  row.kind === "placeholder" ? { ...row, rowId: undefined as unknown as string } : row;
+
 let unserialisable = 0;
 const stableJson = (value: unknown): string => {
   try {
@@ -54,6 +70,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   // ── structure ──
   let structure: StructureView<TRow> | undefined;
   let structureSnapshot: Snap | undefined;
+  let structureRows: Snap["rows"] = [];
   let notifiedStructure: StructureView<TRow> | undefined;
   let layoutVersion = 0;
   let structureVersion = 0;
@@ -74,10 +91,12 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       prev.firstIndex === firstIndex &&
       prev.startOffset === startOffset &&
       prev.scrollHeight === scrollHeight &&
-      sameIds(prev.windowRowIds, windowRowIds)
+      sameIds(prev.windowRowIds, windowRowIds) &&
+      sameStructuralRows(structureRows, snapshot.rows)
     ) {
       return prev;
     }
+    structureRows = snapshot.rows;
     if (prev === undefined || prev.columnLayout !== snapshot.columnLayout) layoutVersion += 1;
     structureVersion += 1;
     structure = {
@@ -86,7 +105,9 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
         prev !== undefined && sameIds(prev.windowRowIds, windowRowIds)
           ? prev.windowRowIds
           : windowRowIds,
-      rows: snapshot.rows,
+      rows: snapshot.rows.some((row) => row.kind === "placeholder")
+        ? snapshot.rows.map(drawable)
+        : snapshot.rows,
       firstIndex,
       startOffset,
       scrollHeight,

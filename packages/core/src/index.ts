@@ -5,6 +5,7 @@ export type {
   GetRowsResponse,
   GetRowsResponseBase,
   GetRowsResult,
+  GroupChildrenRequest,
   GroupedGetRowsResponse,
 } from "./adapter/adapter";
 export type {
@@ -292,6 +293,7 @@ export type {
   DataRenderRow,
   DetailRenderRow,
   GroupRenderRow,
+  PlaceholderRenderRow,
   RenderRow,
   RenderRowHeightGetter,
   RenderRowMetrics,
@@ -428,6 +430,7 @@ export type {
   GroupTreeNodeInput,
   GroupTreePatchResult,
   GroupTreeRowMove,
+  GroupTreeWindowBlock,
   GroupUpdatePatch,
   NodeStatus as GroupTreeNodeStatus,
 } from "./group-tree/group-tree";

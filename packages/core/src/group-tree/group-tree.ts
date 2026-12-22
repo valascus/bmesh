@@ -158,6 +158,13 @@ export interface GroupTreeBlockDemand {
   readonly state: "missing" | "stale";
 }
 
+/** A block that intersects a window, in any state (pinning, abort hysteresis, error scoping). */
+export interface GroupTreeWindowBlock {
+  readonly scope: BlockScope;
+  readonly blockIndex: number;
+  readonly state: BlockState;
+}
+
 /** Result of {@link GroupTree.applyPatch}. `removed` feeds `selection:narrowed` (INV-16). */
 export interface GroupTreePatchResult {
   readonly applied: boolean;
@@ -217,6 +224,13 @@ export interface GroupTree<TRow, TMeta = unknown> {
   setQueryKey(queryKey: string): void;
   /** Refresh (D-27): every block becomes stale and keeps its rows; nodes and expansion are kept. */
   markAllStale(): void;
+  /** Refresh `reset`: drops every node and block of the current query; expansion is kept (INV-19). */
+  clear(): void;
+  /** Corrects the counts of a resident node: its own children answered with a newer total. */
+  setNodeCounts(
+    pathKey: PathKey,
+    counts: { readonly rowCount?: number | null; readonly childCount?: number | null },
+  ): void;
   /** Root counts: `childCount` = top-level groups (grouped), `rowCount` = all leaves. */
   setRootCounts(counts: {
     readonly rowCount?: number | null;
@@ -269,6 +283,14 @@ export interface GroupTree<TRow, TMeta = unknown> {
   displayIndexOfGroup(pathKey: PathKey): number | undefined;
   /** Blocks needed to fill display rows `first..last` (inclusive). Never collapsed or count-0 nodes. */
   windowDemand(first: number, last: number): readonly GroupTreeBlockDemand[];
+  /** Every block behind display rows `first..last` (inclusive), in display order, in any state. */
+  windowBlocks(first: number, last: number): readonly GroupTreeWindowBlock[];
+  /** Counts of a node (`ROOT_PATH_KEY` = root) without the snapshot `getNode` builds. */
+  countsOf(
+    pathKey: PathKey,
+  ): { readonly rowCount: number | null; readonly childCount: number | null } | undefined;
+  /** `(scope, server offset)` of a resident data row, visible or not. */
+  slotOfRow(rowId: string): { readonly scope: PathKey; readonly offset: number } | undefined;
   /** INV-18: h + d + k + 1 + displayIndex. */
   ariaRowIndex(displayIndex: number, bands: GroupTreeAriaBands): number;
   /** INV-18: h + d + k + Σ slot row counts + f, or -1 while any term is unknown. */
@@ -834,16 +856,14 @@ export const createGroupTree = <TRow, TMeta = unknown>(
     return n === null ? undefined : Math.ceil(n / blockSize);
   };
 
-  const windowDemand = (first: number, last: number): readonly GroupTreeBlockDemand[] => {
-    const out: GroupTreeBlockDemand[] = [];
+  const windowBlocks = (first: number, last: number): readonly GroupTreeWindowBlock[] => {
+    const out: GroupTreeWindowBlock[] = [];
     const seen = new Set<string>();
     const want = (scope: PathKey, blockIndex: number): void => {
       const id = `${scope}\u0000${blockIndex}`;
       if (seen.has(id)) return;
       seen.add(id);
-      const state = blockState(scope, blockIndex);
-      if (state === "missing" || state === "stale")
-        out.push({ scope: scopeOf(scope), blockIndex, state });
+      out.push({ scope: scopeOf(scope), blockIndex, state: blockState(scope, blockIndex) });
     };
     const rootRec = root();
     if (!isLeafLevel(rootRec) ? rootRec.childCount === null : rootRec.rowCount === null) {
@@ -877,6 +897,14 @@ export const createGroupTree = <TRow, TMeta = unknown>(
         continue;
       }
       want(pk, Math.floor(row.offset / blockSize));
+    }
+    return out;
+  };
+
+  const windowDemand = (first: number, last: number): readonly GroupTreeBlockDemand[] => {
+    const out: GroupTreeBlockDemand[] = [];
+    for (const { scope, blockIndex, state } of windowBlocks(first, last)) {
+      if (state === "missing" || state === "stale") out.push({ scope, blockIndex, state });
     }
     return out;
   };
@@ -1027,6 +1055,19 @@ export const createGroupTree = <TRow, TMeta = unknown>(
     },
     markAllStale() {
       cache.markAllStale(queryKey);
+      notify();
+    },
+    clear() {
+      cache.clear();
+      resetNodes();
+      notify();
+    },
+    setNodeCounts(pathKey, counts) {
+      const rec = nodes.get(pathKey);
+      if (!rec || rec.removed) return;
+      if (counts.rowCount !== undefined) rec.rowCount = counts.rowCount;
+      if (counts.childCount !== undefined) rec.childCount = counts.childCount;
+      dirty(pathKey);
       notify();
     },
     setRootCounts(counts) {
@@ -1189,6 +1230,12 @@ export const createGroupTree = <TRow, TMeta = unknown>(
     displayIndexOf,
     displayIndexOfGroup,
     windowDemand,
+    windowBlocks,
+    countsOf(pathKey) {
+      const rec = nodes.get(pathKey);
+      return rec && { rowCount: rec.rowCount, childCount: rec.childCount };
+    },
+    slotOfRow: locateRow,
     ariaRowIndex: groupTreeAriaRowIndex,
     ariaRowCount(bands) {
       if (!isExact()) return -1;
