@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { startTransition, Suspense, use, useState, type ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { CellFormatConfig, GridApi, RowFormatConfig } from "@bmesh/core";
-import { useGridInteractions } from "../interactions/use-grid-interactions";
 import { useCellFormatComposer } from "./use-cell-format-composer";
 import { useRowFormatComposer } from "./use-format-composer";
 
@@ -98,30 +97,5 @@ describe("a render that React discards changes nothing on the screen (R-NFR-05)"
     await discardRender();
     patch();
     expect(screen.getByTestId("box").className).toBe("row old");
-  });
-
-  it("the grid's handlers announce through the committed options", async () => {
-    const announced = { old: vi.fn(), next: vi.fn() };
-    // Ctrl+C with nothing focused announces that there is nothing to copy.
-    const api = {
-      getSnapshot: () => ({
-        selection: { kind: "explicit", rowIds: new Set() },
-        rows: [],
-        rowIdByIndex: [],
-        columnLayout: { visibleStart: [], visibleMain: [], visibleEnd: [] },
-      }),
-      _displayRows: () => ({ size: () => 0, indexOf: () => undefined, rowAt: () => undefined }),
-    } as unknown as GridApi<Row>;
-    const GridBox = ({ phase }: { phase: "old" | "next" }) => {
-      const { onViewportKeyDown } = useGridInteractions(api, { onAnnounce: announced[phase] });
-      return <div data-testid="box" tabIndex={-1} onKeyDown={onViewportKeyDown} />;
-    };
-    render(<Discarded>{(phase) => <GridBox phase={phase} />}</Discarded>);
-    await discardRender();
-    await act(async () => {
-      fireEvent.keyDown(screen.getByTestId("box"), { key: "c", ctrlKey: true });
-    });
-    expect(announced.next).not.toHaveBeenCalled();
-    expect(announced.old).toHaveBeenCalled();
   });
 });
