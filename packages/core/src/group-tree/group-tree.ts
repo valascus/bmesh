@@ -298,13 +298,9 @@ export interface GroupTree<TRow, TMeta = unknown> {
   /** Every block behind display rows `first..last` (inclusive), in display order, in any state. */
   windowBlocks(first: number, last: number): readonly GroupTreeWindowBlock[];
   /** Counts of a node (`ROOT_PATH_KEY` = root) without the snapshot `getNode` builds. */
-  countsOf(pathKey: PathKey):
-    | {
-        readonly rowCount: number | null;
-        readonly childCount: number | null;
-        readonly dataVersion: number;
-      }
-    | undefined;
+  countsOf(
+    pathKey: PathKey,
+  ): { readonly rowCount: number | null; readonly childCount: number | null } | undefined;
   /** Position of the child group at a server offset; groups that are never rendered do not count. */
   positionOf(
     parent: PathKey,
@@ -1279,9 +1275,7 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
     windowBlocks,
     countsOf(pathKey) {
       const rec = nodes.get(pathKey);
-      if (!rec) return undefined;
-      const { rowCount, childCount, dataVersion } = rec;
-      return { rowCount, childCount, dataVersion };
+      return rec && { rowCount: rec.rowCount, childCount: rec.childCount };
     },
     positionOf(parent, offset) {
       const rec = nodes.get(parent);

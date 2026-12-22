@@ -104,6 +104,8 @@ export type DevWarning =
   | { readonly kind: "rapid-rebuild"; readonly msSinceCreate: number }
   | { readonly kind: "no-op-query-change"; readonly queryKey: string }
   | { readonly kind: "getRowId-changed" }
+  /** A method did nothing because the grid was created without the option it needs. */
+  | { readonly kind: "option-missing"; readonly option: string; readonly message: string }
   | { readonly kind: "missing-accessible-name" };
 
 export interface DiagnosticsCounters {

@@ -25,9 +25,10 @@ export const materialiseSelection = async <TRow>(
   api: GridApi<TRow>,
   { limit, signal }: MaterialiseOptions,
 ): Promise<MaterialiseResult<TRow>> => {
-  const host = selectionHostOf(api);
-  const guard = host.guard("materialiseSelection");
-  if (guard && !guard.ok) return { status: "error", error: guard.error };
+  const found = selectionHostOf(api, "materialiseSelection");
+  if (!found.ok) return { status: "error", error: found.error };
+  const host = found.value;
+  const since = host.changes();
   const selection = api.getSelection();
   const filter = toFilter(selection);
   if (filter.kind === "false") return { status: "ready", rows: [] };
@@ -86,12 +87,12 @@ export const materialiseSelection = async <TRow>(
     if (result.value.done) break;
   }
   if (rows.length > limit) return { status: "over-limit", limit };
-  host.noteRows(rows);
+  host.noteAux(rows, since);
   if (selection.include.size > 0) {
-    const found = new Set(rows.map((row) => api.getRowId(row)));
+    const returned = new Set(rows.map((row) => api.getRowId(row)));
     host.prune(
       selection,
-      [...selection.include.keys()].filter((id) => !found.has(id)),
+      [...selection.include.keys()].filter((id) => !returned.has(id)),
     );
   }
   return { status: "ready", rows };

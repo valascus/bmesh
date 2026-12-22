@@ -80,8 +80,11 @@ export const createLiveController = <TRow>(
   let positionsLost = false;
 
   const applyPatchToCache = (patch: LivePatch<TRow>): void => {
-    deps.notePatch(patch);
     const isValue = patch.kind === "cell-update" || patch.kind === "row-update";
+    // A row that comes or goes is noted once the rows of a flat view and their count have changed.
+    const inPlace =
+      !isValue && !positionsLost && patch.kind !== "group-update" && !query.isGrouped();
+    if (!inPlace) deps.notePatch(patch);
     if (positionsLost && !isValue) {
       // The new view is asked for after this patch; only what is cached may be out of date.
       fetch.outdateViews();
@@ -138,6 +141,7 @@ export const createLiveController = <TRow>(
 
     // Structural patches.
     const result = fetch.applyStructural(patch);
+    deps.notePatch(patch);
     if (patch.kind === "row-delete") forgetRow(patch.rowId);
     for (const rangeKey of result.invalidatedRangeKeys) {
       ctx.events.diagnostic.emit({

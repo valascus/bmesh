@@ -36,7 +36,6 @@ import {
   type GroupTreeCore,
   type GroupUpdatePatch,
 } from "./group-tree";
-import type { SelectionGroupNode } from "../selection/sel";
 import {
   ROOT_PATH_KEY,
   encodePathKey,
@@ -55,8 +54,8 @@ export interface GroupTreeControllerDeps<TRow> {
   readonly initialExpansion?: Partial<GroupExpansion> | undefined;
   /** Rows of a group landed. */
   rowsLanded?(rows: readonly TRow[]): void;
-  /** Leaf counts that landed with their groups. */
-  groupsLanded?(nodes: readonly SelectionGroupNode[]): void;
+  /** Groups landed, with their counts. */
+  groupsLanded?(scope: PathKey, groups: readonly PathKey[]): void;
   isDestroyed(): boolean;
   /**
    * The expansion changed: publish the rows and load what became visible. `single` = one group was
@@ -97,7 +96,9 @@ export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<
   /** The list that holds this group is loaded and up to date, and so are its counts. */
   isListed(pathKey: PathKey): boolean;
   /** The tree node of a public group id. */
-  nodeOf(groupId: string): SelectionGroupNode | undefined;
+  nodeOf(
+    groupId: string,
+  ): { readonly pathKey: PathKey; readonly rowCount: number | null } | undefined;
   /** True when the scope or one of its ancestors is collapsed. */
   isHidden(pathKey: PathKey): boolean;
   /** Applies a `group-update` patch; false when the group is not loaded. */
@@ -327,20 +328,12 @@ export const createGroupTreeController = <TRow>(
       })),
       {
         childCount,
-        dataVersion: epoch,
         inlineBlocks: Math.ceil(
           adopted.reduce((n, group) => n + inlineSize(group.children), 0) / tree.blockSize,
         ),
       },
     );
     if (outcome !== "applied") return outcome;
-    deps.groupsLanded?.(
-      adopted.map((group, i) => ({
-        pathKey: keys[i]!,
-        rowCount: (group.rowCount as number | null | undefined) ?? null,
-        dataVersion: epoch,
-      })),
-    );
     adopted.forEach((group, i) => {
       const pathKey = keys[i]!;
       const previous = groups.get(pathKey);
@@ -365,6 +358,7 @@ export const createGroupTreeController = <TRow>(
       else if (typeof own !== "number") setCount(pathKey, reported.count || null);
     });
     if (scope !== ROOT_PATH_KEY) childReported.set(scope, { count: childCount, epoch });
+    deps.groupsLanded?.(scope, keys);
     return outcome;
   };
 

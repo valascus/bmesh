@@ -4,7 +4,7 @@
  * bundle them.
  */
 import type { Adapter } from "../adapter/adapter";
-import type { AdapterResult } from "../adapter/errors";
+import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { Query } from "../adapter/query";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchPriority } from "../fetch/request-scheduler";
@@ -28,25 +28,42 @@ export interface SelectionHost<TRow> {
   readonly aux: AuxRequest;
   /** The committed view query without its range. */
   query(): Omit<Query<TRow>, "range">;
-  /** Changes with the query and with every refresh or invalidation: what a cached answer is valid for. */
+  /** Changes with the query and with the data: what a cached answer is valid for. */
   dataKey(): string;
   /** The retained or resident row of a selected id. */
   row(rowId: string): TRow | undefined;
   /** The group tree node of a loaded group row. */
   groupNode(groupId: string): SelectionGroupNode | undefined;
-  /** Rows some request returned: refreshes the retained ones. */
-  noteRows(rows: readonly TRow[]): void;
+  /** Counts the refreshes, answers and patches; see `noteAux`. */
+  changes(): number;
+  /** Rows of a request sent at `since`: refreshes the retained ones that did not change after it. */
+  noteAux(rows: readonly TRow[], since: number): void;
   /** Drops ids that no longer exist from `from`'s include set and emits `selectionPruned`. */
   prune(from: Selection<TRow>, missing: readonly string[]): void;
 }
 
+/** Keyed by the selection's own method, which every copy of the api carries. */
 const hosts = /* @__PURE__ */ new WeakMap<object, SelectionHost<unknown>>();
 
-export const registerSelectionHost = <TRow>(api: GridApi<TRow>, host: SelectionHost<TRow>): void =>
-  void hosts.set(api, host as SelectionHost<unknown>);
+export const registerSelectionHost = <TRow>(
+  api: Pick<GridApi<TRow>, "getSelection">,
+  host: SelectionHost<TRow>,
+): void => void hosts.set(api.getSelection, host as SelectionHost<unknown>);
 
-export const selectionHostOf = <TRow>(api: GridApi<TRow>): SelectionHost<TRow> => {
-  const host = hosts.get(api) as SelectionHost<TRow> | undefined;
-  if (!host) throw new TypeError("Not a grid created by createGrid.");
-  return host;
+export const NO_SELECTION =
+  "This grid has no row selection: pass `selection: scopedSelection()` to createGrid.";
+
+/** The host of a running grid; an error when it is not running, or has no selection model. */
+export const selectionHostOf = <TRow>(
+  api: GridApi<TRow>,
+  operation: string,
+): AdapterResult<SelectionHost<TRow>> => {
+  const host = hosts.get(api.getSelection) as SelectionHost<TRow> | undefined;
+  if (!host) return err(gridError("validation", NO_SELECTION));
+  const guard = host.guard(operation);
+  return guard && !guard.ok ? guard : ok(host);
 };
+
+/** The host, running or not. */
+export const peekSelectionHost = <TRow>(api: GridApi<TRow>): SelectionHost<TRow> | undefined =>
+  hosts.get(api.getSelection) as SelectionHost<TRow> | undefined;

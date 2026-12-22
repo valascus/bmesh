@@ -13,7 +13,9 @@ export const toggleGroupSelection = <TRow>(
   groupId: string,
   mode?: "all" | "none",
 ): AdapterResult<void> => {
-  const node = selectionHostOf(api).groupNode(groupId);
+  const host = selectionHostOf(api, "toggleGroupSelection");
+  if (!host.ok) return host;
+  const node = host.value.groupNode(groupId);
   if (!node) return err(gridError("validation", `Group "${groupId}" is not loaded.`));
   const selection = api.getSelection();
   const { groupToggleFromPartial } = api.getSelectionPolicy();

@@ -206,61 +206,27 @@ export type SelectionUnion<TRow> =
 const EMPTY_RULES: ReadonlyMap<PathKey, GroupRule> = /* @__PURE__ */ new Map();
 const EMPTY_IDS: ReadonlyMap<string, PathKey | null> = /* @__PURE__ */ new Map();
 
-interface Parts<TRow> {
-  base: "none" | "all";
-  scope: QueryScope<TRow>;
-  groupBy: readonly string[];
-  rules: ReadonlyMap<PathKey, GroupRule>;
-  include: ReadonlyMap<string, PathKey | null>;
-  exclude: ReadonlyMap<string, PathKey | null>;
-  range: SelectionRangeLayer | undefined;
-  exceptionsUnverified: boolean;
-}
+/** A selection under construction: `build` leaves out the members that say nothing. */
+type Draft<TRow> = Omit<Selection<TRow>, "range" | "exceptionsUnverified"> & {
+  readonly range?: SelectionRangeLayer | undefined;
+  readonly exceptionsUnverified?: boolean | undefined;
+};
 
-const partsOf = <TRow>(s: Selection<TRow>): Parts<TRow> => ({
-  base: s.base,
-  scope: s.scope,
-  groupBy: s.groupBy,
-  rules: s.rules,
-  include: s.include,
-  exclude: s.exclude,
-  range: s.range,
-  exceptionsUnverified: s.exceptionsUnverified === true,
+const build = <TRow>({ range, exceptionsUnverified, ...parts }: Draft<TRow>): Selection<TRow> => ({
+  ...parts,
+  ...(range && { range }),
+  ...(exceptionsUnverified && parts.exclude.size > 0 && { exceptionsUnverified: true }),
 });
 
-const build = <TRow>(p: Parts<TRow>): Selection<TRow> => {
-  const base = {
-    base: p.base,
-    scope: p.scope,
-    groupBy: p.groupBy,
-    rules: p.rules.size === 0 ? EMPTY_RULES : p.rules,
-    include: p.include.size === 0 ? EMPTY_IDS : p.include,
-    exclude: p.exclude.size === 0 ? EMPTY_IDS : p.exclude,
-  };
-  const unverified = p.exceptionsUnverified && p.exclude.size > 0;
-  if (p.range && unverified) return { ...base, range: p.range, exceptionsUnverified: true };
-  if (p.range) return { ...base, range: p.range };
-  if (unverified) return { ...base, exceptionsUnverified: true };
-  return base;
-};
-
-const ruleAtOrAbove = (
-  rules: ReadonlyMap<PathKey, GroupRule>,
-  key: PathKey,
-): GroupRule | undefined => {
-  if (rules.size === 0) return undefined;
-  for (const k of ancestorOrSelfKeys(key)) {
-    const rule = rules.get(k);
-    if (rule) return rule;
-  }
-  return undefined;
-};
-
+/** The mode of the deepest rule at or above `key`, else the base. */
 const modeAt = (
-  base: "none" | "all",
-  rules: ReadonlyMap<PathKey, GroupRule>,
+  { base, rules }: Pick<Selection<never>, "base" | "rules">,
   key: PathKey | null,
-): "none" | "all" => (key === null ? base : (ruleAtOrAbove(rules, key)?.mode ?? base));
+): "none" | "all" => {
+  if (key === null || rules.size === 0) return base;
+  const at = ancestorOrSelfKeys(key).find((k) => rules.has(k));
+  return at === undefined ? base : rules.get(at)!.mode;
+};
 
 /**
  * Sets one id's state on mutable maps. With an unknown parent (`null`) while rules exist, the
@@ -269,20 +235,16 @@ const modeAt = (
  * drops to "approximate").
  */
 const setIdInto = (
-  base: "none" | "all",
-  rules: ReadonlyMap<PathKey, GroupRule>,
+  s: Pick<Selection<never>, "base" | "rules">,
   include: Map<string, PathKey | null>,
   exclude: Map<string, PathKey | null>,
-  id: string,
-  parent: PathKey | null,
+  { id, parent }: SelectionIdRef,
   on: boolean,
 ): void => {
   include.delete(id);
   exclude.delete(id);
-  const known = parent !== null || rules.size === 0;
-  const mode = modeAt(base, rules, parent);
-  if (on && (!known || mode === "none")) include.set(id, parent);
-  if (!on && (!known || mode === "all")) exclude.set(id, parent);
+  const known = parent !== null || s.rules.size === 0;
+  if (!known || (modeAt(s, parent) === "all") !== on) (on ? include : exclude).set(id, parent);
 };
 
 const sortedKeys = <K extends string>(map: ReadonlyMap<K, unknown>): K[] => [...map.keys()].sort();
@@ -290,25 +252,17 @@ const sortedKeys = <K extends string>(map: ReadonlyMap<K, unknown>): K[] => [...
 // FilterExpr construction with constant folding (`true`/`false` stand for the empty and/or).
 type Expr<TRow> = FilterExpr<TRow> | boolean;
 
-const andX = <TRow>(...parts: readonly Expr<TRow>[]): Expr<TRow> => {
-  const children: FilterExpr<TRow>[] = [];
-  for (const part of parts) {
-    if (part === false) return false;
-    if (part !== true) children.push(part);
-  }
-  if (children.length === 0) return true;
-  return children.length === 1 ? (children[0] as FilterExpr<TRow>) : { kind: "and", children };
-};
-
-const orX = <TRow>(...parts: readonly Expr<TRow>[]): Expr<TRow> => {
-  const children: FilterExpr<TRow>[] = [];
-  for (const part of parts) {
-    if (part === true) return true;
-    if (part !== false) children.push(part);
-  }
-  if (children.length === 0) return false;
-  return children.length === 1 ? (children[0] as FilterExpr<TRow>) : { kind: "or", children };
-};
+/** `and` drops `true` and stops at `false`; `or` is its mirror image. */
+const join =
+  (kind: "and" | "or") =>
+  <TRow>(...parts: readonly Expr<TRow>[]): Expr<TRow> => {
+    const neutral = kind === "and";
+    if (parts.includes(!neutral)) return !neutral;
+    const children = parts.filter((part): part is FilterExpr<TRow> => typeof part !== "boolean");
+    return children.length > 1 ? { kind, children } : (children[0] ?? neutral);
+  };
+const andX = /* @__PURE__ */ join("and");
+const orX = /* @__PURE__ */ join("or");
 
 const notX = <TRow>(part: Expr<TRow>): Expr<TRow> =>
   typeof part === "boolean"
@@ -320,35 +274,23 @@ const notX = <TRow>(part: Expr<TRow>): Expr<TRow> =>
 const toFilterExpr = <TRow>(part: Expr<TRow>): FilterExpr<TRow> =>
   part === true ? { kind: "and", children: [] } : part === false ? { kind: "false" } : part;
 
-const pathPredicates = <TRow>(path: GroupPath, fromDepth: number): Expr<TRow> =>
-  andX<TRow>(
-    ...path.slice(fromDepth).map(
-      (part): FilterExpr<TRow> => ({
-        kind: "predicate",
-        predicate: { field: part.field as Field<TRow>, op: "eq", value: part.value },
-      }),
-    ),
-  );
+const predicate = <TRow>(
+  field: string,
+  op: "eq" | "contains",
+  value: unknown,
+): FilterExpr<TRow> => ({
+  kind: "predicate",
+  predicate: { field: field as Field<TRow>, op, value },
+});
 
 /**
  * Lowers a quick search to `or(contains(field, text))` over its fields, as the grid lowers the
  * "search" filter slot (master plan §7.11). An empty text means no search; no fields with a text
  * matches nothing.
  */
-const lowerSearch = <TRow>(search: SearchSpec | undefined): Expr<TRow> => {
-  if (!search || search.text === "") return true;
-  return orX<TRow>(
-    ...search.fields.map(
-      (field): FilterExpr<TRow> => ({
-        kind: "predicate",
-        predicate: { field: field as Field<TRow>, op: "contains", value: search.text },
-      }),
-    ),
-  );
-};
-
-const scopeExpr = <TRow>(scope: QueryScope<TRow>): Expr<TRow> =>
-  andX(scope.filter ?? true, lowerSearch<TRow>(scope.search));
+const lowerSearch = <TRow>(search: SearchSpec | undefined): Expr<TRow> =>
+  !search?.text ||
+  orX<TRow>(...search.fields.map((field) => predicate<TRow>(field, "contains", search.text)));
 
 const facetMode = (policy: SelectionPolicy, facet: SelectionPolicyFacet): SelectionQueryMode =>
   typeof policy.onQueryChange === "string"
@@ -437,8 +379,8 @@ export const setIds = <TRow>(
 ): Selection<TRow> => {
   const include = new Map(s.include);
   const exclude = new Map(s.exclude);
-  for (const { id, parent } of ids) setIdInto(s.base, s.rules, include, exclude, id, parent, on);
-  return build({ ...partsOf(s), include, exclude, range: undefined });
+  for (const ref of ids) setIdInto(s, include, exclude, ref, on);
+  return build({ ...s, include, exclude, range: undefined });
 };
 
 /** {@link setIds} for one row. */
@@ -470,7 +412,7 @@ export const setGroup = <TRow>(
       if (path === null || !isSameOrAncestorKey(key, path)) out.set(id, path);
     return out;
   };
-  const parentMode = modeAt(s.base, rules, key);
+  const parentMode = modeAt({ base: s.base, rules }, key);
   if (mode !== parentMode) {
     rules.set(key, {
       path: decodePathKey(key),
@@ -480,7 +422,7 @@ export const setGroup = <TRow>(
     });
   }
   return build({
-    ...partsOf(s),
+    ...s,
     rules,
     include: prune(s.include),
     exclude: prune(s.exclude),
@@ -518,15 +460,16 @@ export const applyRange = <TRow>(
   }
   const ownedIds = new Set<string>();
   const prior = new Map<string, SelectionIdEntry>();
-  for (const { id, parent } of range.ids) {
+  for (const ref of range.ids) {
+    const { id } = ref;
     if (ownedIds.has(id)) continue;
     ownedIds.add(id);
     if (include.has(id)) prior.set(id, { kind: "include", path: include.get(id) ?? null });
     else if (exclude.has(id)) prior.set(id, { kind: "exclude", path: exclude.get(id) ?? null });
-    setIdInto(s.base, s.rules, include, exclude, id, parent, range.targetState);
+    setIdInto(s, include, exclude, ref, range.targetState);
   }
   return build({
-    ...partsOf(s),
+    ...s,
     include,
     exclude,
     range: {
@@ -549,12 +492,11 @@ export const isSelected = <TRow>(
 ): boolean => {
   if (s.exclude.has(id)) return false;
   if (s.include.has(id)) return true;
-  return modeAt(s.base, s.rules, parent) === "all";
+  return modeAt(s, parent) === "all";
 };
 
 /** Mode of the deepest rule at or above `path`, else base (the "stored" mode of a group, §8.4.3). */
-const effectiveMode = <TRow>(s: Selection<TRow>, path: PathKey): "all" | "none" =>
-  modeAt(s.base, s.rules, path);
+const effectiveMode = <TRow>(s: Selection<TRow>, path: PathKey): "all" | "none" => modeAt(s, path);
 
 /**
  * Group (or, at the root key, header) checkbox state (master plan §7.1, §8.4.2). The effective
@@ -563,7 +505,7 @@ const effectiveMode = <TRow>(s: Selection<TRow>, path: PathKey): "all" | "none" 
  * root (the header).
  */
 export const triState = <TRow>(s: Selection<TRow>, path: PathKey): TriState => {
-  const mode = modeAt(s.base, s.rules, path);
+  const mode = modeAt(s, path);
   for (const k of s.rules.keys()) if (isAncestorKey(path, k)) return "partial";
   const under = (p: PathKey | null): boolean =>
     p === null ? path === ROOT_PATH_KEY : isSameOrAncestorKey(path, p);
@@ -615,34 +557,28 @@ export const count = <TRow>(
   total: number | null,
   totalVersion: number,
 ): { readonly value: number; readonly precision: Precision } => {
+  const unknown = s.base === "all" && total === null;
   let value = s.base === "all" ? (total ?? 0) : 0;
-  let exact = !(s.base === "all" && total === null) && s.exceptionsUnverified !== true;
-  for (const rule of s.rules.values()) {
-    if (rule.count === null) exact = false;
-    else value += rule.mode === "all" ? rule.count : -rule.count;
-    if (rule.dataVersion !== totalVersion) exact = false;
+  let exact = !s.exceptionsUnverified;
+  for (const { mode, count: rows, dataVersion } of s.rules.values()) {
+    value += mode === "all" ? (rows ?? 0) : -(rows ?? 0);
+    if (rows === null || dataVersion !== totalVersion) exact = false;
   }
-  value += s.include.size - s.exclude.size;
   // Every id entry must be verifiably counted once: a known path whose effective mode it inverts.
-  if (exact) {
-    for (const p of s.exclude.values()) {
-      if (p === null || modeAt(s.base, s.rules, p) !== "all") {
-        exact = false;
-        break;
-      }
+  const check = (ids: ReadonlyMap<string, PathKey | null>, mode: "all" | "none"): void => {
+    value += mode === "all" ? -ids.size : ids.size;
+    for (const p of ids.values()) {
+      if (!exact) return;
+      exact = p !== null && modeAt(s, p) === mode;
     }
-  }
-  if (exact && (s.rules.size > 0 || s.base === "all")) {
-    for (const p of s.include.values()) {
-      if (p === null || modeAt(s.base, s.rules, p) !== "none") {
-        exact = false;
-        break;
-      }
-    }
-  }
-  const precision: Precision =
-    s.base === "all" && total === null ? "unknown" : exact ? "exact" : "approximate";
-  return { value: Math.max(0, value), precision };
+  };
+  check(s.exclude, "all");
+  if (needsMaterialisation(s)) check(s.include, "none");
+  else value += s.include.size;
+  return {
+    value: Math.max(0, value),
+    precision: unknown ? "unknown" : exact ? "exact" : "approximate",
+  };
 };
 
 /**
@@ -655,37 +591,27 @@ export const count = <TRow>(
  * empty `and`. `params` are not part of the expression: send `scope.params` with it.
  */
 export const toFilter = <TRow>(s: Selection<TRow>): SelectionFilter<TRow> => {
-  const children = new Map<PathKey | undefined, PathKey[]>();
-  for (const key of sortedKeys(s.rules)) {
-    let parent: PathKey | undefined;
-    for (const k of ancestorOrSelfKeys(key).slice(1)) {
-      if (s.rules.has(k)) {
-        parent = k;
-        break;
-      }
-    }
-    const list = children.get(parent);
-    if (list) list.push(key);
-    else children.set(parent, [key]);
-  }
-  const describe = (
-    mode: "all" | "none",
-    parent: PathKey | undefined,
-    depth: number,
-  ): Expr<TRow> => {
-    const terms = (children.get(parent) ?? []).map((key) => {
-      const rule = s.rules.get(key) as GroupRule;
+  // Sorted, a group is followed by everything under it.
+  const keys = sortedKeys(s.rules);
+  let next = 0;
+  const describe = (mode: "all" | "none", parent: PathKey, depth: number): Expr<TRow> => {
+    const terms: Expr<TRow>[] = [];
+    while (next < keys.length && isSameOrAncestorKey(parent, keys[next]!)) {
+      const key = keys[next]!;
+      next += 1;
+      const rule = s.rules.get(key)!;
       const inner = describe(rule.mode, key, rule.path.length);
-      const p = pathPredicates<TRow>(rule.path, depth);
-      return mode === "all" ? andX(p, notX(inner)) : andX(p, inner);
-    });
+      const own = rule.path.slice(depth).map((p) => predicate<TRow>(p.field, "eq", p.value));
+      terms.push(andX(...own, mode === "all" ? notX(inner) : inner));
+    }
     return mode === "all" ? notX(orX(...terms)) : orX(...terms);
   };
   const excludeIds = sortedKeys(s.exclude);
   const includeIds = sortedKeys(s.include);
   const described = andX<TRow>(
-    scopeExpr(s.scope),
-    describe(s.base, undefined, 0),
+    s.scope.filter ?? true,
+    lowerSearch<TRow>(s.scope.search),
+    describe(s.base, ROOT_PATH_KEY, 0),
     excludeIds.length > 0 ? { kind: "not", child: { kind: "id-in", ids: excludeIds } } : true,
   );
   const expr = orX<TRow>(
@@ -728,75 +654,48 @@ export const onQueryChange = <TRow>(
   policy: SelectionPolicy,
   repath: (id: string, kind: "include" | "exclude") => PathKey | null | "pending",
 ): SelectionQueryChangeResult<TRow> => {
-  const p = partsOf(s);
-  const dropped = new Set<SelectionDroppedPart>();
-  const dropRange = (): void => {
-    if (p.range) dropped.add("range");
-    p.range = undefined;
-  };
+  let p: Draft<TRow> = s;
   const narrow = (): void => {
-    if (p.base === "all") dropped.add("base");
-    if (p.rules.size > 0) dropped.add("rules");
-    if (p.exclude.size > 0) dropped.add("ids");
-    dropRange();
-    p.base = "none";
-    p.rules = EMPTY_RULES;
-    p.exclude = EMPTY_IDS;
-    p.exceptionsUnverified = false;
+    p = { ...p, base: "none", rules: EMPTY_RULES, exclude: EMPTY_IDS, range: undefined };
   };
   const clearAll = (): void => {
     narrow();
-    if (p.include.size > 0) dropped.add("ids");
-    p.include = EMPTY_IDS;
+    p = { ...p, include: EMPTY_IDS };
   };
 
-  const scopeFacets = changed.filter(
-    (f): f is "filter" | "search" | "params" => f === "filter" || f === "search" || f === "params",
+  const modes = new Set(
+    (["filter", "search", "params"] as const)
+      .filter((facet) => changed.includes(facet))
+      .map((facet) => facetMode(policy, facet)),
   );
-  if (scopeFacets.length > 0) {
-    const modes = new Set(scopeFacets.map((f) => facetMode(policy, f)));
-    if (modes.has("clear") || (modes.has("clear-if-described") && needsMaterialisation(s))) {
-      clearAll();
-    } else if (modes.has("narrow")) {
-      narrow();
-    } else {
-      if (p.exclude.size > 0) p.exceptionsUnverified = true;
-      dropRange();
-    }
-  }
+  if (modes.has("clear") || (modes.has("clear-if-described") && needsMaterialisation(s))) {
+    clearAll();
+  } else if (modes.has("narrow")) narrow();
+  else if (modes.size > 0) p = { ...p, exceptionsUnverified: true };
 
   if (changed.includes("groupBy")) {
-    if (facetMode(policy, "groupBy") === "clear") {
-      clearAll();
-    } else {
+    if (facetMode(policy, "groupBy") === "clear") clearAll();
+    else {
       if (p.rules.size > 0) narrow();
-      dropRange();
-      const repathAll = (
-        ids: ReadonlyMap<string, PathKey | null>,
-        kind: "include" | "exclude",
-      ): ReadonlyMap<string, PathKey | null> => {
-        if (ids.size === 0) return ids;
-        const out = new Map<string, PathKey | null>();
-        for (const id of ids.keys()) {
-          const resolved = repath(id, kind);
-          const path = resolved === "pending" ? null : resolved;
-          if (kind === "exclude" && path !== null && modeAt(p.base, p.rules, path) === "none")
-            continue;
-          out.set(id, path);
-        }
-        return out;
-      };
-      p.include = repathAll(p.include, "include");
-      p.exclude = repathAll(p.exclude, "exclude");
+      const repathAll = (kind: "include" | "exclude"): ReadonlyMap<string, PathKey | null> =>
+        new Map(
+          [...p[kind].keys()].map((id) => {
+            const path = repath(id, kind);
+            return [id, path === "pending" ? null : path];
+          }),
+        );
+      p = { ...p, include: repathAll("include"), exclude: repathAll("exclude") };
     }
   }
 
-  if (changed.includes("sort") || changed.includes("computedColumns")) dropRange();
+  if (changed.some((facet) => facet !== "aggregations")) p = { ...p, range: undefined };
 
-  p.scope = next;
-  p.groupBy = nextGroupBy;
-  const order: readonly SelectionDroppedPart[] = ["base", "rules", "range", "ids"];
-  return { selection: build(p), dropped: order.filter((part) => dropped.has(part)) };
+  const dropped: SelectionDroppedPart[] = [];
+  if (p.base !== s.base) dropped.push("base");
+  if (p.rules.size < s.rules.size) dropped.push("rules");
+  if (p.range !== s.range) dropped.push("range");
+  if (p.include.size + p.exclude.size < s.include.size + s.exclude.size) dropped.push("ids");
+  return { selection: build({ ...p, scope: next, groupBy: nextGroupBy }), dropped };
 };
 
 /** Re-reads rule counts from re-fetched nodes (master plan §7.1, E-68); never changes membership. */
@@ -811,7 +710,7 @@ export const refreshCounts = <TRow>(
     rules ??= new Map(s.rules);
     rules.set(node.pathKey, { ...rule, count: node.rowCount, dataVersion: node.dataVersion });
   }
-  return rules ? build({ ...partsOf(s), rules }) : s;
+  return rules ? build({ ...s, rules }) : s;
 };
 
 /** Applies paths resolved by `aux:resolve-paths` (master plan §7.1, §8.4.4b); never changes membership. */
@@ -825,10 +724,10 @@ export const repathIds = <TRow>(
     if (include.has(id)) include.set(id, path);
     if (!exclude.has(id)) continue;
     // An exclude id that lands under "none" is redundant (unselected either way): dropped for I3.
-    if (path !== null && modeAt(s.base, s.rules, path) === "none") exclude.delete(id);
+    if (path !== null && modeAt(s, path) === "none") exclude.delete(id);
     else exclude.set(id, path);
   }
-  return build({ ...partsOf(s), include, exclude });
+  return build({ ...s, include, exclude });
 };
 
 /**
@@ -843,7 +742,7 @@ export const removeIds = <TRow>(s: Selection<TRow>, ids: Iterable<string>): Sele
     include.delete(id);
     exclude.delete(id);
   }
-  return build({ ...partsOf(s), include, exclude, range: undefined });
+  return build({ ...s, include, exclude, range: undefined });
 };
 
 /**

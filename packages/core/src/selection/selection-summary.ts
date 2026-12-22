@@ -14,7 +14,7 @@ import type { GridApi } from "../grid/grid-api";
 import { aggregateByDimension } from "../grouping/aggregate-by-dimension";
 import { compareDimensions, DecimalAccumulator, parseDecimal } from "../values/money";
 import { needsMaterialisation, toFilter, type Selection } from "./sel";
-import { selectionHostOf, type SelectionHost } from "./selection-host";
+import { peekSelectionHost, selectionHostOf, type SelectionHost } from "./selection-host";
 
 export interface SelectionSummaryOptions<TRow> {
   /**
@@ -170,9 +170,9 @@ export const getSelectionSummary = async <TRow>(
   api: GridApi<TRow>,
   { aggregations, signal }: SelectionSummaryOptions<TRow>,
 ): Promise<AdapterResult<SelectionSummary>> => {
-  const host = selectionHostOf(api);
-  const guard = host.guard("getSelectionSummary");
-  if (guard && !guard.ok) return guard;
+  const found = selectionHostOf(api, "getSelectionSummary");
+  if (!found.ok) return found;
+  const host = found.value;
   const cache = cacheOf(api);
   const key = keyOf(aggregations);
   const selection = api.getSelection();
@@ -234,6 +234,6 @@ export const peekSelectionSummary = <TRow>(
   const last = cacheOf(api).last.get(keyOf(aggregations));
   if (!last) return undefined;
   const stale =
-    last.selection !== api.getSelection() || last.dataKey !== selectionHostOf(api).dataKey();
+    last.selection !== api.getSelection() || last.dataKey !== peekSelectionHost(api)?.dataKey();
   return { summary: last.summary, stale };
 };

@@ -249,6 +249,10 @@ export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
   expansionChanged(kind: "single" | "bulk"): void;
   /** Leaf rows of a grouped match, as last reported by the group list. */
   groupedTotal(): number | undefined;
+  /** Rows of the flat match; `sure` unless a refresh, an insert or a delete came after the count. */
+  matches(): { readonly count: number | undefined; readonly sure: boolean };
+  /** A refresh waits for the one being answered: what lands until then is out of date already. */
+  isOutdated(): boolean;
   /** The block geometry in effect for the current adapter. */
   blockGeometry(): { blockSize: number; maxBlocksPerRequest: number };
 }
@@ -362,6 +366,8 @@ export const createFetchScheduler = <TRow>(
   interface FlatView<T> extends Extent {
     /** A revalidate is due: an empty view asks for its first block again. */
     unconfirmed?: boolean;
+    /** The count is older than the last refresh, or than a live insert or delete. */
+    unsure?: boolean;
     /** The pinned bands of the latest response. */
     pinned?: Pick<GetRowsResponse<T>, "pinnedTop" | "pinnedBottom">;
     /** Cursor views: the cursor that starts a block, learnt from the answer before it. */
@@ -483,14 +489,17 @@ export const createFetchScheduler = <TRow>(
   };
 
   const aux: AuxRequest = async (op, priority, signal, run) => {
+    let taskSignal: AbortSignal | undefined;
     const queryKey = query.rowKey();
     const reason: FetchReason = { kind: "aux", op };
     const { request: tracked, result } = track(
       { reason, queryKey, scope: "root", block: null, priority, dedupeKey: `${queryKey}|${op}` },
-      (s) => run(s, reason),
+      (s) => run((taskSignal = s), reason),
       signal,
     );
-    const answer = await result;
+    let answer = await result;
+    // Stopped meanwhile: an adapter that ignores the abort must not be heard.
+    if (taskSignal?.aborted) answer = err(gridError("aborted", "Request cancelled."));
     diagnostics.endRequest(tracked, outcomeOf(answer));
     return answer;
   };
@@ -720,6 +729,8 @@ export const createFetchScheduler = <TRow>(
           count: response.totalCount,
           exact: !grows() && ctx.capabilities().totalCount === "exact",
         });
+        // A patch that came later than the request may not be in its count.
+        if (view.asOf === flight.issued) view.unsure = false;
         if (nextCursor !== undefined) {
           view.cursors.set(flight.first + Math.floor(rows.length / bs), nextCursor);
         }
@@ -776,6 +787,7 @@ export const createFetchScheduler = <TRow>(
       patch.kind === "row-delete"
         ? patch.index < (total ?? view.reached)
         : patch.kind === "row-insert" && (total !== undefined || patch.index <= view.reached);
+    if (edit.total !== 0) view.unsure = true;
     if (edit.total !== 0 && counted && hasData()) {
       shiftExtent(view, edit.total, flights.stamp());
     } else if (edit.total === 0 && patch.kind !== "row-move" && view.end !== undefined) {
@@ -1326,7 +1338,7 @@ export const createFetchScheduler = <TRow>(
       // The end is read again too: a shrink (E-24) must not be held up by the old one.
       reopenExtent(view);
       view.cursors.clear();
-      view.unconfirmed = true;
+      view.unconfirmed = view.unsure = true;
     }
   };
 
@@ -1366,6 +1378,11 @@ export const createFetchScheduler = <TRow>(
     applyStructural,
     outdateViews: () => outdateViews(),
     groupedTotal: () => groupFetch?.totalCount(),
+    matches() {
+      const view = viewOf(query.rowKey());
+      return { count: knownEnd(view), sure: !view.unsure };
+    },
+    isOutdated: () => queuedRestart !== undefined,
     expansionChanged(kind) {
       // Not running (INV-2): show the expansion; start() loads it. A pending plan loads it too.
       if (!ctx.isLive() || pendingPlanCancel || kind === "bulk") {

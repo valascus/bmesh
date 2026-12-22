@@ -13,9 +13,7 @@ import {
 } from "../group-tree/group-tree-controller";
 import { createProjection, type LegacyProjection } from "../projection/projection";
 import { nothingSelected, EMPTY_SELECTION_STATE } from "../selection/sel";
-import { registerSelectionHost } from "../selection/selection-host";
 import { noSelection } from "../selection/no-selection";
-import { ROOT_PATH_KEY } from "../group-tree/path-key";
 import type { RowFormatConfig } from "./conditional-format";
 import { createDiagnostics } from "../diagnostics/diagnostics";
 import { createGridEventChannels, gridEventObservables } from "./internal/events";
@@ -290,7 +288,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     isDestroyed,
     expansionChanged: (kind) => fetch.expansionChanged(kind),
     rowsLanded: (rows) => rowsLanded(rows),
-    groupsLanded: (nodes) => selection.noteGroups(nodes),
+    groupsLanded: (scope, keys) => selection.noteGroups(scope, keys),
   });
 
   const projection: LegacyProjection<TRow> = createProjection<TRow>({
@@ -338,21 +336,12 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const selection = (options.selection ?? noSelection).create<TRow>({
     ctx,
     store,
+    query,
+    fetch,
+    groupTree,
+    projection,
     tasks: selectionTasks,
-    aux: fetch.aux,
-    query: () => query.committed(),
-    flushQuery: () => query.flush(),
-    row: (rowId) => projection.row(rowId),
-    parentOf: (rowId) =>
-      query.isGrouped()
-        ? (groupTree.tree().slotOfRow(rowId)?.scope ?? null)
-        : projection.row(rowId) === undefined
-          ? null
-          : ROOT_PATH_KEY,
-    total() {
-      if (query.isGrouped()) return fetch.groupedTotal();
-      return fetch.totals().known;
-    },
+    guard: (operation) => ensureNotDestroyed() ?? ensureRunning(operation),
     isDestroyed,
   });
   // A saved select-all is honoured only when the adapter supports it; otherwise it is dropped.
@@ -362,6 +351,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   // Rows kept outside the cache (INV-8): the selected ids' and the open row's.
   const openRow = () => attachedInteractionOf(api);
   const rowsLanded = (rows: readonly TRow[]): void => {
+    if (fetch.isOutdated()) return;
     selection.noteRows(rows);
     openRow()?.noteRows(rows);
   };
@@ -599,7 +589,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       });
       store.notifyViewport();
       // Selection belongs to the old dataset (D-4): clear it (emits selectionChange when non-empty).
-      api.clearSelection();
+      if (options.selection) api.clearSelection();
       if (started) {
         live.attach();
         fetch.start();
@@ -651,18 +641,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     },
     ...viewport.api,
   };
-
-  registerSelectionHost(api, {
-    adapter: () => adapter,
-    guard: (operation) => ensureNotDestroyed() ?? ensureRunning(operation),
-    aux: fetch.aux,
-    query: () => query.committed(),
-    dataKey: () => `${diagnostics.epoch()}|${query.rowKey()}`,
-    row: selection.row,
-    groupNode: (groupId) => groupTree.nodeOf(groupId),
-    noteRows: selection.noteRows,
-    prune: selection.prune,
-  });
 
   // No gridKey exists before the P0 lifecycle work; the grid id stands in for it.
   diagnostics.emitLifecycle({
