@@ -21,15 +21,12 @@ const gridState = async (page: Page) =>
             focusedCell?: { rowId: string; columnId: string };
             rowIdByIndex: readonly string[];
             viewport: { containerHeight: number; rowHeight: number };
-            selection: {
-              kind: "explicit";
-              rowIds: Set<string>;
-              rowAnchorId?: string;
-              ranges?: readonly {
-                anchor: { rowId: string; columnId: string };
-                focus: { rowId: string; columnId: string };
-              }[];
-            };
+            selection: { include: Map<string, string | null> };
+            selectionAnchorId?: string;
+            cellRanges?: readonly {
+              anchor: { rowId: string; columnId: string };
+              focus: { rowId: string; columnId: string };
+            }[];
           };
         };
       }
@@ -38,9 +35,9 @@ const gridState = async (page: Page) =>
       focusedCell: snapshot.focusedCell,
       loadedRowIds: [...snapshot.rowIdByIndex],
       visibleRowCount: Math.floor(snapshot.viewport.containerHeight / snapshot.viewport.rowHeight),
-      selectedRowIds: [...snapshot.selection.rowIds],
-      rowAnchorId: snapshot.selection.rowAnchorId,
-      ranges: snapshot.selection.ranges,
+      selectedRowIds: [...snapshot.selection.include.keys()],
+      rowAnchorId: snapshot.selectionAnchorId,
+      ranges: snapshot.cellRanges,
     };
   });
 

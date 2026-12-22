@@ -360,6 +360,105 @@ describe("SelectionStore", () => {
     expect(t.grid.getSelection().include.get("r0")).toBe("ccy=sGBP/");
   });
 
+  it("selectRows anchors the last row without a second event, and replace keeps a given anchor", async () => {
+    const t = setup();
+    await t.drain();
+    const changes = vi.fn();
+    t.grid.events.selectionChange.subscribe(changes);
+    t.grid.selectRows(["r1", "r2"]);
+    expect(t.grid.getSnapshot().selectionAnchorId).toBe("r2");
+    t.grid.selectRows(["r1"]); // already selected: only the anchor moves
+    expect(t.grid.getSnapshot().selectionAnchorId).toBe("r1");
+    expect(changes).toHaveBeenCalledTimes(1);
+    t.grid.selectRows(["r1", "r2", "r3"], { replace: true, anchorId: "r1" });
+    expect(t.selected()).toEqual(["r1", "r2", "r3"]);
+    expect(t.grid.getSnapshot().selectionAnchorId).toBe("r1");
+    t.grid.clearSelection();
+    expect(t.grid.getSnapshot().selectionAnchorId).toBeUndefined();
+  });
+
+  it("T-SL-11 a delete patch on a grouped view prunes the id too", async () => {
+    const t = setup();
+    t.grid.setGroupBy(byCcy);
+    await t.drain();
+    t.grid.selectRows(["r0", "r1"]);
+    t.patch({ kind: "row-delete", rowId: "r0", row: t.rows[0]!, index: 0 });
+    await t.drain();
+    expect(t.selected()).toEqual(["r1"]);
+  });
+
+  it("INV-7 an approximate or missing server total never gives an exact count", async () => {
+    for (const [totalCount, precision] of [
+      ["approximate", "approximate"],
+      ["none", "unknown"],
+    ] as const) {
+      const t = setup();
+      (t.adapter as { capabilities: unknown }).capabilities = {
+        ...t.adapter.capabilities,
+        totalCount,
+      };
+      const grid = createGrid<Row>({
+        adapter: t.adapter,
+        getRowId: (r) => r.id,
+        scheduler: t.scheduler,
+        selection: scopedSelection(),
+      });
+      await t.drain();
+      grid.selectAllMatching();
+      expect(grid.getSelectionCount().precision).toBe(precision);
+      grid.selectRows(["r1"], { replace: true });
+      expect(grid.getSelectionCount()).toEqual({ value: 1, precision: "exact" });
+    }
+  });
+
+  it("exports a selection with whole groups through selectionFilter, or refuses", async () => {
+    const t = setup();
+    t.grid.setGroupBy(byCcy);
+    await t.drain();
+    toggleGroupSelection(t.grid, groupId(t.grid, "GBP"));
+    t.grid.deselectRows(["r0"]);
+    const lines = async () => {
+      const out = await t.grid.exportData({ format: "csv", scope: "selection" });
+      return out.ok ? String(out.value.content).split("\r\n").length - 1 : out.error.kind;
+    };
+    expect(await lines()).toBe(99);
+    t.adapter.capabilities.exportSelectionFilter = false;
+    expect(await lines()).toBe("validation");
+  });
+
+  it("setSelectionPolicy applies from the next query change", async () => {
+    const t = setup();
+    await t.drain();
+    t.grid.selectRows(["r1"]);
+    t.grid.setSelectionPolicy({ onQueryChange: "clear" });
+    expect(t.grid.getSelectionPolicy().rangeMode).toBe("toggle-to-target");
+    t.grid.setFilter(eq("ccy", "GBP"));
+    expect(t.selected()).toEqual([]);
+  });
+
+  it("PF-SELECT a toggle publishes one snapshot, keeps the rows' identity and sends nothing", async () => {
+    const t = setup();
+    await t.drain();
+    const publish = vi.fn();
+    t.grid.subscribe(publish);
+    const { rows } = t.grid.getSnapshot();
+    const before = t.requests();
+    t.grid.selectRows(["r1"]);
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(t.grid.getSnapshot().rows).toBe(rows);
+    await t.drain();
+    expect(t.requests()).toBe(before);
+  });
+
+  it("a grid without a selection model selects nothing and says so", async () => {
+    const t = setup({ selection: undefined as never });
+    await t.drain();
+    t.grid.selectRows(["r1"]);
+    expect(t.grid.getSelectionCount()).toEqual({ value: 0, precision: "exact" });
+    expect(t.grid.selectAllMatching().ok).toBe(false);
+    expect(t.grid.getState().selection.include).toEqual([]);
+  });
+
   it("cell ranges are a separate store", async () => {
     const t = setup();
     await t.drain();

@@ -377,7 +377,6 @@ const makeActions = (
     }
   },
   selection(count) {
-    // The grid's `setSelection` still takes the explicit/all-matching shape until P5 wires `Sel`.
     for (const api of getApis()) {
       const rowIds = api
         .getSnapshot()
