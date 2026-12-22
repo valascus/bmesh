@@ -36,12 +36,12 @@ the same without React. A grid without the option does not bundle this code.
 
 `api.getSnapshot().live` has the state:
 
-| Field          | Meaning                                                                                         |
-| -------------- | ----------------------------------------------------------------------------------------------- |
-| `mode`         | `"defer"` or `"apply"`                                                                          |
-| `stale`        | The list is out of date.                                                                        |
-| `pendingCount` | Changes that wait. Several changes of one cell count once. An invalidate counts as 1.           |
-| `staleSince`   | When it became stale, in epoch ms.                                                              |
+| Field          | Meaning                                                                                       |
+| -------------- | --------------------------------------------------------------------------------------------- |
+| `mode`         | `"defer"` or `"apply"`                                                                        |
+| `stale`        | The list is out of date.                                                                      |
+| `pendingCount` | Changes that wait. Several changes of one cell count once. An invalidate counts as 1.         |
+| `staleSince`   | When it became stale, in epoch ms.                                                            |
 | `reason`       | `"patches"`: they will be applied. `"invalidate"` or `"marked"`: the rows will be read again. |
 
 ## Show them
@@ -95,3 +95,10 @@ Whether a grid has the option is decided when it is created.
 ## Highlight rows for a time
 
 With the `live` option, `api.highlight(ids, "my-class", { ttlMs: 3000 })` takes the class off again.
+
+## Types
+
+`deferredLive(options)` takes a partial `LiveOptions` (`mode`, `changedHighlight`, `maxPending`) and
+returns a `LiveModel`, the value of the `live` option. `GridSnapshot.live` is a `LiveState`.
+`applyPending`, `markStale` and `setLiveMode` form `LiveApi`, part of `GridApi`. `HighlightOptions` is
+the third argument of `highlight`.

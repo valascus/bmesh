@@ -821,7 +821,12 @@ export const createFetchScheduler = <TRow>(
   const patchRow: FetchScheduler<TRow>["patchRow"] = (rowId, patch, age) => {
     let awaited = false;
     for (const { viewKey, scope, started, patched } of flights.all) {
-      if (!started || started > age?.issued! || scope !== "root" || viewKey !== query.rowKey())
+      if (
+        !started ||
+        (age && started > age.issued) ||
+        scope !== "root" ||
+        viewKey !== query.rowKey()
+      )
         continue;
       awaited = true;
       const earlier = patched.get(rowId) as RowPatch<TRow> | undefined;
