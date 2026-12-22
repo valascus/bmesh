@@ -1,5 +1,6 @@
 import type { GridToolbarContext } from "@bmesh/react";
 import { catalogText } from "./catalog-text";
+import { countMessage } from "./count-message";
 
 export interface BMeshBulkToolbarProps<TRow> {
   context: GridToolbarContext<TRow>;
@@ -14,11 +15,13 @@ export const BMeshBulkToolbar = <TRow,>({ context }: BMeshBulkToolbarProps<TRow>
     isBulkActionPending,
     messages,
   } = context;
-  if (!selection.isAllMatching && (selection.count ?? 0) === 0) return null;
+  if (!selection.resolving && !selection.isAllMatching && selection.count === 0) return null;
 
-  const countLabel = selection.isAllMatching
-    ? catalogText(messages, "bmesh.bulk.allMatching")
-    : catalogText(messages, "bmesh.bulk.count", { count: selection.count ?? 0 });
+  const countLabel = selection.resolving
+    ? catalogText(messages, "grid.rangeResolving")
+    : selection.isAllMatching
+      ? catalogText(messages, "bmesh.bulk.allMatching")
+      : catalogText(messages, countMessage(selection.precision), { count: selection.count ?? 0 });
 
   return (
     <div

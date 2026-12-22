@@ -8,7 +8,7 @@ interface Harness {
   gridApi: {
     setColumnWidth(columnId: string, width: number): unknown;
     focusCell(rowId: string, columnId: string): unknown;
-    setSelection(selection: unknown): unknown;
+    selectRows(ids: readonly string[]): void;
     getSnapshot(): { selection: { kind: string; rowIds?: Set<string> } };
   };
 }
@@ -75,7 +75,7 @@ test("T-PX-02 R-PRO-02: Escape closes it, keeping the focus and the selection", 
   await truncate(page);
   await page.evaluate(() => {
     const { gridApi } = window as unknown as Harness;
-    gridApi.setSelection({ kind: "explicit", rowIds: new Set(["1"]) });
+    gridApi.selectRows(["1"]);
     gridApi.focusCell("0", "account");
   });
   await page.clock.runFor(100);

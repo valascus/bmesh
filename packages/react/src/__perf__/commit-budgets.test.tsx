@@ -24,7 +24,7 @@ import {
   vi,
   onTestFinished,
 } from "vitest";
-import { createGrid, interactionOf, type GridApi } from "@bmesh/core";
+import { Sel, createGrid, scopedSelection, interactionOf, type GridApi } from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
 import { columnBudgetFor, mainPrefixOf, visibleColumnRange } from "../components/horizontal-window";
 import { useGridApi } from "../hooks/use-grid-api";
@@ -285,6 +285,7 @@ const mount = async (
     return { adapter, api: () => current! };
   }
   const api = createGrid<PerfRow>({
+    selection: scopedSelection(),
     adapter,
     getRowId: perfGetRowId,
     columns: overlays,
@@ -719,8 +720,7 @@ describe("P2 render layer gates (INV-9)", () => {
       expect(readTally().commits, `drag frame ${frame}`).toBeLessThanOrEqual(1);
     }
     // The drag did select a multi-cell range (the test is not vacuous).
-    const selection = api.getSnapshot().selection;
-    expect(selection.kind === "explicit" ? (selection.ranges?.length ?? 0) : 0).toBeGreaterThan(0);
+    expect(api.getSnapshot().cellRanges?.length ?? 0).toBeGreaterThan(0);
     await act(async () => fire("pointerup", cellEl(c, "account"), 150, 130));
     await settle();
   });
@@ -728,6 +728,7 @@ describe("P2 render layer gates (INV-9)", () => {
   it("T-RN-03 the header and chrome never re-render on vertical scroll", async () => {
     const adapter = createSyntheticAdapter({ rowCount: 100_000 });
     const api = createGrid<PerfRow>({
+      selection: scopedSelection(),
       adapter,
       getRowId: perfGetRowId,
       columns: overlays,
@@ -951,10 +952,7 @@ describe("P2 render layer gates (INV-9)", () => {
     const cell = target.querySelector<HTMLElement>("[data-bmesh-column-id='amount']")!;
     await act(async () => {
       api.focusCell(idOf(target), "amount");
-      api.setSelection({
-        kind: "explicit",
-        rowIds: new Set(Array.from({ length: 80 }, (_, index) => `r${index}`)),
-      });
+      api.setSelection(Sel.fromIds(Array.from({ length: 80 }, (_, index) => `r${index}`)));
     });
     await settle();
     cell.focus();
@@ -1138,6 +1136,54 @@ describe("P2 render layer gates (INV-9)", () => {
     }
   };
 
+  it("PF-SCROLL a scroll frame writes the row that enters alone, and asks the whole grid nothing", async () => {
+    const ctx = await mount();
+    await act(async () => scrollTo(ROW_HEIGHT * 200));
+    await settle();
+    const grid = document.querySelector<HTMLElement>("[data-bmesh-root]")!;
+    const queries: string[] = [];
+    const queryAll = grid.querySelectorAll.bind(grid) as (selector: string) => NodeListOf<Element>;
+    grid.querySelectorAll = ((selector: string) => {
+      queries.push(selector);
+      return queryAll(selector);
+    }) as typeof grid.querySelectorAll;
+    const observer = new MutationObserver(() => {});
+    observer.observe(viewportEl(), { attributes: true, subtree: true });
+    onTestFinished(() => {
+      observer.disconnect();
+      delete (grid as Partial<HTMLElement>).querySelectorAll;
+    });
+    // A control in a row that stays becomes focusable by itself: no node is added.
+    const late = cellEl("r205", "c06").querySelector("b")!;
+    const STEPS = 5;
+    for (let i = 1; i <= STEPS; i += 1) {
+      const before = new Set(bodyRows());
+      await act(async () => {
+        scrollTo(ROW_HEIGHT * (200 + i));
+        scheduler.tick();
+        vi.advanceTimersByTime(16);
+        await drainMicrotasks();
+      });
+      if (i === 2) late.tabIndex = 0;
+      const entered = bodyRows().filter((row) => !before.has(row));
+      expect(entered).toHaveLength(1);
+      const writes = observer
+        .takeRecords()
+        .filter(({ target }) => target !== late)
+        .map(({ target, attributeName }) => ({ target, attributeName }));
+      // Rows that stay or leave are not touched.
+      expect(writes.filter(({ target }) => target !== entered[0])).toEqual([]);
+      expect(writes.length).toBeLessThanOrEqual(2); // index and parity
+    }
+    expect(queries).toEqual([]);
+    // At rest the grid is one tab stop again, after one look at all of it.
+    await settle();
+    expect(late.tabIndex).toBe(-1);
+    expect(queries).toHaveLength(1);
+    expect(document.querySelectorAll("[data-bmesh-root] [tabindex='0']")).toHaveLength(1);
+    expect(ctx.api().getSnapshot().rowsStartIndex).toBeGreaterThan(190);
+  });
+
   it("PF-SELECT select-all and a row toggle write the rows, never their cells", async () => {
     const ctx = await mount();
     const api = ctx.api();
@@ -1156,7 +1202,7 @@ describe("P2 render layer gates (INV-9)", () => {
     expect(all.gridQueries).toEqual([]);
 
     const clear = await costOf("clear writes", ctx, () => {
-      api.setSelection({ kind: "explicit", rowIds: new Set() });
+      api.clearSelection();
     });
     expect(clear.writes.filter(isCell).length).toBe(0);
 
@@ -1274,7 +1320,7 @@ describe("P2 render layer gates (INV-9)", () => {
     const ids = api.getSnapshot().rows.map((row) => row.rowId);
     const styled = ids[3]!;
     await act(async () => {
-      api.setSelection({ kind: "explicit", rowIds: new Set([styled]) });
+      api.setSelection(Sel.fromIds([styled]));
       api.highlight([styled], "side-token");
       interactionOf(api).setOpenRow(styled, "api");
     });
@@ -1309,7 +1355,7 @@ describe("P2 render layer gates (INV-9)", () => {
 
     // Clearing every facet removes every owned class and attribute from the live row.
     await act(async () => {
-      api.setSelection({ kind: "explicit", rowIds: new Set() });
+      api.setSelection(Sel.fromIds([]));
       api.clearHighlight("side-token");
       interactionOf(api).setOpenRow(undefined, "api");
     });

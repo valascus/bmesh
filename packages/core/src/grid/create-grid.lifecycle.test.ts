@@ -3,7 +3,8 @@ import { Operator } from "../filtering/operators";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import type { Range } from "../adapter/query";
 import { createManualScheduler } from "../testing/manual-scheduler";
-import { createGrid, GridConfigError } from "./create-grid";
+import { createSelectingGrid as createGrid } from "../testing/selecting-grid";
+import { GridConfigError } from "./create-grid";
 
 interface Row {
   id: string;
@@ -125,7 +126,7 @@ describe("createGrid (construction + eager fetch)", () => {
         },
       },
     });
-    expect(grid.getSnapshot().selection.kind).toBe("explicit");
+    expect(grid.getSnapshot().selection.base).toBe("none");
     grid.destroy();
   });
 
@@ -227,7 +228,7 @@ describe("createGrid all-matching initialState ingress (T0.3)", () => {
         },
       },
     });
-    expect(grid.getSnapshot().selection.kind).toBe("explicit");
+    expect(grid.getSnapshot().selection.base).toBe("none");
     grid.destroy();
   });
 
@@ -237,7 +238,7 @@ describe("createGrid all-matching initialState ingress (T0.3)", () => {
       predicate: { field: "amount" as const, op: Operator.Gt, value: 5 },
     };
     const grid = createGrid({
-      adapter: baseAdapter(),
+      adapter: Object.assign(baseAdapter(), { sourceId: "books" }),
       getRowId: (r) => r.id,
       scheduler: createManualScheduler(),
       enabled: false,
@@ -248,10 +249,19 @@ describe("createGrid all-matching initialState ingress (T0.3)", () => {
         sort: undefined,
         expandedGroups: [],
         expandedDetail: [],
-        selection: { kind: "all-matching", scope: { filter }, excludedRowIds: [] },
+        selection: {
+          version: 1,
+          source: "books",
+          base: "all",
+          scope: { filter } as never,
+          groupBy: [],
+          rules: [],
+          include: [],
+          exclude: [],
+        },
       },
     });
-    expect(grid.getSnapshot().selection.kind).toBe("all-matching");
+    expect(grid.getSnapshot().selection.base).toBe("all");
     grid.destroy();
   });
 
@@ -262,7 +272,7 @@ describe("createGrid all-matching initialState ingress (T0.3)", () => {
       kind: "predicate" as const,
       predicate: { field: "amount" as const, op: Operator.Gt, value: 5 },
     };
-    const adapter = baseAdapter();
+    const adapter = Object.assign(baseAdapter(), { sourceId: "books" });
     adapter.capabilities.selectAllAcrossPages = false;
     const grid = createGrid({
       adapter,
@@ -276,10 +286,19 @@ describe("createGrid all-matching initialState ingress (T0.3)", () => {
         sort: undefined,
         expandedGroups: [],
         expandedDetail: [],
-        selection: { kind: "all-matching", scope: { filter }, excludedRowIds: [] },
+        selection: {
+          version: 1,
+          source: "books",
+          base: "all",
+          scope: { filter } as never,
+          groupBy: [],
+          rules: [],
+          include: [],
+          exclude: [],
+        },
       },
     });
-    expect(grid.getSnapshot().selection.kind).toBe("explicit");
+    expect(grid.getSnapshot().selection.base).toBe("none");
     grid.destroy();
   });
 });

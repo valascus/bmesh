@@ -29,23 +29,15 @@ export const attachDensityLook = <TRow>(api: GridApi<TRow>): (() => void) => {
   const host = densityOf(api);
   const releaseGuard = host.setControlGuard((name) => channel.isControlled(name));
   const applied = new Map<string, string>();
+  const apply = <T>(name: string, value: T | undefined, set: (value: T) => void): void => {
+    const key = structuralKey(value);
+    if (value === undefined || applied.get(name) === key) return;
+    applied.set(name, key);
+    set(value);
+  };
   const sync = (): void => {
-    const density = channel.get("density");
-    if (density !== undefined) {
-      const key = structuralKey(density);
-      if (applied.get("density") !== key) {
-        applied.set("density", key);
-        host.applyDensity(density);
-      }
-    }
-    const look = channel.get("look");
-    if (look !== undefined) {
-      const key = structuralKey(look);
-      if (applied.get("look") !== key) {
-        applied.set("look", key);
-        host.applyLook(look);
-      }
-    }
+    apply("density", channel.get("density"), host.applyDensity);
+    apply("look", channel.get("look"), host.applyLook);
   };
   sync();
   const unsubscribe = channel.subscribe(sync);

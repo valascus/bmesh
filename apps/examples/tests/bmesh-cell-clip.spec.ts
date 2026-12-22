@@ -235,10 +235,7 @@ test("T-CF-02 a selected-row rule of the app re-decides its cells", async ({ pag
     content: ".bmesh-row-selected .bmesh-cell { font-size: 24px }",
   });
   expect(
-    await escapingAfter(
-      page,
-      '(clip) => clip.api.setSelection({ kind: "explicit", rowIds: new Set(["1"]) })',
-    ),
+    await escapingAfter(page, '(clip) => clip.api.selectRows(["1"], { replace: true })'),
   ).toEqual([]);
 });
 
@@ -247,8 +244,7 @@ test("T-CF-09 selected rows get their clip back only while an app rule enlarges 
 }) => {
   await open(page, { red: "start", text: "medium text" });
   await expect(fitting(page, "start").first()).toBeAttached();
-  const select =
-    '(clip) => clip.api.setSelection({ kind: "explicit", rowIds: new Set(["1", "2"]) })';
+  const select = '(clip) => clip.api.selectRows(["1", "2"], { replace: true })';
   const clipped = page.locator(".bmesh-viewport .bmesh-row-selected[data-bmesh-row-clip]");
   expect(await escapingAfter(page, select)).toEqual([]);
   await expect(page.locator('.bmesh-viewport [data-bmesh-row-id="1"]')).toHaveClass(
@@ -384,8 +380,7 @@ for (const mixed of [undefined, "1"] as const) {
     await expect(fitting(page, "gap1").first()).toBeAttached();
     // Selected rows, in both paths.
     await page.addStyleTag({ content: ".bmesh-row-selected .bmesh-cell { font-size: 40px }" });
-    const select =
-      '(clip) => clip.api.setSelection({ kind: "explicit", rowIds: new Set(["26", "27"]) })';
+    const select = '(clip) => clip.api.selectRows(["26", "27"], { replace: true })';
     expect(await escapingAfter(page, select)).toEqual([]);
   });
 }

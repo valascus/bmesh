@@ -1,3 +1,4 @@
+import type { PathKey } from "../group-tree/path-key";
 import { describe, expect, it } from "vitest";
 import { gridError } from "../adapter/errors";
 import {
@@ -12,6 +13,8 @@ import {
   type Block,
   type BlockKey,
 } from "./block-cache";
+
+const path = (key: string): PathKey => key as PathKey;
 
 interface Row {
   readonly id: string;
@@ -176,13 +179,13 @@ describe("createBlockCache", () => {
 
   it("markScopeStale revalidates one scope only (E-41 row moved between groups)", () => {
     const { cache, load } = makeCache(10);
-    load(k(0, "q1", "g:a"));
-    load(k(0, "q1", "g:b"));
-    cache.markScopeStale("q1", "g:a");
-    expect(cache.stateOf(k(0, "q1", "g:a"))).toBe("stale");
-    expect(cache.stateOf(k(0, "q1", "g:b"))).toBe("ready");
-    expect(cache.request(k(0, "q1", "g:a"), 2)).toBe(true);
-    expect(cache.request(k(0, "q1", "g:b"), 2)).toBe(false);
+    load(k(0, "q1", path("g:a")));
+    load(k(0, "q1", path("g:b")));
+    cache.markScopeStale("q1", path("g:a"));
+    expect(cache.stateOf(k(0, "q1", path("g:a")))).toBe("stale");
+    expect(cache.stateOf(k(0, "q1", path("g:b")))).toBe("ready");
+    expect(cache.request(k(0, "q1", path("g:a")), 2)).toBe(true);
+    expect(cache.request(k(0, "q1", path("g:b")), 2)).toBe(false);
   });
 
   it("T-BC-06 epoch drop after refresh", () => {
@@ -253,7 +256,7 @@ describe("createBlockCache", () => {
   it("evicts across all scopes and never evicts a loading block", () => {
     const { cache, load } = makeCache(2);
     load(k(0, "q1", "root"));
-    load(k(0, "q1", "GBP"));
+    load(k(0, "q1", path("GBP")));
     load(k(0, "q1", "children:r3"));
     expect(cache.request(k(1, "q1"), 1)).toBe(true);
     expect(cache.evict().map((b) => b.key.scope)).toEqual(["root"]);
@@ -293,12 +296,12 @@ describe("createBlockCache", () => {
     const { cache, load } = makeCache(1);
     load(k(0));
     // The same row id in two scopes (a held row whose sort key changed, E-152).
-    expect(cache.request(k(0, "q1", "GBP"), 1)).toBe(true);
-    cache.resolve(k(0, "q1", "GBP"), 1, [{ id: "r3", v: 0 }]);
+    expect(cache.request(k(0, "q1", path("GBP")), 1)).toBe(true);
+    cache.resolve(k(0, "q1", path("GBP")), 1, [{ id: "r3", v: 0 }]);
     const locs = cache.locate("r3");
     expect(locs.map((l) => [l.block.key.scope, l.index])).toEqual([
       ["root", 3],
-      ["GBP", 0],
+      [path("GBP"), 0],
     ]);
     const before = locs.map((l) => l.block.version);
     expect(cache.writeRow("r3", { id: "r3", v: 9 })).toBe(true);
@@ -326,7 +329,7 @@ describe("createBlockCache", () => {
       seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff;
       return (seed >>> 8) % n;
     };
-    const scopes = ["root", "GBP", "children:r7"] as const;
+    const scopes = ["root", path("GBP"), "children:r7"] as const;
     let totalEvicted = 0;
     let totalProtectedOverflow = 0;
     for (let run = 0; run < 40; run += 1) {

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { Sel } from "@bmesh/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot } from "@bmesh/core";
@@ -37,7 +38,7 @@ const snapshot: GridSnapshot<Row> = {
     totalWidth: 800,
   },
   highlights: new Map(),
-  selection: { kind: "explicit", rowIds: new Set() },
+  selection: Sel.fromIds([]),
 };
 
 const interactions: GridInteractionHandlers = {
@@ -55,6 +56,7 @@ describe("<Viewport>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: [] }),
       setViewport,
       focusCell: () => ({ ok: true, value: undefined }),
@@ -84,6 +86,7 @@ describe("<Viewport>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => programmaticSnapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: [] }),
       setViewport: vi.fn(),
       focusCell: () => ({ ok: true, value: undefined }),
@@ -105,6 +108,7 @@ describe("<Viewport>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshot,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: [] }),
       setViewport: vi.fn(),
       focusCell: () => ({ ok: true, value: undefined }),
@@ -147,6 +151,7 @@ describe("<Viewport>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshotWithDetail,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: ["r1"] }),
       setViewport: vi.fn(),
       getRow: () => row,
@@ -191,6 +196,7 @@ describe("<Viewport>", () => {
     const api = {
       subscribe: () => () => {},
       getSnapshot: () => snapshotWithDetail,
+      getSelectionCount: () => ({ value: 0, precision: "exact" }),
       getState: () => ({ expandedDetail: ["r1"] }),
       setViewport: vi.fn(),
       getRow: () => row,

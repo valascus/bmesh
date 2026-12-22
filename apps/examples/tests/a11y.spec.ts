@@ -10,7 +10,7 @@ const TOTAL_ROWS = 100_000;
 interface GridWindow {
   gridApi: {
     focusCell(rowId: string, columnId?: string): { ok: boolean };
-    setSelection(selection: unknown): { ok: boolean };
+    selectRows(ids: readonly string[]): void;
     setSort(sort: unknown): { ok: boolean };
     setColumnWidth(columnId: string, width: number): { ok: boolean };
     getSnapshot(): {
@@ -343,7 +343,7 @@ test.describe("P2 accessibility (R-NFR-02)", () => {
         window as unknown as { gridApi: Record<string, (...args: unknown[]) => unknown> }
       ).gridApi;
       api["setColumnFilter"]!("account", { op: "contains", value: "Account" });
-      api["setSelection"]!({ kind: "explicit", rowIds: new Set(["1", "2"]) });
+      api["selectRows"]!(["1", "2"]);
     });
     await expect(rootElement.locator(".bmesh-filter-chip")).toHaveCount(1);
     await expect(rootElement.getByRole("button", { name: "Write off" })).toBeVisible();

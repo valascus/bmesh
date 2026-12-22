@@ -453,3 +453,31 @@ describe("selection filter nodes (master plan §7.1)", () => {
     );
   });
 });
+
+it("T-QS-16 money and number columns filter by amount, not as text (INV-10)", () => {
+  const money: ColumnDef<{ v: unknown }>[] = [{ id: "v", field: "v", type: "currency" }];
+  const amounts = ["9.00", "50.00", "100.00", "-7.5", 60, null, "", "9007199254740993.01"];
+  const matching = (op: Operator, value: unknown, columns: ColumnDef<{ v: unknown }>[] = money) =>
+    amounts.filter((v) =>
+      evaluateFilter(
+        { kind: "predicate", predicate: { field: "v", op, value } },
+        { v },
+        {
+          columns,
+          capabilities: defaultInMemoryCapabilities(),
+        },
+      ),
+    );
+  const number: ColumnDef<{ v: unknown }>[] = [{ id: "v", field: "v", type: "number" }];
+  for (const columns of [money, number]) {
+    for (const fifty of ["50.00", 50]) {
+      expect(matching(Operator.Gt, fifty, columns)).toEqual(["100.00", 60, "9007199254740993.01"]);
+    }
+  }
+  expect(matching(Operator.Between, ["-8", "9"])).toEqual(["9.00", "-7.5"]);
+  expect(matching(Operator.Eq, "50")).toEqual(["50.00"]);
+  expect(matching(Operator.In, [100, "60.0"])).toEqual(["100.00", 60]);
+  // One minor unit apart, and the same as floats.
+  expect(matching(Operator.Gt, "9007199254740993.00")).toEqual(["9007199254740993.01"]);
+  expect(matching(Operator.Eq, "9007199254740993.00")).toEqual([]);
+});

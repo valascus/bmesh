@@ -1,5 +1,6 @@
-import { getSelectedRowCount, type GridApi, type Selection } from "@bmesh/core";
+import { canSelectAllMatching, type GridApi } from "@bmesh/core";
 import { readMessage } from "../i18n/read-message";
+import { isWholeMatch, shownCount } from "./shown-count";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 
 export interface SelectionBannerCopy {
@@ -12,8 +13,11 @@ export interface SelectionBannerCopy {
 
 export interface SelectionBannerContext extends SelectionBannerCopy {
   visible: boolean;
+  /** Every matching row is selected; false once one was unticked: show `selectedCount` then. */
   isAllMatching: boolean;
   canSelectAll: boolean;
+  /** Why not, for developers (not translated): e.g. the adapter runs a search. */
+  cannotSelectAllReason?: string | undefined;
   selectAll: () => void;
   clear: () => void;
   /** Reserved; never a client-side partial sum (deferred-discipline). */
@@ -28,7 +32,8 @@ export const useSelectionBanner = <TRow>(api: GridApi<TRow>): SelectionBannerCon
   const capabilities = api.getCapabilities();
   const precision = capabilities.totalCount; // TotalCountPrecision: "exact" | "approximate" | "none"
   const messages = snapshot.messages;
-  const { count } = getSelectedRowCount(snapshot.selection, snapshot.totalCount, precision);
+  const counted = shownCount(api, snapshot);
+  const { base, rules, include } = snapshot.selection;
 
   const total = snapshot.totalCount;
   const selectAllLabel =
@@ -41,29 +46,25 @@ export const useSelectionBanner = <TRow>(api: GridApi<TRow>): SelectionBannerCon
           )
         : readMessage(messages, "grid.selectAllMatching", "Select all matching rows");
 
-  const isAllMatching = snapshot.selection.kind === "all-matching";
+  const isAllMatching = isWholeMatch(snapshot.selection);
+  const offered = canSelectAllMatching(api);
   const selectableLoaded = snapshot.rowIdByIndex.length;
   const hasMoreThanLoaded = total === undefined ? precision === "none" : total > selectableLoaded;
   const visible =
     capabilities.selectAllAcrossPages &&
-    (isAllMatching ||
-      (snapshot.selection.kind === "explicit" &&
-        snapshot.selection.rowIds.size > 0 &&
-        hasMoreThanLoaded));
+    (base === "all" || (rules.size + include.size > 0 && hasMoreThanLoaded));
 
   return {
     visible,
     isAllMatching,
-    canSelectAll: capabilities.selectAllAcrossPages,
+    canSelectAll: offered.ok,
+    cannotSelectAllReason: offered.ok ? undefined : offered.error.message,
     selectAllLabel,
-    selectedCount: count,
-    selectedCountPrecision: precision,
+    selectedCount: counted.count,
+    selectedCountPrecision: counted.precision,
     selectAll: () => {
       api.selectAllMatching();
     },
-    clear: () => {
-      const empty: Selection<TRow> = { kind: "explicit", rowIds: new Set<string>() };
-      api.setSelection(empty);
-    },
+    clear: () => api.clearSelection(),
   };
 };

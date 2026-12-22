@@ -7,6 +7,7 @@ import {
   getChildRowId,
   InMemoryAdapter,
   ok,
+  scopedSelection,
   type Adapter,
   type CreateGridOptions,
   type GridApi,
@@ -55,6 +56,7 @@ const setup = async (
     adapter,
     getRowId: (r) => r.id,
     childRows: childRows(),
+    selection: scopedSelection(),
     ...options,
   });
   const view = render(<BMesh api={api} {...props} />);
@@ -74,25 +76,18 @@ const setup = async (
   return { api, view, row, cell, run, key, focusedRow };
 };
 const selected = (api: GridApi<Row>): string[] => {
-  const s = api.getSnapshot().selection;
-  return s.kind === "explicit" ? [...s.rowIds].sort() : [s.kind];
+  const { base, include } = api.getSelection();
+  return base === "none" ? [...include.keys()].sort() : [base];
 };
 
 describe("lines and the rest of the grid", () => {
   it("T-TR-27 a shift range of rows across open lines selects data rows only", async () => {
     const { api, cell, run } = await setup();
     await run(() => void api.toggleChildren("a"));
-    await run(
-      () =>
-        void api.setSelection({
-          kind: "explicit",
-          rowIds: new Set(["a"]),
-          rowAnchorId: "a",
-        } as never),
-    );
+    await run(() => void api.selectRows(["a"]));
     act(() => cell("d").focus());
     await run(() => void fireEvent.keyDown(document.activeElement!, { key: " ", shiftKey: true }));
-    expect(selected(api).filter((id) => id === line("a", 1) || id === line("a", 2))).toEqual([]);
+    expect(selected(api)).toEqual(["a", "b", "c", "d"]);
   });
 
   it("T-KB-22 collapsing by keyboard from a line's parent keeps focus; collapse under a focused line moves it to the parent", async () => {
@@ -144,7 +139,7 @@ describe("lines and the rest of the grid", () => {
   });
 
   it("T-KB-23 arrow keys walk over the lines and back, Ctrl+A leaves them out", async () => {
-    const { api, cell, run, key, focusedRow } = await setup();
+    const { api, row, cell, run, key, focusedRow } = await setup();
     await run(() => void api.toggleChildren("a"));
     act(() => cell("a", "note").focus());
     const seen: (string | null | undefined)[] = [];
@@ -154,7 +149,8 @@ describe("lines and the rest of the grid", () => {
     }
     expect(seen).toEqual([line("a", 1), line("a", 2), "b", "c"]);
     await key("a", { ctrlKey: true });
-    expect(selected(api)).toEqual(["a", "b", "c", "d"]);
+    expect(api.getSelectionCount()).toEqual({ value: 4, precision: "exact" });
+    expect(row(line("a", 1)).getAttribute("aria-selected")).toBeNull();
     await key("Home");
     await key("ArrowUp");
     await key("ArrowUp");

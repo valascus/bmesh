@@ -1,3 +1,4 @@
+import { Sel } from "@bmesh/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ColumnHeaderSlotContext } from "@bmesh/react";
@@ -52,7 +53,7 @@ const snapshot: GridSnapshot<Row> = {
     totalWidth: 240,
   },
   highlights: new Map(),
-  selection: { kind: "explicit", rowIds: new Set() },
+  selection: Sel.fromIds([]),
   focusedCell: { rowId: "r1", columnId: "amount" },
 };
 
@@ -62,7 +63,7 @@ const state: GridState<Row> = {
   sort: [{ field: "amount", direction: "asc" }],
   expandedGroups: [],
   expandedDetail: [],
-  selection: { kind: "explicit", rowIds: [] },
+  selection: Sel.serialize(Sel.fromIds([])),
 };
 
 const makeApi = (): GridApi<Row> =>

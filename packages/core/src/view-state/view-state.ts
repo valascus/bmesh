@@ -1,3 +1,4 @@
+import { deepValueEquals } from "../grid/state-codec";
 import { type AdapterResult, err, gridError, ok } from "../adapter/errors";
 import type { ComputedColumnRequest, FilterExpr, GroupClause, SortClause } from "../adapter/query";
 import type { Field } from "../columns/column-def";
@@ -114,21 +115,6 @@ export const VIEW_FACETS: readonly ViewFacet[] = [
 
 // ─── Equality ──────────────────────────────────────────────────────────────────
 
-/** Structural equality; object key order irrelevant, array order significant. */
-const plainEquals = (a: unknown, b: unknown): boolean => {
-  if (Object.is(a, b)) return true;
-  if (Array.isArray(a) || Array.isArray(b)) {
-    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-    return a.every((v, i) => plainEquals(v, b[i]));
-  }
-  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
-  const ra = a as Record<string, unknown>;
-  const rb = b as Record<string, unknown>;
-  const ka = Object.keys(ra);
-  if (ka.length !== Object.keys(rb).length) return false;
-  return ka.every((k) => Object.prototype.hasOwnProperty.call(rb, k) && plainEquals(ra[k], rb[k]));
-};
-
 /**
  * What each facet compares: an absent optional facet reads as its empty value, `hidden` as a set,
  * and a missing groupBy direction as `asc`.
@@ -149,7 +135,7 @@ const FACET_VALUES: Readonly<Record<ViewFacet, (s: ViewState) => unknown>> = {
 };
 
 const facetEquals = (facet: ViewFacet, a: ViewState, b: ViewState): boolean =>
-  plainEquals(FACET_VALUES[facet](a), FACET_VALUES[facet](b));
+  deepValueEquals(FACET_VALUES[facet](a), FACET_VALUES[facet](b));
 
 /**
  * Pure. The facets that differ between `a` and `b`, in {@link VIEW_FACETS} order. Object key

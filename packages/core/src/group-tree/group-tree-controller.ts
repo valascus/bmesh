@@ -58,6 +58,10 @@ export interface GroupTreeControllerDeps<TRow> {
   readonly maxBlocks: number;
   readonly retained: (rowId: string) => boolean;
   readonly initialExpansion?: Partial<GroupExpansion> | undefined;
+  /** Rows of a group landed. */
+  rowsLanded?(rows: readonly TRow[], scope: PathKey): void;
+  /** Groups landed; `groups` are those whose counts are as new as the answer. */
+  groupsLanded?(scope: PathKey, groups: readonly PathKey[]): void;
   readonly children?: (() => ChildRows<TRow> | undefined) | undefined;
   isDestroyed(): boolean;
   /**
@@ -98,6 +102,14 @@ export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<
   inlineChildren(pathKey: PathKey): GroupChildren<TRow> | "outdated" | undefined;
   /** The group row at a path key (`undefined` for the root or an unknown group). */
   group(pathKey: PathKey): GroupRow<TRow> | undefined;
+  /**
+   * Groups that child queries return, as they would be on display with what is open now, also when
+   * that changes later. Nothing is kept.
+   */
+  child(): (
+    parent: GroupRow<TRow> | undefined,
+    group: GroupRow<TRow>,
+  ) => { readonly group: GroupRow<TRow>; readonly pathKey: PathKey; readonly open: boolean };
   /** The list that holds this group is loaded and up to date, and so are its counts. */
   isListed(pathKey: PathKey): boolean;
   /** True when the scope or one of its ancestors is collapsed. */
@@ -181,8 +193,7 @@ export const createGroupTreeController = <TRow>(
   let tree = createTree();
 
   // ─── Expansion ───────────────────────────────────────────────────────────────
-  const defaultAt = (level: number): ExpansionDefault => {
-    const { defaults } = tree.getExpansion();
+  const defaultAt = (level: number, { defaults } = tree.getExpansion()): ExpansionDefault => {
     return defaults[Math.min(level, defaults.length - 1)] ?? "collapsed";
   };
   const hasExpandedDefault = (defaults: readonly ExpansionDefault[]): boolean =>
@@ -367,6 +378,12 @@ export const createGroupTreeController = <TRow>(
       else if (typeof own !== "number") setCount(pathKey, reported.count || null);
     });
     if (scope !== ROOT_PATH_KEY) childReported.set(scope, { count: childCount, epoch });
+    // A count that stands in for one the adapter does not send may be from before the last change.
+    const counted = keys.filter(
+      (key, i) =>
+        typeof adopted[i]!.rowCount === "number" || childReported.get(key)?.epoch === epoch,
+    );
+    deps.groupsLanded?.(scope, counted);
     return outcome;
   };
 
@@ -395,7 +412,9 @@ export const createGroupTreeController = <TRow>(
     rowCount,
   ) => {
     const outcome = tree.resolveRows(scope, blockIndex, epoch, rows, { rowCount });
-    if (outcome === "applied") childReported.set(scope, { count: rowCount, epoch });
+    if (outcome !== "applied") return outcome;
+    childReported.set(scope, { count: rowCount, epoch });
+    deps.rowsLanded?.(rows, scope);
     return outcome;
   };
 
@@ -560,6 +579,18 @@ export const createGroupTreeController = <TRow>(
       return inline && (freshInline.has(pathKey) ? inline : "outdated");
     },
     group: (pathKey) => groups.get(pathKey),
+    child() {
+      const { expandedGroups, collapsedGroups } = expansion;
+      const then = tree.getExpansion();
+      return (parent, raw) => {
+        const group = adopt(parent, raw);
+        const open =
+          defaultAt(group.level, then) === "expanded"
+            ? !collapsedGroups?.includes(group.id)
+            : expandedGroups.includes(group.id);
+        return { group, pathKey: pathKeyOf(group), open };
+      };
+    },
     isListed: (pathKey) => tree.listOf(pathKey)?.state === "ready",
     isHidden(pathKey) {
       let key = "";

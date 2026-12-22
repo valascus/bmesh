@@ -57,7 +57,8 @@ if (result.ok) {
 
 For a `selection` export of an all-matching selection, `exportData` asserts the
 selection's `scope.filter` canonically equals the active view filter before issuing the
-request (a T0.8 invariant); an explicit selection sends its `rowIds`.
+request (a T0.8 invariant); an explicit selection sends its `rowIds` and no `filter`, so ticked
+rows that the filter hides are exported too.
 
 ## Values: raw vs formatted
 

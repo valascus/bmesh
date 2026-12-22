@@ -1,7 +1,15 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { startTransition, Suspense, use, useState } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { GridApi, GridSnapshot, GroupRow, NormalizedColumn, Selection } from "@bmesh/core";
+import { Sel } from "@bmesh/core";
+import type {
+  GridApi,
+  GridSnapshot,
+  GroupRow,
+  NormalizedColumn,
+  RangeSelection,
+  SelectRowsOptions,
+} from "@bmesh/core";
 import { useGridInteractions } from "./use-grid-interactions";
 import { prng, ROW, Server, type Item } from "../../../core/src/fetch/soak.harness";
 import {
@@ -53,7 +61,7 @@ const baseSnapshot = (): GridSnapshot<Row> => ({
     totalWidth: 300,
   },
   highlights: new Map(),
-  selection: { kind: "explicit", rowIds: new Set() },
+  selection: Sel.fromIds([]),
   focusedCell: { rowId: "r1", columnId: "id" },
 });
 
@@ -65,9 +73,24 @@ const makeApi = (initialSnapshot: GridSnapshot<Row> = baseSnapshot()) => {
   const api = {
     getSnapshot: () => snapshot,
     getState: vi.fn(() => ({ expandedDetail: [...expandedDetail] })),
-    setSelection: vi.fn((selection: Selection<Row>) => {
-      snapshot = { ...snapshot, selection };
-      return { ok: true, value: undefined };
+    selectRows: vi.fn((ids: readonly string[], o: SelectRowsOptions = {}) => {
+      const kept = o.replace ? [] : [...snapshot.selection.include.keys()];
+      const selectionAnchorId = o.anchorId ?? ids[ids.length - 1];
+      snapshot = {
+        ...snapshot,
+        selection: Sel.fromIds([...kept, ...ids]),
+        ...(selectionAnchorId !== undefined ? { selectionAnchorId } : {}),
+      };
+    }),
+    deselectRows: vi.fn((ids: readonly string[]) => {
+      snapshot = { ...snapshot, selection: Sel.removeIds(snapshot.selection, ids) };
+    }),
+    clearSelection: vi.fn(() => {
+      snapshot = { ...snapshot, selection: Sel.fromIds([]) };
+    }),
+    isRowSelected: (rowId: string) => Sel.isSelected(snapshot.selection, rowId, null),
+    setCellRanges: vi.fn((cellRanges: readonly RangeSelection[]) => {
+      snapshot = { ...snapshot, cellRanges };
     }),
     focusCell: vi.fn((rowId: string, columnId?: string) => {
       if (columnId !== undefined) snapshot = { ...snapshot, focusedCell: { rowId, columnId } };
@@ -123,23 +146,11 @@ const makeApi = (initialSnapshot: GridSnapshot<Row> = baseSnapshot()) => {
       return { ok: true, value: undefined };
     }),
     getFormattedCellValue: vi.fn((rowId: string, columnId: string) => `${rowId}:${columnId}`),
-    // Cache-wide range resolver: spans rowRange when present (a logical id set wider than the
-    // mounted rowIdByIndex window), otherwise the visible window. Mirrors api.getRowRangeIds.
-    getRowRangeIds: vi.fn((anchorId: string, focusId: string): readonly string[] | undefined => {
-      const order =
-        (snapshot as { rowRange?: readonly string[] }).rowRange ?? snapshot.rowIdByIndex;
-      const anchorIndex = order.indexOf(anchorId);
-      const focusIndex = order.indexOf(focusId);
-      if (anchorIndex === -1 || focusIndex === -1) return undefined;
-      const start = Math.min(anchorIndex, focusIndex);
-      const end = Math.max(anchorIndex, focusIndex);
-      return order.slice(start, end + 1);
-    }),
     getCapabilities: vi.fn(() => ({ selectAllAcrossPages: true })),
     selectAllMatching: vi.fn(() => {
       snapshot = {
         ...snapshot,
-        selection: { kind: "all-matching", scope: {}, excludedRowIds: new Set() },
+        selection: Sel.selectAll(Sel.empty({}, [])),
       };
       return { ok: true, value: undefined };
     }),
@@ -268,9 +279,8 @@ describe("useGridInteractions", () => {
     expect(api.focusCell).toHaveBeenLastCalledWith("r1", "amount");
 
     fireEvent.keyDown(screen.getByTestId("viewport"), { key: "ArrowDown", shiftKey: true });
-    expect(getSnapshot().selection).toMatchObject({
-      kind: "explicit",
-      ranges: [
+    expect(getSnapshot()).toMatchObject({
+      cellRanges: [
         { anchor: { rowId: "r1", columnId: "amount" }, focus: { rowId: "r2", columnId: "amount" } },
       ],
     });
@@ -279,47 +289,33 @@ describe("useGridInteractions", () => {
 
   it("selects loaded rows with Ctrl+A and clears ranges before rows with Escape", () => {
     const { api, getSnapshot } = makeApi();
+    vi.mocked(api.getCapabilities).mockReturnValue({ selectAllAcrossPages: false } as never);
     render(<Harness api={api} />);
     const viewport = screen.getByTestId("viewport");
 
     fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
-    expect([
-      ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
-    ]).toEqual(["r1", "r2", "r3"]);
+    expect([...getSnapshot().selection.include.keys()]).toEqual(["r1", "r2", "r3"]);
 
     fireEvent.keyDown(viewport, { key: "ArrowRight", shiftKey: true });
     fireEvent.keyDown(viewport, { key: "Escape" });
-    expect(
-      (getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).ranges,
-    ).toBeUndefined();
-    expect([
-      ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
-    ]).toEqual(["r1", "r2", "r3"]);
+    expect(getSnapshot().cellRanges).toEqual([]);
+    expect([...getSnapshot().selection.include.keys()]).toEqual(["r1", "r2", "r3"]);
 
     // D-22 default `escape: "clear-range"`: Escape never clears the row selection.
     fireEvent.keyDown(viewport, { key: "Escape" });
-    expect([
-      ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
-    ]).toEqual(["r1", "r2", "r3"]);
+    expect([...getSnapshot().selection.include.keys()]).toEqual(["r1", "r2", "r3"]);
   });
 
-  it("Ctrl/Cmd+A selects loaded rows; a second press escalates to all-matching when supported", () => {
+  it("Ctrl/Cmd+A selects every matching row in one step (§8.4.11)", () => {
     const { api, getSnapshot } = makeApi();
     render(<Harness api={api} />);
-    const viewport = screen.getByTestId("viewport");
 
-    fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
-    expect(getSnapshot().selection.kind).toBe("explicit");
-    expect([
-      ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
-    ]).toEqual(["r1", "r2", "r3"]);
-
-    fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
-    expect(getSnapshot().selection.kind).toBe("all-matching");
+    fireEvent.keyDown(screen.getByTestId("viewport"), { key: "a", ctrlKey: true });
+    expect(getSnapshot().selection.base).toBe("all");
     expect(api.selectAllMatching).toHaveBeenCalledTimes(1);
   });
 
-  it("does not escalate Ctrl/Cmd+A to all-matching without selectAllAcrossPages capability", () => {
+  it("Ctrl/Cmd+A selects the loaded rows without the selectAllAcrossPages capability", () => {
     const { api, getSnapshot } = makeApi();
     (api.getCapabilities as ReturnType<typeof vi.fn>).mockReturnValue({
       selectAllAcrossPages: false,
@@ -328,10 +324,10 @@ describe("useGridInteractions", () => {
     const viewport = screen.getByTestId("viewport");
 
     fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
-    expect(getSnapshot().selection.kind).toBe("explicit");
+    expect(getSnapshot().selection.base).toBe("none");
 
     fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
-    expect(getSnapshot().selection.kind).toBe("explicit");
+    expect(getSnapshot().selection.base).toBe("none");
     expect(api.selectAllMatching).not.toHaveBeenCalled();
   });
 
@@ -345,18 +341,18 @@ describe("useGridInteractions", () => {
       ],
       rowIdByIndex: ["r1", "detail:r1", "r2"],
     });
+    vi.mocked(api.getCapabilities).mockReturnValue({ selectAllAcrossPages: false } as never);
     render(<Harness api={api} hasDetailRows />);
     const viewport = screen.getByTestId("viewport");
 
     fireEvent.keyDown(viewport, { key: "a", ctrlKey: true });
-    expect([
-      ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
-    ]).toEqual(["r1", "r2"]);
+    expect([...getSnapshot().selection.include.keys()]).toEqual(["r1", "r2"]);
 
     fireEvent.keyDown(viewport, { key: "ArrowDown", shiftKey: true });
-    expect(getSnapshot().selection).toMatchObject({
-      kind: "explicit",
-      ranges: [{ anchor: { rowId: "r1", columnId: "id" }, focus: { rowId: "r2", columnId: "id" } }],
+    expect(getSnapshot()).toMatchObject({
+      cellRanges: [
+        { anchor: { rowId: "r1", columnId: "id" }, focus: { rowId: "r2", columnId: "id" } },
+      ],
     });
     expect(api.focusCell).toHaveBeenLastCalledWith("r2", "id");
   });
@@ -367,54 +363,10 @@ describe("useGridInteractions", () => {
     const row = screen.getByTestId("row-r2");
 
     fireEvent.click(row);
-    expect([
-      ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
-    ]).toEqual(["r2"]);
+    expect([...getSnapshot().selection.include.keys()]).toEqual(["r2"]);
 
     fireEvent.click(row, { ctrlKey: true });
-    expect([
-      ...(getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).rowIds,
-    ]).toEqual([]);
-  });
-
-  it("Shift-extends a row range across the full cache when the anchor is outside the window", () => {
-    // 400 logical rows in the cache; the mounted window holds only ids 0 and 253. The anchor (0)
-    // is not mounted, so the resolver must span the cache-wide order rather than rowIdByIndex.
-    const fullOrder = Array.from({ length: 400 }, (_, index) => String(index));
-    const { api, getSnapshot } = makeApi({
-      ...baseSnapshot(),
-      rows: [
-        { kind: "data", rowId: "0", row: { id: "0", amount: 0 } },
-        { kind: "data", rowId: "253", row: { id: "253", amount: 253 } },
-      ],
-      rowIdByIndex: ["0", "253"],
-      selection: { kind: "explicit", rowIds: new Set(["0"]), rowAnchorId: "0" },
-      focusedCell: { rowId: "0", columnId: "id" },
-      ...({ rowRange: fullOrder } as object),
-    });
-    render(<Harness api={api} extraRowId="253" />);
-
-    fireEvent.click(screen.getByTestId("row-253"), { shiftKey: true });
-
-    const selection = getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>;
-    const expected = Array.from({ length: 254 }, (_, index) => String(index));
-    expect([...selection.rowIds]).toEqual(expected);
-    // The anchor stays put so the next Shift-click keeps pivoting on row 0.
-    expect(selection.rowAnchorId).toBe("0");
-  });
-
-  it("falls back to single-row replace when a Shift-click endpoint is unresolvable", () => {
-    const { api, getSnapshot } = makeApi({
-      ...baseSnapshot(),
-      selection: { kind: "explicit", rowIds: new Set(["r1"]), rowAnchorId: "missing" },
-    });
-    render(<Harness api={api} />);
-
-    fireEvent.click(screen.getByTestId("row-r2"), { shiftKey: true });
-
-    const selection = getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>;
-    expect([...selection.rowIds]).toEqual(["r2"]);
-    expect(selection.rowAnchorId).toBe("r2");
+    expect([...getSnapshot().selection.include.keys()]).toEqual([]);
   });
 
   it("commits a dragged pointer range after crossing the movement threshold", () => {
@@ -437,9 +389,7 @@ describe("useGridInteractions", () => {
       pointerType: "mouse",
     });
 
-    expect(
-      (getSnapshot().selection as Extract<Selection<Row>, { kind: "explicit" }>).ranges,
-    ).toEqual([
+    expect(getSnapshot().cellRanges).toEqual([
       { anchor: { rowId: "r1", columnId: "id" }, focus: { rowId: "r2", columnId: "amount" } },
     ]);
   });
@@ -523,13 +473,10 @@ describe("useGridInteractions", () => {
         { kind: "data", rowId: "r2", row: { id: "r2", amount: 2 } },
       ],
       rowIdByIndex: ["r1", "detail:r1", "r2"],
-      selection: {
-        kind: "explicit",
-        rowIds: new Set(),
-        ranges: [
-          { anchor: { rowId: "r1", columnId: "id" }, focus: { rowId: "r2", columnId: "amount" } },
-        ],
-      },
+      selection: Sel.fromIds([]),
+      cellRanges: [
+        { anchor: { rowId: "r1", columnId: "id" }, focus: { rowId: "r2", columnId: "amount" } },
+      ],
     });
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(Navigator.prototype, "clipboard", {

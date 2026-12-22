@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import {
+  Sel,
   createRequestScheduler,
   densityOf,
   ok,
@@ -523,7 +524,6 @@ const makeActions = (
     }
   },
   selection(count) {
-    // The grid's `setSelection` still takes the explicit/all-matching shape until P5 wires `Sel`.
     for (const api of getApis()) {
       const rowIds = api
         .getSnapshot()
@@ -531,7 +531,7 @@ const makeActions = (
         .map((row) => row.rowId);
       for (let i = 0; i < count; i += 1) {
         const picked = rowIds.slice(0, 1 + (i % 5));
-        api.setSelection({ kind: "explicit", rowIds: new Set(i % 2 === 0 ? picked : []) });
+        api.setSelection(Sel.fromIds(i % 2 === 0 ? picked : []));
       }
     }
   },

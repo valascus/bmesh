@@ -1,0 +1,125 @@
+/**
+ * What a selecting grid offers to the selection functions that live outside `GridApi` (`materialise.ts`,
+ * `selection-summary.ts`, `group-selection.ts`), so that a grid that does not use them does not
+ * bundle them.
+ */
+import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
+import type { FetchReason } from "../diagnostics/fetch-reason";
+import type { FetchPriority } from "../fetch/request-scheduler";
+import type { GridApi } from "../grid/grid-api";
+import type { RangeEndpoint } from "./range-resolver";
+import type { Selection, SelectionIdRef } from "./sel";
+import type { SelectionStoreDeps } from "./selection-store";
+
+export type AuxOp = Extract<FetchReason, { kind: "aux" }>["op"];
+
+/** Runs one tracked auxiliary request through the grid's request scheduler (INV-1, D-8). */
+export type AuxRequest = <T>(
+  op: AuxOp,
+  priority: FetchPriority,
+  signal: AbortSignal,
+  run: (signal: AbortSignal, reason: FetchReason) => Promise<AdapterResult<T>>,
+) => Promise<AdapterResult<T>>;
+
+/** Why a range is not selected although every request was answered. */
+export const rowsChanged = (): GridError => gridError("adapter", "The rows changed meanwhile.");
+
+/** What reads the selection for an action says while a range is read, as the toolbar does. */
+export const rangePending = (): GridError =>
+  gridError("validation", "A Shift-range is still being read.");
+
+/** A Shift-range that is being resolved (`range-resolver.ts`). */
+export interface RangeRun<TRow> {
+  /** Aborted when it ends: by a newer gesture, a query change, a stop, or after a time without answer. */
+  readonly signal: AbortSignal;
+  /** Why it ended early. */
+  error: GridError | undefined;
+  /**
+   * Rows that a live patch named since the gesture; `true` when it may have changed their place, or
+   * whether they are in the view.
+   */
+  readonly heard: Map<string, boolean>;
+  /** One of them may have left its place. */
+  moved: boolean;
+  /** Rows deleted since the gesture; `true` for one that was not loaded, and may have been in a gap. */
+  readonly gone: Map<string, boolean>;
+  /** Rows that its requests returned, with the time each was sent at (see `noteAnswer`). */
+  readonly rows: (readonly [rows: readonly TRow[], since: number])[];
+  /** It waits for an answer, for a while: `snapshot.rangeResolving`. */
+  wait(): void;
+  /** Applies it as the policy says. The anchor is `next`, or stays where it is. */
+  select(ids: readonly SelectionIdRef[], on: boolean, from?: RangeEndpoint, next?: string): void;
+  /** Ends it without a change. */
+  end(error?: GridError): void;
+}
+
+export interface SelectionHost<TRow> extends SelectionStoreDeps<TRow> {
+  /** The row kept for a selected id. */
+  row(rowId: string): TRow | undefined;
+  /** Nothing can have changed that row unheard since it was read. */
+  isCertain(rowId: string): boolean;
+  /** The clock of refreshes, answers and patches: pass it back with an answer asked for now. */
+  now(): number;
+  /** When the data last changed, as far as the grid heard; landings do not count. */
+  changedAt(): number;
+  /** The groups were read since the data last changed. */
+  areGroupsCurrent(): boolean;
+  /** The data generation, see `GroupRule.dataVersion`. */
+  version(): number;
+  /** Rows of a request sent at `since`: taken for each selected id that nothing was heard of since. */
+  noteAnswer(rows: readonly TRow[], since: number): void;
+  /** Ticked ids that an answer to a request sent at `since` says do not exist. */
+  prune(ids: readonly string[], since: number): void;
+  /** Where a loaded row is: its group (`""` in a flat view) and its server offset there. */
+  slotOf(rowId: string): Pick<RangeEndpoint, "scope" | "offset"> | undefined;
+  endpoint(rowId: string): RangeEndpoint | undefined;
+  /** The row that a Shift-range starts from, where it was when it was last loaded. */
+  anchor(): RangeEndpoint | undefined;
+  /** Starts a range; one for a gesture takes the place of the last gesture. */
+  startRange(forGesture: boolean, signal?: AbortSignal): RangeRun<TRow>;
+  /** Gives up the range of the last gesture. */
+  cancelRange(): void;
+  /** Reports the ticked rows of `before` that a wider gesture dropped although the filter hides them. */
+  noteHidden(before: Selection<TRow>): Promise<void>;
+}
+
+/** Keyed by the selection's own method, which every copy of the api carries. */
+const hosts = /* @__PURE__ */ new WeakMap<object, SelectionHost<unknown>>();
+
+export const registerSelectionHost = <TRow>(
+  api: Pick<GridApi<TRow>, "getSelection">,
+  host: SelectionHost<TRow>,
+): void => void hosts.set(api.getSelection, host as SelectionHost<unknown>);
+
+export const NO_SELECTION =
+  "This grid has no row selection: pass `selection: scopedSelection()` to createGrid.";
+
+/** The host of a running grid; an error when it is not running, or has no selection model. */
+export const selectionHostOf = <TRow>(
+  api: GridApi<TRow>,
+  operation: string,
+): AdapterResult<SelectionHost<TRow>> => {
+  const host = hosts.get(api.getSelection) as SelectionHost<TRow> | undefined;
+  if (!host) return err(gridError("validation", NO_SELECTION));
+  const guard = host.guard(operation);
+  return guard && !guard.ok ? guard : ok(host);
+};
+
+/** The host, running or not. */
+export const peekSelectionHost = <TRow>(api: GridApi<TRow>): SelectionHost<TRow> | undefined =>
+  hosts.get(api.getSelection) as SelectionHost<TRow> | undefined;
+
+/**
+ * Whether `selectAllMatching` can do what it says now; the error says why not: the adapter cannot select
+ * across pages, or it runs a search of its own or has params, which a select-all cannot carry yet.
+ */
+export const canSelectAllMatching = <TRow>(api: GridApi<TRow>): AdapterResult<void> => {
+  const host = peekSelectionHost(api);
+  const error = host
+    ? (host.scopeError() ??
+      (api.getCapabilities().selectAllAcrossPages
+        ? undefined
+        : gridError("validation", "Adapter does not support selecting all rows across pages.")))
+    : gridError("validation", NO_SELECTION);
+  return error ? err(error) : ok(undefined);
+};

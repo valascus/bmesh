@@ -1,8 +1,8 @@
 /**
  * Live controller (phase v2-01 stream d). Owns the adapter subscription, the patch queue, the
  * per-cell `lastChange` ledger and `applyPatchToCache`. Every other region it touches is reached
- * through a narrow dependency: the loaded rows (`fetch`), the projection (`projection`), the
- * selection (`selection`) and the store notifications (`store`).
+ * through a narrow dependency: the loaded rows (`fetch`), the projection (`projection`), the rows
+ * kept outside the cache (`notePatch`) and the store notifications (`store`).
  */
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchScheduler, GridContext, LiveController } from "../grid/internal/seams";
@@ -35,7 +35,10 @@ export interface LiveControllerDeps<TRow> {
   };
   readonly fetch: Pick<FetchScheduler<TRow>, "patchRow" | "applyStructural" | "outdateViews">;
   readonly projection: LiveProjection;
-  readonly selection: { pruneDeleted(rowId: string): void };
+  /** Rows kept outside the cache (selected ids, the open row): every patch reaches them. */
+  notePatch(patch: LivePatch<TRow>): void;
+  /** The adapter has just said something, before the queue; without a patch anything may be different. */
+  announced(patch?: LivePatch<TRow>): void;
   readonly store: {
     notifyCell(rowId: string, columnId: string): void;
     notifyRow(rowId: string): void;
@@ -49,13 +52,20 @@ export interface LiveControllerDeps<TRow> {
     reason: string,
     source: Extract<FetchReason, { kind: "invalidate" }>["source"],
   ): unknown;
+  /** An invalidate that needs no request of its own: what was counted before it is out of date. */
+  countsStale(): void;
   demand(reason: FetchReason): void;
 }
+
+const isValuePatch = <TRow>(
+  patch: LivePatch<TRow>,
+): patch is Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }> =>
+  patch.kind === "cell-update" || patch.kind === "row-update";
 
 export const createLiveController = <TRow>(
   deps: LiveControllerDeps<TRow>,
 ): LiveController<TRow> => {
-  const { ctx, fetch, projection, query, selection, store } = deps;
+  const { ctx, fetch, projection, query, store } = deps;
   const queueOptions = deps.patchQueue ?? {};
 
   // Transient per-(rowId, field) live-update delta ledger. Never serialized.
@@ -69,7 +79,6 @@ export const createLiveController = <TRow>(
   };
   const forgetRow = (rowId: string): void => {
     clearLastChangeForRow(rowId);
-    selection.pruneDeleted(rowId);
     projection.onRowDeleted(rowId);
   };
   const recordChange = (key: string, previousValue: unknown, value: unknown): void => {
@@ -82,7 +91,11 @@ export const createLiveController = <TRow>(
   let positionsLost = false;
 
   const applyPatchToCache = (patch: LivePatch<TRow>): void => {
-    const isValue = patch.kind === "cell-update" || patch.kind === "row-update";
+    const isValue = isValuePatch(patch);
+    // A row that comes or goes is noted once the rows of a flat view and their count have changed.
+    const inPlace =
+      !isValue && !positionsLost && patch.kind !== "group-update" && !query.isGrouped();
+    if (!inPlace) deps.notePatch(patch);
     if (positionsLost && !isValue) {
       // The new view is asked for after this patch; only what is cached may be out of date.
       fetch.outdateViews();
@@ -107,7 +120,7 @@ export const createLiveController = <TRow>(
     }
     if (patch.kind === "cell-update" || patch.kind === "row-update") {
       const { rowId } = patch;
-      const { row, awaited } = fetch.patchRow(rowId, (before) =>
+      const { row, awaited } = fetch.patchRow(patch, (before) =>
         patch.kind === "row-update"
           ? patch.row
           : ({ ...before, [patch.field]: patch.value } as TRow),
@@ -140,6 +153,7 @@ export const createLiveController = <TRow>(
 
     // Structural patches.
     const result = fetch.applyStructural(patch);
+    deps.notePatch(patch);
     if (patch.kind === "row-delete") forgetRow(patch.rowId);
     for (const rangeKey of result.invalidatedRangeKeys) {
       ctx.events.diagnostic.emit({
@@ -168,6 +182,7 @@ export const createLiveController = <TRow>(
       if (deps.isDestroyed()) return;
       if (positionsLost) {
         fetch.outdateViews(); // the new view is read from the start anyway
+        deps.countsStale();
         return;
       }
       deps.invalidate(
@@ -201,9 +216,16 @@ export const createLiveController = <TRow>(
       if (adapterUnsubscribe || !currentAdapter.subscribe) return;
       const observer: PatchObserver<TRow> = {
         onPatches: (patches) => {
-          for (const p of patches) patchQueue.enqueue(p);
+          for (const p of patches) {
+            deps.announced(p);
+            // At once, and again from the queue (an older answer may land before): an invalidate or a
+            // stop drops the queue, and the rows kept outside the view may not be read again.
+            if (isValuePatch(p)) deps.notePatch(p);
+            patchQueue.enqueue(p);
+          }
         },
         onInvalidate: (reason) => {
+          deps.announced();
           patchQueue.enqueueInvalidate(reason ?? "adapter-invalidate");
         },
       };

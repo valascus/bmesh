@@ -1,4 +1,5 @@
 /** Test harness of grouped and shared fetch tests: rows by region and account, a network, a mounted grid. */
+import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import type { Adapter, GetRowsResult, GroupChildrenRequest } from "../adapter/adapter";
 import { err, gridError, type GridError } from "../adapter/errors";
 import type { Query } from "../adapter/query";
@@ -105,7 +106,7 @@ export const stateOf = (patch: Partial<GridState<Row>> = {}): GridState<Row> => 
   groupBy: [{ field: "region" }],
   expandedGroups: [],
   expandedDetail: [],
-  selection: { kind: "explicit", rowIds: [] },
+  selection: EMPTY_SELECTION_STATE,
   ...patch,
 });
 

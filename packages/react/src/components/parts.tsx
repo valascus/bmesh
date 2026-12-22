@@ -25,6 +25,7 @@ import {
   type ReactNode,
 } from "react";
 import { effectiveLayout } from "../columns/money-floor";
+import { isWholeMatch, shownCount } from "../selection/shown-count";
 import {
   formatGridMessage,
   geometryOf,
@@ -43,10 +44,9 @@ import { createLiveRegion } from "../interactions/announcer";
 import {
   createDebouncedAnnouncer,
   formatLiveAnnouncement,
+  type LiveAnnouncement,
   formatLoadedRowsAnnouncement,
   formatLoadingAnnouncement,
-  formatRangeSelectedAnnouncement,
-  getSelectedRowCount,
   rangeCellCount,
 } from "../interactions/live-announcements";
 import { useLongPressContextMenu } from "../interactions/long-press";
@@ -328,6 +328,7 @@ const sameQueryState = <TRow,>(a: GridQueryState<TRow>, b: GridQueryState<TRow>)
 const selectChrome = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
   queryState: snapshot.queryState,
   totalCount: snapshot.totalCount,
+  ranging: snapshot.rangeResolving,
   // Nothing in this slice may move with the scroll offset (R-PRO-19, T-RN-03): the mounted window
   // length does (it grows and shrinks at the edges), so chrome reads emptiness and the loaded
   // count instead.
@@ -397,44 +398,46 @@ const useAnnouncements = <TRow,>(
 
   useEffect(() => {
     const debounced = createDebouncedAnnouncer(250, (message) => announce(message, "selection"));
-    const unsubscribeSort = api.events.sortChange.subscribe((event) => {
-      const current = api.getSnapshot();
-      debounced.announce(
-        formatLiveAnnouncement(
-          { kind: "sortChanged", sort: event.sort },
-          { messages: current.messages, locale: current.locale },
-        ),
-      );
-    });
-    const unsubscribeSelection = api.events.selectionChange.subscribe((event) => {
-      const current = api.getSnapshot();
-      if (event.selection.kind === "explicit" && event.selection.ranges?.[0]) {
-        debounced.announce(
-          formatRangeSelectedAnnouncement(
-            rangeCellCount(
-              event.selection.ranges[0],
-              current.rowIdByIndex,
-              getVisibleColumnIds(current),
-            ),
-            { messages: current.messages, locale: current.locale },
-          ),
-        );
-        return;
-      }
-      debounced.announce(
-        formatLiveAnnouncement(
-          {
-            kind: "selectedRows",
-            rowCount: getSelectedRowCount(event.selection, current.totalCount),
-            allMatching: event.selection.kind === "all-matching",
-          },
-          { messages: current.messages, locale: current.locale },
-        ),
-      );
-    });
+    const { events } = api;
+    const format = (announcement: LiveAnnouncement<TRow>): string =>
+      formatLiveAnnouncement(announcement, api.getSnapshot());
+    let selected = "";
+    const subscriptions = [
+      events.sortChange.subscribe(({ sort }) =>
+        debounced.announce(format({ kind: "sortChanged", sort })),
+      ),
+      events.selectionChange.subscribe(({ selection }) => {
+        const { count, precision } = shownCount(api);
+        selected = format({
+          kind: "selectedRows",
+          rowCount: count,
+          allMatching: isWholeMatch(selection),
+          approximate: precision !== "exact",
+        });
+        debounced.announce(selected);
+      }),
+      // Together with the number of rows: the announcer says only the last message.
+      events.selectionNarrowed.subscribe(({ ids }) => {
+        if (ids === undefined) return;
+        const hidden = format({ kind: "hiddenRowsDeselected", rowCount: ids.length });
+        debounced.announce(selected ? `${selected}. ${hidden}` : hidden);
+      }),
+      events.rangeSelect.subscribe(({ result }) => {
+        if (result.status === "error") debounced.announce(format({ kind: "rangeFailed" }));
+        else if (result.status === "ok" && result.capped)
+          debounced.announce(
+            `${selected}. ${format({ kind: "rangeCapped", rowCount: result.count })}`,
+          );
+      }),
+      events.cellRangesChange.subscribe(({ cellRanges: [range] }) => {
+        if (range === undefined) return;
+        const current = api.getSnapshot();
+        const cellCount = rangeCellCount(range, current.rowIdByIndex, getVisibleColumnIds(current));
+        debounced.announce(format({ kind: "rangeSelected", cellCount }));
+      }),
+    ];
     return () => {
-      unsubscribeSort();
-      unsubscribeSelection();
+      for (const unsubscribe of subscriptions) unsubscribe();
       debounced.cancel();
     };
   }, [api, announce]);
@@ -550,6 +553,7 @@ const Grid = <TRow,>({
         role={role}
         data-bmesh-root=""
         data-bmesh-part="grid"
+        data-bmesh-ranging={chrome.ranging}
         data-testid={gridTestId}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
@@ -557,7 +561,7 @@ const Grid = <TRow,>({
         {...gridAriaAttrs({
           totalCount: ariaTotal,
           colCount,
-          busy: isGridBusy(chrome.queryState),
+          busy: chrome.ranging || isGridBusy(chrome.queryState),
           pinnedTopCount: chrome.pinnedTopCount,
           pinnedBottomCount: chrome.pinnedBottomCount,
         })}

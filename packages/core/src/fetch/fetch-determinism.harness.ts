@@ -11,6 +11,7 @@ import type { Adapter, GetRowsResult } from "../adapter/adapter";
 import type { Query } from "../adapter/query";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import { createGrid } from "../grid/create-grid";
+import { scopedSelection } from "../selection/selection-store";
 import type { CreateGridOptions, GridApi } from "../grid/grid-api";
 import { createManualScheduler, type ManualScheduler } from "../testing/manual-scheduler";
 
@@ -96,6 +97,7 @@ export const createCountingAdapter = <TRow>(inner: Adapter<TRow>): CountingAdapt
       return getGroupChildren(req);
     };
   }
+  if (inner.sourceId !== undefined) Object.assign(counting, { sourceId: inner.sourceId });
   if (inner.subscribe) {
     const subscribe = inner.subscribe.bind(inner);
     (counting as { subscribe?: Adapter<TRow>["subscribe"] }).subscribe = subscribe;
@@ -127,7 +129,7 @@ export const createFetchHarness = <TRow>(
 ): FetchHarness<TRow> => {
   const scheduler = createManualScheduler();
   const adapter = createCountingAdapter(options.adapter);
-  const grid = createGrid<TRow>({ ...options, adapter, scheduler });
+  const grid = createGrid<TRow>({ selection: scopedSelection(), ...options, adapter, scheduler });
   const settle = async (maxRounds = 20): Promise<void> => {
     for (let round = 0; round < maxRounds; round += 1) {
       scheduler.tick();

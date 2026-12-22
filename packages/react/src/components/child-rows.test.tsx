@@ -4,6 +4,7 @@ import {
   InMemoryAdapter,
   childRows,
   createGrid,
+  scopedSelection,
   err,
   getChildRowId,
   gridError,
@@ -51,7 +52,12 @@ const setup = async (latency: boolean) => {
     },
   );
   const adapter = latency ? createLatencyAdapter(memory, { baseMs: 5, jitterMs: 0 }) : memory;
-  const api = createGrid<Row>({ adapter, getRowId: (r) => r.id, childRows: childRows() });
+  const api = createGrid<Row>({
+    adapter,
+    getRowId: (r) => r.id,
+    childRows: childRows(),
+    selection: scopedSelection(),
+  });
   const view = render(<BMesh api={api} />);
   await settle();
   const $ = (selector: string) => view.container.querySelector<HTMLElement>(selector);
@@ -150,10 +156,17 @@ describe.each([
     const { api, row, cell, click } = await setup(latency);
     await click(row("a").querySelector<HTMLElement>("[data-bmesh-tree-toggle]")!);
     await click(cell(line("a0")));
-    expect(api.getSnapshot().selection).toEqual({ kind: "explicit", rowIds: new Set() });
+    expect(api.getSelection().include.size).toBe(0);
     act(() => cell(line("a0")).focus());
     fireEvent.keyDown(document.activeElement!, { key: " " });
-    expect(api.getSnapshot().selection).toEqual({ kind: "explicit", rowIds: new Set() });
+    expect(api.getSelection().include.size).toBe(0);
+    act(() => {
+      api.selectAllMatching();
+      api.selectRows([line("a0")]);
+    });
+    expect(row("a").getAttribute("aria-selected")).toBe("true");
+    expect(row(line("a0")).getAttribute("aria-selected")).toBeNull();
+    expect(api.getSelectionCount()).toEqual({ value: 2, precision: "exact" });
   });
 
   it("T-TR-04 the error row retries by click and by Enter; empty lines say so", async () => {

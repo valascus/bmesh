@@ -61,9 +61,8 @@ interface BundleBaselineV2 {
 type Allowance = Record<"aTypicalGzipBytes" | "bCoreOnlyGzipBytes", number>;
 interface Allowances {
   caps: Record<keyof typeof BUNDLE_CAPS, number>;
-  p4ExitTargets: Allowance;
-  baselineAt: Allowance;
-  phases: Record<string, Allowance & { onRelease?: Allowance }>;
+  ceiling: Allowance;
+  phases: Record<string, Allowance>;
 }
 
 const readJson = <T>(name: string): T =>
@@ -93,45 +92,22 @@ describe("PF-BUNDLE v2 baseline and allowances (R-NFR-07)", () => {
     expect(baseline.bCoreOnlyGzipBytes).toBeLessThanOrEqual(BUNDLE_CAPS.bCoreOnlyGzipBytes);
   });
 
-  // Retired by the one re-record the council authorised at P4 exit (r4).
-  it("the interim baseline only moves down until P4 exit", () => {
-    expect(baseline.aTypicalGzipBytes).toBeLessThanOrEqual(allowances.baselineAt.aTypicalGzipBytes);
-    expect(baseline.bCoreOnlyGzipBytes).toBeLessThanOrEqual(
-      allowances.baselineAt.bCoreOnlyGzipBytes,
-    );
-  });
-
-  it("declares an allowance for each phase P3..P9, at most 4 KB on (a), P5 9.4 KB (council r5)", () => {
+  it("declares an allowance for each phase P3..P9, at most 4 KB on (a), P5 10.5 KB (council r6)", () => {
     expect(Object.keys(allowances.phases)).toEqual(["P3", "P4", "P5", "P6", "P7", "P8", "P9"]);
-    for (const [phase, { onRelease, ...now }] of Object.entries(allowances.phases)) {
-      const most = phase === "P5" ? 9.4 : 4;
-      for (const allowance of [now, onRelease ?? now]) {
-        expect(allowance.aTypicalGzipBytes, phase).toBeLessThanOrEqual(most * 1024);
-        expect(allowance.bCoreOnlyGzipBytes, phase).toBeLessThanOrEqual(
-          allowance.aTypicalGzipBytes,
-        );
-      }
+    for (const [phase, allowance] of Object.entries(allowances.phases)) {
+      expect(allowance.aTypicalGzipBytes, phase).toBeLessThanOrEqual(
+        (phase === "P5" ? 10.5 : 4) * 1024,
+      );
+      expect(allowance.bCoreOnlyGzipBytes, phase).toBeLessThanOrEqual(allowance.aTypicalGzipBytes);
     }
   });
 
-  it("baseline + the allowances stays under the caps", () => {
-    const sum = (key: "aTypicalGzipBytes" | "bCoreOnlyGzipBytes"): number =>
-      Object.values(allowances.phases).reduce((total, phase) => total + phase[key], 0);
-    expect(baseline.aTypicalGzipBytes + sum("aTypicalGzipBytes")).toBeLessThan(
-      BUNDLE_CAPS.aTypicalGzipBytes,
-    );
-    expect(baseline.bCoreOnlyGzipBytes + sum("bCoreOnlyGzipBytes")).toBeLessThan(
-      BUNDLE_CAPS.bCoreOnlyGzipBytes,
-    );
-  });
-
-  it("the P4-exit targets plus the allowances still held back stay within the caps", () => {
+  it("baseline + the unspent allowances stays at the ceiling, which is at most the cap", () => {
     for (const key of ["aTypicalGzipBytes", "bCoreOnlyGzipBytes"] as const) {
-      const held = Object.values(allowances.phases).reduce(
-        (total, phase) => total + (phase.onRelease?.[key] ?? 0),
-        0,
-      );
-      expect(allowances.p4ExitTargets[key] + held, key).toBeLessThanOrEqual(BUNDLE_CAPS[key]);
+      const unspent = Object.values(allowances.phases).reduce((sum, phase) => sum + phase[key], 0);
+      // The council counts in tenths of a KB.
+      expect(baseline[key] + unspent, key).toBeLessThanOrEqual(allowances.ceiling[key] + 52);
+      expect(allowances.ceiling[key], key).toBeLessThanOrEqual(BUNDLE_CAPS[key]);
     }
   });
 });

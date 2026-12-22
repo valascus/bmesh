@@ -12,6 +12,7 @@ state with a single writer, and the rows an open editor keeps mounted.
 
 ```ts
 import {
+  attachedEditSeamsOf,
   createEditSeams,
   editSeamsOf,
   type CellEditState,
@@ -32,6 +33,11 @@ const controller: EditController<Row> = {
 };
 const attached = seams.attachEditController(controller); // a second attach returns err
 ```
+
+`editSeamsOf(api)` makes the seams of a grid on the first call. The grid itself only reads them, with
+`attachedEditSeamsOf(api)` (`undefined` until something called `editSeamsOf`), so an app without an
+editor does not bundle their code. A controller can be attached at any time, also while the grid is on
+screen.
 
 ## The one gate
 

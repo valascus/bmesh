@@ -1,13 +1,17 @@
-import type { CellRef, Selection } from "@bmesh/core";
+import {
+  createGrid,
+  InMemoryAdapter,
+  scopedSelection,
+  type CellRef,
+  type SelectionPolicy,
+} from "@bmesh/core";
+import { createManualScheduler } from "@bmesh/core/testing";
 import { describe, expect, it } from "vitest";
 import {
-  clearRangeSelection,
-  clearSelectionWithEscape,
   createRangeMembershipPredicate,
-  extendRangeSelection,
+  extendCellRange,
   extendRowSelection,
   replaceRowSelection,
-  startRangeSelection,
   toggleRowSelection,
 } from "./selection-reducer";
 
@@ -15,160 +19,98 @@ interface Row {
   id: string;
 }
 
-const explicit = (overrides: Partial<Extract<Selection<Row>, { kind: "explicit" }>> = {}) => ({
-  kind: "explicit" as const,
-  rowIds: new Set<string>(),
-  ...overrides,
-});
-
 const cell = (rowId: string, columnId = "amount"): CellRef => ({ rowId, columnId });
 
-// Mirrors api.getRowRangeIds: resolves the inclusive id range from a full (cache-wide) ordering,
-// independent of any visible window. Returns undefined when either endpoint is missing.
-const rangeResolverFor =
-  (rowIdsInOrder: readonly string[]) =>
-  (anchorId: string, focusId: string): readonly string[] | undefined => {
-    const anchorIndex = rowIdsInOrder.indexOf(anchorId);
-    const focusIndex = rowIdsInOrder.indexOf(focusId);
-    if (anchorIndex === -1 || focusIndex === -1) return undefined;
-    const start = Math.min(anchorIndex, focusIndex);
-    const end = Math.max(anchorIndex, focusIndex);
-    return rowIdsInOrder.slice(start, end + 1);
+const setup = async (policy: Partial<SelectionPolicy> = {}) => {
+  const scheduler = createManualScheduler();
+  const getRowId = (row: Row) => row.id;
+  const adapter = new InMemoryAdapter<Row>({
+    rows: Array.from({ length: 300 }, (_, i) => ({ id: `r${i}` })),
+    columns: [{ id: "id", field: "id", type: "string" }],
+    getRowId,
+  });
+  const api = createGrid<Row>({ adapter, getRowId, scheduler, selection: scopedSelection(policy) });
+  for (let i = 0; i < 6; i += 1) {
+    scheduler.tick();
+    for (let j = 0; j < 4; j += 1) await Promise.resolve();
+  }
+  return {
+    api,
+    ids: () => [...api.getSelection().include.keys()],
+    anchor: () => api.getSnapshot().selectionAnchorId,
   };
+};
 
-describe("selection reducer helpers", () => {
-  it("replaces row selection from a row click and preserves cell ranges", () => {
+describe("row selection gestures", () => {
+  it("replaces the selection on a row click and keeps the cell ranges", async () => {
+    const { api, ids, anchor } = await setup();
     const range = { anchor: cell("r1"), focus: cell("r2") };
-    const selection = replaceRowSelection(
-      explicit({
-        rowIds: new Set(["r1", "r2"]),
-        ranges: [range],
-        rowAnchorId: "r1",
-      }),
-      "r3",
-    );
-
-    expect([...selection.rowIds]).toEqual(["r3"]);
-    expect(selection.rowAnchorId).toBe("r3");
-    expect(selection.ranges).toEqual([range]);
-    expect(selection.rowIds).toBeInstanceOf(Set);
+    api.setCellRanges([range]);
+    api.selectRows(["r1", "r2"]);
+    replaceRowSelection(api, "r3");
+    expect(ids()).toEqual(["r3"]);
+    expect(anchor()).toBe("r3");
+    expect(api.getSnapshot().cellRanges).toEqual([range]);
   });
 
-  it("toggles row selection for ctrl or meta click and keeps an explicit Set", () => {
-    const added = toggleRowSelection(explicit({ rowIds: new Set(["r1"]) }), "r2");
-    const removed = toggleRowSelection(added, "r1");
-
-    expect(added.kind).toBe("explicit");
-    expect(removed.kind).toBe("explicit");
-    if (added.kind !== "explicit" || removed.kind !== "explicit") return;
-    expect([...added.rowIds]).toEqual(["r1", "r2"]);
-    expect(added.rowAnchorId).toBe("r2");
-    expect(added.rowIds).toBeInstanceOf(Set);
-    expect([...removed.rowIds]).toEqual(["r2"]);
-    expect(removed.rowAnchorId).toBe("r1");
+  it("toggles one row on ctrl or meta click and anchors it", async () => {
+    const { api, ids, anchor } = await setup();
+    api.selectRows(["r1"]);
+    toggleRowSelection(api, "r2");
+    expect(ids()).toEqual(["r1", "r2"]);
+    expect(anchor()).toBe("r2");
+    toggleRowSelection(api, "r1");
+    expect(ids()).toEqual(["r2"]);
+    expect(anchor()).toBe("r1");
   });
 
-  it("extends row selection from selection.rowAnchorId for shift-click ranges", () => {
-    const selection = extendRowSelection(
-      explicit({
-        rowIds: new Set(["r4"]),
-        rowAnchorId: "r2",
-      }),
-      "r5",
-      rangeResolverFor(["r1", "r2", "r3", "r4", "r5", "r6"]),
-    );
-
-    expect([...selection.rowIds]).toEqual(["r2", "r3", "r4", "r5"]);
-    expect(selection.rowAnchorId).toBe("r2");
+  it("T-SL-20 replace-layer: extends from the anchor, which stays, across the whole cache", async () => {
+    const { api, ids, anchor } = await setup({ rangeMode: "replace-layer" });
+    api.selectRows(["r2"]);
+    extendRowSelection(api, "r5");
+    expect(ids()).toEqual(["r2", "r3", "r4", "r5"]);
+    expect(anchor()).toBe("r2");
+    extendRowSelection(api, "r253");
+    expect(ids()).toHaveLength(252);
+    expect(anchor()).toBe("r2");
   });
 
-  it("extends across the full cache when the anchor is outside the mounted window", () => {
-    // The resolver returns ids the visible window never held, proving the range is cache-derived.
-    const selection = extendRowSelection(
-      explicit({ rowIds: new Set(["50"]), rowAnchorId: "0" }),
-      "253",
-      rangeResolverFor(Array.from({ length: 400 }, (_, index) => String(index))),
-    );
-
-    const expected = Array.from({ length: 254 }, (_, index) => String(index));
-    expect([...selection.rowIds]).toEqual(expected);
-    expect(selection.rowAnchorId).toBe("0");
+  it("T-SL-19 toggle-to-target: the row of the last shift-click is the next anchor", async () => {
+    const { api, ids, anchor } = await setup();
+    api.selectRows(["r2"]);
+    expect(extendRowSelection(api, "r5")).toBe(false); // all of it was loaded
+    expect(ids()).toEqual(["r2", "r3", "r4", "r5"]);
+    expect(anchor()).toBe("r5");
+    extendRowSelection(api, "r4");
+    expect(ids()).toEqual(["r2", "r3"]);
   });
 
-  it("falls back to replacing the row when a shift-click anchor is unavailable", () => {
-    const selection = extendRowSelection(
-      explicit({
-        rowIds: new Set(["r1"]),
-        rowAnchorId: "missing",
-      }),
-      "r3",
-      rangeResolverFor(["r1", "r2", "r3"]),
-    );
-
-    expect([...selection.rowIds]).toEqual(["r3"]);
-    expect(selection.rowAnchorId).toBe("r3");
+  it("T-RR-05 selects the row alone when the anchor is not on display", async () => {
+    const { api, ids, anchor } = await setup();
+    api.selectRows(["missing"]);
+    extendRowSelection(api, "r3");
+    expect(ids()).toEqual(["missing", "r3"]);
+    expect(anchor()).toBe("r3");
   });
 
-  it("starts, extends, and clears a cell range without changing row selection", () => {
-    const initial = explicit({ rowIds: new Set(["r2"]), rowAnchorId: "r2" });
-    const started = startRangeSelection(initial, cell("r2", "name"));
-    const extended = extendRangeSelection(started, cell("r4", "amount"));
-    const cleared = clearRangeSelection(extended);
-
-    expect([...started.rowIds]).toEqual(["r2"]);
-    expect(started.ranges).toEqual([{ anchor: cell("r2", "name"), focus: cell("r2", "name") }]);
-    expect([...extended.rowIds]).toEqual(["r2"]);
-    expect(extended.ranges).toEqual([{ anchor: cell("r2", "name"), focus: cell("r4", "amount") }]);
-    expect([...cleared.rowIds]).toEqual(["r2"]);
-    expect(cleared.ranges).toBeUndefined();
+  it("Ctrl/Cmd-click under select-all excludes the row, and includes it again", async () => {
+    const { api } = await setup();
+    api.selectAllMatching();
+    toggleRowSelection(api, "r5");
+    expect(api.getSelection().base).toBe("all");
+    expect([...api.getSelection().exclude.keys()]).toEqual(["r5"]);
+    toggleRowSelection(api, "r5");
+    expect(api.getSelection().exclude.size).toBe(0);
   });
+});
 
-  it("extends a range from an explicit anchor when no range exists", () => {
-    const selection = extendRangeSelection(
-      explicit({ rowIds: new Set(["r1"]) }),
-      cell("r3", "amount"),
-      cell("r1", "name"),
-    );
-
-    expect(selection.ranges).toEqual([{ anchor: cell("r1", "name"), focus: cell("r3", "amount") }]);
-    expect([...selection.rowIds]).toEqual(["r1"]);
-  });
-
-  it("handles Esc by clearing ranges first and rows second", () => {
-    const withRange = explicit({
-      rowIds: new Set(["r1", "r2"]),
-      ranges: [{ anchor: cell("r1"), focus: cell("r2") }],
-      rowAnchorId: "r1",
-    });
-    const rangeCleared = clearSelectionWithEscape(withRange);
-    const rowsCleared = clearSelectionWithEscape(rangeCleared);
-
-    expect([...rangeCleared.rowIds]).toEqual(["r1", "r2"]);
-    expect(rangeCleared.ranges).toBeUndefined();
-    expect([...rowsCleared.rowIds]).toEqual([]);
-    expect(rowsCleared.rowAnchorId).toBeUndefined();
-  });
-
-  it("Ctrl/Cmd-click on an all-matching selection excludes the row (stays all-matching)", () => {
-    const selection: Selection<Row> = {
-      kind: "all-matching",
-      scope: {},
-      excludedRowIds: new Set<string>(),
-    };
-    const next = toggleRowSelection(selection, "5");
-    expect(next.kind).toBe("all-matching");
-    if (next.kind === "all-matching") expect([...next.excludedRowIds]).toEqual(["5"]);
-  });
-
-  it("Ctrl/Cmd-click on an already-excluded row re-includes it", () => {
-    const selection: Selection<Row> = {
-      kind: "all-matching",
-      scope: {},
-      excludedRowIds: new Set<string>(["5"]),
-    };
-    const next = toggleRowSelection(selection, "5");
-    expect(next.kind).toBe("all-matching");
-    if (next.kind === "all-matching") expect([...next.excludedRowIds]).toEqual([]);
+describe("cell ranges", () => {
+  it("extends the current range, else from the given anchor", () => {
+    const first = extendCellRange(undefined, cell("r3"), cell("r1", "name"));
+    expect(first).toEqual([{ anchor: cell("r1", "name"), focus: cell("r3") }]);
+    expect(extendCellRange(first, cell("r4"), cell("r9"))).toEqual([
+      { anchor: cell("r1", "name"), focus: cell("r4") },
+    ]);
   });
 
   it("creates a range membership predicate with precomputed bounds", () => {

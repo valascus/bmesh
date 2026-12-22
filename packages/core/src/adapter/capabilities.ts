@@ -35,6 +35,8 @@ export interface AggregationCapabilities {
 export interface SearchCapabilities {
   /** Searchable fields: any schema column, or an explicit list (master plan §7.11). */
   readonly fields: "any" | readonly string[];
+  /** Capitals make no difference: the grid does not ask again for "ACME" after "acme". */
+  readonly ignoresCase?: boolean;
 }
 
 export interface MutationCapabilities {
@@ -56,6 +58,11 @@ export interface AdapterCapabilities {
   pinnedRows: boolean;
   exportFormats: readonly ExportFormat[];
   selectAllAcrossPages: boolean;
+  /**
+   * `exportRows` honours `ExportRequest.selectionFilter`. Without it, exporting a selection with
+   * whole groups is refused instead of exporting other rows.
+   */
+  exportSelectionFilter?: boolean;
   /** Present when the adapter executes `Query.search` itself; absent = grid lowers search into a filter (master plan §7.11). */
   search?: SearchCapabilities;
   /** "all": rows carry every field; "visible": `Query.projection` is honoured and keyed (master plan §7.11, D-17). */
@@ -104,4 +111,5 @@ export const defaultInMemoryCapabilities = (
   pinnedRows: true,
   exportFormats: ["csv"],
   selectAllAcrossPages: true,
+  exportSelectionFilter: true,
 });
