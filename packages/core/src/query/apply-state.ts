@@ -245,6 +245,7 @@ export const createApplyState = <TRow>(
     const previousAggregations = query.desired().aggregations;
     const previousExpandedDetail = projection.expandedDetail();
     const previousSelection = selection.get();
+    const previousColumns = columns.columnsState();
     columns.setColumnsState(effectiveState.columns);
     const nextViewQuery: ViewQueryState<TRow> = {};
     if (processed.value.filter !== undefined) nextViewQuery.filter = processed.value.filter;
@@ -298,6 +299,7 @@ export const createApplyState = <TRow>(
     });
     query.emitColumnFilterWarnings(processed.value.warnings);
     if (stateChangesViewQuery) deps.fetch.demand();
+    columns.emitChange(previousColumns, "api");
     if (!sortClausesEqual(previousSort, query.committed().sort)) {
       events.sortChange.emit({ sort: query.committed().sort, previousSort, source: "state" });
     }

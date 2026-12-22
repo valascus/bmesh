@@ -1,91 +1,34 @@
 # @bmesh/multi-grid
 
-**Tier: Optional integration.** Pair-only cross-grid coordination for `bmesh`
-finance workflows. An optional package that peer-depends on `@bmesh/core`
-and `@bmesh/react`; the base bundle never carries multi-grid plumbing.
+**Tier: Optional integration.** Linked tables for `bmesh`: opt-in links between N independent
+grids. The app owns the layout. Framework-neutral; peer-depends on `@bmesh/core` only.
 
 ## Install
 
 ```sh
-npm install @bmesh/multi-grid @bmesh/react @bmesh/core react react-dom
+npm install @bmesh/multi-grid @bmesh/core
 ```
-
-## What it ships
-
-- `createMatchSet(matches)` / `buildMatchIndex(matchSet, [leftName, rightName])` — a pure,
-  cardinality-agnostic `(gridName, rowId)` partner index over `MatchSet` rows. A row on
-  either side maps to every partner row in the paired match (1:1, 1:N, N:1, N:M).
-- `createMultiGrid(opts)` — a framework-neutral coordinator over two already-created
-  `GridApi`s. It subscribes to each grid's `rowClick` (or `rowFocus`) channel and, on
-  interaction, highlights the partner rows on the _other_ grid and (optionally) scrolls the
-  first reachable partner into view. Returns `{ matchIndex, pair, clearPair, destroy }`.
-- `<MultiGrid>` — a thin React layout wrapper (side-by-side or stacked) that mounts the
-  coordinator and tears it down on unmount.
-
-## Behavior
-
-- **Replace-on-interaction, per-direction highlight.** Each new interaction clears the
-  previous `.bmesh-paired-highlight` before applying the next, so only one pairing is lit at
-  a time. The class lands on the public `.bmesh-row` box via the T0.7 highlight path.
-- **Three partner render tiers** (classified with public API only):
-  - `in-window` — the partner is in the current visible projection (`snapshot.rowIdByIndex`).
-  - `cached` — resolvable via `getRow` but off the visible projection.
-  - `unloaded` — not in the row cache. v1 does not fetch it; its highlight is still applied
-    and lights up when the row scrolls into view.
-- **`onPair` / `onClearPair` callbacks.** `onPair` reports the source row, every partner with
-  its tier, and `visibleCount` / `hiddenCount`.
-- **Highlight only — never real selection.** Bulk actions stay scoped to the grid the user
-  actually selected in (ADR-0006). `setSelection` is never called.
-- **`destroy()`** clears any outstanding highlight and removes every channel subscription.
 
 ## Usage
 
-```tsx
-import { createMatchSet, MultiGrid } from "@bmesh/multi-grid";
-import { BMesh, useGridApi } from "@bmesh/react";
-import "@bmesh/themes/light.css"; // ships the .bmesh-paired-highlight colors
-
-const bankApi = useGridApi({ adapter: bankAdapter, getRowId });
-const ledgerApi = useGridApi({ adapter: ledgerAdapter, getRowId });
-const matchSet = createMatchSet([{ leftIds: ["B0"], rightIds: ["G0", "G1"] }]);
-
-<MultiGrid
-  grids={[
-    { name: "bank", api: bankApi },
-    { name: "ledger", api: ledgerApi },
-  ]}
-  matchSet={matchSet}
->
-  {[<BMesh key="b" api={bankApi} />, <BMesh key="l" api={ledgerApi} />]}
-</MultiGrid>;
-```
-
-The headless coordinator is also exported for non-React hosts:
-
 ```ts
-import { createMatchSet, createMultiGrid } from "@bmesh/multi-grid";
+import { linkColumns, linkScrollX } from "@bmesh/multi-grid";
 
-const coordinator = createMultiGrid({
-  grids: [
-    { name: "bank", api: bankApi },
-    { name: "ledger", api: ledgerApi },
-  ],
-  matchSet: createMatchSet([{ leftIds: ["B0"], rightIds: ["G0"] }]),
-  pairing: "click", // or "focus"
-  onPair: (event) => console.log(event.visibleCount, event.hiddenCount),
-});
-// ...later
-coordinator.destroy();
+const unlinkColumns = linkColumns([bankApi, ledgerApi]);
+const unlinkScroll = linkScrollX([bankApi, ledgerApi]); // after both grids are mounted
+
+// later
+unlinkScroll();
+unlinkColumns();
 ```
 
-## Out of scope (v1, ADR-0006/0007)
+- `linkColumns(apis, options?)` syncs order, visibility, pins and widths of the shared columns.
+  The first grid wins at the start (`winner`), then the last editor wins.
+- `linkScrollX(apis, options?)` syncs the horizontal scroll offset in pixels, once per frame.
 
-- Real cross-grid selection sync and cross-grid bulk targeting.
-- Drag-and-drop matching.
-- N > 2 grids in the public API.
-- A cross-grid partner fetch/resolver for `unloaded` partner rows.
+Sort, filters, search, grouping, selection, expansion and vertical scroll are never linked.
 
 ## Docs
 
-See the [bmesh documentation](https://valascus.github.io/bmesh/) and the
-[multi-grid](https://valascus.github.io/bmesh/multi-grid/) guide.
+See the [linked tables](https://valascus.github.io/bmesh/multi-grid/) guide, which also covers
+migrating from `createMultiGrid` and `<MultiGrid>`.

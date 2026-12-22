@@ -26,6 +26,8 @@ export const bodyScrollerOf = (root: Element): HTMLElement | null =>
 export const createDomGeometryProvider = (
   getRoot: () => HTMLElement | null,
   rowMap: RowElementMap,
+  /** Called with the offset the browser accepted, so the header moves in the same frame. */
+  onScrollLeft?: (scrollLeft: number) => void,
 ): GeometryProvider<HTMLElement> => ({
   measure(): GeometryMeasurements {
     const root = getRoot();
@@ -70,6 +72,7 @@ export const createDomGeometryProvider = (
     if (scroller === null) return;
     scroller.dataset.bmeshScrollOrigin = origin;
     scroller.scrollLeft = px;
+    onScrollLeft?.(scroller.scrollLeft);
   },
   scrollLeft() {
     const root = getRoot();

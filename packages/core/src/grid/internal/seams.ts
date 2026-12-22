@@ -29,7 +29,7 @@ import type { LastChange, Patch } from "../../live/patch";
 import type { Selection } from "../../selection/selection";
 import type { ColumnLayoutState } from "../column-layout";
 import type { NormalizedColumn } from "../column-overlay";
-import type { SelectionChangeEvent } from "../events";
+import type { ColumnsChangeOrigin, SelectionChangeEvent } from "../events";
 import type { GridApi } from "../grid-api";
 import type { GridSnapshot } from "../grid-snapshot";
 import type { GridState } from "../grid-state";
@@ -262,6 +262,7 @@ export interface ColumnValues<TRow> extends ApiFragment<
   | "setColumnWidth"
   | "setColumnVisibility"
   | "setColumnPinning"
+  | "applyColumnState"
   | "getNormalizedColumns"
   | "setLocale"
   | "setMessages"
@@ -270,6 +271,8 @@ export interface ColumnValues<TRow> extends ApiFragment<
   byId(id: string): NormalizedColumn<TRow> | undefined;
   columnsState(): GridState<TRow>["columns"];
   setColumnsState(s: GridState<TRow>["columns"]): AdapterResult<void>;
+  /** Emits `columnsChange` for every facet that differs from `previous`. */
+  emitChange(previous: GridState<TRow>["columns"], origin: ColumnsChangeOrigin): void;
   value(row: TRow, columnId: string): unknown;
   format(row: TRow, columnId: string): string;
   renormalize(schema: readonly ColumnDef<TRow>[]): AdapterResult<void>;

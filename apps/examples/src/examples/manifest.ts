@@ -174,7 +174,7 @@ export const examples: ExampleManifest = [
   {
     id: "multi-grid",
     title: "Multi-grid",
-    summary: "Coordinated multiple grids sharing selection and layout.",
+    summary: "Linked tables: shared column layout and horizontal scroll across two grids.",
     usesBatteries: true,
     component: MultiGridExample,
   },

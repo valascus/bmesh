@@ -239,7 +239,9 @@ export const createGeometryHost = <TRow, TElement = unknown>(
       return Promise.resolve(result.ok ? ok(undefined) : result);
     },
     setScrollLeft(px, opts) {
-      provider?.setScrollLeft(Math.max(0, px), opts?.origin ?? "api");
+      const origin = opts?.origin ?? "api";
+      // A linked offset is another scroller's own value: negative in RTL, clamped by the browser.
+      provider?.setScrollLeft(origin === "link" ? px : Math.max(0, px), origin);
     },
     getScrollLeft: scrollLeft,
   };
