@@ -3,7 +3,11 @@
  *
  *   cd apps/examples && OTHER_GRID_ROOT=none bun x vite build --config vite.perf.config.ts --minify false
  *   node perf/browser/scroll-trace.mjs --dirs new=apps/examples/dist-perf[,base=<other build>] \
- *     [--rounds 5] [--profile] [--counts] [--out file.json]
+ *     [--rounds 5] [--profile] [--counts] [--out file.json] [--gate file.json]
+ *
+ * `--gate` writes what PF-SCROLL is judged by (council v2-budgets r7, X4): all CPU time of a frame over
+ * the run's own median of style, layout, pre-paint, paint and layerize, as a multiple of the same of the
+ * floor. A normal production build will do for it; `--minify false` is for `--profile`.
  *
  * Rounds alternate between the builds and the floor in one browser. The floor is a copy of the grid's
  * own document (same elements, attributes and styles) whose rows were made before the run: each frame
@@ -220,6 +224,13 @@ const install = () => {
         html: { shell: shell.outerHTML, rows: rows.map((row) => row.outerHTML), start },
         rows: rows.length,
         cells: rows.map((row) => row.querySelectorAll("[role=gridcell]").length),
+        // Elements and texts.
+        nodes: rows.map((row) => {
+          const walker = document.createTreeWalker(row, NodeFilter.SHOW_ALL);
+          let count = 1;
+          while (walker.nextNode()) count += 1;
+          return count;
+        }),
       };
     },
     async loadFloor({ shell, rows, start }) {
@@ -524,6 +535,50 @@ for (const [label, runs] of Object.entries(out.runs)) {
   };
 }
 out.summary = summary;
+
+const RENDER = ["style", "layout", "prepaint", "paint", "layerize"];
+/** CPU time of a frame over the run's own render median: the median of the runs. */
+const overRender = (label, p) => {
+  const runs = (out.runs[label] ?? []).map((frames) => {
+    const render = pct(
+      frames.map((f) => RENDER.reduce((t, kind) => t + (f.kinds[kind] ?? 0), 0)),
+      50,
+    );
+    const cpu = frames.map((f) => f.cpu);
+    return pct(cpu, p) / render;
+  });
+  return pct(runs, 50);
+};
+const gateFile = opt("gate", "");
+if (gateFile && FLOORS.includes("floor")) {
+  const [label] = builds[0];
+  const of = (name) => ({
+    p50: round(overRender(name, 50)),
+    p95: round(overRender(name, 95)),
+    p99: round(overRender(name, 99)),
+  });
+  const [grid, floor] = [of(label), of("floor")];
+  const gate = {
+    date: out.date,
+    cpuThrottle: THROTTLE,
+    rounds: ROUNDS,
+    grid,
+    floor,
+    overFloor: Object.fromEntries(
+      Object.keys(grid).map((key) => [key, round(grid[key] / floor[key])]),
+    ),
+    floorCpuMs: round(
+      pct(
+        out.runs.floor.flat().map((f) => f.cpu),
+        50,
+      ),
+    ),
+    forcedLayouts: summary[label].forced,
+    nodesPerRow: Math.max(...out.floorRows.nodes),
+  };
+  await writeFile(gateFile, `${JSON.stringify(gate, null, 2)}\n`);
+  console.log("gate", JSON.stringify(gate));
+}
 const file = opt("out", "");
 if (file) await writeFile(file, JSON.stringify(out));
 for (const [label, s] of Object.entries(summary)) {

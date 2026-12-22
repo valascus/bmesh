@@ -10,6 +10,7 @@
  *   browser-bmesh-commits.json  same command, profiling React pass (commit counts only)
  *   browser-finance-split.json    same command, §10.1 two-grid fixture (informational)
  *   browser-finance-split-grouped.json  same command, its grouped variant (PF-GROUP, PF-EXPANDALL)
+ *   scroll-trace.json    `node perf/browser/scroll-trace.mjs --floors floor --gate perf/results/scroll-trace.json` (PF-SCROLL)
  *   consumer-bundle.json `bun perf/consumer-bundle.ts --json perf/results/consumer-bundle.json` (PF-BUNDLE gate)
  *   bundle-gzip.json     `bun perf/check-bundle.ts` ({ coreGzipBytes, reactGzipBytes }), report only
  *   fetch-session.json   T-PF-10 churn session (`bunx playwright test --grep "@perf fetch"`)
@@ -172,6 +173,9 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
   const scripting = (name: string): number | undefined =>
     num(asRecord(interactions?.[name])?.scriptMs);
 
+  const scrollTrace = readJson(dir, "scroll-trace.json");
+  const scrollFloor = asRecord(scrollTrace?.overFloor);
+
   const measured: Record<string, MeasuredMetric> = {};
   const add = (
     id: string,
@@ -190,11 +194,17 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
       p95: num(vertical?.p95),
       p99: num(vertical?.p99),
       longTasks: num(vertical?.longTasks),
+      p50OverFloor: num(scrollFloor?.p50),
+      p95OverFloor: num(scrollFloor?.p95),
+      p99OverFloor: num(scrollFloor?.p99),
+      forcedLayouts: num(scrollTrace?.forcedLayouts),
+      nodesPerRow: num(scrollTrace?.nodesPerRow),
+      floorCpuMs: num(scrollTrace?.floorCpuMs),
     },
-    "browser-bmesh.json scroll[vertical 1 row/frame] (CDP trace, per-frame main-thread busy ms)",
+    "scroll-trace.json (against the floor) + browser-bmesh.json scroll[vertical 1 row/frame] (busy ms)",
     {
       notes:
-        "100k flat synthetic rows, zero-latency adapter, 4x CPU throttle, not the finance fixture",
+        "100k flat synthetic rows, zero-latency adapter, 4x CPU throttle, not the finance fixture; p95 12 and p99 20 ms are targets for the reference machine, not gates (council v2-budgets r7, X4)",
     },
   );
   add(
