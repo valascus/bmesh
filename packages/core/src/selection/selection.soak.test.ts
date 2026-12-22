@@ -63,7 +63,7 @@ export const configs: Record<string, Config> = {
 };
 
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process!.env;
-const [from, to] = (env.SOAK_SEEDS ?? "1-2").split("-").map(Number) as [number, number];
+const [from, to] = (env.SOAK_SEEDS ?? "1-5").split("-").map(Number) as [number, number];
 const steps = Number(env.SOAK_STEPS ?? 40);
 
 describe("Selection soak", () => {

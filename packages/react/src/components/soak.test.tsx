@@ -54,9 +54,11 @@ const steps = Number(env.SOAK_STEPS ?? 40);
 describe("Soak in React", () => {
   for (const [name, config] of Object.entries(configs)) {
     if (env.SOAK_ONLY && !name.includes(env.SOAK_ONLY)) continue;
-    it(`${name}: seeds ${from}-${to}, ${steps} steps each`, async () => {
+    // The gestures are checked on many seeds without React (selection.soak.test.ts).
+    const last = config.select && env.SOAK_SEEDS === undefined ? from : to;
+    it(`${name}: seeds ${from}-${last}, ${steps} steps each`, async () => {
       const failures: string[] = [];
-      for (let seed = from; seed <= to; seed += 1) {
+      for (let seed = from; seed <= last; seed += 1) {
         const out = await viewSoak(config, seed, steps);
         cleanup();
         if (out.failure !== undefined)
