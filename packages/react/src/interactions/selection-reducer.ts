@@ -1,4 +1,4 @@
-import type { CellRef, GridApi, RangeSelection } from "@bmesh/core";
+import { selectRange, type CellRef, type GridApi, type RangeSelection } from "@bmesh/core";
 
 /** A plain click: only this row is selected, and it anchors the next Shift-click. */
 export const replaceRowSelection = <TRow>(api: GridApi<TRow>, rowId: string): void =>
@@ -11,15 +11,16 @@ export const toggleRowSelection = <TRow>(api: GridApi<TRow>, rowId: string): voi
 };
 
 /**
- * Shift-click: the rows between the anchor and `rowId`, over the loaded cache rather than the
- * visible window, so the anchor may have scrolled out of view. The anchor stays, so the next
- * Shift-click pivots on it. Without a usable anchor it selects the row alone.
+ * Shift-click, Shift+Space and Shift+Enter: the rows from the anchor to `rowId`, as
+ * `SelectionPolicy.rangeMode` says. True when some of them have to be read first (§8.4.4).
  */
-export const extendRowSelection = <TRow>(api: GridApi<TRow>, rowId: string): void => {
-  const anchorId = api.getSnapshot().selectionAnchorId ?? rowId;
-  const ids = api.getRowRangeIds(anchorId, rowId);
-  if (ids === undefined) replaceRowSelection(api, rowId);
-  else api.selectRows(ids, { replace: true, anchorId });
+export const extendRowSelection = <TRow>(
+  api: GridApi<TRow>,
+  rowId: string,
+  limit?: number,
+): boolean => {
+  void selectRange(api, rowId, limit === undefined ? {} : { limit });
+  return api.getSnapshot().rangeResolving === true;
 };
 
 /** Moves the focus end of the cell range. One rectangular range is supported. */

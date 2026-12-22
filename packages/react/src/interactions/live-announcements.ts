@@ -19,6 +19,9 @@ export type AnnouncementKey =
   | "grid.selectAllApproximate"
   | "grid.selectAllMatching"
   | "grid.rangeSelected"
+  | "grid.rangeResolving"
+  | "grid.rangeCapped"
+  | "grid.rangeFailed"
   | "grid.copiedCells"
   | "grid.copiedCellsWithSkipped"
   | "grid.copyEmpty"
@@ -44,6 +47,10 @@ export type LiveAnnouncement<TRow> =
     }
   | { kind: "hiddenRowsDeselected"; rowCount: number }
   | { kind: "rangeSelected"; cellCount: number }
+  /** A Shift-range over rows: it is being read, it is shorter than asked for, or it failed. */
+  | { kind: "rangeResolving" }
+  | { kind: "rangeCapped"; rowCount: number }
+  | { kind: "rangeFailed" }
   | { kind: "copiedCells"; cellCount: number; skippedRowCount?: number }
   | { kind: "copyEmpty" }
   | { kind: "copyBlocked" }
@@ -165,6 +172,11 @@ export const formatLiveAnnouncement = <TRow>(
       );
     case "rangeSelected":
       return formatRangeSelectedAnnouncement(announcement.cellCount, input);
+    case "rangeCapped":
+      return message(input, "grid.rangeCapped", announcement, announcement.rowCount);
+    case "rangeResolving":
+    case "rangeFailed":
+      return message(input, `grid.${announcement.kind}`);
     case "copiedCells":
       return formatCopiedCellsAnnouncement(announcement.cellCount, {
         ...input,

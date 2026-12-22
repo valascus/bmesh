@@ -90,6 +90,7 @@ const makeContext = () => {
       count: 0,
       precision: "exact",
       isAllMatching: false,
+      resolving: false,
       clear: () => {},
     },
     bulkActions: [],

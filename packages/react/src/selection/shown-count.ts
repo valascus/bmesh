@@ -1,4 +1,8 @@
-import type { GridApi } from "@bmesh/core";
+import type { GridApi, Selection } from "@bmesh/core";
+
+/** Select-all, and nothing was unticked since: only then "all matching rows" is true. */
+export const isWholeMatch = <TRow>({ base, exclude, rules }: Selection<TRow>): boolean =>
+  base === "all" && exclude.size + rules.size === 0;
 
 export interface ShownCount {
   /** `undefined` when the number is not known: show or say no number then. */

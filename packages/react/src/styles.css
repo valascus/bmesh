@@ -665,3 +665,8 @@
   gap: 0.5rem;
   padding-inline-start: calc(var(--bmesh-cell-padding-inline, 0px) + 20px);
 }
+
+/* A Shift-range over rows that are not loaded is being read. */
+.bmesh[data-bmesh-ranging] {
+  cursor: progress;
+}

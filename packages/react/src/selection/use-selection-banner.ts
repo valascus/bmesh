@@ -1,6 +1,6 @@
 import type { GridApi } from "@bmesh/core";
 import { readMessage } from "../i18n/read-message";
-import { shownCount } from "./shown-count";
+import { isWholeMatch, shownCount } from "./shown-count";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
 
 export interface SelectionBannerCopy {
@@ -13,6 +13,7 @@ export interface SelectionBannerCopy {
 
 export interface SelectionBannerContext extends SelectionBannerCopy {
   visible: boolean;
+  /** Every matching row is selected; false once one was unticked: show `selectedCount` then. */
   isAllMatching: boolean;
   canSelectAll: boolean;
   selectAll: () => void;
@@ -43,12 +44,12 @@ export const useSelectionBanner = <TRow>(api: GridApi<TRow>): SelectionBannerCon
           )
         : readMessage(messages, "grid.selectAllMatching", "Select all matching rows");
 
-  const isAllMatching = base === "all";
+  const isAllMatching = isWholeMatch(snapshot.selection);
   const selectableLoaded = snapshot.rowIdByIndex.length;
   const hasMoreThanLoaded = total === undefined ? precision === "none" : total > selectableLoaded;
   const visible =
     capabilities.selectAllAcrossPages &&
-    (isAllMatching || (rules.size + include.size > 0 && hasMoreThanLoaded));
+    (base === "all" || (rules.size + include.size > 0 && hasMoreThanLoaded));
 
   return {
     visible,

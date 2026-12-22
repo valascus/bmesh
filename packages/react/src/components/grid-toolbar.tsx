@@ -3,7 +3,7 @@ import { useMemo, useReducer } from "react";
 import type { BulkAction, GridApi } from "@bmesh/core";
 import { resolveBulkActionState } from "@bmesh/core";
 import { createActionRunner } from "../interactions/action-runner";
-import { shownCount } from "../selection/shown-count";
+import { isWholeMatch, shownCount } from "../selection/shown-count";
 import { readMessage } from "../i18n/read-message";
 import { formatLiveAnnouncement } from "../interactions/live-announcements";
 import { shallowEqual, useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
@@ -38,6 +38,7 @@ export const BMeshToolbar = <TRow,>({
       messages: current.messages,
       locale: current.locale,
       selection: current.selection,
+      resolving: current.rangeResolving === true,
       columnFilters: current.columnFilters,
       columnLayout: current.columnLayout,
     }),
@@ -57,7 +58,8 @@ export const BMeshToolbar = <TRow,>({
     selection: snapshot.selection,
     count,
     precision,
-    isAllMatching: snapshot.selection.base === "all",
+    isAllMatching: isWholeMatch(snapshot.selection),
+    resolving: snapshot.resolving,
     clear: () => api.clearSelection(),
   };
 
@@ -85,13 +87,21 @@ export const BMeshToolbar = <TRow,>({
           if (!succeeded) return;
           onAnnounce?.(
             formatLiveAnnouncement(
-              { kind: "bulkActionRun", label: action.label, rowCount: count },
+              {
+                kind: "bulkActionRun",
+                label: action.label,
+                rowCount: precision === "exact" ? count : undefined,
+              },
               { messages: snapshot.messages, locale: snapshot.locale },
             ),
           );
         });
     },
-    resolveBulkAction: (action) => resolveBulkActionState(action, snapshot.selection, ctxRow),
+    // Until a Shift-range is known, an action would run on the rows from before it.
+    resolveBulkAction: (action) => {
+      const state = resolveBulkActionState(action, snapshot.selection, ctxRow);
+      return snapshot.resolving ? { ...state, disabled: true } : state;
+    },
     isBulkActionPending: (actionId) => runner.isPending(actionId),
   };
 

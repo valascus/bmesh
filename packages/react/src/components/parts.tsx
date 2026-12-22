@@ -25,7 +25,7 @@ import {
   type ReactNode,
 } from "react";
 import { effectiveLayout } from "../columns/money-floor";
-import { shownCount } from "../selection/shown-count";
+import { isWholeMatch, shownCount } from "../selection/shown-count";
 import {
   formatMessage,
   geometryOf,
@@ -328,6 +328,7 @@ const sameQueryState = <TRow,>(a: GridQueryState<TRow>, b: GridQueryState<TRow>)
 const selectChrome = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
   queryState: snapshot.queryState,
   totalCount: snapshot.totalCount,
+  ranging: snapshot.rangeResolving,
   // Nothing in this slice may move with the scroll offset (R-PRO-19, T-RN-03): the mounted window
   // length does (it grows and shrinks at the edges), so chrome reads emptiness and the loaded
   // count instead.
@@ -414,8 +415,7 @@ const useAnnouncements = <TRow,>(
         {
           kind: "selectedRows",
           rowCount: count,
-          allMatching:
-            selection.base === "all" && selection.exclude.size + selection.rules.size === 0,
+          allMatching: isWholeMatch(selection),
           approximate: precision !== "exact",
         },
         { messages: current.messages, locale: current.locale },
@@ -432,6 +432,16 @@ const useAnnouncements = <TRow,>(
       // Together: the announcer says only the last message.
       debounced.announce(selected ? `${selected}. ${hidden}` : hidden);
     });
+    const unsubscribeRange = api.events.rangeSelect.subscribe(({ result }) => {
+      const failed = result.status === "error";
+      if (!failed && !(result.status === "ok" && result.capped)) return;
+      const current = api.getSnapshot();
+      const said = formatLiveAnnouncement(
+        failed ? { kind: "rangeFailed" } : { kind: "rangeCapped", rowCount: result.count },
+        { messages: current.messages, locale: current.locale },
+      );
+      debounced.announce(failed ? said : `${selected}. ${said}`);
+    });
     const unsubscribeRanges = api.events.cellRangesChange.subscribe(({ cellRanges }) => {
       const range = cellRanges[0];
       if (range === undefined) return;
@@ -447,6 +457,7 @@ const useAnnouncements = <TRow,>(
       unsubscribeSort();
       unsubscribeSelection();
       unsubscribeNarrowed();
+      unsubscribeRange();
       unsubscribeRanges();
       debounced.cancel();
     };
@@ -563,6 +574,7 @@ const Grid = <TRow,>({
         role={role}
         data-bmesh-root=""
         data-bmesh-part="grid"
+        data-bmesh-ranging={chrome.ranging}
         data-testid={gridTestId}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
@@ -570,7 +582,7 @@ const Grid = <TRow,>({
         {...gridAriaAttrs({
           totalCount: ariaTotal,
           colCount,
-          busy: isGridBusy(chrome.queryState),
+          busy: chrome.ranging || isGridBusy(chrome.queryState),
           pinnedTopCount: chrome.pinnedTopCount,
           pinnedBottomCount: chrome.pinnedBottomCount,
         })}

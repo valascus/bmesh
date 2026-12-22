@@ -145,18 +145,6 @@ const makeApi = (initialSnapshot: GridSnapshot<Row> = baseSnapshot()) => {
       return { ok: true, value: undefined };
     }),
     getFormattedCellValue: vi.fn((rowId: string, columnId: string) => `${rowId}:${columnId}`),
-    // Cache-wide range resolver: spans rowRange when present (a logical id set wider than the
-    // mounted rowIdByIndex window), otherwise the visible window. Mirrors api.getRowRangeIds.
-    getRowRangeIds: vi.fn((anchorId: string, focusId: string): readonly string[] | undefined => {
-      const order =
-        (snapshot as { rowRange?: readonly string[] }).rowRange ?? snapshot.rowIdByIndex;
-      const anchorIndex = order.indexOf(anchorId);
-      const focusIndex = order.indexOf(focusId);
-      if (anchorIndex === -1 || focusIndex === -1) return undefined;
-      const start = Math.min(anchorIndex, focusIndex);
-      const end = Math.max(anchorIndex, focusIndex);
-      return order.slice(start, end + 1);
-    }),
     getCapabilities: vi.fn(() => ({ selectAllAcrossPages: true })),
     selectAllMatching: vi.fn(() => {
       snapshot = {
@@ -378,48 +366,6 @@ describe("useGridInteractions", () => {
 
     fireEvent.click(row, { ctrlKey: true });
     expect([...getSnapshot().selection.include.keys()]).toEqual([]);
-  });
-
-  it("Shift-extends a row range across the full cache when the anchor is outside the window", () => {
-    // 400 logical rows in the cache; the mounted window holds only ids 0 and 253. The anchor (0)
-    // is not mounted, so the resolver must span the cache-wide order rather than rowIdByIndex.
-    const fullOrder = Array.from({ length: 400 }, (_, index) => String(index));
-    const { api, getSnapshot } = makeApi({
-      ...baseSnapshot(),
-      rows: [
-        { kind: "data", rowId: "0", row: { id: "0", amount: 0 } },
-        { kind: "data", rowId: "253", row: { id: "253", amount: 253 } },
-      ],
-      rowIdByIndex: ["0", "253"],
-      selection: Sel.fromIds(["0"]),
-      selectionAnchorId: "0",
-      focusedCell: { rowId: "0", columnId: "id" },
-      ...({ rowRange: fullOrder } as object),
-    });
-    render(<Harness api={api} extraRowId="253" />);
-
-    fireEvent.click(screen.getByTestId("row-253"), { shiftKey: true });
-
-    const { selection, selectionAnchorId } = getSnapshot();
-    const expected = Array.from({ length: 254 }, (_, index) => String(index));
-    expect([...selection.include.keys()]).toEqual(expected);
-    // The anchor stays put so the next Shift-click keeps pivoting on row 0.
-    expect(selectionAnchorId).toBe("0");
-  });
-
-  it("falls back to single-row replace when a Shift-click endpoint is unresolvable", () => {
-    const { api, getSnapshot } = makeApi({
-      ...baseSnapshot(),
-      selection: Sel.fromIds(["r1"]),
-      selectionAnchorId: "missing",
-    });
-    render(<Harness api={api} />);
-
-    fireEvent.click(screen.getByTestId("row-r2"), { shiftKey: true });
-
-    const { selection, selectionAnchorId } = getSnapshot();
-    expect([...selection.include.keys()]).toEqual(["r2"]);
-    expect(selectionAnchorId).toBe("r2");
   });
 
   it("commits a dragged pointer range after crossing the movement threshold", () => {

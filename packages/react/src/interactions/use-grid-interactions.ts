@@ -246,6 +246,10 @@ export const createGridInteractions = <TRow>(
 
   const announce = (message: string): void => optionsRef.current.onAnnounce?.(message);
   const policy = (): ResolvedInteractionOptions<TRow> => interactionPolicyOf(api);
+  const selectTo = (rowId: string): void => {
+    if (!extendRowSelection(api, rowId, policy().rangeLimit)) return;
+    announce(formatLiveAnnouncement({ kind: "rangeResolving" }, api.getSnapshot()));
+  };
 
   const copySelection = (): void => {
     const range = selectedRangeForCopy(api);
@@ -523,7 +527,7 @@ export const createGridInteractions = <TRow>(
         return;
       case "range-from-anchor":
         if (target.kind === "cell" && isDataRow(target.rowId)) {
-          extendRowSelection(api, target.rowId);
+          selectTo(target.rowId);
         }
         return;
       case "expand-group":
@@ -754,7 +758,7 @@ export const createGridInteractions = <TRow>(
         interactionOf(api).setOpenRow(rowId, "click");
       }
     } else if (mode === "replace") {
-      if (event.shiftKey) extendRowSelection(api, rowId);
+      if (event.shiftKey) selectTo(rowId);
       else if (event.ctrlKey || event.metaKey) toggleRowSelection(api, rowId);
       else replaceRowSelection(api, rowId);
     } else if (mode === "toggle") {

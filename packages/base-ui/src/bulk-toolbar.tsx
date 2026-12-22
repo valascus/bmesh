@@ -15,11 +15,13 @@ export const BMeshBulkToolbar = <TRow,>({ context }: BMeshBulkToolbarProps<TRow>
     isBulkActionPending,
     messages,
   } = context;
-  if (!selection.isAllMatching && selection.count === 0) return null;
+  if (!selection.resolving && !selection.isAllMatching && selection.count === 0) return null;
 
-  const countLabel = selection.isAllMatching
-    ? catalogText(messages, "bmesh.bulk.allMatching")
-    : catalogText(messages, countMessage(selection.precision), { count: selection.count ?? 0 });
+  const countLabel = selection.resolving
+    ? catalogText(messages, "grid.rangeResolving")
+    : selection.isAllMatching
+      ? catalogText(messages, "bmesh.bulk.allMatching")
+      : catalogText(messages, countMessage(selection.precision), { count: selection.count ?? 0 });
 
   return (
     <div

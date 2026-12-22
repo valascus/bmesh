@@ -1,4 +1,10 @@
-import { createGrid, InMemoryAdapter, scopedSelection, type CellRef } from "@bmesh/core";
+import {
+  createGrid,
+  InMemoryAdapter,
+  scopedSelection,
+  type CellRef,
+  type SelectionPolicy,
+} from "@bmesh/core";
 import { createManualScheduler } from "@bmesh/core/testing";
 import { describe, expect, it } from "vitest";
 import {
@@ -15,7 +21,7 @@ interface Row {
 
 const cell = (rowId: string, columnId = "amount"): CellRef => ({ rowId, columnId });
 
-const setup = async () => {
+const setup = async (policy: Partial<SelectionPolicy> = {}) => {
   const scheduler = createManualScheduler();
   const getRowId = (row: Row) => row.id;
   const adapter = new InMemoryAdapter<Row>({
@@ -23,7 +29,7 @@ const setup = async () => {
     columns: [{ id: "id", field: "id", type: "string" }],
     getRowId,
   });
-  const api = createGrid<Row>({ adapter, getRowId, scheduler, selection: scopedSelection() });
+  const api = createGrid<Row>({ adapter, getRowId, scheduler, selection: scopedSelection(policy) });
   for (let i = 0; i < 6; i += 1) {
     scheduler.tick();
     for (let j = 0; j < 4; j += 1) await Promise.resolve();
@@ -58,8 +64,8 @@ describe("row selection gestures", () => {
     expect(anchor()).toBe("r1");
   });
 
-  it("extends from the anchor on a shift-click, across the whole cache", async () => {
-    const { api, ids, anchor } = await setup();
+  it("T-SL-20 replace-layer: extends from the anchor, which stays, across the whole cache", async () => {
+    const { api, ids, anchor } = await setup({ rangeMode: "replace-layer" });
     api.selectRows(["r2"]);
     extendRowSelection(api, "r5");
     expect(ids()).toEqual(["r2", "r3", "r4", "r5"]);
@@ -69,11 +75,21 @@ describe("row selection gestures", () => {
     expect(anchor()).toBe("r2");
   });
 
-  it("selects the row alone when the shift-click anchor is unavailable", async () => {
+  it("T-SL-19 toggle-to-target: the row of the last shift-click is the next anchor", async () => {
+    const { api, ids, anchor } = await setup();
+    api.selectRows(["r2"]);
+    expect(extendRowSelection(api, "r5")).toBe(false); // all of it was loaded
+    expect(ids()).toEqual(["r2", "r3", "r4", "r5"]);
+    expect(anchor()).toBe("r5");
+    extendRowSelection(api, "r4");
+    expect(ids()).toEqual(["r2", "r3"]);
+  });
+
+  it("T-RR-05 selects the row alone when the anchor is not on display", async () => {
     const { api, ids, anchor } = await setup();
     api.selectRows(["missing"]);
     extendRowSelection(api, "r3");
-    expect(ids()).toEqual(["r3"]);
+    expect(ids()).toEqual(["missing", "r3"]);
     expect(anchor()).toBe("r3");
   });
 
