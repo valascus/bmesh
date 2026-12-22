@@ -98,6 +98,8 @@ export type DevWarning =
    *  resident, not stale and not errored. Re-fetching after eviction, abort, error or a stale mark
    *  is not a duplicate (counted in refetchAfterEviction instead). */
   | { readonly kind: "duplicate-fetch"; readonly queryKey: string; readonly block: number | null }
+  /** A method did nothing because the grid was created without the option it needs. */
+  | { readonly kind: "option-missing"; readonly option: string; readonly message: string }
   | { readonly kind: "option-ignored"; readonly option: string } // read-once option changed after creation (§7.6)
   | { readonly kind: "adapter-churn"; readonly swapsPerSecond: number }
   | { readonly kind: "rapid-rebuild"; readonly msSinceCreate: number }

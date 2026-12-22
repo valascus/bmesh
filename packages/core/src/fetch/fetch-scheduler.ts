@@ -33,6 +33,7 @@ import type {
 } from "../grid/internal/seams";
 import type { LegacyProjection } from "../projection/projection";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
+import type { ChildRows } from "../rows/child-rows-model";
 import type { ViewportController } from "../virtualizer/viewport-controller";
 import {
   blocksForWindow,
@@ -55,6 +56,7 @@ import {
   staleReason,
   type BlockRun,
   type Flight,
+  type FlightsDeps,
   type IssuedRequest,
   type RowPatch,
 } from "./flights";
@@ -205,6 +207,8 @@ export interface FetchSchedulerDeps<TRow> {
   >;
   /** Late-bound: the tree reads the block geometry of this scheduler. */
   readonly groups: () => GroupTreeController<TRow>;
+  /** Their requests have flights of their own, under the same rules. */
+  readonly children?: (() => ChildRows<TRow> | undefined) | undefined;
   /** A placeholder that had the focus became this row (E-45). */
   moveFocus(rowId: string): void;
   /** A landing answered a loaded flat row again: notifies the cells and the row that changed. */
@@ -246,6 +250,12 @@ export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
   expansionChanged(kind: "single" | "bulk"): void;
   /** Leaf rows of a grouped match, as last reported by the group list. */
   groupedTotal(): number | undefined;
+  /** What flights outside the blocks need to follow the same rules (child rows). */
+  readonly flightDeps: FlightsDeps<TRow>;
+  /** Rows above the window changed and it followed them: not a scroll, so nothing is read ahead. */
+  shifted(delta: number): void;
+  /** Rows are only passing by: a fling fetches nothing until it settles. */
+  passing(): boolean;
   /** The block geometry in effect for the current adapter. */
   blockGeometry(): { blockSize: number; maxBlocksPerRequest: number };
 }
@@ -507,6 +517,7 @@ export const createFetchScheduler = <TRow>(
     };
     const send = (s: AbortSignal): Promise<GetRowsResult<TRow>> => {
       opts?.onStart?.();
+      if (opts?.send) return opts.send(s);
       const adapter = ctx.adapter();
       return path && range.kind === "offset" && adapter.getGroupChildren
         ? adapter.getGroupChildren({ query: rowQuery, path, range, signal: s, reason })
@@ -584,7 +595,7 @@ export const createFetchScheduler = <TRow>(
 
   // ─── Block flights ──────────────────────────────────────────────────────────────
 
-  const flights = createFlights<TRow>({
+  const flightDeps: FlightsDeps<TRow> = {
     ctx,
     query,
     request,
@@ -592,8 +603,10 @@ export const createFetchScheduler = <TRow>(
     settleRequest,
     noteRefetchable: (viewKey, scope, b) => noteRefetchable(viewKey, b, scope),
     idle: () => runQueuedRestart(),
-  });
-  const restarting = (): boolean => flights.restarting(query.rowKey());
+  };
+  const flights = createFlights<TRow>(flightDeps);
+  const restarting = (): boolean =>
+    flights.restarting(query.rowKey()) || deps.children?.()?.restarting() === true;
   /**
    * A refresh or an invalidate. While another one is being answered it waits for it, so a stream of
    * them faster than the server cannot keep the view from loading (D-P3-12).
@@ -1316,6 +1329,7 @@ export const createFetchScheduler = <TRow>(
   /** Marks what is loaded stale and keeps it on screen (D-27, D-P3-20). */
   const markStale = (): void => {
     groupFetch?.outdate();
+    deps.children?.()?.outdate();
     if (query.isGrouped()) deps.groups().revalidate();
     outdateViews();
   };
@@ -1330,6 +1344,9 @@ export const createFetchScheduler = <TRow>(
     cache,
     blockCache,
     blockGeometry: () => geometry,
+    flightDeps,
+    passing: () => inFling,
+    shifted: (delta) => void (lastPlannedScrollTop += delta),
     noteReason,
     demand(reason) {
       if (reason !== undefined) noteReason(reason);

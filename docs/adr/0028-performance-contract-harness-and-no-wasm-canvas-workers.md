@@ -95,3 +95,11 @@ Unanimous (Opus 5.6, Fable 5.2, Gemini Neon, all high). Record: `docs/benchmarks
 - **Overruns accepted and recorded.** Between `a5384ab` and `31c37ae`, (b) grew from 43.3 to 58.2 KB and (a) from 81.0 to 98.9 KB. P3 and P4 had 4 KB each. P2 had no allowance; the React share, (a) minus (b), grew by 3.0 KB and counts against the cap only.
 - **Interim baseline** at `31c37ae`, downward only until the re-record at P4 exit.
 - **Room before features.** P5 and P7 get their allowances when (b) < 55.0 KB and (a) < 102.0 KB are measured at P4 exit, and P5 does not land before that. P8 and P9 get none on (a). If a target is missed, the council chooses between grouping as an opt-in import (owner decision) and a higher (b) cap, with measured numbers.
+
+## Amendment 2026-12-22, second (council v2-budgets r4)
+
+Unanimous (Opus 5.6, Fable 5.2, Gemini Neon, all high). Record: `docs/benchmarks/council-v2-budgets/r4-outcome.md`.
+
+- **Core-only.** (b) reached 54.5 KB after the size work and 55.1 after the fetch fixes. The P4-exit target becomes 56.0 KB with child rows included. P5 gets 2 KB on (b) and P7 1 KB, which leaves 1 KB that only the council can assign. The cap stays 60 KB.
+- **Opt-in features.** Child rows are opt-in. Row selection is opt-in in `createGrid` and passed by `useGridApi`; that is provisional, breaks headless callers that select today, and waits for the owner. A method of a feature that is not turned on returns an error or warns in development. The size of the core with both turned on is reported.
+- **PF-GROUP.** "16 ms to paint" is below what the browser needs to insert a window of data rows, and the harness reported a collapse as the toggle. The metric is now script plus style and layout, for expand and collapse apart, against a floor measured in the same run.

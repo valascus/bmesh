@@ -118,6 +118,12 @@ const host: PerfHost = {
         .join("|") || null
     );
   },
+  shownDataRows: () =>
+    [
+      ...document.querySelectorAll(
+        ".bmesh-viewport .bmesh-row[data-bmesh-row-id]:not(.bmesh-group-row)",
+      ),
+    ].filter((row) => row.textContent !== "").length,
   requests: () => adapter?.calls ?? 0,
   rowsFetched: () => rowsFetched,
   realRowsAround(index) {

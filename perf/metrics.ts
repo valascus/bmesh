@@ -9,6 +9,7 @@
  *   browser-bmesh.json   `PERF_HOSTS=bmesh bun run test:perf:browser` (production React timing)
  *   browser-bmesh-commits.json  same command, profiling React pass (commit counts only)
  *   browser-finance-split.json    same command, §10.1 two-grid fixture (informational)
+ *   browser-finance-split-grouped.json  same command, its grouped variant (PF-GROUP, PF-EXPANDALL)
  *   consumer-bundle.json `bun perf/consumer-bundle.ts --json perf/results/consumer-bundle.json` (PF-BUNDLE gate)
  *   bundle-gzip.json     `bun perf/check-bundle.ts` ({ coreGzipBytes, reactGzipBytes }), report only
  *   fetch-session.json   T-PF-10 churn session (`bunx playwright test --grep "@perf fetch"`)
@@ -118,6 +119,9 @@ const readBench = (data: Json | undefined): Map<string, BenchStat> => {
 };
 
 /** Extracts every metric that the existing harness can produce from `dir`. */
+/** Cells of the rows and columns a window of `perf-finance-split-grouped` shows after an expand. */
+const EXPANDED_WINDOW_CELLS = 351;
+
 export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
   const bench = readBench(readJson(dir, "core-bench.json"));
   const counts = readJson(dir, "commit-counts.json");
@@ -135,6 +139,17 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
   const consumerGzip = (scenario: string): number | undefined =>
     num(consumer?.find((entry) => entry.scenario === scenario)?.gzipBytes);
   const fetchSession = readJson(dir, "fetch-session.json");
+  const grouped = readJson(dir, "browser-finance-split-grouped.json");
+  const groupSample = (level: "groupsOfGroups" | "groupsOfRows", kind: string) =>
+    asRecord(asRecord(asRecord(grouped?.group)?.[level])?.[kind]);
+  const groupWork = (level: "groupsOfGroups" | "groupsOfRows", kind: string) =>
+    num(groupSample(level, kind)?.workMs);
+  const overFloor = (kind: "expand" | "collapse"): number | undefined => {
+    const work = groupWork("groupsOfRows", kind);
+    const floor = groupWork("groupsOfRows", "floor");
+    return work === undefined || !floor ? undefined : Math.round((work / floor) * 100) / 100;
+  };
+  const expandedCells = num(groupSample("groupsOfRows", "expand")?.cells);
   const fetchQuery = readJson(dir, "fetch-query.json");
   const pfJump = readJson(dir, "pf-jump.json");
   const pfMem = readJson(dir, "pf-mem.json");
@@ -271,8 +286,23 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
   );
   add(
     "PF-GROUP",
-    { ms: median("toggleGroup") },
-    "browser-bmesh.json interactions.toggleGroup (grouped 10k x 500, dispatch to paint)",
+    {
+      groupsExpandWorkMs: groupWork("groupsOfGroups", "expand"),
+      groupsCollapseWorkMs: groupWork("groupsOfGroups", "collapse"),
+      rowsExpandOverFloor: overFloor("expand"),
+      rowsCollapseOverFloor: overFloor("collapse"),
+      cellsLeftOut:
+        expandedCells === undefined
+          ? undefined
+          : Math.max(0, EXPANDED_WINDOW_CELLS - expandedCells),
+    },
+    "browser-finance-split-grouped.json (T-PF-09: perf-finance-split-grouped, 3 levels)",
+    { notes: "paint times are in the same file; the judged value is the median of 3 idle runs" },
+  );
+  add(
+    "PF-EXPANDALL",
+    { maxInFlight: num(asRecord(grouped?.expandAll)?.maxInFlight) },
+    "browser-finance-split-grouped.json expandAll (both grids, shared scheduler)",
   );
   add(
     "PF-PATCH",

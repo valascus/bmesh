@@ -1,0 +1,34 @@
+import { expect, test } from "@playwright/test";
+
+test("T-TR-01 T-TR-04 child rows expand, collapse and retry", async ({ page }) => {
+  await page.goto("/?example=child-rows");
+  const row = (id: string) => page.locator(`[data-bmesh-row-id="${id}"]`);
+  const chevron = (id: string) => row(id).locator("[data-bmesh-tree-toggle]");
+
+  await chevron("0").click();
+  await expect(row("0/1")).toBeVisible();
+  await expect(row("0/1")).toHaveAttribute("aria-level", "2");
+  await expect(row("0")).toHaveAttribute("aria-expanded", "true");
+
+  // The lines sit between the parent and the next row.
+  const next = (await row("1").boundingBox())!;
+  const last = (await row("0/3").boundingBox())!;
+  const parent = (await row("0").boundingBox())!;
+  expect(last.y).toBeGreaterThan(parent.y);
+  expect(next.y).toBeGreaterThan(last.y);
+
+  await chevron("0").click();
+  await expect(row("0/1")).toHaveCount(0);
+
+  await chevron("2").click();
+  await expect(row("children:2")).toContainText("Lines could not be loaded");
+  await row("children:2").getByRole("button", { name: "Try again" }).click();
+  await expect(row("2/3")).toBeVisible();
+
+  // Keyboard: Left collapses and Right expands on the chevron cell.
+  await row("2").locator('[role="gridcell"]').first().click();
+  await page.keyboard.press("ArrowLeft");
+  await expect(row("2/1")).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await expect(row("2/1")).toBeVisible();
+});

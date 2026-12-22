@@ -28,6 +28,7 @@ import type { RowAria } from "../../rendering/row-composer";
 import { gridSourceOf, type GridSelectorState, type StructureView } from "../../store/grid-source";
 import type { BMeshSlots, DetailRendererContext } from "../../types/bmesh-props";
 import { DetailRow } from "../detail-row";
+import { ChildStatusRow } from "./child-rows";
 import { createGroupRowEnv, GroupRow } from "../group-row";
 import {
   mainPrefixOf,
@@ -35,7 +36,7 @@ import {
   useScrollXController,
   visibleColumnRange,
 } from "../horizontal-window";
-import { isComponentColumn } from "./custom-cell";
+import { columnTypeOf, isComponentColumn } from "./custom-cell";
 import { offsetOutside, useRetainedRow } from "./retained-rows";
 import {
   BodyContext,
@@ -55,6 +56,7 @@ export interface BodyRowsProps<TRow = unknown> {
   actionsDisplayMax?: number | undefined;
   requestConfirm?: BMeshSlots<TRow>["requestConfirm"] | undefined;
   renderGroupRow?: BMeshSlots<TRow>["renderGroupRow"] | undefined;
+  renderChildRowsStatus?: BMeshSlots<TRow>["renderChildRowsStatus"] | undefined;
 }
 
 /** Load state of an expanded group's children, read off the row below it in the window. */
@@ -122,6 +124,7 @@ const BodyRowsImpl = <TRow,>({
   actionsDisplayMax,
   requestConfirm,
   renderGroupRow,
+  renderChildRowsStatus,
 }: BodyRowsProps<TRow>) => {
   // Reads the live viewport during render (visible-first slices); must not be memoised.
   "use no memo";
@@ -146,9 +149,18 @@ const BodyRowsImpl = <TRow,>({
   const fitProbeRef = useRef<HTMLDivElement>(null);
   const { rows, firstIndex, startOffset } = structure;
   const { rowHeight, pinnedTopCount } = env;
+  const childRows = api._childRowCount?.() !== undefined;
   const isTreegrid =
+    childRows ||
     resolveGridRole({ hasDetailRows: renderDetail !== undefined, grouped: tree.grouped }) ===
-    "treegrid";
+      "treegrid";
+  const allColumns = [...layout.visibleStart, ...layout.visibleMain, ...layout.visibleEnd];
+  const treeColumnId = childRows
+    ? allColumns.find((column) => {
+        const type = columnTypeOf(column);
+        return type !== "selection" && type !== "actions";
+      })?.id
+    : undefined;
 
   const rowMetrics = useMemo(
     () =>
@@ -171,14 +183,20 @@ const BodyRowsImpl = <TRow,>({
   const ariaById = useMemo(() => {
     const map = new Map<string, RowAria>();
     const add = (row: RenderRow<TRow>, absoluteIndex: number): void => {
-      if (row.kind !== "data" || row.rowId === undefined) return;
+      if (row.kind !== "data" && (row.kind !== "child" || row.status !== undefined)) return;
+      if (row.rowId === undefined) return;
       map.set(row.rowId, {
         rowIndex: computeAriaRowIndex(absoluteIndex, pinnedTopCount),
         displayIndex: absoluteIndex,
         level: isTreegrid ? (row.level ?? 0) + 1 : undefined,
         posInSet: isTreegrid ? row.posInSet : undefined,
         setSize: isTreegrid ? row.setSize : undefined,
-        expanded: renderDetail !== undefined ? expandedDetailParents.has(row.rowId) : undefined,
+        expanded:
+          row.kind === "data" && row.tree !== undefined
+            ? row.tree.expanded
+            : row.kind === "data" && renderDetail !== undefined
+              ? expandedDetailParents.has(row.rowId)
+              : undefined,
       });
     };
     rows.forEach((row, index) => add(row, firstIndex + index));
@@ -197,14 +215,15 @@ const BodyRowsImpl = <TRow,>({
     [layout, mainColumns, columnWindow.firstIndex],
   );
 
+  // The pinned pane of the chevrons is React's.
   const textPanes = useMemo(() => {
     const isText = (columns: readonly NormalizedColumn<TRow>[]): boolean =>
-      columns.every((column) => !isComponentColumn(column, registry));
+      columns.every((column) => column.id !== treeColumnId && !isComponentColumn(column, registry));
     return {
       start: isText(layout.visibleStart),
       end: isText(layout.visibleEnd),
     };
-  }, [layout, registry]);
+  }, [layout, registry, treeColumnId]);
 
   const ariaRef = useRef(ariaById);
   ariaRef.current = ariaById;
@@ -228,6 +247,7 @@ const BodyRowsImpl = <TRow,>({
       textPanes,
       templates: new Map(),
       fit,
+      treeColumnId,
       // Read lazily: structural aria reaches mounted rows through the layout effect below.
       ariaOf: (rowId) => ariaRef.current.get(rowId),
     }),
@@ -249,6 +269,7 @@ const BodyRowsImpl = <TRow,>({
       rowRegistry,
       textPanes,
       fit,
+      treeColumnId,
     ],
   );
 
@@ -334,7 +355,7 @@ const BodyRowsImpl = <TRow,>({
   let entering = 0;
   for (const row of rows) {
     if (
-      (row.kind === "data" || row.kind === "group") &&
+      (row.kind === "data" || row.kind === "group" || row.kind === "child") &&
       row.rowId !== undefined &&
       !seen.has(row.rowId)
     )
@@ -373,6 +394,26 @@ const BodyRowsImpl = <TRow,>({
     partial = true;
     return false;
   };
+
+  const statusRow = (
+    row: Extract<RenderRow<TRow>, { kind: "child" }>,
+    index: number,
+    top: number,
+    height: number,
+  ): ReactNode => (
+    <ChildStatusRow
+      key={row.rowId}
+      api={api}
+      row={row}
+      ariaRowIndex={computeAriaRowIndex(index, pinnedTopCount)}
+      columnId={allColumns[0]?.id}
+      colSpan={allColumns.length}
+      style={{ height, transform: `translateY(${top}px)` }}
+      locale={env.locale}
+      messages={env.messages}
+      render={renderChildRowsStatus}
+    />
+  );
 
   // One keyed array for window rows AND the retained row: a focused row crossing the window edge
   // keeps its element (React moves it by key), so DOM focus survives (INV-12).
@@ -423,6 +464,9 @@ const BodyRowsImpl = <TRow,>({
         />
       );
     }
+    if (row.kind === "child" && row.status !== undefined) {
+      return statusRow(row, absoluteIndex, top, height);
+    }
     if (row.kind === "placeholder") {
       // Not a loaded row (INV-15): it holds the place, outside the accessibility tree.
       return (
@@ -448,6 +492,7 @@ const BodyRowsImpl = <TRow,>({
         height={height}
         columnLayoutVersion={structure.columnLayoutVersion}
         columnWindow={filled ? columnWindowTuple : partialWindow}
+        tree={row.kind === "child" ? "line" : row.tree}
       />
     );
   });
@@ -536,7 +581,9 @@ const BodyRowsImpl = <TRow,>({
       { first: firstIndex, count: rows.length, start: startOffset, height: totalHeight },
       rowHeight,
     );
-    if (row.kind === "data") {
+    if (row.kind === "child" && row.status !== undefined) {
+      items.push(statusRow(row, index, top, rowHeight));
+    } else if (row.kind !== "group") {
       items.push(
         <VirtualRow
           key={row.rowId}
@@ -545,6 +592,7 @@ const BodyRowsImpl = <TRow,>({
           height={rowHeight}
           columnLayoutVersion={structure.columnLayoutVersion}
           columnWindow={columnWindowTuple}
+          tree={row.kind === "child" ? "line" : row.tree}
         />,
       );
     } else if (groupEnv !== undefined) {

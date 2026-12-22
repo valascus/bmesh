@@ -240,6 +240,7 @@ export const createGridInteractions = <TRow>(
         const group = api.getRenderRow(id);
         // An open group on display does not hide the row: it was deleted or moved.
         if (group?.kind === "group") return group.expanded ? undefined : id;
+        if (group?.kind === "data") return group.tree?.expanded ? undefined : id;
         id = api._parentGroupId(id);
       }
       return undefined;
@@ -342,9 +343,10 @@ export const createGridInteractions = <TRow>(
   const rowKindOf = (target: FocusTarget): FocusRowKind => {
     if (target.kind === "header") return "header";
     if (target.kind === "control-row") return "control";
-    const kind = api.getRenderRow(target.rowId)?.kind as string | undefined;
-    if (kind === "group") return "group";
-    if (kind === "child") return "child";
+    const row = api.getRenderRow(target.rowId);
+    if (row?.kind === "group") return "group";
+    // A child-rows status row is a one-cell control row: Enter runs "Try again".
+    if (row?.kind === "child") return row.status === undefined ? "child" : "control";
     return "data";
   };
 
@@ -554,6 +556,9 @@ export const createGridInteractions = <TRow>(
         api._notifyRowFocus(parentId, "keyboard");
         return;
       }
+      case "toggle-children":
+        if (target.kind === "cell") api.toggleChildren(target.rowId);
+        return;
       case "toggle-detail":
         if (target.kind === "cell") {
           (api as DetailInteractionApi<TRow>).toggleDetail?.(target.rowId);
@@ -708,17 +713,21 @@ export const createGridInteractions = <TRow>(
             ? editSeamsOf(api).canEdit(target.rowId, target.columnId)
             : false,
         innerControls: cellElement?.querySelectorAll(INNER_CONTROL).length ?? 0,
+        treeToggle: cellElement?.querySelector("[data-bmesh-tree-toggle]") != null,
         expanded:
-          renderRow?.kind === "group"
-            ? renderRow.expanded
-            : target.kind === "cell"
-              ? isDetailExpanded(api, target.rowId)
-              : false,
+          renderRow?.kind === "data" && renderRow.tree !== undefined
+            ? renderRow.tree.expanded
+            : renderRow?.kind === "group"
+              ? renderRow.expanded
+              : target.kind === "cell"
+                ? isDetailExpanded(api, target.rowId)
+                : false,
         hasDetail: optionsRef.current.hasDetailRows === true,
         hasParentGroup:
-          rowKind === "group" &&
-          target.kind === "cell" &&
-          api._parentGroupId(target.rowId) !== undefined,
+          (rowKind === "child" && cellElement?.closest(".bmesh-tree-cell") != null) ||
+          (rowKind === "group" &&
+            target.kind === "cell" &&
+            api._parentGroupId(target.rowId) !== undefined),
         escape: policy().escape,
         composing: event.isComposing === true,
       },
@@ -750,12 +759,17 @@ export const createGridInteractions = <TRow>(
 
   const isDataRow = (rowId: string): boolean => {
     const kind = api.getRenderRow(rowId)?.kind as string | undefined;
-    return kind === undefined || kind === "data" || kind === "child";
+    return kind === undefined || kind === "data";
+  };
+  /** A child row: it opens like a data row, but is never selected or edited. */
+  const isLine = (rowId: string): boolean => {
+    const row = api.getRenderRow(rowId);
+    return row?.kind === "child" && row.status === undefined;
   };
 
   const rowClick = (rowId: string, event: ClickEventLike): void => {
     const snapshot = api.getSnapshot();
-    const mode = policy().rowClick;
+    const mode = isLine(rowId) && policy().rowClick !== "open" ? "none" : policy().rowClick;
     if (mode === "open") {
       // §8.17.1 exclusions: Shift, double-click, interactive target, a multi-cell range.
       if (!event.shiftKey && event.detail <= 1 && !hasMultiCellRange(snapshot.selection)) {
@@ -869,16 +883,18 @@ export const createGridInteractions = <TRow>(
           asElement(event.target)
             ?.closest("[data-bmesh-row-id]")
             ?.getAttribute("data-bmesh-row-id");
-        if (rowId === undefined || rowId === null || !isDataRow(rowId)) return;
+        if (rowId === undefined || rowId === null || !(isDataRow(rowId) || isLine(rowId))) return;
         if (asElement(event.target)?.closest('[role="columnheader"]')) return;
         if (isInteractive(event.target)) return;
         rowClick(rowId, event);
       },
       dblclick(event) {
         const cell = cellRefOf(event.target);
-        if (cell === undefined || !isDataRow(cell.rowId) || isInteractive(event.target)) return;
+        if (cell === undefined || isInteractive(event.target)) return;
+        const line = isLine(cell.rowId);
+        if (!line && !isDataRow(cell.rowId)) return;
         const seams = editSeamsOf(api);
-        if (seams.hasController() && seams.canEdit(cell.rowId, cell.columnId)) {
+        if (!line && seams.hasController() && seams.canEdit(cell.rowId, cell.columnId)) {
           seams.activate(cell.rowId, cell.columnId, "dblclick");
           return;
         }

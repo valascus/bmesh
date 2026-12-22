@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { PERF_BUDGETS, budgetById, type PerfBudget } from "./budgets.ts";
-import { bundleBaselineMetrics, comparePerf, formatTable, parseArgs } from "./compare-perf.ts";
+import {
+  budgetsInForce,
+  bundleBaselineMetrics,
+  comparePerf,
+  formatTable,
+  parseArgs,
+} from "./compare-perf.ts";
 import type { MetricEntry, PerfSnapshot } from "./metrics.ts";
 
 const measured = (values: Record<string, number>): MetricEntry => ({
@@ -335,6 +341,26 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
       { maxRegression: 0.15, budgets: bundleBudgets },
     );
     expect(result.failures).toHaveLength(2);
+  });
+
+  it("is held to the P4-exit targets between child rows and P4 exit, and to the ratchet otherwise", () => {
+    const p4ExitTargets = { bCoreOnlyGzipBytes: 50_000, aTypicalGzipBytes: 90_000 };
+    const check = (allowances: Parameters<typeof budgetsInForce>[0], b: number, a: number) =>
+      comparePerf(
+        bundleBaseline,
+        { "PF-BUNDLE": measured({ bCoreOnlyGzipBytes: b, aTypicalGzipBytes: a }) },
+        {
+          maxRegression: 0.15,
+          budgets: budgetsInForce(allowances).filter((budget) => budget.id === "PF-BUNDLE"),
+        },
+      ).failures;
+    const interim = { heldTo: "p4ExitTargets" } as const;
+    expect(check({ p4ExitTargets, interim }, 49_999, 89_999)).toEqual([]);
+    expect(check({ p4ExitTargets, interim }, 50_000, 90_000)).toHaveLength(2);
+    expect(check({ p4ExitTargets }, 49_999, 89_999)).toHaveLength(2);
+    // Never above the caps.
+    const loose = { bCoreOnlyGzipBytes: 70_000, aTypicalGzipBytes: 120_000 };
+    expect(check({ p4ExitTargets: loose, interim }, 61_441, 112_641)).toHaveLength(2);
   });
 
   it("fails when the consumer bundle was not measured (the gate is never off)", () => {

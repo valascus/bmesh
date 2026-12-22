@@ -62,9 +62,15 @@ export interface ViewportControllerDeps<TRow> {
     geometry(snap: GridSnapshot<TRow>): { count: number; overrides: ReadonlyMap<number, number> };
     /** Rows can move or appear above the viewport (grouped views): keep the anchor row by id. */
     anchorsByRow?(): boolean;
+    /** The server offsets of an index range, when child rows sit between the rows. */
+    serverRange?(range: VisibleRange): VisibleRange;
     republish(): void;
   };
-  readonly fetch: () => { demand(): void };
+  readonly fetch: () => {
+    demand(): void;
+    /** The grid moved the scroll position by itself: that is no scroll of the user. */
+    shifted?(delta: number): void;
+  };
   readonly initialViewport: ViewportState;
   readonly detailRowsEnabled: boolean;
   readonly detailRowEstimatedHeight: number;
@@ -264,6 +270,7 @@ export const createViewportController = <TRow>(
     if (count > 0 && corrected && Math.abs(top - viewport.scrollTop) >= 0.5) {
       // The corrected position may expose rows that are not cached yet: plan a window fetch
       // (scheduled for a frame; nothing is fetched when the rows are cached).
+      if (movedTo !== undefined) deps.fetch().shifted?.(top - viewport.scrollTop);
       deps.fetch().demand();
       return { viewport: { ...viewport, scrollTop: top }, window };
     }
@@ -277,7 +284,11 @@ export const createViewportController = <TRow>(
     return frame(snap.viewport, count, overrides).viewport;
   };
 
-  const planRange = (
+  const planRange: ViewportController<TRow>["planRange"] = (viewport, totalRows, prefetchRows) => {
+    const range = indexRange(viewport, totalRows, prefetchRows);
+    return deps.projection().serverRange?.(range) ?? range;
+  };
+  const indexRange = (
     viewport: ViewportState,
     totalRows: number,
     prefetchRows: number,

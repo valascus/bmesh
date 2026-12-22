@@ -6,6 +6,8 @@ import { ROW_CLIP_ATTR } from "../../rendering/row-composer";
 import { FITS_ATTR, fitKeyOf, type CellFit } from "../../rendering/cell-fit";
 import type { BodyContextValue } from "./virtual-row";
 import { columnTypeOf, CustomCell, FLASH_DURATION_MS, isComponentColumn } from "./custom-cell";
+import { renderChevron } from "./child-rows";
+import type { TreeInfo } from "@bmesh/core";
 
 export { FLASH_DURATION_MS } from "./custom-cell";
 
@@ -43,6 +45,10 @@ const hostCellAttrs = <TRow,>(column: NormalizedColumn<TRow>, ariaColIndex: numb
   [HOST_TEXT_ATTR]: "",
 });
 
+/** React draws the component cells and the cell of the chevron; the row draws the others. */
+const isReactCell = <TRow,>(ctx: BodyContextValue<TRow>, column: NormalizedColumn<TRow>): boolean =>
+  column.id === ctx.treeColumnId || isComponentColumn(column, ctx.registry);
+
 /**
  * Renders the cells of a pane that has component cells (`CustomCell`: app renderers, actions,
  * format rules). In the main pane that is all: the row clones the text cells between them, see
@@ -56,11 +62,38 @@ export const renderPaneCells = <TRow,>(
   pane: Pane,
   columns: readonly NormalizedColumn<TRow>[],
   mainFirstIndex: number = ctx.layoutColumns.mainFirstIndex,
+  /** Set on a parent row; `"line"` on a child row. */
+  tree?: TreeInfo | "line",
 ): ReactNode[] => {
   const first = ariaColIndexOf(ctx, pane, mainFirstIndex);
   return columns.map((column, index) => {
+    if (pane === "main" && !isReactCell(ctx, column)) return null;
     const ariaColIndex = first + index;
     const style = cellStyleOf(ctx, pane, column.id);
+    const type = columnTypeOf(column);
+    // A child row has no checkbox and no actions.
+    if (tree === "line" && (type === "selection" || type === "actions")) {
+      return (
+        <div
+          key={column.id}
+          role="gridcell"
+          aria-colindex={ariaColIndex}
+          className="bmesh-cell"
+          style={style}
+          data-bmesh-column-id={column.id}
+        />
+      );
+    }
+    const isTreeCell = column.id === ctx.treeColumnId;
+    const chevron = isTreeCell
+      ? renderChevron({
+          api: ctx.api,
+          rowId,
+          tree,
+          locale: ctx.locale,
+          messages: ctx.messages,
+        })
+      : null;
     if (isComponentColumn(column, ctx.registry)) {
       const cell = (
         <CustomCell
@@ -81,15 +114,42 @@ export const renderPaneCells = <TRow,>(
       );
       // Component cells keep a positioner in the main pane, so a column move/resize re-positions
       // them without re-rendering the app renderer. Host cells are positioned directly.
-      return pane === "main" ? (
-        <div key={column.id} className="bmesh-cell-positioner" style={style}>
+      return pane === "main" || isTreeCell ? (
+        <div
+          key={column.id}
+          className={isTreeCell ? "bmesh-cell-positioner bmesh-tree-cell" : "bmesh-cell-positioner"}
+          style={style}
+        >
+          {chevron}
           {cell}
         </div>
       ) : (
         cell
       );
     }
-    return pane === "main" ? null : (
+    if (isTreeCell) {
+      // The row writes the text into the inner element, beside the chevron.
+      return (
+        <div
+          key={column.id}
+          role="gridcell"
+          aria-colindex={ariaColIndex}
+          className="bmesh-cell bmesh-tree-cell"
+          style={style}
+          data-bmesh-column-id={column.id}
+          data-bmesh-column-type={type}
+        >
+          {chevron}
+          <span
+            className="bmesh-tree-text"
+            data-bmesh-text-of={column.id}
+            data-bmesh-truncate={isTruncateColumn(column) ? "" : undefined}
+            data-bmesh-host-text="styled"
+          />
+        </div>
+      );
+    }
+    return (
       <div
         key={column.id}
         className="bmesh-cell"
@@ -130,7 +190,7 @@ export const stripTemplateOf = <TRow,>(
     const cells = document.createDocumentFragment();
     const textIds = new Set<string>();
     columns.forEach((column, index) => {
-      if (isComponentColumn(column, ctx.registry)) return;
+      if (isReactCell(ctx, column)) return;
       textIds.add(column.id);
       const cell = document.createElement("div");
       cell.className = "bmesh-cell";
@@ -162,6 +222,18 @@ export interface RowPane {
 }
 
 const COLUMN_ID = "data-bmesh-column-id";
+/** The text element inside a chevron cell: it carries no column id, which marks the cell itself. */
+const TEXT_OF = "data-bmesh-text-of";
+/**
+ * The element of a React cell whose text the row writes, if any: the cell itself, the cell in a
+ * positioner (format rules), or the text beside a chevron.
+ */
+const rowTextIn = (cell: Element): HTMLElement | null => {
+  const text = cell.hasAttribute(HOST_TEXT_ATTR) ? cell : cell.lastElementChild;
+  return text?.hasAttribute(HOST_TEXT_ATTR) ? (text as HTMLElement) : null;
+};
+const textColumnOf = (text: Element): string =>
+  (text.getAttribute(COLUMN_ID) ?? text.getAttribute(TEXT_OF))!;
 const GEOMETRY_ATTRS = ["aria-colindex", "data-bmesh-column-type", "data-bmesh-truncate"];
 
 /**
@@ -225,9 +297,8 @@ const placeCells = (
       visit(id, cell);
       source = source!.nextElementSibling as HTMLElement | null;
     } else {
-      // A cell with format rules, inside its positioner: React's element, the row's text.
-      const cell = stays?.lastElementChild;
-      if (cell?.hasAttribute(HOST_TEXT_ATTR)) visit(id, cell as HTMLElement);
+      const text = stays === undefined ? null : rowTextIn(stays);
+      if (text !== null) visit(id, text);
     }
   }
   flush();
@@ -354,8 +425,9 @@ export const createHostCellWriter = <TRow,>(
           placed.set(pane, template);
           continue;
         }
-        for (const cell of pane.children as Iterable<Element> as Iterable<HTMLElement>) {
-          if (cell.hasAttribute(HOST_TEXT_ATTR)) visit(cell.getAttribute(COLUMN_ID)!, cell);
+        for (const element of pane.children) {
+          const text = rowTextIn(element);
+          if (text !== null) visit(textColumnOf(text), text);
         }
       }
       for (const [columnId, cell] of cells) {

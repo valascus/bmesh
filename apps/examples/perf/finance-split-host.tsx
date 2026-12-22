@@ -14,15 +14,15 @@ const hasRows = (grid: HTMLElement): boolean =>
   grid.querySelector('[role="row"][data-bmesh-row-id] [role="gridcell"]') !== null &&
   (grid.querySelector('[role="row"][data-bmesh-row-id]')?.textContent ?? "") !== "";
 
-/** The positioned wrappers of the left grid's data rows. */
-const dataRows = (): HTMLElement[] =>
+/** The positioned wrappers of the rows (data and group rows) the left grid shows. */
+const shownRows = (): HTMLElement[] =>
   [...gridRoots()[0]!.querySelectorAll<HTMLElement>(".bmesh-row[data-bmesh-row-id]")].map(
     (row) => row.parentElement!,
   );
 
 export interface GroupSample {
   readonly kind: "expand" | "collapse" | "floor";
-  /** Data rows and their cells in the left grid when the work ends (before any later fill). */
+  /** Rows (group rows included) and their cells in the left grid when the work ends, before any later fill. */
   readonly rows: number;
   readonly cells: number;
   readonly scriptMs: number;
@@ -88,7 +88,7 @@ const api = {
     const sample = await timed(
       () => button.click(),
       () => {
-        const shown = dataRows();
+        const shown = shownRows();
         rows = shown.length;
         cells = cellCount(shown);
         if (kind === "expand") expanded = shown.map((row) => row.cloneNode(true) as HTMLElement);
@@ -105,7 +105,7 @@ const api = {
     const added = expanded.map((row) => row.cloneNode(true) as HTMLElement);
     const copies = document.createDocumentFragment();
     copies.append(...added);
-    const parent = dataRows()[0]!.parentElement!;
+    const parent = shownRows()[0]!.parentElement!;
     const sample = await timed(
       () => parent.append(copies),
       () => {},
