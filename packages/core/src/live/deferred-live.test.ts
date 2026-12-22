@@ -966,19 +966,32 @@ describe("deferred live mode: answers and changes that cross", () => {
 
   it("T-LV-25 the first pages of a view: a page of before a change is asked for again", async () => {
     const g = await openLive(400, {}, PAGED);
-    const [first, second] = [400, 100];
-    let asked = 0;
-    g.net.ms = first;
+    // The first page is slow, the second fast; what follows takes 100 ms.
+    const delays = [500, 200];
+    Object.defineProperty(g.net, "ms", { get: () => delays.shift() ?? 100 });
     g.grid.setSort([{ field: "n", direction: "asc" }]);
-    await g.clock.run(1);
-    asked = g.log.length;
-    g.net.ms = second;
-    g.server.emit([remove(g, "r2")]);
+    await g.clock.run(50);
+    const row: Item = { ...inOrder(g)[5]!, id: "new", n: 4.5 };
+    g.server.rows.push(row);
+    g.server.emit([{ kind: "row-insert", rowId: "new", row, index: 5 }]);
     await g.clock.run(5_000);
-    expect(g.log.length).toBeGreaterThan(asked);
-    if (live(g).stale) void g.grid.applyPending();
+    expect(ids(g).slice(4, 7)).toEqual(["r4", "new", "r5"]);
+    expect(live(g).stale).toBe(false);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
+  it("T-LV-25 without a count: a page that repeats loaded rows is not shown", async () => {
+    const g = await openLive(400, {}, { ...PAGED, count: "none" });
+    await g.scroll(12);
+    const loaded = g.grid.getLoadedRowIds().length;
+    for (let i = 0; i < 5; i += 1) insert(g, `x${i}`, -1 - i);
+    for (let top = 14; !live(g).stale && top < 60; top += 2) await g.scroll(top);
+    expect(live(g)).toMatchObject({ stale: true, reason: "marked" });
+    expect(new Set(g.grid.getLoadedRowIds()).size).toBeGreaterThanOrEqual(loaded);
+    expect(ids(g).filter((id) => id.startsWith("("))).toEqual([]);
+    void g.grid.applyPending();
     await g.clock.run(1_000);
-    expect(ids(g)).not.toContain("r2");
     expect(g.problems()).toEqual([]);
     g.grid.destroy();
   });

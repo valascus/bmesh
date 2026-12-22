@@ -249,10 +249,13 @@ describe("Soak", () => {
     ["counted: flat offset, approximate count, one block per request", 254],
     ["counted: flat offset, approximate count, one block per request", 977],
     ["counted: one level, no count", 40129],
-    // Review of the deferred live mode: these three fail.
+    // The deferred live mode: a repeated page that was kept; an old error taken for the one of the
+    // apply (twice); a refresh whose pages were from before and after a change.
     ["deferred: flat offset, detail rows", 16],
     ["deferred: one level", 115],
     ["deferred: two levels", 115],
+    ["deferred: told: one level", 36],
+    ["deferred: flat offset, one block per request, shared", 41],
   ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? found : []) {
     it(`${name}: seed ${seed} stays fixed`, async () => {
