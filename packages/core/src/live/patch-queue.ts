@@ -212,6 +212,9 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
           compactRow(rowState(patch.rowId));
           pushStructural(patch);
           break;
+        case "group-update":
+          pushPatch(patch);
+          break;
         case "row-insert":
         case "row-move":
           pushStructural(patch);

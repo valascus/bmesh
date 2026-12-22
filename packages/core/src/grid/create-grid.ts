@@ -349,6 +349,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     },
     selection,
     store,
+    updateGroup: (patch) => groupTree.update(patch),
     invalidate: (reason, source) => (destroyed ? undefined : fetch.invalidate(reason, source)),
     demand: (reason) => fetch.demand(reason),
   });

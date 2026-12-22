@@ -35,6 +35,7 @@ export interface GridEventChannels<TRow> {
   readonly warning: Channel<GridWarningEvent>;
   readonly cellContextMenu: Channel<CellContextMenuEvent>;
   readonly rowContextMenu: Channel<RowContextMenuEvent>;
+  readonly groupContextMenu: Channel<RowContextMenuEvent>;
   readonly headerContextMenu: Channel<HeaderContextMenuEvent>;
 }
 
@@ -54,6 +55,7 @@ export const createGridEventChannels = <TRow>(): GridEventChannels<TRow> => ({
   warning: createChannel<GridWarningEvent>(),
   cellContextMenu: createChannel<CellContextMenuEvent>(),
   rowContextMenu: createChannel<RowContextMenuEvent>(),
+  groupContextMenu: createChannel<RowContextMenuEvent>(),
   headerContextMenu: createChannel<HeaderContextMenuEvent>(),
 });
 
@@ -75,5 +77,6 @@ export const gridEventObservables = <TRow>(
   warning: channels.warning.observable,
   cellContextMenu: channels.cellContextMenu.observable,
   rowContextMenu: channels.rowContextMenu.observable,
+  groupContextMenu: channels.groupContextMenu.observable,
   headerContextMenu: channels.headerContextMenu.observable,
 });

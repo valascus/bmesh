@@ -319,7 +319,12 @@ export interface GroupTree<TRow>
     Resettable,
     ApiFragment<
       TRow,
-      "toggleGroup" | "setGroupExpansion" | "expandAllGroups" | "collapseAllGroups"
+      | "toggleGroup"
+      | "setGroupExpansion"
+      | "expandAllGroups"
+      | "collapseAllGroups"
+      | "_groupedRowCount"
+      | "_parentGroupId"
     > {
   version(): number;
   expansion(): GroupExpansion;

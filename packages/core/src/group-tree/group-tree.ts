@@ -326,13 +326,19 @@ const typeRank = (v: unknown): number => {
 };
 
 /**
- * Group key order (§8.5, T-GT-12): ascending, empty keys (`null`, `undefined`, `""`, `NaN`) last.
+ * Group key order (§8.5, T-GT-12): by `direction` (ascending by default), empty keys (`null`,
+ * `undefined`, `""`, `NaN`) last in both directions.
  * The in-memory adapter sorts groups with it; server adapters keep the server order.
  */
-export const compareGroupKeys = (a: unknown, b: unknown): number => {
+export const compareGroupKeys = (
+  a: unknown,
+  b: unknown,
+  direction: "asc" | "desc" = "asc",
+): number => {
   const ea = isEmptyKey(a);
   const eb = isEmptyKey(b);
   if (ea || eb) return ea === eb ? 0 : ea ? 1 : -1;
+  if (direction === "desc") return compareGroupKeys(b, a);
   const ra = typeRank(a);
   const rb = typeRank(b);
   if (ra !== rb) return ra - rb;

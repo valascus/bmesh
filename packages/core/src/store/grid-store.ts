@@ -427,23 +427,10 @@ export const createGridStoreApi = <TRow>(
     },
     _notifyContextMenu(event) {
       if (isDestroyed()) return false;
-      const payloadBase = { anchor: event.anchor, preventDefault: false };
-      if (event.target === "cell") {
-        const payload: CellContextMenuEvent = {
-          ...payloadBase,
-          rowId: event.rowId,
-          columnId: event.columnId,
-        };
-        events.cellContextMenu.emit(payload);
-        return payload.preventDefault;
-      }
-      if (event.target === "row") {
-        const payload: RowContextMenuEvent = { ...payloadBase, rowId: event.rowId };
-        events.rowContextMenu.emit(payload);
-        return payload.preventDefault;
-      }
-      const payload: HeaderContextMenuEvent = { ...payloadBase, columnId: event.columnId };
-      events.headerContextMenu.emit(payload);
+      const { target, ...rest } = event;
+      const payload = { ...rest, preventDefault: false };
+      // The payload shape follows the target: cell {rowId, columnId}, row/group {rowId}, header {columnId}.
+      (events[`${target}ContextMenu`] as { emit(value: unknown): void }).emit(payload);
       return payload.preventDefault;
     },
     _emitWarning(event) {

@@ -81,8 +81,11 @@ export const defaultMessages = {
   "bmesh.columnMenu.autosize": "Autosize column",
 
   // Group rows (react: group-row.tsx).
-  "bmesh.group.expand": "Expand group {label}",
-  "bmesh.group.collapse": "Collapse group {label}",
+  "bmesh.group.expand": "Show {label}",
+  "bmesh.group.collapse": "Hide {label}",
+  "bmesh.group.label": "{header}: {value}",
+  "bmesh.group.empty": "(empty)",
+  "bmesh.group.select": "Select the {count} items in {label}",
   "bmesh.group.itemCount": { one: "{count} item", other: "{count} items" },
 
   // Header cell and row actions (react: header-cell.tsx, actions-cell.tsx).

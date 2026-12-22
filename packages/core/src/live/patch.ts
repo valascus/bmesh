@@ -1,3 +1,4 @@
+import type { GroupUpdatePatch } from "../group-tree/group-tree";
 import type { Field } from "../columns/column-def";
 
 export type Patch<TRow> =
@@ -35,7 +36,13 @@ export type Patch<TRow> =
       fromIndex: number;
       /** Next index in the adapter-authoritative materialized view, or raw adapter order before any query is active. */
       toIndex: number;
-    };
+    }
+  /**
+   * New counts, aggregates or meta of one loaded group. Repaints that group row only: nothing
+   * collapses and nothing is requested. `rowCount: 0` removes the group. A group that is not loaded
+   * is ignored.
+   */
+  | GroupUpdatePatch<unknown>;
 
 export interface PatchObserver<TRow> {
   onPatches?: (patches: readonly Patch<TRow>[]) => void;
