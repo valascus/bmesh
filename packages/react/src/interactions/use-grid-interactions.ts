@@ -330,9 +330,10 @@ export const createGridInteractions = <TRow>(
   const rowKindOf = (target: FocusTarget): FocusRowKind => {
     if (target.kind === "header") return "header";
     if (target.kind === "control-row") return "control";
-    const kind = api.getRenderRow(target.rowId)?.kind as string | undefined;
-    if (kind === "group") return "group";
-    if (kind === "child") return "child";
+    const row = api.getRenderRow(target.rowId);
+    if (row?.kind === "group") return "group";
+    // A child-rows status row is a one-cell control row: Enter runs "Try again".
+    if (row?.kind === "child") return row.status === undefined ? "child" : "control";
     return "data";
   };
 
@@ -506,12 +507,21 @@ export const createGridInteractions = <TRow>(
         if (target.kind === "cell") api.toggleGroup(target.rowId);
         return;
       case "focus-parent-group": {
-        const parentId = target.kind === "cell" ? api._parentGroupId(target.rowId) : undefined;
+        const line = target.kind === "cell" ? api.getRenderRow(target.rowId) : undefined;
+        const parentId =
+          line?.kind === "child"
+            ? line.parentRowId
+            : target.kind === "cell"
+              ? api._parentGroupId(target.rowId)
+              : undefined;
         if (parentId === undefined || target.kind !== "cell") return;
         focus.moveTo({ ...target, rowId: parentId });
         api._notifyRowFocus(parentId, "keyboard");
         return;
       }
+      case "toggle-children":
+        if (target.kind === "cell") api.toggleChildren(target.rowId);
+        return;
       case "toggle-detail":
         if (target.kind === "cell") {
           (api as DetailInteractionApi<TRow>).toggleDetail?.(target.rowId);
@@ -664,17 +674,21 @@ export const createGridInteractions = <TRow>(
             ? editSeamsOf(api).canEdit(target.rowId, target.columnId)
             : false,
         innerControls: cellElement?.querySelectorAll(INNER_CONTROL).length ?? 0,
+        treeToggle: cellElement?.querySelector("[data-bmesh-tree-toggle]") != null,
         expanded:
-          renderRow?.kind === "group"
+          renderRow?.kind === "data" && renderRow.tree !== undefined
+            ? renderRow.tree.expanded
+            : renderRow?.kind === "group"
             ? renderRow.expanded
             : target.kind === "cell"
               ? isDetailExpanded(api, target.rowId)
               : false,
         hasDetail: optionsRef.current.hasDetailRows === true,
         hasParentGroup:
-          rowKind === "group" &&
-          target.kind === "cell" &&
-          api._parentGroupId(target.rowId) !== undefined,
+          (rowKind === "child" && cellElement?.closest(".bmesh-tree-cell") != null) ||
+          (rowKind === "group" &&
+            target.kind === "cell" &&
+            api._parentGroupId(target.rowId) !== undefined),
         escape: policy().escape,
         composing: event.isComposing === true,
       },

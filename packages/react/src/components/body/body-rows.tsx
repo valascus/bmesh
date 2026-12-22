@@ -26,6 +26,8 @@ import type { RowAria } from "../../rendering/row-composer";
 import { gridSourceOf, type GridSelectorState, type StructureView } from "../../store/grid-source";
 import type { BMeshSlots, DetailRendererContext } from "../../types/bmesh-props";
 import { DetailRow } from "../detail-row";
+import { ChildStatusRow } from "./child-rows";
+import { columnTypeOf } from "./custom-cell";
 import { createGroupRowEnv, GroupRow } from "../group-row";
 import {
   mainPrefixOf,
@@ -52,6 +54,7 @@ export interface BodyRowsProps<TRow = unknown> {
   actionsDisplayMax?: number | undefined;
   requestConfirm?: BMeshSlots<TRow>["requestConfirm"] | undefined;
   renderGroupRow?: BMeshSlots<TRow>["renderGroupRow"] | undefined;
+  renderChildRowsStatus?: BMeshSlots<TRow>["renderChildRowsStatus"] | undefined;
 }
 
 /** Load state of an expanded group's children, read off the row below it in the window. */
@@ -114,6 +117,7 @@ const BodyRowsImpl = <TRow,>({
   actionsDisplayMax,
   requestConfirm,
   renderGroupRow,
+  renderChildRowsStatus,
 }: BodyRowsProps<TRow>) => {
   // Reads the live viewport during render (visible-first slices); must not be memoised.
   "use no memo";
@@ -138,9 +142,18 @@ const BodyRowsImpl = <TRow,>({
   const fitProbeRef = useRef<HTMLDivElement>(null);
   const { rows, firstIndex, startOffset } = structure;
   const { rowHeight, pinnedTopCount } = env;
+  const childRows = api._childRowCount?.() !== undefined;
   const isTreegrid =
+    childRows ||
     resolveGridRole({ hasDetailRows: renderDetail !== undefined, grouped: tree.grouped }) ===
-    "treegrid";
+      "treegrid";
+  const allColumns = [...layout.visibleStart, ...layout.visibleMain, ...layout.visibleEnd];
+  const treeColumnId = childRows
+    ? allColumns.find((column) => {
+        const type = columnTypeOf(column);
+        return type !== "selection" && type !== "actions";
+      })?.id
+    : undefined;
 
   const rowMetrics = useMemo(
     () =>
@@ -161,7 +174,8 @@ const BodyRowsImpl = <TRow,>({
   const ariaById = useMemo(() => {
     const map = new Map<string, RowAria>();
     rows.forEach((row, index) => {
-      if (row.kind !== "data" || row.rowId === undefined) return;
+      if (row.kind !== "data" && (row.kind !== "child" || row.row === undefined)) return;
+      if (row.rowId === undefined) return;
       const absoluteIndex = firstIndex + index;
       map.set(row.rowId, {
         rowIndex: computeAriaRowIndex(absoluteIndex, pinnedTopCount),
@@ -169,7 +183,12 @@ const BodyRowsImpl = <TRow,>({
         level: isTreegrid ? (row.level ?? 0) + 1 : undefined,
         posInSet: isTreegrid ? row.posInSet : undefined,
         setSize: isTreegrid ? row.setSize : undefined,
-        expanded: renderDetail !== undefined ? expandedDetailParents.has(row.rowId) : undefined,
+        expanded:
+          row.kind === "data" && row.tree !== undefined
+            ? row.tree.expanded
+            : row.kind === "data" && renderDetail !== undefined
+              ? expandedDetailParents.has(row.rowId)
+              : undefined,
       });
     });
     return map;
@@ -206,6 +225,7 @@ const BodyRowsImpl = <TRow,>({
       requestConfirm,
       rowRegistry,
       fit,
+      treeColumnId,
       // Read lazily: structural aria reaches mounted rows through the layout effect below.
       ariaOf: (rowId) => ariaRef.current.get(rowId),
     }),
@@ -226,6 +246,7 @@ const BodyRowsImpl = <TRow,>({
       requestConfirm,
       rowRegistry,
       fit,
+      treeColumnId,
     ],
   );
 
@@ -296,7 +317,7 @@ const BodyRowsImpl = <TRow,>({
   let entering = 0;
   for (const row of rows) {
     if (
-      (row.kind === "data" || row.kind === "group") &&
+      (row.kind === "data" || row.kind === "group" || row.kind === "child") &&
       row.rowId !== undefined &&
       !seen.has(row.rowId)
     )
@@ -377,6 +398,25 @@ const BodyRowsImpl = <TRow,>({
         />
       );
     }
+    if (row.kind === "child" && row.status !== undefined) {
+      return (
+        <ChildStatusRow
+          key={row.rowId}
+          api={api}
+          rowId={row.rowId}
+          parentId={row.parentRowId}
+          status={row.status}
+          level={row.level}
+          ariaRowIndex={computeAriaRowIndex(absoluteIndex, pinnedTopCount)}
+          columnId={allColumns[0]?.id}
+          colSpan={allColumns.length}
+          style={{ height, transform: `translateY(${top}px)` }}
+          locale={env.locale}
+          messages={env.messages}
+          render={renderChildRowsStatus}
+        />
+      );
+    }
     if (row.kind === "placeholder") {
       // Not a loaded row (INV-15): it holds the place, outside the accessibility tree.
       return (
@@ -402,6 +442,7 @@ const BodyRowsImpl = <TRow,>({
         height={height}
         columnLayoutVersion={structure.columnLayoutVersion}
         columnWindow={filled ? columnWindowTuple : partialWindow}
+        tree={row.kind === "child" ? "line" : row.tree}
       />
     );
   });

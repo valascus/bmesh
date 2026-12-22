@@ -514,7 +514,11 @@ const Grid = <TRow,>({
   // display has an unknown size.
   const selectAriaTotal = useCallback(
     (snapshot: GridSnapshot<TRow>): number | undefined => {
-      if ((api.getState().groupBy?.length ?? 0) === 0) return snapshot.totalCount;
+      if ((api.getState().groupBy?.length ?? 0) === 0) {
+        const lines = api._childRowCount?.() ?? 0;
+        const total = snapshot.totalCount;
+        return lines < 0 || total === undefined ? undefined : total + lines;
+      }
       const size = api._groupedRowCount();
       return size < 0 ? undefined : size;
     },
@@ -534,7 +538,8 @@ const Grid = <TRow,>({
   );
   // Role from the stable row model: grouping or detail rows make a treegrid.
   const role = resolveGridRole({
-    hasDetailRows,
+    // Child rows expand like detail rows.
+    hasDetailRows: hasDetailRows || api._childRowCount?.() !== undefined,
     grouped: (api.getState().groupBy?.length ?? 0) > 0,
   });
 
@@ -677,6 +682,7 @@ const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
         actionsDisplayMax={props.actionsDisplayMax}
         requestConfirm={props.requestConfirm}
         renderGroupRow={props.renderGroupRow}
+        renderChildRowsStatus={props.renderChildRowsStatus}
       />
       {chrome.pinnedBottomCount > 0 ? (
         <ConnectedPinnedRowPanel api={api} position="bottom" prefetchColumns={bodyPrefetch} />

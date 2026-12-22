@@ -5,6 +5,8 @@ import { isTruncateColumn } from "../../interactions/truncation-tooltip";
 import { FITS_ATTR, type CellFit } from "../../rendering/cell-fit";
 import type { BodyContextValue } from "./virtual-row";
 import { columnTypeOf, CustomCell, FLASH_DURATION_MS, isComponentColumn } from "./custom-cell";
+import { renderChevron } from "./child-rows";
+import type { TreeInfo } from "@bmesh/core";
 
 export { FLASH_DURATION_MS } from "./custom-cell";
 
@@ -25,6 +27,8 @@ export const renderPaneCells = <TRow,>(
   pane: "start" | "main" | "end",
   columns: readonly NormalizedColumn<TRow>[],
   mainFirstIndex: number = ctx.layoutColumns.mainFirstIndex,
+  /** Set on a parent row; `"line"` on a child row. */
+  tree?: TreeInfo | "line",
 ): ReactNode[] => {
   const { layoutColumns } = ctx;
   const startCount = layoutColumns.start.length;
@@ -41,6 +45,30 @@ export const renderPaneCells = <TRow,>(
           { insetInlineStart: ctx.offsets[column.id] ?? 0, inlineSize: ctx.widths[column.id] }
         : // Pinned panes are flex rows: each cell carries its column width, like the header's.
           { inlineSize: ctx.widths[column.id] };
+    const type = columnTypeOf(column);
+    // A child row has no checkbox and no actions.
+    if (tree === "line" && (type === "selection" || type === "actions")) {
+      return (
+        <div
+          key={column.id}
+          role="gridcell"
+          aria-colindex={ariaColIndex}
+          className="bmesh-cell"
+          style={style}
+          data-bmesh-column-id={column.id}
+        />
+      );
+    }
+    const isTreeCell = column.id === ctx.treeColumnId;
+    const chevron = isTreeCell
+      ? renderChevron({
+          api: ctx.api,
+          rowId,
+          tree,
+          locale: ctx.locale,
+          messages: ctx.messages,
+        })
+      : null;
     if (isComponentColumn(column, ctx.registry)) {
       const cell = (
         <CustomCell
@@ -61,12 +89,39 @@ export const renderPaneCells = <TRow,>(
       );
       // Component cells keep a positioner in the main pane, so a column move/resize re-positions
       // them without re-rendering the app renderer. Host cells are positioned directly.
-      return pane === "main" ? (
-        <div key={column.id} className="bmesh-cell-positioner" style={style}>
+      return pane === "main" || isTreeCell ? (
+        <div
+          key={column.id}
+          className={isTreeCell ? "bmesh-cell-positioner bmesh-tree-cell" : "bmesh-cell-positioner"}
+          style={style}
+        >
+          {chevron}
           {cell}
         </div>
       ) : (
         cell
+      );
+    }
+    if (isTreeCell) {
+      // The row writes the text into the inner element, beside the chevron.
+      return (
+        <div
+          key={column.id}
+          role="gridcell"
+          aria-colindex={ariaColIndex}
+          className="bmesh-cell bmesh-tree-cell"
+          style={style}
+          data-bmesh-column-id={column.id}
+          data-bmesh-column-type={type}
+        >
+          {chevron}
+          <span
+            className="bmesh-tree-text"
+            data-bmesh-text-of={column.id}
+            data-bmesh-truncate={isTruncateColumn(column) ? "" : undefined}
+            data-bmesh-host-text="styled"
+          />
+        </div>
       );
     }
     return (
@@ -77,7 +132,7 @@ export const renderPaneCells = <TRow,>(
         className="bmesh-cell"
         style={style}
         data-bmesh-column-id={column.id}
-        data-bmesh-column-type={columnTypeOf(column)}
+        data-bmesh-column-type={type}
         data-bmesh-truncate={isTruncateColumn(column) ? "" : undefined}
         data-bmesh-host-text=""
       />
@@ -168,7 +223,9 @@ export const createHostCellWriter = <TRow,>(
       const nested = row.querySelector("[data-bmesh-row-id]") !== null;
       for (const element of row.querySelectorAll<HTMLElement>(`[${HOST_TEXT_ATTR}]`)) {
         if (nested && element.closest("[data-bmesh-row-id]") !== row) continue;
-        const columnId = element.getAttribute("data-bmesh-column-id");
+        const columnId =
+          element.getAttribute("data-bmesh-column-id") ??
+          element.getAttribute("data-bmesh-text-of");
         if (columnId === null) continue;
         const existing = cells.get(columnId);
         if (existing !== undefined && existing.element === element) {

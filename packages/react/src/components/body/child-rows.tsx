@@ -1,0 +1,117 @@
+/**
+ * Child (tree) rows (master plan §8.7, R-PRO-28): the chevron cell of the tree column and the one
+ * status row standing for lines that are loading, failed or absent.
+ */
+import type { CSSProperties, ReactNode } from "react";
+import { formatMessage, type BMeshMessages, type GridApi, type TreeInfo } from "@bmesh/core";
+import type { BMeshSlots } from "../../types/bmesh-props";
+
+export interface TreeCellInput<TRow> {
+  readonly api: GridApi<TRow>;
+  readonly rowId: string;
+  /** Set on a parent row; `"line"` on a child row. */
+  readonly tree: TreeInfo | "line" | undefined;
+  readonly locale: string | undefined;
+  readonly messages: BMeshMessages | undefined;
+}
+
+export const renderChevron = <TRow,>({
+  api,
+  rowId,
+  tree,
+  locale,
+  messages,
+}: TreeCellInput<TRow>): ReactNode => {
+  if (tree === "line") return null;
+  if (tree === undefined) return <span className="bmesh-tree-spacer" />;
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      className="bmesh-tree-toggle"
+      data-bmesh-group-toggle=""
+      data-bmesh-tree-toggle=""
+      aria-expanded={tree.expanded}
+      aria-label={formatMessage(
+        messages,
+        tree.expanded ? "bmesh.tree.hide" : "bmesh.tree.show",
+        locale ?? "en-US",
+        { count: tree.count, label: rowId },
+      )}
+      onClick={() => void api.toggleChildren(rowId)}
+    >
+      <span aria-hidden="true">{tree.expanded ? "▾" : "▸"}</span>
+    </button>
+  );
+};
+
+export interface ChildStatusRowProps<TRow> {
+  readonly api: GridApi<TRow>;
+  readonly rowId: string;
+  readonly parentId: string;
+  readonly status: "loading" | "error" | "empty";
+  readonly level: number;
+  readonly ariaRowIndex: number;
+  readonly columnId: string | undefined;
+  readonly colSpan: number;
+  readonly style: CSSProperties;
+  readonly locale: string | undefined;
+  readonly messages: BMeshMessages | undefined;
+  readonly render: BMeshSlots<TRow>["renderChildRowsStatus"] | undefined;
+}
+
+export const ChildStatusRow = <TRow,>({
+  api,
+  rowId,
+  parentId,
+  status,
+  level,
+  ariaRowIndex,
+  columnId,
+  colSpan,
+  style,
+  locale,
+  messages,
+  render,
+}: ChildStatusRowProps<TRow>) => {
+  const text = (key: Parameters<typeof formatMessage>[1]) =>
+    formatMessage(messages, key, locale ?? "en-US");
+  const retry = () => api.retryChildren(parentId);
+  return (
+    <div className="bmesh-row-positioner" style={style}>
+      <div
+        role="row"
+        tabIndex={-1}
+        aria-rowindex={ariaRowIndex}
+        aria-level={level + 1}
+        aria-busy={status === "loading" ? true : undefined}
+        data-bmesh-row-id={rowId}
+        data-bmesh-child-status={status}
+        className="bmesh-row bmesh-child-row"
+      >
+        <div
+          role="gridcell"
+          tabIndex={-1}
+          aria-colindex={1}
+          aria-colspan={colSpan}
+          className="bmesh-cell bmesh-child-status"
+          data-bmesh-group-cell=""
+          data-bmesh-column-id={columnId}
+        >
+          {render !== undefined && status !== "empty" ? (
+            render({ parentId, status, retry })
+          ) : status === "error" ? (
+            <>
+              <span role="alert">{text("bmesh.tree.error")}</span>
+              <button type="button" tabIndex={-1} onClick={retry}>
+                {text("bmesh.state.retry")}
+              </button>
+            </>
+          ) : (
+            text(status === "loading" ? "bmesh.tree.loading" : "bmesh.tree.empty")
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

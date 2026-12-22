@@ -1,5 +1,11 @@
 import { createContext, memo, useCallback, useContext, useLayoutEffect, useRef } from "react";
-import type { BMeshMessages, GridApi, NormalizedColumn, RowFormatConfig } from "@bmesh/core";
+import type {
+  BMeshMessages,
+  GridApi,
+  NormalizedColumn,
+  RowFormatConfig,
+  TreeInfo,
+} from "@bmesh/core";
 import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
 import type { RowElementMap } from "../../intent/row-element-map";
 import type { CellFit } from "../../rendering/cell-fit";
@@ -46,6 +52,8 @@ export interface BodyContextValue<TRow> {
   readonly actionsDisplayMax: number | undefined;
   readonly requestConfirm: BMeshSlots<TRow>["requestConfirm"] | undefined;
   readonly rowRegistry: Map<string, RowRegistration>;
+  /** The column holding the chevrons; unset without child rows. */
+  readonly treeColumnId: string | undefined;
   /** Decides which text cells need no overflow clip. */
   readonly fit: CellFit;
   /** Structural aria of a row id as of the current structure (undefined while unknown). */
@@ -67,6 +75,8 @@ export interface VirtualRowProps {
   readonly height: number;
   readonly columnLayoutVersion: number;
   readonly columnWindow: readonly [number, number];
+  /** Set on a parent row; `"line"` on a child row. */
+  readonly tree?: TreeInfo | "line" | undefined;
 }
 
 const NO_HIGHLIGHTS: ReadonlyMap<string, ReadonlySet<string>> = new Map();
@@ -84,6 +94,7 @@ const VirtualRowImpl = ({
   height,
   columnLayoutVersion,
   columnWindow,
+  tree,
 }: VirtualRowProps) => {
   const ctx = useBodyContext<unknown>();
   const { api, source, layoutColumns, rowMap } = ctx;
@@ -152,7 +163,7 @@ const VirtualRowImpl = ({
   useLayoutEffect(() => {
     writerRef.current?.sync({ widths: ctx.widths, height });
     composerRef.current?.refreshCells();
-  }, [api, rowId, height, columnLayoutVersion, columnWindow, ctx]);
+  }, [api, rowId, height, columnLayoutVersion, columnWindow, ctx, tree]);
 
   // Pointer, click, context-menu and focus handling are delegated on the Grid element
   // (P2 stream (c), `interactions/delegated-events.ts`).
@@ -173,10 +184,10 @@ const VirtualRowImpl = ({
         tabIndex={-1}
         data-bmesh-row-id={rowId}
         data-bmesh-row-format={ctx.rowFormat === undefined ? undefined : ""}
-        className="bmesh-row"
+        className={tree === "line" ? "bmesh-row bmesh-child-row" : "bmesh-row"}
       >
         <PinnedColumnPane side="start">
-          {renderPaneCells(ctx, rowId, "start", layoutColumns.start)}
+          {renderPaneCells(ctx, rowId, "start", layoutColumns.start, undefined, tree)}
         </PinnedColumnPane>
         <div className="bmesh-row-main">
           <div className="bmesh-row-inner" style={{ width: ctx.totalWidth }}>
@@ -186,11 +197,12 @@ const VirtualRowImpl = ({
               "main",
               mainColumns,
               layoutColumns.mainFirstIndex + sliceFrom,
+              tree,
             )}
           </div>
         </div>
         <PinnedColumnPane side="end">
-          {renderPaneCells(ctx, rowId, "end", layoutColumns.end)}
+          {renderPaneCells(ctx, rowId, "end", layoutColumns.end, undefined, tree)}
         </PinnedColumnPane>
       </div>
     </div>

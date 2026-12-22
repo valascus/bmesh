@@ -238,7 +238,15 @@ describe.each([
   it("T-TR-01 lines sit in the parent's slot of a grouped view", async () => {
     const src = source(latency, makeRows(30));
     const api = await open(src, {
-      initialState: { groupBy: [{ field: "region" }], expandedGroups: [] },
+      initialState: {
+        version: 3,
+        groupBy: [{ field: "region" }],
+        expandedGroups: [],
+        columns: {},
+        sort: [],
+        expandedDetail: [],
+        selection: { kind: "explicit", rowIds: [] },
+      } as never,
     });
     api.expandAllGroups();
     await until(() => rowOf(api, "p0") !== undefined);

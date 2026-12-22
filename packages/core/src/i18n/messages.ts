@@ -81,6 +81,11 @@ export const defaultMessages = {
   "bmesh.columnMenu.autosize": "Autosize column",
 
   // Group rows (react: group-row.tsx).
+  "bmesh.tree.show": "Show the {count} lines of {label}",
+  "bmesh.tree.hide": "Hide the {count} lines of {label}",
+  "bmesh.tree.loading": "Loading lines",
+  "bmesh.tree.error": "Lines could not be loaded",
+  "bmesh.tree.empty": "No lines",
   "bmesh.group.expand": "Show {label}",
   "bmesh.group.collapse": "Hide {label}",
   "bmesh.group.label": "{header}: {value}",
