@@ -562,7 +562,9 @@ export const createEditSession = <TRow>(
     const { saved, rowId, columnId } = cell;
     if (saved === undefined) return;
     const row = api.getRow(rowId);
-    const isCovered = row !== undefined && cell.rules.same(valueIn(cell, row), saved.value);
+    // While a query loads, rows can be on screen that are not loaded any more.
+    const isCovered =
+      row === undefined ? isAtRest() : cell.rules.same(valueIn(cell, row), saved.value);
     if (isCovered === saved.isCovered) return;
     saved.isCovered = isCovered;
     changed(rowId, columnId);
@@ -582,7 +584,8 @@ export const createEditSession = <TRow>(
       kind: "row-update",
       rowId,
       row,
-      previousRow: ledger.latest(rowId) ?? row,
+      // What the grid has: it reads from the difference which fields changed (counts, matches).
+      previousRow: api.getRow(rowId) ?? row,
     };
     if (isGrouped()) {
       waiting.push(patch);

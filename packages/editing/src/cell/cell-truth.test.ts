@@ -8,6 +8,7 @@ import {
   createGrid,
   gridError,
   InMemoryAdapter,
+  materialiseSelection,
   Operator,
   type GetRowsResult,
   type GroupChildrenRequest,
@@ -443,21 +444,143 @@ describe("hold in a grouped view", () => {
   });
 });
 
-describe("hold and selection", () => {
-  it("T-ED-15 select all with a held row that left the filter: the count is what a bulk action gets", async () => {
-    const h = await mountCells({ rows: 5 });
-    h.api.setFilter({
-      kind: "predicate",
-      predicate: { field: "status", op: Operator.Eq, value: "open" },
-    } as never);
+describe("hold", () => {
+  const onlyOpen = {
+    kind: "predicate",
+    predicate: { field: "status", op: Operator.Eq, value: "open" },
+  } as never;
+  const ids = (h: H): readonly string[] => h.api.getSnapshot().rowIdByIndex;
+  const openOnServer = (h: H): string[] =>
+    h.server.rows.filter(({ status }) => status === "open").map(({ id }) => id);
+
+  it("T-ED-15 a row that left the filter stays, says so, and leaves with the next refresh", async () => {
+    for (const live of [false, true]) {
+      const h = await mountCells({ rows: 5, live });
+      h.api.setFilter(onlyOpen);
+      await h.settle();
+      h.requests.length = 0;
+      save(h, "r1", "status", "matched");
+      h.saves[0]!.answer(h.saves[0]!.handle());
+      await h.settle();
+      expect(ids(h)).toEqual(["r0", "r1", "r2", "r3", "r4"]);
+      expect(h.api.getRow("r1")?.status).toBe("matched");
+      expect(h.requests).toHaveLength(0);
+      expect(h.session.getView().marks).toMatchObject([
+        { rowId: "r1", phase: "outside", text: "matched" },
+      ]);
+      expect(h.said.at(-1)).toBe("Saved. Item no longer matches the filter");
+      // Nothing is left to do for the user.
+      expect(h.session.getEditing()).toEqual([]);
+      expect(h.session.isDirty("r1")).toBe(false);
+
+      if (live) {
+        const before = h.server.rows[1]!;
+        const row = { ...before, status: "open" };
+        h.server.rows[1] = row;
+        h.emit([{ kind: "row-update", rowId: "r1", row, previousRow: before }]);
+        await h.settle();
+        expect(h.session.getView().marks).toEqual([]); // it matches again
+        continue;
+      }
+      h.api.refresh();
+      await h.settle();
+      expect(ids(h)).toEqual(["r0", "r2", "r3", "r4"]);
+      expect(h.session.getView().marks).toEqual([]);
+    }
+  });
+
+  it("T-ED-15 select all with such a row: marks, count and rows for an action are the server's", async () => {
+    for (const live of [false, true]) {
+      for (const isSelectedFirst of [false, true]) {
+        const h = await mountCells({ rows: 5, live });
+        h.api.setFilter(onlyOpen);
+        await h.settle();
+        if (isSelectedFirst) h.api.selectAllMatching();
+        save(h, "r1", "status", "matched");
+        h.saves[0]!.answer(h.saves[0]!.handle());
+        await h.settle();
+        if (!isSelectedFirst) h.api.selectAllMatching();
+        // Until the server was asked the count is honest about it, or right already.
+        const early = h.api.getSelectionCount();
+        expect(early).not.toEqual({ value: 5, precision: "exact" });
+        const before = h.requests.length;
+        h.scheduler.advance(1_000); // the selection asks once things are quiet
+        await h.settle();
+        expect(h.requests.length - before).toBeLessThanOrEqual(1); // `aux:matches`
+        const expected = openOnServer(h);
+        expect(ids(h).filter((id) => h.api.isRowSelected(id))).toEqual(expected);
+        expect(h.api.getSelectionCount()).toEqual({ value: 4, precision: "exact" });
+        const taken = await materialiseSelection(h.api, { limit: 100 });
+        expect(taken).toMatchObject({ status: "ok" });
+        expect((taken as unknown as { rows: Item[] }).rows.map(({ id }) => id)).toEqual(expected);
+        expect(ids(h)).toContain("r1"); // and it is still there
+      }
+    }
+  });
+});
+
+describe("the requests of one save in a grouped view", () => {
+  const start = async (live: boolean): Promise<H> => {
+    const h = await mountCells({ rows: 6, live });
+    h.server.stream = false;
+    h.server.rows = h.server.rows.map((row, i) => (i > 3 ? { ...row, status: "matched" } : row));
+    h.api.setGroupBy([{ field: "status" }] as never);
+    h.api.setSort([{ field: "amount", direction: "asc" }]);
+    h.api.expandAllGroups();
     await h.settle();
-    h.edit("r0", "status", "matched");
-    void h.session.commit("enter");
+    h.grouped.length = 0;
+    return h;
+  };
+  const order = (h: H): string[] =>
+    h.api.getSnapshot().rows.flatMap((row) => (row.kind === "data" ? [row.rowId] : []));
+  const echo = (h: H, row: Item, before: Item): void =>
+    h.emit([{ kind: "row-update", rowId: row.id, row, previousRow: before }]);
+
+  it("T-ED-11 the list of groups once and each open group once, whatever the field and the echo", async () => {
+    for (const [field, value] of [
+      ["name", "x"], // the query does not use it: core reads all the same
+      ["amount", "90"],
+      ["status", "matched"],
+    ] as const) {
+      for (const echoed of ["never", "before the answer", "after the answer"]) {
+        const h = await start(echoed !== "never");
+        const before = h.server.rows[0]!;
+        save(h, "r0", field, value);
+        const row = h.saves[0]!.handle();
+        if (echoed === "before the answer") echo(h, row, before);
+        await h.settle();
+        expect(h.grouped).toEqual([]);
+        h.saves[0]!.answer(row);
+        await h.settle();
+        if (echoed === "after the answer") echo(h, row, before);
+        await h.settle();
+        expect({ field, echoed, asked: h.grouped }).toEqual({
+          field,
+          echoed,
+          asked: ["top", "invalidate", "invalidate"],
+        });
+        expect(h.api.getRow("r0")?.[field]).toBe(value);
+      }
+    }
+  });
+
+  it("T-ED-15 nothing moves for a field that the query does not use, nor under an open editor", async () => {
+    const h = await start(false);
+    const before = order(h);
+    save(h, "r0", "name", "zzz");
     h.saves[0]!.answer(h.saves[0]!.handle());
     await h.settle();
-    h.api.selectAllMatching(); // the scope is the filter: the server applies it to 4 rows
-    const matching = h.server.rows.filter(({ status }) => status === "open").length;
-    expect(h.api.getSnapshot().totalCount).toBe(matching);
+    expect(order(h)).toEqual(before);
+
+    h.edit("r0", "amount", "90");
+    void h.session.commitAndMove(1);
+    h.saves[0]!.answer(h.saves[0]!.handle());
+    await h.settle();
+    expect(h.session.getView().editor?.columnId).toBe("due");
+    expect(order(h)).toEqual(before);
+    h.session.cancel();
+    await h.settle();
+    expect(order(h)).not.toEqual(before); // `hold` ends with the editor here
   });
 });
 
