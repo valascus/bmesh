@@ -511,7 +511,7 @@ describe("hold", () => {
         expect(ids(h).filter((id) => h.api.isRowSelected(id))).toEqual(expected);
         expect(h.api.getSelectionCount()).toEqual({ value: 4, precision: "exact" });
         const taken = await materialiseSelection(h.api, { limit: 100 });
-        expect(taken).toMatchObject({ status: "ok" });
+        expect(taken).toMatchObject({ status: "ready" });
         expect((taken as unknown as { rows: Item[] }).rows.map(({ id }) => id)).toEqual(expected);
         expect(ids(h)).toContain("r1"); // and it is still there
       }

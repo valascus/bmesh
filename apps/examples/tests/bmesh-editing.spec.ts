@@ -151,6 +151,17 @@ test("T-ED-07 an editor that is scrolled away, both ways, keeps its text and get
   await viewport.evaluate((element) => (element.scrollLeft = 0));
   await expect(editor(page)).toHaveValue("77");
   await expect(editor(page)).toBeFocused();
+  // The editor's cell is the grid's one tab stop again (INV-12).
+  const stops = (): Promise<string[]> =>
+    page
+      .locator("[data-bmesh-root]")
+      .evaluate((grid) =>
+        [...grid.querySelectorAll<HTMLElement>("a[href],button,input,select,textarea,[tabindex]")]
+          .filter((element) => element.tabIndex >= 0)
+          .map((element) => element.closest("[data-bmesh-column-id]")?.textContent ?? "?"),
+      );
+  await expect.poll(async () => (await stops()).length).toBe(1);
+  await expect(cell(page, 2, "amount")).toHaveAttribute("tabindex", "0");
   await page.keyboard.type("8");
   await page.keyboard.press("Enter");
   await expect(cell(page, 2, "amount")).toHaveAccessibleName(/^£778\.00/);

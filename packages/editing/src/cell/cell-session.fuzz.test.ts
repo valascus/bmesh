@@ -17,6 +17,8 @@ import { mountCells, type CellHarness, type Item, type PendingSave } from "./cel
 
 const RUNS = Number(process.env.BMESH_EDIT_RUNS ?? 400);
 const ONE = process.env.BMESH_EDIT_SEED;
+/** `BMESH_EDIT_FROM=20001` starts there, for seeds that nobody has run yet. */
+const FROM = Number(process.env.BMESH_EDIT_FROM ?? 1);
 /** `BMESH_EDIT_TRACE=r1.amount` logs that cell after every step. */
 const TRACE = process.env.BMESH_EDIT_TRACE;
 const STEPS = 70;
@@ -765,7 +767,7 @@ describe("T-ED-13 random edits, answers, patches and views against a model", () 
     it(`after every step an unmarked cell is the server's (${live ? "live" : "polled"})`, async () => {
       const seeds =
         ONE === undefined
-          ? [...FOUND, ...Array.from({ length: RUNS }, (_, i) => i + 1)]
+          ? [...FOUND, ...Array.from({ length: RUNS }, (_, i) => FROM + i)]
           : [Number(ONE)];
       for (const seed of seeds) expect(await run(seed, live)).toEqual([]);
     }, 180_000);

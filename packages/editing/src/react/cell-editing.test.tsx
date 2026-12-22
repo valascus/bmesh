@@ -216,6 +216,48 @@ describe("CellEditing", () => {
     expect(h.saves).toHaveLength(0);
   });
 
+  it("T-ED-01 an editor that comes after the first render works, also under StrictMode and after setAdapter", async () => {
+    const h = await mountCells({ rows: 3, attach: false });
+    const grid = (withEditor: boolean): ReactElement => (
+      <StrictMode>
+        <BMesh
+          api={h.api}
+          aria-label="Items"
+          overlay={withEditor ? <CellEditing<Item> session={h.session} /> : null}
+        />
+      </StrictMode>
+    );
+    const view = render(grid(false));
+    const settled = async (): Promise<void> => {
+      await act(() => h.settle());
+      await frame();
+    };
+    await settled();
+    open("r0", "amount");
+    expect(input()).toBeNull(); // nobody edits here yet
+    view.rerender(grid(true));
+    await settled();
+    open("r0", "amount");
+    expect(document.activeElement).toBe(input());
+    fireEvent.keyDown(input(), { key: "Escape" });
+
+    act(() => void h.api.setAdapter(h.nextAdapter()));
+    await settled();
+    await eventually(() => expect(cell("r1", "amount")).not.toBeNull());
+    fireEvent.dblClick(cell("r1", "amount"));
+    expect(document.activeElement).toBe(input());
+    fireEvent.input(input(), { target: { value: "5" } });
+    view.rerender(grid(false)); // taken away: the text stays with the session
+    await settled();
+    expect(input()).toBeNull();
+    view.rerender(grid(true));
+    await settled();
+    await eventually(() =>
+      expect(cell("r1", "amount").getAttribute("aria-label")).toBe("5, Not saved yet"),
+    );
+    expect(h.saves).toHaveLength(0);
+  });
+
   it("T-ED-18 a live delete of the edited row closes the editor and leaves the focus in the grid", async () => {
     const h = await mount({ rows: 3, live: true });
     open("r1", "amount");
