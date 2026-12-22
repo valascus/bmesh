@@ -1,0 +1,167 @@
+/** Reproductions of the last review of P5: counts, and views kept in the cache. */
+import { describe, expect, it } from "vitest";
+import { ok } from "../adapter/errors";
+import { getChildRowId } from "../grid/render-row";
+import { childRows } from "../rows/child-rows";
+import { materialiseSelection } from "./materialise";
+import { byCcy, ccyKey, eq, groupId, ids, makeRows, setup, type Row } from "./selection-server.harness";
+import { selectRange } from "./range-resolver";
+import { toggleGroupSelection } from "./group-selection";
+import { scopedSelection } from "./selection-store";
+
+type Server = ReturnType<typeof setup>;
+/** The row gets another value on the server, and a patch says so. */
+const update = (t: Server, id: string, values: Partial<Row>, kind: "row-update" | "cell-update") => {
+  const before = t.rows().find((r) => r.id === id)!;
+  t.change(id, values);
+  if (kind === "row-update") {
+    t.patch({ kind, rowId: id, row: { ...before, ...values }, previousRow: before });
+    return;
+  }
+  for (const [field, value] of Object.entries(values)) {
+    t.patch({
+      kind,
+      rowId: id,
+      field: field as "ccy",
+      value,
+      previousValue: before[field as keyof Row],
+    });
+  }
+};
+const read = async (t: Server) => {
+  const pending = materialiseSelection(t.grid, { limit: 5000 });
+  await t.drain();
+  const result = await pending;
+  if (result.status !== "ready") throw new Error(JSON.stringify(result));
+  return result.rows;
+};
+
+for (const kind of ["cell-update", "row-update"] as const) {
+  describe(`a ${kind} of the field that the filter names`, () => {
+    it("in the view: a count said to be exact is what the action gets", async () => {
+      const t = setup({}, undefined, makeRows(40));
+      await t.drain();
+      t.grid.setFilter(eq("ccy", "EUR"));
+      await t.drain();
+      t.grid.selectAllMatching();
+      update(t, "r1", { ccy: "GBP" }, kind);
+      await t.drain();
+      const { value, precision } = t.grid.getSelectionCount();
+      const rows = await read(t);
+      expect(precision === "exact" ? value : rows.length).toBe(rows.length);
+    });
+
+    it("while another filter is on: the kept view does not count the row", async () => {
+      const t = setup({}, undefined, makeRows(40));
+      await t.drain();
+      t.grid.setFilter(eq("ccy", "EUR"));
+      await t.drain();
+      t.grid.setFilter(undefined);
+      await t.drain();
+      update(t, "r1", { ccy: "GBP" }, kind);
+      await t.drain();
+      t.grid.setFilter(eq("ccy", "EUR"));
+      await t.drain();
+      const shown = t.grid.getSnapshot().rows.map((r) => r.rowId);
+      t.grid.selectAllMatching();
+      await t.drain();
+      const { value, precision } = t.grid.getSelectionCount();
+      const rows = await read(t);
+      expect({ shown: shown.includes("r1"), count: precision === "exact" ? value : 9 }).toEqual({
+        shown: false,
+        count: rows.length,
+      });
+    });
+  });
+}
+
+describe("a query change that is undone before its answer", () => {
+  for (const kind of ["cell-update", "row-update"] as const) {
+    it(`a ${kind} meanwhile: a count said to be exact is what the action gets`, async () => {
+      const t = setup({}, undefined, makeRows(40));
+      await t.drain();
+      t.grid.setFilter(eq("ccy", "EUR"));
+      await t.drain();
+      t.hold("rows");
+      t.grid.setFilter(undefined);
+      await t.drain();
+      update(t, "r1", { ccy: "GBP" }, kind);
+      await t.drain();
+      t.grid.setFilter(eq("ccy", "EUR"));
+      await t.drain();
+      t.release("rows");
+      await t.drain();
+      t.grid.selectAllMatching();
+      await t.drain();
+      const { value, precision } = t.grid.getSelectionCount();
+      const rows = await read(t);
+      expect(precision === "exact" ? value : rows.length).toBe(rows.length);
+    });
+  }
+});
+
+describe("lines", () => {
+  const withLines = async () => {
+    const t = setup(
+      { childRows: childRows() },
+      (a) => ({
+        ...a,
+        childCount: () => 1,
+        getChildren: async (id) => ok([{ ...makeRows(1)[0]!, id: `line-${id}` }]),
+      }),
+      makeRows(8),
+    );
+    await t.drain();
+    return t;
+  };
+  it("the id of a line that is not on display is no row either (DV-05-22)", async () => {
+    const t = await withLines();
+    t.grid.selectRows(["r1", getChildRowId("r0", "line-r0")]);
+    expect(t.grid.getSelectionCount()).toEqual({ value: 1, precision: "exact" });
+  });
+  it("a range over open lines takes the rows only", async () => {
+    const t = await withLines();
+    t.grid.toggleChildren("r1");
+    t.grid.toggleChildren("r3");
+    await t.drain();
+    t.grid.selectRows(["r0"]);
+    void selectRange(t.grid, "r5");
+    await t.drain();
+    expect(ids(t.grid)).toEqual(["r0", "r1", "r2", "r3", "r4", "r5"]);
+  });
+  it("a right click on a line keeps the select-all", async () => {
+    const t = await withLines();
+    t.grid.toggleChildren("r1");
+    await t.drain();
+    t.grid.selectAllMatching();
+    // What `handleCellContextMenu` does on a row that is not selected.
+    const line = getChildRowId("r1", "line-r1");
+    if (!t.grid.isRowSelected(line)) t.grid.selectRows([line], { replace: true });
+    expect(t.grid.getSelectionCount().value).toBe(8);
+  });
+});
+
+describe("two in a row", () => {
+  it("T: groups ticked, a row unticked, a range over it, a move and a deletion: action = marks = count", async () => {
+    const t = setup({ prefetchRows: 0, selection: scopedSelection({ onQueryChange: "follow" }) }, undefined, makeRows(80));
+    await t.drain();
+    t.grid.setGroupBy(byCcy);
+    await t.drain();
+    t.grid.expandAllGroups();
+    await t.drain();
+    toggleGroupSelection(t.grid, groupId(t.grid, "EUR"));
+    const eur = t.grid.getSnapshot().rows.filter((r) => r.kind === "data").map((r) => r.rowId);
+    t.grid.deselectRows([eur[1]!]);
+    void selectRange(t.grid, eur[4]!);
+    await t.drain();
+    update(t, eur[2]!, { ccy: "JPY" }, "row-update");
+    await t.drain();
+    const rows = (await read(t)).map((r) => r.id).sort();
+    const marked = t.rows().map((r) => r.id).filter((id) => t.grid.isRowSelected(id)).sort();
+    expect(rows).toEqual(marked);
+    const { value, precision } = t.grid.getSelectionCount();
+    if (precision === "exact") expect(value).toBe(rows.length);
+  });
+});
+void ccyKey;
+void ids;
