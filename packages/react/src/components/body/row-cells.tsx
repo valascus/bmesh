@@ -105,6 +105,8 @@ export const renderPaneCells = <TRow,>(
 export interface StripTemplate {
   readonly cells: DocumentFragment;
   readonly columnIds: readonly string[];
+  /** Same object: same column offsets and widths, so cells already placed need no new geometry. */
+  readonly geometry: object;
 }
 
 /** The shared template of a pane slice (one per body context: layout, widths, window). */
@@ -136,7 +138,7 @@ export const stripTemplateOf = <TRow,>(
       cell.append(document.createTextNode(""));
       cells.append(cell);
     });
-    template = { cells, columnIds: columns.map((column) => column.id) };
+    template = { cells, columnIds: columns.map((column) => column.id), geometry: ctx.templates };
     ctx.templates.set(key, template);
   }
   return template;
@@ -152,10 +154,17 @@ const COLUMN_ID = "data-bmesh-column-id";
 const GEOMETRY_ATTRS = ["aria-colindex", "data-bmesh-column-type", "data-bmesh-truncate"];
 
 /**
- * Makes `strip` show the template's columns. A cell that stays keeps its element and, when only
- * the window or a width changed, its place, so DOM focus inside it survives (INV-12).
+ * Makes `strip` show the template's columns and visits every cell. A cell that stays keeps its
+ * element and, when only the window or a width changed, its place, so DOM focus inside it survives
+ * (INV-12). New cells are visited (text, attributes) before they enter the document, and enter it
+ * one run at a time: the column fill during a vertical scroll is one short commit.
  */
-const placeCells = (strip: Element, { cells, columnIds }: StripTemplate): void => {
+const placeCells = (
+  strip: Element,
+  { cells, columnIds, geometry }: StripTemplate,
+  previous: StripTemplate | undefined,
+  visit: (columnId: string, cell: HTMLElement) => void,
+): void => {
   const kept = new Map<string, HTMLElement>();
   for (const cell of [...strip.children] as HTMLElement[]) {
     const id = cell.getAttribute(COLUMN_ID)!;
@@ -163,22 +172,36 @@ const placeCells = (strip: Element, { cells, columnIds }: StripTemplate): void =
     else cell.remove();
   }
   let at = strip.firstElementChild;
-  for (const source of cells.children as Iterable<Element> as Iterable<HTMLElement>) {
-    const cell = kept.get(source.getAttribute(COLUMN_ID)!);
-    if (cell === undefined) {
-      strip.insertBefore(source.cloneNode(true), at);
-      continue;
+  let run: Node[] = [];
+  const flush = (): void => {
+    if (run.length > 0) at === null ? strip.append(...run) : at.before(...run);
+    run = [];
+  };
+  // A new row clones the whole strip at once.
+  const isNew = kept.size === 0;
+  const sources = isNew ? (cells.cloneNode(true) as DocumentFragment) : cells;
+  let source = sources.firstElementChild as HTMLElement | null;
+  for (const id of columnIds) {
+    const cell = kept.get(id) ?? (isNew ? source! : (source!.cloneNode(true) as HTMLElement));
+    if (!kept.has(id)) run.push(cell);
+    else {
+      if (previous?.geometry !== geometry) {
+        for (const name of GEOMETRY_ATTRS) {
+          const value = source!.getAttribute(name);
+          if (value === null) cell.removeAttribute(name);
+          else if (cell.getAttribute(name) !== value) cell.setAttribute(name, value);
+        }
+        cell.style.insetInlineStart = source!.style.insetInlineStart;
+        cell.style.inlineSize = source!.style.inlineSize;
+      }
+      flush();
+      if (cell === at) at = at.nextElementSibling;
+      else strip.insertBefore(cell, at);
     }
-    for (const name of GEOMETRY_ATTRS) {
-      const value = source.getAttribute(name);
-      if (value === null) cell.removeAttribute(name);
-      else if (cell.getAttribute(name) !== value) cell.setAttribute(name, value);
-    }
-    cell.style.insetInlineStart = source.style.insetInlineStart;
-    cell.style.inlineSize = source.style.inlineSize;
-    if (cell === at) at = at.nextElementSibling;
-    else strip.insertBefore(cell, at);
+    visit(id, cell);
+    source = source!.nextElementSibling as HTMLElement | null;
   }
+  flush();
 };
 
 interface HostCell {
@@ -290,19 +313,16 @@ export const createHostCellWriter = <TRow,>(
       };
       for (const { element: pane, template } of panes) {
         if (template !== undefined) {
-          // A new row's cells get their text and attributes before they enter the document.
-          const fresh =
-            pane.firstChild === null
-              ? (template.cells.cloneNode(true) as DocumentFragment)
-              : undefined;
-          if (fresh === undefined && placed.get(pane) !== template) placeCells(pane, template);
-          placed.set(pane, template);
-          let cell = (fresh ?? pane).firstElementChild;
-          for (const columnId of template.columnIds) {
-            visit(columnId, cell as HTMLElement);
-            cell = cell!.nextElementSibling;
+          const previous = placed.get(pane);
+          if (previous !== template) placeCells(pane, template, previous, visit);
+          else {
+            let cell = pane.firstElementChild;
+            for (const columnId of template.columnIds) {
+              visit(columnId, cell as HTMLElement);
+              cell = cell!.nextElementSibling;
+            }
           }
-          if (fresh !== undefined) pane.append(fresh);
+          placed.set(pane, template);
           continue;
         }
         const nested = pane.querySelector("[data-bmesh-row-id]") !== null;
