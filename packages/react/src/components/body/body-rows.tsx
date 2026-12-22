@@ -80,6 +80,8 @@ const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
  * the frame paints, so h-scroll never meets a missing column.
  */
 const FILL_DELAY_MS = 120;
+/** Without a scroll the fill waits no longer than this: live patches may never pause. */
+const FILL_LIMIT_MS = 1_000;
 const FILL_SLICE_ROWS = 3;
 const COLD_ROWS = 24;
 
@@ -329,6 +331,8 @@ const BodyRowsImpl = <TRow,>({
   /** The user is doing something: the fill waits until nothing happened for `FILL_DELAY_MS`. */
   const resting = useRef(false);
   const armFill = useRef<() => void>(undefined);
+  /** Since when rows wait for the fill at this scroll position. */
+  const waiting = useRef<{ readonly top: number; readonly since: number }>(undefined);
   const viewport = api.getSnapshot().viewport;
   const fullFirst = columnWindow.firstIndex;
   const fullLast = columnWindow.lastIndex;
@@ -506,12 +510,17 @@ const BodyRowsImpl = <TRow,>({
   // inside a scroll frame.
   useEffect(() => {
     if (!pending) {
+      waiting.current = undefined;
       // An answer without rows has no fill: the header still gets all its columns.
       if (env.noRows) startTransition(() => scrollX?.widen());
       return;
     }
     const canIdle = typeof requestIdleCallback === "function";
     if (!pendingCold && !canIdle) return;
+    if (waiting.current?.top !== viewport.scrollTop) {
+      waiting.current = { top: viewport.scrollTop, since: performance.now() };
+    }
+    const { since } = waiting.current;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let frame = 0;
     let idle = 0;
@@ -530,6 +539,10 @@ const BodyRowsImpl = <TRow,>({
     };
     const arm = () => {
       cancel();
+      if (performance.now() - since > FILL_LIMIT_MS) {
+        fill();
+        return;
+      }
       timer = setTimeout(
         () => {
           resting.current = false;

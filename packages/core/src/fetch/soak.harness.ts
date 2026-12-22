@@ -503,11 +503,13 @@ export const problems = (
   if (server.opened.size > 0) {
     const flat = (grid.getState().groupBy ?? []).length === 0;
     if (!loose && flat && config.count === "exact" && config.pagination === "offset") {
-      // A loaded parent that still has lines: those it was given, or the one status row.
+      // A loaded parent that still has lines: those it was given, with an error row below them when
+      // reading them again failed off display; or the one status row.
       const under = grid
         .getLoadedRowIds()
         .filter((id) => server.opened.has(id) && (grid.getRow(id)!.childCount ?? 0) > 0)
-        .reduce((n, id) => n + (grid.getChildRowsState(id)?.count || 1), 0);
+        .map((id) => grid.getChildRowsState(id))
+        .reduce((n, l) => n + ((l?.count ?? 0) + (l?.status === "error" ? 1 : 0) || 1), 0);
       const rows = want.filter((w) => w.kind === "data").length;
       const shown = grid._displayRows().size();
       if (shown !== rows + under) out.push(`size ${shown}, ${rows} rows and ${under} lines`);

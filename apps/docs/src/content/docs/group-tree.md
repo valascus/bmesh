@@ -61,7 +61,12 @@ lines stay cached (default 50).
 - A live patch that changes a parent's number of children reads its lines again. Any other patch does
   not: after a change that the count does not show, call `invalidateRow`. Lines cannot be patched.
 - A request that fails shows an error row, and is sent again only by `retryChildren` ("Try again"), a
-  refresh, or closing and opening the parent.
+  refresh, or closing and opening the parent. If the lines were on screen already they stay, with the
+  error row below them.
+- The ids of your lines may repeat ids of rows, or of lines of other parents. In the grid the `rowId`
+  of a line is therefore `getChildRowId(parentRowId, lineId)`: pass that to `getRow`, `focusCell` or
+  `scrollToRow`, and expect it in row events, in `renderCell` and in `data-bmesh-row-id`. For the id
+  that you gave the line, call `api.getRowId(row)` with its data.
 - Lines are `ChildRenderRow`s (`kind: "child"`) under the parent; a parent's data row has
   `tree: TreeInfo`. Lines are not selected, summed, counted or exported. They sit inside the
   parent's slot, so block ranges stay in server offsets and the row in view stays put.
