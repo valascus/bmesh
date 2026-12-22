@@ -73,17 +73,20 @@ After an operation of the user's own, call `api.refresh({ selection: "clear" })`
 ## What ends the waiting
 
 `refresh()`, `invalidate()`, a new sort, filter, search or grouping, `stop()` with `start()`, and
-`setAdapter()` read the rows again, so what waited is dropped. Nothing is lost and nothing is applied
-twice.
+`setAdapter()` read the rows again, so what waited is dropped once the answer is there. If a refresh
+fails, the list stays stale and the changes still wait. Rows that were deleted leave the selection.
 
 ## While changes wait
 
-- Rows on screen keep their place and values, whatever the server sends.
-- Scrolling to rows that are not loaded brings them as the server has them now. The list continues where
-  it was, also with new rows waiting on top.
+- Rows on screen keep their place and values, and the list its size, whatever the server sends.
+- Scrolling continues the list as it was, also with new rows waiting on top. Values without a waiting
+  change are the ones the server has now.
 - If an answer shows that the list changed without a message, the rows stay and the list becomes stale
   (`reason: "marked"`).
-- More than `maxPending` changes (5,000) become one invalidate.
+- After an invalidate, such an answer, or a structural change in a grouped view, the grid cannot tell
+  where rows belong. Loaded rows stay. Scrolling past them reads the rows on screen again as a newer
+  list, and the list stays stale until you apply.
+- More than `maxPending` changes (5,000) become one invalidate. The list still continues where it was.
 
 ## Switch the mode
 
