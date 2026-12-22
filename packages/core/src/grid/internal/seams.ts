@@ -15,7 +15,6 @@ import type {
   Range,
   SortClause,
 } from "../../adapter/query";
-import type { ColumnDef } from "../../columns/column-def";
 import type {
   DiagnosticsController,
   TrackedRequest,

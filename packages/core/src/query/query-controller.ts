@@ -146,6 +146,8 @@ export interface QueryControllerDeps<TRow> {
   isDestroyed(): boolean;
 }
 
+declare const process: { readonly env: Record<string, string | undefined> };
+
 const destroyedErr = (): AdapterResult<void> =>
   err(gridError("lifecycle", "Grid has been destroyed."));
 
@@ -329,7 +331,13 @@ export const createQueryController = <TRow>(
     const nextStoredColumnFilters = processed.value.columnFilters;
     const columnFiltersChanged = !columnFiltersEqual(nextStoredColumnFilters, base.columnFilters);
     const facetsChanged = fullKey(nextViewQuery) !== fullKey(base.viewQuery);
-    if (touchesFacet(input, base) && !facetsChanged && !columnFiltersChanged) {
+    if (
+      typeof process !== "undefined" &&
+      process.env.NODE_ENV !== "production" &&
+      touchesFacet(input, base) &&
+      !facetsChanged &&
+      !columnFiltersChanged
+    ) {
       ctx.diagnostics.warn({ kind: "no-op-query-change", queryKey: nextKey.value });
     }
     desiredState = {

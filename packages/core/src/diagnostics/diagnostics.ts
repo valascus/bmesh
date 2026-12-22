@@ -1,8 +1,8 @@
 // Diagnostics channel (master plan §7.4, D-3, R-NFR-13).
 //
 // `subscribe` is always on and costs nothing when nobody listens: events are only allocated when a
-// listener exists. Dev warnings are compiled out of production builds: `DEV` folds to `false` once a
-// bundler replaces `process.env.NODE_ENV` with "production", and every warning path is behind it.
+// listener exists. Dev warnings are compiled out of production builds: once a bundler replaces
+// `process.env.NODE_ENV` with "production", nothing creates the `DevWarnings` and it is dropped.
 
 import {
   FETCH_REASON_KINDS,
@@ -19,9 +19,6 @@ import {
 } from "./fetch-reason";
 
 declare const process: { readonly env: Record<string, string | undefined> };
-
-/** True outside production builds. Bundlers fold this to a constant. */
-export const DEV: boolean = typeof process !== "undefined" && process.env.NODE_ENV !== "production";
 
 /** One adapter request. The grid builds it; `reason` is required (INV-1). */
 export interface TrackedRequest {
@@ -126,6 +123,25 @@ export const createNoOpQueryChangeDetector = () => {
   };
 };
 
+/** Warning listeners and the detectors that feed them. Created outside production builds only. */
+const createDevWarnings = () => {
+  const listeners = new Set<WarningListener>();
+  const noOpQueryChange = createNoOpQueryChangeDetector();
+  const adapterChurn = createAdapterChurnDetector();
+  const warn = (warning: DevWarning | undefined): void => {
+    if (warning) for (const listener of listeners) listener(warning);
+  };
+  return {
+    listeners,
+    warn,
+    rowRequest(r: TrackedRequest): void {
+      if (r.scope === "root") warn(noOpQueryChange(r.reason, r.queryKey));
+    },
+    adapterSwap: (at: number): void => warn(adapterChurn(at)),
+    rebuild: (createdAt: number, at: number): void => warn(detectRapidRebuild(createdAt, at)),
+  };
+};
+
 // Duplicate-tracker states (values of `blocks`): a positive requestId = in flight;
 // RESIDENT = completed ok; EVICTED = aborted / errored / dropped / evicted.
 const RESIDENT = -1;
@@ -137,7 +153,11 @@ let gridSeq = 0;
 export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsController => {
   const gridId = opts.gridId ?? `grid-${++gridSeq}`;
   const listeners = new Set<DiagnosticListener>();
-  const warningListeners = new Set<WarningListener>();
+  let dev: ReturnType<typeof createDevWarnings> | undefined;
+  // Checked in place: bundlers fold the literal condition, not a constant that holds it.
+  if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
+    dev = createDevWarnings();
+  }
   const byReason = zeroByReason();
   let rowAndGroupRequests = 0;
   let auxRequests = 0;
@@ -148,16 +168,9 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
   let epochStart = 1;
   let epoch = 0;
   const blocks = new Map<string, number>();
-  const noOpQueryChange = createNoOpQueryChangeDetector();
-  const adapterChurn = createAdapterChurnDetector();
 
   const emit = (e: FetchDiagnostic | LifecycleDiagnostic): void => {
     for (const listener of listeners) listener(e);
-  };
-
-  const warn = (warning: DevWarning): void => {
-    if (!DEV) return;
-    for (const listener of warningListeners) listener(warning);
   };
 
   const fetchEvent = (
@@ -189,7 +202,8 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
       };
     },
     subscribeWarnings(listener) {
-      if (!DEV || disposed) return () => {};
+      if (!dev || disposed) return () => {};
+      const { listeners: warningListeners } = dev;
       warningListeners.add(listener);
       return () => {
         warningListeners.delete(listener);
@@ -225,16 +239,13 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
           state === RESIDENT ||
           (state !== undefined && state >= epochStart)
         ) {
-          if (DEV) warn({ kind: "duplicate-fetch", queryKey: r.queryKey, block: r.block });
+          dev?.warn({ kind: "duplicate-fetch", queryKey: r.queryKey, block: r.block });
         } else if (state !== undefined) {
           refetchAfterEviction += 1;
         }
         if (blocks.size >= MAX_TRACKED_BLOCKS) blocks.clear();
         blocks.set(r.dedupeKey, r.requestId);
-        if (DEV && r.scope === "root") {
-          const w = noOpQueryChange(r.reason, r.queryKey);
-          if (w) warn(w);
-        }
+        dev?.rowRequest(r);
       }
       if (listeners.size === 0) return;
       r.startedAt = now();
@@ -256,7 +267,7 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
     dispose() {
       disposed = true;
       listeners.clear();
-      warningListeners.clear();
+      dev?.listeners.clear();
     },
     epoch: () => epoch,
     bumpEpoch() {
@@ -268,17 +279,13 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
       if (listeners.size === 0) return;
       emit(event);
     },
-    warn,
+    warn: (warning) => dev?.warn(warning),
     noteAdapterSwap(at = now()) {
       if (listeners.size > 0) emit({ kind: "adapter-swapped", gridId });
-      if (!DEV) return;
-      const w = adapterChurn(at);
-      if (w) warn(w);
+      dev?.adapterSwap(at);
     },
     noteRebuild(createdAt, at = now()) {
-      if (!DEV) return;
-      const w = detectRapidRebuild(createdAt, at);
-      if (w) warn(w);
+      dev?.rebuild(createdAt, at);
     },
   };
 };
