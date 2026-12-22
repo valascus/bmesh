@@ -253,6 +253,8 @@ describe("Soak of the deferred live mode over InMemoryAdapter", () => {
     ["as given", 7048],
     // A row that waits to move had an older copy in a block of an earlier list.
     ["as given", 10019],
+    // The page behind an outdated cursor was given up, and nothing asked for the viewport again.
+    ["cursor", 80030],
     ["as given", 1190],
     ["as given", 2011],
     ["as given", 2042],

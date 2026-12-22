@@ -1021,6 +1021,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
           selection.announced(undefined, true);
           certain = false;
           readAgain("invalidate");
+          fetch.demand(); // the viewport may wait for a page that was given up for it
           if (mode === "apply" && !taken) void applyPending();
         },
       };
