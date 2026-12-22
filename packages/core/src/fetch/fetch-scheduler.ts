@@ -60,7 +60,7 @@ import {
 } from "./flights";
 import { createGroupFetch, type GroupFetch } from "./group-fetch";
 import { applyPatchInPlace, makeRoom, patchedRange } from "./block-rows";
-import { firstStartable, walkCursors } from "./cursor-walk";
+import { firstStartable, leadingTo, walkCursors } from "./cursor-walk";
 import {
   createExtent,
   knownEnd,
@@ -321,6 +321,8 @@ export const createFetchScheduler = <TRow>(
   let cancelSettle: (() => void) | undefined;
   // INV-15: the visible blocks of the last plan (undefined before the first plan).
   let lastVisible: readonly number[] | undefined;
+  // Cursor views: what has to be read before them. A failure there keeps them from loading.
+  let lastLeading: readonly number[] = [];
   // `api.retry()`: the next plan re-requests errored window blocks (D-P3-4: never automatic).
   let retryPending = false;
   let retryAttempt = 0;
@@ -809,7 +811,9 @@ export const createFetchScheduler = <TRow>(
 
   /** The first error among the visible blocks (the inline "Try again" row), if any. */
   const windowErrorOf = (viewKey: string): GridError | undefined =>
-    firstError((lastVisible ?? []).map((b) => blockCache.get(blockKey(viewKey, b))));
+    firstError(
+      [...(lastVisible ?? []), ...lastLeading].map((b) => blockCache.get(blockKey(viewKey, b))),
+    );
 
   /** Publishes (or clears) `queryState.blockError` for the window; no-op when unchanged. */
   const syncWindowError = (viewKey: string, error = windowErrorOf(viewKey)): void =>
@@ -888,6 +892,10 @@ export const createFetchScheduler = <TRow>(
     const pinned = windowBlocks(w.firstIndex, w.lastIndex);
     const visible = windowBlocks(w.firstVisibleIndex, w.lastVisibleIndex);
     lastVisible = visible;
+    const canStart = (b: number): boolean => b === 0 || view.cursors.has(b);
+    lastLeading = isCursor()
+      ? leadingTo(visible, (b) => isRequestable(stateOf(b), false), canStart)
+      : [];
     const pinnedKeys = pinned.map((b) => blockKey(viewKey, b));
     blockCache.pin(pinnedKeys);
     // LRU touch on projection: the window's blocks are the projected ones.
@@ -937,7 +945,6 @@ export const createFetchScheduler = <TRow>(
       });
     }
     const isMissing = (b: number): boolean => isRequestable(stateOf(b), retryPending);
-    const canStart = (b: number): boolean => b === 0 || view.cursors.has(b);
     let wanted = [...new Set([...pinned, ...retried])].sort((a, b) => a - b);
     if (isCursor()) {
       const walk = walkCursors(wanted, isMissing, (b) => stateOf(b) === "ready", canStart);
@@ -1003,7 +1010,7 @@ export const createFetchScheduler = <TRow>(
         views.clear();
       },
       beforeLanding: rememberPainted,
-      landed() {
+      landed(flight) {
         retryAttempt = 0;
         if (flights.all.size === 0) deps.groups().sweep();
         if ((queuedRestart && !restarting()) || velocity > policy.flingVelocity) {
@@ -1012,7 +1019,12 @@ export const createFetchScheduler = <TRow>(
           publishGrouped();
         }
         // Whatever the answer revealed (children of expanded groups) loads at once.
-        else publishGroupedAfter(grouped().plan({ kind: "window", direction: "down" }, false));
+        else {
+          // The steps of a cursor walk belong to the refresh that began it: the next one waits.
+          const walks = flight.restart && isCursor();
+          const reason: FetchReason = walks ? restartReason : { kind: "window", direction: "down" };
+          publishGroupedAfter(grouped().plan(reason, false));
+        }
         runQueuedRestart();
       },
       failed: () => publishGrouped(),
@@ -1058,11 +1070,13 @@ export const createFetchScheduler = <TRow>(
     else cancelGroupedPublish ??= tasks.frame(publishGrouped);
   };
 
+  let restartReason: FetchReason = { kind: "invalidate", source: "adapter" };
   const planGrouped = (
     snap: GridSnapshot<TRow>,
     reason: FetchReason,
     scrollDelta: number,
   ): void => {
+    if (isRestart(reason)) restartReason = reason;
     if (waitsForFling(snap, reason, scrollDelta)) {
       publishGrouped();
       return;
@@ -1218,6 +1232,7 @@ export const createFetchScheduler = <TRow>(
   /** Drops what belongs to the window and the requests of before a reset, stop or adapter swap. */
   const forgetWindow = (): void => {
     lastVisible = undefined;
+    lastLeading = [];
     plannedTotal = undefined;
     queuedRestart = undefined;
     failedRuns = [];

@@ -167,7 +167,8 @@ export const domProblems = (view: View, loose = false): string[] => {
     cells.forEach((cell, i) => {
       const column = shown[i]!;
       const { row } = w;
-      const text = String(row![column as "v"]);
+      const value = row![column as "v" | "desk"];
+      const text = value === null ? "" : String(value);
       // A retained row outside the window may be older than the last refresh.
       if (cell.textContent !== text && !(loose && extra.includes(id)))
         out.push(`${id}.${column}: paints "${cell.textContent}", server "${text}"`);

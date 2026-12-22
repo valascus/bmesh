@@ -347,7 +347,9 @@ export const adapterOn = (
     columns: [
       { id: "region", field: "region", type: "string" },
       { id: "account", field: "account", type: "string" },
-      { id: "desk", field: "desk", type: "string" },
+      ...(config.extended || config.groupBy.includes("desk")
+        ? [{ id: "desk", field: "desk" as const, type: "string" as const }]
+        : []),
       { id: "n", field: "n", type: "number" },
       { id: "v", field: "v", type: "number" },
     ],

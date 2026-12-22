@@ -25,6 +25,8 @@ const configs: Record<string, ViewConfig> = {
   "one level, text only": { ...base, groupBy: ["region"] },
   "one level, custom renderer": { ...base, groupBy: ["region"], renderer: true },
   "two levels, text only": { ...base, groupBy: ["region", "account"] },
+  "three levels, null keys": { ...base, groupBy: ["region", "account", "desk"], regions: 5 },
+  "flat cursor": { ...base, pagination: "cursor" },
 };
 afterEach(cleanup);
 // happy-dom does not parse escaped attribute selectors.

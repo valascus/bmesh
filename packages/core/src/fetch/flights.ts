@@ -109,7 +109,7 @@ export interface Flight {
   /** Sent by a refresh or an invalidate: the next one waits for it instead of aborting it. */
   readonly restart: boolean;
   /** After its answer landed, alone or with its group. */
-  readonly landed: () => void;
+  readonly landed: (flight: Flight) => void;
   /** The request left the queue and reached the adapter. */
   started?: boolean;
   tracked?: TrackedRequest;
@@ -172,7 +172,7 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>) => {
       all.delete(flight);
       flight.apply!();
     }
-    ready[0]!.landed();
+    ready[0]!.landed(ready[0]!);
     return true;
   };
   /** Takes a flight out of the grid; returns the group it leaves behind. */

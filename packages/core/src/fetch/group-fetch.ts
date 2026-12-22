@@ -19,7 +19,7 @@ import type { GroupRow } from "../grouping/group-rows";
 import { ROOT_PATH_KEY, pathKeyDepth, type PathKey } from "../group-tree/path-key";
 import type { VisibleRange } from "../grid/viewport";
 import type { BlockScope } from "./block-cache";
-import { firstStartable, walkCursors } from "./cursor-walk";
+import { firstStartable, leadingTo, walkCursors } from "./cursor-walk";
 import {
   createExtent,
   knownEnd,
@@ -61,7 +61,7 @@ export interface GroupFetchDeps<TRow> {
   /** Rows are about to be replaced: the ones on screen and `rowIds` are compared afterwards. */
   beforeLanding(rowIds: readonly string[]): void;
   /** Replies were applied: load what they revealed and publish. */
-  landed(): void;
+  landed(flight: Flight): void;
   /** A reply failed. */
   failed(): void;
 }
@@ -480,7 +480,20 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
   return {
     plan,
     seedInline,
-    windowError: () => firstError(visibleBlocks().map(blockOf)),
+    windowError() {
+      const visible = visibleBlocks();
+      const failed = firstError(visible.map(blockOf));
+      if (failed !== undefined || ctx.capabilities().pagination !== "cursor") return failed;
+      // What has to be read before a block may have failed: it keeps the block from loading.
+      const leading = visible.flatMap(({ scope, blockIndex, state }) =>
+        leadingTo(
+          [blockIndex],
+          () => isRequestable(state, false),
+          (b) => b === 0 || cursors.has(blockId(pathOf(scope), b)),
+        ).map((b) => ({ scope, blockIndex: b })),
+      );
+      return firstError(leading.map(blockOf));
+    },
     failedWithoutRows() {
       const wanted = visibleBlocks();
       const blocks = wanted.map(blockOf);

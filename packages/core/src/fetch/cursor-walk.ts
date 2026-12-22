@@ -11,6 +11,19 @@ export interface CursorWalk {
   readonly reread: { readonly from: number; readonly to: number } | undefined;
 }
 
+/** The blocks that have to be read, in order, before the first missing one of `wanted`. */
+export const leadingTo = (
+  wanted: readonly number[],
+  isMissing: (block: number) => boolean,
+  canStart: (block: number) => boolean,
+): readonly number[] => {
+  const target = wanted.find(isMissing);
+  if (target === undefined) return [];
+  let from = target;
+  while (from > 0 && !canStart(from)) from -= 1;
+  return Array.from({ length: target - from }, (_, i) => from + i);
+};
+
 export const walkCursors = (
   wanted: readonly number[],
   isMissing: (block: number) => boolean,
@@ -18,13 +31,14 @@ export const walkCursors = (
   canStart: (block: number) => boolean,
 ): CursorWalk => {
   const blocks = [...wanted].sort((a, b) => a - b);
-  const target = blocks.find(isMissing);
-  if (target === undefined) return { blocks, reread: undefined };
-  let from = target;
-  while (from > 0 && !canStart(from)) from -= 1;
-  const reread = from !== target && isReady(from) ? { from, to: target - 1 } : undefined;
-  for (let b = from; b < target; b += 1) if (!blocks.includes(b)) blocks.push(b);
-  return { blocks: blocks.sort((a, b) => a - b), reread };
+  const leading = leadingTo(blocks, isMissing, canStart);
+  const from = leading[0];
+  const reread =
+    from !== undefined && isReady(from) ? { from, to: from + leading.length - 1 } : undefined;
+  return {
+    blocks: [...new Set([...leading, ...blocks])].sort((a, b) => a - b),
+    reread,
+  };
 };
 
 /** One request at a time: the first run whose cursor is known. */
