@@ -88,6 +88,31 @@ fails, the list stays stale and the changes still wait. Rows that were deleted l
   list, and the list stays stale until you apply.
 - More than `maxPending` changes (5,000) become one invalidate. The list still continues where it was.
 
+- The pages of one refresh land together. If one fails, the rows on screen stay, blank rows show the
+  error, and the list stays stale. `retry()` repeats it.
+
+## What your adapter must send
+
+Inserts, deletes and moves are successive steps. Each index refers to the list after all patches before
+it. A row that only shifts because of another change is not a move. If your adapter does not know the
+places, call `onInvalidate()`. In development the grid warns with `contradicting-patches` when the
+indices cannot be steps; `refresh()` puts the list right. `InMemoryAdapter.setData()` sends patches this
+way.
+
+With cursor pages, a cursor must follow its row: the next page starts behind the last row of the page
+before, also when rows before it came or went.
+
+## What the grid cannot detect
+
+A server that changes without a message can do this unseen:
+
+- Without an exact `totalCount`, a row can be missing between two pages.
+- With an exact `totalCount`, an insert and a delete between two pages of one refresh cancel out.
+- A value that changed shows its old state until its row is read again.
+
+Send `onInvalidate()` when anything changed, and the list is marked. A grid without the `live` option
+does not compare the pages of a refresh at all.
+
 ## Switch the mode
 
 `api.setLiveMode("apply")` shows what waits and then applies changes at once;

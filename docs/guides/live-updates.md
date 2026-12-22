@@ -19,6 +19,29 @@ const adapter = new InMemoryAdapter<Row>({ rows, columns, getRowId });
 adapter.setData(nextRows);
 ```
 
+### Structural patches are steps
+
+Your own adapter has to send inserts, deletes and moves as successive steps:
+
+- Each index refers to the list as it is after all patches before it, also those of earlier pushes.
+- Do not send a move for a row that only shifts because of another change.
+- A move takes the row out at `fromIndex` and puts it in at `toIndex` of what is left.
+- The list is the result of the last query of the grid: all rows that match, in their order.
+
+```ts
+// [a, b, c, d] → [x, a, d, b]
+observer.onPatches?.([
+  { kind: "row-delete", rowId: "c", row: c, index: 2 }, // [a, b, d]
+  { kind: "row-move", rowId: "d", fromIndex: 2, toIndex: 1 }, // [a, d, b]
+  { kind: "row-insert", rowId: "x", row: x, index: 0 }, // [x, a, d, b]
+]);
+```
+
+If you do not know the places, call `observer.onInvalidate()` instead. With cursor pages, a cursor must
+follow its row: the next page starts behind the last row of the page before, also when rows before it
+came or went. In development, the grid warns (console and `api.diagnostics.subscribeWarnings`, kind
+`contradicting-patches`) when the indices cannot be steps. `refresh()` puts the list right.
+
 The grid never re-renders the whole viewport for a value change — the cell's text
 node is mutated in place on the `(rowId, field)` subscription tick.
 
