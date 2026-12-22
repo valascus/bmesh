@@ -808,23 +808,30 @@ describe("a range is what lay between its ends at the gesture (DV-05-34)", () =>
       expect(ids(t.grid)).toEqual(["r1957"]);
     },
   );
-  it("T-RR-14 a row deleted above the gap between two of its pages makes no other row fall out", async () => {
-    let n = 0;
-    const t = await live({}, (a) => ({
-      ...a,
-      capabilities: { ...a.capabilities, maxPageSize: 300 },
-      getRowIds: (r) => {
-        n += 1;
-        if (n === 2) t.remove("r5");
-        return a.getRowIds!(r);
-      },
-    }));
-    t.grid.selectRows(["r3"]);
-    await t.jump(800);
-    await t.range("r805");
-    await t.drain(20);
-    expect(diff(t.picked(), span(3, 805))).toEqual({ extra: [], missing: ["r5"] });
-  });
+  it.each([1, 2])(
+    "T-RR-14 a row deleted above the gap between two of its pages makes no other row fall out, in %s reads",
+    async (reads) => {
+      let n = 0;
+      const t = await live({}, (a) => ({
+        ...a,
+        capabilities: { ...a.capabilities, maxPageSize: 300 },
+        getRowIds: (r) => {
+          n += 1;
+          // Three pages a read.
+          if (n === 2) t.remove("r5");
+          if (n === 5 && reads === 2) t.remove("r6");
+          return a.getRowIds!(r);
+        },
+      }));
+      t.grid.selectRows(["r3"]);
+      await t.jump(800);
+      const { status } = await t.range("r805");
+      expect(n).toBe(6);
+      expect(status).toBe(reads === 1 ? "ok" : "error");
+      const want = reads === 1 ? span(3, 805).filter((id) => id !== "r5") : ["r3"];
+      expect(t.picked()).toEqual(want);
+    },
+  );
   it("T-RR-14 a range that the limit ends inside a gap still has as many rows, when others shift it", async () => {
     let act = (): void => {};
     const t = await live({}, (a) => ({
