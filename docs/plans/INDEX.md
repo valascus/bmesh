@@ -26,33 +26,33 @@
 
 ## Status tracking
 
-| # | Phase | Plan written | Impl complete |
-|---|---|---|---|
-| 0 | Bootstrap | - [x] | - [ ] |
-| 1 | Core types + InMemoryAdapter | - [x] | - [ ] |
-| 2 | Core grid runtime | - [x] | - [x] |
-| 3 | React shell — base rendering | - [x] | - [x] |
-| 4A | Core interaction surface | - [x] | - [ ] |
-| 4B | React shell — interactions | - [x] | - [ ] |
-| 5 | Column UI + BaseUI defaults | - [x] | - [ ] |
-| 6 | Themes | - [x] | - [ ] |
-| 7 | Filtering UI | - [x] | - [x] |
-| 8 | Grouping + pinned summary rows | - [x] | - [x] |
-| 9 | Detail rows | - [x] | - [x] |
-| 10 | Conditional formatting | - [x] | - [x] |
-| 11 | Actions + context menu + bulk toolbar | - [x] | - [x] |
-| 12 | Select-all-across-pages | - [x] | - [x] |
-| 13 | Live updates | - [x] | - [x] |
-| 14 | State persistence + URL sync | - [x] | - [x] |
-| 15 | Export + print | - [x] | - [x] |
-| 16 | Adapter kit + REST adapter | - [x] | - [ ] |
-| 17 | DevExtreme DataSourceLoader adapter | - [x] | - [ ] |
-| 18 | Finance helpers | - [x] | - [x] |
-| 19 | Multi-grid | - [x] | - [x] |
-| 20 | i18n bridge | - [x] | - [ ] |
-| — | Release foundation (pre-21: npm scope lock + trusted-publish bootstrap) | - [x] | - [ ] |
-| 21 | Docs site + examples | - [x] | - [x] |
-| 22 | Release prep | - [x] | - [ ] |
+| #   | Phase                                                                   | Plan written | Impl complete |
+| --- | ----------------------------------------------------------------------- | ------------ | ------------- |
+| 0   | Bootstrap                                                               | - [x]        | - [ ]         |
+| 1   | Core types + InMemoryAdapter                                            | - [x]        | - [ ]         |
+| 2   | Core grid runtime                                                       | - [x]        | - [x]         |
+| 3   | React shell — base rendering                                            | - [x]        | - [x]         |
+| 4A  | Core interaction surface                                                | - [x]        | - [ ]         |
+| 4B  | React shell — interactions                                              | - [x]        | - [ ]         |
+| 5   | Column UI + BaseUI defaults                                             | - [x]        | - [ ]         |
+| 6   | Themes                                                                  | - [x]        | - [ ]         |
+| 7   | Filtering UI                                                            | - [x]        | - [x]         |
+| 8   | Grouping + pinned summary rows                                          | - [x]        | - [x]         |
+| 9   | Detail rows                                                             | - [x]        | - [x]         |
+| 10  | Conditional formatting                                                  | - [x]        | - [x]         |
+| 11  | Actions + context menu + bulk toolbar                                   | - [x]        | - [x]         |
+| 12  | Select-all-across-pages                                                 | - [x]        | - [x]         |
+| 13  | Live updates                                                            | - [x]        | - [x]         |
+| 14  | State persistence + URL sync                                            | - [x]        | - [x]         |
+| 15  | Export + print                                                          | - [x]        | - [x]         |
+| 16  | Adapter kit + REST adapter                                              | - [x]        | - [ ]         |
+| 17  | DevExtreme DataSourceLoader adapter                                     | - [x]        | - [ ]         |
+| 18  | Finance helpers                                                           | - [x]        | - [x]         |
+| 19  | Multi-grid                                                              | - [x]        | - [x]         |
+| 20  | i18n bridge                                                             | - [x]        | - [ ]         |
+| —   | Release foundation (pre-21: npm scope lock + trusted-publish bootstrap) | - [x]        | - [ ]         |
+| 21  | Docs site + examples                                                    | - [x]        | - [x]         |
+| 22  | Release prep                                                            | - [x]        | - [ ]         |
 
 ---
 
@@ -60,16 +60,20 @@
 
 **Authority:** [`2026-12-21-bmesh-finance-workspace-master-plan.md`](./2026-12-21-bmesh-finance-workspace-master-plan.md) (council FINAL). Phase plans use `YYYY-MM-DD-phase-v2-NN-<slug>.md`, record subagent model/effort and numbered deviations, and are executed on branch `feat/v2-execution`.
 
-| # | Phase | Plan | Status |
-|---|---|---|---|
-| P0 | Baseline, diagnostics, lifecycle | [phase-v2-00](./2026-12-21-phase-v2-00-baseline-diagnostics-lifecycle.md) | ☑ landed |
-| P1 | Core decomposition and seams | [phase-v2-01](./2026-12-21-phase-v2-01-core-decomposition.md) | ⌛ P1.0 partly landed |
-| P6 | Server adapter parity | [phase-v2-06](./2026-12-21-phase-v2-06-server-adapter.md) | ☑ landed |
-| P3 | Fetch policy, scheduler | [phase-v2-03](./2026-12-21-phase-v2-03-fetch-policy-scheduler.md) | ⌛ pure modules in progress |
-| P2 | Render layer, composition, interaction | [phase-v2-02](./2026-12-21-phase-v2-02-render-layer.md) | ⌛ step 0 |
-| P4 | Group tree | [phase-v2-04](./2026-12-21-phase-v2-04-group-tree.md) | ⌛ pure tree |
-| P5 | Selection | [phase-v2-05](./2026-12-21-phase-v2-05-selection.md) | ⌛ pure algebra landed |
-| P7–P12 | see master plan §11 | — | ☐ |
+| #       | Phase                                  | Plan                                                                      | Status                                      |
+| ------- | -------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------- |
+| P0      | Baseline, diagnostics, lifecycle       | [phase-v2-00](./2026-12-21-phase-v2-00-baseline-diagnostics-lifecycle.md) | ☑ landed                                    |
+| P1      | Core decomposition and seams           | [phase-v2-01](./2026-12-21-phase-v2-01-core-decomposition.md)             | ☑ landed (2 gate items open, see Results)   |
+| P6      | Server adapter parity                   | [phase-v2-06](./2026-12-21-phase-v2-06-server-adapter.md)                  | ☑ landed                                    |
+| P3      | Fetch policy, scheduler                | [phase-v2-03](./2026-12-21-phase-v2-03-fetch-policy-scheduler.md)         | ☑ landed; bundle allowance with the council |
+| P2      | Render layer, composition, interaction | [phase-v2-02](./2026-12-21-phase-v2-02-render-layer.md)                   | ⌛ all streams landed; exit gate open       |
+| P4      | Group tree                             | [phase-v2-04](./2026-12-21-phase-v2-04-group-tree.md)                     | ⌛ (a) landed; (b) in progress              |
+| P5      | Selection                              | [phase-v2-05](./2026-12-21-phase-v2-05-selection.md)                      | ⌛ (a) landed; (b) in progress              |
+| P7      | Query surface                          | [phase-v2-07](./2026-12-21-phase-v2-07-query-surface.md)                  | ⌛ (b0) landed                              |
+| P8      | Views, linking, live, output           | [phase-v2-08](./2026-12-21-phase-v2-08-views-linking-live-output.md)      | ⌛ (a0) landed; (b) in progress             |
+| P9      | Reference pages                        | [phase-v2-09](./2026-12-21-phase-v2-09-reference-pages.md)                | ⌛ (b0) landed                              |
+| P10–P11 | see master plan §11                    | —                                                                         | ☐                                           |
+| P12     | Editing                                | [phase-v2-12](./2026-12-21-phase-v2-12-editing.md)                        | ⌛ (p0) landed                              |
 
 ---
 
@@ -131,7 +135,7 @@
 
 **Status:** ☑ plan written, implementation complete · **Plan file:** [2026-05-15-phase-03-react-shell-base-rendering.md](./2026-05-15-phase-03-react-shell-base-rendering.md)
 
-**Scope.** `@bmesh/react` ships the `<BMesh>` component + `FixedHeightDomRenderer`. DOM virtualization on both axes (rows + columns). Sticky header. Aggressive row pool (recycled DOM nodes, mutate cells instead of unmount/mount). Scroll container wires into the core's viewport math. `useSyncExternalStore` hooks bind cell DOM to the core's per-cell pub/sub channels. *Structural* CSS only — no colors, no borders, no fonts. The grid functions but is visually plain.
+**Scope.** `@bmesh/react` ships the `<BMesh>` component + `FixedHeightDomRenderer`. DOM virtualization on both axes (rows + columns). Sticky header. Aggressive row pool (recycled DOM nodes, mutate cells instead of unmount/mount). Scroll container wires into the core's viewport math. `useSyncExternalStore` hooks bind cell DOM to the core's per-cell pub/sub channels. _Structural_ CSS only — no colors, no borders, no fonts. The grid functions but is visually plain.
 
 **Packages touched.** `@bmesh/react`.
 
@@ -383,7 +387,7 @@
 
 ## Phase 16 — REST adapter
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ☐ not started · **Plan file:** _(to be drafted)_
 
 **Scope.** `@bmesh/adapter-rest`: a configurable adapter that translates `Query` into URL query parameters + JSON body. Pluggable URL/encoding strategy (offset/limit query params, sort as `?sort=field:asc,field2:desc`, filter as serialized expression or a user-supplied encoder). `AbortSignal` threaded into `fetch`. `getRows` / optional `exportRows` (returns URL or Blob). `subscribe` omitted (REST is poll-only). Capabilities declared per configuration: `randomAccess: true`, `totalCount: "exact" | "approximate" | "none"` based on response shape.
 
@@ -401,7 +405,7 @@
 
 ## Phase 17 — DevExtreme adapter
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ☐ not started · **Plan file:** _(to be drafted)_
 
 **Scope.** `@bmesh/adapter-devextreme`: translates `Query` → DevExtreme `LoadOptions` (`skip`, `take`, `sort`, `filter`, `group`, `totalSummary`, `groupSummary`). Translates response shape back to `GetRowsResponse`. Supports DevExtreme `customStore`/`CustomStore` and `ODataStore`/`OData v4` flavors via strategy. Filter operators mapped: `eq` → `=`, `gt` → `>`, etc. Grouping responses unwrapped into our `Group Row` shape.
 
@@ -419,7 +423,7 @@
 
 ## Phase 18 — Finance helpers
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ☐ not started · **Plan file:** _(to be drafted)_
 
 **Scope.** `@bmesh/finance` package shipping: `StatusCell` (config: `{ values: Record<string, { label, tone }> }`), `ConfidenceCell` (config: `{ showBar?, threshold? }`, renders 0–1 as percentage + optional bar), `DeltaCell` (config: `{ unit, showArrow, precision }`, renders signed delta with directional color + arrow). All three are renderers compatible with `type: "custom"` + `subtype` tag. Theme additions to `@bmesh/themes`: tone tokens already laid down in Phase 6 are exercised; `.bmesh-row-{break,matched,pending,escalated}` convention classes provided in default themes; documented opt-in pattern: `rowClassName: row => \`bmesh-row-${row.status}\``.
 
@@ -437,7 +441,7 @@
 
 ## Phase 19 — Multi-grid
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ☐ not started · **Plan file:** _(to be drafted)_
 
 **Scope.** `@bmesh/multi-grid` package: `Match`, `MatchSet`, and `createMultiGrid({ grids, matchSet, layout, scrollSync, selectionSync, highlightPaired })` → coordinator. `MatchSet` API (`getMatchesForLeft`/`getMatchesForRight`). `<MultiGrid>` React component with `side-by-side` and `stacked` layouts. By-pair scroll (default) and `locked` mode. Selection sync as `.bmesh-paired-highlight` class (not actual selection). Wires into `gridApi.events` (`onRowClick`, `onRowFocus`) and imperative methods (`scrollToRow`, `focusCell`, `highlight`). Filter/sort/columns independent per grid. Coordinator teardown on unmount.
 
@@ -455,7 +459,7 @@
 
 ## Phase 20 — i18n bridge
 
-**Status:** ☐ not started · **Plan file:** *(to be drafted)*
+**Status:** ☐ not started · **Plan file:** _(to be drafted)_
 
 **Scope.** `@bmesh/i18n-i18next` thin bridge: accepts a configured i18next instance + a namespace; produces a `messages` object whose values are derived from `t()` calls. `bmesh` already supports a `messages` map; this bridge keeps translations in sync when language changes via a `messages` factory that re-reads on `i18n.on("languageChanged")`. ~100 LOC.
 
