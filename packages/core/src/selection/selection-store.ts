@@ -842,6 +842,7 @@ const createSelectionStore = <TRow>(
     isCertain: (id) => (known.get(id)?.wholeAt ?? -1) >= silentAt,
     now: () => clock,
     changedAt: () => changedAt,
+    areGroupsCurrent: () => !rootStale,
     version: () => version,
     noteAnswer,
     noteHidden,

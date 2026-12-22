@@ -19,7 +19,7 @@ export const toggleGroupSelection = <TRow>(
 ): AdapterResult<void> => {
   const host = selectionHostOf(api, "toggleGroupSelection");
   if (!host.ok) return host;
-  const { fetch, groupTree, version } = host.value;
+  const { areGroupsCurrent, fetch, groupTree, version } = host.value;
   const row = groupTree.renderRow(groupId);
   if (row?.kind !== "group") {
     return err(gridError("validation", `Group "${groupId}" is not loaded.`));
@@ -30,8 +30,8 @@ export const toggleGroupSelection = <TRow>(
   }
   const { path, rowCount } = row.group;
   const pathKey = encodePathKey(path.map((p) => ({ field: String(p.field), value: p.key })));
-  // A count that a refresh is about to replace is not one of this generation.
-  const current = groupTree.isListed(pathKey) && !fetch.isOutdated();
+  // A count that a refresh is about to replace, or from before a patch, is not one of this generation.
+  const current = groupTree.isListed(pathKey) && !fetch.isOutdated() && areGroupsCurrent();
   const node = { pathKey, rowCount: rowCount ?? null, dataVersion: current ? version() : -1 };
   const selection = api.getSelection();
   const { groupToggleFromPartial } = api.getSelectionPolicy();

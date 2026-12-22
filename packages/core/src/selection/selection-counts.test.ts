@@ -156,6 +156,21 @@ describe("rows that come and go", () => {
   );
 });
 
+describe("a group", () => {
+  it("T-SL-77 ticked in the moment a row of it is deleted has no exact count yet", async () => {
+    const t = setup({}, undefined, makeRows(40));
+    t.grid.setGroupBy(byCcy);
+    await t.drain();
+    const row = t.rows()[1]!; // EUR
+    t.set(t.rows().filter((r) => r !== row));
+    t.patch({ kind: "row-delete", rowId: row.id, row, index: 1 });
+    toggleGroupSelection(t.grid, groupId(t.grid, "EUR"), "all");
+    expect(t.grid.getSelectionCount().precision).not.toBe("exact");
+    await t.drain();
+    expect(t.grid.getSelectionCount()).toEqual({ value: 9, precision: "exact" });
+  });
+});
+
 describe("lines", () => {
   const withLines = async () => {
     const t = setup(
