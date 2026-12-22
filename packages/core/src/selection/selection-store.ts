@@ -91,6 +91,8 @@ interface Known<TRow> {
   pathAt: number;
   /** When the view last showed it. */
   seenAt: number;
+  /** When a look-up last said that it does not exist. */
+  goneAt: number;
 }
 
 /** The modules of the grid that the selection reads. */
@@ -126,8 +128,8 @@ export interface ScopedSelectionStore<TRow> extends SelectionStore<TRow> {
    * rows kept for the selection, unless a patch said what changed (`heard`).
    */
   countsStale(heard?: boolean): void;
-  /** Rows of the view that a request returned. */
-  noteRows(rows: readonly TRow[]): void;
+  /** Rows of the view that a request returned; `scope`: the group they are in. */
+  noteRows(rows: readonly TRow[], scope?: PathKey): void;
   notePatch(patch: LivePatch<TRow>): void;
   /** The groups of `scope` that a request returned: re-reads the rule counts (E-68). */
   noteGroups(scope: PathKey, groups: readonly PathKey[]): void;
@@ -164,7 +166,9 @@ const createSelectionStore = <TRow>(
   let silentAt = 0;
   /** Since then the rows may be elsewhere: ids that the view did not show again are not certain. */
   let staleAt = 0;
-  /** Ids of a grouped view whose group is unknown, or was read from an out-of-date copy. */
+  /** The last time that rows or groups landed. */
+  let landedAt = 0;
+  /** Ids of a grouped view whose group is unknown, or may be another one by now. */
   const lost = new Set<string>();
   /** The generation of the data: rule counts and running counts of an earlier one are out of date. */
   let version = 0;
@@ -211,9 +215,13 @@ const createSelectionStore = <TRow>(
   };
   /** The group of a row; `null` when nothing tells. */
   const pathOf = (id: string): PathKey | null => {
+    const own = known.get(id);
+    // What was heard last. A collapsed group may still list a row that has left it.
+    const path = own && !regrouped(get()) ? recorded(id) : null;
+    if (path !== null) return path;
     const listed = query.isGrouped() ? groupTree.tree().slotOfRow(id)?.scope : undefined;
     if (listed !== undefined) return listed;
-    const row = known.get(id)?.row ?? projection.row(id);
+    const row = own?.row ?? projection.row(id);
     return row === undefined ? null : pathOfRow(row);
   };
   /** Lines under a row are not rows of the query: never selected (D-25). */
@@ -248,7 +256,7 @@ const createSelectionStore = <TRow>(
         const at = fresh ? clock : -1;
         // Live patches change the loaded rows of flat views only: those of a grouped one may be old.
         const row = grouped ? (fresh ? projection.row(id) : undefined) : fetch.cache.row(id);
-        known.set(id, { row, rowAt: at, wholeAt: at, pathAt: at, seenAt: at });
+        known.set(id, { row, rowAt: at, wholeAt: at, pathAt: at, seenAt: at, goneAt: -1 });
         if (grouped && (path === null || !fresh)) lost.add(id);
       }
     }
@@ -316,8 +324,11 @@ const createSelectionStore = <TRow>(
   /** Finds the group of every lost id; false when a request failed. */
   const resolvePaths = async (signal: AbortSignal): Promise<boolean> => {
     const adapter = ctx.adapter();
-    while (lost.size > 0) {
-      const ids = [...lost].slice(0, IDS_PER_REQUEST);
+    for (;;) {
+      // During a refresh the view may still show where they are.
+      const due = landedAt >= staleAt ? [...lost] : [...lost].filter((id) => recorded(id) === null);
+      const ids = due.slice(0, IDS_PER_REQUEST);
+      if (ids.length === 0) break;
       const since = clock;
       const range = pageRange(adapter.capabilities, 0, ids.length);
       const answer = await fetch.aux("resolve-paths", "aux", signal, (s, reason) =>
@@ -330,8 +341,10 @@ const createSelectionStore = <TRow>(
       // A server may answer with less than it was asked for; what it does not count is gone.
       const cutShort = found.length < totalCount && ids.some((id) => returned.has(id));
       for (const id of ids) {
-        const { pathAt = 0 } = known.get(id) ?? {};
-        if (!returned.has(id) && !cutShort && pathAt <= since) lost.delete(id);
+        const own = known.get(id);
+        if (own === undefined || returned.has(id) || cutShort || own.pathAt > since) continue;
+        own.goneAt = since;
+        lost.delete(id);
       }
     }
     setResolving(false);
@@ -359,7 +372,8 @@ const createSelectionStore = <TRow>(
     if (groupBy.length === 0) lost.clear();
     else {
       for (const ids of [include, exclude])
-        for (const [id, path] of ids) if (path === null) lost.add(id);
+        for (const [id, path] of ids)
+          if (path === null && (known.get(id)?.goneAt ?? -1) < silentAt) lost.add(id);
     }
     setResolving([...lost].some((id) => recorded(id) === null));
     ask();
@@ -502,25 +516,30 @@ const createSelectionStore = <TRow>(
     countsStale(heard) {
       outdate();
       staleAt = clock;
-      if (!heard) silentAt = clock;
+      if (!heard) {
+        silentAt = clock;
+        if (query.isGrouped()) for (const id of known.keys()) lost.add(id);
+      }
       ask();
     },
-    noteRows(landed) {
-      clock += 1;
-      const found: string[] = [];
+    noteRows(landed, scope) {
+      landedAt = clock += 1;
+      const found: (readonly [string, PathKey])[] = [];
       for (const row of landed) {
         const id = ctx.getRowId(row);
         const own = known.get(id);
         if (own === undefined) continue;
         const at = clock;
         Object.assign(own, { row, rowAt: at, wholeAt: at, pathAt: at, seenAt: at });
-        found.push(id);
+        found.push([id, scope ?? pathOfRow(row)]);
       }
-      place(found.map((id) => [id, pathOf(id)]));
+      place(found);
       ask();
     },
     noteGroups(scope, groups) {
-      if (fetch.isOutdated() || regrown) return;
+      if (fetch.isOutdated()) return;
+      landedAt = clock;
+      if (regrown) return;
       if (scope === ROOT_PATH_KEY) rootStale = false;
       const nodes = groups.map((pathKey) => {
         const { rowCount } = groupTree.tree().countsOf(pathKey)!;

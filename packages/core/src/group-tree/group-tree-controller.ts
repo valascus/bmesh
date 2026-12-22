@@ -59,8 +59,8 @@ export interface GroupTreeControllerDeps<TRow> {
   readonly retained: (rowId: string) => boolean;
   readonly initialExpansion?: Partial<GroupExpansion> | undefined;
   /** Rows of a group landed. */
-  rowsLanded?(rows: readonly TRow[]): void;
-  /** Groups landed, with their counts. */
+  rowsLanded?(rows: readonly TRow[], scope: PathKey): void;
+  /** Groups landed; `groups` are those whose counts are as new as the answer. */
   groupsLanded?(scope: PathKey, groups: readonly PathKey[]): void;
   readonly children?: (() => ChildRows<TRow> | undefined) | undefined;
   isDestroyed(): boolean;
@@ -363,7 +363,12 @@ export const createGroupTreeController = <TRow>(
       else if (typeof own !== "number") setCount(pathKey, reported.count || null);
     });
     if (scope !== ROOT_PATH_KEY) childReported.set(scope, { count: childCount, epoch });
-    deps.groupsLanded?.(scope, keys);
+    // A count that stands in for one the adapter does not send may be from before the last change.
+    const counted = keys.filter(
+      (key, i) =>
+        typeof adopted[i]!.rowCount === "number" || childReported.get(key)?.epoch === epoch,
+    );
+    deps.groupsLanded?.(scope, counted);
     return outcome;
   };
 
@@ -394,7 +399,7 @@ export const createGroupTreeController = <TRow>(
     const outcome = tree.resolveRows(scope, blockIndex, epoch, rows, { rowCount });
     if (outcome !== "applied") return outcome;
     childReported.set(scope, { count: rowCount, epoch });
-    deps.rowsLanded?.(rows);
+    deps.rowsLanded?.(rows, scope);
     return outcome;
   };
 

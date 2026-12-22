@@ -50,6 +50,8 @@ export interface LiveControllerDeps<TRow> {
     reason: string,
     source: Extract<FetchReason, { kind: "invalidate" }>["source"],
   ): unknown;
+  /** An invalidate that needs no request of its own: what was counted before it is out of date. */
+  countsStale(): void;
   demand(reason: FetchReason): void;
 }
 
@@ -178,6 +180,7 @@ export const createLiveController = <TRow>(
       if (deps.isDestroyed()) return;
       if (positionsLost) {
         fetch.outdateViews(); // the new view is read from the start anyway
+        deps.countsStale();
         return;
       }
       deps.invalidate(

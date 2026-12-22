@@ -11,6 +11,7 @@ import {
   createGroupTreeController,
   type GroupTreeController,
 } from "../group-tree/group-tree-controller";
+import type { PathKey } from "../group-tree/path-key";
 import { noChildRowsApi, type ChildRows } from "../rows/child-rows-model";
 import { createProjection, type LegacyProjection } from "../projection/projection";
 import { nothingSelected, EMPTY_SELECTION_STATE } from "../selection/sel";
@@ -289,7 +290,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     initialExpansion: initialState,
     isDestroyed,
     expansionChanged: (kind) => fetch.expansionChanged(kind),
-    rowsLanded: (rows) => rowsLanded(rows),
+    rowsLanded: (rows, scope) => rowsLanded(rows, scope),
     groupsLanded: (scope, keys) => selection.noteGroups(scope, keys),
     children: () => childRows,
   });
@@ -361,9 +362,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   // Rows kept outside the cache (INV-8): the selected ids' and the open row's.
   const openRow = () => attachedInteractionOf(api);
-  const rowsLanded = (rows: readonly TRow[]): void => {
+  const rowsLanded = (rows: readonly TRow[], scope?: PathKey): void => {
     if (fetch.isOutdated()) return;
-    selection.noteRows(rows);
+    selection.noteRows(rows, scope);
     openRow()?.noteRows(rows);
   };
 
@@ -390,6 +391,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       selection.countsStale(source === "grouped-row-move");
       fetch.invalidate(reason, source);
     },
+    countsStale: () => selection.countsStale(),
     demand: (reason) => fetch.demand(reason),
   });
 
