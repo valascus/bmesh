@@ -75,12 +75,15 @@ const run = async (
   if (view === "sorted") grid.setSort([{ field: "n", direction: "asc" }]);
   const now = (): Row[] => (view === "sorted" ? [...rows].sort((a, b) => a.n - b.n) : rows);
   const rest = async (): Promise<void> => {
+    // Twice in a row: between two steps of a walk nothing is open for a moment.
+    let idle = 0;
     for (let i = 0; i < 40; i += 1) {
       await clock.run(250);
       // A browser never leaves its scroller past the end: a cursor view can be shorter again.
       const end = Math.max(0, grid._displayRows().size() - VISIBLE);
       if (more && grid.getScroll().top > end * ROW) grid.setViewport({ scrollTop: end * ROW });
-      else if (open === 0) break;
+      else if (open > 0) idle = 0;
+      else if ((idle += 1) > (more ? 1 : 0)) break;
     }
     await clock.run(50);
   };
@@ -248,6 +251,8 @@ describe("Soak of the deferred live mode over InMemoryAdapter", () => {
     ["as given", 7001],
     ["as given", 7008],
     ["as given", 7048],
+    // A row that waits to move had an older copy in a block of an earlier list.
+    ["as given", 10019],
     ["as given", 1190],
     ["as given", 2011],
     ["as given", 2042],
