@@ -1357,7 +1357,7 @@ describe("createGrid all-matching ingress filter equality (T0.3)", () => {
 
   it("applyState restore keeps an all-matching selection whose scope.filter == active filter", async () => {
     const scheduler = createManualScheduler();
-    const adapter = makeAdapter();
+    const adapter = Object.assign(makeAdapter(), { sourceId: "books" });
     const grid = createGrid({ adapter, getRowId: (r) => r.id, scheduler });
     await drain(scheduler);
     const result = grid.applyState({
@@ -1367,7 +1367,16 @@ describe("createGrid all-matching ingress filter equality (T0.3)", () => {
       sort: undefined,
       expandedGroups: [],
       expandedDetail: [],
-      selection: { kind: "all-matching", scope: { filter: filterB }, excludedRowIds: [] },
+      selection: {
+        version: 1,
+        source: "books",
+        base: "all",
+        scope: { filter: filterB } as never,
+        groupBy: [],
+        rules: [],
+        include: [],
+        exclude: [],
+      },
     });
     expect(result.ok).toBe(true);
     expect(grid.getSnapshot().selection.base).toBe("all");

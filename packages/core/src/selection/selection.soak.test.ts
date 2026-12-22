@@ -27,7 +27,7 @@ const base: Config = {
 const one: Config = { ...base, groupBy: ["region"] };
 const two: Config = { ...base, groupBy: ["region", "account"] };
 export const configs: Record<string, Config> = {
-  "flat, narrow": base,
+  "flat, narrow": { ...base, maxPage: 20 },
   "flat, follow": { ...base, select: Sel.policies.itemsPage },
   "flat, replace-layer": { ...base, select: { rangeMode: "replace-layer" } },
   "flat, replace-layer, no row ids": {
@@ -65,7 +65,7 @@ export const configs: Record<string, Config> = {
   },
   "flat cursor, follow": { ...base, select: Sel.policies.itemsPage, pagination: "cursor" },
   "one level, narrow": one,
-  "one level, follow": { ...one, select: Sel.policies.itemsPage },
+  "one level, follow": { ...one, select: Sel.policies.itemsPage, maxPage: 10 },
   "one level, follow, no server count": {
     ...one,
     select: Sel.policies.itemsPage,
@@ -94,6 +94,7 @@ const steps = Number(env.SOAK_STEPS ?? 40);
 
 describe("Selection soak", () => {
   const total = { made: 0, read: 0, selected: 0 };
+  const actions = { made: 0, ready: 0 };
   for (const [name, config] of Object.entries(configs)) {
     if (env.SOAK_ONLY && !name.includes(env.SOAK_ONLY)) continue;
     it(`${name}: seeds ${from}-${to}, ${steps} steps each`, async () => {
@@ -101,6 +102,7 @@ describe("Selection soak", () => {
       for (let seed = from; seed <= to; seed += 1) {
         const out = await soak(config, seed, steps);
         for (const key of ["made", "read", "selected"] as const) total[key] += out.ranges[key];
+        for (const key of ["made", "ready"] as const) actions[key] += out.actions[key];
         if (out.failure !== undefined)
           failures.push(
             `seed ${seed} step ${out.steps}: ${out.failure}${env.SOAK_TRACE ? `\n    ${out.trace.join("\n    ")}` : ""}`,
@@ -116,5 +118,7 @@ describe("Selection soak", () => {
     if (env.SOAK_ONLY) return;
     expect(total.read).toBeGreaterThan(total.made / 3);
     expect(total.selected).toBeGreaterThan(total.read / 5);
+    console.log(`actions ${JSON.stringify(actions)}`);
+    expect(actions.ready).toBeGreaterThan(actions.made / 3);
   });
 });

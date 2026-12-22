@@ -54,7 +54,7 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
     query: { isGrouped: () => grouped, rowKey: () => "view" },
     fetch: {
       // The patch map (b2): one lookup per coalesced cell application.
-      patchRow(rowId, patch) {
+      patchRow({ rowId }, patch) {
         forEachCalls += 1;
         const index = rows.findIndex((r) => r.id === rowId);
         if (index === -1) return { row: undefined, awaited: false };

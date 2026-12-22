@@ -238,7 +238,7 @@ describe("createGrid all-matching initialState ingress (T0.3)", () => {
       predicate: { field: "amount" as const, op: Operator.Gt, value: 5 },
     };
     const grid = createGrid({
-      adapter: baseAdapter(),
+      adapter: Object.assign(baseAdapter(), { sourceId: "books" }),
       getRowId: (r) => r.id,
       scheduler: createManualScheduler(),
       enabled: false,
@@ -249,7 +249,16 @@ describe("createGrid all-matching initialState ingress (T0.3)", () => {
         sort: undefined,
         expandedGroups: [],
         expandedDetail: [],
-        selection: { kind: "all-matching", scope: { filter }, excludedRowIds: [] },
+        selection: {
+          version: 1,
+          source: "books",
+          base: "all",
+          scope: { filter } as never,
+          groupBy: [],
+          rules: [],
+          include: [],
+          exclude: [],
+        },
       },
     });
     expect(grid.getSnapshot().selection.base).toBe("all");
@@ -263,7 +272,7 @@ describe("createGrid all-matching initialState ingress (T0.3)", () => {
       kind: "predicate" as const,
       predicate: { field: "amount" as const, op: Operator.Gt, value: 5 },
     };
-    const adapter = baseAdapter();
+    const adapter = Object.assign(baseAdapter(), { sourceId: "books" });
     adapter.capabilities.selectAllAcrossPages = false;
     const grid = createGrid({
       adapter,
@@ -277,7 +286,16 @@ describe("createGrid all-matching initialState ingress (T0.3)", () => {
         sort: undefined,
         expandedGroups: [],
         expandedDetail: [],
-        selection: { kind: "all-matching", scope: { filter }, excludedRowIds: [] },
+        selection: {
+          version: 1,
+          source: "books",
+          base: "all",
+          scope: { filter } as never,
+          groupBy: [],
+          rules: [],
+          include: [],
+          exclude: [],
+        },
       },
     });
     expect(grid.getSnapshot().selection.base).toBe("none");

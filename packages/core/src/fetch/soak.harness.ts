@@ -23,6 +23,7 @@ import { materialiseSelection } from "../selection/materialise";
 import { Sel, type SelectionPolicy } from "../selection/sel";
 import { selectRange } from "../selection/range-resolver";
 import { itemsOf } from "./short-page";
+import { exportedRows, outputProblems } from "../selection/selection-outputs.harness";
 import { malformed, SelectionOracle, type SavedModel } from "../selection/selection-oracle.harness";
 import { scopedSelection } from "../selection/selection-store";
 import { getSelectionSummary } from "../selection/selection-summary";
@@ -273,6 +274,7 @@ export const adapterOn = (
     ...defaultInMemoryCapabilities(config.pagination),
     totalCount: config.count,
     pageSize: config.blockSize,
+    ...(config.select ? { exportSelectionFilter: true } : {}),
     ...(config.maxPage !== undefined ? { maxPageSize: config.maxPage } : {}),
   };
   const respond = (
@@ -455,6 +457,16 @@ export const adapterOn = (
     ...(config.native
       ? {
           getGroupChildren: (r) => send(r.query, r.path, r.range, r.signal, r.reason),
+        }
+      : {}),
+    ...(config.select
+      ? {
+          exportRows: async (request) =>
+            ok(
+              exportedRows(server, request)
+                .map((r) => r.id)
+                .join(),
+            ),
         }
       : {}),
     ...(config.counts
@@ -696,6 +708,8 @@ export interface Outcome {
   readonly trace: readonly string[];
   /** Shift-ranges: made, those that had to read rows, and how many of these were selected. */
   readonly ranges: { made: number; read: number; selected: number };
+  /** Actions that read the rows of the selection, and how many of them got the rows. */
+  readonly actions: { made: number; ready: number };
 }
 
 export const describe_ = (r: Req): string =>
@@ -845,7 +859,7 @@ export const soak = async (
   /** `materialiseSelection` runs: an app does not ask for the same rows twice. */
   let reading = false;
   let saved:
-    | { state: GridState<Item>; filter: string; groupBy: string[]; model: SavedModel }
+    | { state: GridState<Item>; filter: string; groupBy: string[]; model: SavedModel; from: Server }
     | undefined;
   /** The server changed and nobody told the grid. */
   let silent = false;
@@ -874,6 +888,7 @@ export const soak = async (
       }
     | undefined;
   const ranges = { made: 0, read: 0, selected: 0 };
+  const actions = { made: 0, ready: 0 };
   /** The ranges that had to read rows. */
   const reads = new Set<NonNullable<typeof ranging>>();
   /** A new value that moves nothing, for a row that has just been told of. */
@@ -1386,19 +1401,20 @@ export const soak = async (
         );
       const state = JSON.parse(JSON.stringify(grid.getState())) as GridState<Item>;
       oracle.believe(grid);
-      saved = { state, filter, groupBy: groupByNow(), model: oracle.save() };
+      saved = { state, filter, groupBy: groupByNow(), model: oracle.save(), from: server };
       if (typed && JSON.stringify(grid.getEffectiveFilter()) !== filter) oracle.filterChanged();
     },
     /** A saved state, or only its selection under the query of today. */
     restore() {
       if (saved === undefined) return;
-      const { state, filter, groupBy, model } = saved;
+      const { state, filter, groupBy, model, from } = saved;
       const all = rand() < 0.5;
       const result = all
         ? grid.applyState(state)
         : grid.applyState({ selection: state.selection }, { partial: true });
       if (!result.ok) fail(`applyState: ${result.error.message}`);
       const same =
+        from === server && // another adapter has other data
         JSON.stringify(grid.getEffectiveFilter()) === filter &&
         (model.groups.length === 0 || JSON.stringify(groupByNow()) === JSON.stringify(groupBy));
       trace.push(`  ${all ? "state" : "selection"}, ${same ? "same" : "other"} query`);
@@ -1417,6 +1433,68 @@ export const soak = async (
       if (reading) return;
       reading = true;
       void materialiseSelection(grid, { limit: 100_000 }).then(() => (reading = false));
+    },
+    /** An action reads its rows while others come and go, also between two of its pages. */
+    async act() {
+      if (reading || grid.getSnapshot().rangeResolving) return;
+      reading = true;
+      const chosen = (): Set<string> => {
+        const inView = new Set(viewNow());
+        const groupBy = groupByNow();
+        return new Set(
+          server.rows
+            .filter((row) => oracle.isSelected(row, groupBy, inView.has(row)))
+            .map((row) => row.id),
+        );
+      };
+      const moments = [chosen()];
+      const dropped: string[] = [];
+      const stop = grid.events.selectionPruned.subscribe((e) => void dropped.push(...e.ids));
+      let result: Awaited<ReturnType<typeof materialiseSelection<Item>>> | undefined;
+      const picked = grid.getSelection();
+      void materialiseSelection(grid, { limit: 100_000 }).then((r) => (result = r));
+      actions.made += 1;
+      for (let i = int(4); i > 0 && result === undefined; i -= 1) {
+        await clock.run(int(120), always);
+        await ops[pick(["pushDelete", "pushInsert", "deleteTicked", "pushDelete", "drop"])]!();
+        moments.push(chosen());
+      }
+      for (let i = 0; i < 200 && result === undefined; i += 1) await clock.run(100, always);
+      stop();
+      reading = false;
+      if (result === undefined) {
+        fail("an action has no answer");
+        return;
+      }
+      trace.push(`  ${clock.t} action: ${result.status}, ${moments.length - 1} changes`);
+      if (result.status !== "ready") return;
+      actions.ready += 1;
+      // Only its own gestures count: a live delete takes a row out, and nothing else does.
+      const got = result.rows.map((row) => row.id);
+      if (new Set(got).size !== got.length) fail("an action has a row twice");
+      const always_ = [...moments[0]!].filter((id) => moments.every((m) => m.has(id)));
+      const missing = always_.filter((id) => !got.includes(id));
+      if (missing.length > 0) fail(`an action misses ${missing.join()}`);
+      const extra = got.filter((id) => !moments.some((m) => m.has(id)));
+      if (extra.length > 0) fail(`an action has ${extra.join()}, not selected`);
+      const lost = dropped.filter((id) => server.rows.some((row) => row.id === id));
+      if (lost.length > 0 && picked.include.has(lost[0]!)) fail(`pruned ${lost.join()}, it exists`);
+    },
+    /** A ticked row is deleted, announced. */
+    deleteTicked() {
+      const view = viewNow();
+      const row = server.rows.find((r) => grid.getSelection().include.has(r.id));
+      if (!row) return;
+      server.rows = server.rows.filter((r) => r !== row);
+      if (!heard() && !config.extended) silent = true;
+      if (isGrouped() || !view.includes(row)) loose = true;
+      tell([{ kind: "row-delete", rowId: row.id, row, index: Math.max(0, view.indexOf(row)) }]);
+    },
+    /** A row is deleted, and nobody says so. */
+    drop() {
+      const row = pick(server.rows);
+      server.rows = server.rows.filter((r) => r !== row);
+      silent = true;
     },
     lines() {
       const parents = grid.getSnapshot().rows.filter((row) => row.kind === "data" && row.tree);
@@ -1704,6 +1782,7 @@ export const soak = async (
           ["restore", 3],
           ["corrupt", 1],
           ["materialise", 1],
+          ["act", 5],
           ...(config.lines ? [["tickLine", 3] as [string, number]] : []),
           ["tickMany", 4],
           ["tickRange", 5],
@@ -1846,6 +1925,10 @@ export const soak = async (
       const { value, precision } = grid.getSelectionCount();
       trace.push(`${clock.t} selected ${value} ${precision}`);
       wrong.push(...(await sums()));
+      const inView = new Set(viewNow());
+      const groupBy = groupByNow();
+      const want = server.rows.filter((r) => oracle.isSelected(r, groupBy, inView.has(r)));
+      wrong.push(...(await outputProblems(grid, server, want, viewNow())));
       // The view was read again and the server counts: nothing keeps the count from being exact.
       if (refreshed && config.counts && precision !== "exact") wrong.push(`count ${precision}`);
       // The number moves with the next gestures, before the server is asked again.
@@ -1891,6 +1974,7 @@ export const soak = async (
     steps: done,
     requests: log.length,
     ranges,
+    actions,
     trace: [...trace.slice(-24), `last: ${log.slice(-8).map(describe_).join("; ")}`],
   };
 };
