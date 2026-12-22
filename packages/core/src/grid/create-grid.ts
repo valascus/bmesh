@@ -504,6 +504,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         selection.countsStale();
         fetch.refresh(mode, reason);
       },
+      outdateViews() {
+        selection.countsStale();
+        fetch.outdateViews();
+      },
     },
     live: {
       ...live,
