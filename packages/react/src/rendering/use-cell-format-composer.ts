@@ -18,7 +18,12 @@ export interface UseCellFormatComposerInput<TRow> {
   config: CellFormatConfig<TRow> | undefined;
   /** The row object the cell rendered with; a new identity re-derives (row replaced in place). */
   row?: unknown;
+  /** Called on each patch of the row, after the format rules: re-renders the cell's content. */
+  tick?: (() => void) | undefined;
 }
+
+/** Default flash duration; mirrors the `--bmesh-cell-flash-duration` theme token (Phase 13). */
+export const FLASH_DURATION_MS = 600;
 
 /** Direction-aware flash on the public `.bmesh-cell` box. Delegates to the composer's `flash`
  *  (T0.4), so the auto-clear timer is cancelled by the composer's `recycle()` when the pooled
@@ -40,6 +45,7 @@ interface CellComposerInputs<TRow> {
   locale: string | undefined;
   messages: BMeshMessages | undefined;
   config: CellFormatConfig<TRow> | undefined;
+  tick: (() => void) | undefined;
 }
 
 /**
@@ -100,6 +106,30 @@ class CellComposerController<TRow> implements CellFormatComposer {
     const style = row === undefined ? undefined : deriveCellStyle(current.config, value, row, ctx);
     composer.apply({ classes, style });
   };
+
+  /** A change flashes once: a refetch that repaints the row later is not that live change again. */
+  private flashed: unknown;
+
+  /** The cell's one row-patch subscription: format rules, then content, then the flash. */
+  readonly subscribe = (): (() => void) => {
+    this.flashed = undefined;
+    const { rowId } = this.inputs;
+    const unsubscribe = this.api.subscribeRow(rowId, () => {
+      this.derive();
+      const { columnId, tick } = this.inputs;
+      if (tick === undefined) return;
+      tick();
+      const change = this.api.getLastChange(rowId, columnId);
+      if (change !== undefined && change !== this.flashed) {
+        this.flash(change.direction, FLASH_DURATION_MS);
+      }
+      this.flashed = change;
+    });
+    return () => {
+      unsubscribe();
+      this.clearFlash();
+    };
+  };
 }
 
 /**
@@ -119,23 +149,28 @@ export const useCellFormatComposer = <TRow>({
   messages,
   config,
   row,
+  tick,
 }: UseCellFormatComposerInput<TRow>): CellFormatComposer => {
   const controllerRef = useRef<CellComposerController<TRow> | null>(null);
   let controller = controllerRef.current;
   if (controller === null) {
-    controller = new CellComposerController(api, { rowId, columnId, locale, messages, config });
+    controller = new CellComposerController(api, {
+      rowId,
+      columnId,
+      locale,
+      messages,
+      config,
+      tick,
+    });
     controllerRef.current = controller;
   } else {
     controller.api = api;
-    controller.inputs = { rowId, columnId, locale, messages, config };
+    controller.inputs = { rowId, columnId, locale, messages, config, tick };
   }
 
-  const hasConfig = config !== undefined;
-  const derive = controller.derive;
-  useEffect(() => {
-    if (!hasConfig) return;
-    return api.subscribeRow(rowId, derive);
-  }, [api, derive, rowId, hasConfig]);
+  const live = config !== undefined || tick !== undefined;
+  const { derive, subscribe } = controller;
+  useEffect(() => (live ? subscribe() : undefined), [api, subscribe, rowId, columnId, live]);
 
   useLayoutEffect(derive, [derive, api, rowId, columnId, locale, messages, config, row]);
 
