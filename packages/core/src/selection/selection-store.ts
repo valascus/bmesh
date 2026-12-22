@@ -293,6 +293,8 @@ const createSelectionStore = <TRow>(
       } else if (recorded(id) !== null) lost.delete(id);
     }
     place(found);
+    // Unheard changes since: the best there is, and still to be confirmed.
+    if (since < silentAt && query.isGrouped()) for (const [id] of found) lost.add(id);
   };
 
   // ─── Count (INV-7) ───────────────────────────────────────────────────────────
@@ -337,6 +339,7 @@ const createSelectionStore = <TRow>(
       if (signal.aborted || !answer.ok || answer.value.kind !== "flat") return false;
       const { rows: found, totalCount = 0 } = answer.value;
       noteAnswer(found, since);
+      if (since < silentAt) continue;
       const returned = new Set(found.map(ctx.getRowId));
       // A server may answer with less than it was asked for; what it does not count is gone.
       const cutShort = found.length < totalCount && ids.some((id) => returned.has(id));

@@ -125,7 +125,6 @@ const keyRank = (key: string | null): string => (key === null ? "~" : key);
 export class Server {
   rows: Item[] = [];
   observers = new Set<PatchObserver<Item>>();
-  private nextId = 0;
   /** The parents the user expanded: the grid has to show exactly their lines. */
   readonly opened = new Set<string>();
   /** Requests for the lines of a parent that was collapsed. */
@@ -134,6 +133,8 @@ export class Server {
     readonly rand: Rand,
     /** Some rows have lines. */
     readonly lines = false,
+    /** Ids are not used twice: a saved selection never names a row of the next server. */
+    public nextId = 0,
   ) {}
   linesOf(row: Item): Item[] {
     return Array.from({ length: row.childCount ?? 0 }, (_, i) => ({
@@ -995,7 +996,7 @@ export const soak = async (
     },
     adapter() {
       server.observers.clear();
-      server = new Server(rand, config.lines);
+      server = new Server(rand, config.lines, server.nextId);
       server.seed(config.rows, config.regions, config.accounts);
       silent = false;
       grid.setAdapter(adapterOn(server, config, clock, net, log));
