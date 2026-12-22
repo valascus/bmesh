@@ -6,7 +6,8 @@
  * must not leak anything between them.
  */
 import { StrictMode, useState } from "react";
-import { act, cleanup, render } from "@testing-library/react";
+import { createPortal } from "react-dom";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { createGrid, InMemoryAdapter, type ColumnOverlay, type GridApi } from "@bmesh/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { BMesh } from "../bmesh";
@@ -222,6 +223,32 @@ describe("a main pane with text cells and app renderers", () => {
     const { columnsOf, cell } = await setup({ renderer: true, strict: true });
     expect(columnsOf("r0")).toEqual(["1:name", "2:status", "3:amount"]);
     expect(cell("r0", "name").textContent).toBe("name 0");
+  });
+});
+
+describe("app renderers of one grid share their portal handlers", () => {
+  it("an event inside a portal selects from the cell and row that rendered it", async () => {
+    const portal = document.body.appendChild(document.createElement("div"));
+    const { api, change } = await setup({
+      overlay: {
+        id: "status",
+        renderCell: ({ rowId }: { rowId: string }) =>
+          createPortal(<b data-portal-of={rowId}>{rowId}</b>, portal),
+      } as unknown as ColumnOverlay<Row>,
+    });
+    const menus: unknown[] = [];
+    api.events.cellContextMenu.subscribe((event) => {
+      menus.push([event.rowId, event.columnId]);
+    });
+    for (const rowId of ["r1", "r3"]) {
+      const inside = portal.querySelector(`[data-portal-of="${rowId}"]`)!;
+      await change(() => void fireEvent.contextMenu(inside, { clientX: 1, clientY: 1 }));
+    }
+    expect(menus).toEqual([
+      ["r1", "status"],
+      ["r3", "status"],
+    ]);
+    portal.remove();
   });
 });
 

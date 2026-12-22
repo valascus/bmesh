@@ -354,11 +354,8 @@ export const createHostCellWriter = <TRow,>(
           placed.set(pane, template);
           continue;
         }
-        const nested = pane.querySelector("[data-bmesh-row-id]") !== null;
-        for (const element of pane.querySelectorAll<HTMLElement>(`[${HOST_TEXT_ATTR}]`)) {
-          if (nested && element.closest("[data-bmesh-row-id]") !== row) continue;
-          const columnId = element.getAttribute(COLUMN_ID);
-          if (columnId !== null) visit(columnId, element);
+        for (const cell of pane.children as Iterable<Element> as Iterable<HTMLElement>) {
+          if (cell.hasAttribute(HOST_TEXT_ATTR)) visit(cell.getAttribute(COLUMN_ID)!, cell);
         }
       }
       for (const [columnId, cell] of cells) {
