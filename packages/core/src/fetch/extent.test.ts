@@ -121,4 +121,26 @@ describe("extent", () => {
     reopenExtent(x);
     expect(x).toMatchObject({ end: undefined, reached: 70, found: 0 });
   });
+
+  it("T-BC-36 a patch makes the end that an exact count told a guess, until the next count", () => {
+    const x = createExtent();
+    page(x, 1, 350, 401, { count: 401, exact: true });
+    shiftExtent(x, -1, 2); // the answer had counted it already
+    expect(x).toMatchObject({ end: undefined, guess: 400 });
+    page(x, 3, 400, 401, { count: 401, exact: true });
+    expect(x).toMatchObject({ end: 401, guess: undefined });
+  });
+
+  it("T-BC-37 an empty page tells of the end, so a patch it did not know takes it back", () => {
+    const x = createExtent();
+    page(x, 1, 350, 400, { count: 440 });
+    shiftExtent(x, 1, 3);
+    page(x, 2, 400, 400, { count: 440 });
+    expect(x.told).toBe(2); // the scheduler asks this of an answer that a patch has overtaken
+    shiftExtent(x);
+    page(x, 4, 350, 401, { count: 441 });
+    expect(knownEnd(x)).toBe(441);
+    page(x, 5, 400, 401, { count: 441 });
+    expect(x.end).toBe(401);
+  });
 });
