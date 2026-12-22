@@ -86,6 +86,19 @@ describe.each<Kind>(["cell-update", "row-update"])("T-BC-35 a live %s", (kind) =
     expect(seen()).toEqual([7]);
   });
 
+  it("shows in the rows of a group that stay on screen when the query changes before the groups were read again", async () => {
+    for (const next of ["sort", "ungroup"] as const) {
+      const g = await opened(["region"]);
+      change(g, 7, kind);
+      await g.clock.run(20); // applied; the groups are still being read
+      const seen = watch(g);
+      if (next === "sort") g.grid.setSort([{ field: "n", direction: "desc" }]);
+      else g.grid.setGroupBy([]);
+      await g.clock.run(2000);
+      expect(seen(), next).toEqual([7]);
+    }
+  });
+
   it("shows in the rows kept for an undone sort or grouping", async () => {
     for (const undo of ["sort", "group"] as const) {
       const g = await opened([]);

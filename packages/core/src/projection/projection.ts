@@ -665,8 +665,14 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       // values as they were painted, live patches included.
       for (const row of kind === "invalidate" ? [] : deps.store.getSnapshot().rows) {
         if (held.has(row.rowId)) continue;
-        const latest = row.kind === "data" ? cache.row(row.rowId) : undefined;
-        held.set(row.rowId, latest && row.kind === "data" ? { ...row, row: latest } : row);
+        if (row.kind !== "data") held.set(row.rowId, row);
+        else {
+          // The query is the new one already: a row with a level was in a group of the last one.
+          const { rowId, level } = row;
+          const latest =
+            level === undefined ? cache.row(rowId) : deps.groups.patchRow(rowId, (own) => own);
+          held.set(rowId, { ...row, row: latest ?? row.row });
+        }
       }
     },
     dispose() {},

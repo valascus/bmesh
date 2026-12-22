@@ -84,6 +84,8 @@ export interface PendingSave {
 
 export interface PendingRead {
   readonly query: Query<Item>;
+  /** The server has read the rows; the answer is still to come. */
+  readonly isRead: boolean;
   /** Reads the rows now; `answer` sends them. */
   read(): void;
   answer(): void;
@@ -205,6 +207,9 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     return new Promise((resolve) => {
       const pending: PendingRead = {
         query,
+        get isRead() {
+          return result !== undefined;
+        },
         read,
         answer() {
           if (result === undefined) read();

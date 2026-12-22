@@ -889,14 +889,14 @@ export const createEditSession = <TRow>(
       }
       const message = failureText(error);
       cell.failed = { ...commit, of: flight, message };
-      // Its editor was opened on this value, which is not the server's now.
-      if (
-        open?.rowId === rowId &&
-        open.columnId === columnId &&
-        rules.same(open.seen, commit.value)
-      ) {
-        open.previous = commit.previous;
-        open.seen = commit.seen;
+      // What was typed over this value starts from the one before it again.
+      if (cell.draft !== undefined && rules.same(cell.draft.seen, commit.value)) {
+        cell.draft = { ...cell.draft, seen: commit.seen };
+      }
+      const editor = open?.rowId === rowId && open.columnId === columnId ? open : undefined;
+      if (editor !== undefined && rules.same(editor.seen, commit.value)) {
+        editor.previous = commit.previous;
+        editor.seen = commit.seen;
       }
       announce(isShown(rowId, columnId) ? message : `${cell.label}: ${message}`);
       changed(rowId, columnId);
