@@ -38,6 +38,7 @@ import { gridOptionsOf } from "../hooks/grid-options";
 import { BMeshProvider, useGridApiContext } from "../hooks/use-grid-api-context";
 import { useTestId } from "../hooks/use-grid-options";
 import { shallowEqual, useSnapshotSelector as useGridSelector } from "../hooks/use-grid-selector";
+import { NOT_DEFERRED } from "../store/snapshot-source";
 import { readMessage } from "../i18n/read-message";
 import { createLiveRegion } from "../interactions/announcer";
 import {
@@ -61,7 +62,6 @@ import type {
   BMeshSlots,
   CustomRendererRegistry,
   FooterRenderContext,
-  GridBannerRenderContext,
 } from "../types/bmesh-props";
 import type { AnnouncementKind } from "../types/v2-contracts";
 import { Header as HeaderRow } from "./header";
@@ -615,9 +615,8 @@ const ConnectedPinnedRowPanel = <TRow,>({
 const selectFilterState = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
   columnFilters: snapshot.columnFilters,
   viewQueryKey: (snapshot.queryState as { viewQueryKey?: string }).viewQueryKey,
+  live: snapshot.live,
 });
-
-const PLACEHOLDER_LIVE: GridBannerRenderContext["live"] = { mode: "auto", pending: 0 };
 
 const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
   const api = useGridApiContext<TRow>();
@@ -647,8 +646,8 @@ const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
     },
   });
   const banner = props.renderBanner?.({
-    live: PLACEHOLDER_LIVE,
-    applyPending: () => void api.refresh(),
+    live: filters.live ?? NOT_DEFERRED,
+    applyPending: () => void (filters.live ? api.applyPending() : api.refresh()),
   });
   const customRenderers =
     props.customRenderers ?? (EMPTY_CUSTOM_RENDERERS as unknown as CustomRendererRegistry<TRow>);

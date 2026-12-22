@@ -5,13 +5,14 @@
  * `validation` / `controlled-option`.
  *
  * Missing core setters (the channel stands in until they land): `setDensity`/`setLook` (P2 stream
- * (d), core `view/density.ts`), `setSelectionPolicy` (P5), `setLiveMode` (P8), `setTotals` (P7).
+ * (d), core `view/density.ts`), `setSelectionPolicy` (P5), `setTotals` (P7).
  * `interaction` is prop-only (no setter); stream (c) reads it from here.
  */
 import type {
   AdapterResult,
   BlockCachePolicy,
   GridApi,
+  LiveModel,
   RequestScheduler,
   SelectionPolicy,
 } from "@bmesh/core";
@@ -20,7 +21,6 @@ import type {
   Density,
   GridPart,
   InteractionOptions,
-  LiveOptions,
   LookOptions,
   PersistedViewState,
   TotalsSpec,
@@ -30,7 +30,7 @@ export interface GridOptionValues<TRow> {
   // Controlled by value.
   readonly density?: Density | undefined;
   readonly look?: Partial<LookOptions> | undefined;
-  readonly live?: LiveOptions | undefined;
+  readonly live?: LiveModel | undefined;
   readonly totals?: TotalsSpec | undefined;
   readonly selectionPolicy?: Partial<SelectionPolicy> | undefined;
   readonly interaction?: InteractionOptions<TRow> | undefined;
@@ -110,7 +110,7 @@ export const structuralKey = (value: unknown): string => {
   }
 };
 
-const controlledOptionError = (name: string): AdapterResult<void> => ({
+export const controlledOptionError = (name: string): AdapterResult<void> => ({
   ok: false,
   error: {
     kind: "validation",

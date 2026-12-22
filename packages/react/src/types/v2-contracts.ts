@@ -10,6 +10,7 @@ import type {
   AdapterResult,
   BlockCachePolicy,
   DroppedRef,
+  LiveModel,
   Observable,
   RequestScheduler,
   SelectionPolicy,
@@ -23,15 +24,6 @@ import type { ReactColumnOverlay } from "./react-column-overlay";
 
 /** §7.12 view state as persisted by the app. Placeholder until P8: today's `ViewState`. */
 export type PersistedViewState = ViewState;
-/** §7.14 live options. Placeholder until P8. */
-export interface LiveOptions {
-  readonly mode?: "auto" | "manual" | "off";
-}
-/** §7.14 live state. Placeholder until P8; the snapshot source reports `{ mode: "auto", pending: 0 }`. */
-export interface LiveState {
-  readonly mode: "auto" | "manual" | "off";
-  readonly pending: number;
-}
 /** §7.10 totals spec. Placeholder until P7. */
 export interface TotalsSpec {
   readonly columns: readonly string[];
@@ -193,7 +185,7 @@ export type UseGridApiOptions<TRow> = CurrentUseGridApiOptions<TRow> & {
   readonly interaction?: InteractionOptions<TRow>;
   readonly density?: Density;
   readonly look?: Partial<LookOptions>;
-  readonly live?: LiveOptions;
+  readonly live?: LiveModel;
   readonly totals?: TotalsSpec;
   /** Latest-ref; default system clock and zone. Drives FormatContext.now() and the midnight timer (§8.18.3). */
   readonly clock?: { readonly now: () => number; readonly timeZone: string };

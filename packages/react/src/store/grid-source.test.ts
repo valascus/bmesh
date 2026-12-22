@@ -137,7 +137,7 @@ describe("gridSourceOf (snapshot adapter)", () => {
     expect(state.search).toBeUndefined();
     expect(state.filterSlots).toEqual({});
     expect(state.totals).toBeUndefined();
-    expect(state.live).toEqual({ mode: "auto", pending: 0 });
+    expect(state.live).toMatchObject({ mode: "apply", stale: false, pendingCount: 0 });
     expect(state.openRowId).toBeUndefined();
     expect(state.windowRowIds).toBe(source.getStructure().windowRowIds);
 

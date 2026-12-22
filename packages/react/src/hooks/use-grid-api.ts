@@ -6,6 +6,7 @@ import {
   CONTROLLED_OPTIONS,
   LATEST_REF_OPTIONS,
   READ_ONCE_OPTIONS,
+  controlledOptionError,
   gridOptionsOf,
   hasViewportHost,
   initGridOptions,
@@ -33,6 +34,7 @@ import {
  * - controlled by value (compared structurally; an equal value does nothing, a changed one is
  *   applied in place): `density`, `look`, `live`, `totals`, `selectionPolicy`, and the scalar
  *   members of `interaction`. While supplied, the setter returns `validation`/`controlled-option`.
+ *   Of `live` (`deferredLive()`) only `mode` can change later.
  */
 export type UseGridApiOptions<TRow> = Omit<
   CreateGridOptions<TRow>,
@@ -170,8 +172,17 @@ const splitOptions = <TRow>(options: UseGridApiOptions<TRow>) => {
 const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> => {
   const { gridOptions, channel } = splitOptions(options);
   // Side-effect free (INV-2): the grid is started by the layout effect, never during render.
-  const api = createGrid<TRow>({ ...gridOptions, enabled: false });
-  initGridOptions(api, channel);
+  const { live } = channel;
+  const api = createGrid<TRow>({ ...gridOptions, ...(live ? { live } : {}), enabled: false });
+  const values = initGridOptions(api, channel);
+  if (live) {
+    // While the option is supplied, its mode is the only one the setter takes.
+    const { setLiveMode } = api;
+    api.setLiveMode = (mode) =>
+      values.isControlled("live") && values.get("live")!.mode !== mode
+        ? controlledOptionError("live")
+        : setLiveMode(mode);
+  }
   attachDensityLook(api); // controlled density/look -> core's density host (P2 stream d)
   if (options.initialViewState !== undefined) {
     // A created api records view state without fetching (INV-2); start() loads it.
@@ -222,6 +233,7 @@ const syncChannelOptions = <TRow>(api: GridApi<TRow>, options: UseGridApiOptions
   const latest: Record<string, unknown> = {};
   for (const name of LATEST_REF_OPTIONS) latest[name] = options[name];
   channel.setLatest(latest as never);
+  if (options.live) api.setLiveMode(options.live.mode);
 };
 
 /** Applies `columns` in place unless they equal (shallowly) what the grid already has. */

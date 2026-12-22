@@ -10,7 +10,7 @@
  * - scroll: notified when `viewport.scrollTop/scrollLeft` change.
  *
  * Facets that land in later phases report documented defaults: `search` undefined, `filterSlots`
- * `{}`, `totals` undefined, `live` `{ mode: "auto", pending: 0 }`, `openRowId` undefined, `drafts`
+ * `{}`, `totals` undefined, `openRowId` undefined, `drafts`
  * empty, `keepOnTopIds` `[]`, `density` from the snapshot row height, `look` banded/horizontal.
  * Row state: `open` false, `editing` false, `band` "data".
  *
@@ -22,6 +22,7 @@ import {
   createRowStateChannel,
   type GridApi,
   type GridSnapshot,
+  type LiveState,
   type RenderRow,
   interactionOf,
 } from "@bmesh/core";
@@ -171,7 +172,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       density: stable("density", { rowHeight: snapshot.viewport.rowHeight }),
       look: DEFAULT_LOOK,
       totals: undefined,
-      live: DEFAULT_LIVE,
+      live: snapshot.live ?? NOT_DEFERRED,
       drafts: NO_DRAFTS,
       keepOnTopIds: NO_IDS,
       windowRowIds: getStructure().windowRowIds,
@@ -322,6 +323,13 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
 
 const EMPTY_SLOTS = /* @__PURE__ */ Object.freeze({}) as Readonly<Record<string, never>>;
 const DEFAULT_LOOK = /* @__PURE__ */ Object.freeze({ banded: false, lines: "horizontal" as const });
-const DEFAULT_LIVE = /* @__PURE__ */ Object.freeze({ mode: "auto" as const, pending: 0 });
+/** The live state of a grid without the `live` option. */
+export const NOT_DEFERRED: LiveState = {
+  mode: "apply",
+  stale: false,
+  pendingCount: 0,
+  staleSince: undefined,
+  reason: undefined,
+};
 const NO_IDS: readonly string[] = /* @__PURE__ */ Object.freeze([]);
 const NO_DRAFTS = /* @__PURE__ */ Object.freeze({ count: 0, forcedVisibleColumns: NO_IDS });
