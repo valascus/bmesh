@@ -37,7 +37,7 @@ describe("extent", () => {
   it("T-BC-27 nor what a live patch has told since, nor an end seen since", () => {
     const x = createExtent();
     page(x, 1, 0, 300, { count: 300, exact: true });
-    shiftExtent(x, 1, 3, true);
+    shiftExtent(x, 1, 3);
     page(x, 2, 50, 300, { count: 300, exact: true });
     expect(knownEnd(x)).toBe(301);
 
@@ -55,11 +55,11 @@ describe("extent", () => {
     expect(x).toMatchObject({ end: undefined, reached: 100 });
   });
 
-  it("the end after a deleted row that was not loaded is seen again", () => {
+  it("the end after a deleted row is seen again", () => {
     const x = createExtent();
     page(x, 1, 50, 100, { limit: 60 });
     expect(x.end).toBe(100);
-    shiftExtent(x, -1, 2, false);
+    shiftExtent(x, -1, 2);
     expect(knownEnd(x)).toBe(99); // still shown
     page(x, 3, 50, 100, { limit: 49 }); // the answer had left the row out already
     expect(x).toMatchObject({ end: undefined, reached: 99 });

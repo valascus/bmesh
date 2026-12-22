@@ -28,8 +28,6 @@ export interface PatchEdit {
   readonly total: -1 | 0 | 1;
   /** The block that held the patched row or index, when it was loaded. */
   readonly block: number | undefined;
-  /** That block is up to date, so the count did not include the change yet. */
-  readonly sure?: boolean;
   /** Where the patched row was, when that is not where the patch says. */
   readonly at?: number;
 }
@@ -60,26 +58,24 @@ export const applyPatchInPlace = <TRow>(
     cache.setRows(block.key, start, spliced(block.rows, local, 1));
     shift(start + local + 1, -1, block);
   };
-  const insertAt = (index: number, row: TRow): Block<TRow> | undefined => {
+  const insertAt = (index: number, row: TRow): number | undefined => {
     // The block that holds the index, else the one that ends right before it (an append).
     const target =
       containing(index) ?? loadedBlocks(cache, viewKey).find((b) => endOf(b) === index);
     shift(index, 1, target);
     if (!target) return undefined;
     cache.setRows(target.key, target.start, spliced(target.rows, index - target.start, 0, row));
-    return target;
+    return target.key.blockIndex;
   };
 
   if (patch.kind === "row-insert") {
     if (found) return { total: 0, block: found.block.key.blockIndex };
-    const block = insertAt(patch.index, patch.row);
-    return { total: 1, block: block?.key.blockIndex, sure: block?.state === "ready" };
+    return { total: 1, block: insertAt(patch.index, patch.row) };
   }
   if (patch.kind === "row-delete") {
     if (found) {
       removeAt(found.block, found.index);
-      const { key, state } = found.block;
-      return { total: -1, block: key.blockIndex, sure: state === "ready", at: position! };
+      return { total: -1, block: found.block.key.blockIndex, at: position! };
     }
     // The index is loaded and the row is not there: the blocks already reflect the delete.
     const at = containing(patch.index);

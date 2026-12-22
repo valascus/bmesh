@@ -89,16 +89,17 @@ export const knownEnd = (extent: Extent): number | undefined =>
   (extent.count === undefined ? undefined : Math.min(extent.count, extent.empty ?? Infinity));
 
 /**
- * A live patch added or removed one item. `sure` when the item was found among the loaded ones; for
- * any other, an answer may have left it out before the patch came, so the end has to be seen again.
+ * A live patch added or removed one item (`by` 0: it moved nothing here, but the end was told by an
+ * answer that may not have known of it). An answer may have counted the change before the patch came,
+ * so the end has to be seen again.
  */
-export const shiftExtent = (extent: Extent, by: number, issued: number, sure: boolean): void => {
+export const shiftExtent = (extent: Extent, by: number, issued: number): void => {
   for (const field of ["count", "end", "empty", "guess", "found", "before", "reached"] as const) {
     const value = extent[field];
     if (value !== undefined) extent[field] = Math.max(0, value + by);
   }
   extent.asOf = issued;
-  if (!sure && extent.end !== undefined) {
+  if (extent.end !== undefined) {
     extent.guess = extent.end;
     extent.end = undefined;
   }

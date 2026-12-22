@@ -113,6 +113,7 @@ describe("Soak", () => {
     ["extended: flat offset, no count", 7084],
     ["extended: flat offset, no count", 20167],
     ["extended: flat offset, no count", 70216],
+    ["extended: flat offset, approximate count", 80233],
     ["extended: flat cursor, shared scheduler", 20086],
     ["extended: two levels, no count", 5107],
     ["extended: two levels, no count", 7002],

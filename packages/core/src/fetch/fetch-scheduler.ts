@@ -728,7 +728,7 @@ export const createFetchScheduler = <TRow>(
         const { dirty, first, count } = flight;
         if (dirty) {
           staleRange(viewKey, Math.max(first, dirty.from), Math.min(first + count - 1, dirty.to));
-          shiftExtent(view, 0, view.asOf, false); // the end was read before those patches too
+          shiftExtent(view, 0, view.asOf); // the end was read before those patches too
           noteReason({ kind: "invalidate", source: "row" });
           schedulePlan();
         } else for (const b of blocksOf(flight)) restartedBlocks.delete(b);
@@ -756,10 +756,10 @@ export const createFetchScheduler = <TRow>(
         ? patch.index < (total ?? view.reached)
         : patch.kind === "row-insert" && (total !== undefined || patch.index <= view.reached);
     if (edit.total !== 0 && counted && hasData()) {
-      shiftExtent(view, edit.total, flights.stamp(), edit.sure === true);
+      shiftExtent(view, edit.total, flights.stamp());
     } else if (edit.total === 0 && patch.kind !== "row-move" && view.end !== undefined) {
       // An answer brought the change already. It may have been a full page, which tells no new end.
-      shiftExtent(view, 0, view.asOf, false);
+      shiftExtent(view, 0, view.asOf);
     }
     blockCache.recheck();
     const range = patchedRange(patch);
