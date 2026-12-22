@@ -96,8 +96,28 @@
   color: var(--bmesh-tone-danger-fg, CanvasText);
 }
 
+/* A value that is kept and was never sent. */
+.bmesh-cell[data-bmesh-edit="draft"] {
+  box-shadow: inset 0 0 0 1px var(--bmesh-color-accent, Highlight);
+}
+
+[data-bmesh-edit="saved"] .bmesh-edit-icon {
+  display: none;
+}
+
+[data-bmesh-edit="draft"] .bmesh-edit-icon::before {
+  content: "\2022";
+}
+
+[data-bmesh-edit="unknown"] .bmesh-edit-icon::before {
+  content: "?";
+}
+
 [data-bmesh-edit="error"] .bmesh-edit-icon::before {
   content: "!";
+}
+
+.bmesh-edit-icon::before {
   display: block;
   font-size: 12px;
   font-weight: 700;
@@ -143,6 +163,33 @@
 
 .bmesh-edit-message:not([data-visible]) {
   display: none;
+}
+
+.bmesh-edit-notice {
+  position: absolute;
+  inset-block-end: 8px;
+  inset-inline-end: 8px;
+  box-sizing: border-box;
+  display: grid;
+  gap: 4px;
+  max-inline-size: min(480px, 90vw);
+  max-block-size: 40vh;
+  padding: 8px 12px;
+  overflow: auto;
+  border: 1px solid var(--bmesh-color-border, CanvasText);
+  border-radius: 4px;
+  background: var(--bmesh-color-surface-raised, Canvas);
+  color: var(--bmesh-color-text, CanvasText);
+  font-family: var(--bmesh-font-family, inherit);
+  font-size: 12px;
+}
+
+.bmesh-edit-notice-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  overflow-wrap: anywhere;
 }
 
 .bmesh-edit-status {

@@ -34,10 +34,12 @@ export type {
   CellCommitRequest,
   CellEditView,
   CellMark,
+  CellPhase,
   CommitSource,
   CreateEditSessionOptions,
   EditSession,
   EditSessionEvent,
+  HiddenEdit,
   OnCellEdit,
   OpenCellEditor,
 } from "./cell/cell-session";

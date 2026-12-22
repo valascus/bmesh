@@ -172,6 +172,7 @@ const uiMessages = {
     other: "{count} changes that are not on screen are not saved",
   },
   "editing.discard": "Discard",
+  "editing.dismiss": "Dismiss",
   "editing.unsavedExport": {
     one: "The export has the saved values, without {count} change that is not saved",
     other: "The export has the saved values, without {count} changes that are not saved",

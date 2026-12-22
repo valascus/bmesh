@@ -12,7 +12,9 @@ import {
   type Ref,
 } from "react";
 import { createPortal } from "react-dom";
-import type { EditSession, OpenCellEditor } from "../cell/cell-session";
+import type { CellEditView, EditSession, OpenCellEditor } from "../cell/cell-session";
+import { PickedOption, sameValue } from "../cell/cell-values";
+import { editingMessage } from "../messages";
 import { createCellSurface, EDITOR_ATTR, type CellSurface } from "./cell-surface";
 
 export interface CellEditingProps<TRow> {
@@ -27,27 +29,52 @@ const DefaultEditor = <TRow,>({
   editor,
   fieldProps,
   setDraft,
+  commit,
 }: {
   editor: OpenCellEditor<TRow>;
   fieldProps: FieldProps;
-  setDraft: (value: string) => void;
+  setDraft: (value: unknown) => void;
+  commit: () => void;
 }): ReactElement => {
-  const { kind, seed, options, required } = editor;
+  const { kind, seed, options, required, value, multiline } = editor;
+  const byPointer = useRef(false);
   if (kind === "select") {
+    // By position: two options may have one label.
+    const start = value instanceof PickedOption ? value.value : value;
+    const index = options.findIndex((option) => sameValue(option.value, start));
     return (
       <select
         {...fieldProps}
         className="bmesh-edit-input"
-        defaultValue={seed}
-        onChange={(event) => setDraft(event.currentTarget.value)}
+        defaultValue={index < 0 ? "" : String(index)}
+        onPointerDown={() => void (byPointer.current = true)}
+        onKeyDown={() => void (byPointer.current = false)}
+        onChange={(event) => {
+          const option = options[Number(event.currentTarget.value)];
+          const isEmpty = event.currentTarget.value === "" || option === undefined;
+          setDraft(isEmpty ? "" : new PickedOption(option.value, option.label));
+          // Picked from the list. The arrow keys only pass over the options: there Enter commits.
+          if (byPointer.current) commit();
+        }}
       >
-        {required && seed !== "" ? null : <option value="" />}
-        {options.map(({ label }) => (
-          <option key={label} value={label}>
+        {required && index >= 0 ? null : <option value="" />}
+        {options.map(({ label }, at) => (
+          <option key={at} value={String(at)}>
             {label}
           </option>
         ))}
       </select>
+    );
+  }
+  if (multiline) {
+    return (
+      <textarea
+        {...fieldProps}
+        className="bmesh-edit-input"
+        rows={1}
+        defaultValue={seed}
+        onInput={(event) => setDraft(event.currentTarget.value)}
+      />
     );
   }
   const isNumber = kind === "money" || kind === "number";
@@ -63,6 +90,50 @@ const DefaultEditor = <TRow,>({
       defaultValue={seed}
       onInput={(event) => setDraft(event.currentTarget.value)}
     />
+  );
+};
+
+/** What is not saved and cannot be seen on its cell. It stays until it is saved or discarded. */
+const EditNotice = <TRow,>({
+  session,
+  view: { hidden, note },
+}: {
+  session: EditSession<TRow>;
+  view: CellEditView<TRow>;
+}): ReactElement | null => {
+  const api = useGridApiContext<TRow>();
+  if (hidden.length === 0 && note === undefined) return null;
+  const { locale = "en-US", messages = {} } = api.getSnapshot();
+  const text = { locale, messages };
+  const count = hidden.length;
+  const discard = editingMessage("editing.discard", {}, text);
+  const title = editingMessage("editing.hidden", { count }, text, count);
+  return (
+    <div className="bmesh-edit-notice" role="group" aria-label={count > 0 ? title : note}>
+      {note === undefined ? null : (
+        <div className="bmesh-edit-notice-row">
+          <span>{note}</span>
+          <button type="button" onClick={() => session.dismiss("note")}>
+            {editingMessage("editing.dismiss", {}, text)}
+          </button>
+        </div>
+      )}
+      {count === 0 ? null : <strong>{title}</strong>}
+      {hidden.map(({ id, label, text: value, message, phase }) => (
+        <div key={id} className="bmesh-edit-notice-row">
+          <span>{`${label}: ${value}${message === undefined ? "" : ` (${message})`}`}</span>
+          {phase === "draft" || phase === "error" ? (
+            <button
+              type="button"
+              aria-label={`${discard}: ${label}`}
+              onClick={() => session.dismiss(id)}
+            >
+              {discard}
+            </button>
+          ) : null}
+        </div>
+      ))}
+    </div>
   );
 };
 
@@ -129,6 +200,7 @@ export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactEl
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter") {
+      if (event.shiftKey && event.target instanceof HTMLTextAreaElement) return; // a new line
       event.preventDefault();
       void session.commit("enter");
     } else if (event.key === "Tab") {
@@ -148,7 +220,11 @@ export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactEl
       element !== null && (host.contains(element) || element.closest(`[${EDITOR_ATTR}]`) !== null);
     const next = event.relatedTarget;
     const leave = (): void => {
-      if (session.getView().editor?.id === openId) void session.commit("blur");
+      if (session.getView().editor?.id !== openId) return;
+      const why = surface.current?.leaving();
+      if (why === "user") void session.commit("blur");
+      else if (why === "app") session.park();
+      else queueMicrotask(() => surface.current?.focusEditor());
     };
     if (next !== null) {
       if (isInside(next) || next === host.parentElement) return;
@@ -187,7 +263,12 @@ export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactEl
         onBlur={onBlur}
       >
         {renderEditor === undefined ? (
-          <DefaultEditor editor={editor} fieldProps={fieldProps} setDraft={session.setDraft} />
+          <DefaultEditor
+            editor={editor}
+            fieldProps={fieldProps}
+            setDraft={session.setDraft}
+            commit={() => void session.commit("enter")}
+          />
         ) : (
           renderEditor({
             row: editor.row,
@@ -217,6 +298,7 @@ export const CellEditing = <TRow,>({ session }: CellEditingProps<TRow>): ReactEl
       <div ref={tip} className="bmesh-edit-message" popover="manual" aria-hidden="true">
         <span />
       </div>
+      <EditNotice<TRow> session={session} view={view} />
       {host === undefined || content === undefined ? null : createPortal(content, host)}
     </div>
   );

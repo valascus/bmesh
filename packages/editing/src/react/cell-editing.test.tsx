@@ -22,17 +22,6 @@ afterEach(cleanup);
 beforeAll(() => {
   // happy-dom does not parse escaped attribute selectors.
   vi.stubGlobal("CSS", { escape: (value: string) => value });
-  // happy-dom keeps the callback of a MutationObserver in a WeakRef and nowhere else: after a garbage
-  // collection no observer hears anything. A browser keeps it as long as the observed element.
-  vi.stubGlobal(
-    "WeakRef",
-    class<T> {
-      constructor(private readonly value: T) {}
-      deref(): T {
-        return this.value;
-      }
-    },
-  );
 });
 afterAll(() => vi.unstubAllGlobals());
 
@@ -251,8 +240,111 @@ describe("CellEditing", () => {
     open("r0", "amount");
     fireEvent.input(input(), { target: { value: "5" } });
     act(() => document.querySelector(".bmesh-edit-host")!.remove()); // as a scroll does
+    fireEvent.pointerDown(document.querySelector("button")!);
     act(() => document.querySelector("button")!.focus());
     expect(h.saves[0]?.request.value).toBe("5");
+  });
+
+  it("T-ED-08 two options with one label: the option that was picked is saved", async () => {
+    const h = await mount({
+      editors: {
+        name: {
+          kind: "select",
+          options: [
+            { value: "ACME-UK", label: "Acme" },
+            { value: "ACME-US", label: "Acme" },
+          ],
+        },
+      },
+    });
+    open("r0", "name");
+    const select = document.querySelector<HTMLSelectElement>(".bmesh-edit-host select")!;
+    const last = select.options[select.options.length - 1]!;
+    fireEvent.change(select, { target: { value: last.value } });
+    fireEvent.keyDown(select, { key: "Enter" });
+    expect(h.saves[0]?.request.value).toBe("ACME-US");
+  });
+
+  it("T-ED-08 picking an option from the list commits it; the arrow keys only pass over it", async () => {
+    const h = await mount();
+    open("r0", "status");
+    const select = (): HTMLSelectElement =>
+      document.querySelector<HTMLSelectElement>(".bmesh-edit-host select")!;
+    const matched = [...select().options].find(
+      ({ textContent }) => textContent === "matched",
+    )!.value;
+    fireEvent.keyDown(select(), { key: "ArrowDown" });
+    fireEvent.change(select(), { target: { value: matched } });
+    expect(h.saves).toHaveLength(0);
+    fireEvent.pointerDown(select());
+    fireEvent.change(select(), { target: { value: matched } });
+    expect(h.saves[0]?.request.value).toBe("matched");
+    expect(select()).toBeNull();
+  });
+
+  it("T-ED-07 the app takes the focus: the text stays as a draft; a click elsewhere commits it", async () => {
+    const h = await mount({}, (grid) => (
+      <>
+        {grid}
+        <button type="button">outside</button>
+      </>
+    ));
+    const outside = document.querySelector("button")!;
+    open("r0", "amount");
+    fireEvent.input(input(), { target: { value: "15" } });
+    act(() => outside.focus());
+    expect(h.saves).toHaveLength(0);
+    expect(input()).toBeNull();
+    const target = cell("r0", "amount");
+    expect(target.getAttribute("aria-label")).toBe("15, Not saved yet");
+    expect(target.getAttribute("data-bmesh-edit")).toBe("draft");
+
+    open("r0", "amount");
+    expect(input().value).toBe("15");
+    fireEvent.input(input(), { target: { value: "1500" } });
+    fireEvent.pointerDown(outside);
+    act(() => outside.focus());
+    fireEvent.pointerUp(outside);
+    expect(h.saves[0]?.request.value).toBe("1500");
+  });
+
+  it("T-ED-07 what is not saved and not on screen is listed, and can be discarded there", async () => {
+    const h = await mount({ rows: 3, rowName: ({ id }) => id });
+    open("r0", "amount");
+    fireEvent.input(input(), { target: { value: "15" } });
+    act(() => void h.api.setColumnVisibility("amount", false));
+    await h.settled();
+    const notice = (): Element | null => document.querySelector(".bmesh-edit-notice");
+    expect(notice()?.textContent).toContain("Amount of r0: 15 (Not saved yet)");
+    expect(notice()?.getAttribute("aria-label")).toBe(
+      "1 change that is not on screen is not saved",
+    );
+    fireEvent.click(notice()!.querySelector("button")!);
+    expect(notice()).toBeNull();
+    expect(h.session.getEditing()).toEqual([]);
+    expect(h.saves).toHaveLength(0);
+  });
+
+  it("T-ED-10 a copy gives what is on screen; an export says what it leaves out", async () => {
+    const written: string[] = [];
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      clipboard: { writeText: (text: string) => Promise.resolve(void written.push(text)) },
+    });
+    const h = await mount({ rows: 3 });
+    open("r0", "amount");
+    fireEvent.input(input(), { target: { value: "5" } });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    fireEvent.keyDown(cell("r0", "amount"), { key: "c", ctrlKey: true });
+    expect(written).toEqual(["£5.00"]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(h.api.getFormattedCellValue("r0", "amount")).toBe("£1.00");
+    await act(async () => void (await h.api.exportData({ format: "csv", scope: "loaded" })));
+    const said = "The export has the saved values, without 1 change that is not saved";
+    expect(document.querySelector(".bmesh-edit-notice")?.textContent).toContain(said);
+    h.saves[0]!.answer(h.saves[0]!.handle());
+    await h.settled();
+    expect(document.querySelector(".bmesh-edit-notice")).toBeNull();
   });
 
   it("T-ED-02, T-ED-06 a parent row's chevron cell can be edited, its lines cannot", async () => {
@@ -309,7 +401,8 @@ describe("CellEditing", () => {
     // A cell of an app renderer.
     fireEvent.dblClick(cell("r1", "status"));
     const select = document.querySelector<HTMLSelectElement>(".bmesh-edit-host select")!;
-    fireEvent.change(select, { target: { value: "matched" } });
+    const matched = [...select.options].find(({ textContent }) => textContent === "matched")!;
+    fireEvent.change(select, { target: { value: matched.value } });
     fireEvent.keyDown(select, { key: "Enter" });
     expect(cell("r1", "status").querySelector(".bmesh-edit-mark")?.textContent).toBe("matched");
     expect(cell("r1", "status").querySelector("b")?.textContent).toBe("open");

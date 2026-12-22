@@ -187,7 +187,7 @@ export const EditingExample = () => {
     isRowLocked: interaction.isRowLocked,
     rowName: interaction.rowName,
     editors: {
-      payee: { maxLength: 40, required: true },
+      payee: { maxLength: 40, multiline: true, required: true },
       due: { kind: "date" },
     },
     editTriggers: ["type"],

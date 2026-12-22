@@ -29,6 +29,9 @@ export const useCellEditing = <TRow>(options: UseCellEditingOptions<TRow>): Edit
       isEditable: (rowId, columnId) => read("isEditable")?.(rowId, columnId) !== false,
       isRowLocked: (row) => read("isRowLocked")?.(row) === true,
       validateCell: (value, row, columnId) => read("validateCell")?.(value, row, columnId),
+      get readRow() {
+        return read("readRow")!;
+      },
       get rowName() {
         return read("rowName")!;
       },

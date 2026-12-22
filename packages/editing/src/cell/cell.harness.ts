@@ -6,6 +6,7 @@ import {
   createGrid,
   defaultInMemoryCapabilities,
   editSeamsOf,
+  InMemoryAdapter,
   ok,
   type Adapter,
   type AdapterResult,
@@ -99,6 +100,8 @@ export interface CellHarness {
   /** Hold row requests until the test answers them. */
   holdReads: boolean;
   emit(patches: readonly LivePatch<Item>[]): void;
+  /** Another adapter of the same server, connected to the channel. */
+  nextAdapter(): Adapter<Item>;
   /** Runs frames and promises until nothing is left to do. */
   settle(): Promise<void>;
   edit(rowId: string, columnId: string, draft: unknown): void;
@@ -191,16 +194,30 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
       reads.push(pending);
     });
   };
-  const adapter = itemAdapter(
-    getRows as (query: Query<Item>) => Promise<GetRowsResult<Item>>,
-    columns,
-    live
-      ? (observer) => {
-          observers.add(observer);
-          return () => void observers.delete(observer);
-        }
-      : undefined,
-  );
+  /** Groups come from the memory adapter, over the rows the server has at that moment. */
+  const memory = (): InMemoryAdapter<Item> =>
+    new InMemoryAdapter<Item>({
+      rows: [...server.rows],
+      columns: itemColumns,
+      getRowId: ({ id }) => id,
+    });
+  const makeAdapter = (): Adapter<Item> => ({
+    ...itemAdapter(
+      (query) =>
+        query.groupBy?.length
+          ? memory().getRows(query)
+          : (getRows as (query: Query<Item>) => Promise<GetRowsResult<Item>>)(query),
+      columns,
+      live
+        ? (observer) => {
+            observers.add(observer);
+            return () => void observers.delete(observer);
+          }
+        : undefined,
+    ),
+    getGroupChildren: (request) => memory().getGroupChildren(request),
+  });
+  const adapter = makeAdapter();
   const api = createGrid<Item>({
     adapter: channel.connect(adapter),
     getRowId: ({ id }) => id,
@@ -280,6 +297,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
     said,
     focused,
     emit,
+    nextAdapter: () => channel.connect(makeAdapter()),
     settle,
     edit(rowId: string, columnId: string, draft: unknown) {
       // As a user does it: `beginEdit` is for the app, and does not commit the editor that is open.

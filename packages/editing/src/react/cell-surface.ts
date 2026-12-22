@@ -24,6 +24,11 @@ export interface CellSurface<TRow> {
   focusCell(target: CellTarget): void;
   /** Focuses the editor's control. */
   focusEditor(): void;
+  /**
+   * Why the editor loses the focus: the user pressed something else, only a scrollbar, or it was not
+   * the user at all (the app moved the focus).
+   */
+  leaving(): "user" | "scrollbar" | "app";
   dispose(): void;
 }
 
@@ -88,6 +93,9 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     else cell.append(element);
   };
 
+  const markOf = ({ rowId, columnId }: CellTarget): CellMark | undefined =>
+    marks.find((mark) => mark.rowId === rowId && mark.columnId === columnId);
+
   // ── Messages: outside the cell, which clips what is in it ──
 
   const placeMessage = (element: HTMLElement, cell: HTMLElement | undefined, text = ""): void => {
@@ -115,11 +123,8 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
   };
   const placeMessages = (): void => {
     placeMessage(alert, editorCell, editor?.error ?? editor?.hint);
-    const failed =
-      tipFor === undefined || editor !== undefined
-        ? undefined
-        : marks.find((m) => m.rowId === tipFor?.rowId && m.columnId === tipFor.columnId);
-    placeMessage(tip, tipFor && cellOf(tipFor), failed?.message);
+    const marked = tipFor === undefined || editor !== undefined ? undefined : markOf(tipFor);
+    placeMessage(tip, tipFor && cellOf(tipFor), marked?.message);
   };
 
   // ── Cells ──
@@ -220,7 +225,9 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
       cell.setAttribute("aria-label", mark.label);
       cell.toggleAttribute("aria-busy", false);
       cell.toggleAttribute("aria-invalid", false);
-      cell.setAttribute(mark.phase === "saving" ? "aria-busy" : "aria-invalid", "true");
+      if (mark.phase === "error") cell.setAttribute("aria-invalid", "true");
+      if (mark.phase === "saving" || mark.phase === "unknown")
+        cell.setAttribute("aria-busy", "true");
     }
   };
 
@@ -238,11 +245,43 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     else observer.disconnect();
   };
 
+  // ── Leaving the editor ──
+
+  let pressed: "user" | "scrollbar" | undefined;
+  /** The focus moves while the button is down, or with the mouse events that follow a touch. */
+  const onPress = (event: MouseEvent): void => {
+    const element = event.target as HTMLElement;
+    const isBar =
+      element.clientWidth > 0 &&
+      (event.offsetX >= element.clientWidth || event.offsetY >= element.clientHeight) &&
+      /(auto|scroll)/.test(doc.defaultView!.getComputedStyle(element).overflow);
+    pressed = isBar ? "scrollbar" : "user";
+  };
+  const onRelease = (): void => {
+    pressed = undefined;
+  };
+  const leaving = (): "user" | "scrollbar" | "app" => pressed ?? "app";
+  const leave = (): void => {
+    if (leaving() === "user") void session.commit("blur");
+    else if (leaving() === "app") session.park();
+  };
+
+  /** The grid copies its own values; for this one event a marked cell gives what is on screen. */
+  const onCopy = (event: Event): void => {
+    const { target } = event;
+    if (marks.length === 0 || (target as Element).closest(`[${EDITOR_ATTR}]`)) return;
+    const { getFormattedCellValue } = api;
+    api.getFormattedCellValue = (rowId, columnId) =>
+      session.getMarkedText(rowId, columnId) ?? getFormattedCellValue(rowId, columnId);
+    setTimeout(() => (api.getFormattedCellValue = getFormattedCellValue), 0);
+  };
+
   // ── Keys and pointer of the cells themselves ──
 
   const onKeyDown = (event: KeyboardEvent): void => {
     const element = event.target as Element;
     if (event.isComposing || element.closest(`[${EDITOR_ATTR}]`)) return;
+    if (event.key.toLowerCase() === "c" && (event.ctrlKey || event.metaKey)) onCopy(event);
     const target = targetOf(event);
     if (target === undefined) return;
     const { cell, rowId, columnId } = target;
@@ -303,11 +342,11 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     const target = targetOf(event);
     if (target?.rowId === editor.rowId && target.columnId === editor.columnId) return;
     if (element.contains(rowOf(editor.rowId) ?? null)) return; // its own row, or around it
-    void session.commit("blur");
+    leave();
   };
   const onPointerOver = (event: PointerEvent): void => {
     const target = targetOf(event);
-    if (target?.cell.getAttribute(EDIT) !== "error") {
+    if (target === undefined || markOf(target)?.message === undefined) {
       if (tipFor && !cellOf(tipFor)?.contains(doc.activeElement)) {
         tipFor = undefined;
         placeMessages();
@@ -331,6 +370,12 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     [grid, "focusin", onFocusIn as EventListener],
     [grid, "focusout", onFocusOut],
     [grid, "pointerover", onPointerOver as EventListener],
+    [grid, "copy", onCopy],
+    [doc, "pointerdown", onPress as EventListener],
+    [doc, "mousedown", onPress as EventListener],
+    [view, "pointerup", onRelease],
+    [view, "mouseup", onRelease],
+    [view, "pointercancel", onRelease],
     [doc, "focusin", onPageFocusIn as EventListener],
     [view, "scroll", placeMessages],
     [view, "resize", placeMessages],
@@ -360,6 +405,7 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
       cell.focus({ preventScroll: true });
     },
     focusEditor,
+    leaving,
     dispose() {
       observer.disconnect();
       for (const [target, type, listener] of listeners) {

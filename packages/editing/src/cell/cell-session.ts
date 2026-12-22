@@ -156,6 +156,8 @@ export interface CellEditView<TRow = unknown> {
   readonly marks: readonly CellMark[];
   /** What is not saved and cannot be seen on its cell: the row or the column is not on display. */
   readonly hidden: readonly HiddenEdit[];
+  /** Said about an export that ran while something was not saved. `dismiss("note")` drops it. */
+  readonly note: string | undefined;
 }
 
 export interface HiddenEdit {
@@ -214,6 +216,8 @@ export interface EditSession<TRow> {
   /** What the open editor holds now. Never re-renders anything, except to clear an error. */
   setDraft(value: unknown): void;
   getDraft(): unknown;
+  /** What the cell shows when that is not the grid's value: for a copy of what is on screen. */
+  getMarkedText(rowId: string, columnId: string): string | undefined;
   getView(): CellEditView<TRow>;
   subscribe(listener: () => void): () => void;
   onEvent(listener: (event: EditSessionEvent) => void): () => void;
@@ -306,7 +310,10 @@ interface Cell<TRow> {
   doubt: Doubt | undefined;
 }
 
-type Lost = { -readonly [K in keyof HiddenEdit]: HiddenEdit[K] };
+type Lost = { -readonly [K in keyof HiddenEdit]: HiddenEdit[K] } & {
+  /** A save that failed in a way that may have stored it. */
+  isUnsure?: boolean;
+};
 
 const REFUSALS: ReadonlySet<unknown> = /* @__PURE__ */ new Set([
   "validation",
@@ -359,6 +366,7 @@ export const createEditSession = <TRow>(
   let open: Editor<TRow> | undefined;
   let view: CellEditView<TRow> | undefined;
   let hiddenKeys = "";
+  let note: string | undefined;
   let token = 0;
   let editorId = 0;
   let lostId = 0;
@@ -395,7 +403,13 @@ export const createEditSession = <TRow>(
 
   const isAtRest = (): boolean => /^(success|error)$/.test(api.getSnapshot().queryState.kind);
   const isShown = (rowId: string, columnId?: string): boolean => {
-    if (api._displayRows().indexOf(rowId) === undefined) return false;
+    // While a new query loads, the rows of the last one are still on screen.
+    if (
+      api._displayRows().indexOf(rowId) === undefined &&
+      !api.getSnapshot().rowIdByIndex.includes(rowId)
+    ) {
+      return false;
+    }
     if (columnId === undefined) return true;
     const { visibleStart, visibleMain, visibleEnd } = api.getSnapshot().columnLayout;
     return [visibleStart, visibleMain, visibleEnd].some((columns) =>
@@ -456,6 +470,7 @@ export const createEditSession = <TRow>(
   };
   const notify = (): void => {
     view = undefined;
+    if (cells.size === 0) note = undefined;
     for (const listener of Array.from(listeners)) listener();
   };
   const changed = (rowId: string, columnId: string): void => {
@@ -689,9 +704,30 @@ export const createEditSession = <TRow>(
     cell.draft = undefined;
     if (cell.flying === undefined) fly(cell, commit);
     else {
-      cell.next = commit;
+      // The value that waited is never sent: this one starts from what that one started from.
+      const { next } = cell;
+      const isAfter = next !== undefined && cell.rules.same(commit.previous, next.value);
+      cell.next = isAfter ? { ...commit, previous: next.previous } : commit;
       changed(cell.rowId, cell.columnId);
     }
+  };
+
+  const isRefusal = (error: unknown): boolean =>
+    REFUSALS.has((error as { kind?: unknown } | undefined)?.kind);
+
+  /**
+   * A save of the adapter before was stored, or may have been. The new one may ask the same server,
+   * and may have read the row before it had this value.
+   */
+  const verify = (rowId: string, columnId: string): void => {
+    if (api.status === "destroyed") return;
+    const row = api.getRow(rowId);
+    const column = columnOf(columnId);
+    const rules = column && cellEditorOf(column, options.editors?.[columnId]);
+    if (row === undefined || column === undefined || rules === undefined) return;
+    const cell = cellFor(rowId, column, rules, row);
+    if (cell.flying !== undefined) return; // its answer tells
+    doubt(cell, rules.format(valueIn(cell, row), row, context()), undefined);
   };
 
   const fly = (cell: Cell<TRow>, commit: Commit): void => {
@@ -795,8 +831,7 @@ export const createEditSession = <TRow>(
         return;
       }
       const message = failureText(error);
-      const refused = REFUSALS.has((error as { kind?: unknown } | undefined)?.kind);
-      cell.failed = { ...commit, message, refused };
+      cell.failed = { ...commit, message, refused: isRefusal(error) };
       announce(isShown(rowId, columnId) ? message : `${cell.label}: ${message}`);
       changed(rowId, columnId);
     };
@@ -806,25 +841,14 @@ export const createEditSession = <TRow>(
       if (error !== undefined) {
         entry.phase = "error";
         entry.message = failureText(error.reason);
+        entry.isUnsure = !isRefusal(error.reason);
         announce(`${entry.label}: ${entry.message}`);
         notify();
         return;
       }
       lost.delete(entry.id);
       notify();
-      // The new adapter may ask the same server, and may have read the row before it had this value.
-      const row = api.getRow(rowId);
-      const again = row && columnOf(columnId);
-      const againRules = again && cellEditorOf(again, options.editors?.[columnId]);
-      if (row === undefined || again === undefined || againRules === undefined) return;
-      const same = cellFor(rowId, again, againRules, row);
-      if (same.flying === undefined) {
-        doubt(
-          same,
-          againRules.format(api.getCellValue(rowId, columnId), row, context()),
-          undefined,
-        );
-      }
+      verify(rowId, columnId);
     };
 
     const settle = (error?: { readonly reason: unknown }, answer?: TRow): void => {
@@ -1196,6 +1220,7 @@ export const createEditSession = <TRow>(
       }
       if (cell.draft !== undefined || cell.next !== undefined || cell.failed !== undefined) {
         const entry = unsent(cell, top);
+        entry.isUnsure = cell.failed?.refused === false;
         if (entry.phase === "saving") entry.phase = "draft"; // it waited, and is not sent any more
         lost.set(entry.id, entry);
         isLoss = true;
@@ -1359,7 +1384,7 @@ export const createEditSession = <TRow>(
       ...edit,
       message: phaseText(edit.phase, edit.message),
     }));
-    if (open === undefined) return { editor: undefined, marks, hidden };
+    if (open === undefined) return { editor: undefined, marks, hidden, note };
     const { id, rowId, columnId, column, rules, seed, start, trigger, error, hint, checking } =
       open;
     const row = ledger.latest(rowId) ?? open.row;
@@ -1381,7 +1406,7 @@ export const createEditSession = <TRow>(
       hint,
       checking,
     };
-    return { editor, marks, hidden };
+    return { editor, marks, hidden, note };
   };
 
   const session: EditSession<TRow> = {
@@ -1409,6 +1434,18 @@ export const createEditSession = <TRow>(
         },
       });
       const offApi = api.subscribe(published);
+      // An export takes the rows of the server, or of the grid: never a value that is not saved.
+      const { exportData } = api;
+      const exportSaved: typeof exportData = (request) => {
+        const count = session.getEditing().length;
+        if (count > 0) {
+          note = editingMessage("editing.unsavedExport", { count }, context(), count);
+          announce(note);
+          notify();
+        }
+        return exportData(request);
+      };
+      api.exportData = exportSaved;
       const offDiagnostics = api.diagnostics.subscribe((event) => {
         if (!("kind" in event)) {
           const { reason, phase, outcome } = event;
@@ -1427,6 +1464,7 @@ export const createEditSession = <TRow>(
         if (detach !== off) return;
         park();
         detach = undefined;
+        if (api.exportData === exportSaved) api.exportData = exportData;
         offTap();
         offApi();
         offDiagnostics();
@@ -1508,11 +1546,17 @@ export const createEditSession = <TRow>(
       return true;
     },
     dismiss(id) {
+      if (id === "note") {
+        note = undefined;
+        notify();
+        return;
+      }
       const entry = lost.get(id);
       if (entry !== undefined) {
         if (entry.phase === "saving") return; // its answer is still to come
         lost.delete(id);
         notify();
+        if (entry.isUnsure) verify(entry.rowId, entry.columnId);
         return;
       }
       if (open !== undefined && keyOf(open.rowId, open.columnId) === id) session.cancel();
@@ -1531,6 +1575,10 @@ export const createEditSession = <TRow>(
       changed(editor.rowId, editor.columnId);
     },
     getDraft: () => open?.draft,
+    getMarkedText(rowId, columnId) {
+      const cell = cells.get(keyOf(rowId, columnId));
+      return cell && topOf(cell)?.text;
+    },
     getView: () => (view ??= buildView()),
     subscribe(listener) {
       listeners.add(listener);

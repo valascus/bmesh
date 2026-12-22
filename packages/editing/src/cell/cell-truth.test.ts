@@ -1,0 +1,461 @@
+/**
+ * A cell without a mark shows what the server has, and nothing is sent that the user did not commit.
+ * Sequences found by the review of P12 stream (a), 2026-12-22; `cell-session.fuzz.test.ts` looks for
+ * more of them.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  createGrid,
+  InMemoryAdapter,
+  Operator,
+  type GetRowsResult,
+  type GroupChildrenRequest,
+  type LivePatch,
+  type Query,
+} from "@bmesh/core";
+import { createManualScheduler } from "@bmesh/core/testing";
+import {
+  flush,
+  itemColumns,
+  makeItems,
+  mountCells,
+  type CellHarness,
+  type Item,
+} from "./cell.harness";
+import { createEditSession } from "./cell-session";
+import { createEditChannel } from "./edit-channel";
+
+type H = CellHarness;
+const isMarked = (h: H, rowId: string, columnId: string): boolean =>
+  h.session.getEditing().some((c) => c.rowId === rowId && c.columnId === columnId);
+/** The screen is honest: it shows what the server has, or the cell is marked. */
+const honest = (h: H, rowId: string, columnId: keyof Item): void => {
+  const server = h.server.rows.find(({ id }) => id === rowId)?.[columnId];
+  if (isMarked(h, rowId, columnId)) return;
+  expect({ shown: h.api.getCellValue(rowId, columnId), marked: false }).toEqual({
+    shown: server,
+    marked: false,
+  });
+};
+const save = (h: H, rowId: string, columnId: string, value: unknown): void => {
+  h.edit(rowId, columnId, value);
+  void h.session.commit("enter");
+};
+
+describe("the row goes and comes back while its save is on its way", () => {
+  it("T-ED-12 a refused save is told when the row left and came back by live patches", async () => {
+    const h = await mountCells({ rows: 3, live: true });
+    save(h, "r1", "amount", "50");
+    const row = h.server.rows[1]!;
+    h.emit([{ kind: "row-delete", rowId: "r1", row, index: 1 }]);
+    await h.settle();
+    h.emit([{ kind: "row-insert", rowId: "r1", row, index: 1 }]);
+    await h.settle();
+    h.said.length = 0;
+    h.saves[0]!.fail(new Error("Period closed"));
+    await h.settle();
+    expect(h.api.getRow("r1")).toBeDefined();
+    expect({ marked: isMarked(h, "r1", "amount"), said: h.said }).not.toEqual({
+      marked: false,
+      said: [],
+    });
+  });
+
+  it("T-ED-12 a refused save marks the cell when the row left the filter and is back", async () => {
+    const h = await mountCells({ rows: 3, live: true });
+    save(h, "r1", "amount", "50");
+    const row = h.server.rows[1]!;
+    h.emit([{ kind: "row-delete", rowId: "r1", row, index: 1 }]);
+    await h.settle();
+    h.api.refresh();
+    await h.settle();
+    expect(h.api.getRow("r1")).toBeDefined();
+    h.saves[0]!.fail(new Error("Period closed"));
+    await h.settle();
+    expect(isMarked(h, "r1", "amount")).toBe(true);
+  });
+
+  it("T-ED-13 an accepted save is shown when the row is back, read before the save", async () => {
+    const h = await mountCells({ rows: 3, live: true });
+    save(h, "r1", "amount", "50");
+    const row = h.server.rows[1]!;
+    h.emit([{ kind: "row-delete", rowId: "r1", row, index: 1 }]);
+    await h.settle();
+    h.api.refresh();
+    await h.settle();
+    h.server.stream = false; // the server does not echo a write to the client that made it
+    h.saves[0]!.answer(h.saves[0]!.handle());
+    await h.settle();
+    honest(h, "r1", "amount");
+  });
+
+  it("T-ED-18 a value that is still being checked is not dropped without a word when the row is deleted", async () => {
+    let verdict: (message?: string) => void = () => {};
+    const h = await mountCells({
+      rows: 3,
+      live: true,
+      validateCell: () => new Promise((resolve) => (verdict = resolve)),
+    });
+    h.edit("r1", "amount", "50");
+    void h.session.commit("blur");
+    const [row] = h.server.rows.splice(1, 1);
+    h.emit([{ kind: "row-delete", rowId: "r1", row: row!, index: 1 }]);
+    await h.settle();
+    verdict();
+    await h.settle();
+    expect(h.saves).toHaveLength(0);
+    expect(h.said).not.toEqual([]);
+  });
+});
+
+describe("a failed save whose outcome is not known", () => {
+  it("T-ED-12 Escape after a lost answer does not show the old value as if it were the server's", async () => {
+    const h = await mountCells({ rows: 3 });
+    save(h, "r0", "amount", "6");
+    h.saves[0]!.handle(); // stored; the answer is lost
+    h.saves[0]!.fail(new Error("Network error"));
+    await h.settle();
+    h.session.discard("r0", "amount");
+    await h.settle();
+    honest(h, "r0", "amount");
+  });
+
+  it("T-ED-14 a retry does not overwrite someone else's change that the mark hid", async () => {
+    const h = await mountCells({ rows: 3, live: true });
+    save(h, "r0", "amount", "6");
+    h.saves[0]!.fail(new Error("Network error"));
+    await h.settle();
+    const row = { ...h.server.rows[0]!, amount: "7.00" };
+    h.emit([{ kind: "row-update", rowId: "r0", row, previousRow: h.server.rows[0]! }]);
+    h.server.rows[0] = row;
+    await h.settle();
+    h.said.length = 0;
+    h.session.beginEdit("r0", { columnId: "amount" });
+    const hint = h.session.getView().editor?.hint;
+    void h.session.commit("enter");
+    // Either the user is told, or the server can see that the user started from 1.00.
+    expect({ hint, previous: h.saves[0]?.request.previous, said: h.said }).not.toMatchObject({
+      hint: undefined,
+      previous: "7.00",
+    });
+  });
+});
+
+describe("the grid sends or drops text on its own", () => {
+  it("T-ED-07 a refresh that moves the row out of the loaded window does not send a half-typed value", async () => {
+    const h = await mountCells({ rows: 5000 });
+    h.edit("r0", "amount", "15"); // the user is typing 1500
+    // Someone else added many items above it, and the app refreshes on a timer.
+    h.server.rows = [
+      ...Array.from({ length: 3000 }, (_, i) => ({ ...h.server.rows[0]!, id: `new${i}` })),
+      ...h.server.rows,
+    ];
+    h.api.refresh();
+    await h.settle();
+    expect(h.saves.map(({ request }) => request.value)).toEqual([]);
+    expect(h.session.getView().editor).toBeDefined();
+  });
+
+  it("T-ED-07 a sort by the app that moves the row far away does not send a half-typed value", async () => {
+    const h = await mountCells({ rows: 5000 });
+    h.edit("r0", "amount", "15");
+    h.api.setSort([{ field: "amount", direction: "desc" }]);
+    await h.settle();
+    expect(h.saves.map(({ request }) => request.value)).toEqual([]);
+  });
+
+  it("T-ED-07 a refresh after which the row no longer matches the filter does not send a half-typed value", async () => {
+    const h = await mountCells({ rows: 5 });
+    h.api.setFilter({
+      kind: "predicate",
+      predicate: { field: "status", op: Operator.Eq, value: "open" },
+    } as never);
+    await h.settle();
+    h.edit("r0", "amount", "15");
+    h.server.rows[0] = { ...h.server.rows[0]!, status: "matched" }; // someone else matched it
+    h.api.refresh();
+    await h.settle();
+    expect(h.saves.map(({ request }) => request.value)).toEqual([]);
+  });
+
+  it("T-ED-12 a save that is refused after setAdapter is told", async () => {
+    const h = await mountCells({ rows: 3 });
+    save(h, "r0", "amount", "6");
+    h.said.length = 0;
+    const next = {
+      columns: itemColumns,
+      capabilities: h.api.getCapabilities(),
+      getRows: () =>
+        Promise.resolve({
+          ok: true as const,
+          value: { kind: "flat" as const, rows: h.server.rows, totalCount: 3 },
+        }),
+    };
+    h.api.setAdapter(h.channel.connect(next as never));
+    await h.settle();
+    h.saves[0]!.fail(new Error("Period closed"));
+    await h.settle();
+    expect(h.said).not.toEqual([]);
+  });
+});
+
+describe("what the screen says about two people", () => {
+  it("T-ED-13 rows read during the save, before the server handled it: the older value is not shown as saved", async () => {
+    const h = await mountCells({ rows: 3 });
+    save(h, "r0", "amount", "6");
+    h.server.rows[0] = { ...h.server.rows[0]!, amount: "7.00" }; // someone else, before our save
+    h.api.refresh();
+    await h.settle();
+    h.saves[0]!.answer(h.saves[0]!.handle()); // the server has 6 and says so
+    await h.settle();
+    honest(h, "r0", "amount");
+  });
+
+  it("T-ED-13 the same with a live patch that is not echoed to the writer", async () => {
+    const h = await mountCells({ rows: 3, live: true });
+    save(h, "r0", "amount", "6");
+    const row = { ...h.server.rows[0]!, amount: "7.00" };
+    h.emit([{ kind: "row-update", rowId: "r0", row, previousRow: h.server.rows[0]! }]);
+    h.server.rows[0] = row;
+    await h.settle();
+    h.server.stream = false;
+    h.saves[0]!.answer(h.saves[0]!.handle());
+    await h.settle();
+    honest(h, "r0", "amount");
+  });
+});
+
+describe("values", () => {
+  it("T-ED-28 Indian grouping, as the grid itself shows the amount, can be typed or pasted", async () => {
+    const { normaliseNumber } = await import("../normalise");
+    const shown = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2 }).format(1234567);
+    expect(normaliseNumber(shown, "en-IN")).toEqual({ ok: true, value: "1234567.00" });
+  });
+
+  it("T-ED-08 text with a line break is not editable in a one-line editor", async () => {
+    const h = await mountCells({ rows: 3 });
+    h.server.rows[0] = { ...h.server.rows[0]!, name: "line 1\nline 2" };
+    h.api.refresh();
+    await h.settle();
+    expect(h.session.beginEdit("r0", { columnId: "name" }).ok).toBe(false);
+  });
+});
+
+describe("two saves of one cell", () => {
+  it("T-ED-13 the network swaps them: the grid does not show a value the server lost", async () => {
+    const h = await mountCells({ rows: 3 });
+    h.edit("r0", "amount", "6");
+    void h.session.commit("enter");
+    h.edit("r0", "amount", "7");
+    void h.session.commit("enter");
+    // Either the second waits for the first, or what the server has in the end is shown or marked.
+    if (h.saves.length > 1) {
+      const [first, second] = h.saves.slice();
+      const late = second!.handle();
+      const early = first!.handle(); // arrives last: the server now has 6
+      second!.answer(late);
+      first!.answer(early);
+      await h.settle();
+      const marked = h.session.getEditing().length > 0;
+      expect({ marked, shown: h.api.getRow("r0")?.amount }).toEqual({
+        marked: false,
+        shown: h.server.rows[0]!.amount,
+      });
+    }
+  });
+});
+
+describe("scrolling and stopping", () => {
+  it("T-ED-07 scrolling 4,000 rows away keeps the open editor and sends nothing", async () => {
+    const h = await mountCells({ rows: 5000 });
+    h.edit("r0", "amount", "15");
+    for (const scrollTop of [20_000, 60_000, 100_000, 140_000]) {
+      h.api.setViewport({ scrollTop });
+      await h.settle();
+    }
+    expect(h.saves).toHaveLength(0);
+    expect(h.session.getDraft()).toBe("15");
+  });
+
+  it("T-ED-07 a pending save far away: the refresh and the scroll keep its mark", async () => {
+    const h = await mountCells({ rows: 5000 });
+    h.edit("r0", "amount", "15");
+    void h.session.commit("enter");
+    for (const scrollTop of [60_000, 140_000]) {
+      h.api.setViewport({ scrollTop });
+      await h.settle();
+    }
+    h.api.refresh();
+    await h.settle();
+    h.saves[0]!.answer(h.saves[0]!.handle());
+    await h.settle();
+    h.api.setViewport({ scrollTop: 0 });
+    await h.settle();
+    expect(h.api.getRow("r0")?.amount).toBe("15");
+    expect(h.session.getEditing()).toEqual([]);
+  });
+
+  it("T-ED-13 answered while stopped: the old value is not shown without a mark after the start", async () => {
+    const h = await mountCells({ rows: 3 });
+    h.edit("r0", "amount", "6");
+    void h.session.commit("enter");
+    h.api.stop();
+    h.saves[0]!.answer(h.saves[0]!.handle());
+    await h.settle();
+    h.holdReads = true; // a slow server
+    h.api.start();
+    await h.settle();
+    expect({
+      shown: h.api.getRow("r0")?.amount,
+      marks: h.session.getEditing().length,
+    }).not.toEqual({ shown: "1.00", marks: 0 });
+  });
+});
+
+const mountGrouped = async (live: boolean) => {
+  let rows: readonly Item[] = makeItems(6).map((row, i) =>
+    i > 3 ? { ...row, status: "matched" } : row,
+  );
+  const make = () =>
+    new InMemoryAdapter<Item>({ rows, columns: itemColumns, getRowId: ({ id }) => id });
+  let memory = make();
+  const asked: string[] = [];
+  let observe: ((patches: readonly LivePatch<Item>[]) => void) | undefined;
+  const channel = createEditChannel<Item>();
+  const scheduler = createManualScheduler();
+  const api = createGrid<Item>({
+    adapter: channel.connect({
+      columns: itemColumns,
+      capabilities: memory.capabilities,
+      getRows: (query: Query<Item>, ctx?: { reason?: { kind: string } }) => {
+        asked.push(`rows:${ctx?.reason?.kind}`);
+        return memory.getRows(query);
+      },
+      getGroupChildren: (request: GroupChildrenRequest<Item>): Promise<GetRowsResult<Item>> => {
+        asked.push(`children:${request.reason?.kind}`);
+        return memory.getGroupChildren(request);
+      },
+      ...(live
+        ? {
+            subscribe: (observer: { onPatches?: typeof observe }) => {
+              observe = observer.onPatches?.bind(observer);
+              return () => {};
+            },
+          }
+        : {}),
+    } as never),
+    getRowId: ({ id }) => id,
+    scheduler,
+  });
+  const sent: { value: unknown; columnId: string; resolve: (row: Item) => void }[] = [];
+  const session = createEditSession<Item>({
+    api,
+    channel,
+    mode: "cell",
+    onCellEdit: ({ value, columnId }) =>
+      new Promise((resolve) => void sent.push({ value, columnId, resolve })),
+  });
+  session.attach();
+  const settle = async (): Promise<void> => {
+    for (let i = 0; i < 12; i += 1) {
+      scheduler.tick();
+      await flush();
+    }
+  };
+  await settle();
+  api.setGroupBy([{ field: "status" }] as never);
+  await settle();
+  return {
+    api,
+    session,
+    asked,
+    sent,
+    settle,
+    emit: (patches: readonly LivePatch<Item>[]) => observe?.(patches),
+    store(id: string, change: Partial<Item>): Item {
+      rows = rows.map((row) => (row.id === id ? { ...row, ...change } : row));
+      memory = make();
+      return rows.find((row) => row.id === id)!;
+    },
+  };
+};
+
+describe("a grouped view", () => {
+  it("T-ED-11 a save of a flat field reads the groups once, also when the server echoes it first", async () => {
+    for (const live of [false, true]) {
+      const g = await mountGrouped(live);
+      g.api.expandAllGroups();
+      await g.settle();
+      g.asked.length = 0;
+      g.session.beginEdit("r0", { columnId: "amount" });
+      g.session.setDraft("77");
+      void g.session.commit("enter");
+      const row = g.store("r0", { amount: "77" });
+      if (live) {
+        g.emit([{ kind: "row-update", rowId: "r0", row, previousRow: makeItems(1)[0]! }]);
+        await g.settle();
+      }
+      g.sent[0]!.resolve(row);
+      await g.settle();
+      const tops = g.asked.filter((kind) => kind.startsWith("rows")).length;
+      expect({ live, tops, asked: g.asked }).toMatchObject({ live, tops: 1 });
+    }
+  });
+
+  it("T-ED-07 a saved group field, with the next editor open: the half-typed value is not sent", async () => {
+    const g = await mountGrouped(false);
+    // Only the group of r0 is open.
+    const [, open] = g.api.getSnapshot().rows.filter(({ kind }) => kind === "group");
+    g.api.toggleGroup((open as unknown as { rowId: string }).rowId);
+    await g.settle();
+    if (g.api.getRow("r0") === undefined) throw new Error("setup: r0 is not loaded");
+    g.session.beginEdit("r0", { columnId: "status" });
+    g.session.setDraft("matched");
+    void g.session.commitAndMove(-1); // Shift+Tab: the due date of the same row
+    await flush();
+    expect(g.session.getView().editor?.columnId).toBe("due");
+    g.session.setDraft("2026-1"); // the user is typing 2026-12-24
+    g.sent[0]!.resolve(g.store("r0", { status: "matched" }));
+    await g.settle();
+    expect(g.sent.map(({ columnId, value }) => `${columnId}=${String(value)}`)).toEqual([
+      "status=matched",
+    ]);
+  });
+});
+
+describe("hold in a grouped view", () => {
+  it("T-ED-15 hold: the edited row keeps its place in its group, with the next editor open", async () => {
+    const g = await mountGrouped(false);
+    g.api.setSort([{ field: "amount", direction: "asc" }]);
+    g.api.expandAllGroups();
+    await g.settle();
+    const ids = () => g.api.getSnapshot().rows.flatMap((r) => (r.kind === "data" ? [r.rowId] : []));
+    const before = ids();
+    g.session.beginEdit("r0", { columnId: "amount" });
+    g.session.setDraft("90");
+    void g.session.commitAndMove(1);
+    await flush();
+    g.sent[0]!.resolve(g.store("r0", { amount: "90" }));
+    await g.settle();
+    expect(g.session.getView().editor?.columnId).toBe("due");
+    expect(ids()).toEqual(before);
+  });
+});
+
+describe("hold and selection", () => {
+  it("T-ED-15 select all with a held row that left the filter: the count is what a bulk action gets", async () => {
+    const h = await mountCells({ rows: 5 });
+    h.api.setFilter({
+      kind: "predicate",
+      predicate: { field: "status", op: Operator.Eq, value: "open" },
+    } as never);
+    await h.settle();
+    h.edit("r0", "status", "matched");
+    void h.session.commit("enter");
+    h.saves[0]!.answer(h.saves[0]!.handle());
+    await h.settle();
+    h.api.selectAllMatching(); // the scope is the filter: the server applies it to 4 rows
+    const matching = h.server.rows.filter(({ status }) => status === "open").length;
+    expect(h.api.getSnapshot().totalCount).toBe(matching);
+  });
+});
