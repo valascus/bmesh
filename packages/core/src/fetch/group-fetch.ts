@@ -322,8 +322,9 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       problem(answer) {
         if (answer.kind !== "grouped") return undefined;
         const field = tree.getGroupBy()[pathKeyDepth(scope)];
-        const other = answer.groups.find((group) => group.field !== field)?.field;
-        return other && `Adapter returned groups of "${other}" for a query grouped by "${field}".`;
+        return answer.groups.some((group) => group.field !== field)
+          ? `Adapter returned other groups than of "${field}".`
+          : undefined;
       },
       apply,
       fail,

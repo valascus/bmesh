@@ -142,7 +142,7 @@ export const renderPaneCells = <TRow,>(
           {renderChevron({
             api: ctx.api,
             rowId,
-            tree,
+            tree: tree ?? "none",
             locale: ctx.locale,
             messages: ctx.messages,
           })}

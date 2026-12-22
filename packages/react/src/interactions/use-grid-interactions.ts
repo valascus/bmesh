@@ -109,7 +109,7 @@ const MOVE_REASSERT_LIMIT_MS = 1_000;
 /** Inner controls of a cell (also counted when forced to `tabIndex=-1`). */
 const INNER_CONTROL = "a[href],button,input,select,textarea,[data-bmesh-interactive]";
 /** The controls that widget mode reaches: a chevron acts for its cell instead. */
-const WIDGET_CONTROL = INNER_CONTROL.replace("button", "button:not([data-bmesh-group-toggle])");
+const WIDGET_CONTROL = `:is(${INNER_CONTROL}):not(${GROUP_TOGGLE})`;
 const EDITOR = "[data-bmesh-editor]";
 const MENU = '[role="menu"],[role="dialog"],[role="listbox"]';
 

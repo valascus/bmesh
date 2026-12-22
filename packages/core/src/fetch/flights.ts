@@ -241,11 +241,11 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
       if (!accepted) return;
       if (askedIn !== epoch) asked.clear();
       askedIn = epoch;
-      const id = `${viewKey}|${scope}|${accepted.first}`;
-      const times = (asked.get(id) ?? 0) + 1;
-      asked.set(id, times);
-      if (times > maxAsks) {
-        const message = "The adapter's answers contradict each other: these rows never load.";
+      const id = `${scope}|${accepted.first}`;
+      const times = asked.get(id) ?? 0;
+      asked.set(id, times + 1);
+      if (times >= maxAsks) {
+        const message = "The adapter's answers contradict each other.";
         plan.fail({ scope, ...accepted, epoch }, gridError("validation", message));
         return;
       }

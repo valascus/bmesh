@@ -268,21 +268,7 @@ const CustomCellImpl = <TRow,>({
   } as const;
 
   /** The chevron sits inside the gridcell (§8.20), before what the cell shows. */
-  const withChevron = (content: ReactNode): ReactNode =>
-    tree === undefined ? (
-      content
-    ) : (
-      <>
-        {renderChevron({
-          api,
-          rowId,
-          tree: tree === "none" ? undefined : tree,
-          locale,
-          messages,
-        })}
-        <div className="bmesh-tree-content">{content}</div>
-      </>
-    );
+  const chevron = tree && renderChevron({ api, rowId, tree, locale, messages });
 
   if (hasRenderer) {
     const ctx: RenderContext<TRow> = {
@@ -297,11 +283,13 @@ const CustomCellImpl = <TRow,>({
     };
     const value = api.getCellValue(rowId, column.id);
     const input = { value, row: row as TRow, rowId, column, ctx };
+    const content = overlay?.renderCell
+      ? overlay.renderCell(input)
+      : Registered && <Registered {...input} />;
     return (
       <div {...common}>
-        {withChevron(
-          overlay?.renderCell ? overlay.renderCell(input) : Registered && <Registered {...input} />,
-        )}
+        {chevron}
+        {tree ? <div className="bmesh-tree-content">{content}</div> : content}
       </div>
     );
   }
@@ -329,12 +317,14 @@ const CustomCellImpl = <TRow,>({
 
   // Format rules only: the text is written by the row like any host cell. Another key than the cells
   // above: what they show is React's, so the element is never shared (see `WRITTEN` in row-cells.tsx).
-  return tree === undefined ? (
-    <div key="text" {...common} data-bmesh-host-text="styled" />
-  ) : (
-    <div key="tree-text" {...common}>
-      {renderChevron({ api, rowId, tree: tree === "none" ? undefined : tree, locale, messages })}
-      {treeText(column)}
+  return (
+    <div
+      key={tree ? "tree" : "text"}
+      {...common}
+      data-bmesh-host-text={tree ? undefined : "styled"}
+    >
+      {chevron}
+      {tree && treeText(column)}
     </div>
   );
 };
