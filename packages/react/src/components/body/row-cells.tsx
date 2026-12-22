@@ -174,7 +174,9 @@ const placeCells = (
   let at = strip.firstElementChild;
   let run: Node[] = [];
   const flush = (): void => {
-    if (run.length > 0) at === null ? strip.append(...run) : at.before(...run);
+    const detached = document.createDocumentFragment();
+    detached.append(...run);
+    strip.insertBefore(detached, at);
     run = [];
   };
   // A new row clones the whole strip at once.
