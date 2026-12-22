@@ -90,6 +90,13 @@ All members are optional. `InMemoryAdapter` implements them all.
 | `normaliseGroupKey`                  | The group of a selected row, when group keys differ from values                                             | The raw row value is the key                                                |
 | `capabilities.exportSelectionFilter` | Exporting a selection with whole groups                                                                     | That export is refused; other selections still export                       |
 
+### Rows for an action
+
+`materialiseSelection(api, { limit })` gives exactly the selected rows, or an error. An `adapter` error says that rows
+came, went or moved while they were read, twice in a row: let the user try again. While a Shift-range is being read it
+is a `validation` error, and so is an export of the selection. An adapter without `capabilities.maxPageSize` answers with
+one page, which always fits.
+
 ### Shift-range
 
 ```ts
@@ -129,6 +136,10 @@ other live patch names a row in it, or the adapter invalidates, nothing is selec
 `rangeEndpoint(api, rowId)`.
 
 ### Saved states
+
+Give the adapter a `sourceId` that names its data (the dataset, tenant or entity) and stays the same after a reload:
+a saved select-all, or whole groups, is restored only over the same source. Without it a saved select-all is not
+restored after a reload, and `events.selectionNarrowed` says so with `reason: "other-source"`. Ticked ids always come back.
 
 `getState().selection` is a `SerializedSelection`. `applyState` and `initialState` also accept a state
 saved before this model (`SavedGridState`, whose selection is a `LegacyGridStateSelection`:

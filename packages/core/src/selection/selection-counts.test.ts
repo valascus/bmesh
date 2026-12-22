@@ -138,18 +138,22 @@ describe("a query change that is undone before its answer", () => {
 });
 
 describe("rows that come and go", () => {
-  it("T-SL-77 a count is in doubt as soon as the patch is there, not with the next frame", async () => {
-    const t = setup({}, undefined, makeRows(40));
-    await t.drain();
-    t.grid.selectAllMatching();
-    expect(t.grid.getSelectionCount()).toEqual({ value: 40, precision: "exact" });
-    const row = t.rows()[7]!;
-    t.set(t.rows().filter((r) => r !== row));
-    t.patch({ kind: "row-delete", rowId: row.id, row, index: 7 });
-    expect(t.grid.getSelectionCount().precision).toBe("approximate");
-    await t.drain();
-    expect(t.grid.getSelectionCount()).toEqual({ value: 39, precision: "exact" });
-  });
+  it.each([false, true])(
+    "T-SL-77 a count is in doubt as soon as the patch is there, not with the next frame, grouped: %s",
+    async (grouped) => {
+      const t = setup({}, undefined, makeRows(40));
+      if (grouped) t.grid.setGroupBy(byCcy);
+      await t.drain();
+      t.grid.selectAllMatching();
+      expect(t.grid.getSelectionCount()).toEqual({ value: 40, precision: "exact" });
+      const row = t.rows()[7]!;
+      t.set(t.rows().filter((r) => r !== row));
+      t.patch({ kind: "row-delete", rowId: row.id, row, index: 7 });
+      expect(t.grid.getSelectionCount().precision).toBe("approximate");
+      await t.drain();
+      expect(t.grid.getSelectionCount()).toEqual({ value: 39, precision: "exact" });
+    },
+  );
 });
 
 describe("lines", () => {

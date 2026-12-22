@@ -1,6 +1,6 @@
 # Scoped selection model, selection policies and range resolution
 
-Status: Accepted for the model and the grid services (phase v2-05, streams a and b) and the range resolver (stream c). The checkbox column (stream d) is decided here and not built yet. Whether selection stays an option of `createGrid` waits for the owner (see "Opt-in"). Supersedes the selection parts of ADR-0011 ("All-matching selection scope" and "Selection lifecycle"); its partial-apply rules stand. Source: master plan `the v2 plan` D-10, D-11, D-12, §7.1, §7.5, §8.4; deviations DV-05-1 to DV-05-42 in `docs/plans/2026-12-21-phase-v2-05-selection.md`.
+Status: Accepted for the model and the grid services (phase v2-05, streams a and b) and the range resolver (stream c). The checkbox column (stream d) is decided here and not built yet. Whether selection stays an option of `createGrid` waits for the owner (see "Opt-in"). Supersedes the selection parts of ADR-0011 ("All-matching selection scope" and "Selection lifecycle"); its partial-apply rules stand. Source: master plan `the v2 plan` D-10, D-11, D-12, §7.1, §7.5, §8.4; deviations DV-05-1 to DV-05-47 in `docs/plans/2026-12-21-phase-v2-05-selection.md`.
 
 ADR-0011 knew two selections: a list of ids, and "all matching" with excluded ids. Neither can say "this group", so ticking a group meant loading its rows. And a deselected row that was not loaded could flip the meaning of the whole selection.
 
@@ -12,7 +12,7 @@ ADR-0011 knew two selections: a list of ids, and "all matching" with excluded id
 - **An id wins over a rule, the deepest rule wins over the one above it, and rules win over the base.** Setting a rule deletes the rules and ids under it, so no order has to be kept.
 - Changing one id changes that id only, loaded or not. `Sel.toFilter` gives the server a filter for exactly the rows that `isSelected` says.
 - A row that the user unticked stays unticked when it leaves the ticked group and comes back.
-- A selection is saved with its scope. A select-all or a ticked group is restored only under the query it was made in; otherwise only the ticked ids are, and `selectionNarrowed` says what went. A saved selection that is not understood is refused as a whole.
+- A selection is saved with its scope. A select-all or a ticked group is restored only under the query and over the data (`Adapter.sourceId`) it was made in; otherwise only the ticked ids are, and `selectionNarrowed` says what went. A saved selection that is not understood is refused as a whole.
 - Ticking a group or everything covers the rows of the current query. Rows ticked before that the filter hides are dropped, and `selectionNarrowed` names them.
 - Lines under a row (`childRows`) are never selected, counted or summed.
 - Cell ranges are not part of it: they have their own state, method and event.
@@ -32,6 +32,10 @@ A count is `exact` only when everything in it was read since the last change tha
 - A refresh, an invalidate, a new filter, a live insert, delete or `group-update`, and a start after a stop begin a new generation. Value patches and toggles do not.
 - The total, the count of each rule, and every excepted id must have been seen in this generation. An answer that was on its way when a later change arrived does not count as seen.
 - When that is not so after something landed, the grid asks `adapter.countSelection` once, 150 ms later. A toggle never asks. Without the capability the count stays `approximate`.
+
+### Rows for an action
+
+An action gets exactly the selected rows, or an error that says that the data changed. Ticked rows are asked for by id. The pages of a select-all have to fit together, and are read once more when they do not (DV-05-43).
 
 ### Rows of selected ids
 

@@ -202,7 +202,8 @@ describe("materialiseSelection in pages", () => {
     let twice = true;
     adapter.getRows = async (q, ctx) => {
       const answer = await getRows(q, ctx);
-      if (ctx?.reason?.kind !== "aux" || !answer.ok || answer.value.kind !== "flat") return answer;
+      const aux = (ctx as { reason?: { kind: string } } | undefined)?.reason?.kind === "aux";
+      if (!aux || !answer.ok || answer.value.kind !== "flat") return answer;
       const { rows } = answer.value;
       first ??= rows[2];
       if (!twice || rows.includes(first!)) return answer;
