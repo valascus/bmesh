@@ -323,7 +323,7 @@ interface Cell<TRow> {
   /** All requests without an answer, also those that the user does not wait for. */
   pending: number;
   /** What the user sent and nobody refused: not someone else's change when the server has it. */
-  mine: readonly unknown[];
+  mine: readonly Commit[];
   /** When the last of its requests ended. */
   quietSince: number;
   /** A save ended without a clear answer: it may have been stored. */
@@ -596,7 +596,7 @@ export const createEditSession = <TRow>(
 
   /** The grid shows what was handed to it: from here on its row is the only truth. */
   const settleCell = (cell: Cell<TRow>): void => {
-    if (cell.saved === undefined || ledger.isQueued(cell.rowId)) return;
+    if (cell.saved === undefined || ledger.isQueued(cell.rowId, fieldOf(cell.column))) return;
     cell.saved = undefined;
     changed(cell.rowId, cell.columnId);
   };
@@ -614,11 +614,11 @@ export const createEditSession = <TRow>(
   };
 
   /** Hands a row to the grid, which shows it with the next frame. */
-  const push = (rowId: string, row: TRow, field?: string): void => {
+  const push = (rowId: string, row: TRow, field?: string, since = ledger.tick()): void => {
     // What the grid has: it reads from the difference which fields changed (counts, matches).
     const previousRow = api.getRow(rowId) ?? row;
     const valueOf = (from: TRow): unknown => (from as Record<string, unknown>)[field!];
-    ledger.queue(rowId, field === undefined ? row : ({ [field]: valueOf(row) } as TRow));
+    ledger.queue(rowId, field === undefined ? row : ({ [field]: valueOf(row) } as TRow), since);
     channel.push([
       field === undefined
         ? { kind: "row-update", rowId, row, previousRow }
@@ -662,7 +662,7 @@ export const createEditSession = <TRow>(
       ({ doubt: each, out, quietSince }) => each && out.size === 0 && quietSince < startedAt, // B, C
     );
     // The grid may drop this answer, or have an older patch to come.
-    if (doubted.delete(rowId) || ending.length > 0) push(rowId, row);
+    if (doubted.delete(rowId) || ending.length > 0) push(rowId, row, undefined, startedAt);
     for (const cell of ending) {
       const { isOwn, value: wanted } = cell.doubt!;
       const value = valueIn(cell, row);
@@ -807,7 +807,7 @@ export const createEditSession = <TRow>(
       orphan: undefined,
     };
     cell.out.add(flight);
-    cell.mine = [...cell.mine, commit.value];
+    cell.mine = [...cell.mine, commit];
     cell.pending += 1;
     cell.flying = flight;
     cell.next = undefined;
@@ -881,7 +881,7 @@ export const createEditSession = <TRow>(
 
     const failed = (error: unknown): void => {
       const isUnclear = !isRefusal(error);
-      if (!isUnclear) cell.mine = cell.mine.filter((value) => value !== commit.value);
+      if (!isUnclear) cell.mine = cell.mine.filter((each) => each !== commit);
       const wasPast = isPast();
       if (isUnclear && !cell.out.has(flight)) {
         cell.isUnsure = true;
@@ -1148,7 +1148,7 @@ export const createEditSession = <TRow>(
     if (row === undefined) return undefined;
     const now = valueIn({ column }, row);
     // The user's own value, stored after all, is not someone else's change.
-    const isOwn = cell?.mine.some((value) => rules.same(now, value));
+    const isOwn = cell?.mine.some(({ value }) => rules.same(now, value));
     if (isOwn || rules.same(now, seen)) return undefined;
     // Shown already when the editor opened, as the value of the cell.
     if (cell?.failed === undefined && cell?.draft === undefined && rules.same(now, previous)) {
@@ -1512,7 +1512,7 @@ export const createEditSession = <TRow>(
           asked.add(startedAt);
           return (rows) => {
             asked.delete(startedAt);
-            if (from !== generation || (cells.size === 0 && open === undefined)) return;
+            if (from !== generation) return;
             for (const row of rows) {
               const rowId = api.getRowId(row);
               if (ledger.isFollowed(rowId)) rowRead(rowId, row, startedAt);
@@ -1534,7 +1534,9 @@ export const createEditSession = <TRow>(
           // What was answered while the grid did not run.
           queueMicrotask(() => {
             for (const cell of cells.values()) {
-              if (cell.saved !== undefined) doubt(cell, cell.saved.value); // it never got to the grid
+              // What was handed over in the last frame before the stop never got to the grid.
+              if (ledger.isQueued(cell.rowId)) doubted.add(cell.rowId);
+              if (cell.saved !== undefined) doubt(cell, cell.saved.value);
               readAgain(cell.rowId);
             }
           });

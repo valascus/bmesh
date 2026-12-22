@@ -204,6 +204,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
    * and a new value in the same batch goes with the insert: the copy on screen stays as it was.
    */
   const churned = new Set<string>();
+  /** Deleted, as far as the grid heard: a copy can stay on screen until the query has loaded. */
+  const gone = new Set<string>();
   const isValid = (text: string): boolean => !/\.\d{3}/.test(text);
   const shownOn = (key: string): string | null => {
     const [rowId, field] = key.split(".") as [string, FieldName];
@@ -408,16 +410,19 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
 
   // ── The server ──
 
-  const patchesOf = (before: Item, row: Item): LivePatch<Item>[] =>
-    next(2) === 0
-      ? [{ kind: "row-update", rowId: row.id, row, previousRow: before }]
-      : FIELDS.filter((field) => before[field] !== row[field]).map((field) => ({
-          kind: "cell-update" as const,
-          rowId: row.id,
-          field,
-          value: row[field],
-          previousValue: before[field],
-        }));
+  const patchesOf = (before: Item, row: Item): LivePatch<Item>[] => {
+    if (next(2) === 0) {
+      for (const field of FIELDS) others.add(`${keyOf(row.id, field)}=${row[field]}`); // it says them all
+      return [{ kind: "row-update", rowId: row.id, row, previousRow: before }];
+    }
+    return FIELDS.filter((field) => before[field] !== row[field]).map((field) => ({
+      kind: "cell-update" as const,
+      rowId: row.id,
+      field,
+      value: row[field],
+      previousValue: before[field],
+    }));
+  };
   /** A patch that says what a cell is now reaches the grid, at once or with the delayed ones. */
   const deliver = (row: Item, field: string): void => {
     const at = clock;
@@ -574,6 +579,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       const [row] = h.server.rows.splice(index, 1);
       const heard = (): void => {
         churned.add(id);
+        gone.add(id);
         if (h.api.status !== "running") return;
         for (const field of FIELDS) {
           const entry = of(keyOf(id, field));
@@ -611,8 +617,12 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     for (const field of FIELDS) others.add(`${keyOf(id, field)}=${row[field]}`);
     log.push(`insert ${id}`);
     if (h.api.status !== "running") isBehind = true;
-    if (h.delayed !== null) late.push(() => void churned.add(id));
-    else churned.add(id);
+    const isBack = (): void => {
+      churned.add(id);
+      gone.delete(id);
+    };
+    if (h.delayed !== null) late.push(isBack);
+    else isBack();
     h.emit([{ kind: "row-insert", rowId: id, row, index: at }]);
   };
 
@@ -890,7 +900,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     if (!isAll) return;
     // An export takes the rows of the grid, and `getEditing` says what is missing in them.
     for (const { rowId, columnId, phase } of h.session.getView().marks) {
-      const isThere = h.server.rows.some(({ id }) => id === rowId);
+      const isThere = !gone.has(rowId);
       if (phase === "saved" && isThere && h.api.getRow(rowId) !== undefined) {
         problems.push(`${keyOf(rowId, columnId)} is saved, and the grid does not have it`);
       }
@@ -936,9 +946,13 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     for (const text of h.said.slice(heardWords)) {
       if (!text.startsWith("Saved")) continue;
       reach("said Saved");
-      const isTrue = [...own].some(([key, at]) => {
-        const stored = history.get(key)!.find((version) => version.at === at)?.value;
-        return openKey() !== key && isVisible(key.split(".")[0]!) && shownOn(key) === stored;
+      // The server can have had the value all along: then it is saved too.
+      const isTrue = [...committed].some((sent) => {
+        const [key, value] = sent.split("=") as [string, string];
+        const isKnown = history.get(key)!.some((version) => version.value === value);
+        return (
+          isKnown && openKey() !== key && isVisible(key.split(".")[0]!) && shownOn(key) === value
+        );
       });
       if (!isTrue) problems.push(`said "${text}", and no saved value is on screen`);
     }
@@ -1108,6 +1122,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   h.api.setFilter(undefined);
   for (const field of FIELDS) h.api.setColumnVisibility(field, true);
   await h.settle();
+  checkWords();
   for (
     let i = 0;
     i < 40 && (h.saves.length > 0 || h.reads.length > 0 || verdicts.length > 0);
@@ -1116,6 +1131,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     verdicts.splice(0, 1)[0]?.settle();
     await turns();
     h.reads[0]?.answer();
+    await turns();
+    checkWords();
     while (h.delayed !== null && h.delayed.length > 0) arrive();
     const [save] = h.saves;
     if (save !== undefined) {

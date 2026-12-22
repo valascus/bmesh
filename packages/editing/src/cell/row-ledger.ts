@@ -50,10 +50,10 @@ export interface RowLedger<TRow> {
   isFollowed(rowId: string): boolean;
   /** The newest version of a row, including patches that are still queued. */
   latest(rowId: string): TRow | undefined;
-  /** These fields go to the grid. */
-  queue(rowId: string, fields: Partial<TRow>): void;
-  /** The grid does not show yet what was handed to it. */
-  isQueued(rowId: string): boolean;
+  /** These fields go to the grid; they were true at `at`. */
+  queue(rowId: string, fields: Partial<TRow>, at: number): void;
+  /** The grid does not show yet what was handed to it, in this field or in any. */
+  isQueued(rowId: string, field?: string): boolean;
   /** A patch on its way to the grid; returns what it puts in doubt. */
   patch(patch: LivePatch<TRow>): Disputed;
   /** The answer of a save that was sent at `sentAt`. `row` is what the grid gets. */
@@ -115,9 +115,11 @@ export const createRowLedger = <TRow>(
     tick,
     latest,
     isFollowed: (rowId) => records.has(rowId),
-    isQueued: (rowId) => (waiting(rowId)?.size ?? 0) > 0,
-    queue(rowId, fields) {
-      const at = tick();
+    isQueued(rowId, field) {
+      const queued = waiting(rowId);
+      return queued !== undefined && (field === undefined ? queued.size > 0 : queued.has(field));
+    },
+    queue(rowId, fields, at) {
       for (const [field, value] of Object.entries(fields)) {
         records.get(rowId)?.queued.set(field, { at, value });
       }
@@ -179,8 +181,9 @@ export const createRowLedger = <TRow>(
           else told.set(field, value);
         }
         if (last === undefined || last.at < startedAt) said.set(field, { at: startedAt, value });
-        const waiting = queued.get(field);
-        if (waiting !== undefined && waiting.at < startedAt) queued.delete(field);
+        // News, which the grid gets by itself.
+        const next = queued.get(field);
+        if (next && next.at < startedAt && !isSame(field, next.value, value)) queued.delete(field);
       }
       return true;
     },
