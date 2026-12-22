@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import {
   memo,
   startTransition,
-  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -13,7 +12,6 @@ import {
 import { flushSync } from "react-dom";
 import {
   computeRenderRowMetrics,
-  type GridApi,
   type GridSnapshot,
   type GroupTreeNodeStatus,
   type RenderRow,

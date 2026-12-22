@@ -190,6 +190,10 @@
   min-inline-size: 0;
 }
 
+.bmesh-group-aggregation {
+  align-content: center;
+}
+
 .bmesh-group-label {
   overflow: hidden;
   text-overflow: ellipsis;

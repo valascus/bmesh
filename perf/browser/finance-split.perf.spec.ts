@@ -114,8 +114,7 @@ test("perf scenarios: finance-split grouped (3 levels, shared scheduler)", async
   await split(page, (api) => api.mount(true));
   // The first expand of a level loads the children; the toggles after it run from the cache. Level 1
   // shows 4 child groups, level 3 shows a window of data rows.
-  const toggle = (level: number) =>
-    split(page, (api, l) => api.toggleGroup(l as number), level);
+  const toggle = (level: number) => split(page, (api, l) => api.toggleGroup(l as number), level);
   const run = async (level: number) => {
     await toggle(level);
     await page.waitForTimeout(400);
