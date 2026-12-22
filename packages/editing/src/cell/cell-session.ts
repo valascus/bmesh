@@ -1211,7 +1211,7 @@ export const createEditSession = <TRow>(
     park();
     generation += 1;
     let isLoss = false;
-    for (const cell of [...cells.values()]) {
+    for (const cell of cells.values()) {
       const { flying } = cell;
       const top = topOf(cell);
       if (flying !== undefined) {
@@ -1278,7 +1278,7 @@ export const createEditSession = <TRow>(
         const isSame = rules.same(valueIn(cell, patch.previousRow), valueIn(cell, patch.row));
         if (!isSame) row = patch.row;
       } else if (patch.field === fieldOf(cell.column)) {
-        row = { ...(ledger.latest(rowId) ?? {}), [patch.field]: patch.value } as TRow;
+        row = { ...ledger.latest(rowId), [patch.field]: patch.value } as TRow;
       }
       if (row === undefined || rules.same(valueIn(cell, row), saved.value)) continue;
       saved.value = valueIn(cell, row);
@@ -1333,7 +1333,7 @@ export const createEditSession = <TRow>(
       moving.clear();
     }
     if (cells.size === 0 && open === undefined && lost.size === 0) return;
-    for (const cell of [...cells.values()]) settleCell(cell);
+    for (const cell of cells.values()) settleCell(cell);
     if (!isAtRest()) return;
     const hidden = hiddenOf();
     const keys = hidden.map(({ id, phase }) => id + phase).join();

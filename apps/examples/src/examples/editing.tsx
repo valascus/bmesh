@@ -64,17 +64,29 @@ const columns: readonly ColumnDef<Payment>[] = [
   { id: "version", field: "version", type: "number", header: "Version", width: 100 },
 ];
 
+type Editor = EditorRenderContext<Payment>;
+
 /** A custom editor: buttons, with the keys 1 to 3. */
-const PriorityEditor = ({ ctx }: { ctx: EditorRenderContext<Payment> }) => {
-  const [value, setValue] = useState(String(ctx.value ?? ""));
+const PriorityEditor = ({
+  start,
+  onChange,
+  control,
+  fieldProps,
+}: {
+  start: unknown;
+  onChange: Editor["setValue"];
+  control: Editor["ref"];
+  fieldProps: Editor["fieldProps"];
+}) => {
+  const [value, setValue] = useState(String(start ?? ""));
   const choose = (next: string): void => {
     setValue(next);
-    ctx.setValue(next);
+    onChange(next);
   };
   return (
     <div
-      {...ctx.fieldProps}
-      ref={ctx.ref as React.Ref<HTMLDivElement>}
+      {...fieldProps}
+      ref={control as React.Ref<HTMLDivElement>}
       role="radiogroup"
       tabIndex={-1}
       style={{ display: "flex", gap: 4, background: "var(--bmesh-color-surface, Canvas)" }}
@@ -100,7 +112,12 @@ const PriorityEditor = ({ ctx }: { ctx: EditorRenderContext<Payment> }) => {
 };
 
 const overlays: readonly ReactColumnOverlay<Payment>[] = [
-  { id: "priority", renderEditor: (ctx) => <PriorityEditor ctx={ctx} /> },
+  {
+    id: "priority",
+    renderEditor: ({ value, setValue, ref, fieldProps }) => (
+      <PriorityEditor start={value} onChange={setValue} control={ref} fieldProps={fieldProps} />
+    ),
+  },
 ];
 
 const statuses = ["open", "approved", "paid"];
