@@ -105,6 +105,8 @@ export interface LegacyProjection<TRow>
   refresh(): void;
   /** Rows the scroll extent covers and the height overrides, for the viewport controller. */
   geometry(snap: GridSnapshot<TRow>): { count: number; overrides: ReadonlyMap<number, number> };
+  /** Grouped views keep the first visible row in place when rows above it change (INV-24). */
+  anchorsByRow(): boolean;
   pinnedTop(): readonly TRow[];
   pinnedBottom(): readonly TRow[];
   hasRow(rowId: string): boolean;
@@ -606,6 +608,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     scrollExtent,
     refresh,
     geometry: (snap) => ({ count: scrollExtent(snap), overrides: heightOverrides() }),
+    anchorsByRow: () => query.isGrouped(),
     pinnedTop: mergedPinnedTop,
     pinnedBottom: mergedPinnedBottom,
     hasRow: (rowId) => rowOf(rowId) !== undefined,

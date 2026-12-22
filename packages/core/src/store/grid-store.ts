@@ -366,7 +366,7 @@ export interface GridStoreApiDeps<TRow> {
   readonly store: GridStore<TRow>;
   readonly events: GridEventChannels<TRow>;
   isDestroyed(): boolean;
-  /** Whether `rowId` is a loaded data row (focusCell's precondition). */
+  /** Whether `rowId` is a data row, loaded or still loading (focusCell's precondition). */
   hasRow(rowId: string): boolean;
   visibleColumns(): readonly NormalizedColumn<TRow>[];
 }

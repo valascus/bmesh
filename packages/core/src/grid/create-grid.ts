@@ -401,7 +401,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     store,
     events,
     isDestroyed,
-    hasRow: (rowId) => projection.hasRow(rowId),
+    // A placeholder takes the focus too; it moves to the row that lands there (E-45).
+    hasRow: (rowId) =>
+      projection.hasRow(rowId) || projection.renderRow(rowId)?.kind === "placeholder",
     visibleColumns: () => columns.visibleColumns(),
   });
 
