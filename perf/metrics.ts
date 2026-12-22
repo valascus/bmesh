@@ -396,8 +396,11 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
   );
   add(
     "PF-BUNDLE-CANARY",
-    { canaryGzipBytes: consumerGzip("d-canary") },
-    "consumer-bundle.json d-canary (a `useGridApi`-only import)",
+    {
+      canaryReactGzipBytes: consumerGzip("e-canary-react"),
+      canaryCoreGzipBytes: consumerGzip("f-canary-core"),
+    },
+    "consumer-bundle.json e-canary-react (`useGridApi`, core external) and f-canary-core (`GridConfigError`)",
   );
 
   const metrics: Record<string, MetricEntry> = {};

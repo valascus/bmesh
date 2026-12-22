@@ -1,32 +1,39 @@
 {
   "schema": 1,
-  "note": "Per-phase gzip allowance on the consumer bundle (R-NFR-07, council v2-budgets r2). A phase-landing PR may move perf/bundle-baseline.json by at most its allowance on (a) and (b); every other PR is held to baseline + 2%. The default is 4 KB on (a). (b) is a subset of (a), so a phase's (b) allowance never exceeds its (a) allowance. Wiring the block cache (P3), group tree (P4) and selection (P5) into createGrid moves tree-shaken code into (b), which has about 16.7 KB of headroom; P7 to P9 features ship as opt-in imports, so (b) stays flat for them. P6 is @bmesh/adapter-server (its own 16 KB cap, measured on top of (a)). The allowances must sum to less than the caps (checked by perf/bundle-allowances.test.ts). Exceeding an allowance reopens the council. Phases are declared before the work starts; changing one is a council item, not an edit to pass a build.",
+  "note": "Per-phase gzip allowance on the consumer bundle (R-NFR-07, council v2-budgets r2 and r3). A phase-landing PR may move perf/bundle-baseline.json by at most its allowance on (a) and (b); every other PR is held to baseline + 2%. P3 and P4 are spent: both overran 4 KB, and the interim baseline at 31c37ae includes them. P5 and P7 are held at 0 until both P4-exit targets are measured as met, and then get their onRelease values; P5 does not land before that. If a target is missed, the council decides. P6, P8 and P9 ship as opt-in imports, so a flat grid does not grow. baseline + allowances must stay under the caps (perf/check-bundle.test.ts). Changing a value is a council item, not an edit to pass a build.",
   "units": "bytes, gzip level 9",
   "caps": {
     "bCoreOnlyGzipBytes": 61440,
     "aTypicalGzipBytes": 112640,
-    "canaryGzipBytes": 5120
+    "canaryReactGzipBytes": 3584,
+    "canaryCoreGzipBytes": 512
   },
   "baselineAt": {
-    "commit": "a5384ab45dc1462286afe5580678b2cd77e6c85e",
-    "aTypicalGzipBytes": 82934,
-    "bCoreOnlyGzipBytes": 44377
+    "commit": "31c37ae",
+    "aTypicalGzipBytes": 101252,
+    "bCoreOnlyGzipBytes": 59609
   },
   "phases": {
     "P3": {
-      "aTypicalGzipBytes": 4096,
-      "bCoreOnlyGzipBytes": 4096,
-      "scope": "block cache and request scheduler wired into createGrid; the React pure-annotation fix shrinks (a) and re-records the baseline"
+      "aTypicalGzipBytes": 0,
+      "bCoreOnlyGzipBytes": 0,
+      "scope": "block cache and request scheduler wired into createGrid; the React pure-annotation fix shrinks (a) and re-records the baseline",
+      "status": "spent"
     },
     "P4": {
-      "aTypicalGzipBytes": 4096,
-      "bCoreOnlyGzipBytes": 4096,
-      "scope": "group tree wired into createGrid"
+      "aTypicalGzipBytes": 0,
+      "bCoreOnlyGzipBytes": 0,
+      "scope": "group tree wired into createGrid",
+      "status": "spent"
     },
     "P5": {
-      "aTypicalGzipBytes": 4096,
-      "bCoreOnlyGzipBytes": 4096,
-      "scope": "selection algebra wired into createGrid"
+      "aTypicalGzipBytes": 0,
+      "bCoreOnlyGzipBytes": 0,
+      "scope": "selection algebra wired into createGrid",
+      "onRelease": {
+        "aTypicalGzipBytes": 4096,
+        "bCoreOnlyGzipBytes": 4096
+      }
     },
     "P6": {
       "aTypicalGzipBytes": 0,
@@ -34,19 +41,27 @@
       "scope": "@bmesh/adapter-server, own cap, opt-in import"
     },
     "P7": {
-      "aTypicalGzipBytes": 4096,
-      "bCoreOnlyGzipBytes": 1024,
-      "scope": "query surface; the optional totals UI is an opt-in import"
+      "aTypicalGzipBytes": 0,
+      "bCoreOnlyGzipBytes": 0,
+      "scope": "query surface; the optional totals UI is an opt-in import",
+      "onRelease": {
+        "aTypicalGzipBytes": 4096,
+        "bCoreOnlyGzipBytes": 1024
+      }
     },
     "P8": {
-      "aTypicalGzipBytes": 4096,
+      "aTypicalGzipBytes": 0,
       "bCoreOnlyGzipBytes": 0,
       "scope": "views, live, linking, output: opt-in imports; a flat grid does not grow"
     },
     "P9": {
-      "aTypicalGzipBytes": 4096,
+      "aTypicalGzipBytes": 0,
       "bCoreOnlyGzipBytes": 0,
       "scope": "reference pages: opt-in imports; a flat grid does not grow"
     }
+  },
+  "p4ExitTargets": {
+    "bCoreOnlyGzipBytes": 56320,
+    "aTypicalGzipBytes": 104448
   }
 }

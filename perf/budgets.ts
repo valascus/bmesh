@@ -13,8 +13,8 @@
  *   phase's PR (§10.5(2)): PF-FETCH-0/DUP/QUERY and PF-BURST from P1.
  * - PF-BUNDLE is the consumer bundle of `perf/consumer-bundle.ts` (R-NFR-07 as amended 2026-12-21,
  *   council v2-budgets r2): hard caps and a +2% ratchet against `perf/bundle-baseline.json`. It gates
- *   (a) and (b) from the PR that switched the measurement and must never be turned off; the canary is
- *   PF-BUNDLE-CANARY, non-gating until P3. Editing a cap here to pass a build is never acceptable: an
+ *   (a) and (b) from the PR that switched the measurement and must never be turned off; the two
+ *   tree-shaking canaries are PF-BUNDLE-CANARY (council v2-budgets r3). Editing a cap here to pass a build is never acceptable: an
  *   overrun reopens the council. The per-phase allowances are `perf/bundle-allowances.json`.
  * - PF-VS (§10.6) is a comparative gate, not a metric of this table: `PF_VS_GATES` below says which
  *   shared scenario gates when, and `perf/vs-server.ts` applies the win rule.
@@ -54,8 +54,10 @@ export const BUNDLE_CAPS = {
   bCoreOnlyGzipBytes: 60 * 1024,
   /** (a) typical: core + `<BMesh>` / `useGridApi`. */
   aTypicalGzipBytes: 110 * 1024,
-  /** Canary: a `useGridApi`-only import. */
-  canaryGzipBytes: 5 * 1024,
+  /** Canary: a `useGridApi`-only import with `@bmesh/core` external. */
+  canaryReactGzipBytes: 3.5 * 1024,
+  /** Canary: a `GridConfigError`-only import from `@bmesh/core`. */
+  canaryCoreGzipBytes: 0.5 * 1024,
 } as const;
 
 /** Any PR may add at most this over `perf/bundle-baseline.json` unless it is a phase-landing PR. */
@@ -376,14 +378,17 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
   },
   {
     id: "PF-BUNDLE-CANARY",
-    metric: "Tree-shaking canary: a `useGridApi`-only import",
-    budget: "<= 5 KB gzip (pure-annotation fix on the React package)",
+    metric: "Tree-shaking canaries: `useGridApi` (core external) and `GridConfigError` alone",
+    budget: "<= 3.5 KB and <= 0.5 KB gzip",
     unit: "bytes",
-    limits: { canaryGzipBytes: BUNDLE_CAPS.canaryGzipBytes },
+    limits: {
+      canaryReactGzipBytes: BUNDLE_CAPS.canaryReactGzipBytes,
+      canaryCoreGzipBytes: BUNDLE_CAPS.canaryCoreGzipBytes,
+    },
     regressionKey: null,
     measuredBy: ["T-BN-07"],
     gatePhase: "P3",
-    gating: false, // gates in the PR that lands the pure-annotation fix, at P3 exit at the latest
+    gating: true,
   },
 ];
 

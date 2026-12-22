@@ -20,7 +20,11 @@
  * Build first: `bun run build:packages`. Scenarios:
  *   a-typical      createGrid + InMemoryAdapter (core) and BMesh + useGridApi (react), one grid rendered
  *   b-core-only    createGrid + InMemoryAdapter
- *   d-canary       `import { useGridApi } from "@bmesh/react"` alone (tree-shaking canary, PF-BUNDLE-CANARY)
+ *   d-canary       `import { useGridApi } from "@bmesh/react"` alone, core bundled in (report only: it can
+ *                  never be smaller than createGrid)
+ *   e-canary-react the same import with `@bmesh/core` external (PF-BUNDLE-CANARY: React tree-shaking)
+ *   f-canary-core  `import { GridConfigError } from "@bmesh/core"` alone (PF-BUNDLE-CANARY: module-level
+ *                  code that every core import would drag in)
  *   c-core-full    `export * from "@bmesh/core"` (every export kept alive)
  *   c-react-full   `export * from "@bmesh/react"` (every export kept alive, core bundled in)
  *
@@ -66,11 +70,23 @@ globalThis.__grid = createGrid({ adapter, getRowId });
 import { useGridApi } from "@bmesh/react";
 globalThis.__canary = useGridApi;
 `,
+  "e-canary-react": `
+import { useGridApi } from "@bmesh/react";
+globalThis.__canary = useGridApi;
+`,
+  "f-canary-core": `
+import { GridConfigError } from "@bmesh/core";
+globalThis.__canary = GridConfigError;
+`,
   "c-core-full": `export * from "@bmesh/core";\n`,
   "c-react-full": `export * from "@bmesh/react";\n`,
 };
 
 const EXTERNAL = ["react", "react-dom", "react/*", "react-dom/*"];
+/** Externals on top of `EXTERNAL`, per scenario. */
+const EXTRA_EXTERNAL: Readonly<Record<string, readonly string[]>> = {
+  "e-canary-react": ["@bmesh/core"],
+};
 
 const compress = (text: string, scenario: string, minBytes: number): ScenarioSize => ({
   scenario,
@@ -109,13 +125,14 @@ const bundle = async (
   entryFile: string,
   srcRoot: string | undefined,
   metafile: boolean,
+  extraExternal: readonly string[] = [],
 ): Promise<{ text: string; metafile?: Bun.BuildMetafile }> => {
   const result = await Bun.build({
     entrypoints: [entryFile],
     minify: true,
     target: "browser",
     format: "esm",
-    external: EXTERNAL,
+    external: [...EXTERNAL, ...extraExternal],
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
     plugins: srcRoot === undefined ? [] : [srcPlugin(srcRoot)],
     metafile,
@@ -136,7 +153,7 @@ export const measureConsumerBundles = async (root: string): Promise<readonly Sce
     for (const [scenario, source] of Object.entries(ENTRIES)) {
       const file = join(dir, `${scenario}.js`);
       writeFileSync(file, source);
-      const { text } = await bundle(file, undefined, false);
+      const { text } = await bundle(file, undefined, false, EXTRA_EXTERNAL[scenario]);
       sizes.push(compress(text, scenario, Buffer.byteLength(text)));
     }
     return sizes;
@@ -233,15 +250,17 @@ const main = async (): Promise<number> => {
     const file = join(root, "perf", "bundle-baseline.json");
     const out = {
       schema: 2,
-      note: "PF-BUNDLE v2 baseline (R-NFR-07, council v2-budgets r2): gzip level 9 bytes of the consumer bundles of perf/consumer-bundle.ts. A PR may add at most 2% over it unless it is a phase-landing PR within its allowance (perf/bundle-allowances.json). Re-record on the commit that lands the React pure-annotation fix.",
+      note: "PF-BUNDLE v2 baseline (R-NFR-07, council v2-budgets r3): gzip level 9 bytes of the consumer bundles of perf/consumer-bundle.ts. A PR may add at most 2% over it unless it is a phase-landing PR within its allowance (perf/bundle-allowances.json). Interim until P4 exit: until then it may only be re-recorded downwards.",
       commit: git("rev-parse", "HEAD"),
       date: new Date().toISOString(),
       bun: Bun.version,
       measurement: "perf/consumer-bundle.ts",
       aTypicalGzipBytes: gz("a-typical"),
       bCoreOnlyGzipBytes: gz("b-core-only"),
-      canaryGzipBytes: gz("d-canary"),
+      canaryReactGzipBytes: gz("e-canary-react"),
+      canaryCoreGzipBytes: gz("f-canary-core"),
       reportOnly: {
+        useGridApiWithCoreGzipBytes: gz("d-canary"),
         cFullCoreGzipBytes: gz("c-core-full"),
         cFullReactGzipBytes: gz("c-react-full"),
         ...wholeDistBytes(root),

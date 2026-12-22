@@ -86,3 +86,12 @@ Owner directive: bmesh never loses to another grid v3 in a shared benchmark. The
 
 - The 60 ms mount target survives as a reported target; the gate is provisional until the lock rule runs.
 - PF-SCROLL, PF-HSCROLL and PF-SELECT stay red and non-gating, each with a dated fix task in the P2 plan, green or back to the council before P2 closes.
+
+## Amendment 2026-12-22 (council v2-budgets r3)
+
+Unanimous (Opus 5.6, Fable 5.2, Gemini Neon, all high). Record: `docs/benchmarks/council-v2-budgets/r3-outcome.md`. It amends the PF-BUNDLE part of the amendment above; the caps of 60 KB on (b) and 110 KB on (a) do not change.
+
+- **Canaries.** `useGridApi` with `@bmesh/core` external ≤ 3.5 KB, and `GridConfigError` alone from core ≤ 0.5 KB. Both gate. The 5 KB canary was a mistake: `useGridApi` reaches `createGrid`, so with core bundled it can never be smaller than most of (b). It is reported only.
+- **Overruns accepted and recorded.** Between `a5384ab` and `31c37ae`, (b) grew from 43.3 to 58.2 KB and (a) from 81.0 to 98.9 KB. P3 and P4 had 4 KB each. P2 had no allowance; the React share, (a) minus (b), grew by 3.0 KB and counts against the cap only.
+- **Interim baseline** at `31c37ae`, downward only until the re-record at P4 exit.
+- **Room before features.** P5 and P7 get their allowances when (b) < 55.0 KB and (a) < 102.0 KB are measured at P4 exit, and P5 does not land before that. P8 and P9 get none on (a). If a target is missed, the council chooses between grouping as an opt-in import (owner decision) and a higher (b) cap, with measured numbers.
