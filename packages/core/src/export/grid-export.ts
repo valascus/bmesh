@@ -5,7 +5,6 @@
  */
 import type { ExportRequest } from "../adapter/export-request";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
-import type { FilterExpr } from "../adapter/query";
 import { trackedRequest } from "../diagnostics/diagnostics";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import { buildCsv } from "./build-csv";

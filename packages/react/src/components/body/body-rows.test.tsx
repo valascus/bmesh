@@ -65,8 +65,7 @@ describe("<BodyRows>", () => {
     const listeners = new Set<() => void>();
     const api = {
       subscribe: (listener: () => void) => {
-        getSelectionCount: (() => ({ value: 0, precision: "exact" as const }),
-          listeners.add(listener));
+        listeners.add(listener);
         return () => listeners.delete(listener);
       },
       getSnapshot: () => snapshot,

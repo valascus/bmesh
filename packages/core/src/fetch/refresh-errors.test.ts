@@ -7,7 +7,6 @@
  * so these tests use the flat equivalent: ~30 cached blocks, a window of a few blocks.
  */
 import { Sel } from "../selection/sel";
-import { scopedSelection } from "../selection/selection-store";
 import { describe, expect, it } from "vitest";
 import type { Adapter, GetRowsResult } from "../adapter/adapter";
 import { err, gridError, type GridError } from "../adapter/errors";

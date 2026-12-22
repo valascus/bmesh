@@ -165,7 +165,11 @@ describe("SelectionStore", () => {
     expect(t.aux).toEqual(["count-selection"]);
     expect(t.grid.getSelectionCount()).toEqual({ value: 99, precision: "exact" });
     // A toggle of a loaded row moves the exact count without another request.
+    const heard: unknown[] = [];
+    t.grid.events.selectionChange.subscribe(() => heard.push(t.grid.getSelectionCount()));
     t.grid.deselectRows(["r4"]);
+    t.grid.deselectRows(["r4"]);
+    expect(heard).toEqual([{ value: 98, precision: "exact" }]);
     expect(t.grid.getSelectionCount()).toEqual({ value: 98, precision: "exact" });
     await t.drain();
     expect(t.aux).toEqual(["count-selection"]);

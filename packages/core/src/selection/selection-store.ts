@@ -15,7 +15,7 @@ import type { SelectionChangeEvent } from "../grid/events";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import { filtersCanonicallyEqual, selectionsEqual } from "../grid/internal/equality";
 import type { GridContext, SelectionStore, TaskScope, ViewQuery } from "../grid/internal/seams";
-import { encodePathKey, ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
+import { encodePathKey, type PathKey } from "../group-tree/path-key";
 import type { Patch } from "../live/patch";
 import {
   count as countOf,
@@ -223,19 +223,19 @@ const createSelectionStore = <TRow>(
       ids.map((id) => ({ id, parent: pathOf(id) })),
       on,
     );
-    // An exact server count stays exact when only loaded rows (in the scope) change.
-    let delta = 0;
-    const counted =
-      recount?.selection === previous && ids.every((id) => deps.row(id) !== undefined);
-    if (counted) {
+    // An exact server count stays exact when only loaded rows (in the scope) change. Set before the
+    // write, so that its listeners read it.
+    const known = recount;
+    if (known?.selection === previous && ids.every((id) => deps.row(id) !== undefined)) {
+      let { value } = known;
       for (const id of new Set(ids)) {
         const parent = pathOf(id);
-        delta += Number(isSelected(next, id, parent)) - Number(isSelected(previous, id, parent));
+        value += Number(isSelected(next, id, parent)) - Number(isSelected(previous, id, parent));
       }
+      recount = { selection: next, value };
     }
-    const known = recount?.value;
     write(next, "api", o.anchorId ?? ids[ids.length - 1] ?? null);
-    if (counted && get() === next) recount = { selection: next, value: known! + delta };
+    if (get() === previous) recount = known; // nothing changed: the old value object stays
   };
 
   const destroyedErr = (): AdapterResult<void> | undefined =>

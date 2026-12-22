@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Sel, defaultMessages, type Selection } from "@bmesh/core";
+import { defaultMessages } from "@bmesh/core";
 import {
   blockedCopyAnnouncement,
   createDebouncedAnnouncer,
