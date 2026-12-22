@@ -78,7 +78,8 @@ const GROUP_CELL = "data-bmesh-group-cell";
 /** A group's chevron acts for its cell: focus on it is not widget mode. */
 export const GROUP_TOGGLE = "[data-bmesh-group-toggle]";
 
-const cellIn = (row: HTMLElement, columnId: string): HTMLElement | null => {
+/** The cell of a column in THIS row (not of a grid nested in it), else the row's label cell. */
+export const cellIn = (row: HTMLElement, columnId: string): HTMLElement | null => {
   for (const cell of row.querySelectorAll<HTMLElement>(
     `[data-bmesh-column-id="${cssEscape(columnId)}"]`,
   )) {
@@ -86,6 +87,10 @@ const cellIn = (row: HTMLElement, columnId: string): HTMLElement | null => {
   }
   return groupCellOf(row);
 };
+
+/** Test DOMs may lack the method. */
+const scrollIn = (element: HTMLElement): void =>
+  element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 
 export const targetsEqual = (a: FocusTarget | undefined, b: FocusTarget | undefined): boolean => {
   if (a === undefined || b === undefined) return a === b;
@@ -156,13 +161,8 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
         );
       case "cell": {
         // A key asks for the active cell several times: only the others are looked up.
-        if (
-          stop?.getAttribute("data-bmesh-column-id") === target.columnId &&
-          stop.closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id") === target.rowId &&
-          grid.contains(stop)
-        ) {
+        if (grid.contains(stop) && targetsEqual(targetOfElement(stop!)?.target, target))
           return stop;
-        }
         const row = rowElementIn(grid, target.rowId);
         return row === null ? null : cellIn(row, target.columnId);
       }
@@ -225,20 +225,17 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     // The browser computes style and layout inside both calls. They come before the row composer
     // writes the new state (`held`), so there is next to nothing to compute: the frame does it once.
     if (options.focus !== false) {
-      if (options.scroll !== false && typeof element.scrollIntoView === "function") {
-        element.scrollIntoView({ block: "nearest", inline: "nearest" });
-      }
+      if (options.scroll !== false) scrollIn(element);
       setStop(element);
       // An app listener may move the focus on from inside the call: the outer move runs all tasks, in
       // the order of the events.
       const isOuter = held === undefined;
       const tasks = (held ??= []);
-      try {
-        element.focus({ preventScroll: true });
-      } finally {
-        if (isOuter) held = undefined;
+      element.focus({ preventScroll: true });
+      if (isOuter) {
+        held = undefined;
+        for (const task of tasks) task();
       }
-      if (isOuter) for (const task of tasks) task();
     } else setStop(element);
     if (target.kind === "cell" && targetsEqual(current, target)) {
       const hasFocus = element.ownerDocument.activeElement === element;
@@ -352,7 +349,7 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       if (element !== null) {
         // Only a keyboard move that waited for its row scrolls; a re-created element (a row that
         // moved into the retained slot after a wheel scroll) keeps the user's scroll position.
-        const scrollIn = awaiting;
+        const waited = awaiting;
         awaiting = false;
         setStop(element);
         // Re-created element (same row id) or a target that just mounted (off-window move): DOM
@@ -361,9 +358,7 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
         const lost = active === null || active === gridElement.ownerDocument.body;
         if (lost || (focused && active !== null && !element.contains(active))) {
           element.focus({ preventScroll: true });
-          if (scrollIn && typeof element.scrollIntoView === "function") {
-            element.scrollIntoView({ block: "nearest", inline: "nearest" });
-          }
+          if (waited) scrollIn(element);
         }
         return;
       }

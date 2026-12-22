@@ -135,17 +135,6 @@ interface BodyModel<TRow> {
   skips(index: number): boolean;
 }
 
-/** What a key press was resolved against; its command runs on the same. */
-interface KeyScope<TRow> {
-  readonly snapshot: GridSnapshot<TRow>;
-  readonly model: BodyModel<TRow>;
-  readonly columnIds: readonly string[];
-  /** Keys of the control rows, in order. */
-  readonly controls: readonly string[];
-  /** The element of the target, if it is mounted. */
-  readonly element: HTMLElement | null;
-}
-
 const bodyModelOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): BodyModel<TRow> => {
   const rows = api._displayRows();
   return {
@@ -240,15 +229,18 @@ export const createGridInteractions = <TRow>(
   let pending: PendingPointerRange | undefined;
   let detach: (() => void) | undefined;
 
+  /** `hasFocus`: the DOM focus is on the cell, so the grid need not ask for it. */
+  const recordFocus = (rowId: string, columnId: string, hasFocus: boolean): void => {
+    const focused = api.getSnapshot().focusedCell;
+    if (focused?.rowId === rowId && focused.columnId === columnId) return;
+    if (hasFocus) api.focusCell(rowId, columnId, true);
+    else api.focusCell(rowId, columnId);
+  };
+
   const focus = createFocusController({
     rowIds: () => getNavigableRowIds(api.getSnapshot()),
     columnIds: () => getVisibleColumnIds(api.getSnapshot()),
-    onCellFocus: (rowId, columnId, hasFocus) => {
-      const focused = api.getSnapshot().focusedCell;
-      if (focused?.rowId === rowId && focused.columnId === columnId) return;
-      if (hasFocus) api.focusCell(rowId, columnId, true);
-      else api.focusCell(rowId, columnId);
-    },
+    onCellFocus: recordFocus,
     collapsedInto(rowId) {
       let id = api._parentGroupId(rowId);
       while (id !== undefined) {
@@ -480,11 +472,16 @@ export const createGridInteractions = <TRow>(
     api._notifyRowFocus(rowId, "keyboard");
   };
 
+  /** Runs on what the key press was resolved against (`element`: the target's, if mounted). */
   const runCommand = (
     command: GridCommand,
     target: FocusTarget,
     event: KeyEventLike,
-    { snapshot, model, columnIds, controls, element }: KeyScope<TRow>,
+    snapshot: GridSnapshot<TRow>,
+    model: BodyModel<TRow>,
+    columnIds: readonly string[],
+    controls: readonly string[],
+    element: HTMLElement | null,
   ): void => {
     switch (command.type) {
       case "move": {
@@ -753,13 +750,7 @@ export const createGridInteractions = <TRow>(
       return;
     }
     event.preventDefault();
-    runCommand(command, target, event, {
-      snapshot,
-      model,
-      columnIds,
-      controls,
-      element: cellElement,
-    });
+    runCommand(command, target, event, snapshot, model, columnIds, controls, cellElement);
   };
 
   // ── Pointer and click ──
@@ -887,16 +878,9 @@ export const createGridInteractions = <TRow>(
     // Someone moved the focus while a far row was awaited: the keys go on from here.
     if (target !== undefined && !targetsEqual(before, target)) dropMove();
     if (target?.kind !== "cell") return;
-    const { rowId, columnId } = target;
-    const focused = api.getSnapshot().focusedCell;
-    if (focused?.rowId !== rowId || focused.columnId !== columnId) {
-      if (isDataRow(rowId) || api.getRenderRow(rowId) !== undefined) {
-        // From a control inside the cell the focus moves on to the cell itself.
-        if (element.hasAttribute("data-bmesh-column-id")) api.focusCell(rowId, columnId, true);
-        else api.focusCell(rowId, columnId);
-      }
-    }
-    api._notifyRowFocus(rowId, "mouse");
+    // From a control inside the cell the focus moves on to the cell itself.
+    recordFocus(target.rowId, target.columnId, element.hasAttribute("data-bmesh-column-id"));
+    api._notifyRowFocus(target.rowId, "mouse");
   };
 
   const attachGrid = (element: HTMLElement | null): void => {

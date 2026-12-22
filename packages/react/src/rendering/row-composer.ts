@@ -9,7 +9,7 @@
  * cell (PF-SELECT). `aria-selected` is on the row, and on the cells that a screen reader needs it on:
  * the focused cell of a selected row and the cells of a range.
  */
-import { cssEscape } from "../interactions/css-escape";
+import { cellIn } from "../interactions/focus-controller";
 import type { RowState } from "../store/grid-source";
 
 export interface RowAria {
@@ -43,23 +43,20 @@ const toggle = (element: Element, className: string, on: boolean): void => {
   if (element.classList.contains(className) !== on) element.classList.toggle(className, on);
 };
 
-const inRange = (state: RowState, visibleIndex: number): boolean =>
-  state.rangeSpans.some(([start, end]) => visibleIndex >= start && visibleIndex <= end);
-
 /** Cells of THIS row (skips cells of a grid nested inside a cell). */
-const cellsOf = (row: HTMLElement, selector = "[data-bmesh-column-id]"): HTMLElement[] =>
-  [...row.querySelectorAll<HTMLElement>(selector)].filter(
+const cellsOf = (row: HTMLElement): HTMLElement[] =>
+  [...row.querySelectorAll<HTMLElement>("[data-bmesh-column-id]")].filter(
     (cell) => cell.closest("[data-bmesh-row-id]") === row,
   );
 
 const applyCell = (cell: HTMLElement, state: RowState | undefined): void => {
   const columnId = cell.getAttribute("data-bmesh-column-id");
-  const focused = state !== undefined && state.focusedColumnId === columnId;
-  const colIndex = Number(cell.getAttribute("aria-colindex") ?? "0") - 1;
-  const ranged = state !== undefined && state.rangeSpans.length > 0 && inRange(state, colIndex);
+  const focused = state?.focusedColumnId === columnId;
+  const index = Number(cell.getAttribute("aria-colindex")) - 1;
+  const ranged = state?.rangeSpans.some(([start, end]) => index >= start && index <= end) ?? false;
   toggle(cell, "bmesh-cell-focused", focused);
   toggle(cell, "bmesh-cell-range-selected", ranged);
-  setAttr(cell, "aria-selected", ranged || (focused && state.selected) ? "true" : undefined);
+  setAttr(cell, "aria-selected", ranged || (focused && state?.selected) ? "true" : undefined);
   // `aria-current` belongs to the open row only (§8.17); the focus controller owns `tabIndex=0`.
   setAttr(cell, "data-bmesh-focused", focused ? "true" : undefined);
   if (focused) {
@@ -78,15 +75,13 @@ const applyCells = (
   previous: RowState | undefined,
   next: RowState | undefined,
 ): void => {
-  if (previous?.rangeSpans.length || next?.rangeSpans.length) {
+  if (previous?.rangeSpans[0] || next?.rangeSpans[0]) {
     for (const cell of cellsOf(row)) applyCell(cell, next);
     return;
   }
-  for (const columnId of new Set([previous?.focusedColumnId, next?.focusedColumnId])) {
-    if (columnId === undefined) continue;
-    for (const cell of cellsOf(row, `[data-bmesh-column-id="${cssEscape(columnId)}"]`)) {
-      applyCell(cell, next);
-    }
+  for (const id of new Set([previous?.focusedColumnId, next?.focusedColumnId])) {
+    const cell = id === undefined ? null : cellIn(row, id);
+    if (cell !== null) applyCell(cell, next);
   }
 };
 
@@ -130,7 +125,7 @@ export const createRowComposer = (
       for (const className of ownedHighlights) {
         if (!next.highlights.includes(className)) row.classList.remove(className);
       }
-      for (const className of next.highlights) row.classList.add(className);
+      row.classList.add(...next.highlights);
       ownedHighlights = next.highlights;
     }
     if (previous !== next) applyCells(row, previous, next);
@@ -144,9 +139,8 @@ export const createRowComposer = (
     dispose() {
       applyCells(row, state, undefined);
       state = shownAria = undefined;
-      for (const className of ownedHighlights) row.classList.remove(className);
+      row.classList.remove("bmesh-row-selected", "bmesh-row-open", ...ownedHighlights);
       ownedHighlights = [];
-      row.classList.remove("bmesh-row-selected", "bmesh-row-open");
       for (const name of [
         "aria-selected",
         "aria-current",
