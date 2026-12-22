@@ -21,21 +21,31 @@ interface CompilerEvent {
   readonly detail?: { readonly reason?: string; readonly options?: { readonly reason?: string } };
 }
 
-/** Types stripped, then the compiler, as the builds run it (tsdown.config.ts, vite.config.ts). */
-const compile = async (path: string): Promise<CompilerEvent[]> => {
+/**
+ * The compiler reads the package in two forms. The published dist is compiled from tsdown's output,
+ * where JSX is already `_jsx(...)` calls (tsdown.config.ts). Vite compiles the examples, and the
+ * package's sources with them, with the JSX still there (apps/examples/vite.config.ts).
+ */
+type Form = "dist" | "source";
+
+const compile = async (
+  path: string,
+  form: Form,
+): Promise<{ events: CompilerEvent[]; code: string }> => {
   const js = ts.transpileModule(await readFile(path, "utf8"), {
     compilerOptions: {
       target: ts.ScriptTarget.ESNext,
       module: ts.ModuleKind.ESNext,
-      jsx: ts.JsxEmit.ReactJSX,
+      jsx: form === "dist" ? ts.JsxEmit.ReactJSX : ts.JsxEmit.Preserve,
     },
     fileName: path,
   }).outputText;
   const events: CompilerEvent[] = [];
-  await transformAsync(js, {
+  const result = await transformAsync(js, {
     filename: path.replace(/\.tsx?$/, ".js"),
     babelrc: false,
     configFile: false,
+    parserOpts: { plugins: ["jsx"] },
     plugins: [
       [
         "babel-plugin-react-compiler",
@@ -48,7 +58,7 @@ const compile = async (path: string): Promise<CompilerEvent[]> => {
       ],
     ],
   });
-  return events;
+  return { events, code: result?.code ?? "" };
 };
 
 const repo = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -91,52 +101,79 @@ describe("useGridApi under the React Compiler (R-NFR-05)", () => {
 });
 
 /**
- * T-LC-07 (zero bailouts in the whole package and the examples) is still open: these files have a
- * function the compiler leaves unoptimised. The list only shrinks; T-LC-07 closes when it is empty.
+ * T-LC-07: the files with a function that the compiler leaves unoptimised, each with the reason why
+ * it stays. The list only shrinks. "dist only": the function compiles from source, but in the dist
+ * form `_jsx("div", { ref })` looks to the compiler like a ref that is passed to a function.
  */
-const KNOWN_BAILOUTS = [
-  "apps/examples/src/examples/live.tsx",
-  "apps/examples/src/examples/perf-memory.tsx",
-  "apps/examples/src/examples/shared-scheduler.tsx",
-  "packages/react/src/components/actions-cell.tsx",
-  "packages/react/src/components/body/body-rows.tsx",
-  "packages/react/src/components/body/virtual-row.tsx",
-  "packages/react/src/components/detail-row.tsx",
-  "packages/react/src/components/grid-toolbar.tsx",
-  "packages/react/src/components/group-row.tsx",
-  "packages/react/src/components/header-cell.tsx",
-  "packages/react/src/components/header.tsx",
-  "packages/react/src/components/horizontal-window.ts",
-  "packages/react/src/components/parts.tsx",
-  "packages/react/src/components/viewport.tsx",
-  "packages/react/src/hooks/use-url-state.ts",
-  "packages/react/src/intent/pending-intents.ts",
-  "packages/react/src/interactions/use-grid-interactions.ts",
-  "packages/react/src/rendering/use-cell-format-composer.ts",
-  "packages/react/src/rendering/use-format-composer.ts",
+const KNOWN_BAILOUTS: Readonly<Record<string, string>> = {
+  "packages/react/src/components/actions-cell.tsx":
+    "Must not compile: `runner.isPending` is read in render, and a kept answer never shows pending.",
+  "packages/react/src/components/body/body-rows.tsx":
+    "Opted out: reads the live viewport in render to choose the columns of entering rows.",
+  "packages/react/src/components/body/virtual-row.tsx":
+    "An effect leaves `ctx` out of its deps on purpose; `React.memo` already skips this row.",
+  "packages/react/src/components/detail-row.tsx":
+    "False positive: `measuredHeight.ref` is a state setter, and the compiler takes it for a ref.",
+  "packages/react/src/components/grid-toolbar.tsx":
+    "Must not compile: the slot context reads `runner.isPending`, and a kept one never shows pending.",
+  "packages/react/src/components/group-row.tsx":
+    "Opted out: `renderGroupRow` calls `columnCells` in render, which records the row's cells.",
+  "packages/react/src/components/header-cell.tsx": "dist only.",
+  "packages/react/src/components/header.tsx":
+    "Must not compile: sort and snapshot are read from the api in render, after a subscription.",
+  "packages/react/src/components/horizontal-window.ts":
+    "The selector keeps its last window in a ref (hysteresis); any window it returns covers the view.",
+  "packages/react/src/components/parts.tsx":
+    "Root: `liveRegion.attach` is taken for a ref. Grid: reads grouping from the api in render. Body, Overlay: dist only.",
+  "packages/react/src/components/viewport.tsx": "dist only.",
+  "packages/react/src/intent/pending-intents.ts":
+    "Compiler limit (`?.` inside `&&`): two effects, nothing to keep, and compiling adds 0.1 KB.",
+  "packages/react/src/interactions/use-grid-interactions.ts":
+    "False positive: the handlers are made in render with two refs that they read only in events.",
+  "packages/react/src/rendering/use-cell-format-composer.ts":
+    "Opted out: runs per cell, effects only, nothing to keep, and compiling adds 0.2 KB.",
+  "packages/react/src/rendering/use-format-composer.ts":
+    "Opted out: runs per row, refs and effects only, nothing to keep, and compiling adds 0.3 KB.",
+};
+
+const filesIn = async (form: Form): Promise<string[]> => [
+  ...(await sourcesIn("packages/react/src")),
+  ...(form === "source" ? await sourcesIn("apps/examples/src") : []),
 ];
 
+/**
+ * A store read in render that the compiler keeps for as long as the api is the same one:
+ * `if ($[0] !== api) { t0 = api.getState();`. The component shows the first answer for ever.
+ */
+const FROZEN_READ =
+  /if \(\$\[\d+\] !== (?:api|runner)\) \{\s*(?:const )?\w+ = (?:api\.(?:getState|getSnapshot|_\w+)|runner\.isPending)\b.*/g;
+
 describe("the React package and the examples under the React Compiler (R-NFR-05)", () => {
-  it("bails out only in the known files", async () => {
-    const files = [
-      ...(await sourcesIn("packages/react/src")),
-      ...(await sourcesIn("apps/examples/src")),
-    ];
+  it("T-LC-07 bails out only in the known files, and keeps no store read made in render", async () => {
     let compiled = 0;
     const bailouts = new Map<string, string>();
-    for (const file of files) {
-      for (const event of await compile(file)) {
-        if (event.kind === "CompileSuccess") compiled += 1;
-        else if (event.kind !== "Timing") {
-          const why = event.reason ?? event.detail?.reason ?? event.detail?.options?.reason;
-          bailouts.set(relative(repo, file).replaceAll("\\", "/"), why ?? event.kind);
+    const frozen: string[] = [];
+    for (const form of ["dist", "source"] as const) {
+      for (const file of await filesIn(form)) {
+        const name = relative(repo, file).replaceAll("\\", "/");
+        const { events, code } = await compile(file, form);
+        for (const [read] of code.matchAll(FROZEN_READ)) frozen.push(`${form} ${name}: ${read}`);
+        for (const event of events) {
+          if (event.kind === "CompileSuccess") compiled += 1;
+          else if (event.kind !== "Timing") {
+            const why = event.reason ?? event.detail?.reason ?? event.detail?.options?.reason;
+            bailouts.set(name, `${form}: ${why ?? event.kind}`);
+          }
         }
       }
     }
-    // The reasons are in the failure message of a file that is new here.
+    expect(frozen).toEqual([]);
+    // The compiler's reasons are in the failure message of a file that is new here.
     const found = [...bailouts.keys()].sort();
-    expect(found, JSON.stringify(Object.fromEntries(bailouts), null, 2)).toEqual(KNOWN_BAILOUTS);
+    expect(found, JSON.stringify(Object.fromEntries(bailouts), null, 2)).toEqual(
+      Object.keys(KNOWN_BAILOUTS),
+    );
     // Guards the guard: a list that stopped matching would pass with nothing compiled.
-    expect(compiled).toBeGreaterThan(40);
+    expect(compiled).toBeGreaterThan(120);
   }, 60_000);
 });

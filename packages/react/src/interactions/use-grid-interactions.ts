@@ -15,7 +15,7 @@ import {
   type Selection,
 } from "@bmesh/core";
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, PointerEvent } from "react";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { offsetOutside } from "../components/body/retained-rows";
 import { gridOptionsOf } from "../hooks/grid-options";
 import { buildTsvForRange } from "./copy-tsv";
@@ -208,7 +208,10 @@ export const useGridInteractions = <TRow>(
 ): GridInteractions => {
   // Latest options without changing the handlers' identity: rows and cells are memoised on it.
   const optionsRef = useRef(options);
-  optionsRef.current = options;
+  // On commit, not in render: a render that React discards must not reach the handlers.
+  useLayoutEffect(() => {
+    optionsRef.current = options;
+  });
   // INV-13: async work (the clipboard promise) must not touch the app after unmount.
   const disposedRef = useRef(false);
   const handlers = useMemo(() => createGridInteractions(api, optionsRef, disposedRef), [api]);

@@ -624,11 +624,19 @@ const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
   const { interactions, colCount, prefetchColumns } = useGridRuntime("Body");
   const chrome = useChrome(api);
   // Filter facets only matter for the empty state; the key keeps them in sync with queries.
-  const filters = useGridSelector(api, selectFilterState<TRow>, shallowEqual);
-  const state = api.getState();
+  // `filter` is read in the selector: a plain `api.getState()` in render is a store read that the
+  // React Compiler keeps from the first render on.
+  const selectFilters = useCallback(
+    (snapshot: GridSnapshot<TRow>) => ({
+      ...selectFilterState(snapshot),
+      filter: api.getState().filter,
+    }),
+    [api],
+  );
+  const filters = useGridSelector(api, selectFilters, shallowEqual);
   const columnFilterIds = Object.keys(filters.columnFilters ?? {});
   const activeSlots = [
-    ...(state.filter !== undefined ? ["user"] : []),
+    ...(filters.filter !== undefined ? ["user"] : []),
     ...(columnFilterIds.length > 0 ? ["column"] : []),
   ];
   const resolved = resolveGridState<TRow>({
