@@ -164,7 +164,9 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>) => {
   const land = (group: Set<Flight> | undefined): boolean => {
     if (!group || group.size === 0) return false;
     for (const flight of group) if (!flight.apply) return false;
-    const ready = [...group].sort((a, b) => a.first - b.first);
+    // A list of groups before the groups in it: their counts come with it.
+    const depth = ({ scope }: Flight): number => (scope === "root" ? 0 : scope.length);
+    const ready = [...group].sort((a, b) => depth(a) - depth(b) || a.first - b.first);
     group.clear();
     for (const flight of ready) {
       all.delete(flight);

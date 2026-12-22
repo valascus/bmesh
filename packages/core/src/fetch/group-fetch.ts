@@ -131,6 +131,15 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
   const blockOf = (b: Pick<GroupTreeWindowBlock, "scope" | "blockIndex">) =>
     groups.tree().cache.get(cacheKey(pathOf(b.scope), b.blockIndex));
 
+  /** Frees the blocks over the cap, and the children that came inline with their groups. */
+  const evict = (): void => {
+    const evicted = groups.tree().evict();
+    groups.releaseInline(evicted);
+    for (const { key } of evicted) {
+      deps.noteRefetchable(key.queryKey, key.scope, key.blockIndex);
+    }
+  };
+
   /** The groups that these blocks list. */
   const groupsIn = (
     blocks: readonly Pick<GroupTreeWindowBlock, "scope" | "blockIndex">[],
@@ -167,7 +176,12 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     if (exact) return Math.max(0, known!);
     const seen = seenEnd(extent);
     if (seen !== undefined) return seen;
-    if (known !== undefined) return Math.max(known, extent.reached);
+    if (known !== undefined) {
+      const past = page.offset + page.got;
+      // A group row that is out of date may say too little: a full last page needs a look past it.
+      const open = reported === undefined && past >= known && !groups.isListed(scope);
+      return Math.max(known, extent.reached, open ? past + 1 : 0);
+    }
     // Unknown end: one more slot, so that scrolling to it asks for the next block.
     return extent.reached + 1;
   };
@@ -244,11 +258,7 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       if (response.totalCount !== undefined) total = response.totalCount;
       deps.onRootResponse(response);
     }
-    const evicted = tree.evict();
-    groups.releaseInline(evicted);
-    for (const { key } of evicted) {
-      deps.noteRefetchable(key.queryKey, key.scope, key.blockIndex);
-    }
+    evict();
   };
 
   const fail = (flight: Pick<Flight, "scope" | "first" | "count" | "epoch">, error: GridError) => {
@@ -400,6 +410,7 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     const keys = wanted.map((b) => cacheKey(pathOf(b.scope), b.blockIndex));
     tree.cache.pin(keys);
     tree.cache.touch(keys);
+    evict(); // what came inline has just filled blocks
     const visible = new Set(
       blocksIn(w.firstVisibleIndex, w.lastVisibleIndex).map((b) =>
         blockId(pathOf(b.scope), b.blockIndex),

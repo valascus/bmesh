@@ -742,7 +742,9 @@ export const createFetchScheduler = <TRow>(
       patch.kind === "row-delete"
         ? patch.index < (total ?? view.reached)
         : patch.kind === "row-insert" && (total !== undefined || patch.index <= view.reached);
-    if (edit.total !== 0 && counted) shiftExtent(view, edit.total, flights.stamp());
+    if (edit.total !== 0 && counted) {
+      shiftExtent(view, edit.total, flights.stamp(), edit.block !== undefined);
+    }
     blockCache.recheck();
     const range = patchedRange(patch);
     const from = Math.min(range.from, edit.at ?? Infinity);

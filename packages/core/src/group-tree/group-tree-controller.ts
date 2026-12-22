@@ -89,6 +89,8 @@ export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<
   inlineChildren(pathKey: PathKey): GroupChildren<TRow> | "outdated" | undefined;
   /** The group row at a path key (`undefined` for the root or an unknown group). */
   group(pathKey: PathKey): GroupRow<TRow> | undefined;
+  /** The list that holds this group is loaded and up to date, and so are its counts. */
+  isListed(pathKey: PathKey): boolean;
   /** True when the scope or one of its ancestors is collapsed. */
   isHidden(pathKey: PathKey): boolean;
   /** Applies a `group-update` patch; false when the group is not loaded. */
@@ -525,6 +527,7 @@ export const createGroupTreeController = <TRow>(
       return children && (freshInline.has(pathKey) ? children : "outdated");
     },
     group: (pathKey) => groups.get(pathKey),
+    isListed: (pathKey) => tree.listOf(pathKey) === "ready",
     isHidden(pathKey) {
       let key = "";
       for (const part of groups.get(pathKey)?.path ?? []) {
