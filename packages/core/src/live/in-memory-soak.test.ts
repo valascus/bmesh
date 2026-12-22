@@ -195,4 +195,12 @@ describe("Soak of the deferred live mode over InMemoryAdapter", () => {
       expect(failures.join("\n")).toBe("");
     }, 120_000);
   }
+
+  // Two applies in quick succession; a page that was answered and dropped before it landed, which
+  // made an older block count as part of the list.
+  for (const seed of env.SOAK_SEEDS === undefined ? [1190, 2011, 2042] : []) {
+    it(`T-LV-34 as given: seed ${seed}, which found a defect`, async () => {
+      expect(await run("as given", seed, 100)).toBeUndefined();
+    });
+  }
 });
