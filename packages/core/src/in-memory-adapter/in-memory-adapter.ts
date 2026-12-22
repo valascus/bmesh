@@ -670,9 +670,10 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       const cursor = decodeCursor(range.cursor);
       const place = cursor && this.#placeOf(cursor);
       if (place === undefined) {
-        // Rows would be skipped or come twice: the grid starts again.
-        if (cursor && isView) for (const o of this.#observers) o.onInvalidate?.();
-        return err(gridError("adapter", "Malformed or outdated cursor."));
+        // Rows would be skipped or come twice: the grid starts again, and nobody waits for this page.
+        const restarts = cursor !== undefined && isView;
+        if (restarts) for (const o of this.#observers) o.onInvalidate?.();
+        return err(gridError(restarts ? "aborted" : "adapter", "Malformed or outdated cursor."));
       }
       position = place;
     }
