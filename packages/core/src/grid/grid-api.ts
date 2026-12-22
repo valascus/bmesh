@@ -235,6 +235,8 @@ export interface GridApi<TRow> extends LifecycleApi<TRow> {
     warning: Observable<GridWarningEvent>;
     cellContextMenu: Observable<CellContextMenuEvent>;
     rowContextMenu: Observable<RowContextMenuEvent>;
+    /** A context menu opened on a group row (pointer or keyboard); `rowId` is the group id. */
+    groupContextMenu: Observable<RowContextMenuEvent>;
     headerContextMenu: Observable<HeaderContextMenuEvent>;
   };
 
@@ -363,8 +365,13 @@ export interface GridApi<TRow> extends LifecycleApi<TRow> {
     event:
       | { target: "cell"; rowId: string; columnId: string; anchor: ContextMenuAnchor }
       | { target: "row"; rowId: string; anchor: ContextMenuAnchor }
+      | { target: "group"; rowId: string; anchor: ContextMenuAnchor }
       | { target: "header"; columnId: string; anchor: ContextMenuAnchor },
   ): boolean;
+  /** @internal Display rows of the grouped index space; -1 while any size is unknown (INV-18). */
+  _groupedRowCount(): number;
+  /** @internal The id of the group a loaded group or row sits in. */
+  _parentGroupId(rowId: string): string | undefined;
   /** @internal */ _emitWarning(event: GridWarningEvent): void;
   /** @internal */ _ackScrollRequest(id: number): void;
   /** @internal */ _ackFocusRequest(id: number): void;

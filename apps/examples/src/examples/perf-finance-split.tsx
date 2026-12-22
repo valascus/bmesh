@@ -1,6 +1,17 @@
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
-import { densityOf, ok, type ColumnDef, type GridApi } from "@bmesh/core";
+import {
+  createRequestScheduler,
+  densityOf,
+  ok,
+  type Adapter,
+  type ColumnDef,
+  type GridApi,
+  type GroupClause,
+  type GroupRow,
+  type GroupScopePart,
+  type RequestScheduler,
+} from "@bmesh/core";
 import {
   createCallbackAdapter,
   createLatencyAdapter,
@@ -258,6 +269,122 @@ export const createSplitAdapter = (salt: number): LatencyAdapter<SplitRow> =>
     { seed: PERF_SPLIT_SEED, baseMs: 120, jitterMs: 40 },
   );
 
+// ─── Grouped variant (`perf-finance-split-grouped`: 3 levels, one shared scheduler) ───────────────
+
+/** Currency (5) x status (4) x owner (41): the three keys of a row repeat every 820 rows. */
+const GROUP_PERIOD = 820;
+const GROUPED_BY: readonly GroupClause<SplitRow>[] = [
+  { field: "currency" },
+  { field: "status" },
+  { field: "owner" },
+];
+const rowsOfResidue = (residue: number): number =>
+  Math.ceil((PERF_SPLIT_ROW_COUNT - residue) / GROUP_PERIOD);
+
+export interface InFlight {
+  now: number;
+  max: number;
+}
+
+/** Server-side grouping computed from the index arithmetic: no request materialises 200k rows. */
+export const createGroupedSplitAdapter = (
+  salt: number,
+  inFlight: InFlight,
+): LatencyAdapter<SplitRow> => {
+  const sample = Array.from({ length: GROUP_PERIOD }, (_, i) => makeSplitRow(i, salt));
+  const page = (
+    clauses: readonly GroupClause<SplitRow>[],
+    path: readonly GroupScopePart<SplitRow>[],
+    range: { offset: number; limit: number },
+  ) => {
+    const residues = sample.flatMap((row, i) =>
+      path.every((part) => row[part.field as keyof SplitRow] === part.key) ? [i] : [],
+    );
+    const clause = clauses[path.length];
+    const total = residues.reduce((sum, residue) => sum + rowsOfResidue(residue), 0);
+    if (clause === undefined) {
+      // All three keys fixed: exactly one residue.
+      const rows: SplitRow[] = [];
+      for (let i = range.offset; i < Math.min(total, range.offset + range.limit); i += 1) {
+        rows.push(makeSplitRow(residues[0]! + i * GROUP_PERIOD, salt));
+      }
+      return ok({ kind: "flat" as const, rows, totalCount: total });
+    }
+    const byKey = new Map<string, number[]>();
+    for (const residue of residues) {
+      const key = String(sample[residue]![clause.field as keyof SplitRow]);
+      byKey.set(key, [...(byKey.get(key) ?? []), residue]);
+    }
+    const keys = [...byKey.keys()].sort();
+    const groups = keys.slice(range.offset, range.offset + range.limit).map((key) => {
+      const own = byKey.get(key)!;
+      const next = clauses[path.length + 1];
+      const full = [...path, { field: clause.field, key }];
+      return {
+        kind: "group" as const,
+        id: `group:${full.map((part) => `${String(part.field)}:string:${JSON.stringify(part.key)}`).join("|")}`,
+        level: path.length,
+        field: clause.field,
+        key,
+        path: full,
+        rowCount: own.reduce((sum, residue) => sum + rowsOfResidue(residue), 0),
+        ...(next === undefined
+          ? {}
+          : {
+              childCount: new Set(own.map((i) => sample[i]![next.field as keyof SplitRow])).size,
+            }),
+        aggregations: { score: own.reduce((sum, i) => sum + sample[i]!.score, 0) },
+      } satisfies GroupRow<SplitRow>;
+    });
+    return ok({
+      kind: "grouped" as const,
+      groups,
+      groupCount: keys.length,
+      totalCount: PERF_SPLIT_ROW_COUNT,
+    });
+  };
+  const flat = createCallbackAdapter<SplitRow>({
+    columns: splitColumns,
+    capabilities: {
+      pagination: "offset",
+      totalCount: "exact",
+      grouping: { enabled: true, maxDepth: 3 },
+      aggregations: { enabled: true, functions: ["sum"] },
+    },
+    getRows: async (query) =>
+      page(
+        query.groupBy ?? [],
+        [],
+        query.range.kind === "offset" ? query.range : { offset: 0, limit: query.range.limit },
+      ),
+  });
+  const grouped: Adapter<SplitRow> = {
+    capabilities: flat.capabilities,
+    columns: flat.columns,
+    getRows: (query, ctx) => flat.getRows(query, ctx),
+    getGroupChildren: async ({ query, path, range }) => page(query.groupBy ?? [], path, range),
+  };
+  const slow = createLatencyAdapter(grouped, { seed: PERF_SPLIT_SEED, baseMs: 120, jitterMs: 40 });
+  const track = async <T,>(request: () => Promise<T>): Promise<T> => {
+    inFlight.now += 1;
+    inFlight.max = Math.max(inFlight.max, inFlight.now);
+    try {
+      return await request();
+    } finally {
+      inFlight.now -= 1;
+    }
+  };
+  // Counted outside the latency, so an in-flight request is one the browser would be waiting for.
+  return new Proxy(slow, {
+    get(target, name) {
+      const value = Reflect.get(target, name, target) as unknown;
+      if (name !== "getRows" && name !== "getGroupChildren") return value;
+      const call = value as (...args: unknown[]) => Promise<unknown>;
+      return (...args: unknown[]) => track(() => call.apply(target, args));
+    },
+  });
+};
+
 export interface PerfSplitHandle {
   api: GridApi<SplitRow>;
   adapter: LatencyAdapter<SplitRow>;
@@ -290,6 +417,8 @@ declare global {
       left: PerfSplitHandle;
       right: PerfSplitHandle;
       actions: PerfSplitActions;
+      /** Grouped variant: requests in flight across both grids. */
+      inFlight: InFlight;
     };
   }
 }
@@ -299,12 +428,15 @@ const SplitGrid = ({
   label,
   onApi,
   churn,
+  requestScheduler,
 }: {
   adapter: LatencyAdapter<SplitRow>;
   label: string;
   onApi: (api: GridApi<SplitRow>) => void;
   /** 0 = stable identities (the default workload); > 0 = fresh identities on every render. */
   churn: number;
+  /** Grouped variant: the scheduler both grids share. */
+  requestScheduler: RequestScheduler | undefined;
 }) => {
   // Fresh identities on every render once churn is on (T-FD-01/02 as a browser session).
   const columns =
@@ -326,6 +458,20 @@ const SplitGrid = ({
     rowHeight: PERF_SPLIT_ROW_HEIGHT,
     maxRowsPerRequest: PERF_SPLIT_BLOCK_SIZE,
     prefetchRows: 30,
+    ...(requestScheduler
+      ? {
+          requestScheduler,
+          initialState: {
+            version: 3 as const,
+            columns: { order: [], widths: {}, hidden: [...HIDDEN_IDS], pinned: {} },
+            sort: [],
+            groupBy: GROUPED_BY,
+            expandedGroups: [],
+            expandedDetail: [],
+            selection: { kind: "explicit" as const, rowIds: [] },
+          },
+        }
+      : {}),
     ...(churn > 0 ? { announcer: (_message: string) => {}, getTestId: () => undefined } : {}),
   });
   exposeDiagnostics(label === "Left grid" ? "left" : "right", api);
@@ -403,9 +549,15 @@ const makeActions = (
   },
 });
 
-export const PerfFinanceSplitExample = () => {
-  const [left] = useState(() => createSplitAdapter(0));
-  const [right] = useState(() => createSplitAdapter(1));
+export const PerfFinanceSplitExample = ({ grouped = false }: { grouped?: boolean }) => {
+  const [inFlight] = useState<InFlight>(() => ({ now: 0, max: 0 }));
+  const [requestScheduler] = useState(() =>
+    grouped ? createRequestScheduler({ maxConcurrent: 5 }) : undefined,
+  );
+  const makeAdapter = (salt: number) =>
+    grouped ? createGroupedSplitAdapter(salt, inFlight) : createSplitAdapter(salt);
+  const [left] = useState(() => makeAdapter(0));
+  const [right] = useState(() => makeAdapter(1));
   const [apis] = useState<{ left?: GridApi<SplitRow>; right?: GridApi<SplitRow> }>({});
   const [, setTick] = useState(0);
   const [churn, setChurn] = useState(0);
@@ -422,6 +574,7 @@ export const PerfFinanceSplitExample = () => {
         left: { api: apis.left, adapter: left },
         right: { api: apis.right, adapter: right },
         actions,
+        inFlight,
       };
     }
   };
@@ -442,9 +595,24 @@ export const PerfFinanceSplitExample = () => {
           gap: 8,
         }}
       >
-        <SplitGrid adapter={left} label="Left grid" onApi={onLeftApi} churn={churn} />
-        <SplitGrid adapter={right} label="Right grid" onApi={onRightApi} churn={churn} />
+        <SplitGrid
+          adapter={left}
+          label="Left grid"
+          onApi={onLeftApi}
+          churn={churn}
+          requestScheduler={requestScheduler}
+        />
+        <SplitGrid
+          adapter={right}
+          label="Right grid"
+          onApi={onRightApi}
+          churn={churn}
+          requestScheduler={requestScheduler}
+        />
       </div>
     </ExampleShell>
   );
 };
+
+/** `perf-finance-split-grouped` (master plan 10.1): the same two grids grouped at three levels. */
+export const PerfFinanceSplitGroupedExample = () => <PerfFinanceSplitExample grouped />;

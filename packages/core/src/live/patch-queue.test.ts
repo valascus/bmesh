@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Patch } from "./patch";
+import type { LivePatch } from "./patch";
 import type { GridDiagnosticEvent } from "../grid/diagnostic";
 import { createManualScheduler } from "../testing/manual-scheduler";
 import { createPatchQueue } from "./patch-queue";
@@ -12,7 +12,7 @@ interface Row {
 describe("createPatchQueue (coalescing within a tick)", () => {
   it("keeps latest cell-update per (rowId, field)", () => {
     const scheduler = createManualScheduler();
-    const flushed: Patch<Row>[] = [];
+    const flushed: LivePatch<Row>[] = [];
     const q = createPatchQueue<Row>({
       scheduler,
       onFlush: (p) => flushed.push(...p),
@@ -34,7 +34,7 @@ describe("createPatchQueue (coalescing within a tick)", () => {
     // (rowId, field) coalesces to a single patch whose previousValue is the FIRST
     // patch's previousValue and whose value is the LAST patch's value.
     const scheduler = createManualScheduler();
-    const flushed: Patch<Row>[] = [];
+    const flushed: LivePatch<Row>[] = [];
     const q = createPatchQueue<Row>({
       scheduler,
       onFlush: (p) => flushed.push(...p),
@@ -55,7 +55,7 @@ describe("createPatchQueue (coalescing within a tick)", () => {
 
   it("does not coalesce cell-updates for different fields", () => {
     const scheduler = createManualScheduler();
-    const flushed: Patch<Row>[] = [];
+    const flushed: LivePatch<Row>[] = [];
     const q = createPatchQueue<Row>({
       scheduler,
       onFlush: (p) => flushed.push(...p),
@@ -68,7 +68,7 @@ describe("createPatchQueue (coalescing within a tick)", () => {
 
   it("later row-update supersedes earlier cell-updates for the same row", () => {
     const scheduler = createManualScheduler();
-    const flushed: Patch<Row>[] = [];
+    const flushed: LivePatch<Row>[] = [];
     const q = createPatchQueue<Row>({
       scheduler,
       onFlush: (p) => flushed.push(...p),
@@ -87,7 +87,7 @@ describe("createPatchQueue (coalescing within a tick)", () => {
 
   it("row-delete drops queued non-structural patches for the same row", () => {
     const scheduler = createManualScheduler();
-    const flushed: Patch<Row>[] = [];
+    const flushed: LivePatch<Row>[] = [];
     const q = createPatchQueue<Row>({
       scheduler,
       onFlush: (p) => flushed.push(...p),
@@ -101,7 +101,7 @@ describe("createPatchQueue (coalescing within a tick)", () => {
 
   it("structural patches preserve emission order; no net-no-op optimization", () => {
     const scheduler = createManualScheduler();
-    const flushed: Patch<Row>[] = [];
+    const flushed: LivePatch<Row>[] = [];
     const q = createPatchQueue<Row>({
       scheduler,
       onFlush: (p) => flushed.push(...p),
@@ -116,7 +116,7 @@ describe("createPatchQueue (coalescing within a tick)", () => {
 
   it("structural patches act as ordering barriers", () => {
     const scheduler = createManualScheduler();
-    const flushed: Patch<Row>[] = [];
+    const flushed: LivePatch<Row>[] = [];
     const q = createPatchQueue<Row>({
       scheduler,
       onFlush: (p) => flushed.push(...p),
@@ -133,11 +133,11 @@ describe("createPatchQueue (coalescing within a tick)", () => {
 describe("createPatchQueue (coalescing order and barriers)", () => {
   const collect = () => {
     const scheduler = createManualScheduler();
-    const flushed: Patch<Row>[] = [];
+    const flushed: LivePatch<Row>[] = [];
     const q = createPatchQueue<Row>({ scheduler, onFlush: (p) => flushed.push(...p) });
     return { scheduler, flushed, q };
   };
-  const cell = (rowId: string, value: number, previousValue: number): Patch<Row> => ({
+  const cell = (rowId: string, value: number, previousValue: number): LivePatch<Row> => ({
     kind: "cell-update",
     rowId,
     field: "amount",
@@ -206,9 +206,9 @@ describe("createPatchQueue (coalescing order and barriers)", () => {
 
   it("matches a reference backward-scan implementation on random patch streams", () => {
     // Reference: the original O(K^2) algorithm, kept here to pin the exact semantics.
-    const isStructural = (p: Patch<Row>): boolean =>
+    const isStructural = (p: LivePatch<Row>): boolean =>
       p.kind === "row-insert" || p.kind === "row-delete" || p.kind === "row-move";
-    const referenceEnqueue = (queue: Patch<Row>[], patch: Patch<Row>): void => {
+    const referenceEnqueue = (queue: LivePatch<Row>[], patch: LivePatch<Row>): void => {
       const compactBefore = (rowId: string): void => {
         for (let i = queue.length - 1; i >= 0; i -= 1) {
           const p = queue[i]!;
@@ -218,7 +218,7 @@ describe("createPatchQueue (coalescing order and barriers)", () => {
         }
       };
       if (patch.kind === "cell-update") {
-        let coalesced: Patch<Row> = patch;
+        let coalesced: LivePatch<Row> = patch;
         for (let i = queue.length - 1; i >= 0; i -= 1) {
           const p = queue[i]!;
           if (isStructural(p) && "rowId" in p && p.rowId === patch.rowId) break;
@@ -246,13 +246,13 @@ describe("createPatchQueue (coalescing order and barriers)", () => {
     const rowIds = ["a", "b", "c"];
     for (let round = 0; round < 200; round += 1) {
       const { scheduler, flushed, q } = collect();
-      const expected: Patch<Row>[] = [];
+      const expected: LivePatch<Row>[] = [];
       const length = 1 + random(40);
       for (let i = 0; i < length; i += 1) {
         const rowId = rowIds[random(rowIds.length)]!;
         const r: Row = { id: rowId, amount: i };
         const roll = random(10);
-        const patch: Patch<Row> =
+        const patch: LivePatch<Row> =
           roll < 6
             ? {
                 kind: "cell-update",
@@ -366,7 +366,7 @@ describe("createPatchQueue (backpressure)", () => {
 describe("createPatchQueue (invalidate co-emit precedence)", () => {
   it("drops all queued patches in the tick when enqueueInvalidate is called", () => {
     const scheduler = createManualScheduler();
-    const flushed: Patch<Row>[] = [];
+    const flushed: LivePatch<Row>[] = [];
     const onInvalidate = vi.fn();
     const q = createPatchQueue<Row>({
       scheduler,
@@ -383,7 +383,7 @@ describe("createPatchQueue (invalidate co-emit precedence)", () => {
 
   it("ignores enqueues after enqueueInvalidate within the same tick", () => {
     const scheduler = createManualScheduler();
-    const flushed: Patch<Row>[] = [];
+    const flushed: LivePatch<Row>[] = [];
     const onInvalidate = vi.fn();
     const q = createPatchQueue<Row>({
       scheduler,
@@ -402,7 +402,7 @@ describe("createPatchQueue (invalidate co-emit precedence)", () => {
 describe("createPatchQueue (dispose)", () => {
   it("dispose cancels pending flush", () => {
     const scheduler = createManualScheduler();
-    const flushed: Patch<Row>[] = [];
+    const flushed: LivePatch<Row>[] = [];
     const q = createPatchQueue<Row>({
       scheduler,
       onFlush: (p) => flushed.push(...p),
@@ -417,7 +417,7 @@ describe("createPatchQueue (dispose)", () => {
 describe("createPatchQueue (flushNow)", () => {
   it("flushes the queued patches immediately", () => {
     const scheduler = createManualScheduler();
-    const flushed: Patch<Row>[] = [];
+    const flushed: LivePatch<Row>[] = [];
     const q = createPatchQueue<Row>({
       scheduler,
       onFlush: (p) => flushed.push(...p),

@@ -13,7 +13,7 @@ import { InteractionsExample } from "./interactions";
 import { LiveExample } from "./live";
 import { MultiGridExample } from "./multi-grid";
 import { PerfMemoryExample } from "./perf-memory";
-import { PerfFinanceSplitExample } from "./perf-finance-split";
+import { PerfFinanceSplitExample, PerfFinanceSplitGroupedExample } from "./perf-finance-split";
 import { FinanceExample } from "./finance";
 import { SelectAllExample } from "./select-all";
 import { SharedSchedulerExample } from "./shared-scheduler";
@@ -148,6 +148,14 @@ export const examples: ExampleManifest = [
       "Master plan 10.1 reference workload: two 200k-row grids over a seeded 120 ms latency adapter.",
     usesBatteries: true,
     component: PerfFinanceSplitExample,
+  },
+  {
+    id: "perf-finance-split-grouped",
+    title: "Perf: finance split, grouped",
+    summary:
+      "Master plan 10.1 grouped variant: the two 200k-row grids grouped by three levels on one request scheduler.",
+    usesBatteries: true,
+    component: PerfFinanceSplitGroupedExample,
   },
   {
     id: "perf-memory",

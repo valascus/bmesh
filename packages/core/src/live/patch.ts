@@ -1,3 +1,4 @@
+import type { GroupUpdatePatch } from "../group-tree/group-tree";
 import type { Field } from "../columns/column-def";
 
 export type Patch<TRow> =
@@ -37,8 +38,15 @@ export type Patch<TRow> =
       toIndex: number;
     };
 
+/**
+ * What an adapter may push. A `group-update` carries new counts, aggregates or meta of one loaded
+ * group and repaints that group row only: nothing collapses and nothing is requested.
+ * `rowCount: 0` removes the group. A group that is not loaded is ignored.
+ */
+export type LivePatch<TRow> = Patch<TRow> | GroupUpdatePatch<unknown>;
+
 export interface PatchObserver<TRow> {
-  onPatches?: (patches: readonly Patch<TRow>[]) => void;
+  onPatches?: (patches: readonly LivePatch<TRow>[]) => void;
   /** Invalidations are authoritative and should be handled by refetching instead of applying patches. */
   onInvalidate?: (reason?: string) => void;
 }

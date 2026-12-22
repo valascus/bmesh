@@ -17,6 +17,10 @@ export type GroupRenderRow<TRow> = {
   rowId: string;
   group: GroupRow<TRow>;
   expanded: boolean;
+  /** 1-based position among the sibling groups (treegrid `aria-posinset`). */
+  posInSet?: number;
+  /** Number of sibling groups, once the adapter reported it (treegrid `aria-setsize`). */
+  setSize?: number;
 };
 
 export type DetailRenderRow<TRow> = {

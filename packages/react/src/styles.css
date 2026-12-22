@@ -224,11 +224,49 @@
   block-size: 100%;
 }
 
+/* A group row is one grid area its cells share: the label cell sticks to the inline start, over the
+   aggregate cells, which sit at their column's offset. The label is as wide as its content, so it
+   covers only what scrolls under it. */
+.bmesh-group-row {
+  grid-template: 100% / minmax(0, 1fr);
+  block-size: 100%;
+}
+
+.bmesh-group-row > .bmesh-cell {
+  grid-area: 1 / 1;
+  background: inherit;
+}
+
+.bmesh-group-row > .bmesh-group-cell {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 2;
+  justify-self: start;
+  max-inline-size: 100%;
+  border-inline-end: 0;
+}
+
 .bmesh-group-cell,
 .bmesh-group-toggle {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
+  min-inline-size: 0;
+}
+
+.bmesh-group-aggregation {
+  align-content: center;
+}
+
+.bmesh-group-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bmesh-group-count {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 /* Print mode: structural only. Relaxes the viewport's scroll clip and intrinsic height so

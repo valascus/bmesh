@@ -28,13 +28,21 @@ import {
   type GroupRow,
   type GroupScopePart,
 } from "../grouping/group-rows";
+import { deepValueEquals } from "../grid/state-codec";
 import {
   createGroupTree,
   type ExpansionDefault,
   type ExpansionState,
   type GroupTree as PureGroupTree,
+  type GroupUpdatePatch,
 } from "./group-tree";
-import { ROOT_PATH_KEY, encodePathKey, pathKeyDepth, type PathKey } from "./path-key";
+import {
+  ROOT_PATH_KEY,
+  encodePathKey,
+  parentPathKey,
+  pathKeyDepth,
+  type PathKey,
+} from "./path-key";
 
 export interface GroupTreeControllerDeps<TRow> {
   readonly ctx: Pick<GridContext<TRow>, "adapter" | "events" | "diagnostics" | "getRowId">;
@@ -62,6 +70,8 @@ export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<
   group(pathKey: PathKey): GroupRow<TRow> | undefined;
   /** True when the scope or one of its ancestors is collapsed. */
   isHidden(pathKey: PathKey): boolean;
+  /** Applies a `group-update` patch; false when the group is not loaded. */
+  update(patch: GroupUpdatePatch<unknown>): boolean;
   landGroups(
     scope: PathKey,
     blockIndex: number,
@@ -284,7 +294,10 @@ export const createGroupTreeController = <TRow>(
     adopted.forEach((group, i) => {
       const pathKey = keys[i]!;
       const previous = groups.get(pathKey);
-      groups.set(pathKey, group);
+      // An unchanged group keeps its identity, so a refresh repaints only the groups that changed.
+      if (group.children !== undefined || !deepValueEquals(previous, group)) {
+        groups.set(pathKey, group);
+      }
       if (previous !== undefined && previous.id !== group.id) pathById.delete(previous.id);
       pathById.set(group.id, pathKey);
       // New inline children replace the blocks seeded from the old ones.
@@ -348,11 +361,32 @@ export const createGroupTreeController = <TRow>(
   const dataRows = new Map<string, Exclude<RenderRow<TRow>, GroupRenderRow<TRow>>>();
   let details: readonly string[] = [];
 
-  const groupRenderRow = (pathKey: PathKey, expanded: boolean): GroupRenderRow<TRow> => {
+  const groupRenderRow = (
+    pathKey: PathKey,
+    expanded: boolean,
+    scope: PathKey,
+    offset: number,
+  ): GroupRenderRow<TRow> => {
     const group = groups.get(pathKey)!;
+    const posInSet = offset + 1;
+    const setSize = tree.countsOf(scope)?.childCount ?? undefined;
     const cached = groupRows.get(pathKey);
-    if (cached?.group === group && cached.expanded === expanded) return cached;
-    const row: GroupRenderRow<TRow> = { kind: "group", rowId: group.id, group, expanded };
+    if (
+      cached?.group === group &&
+      cached.expanded === expanded &&
+      cached.posInSet === posInSet &&
+      cached.setSize === setSize
+    ) {
+      return cached;
+    }
+    const row: GroupRenderRow<TRow> = {
+      kind: "group",
+      rowId: group.id,
+      group,
+      expanded,
+      posInSet,
+      ...(setSize !== undefined ? { setSize } : {}),
+    };
     groupRows.set(pathKey, row);
     return row;
   };
@@ -395,8 +429,8 @@ export const createGroupTreeController = <TRow>(
   const rowAt = (displayIndex: number): RenderRow<TRow> | undefined => {
     const at = tree.locate(displayIndex);
     if (at === undefined) return undefined;
-    if (at.kind === "group") return groupRenderRow(at.pathKey, at.expanded);
     const scope = at.scope === "root" ? ROOT_PATH_KEY : (at.scope as PathKey);
+    if (at.kind === "group") return groupRenderRow(at.pathKey, at.expanded, scope, at.offset);
     if (at.kind === "row") {
       if (at.childIndex === 0) {
         return dataRenderRow(at.rowId, at.row, scope, at.offset, at.level);
@@ -472,6 +506,22 @@ export const createGroupTreeController = <TRow>(
         if (!tree.isExpanded(key as PathKey)) return true;
       }
       return false;
+    },
+    update(patch) {
+      const group = groups.get(patch.pathKey);
+      if (group === undefined) return false;
+      const next = {
+        ...group,
+        ...(patch.rowCount !== undefined ? { rowCount: patch.rowCount as number } : {}),
+        ...(patch.aggregates !== undefined
+          ? { aggregations: patch.aggregates as GroupRow<TRow>["aggregations"] }
+          : {}),
+        ...(patch.meta !== undefined ? { meta: patch.meta } : {}),
+      };
+      if (!tree.applyPatch({ ...patch, meta: next }).applied) return false;
+      groups.set(patch.pathKey, next);
+      version += 1;
+      return true;
     },
     landGroups,
     landRows,
@@ -589,6 +639,12 @@ export const createGroupTreeController = <TRow>(
       },
       expandAllGroups: (level) => setAll("expanded", level),
       collapseAllGroups: (level) => setAll("collapsed", level),
+      _groupedRowCount: () => tree.ariaRowCount({ h: 0, d: 0, k: 0 }),
+      _parentGroupId(rowId) {
+        const own = pathById.get(rowId);
+        const scope = own === undefined ? tree.slotOfRow(rowId)?.scope : parentPathKey(own);
+        return scope === undefined ? undefined : groups.get(scope)?.id;
+      },
     },
   };
 

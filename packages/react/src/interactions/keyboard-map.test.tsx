@@ -26,7 +26,7 @@ const ctx = (overrides: Partial<KeyContext> = {}): KeyContext => ({
   innerControls: 0,
   expanded: false,
   hasDetail: false,
-  parentRowIndex: undefined,
+  hasParentGroup: false,
   escape: "clear-range",
   composing: false,
   ...overrides,

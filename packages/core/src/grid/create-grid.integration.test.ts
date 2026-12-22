@@ -264,8 +264,8 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     expect(snapshot.queryState.kind).toBe("success");
     expect(snapshot.rows.map((row) => row.kind)).toEqual(["group", "group"]);
     expect(snapshot.rowIdByIndex).toEqual([
-      'group:status:string:"open"',
       'group:status:string:"closed"',
+      'group:status:string:"open"',
     ]);
     expect(grid.getRenderRow('group:status:string:"open"')?.kind).toBe("group");
     grid.destroy();
@@ -447,9 +447,10 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
     expect(grid.toggleDetail("0").ok).toBe(true);
 
     const rows = grid.getSnapshot().rows;
-    expect(rows.slice(0, 3).map((row) => row.kind)).toEqual(["group", "data", "detail"]);
-    expect(rows[0]?.rowId).toBe('group:status:string:"open"');
-    expect(rows[2]).toMatchObject({ kind: "detail", rowId: "detail:0", parentRowId: "0" });
+    // Groups come in key order: "closed" (collapsed), then "open" with its rows.
+    expect(rows.slice(0, 4).map((row) => row.kind)).toEqual(["group", "group", "data", "detail"]);
+    expect(rows[1]?.rowId).toBe('group:status:string:"open"');
+    expect(rows[3]).toMatchObject({ kind: "detail", rowId: "detail:0", parentRowId: "0" });
     grid.destroy();
   });
 
