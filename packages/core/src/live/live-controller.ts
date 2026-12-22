@@ -53,6 +53,11 @@ export interface LiveControllerDeps<TRow> {
   demand(reason: FetchReason): void;
 }
 
+const isValuePatch = <TRow>(
+  patch: LivePatch<TRow>,
+): patch is Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }> =>
+  patch.kind === "cell-update" || patch.kind === "row-update";
+
 export const createLiveController = <TRow>(
   deps: LiveControllerDeps<TRow>,
 ): LiveController<TRow> => {
@@ -82,7 +87,7 @@ export const createLiveController = <TRow>(
   let positionsLost = false;
 
   const applyPatchToCache = (patch: LivePatch<TRow>): void => {
-    const isValue = patch.kind === "cell-update" || patch.kind === "row-update";
+    const isValue = isValuePatch(patch);
     // A row that comes or goes is noted once the rows of a flat view and their count have changed.
     const inPlace =
       !isValue && !positionsLost && patch.kind !== "group-update" && !query.isGrouped();
@@ -206,7 +211,12 @@ export const createLiveController = <TRow>(
       if (adapterUnsubscribe || !currentAdapter.subscribe) return;
       const observer: PatchObserver<TRow> = {
         onPatches: (patches) => {
-          for (const p of patches) patchQueue.enqueue(p);
+          for (const p of patches) {
+            // At once, and again from the queue (an older answer may land before): an invalidate or a
+            // stop drops the queue, and the rows kept outside the view may not be read again.
+            if (isValuePatch(p)) deps.notePatch(p);
+            patchQueue.enqueue(p);
+          }
         },
         onInvalidate: (reason) => {
           patchQueue.enqueueInvalidate(reason ?? "adapter-invalidate");

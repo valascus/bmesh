@@ -1,6 +1,6 @@
 # Scoped selection model, selection policies and range resolution
 
-Status: Accepted for the model and the grid services (phase v2-05, streams a and b). The range resolver (stream c) and the checkbox column (stream d) are decided here and not built yet. Whether selection stays an option of `createGrid` waits for the owner (see "Opt-in"). Supersedes the selection parts of ADR-0011 ("All-matching selection scope" and "Selection lifecycle"); its partial-apply rules stand. Source: master plan `the v2 plan` D-10, D-11, D-12, §7.1, §7.5, §8.4; deviations DV-05-1 to DV-05-21 in `docs/plans/2026-12-21-phase-v2-05-selection.md`.
+Status: Accepted for the model and the grid services (phase v2-05, streams a and b). The range resolver (stream c) and the checkbox column (stream d) are decided here and not built yet. Whether selection stays an option of `createGrid` waits for the owner (see "Opt-in"). Supersedes the selection parts of ADR-0011 ("All-matching selection scope" and "Selection lifecycle"); its partial-apply rules stand. Source: master plan `the v2 plan` D-10, D-11, D-12, §7.1, §7.5, §8.4; deviations DV-05-1 to DV-05-22 in `docs/plans/2026-12-21-phase-v2-05-selection.md`.
 
 ADR-0011 knew two selections: a list of ids, and "all matching" with excluded ids. Neither can say "this group", so ticking a group meant loading its rows. And a deselected row that was not loaded could flip the meaning of the whole selection.
 
@@ -11,6 +11,7 @@ ADR-0011 knew two selections: a list of ids, and "all matching" with excluded id
 - A selection is `base` (`none` or `all`) under a `scope` (the query it was made in), `rules` for whole groups, and `include` / `exclude` ids with the group each row was in.
 - **An id wins over a rule, the deepest rule wins over the one above it, and rules win over the base.** Setting a rule deletes the rules and ids under it, so no order has to be kept.
 - Changing one id changes that id only, loaded or not. `Sel.toFilter` gives the server a filter for exactly the rows that `isSelected` says.
+- Lines under a row (`childRows`) are never selected, counted or summed.
 - Cell ranges are not part of it: they have their own state, method and event.
 
 ### On a query change
