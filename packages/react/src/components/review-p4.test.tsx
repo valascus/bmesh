@@ -163,4 +163,24 @@ describe("REVIEW P4 react", () => {
     expect(api.getRenderRow("a105")).toMatchObject({ setSize: 201 });
     expect(size()).toBe("201");
   });
+
+  it.each(["refetch", "sort"])(
+    "REVIEW-28 open rows are repainted when %s brings new values at once",
+    async (how) => {
+      const { api, container, setRows } = await setup([row("a", 1), row("b", 1)]);
+      act(() => void api.toggleGroup(G(1)));
+      await settle();
+      setRows([
+        { ...row("a", 1), name: "NEW a" },
+        { ...row("b", 1), name: "NEW b" },
+      ]);
+      await act(async () => {
+        if (how === "refetch") api.refetch();
+        else api.setSort([{ field: "name", direction: "asc" }]);
+      });
+      await settle();
+      expect(api.getRow("a")).toMatchObject({ name: "NEW a" });
+      expect(container.querySelector('[data-bmesh-row-id="a"]')!.textContent).toContain("NEW a");
+    },
+  );
 });
