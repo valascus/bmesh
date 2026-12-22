@@ -1,3 +1,4 @@
+import { Sel } from "../selection/sel";
 import { describe, expect, it } from "vitest";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { createGridEventChannels } from "../grid/internal/events";
@@ -231,7 +232,7 @@ const baseSnapshot = (scrollTop: number): GridSnapshot<Row> => ({
   viewport: { scrollTop, scrollLeft: 0, containerHeight: 640, containerWidth: 0, rowHeight: 32 },
   columnLayout: {} as never,
   highlights: new Map(),
-  selection: { kind: "explicit", rowIds: new Set<string>() },
+  selection: Sel.fromIds([]),
 });
 
 describe("createProjection (differential vs the pre-extraction projectVisibleRange)", () => {

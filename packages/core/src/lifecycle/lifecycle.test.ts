@@ -1,9 +1,10 @@
+import { Sel } from "../selection/sel";
 import { describe, expect, it } from "vitest";
 import type { Adapter, GetRowsResult } from "../adapter/adapter";
 import type { Query } from "../adapter/query";
 import type { PatchObserver } from "../live/patch";
 import { Operator } from "../filtering/operators";
-import { createGrid } from "../grid/create-grid";
+import { createSelectingGrid as createGrid } from "../testing/selecting-grid";
 import type { GridApi } from "../grid/grid-api";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { createManualScheduler } from "../testing/manual-scheduler";
@@ -101,7 +102,7 @@ describe("grid lifecycle (INV-2, INV-13)", () => {
 
     expect(grid.setSort([{ field: "amount", direction: "desc" }]).ok).toBe(true);
     expect(grid.setColumnWidth("amount", 200).ok).toBe(true);
-    expect(grid.setSelection({ kind: "explicit", rowIds: new Set(["1"]) }).ok).toBe(true);
+    expect(grid.setSelection(Sel.fromIds(["1"])).ok).toBe(true);
     expectLifecycleError(grid.refetch());
     expectLifecycleError(grid.invalidate());
     expectLifecycleError(await grid.exportData({ format: "csv" }));
@@ -218,7 +219,7 @@ describe("grid lifecycle (INV-2, INV-13)", () => {
       grid.setColumnVisibility("amount", true),
       grid.setColumnPinning("amount", null),
       grid.applyState(grid.getDefaultState()),
-      grid.setSelection({ kind: "explicit", rowIds: new Set() }),
+      grid.setSelection(Sel.fromIds([])),
       grid.selectAllMatching(),
       grid.setViewport({ scrollTop: 10 }),
       grid.scrollToRow("1"),
@@ -274,7 +275,7 @@ describe("grid lifecycle (INV-2, INV-13)", () => {
       await flush();
       grid.setSort([{ field: "amount", direction: "desc" }]);
       grid.setColumnWidth("amount", 222);
-      grid.setSelection({ kind: "explicit", rowIds: new Set(["1", "2"]) });
+      grid.setSelection(Sel.fromIds(["1", "2"]));
       grid.setViewport({ scrollTop: 320 });
       scheduler.tick();
       await flush();
@@ -287,7 +288,7 @@ describe("grid lifecycle (INV-2, INV-13)", () => {
       expect(b.stats.observers).toBe(1);
       const snap = grid.getSnapshot();
       expect(snap.viewport.scrollTop).toBe(0);
-      expect(snap.selection.kind === "explicit" && snap.selection.rowIds.size).toBe(0);
+      expect(snap.selection.include.size).toBe(0);
       expect(grid.getState().sort).toEqual([{ field: "amount", direction: "desc" }]);
       expect(grid.getState().columns.widths["amount"]).toBe(222);
 

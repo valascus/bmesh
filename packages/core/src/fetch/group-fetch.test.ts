@@ -3,6 +3,7 @@
  * INV-16, INV-19, INV-24; §9.4 E-32, E-41..E-46). Every scenario drives a real grid through the
  * fetch-determinism harness, so request counts are exact.
  */
+import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import { describe, expect, it } from "vitest";
 import type { Adapter, GetRowsResult, GroupChildrenRequest } from "../adapter/adapter";
 import { err, gridError, type GridError } from "../adapter/errors";
@@ -105,7 +106,7 @@ const stateOf = (patch: Partial<GridState<Row>> = {}): GridState<Row> => ({
   groupBy: [{ field: "region" }],
   expandedGroups: [],
   expandedDetail: [],
-  selection: { kind: "explicit", rowIds: [] },
+  selection: EMPTY_SELECTION_STATE,
   ...patch,
 });
 

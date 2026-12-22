@@ -1,3 +1,4 @@
+import { Sel } from "../selection/sel";
 import { describe, expect, it, vi } from "vitest";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import type { RenderRow } from "../grid/render-row";
@@ -21,7 +22,7 @@ const initial = (): GridSnapshot<Row> => ({
   viewport: { scrollTop: 0, scrollLeft: 0, containerHeight: 640, containerWidth: 0, rowHeight: 32 },
   columnLayout: { columns: [], pinnedLeft: [], center: [], pinnedRight: [] } as never,
   highlights: new Map(),
-  selection: { kind: "explicit", rowIds: new Set<string>() },
+  selection: Sel.fromIds([]),
 });
 
 describe("createGridStore", () => {
@@ -113,7 +114,7 @@ describe("createGridStore", () => {
     store.update((s) => ({
       ...s,
       totalCount: 10,
-      selection: { kind: "explicit", rowIds: new Set(["a"]) },
+      selection: Sel.fromIds(["a"]),
     }));
     expect(onChrome).toHaveBeenCalledTimes(1);
     expect(store.chrome.get()).toEqual({ status: "loading", totalCount: 10, selectionCount: 1 });

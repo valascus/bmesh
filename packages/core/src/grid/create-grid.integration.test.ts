@@ -1,3 +1,4 @@
+import { Sel } from "../selection/sel";
 import { describe, expect, it } from "vitest";
 import type { Adapter } from "../adapter/adapter";
 import { defaultInMemoryCapabilities } from "../adapter/capabilities";
@@ -5,7 +6,7 @@ import { err, gridError, ok } from "../adapter/errors";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { Operator } from "../filtering/operators";
 import { createManualScheduler } from "../testing/manual-scheduler";
-import { createGrid } from "./create-grid";
+import { createSelectingGrid as createGrid } from "../testing/selecting-grid";
 
 interface Row {
   id: string;
@@ -1141,17 +1142,16 @@ describe("createGrid + InMemoryAdapter (integration)", () => {
       scheduler: createManualScheduler(),
       enabled: false,
     });
-    grid.setSelection({ kind: "explicit", rowIds: new Set(["1", "2"]) });
+    grid.setSelection(Sel.fromIds(["1", "2"]));
     const snap = grid.getSnapshot();
-    expect(snap.selection.kind).toBe("explicit");
-    if (snap.selection.kind === "explicit") {
-      expect(snap.selection.rowIds.has("1")).toBe(true);
+    expect(snap.selection.base).toBe("none");
+    if (snap.selection.base === "none") {
+      expect(snap.selection.include.has("1")).toBe(true);
     }
     const state = grid.getState();
-    expect(state.selection.kind).toBe("explicit");
-    if (state.selection.kind === "explicit") {
-      expect(Array.isArray(state.selection.rowIds)).toBe(true);
-      expect(state.selection.rowIds).toEqual(["1", "2"]);
+    expect(state.selection.base).toBe("none");
+    if (state.selection.base === "none") {
+      expect(state.selection.include.map(([id]) => id)).toEqual(["1", "2"]);
     }
     grid.destroy();
   });

@@ -6,6 +6,8 @@
  * E-25 / T-BC-13 speak of "30 expanded groups, 8 visible". Groups move onto the block cache in P4,
  * so these tests use the flat equivalent: ~30 cached blocks, a window of a few blocks.
  */
+import { Sel } from "../selection/sel";
+import { scopedSelection } from "../selection/selection-store";
 import { describe, expect, it } from "vitest";
 import type { Adapter, GetRowsResult } from "../adapter/adapter";
 import { err, gridError, type GridError } from "../adapter/errors";
@@ -158,7 +160,7 @@ describe("refresh and block-scoped errors (P3 stream c)", () => {
   it("refresh reset clears the cache and scrolls to the top; selection clear; refetch is the alias", async () => {
     const h = await mount();
     await goTo(h, 1_000);
-    h.grid.setSelection({ kind: "ids", ids: new Set(["r1001"]) } as never);
+    h.grid.setSelection(Sel.fromIds(["r1001"]));
     h.adapter.resetCalls();
     expect(h.grid.refresh({ mode: "reset", selection: "clear" }).ok).toBe(true);
     await h.settle();
