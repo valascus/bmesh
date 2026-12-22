@@ -113,11 +113,6 @@ export interface DeferredLiveDeps<TRow> {
     countsStale(): void;
     pruneDeleted(rowId: string): void;
   };
-  readonly projection: { readonly api: { getLoadedRows(): readonly TRow[] } };
-  readonly marks: {
-    highlight(rowIds: readonly string[], className: string): void;
-    clearHighlight(className: string, rowIds: readonly string[]): void;
-  };
   /** INV-8: rows whose block is never evicted. */
   retained(rowId: string): boolean;
   readonly groupTree: Pick<GroupTreeController<TRow>, "group" | "hasRoot" | "isListed" | "tree">;

@@ -53,14 +53,15 @@ export const structuralSteps = <TRow>(
   // Each mover goes right behind the row it follows in the new order, the first one first. It sits in
   // a gap between rows that do not move: `from` and `to` are how many of those are in front of it.
   const kept = nextIds.filter((rowId) => places.has(rowId));
-  const outside = [...outOfOrder(kept.map((rowId) => places.get(rowId)!))];
-  if (outside.length > MAX_MOVES) return undefined;
-  const oldPlaces = outside.map((i) => places.get(kept[i]!)!).sort((a, b) => a - b);
-  const movers = outside.map((i, k) => {
+  const moved = [...outOfOrder(kept.map((rowId) => places.get(rowId)!))].map((i, k) => {
     const rowId = kept[i]!;
-    const old = places.get(rowId)!;
-    return { rowId, old, from: old - oldPlaces.indexOf(old), to: i - k };
+    return { rowId, old: places.get(rowId)!, to: i - k };
   });
+  if (moved.length > MAX_MOVES) return undefined;
+  const movers = moved.map((row) => ({
+    ...row,
+    from: row.old - moved.filter(({ old }) => old < row.old).length,
+  }));
   movers.forEach(({ rowId, old, from, to }, k) => {
     let fromIndex = from;
     let toIndex = to + k; // all movers before it are in front of it

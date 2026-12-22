@@ -1,5 +1,3 @@
-import { err, ok, type AdapterResult } from "../adapter/errors";
-
 /** A place between two rows, and when it was there: the adapter follows it through later changes. */
 export interface CursorPayload {
   readonly offset: number;
@@ -11,12 +9,12 @@ export interface CursorPayload {
 
 export const encodeCursor = (cursor: CursorPayload): string => btoa(JSON.stringify(cursor));
 
-export const decodeCursor = (cursor: string): AdapterResult<CursorPayload> => {
+/** `undefined` when it is malformed. */
+export const decodeCursor = (cursor: string): CursorPayload | undefined => {
   try {
     const parsed = JSON.parse(atob(cursor)) as CursorPayload;
-    if (Number.isInteger(parsed.offset) && parsed.offset >= 0) return ok(parsed);
+    return Number.isInteger(parsed.offset) && parsed.offset >= 0 ? parsed : undefined;
   } catch {
-    // Malformed as well.
+    return undefined;
   }
-  return err({ kind: "adapter", message: "Malformed cursor." });
 };

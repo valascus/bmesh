@@ -103,8 +103,9 @@ const countIn = ({ values, log, reread }: Pick<Waiting<unknown>, "reread"> & Siz
   reread === "invalidate" ? 1 : values.size + log.length;
 
 const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): DeferredLive<TRow> => {
-  const { ctx, fetch, groupTree, live, marks, query, selection, store } = deps;
-  const loadedRows = deps.projection.api.getLoadedRows;
+  const { ctx, fetch, groupTree, live, query, selection, store } = deps;
+  /** The api without the option, from {@link DeferredLive.extend} on. */
+  let base: Pick<GridApi<TRow>, "clearHighlight" | "getLoadedRows" | "highlight">;
   const { getRowId } = ctx;
   const { changedHighlight = DEFAULT_HIGHLIGHT, maxPending = 5_000 } = options;
   const tasks = createTaskScope(ctx.scheduler);
@@ -692,7 +693,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     added: ReadonlySet<string>,
     moved: ReadonlySet<string>,
   ): string[] => {
-    const now = loadedRows().map((row) => ({ rowId: getRowId(row), row }));
+    const now = base.getLoadedRows().map((row) => ({ rowId: getRowId(row), row }));
     const changed = new Set(
       now.flatMap(({ rowId, row }) => {
         const old = before.get(rowId);
@@ -719,7 +720,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     }
     const hasError = fetchError() !== undefined;
     if (!stateNow().stale && !hasError) return Promise.resolve(ok({ changedRowIds: [] }));
-    const before = new Map(loadedRows().map((row) => [getRowId(row), row]));
+    const before = new Map(base.getLoadedRows().map((row) => [getRowId(row), row]));
     const added = new Set<string>();
     const moved = new Set<string>();
     for (const { patch } of waiting.log) {
@@ -877,17 +878,23 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
 
   // ─── Highlights with an end ──────────────────────────────────────────────────
   const timed = new Map<string, Map<string, object>>();
+  /** The method takes ids as well, for this mode alone. */
+  const clearHighlight = (className: string, rowIds: readonly string[]): void =>
+    (base.clearHighlight as (className: string, rowIds: readonly string[]) => void)(
+      className,
+      rowIds,
+    );
   const highlight: GridApi<TRow>["highlight"] = (rowIds, className, o) => {
     const own = timed.get(className) ?? new Map<string, object>();
     timed.set(className, own);
     for (const rowId of rowIds) own.delete(rowId);
-    marks.highlight(rowIds, className);
+    base.highlight(rowIds, className);
     if (o?.ttlMs === undefined) return;
     const turn = {};
     for (const rowId of rowIds) own.set(rowId, turn);
     tasks.after(o.ttlMs, () => {
       const over = rowIds.filter((rowId) => own.get(rowId) === turn && own.delete(rowId));
-      if (over.length > 0) marks.clearHighlight(className, over);
+      if (over.length > 0) clearHighlight(className, over);
     });
   };
 
@@ -944,6 +951,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
 
   return {
     extend(api) {
+      base = { ...api };
       const { invalidate, refresh, retry } = api;
       Object.assign(api, liveApi, {
         highlight,
@@ -1038,7 +1046,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       tasks.cancelAll();
       cancelPublish = undefined;
       for (const [className, own] of timed) {
-        if (own.size > 0) marks.clearHighlight(className, [...own.keys()]);
+        if (own.size > 0) clearHighlight(className, [...own.keys()]);
       }
       timed.clear();
       publish();

@@ -499,10 +499,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     fetch,
     live,
     selection,
-    projection,
     groupTree,
     retained,
-    marks: storeApi.api,
   });
 
   // ─── API ──────────────────────────────────────────────────────────────────────
