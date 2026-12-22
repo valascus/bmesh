@@ -256,12 +256,15 @@ export const installDriver = (host: PerfHost): void => {
      * Median latency (ms) from dispatching an interaction to the next painted frame after the DOM
      * reflects it. `settle` decides "reflects it" (default: next paint).
      */
+    /** `none` runs the loop without an action: what the harness itself costs. */
     async interact(
-      name: keyof PerfHost["interactions"],
+      name: keyof PerfHost["interactions"] | "none",
       repeats = 5,
       arg?: number,
     ): Promise<{ medianMs: number; commitsPerAction: number } | null> {
-      const fn = host.interactions[name] as ((value?: number) => void) | undefined;
+      const fn = (name === "none" ? () => undefined : host.interactions[name]) as
+        | ((value?: number) => void)
+        | undefined;
       if (!fn) return null;
       if (name === "focusMove") await host.interactions.prepareFocus?.();
       const samples: number[] = [];

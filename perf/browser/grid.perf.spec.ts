@@ -80,6 +80,17 @@ const gcAndHeap = async (
   };
 };
 
+/** Interactions with a budget for script time (PF-FOCUS, PF-SELECT). */
+const SCRIPTED: readonly string[] = ["focusMove", "toggleRowSelection", "selectAll"];
+const SCRIPT_RUNS = 20;
+/** Script time of the page so far (ms), layout and style left out. */
+const scriptTime = async (cdp: CDPSession): Promise<number> => {
+  const { metrics } = (await cdp.send("Performance.getMetrics")) as {
+    metrics: { name: string; value: number }[];
+  };
+  return (metrics.find((metric) => metric.name === "ScriptDuration")?.value ?? Number.NaN) * 1_000;
+};
+
 const SCROLL_SCENARIOS = [
   ["vertical 1 row/frame", "y", 120, ROW_PX],
   ["vertical 10 rows/frame", "y", 60, ROW_PX * 10],
@@ -146,6 +157,7 @@ for (const host of HOSTS) {
     await page.waitForFunction(() => "__perf" in window);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("HeapProfiler.enable");
+    await cdp.send("Performance.enable");
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: THROTTLE });
     const out: Record<string, unknown> = {
       host,
@@ -247,7 +259,24 @@ for (const host of HOSTS) {
     for (const name of INTERACTIONS) {
       interactions[name] = await attempt(name, async () => {
         await mount({ rows: 100_000 });
-        return perf(page, (api, n) => api.interact(n as string, 5), name);
+        const timed = await perf(page, (api, n) => api.interact(n as string, 5), name);
+        if (timed === null || !SCRIPTED.includes(name)) return timed;
+        // Mean of a second round: everything the page runs for the action, up to its paint, less
+        // what the same loop costs without an action.
+        const scriptOf = async (action: string): Promise<number> => {
+          const before = await scriptTime(cdp);
+          await perf(
+            page,
+            (api, a) => {
+              const [n, runs] = a as [string, number];
+              return api.interact(n, runs);
+            },
+            [action, SCRIPT_RUNS],
+          );
+          return ((await scriptTime(cdp)) - before) / SCRIPT_RUNS;
+        };
+        const scriptMs = (await scriptOf(name)) - (await scriptOf("none"));
+        return { ...timed, scriptMs: Math.round(scriptMs * 100) / 100 };
       });
     }
     interactions.toggleGroup = await attempt("toggleGroup", async () => {
