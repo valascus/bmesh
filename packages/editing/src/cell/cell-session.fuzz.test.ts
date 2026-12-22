@@ -572,7 +572,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     if (flightOn(keyOf(row.id, field))) reach("someone else wrote during the save");
     if (live) deliver(row, field);
     if (live && openKey() === keyOf(row.id, field)) reach("changed under its editor");
-    others.add(`${keyOf(row.id, field)}=${value}`);
+    // Both: without live patches the grid can show the older one again from a view that it kept.
+    for (const each of [before, row]) others.add(`${keyOf(row.id, field)}=${each[field]}`);
     log.push(`foreign ${keyOf(row.id, field)}=${value}`);
     h.emit(patchesOf(before, row));
   };
@@ -744,6 +745,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
         );
       if (failed.length === 0) return;
       const { rowId, columnId } = pick(failed);
+      if (openKey() === keyOf(rowId, columnId)) return; // under an editor there is no way to do it
       const entry = of(keyOf(rowId, columnId));
       if (entry.checking !== undefined) entry.checking = entry.draft = undefined;
       else if (entry.draft !== undefined) entry.draft = undefined;
@@ -958,7 +960,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   let heardWords = 0;
   const checkWords = (): void => {
     for (const text of h.said.slice(heardWords)) {
-      if (!text.startsWith("Saved")) continue;
+      // One that left the filter can be off the screen by now.
+      if (!text.startsWith("Saved") || text.includes("no longer matches")) continue;
       reach("said Saved");
       // The server can have had the value all along: then it is saved too.
       const isTrue = [...committed].some((sent) => {

@@ -323,7 +323,7 @@ interface Cell<TRow> {
   /** All requests without an answer, also those that the user does not wait for. */
   pending: number;
   /** What the user sent and nobody refused: not someone else's change when the server has it. */
-  mine: readonly Commit[];
+  mine: readonly { readonly value: unknown }[];
   /** When the last of its requests ended. */
   quietSince: number;
   /** A save ended without a clear answer: it may have been stored. */
@@ -652,6 +652,7 @@ export const createEditSession = <TRow>(
   };
   const endDoubt = (cell: Cell<TRow>): void => {
     cell.doubt = undefined;
+    cell.isUnsure = false;
     changed(cell.rowId, cell.columnId);
   };
 
@@ -670,8 +671,11 @@ export const createEditSession = <TRow>(
       const value = valueIn(cell, row);
       const isTop = topOf(cell)?.phase === "unknown";
       cell.doubt = undefined;
+      if (cell.failed === undefined) cell.isUnsure = false; // else the user decides first: C
       cell.saved = { value };
-      if (isMine(cell, value)) startFrom(cell, { previous: value, seen: value });
+      const now = { previous: value, seen: value };
+      if (isMine(cell, value)) startFrom(cell, now);
+      else if (!isOwn && isMine(cell, wanted)) startFrom(cell, now, { value: wanted }); // it was not stored
       if (isOwn) {
         noteFilter(cell, row);
         const isKept = cell.rules.same(value, wanted);
@@ -799,6 +803,7 @@ export const createEditSession = <TRow>(
     const cell = cellFor(rowId, column, rules, api.getRow(rowId), label);
     if (cell.flying !== undefined) cell.flying.isUnsure = true;
     cell.quietSince = ledger.tick();
+    cell.mine = [...cell.mine, { value }];
     doubt(cell, value);
   };
 
@@ -911,18 +916,20 @@ export const createEditSession = <TRow>(
 
     /** The adapter was replaced meanwhile. */
     const orphaned = (entry: Lost, error: { readonly reason: unknown } | undefined): void => {
-      if (error !== undefined) {
+      const isRefused = error !== undefined && isRefusal(error.reason);
+      const isListed = lost.has(entry.id);
+      if (error !== undefined && isListed) {
         entry.phase = "error";
         entry.canDiscard = true;
         entry.message = failureText(error.reason);
-        entry.isUnsure = cell.isUnsure || !isRefusal(error.reason);
+        entry.isUnsure = cell.isUnsure || !isRefused;
         announce(`${entry.label}: ${entry.message}`);
         notify();
         return;
       }
       lost.delete(entry.id);
-      notify();
-      verify(entry);
+      if (isListed) notify();
+      if (!isRefused) verify(entry); // also when the user dropped it while it was out
     };
 
     const settle = (error?: { readonly reason: unknown }, answer?: TRow): void => {
@@ -1635,7 +1642,6 @@ export const createEditSession = <TRow>(
       } else if (failed !== undefined) {
         cell.failed = undefined;
         if (cell.isUnsure || out.size > 0) cell.doubt ??= { value: knownOf(cell), isOwn: false };
-        cell.isUnsure = false;
       } else out.clear();
       changed(rowId, columnId);
       readAgain(rowId);

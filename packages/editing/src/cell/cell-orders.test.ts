@@ -427,6 +427,38 @@ describe("while it is not known what the server has", () => {
     expect(state(h, "r1", "amount")).toEqual({ shown: "60", marked: false });
   });
 
+  it("T-ED-12 the same when the user dropped the lost one before the first answers", async () => {
+    const h = await mountCells({ rows: 3, saveTimeout: 20 });
+    save(h, "r1", "amount", "50");
+    await wait(40);
+    save(h, "r1", "amount", "60");
+    const [first, second] = [...h.saves];
+    const row = first!.handle();
+    second!.handle();
+    second!.fail(new Error("network"));
+    await h.settle();
+    h.session.discard("r1", "amount");
+    first!.answer(row);
+    await h.settle();
+    expect(state(h, "r1", "amount")).toEqual({ shown: "60", marked: false });
+  });
+
+  it("T-ED-18 a save of the last adapter that the user dropped from the list is lost and stored", async () => {
+    const h = await mountCells({ rows: 3, saveTimeout: 20 });
+    save(h, "r1", "amount", "50");
+    h.api.setAdapter(h.nextAdapter());
+    await h.settle();
+    await wait(40);
+    const [entry] = h.session.getView().hidden;
+    h.session.dismiss(entry!.id); // it timed out
+    await h.settle();
+    expect(state(h, "r1", "amount")).toEqual({ shown: "2.00", marked: false });
+    h.saves[0]!.handle();
+    h.saves[0]!.fail(new Error("network"));
+    await h.settle();
+    expect(state(h, "r1", "amount")).toEqual({ shown: "50", marked: false });
+  });
+
   it("T-ED-12 after a timeout Escape does not settle it, and a second Escape stops the waiting", async () => {
     const h = await mountCells({ rows: 3, saveTimeout: 20 });
     save(h, "r1", "amount", "50");
