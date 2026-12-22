@@ -747,6 +747,10 @@ export const soak = async (
       verbose.push(`${clock.t} ${JSON.stringify(e)}`);
     });
   }
+  // A page that is cut short twice is an error too (D-P3-19), although each answer was `ok`.
+  grid.diagnostics.subscribe((event) => {
+    if ("outcome" in event && event.outcome === "error") failed = true;
+  });
   let failure: string | undefined;
   const fail = (why: string): void => {
     failure ??= `${why} [t=${clock.t}]`;
