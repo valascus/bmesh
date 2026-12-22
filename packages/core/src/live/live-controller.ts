@@ -1,11 +1,11 @@
 /**
  * Live controller (phase v2-01 stream d). Owns the adapter subscription, the patch queue, the
  * per-cell `lastChange` ledger and `applyPatchToCache`. Every other region it touches is reached
- * through a narrow dependency: the block cache (`cache`), the projection (`projection`), the
+ * through a narrow dependency: the loaded rows (`fetch`), the projection (`projection`), the
  * selection (`selection`) and the store notifications (`store`).
  */
 import type { FetchReason } from "../diagnostics/fetch-reason";
-import type { BlockCacheView, GridContext, LiveController } from "../grid/internal/seams";
+import type { FetchScheduler, GridContext, LiveController } from "../grid/internal/seams";
 import { mergeLastChange } from "../grid/last-change";
 import type { LastChange, LivePatch, PatchObserver } from "./patch";
 import { createPatchQueue } from "./patch-queue";
@@ -16,18 +16,10 @@ export interface LivePatchQueueOptions {
   maxStructuralPerTick?: number;
 }
 
-/**
- * The projection writes live needs. The projection region owns `rowById`/`renderRowById`, the
- * detail expansion and the published snapshot window; until it is extracted these are routed
- * through a small facade in `create-grid.ts`.
- */
-export interface LiveProjection<TRow> {
-  /** A cached row changed in place: refresh `rowById` and the cached render rows. */
-  updateRow(rowId: string, row: TRow): void;
+/** What live patches ask of the projection. */
+export interface LiveProjection {
   /** A row was deleted: drop its detail expansion and measured detail height. */
   onRowDeleted(rowId: string): void;
-  /** A structural patch changed the cache: recompute detail runtime state from it. */
-  refreshDetail(): void;
   /** Re-project and publish the visible window after a structural patch. */
   republish(): void;
 }
@@ -41,8 +33,8 @@ export interface LiveControllerDeps<TRow> {
     isGrouped(): boolean;
     rowKey(): string;
   };
-  readonly cache: Pick<BlockCacheView<TRow>, "locate" | "writeRow" | "applyStructural">;
-  readonly projection: LiveProjection<TRow>;
+  readonly fetch: Pick<FetchScheduler<TRow>, "patchRow" | "applyStructural" | "outdateViews">;
+  readonly projection: LiveProjection;
   readonly selection: { pruneDeleted(rowId: string): void };
   readonly store: {
     notifyCell(rowId: string, columnId: string): void;
@@ -61,7 +53,7 @@ export interface LiveControllerDeps<TRow> {
 export const createLiveController = <TRow>(
   deps: LiveControllerDeps<TRow>,
 ): LiveController<TRow> => {
-  const { ctx, cache, projection, query, selection, store } = deps;
+  const { ctx, fetch, projection, query, selection, store } = deps;
   const queueOptions = deps.patchQueue ?? {};
 
   // Transient per-(rowId, field) live-update delta ledger. Never serialized.
@@ -73,13 +65,28 @@ export const createLiveController = <TRow>(
       if (key.startsWith(prefix)) lastChangeByCell.delete(key);
     }
   };
+  const forgetRow = (rowId: string): void => {
+    clearLastChangeForRow(rowId);
+    selection.pruneDeleted(rowId);
+    projection.onRowDeleted(rowId);
+  };
   const recordChange = (key: string, previousValue: unknown, value: unknown): void => {
     const merged = mergeLastChange(lastChangeByCell.get(key), previousValue, value);
     if (merged === undefined) lastChangeByCell.delete(key);
     else lastChangeByCell.set(key, merged);
   };
 
+  /** The query changed while patches were queued: their positions are those of the old view. */
+  let positionsLost = false;
+
   const applyPatchToCache = (patch: LivePatch<TRow>): void => {
+    const isValue = patch.kind === "cell-update" || patch.kind === "row-update";
+    if (positionsLost && !isValue) {
+      // The new view is asked for after this patch; only what is cached may be out of date.
+      fetch.outdateViews();
+      if (patch.kind === "row-delete") forgetRow(patch.rowId);
+      return;
+    }
     if (patch.kind === "group-update") {
       if (!deps.updateGroup(patch)) return;
       projection.republish();
@@ -91,74 +98,51 @@ export const createLiveController = <TRow>(
     // are adapter-authoritative (ADR-0003/0007). Any live patch on a grouped view
     // is invalidate-only: drop the patch and refetch the grouped result.
     if (query.isGrouped()) {
+      fetch.outdateViews(); // the flat rows kept for an undone groupBy
+      if (positionsLost) return;
       deps.invalidate("Live patch on a grouped view.", "grouped-row-move");
       return;
     }
-    if (patch.kind === "cell-update") {
-      // Patch map lookup (O(1)) and an in-place write: no copy of the block's rows array.
-      let touchedRow = false;
-      const located = cache.locate(patch.rowId)[0];
-      const existingRow = located?.entry.rows?.[located.index];
-      if (existingRow !== undefined) {
-        const newRow = { ...existingRow, [patch.field]: patch.value } as TRow;
-        touchedRow = cache.writeRow(patch.rowId, newRow);
-        if (touchedRow) projection.updateRow(patch.rowId, newRow);
-      }
-      if (touchedRow) {
-        recordChange(lastChangeKey(patch.rowId, patch.field), patch.previousValue, patch.value);
-        store.notifyCell(patch.rowId, patch.field);
-        store.notifyRow(patch.rowId);
-      } else {
+    if (patch.kind === "cell-update" || patch.kind === "row-update") {
+      const { rowId } = patch;
+      const { row, awaited } = fetch.patchRow(rowId, (before) =>
+        patch.kind === "row-update"
+          ? patch.row
+          : ({ ...before, [patch.field]: patch.value } as TRow),
+      );
+      if (row === undefined) {
+        if (awaited) return;
         ctx.events.diagnostic.emit({
           kind: "patch-dropped-unknown-row",
-          details: { rowId: patch.rowId, patchKind: patch.kind },
-        });
-      }
-      return;
-    }
-
-    if (patch.kind === "row-update") {
-      const previousRow = patch.previousRow;
-      const newRow = patch.row;
-      const touchedRow = cache.writeRow(patch.rowId, newRow);
-      if (touchedRow) projection.updateRow(patch.rowId, newRow);
-      if (!touchedRow) {
-        ctx.events.diagnostic.emit({
-          kind: "patch-dropped-unknown-row",
-          details: { rowId: patch.rowId, patchKind: patch.kind },
+          details: { rowId, patchKind: patch.kind },
         });
         return;
       }
-      // Diff fields to notify per-cell subscribers only on changed fields.
-      const prevRecord = previousRow as Record<string, unknown>;
-      const newRecord = newRow as Record<string, unknown>;
-      const keys = new Set([...Object.keys(prevRecord), ...Object.keys(newRecord)]);
-      for (const key of keys) {
-        if (prevRecord[key] !== newRecord[key]) {
-          recordChange(lastChangeKey(patch.rowId, key), prevRecord[key], newRecord[key]);
-          store.notifyCell(patch.rowId, key);
+      if (patch.kind === "cell-update") {
+        recordChange(lastChangeKey(rowId, patch.field), patch.previousValue, patch.value);
+        store.notifyCell(rowId, patch.field);
+      } else {
+        // Diff fields to notify per-cell subscribers only on changed fields.
+        const before = patch.previousRow as Record<string, unknown>;
+        const after = patch.row as Record<string, unknown>;
+        for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+          if (before[key] === after[key]) continue;
+          recordChange(lastChangeKey(rowId, key), before[key], after[key]);
+          store.notifyCell(rowId, key);
         }
       }
-      store.notifyRow(patch.rowId);
+      store.notifyRow(rowId);
       return;
     }
 
     // Structural patches.
-    const result = cache.applyStructural(query.rowKey(), patch);
-    if (patch.kind === "row-delete") {
-      clearLastChangeForRow(patch.rowId);
-      selection.pruneDeleted(patch.rowId);
-      projection.onRowDeleted(patch.rowId);
-    }
-    projection.refreshDetail();
-    if (result.invalidatedRangeKeys.length > 0) {
-      for (const rangeKey of result.invalidatedRangeKeys) {
-        ctx.events.diagnostic.emit({
-          kind: "structural-patch-invalidated-range",
-          details: { viewKey: query.rowKey(), rangeKey, patchKind: patch.kind },
-        });
-      }
-      deps.demand({ kind: "invalidate", source: "row", detail: patch.kind });
+    const result = fetch.applyStructural(patch);
+    if (patch.kind === "row-delete") forgetRow(patch.rowId);
+    for (const rangeKey of result.invalidatedRangeKeys) {
+      ctx.events.diagnostic.emit({
+        kind: "structural-patch-invalidated-range",
+        details: { viewKey: query.rowKey(), rangeKey, patchKind: patch.kind },
+      });
     }
     store.notifyRow(patch.rowId);
     // Structural changes affect row identity and visible window — emit a snapshot update.
@@ -179,6 +163,10 @@ export const createLiveController = <TRow>(
     },
     onInvalidate: (reason) => {
       if (deps.isDestroyed()) return;
+      if (positionsLost) {
+        fetch.outdateViews(); // the new view is read from the start anyway
+        return;
+      }
       deps.invalidate(
         reason,
         reason === "patch-queue-overwhelmed" ? "patch-backpressure" : "adapter",
@@ -227,6 +215,11 @@ export const createLiveController = <TRow>(
     lastChange: (rowId, col) =>
       lastChangeByCell.size === 0 ? undefined : lastChangeByCell.get(lastChangeKey(rowId, col)),
     flushNow: () => patchQueue.flushNow(),
+    queryChanged() {
+      positionsLost = true;
+      patchQueue.flushNow();
+      positionsLost = false;
+    },
     reset(kind) {
       // `refetch()` keeps the ledger: the rows are re-fetched, not replaced by a new view.
       if (kind === "refresh") return;

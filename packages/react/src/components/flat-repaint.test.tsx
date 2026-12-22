@@ -3,7 +3,7 @@
  * P3 review finding 14: rows that keep their id but come back with other values are repainted, on
  * every path that lands a block over rows on screen, and only the cells that changed are.
  */
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import {
   createGrid,
   gridError,
@@ -13,8 +13,10 @@ import {
   type GridApi,
   type PatchObserver,
 } from "@bmesh/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { BMesh } from "./bmesh";
+import { prng, Server, type Item } from "../../../core/src/fetch/soak.harness";
+import { domProblems, mountView, stubLayout, type View, type ViewConfig } from "./soak.harness";
 
 interface Row {
   id: string;
@@ -219,5 +221,95 @@ describe("flat rows with unchanged ids", () => {
     expect(snap.selection).toMatchObject({ rowIds: new Set(["r1"]) });
     expect(snap.highlights.get("r1")?.has("flagged")).toBe(true);
     expect(t.notified.filter((n) => n.startsWith("r1"))).toEqual([]);
+  });
+});
+
+const config: ViewConfig = {
+  pagination: "offset",
+  groupBy: [],
+  count: "exact",
+  native: true,
+  inline: false,
+  shared: false,
+  blockSize: 10,
+  maxBlocks: 100,
+  rows: 200,
+  regions: 1,
+  accounts: 1,
+  faults: false,
+  renderer: false,
+};
+const open = async (count: number, over: Partial<ViewConfig> = {}): Promise<View> => {
+  const server = new Server(prng(1));
+  server.rows = Array.from(
+    { length: count },
+    (_, i): Item => ({
+      id: `r${i}`,
+      region: "R0",
+      account: "A0",
+      desk: null,
+      n: i,
+      v: 0,
+      pos: i,
+    }),
+  );
+  return mountView({ ...config, ...over }, server);
+};
+
+describe("rows on screen while they load again (second review)", () => {
+  let restoreLayout: (() => void) | undefined;
+  beforeAll(() => {
+    restoreLayout = stubLayout();
+    // happy-dom does not parse escaped attribute selectors.
+    vi.stubGlobal("CSS", { escape: (value: string) => value });
+  });
+  afterAll(() => {
+    vi.unstubAllGlobals();
+    restoreLayout?.();
+  });
+
+  for (const renderer of [false, true]) {
+    for (const how of ["invalidate", "reset"] as const) {
+      const cells = renderer ? "with a custom renderer" : "text only";
+      it(`T-RN-13 ${cells}: columns changed during a ${how} are not left blank`, async () => {
+        const view = await open(200, { renderer });
+        act(() => {
+          if (how === "invalidate") view.api.invalidate("server push");
+          else view.api.refresh({ mode: "reset" });
+        });
+        act(() => void view.api.setColumnPinning("n", "start"));
+        await view.rest();
+        expect(domProblems(view)).toEqual([]);
+      });
+    }
+  }
+
+  it("T-RN-13 a locale change during an invalidate does not blank the rows on screen", async () => {
+    const view = await open(200);
+    act(() => void view.api.invalidate("server push"));
+    act(() => void view.api.setLocale("pt-PT"));
+    await view.rest();
+    expect(domProblems(view)).toEqual([]);
+  });
+
+  it("T-RN-13 columns that scroll into view during an invalidate are not left blank", async () => {
+    const view = await open(200);
+    act(() => {
+      for (const id of ["region", "account", "n", "v"]) view.api.setColumnWidth(id, 2000);
+    });
+    await view.rest();
+    act(() => void view.api.invalidate("server push"));
+    const scroller = view.container.querySelector<HTMLElement>(".bmesh-viewport")!;
+    act(() => {
+      scroller.scrollLeft = 6100;
+      fireEvent.scroll(scroller);
+      view.api.setViewport({ scrollLeft: 6100 });
+    });
+    await view.rest();
+    const cells = [
+      ...view.container.querySelectorAll('[data-bmesh-row-id] [data-bmesh-column-id="v"]'),
+    ].filter((c) => c.closest(".bmesh-fit-probe") === null);
+    expect(cells.length).toBeGreaterThan(0);
+    expect(new Set(cells.map((c) => c.textContent))).toEqual(new Set(["0"]));
   });
 });

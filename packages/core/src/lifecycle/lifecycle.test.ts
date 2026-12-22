@@ -130,9 +130,30 @@ describe("grid lifecycle (INV-2, INV-13)", () => {
     expect(stats.requests).toBe(1);
     expect(grid.getSnapshot().rows.length).toBe(rowsBefore);
 
-    // Restart with a warm cache does not refetch the initial range.
+    // The adapter sends live patches, and none were heard meanwhile: the window is read again, once.
+    grid.start();
+    expect(grid.getSnapshot().rows.length).toBe(rowsBefore);
+    scheduler.tick();
+    await flush();
+    expect(stats.requests).toBe(2);
+    scheduler.advance(1_000);
+    await flush();
+    expect(stats.requests).toBe(2);
+    grid.destroy();
+  });
+
+  it("restart with a warm cache fetches nothing when the adapter sends no live patches", async () => {
+    const scheduler = createManualScheduler();
+    const { adapter, stats } = makeCountingAdapter();
+    delete adapter.subscribe;
+    const grid = createGrid({ adapter, getRowId, scheduler });
+    scheduler.tick();
+    await flush();
+    grid.stop();
     grid.start();
     scheduler.tick();
+    await flush();
+    scheduler.advance(1_000);
     await flush();
     expect(stats.requests).toBe(1);
     grid.destroy();

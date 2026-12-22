@@ -15,6 +15,7 @@ import {
   shownIds,
   visibleIds,
 } from "./fetch-server.harness";
+import { open, type Item } from "./soak.harness";
 
 const insert = (row: ServerRow, index: number): Patch<ServerRow> => ({
   kind: "row-insert",
@@ -261,5 +262,189 @@ describe("P3 review: live structural patches", () => {
     expect(h.adapter.calls).toEqual([]);
     expect(h.grid.getSnapshot().totalCount).toBe(10_001);
     h.destroy();
+  });
+});
+
+const many = (count: number, of: (i: number) => Partial<Item> = () => ({})): Partial<Item>[] =>
+  Array.from({ length: count }, (_, i) => of(i));
+
+describe("live patches of every flat view, second review", () => {
+  it("T-BC-21 a live delete does not freeze the window of a cursor view", async () => {
+    const g = await open(many(60), { pagination: "cursor" });
+    const row = g.server.rows[3]!;
+    g.server.rows = g.server.rows.filter((r) => r !== row);
+    g.server.emit([{ kind: "row-delete", rowId: row.id, row, index: 3 }]);
+    await g.clock.run(1000);
+    await g.scroll(30);
+    expect(g.problems()).toEqual([]);
+  });
+
+  it("T-BC-21 a live delete does not freeze the window of a view without a count", async () => {
+    const g = await open(many(60), { count: "none" });
+    const row = g.server.rows[3]!;
+    g.server.rows = g.server.rows.filter((r) => r !== row);
+    g.server.emit([{ kind: "row-delete", rowId: row.id, row, index: 3 }]);
+    await g.clock.run(1000);
+    await g.scroll(20);
+    await g.scroll(40);
+    expect(g.problems()).toEqual([]);
+  });
+
+  for (const kind of ["row-insert", "row-delete"] as const) {
+    it(`T-BC-22 a ${kind} in the first page of a cursor view with two pages keeps the rows`, async () => {
+      const g = await open(many(150), { pagination: "cursor" }, { maxRowsPerRequest: 100 });
+      await g.scroll(80); // the second page
+      expect(g.grid.getLoadedRowIds()).toHaveLength(150);
+      await g.scroll(0);
+      const row =
+        kind === "row-insert" ? { ...g.server.rows[5]!, id: "new", pos: 4.5 } : g.server.rows[5]!;
+      if (kind === "row-insert") g.server.rows.splice(5, 0, row);
+      else g.server.rows.splice(5, 1);
+      g.server.emit([{ kind, rowId: row.id, row, index: 5 }]);
+      await g.clock.run(2000);
+      expect(g.problems()).toEqual([]);
+    });
+  }
+
+  it("T-BC-23 a cell update that overtakes the answer with that row is not lost", async () => {
+    const g = await open(many(300), { blockSize: 50 }, { enabled: false });
+    g.grid.start();
+    await g.clock.run(60); // read by the server, still on its way
+    const row = g.server.rows[2]!;
+    g.server.rows[2] = { ...row, v: 7 };
+    g.server.emit([{ kind: "cell-update", rowId: "r2", field: "v", value: 7, previousValue: 0 }]);
+    await g.clock.run(2000);
+    expect(g.problems()).toEqual([]);
+  });
+
+  it("T-BC-24 a delete that overtakes the page of a cursor view is not lost", async () => {
+    const g = await open(many(60), { pagination: "cursor" }, { enabled: false });
+    g.grid.start();
+    await g.clock.run(60);
+    const row = g.server.rows[2]!;
+    g.server.rows = g.server.rows.filter((r) => r !== row);
+    g.server.emit([{ kind: "row-delete", rowId: row.id, row, index: 2 }]);
+    await g.clock.run(2000);
+    expect(g.problems()).toEqual([]);
+  });
+
+  for (const view of [{ pagination: "cursor" }, { count: "none" }] as const) {
+    it(`T-BC-25 a row appended to a loaded view shows (${Object.values(view)[0]})`, async () => {
+      const g = await open(many(8), view);
+      const row = { ...g.server.rows[0]!, id: "new", pos: 1000 };
+      g.server.rows.push(row);
+      g.server.emit([{ kind: "row-insert", rowId: "new", row, index: 8 }]);
+      await g.clock.run(3000);
+      expect(g.shown().at(-1)).toBe("new");
+    });
+  }
+
+  it("T-BC-23 cell patches faster than the server cost no request and are never taken back (D-P3-23)", async () => {
+    const g = await open(many(300), {}, { enabled: false });
+    g.grid.start();
+    let v = 0;
+    for (let i = 0; i < 40; i += 1) {
+      await g.clock.run(20);
+      const row = g.server.rows[2]!;
+      g.server.rows[2] = { ...row, v: (v += 1) };
+      g.server.emit([
+        { kind: "cell-update", rowId: "r2", field: "v", value: v, previousValue: row.v },
+      ]);
+    }
+    await g.clock.run(1000);
+    expect(g.log).toHaveLength(1);
+    expect(g.problems()).toEqual([]);
+  });
+
+  it("T-BC-24 structural patches faster than the server: a bounded number of requests, none at rest", async () => {
+    for (const view of [{}, { pagination: "cursor" }, { count: "none" }] as const) {
+      const g = await open(many(200), view);
+      g.log.length = 0;
+      for (let i = 0; i < 50; i += 1) {
+        const row = { ...g.server.rows[0]!, id: `new${i}`, pos: -1 - i };
+        g.server.rows.unshift(row);
+        g.server.emit([{ kind: "row-insert", rowId: row.id, row, index: 0 }]);
+        await g.clock.run(30);
+      }
+      await g.clock.run(1000);
+      // 1.5 s of patches at 100 ms per answer: one request at a time, each block restarted once.
+      expect(g.log.length, JSON.stringify(view)).toBeLessThanOrEqual(20);
+      expect(g.problems(), JSON.stringify(view)).toEqual([]);
+      const sent = g.log.length;
+      await g.clock.run(5000);
+      expect(g.log.length, JSON.stringify(view)).toBe(sent);
+    }
+  });
+
+  it("T-BC-28 a patch queued before a query change does not misplace the rows of the new view", async () => {
+    const g = await open(many(300, (i) => ({ n: 299 - i })));
+    await g.scroll(150);
+    // Another order and back, before the answer: the rows of the first view are kept for this.
+    g.grid.setSort([{ field: "n", direction: "asc" }]);
+    await g.clock.run(20);
+    const row = g.server.rows[299]!; // first in the order of `n`, last in the server's
+    g.server.rows = g.server.rows.filter((r) => r !== row);
+    g.server.emit([{ kind: "row-delete", rowId: row.id, row, index: 0 }]);
+    g.grid.setSort(undefined);
+    await g.clock.run(2000);
+    expect(g.problems()).toEqual([]);
+  });
+
+  it("T-BC-28 rows kept for an undone query change follow the patches and refreshes meanwhile", async () => {
+    for (const how of ["refresh", "patch"] as const) {
+      const g = await open(many(300));
+      g.grid.setSort([{ field: "n", direction: "desc" }]);
+      await g.clock.run(20);
+      const row = g.server.rows[0]!;
+      g.server.rows = g.server.rows.slice(1);
+      if (how === "refresh") g.grid.refresh();
+      else g.server.emit([{ kind: "row-delete", rowId: row.id, row, index: 299 }]);
+      await g.clock.run(20);
+      g.grid.setSort(undefined);
+      await g.clock.run(2000);
+      expect(g.shown()[0], how).toBe("r1");
+      expect(g.problems(), how).toEqual([]);
+    }
+  });
+
+  for (const groupBy of [[], ["region"]]) {
+    const view = groupBy.length === 0 ? "flat" : "grouped";
+    it(`T-BC-29 ${view}: start() makes up for the patches sent while the grid was stopped`, async () => {
+      const g = await open(many(60), { groupBy });
+      if (groupBy.length > 0) {
+        g.grid.toggleGroup(g.shown()[0]!);
+        await g.clock.run(1000);
+      }
+      const change = (v: number): void => {
+        const row = g.server.rows[2]!;
+        g.server.rows[2] = { ...row, v };
+        g.server.emit([
+          { kind: "cell-update", rowId: "r2", field: "v", value: v, previousValue: row.v },
+        ]);
+      };
+      change(1); // queued when the grid stops
+      g.grid.stop();
+      change(2); // not heard
+      await g.clock.run(500);
+      g.log.length = 0;
+      g.grid.start();
+      expect(g.shown().length).toBeGreaterThan(0);
+      await g.clock.run(2000);
+      expect(g.problems()).toEqual([]);
+      expect(g.log.length).toBeLessThanOrEqual(2);
+    });
+  }
+
+  it("T-BC-22 a move inside a cursor view also outdates the blocks after it", async () => {
+    // The move keeps the row count, but the block after it starts where the changed one ends.
+    const g = await open(many(150), { pagination: "cursor" }, { maxRowsPerRequest: 100 });
+    await g.scroll(100);
+    const row = { ...g.server.rows[95]!, pos: 200 }; // to the end, over the edge of a block
+    g.server.rows[95] = row;
+    g.server.emit([{ kind: "row-move", rowId: row.id, fromIndex: 95, toIndex: 149 }]);
+    await g.clock.run(3000);
+    await g.scroll(120);
+    expect(g.problems()).toEqual([]);
+    expect(g.shown().at(-1)).toBeDefined();
   });
 });

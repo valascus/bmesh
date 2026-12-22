@@ -3,7 +3,6 @@ import type { Adapter } from "../adapter/adapter";
 import { createDiagnostics } from "../diagnostics/diagnostics";
 import { createGridEventChannels } from "../grid/internal/events";
 import type { GridContext } from "../grid/internal/seams";
-import type { RowCacheEntry } from "../grid/row-cache";
 import { createManualScheduler } from "../testing/manual-scheduler";
 import { createLiveController, type LiveControllerDeps } from "./live-controller";
 import type { Patch, PatchObserver } from "./patch";
@@ -42,11 +41,6 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
   } as GridContext<Row>;
 
   const rows: Row[] = Array.from({ length: size }, (_, i) => ({ id: `r${i}`, amount: i }));
-  const entry = {
-    state: "success",
-    rows,
-    rowIdByIndex: rows.map((r) => r.id),
-  } as unknown as RowCacheEntry<Row>;
   let forEachCalls = 0;
   const updated: string[] = [];
   const notifiedCells: string[] = [];
@@ -58,25 +52,20 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
     isDestroyed: () => false,
     patchQueue,
     query: { isGrouped: () => grouped, rowKey: () => "view" },
-    cache: {
-      // The patch map (b2): one `locate` per coalesced cell application.
-      locate(rowId) {
+    fetch: {
+      // The patch map (b2): one lookup per coalesced cell application.
+      patchRow(rowId, patch) {
         forEachCalls += 1;
-        const index = (entry.rowIdByIndex ?? []).indexOf(rowId);
-        return index === -1 ? [] : [{ entry, index }];
-      },
-      writeRow(rowId, row) {
-        const index = (entry.rowIdByIndex ?? []).indexOf(rowId);
-        if (index === -1) return false;
-        (entry.rows as Row[])[index] = row;
-        return true;
+        const index = rows.findIndex((r) => r.id === rowId);
+        if (index === -1) return { row: undefined, awaited: false };
+        updated.push(rowId);
+        return { row: (rows[index] = patch(rows[index]!)), awaited: false };
       },
       applyStructural: () => ({ invalidatedRangeKeys: [] }),
+      outdateViews: () => {},
     },
     projection: {
-      updateRow: (id) => void updated.push(id),
       onRowDeleted: () => {},
-      refreshDetail: () => {},
       republish: () => {},
     },
     selection: { pruneDeleted: () => {} },

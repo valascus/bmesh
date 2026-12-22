@@ -19,6 +19,15 @@ import type { GroupRow } from "../grouping/group-rows";
 import { ROOT_PATH_KEY, pathKeyDepth, type PathKey } from "../group-tree/path-key";
 import type { VisibleRange } from "../grid/viewport";
 import type { BlockScope } from "./block-cache";
+import { firstStartable, leadingTo, walkCursors } from "./cursor-walk";
+import {
+  createExtent,
+  knownEnd,
+  notePage,
+  reopenExtent,
+  type Extent,
+  type PageFacts,
+} from "./extent";
 import { allFailed, firstError, planBlockRuns } from "./fetch-scheduler";
 import {
   blocksOf,
@@ -51,7 +60,7 @@ export interface GroupFetchDeps<TRow> {
   /** Rows are about to be replaced: the ones on screen and `rowIds` are compared afterwards. */
   beforeLanding(rowIds: readonly string[]): void;
   /** Replies were applied: load what they revealed and publish. */
-  landed(): void;
+  landed(flight: Flight): void;
   /** A reply failed. */
   failed(): void;
 }
@@ -70,6 +79,8 @@ export interface GroupFetch {
   failedWithoutRows(): GridError | undefined;
   /** Leaf rows of the whole match, as last reported. */
   totalCount(): number | undefined;
+  /** A refresh: old cursors would page through moved rows, and every end may have moved. */
+  outdate(): void;
   /** The data set changed (query, adapter, reset): forget cursors and totals. */
   reset(): void;
 }
@@ -85,6 +96,8 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
   const { flights } = deps;
   /** Cursor adapters: the cursor that starts a block, learnt from the block before it. */
   const cursors = new Map<string, string>();
+  /** How many children each scope has, as its answers told since the last refresh. */
+  const extents = new Map<PathKey, Extent>();
   let total: number | undefined;
 
   const cacheKey = (scope: PathKey, blockIndex: number) => ({
@@ -114,8 +127,29 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     return blocksIn(w.firstVisibleIndex, w.lastVisibleIndex);
   };
 
-  const blockOf = (b: GroupTreeWindowBlock) =>
+  const blockOf = (b: Pick<GroupTreeWindowBlock, "scope" | "blockIndex">) =>
     groups.tree().cache.get(cacheKey(pathOf(b.scope), b.blockIndex));
+
+  /** Frees the blocks over the cap, and the children that came inline with their groups. */
+  const evict = (): void => {
+    const evicted = groups.tree().evict();
+    groups.releaseInline(evicted);
+    for (const { key } of evicted) {
+      deps.noteRefetchable(key.queryKey, key.scope, key.blockIndex);
+    }
+  };
+
+  /** The groups that these blocks list. */
+  const groupsIn = (
+    blocks: readonly Pick<GroupTreeWindowBlock, "scope" | "blockIndex">[],
+  ): ReadonlySet<BlockScope> => {
+    const out = new Set<BlockScope>();
+    for (const b of blocks) {
+      for (const entry of blockOf(b)?.rows ?? [])
+        if (entry.kind === "group") out.add(entry.pathKey);
+    }
+    return out;
+  };
 
   // ─── Applying a reply ──────────────────────────────────────────────────────────
   /** Children of a scope as its group row reports them. */
@@ -124,33 +158,32 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     return (isLeafScope(scope) ? group?.rowCount : group?.childCount) ?? undefined;
   };
   /**
-   * Children of a scope after a reply that covers `[start, end)`. An exact count wins; any other
-   * is an estimate that a short page corrects (D-P3-13).
+   * Children of a scope after a reply that covers `[offset, offset + got)`: the rules of
+   * `extent.ts`. What the pages told outlives their blocks, so evicting one does not bring an
+   * estimate back.
    */
   const countAfter = (
     scope: PathKey,
-    end: number,
-    terminal: boolean,
+    page: Omit<PageFacts, "count" | "exact">,
     reported: number | undefined,
   ): number => {
-    if (reported !== undefined && ctx.capabilities().totalCount === "exact") {
-      return Math.max(0, reported);
-    }
-    if (terminal) return end;
-    const { blockSize: bs, cache, countsOf } = groups.tree();
-    const estimate = reported ?? fromParent(scope);
-    if (estimate !== undefined) {
-      // A block that already ended short is the end, unless this page goes past it.
-      const ends = cache
-        .blocks(query.rowKey(), scopeOf(scope))
-        .filter((b) => b.state === "ready" && b.rows.length < bs)
-        .map((b) => b.key.blockIndex * bs + b.rows.length);
-      return Math.max(Math.min(estimate, ...ends), end);
+    let extent = extents.get(scope);
+    if (!extent) extents.set(scope, (extent = createExtent()));
+    const exact = reported !== undefined && ctx.capabilities().totalCount === "exact";
+    notePage(extent, { ...page, count: reported ?? fromParent(scope), exact });
+    const known = knownEnd(extent);
+    if (exact) return Math.max(0, known!);
+    if (extent.end !== undefined) return extent.end;
+    // A guess is a slot short of what has to be looked at next.
+    if (extent.guess !== undefined) return Math.min(extent.guess + 1, extent.empty ?? Infinity);
+    if (known !== undefined) {
+      const past = page.offset + page.got;
+      // A group row that is out of date may say too little: a full last page needs a look past it.
+      const open = reported === undefined && past >= known && !groups.isListed(scope);
+      return Math.max(known, extent.reached, open ? past + 1 : 0);
     }
     // Unknown end: one more slot, so that scrolling to it asks for the next block.
-    const counts = countsOf(scope);
-    const known = isLeafScope(scope) ? counts?.rowCount : counts?.childCount;
-    return Math.max(known ?? 0, end + 1);
+    return extent.reached + 1;
   };
 
   /** Lands one block of `items`, whose first one belongs to the block `first`. */
@@ -165,7 +198,13 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     const bs = groups.tree().blockSize;
     const slice = items.slice((b - first) * bs, (b - first + 1) * bs);
     if (isLeafScope(scope)) groups.landRows(scope, b, epoch, slice as TRow[], count);
-    else groups.landGroups(scope, b, epoch, slice as GroupRow<TRow>[], count);
+    else {
+      groups.landGroups(scope, b, epoch, slice as GroupRow<TRow>[], count);
+      if (!(slice as GroupRow<TRow>[]).some((group) => group.children)) return;
+      // Their children came inline, newer than what is on its way for the same groups.
+      const landed = groupsIn([{ scope: scopeOf(scope), blockIndex: b }]);
+      flights.drop([...flights.all].filter((other) => landed.has(other.scope)));
+    }
   };
 
   const apply = (flight: Flight, response: GetRowsResponse<TRow>): void => {
@@ -189,17 +228,24 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
         : flight.count;
     // Blocks that a capped page did not reach are asked again.
     for (let b = first + blocks; b < first + flight.count; b += 1) tree.abort(scope, b);
-    const count = countAfter(scope, first * bs + items.length, terminal, countOf(response));
+    const page = {
+      issued: flight.issued,
+      offset: first * bs,
+      got: items.length,
+      limit: range.limit,
+      last: terminal,
+    };
+    const count = countAfter(scope, page, countOf(response));
     for (let i = 0; i < blocks; i += 1) {
       const b = first + i;
       if (i >= flight.count && !tree.request(scope, b, epoch)) continue;
       landBlock(scope, b, epoch, items, first, count);
     }
-    // A shrink: blocks past the new end hold rows that no longer exist.
-    for (const block of tree.cache.blocks(query.rowKey(), scopeOf(scope))) {
-      if (block.key.blockIndex * bs >= count && block.state !== "loading") {
-        tree.cache.remove(block.key);
-      }
+    // A shrink: blocks past the new end hold rows that no longer exist. The first block of an
+    // empty list stays: known to be empty, nothing to fetch.
+    for (const { key, state } of tree.cache.blocks(query.rowKey(), scopeOf(scope))) {
+      const past = key.blockIndex * bs >= count && !(count === 0 && key.blockIndex === 0);
+      if (past && state !== "loading") tree.cache.remove(key);
     }
     if (response.nextCursor !== undefined) {
       cursors.set(blockId(scope, first + blocks), response.nextCursor);
@@ -208,9 +254,7 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       if (response.totalCount !== undefined) total = response.totalCount;
       deps.onRootResponse(response);
     }
-    for (const { key } of tree.evict()) {
-      deps.noteRefetchable(key.queryKey, key.scope, key.blockIndex);
-    }
+    evict();
   };
 
   const fail = (flight: Pick<Flight, "scope" | "first" | "count" | "epoch">, error: GridError) => {
@@ -360,22 +404,29 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     if (dropFlights(deps.window())) return "settled";
     const { w, wanted } = seedInline();
     const keys = wanted.map((b) => cacheKey(pathOf(b.scope), b.blockIndex));
-    tree.cache.pin(keys);
+    // The lists that hold the groups on display stay with them: their children may have come inline.
+    const lists = [...new Set(wanted.map((b) => tree.listOf(pathOf(b.scope))))];
+    tree.cache.pin([...keys, ...lists.flatMap((list) => (list ? [list.key] : []))]);
     tree.cache.touch(keys);
+    evict(); // what came inline has just filled blocks
     const visible = new Set(
       blocksIn(w.firstVisibleIndex, w.lastVisibleIndex).map((b) =>
         blockId(pathOf(b.scope), b.blockIndex),
       ),
     );
 
-    // The answer of a group list brings the children that came inline: not asked for until then.
-    const listing = wanted.some(
-      ({ scope, state }) => !isLeafScope(pathOf(scope)) && state !== "ready" && state !== "error",
+    // The answer of a group list brings the children that came inline: those of the groups in a
+    // list that this plan (or a request on its way) reads again are not asked for until then.
+    const reading = [...flights.all].flatMap((flight) =>
+      blocksOf(flight).map((blockIndex) => ({ scope: flight.scope, blockIndex })),
+    );
+    const listed = groupsIn(
+      [...wanted, ...reading].filter((b) => !["ready", "error"].includes(blockOf(b)?.state ?? "")),
     );
     const byScope = new Map<PathKey, number[]>();
     for (const { scope, blockIndex } of wanted) {
       const pathKey = pathOf(scope);
-      if (listing && groups.inlineChildren(pathKey) === "outdated") continue;
+      if (listed.has(pathKey) && groups.inlineChildren(pathKey) === "outdated") continue;
       byScope.set(pathKey, [...(byScope.get(pathKey) ?? []), blockIndex]);
     }
     const cursorMode = ctx.capabilities().pagination === "cursor";
@@ -384,33 +435,26 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     for (const [scope, pinned] of byScope) {
       const isMissing = (b: number): boolean =>
         isRequestable(tree.cache.stateOf(cacheKey(scope, b)), retry);
-      pinned.sort((a, b) => a - b);
+      const canStart = (b: number): boolean => b === 0 || cursors.has(blockId(scope, b));
+      let blocks: readonly number[] = pinned.sort((a, b) => a - b);
       if (cursorMode) {
-        // Cursors are sequential: walk back to the nearest block that can be started.
-        const target = pinned.find(isMissing);
-        let from = target;
-        while (from !== undefined && from > 0 && !cursors.has(blockId(scope, from))) from -= 1;
-        // It is still cached, but only its answer brings the next cursor: read it again.
-        if (from !== target && tree.cache.stateOf(cacheKey(scope, from!)) === "ready") {
-          tree.cache.markRangeStale(query.rowKey(), scopeOf(scope), from!, target! - 1);
+        const isReady = (b: number) => tree.cache.stateOf(cacheKey(scope, b)) === "ready";
+        const walk = walkCursors(pinned, isMissing, isReady, canStart);
+        if (walk.reread) {
+          const { from, to } = walk.reread;
+          tree.cache.markRangeStale(query.rowKey(), scopeOf(scope), from, to);
         }
-        for (let b = from ?? 0; from !== undefined && b < pinned[0]!; b += 1) pinned.push(b);
-        pinned.sort((a, b) => a - b);
+        blocks = walk.blocks;
       }
       const runs = planBlockRuns({
-        pinned,
-        visible: pinned.filter((b) => visible.has(blockId(scope, b))),
+        pinned: blocks,
+        visible: blocks.filter((b) => visible.has(blockId(scope, b))),
         direction: "none",
         prefetchBlocks: 0,
         maxBlocksPerRequest,
         isMissing,
       });
-      const startable = cursorMode
-        ? runs
-            .filter((run) => run.first === 0 || cursors.has(blockId(scope, run.first)))
-            .sort((a, b) => a.first - b.first)
-            .slice(0, 1)
-        : runs;
+      const startable = cursorMode ? firstStartable(runs, canStart) : runs;
       for (const run of startable) {
         const priority: FetchPriority =
           scope !== ROOT_PATH_KEY && run.priority === "visible" ? "group-expand" : run.priority;
@@ -434,7 +478,20 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
   return {
     plan,
     seedInline,
-    windowError: () => firstError(visibleBlocks().map(blockOf)),
+    windowError() {
+      const visible = visibleBlocks();
+      const failed = firstError(visible.map(blockOf));
+      if (failed !== undefined || ctx.capabilities().pagination !== "cursor") return failed;
+      // What has to be read before a block may have failed: it keeps the block from loading.
+      const leading = visible.flatMap(({ scope, blockIndex, state }) =>
+        leadingTo(
+          [blockIndex],
+          () => isRequestable(state, false),
+          (b) => b === 0 || cursors.has(blockId(pathOf(scope), b)),
+        ).map((b) => ({ scope, blockIndex: b })),
+      );
+      return firstError(leading.map(blockOf));
+    },
     failedWithoutRows() {
       const wanted = visibleBlocks();
       const blocks = wanted.map(blockOf);
@@ -442,8 +499,16 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       return onlyRoot && allFailed(blocks) ? firstError(blocks) : undefined;
     },
     totalCount: () => total,
+    outdate() {
+      cursors.clear();
+      for (const [scope, extent] of extents) {
+        if (scope === ROOT_PATH_KEY || groups.group(scope)) reopenExtent(extent);
+        else extents.delete(scope);
+      }
+    },
     reset() {
       cursors.clear();
+      extents.clear();
       total = undefined;
     },
   };

@@ -17,6 +17,7 @@ import { interactionOf } from "../interaction/open-row";
 import type { Scheduler } from "../grid/scheduler";
 import { createFetchHarness, type FetchHarness } from "./fetch-determinism.harness";
 import { planBlockRuns } from "./fetch-scheduler";
+import { open, type Item } from "./soak.harness";
 
 interface Row {
   id: string;
@@ -374,5 +375,17 @@ describe("block-aligned fetch policy (P3 stream a2)", () => {
     // Block 4 (rows 200..249) held nothing retained: evicted.
     expect(ids.has("r210")).toBe(false);
     h.destroy();
+  });
+});
+
+const many = (count: number, of: (i: number) => Partial<Item> = () => ({})): Partial<Item>[] =>
+  Array.from({ length: count }, (_, i) => of(i));
+
+describe("block fetching, second review", () => {
+  it("T-BC-26 the first answer is not evicted and asked again when it holds more than maxBlocks", async () => {
+    // maxBlocks 40, pageSize 10: the first request (500 rows) brings 50 blocks, more than are kept.
+    const g = await open(many(1000), { blockSize: 10 });
+    expect(g.problems()).toEqual([]);
+    expect(g.log.map((r) => r.range)).toHaveLength(1);
   });
 });

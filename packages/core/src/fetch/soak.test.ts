@@ -1,0 +1,129 @@
+/**
+ * Soak (see soak.harness.ts). The suite runs a few seeds of every view;
+ * `SOAK_SEEDS=1-40` runs the reviewer's, `SOAK_STEPS`, `SOAK_ONLY=name` and `SOAK_TRACE=1`
+ * narrow and explain it.
+ */
+import { describe, expect, it } from "vitest";
+import { soak, type Config } from "./soak.harness";
+
+const base: Config = {
+  pagination: "offset",
+  groupBy: [],
+  count: "exact",
+  native: true,
+  inline: false,
+  shared: false,
+  blockSize: 10,
+  maxBlocks: 14,
+  rows: 400,
+  regions: 30,
+  accounts: 25,
+  faults: true,
+};
+const reviewed: Record<string, Config> = {
+  "flat offset": base,
+  "flat offset, shared scheduler": { ...base, shared: true },
+  "flat offset, capped page": { ...base, cap: 13 },
+  "flat offset, no count": { ...base, count: "none" },
+  "flat offset, approximate count": { ...base, count: "approximate" },
+  "flat offset, one block per request": { ...base, maxPage: 10 },
+  "flat offset, one block per request, shared": { ...base, maxPage: 10, shared: true },
+  "flat offset, detail rows": { ...base, detail: true },
+  "one level, detail rows": { ...base, groupBy: ["region"], detail: true },
+  "two levels, detail rows": { ...base, groupBy: ["region", "account"], detail: true },
+  "flat cursor": { ...base, pagination: "cursor", rows: 150 },
+  "flat cursor, shared scheduler": { ...base, pagination: "cursor", rows: 150, shared: true },
+  "one level": { ...base, groupBy: ["region"] },
+  "one level, shared scheduler": { ...base, groupBy: ["region"], shared: true },
+  "one level, scoped getRows": { ...base, groupBy: ["region"], native: false },
+  "one level, capped page": { ...base, groupBy: ["region"], cap: 13 },
+  "one level, one block per request": { ...base, groupBy: ["region"], maxPage: 10 },
+  "two levels, one block per request": {
+    ...base,
+    groupBy: ["region", "account"],
+    maxPage: 10,
+    shared: true,
+  },
+  "two levels": { ...base, groupBy: ["region", "account"] },
+  "two levels, shared scheduler": { ...base, groupBy: ["region", "account"], shared: true },
+  "two levels, scoped getRows": { ...base, groupBy: ["region", "account"], native: false },
+  "two levels, inline children": { ...base, groupBy: ["region", "account"], inline: true },
+  "two levels, no count": { ...base, groupBy: ["region", "account"], count: "none" },
+  "two levels, approximate count": {
+    ...base,
+    groupBy: ["region", "account"],
+    count: "approximate",
+  },
+  "grouped cursor": { ...base, groupBy: ["region"], pagination: "cursor", native: false },
+  "grouped cursor, two levels": {
+    ...base,
+    groupBy: ["region", "account"],
+    pagination: "cursor",
+    native: false,
+    shared: true,
+  },
+};
+
+const three = { ...base, groupBy: ["region", "account", "desk"], regions: 8, accounts: 6 };
+/** Every reviewed view once more with late patches, moves, focus and stops, and the views it left out. */
+export const configs: Record<string, Config> = {
+  ...reviewed,
+  ...Object.fromEntries(
+    Object.entries({
+      ...reviewed,
+      "three levels": three,
+      "three levels, scoped getRows": { ...three, native: false },
+      "three levels, inline children": { ...three, inline: true },
+      "three levels, approximate count": { ...three, count: "approximate" as const },
+      "three levels, cursor": { ...three, pagination: "cursor" as const, native: false },
+      "one level, null keys": { ...base, groupBy: ["desk"] },
+      "one level, null keys, scoped getRows": { ...base, groupBy: ["desk"], native: false },
+    }).map(([name, config]) => [`extended: ${name}`, { ...config, extended: true }]),
+  ),
+};
+
+const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process!.env;
+const [from, to] = (env.SOAK_SEEDS ?? "1-5").split("-").map(Number) as [number, number];
+const steps = Number(env.SOAK_STEPS ?? 60);
+
+describe("Soak", () => {
+  for (const [name, config] of Object.entries(configs)) {
+    if (env.SOAK_ONLY && !name.includes(env.SOAK_ONLY)) continue;
+    it(`${name}: seeds ${from}-${to}, ${steps} steps each`, async () => {
+      const failures: string[] = [];
+      let requests = 0;
+      for (let seed = from; seed <= to; seed += 1) {
+        const out = await soak(config, seed, steps);
+        requests += out.requests;
+        if (out.failure !== undefined)
+          failures.push(
+            `seed ${seed} step ${out.steps}: ${out.failure}${env.SOAK_TRACE ? `\n    ${out.trace.join("\n    ")}` : ""}`,
+          );
+      }
+      console.log(
+        `${name}: ${to - from + 1} seeds, ${requests} requests, ${failures.length} failed`,
+      );
+      expect(failures.join("\n")).toBe("");
+    }, 120_000);
+  }
+
+  // Seeds that found a defect, at 100 steps.
+  const found: readonly (readonly [string, number])[] = [
+    ["flat offset, detail rows", 1002],
+    ["extended: flat offset, no count", 7084],
+    ["extended: flat offset, no count", 20167],
+    ["extended: flat offset, no count", 70216],
+    ["extended: flat offset, approximate count", 80233],
+    ["extended: flat cursor, shared scheduler", 20086],
+    ["extended: two levels, no count", 5107],
+    ["extended: two levels, no count", 7002],
+    ["two levels, no count", 60022],
+    ["extended: two levels, inline children", 40134],
+    ["extended: three levels, approximate count", 40071],
+  ];
+  for (const [name, seed] of env.SOAK_SEEDS === undefined ? found : []) {
+    it(`${name}: seed ${seed} stays fixed`, async () => {
+      expect((await soak(configs[name]!, seed, 100)).failure).toBeUndefined();
+    });
+  }
+});

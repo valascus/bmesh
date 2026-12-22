@@ -7,12 +7,10 @@ import type { GridSnapshot } from "../grid/grid-snapshot";
 import { createGridEventChannels } from "../grid/internal/events";
 import type { GridContext } from "../grid/internal/seams";
 import { createTaskScope } from "../grid/internal/task-scope";
-import { createRowCache } from "../grid/row-cache";
 import type { LegacyProjection } from "../projection/projection";
 import { createManualScheduler } from "../testing/manual-scheduler";
 import type { ViewportController } from "../virtualizer/viewport-controller";
-import { createBlockCacheView } from "./block-cache-view";
-import { DEFAULT_BLOCK_CACHE_POLICY } from "./block-cache";
+import { createBlockCacheCore, DEFAULT_BLOCK_CACHE_POLICY } from "./block-cache";
 import { createFetchScheduler } from "./fetch-scheduler";
 import { flushMicrotasks } from "./fetch-determinism.harness";
 
@@ -84,7 +82,7 @@ const setup = () => {
     projection: {
       scrollExtent: () => 1_000,
       setAdapterPinned: () => {},
-      refresh: () => {},
+      settle: () => {},
       republish: () => {},
       row: () => undefined,
     } as unknown as LegacyProjection<Row>,
@@ -103,6 +101,9 @@ const setup = () => {
   });
   return {
     fetch,
+    /** Rows cached under a view key. */
+    loaded: (k: string) =>
+      fetch.blockCache.blocks(k, "root").reduce((n, block) => n + block.rows.length, 0),
     scheduler,
     held,
     diagnostics,
@@ -148,8 +149,8 @@ describe("fetch scheduler (P1 b2)", () => {
     expect(t.held).toHaveLength(1);
     await t.releaseAll();
     expect(t.diagnostics.api.getCounters().staleDropped).toBe(0);
-    expect(t.fetch.cache.loadedRowCount("k1")).toBeGreaterThan(0);
-    expect(t.fetch.totals()).toEqual({ estimated: 1_000 });
+    expect(t.loaded("k1")).toBeGreaterThan(0);
+    expect(t.fetch.totals()).toMatchObject({ known: 1_000 });
   });
 
   it("an epoch bump or a key change makes an in-flight response stale", async () => {
@@ -159,7 +160,7 @@ describe("fetch scheduler (P1 b2)", () => {
     t.diagnostics.bumpEpoch();
     await t.releaseAll();
     expect(t.diagnostics.api.getCounters().staleDropped).toBe(1);
-    expect(t.fetch.cache.loadedRowCount("k1")).toBe(0);
+    expect(t.loaded("k1")).toBe(0);
 
     t.fetch.demand();
     t.scheduler.tick();
@@ -176,7 +177,9 @@ describe("fetch scheduler (P1 b2)", () => {
     const epoch = t.diagnostics.epoch();
     t.fetch.invalidate("x", "row");
     expect(t.diagnostics.epoch()).toBe(epoch + 1);
-    expect(t.fetch.cache.loadedRowCount("k1")).toBe(0);
+    // The rows stay on screen until the answer replaces them (D-P3-20).
+    expect(t.loaded("k1")).toBeGreaterThan(0);
+    expect(t.fetch.blockCache.blocks("k1").every((b) => b.state === "stale")).toBe(true);
     t.scheduler.tick();
     expect(t.held.map((h) => h.reason)).toEqual([
       { kind: "invalidate", source: "row", detail: "x" },
@@ -191,11 +194,11 @@ describe("fetch scheduler (P1 b2)", () => {
       t.fetch.demand({ kind: "query-changed", facets: ["sort"] });
       t.scheduler.tick();
       // The previous query's rows stay until the new ones land (undo, lastGood).
-      if (i > 1) expect(t.fetch.cache.loadedRowCount(`k${i - 1}`)).toBeGreaterThan(0);
+      if (i > 1) expect(t.loaded(`k${i - 1}`)).toBeGreaterThan(0);
       await t.releaseAll();
     }
-    for (let i = 1; i <= 12; i += 1) expect(t.fetch.cache.loadedRowCount(`k${i}`)).toBe(0);
-    expect(t.fetch.cache.loadedRowCount("k13")).toBeGreaterThan(0);
+    for (let i = 1; i <= 12; i += 1) expect(t.loaded(`k${i}`)).toBe(0);
+    expect(t.loaded("k13")).toBeGreaterThan(0);
   });
 
   it("halt aborts in-flight requests and cancels the pending plan", () => {
@@ -208,40 +211,53 @@ describe("fetch scheduler (P1 b2)", () => {
   });
 });
 
-describe("block cache view patch map (P1 b2)", () => {
+describe("block cache patch map (P1 b2)", () => {
+  const key = (blockIndex: number) => ({ queryKey: "k", scope: "root" as const, blockIndex });
   const build = () => {
-    const cache = createRowCache<Row>({ mode: "random-access" });
+    const cache = createBlockCacheCore<Row>({
+      policy: DEFAULT_BLOCK_CACHE_POLICY,
+      retained: () => false,
+      getRowId: (r) => r.id,
+    });
     const rows = Array.from({ length: 4 }, (_, i) => ({ id: `r${i}`, v: i }));
-    cache.markLoading("k", "0", { kind: "offset", offset: 0, limit: 4 }, 0);
-    cache.commitSuccess("k", "0", { rows, rowIdByIndex: rows.map((r) => r.id), fetchedAt: 0 });
-    const view = createBlockCacheView<Row>({ cache: () => cache, viewKey: () => "k" });
-    return { cache, view, rows };
+    cache.request(key(0), 1);
+    cache.resolve(key(0), 1, rows, 0);
+    return { cache, rows };
   };
 
-  it("locate finds a row; writeRow writes in place, bumps entry.version and never mutates the response", () => {
-    const { view, rows } = build();
-    const [loc] = view.locate("r2");
+  it("locate finds a row; writeRow writes in place, bumps the version and never mutates the response", () => {
+    const { cache, rows } = build();
+    const [loc] = cache.locate("r2");
     expect(loc?.index).toBe(2);
-    const entry = loc!.entry;
-    expect(view.writeRow("r2", { id: "r2", v: 99 })).toBe(true);
-    expect(entry.version).toBe(1);
-    expect(entry.rows?.[2]).toEqual({ id: "r2", v: 99 });
+    const { version } = cache.get(key(0))!;
+    expect(cache.writeRow("r2", { id: "r2", v: 99 })).toBe(true);
+    const block = cache.get(key(0))!;
+    expect(block.version).toBe(version + 1);
+    expect(block.rows[2]).toEqual({ id: "r2", v: 99 });
     expect(rows[2]).toEqual({ id: "r2", v: 2 }); // the adapter's array is copied once
-    const copied = entry.rows;
-    expect(view.writeRow("r2", { id: "r2", v: 100 })).toBe(true);
-    expect(entry.rows).toBe(copied); // later writes are in place
-    expect(entry.version).toBe(2);
-    expect(view.writeRow("missing", { id: "missing", v: 0 })).toBe(false);
+    const copied = block.rows;
+    expect(cache.writeRow("r2", { id: "r2", v: 100 })).toBe(true);
+    expect(cache.get(key(0))!.rows).toBe(copied); // later writes are in place
+    expect(cache.writeRow("missing", { id: "missing", v: 0 })).toBe(false);
   });
 
-  it("the map rebuilds after a structural change", () => {
-    const { cache, view } = build();
-    expect(view.locate("r9")).toHaveLength(0);
-    const more = [{ id: "r9", v: 9 }];
-    cache.markLoading("k", "9", { kind: "offset", offset: 9, limit: 1 }, 9);
-    cache.commitSuccess("k", "9", { rows: more, rowIdByIndex: ["r9"], fetchedAt: 0 });
-    expect(view.locate("r9")).toHaveLength(1);
+  it("the map follows landings, edits and clears", () => {
+    const { cache } = build();
+    expect(cache.locate("r9")).toHaveLength(0);
+    cache.request(key(2), 1);
+    cache.resolve(key(2), 1, [{ id: "r9", v: 9 }], 8);
+    expect(cache.locate("r9")).toMatchObject([{ index: 0, block: { start: 8 } }]);
+    cache.setRows(key(0), 0, [{ id: "x", v: 0 }, ...cache.get(key(0))!.rows]);
+    expect(cache.locate("r2")).toMatchObject([{ index: 3 }]);
     cache.clear("k");
-    expect(view.locate("r9")).toHaveLength(0);
+    expect(cache.locate("r9")).toHaveLength(0);
+  });
+
+  it("the copy that landed last comes last, also after an edit of the other one", () => {
+    const { cache } = build();
+    cache.request(key(1), 1);
+    cache.resolve(key(1), 1, [{ id: "r3", v: 1 }], 4);
+    cache.setRows(key(0), 0, cache.get(key(0))!.rows.slice(1));
+    expect(cache.locate("r3").map(({ block }) => block.key.blockIndex)).toEqual([0, 1]);
   });
 });

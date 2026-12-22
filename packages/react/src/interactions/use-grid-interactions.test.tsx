@@ -1,7 +1,16 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { GridApi, GridSnapshot, GroupRow, NormalizedColumn, Selection } from "@bmesh/core";
 import { useGridInteractions } from "./use-grid-interactions";
+import { prng, ROW, Server, type Item } from "../../../core/src/fetch/soak.harness";
+import {
+  domProblems,
+  focusedRow,
+  mountView,
+  stubLayout,
+  type View,
+  type ViewConfig,
+} from "../components/soak.harness";
 
 interface Row {
   id: string;
@@ -643,5 +652,119 @@ describe("useGridInteractions", () => {
     fireEvent.keyDown(screen.getByTestId("cell-input"), { key: "ArrowRight" });
 
     expect(api.focusCell).not.toHaveBeenCalled();
+  });
+});
+
+const config: ViewConfig = {
+  pagination: "offset",
+  groupBy: [],
+  count: "exact",
+  native: true,
+  inline: false,
+  shared: false,
+  blockSize: 10,
+  maxBlocks: 100,
+  rows: 200,
+  regions: 1,
+  accounts: 1,
+  faults: false,
+  renderer: false,
+};
+const open = async (count: number, over: Partial<ViewConfig> = {}): Promise<View> => {
+  const server = new Server(prng(1));
+  server.rows = Array.from(
+    { length: count },
+    (_, i): Item => ({
+      id: `r${i}`,
+      region: "R0",
+      account: "A0",
+      desk: null,
+      n: i,
+      v: 0,
+      pos: i,
+    }),
+  );
+  return mountView({ ...config, ...over }, server);
+};
+const focusOn = (view: View, rowId: string): void =>
+  act(() =>
+    view.container
+      .querySelector<HTMLElement>(`[data-bmesh-row-id="${rowId}"] [data-bmesh-column-id="n"]`)!
+      .focus(),
+  );
+const scrollTo = async (view: View, index: number): Promise<void> => {
+  act(() => void view.api.setViewport({ scrollTop: index * ROW }));
+  await view.rest();
+};
+
+describe("focus of a row that is scrolled away (second review)", () => {
+  let restoreLayout: (() => void) | undefined;
+  beforeAll(() => {
+    restoreLayout = stubLayout();
+    // happy-dom does not parse escaped attribute selectors.
+    vi.stubGlobal("CSS", { escape: (value: string) => value });
+  });
+  afterAll(() => {
+    vi.unstubAllGlobals();
+    restoreLayout?.();
+  });
+
+  it("T-KB-19 an invalidate while the focused row is scrolled away: DOM and grid agree on the focus", async () => {
+    const view = await open(200);
+    focusOn(view, "r5");
+    await scrollTo(view, 60);
+    expect(focusedRow()).toBe("r5");
+    act(() => void view.api.invalidate("server push"));
+    await view.rest();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(focusedRow()).toBe(view.api.getSnapshot().focusedCell?.rowId);
+    expect(domProblems(view)).toEqual([]);
+  });
+
+  it("T-KB-19 a reset while the focused row is scrolled away: DOM and grid agree on the focus", async () => {
+    const view = await open(200);
+    focusOn(view, "r5");
+    await scrollTo(view, 60);
+    act(() => void view.api.refresh({ mode: "reset" }));
+    await view.rest();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(focusedRow()).toBe(view.api.getSnapshot().focusedCell?.rowId);
+    expect(domProblems(view)).toEqual([]);
+  });
+
+  it("T-KB-19 the focused row is deleted while it is scrolled away", async () => {
+    const view = await open(200);
+    focusOn(view, "r5");
+    await scrollTo(view, 60);
+    view.server.rows = view.server.rows.filter((r) => r.id !== "r5");
+    act(() => void view.api.refresh({ mode: "reset" }));
+    await view.rest();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(view.api.getSnapshot().focusedCell?.rowId).not.toBe("r5");
+    expect(focusedRow()).toBe(view.api.getSnapshot().focusedCell?.rowId);
+    expect(domProblems(view)).toEqual([]);
+  });
+
+  it("T-KB-19 a move that waits for a row does not wait for a column that was hidden", async () => {
+    const view = await open(200);
+    focusOn(view, "r5");
+    const scroller = view.container.querySelector<HTMLElement>(".bmesh-viewport")!;
+    act(() => {
+      fireEvent.keyDown(document.activeElement!, { key: "End", ctrlKey: true });
+      fireEvent.scroll(scroller);
+    });
+    act(() => void view.api.setColumnVisibility("n", false));
+    await view.rest();
+    act(
+      () =>
+        void view.api.setFilter({
+          kind: "predicate",
+          predicate: { field: "n", op: "lt", value: 40 },
+        }),
+    );
+    await view.rest();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(focusedRow()).toBe(view.api.getSnapshot().focusedCell?.rowId);
+    expect(domProblems(view)).toEqual([]);
   });
 });

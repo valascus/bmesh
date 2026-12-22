@@ -318,6 +318,16 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     restoreAfterStructureChange() {
       if (gridElement === null) return;
       const focused = hasFocus();
+      // The column was hidden: its cell never mounts, so a move that waits for it would wait for ever.
+      const columnIds = deps.columnIds();
+      const [column] = columnIds;
+      if (
+        current?.kind === "cell" &&
+        column !== undefined &&
+        !columnIds.includes(current.columnId)
+      ) {
+        current = { ...current, columnId: column };
+      }
       const element = current === undefined ? null : elementOf(current);
       if (element !== null) {
         // Only a keyboard move that waited for its row scrolls; a re-created element (a row that

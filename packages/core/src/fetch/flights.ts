@@ -80,7 +80,7 @@ export interface FlightCache {
   abort(key: BlockKey): boolean;
 }
 
-/** The cache of a request that is not a block: a page of a list, the children of a row. */
+/** The cache of a request that is not a block (the children of a row). */
 export const singleRequest = (abort: () => boolean): FlightCache => {
   let epoch = 0;
   return {
@@ -90,7 +90,14 @@ export const singleRequest = (abort: () => boolean): FlightCache => {
   };
 };
 
+/** Turns a row that was read before a live patch into the patched one. */
+export type RowPatch<TRow> = (row: TRow) => TRow;
+
 export interface Flight {
+  /** Issue number: an answer never takes back what a later request or patch has told. */
+  readonly issued: number;
+  /** Values that live patches gave to rows its answer may bring as they were before. */
+  readonly patched: Map<string, (row: never) => unknown>;
   readonly controller: AbortController;
   readonly cache: FlightCache;
   readonly viewKey: string;
@@ -102,7 +109,7 @@ export interface Flight {
   /** Sent by a refresh or an invalidate: the next one waits for it instead of aborting it. */
   readonly restart: boolean;
   /** After its answer landed, alone or with its group. */
-  readonly landed: () => void;
+  readonly landed: (flight: Flight) => void;
   /** The request left the queue and reached the adapter. */
   started?: boolean;
   tracked?: TrackedRequest;
@@ -146,6 +153,7 @@ export interface FlightsDeps<TRow> {
 export const createFlights = <TRow>(deps: FlightsDeps<TRow>) => {
   const { diagnostics } = deps.ctx;
   const all = new Set<Flight>();
+  let issued = 0;
   const keyOf = ({ viewKey, scope }: Flight, blockIndex: number): BlockKey => ({
     queryKey: viewKey,
     scope,
@@ -156,13 +164,15 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>) => {
   const land = (group: Set<Flight> | undefined): boolean => {
     if (!group || group.size === 0) return false;
     for (const flight of group) if (!flight.apply) return false;
-    const ready = [...group].sort((a, b) => a.first - b.first);
+    // A list of groups before the groups in it: their counts come with it.
+    const depth = ({ scope }: Flight): number => (scope === "root" ? 0 : scope.length);
+    const ready = [...group].sort((a, b) => depth(a) - depth(b) || a.first - b.first);
     group.clear();
     for (const flight of ready) {
       all.delete(flight);
       flight.apply!();
     }
-    ready[0]!.landed();
+    ready[0]!.landed(ready[0]!);
     return true;
   };
   /** Takes a flight out of the grid; returns the group it leaves behind. */
@@ -200,6 +210,8 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>) => {
 
   return {
     all: all as ReadonlySet<Flight>,
+    /** The next issue number, for a live patch: requests issued before it are older. */
+    stamp: (): number => (issued += 1),
     /** A refresh or invalidate of `viewKey` is still being answered. */
     restarting(viewKey: string): boolean {
       for (const f of all) if (f.restart && f.viewKey === viewKey) return true;
@@ -214,6 +226,8 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>) => {
       );
       if (!accepted) return;
       const flight: Flight = {
+        issued: (issued += 1),
+        patched: new Map(),
         controller: new AbortController(),
         cache,
         viewKey,

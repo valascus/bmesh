@@ -3,7 +3,6 @@ import type { AdapterCapabilities } from "../adapter/capabilities";
 import { createGridEventChannels } from "../grid/internal/events";
 import type { BlockCacheView, GroupedRows } from "../grid/internal/seams";
 import type { GridSnapshot } from "../grid/grid-snapshot";
-import { computeTotalForScrollExtent } from "../grid/range-planner";
 import {
   computeRenderRowMetrics,
   flattenRenderRows,
@@ -11,7 +10,7 @@ import {
   insertDetailRows,
   type RenderRow,
 } from "../grid/render-row";
-import { createRowCache } from "../grid/row-cache";
+import { createBlockCacheCore } from "../fetch/block-cache";
 import { createVirtualizer } from "../virtualizer/virtualizer";
 import { createProjection } from "./projection";
 
@@ -22,6 +21,7 @@ interface Row {
 const KEY = "view";
 const ROW_HEIGHT = 32;
 const DETAIL_HEIGHT = 96;
+const BLOCK = 50;
 
 /** Seeded LCG so failures reproduce. */
 const rng = (seed: number) => () => {
@@ -31,33 +31,28 @@ const rng = (seed: number) => () => {
 
 const setup = (seed: number) => {
   const random = rng(seed);
-  const rowCache = createRowCache<Row>({ mode: "random-access" });
-  const blockSize = 50;
+  const cache = createBlockCacheCore<Row>({
+    policy: { maxBlocks: 100 },
+    retained: () => false,
+    getRowId: (r) => r.id,
+  });
+  const blockSize = BLOCK;
   const total = 2000;
   // Load a random subset of blocks (gaps included).
   for (let offset = 0; offset < total; offset += blockSize) {
     if (random() < 0.4) continue;
-    const range = { kind: "offset" as const, offset, limit: blockSize };
-    const rangeKey = `o${offset}`;
-    rowCache.markLoading(KEY, rangeKey, range, offset);
     const rows = Array.from({ length: blockSize }, (_, i) => ({ id: `r${offset + i}` }));
-    rowCache.commitSuccess(KEY, rangeKey, {
-      fetchedAt: 0,
-      terminal: false,
-      rows,
-      rowIdByIndex: rows.map((r) => r.id),
-    });
+    const key = { queryKey: KEY, scope: "root" as const, blockIndex: offset / blockSize };
+    cache.request(key, 1);
+    cache.resolve(key, 1, rows, offset);
   }
-  const loadedIds: string[] = [];
-  rowCache.forEach(KEY, (_k, e) => {
-    if (e.rowIdByIndex) loadedIds.push(...e.rowIdByIndex);
-  });
+  const loadedIds = cache.blocks(KEY).flatMap((block) => block.ids);
   const expandedDetail = loadedIds.filter(() => random() < 0.05);
   const measured = new Map<string, number>();
   for (const id of expandedDetail) {
     if (random() < 0.5) measured.set(`detail:${id}`, 40 + Math.floor(random() * 200));
   }
-  return { rowCache, expandedDetail, measured, total, random };
+  return { cache, expandedDetail, measured, total, random };
 };
 
 const heightOf = (measured: ReadonlyMap<string, number>) => (row: RenderRow<Row>) =>
@@ -76,36 +71,32 @@ const oracle = (
   GridSnapshot<Row>,
   "rowIdByIndex" | "rowsStartIndex" | "rowsStartOffset" | "scrollHeight"
 > => {
-  const { rowCache, expandedDetail, measured, total } = ctx;
+  const { cache, expandedDetail, measured, total } = ctx;
   const h = heightOf(measured);
   const flatten = (rows: readonly Row[]) =>
     insertDetailRows(
       flattenRenderRows({ rows, expanded: new Set(), getRowId: (r: Row) => r.id }),
       new Set(expandedDetail),
     );
-  const loadedIds = new Set<string>();
-  rowCache.forEach(KEY, (_k, e) => e.rowIdByIndex?.forEach((id) => loadedIds.add(id)));
-  const known = computeTotalForScrollExtent({ precision: "exact", estimatedTotalCount: total });
-  const totalRows = known! + expandedDetail.filter((id) => loadedIds.has(id)).length;
+  const loadedIds = new Set(cache.blocks(KEY).flatMap((block) => block.ids));
+  const totalRows = total + expandedDetail.filter((id) => loadedIds.has(id)).length;
   let detailDelta = 0;
-  rowCache.forEach(KEY, (_k, e) => {
-    if (e.state !== "success") return;
-    const m = computeRenderRowMetrics(flatten(e.rows ?? []), h);
+  for (const block of cache.blocks(KEY)) {
+    const m = computeRenderRowMetrics(flatten(block.rows), h);
     detailDelta += m.totalHeight - m.heights.length * ROW_HEIGHT;
-  });
+  }
   const scrollHeight = Math.max(0, totalRows * ROW_HEIGHT + detailDelta);
   // Pixel window over the full projected height list (linear scan, independent of the Fenwick).
   const overrides = new Map<number, number>();
   let walkDelta = 0;
-  for (const entry of rowCache.entriesByStartIndex(KEY)) {
-    if (entry.state !== "success") continue;
-    const rr = flatten(entry.rows ?? []);
+  for (const entry of cache.blocks(KEY)) {
+    const rr = flatten(entry.rows);
     if (rr.length === 0) continue;
     rr.forEach((row, i) => {
       const height = h(row);
-      if (height !== ROW_HEIGHT) overrides.set(entry.startIndex + walkDelta + i, height);
+      if (height !== ROW_HEIGHT) overrides.set(entry.start + walkDelta + i, height);
     });
-    walkDelta += rr.length - entry.length;
+    walkDelta += rr.length - entry.rows.length;
   }
   const offsetOf = (i: number): number => {
     let top = i * ROW_HEIGHT;
@@ -129,21 +120,20 @@ const oracle = (
   let idxDelta = 0;
   let hDelta = 0;
   let startOffset = visible.firstIndex * ROW_HEIGHT;
-  for (const entry of rowCache.entriesByStartIndex(KEY)) {
-    if (entry.state !== "success") continue;
-    const rr = flatten(entry.rows ?? []);
+  for (const entry of cache.blocks(KEY)) {
+    const rr = flatten(entry.rows);
     if (rr.length === 0) continue;
-    const start = entry.startIndex + idxDelta;
-    const top = entry.startIndex * ROW_HEIGHT + hDelta;
+    const start = entry.start + idxDelta;
+    const top = entry.start * ROW_HEIGHT + hDelta;
     const m = computeRenderRowMetrics(rr, h);
     const end = start + rr.length - 1;
-    idxDelta += rr.length - entry.length;
-    hDelta += m.totalHeight - entry.length * ROW_HEIGHT;
+    idxDelta += rr.length - entry.rows.length;
+    hDelta += m.totalHeight - entry.rows.length * ROW_HEIGHT;
     if (end < cursor) continue;
     if (start > visible.lastIndex) break;
     if (start > cursor && ids.length === 0) startOffset = offsetOf(cursor);
     while (cursor < start) {
-      ids.push(`root#${cursor - (start - entry.startIndex)}`);
+      ids.push(`root#${cursor - (start - entry.start)}`);
       cursor += 1;
     }
     const offset = cursor - start;
@@ -166,27 +156,30 @@ const oracle = (
 };
 
 const makeProjection = (ctx: ReturnType<typeof setup>, snapRef: { current: GridSnapshot<Row> }) => {
-  const { rowCache, measured, total } = ctx;
+  const { measured, total } = ctx;
   const cache: BlockCacheView<Row> = {
-    entries: (k) => rowCache.entriesByStartIndex(k),
-    forEach: (k, cb) => rowCache.forEach(k, cb),
-    loadedRowCount: (k) => rowCache.loadedRowCount(k),
-    locate: () => [],
-    writeRow: () => false,
-    applyStructural: () => ({ invalidatedRangeKeys: [] }),
+    blocks: () => ctx.cache.blocks(KEY),
+    stateAt: (offset) =>
+      ctx.cache.stateOf({
+        queryKey: KEY,
+        scope: "root",
+        blockIndex: Math.floor(offset / BLOCK),
+      }),
+    locate: (rowId) => ctx.cache.locate(rowId),
+    row: (rowId) => ctx.cache.row(rowId),
+    writeRow: (rowId, row) => ctx.cache.writeRow(rowId, row),
   };
   const virtualizer = createVirtualizer({ rowHeight: ROW_HEIGHT, viewportHeight: 640 });
   const projection = createProjection<Row>({
     ctx: {
       capabilities: () => ({ totalCount: "exact", pinnedRows: false }) as AdapterCapabilities,
-      getRowId: (r) => r.id,
       events: createGridEventChannels<Row>(),
     },
     cache,
     query: { rowKey: () => KEY, isGrouped: () => false },
     fetch: {
-      plannerMode: "random-access",
-      totals: () => ({ estimated: total }),
+      totals: () => ({ known: total, reached: total }),
+      hasData: () => true,
       groupedTotal: () => undefined,
     },
     groups: {} as GroupedRows<Row>,
@@ -215,7 +208,6 @@ const makeProjection = (ctx: ReturnType<typeof setup>, snapRef: { current: GridS
     initialExpandedDetail: ctx.expandedDetail,
     isDestroyed: () => false,
   });
-  projection.refresh();
   return projection;
 };
 

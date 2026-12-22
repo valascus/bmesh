@@ -49,12 +49,7 @@ export interface ApplyStateDeps<TRow> {
   readonly groupTree: Pick<GroupTree<TRow>, "expansion" | "assign" | "changed" | "emitIfChanged">;
   readonly projection: Pick<
     LegacyProjection<TRow>,
-    | "expandedDetail"
-    | "assignExpandedDetail"
-    | "refresh"
-    | "republish"
-    | "pinnedTop"
-    | "pinnedBottom"
+    "expandedDetail" | "assignExpandedDetail" | "republish" | "pinnedTop" | "pinnedBottom"
   >;
   readonly selection: Pick<LegacySelectionStore<TRow>, "get" | "resolveRestored">;
   readonly store: {
@@ -298,7 +293,6 @@ export const createApplyState = <TRow>(
       groupTree.changed();
     }
     if (!stringArraysEqual(previousExpandedDetail, projection.expandedDetail())) {
-      projection.refresh();
       projection.republish();
       events.detailExpansionChange.emit({
         expandedDetail: projection.expandedDetail(),

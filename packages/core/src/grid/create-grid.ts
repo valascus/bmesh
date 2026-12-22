@@ -248,7 +248,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     projection: {
       scrollExtent: (snap, o) => projection.scrollExtent(snap, o),
       setAdapterPinned: (response) => projection.setAdapterPinned(response),
-      refresh: () => projection.refresh(),
+      settle: () => projection.settle(),
       republish: () => projection.republish(),
       row: (rowId) => projection.row(rowId),
     },
@@ -356,11 +356,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     isDestroyed,
     patchQueue: options.patchQueue,
     query,
-    cache: fetch.cache,
+    fetch,
     projection: {
-      updateRow: (rowId, row) => projection.updateRow(rowId, row),
       onRowDeleted: (rowId) => projection.onRowDeleted(rowId),
-      refreshDetail: () => projection.refresh(),
       republish: () => projection.republish(),
     },
     selection,
@@ -374,12 +372,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const resetData = (kind: ResetKind, opts: { fromApplyState?: boolean } = {}): void => {
     // Every data reset starts a new fetch epoch (INV-3): re-fetching afterwards is never a duplicate.
     diagnostics.bumpEpoch();
+    projection.reset(kind); // first: it holds the rows on screen
     fetch.reset(kind);
     viewport.reset();
+    if (kind === "query") live.queryChanged();
     // applyState keeps the live ledger (behaviour kept from before the extraction).
     if (!opts.fromApplyState) live.reset(kind);
     groupTree.reset(kind);
-    projection.reset(kind);
   };
 
   const ensureNotDestroyed = (): AdapterResult<void> | undefined =>

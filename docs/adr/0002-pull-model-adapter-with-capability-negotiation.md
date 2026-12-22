@@ -24,6 +24,8 @@ The planner is selected by the combination of pagination mode and total-count pr
 - `offset` + `totalCount: "none"` → incremental-window planner. Scrollbar represents the loaded window; load-more semantics.
 - `cursor` + any → incremental-window planner.
 
+Since 2026-12-22 both cases use the same block cache (ADR-0016). "Incremental" now only says how long the view is: as long as what was read, growing as the user nears its end.
+
 This prevents the grid from drawing a scrollbar against an extent it cannot honestly claim. An `offset`-paginated REST adapter without a count endpoint correctly falls into incremental-window mode.
 
 ### Approximate total clamp-on-reveal

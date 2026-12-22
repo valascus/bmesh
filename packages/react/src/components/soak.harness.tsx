@@ -1,0 +1,365 @@
+/**
+ * Soak in React: the same server and clock as packages/core/src/fetch/soak.harness.ts,
+ * with a mounted <BMesh>. After things go quiet the painted text, positions, ARIA and focus of every
+ * mounted row are compared with the server's truth.
+ */
+import { act, fireEvent, render } from "@testing-library/react";
+import { createGrid, type ColumnOverlay, type GridApi } from "@bmesh/core";
+import {
+  adapterOn,
+  Clock,
+  idStyle,
+  prng,
+  problems,
+  ROW,
+  Server,
+  truth,
+  VISIBLE,
+  type Config,
+  type Item,
+  type Req,
+} from "../../../core/src/fetch/soak.harness";
+import { BMesh } from "./bmesh";
+
+export interface ViewConfig extends Config {
+  readonly renderer: boolean;
+}
+const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+const COLUMNS = ["region", "account", "n", "v"] as const;
+const Bold = ({ rowId, api }: { rowId: string; api: GridApi<Item> }) => (
+  <b data-row={rowId}>{api.getFormattedCellValue(rowId, "v")}</b>
+);
+
+/** happy-dom has no layout: the scroller is 12 rows tall and 900 px wide. */
+export const stubLayout = (): (() => void) => {
+  idStyle.plain = true;
+  const { prototype } = HTMLElement;
+  const own = (["clientHeight", "clientWidth"] as const).map(
+    (name) => [name, Object.getOwnPropertyDescriptor(prototype, name)] as const,
+  );
+  for (const [name, size] of [
+    ["clientHeight", ROW * VISIBLE],
+    ["clientWidth", 900],
+  ] as const) {
+    Object.defineProperty(HTMLElement.prototype, name, {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains("bmesh-viewport") ? size : 0;
+      },
+    });
+  }
+  return () => {
+    idStyle.plain = false;
+    for (const [name, descriptor] of own) {
+      if (descriptor) Object.defineProperty(prototype, name, descriptor);
+      else delete (prototype as unknown as Record<string, unknown>)[name];
+    }
+  };
+};
+
+export const mountView = async (config: ViewConfig, server: Server, log: Req[] = []) => {
+  const clock = new Clock();
+  const rand = prng(99);
+  const net = {
+    delay: () => 5 + Math.floor(rand() * 200),
+    fate: () => "ok" as const,
+    lateRead: () => rand() < 0.5,
+    honoursAbort: () => rand() < 0.5,
+  };
+  const api: GridApi<Item> = createGrid<Item>({
+    adapter: adapterOn(server, config, clock, net, log),
+    getRowId: (r) => r.id,
+    scheduler: clock,
+    rowHeight: ROW,
+    prefetchRows: 20,
+    overscanRows: 5,
+    filterDebounceMs: 0,
+    initialViewport: { containerHeight: ROW * VISIBLE, rowHeight: ROW },
+    initialState: {
+      version: 3,
+      columns: { order: [], widths: {}, hidden: [], pinned: {} },
+      groupBy: config.groupBy.map((field) => ({ field })),
+      expandedGroups: [],
+      expandedDetail: [],
+      selection: { kind: "explicit", rowIds: [] },
+    } as never,
+    blockCache: { blockSize: config.blockSize, maxBlocks: config.maxBlocks },
+    ...(config.renderer
+      ? {
+          columns: [
+            {
+              id: "v",
+              renderCell: ({ rowId }: { rowId: string }) => <Bold rowId={rowId} api={api} />,
+            } as unknown as ColumnOverlay<Item>,
+          ],
+        }
+      : {}),
+  });
+  const view = render(<BMesh api={api} />);
+  const run = async (ms: number): Promise<void> => {
+    await act(async () => {
+      await clock.run(ms);
+    });
+  };
+  /** Also lets the column fill (120 ms on the real clock) happen. */
+  const rest = async (): Promise<void> => {
+    for (let i = 0; i < 40; i += 1) {
+      const sent = log.length;
+      await run(300);
+      if (sent === log.length && !log.some((r) => r.open)) break;
+    }
+    await act(() => wait(140));
+    await run(50);
+  };
+  await rest();
+  return { api, clock, server, log, run, rest, ...view };
+};
+export type View = Awaited<ReturnType<typeof mountView>>;
+
+const rowsIn = (container: HTMLElement): HTMLElement[] =>
+  [...container.querySelectorAll<HTMLElement>("[data-bmesh-row-id]")].filter(
+    (e) => e.closest(".bmesh-fit-probe") === null,
+  );
+
+/** What is wrong with the DOM of a view at rest. */
+export const domProblems = (view: View, loose = false): string[] => {
+  const { api, container, server } = view;
+  const out: string[] = [];
+  const snap = api.getSnapshot();
+  const want = new Map(truth(server, api).map((w) => [w.id, w]));
+  const grouped = (api.getState().groupBy ?? []).length > 0;
+  const mounted = rowsIn(container);
+  const ids = mounted.map((e) => e.getAttribute("data-bmesh-row-id")!);
+  if (new Set(ids).size !== ids.length) out.push("a row is mounted twice");
+  const expected = snap.rows.map((r) => r.rowId);
+  const missing = expected.filter((id) => !ids.includes(id));
+  if (missing.length > 0)
+    out.push(`not mounted: ${missing.slice(0, 4).join(",")} (${missing.length})`);
+  const extra = ids.filter((id) => !expected.includes(id));
+  if (extra.some((id) => id !== snap.focusedCell?.rowId)) out.push(`left over: ${extra.join(",")}`);
+  const layout = snap.columnLayout;
+  const columns = [...layout.visibleStart, ...layout.visibleMain, ...layout.visibleEnd].map(
+    (c) => c.id,
+  );
+  for (const element of mounted) {
+    const id = element.getAttribute("data-bmesh-row-id")!;
+    const index = api._displayRows().indexOf(id);
+    if (index === undefined) {
+      out.push(`${id}: mounted, not on display`);
+      continue;
+    }
+    const top = /translateY\((.*)px\)/.exec(
+      element.closest<HTMLElement>(".bmesh-row-positioner")!.style.transform,
+    )?.[1];
+    if (Number(top) !== index * ROW) out.push(`${id}: at ${top}px, index ${index}`);
+    if (Number(element.getAttribute("aria-rowindex")) !== index + 2)
+      out.push(`${id}: aria-rowindex ${element.getAttribute("aria-rowindex")}, index ${index}`);
+    const w = want.get(id);
+    if (w === undefined) {
+      if (!(loose && extra.includes(id))) out.push(`${id}: not on the server`);
+      continue;
+    }
+    if (grouped && !loose) {
+      const pos = `${element.getAttribute("aria-posinset")}/${element.getAttribute("aria-setsize")}`;
+      if (pos !== `${w.pos}/${w.size}`) out.push(`${id}: aria ${pos}, server ${w.pos}/${w.size}`);
+    }
+    if (w.kind === "group") {
+      if (element.getAttribute("aria-expanded") !== String(w.expanded))
+        out.push(`${id}: aria-expanded`);
+      if (!extra.includes(id) && !element.textContent!.includes(String(w.rowCount)))
+        out.push(`${id}: paints "${element.textContent}", count ${w.rowCount}`);
+      continue;
+    }
+    const cells = [...element.querySelectorAll<HTMLElement>('[role="gridcell"]')];
+    const shown = cells.map((c) => c.getAttribute("data-bmesh-column-id")!);
+    if (shown.join() !== columns.join())
+      out.push(`${id}: cells ${shown.join()}, layout ${columns.join()}`);
+    cells.forEach((cell, i) => {
+      const column = shown[i]!;
+      const { row } = w;
+      const value = row![column as "v" | "desk"];
+      const text = value === null ? "" : String(value);
+      // A retained row outside the window may be older than the last refresh.
+      if (cell.textContent !== text && !(loose && extra.includes(id)))
+        out.push(`${id}.${column}: paints "${cell.textContent}", server "${text}"`);
+      if (Number(cell.getAttribute("aria-colindex")) !== columns.indexOf(column) + 1)
+        out.push(`${id}.${column}: aria-colindex ${cell.getAttribute("aria-colindex")}`);
+      const width = `${layout.widths[column]}px`;
+      const own =
+        cell.style.inlineSize ||
+        cell.closest<HTMLElement>(".bmesh-cell-positioner")?.style.inlineSize;
+      if (own !== width) out.push(`${id}.${column}: width ${own}, layout ${width}`);
+    });
+  }
+  const stops = [...container.querySelectorAll('[tabindex="0"]')].filter((e) =>
+    e.closest('[role="grid"],[role="treegrid"]'),
+  );
+  if (stops.length !== 1) out.push(`${stops.length} tab stops`);
+  return out;
+};
+
+export const focusedRow = (): string | undefined =>
+  document.activeElement?.closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id") ??
+  undefined;
+
+export const viewSoak = async (config: ViewConfig, seed: number, steps: number) => {
+  const rand = prng(seed);
+  const int = (n: number): number => Math.floor(rand() * n);
+  const pick = <T,>(list: readonly T[]): T => list[int(list.length)]!;
+  const server = new Server(rand);
+  server.seed(config.rows, config.regions, config.accounts);
+  const view = await mountView(config, server);
+  const { api, container, run, rest } = view;
+  const trace: string[] = [];
+  let failure: string | undefined;
+  let silent = false;
+  let loose = false;
+  let hadFocus = false;
+  let lastKey = "";
+  const size = (): number => Math.max(1, api._displayRows().size());
+  const scrollTo = (index: number): void =>
+    void api.setViewport({ scrollTop: Math.max(0, Math.min(index, size() - VISIBLE)) * ROW });
+  const topRow = (): number => Math.floor(api.getSnapshot().viewport.scrollTop / ROW);
+  const viewNow = (): Item[] =>
+    server.view({
+      ...(api.getEffectiveFilter() ? { filter: api.getEffectiveFilter()! } : {}),
+      sort: api.getState().sort ?? [],
+    });
+  const ops: Record<string, () => void> = {
+    scroll: () => scrollTo(topRow() + int(30) - 12),
+    jump: () => scrollTo(int(size())),
+    toggle() {
+      const groups = api.getSnapshot().rows.filter((r) => r.kind === "group");
+      if (groups.length > 0) api.toggleGroup(pick(groups).rowId);
+    },
+    expandAll: () => void (config.groupBy.length > 0 && api.expandAllGroups()),
+    sort: () =>
+      void api.setSort(
+        rand() < 0.3
+          ? undefined
+          : [{ field: pick(["n", "account"]) as "n", direction: pick(["asc", "desc"]) }],
+      ),
+    filter: () =>
+      void api.setFilter(
+        rand() < 0.5
+          ? undefined
+          : { kind: "predicate", predicate: { field: "n", op: "gte", value: int(80) } },
+      ),
+    refresh: () => void api.refresh({ mode: pick(["revalidate", "revalidate", "reset"]) }),
+    invalidate: () => void api.invalidate("soak"),
+    drift() {
+      for (let i = 0; i < 6; i += 1) {
+        const j = int(server.rows.length);
+        if (rand() < 0.3) server.rows.splice(j, 1);
+        else if (rand() < 0.5)
+          server.rows.push(
+            server.make(rand() * server.rows.length, config.regions, config.accounts),
+          );
+        else server.rows[j] = { ...server.rows[j]!, v: int(1000) };
+      }
+      silent = loose = true;
+    },
+    pushUpdate() {
+      const visible = api.getSnapshot().rows.filter((r) => r.kind === "data");
+      if (visible.length === 0) return;
+      const { rowId } = pick(visible);
+      const j = server.rows.findIndex((r) => r.id === rowId);
+      if (j < 0) return;
+      const row = server.rows[j]!;
+      server.rows[j] = { ...row, v: int(1000) };
+      server.emit([
+        { kind: "cell-update", rowId, field: "v", value: server.rows[j]!.v, previousValue: row.v },
+      ]);
+    },
+    pushDelete() {
+      const now = viewNow();
+      const index = Math.min(now.length - 1, topRow() + int(12));
+      const row = now[index];
+      if (!row) return;
+      server.rows = server.rows.filter((r) => r.id !== row.id);
+      loose = true;
+      server.emit([{ kind: "row-delete", rowId: row.id, row, index }]);
+    },
+    order: () => void api.setColumnOrder([...COLUMNS].sort(() => rand() - 0.5)),
+    width: () => void api.setColumnWidth(pick(COLUMNS), 60 + int(200)),
+    hide: () => void api.setColumnVisibility(pick(["n", "region"]), rand() < 0.6),
+    pin: () => void api.setColumnPinning(pick(COLUMNS), pick(["start", "end", null, null])),
+    focus() {
+      const rows = rowsIn(container);
+      if (rows.length === 0) return;
+      const cells = [...pick(rows).querySelectorAll<HTMLElement>("[data-bmesh-column-id]")];
+      if (cells.length === 0) return;
+      pick(cells).focus();
+      hadFocus = true;
+    },
+    key() {
+      const active = document.activeElement;
+      if (!active || !container.contains(active)) return;
+      lastKey = pick([
+        "ArrowDown",
+        "ArrowDown",
+        "ArrowDown",
+        "ArrowUp",
+        "ArrowRight",
+        "PageDown",
+        "PageUp",
+        "End",
+      ]);
+      fireEvent.keyDown(active, { key: lastKey });
+      const scroller = container.querySelector<HTMLElement>(".bmesh-viewport")!;
+      fireEvent.scroll(scroller);
+    },
+  };
+  const names = [
+    ...Object.keys(ops),
+    "scroll",
+    "scroll",
+    "toggle",
+    "toggle",
+    "toggle",
+    "key",
+    "key",
+    "key",
+    "focus",
+    "pushDelete",
+  ];
+  const check = async (): Promise<void> => {
+    if (silent) {
+      act(() => void (rand() < 0.5 ? api.refresh() : api.invalidate("settle")));
+      silent = false;
+      trace.push("settle:refresh");
+    } else trace.push("settle");
+    await rest();
+    const found = [...problems(server, api, config, loose), ...domProblems(view, loose)];
+    const active = document.activeElement;
+    if (hadFocus && (active === null || active === document.body))
+      found.push("focus fell to <body>");
+    const focused = api.getSnapshot().focusedCell?.rowId;
+    if (hadFocus && focusedRow() !== undefined && focused !== undefined && focused !== focusedRow())
+      found.push(`DOM focus on ${focusedRow()}, grid says ${focused}`);
+    if (found.length > 0) failure = `${found.slice(0, 5).join(" | ")} (${found.length})`;
+  };
+  let step = 0;
+  for (; step < steps && failure === undefined; step += 1) {
+    const name = pick(names);
+    trace.push(`${name}@${topRow()}`);
+    try {
+      act(() => ops[name]!());
+      if (name === "key") trace.push(lastKey);
+    } catch (error) {
+      failure = `threw in ${name}: ${String(error)}`;
+    }
+    if (name === "refresh" && !silent && api.getSnapshot().viewport.scrollTop === 0)
+      loose ||= false;
+    await run(rand() < 0.4 ? 0 : int(300));
+    trace.push(
+      `${view.clock.t}[${focusedRow() ?? "-"}/${api.getSnapshot().focusedCell?.rowId ?? "-"}]`,
+    );
+    if (rand() < 0.15) await check();
+  }
+  if (failure === undefined) await check();
+  view.unmount();
+  api.destroy();
+  return { failure, step, trace: trace.slice(-40).join(" "), requests: view.log.length };
+};
