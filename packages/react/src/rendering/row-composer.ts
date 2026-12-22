@@ -59,9 +59,8 @@ const applyCell = (cell: HTMLElement, state: RowState | undefined): void => {
   setAttr(cell, "aria-selected", ranged || (focused && state?.selected) ? "true" : undefined);
   // `aria-current` belongs to the open row only (§8.17); the focus controller owns `tabIndex=0`.
   setAttr(cell, "data-bmesh-focused", focused ? "true" : undefined);
-  if (focused) {
-    if (!cell.hasAttribute("tabindex")) cell.tabIndex = -1;
-  } else if (cell.tabIndex === 0 && cell.ownerDocument.activeElement !== cell) {
+  const { activeElement } = cell.ownerDocument;
+  if (focused ? !cell.hasAttribute("tabindex") : cell.tabIndex === 0 && activeElement !== cell) {
     cell.tabIndex = -1;
   }
 };
@@ -116,8 +115,8 @@ export const createRowComposer = (
       setAttr(row, "aria-posinset", aria.posInSet?.toString());
       setAttr(row, "aria-setsize", aria.setSize?.toString());
       setAttr(row, "aria-expanded", aria.expanded?.toString());
-      const parityIndex = aria.displayIndex ?? aria.rowIndex;
-      setAttr(row, "data-bmesh-row-parity", parityIndex % 2 === 0 ? "even" : "odd");
+      const isOdd = (aria.displayIndex ?? aria.rowIndex) % 2;
+      setAttr(row, "data-bmesh-row-parity", isOdd ? "odd" : "even");
     }
     if (ownedHighlights !== next.highlights) {
       // App classes may change the row's font: its cells keep their overflow clip (cell-fit.ts).
@@ -125,7 +124,8 @@ export const createRowComposer = (
       for (const className of ownedHighlights) {
         if (!next.highlights.includes(className)) row.classList.remove(className);
       }
-      row.classList.add(...next.highlights);
+      // One by one: `add()` without a class would still write the attribute.
+      for (const className of next.highlights) row.classList.add(className);
       ownedHighlights = next.highlights;
     }
     if (previous !== next) applyCells(row, previous, next);
