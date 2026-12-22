@@ -754,13 +754,17 @@ export const createFetchScheduler = <TRow>(
       patch.kind === "row-delete"
         ? patch.index < (total ?? view.reached)
         : patch.kind === "row-insert" && (total !== undefined || patch.index <= view.reached);
-    if (edit.total !== 0 && counted) {
+    if (edit.total !== 0 && counted && hasData()) {
       shiftExtent(view, edit.total, flights.stamp(), edit.block !== undefined);
+    } else if (edit.total === 0 && patch.kind !== "row-move" && view.end !== undefined) {
+      // An answer brought the change already. It may have been a full page, which tells no new end.
+      shiftExtent(view, 0, view.asOf, false);
     }
     blockCache.recheck();
     const range = patchedRange(patch);
     const from = Math.min(range.from, edit.at ?? Infinity);
-    const to = Math.max(range.to, edit.at ?? 0);
+    // A cursor block starts where the one before it ended, so all that follow moved with it.
+    const to = isCursor() ? Infinity : Math.max(range.to, edit.at ?? 0);
     const bs = geometry.blockSize;
     const fromBlock = Math.floor(from / bs);
     const toBlock = Math.floor(to / bs);
@@ -1096,7 +1100,8 @@ export const createFetchScheduler = <TRow>(
     publishGroupedAfter(grouped().plan(reason, retry));
   };
 
-  const hasData = (): boolean => knownTotal(query.rowKey()) === 0 || cache.blocks().length > 0;
+  /** The view has had an answer, even if none of its rows are in the window (E-24). */
+  const hasData = (): boolean => (views.get(query.rowKey())?.asOf ?? 0) > 0;
 
   /** No new fetches: project the cached visible range so the snapshot is up to date. */
   const publishCached = (snap: GridSnapshot<TRow>, viewKey: string): void => {

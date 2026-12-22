@@ -209,7 +209,7 @@ export interface FetchScheduler<TRow> extends Resettable {
   ): { request: TrackedRequest; result: Promise<GetRowsResult<TRow>> };
   /** Rows of the flat view: `known` once the end is known or estimated, `reached` so far. */
   totals(): { readonly known: number | undefined; readonly reached: number };
-  /** False until the flat view has its first answer (or cached rows). */
+  /** False until the flat view has its first answer. */
   hasData(): boolean;
   /**
    * A value patch of a flat view. Requests on their way may bring the row as it was before, so
