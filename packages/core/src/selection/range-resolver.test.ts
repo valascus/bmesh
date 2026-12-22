@@ -192,6 +192,14 @@ describe("resolveRange in a flat view", () => {
     expect(t.picked()).toEqual(["r3", "r805"]);
   });
 
+  it("T-RR-05 a row that was ticked before it was loaded is an anchor once it is on display", async () => {
+    const t = await setup();
+    t.grid.selectRows(["r803"]);
+    await t.jump(800);
+    await t.range("r805");
+    expect(t.picked()).toEqual(span(803, 805));
+  });
+
   it("T-RR-06 without `getRowIds` the rows themselves are read (D-12)", async () => {
     const t = await setup({}, ({ getRowIds: _none, ...rest }) => rest);
     t.grid.selectRows(["r3"]);

@@ -20,6 +20,8 @@ import type { LivePatch, PatchObserver } from "../live/patch";
 import { toggleGroupSelection } from "../selection/group-selection";
 import { materialiseSelection } from "../selection/materialise";
 import { Sel, type SelectionPolicy } from "../selection/sel";
+import { selectRange } from "../selection/range-resolver";
+import { itemsOf } from "./short-page";
 import { malformed, SelectionOracle, type SavedModel } from "../selection/selection-oracle.harness";
 import { scopedSelection } from "../selection/selection-store";
 import { getSelectionSummary } from "../selection/selection-summary";
@@ -445,6 +447,12 @@ export const adapterOn = (
       : {}),
     ...(config.counts
       ? {
+          getRowIds: ({ query, range, signal }) =>
+            ask(query, "ids", range, signal, { kind: "aux", op: "resolve-range" }, (short) =>
+              itemsOf(respond({ ...query, groupBy: [] }, [], range, short)).map(
+                (row) => (row as Item).id,
+              ),
+            ),
           countSelection: ({ filter, signal }) => service(signal, () => selected(filter).length),
           summariseSelection: ({ filter, signal }) =>
             service(signal, () => {
@@ -794,6 +802,26 @@ export const soak = async (
   const scrollTo = (index: number): void =>
     void grid.setViewport({ scrollTop: Math.max(0, Math.min(index, size() - VISIBLE)) * ROW });
   const topRow = (): number => Math.floor(grid.getSnapshot().viewport.scrollTop / ROW);
+  /** The last row that was ticked, and the query of that time. */
+  let anchored: { readonly id: string; readonly query: string } | undefined;
+  /** The Shift-range on its way. */
+  let ranging:
+    | {
+        readonly target: string;
+        readonly on: boolean;
+        readonly limit: number;
+        readonly between: readonly Want[];
+        readonly shown: ReadonlySet<string>;
+        readonly inSync: boolean;
+        readonly from: string | undefined;
+        readonly rows: ReadonlyMap<string, Item>;
+      }
+    | undefined;
+  const queryText = (): string => {
+    const { sort, groupBy } = grid.getState();
+    const groups = (groupBy ?? []).map((g) => [g.field, g.direction ?? "asc"]);
+    return JSON.stringify([grid.getEffectiveFilter() ?? null, sort ?? [], groups]);
+  };
   const viewNow = (): Item[] =>
     server.view({
       ...(grid.getEffectiveFilter() ? { filter: grid.getEffectiveFilter()! } : {}),
@@ -1088,7 +1116,63 @@ export const soak = async (
       trace.push(`  ${ids.join()} on${replace ? ", nothing else" : ""}`);
       if (replace) oracle.reset();
       ids.forEach((id, i) => oracle.row(id, true, paths[i]));
+      ranging = undefined;
       grid.selectRows(ids, { replace });
+      if (ids.length > 0) anchored = { id: ids.at(-1)!, query: queryText() };
+    },
+    /** Shift+click: from the last row that was ticked, or from one that is ticked first. */
+    tickRange() {
+      const rows = grid.getSnapshot().rows.filter((row) => row.kind === "data");
+      if (rows.length === 0) return;
+      const target = pick(rows).rowId;
+      const from = grid.getSnapshot().selectionAnchorId;
+      if (from === undefined) return;
+      const limit = rand() < 0.15 ? 1 + int(12) : 1000;
+      const all = truth(server, grid);
+      const list = all.filter((w) => w.kind === "data");
+      const [a, b] = [from, target].map((id) => list.findIndex((w) => w.id === id)) as [
+        number,
+        number,
+      ];
+      const between =
+        a < 0 || b < 0 ? [] : a <= b ? list.slice(a, b + 1) : list.slice(b, a + 1).reverse();
+      // What the grid shows between the two, by its own index.
+      const display = grid._displayRows();
+      const [x, y] = [display.indexOf(from), display.indexOf(target)];
+      const shown = new Set(
+        x === undefined || y === undefined
+          ? []
+          : grid.getLoadedRowIds().filter((id) => {
+              const at = display.indexOf(id);
+              return at !== undefined && at >= Math.min(x, y) && at <= Math.max(x, y);
+            }),
+      );
+      const loaded = new Set(grid.getLoadedRowIds());
+      const inBetween = new Set(between.map((w) => w.id));
+      // The grid may be behind the server: then its display is what the user sees.
+      const place = (id: string): number => all.findIndex((w) => w.id === id);
+      const inSync =
+        between.length > 0 &&
+        [...shown].every(
+          (id) => Math.abs(place(id) - place(from)) === Math.abs(display.indexOf(id)! - x!),
+        ) &&
+        [...shown].every((id) => inBetween.has(id)) &&
+        between.every((w) => shown.has(w.id) || !loaded.has(w.id));
+      const on = oracle.policy.rangeMode === "replace-layer" || !grid.isRowSelected(target);
+      ranging = {
+        target,
+        on,
+        limit,
+        between,
+        shown,
+        inSync,
+        from: anchored?.id === from && anchored.query === queryText() ? from : undefined,
+        rows: new Map(server.rows.map((row) => [row.id, row])),
+      };
+      trace.push(
+        `  ${from} to ${target} ${on ? "on" : "off"}, ${between.length} rows, ${shown.size} shown`,
+      );
+      void selectRange(grid, target, { limit });
     },
     tickGroup() {
       const groups = grid.getSnapshot().rows.filter((row) => row.kind === "group");
@@ -1097,6 +1181,7 @@ export const soak = async (
       const mode = pick(["all", "none"] as const);
       oracle.believe(grid);
       if (!toggleGroupSelection(grid, rowId, mode).ok) return;
+      ranging = undefined;
       trace.push(`  ${rowId} ${mode}`);
       oracle.group(
         group.path.map((p) => p.key as string | null),
@@ -1104,10 +1189,12 @@ export const soak = async (
       );
     },
     selectAll() {
+      ranging = undefined;
       grid.selectAllMatching();
       oracle.reset(true);
     },
     clearSelection() {
+      ranging = undefined;
       grid.clearSelection();
       oracle.reset();
     },
@@ -1272,13 +1359,77 @@ export const soak = async (
     const row = grid.getRow(id);
     return row && SelectionOracle.pathOf(row, groupByNow());
   };
+  /** The end of a Shift-range, against the rows that were between its ends when it was made. */
+  grid.events.rangeSelect.subscribe(({ rowId, result }) => {
+    const was = ranging;
+    ranging = undefined;
+    if (!was || was.target !== rowId) {
+      fail(`a range to ${rowId} landed late`);
+      return;
+    }
+    const now = new Map(server.rows.map((row) => [row.id, row]));
+    const changed = (id: string): boolean => now.get(id) !== was.rows.get(id);
+    const still = now.size === was.rows.size && ![...now.keys()].some(changed);
+    trace.push(
+      `  ${clock.t} range from ${was.from ?? "nothing"} to ${rowId}: ${result.status}${result.status === "ok" ? ` ${result.count}${result.reason ?? ""}` : ""}`,
+    );
+    const pathThen = (id: string) =>
+      pathOf(id) ??
+      (was.rows.has(id) ? SelectionOracle.pathOf(was.rows.get(id)!, groupByNow()) : undefined);
+    if (result.status === "error") {
+      // Nothing changed on the server, and the grid showed what it has: no reason to give up.
+      if (result.error.kind === "adapter" && still && was.inSync)
+        fail(`range to ${rowId}: ${result.error.message}`);
+      return;
+    }
+    if (result.status === "stale-anchor") {
+      // One that is not loaded any more may have moved since it was.
+      if (was.from !== undefined && was.shown.has(was.from) && was.inSync && still)
+        fail(`anchor ${was.from} called stale`);
+      oracle.row(rowId, was.on, pathThen(rowId));
+      oracle.layer = undefined;
+      anchored = { id: rowId, query: queryText() };
+      return;
+    }
+    if (was.from === undefined) fail(`a range from a stale anchor to ${rowId}`);
+    const got = result.ids.map((ref) => ref.id);
+    const gone = (id: string): boolean => !now.has(id);
+    const want = was.between.map((w) => w.id);
+    if (was.inSync) {
+      const allowed = new Set(want);
+      const strays = got.filter((id) => !allowed.has(id));
+      if (strays.length > 0) fail(`range to ${rowId} selected ${strays.join()}, not between`);
+      const nearest = result.capped ? want.slice(0, got.length) : want;
+      if (still && got.length !== nearest.length)
+        fail(`range to ${rowId}: ${got.length} of ${nearest.length} rows`);
+      const missed = nearest.filter((id) => !got.includes(id) && !changed(id));
+      if (missed.length > 0 && (still || !result.capped))
+        fail(`range to ${rowId} missed ${missed.join()}`);
+    } else {
+      const missed = [...was.shown].filter((id) => !got.includes(id) && !gone(id));
+      // A deleted row may have come back since.
+      if (!result.capped && missed.some((id) => !changed(id)))
+        fail(`range to ${rowId} missed ${missed.join()}, on display`);
+    }
+    if (got.length > was.limit) fail(`range of ${got.length}, limit ${was.limit}`);
+    if (new Set(got).size !== got.length) fail("a range has a row twice");
+    oracle.range(
+      was.from!,
+      got.map((id) => [id, pathThen(id)] as const),
+      was.on,
+    );
+    if (oracle.policy.rangeMode === "toggle-to-target")
+      anchored = { id: rowId, query: queryText() };
+  });
   const tickRow = (id: string): void => {
     const sent = log.length;
     const on = !grid.isRowSelected(id);
     trace.push(`  ${id} ${on ? "on" : "off"} in ${pathOf(id)?.join("/")}`);
     oracle.row(id, on, pathOf(id));
+    ranging = undefined;
     if (on) grid.selectRows([id]);
     else grid.deselectRows([id]);
+    anchored = { id, query: queryText() };
     if (log.length !== sent) fail("a row toggle sent a request");
   };
   const weights: [string, number][] = [
@@ -1324,6 +1475,7 @@ export const soak = async (
           ["materialise", 1],
           ...(config.lines ? [["tickLine", 3] as [string, number]] : []),
           ["tickMany", 4],
+          ["tickRange", 9],
           ["tickGroup", 8],
           ["selectAll", 3],
           ["clearSelection", 1],
@@ -1468,6 +1620,7 @@ export const soak = async (
   };
 
   let done = 0;
+  let lastQuery = queryText();
   await clock.run(int(200), always);
   for (; done < steps && !failure; done += 1) {
     const name = next();
@@ -1480,6 +1633,8 @@ export const soak = async (
     } catch (error) {
       fail(`threw in ${name}: ${String(error)}`);
     }
+    if (queryText() !== lastQuery) oracle.commit();
+    lastQuery = queryText();
     await clock.run(rand() < 0.3 ? 0 : int(rand() < 0.5 ? 40 : 400), always);
     if (rand() < 0.15) await check();
   }

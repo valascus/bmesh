@@ -94,6 +94,24 @@ describe("useSelectionBanner", () => {
     api.destroy();
   });
 
+  it("T-SL-68 after a row was unticked it says how many, not that all are selected", async () => {
+    const api = makeGrid(makeAdapter());
+    api.setGroupBy([]);
+    await settle();
+    act(() => {
+      api.selectAllMatching();
+      api.deselectRows(["r3"]);
+    });
+    const { result } = renderHook(() => useSelectionBanner(api));
+    expect(result.current).toMatchObject({
+      visible: true,
+      isAllMatching: false,
+      selectedCount: 39,
+      selectedCountPrecision: "exact",
+    });
+    api.destroy();
+  });
+
   it("T-SL-66 a ticked group that the server does not count has no number", async () => {
     const api = makeGrid(makeAdapter(false));
     await settle();

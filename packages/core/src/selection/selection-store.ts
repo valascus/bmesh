@@ -197,8 +197,8 @@ const createSelectionStore = <TRow>(
   let owed: readonly SelectionDroppedPart[] = [];
   let retryMs = 0;
   let cancelTimer: (() => void) | undefined;
-  /** Where the Shift anchor was when it was set, and the query of that time. */
-  let anchored: Omit<RangeEndpoint, "rowId"> | undefined;
+  /** The query of the time when the Shift anchor was set, and where its row was, if it was loaded. */
+  let anchored: { readonly queryKey: string; readonly slot: ReturnType<typeof slotOf> } | undefined;
   /** The Shift-range being resolved. */
   let range:
     | { readonly abort: AbortController; readonly heard: RangeRun<TRow>["heard"] }
@@ -336,6 +336,9 @@ const createSelectionStore = <TRow>(
       ? { scope: ROOT_PATH_KEY, offset: at.block.start + at.index }
       : undefined;
   };
+  const setAnchor = (id: string): void => {
+    anchored = { queryKey: query.rowKey(), slot: slotOf(id) };
+  };
   const endpoint = (rowId: string): RangeEndpoint | undefined => {
     const slot = slotOf(rowId);
     return slot && { rowId, queryKey: query.rowKey(), ...slot };
@@ -363,7 +366,7 @@ const createSelectionStore = <TRow>(
           .filter(({ id }) => isRow(id))
           // A row that was heard of may be in another group by now.
           .map(({ id, parent }) => ({ id, parent: pathOf(id) ?? (heard.has(id) ? null : parent) }));
-        if (next !== from?.rowId) anchored = endpoint(next!);
+        if (next !== from?.rowId) setAnchor(next!);
         const input = {
           anchorId: from?.rowId ?? next!,
           anchorQueryKey: query.rowKey(),
@@ -530,7 +533,7 @@ const createSelectionStore = <TRow>(
     const refs = ids.map((id) => ({ id, parent: pathOf(id) }));
     const from = o.replace ? none() : get();
     const anchorId = o.anchorId ?? given.at(-1);
-    anchored = anchorId === undefined ? undefined : endpoint(anchorId);
+    if (anchorId !== undefined) setAnchor(anchorId);
     const changed = refs.filter(({ id, parent }) => isSelected(from, id, parent) !== on).length;
     const added = on ? changed : -changed;
     write(
@@ -804,9 +807,8 @@ const createSelectionStore = <TRow>(
     endpoint,
     anchor() {
       const { selectionAnchorId: rowId } = store.getSnapshot();
-      return rowId === undefined || !anchored
-        ? undefined
-        : { rowId, ...anchored, ...slotOf(rowId) };
+      const slot = rowId === undefined ? undefined : (slotOf(rowId) ?? anchored?.slot);
+      return slot && anchored && { rowId: rowId!, queryKey: anchored.queryKey, ...slot };
     },
     startRange,
     prune(missing, since) {

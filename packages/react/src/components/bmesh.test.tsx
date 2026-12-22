@@ -75,6 +75,7 @@ const makeApi = (): GridApi<Row> => {
       scroll: { subscribe: () => () => {} },
       selectionChange: { subscribe: () => () => {} },
       selectionNarrowed: { subscribe: () => () => {} },
+      rangeSelect: { subscribe: () => () => {} },
       cellRangesChange: { subscribe: () => () => {} },
       sortChange: { subscribe: () => () => {} },
       diagnostic: { subscribe: () => () => {} },

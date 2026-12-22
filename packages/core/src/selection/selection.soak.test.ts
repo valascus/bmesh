@@ -29,6 +29,18 @@ const two: Config = { ...base, groupBy: ["region", "account"] };
 export const configs: Record<string, Config> = {
   "flat, narrow": base,
   "flat, follow": { ...base, select: Sel.policies.itemsPage },
+  "flat, replace-layer": { ...base, select: { rangeMode: "replace-layer" } },
+  "flat, replace-layer, no row ids": {
+    ...base,
+    select: { rangeMode: "replace-layer" },
+    counts: false,
+  },
+  "two levels, replace-layer": { ...two, select: Sel.policies.financePane },
+  "two levels, replace-layer, scoped getRows": {
+    ...two,
+    select: Sel.policies.financePane,
+    native: false,
+  },
   "flat, clear": { ...base, select: { onQueryChange: "clear" } },
   "flat, clear if described": { ...base, select: { onQueryChange: "clear-if-described" } },
   "flat, follow, no server count": {

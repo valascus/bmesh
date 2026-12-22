@@ -1,8 +1,14 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { toggleGroupSelection } from "@bmesh/core";
+import {
+  createGrid,
+  scopedSelection,
+  selectRange,
+  toggleGroupSelection,
+  type Adapter,
+} from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
-import { makeAdapter, makeGrid, settle } from "./test-grouped-grid";
+import { getRowId, makeAdapter, makeGrid, settle, type Row } from "./test-grouped-grid";
 
 afterEach(() => cleanup());
 
@@ -32,6 +38,58 @@ describe("what is announced about the selection", () => {
     });
     await settle(400);
     expect(said(container)).toContain("About 39 rows selected");
+    api.destroy();
+  });
+
+  it("T-RR-04 a range that was cut at the limit is announced with its count (E-62)", async () => {
+    const api = makeGrid(makeAdapter());
+    api.setGroupBy([]);
+    const { container } = render(<BMesh api={api} />);
+    await settle();
+    act(() => {
+      api.selectRows(["r3"]);
+      void selectRange(api, "r9", { limit: 4 });
+    });
+    await settle(400);
+    expect(said(container)).toContain("4 rows selected. The range was limited to 4 rows");
+    api.destroy();
+  });
+
+  it("T-RR-02 a range that has to be read shows it at once, and a failure is said", async () => {
+    const inner = makeAdapter();
+    let fail = (): void => {};
+    const adapter: Adapter<Row> = {
+      ...inner,
+      getRowIds: () =>
+        new Promise((resolve) => {
+          fail = () => resolve({ ok: false, error: { kind: "network", message: "down" } });
+        }),
+    };
+    const api = createGrid<Row>({
+      adapter,
+      getRowId,
+      selection: scopedSelection(),
+      blockCache: { blockSize: 5 },
+      maxRowsPerRequest: 5,
+      prefetchRows: 0,
+      overscanRows: 0,
+      initialViewport: { containerHeight: 80, rowHeight: 40 },
+    });
+    const { container } = render(<BMesh api={api} />);
+    await settle();
+    act(() => void api.selectRows(["r0"]));
+    act(() => void api.setViewport({ scrollTop: 40 * 30, containerHeight: 80 }));
+    await settle(200);
+    const grid = container.querySelector("[data-bmesh-part=grid]")!;
+    act(() => void selectRange(api, "r30"));
+    expect(api.getSnapshot().rangeResolving).toBe(true);
+    expect(grid.getAttribute("aria-busy")).toBe("true");
+    expect(grid.hasAttribute("data-bmesh-ranging")).toBe(true);
+    await act(async () => fail());
+    await settle(400);
+    expect(grid.hasAttribute("data-bmesh-ranging")).toBe(false);
+    expect(said(container)).toContain("The range was not selected. Try again.");
+    expect([...api.getSelection().include.keys()]).toEqual(["r0"]);
     api.destroy();
   });
 

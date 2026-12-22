@@ -63,7 +63,29 @@ export class SelectionOracle {
   /** `path`: the group the row was in; undefined when the grid cannot know it. */
   ids = new Map<string, { on: boolean; path: Path | undefined }>();
 
+  /** The last Shift-range under `replace-layer`: what its rows were before it. */
+  layer:
+    | { anchor: string; prior: Map<string, { on: boolean; path: Path | undefined } | undefined> }
+    | undefined;
+
   constructor(readonly policy: SelectionPolicy) {}
+
+  /** §8.4.4: under `replace-layer` the last range from the same anchor is undone first. */
+  range(anchor: string, rows: readonly (readonly [string, Path | undefined])[], on: boolean): void {
+    if (this.policy.rangeMode === "toggle-to-target") {
+      for (const [id, path] of rows) this.row(id, on, path);
+      return;
+    }
+    if (this.layer && this.layer.anchor === anchor) {
+      for (const [id, own] of this.layer.prior) {
+        if (own) this.ids.set(id, own);
+        else this.ids.delete(id);
+      }
+    }
+    const prior = new Map(rows.map(([id]) => [id, this.ids.get(id)]));
+    for (const [id, path] of rows) this.row(id, on, path);
+    this.layer = { anchor, prior };
+  }
 
   static pathOf(row: Item, groupBy: readonly string[]): Path {
     return groupBy.map((field) => row[field as "region"]);
@@ -80,16 +102,19 @@ export class SelectionOracle {
     return inView && this.groupMode(SelectionOracle.pathOf(row, groupBy));
   }
   reset(base = false): void {
+    this.layer = undefined;
     this.base = base;
     this.groups = [];
     this.ids.clear();
   }
   row(id: string, on: boolean, path: Path | undefined): void {
+    this.layer = undefined;
     this.ids.delete(id);
     const unknown = path === undefined && this.groups.length > 0;
     if (unknown || this.groupMode(path ?? []) !== on) this.ids.set(id, { on, path });
   }
   group(path: Path, on: boolean): void {
+    this.layer = undefined;
     this.groups = this.groups.filter((g) => !covers(path, g.path));
     for (const [id, own] of this.ids) if (own.path && covers(path, own.path)) this.ids.delete(id);
     if (this.groupMode(path) !== on) this.groups.push({ path, on });
@@ -108,11 +133,16 @@ export class SelectionOracle {
   }
   /** `same`: the query is the one it was saved under; otherwise only the ticked rows are certain. */
   restore(saved: SavedModel, same: boolean, server: Server, groupBy: readonly string[]): void {
+    this.layer = undefined;
     this.base = saved.base;
     this.groups = [...saved.groups];
     this.ids = new Map(saved.ids.map(([id, on]) => [id, { on, path: undefined }]));
     if (!same && (this.base || this.groups.length > 0)) this.narrow();
     this.repath(server, groupBy);
+  }
+  /** The query changed: the range stays as it is. */
+  commit(): void {
+    this.layer = undefined;
   }
   private repath(server: Server, groupBy: readonly string[]): void {
     const rows = new Map(server.rows.map((row) => [row.id, row]));
