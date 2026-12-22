@@ -88,7 +88,10 @@ export const createLiveController = <TRow>(
     const placeOf = (rowId: string) => {
       const at = fetch.cache?.locate(rowId).at(-1);
       const place = at && at.block.start + at.index;
-      const now = place === undefined ? undefined : (ctx.deferred?.placeNow(rowId, place) ?? place);
+      const now =
+        place === undefined
+          ? undefined
+          : (ctx.deferred?.placeNow(rowId, place, at!.block) ?? place);
       return now === undefined || now < 0 ? undefined : { place: now, block: at!.block };
     };
     if (query.isGrouped() || !contradicts(patches, placeOf)) return;

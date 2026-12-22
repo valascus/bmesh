@@ -470,6 +470,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     rows: projection.api,
     marks: storeApi.api,
     groups: groupTree,
+    retained,
   });
   ctx.deferred = deferred;
 

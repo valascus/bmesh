@@ -86,7 +86,10 @@ export interface DeferredLiveDeps<TRow> {
     update(updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
   };
   readonly fetch: {
-    readonly blockCache: Pick<BlockCacheCore<TRow>, "blocks" | "currentKey" | "locate" | "row">;
+    readonly blockCache: Pick<
+      BlockCacheCore<TRow>,
+      "blocks" | "currentKey" | "get" | "locate" | "remove" | "row"
+    >;
     hasData(): boolean;
     totals(): { readonly known: number | undefined };
     /** The next issue number of requests and patches. */
@@ -101,6 +104,8 @@ export interface DeferredLiveDeps<TRow> {
     highlight(rowIds: readonly string[], className: string): void;
     clearHighlight(className: string, rowIds: readonly string[]): void;
   };
+  /** INV-8: rows whose block is never evicted. */
+  retained(rowId: string): boolean;
   readonly groups: Pick<GroupTreeController<TRow>, "group" | "hasRoot" | "isListed" | "tree">;
 }
 
@@ -124,8 +129,8 @@ export interface DeferredLive<TRow> {
   active(): boolean;
   /** Live changes that come now wait. */
   waits(): boolean;
-  /** Where the server has a loaded row by the log; -1 when the log has the row itself. */
-  placeNow(rowId: string, place: number): number;
+  /** Where the server has a loaded row by the log; -1 when that does not tell. */
+  placeNow(rowId: string, place: number, block: Pick<Block<unknown>, "state">): number;
   /** Takes what the adapter pushed; false when it is to be applied at once. */
   patches(patches: readonly LivePatch<TRow>[]): boolean;
   invalidated(): boolean;

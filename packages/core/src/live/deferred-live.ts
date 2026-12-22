@@ -116,7 +116,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   let failed = false;
   /** Another query, or a start: it is read once nothing is on its way any more. */
   let opening = false;
-  /** Blocks that hold rows of the list on screen, although they are to be read again. */
+  /** Blocks with rows of the list on screen. Others were left by a refresh: they have older rows. */
   let exact = new WeakSet<object>();
   /** What the pages of the refresh told: they have to be of one state of the server. */
   let told = new Map<string, { count: number | undefined; readonly places: Map<string, number> }>();
@@ -164,6 +164,10 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   /** The block holds rows of the list on screen. */
   const isOwn = (block: Pick<Block<unknown>, "state">): boolean =>
     block.state === "ready" || exact.has(block);
+  /** A refresh has landed: what it read is the list. */
+  const renewList = (): void => {
+    exact = new WeakSet(viewBlocks().filter(({ state }) => state === "ready"));
+  };
   const viewBlocks = (): readonly Block<unknown>[] => {
     const blocks = blocksNow();
     return blocks.blocks(blocks.currentKey() ?? "");
@@ -271,9 +275,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     waiting.since ??= Date.now();
     certain = newer = opening = false;
     // Some pages landed (a cursor walk): the loaded rows are not of one list any more.
-    if (viewBlocks().some((block) => block.state === "ready" && !exact.has(block))) {
-      exact = new WeakSet();
-    }
+    if (viewBlocks().some((block) => block.state === "ready" && !exact.has(block))) renewList();
   };
   /** Another query, or a start: what waits goes when the rows have been read, not before. */
   const open = (): void => {
@@ -295,7 +297,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   };
 
   /** The blocks of the view, flat or grouped. */
-  const blocksNow = (): Pick<BlockCacheCore<unknown>, "blocks" | "currentKey" | "locate"> =>
+  const blocksNow = (): Pick<BlockCacheCore<unknown>, "blocks" | "currentKey" | "get" | "locate"> =>
     query.isGrouped() ? deps.groups.tree().cache : fetch.blockCache;
   /** How many items the list of `scope` has on screen, when the server counts exactly. */
   const sizeOf = (scope: string): number | undefined => {
@@ -339,7 +341,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const queryKey = blockCache.currentKey();
     const copy = blockCache
       .locate(getRowId(row))
-      .find(({ block }) => block.key.queryKey === queryKey);
+      .find(({ block }) => block.key.queryKey === queryKey && isOwn(block));
     const loaded = copy?.block.rows[copy.index];
     if (loaded === undefined || sameRow(loaded, row)) return row;
     readAgain("marked");
@@ -568,7 +570,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         bandsHeld ||= !deepValueEquals(bands, own);
       } else if (scope === "root") bands = own;
       const total = value.kind === "flat" ? shown : value.totalCount;
-      return ok({
+      const page = {
         ...rest,
         ...(scope === "root" ? bands : own),
         ...(total !== undefined && { totalCount: total }),
@@ -580,7 +582,15 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
               }),
             }
           : { groups: value.groups.map((group) => groupInList(group, readAt)) }),
-      } as GetRowsResponse<TRow>);
+      } as GetRowsResponse<TRow>;
+      if (!taken) {
+        // These blocks have rows of the list from now on, also while they are read again.
+        for (let at = init.block ?? 0; at * blockSize < offset + range.limit; at += 1) {
+          const block = blocksNow().get({ queryKey, scope: scope as "root", blockIndex: at });
+          if (block) exact.add(block);
+        }
+      }
+      return ok(page);
     };
     return { start, finish: finishPage };
   };
@@ -648,6 +658,11 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       }
     }
     const grouped = query.isGrouped();
+    // Older rows would be taken for rows of the list. A block with a retained row (INV-8) stays, and
+    // is read again.
+    const old = grouped || waiting.log.length === 0 ? [] : viewBlocks().filter((b) => !isOwn(b));
+    const kept = old.filter((b) => b.state === "loading" || b.ids.some(deps.retained));
+    for (const block of old) if (!kept.includes(block)) fetch.blockCache.remove(block.key);
     const inPlace = certain && !taken && !grouped;
     const all: readonly WaitingPatch<TRow>[] = [...waiting.values.values(), ...waiting.log].sort(
       (a, b) => a.issued - b.issued,
@@ -657,11 +672,12 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       ({ patch }) =>
         patch.kind === "row-move" &&
         !added.has(patch.rowId) &&
-        fetch.blockCache.row(patch.rowId) === undefined,
+        !fetch.blockCache.locate(patch.rowId).some(({ block }) => isOwn(block)),
     );
     const again =
       hasError ||
       lacksRow ||
+      kept.length > 0 ||
       !!taken ||
       waiting.reread !== undefined ||
       bandsHeld ||
@@ -756,7 +772,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     if (torn) waiting.reread ??= "marked"; // the server never rests: at least it is said
     taken = undefined;
     opening = false;
-    exact = new WeakSet();
+    renewList();
     forget(was);
     if (newer) {
       // The user sees newer rows, but the app has not applied anything.
@@ -822,8 +838,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     stops,
     settled,
     waits,
-    placeNow: (rowId, place) =>
-      taken || waiting.log.some(({ patch }) => patch.rowId === rowId)
+    placeNow: (rowId, place, block) =>
+      taken || !isOwn(block) || waiting.log.some(({ patch }) => patch.rowId === rowId)
         ? -1
         : toServer(waiting.log, place, place + 1).from,
     patches(list) {
