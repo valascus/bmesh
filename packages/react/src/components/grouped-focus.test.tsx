@@ -38,16 +38,19 @@ const setup = async (rows: readonly Row[], detail = false, grouped = true) => {
   let inner = memory(rows);
   /** ms per group; the group list answers at once. */
   const delay: Record<string, number> = {};
+  const gate: { hold: Promise<void> | undefined } = { hold: undefined };
   const adapter: Adapter<Row> = {
     capabilities: inner.capabilities,
     columns: inner.columns,
     async getRows(query) {
       // The rows of one group come through `getRows` too: every group shares the longest delay.
+      if (!query.groupBy?.length) await gate.hold;
       const ms = query.groupBy?.length ? 0 : Math.max(0, ...Object.values(delay));
       if (ms > 0) await new Promise((resolve) => setTimeout(resolve, ms));
       return inner.getRows(query);
     },
     async getGroupChildren(req) {
+      await gate.hold;
       const ms = delay[String(req.path[0]?.key)] ?? 0;
       if (ms > 0) await new Promise((resolve) => setTimeout(resolve, ms));
       return inner.getGroupChildren(req);
@@ -71,7 +74,13 @@ const setup = async (rows: readonly Row[], detail = false, grouped = true) => {
     <BMesh api={api} {...(detail ? { renderDetail: () => <i>detail</i> } : {})} />,
   );
   await settle();
-  return { api, delay, setRows: (next: readonly Row[]) => void (inner = memory(next)), ...view };
+  return {
+    api,
+    delay,
+    gate,
+    setRows: (next: readonly Row[]) => void (inner = memory(next)),
+    ...view,
+  };
 };
 const mounted = (container: HTMLElement): string[] =>
   [...container.querySelectorAll<HTMLElement>("[data-bmesh-row-id]")].map(
@@ -228,24 +237,28 @@ describe("focus in a grouped view", () => {
   });
 
   it("T-KB-04a ArrowDown into a group that still loads waits for its first row", async () => {
-    const { api, delay } = await setup([row("a", 1), row("b", 1), row("c", 2)]);
+    const { api, gate } = await setup([row("a", 1), row("b", 1), row("c", 2)]);
     act(() => cell(G(1)).focus());
-    delay[1] = 80;
+    let release = (): void => {};
+    gate.hold = new Promise((resolve) => (release = resolve));
     act(() => void api.toggleGroup(G(1)));
     act(() => void fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" }));
     await settle(40);
     expect(focusedRow()).toBe(G(1));
+    release();
     await settle(200);
     expect(focusedRow()).toBe("a");
   });
 
   it("T-KB-04b collapsing the group drops the waiting move", async () => {
-    const { api, delay } = await setup([row("a", 1), row("b", 1), row("c", 2)]);
+    const { api, gate } = await setup([row("a", 1), row("b", 1), row("c", 2)]);
     act(() => cell(G(1)).focus());
-    delay[1] = 80;
+    let release = (): void => {};
+    gate.hold = new Promise((resolve) => (release = resolve));
     act(() => void api.toggleGroup(G(1)));
     act(() => void fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" }));
     act(() => void api.toggleGroup(G(1)));
+    release();
     await settle(300);
     expect(focusedRow()).toBe(G(1));
   });
