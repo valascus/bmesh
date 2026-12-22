@@ -85,48 +85,43 @@ describe("deferred live mode in React", () => {
     );
   });
 
-  it("T-LV-23 a change of the count renders neither the body nor a row", async () => {
-    const adapter = new InMemoryAdapter<Row>({ rows, columns, getRowId });
-    const renders = { banner: 0, commits: 0 };
-    let api!: GridApi<Row>;
-    const Example = ({ banner }: { banner: boolean }) => {
-      api = useGridApi<Row>({ adapter, getRowId, live: deferredLive() });
-      return (
-        <Profiler id="grid" onRender={() => (renders.commits += 1)}>
-          <BMesh
-            api={api}
-            {...(banner
-              ? {
-                  renderBanner: ({ live }: GridBannerRenderContext) => {
-                    renders.banner += 1;
-                    return live.stale ? <i>{live.pendingCount}</i> : null;
-                  },
-                }
-              : {})}
-          />
-        </Profiler>
-      );
+  it("T-LV-23 a change of the count renders the banner row alone, or nothing", async () => {
+    const count = async (banner: boolean) => {
+      let next = rows;
+      const adapter = new InMemoryAdapter<Row>({ rows, columns, getRowId });
+      const renders = { app: 0, commits: 0 };
+      const Example = () => {
+        renders.app += 1;
+        const api = useGridApi<Row>({ adapter, getRowId, live: deferredLive() });
+        return (
+          <Profiler id="grid" onRender={() => (renders.commits += 1)}>
+            <BMesh
+              api={api}
+              {...(banner
+                ? { renderBanner: ({ live }: GridBannerRenderContext) => live.pendingCount }
+                : {})}
+            />
+          </Profiler>
+        );
+      };
+      const view = render(<Example />);
+      const push = (k: number) =>
+        act(async () => {
+          next = next.map((row, i) => (i === k ? { ...row, n: 1_000 + k } : row));
+          adapter.setData(next);
+          await frame();
+        });
+      await act(frame);
+      await push(0); // makes the list stale; only the count changes after it
+      await act(() => new Promise((r) => setTimeout(r, 300))); // the columns are filled in by then
+      renders.app = renders.commits = 0;
+      for (let k = 1; k < rows.length; k += 1) await push(k);
+      const shown = view.container.querySelector(".bmesh-banner-row")?.textContent;
+      view.unmount();
+      return { ...renders, shown };
     };
-    const view = render(<Example banner={false} />);
-    await act(frame);
-    const push = (n: number) =>
-      act(async () => {
-        adapter.setData(rows.map((row, i) => (i < n ? { ...row, n: 100 + n } : row)));
-        await frame();
-      });
-    const before = renders.commits;
-    await push(1);
-    await push(2);
-    expect(api.getSnapshot().live!.pendingCount).toBe(2);
-    expect(renders.commits).toBe(before);
-    view.rerender(<Example banner />);
-    await act(frame);
-    const row = view.container.querySelector('[data-bmesh-row-id="r0"]');
-    const shown = renders.banner;
-    await push(3);
-    expect(view.container.querySelector(".bmesh-banner-row")!.textContent).toBe("3");
-    expect(renders.banner).toBe(shown + 1);
-    expect(view.container.querySelector('[data-bmesh-row-id="r0"]')).toBe(row);
+    expect(await count(false)).toEqual({ app: 0, commits: 0, shown: undefined });
+    expect(await count(true)).toEqual({ app: 0, commits: 4, shown: "5" });
   });
 
   it("T-LV-11 the prop controls the mode: a new object is no change, another mode applies", async () => {
