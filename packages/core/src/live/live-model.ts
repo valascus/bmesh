@@ -4,10 +4,8 @@
  * and bundles only this file.
  */
 import type { AdapterResult } from "../adapter/errors";
-import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { GetRowsResult } from "../adapter/adapter";
 import type { OffsetRange, Range } from "../adapter/query";
-import type { Block } from "../fetch/block-cache";
 import type { GridFetchScheduler } from "../fetch/fetch-scheduler";
 import type { VisibleRange } from "../grid/viewport";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";

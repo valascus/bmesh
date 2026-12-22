@@ -34,7 +34,6 @@ import type {
   LiveApi,
   DeferredLive,
   DeferredLiveDeps,
-  DeferredPage,
   LiveModel,
   LiveOptions,
   LiveState,
