@@ -39,6 +39,7 @@ const setup = () => {
     retained: () => false,
     isDestroyed: () => false,
     expansionChanged: () => {},
+    rowReplaced: () => {},
   });
   const land = (...groups: GroupRow<Row>[]): void => {
     controller.tree().request(ROOT_PATH_KEY, 0, 1);

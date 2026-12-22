@@ -44,6 +44,8 @@ export interface GroupTreeControllerDeps<TRow> {
   readonly maxBlocks: number;
   readonly retained: (rowId: string) => boolean;
   readonly initialExpansion?: Partial<GroupExpansion> | undefined;
+  /** A row that was already loaded came back as a new object: its mounted cells must repaint. */
+  rowReplaced(rowId: string, previous: TRow, next: TRow): void;
   isDestroyed(): boolean;
   /**
    * The expansion changed: publish the rows and load what became visible. `single` = one group was
@@ -309,6 +311,18 @@ export const createGroupTreeController = <TRow>(
   const setCount = (pathKey: PathKey, count: number | null): void =>
     tree.setNodeCounts(pathKey, isLeafScope(pathKey) ? { rowCount: count } : { childCount: count });
 
+  const rowOf = (rowId: string): TRow | undefined => {
+    const slot = tree.slotOfRow(rowId);
+    if (slot === undefined) return undefined;
+    const block = tree.cache.get({
+      queryKey: query.rowKey(),
+      scope: slot.scope === ROOT_PATH_KEY ? "root" : slot.scope,
+      blockIndex: Math.floor(slot.offset / tree.blockSize),
+    });
+    const entry = block?.rows[slot.offset % tree.blockSize];
+    return entry?.kind === "row" ? entry.row : undefined;
+  };
+
   const landRows: GroupTreeController<TRow>["landRows"] = (
     scope,
     blockIndex,
@@ -316,8 +330,14 @@ export const createGroupTreeController = <TRow>(
     rows,
     rowCount,
   ) => {
+    const replaced = rows.flatMap((next) => {
+      const id = ctx.getRowId(next);
+      const previous = rowOf(id);
+      return previous !== undefined && previous !== next ? [{ id, previous, next }] : [];
+    });
     const outcome = tree.resolveRows(scope, blockIndex, epoch, rows, { rowCount });
     if (outcome !== "applied") return outcome;
+    for (const { id, previous, next } of replaced) deps.rowReplaced(id, previous, next);
     version += 1;
     childReported.set(scope, { count: rowCount, epoch });
     return outcome;
@@ -462,17 +482,7 @@ export const createGroupTreeController = <TRow>(
     rowAt,
     indexOf,
     loaded,
-    row(rowId) {
-      const slot = tree.slotOfRow(rowId);
-      if (slot === undefined) return undefined;
-      const block = tree.cache.get({
-        queryKey: query.rowKey(),
-        scope: slot.scope === ROOT_PATH_KEY ? "root" : slot.scope,
-        blockIndex: Math.floor(slot.offset / tree.blockSize),
-      });
-      const entry = block?.rows[slot.offset % tree.blockSize];
-      return entry?.kind === "row" ? entry.row : undefined;
-    },
+    row: rowOf,
     renderRow(rowId) {
       const index = indexOf(rowId);
       const row = index === undefined ? undefined : rowAt(index);
