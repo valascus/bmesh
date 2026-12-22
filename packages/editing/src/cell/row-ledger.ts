@@ -130,7 +130,7 @@ export const createRowLedger = <TRow>(
       const record = records.get(patch.rowId);
       if (record === undefined) return NONE;
       const { said, told, queued } = record;
-      if (patch.kind === "row-delete" || patch.kind === "row-insert") queued.clear();
+      if (patch.kind === "row-insert") queued.clear();
       if (patch.kind === "row-delete") return NONE;
       const at = tick();
       const doubts = new Map<string, unknown>();
@@ -147,17 +147,18 @@ export const createRowLedger = <TRow>(
     },
     answer(rowId, answer, sentAt, own) {
       const record = records.get(rowId)!;
-      const before = latest(rowId) as Fields | undefined;
+      // Both: the grid can have another value in its queue, or have dropped the queue when it stopped.
+      const known = [api.getRow(rowId), latest(rowId)] as (Fields | undefined)[];
       const doubts = disputed(record, answer as Fields, sentAt);
-      const row: Record<string, unknown> = { ...before, ...answer };
+      const row: Record<string, unknown> = { ...known[1], ...answer };
       const at = tick();
-      let isNew = before === undefined;
+      let isNew = false;
       for (const [field, value] of Object.entries(answer)) {
         if (doubts.has(field)) {
           row[field] = doubts.get(field);
           continue;
         }
-        const isNews = before === undefined || !sameValue(before[field], value);
+        const isNews = known.some((each) => !each || !sameValue(each[field], value));
         if (isLive() && (isNews || field === own)) record.told.set(field, value);
         isNew ||= isNews;
         record.said.set(field, { at, value });

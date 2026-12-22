@@ -242,9 +242,9 @@ export interface EditSession<TRow> {
 
 /** Where a value came from: what the cell showed when the editor opened, and what it was based on. */
 interface Origin {
-  readonly previous: unknown;
+  previous: unknown;
   /** The value the user knew when they first typed; a difference to the server's is a conflict. */
-  readonly seen: unknown;
+  seen: unknown;
 }
 
 interface Editor<TRow> extends Origin {
@@ -259,8 +259,6 @@ interface Editor<TRow> extends Origin {
   readonly start: unknown;
   readonly locale: string;
   readonly unwatch: () => void;
-  previous: unknown;
-  seen: unknown;
   draft: unknown;
   /** The user changed the draft since the editor opened. */
   typed: boolean;
@@ -280,7 +278,7 @@ interface Commit extends Origin {
 /** A value that was not sent. */
 interface Draft {
   readonly draft: unknown;
-  readonly seen: unknown;
+  seen: unknown;
   readonly message: string | undefined;
   /** Committed, and an async validation decides. */
   readonly checked: Commit | undefined;
@@ -671,7 +669,7 @@ export const createEditSession = <TRow>(
       if (isOwn) {
         noteFilter(cell, row);
         const isKept = cell.rules.same(value, wanted);
-        if (isKept) noteOwn(cell, value);
+        if (isKept) startFrom(cell, { previous: value, seen: value });
         if (isTop) announceSaved(cell, value, isKept);
       }
       changed(rowId, cell.columnId);
@@ -715,11 +713,20 @@ export const createEditSession = <TRow>(
     });
   };
 
-  /** The user's own value was stored: an editor that is open over it starts from it. */
-  const noteOwn = ({ rowId, columnId }: Cell<TRow>, value: unknown): void => {
-    if (open?.rowId === rowId && open.columnId === columnId) {
-      open.previous = value;
-      open.seen = value;
+  /**
+   * What is typed or waits in a cell started from a value, and that has changed for a reason that is
+   * the user's own: a save of theirs was stored or refused. `was`: only what started from this value.
+   */
+  const startFrom = (cell: Cell<TRow>, to: Origin, was?: { readonly value: unknown }): void => {
+    const isFrom = (value: unknown): boolean =>
+      was === undefined || cell.rules.same(value, was.value);
+    const { rowId, columnId, draft } = cell;
+    const editor = open?.rowId === rowId && open.columnId === columnId ? open : undefined;
+    for (const each of [was && cell.next, draft?.checked, editor]) {
+      if (each && isFrom(each.previous)) each.previous = to.previous;
+    }
+    for (const each of [was && cell.next, draft?.checked, draft, editor]) {
+      if (each && isFrom(each.seen)) each.seen = to.seen;
     }
   };
   /** Says what became of a save, when the user can see it. */
@@ -808,13 +815,6 @@ export const createEditSession = <TRow>(
     controllers.add(controller);
     changed(rowId, columnId);
 
-    /** The next save of the cell started from this one. */
-    const next = (previous: unknown): Commit | undefined => {
-      const { next: commit_ } = cell;
-      if (commit_ === undefined) return undefined;
-      return rules.same(commit_.previous, commit.value) ? { ...commit_, previous } : commit_;
-    };
-
     /** It is not the one the cell waits for any more: it was given up, and the user went on. */
     const isPast = (): boolean => cell.flying !== flight && cell.failed?.of !== flight;
 
@@ -823,7 +823,8 @@ export const createEditSession = <TRow>(
       const said = answer ?? ((field === undefined ? {} : { [field]: commit.value }) as TRow);
       const { row, isNew, disputed } = ledger.answer(rowId, said, flight.sentAt, field);
       // Without a field and without a row nobody knows what the column shows now.
-      const wanted = isPast() ? cell.doubt : { value: commit.value, isOwn: true };
+      const wasPast = isPast();
+      const wanted = wasPast ? cell.doubt : { value: commit.value, isOwn: true };
       const isTold = field !== undefined || answer !== undefined;
       const value = isTold ? valueIn(cell, said) : commit.value;
       const isKept = rules.same(value, commit.value);
@@ -837,7 +838,10 @@ export const createEditSession = <TRow>(
           cell.out.size > 0 || // C
           !isTold ||
           !channel.isConnected());
-      const follower = cell.flying === flight ? next(value) : undefined;
+      const stored = { previous: value, seen: isKept ? value : commit.value };
+      startFrom(cell, stored, commit);
+      if (isKept) startFrom(cell, stored);
+      const follower = cell.flying === flight ? cell.next : undefined;
       const isRepeat = isKept && !inDoubt && follower && rules.same(follower.value, value);
       if (cell.flying === flight) cell.flying = undefined;
       if (cell.failed?.of === flight) cell.failed = undefined;
@@ -846,7 +850,6 @@ export const createEditSession = <TRow>(
 
       if (options.afterEdit === "move") needsMove ||= !channel.isLive();
       else held.add(rowId);
-      if (isKept) noteOwn(cell, value);
       if (!inDoubt) {
         cell.doubt = undefined;
         cell.saved = isGone ? undefined : { value };
@@ -881,7 +884,8 @@ export const createEditSession = <TRow>(
         if (wasPast) doubt(cell, cell.doubt?.value ?? knownOf(cell));
       }
       if (wasPast) return;
-      const follower = cell.flying === flight ? next(commit.previous) : undefined;
+      startFrom(cell, commit, commit);
+      const follower = cell.flying === flight ? cell.next : undefined;
       if (cell.flying === flight) cell.flying = undefined;
       if (follower !== undefined) {
         fly(cell, follower); // the newer value decides
@@ -889,15 +893,6 @@ export const createEditSession = <TRow>(
       }
       const message = failureText(error);
       cell.failed = { ...commit, of: flight, message };
-      // What was typed over this value starts from the one before it again.
-      if (cell.draft !== undefined && rules.same(cell.draft.seen, commit.value)) {
-        cell.draft = { ...cell.draft, seen: commit.seen };
-      }
-      const editor = open?.rowId === rowId && open.columnId === columnId ? open : undefined;
-      if (editor !== undefined && rules.same(editor.seen, commit.value)) {
-        editor.previous = commit.previous;
-        editor.seen = commit.seen;
-      }
       announce(isShown(rowId, columnId) ? message : `${cell.label}: ${message}`);
       changed(rowId, columnId);
       rowChanged();
@@ -1136,7 +1131,7 @@ export const createEditSession = <TRow>(
   const hintOf = (editor: Editor<TRow>): string | undefined => {
     const { rowId, columnId, rules, seen, previous, column } = editor;
     const cell = cells.get(keyOf(rowId, columnId));
-    if (cell?.flying !== undefined) return undefined; // the answer tells
+    if ((cell?.flying ?? cell?.doubt) !== undefined) return undefined; // the answer tells
     const row = ledger.latest(rowId);
     if (row === undefined) return undefined;
     const now = valueIn({ column }, row);

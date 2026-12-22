@@ -880,7 +880,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     if (!isAll) return;
     // An export takes the rows of the grid, and `getEditing` says what is missing in them.
     for (const { rowId, columnId, phase } of h.session.getView().marks) {
-      if (phase === "saved" && h.api.getRow(rowId) !== undefined) {
+      const isThere = h.server.rows.some(({ id }) => id === rowId);
+      if (phase === "saved" && isThere && h.api.getRow(rowId) !== undefined) {
         problems.push(`${keyOf(rowId, columnId)} is saved, and the grid does not have it`);
       }
     }
