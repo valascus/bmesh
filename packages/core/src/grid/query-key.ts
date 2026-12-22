@@ -31,30 +31,15 @@ export const validateSerializableValue = (value: unknown): AdapterResult<void> =
   if (kind === "number" || kind === "string" || kind === "boolean") {
     return ok(undefined);
   }
-  if (kind === "function") {
-    return err(gridError("validation", "functions are not serializable"));
-  }
-  if (kind === "symbol") {
-    return err(gridError("validation", "symbols are not serializable"));
-  }
-  if (kind === "bigint") {
-    return err(gridError("validation", "bigints are not serializable"));
+  if (kind === "function" || kind === "symbol" || kind === "bigint") {
+    return err(gridError("validation", `${kind}s are not serializable`));
   }
   if (value instanceof Date) {
     return ok(undefined);
   }
-  if (Array.isArray(value)) {
-    for (const item of value) {
+  if (Array.isArray(value) || isPlainObject(value)) {
+    for (const item of Array.isArray(value) ? value : Object.values(value)) {
       const result = validateSerializableValue(item);
-      if (!result.ok) {
-        return result;
-      }
-    }
-    return ok(undefined);
-  }
-  if (isPlainObject(value)) {
-    for (const key of Object.keys(value)) {
-      const result = validateSerializableValue(value[key]);
       if (!result.ok) {
         return result;
       }
@@ -119,52 +104,26 @@ const normalizePredicate = <TRow>(
     return ok({ field, op });
   }
 
-  if (op === Operator.In || op === Operator.NotIn) {
-    if (!Array.isArray(value)) {
-      return err(gridError("validation", `${op} predicate requires an array value`));
-    }
-    for (const item of value) {
-      const result = validateSerializableValue(item);
-      if (!result.ok) {
-        return err(result.error);
-      }
-    }
-    const seen = new Set<string>();
-    const deduped: unknown[] = [];
-    for (const item of value) {
-      const repr = canonicalRepr(item);
-      if (!seen.has(repr)) {
-        seen.add(repr);
-        deduped.push(item);
-      }
-    }
-    deduped.sort((a, b) => {
-      const ra = canonicalRepr(a);
-      const rb = canonicalRepr(b);
-      return ra < rb ? -1 : ra > rb ? 1 : 0;
-    });
-    return ok({ field, op, value: deduped });
+  const isSet = op === Operator.In || op === Operator.NotIn;
+  if ((isSet || op === Operator.Between) && !Array.isArray(value)) {
+    return err(gridError("validation", `${op} predicate requires an array value`));
   }
-
-  if (op === Operator.Between) {
-    if (!Array.isArray(value)) {
-      return err(gridError("validation", "between predicate requires an array value"));
-    }
-    for (const item of value) {
-      const result = validateSerializableValue(item);
-      if (!result.ok) {
-        return err(result.error);
-      }
-    }
-    return ok({ field, op, value: [...value] });
-  }
-
   if (value === undefined) {
     return err(gridError("validation", `${op} predicate requires a value`));
   }
-  const result = validateSerializableValue(value);
-  if (!result.ok) {
-    return err(result.error);
+  const valid = validateSerializableValue(value);
+  if (!valid.ok) {
+    return err(valid.error);
+  }
+  if (isSet) {
+    // Set semantics: the first of equal values, in canonical order.
+    const byRepr = new Map<string, unknown>();
+    for (const item of value as readonly unknown[]) {
+      const repr = canonicalRepr(item);
+      if (!byRepr.has(repr)) byRepr.set(repr, item);
+    }
+    const deduped = [...byRepr.keys()].sort().map((repr) => byRepr.get(repr));
+    return ok({ field, op, value: deduped } as NormalizedPredicate<TRow>);
   }
   return ok({ field, op, value });
 };

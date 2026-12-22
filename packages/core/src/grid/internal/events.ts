@@ -65,22 +65,7 @@ export const createGridEventChannels = <TRow>(): GridEventChannels<TRow> => ({
 /** The read-only `GridApi["events"]` view of the channels. */
 export const gridEventObservables = <TRow>(
   channels: GridEventChannels<TRow>,
-): GridApi<TRow>["events"] => ({
-  rowClick: channels.rowClick.observable,
-  rowFocus: channels.rowFocus.observable,
-  scroll: channels.scroll.observable,
-  selectionChange: channels.selectionChange.observable,
-  sortChange: channels.sortChange.observable,
-  groupByChange: channels.groupByChange.observable,
-  aggregationsChange: channels.aggregationsChange.observable,
-  groupExpansionChange: channels.groupExpansionChange.observable,
-  detailExpansionChange: channels.detailExpansionChange.observable,
-  columnsChange: channels.columnsChange.observable,
-  liveBackpressure: channels.liveBackpressure.observable,
-  diagnostic: channels.diagnostic.observable,
-  warning: channels.warning.observable,
-  cellContextMenu: channels.cellContextMenu.observable,
-  rowContextMenu: channels.rowContextMenu.observable,
-  groupContextMenu: channels.groupContextMenu.observable,
-  headerContextMenu: channels.headerContextMenu.observable,
-});
+): GridApi<TRow>["events"] =>
+  Object.fromEntries(
+    Object.entries(channels).map(([name, channel]) => [name, channel.observable]),
+  ) as unknown as GridApi<TRow>["events"];

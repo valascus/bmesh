@@ -59,12 +59,17 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
     slots = [];
     liveCount = 0;
     rowStates = new Map();
+    rawCount = 0;
+    structuralCount = 0;
+  };
+
+  const cancelFlush = (): void => {
+    pendingFlushCancel?.();
+    pendingFlushCancel = undefined;
   };
 
   const resetTick = (): void => {
     clearQueue();
-    rawCount = 0;
-    structuralCount = 0;
     tickStart = undefined;
     invalidateReason = undefined;
   };
@@ -94,9 +99,6 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
   };
 
   let backpressured = false;
-  const resetBackpressureNextTick = () => {
-    backpressured = false;
-  };
 
   const checkBackpressure = (): boolean => {
     if (backpressured) return true;
@@ -116,15 +118,13 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
       };
       onDiagnostic?.(diag);
       clearQueue();
-      rawCount = 0;
-      structuralCount = 0;
       backpressured = true;
       onInvalidate?.("patch-queue-overwhelmed");
       // Schedule a tick boundary to reset the backpressure latch so future enqueues can resume.
-      if (pendingFlushCancel) pendingFlushCancel();
+      cancelFlush();
       pendingFlushCancel = scheduler.scheduleFrame(() => {
         pendingFlushCancel = undefined;
-        resetBackpressureNextTick();
+        backpressured = false;
         resetTick();
       });
       return true;
@@ -228,24 +228,19 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
       if (disposed) return;
       invalidateReason = reason;
       clearQueue();
-      rawCount = 0;
-      structuralCount = 0;
       scheduleFlush();
     },
     flushNow() {
-      if (pendingFlushCancel) pendingFlushCancel();
-      pendingFlushCancel = undefined;
+      cancelFlush();
       flush();
     },
     discard() {
-      if (pendingFlushCancel) pendingFlushCancel();
-      pendingFlushCancel = undefined;
+      cancelFlush();
       resetTick();
     },
     dispose() {
       disposed = true;
-      if (pendingFlushCancel) pendingFlushCancel();
-      pendingFlushCancel = undefined;
+      cancelFlush();
       resetTick();
     },
   };

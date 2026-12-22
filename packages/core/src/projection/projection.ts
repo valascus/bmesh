@@ -31,7 +31,6 @@ import type {
 import { computeTotalForScrollExtent } from "../grid/range-planner";
 import {
   computeRenderRowMetrics,
-  flattenRenderRows,
   getDetailRowId,
   getRenderRowId,
   insertDetailRows,
@@ -167,7 +166,18 @@ export const reuseProjection = <TRow>(
   return unchanged ? snap : reused;
 };
 
-const NOTHING_EXPANDED: ReadonlySet<string> = /* @__PURE__ */ new Set();
+/** Joins two pinned bands; the same bands give the same array. */
+const createBandJoin = <TRow>() => {
+  let from: readonly (readonly TRow[])[] = [];
+  let joined: readonly TRow[] = [];
+  return (first: readonly TRow[], second: readonly TRow[]): readonly TRow[] => {
+    if (from[0] !== first || from[1] !== second) {
+      from = [first, second];
+      joined = first.length === 0 ? second : second.length === 0 ? first : [...first, ...second];
+    }
+    return joined;
+  };
+};
 
 export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjection<TRow> => {
   const { ctx, cache, query, fetch, heights, detailRowsEnabled } = deps;
@@ -178,36 +188,10 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
   const staticPinnedBottom = [...(deps.pinnedBottom ?? [])];
   let adapterPinnedTop: readonly TRow[] = [];
   let adapterPinnedBottom: readonly TRow[] = [];
-  let mergedPinnedTopCache: readonly TRow[] | undefined;
-  let mergedPinnedTopAdapterRef: readonly TRow[] | undefined;
-  let mergedPinnedBottomCache: readonly TRow[] | undefined;
-  let mergedPinnedBottomAdapterRef: readonly TRow[] | undefined;
-  const mergedPinnedTop = (): readonly TRow[] => {
-    if (mergedPinnedTopCache && mergedPinnedTopAdapterRef === adapterPinnedTop) {
-      return mergedPinnedTopCache;
-    }
-    mergedPinnedTopAdapterRef = adapterPinnedTop;
-    mergedPinnedTopCache =
-      staticPinnedTop.length === 0
-        ? adapterPinnedTop
-        : adapterPinnedTop.length === 0
-          ? staticPinnedTop
-          : [...staticPinnedTop, ...adapterPinnedTop];
-    return mergedPinnedTopCache;
-  };
-  const mergedPinnedBottom = (): readonly TRow[] => {
-    if (mergedPinnedBottomCache && mergedPinnedBottomAdapterRef === adapterPinnedBottom) {
-      return mergedPinnedBottomCache;
-    }
-    mergedPinnedBottomAdapterRef = adapterPinnedBottom;
-    mergedPinnedBottomCache =
-      adapterPinnedBottom.length === 0
-        ? staticPinnedBottom
-        : staticPinnedBottom.length === 0
-          ? adapterPinnedBottom
-          : [...adapterPinnedBottom, ...staticPinnedBottom];
-    return mergedPinnedBottomCache;
-  };
+  const joinTop = createBandJoin<TRow>();
+  const joinBottom = createBandJoin<TRow>();
+  const mergedPinnedTop = () => joinTop(staticPinnedTop, adapterPinnedTop);
+  const mergedPinnedBottom = () => joinBottom(adapterPinnedBottom, staticPinnedBottom);
 
   // ─── row maps, detail expansion ──────────────────────────────────────────────
   const rowById = new Map<string, TRow>();
@@ -231,11 +215,9 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     computeRenderRowMetrics(rows, heights.heightOf);
 
   const flattenEntry = (entry: EntryLike<TRow>): RenderRow<TRow>[] => {
-    const bodyRows = flattenRenderRows({
-      ...(entry.rows !== undefined ? { rows: entry.rows } : {}),
-      expanded: NOTHING_EXPANDED,
-      getRowId,
-    });
+    const bodyRows = (entry.rows ?? []).map(
+      (row): RenderRow<TRow> => ({ kind: "data", rowId: getRowId(row), row }),
+    );
     return detailRowsEnabled ? insertDetailRows(bodyRows, new Set(expandedDetail)) : bodyRows;
   };
 
