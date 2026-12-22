@@ -67,7 +67,8 @@ const heightOf = (measured: ReadonlyMap<string, number>) => (row: RenderRow<Row>
 /**
  * The pre-extraction `projectVisibleRange` (create-grid.ts @ P1.0), flat + detail rows, with the
  * window chosen by pixel (stream c: the Virtualizer windows by offset, not `scrollTop / rowHeight`).
- * The entry walk's legacy offsets must equal the Virtualizer's Fenwick offsets.
+ * The entry walk's legacy offsets must equal the Virtualizer's Fenwick offsets. One change since:
+ * a hole before loaded rows is filled with placeholders (INV-15), where the original stopped.
  */
 const oracle = (
   ctx: ReturnType<typeof setup>,
@@ -140,7 +141,12 @@ const oracle = (
     idxDelta += rr.length - entry.length;
     hDelta += m.totalHeight - entry.length * ROW_HEIGHT;
     if (end < cursor) continue;
-    if (start > cursor) break;
+    if (start > visible.lastIndex) break;
+    if (start > cursor && ids.length === 0) startOffset = offsetOf(cursor);
+    while (cursor < start) {
+      ids.push(`placeholder:${cursor}`);
+      cursor += 1;
+    }
     const offset = cursor - start;
     const take = Math.min(end, visible.lastIndex) - cursor + 1;
     if (take <= 0) continue;

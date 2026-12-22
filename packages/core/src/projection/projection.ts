@@ -31,6 +31,7 @@ import { computeTotalForScrollExtent } from "../grid/range-planner";
 import {
   computeRenderRowMetrics,
   flattenRenderRows,
+  getPlaceholderRowId,
   getRenderRowId,
   insertDetailRows,
   type RenderRow,
@@ -372,15 +373,40 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     }
   };
 
-  /** The contiguous projected rows in `[firstIndex, lastIndex]` (empty at a leading hole). */
+  // One object per index, so an unchanged window keeps its row identities.
+  const placeholders = new Map<number, RenderRow<TRow>>();
+  const placeholderAt = (index: number): RenderRow<TRow> => {
+    let row = placeholders.get(index);
+    if (!row) {
+      if (placeholders.size >= 1_000) placeholders.clear();
+      row = { kind: "placeholder", rowId: getPlaceholderRowId(index) };
+      placeholders.set(index, row);
+    }
+    return row;
+  };
+
+  /**
+   * The projected rows in `[firstIndex, lastIndex]`. On a flat random-access view a hole before
+   * loaded rows (a failed block, or one in flight) is filled with placeholder rows, so it never
+   * hides the rows after it (INV-15). A hole at the end, or a window with no loaded row, adds
+   * nothing.
+   */
   const windowRows = (window: Pick<VirtualWindow, "firstIndex" | "lastIndex">) => {
     const rows: RenderRow<TRow>[] = [];
     const rowIds: string[] = [];
     let cursor = window.firstIndex;
+    const fillsHoles = fetch.plannerMode === "random-access" && !query.isGrouped();
     walkEntries((_entry, entryRows, start) => {
       const end = start + entryRows.length - 1;
       if (end < cursor) return true;
-      if (start > cursor) return false;
+      if (start > cursor) {
+        if (!fillsHoles || start > window.lastIndex) return false;
+        for (; cursor < start; cursor += 1) {
+          const hole = placeholderAt(cursor);
+          rows.push(hole);
+          rowIds.push(hole.rowId);
+        }
+      }
       const take = Math.min(end, window.lastIndex) - cursor + 1;
       if (take <= 0) return true;
       const offset = cursor - start;

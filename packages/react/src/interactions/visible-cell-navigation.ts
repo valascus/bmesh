@@ -24,7 +24,9 @@ export const getVisibleColumnIds = <TRow>(snapshot: GridSnapshot<TRow>): string[
 
 const getNavigableRowIds = <TRow>(snapshot: GridSnapshot<TRow>): readonly string[] => {
   if (snapshot.rows.length === 0) return snapshot.rowIdByIndex;
-  return snapshot.rows.filter((row) => row.kind !== "detail").map((row) => row.rowId);
+  return snapshot.rows
+    .filter((row) => row.kind !== "detail" && row.kind !== "placeholder")
+    .map((row) => row.rowId);
 };
 
 export const getVisibleRowCount = <TRow>(snapshot: GridSnapshot<TRow>): number => {

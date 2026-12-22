@@ -56,6 +56,21 @@ describe("visible cell navigation", () => {
     expect(getVisibleColumnIds(snapshot())).toEqual(["select", "name", "amount", "actions"]);
   });
 
+  it("never targets a placeholder row", () => {
+    const row = (id: string) => ({ kind: "data" as const, rowId: id, row: { id } });
+    const withHole = snapshot({
+      rows: [row("r1"), { kind: "placeholder", rowId: "placeholder:1" }, row("r3")],
+      rowIdByIndex: ["r1", "placeholder:1", "r3"],
+    });
+    expect(
+      getVisibleCellNavigationTarget(
+        withHole,
+        { rowId: "r1", columnId: "name" },
+        { key: "ArrowDown" },
+      ),
+    ).toEqual({ rowId: "r3", columnId: "name" });
+  });
+
   it("computes arrow targets in visible column and row order", () => {
     const current = { rowId: "r2", columnId: "name" };
 

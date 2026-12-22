@@ -28,11 +28,27 @@ export type DetailRenderRow<TRow> = {
   level?: number;
 };
 
-export type RenderRow<TRow> = DataRenderRow<TRow> | GroupRenderRow<TRow> | DetailRenderRow<TRow>;
+/**
+ * A row position of the window whose block is not loaded (its request failed or is in flight)
+ * while rows after it are. It only keeps those rows at their own offsets: it has no data, is not
+ * selectable or focusable, and `getRow(rowId)` is `undefined`.
+ */
+export type PlaceholderRenderRow = {
+  kind: "placeholder";
+  rowId: string;
+};
+
+export type RenderRow<TRow> =
+  | DataRenderRow<TRow>
+  | GroupRenderRow<TRow>
+  | DetailRenderRow<TRow>
+  | PlaceholderRenderRow;
 
 export type RenderRowHeightGetter<TRow> = (row: RenderRow<TRow>) => number;
 
 export const getRenderRowId = <TRow>(row: RenderRow<TRow>): string => row.rowId;
+
+export const getPlaceholderRowId = (index: number): string => `placeholder:${index}`;
 
 export const getDetailRowId = (parentRowId: string): string => `detail:${parentRowId}`;
 

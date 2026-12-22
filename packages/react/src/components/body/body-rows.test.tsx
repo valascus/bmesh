@@ -301,6 +301,40 @@ describe("<BodyRows>", () => {
     expect(renderAt(253)).toBe("odd");
   });
 
+  it("INV-15 a placeholder holds its place outside the accessibility tree", () => {
+    const base = makeSnapshot({ id: "r1", amount: 10, status: "open" }, 4);
+    const snapshot: GridSnapshot<Row> = {
+      ...base,
+      rows: [{ kind: "placeholder", rowId: "placeholder:4" }, ...base.rows],
+      rowIdByIndex: ["placeholder:4", "r1"],
+    };
+    const api = {
+      subscribe: () => () => {},
+      getSnapshot: () => snapshot,
+      getState: () => ({ expandedDetail: [] }),
+      getFormattedCellValue: (rowId: string, columnId: string) => `${rowId}:${columnId}`,
+      getLastChange: () => undefined,
+      subscribeCell: () => () => {},
+      subscribeRow: () => () => {},
+      getRow: (id: string) => (id === "r1" ? { id, amount: 10, status: "open" } : undefined),
+      _notifyRowFocus: () => {},
+    } as unknown as GridApi<Row>;
+    const { container } = render(
+      <BMeshProvider value={{ api, customRenderers: {} } as never}>
+        <RowElementMapProvider value={new Map()}>
+          <BodyRows<Row> interactions={interactions} />
+        </RowElementMapProvider>
+      </BMeshProvider>,
+    );
+    const placeholder = container.querySelector<HTMLElement>("[data-bmesh-placeholder-row]");
+    expect(placeholder?.getAttribute("aria-hidden")).toBe("true");
+    expect(placeholder?.style.transform).toBe("translateY(128px)");
+    // One real row, one row below the hole.
+    const row = screen.getByRole("row");
+    expect(row.getAttribute("data-bmesh-row-id")).toBe("r1");
+    expect(row.parentElement?.style.transform).toBe("translateY(160px)");
+  });
+
   it("rows bind no pointer or context-menu handlers: the Grid element delegates them (P2 stream c)", () => {
     const snapshot = makeSnapshot({ id: "r1", amount: 10, status: "open" }, 0);
     const notified: unknown[] = [];

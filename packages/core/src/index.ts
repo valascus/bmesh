@@ -292,6 +292,7 @@ export type {
   DataRenderRow,
   DetailRenderRow,
   GroupRenderRow,
+  PlaceholderRenderRow,
   RenderRow,
   RenderRowHeightGetter,
   RenderRowMetrics,

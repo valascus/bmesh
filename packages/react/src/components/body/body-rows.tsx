@@ -334,6 +334,20 @@ const BodyRowsImpl = <TRow,>({
         />
       );
     }
+    if (row.kind === "placeholder") {
+      // Not a loaded row (INV-15): it holds the place, outside the accessibility tree.
+      return (
+        <div
+          key={row.rowId}
+          aria-hidden="true"
+          className="bmesh-row-positioner"
+          data-bmesh-placeholder-row=""
+          style={{ height, transform: `translateY(${top}px)` }}
+        >
+          <div className="bmesh-loading-skeleton-row" style={{ blockSize: height }} />
+        </div>
+      );
+    }
     if (row.rowId === undefined) return null;
     inWindow.add(row.rowId);
     let entry = seen.get(row.rowId);
