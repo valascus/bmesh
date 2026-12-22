@@ -724,8 +724,7 @@ export const createEditSession = <TRow>(
     cell.flying = flight;
     cell.next = undefined;
     cell.failed = undefined;
-    cell.saved = undefined;
-    cell.doubt = undefined; // the answer tells
+    // `saved` and `doubt` stay below it: they count again when this save is refused.
     const base = ledger.latest(rowId) ?? ({} as TRow);
     const sent: SentSave<TRow> = {
       rowId,
@@ -771,6 +770,7 @@ export const createEditSession = <TRow>(
       const isVisible = isShown(rowId, columnId);
       if (options.afterEdit === "move" ? !channel.isLive() : isLeaving) toMove.set(rowId, row);
       if (options.afterEdit !== "move") held.add(rowId);
+      cell.doubt = undefined;
       setSaved(cell, value, text);
       push(rowId, row);
       for (const field of doubts) {
@@ -967,8 +967,9 @@ export const createEditSession = <TRow>(
     const { value } = parsed;
     // The value the server has, or is about to have. After a failure or in doubt nobody knows it, so
     // then even the old value is sent.
-    const last = before?.next ?? before?.flying ?? before?.saved;
-    const isKnown = last !== undefined || !(before?.failed ?? before?.doubt);
+    const pending = before?.next ?? before?.flying;
+    const last = pending ?? before?.saved;
+    const isKnown = pending !== undefined || !(before?.failed ?? before?.doubt);
     if (isKnown && rules.same(value, last ? last.value : valueIn(editor, row))) {
       if (before !== undefined) before.draft = undefined;
       return finish();

@@ -129,7 +129,11 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     const [rowId, field] = key.split(".") as [string, FieldName];
     const { marks } = h.session.getView();
     const saved = marks.find((m) => m.rowId === rowId && m.columnId === field);
-    return saved ? plain(saved.text) : (h.api.getRow(rowId)?.[field] ?? null);
+    if (saved) return plain(saved.text);
+    // A new query keeps the rows of the last one on screen, also when they are not loaded any more.
+    const kept = h.api.getSnapshot().rows.find((row) => row.kind === "data" && row.rowId === rowId);
+    const row = h.api.getRow(rowId) ?? (kept?.kind === "data" ? kept.row : undefined);
+    return row?.[field] ?? null;
   };
   const phaseOn = (key: string): string | undefined =>
     h.session.getEditing().find((c) => keyOf(c.rowId, c.columnId) === key)?.phase;
@@ -152,18 +156,19 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     key: string,
     text: string,
     isUnknown: boolean,
-    before: string | null,
+    known: readonly (string | null)[],
     waits: boolean,
-    isLoose = false,
   ): void => {
     const entry = of(key);
     entry.draft = undefined;
     entry.checking = undefined;
-    const base = entry.sent && !entry.sent.failed ? entry.sent.value : before;
-    if (!(entry.sent?.failed === true || isUnknown) && base === text) return; // no change
     committed.add(`${key}=${text}`);
+    if (entry.sent && !entry.sent.failed) {
+      if (entry.sent.value === text) return; // on its way already
+    } else if (!entry.sent && !isUnknown && known.includes(text) && phaseOn(key) === undefined) {
+      return; // no change: the cell showed it, or the server has it
+    }
     entry.sent = { value: text, failed: false, waits };
-    if (isLoose && phaseOn(key) === undefined) entry.sent = undefined;
   };
   /** The newest value the grid was told of; a frame may still have to pass until it shows. */
   const toldValue = (key: string): string | null | undefined => {
@@ -191,9 +196,12 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       isUnsent: entry.draft !== undefined || entry.sent?.failed === true,
       isUnknown: isDoubtful(key),
       hasFlight: flightOn(key) !== undefined,
-      grid: toldValue(key) ?? savedOver.get(key) ?? row?.[field] ?? null,
-      /** Shown until the next frame: committing it may or may not count as a change. */
-      isArriving: arriving.some(([each]) => each === key),
+      known: [
+        toldValue(key) ?? null,
+        savedOver.get(key) ?? null,
+        row?.[field] ?? null,
+        history.get(key)!.at(-1)!.value,
+      ],
       isVisible:
         isVisible(rowId) &&
         h.api.getSnapshot().columnLayout.visibleMain.some(({ id }) => id === field),
@@ -220,7 +228,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   const commitOpen = async (source: "enter" | "blur" | "tab"): Promise<void> => {
     const before = beforeCommit();
     if (before === undefined) return;
-    const { key, text, isTyped, isUnsent, isUnknown, grid } = before;
+    const { key, text, isTyped, isUnsent, isUnknown, known } = before;
     const entry = of(key);
     const byBlur = source === "blur";
     const askedBefore = verdicts.length;
@@ -250,18 +258,18 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       verdict.settle = (message) => {
         const isCurrent = asked.get(key) === token;
         if (isCurrent && byBlur && of(key).checking === text) {
-          if (message === undefined) accept(key, text, true, null, flightOn(key) !== undefined);
+          if (message === undefined) accept(key, text, true, [], flightOn(key) !== undefined);
           else Object.assign(of(key), { checking: undefined, draft: text });
         } else if (isCurrent && !byBlur && typed === again && openKey() === key) {
           if (message === undefined) {
-            accept(key, text, true, null, flightOn(key) !== undefined);
+            accept(key, text, true, [], flightOn(key) !== undefined);
             typed = undefined;
           }
         }
         settle(message);
       };
     } else {
-      accept(key, text, isUnknown, grid, before.hasFlight, before.isArriving);
+      accept(key, text, isUnknown, known, before.hasFlight);
       typed = undefined;
     }
     log.push(`commit ${key}=${String(text)} by ${source}`);
@@ -398,13 +406,14 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     const index = h.server.rows.findIndex((row) => row.id === id);
     if (index >= 0) {
       const [row] = h.server.rows.splice(index, 1);
+      const isHeard = h.api.status === "running";
       for (const field of FIELDS) {
         const entry = of(keyOf(id, field));
-        if (entry.checking === undefined) continue;
+        if (entry.checking === undefined || !isHeard) continue;
         entry.draft = entry.checking;
         entry.checking = undefined;
       }
-      if (typed?.key.startsWith(`${id}.`)) {
+      if (isHeard && typed?.key.startsWith(`${id}.`)) {
         of(typed.key).draft = typed.text;
         typed = undefined;
       }
