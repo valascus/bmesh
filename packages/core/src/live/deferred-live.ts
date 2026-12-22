@@ -662,14 +662,14 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const grouped = query.isGrouped();
     // Older rows would be taken for rows of the list. A block with a retained row (INV-8), or one on
     // screen, stays and is read again.
-    const old = grouped || waiting.log.length === 0 ? [] : viewBlocks().filter((b) => !isOwn(b));
+    const inPlace = certain && !taken && !grouped;
+    const old = inPlace && waiting.log.length > 0 ? viewBlocks().filter((b) => !isOwn(b)) : [];
     const onScreen = new Set(store.getSnapshot().rowIdByIndex);
     const kept = old.filter(
       (b) =>
         b.state === "loading" || b.ids.some((rowId) => onScreen.has(rowId) || deps.retained(rowId)),
     );
     for (const block of old) if (!kept.includes(block)) fetch.blockCache.remove(block.key);
-    const inPlace = certain && !taken && !grouped;
     const all: readonly WaitingPatch<TRow>[] = [...waiting.values.values(), ...waiting.log].sort(
       (a, b) => a.issued - b.issued,
     );
