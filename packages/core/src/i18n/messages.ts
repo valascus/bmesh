@@ -142,7 +142,7 @@ const uiMessages = {
   "filter.enumTooMany":
     "Supply a custom renderColumnFilterControl for more than {max} enum values.",
 
-  // Editing validators and paste errors (editing: validators.ts, paste.ts).
+  // Editing: validators, cell editing and paste errors (editing: validators.ts, cell/, paste.ts).
   "editing.invalidNumber": "Enter a valid number",
   "editing.wholeNumber": "Enter a whole number",
   "editing.decimalPlaces": {
@@ -153,6 +153,18 @@ const uiMessages = {
     one: "Use {max} character or fewer",
     other: "Use {max} characters or fewer",
   },
+  "editing.invalidDate": "Enter a valid date",
+  "editing.required": "Enter a value",
+  "editing.cellLabel": "{header} of {row}",
+  "editing.saving": "Saving",
+  "editing.saved": "Saved",
+  "editing.saveFailed": "Could not save: {message}",
+  "editing.saveFailedUnknown": "the server gave no reason",
+  "editing.rowRemoved": "This item was removed",
+  "editing.rowLocked": "This item can no longer be edited",
+  "editing.leftFilter": "Item no longer matches the filter",
+  "editing.changedRemotely": "Changed by someone else",
+  "editing.discarded": "Your change was not saved",
   "editing.paste.tooLarge": "The pasted text is too large to import (limit {limit} bytes)",
   "editing.paste.invalidInput": "The pasted content could not be read",
   "editing.paste.unknownColumn": "The paste target column is not available",

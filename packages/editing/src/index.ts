@@ -27,3 +27,18 @@ export type {
 export { decimalPlaces, maxLength } from "./validators";
 export type { CellValidator } from "./validators";
 export type { EditingMessageOptions } from "./messages";
+export { createEditChannel } from "./cell/edit-channel";
+export type { EditChannel, PatchTap } from "./cell/edit-channel";
+export { createEditSession } from "./cell/cell-session";
+export type {
+  CellCommitRequest,
+  CellEditView,
+  CellMark,
+  CommitSource,
+  CreateEditSessionOptions,
+  EditSession,
+  EditSessionEvent,
+  OnCellEdit,
+  OpenCellEditor,
+} from "./cell/cell-session";
+export type { CellEditorKind, CellEditorOption, CellEditorSpec } from "./cell/cell-values";
