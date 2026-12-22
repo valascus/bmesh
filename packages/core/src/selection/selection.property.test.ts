@@ -277,8 +277,20 @@ const runSequence = (seed: number, steps: number): void => {
       const outside = rows.filter((row) => !inScope(w, row));
       if (outside.length === 0) continue;
       const row = pick(rand, outside);
-      s = Sel.toggleRow(s, row.id, pathOf(w, row), true);
-      step = `toggle out-of-scope ${row.id}`;
+      const on = rand() < 0.7;
+      // The grid says when it cannot tell that a row matches: `selectRows` on a hidden row (T-SL-80).
+      s = Sel.setIds(s, [{ id: row.id, parent: pathOf(w, row), unsure: true }], on);
+      unknownToggled.add(row.id);
+      if (s.include.has(row.id) !== on) throw new Error(`seed ${seed}: ${row.id} on ${on} is lost`);
+      step = `toggle out-of-scope ${row.id} ${on}`;
+    } else if (roll < 0.38 && scoped.length > 0) {
+      // One that is not loaded, and matches.
+      const row = pick(rand, scoped);
+      const on = rand() < 0.7;
+      const parent = rand() < 0.5 ? null : pathOf(w, row);
+      s = Sel.setIds(s, [{ id: row.id, parent, unsure: true }], on);
+      unknownToggled.add(row.id);
+      step = `toggle unloaded ${row.id} ${on}`;
     } else if (roll < 0.52) {
       if (pending.size > 0) continue; // group checkboxes are aria-disabled while re-pathing
       const nodes = nodesOf(w);

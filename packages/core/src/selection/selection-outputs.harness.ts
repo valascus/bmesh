@@ -96,11 +96,13 @@ export const outputProblems = async (
       continue;
     }
     const { filter } = payload.value as { readonly filter?: unknown };
-    // The filter of the grid and the selection, by plan (R-SRV-09).
+    // The filter of the grid and the selection, by plan (R-SRV-09); rows ticked besides a select-all
+    // or groups are in the file in any case (T-SL-80).
+    const besides = selection.base === "all" || selection.rules.size > 0;
     compare(
       "Server payload",
       server.rows.filter((row) => matches(filter ?? [], row)),
-      want.filter((row) => inView.has(row)),
+      want.filter((row) => inView.has(row) || (besides && selection.include.has(row.id))),
     );
   }
   return out;

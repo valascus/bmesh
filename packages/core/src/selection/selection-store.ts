@@ -6,7 +6,8 @@
  * nothing does not bundle it. A toggle issues no request and publishes one snapshot. Three requests
  * are its own: `count-selection`, when the count is not exact after the data or the query changed
  * (§8.4.6), `resolve-paths`, for ids whose group nothing in the view tells (§8.4.4b), and `matches`,
- * when a wider gesture dropped ticked rows that the filter may hide.
+ * when a wider gesture dropped ticked rows that the filter may hide, or when rows on screen may not match
+ * the query of a select-all (a patch, a pinned row).
  *
  * One rule for every answer (DV-05-23): it speaks for the moment it was asked at. The grid keeps a
  * clock of what it hears, and for each id when it last heard of its row and of its group. An answer
@@ -15,7 +16,7 @@
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { ExportRequest } from "../adapter/export-request";
 import { sourceOf } from "../adapter/source-of";
-import type { GroupClause } from "../adapter/query";
+import type { FilterExpr, GroupClause } from "../adapter/query";
 import type { Precision } from "../adapter/selection-filter";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import { pageRange } from "../fetch/cursor-walk";
@@ -185,6 +186,13 @@ const createSelectionStore = <TRow>(
   let changedAt = 0;
   /** The last time that rows or groups landed. */
   let landedAt = 0;
+  /**
+   * Rows that the grid shows and the view does not vouch for: a patch may have moved them out of the
+   * query, or they are pinned. What the server said of each: does it match the query?
+   */
+  const told = new Map<string, boolean | undefined>();
+  /** Those of them to ask about. */
+  const doubts = new Set<string>();
   /** Ids of a grouped view whose group is unknown, or may be another one by now. */
   const lost = new Set<string>();
   /** The generation of the data: rule counts and running counts of an earlier one are out of date. */
@@ -263,6 +271,9 @@ const createSelectionStore = <TRow>(
     (query.isGrouped() ? groupTree.tree().cache : fetch.cache)
       .locate(id)
       .some(({ block }) => block.state === "ready" && block.key.queryKey === query.rowKey());
+  /** It is known to match the query of a select-all. */
+  const isVouched = (id: string): boolean =>
+    told.has(id) ? told.get(id) === true : scopeNow().filter === undefined || isFresh(id);
   const setFlag = (flag: "selectionResolving" | "rangeResolving", on: boolean): void => {
     const value = on || undefined;
     if (store.getSnapshot()[flag] !== value) store.update((s) => ({ ...s, [flag]: value }));
@@ -371,7 +382,12 @@ const createSelectionStore = <TRow>(
         run.end(); // done: the change below is its own
         const refs = ids
           .filter(({ id }) => isRow(id))
-          .map(({ id, parent }) => ({ id, parent: pathOf(id) ?? parent }));
+          .map(({ id, parent }) => ({
+            id,
+            parent: pathOf(id) ?? parent,
+            // The other rows were read for the range, by the query.
+            unsure: told.has(id) && !told.get(id),
+          }));
         if (next !== from?.rowId) setAnchor(next!);
         const input = {
           anchorId: from?.rowId ?? next!,
@@ -453,6 +469,49 @@ const createSelectionStore = <TRow>(
     setResolving(false);
     return true;
   };
+  /** Asks which of the doubtful rows match the query; false when the request failed. */
+  const checkMatches = async (signal: AbortSignal): Promise<boolean> => {
+    const { pinnedTop = [], pinnedBottom = [] } = store.getSnapshot();
+    const pinned = new Set([...pinnedTop, ...pinnedBottom].map(ctx.getRowId));
+    for (const id of told.keys()) {
+      if (pinned.has(id) || slotOf(id)) continue;
+      told.delete(id);
+      doubts.delete(id);
+    }
+    for (const id of pinned) if (!told.has(id) && !isFresh(id)) doubts.add(id);
+    const adapter = ctx.adapter();
+    while (needsMaterialisation(get()) && doubts.size > 0) {
+      const ids = [...doubts].slice(0, IDS_PER_REQUEST);
+      for (const id of ids) doubts.delete(id);
+      const { filter, computedColumns } = query.committed();
+      const named: FilterExpr<TRow> = { kind: "id-in", ids };
+      const answer = await fetch.aux("matches", "aux", signal, (s, reason) =>
+        adapter.getRows(
+          {
+            filter: filter ? { kind: "and", children: [filter, named] } : named,
+            range: pageRange(adapter.capabilities, 0, ids.length),
+            ...(computedColumns && { computedColumns }),
+          },
+          { signal: s, reason },
+        ),
+      );
+      if (signal.aborted || !answer.ok || answer.value.kind !== "flat") {
+        for (const id of ids) doubts.add(id);
+        return false;
+      }
+      const { rows: found, totalCount = 0 } = answer.value;
+      const matching = new Set(found.map(ctx.getRowId));
+      const cutShort = found.length < totalCount && ids.some((id) => matching.has(id));
+      for (const id of ids) {
+        // Patched since: asked again.
+        if (doubts.has(id)) continue;
+        if (cutShort && !matching.has(id)) doubts.add(id);
+        else told.set(id, matching.has(id));
+      }
+      store.update((s) => ({ ...s }));
+    }
+    return true;
+  };
   const readCount = async (signal: AbortSignal): Promise<void> => {
     const selection = get();
     const adapter = ctx.adapter();
@@ -492,7 +551,7 @@ const createSelectionStore = <TRow>(
       again = asking === signal;
       if (again) return;
       asking = signal;
-      const placed = await resolvePaths(signal);
+      const placed = (await resolvePaths(signal)) && (await checkMatches(signal));
       if (placed && !signal.aborted) await readCount(signal);
       if (asking !== signal) return;
       asking = undefined;
@@ -542,7 +601,7 @@ const createSelectionStore = <TRow>(
     // Only lines were given: nothing is changed.
     if (deps.isDestroyed() || (ids.length === 0 && (!o.replace || all.length > 0))) return;
     if (ids.length === 0) forgetAnchor();
-    const refs = ids.map((id) => ({ id, parent: pathOf(id) }));
+    const refs = ids.map((id) => ({ id, parent: pathOf(id), unsure: on && !isVouched(id) }));
     const from = o.replace ? none() : get();
     const anchorId = o.anchorId ?? given.at(-1);
     if (anchorId !== undefined) setAnchor(anchorId);
@@ -552,9 +611,9 @@ const createSelectionStore = <TRow>(
       setIds(from, refs, on),
       "api",
       anchorId,
-      !o.replace && ids.every(isFresh) ? added : undefined,
+      !o.replace && ids.every((id) => isFresh(id) && isVouched(id)) ? added : undefined,
     );
-    if (refs.some(({ parent }) => parent === null)) placeAll();
+    if (refs.some(({ id, parent }) => parent === null || !isVouched(id))) placeAll();
   };
   /**
    * Select-all and a ticked group cover the rows of the query and forget the ids under them (I1), so
@@ -640,7 +699,11 @@ const createSelectionStore = <TRow>(
       : narrowed || (scoped && needsMaterialisation(previous));
     if (changed) store.mutate((s) => void (s.selection = selection));
     else amend(selection);
-    if (scoped) outdate();
+    if (scoped) {
+      told.clear();
+      doubts.clear();
+      outdate();
+    }
     restartRequests();
     const announce = (): void => {
       retain();
@@ -697,6 +760,7 @@ const createSelectionStore = <TRow>(
       staleAt = clock;
       if (!heard) {
         silentAt = clock;
+        for (const id of told.keys()) doubts.add(id);
         if (query.isGrouped()) for (const id of known.keys()) lost.add(id);
       }
       ask();
@@ -706,6 +770,8 @@ const createSelectionStore = <TRow>(
       const found: (readonly [string, PathKey])[] = [];
       for (const row of landed) {
         const id = ctx.getRowId(row);
+        told.delete(id);
+        doubts.delete(id);
         const own = known.get(id);
         if (own === undefined) continue;
         const at = clock;
@@ -741,6 +807,10 @@ const createSelectionStore = <TRow>(
       }
       const { rowId, kind } = patch;
       if (changesMatch(patch, query.rowKey())) {
+        if (told.has(rowId) || slotOf(rowId)) {
+          told.set(rowId, told.get(rowId));
+          doubts.add(rowId);
+        }
         outdate();
         if (!query.isGrouped()) ask();
       }
@@ -791,7 +861,9 @@ const createSelectionStore = <TRow>(
       isRowSelected(id) {
         const selection = get();
         const path = selection.rules.size > 0 ? pathOf(id) : null;
-        return isSelected(selection, id, path) && isRow(id);
+        // A select-all is about the rows of the query (INV-6).
+        const isIn = selection.include.has(id) || told.get(id) !== false;
+        return isIn && isSelected(selection, id, path) && isRow(id);
       },
       getSelectedRows() {
         const ids = [...get().include.keys()];

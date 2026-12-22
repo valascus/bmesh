@@ -1206,7 +1206,10 @@ export const soak = async (
     },
     /** By id, wherever the row is. */
     tickFar() {
-      if (server.rows.length > 0) tickRow(pick(server.rows).id);
+      if (server.rows.length === 0) return;
+      const { id } = pick(server.rows);
+      // The grid takes a row that it does not know for one of the select-all: ticked all the same.
+      tickRow(id, grid.getRow(id) === undefined && rand() < 0.5 ? true : undefined);
     },
     /** Again while the group of the first one is being looked up. */
     async tickFarTwice() {
@@ -1228,6 +1231,7 @@ export const soak = async (
       ids.forEach((id, i) => oracle.row(id, true, paths[i]));
       if (ids.length > 0 || replace) ranging = undefined;
       grid.selectRows(ids, { replace });
+      oracle.recorded(grid, ids, pathOf);
       if (ids.length > 0) anchored = { id: ids.at(-1)!, query: queryText() };
     },
     /** Shift+click: from the last row that was ticked, or from one that is ticked first. */
@@ -1716,17 +1720,20 @@ export const soak = async (
       got.map((id) => [id, pathThen(id)] as const),
       was.on,
     );
+    if (was.on) oracle.recorded(grid, got, pathThen);
     if (oracle.policy.rangeMode === "toggle-to-target")
       anchored = { id: rowId, query: queryText() };
   });
-  const tickRow = (id: string): void => {
+  const tickRow = (id: string, on = !grid.isRowSelected(id)): void => {
     const sent = log.length;
-    const on = !grid.isRowSelected(id);
     trace.push(`  ${id} ${on ? "on" : "off"} in ${pathOf(id)?.join("/")}`);
     oracle.row(id, on, pathOf(id));
     ranging = undefined;
     if (on) grid.selectRows([id]);
     else grid.deselectRows([id]);
+    if (on) oracle.recorded(grid, [id], pathOf);
+    const isListed = grid.getRow(id) !== undefined || viewNow().some((row) => row.id === id);
+    if (on && !isListed && !grid.getSelection().include.has(id)) fail(`${id} was ticked in vain`);
     anchored = { id, query: queryText() };
     if (log.length !== sent) fail("a row toggle sent a request");
   };

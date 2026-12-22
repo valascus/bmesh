@@ -253,17 +253,17 @@ const modeAt = (
  * Sets one id's state on mutable maps. With an unknown parent (`null`) while rules exist, the
  * effective rule mode cannot be known, so an explicit entry is always written: this keeps INV-6
  * (the toggle changes exactly that id) at the cost of a possibly redundant entry (count precision
- * drops to "approximate").
+ * drops to "approximate"). The same goes for selecting a row that may not match the scope.
  */
 const setIdInto = (
   s: Pick<Selection<never>, "base" | "rules">,
   { include, exclude }: MutableIds,
-  { id, parent }: SelectionIdRef,
+  { id, parent, unsure }: SelectionIdRef,
   on: boolean,
 ): void => {
   include.delete(id);
   exclude.delete(id);
-  const known = parent !== null || s.rules.size === 0;
+  const known = (parent !== null || s.rules.size === 0) && !(on && unsure);
   if (!known || (modeAt(s, parent) === "all") !== on) (on ? include : exclude).set(id, parent);
 };
 
@@ -392,22 +392,33 @@ export const clear = <TRow>(s: Selection<TRow>): Selection<TRow> => empty(s.scop
 export interface SelectionIdRef {
   readonly id: string;
   readonly parent: PathKey | null;
+  /**
+   * The row may not match the scope. To select it, its id is always recorded, so that it is selected
+   * in any case (INV-6); when it is deselected, the count is no longer exact.
+   */
+  readonly unsure?: boolean;
 }
 
 /**
  * Sets rows to `on` (master plan §7.1, §8.4.1). Writes an id entry only where it differs from the
  * effective rule mode at `parent` (I3), so it never inverts any other row (INV-6). Pass
- * rows in the current scope, or `parent: null` for a non-resident id. Any non-range mutation
- * commits (drops) the range layer.
+ * rows in the current scope, or `parent: null` for a non-resident id; one that may not match the
+ * scope is `unsure`. Any non-range mutation commits (drops) the range layer.
  */
 export const setIds = <TRow>(
   s: Selection<TRow>,
   ids: Iterable<SelectionIdRef>,
   on: boolean,
-): Selection<TRow> =>
-  editIds(s, (into) => {
-    for (const ref of ids) setIdInto(s, into, ref, on);
+): Selection<TRow> => {
+  let { exceptionsUnverified } = s;
+  const next = editIds(s, (into) => {
+    for (const ref of ids) {
+      setIdInto(s, into, ref, on);
+      if (!on && ref.unsure) exceptionsUnverified = true;
+    }
   });
+  return exceptionsUnverified ? build({ ...next, exceptionsUnverified }) : next;
+};
 
 /** {@link setIds} for one row. */
 export const toggleRow = <TRow>(

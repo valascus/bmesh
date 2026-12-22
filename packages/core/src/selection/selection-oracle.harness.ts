@@ -113,6 +113,12 @@ export class SelectionOracle {
     const unknown = path === undefined && this.groups.length > 0;
     if (unknown || this.groupMode(path ?? []) !== on) this.ids.set(id, { on, path });
   }
+  /** Ids that the grid could not vouch for are recorded, also when a select-all covers them. */
+  recorded(grid: GridApi<Item>, ids: readonly string[], pathOf: (id: string) => Path | undefined) {
+    const { include } = grid.getSelection();
+    for (const id of ids)
+      if (include.has(id) && !this.ids.has(id)) this.ids.set(id, { on: true, path: pathOf(id) });
+  }
   group(path: Path, on: boolean): void {
     this.layer = undefined;
     this.groups = this.groups.filter((g) => !covers(path, g.path));
@@ -233,7 +239,7 @@ export class SelectionOracle {
     for (const shown of grid.getSnapshot().rows) {
       if (shown.kind === "data") {
         const row = server.rows.find((r) => r.id === shown.rowId);
-        if (row === undefined || !inView.has(row)) continue;
+        if (row === undefined) continue;
         const want = algebra(row);
         if (grid.isRowSelected(row.id) !== want) out.push(`${row.id}: isRowSelected ${!want}`);
         if (states.getRowState(row.id).selected !== want) out.push(`${row.id}: painted ${!want}`);
