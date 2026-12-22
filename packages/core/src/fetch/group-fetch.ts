@@ -318,7 +318,7 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
         groupPath: direct && scope !== ROOT_PATH_KEY ? groups.group(scope)!.path : undefined,
         blockSize: tree.blockSize,
         expectedCount: fromParent(scope),
-        fresh: !groups.hasRoot(),
+        fresh: () => !groups.hasRoot(),
         // A group row that is out of date does not say how many children it has.
         known: () =>
           scope === ROOT_PATH_KEY
@@ -425,7 +425,9 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
 
     if (
       ctx.deferred?.stops(() =>
-        blocksIn(w.firstVisibleIndex, w.lastVisibleIndex).some(({ state }) => isRequestable(state, false)),
+        blocksIn(w.firstVisibleIndex, w.lastVisibleIndex).some(({ state }) =>
+          isRequestable(state, false),
+        ),
       )
     ) {
       return "settled";

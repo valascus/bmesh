@@ -96,7 +96,7 @@ export interface DeferredLiveDeps<TRow> {
     clearHighlight(className: string, rowIds: readonly string[]): void;
   };
   /** The blocks of the view, flat or grouped. */
-  blocks(): Pick<BlockCacheCore<unknown>, "blocks" | "locate">;
+  blocks(): Pick<BlockCacheCore<unknown>, "blocks" | "currentKey" | "locate">;
 }
 
 /** A page of the list on screen, read from a server whose list is another one by now. */

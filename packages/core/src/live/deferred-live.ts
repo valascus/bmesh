@@ -155,6 +155,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   /** The size of the list before that newer one, and the rows that it has more: they do not show. */
   let cap: number | undefined;
   let hidden = 0;
+  /** When the first page of a view was asked for again with changes that came meanwhile in it. */
+  let clearedAt = 0;
   /** The pinned rows of the view. They hold totals, so they change with the list only. */
   let bands: Pick<GetRowsResponse<TRow>, "pinnedTop" | "pinnedBottom"> | undefined;
   let bandsHeld = false;
@@ -325,21 +327,22 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const flat = scope === "root" && !query.isGrouped();
     const offset = (init.block ?? 0) * blockSize;
     /** The app asked for the newest rows: they need not fit those on screen. */
-    const reread = isRestart(init.reason) || taken !== undefined || o.fresh === true;
-    const known = o.known?.();
+    const refreshes = isRestart(init.reason) || taken !== undefined;
+    const isFresh = (): boolean => o.fresh?.() === true;
     let tries = 1;
     let at = frame;
     let readAt = 0;
     let logged = 0;
     let place = { from: offset, to: offset + range.limit };
     const start = (): Range => {
-      if ((o.fresh || (reread && !flat && scope === "root")) && waiting.log.length > 0) {
+      if ((isFresh() || (refreshes && !flat && scope === "root")) && waiting.log.length > 0) {
         // The answer has these changes, and there is no list to keep.
         forget(waiting);
         waiting.log = [];
         waiting.implied = 0;
         waiting.gone.clear();
         certain = true;
+        clearedAt = fetch.stamp();
         publish();
       }
       at = frame;
@@ -376,6 +379,11 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         o.onStart?.();
         return finishPage(await ask(start()), ask);
       };
+      // Without an up-to-date row on screen there is no list that it has to fit.
+      const isReady = ({ state }: { readonly state: string }): boolean => state === "ready";
+      const scoped = deps.blocks().blocks(init.queryKey, scope as "root");
+      const reread = refreshes || !(scope === "root" ? scoped : [{ state: "ready" }]).some(isReady);
+      const known = o.known?.();
       let { value } = answer;
       const count = countOf(value);
       let rows = value.kind === "flat" ? value.rows : [];
@@ -411,7 +419,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       const fits = (n: number): boolean => count === size + growth + growthOf(late.slice(0, n));
       const touches = late.some((change) => firstPlaceOf(change) < place.to);
       const sure = !touches || (!reread && exact && fits(0) && !late.some((_, i) => fits(i + 1)));
-      if (late.length > 0 && (reread || !sure)) {
+      if (readAt < clearedAt || (late.length > 0 && (reread || !sure))) {
         if (tries < MAX_TRIES) return again();
         if (!reread) return refuse();
         lose();
@@ -601,8 +609,35 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     return promise;
   };
 
+  /**
+   * The server changed between two pages of one refresh: a row is in both, and one of its places
+   * would load for ever. The list is read again, but not without end from a server that never rests.
+   */
+  let mended = 0;
+  const mend = (): void => {
+    const blocks = deps.blocks();
+    const queryKey = blocks.currentKey();
+    const isTorn = store
+      .getSnapshot()
+      .rowIdByIndex.some(
+        (rowId) =>
+          blocks
+            .locate(rowId)
+            .filter(({ block }) => block.state === "ready" && block.key.queryKey === queryKey)
+            .length > 1,
+      );
+    if (!isTorn) mended = 0;
+    else if (mended < MAX_TRIES) {
+      mended += 1;
+      readAgain("marked");
+      readNewer();
+    }
+  };
   const settled = (): void => {
-    if (!taken) return;
+    if (!taken) {
+      if (mode === "defer") mend();
+      return;
+    }
     const error = fetchError();
     const was = taken;
     if (error) {
@@ -624,7 +659,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     publish();
     finish(result);
     // The mode changed meanwhile: nothing waits in `apply` mode.
-    if (mode === "apply" && waiting.values.size + waiting.log.length > 0) void applyPending();
+    if (mode === "defer") mend();
+    else if (waiting.values.size + waiting.log.length > 0) void applyPending();
   };
   const fetchError = (): GridError | undefined => {
     const { queryState } = store.getSnapshot();

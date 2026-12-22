@@ -749,6 +749,7 @@ export const soak = async (
   };
   if (config.odd) grid.subscribe(sortCheck);
   const always = (): void => {
+    if (config.deferred) watchList();
     if (config.odd) oddChecks();
     if (server.strays.length > 0) fail(`lines asked for while collapsed: ${server.strays.join()}`);
     const ids = grid.getSnapshot().rows.map((r) => r.rowId);
@@ -794,15 +795,18 @@ export const soak = async (
   let newerList = false;
   /** The ids of a flat list when the first change came, while the server announces every change. */
   let frozen: readonly string[] | undefined;
-  if (config.deferred) {
-    grid.diagnostics.subscribe((event) => {
-      if (!("reason" in event) || event.reason.kind !== "invalidate") return;
-      if (event.reason.detail !== "newer-list" || event.phase !== "queued") return;
+  /** An insert, delete or move travelled: an answer may have had it before, and the size with it. */
+  let blurred = false;
+  let heardOf = 0;
+  const watchList = (): void => {
+    for (; heardOf < log.length; heardOf += 1) {
+      const { reason, aborted } = log[heardOf]!;
+      if (aborted || reason?.kind !== "invalidate" || reason.detail !== "newer-list") continue;
       newerList = true;
       frozen = undefined;
       if (!grid.getSnapshot().live!.stale) fail("a newer list that the app was not told about");
-    });
-  }
+    }
+  };
   /**
    * The rows that were on screen are where they were, with the values they had. After a scroll that
    * holds for those that are still in the viewport, unless a newer list was read. Groups, detail and
@@ -810,10 +814,13 @@ export const soak = async (
    * scroll position with them.
    */
   const compareScreen = (): void => {
+    watchList();
     // The window of a scroll is published up to a frame after it.
     if (!shown || grid.getScroll().top !== grid.getSnapshot().viewport.scrollTop) return;
     if (newerList) {
-      if (!scrolled) fail("a newer list without a scroll");
+      // Without a scroll only because a refresh had read a row twice: one place of it was loading.
+      const gaps = [...shown.rows.values()].some(({ text }) => text === "loading");
+      if (!scrolled && !gaps) fail("a newer list without a scroll");
       shown = undefined;
       return;
     }
@@ -833,8 +840,9 @@ export const soak = async (
       if (!scrolled && now.top - was.top !== by) return `moved from ${was.top} to ${now.top}`;
       for (const [at, before] of was.rows) {
         const after = now.rows.get(at + by);
-        // A place that was still loading may get its row.
-        if (before.text === "loading" || (after === undefined && scrolled)) continue;
+        // A place that was still loading, or failed, may get its row.
+        if (["loading", "error"].includes(before.text) || (after === undefined && scrolled))
+          continue;
         if (after?.id === before.id && after.text === before.text) continue;
         return `at ${at}: ${JSON.stringify(before)} became ${JSON.stringify(after)}`;
       }
@@ -860,15 +868,16 @@ export const soak = async (
     if (live!.mode !== "defer" || queryState.kind !== "success" || queryState.blockError) return;
     const { top, rows } = screen();
     const count = Math.min(VISIBLE, size() - top);
+    watchList();
     if (size() > 1 && rows.size < count) fail(`${rows.size} rows on screen, ${count} fit`);
     const loading = [...rows].filter(([, { text }]) => text === "loading");
     if (loading.length > 0) fail(`still loading at rest: ${loading.map(([at]) => at).join()}`);
     if (isGrouped() || config.detail || config.lines) return;
     if (!live!.stale) {
-      frozen = silent ? undefined : viewNow().map((row) => row.id);
+      frozen = silent || blurred ? undefined : viewNow().map((row) => row.id);
       return;
     }
-    if (silent) frozen = undefined;
+    if (silent || blurred) frozen = undefined;
     if (!frozen) return;
     for (const [at, { id, text }] of rows) {
       compared += 1;
@@ -940,11 +949,15 @@ export const soak = async (
   /** `least`: the patch is on its way for at least so long. */
   const tell = (patches: readonly LivePatch<Item>[], least = 0): void => {
     const from = server;
-    if (least === 0 && (!config.extended || (onTheWay === 0 && rand() < 0.4))) {
+    if (
+      least === 0 &&
+      (!config.extended || (onTheWay === 0 && rand() < (config.told ? 0.95 : 0.4)))
+    ) {
       emit(patches);
       return;
     }
     cross(patches);
+    if (patches.some((p) => p.kind !== "cell-update" && p.kind !== "row-update")) blurred = true;
     const madeIn = viewKey();
     lastArrival = Math.max(lastArrival, clock.t + least + int(300));
     onTheWay += 1;
@@ -1022,6 +1035,7 @@ export const soak = async (
     revalidate: () => void grid.refresh(),
     reset() {
       grid.refresh({ mode: "reset" });
+      blurred = false;
       hadLines.clear();
       loose = false;
     },
@@ -1380,7 +1394,10 @@ export const soak = async (
     .filter(([name]) => !only || only.has(name))
     .filter(([name]) => !config.told || !untold.has(name))
     .filter(([name]) => !config.deferred || config.groupBy.length > 0 || !groupOnly.has(name))
-    .map(([name, w]): [string, number] => [name, config.deferred && rereads.has(name) ? 0.5 : w]);
+    .map(([name, w]): [string, number] => [
+      name,
+      config.deferred && rereads.has(name) ? (config.told ? 2 : 0.5) : w,
+    ]);
   const weight = bag.reduce((sum, [, w]) => sum + w, 0);
   const next = (): string => {
     let r = rand() * weight;

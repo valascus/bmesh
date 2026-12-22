@@ -635,7 +635,7 @@ export const createFetchScheduler = <TRow>(
   };
 
   const checkSettled = (): void => {
-    if (!pendingPlanReason && !restarting()) ctx.deferred?.settled();
+    if (!pendingPlanReason && !cancelGroupedPublish && !restarting()) ctx.deferred?.settled();
   };
 
   /** After blocks landed: evict, project, publish, and plan again when the total changed. */
@@ -687,7 +687,7 @@ export const createFetchScheduler = <TRow>(
       query: (flight) => query.toQuery(rangeOf(flight)),
       options: {
         blockSize: bs,
-        fresh: !hasData(),
+        fresh: () => !hasData(),
         known: () => (ctx.capabilities().totalCount === "exact" ? knownTotal(viewKey) : undefined),
       },
       fail(flight, error) {
@@ -1118,6 +1118,7 @@ export const createFetchScheduler = <TRow>(
     if (error !== undefined && !showsLastGood()) {
       noteFailure(viewKey, error);
       viewport.publishPending();
+      checkSettled();
       return;
     }
     const hasRoot = deps.groups().hasRoot();
@@ -1131,6 +1132,7 @@ export const createFetchScheduler = <TRow>(
       focusLandedRow();
       publishRows(projection.republish);
     } else viewport.publishPending();
+    checkSettled();
   };
   /**
    * Publishes now, or within a frame when rows on screen are still loading: an answer that comes
