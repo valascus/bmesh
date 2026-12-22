@@ -203,6 +203,31 @@ describe("InMemoryAdapter", () => {
     ]);
   });
 
+  it("T-LV-28 a cursor follows its row when rows before it came or went", async () => {
+    const rowOf = (id: string) => ({ id });
+    const adapter = new InMemoryAdapter<{ id: string }>({
+      rows: ["é1", "b", "c", "d", "e"].map(rowOf),
+      columns: [{ type: "text", field: "id" }],
+      getRowId: (row) => row.id,
+      pagination: "cursor",
+    });
+    const page = async (cursor?: string) => {
+      const result = await adapter.getRows({
+        range: { kind: "cursor", ...(cursor && { cursor }), direction: "next", limit: 2 },
+      });
+      if (!result.ok || result.value.kind !== "flat") throw new Error("expected a page");
+      return { ids: result.value.rows.map((row) => row.id), next: result.value.nextCursor };
+    };
+    const { next } = await page();
+    adapter.setData(["new", "é1", "b", "c", "d", "e"].map(rowOf));
+    expect((await page(next)).ids).toEqual(["c", "d"]);
+    adapter.setData(["b", "c", "d", "e"].map(rowOf));
+    expect((await page(next)).ids).toEqual(["c", "d"]);
+    // The row of the cursor is gone: the page starts at the place it had.
+    adapter.setData(["é1", "c", "d", "e"].map(rowOf));
+    expect((await page(next)).ids).toHaveLength(2);
+  });
+
   it("validates malformed cursors and mismatched pagination modes", async () => {
     const cursorAdapter = createAdapter({ pagination: "cursor" });
     const malformed = await cursorAdapter.getRows({

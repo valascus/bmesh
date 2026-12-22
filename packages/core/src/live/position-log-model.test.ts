@@ -1,7 +1,14 @@
-/** Review 2: the position log against a list model of its own, small lists so that changes meet. */
+/** The position log against a list model of its own: small lists, so that changes meet (T-LV-24). */
 import { describe, expect, it } from "vitest";
 import type { StructuralPatch } from "../grid/internal/seams";
-import { growthOf, isMovedAway, toList, toServer, type LoggedChange } from "./position-log";
+import {
+  growthOf,
+  isMovedAway,
+  originOf,
+  toList,
+  toServer,
+  type LoggedChange,
+} from "./position-log";
 
 interface Row {
   id: string;
@@ -45,6 +52,12 @@ const grow = (n: number, op: Op) => n + (op.k === "i" ? 1 : op.k === "d" ? -1 : 
 const check = (n: number, ops: readonly Op[], keepRow: boolean): number => {
   const { list, server, log } = run(n, ops, keepRow);
   if (server.length - growthOf(log) !== n) throw new Error("size");
+  // What is at a place now: the row that the log put there, or the one from that place of the list.
+  server.forEach((row, index) => {
+    const origin = originOf(log, index);
+    const id = typeof origin === "number" ? list[origin]?.id : origin;
+    if (id !== row.id) throw new Error(JSON.stringify({ n, ops, index, id, want: row.id }));
+  });
   let pages = 0;
   for (let from = 0; from < n; from += 1) {
     for (let to = from + 1; to <= n; to += 1) {
@@ -63,8 +76,8 @@ const check = (n: number, ops: readonly Op[], keepRow: boolean): number => {
   }
   return pages;
 };
-describe("review 2: position log against a list", () => {
-  it("every sequence of up to 3 changes on 4 rows, every page", () => {
+describe("position log against a list", () => {
+  it("T-LV-24 every sequence of up to 3 changes on 4 rows, every page", () => {
     let pages = 0;
     let runs = 0;
     const walk = (n: number, ops: Op[], left: number): void => {
@@ -78,7 +91,7 @@ describe("review 2: position log against a list", () => {
     expect(runs).toBeGreaterThan(5_000);
     expect(pages).toBeGreaterThan(100_000);
   });
-  it("random sequences of up to 40 changes on 1 to 12 rows", () => {
+  it("T-LV-24 random sequences of up to 40 changes on 1 to 12 rows", () => {
     let seed = 987_654_321;
     const rnd = (n: number) => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 8) % n;
     for (let i = 0; i < 6_000; i += 1) {
