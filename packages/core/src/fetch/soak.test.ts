@@ -1,10 +1,10 @@
 /**
- * REVIEW2 soak (see review2-soak.harness.ts). The suite runs a few seeds of every view;
- * `REVIEW2_SEEDS=1-40` runs the reviewer's, `REVIEW2_STEPS`, `REVIEW2_ONLY=name` and `REVIEW2_TRACE=1`
+ * Soak (see soak.harness.ts). The suite runs a few seeds of every view;
+ * `SOAK_SEEDS=1-40` runs the reviewer's, `SOAK_STEPS`, `SOAK_ONLY=name` and `SOAK_TRACE=1`
  * narrow and explain it.
  */
 import { describe, expect, it } from "vitest";
-import { soak, type Config } from "./review2-soak.harness";
+import { soak, type Config } from "./soak.harness";
 
 const base: Config = {
   pagination: "offset",
@@ -83,21 +83,21 @@ export const configs: Record<string, Config> = {
 };
 
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process!.env;
-const [from, to] = (env.REVIEW2_SEEDS ?? "1-5").split("-").map(Number) as [number, number];
-const steps = Number(env.REVIEW2_STEPS ?? 60);
+const [from, to] = (env.SOAK_SEEDS ?? "1-5").split("-").map(Number) as [number, number];
+const steps = Number(env.SOAK_STEPS ?? 60);
 
-describe("REVIEW2 soak", () => {
+describe("Soak", () => {
   for (const [name, config] of Object.entries(configs)) {
-    if (env.REVIEW2_ONLY && !name.includes(env.REVIEW2_ONLY)) continue;
+    if (env.SOAK_ONLY && !name.includes(env.SOAK_ONLY)) continue;
     it(`${name}: seeds ${from}-${to}, ${steps} steps each`, async () => {
       const failures: string[] = [];
       let requests = 0;
       for (let seed = from; seed <= to; seed += 1) {
-        const out = await soak(config, seed, steps, undefined, env.REVIEW2_KNOWN === "skip");
+        const out = await soak(config, seed, steps, undefined, env.SOAK_KNOWN === "skip");
         requests += out.requests;
         if (out.failure !== undefined)
           failures.push(
-            `seed ${seed} step ${out.steps}: ${out.failure}${env.REVIEW2_TRACE ? `\n    ${out.trace.join("\n    ")}` : ""}`,
+            `seed ${seed} step ${out.steps}: ${out.failure}${env.SOAK_TRACE ? `\n    ${out.trace.join("\n    ")}` : ""}`,
           );
       }
       console.log(

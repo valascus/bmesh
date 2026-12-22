@@ -668,8 +668,7 @@ export const createFetchScheduler = <TRow>(
         failedRuns.push({ viewKey, first: flight.first, count: flight.count });
         // INV-15: the error belongs to these blocks. A failed revalidation keeps its rows.
         for (const b of blocksOf(flight)) {
-          const key = blockKey(viewKey, b);
-          blockCache.reject(key, flight.epoch, error);
+          blockCache.reject(blockKey(viewKey, b), flight.epoch, error);
         }
         // Before the first plan the request itself is the window.
         lastVisible ??= blocksOf(flight);
@@ -714,7 +713,7 @@ export const createFetchScheduler = <TRow>(
             return;
           }
           const own = blockCache.get(key);
-          if (own?.state !== "loading" || own.epoch !== flight.epoch) return;
+          if (own?.state !== "loading" || own.epoch !== flight.epoch) return; // INV-3
           const slice = rows.slice(i * bs, (i + 1) * bs);
           const landing = new Set(slice.map(ctx.getRowId));
           makeRoom(blockCache, viewKey, own, b * bs, (b + 1) * bs, landing);
@@ -1024,15 +1023,15 @@ export const createFetchScheduler = <TRow>(
       landed(flight) {
         retryAttempt = 0;
         if (flights.all.size === 0) deps.groups().sweep();
-        if ((queuedRestart && !restarting()) || velocity > policy.flingVelocity) {
+        // The steps of a cursor walk belong to the refresh that began it: the next one waits.
+        const walks = flight.restart && isCursor();
+        const replaced = !walks && queuedRestart !== undefined && !restarting();
+        if (replaced || velocity > policy.flingVelocity) {
           // The window is asked again right away, or the rows are passing by: only show them.
           grouped().seedInline();
           publishGrouped();
-        }
-        // Whatever the answer revealed (children of expanded groups) loads at once.
-        else {
-          // The steps of a cursor walk belong to the refresh that began it: the next one waits.
-          const walks = flight.restart && isCursor();
+        } else {
+          // Whatever the answer revealed (children of expanded groups) loads at once.
           const reason: FetchReason = walks ? restartReason : { kind: "window", direction: "down" };
           publishGroupedAfter(grouped().plan(reason, false));
         }
@@ -1107,7 +1106,7 @@ export const createFetchScheduler = <TRow>(
       // Already `success` for this key: nothing to transition (a new state object every frame
       // made every subscriber re-run and chrome re-render while scrolling).
       if (snap.queryState.kind !== "success") {
-        // An undone query change: the reset dropped the row maps and the pinned bands.
+        // An undone query change: the reset dropped the pinned bands.
         const pinned = viewOf(viewKey).pinned;
         if (pinned) projection.setAdapterPinned({ kind: "flat", rows: [], ...pinned });
         publishRows(() => {

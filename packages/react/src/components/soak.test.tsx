@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-/** REVIEW2 soak in React. `REVIEW2_SEEDS=from-to` and `REVIEW2_ONLY=name` narrow it. */
+/** Soak in React. `SOAK_SEEDS=from-to` and `SOAK_ONLY=name` narrow it. */
 import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { stubLayout, viewSoak, type ViewConfig } from "./review2-soak.harness";
+import { stubLayout, viewSoak, type ViewConfig } from "./soak.harness";
 
 const base: ViewConfig = {
   pagination: "offset",
@@ -35,16 +35,16 @@ beforeAll(() => vi.stubGlobal("CSS", { escape: (value: string) => value }));
 afterAll(() => vi.unstubAllGlobals());
 
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process!.env;
-const [from, to] = (env.REVIEW2_SEEDS ?? "1-4").split("-").map(Number) as [number, number];
-const steps = Number(env.REVIEW2_STEPS ?? 40);
+const [from, to] = (env.SOAK_SEEDS ?? "1-4").split("-").map(Number) as [number, number];
+const steps = Number(env.SOAK_STEPS ?? 40);
 
-describe("REVIEW2 soak in React", () => {
+describe("Soak in React", () => {
   for (const [name, config] of Object.entries(configs)) {
-    if (env.REVIEW2_ONLY && !name.includes(env.REVIEW2_ONLY)) continue;
+    if (env.SOAK_ONLY && !name.includes(env.SOAK_ONLY)) continue;
     it(`${name}: seeds ${from}-${to}, ${steps} steps each`, async () => {
       const failures: string[] = [];
       for (let seed = from; seed <= to; seed += 1) {
-        const out = await viewSoak(config, seed, steps, env.REVIEW2_KNOWN === "skip");
+        const out = await viewSoak(config, seed, steps, env.SOAK_KNOWN === "skip");
         cleanup();
         if (out.failure !== undefined)
           failures.push(`seed ${seed} step ${out.step}: ${out.failure}\n    ${out.trace}`);

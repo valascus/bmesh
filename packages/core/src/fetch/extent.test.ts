@@ -1,0 +1,94 @@
+/** The rules by which a list learns its length (D-P3-13, D-P3-22), for flat and grouped views alike. */
+import { describe, expect, it } from "vitest";
+import { createExtent, knownEnd, notePage, reopenExtent, shiftExtent, type Extent } from "./extent";
+
+const LIMIT = 50;
+/** The answer of a server that holds `rows` items to one page. */
+const page = (
+  extent: Extent,
+  issued: number,
+  offset: number,
+  rows: number,
+  o: { count?: number; exact?: boolean; limit?: number } = {},
+): void => {
+  const limit = o.limit ?? LIMIT;
+  const got = Math.max(0, Math.min(limit, rows - offset));
+  notePage(extent, {
+    issued,
+    offset,
+    got,
+    limit,
+    last: got < limit,
+    count: o.count,
+    exact: o.exact === true,
+  });
+};
+
+describe("extent", () => {
+  it("T-BC-27 an answer never takes back the count of a request issued after it", () => {
+    const x = createExtent();
+    page(x, 2, 250, 301, { count: 301, exact: true });
+    page(x, 1, 0, 300, { count: 300, exact: true });
+    expect(knownEnd(x)).toBe(301);
+    page(x, 3, 0, 299, { count: 299, exact: true });
+    expect(knownEnd(x)).toBe(299);
+  });
+
+  it("T-BC-27 nor what a live patch has told since, nor an end seen since", () => {
+    const x = createExtent();
+    page(x, 1, 0, 300, { count: 300, exact: true });
+    shiftExtent(x, 1, 3, true);
+    page(x, 2, 50, 300, { count: 300, exact: true });
+    expect(knownEnd(x)).toBe(301);
+
+    const y = createExtent();
+    page(y, 2, 50, 70);
+    page(y, 1, 50, 60);
+    expect(knownEnd(y)).toBe(70);
+  });
+
+  it("a short page is the end, and a later full one past it opens it again", () => {
+    const x = createExtent();
+    page(x, 1, 50, 70);
+    expect(x).toMatchObject({ end: 70, reached: 70 });
+    page(x, 2, 50, 500);
+    expect(x).toMatchObject({ end: undefined, reached: 100 });
+  });
+
+  it("the end after a deleted row that was not loaded is seen again", () => {
+    const x = createExtent();
+    page(x, 1, 50, 100, { limit: 60 });
+    expect(x.end).toBe(100);
+    shiftExtent(x, -1, 2, false);
+    expect(knownEnd(x)).toBe(99); // still shown
+    page(x, 3, 50, 100, { limit: 49 }); // the answer had left the row out already
+    expect(x).toMatchObject({ end: undefined, reached: 99 });
+  });
+
+  it("T-BC-32 the end is found in a logarithmic number of pages, from any estimate", () => {
+    for (const rows of [1, 7, 49, 50, 51, 990, 4999, 100_000]) {
+      for (const estimate of [undefined, 1_000_000]) {
+        const x = createExtent();
+        let at = 1_000_000;
+        let asked = 0;
+        for (; asked < 60 && x.end === undefined; asked += 1) {
+          // The window sits at the end of the content: what a scroller clamped to it asks for.
+          const size = Math.min(at, knownEnd(x) ?? at);
+          at = Math.max(0, Math.floor((size - 1) / LIMIT) * LIMIT);
+          const before = x.found;
+          page(x, asked + 1, at, rows, estimate === undefined ? {} : { count: estimate });
+          if (x.found > before && x.end === undefined) break; // rows on screen: the search is over
+        }
+        expect(x.found, `${rows} of ${String(estimate)}`).toBeGreaterThan(0);
+        expect(asked, `${rows} of ${String(estimate)}`).toBeLessThanOrEqual(18);
+      }
+    }
+  });
+
+  it("a refresh keeps what is shown and forgets the end", () => {
+    const x = createExtent();
+    page(x, 1, 50, 70);
+    reopenExtent(x);
+    expect(x).toMatchObject({ end: undefined, reached: 70, found: 0 });
+  });
+});

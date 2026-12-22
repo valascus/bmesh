@@ -1,5 +1,5 @@
 /**
- * REVIEW2 soak: a grid driven at random against a small server written for this file. Nothing is
+ * Soak: a grid driven at random against a small server written for this file. Nothing is
  * shared with the harnesses of the author: own clock, own server, own oracle (the display list is
  * derived from the server's rows and the public grid state).
  */
@@ -583,7 +583,7 @@ export const soak = async (
     ...(shared ? { requestScheduler: shared } : {}),
     ...(config.detail ? { detailRows: true, detailRowEstimatedHeight: ROW } : {}),
   });
-  const verbose = (globalThis as { REVIEW2_DEBUG?: string[] }).REVIEW2_DEBUG;
+  const verbose = (globalThis as { SOAK_DEBUG?: string[] }).SOAK_DEBUG;
   if (verbose) {
     grid.diagnostics.subscribe((e) => {
       verbose.push(`${clock.t} ${JSON.stringify(e)}`);

@@ -20,6 +20,7 @@ import {
   swappable,
   R,
 } from "./group-fetch.harness";
+import { open, type Item } from "./soak.harness";
 
 describe("rules shared by flat and grouped views (P4 review)", () => {
   it("T-BC-15 invalidations faster than the server still load the view, grouped", async () => {
@@ -402,4 +403,95 @@ describe("rules shared by flat and grouped views (P4 review)", () => {
       h.destroy();
     },
   );
+});
+
+const many = (count: number, of: (i: number) => Partial<Item> = () => ({})): Partial<Item>[] =>
+  Array.from({ length: count }, (_, i) => of(i));
+
+describe("rules shared by flat and grouped views, second review", () => {
+  for (const groupBy of [[], ["region"]]) {
+    const view = groupBy.length === 0 ? "flat" : "grouped";
+    it(`T-BC-20 ${view}: a row that moves between two answers leaves no hole, every time`, async () => {
+      // One block per request (maxPageSize = pageSize). Nobody scrolls: a wall display.
+      const g = await open(many(200), { groupBy, maxPage: 10 });
+      if (groupBy.length > 0) g.grid.toggleGroup(g.shown()[0]!);
+      await g.clock.run(1000);
+      expect(g.problems()).toEqual([]);
+      for (let round = 0; round < 3; round += 1) {
+        // The answers are read one after the other, and a row is inserted between the first two.
+        g.net.late = true;
+        let nth = 0;
+        Object.defineProperty(g.net, "ms", { get: () => 50 + 20 * (nth += 1), configurable: true });
+        const reads = g.log.length;
+        g.grid.invalidate("server push");
+        while (!g.log.slice(reads).some((r) => r.range.kind === "offset" && !r.open)) {
+          await g.clock.run(5);
+        }
+        g.server.rows.unshift({ ...g.server.rows[0]!, id: `new${round}`, pos: -1 - round });
+        await g.clock.run(3000);
+        const holes = g.grid.getSnapshot().rows.filter((r) => r.kind === "placeholder");
+        expect(
+          holes.map((r) => r.rowId),
+          `round ${round}`,
+        ).toEqual([]);
+        expect(new Set(g.shown()).size).toBe(g.shown().length);
+      }
+    });
+  }
+
+  for (const groupBy of [[], ["region"]]) {
+    const view = groupBy.length === 0 ? "flat" : "grouped";
+    const deep = async () => {
+      const g = await open(
+        many(400),
+        { groupBy, pagination: "cursor", native: false, maxPage: 50 },
+        { maxRowsPerRequest: 50 },
+      );
+      if (groupBy.length > 0) g.grid.toggleGroup(g.shown()[0]!);
+      await g.clock.run(500);
+      for (let at = 40; at <= 320; at += 40) await g.scroll(at);
+      expect(g.problems()).toEqual([]);
+      g.log.length = 0;
+      return g;
+    };
+
+    it(`T-BC-30 ${view}: a refresh deep in a cursor view reads each page up to the window once`, async () => {
+      const g = await deep();
+      g.server.rows = g.server.rows.map((r) => ({ ...r, v: 1 }));
+      g.grid.refresh();
+      await g.clock.run(3000);
+      expect(g.problems()).toEqual([]);
+      // 360 rows of 50 per page, and the group list.
+      expect(g.log.length).toBeLessThanOrEqual(9);
+      await g.clock.run(5000);
+      expect(g.log.length).toBeLessThanOrEqual(9);
+    });
+
+    it(`T-BC-30 ${view}: refreshes faster than that walk do not keep it from the window`, async () => {
+      const g = await deep();
+      g.server.rows = g.server.rows.map((r) => ({ ...r, v: 1 }));
+      for (let i = 0; i < 40; i += 1) {
+        g.grid.refresh();
+        await g.clock.run(60);
+      }
+      const row = g.shown().find((id) => id.startsWith("r"))!;
+      expect(g.grid.getCellValue(row, "v")).toBe(1);
+    });
+
+    it(`T-BC-31 ${view}: a page that fails on the way to the window offers a retry`, async () => {
+      const g = await deep();
+      g.net.result = "error";
+      g.grid.refresh();
+      await g.clock.run(1000);
+      g.net.result = "ok";
+      const { queryState } = g.grid.getSnapshot();
+      expect("blockError" in queryState ? queryState.blockError : undefined).toBeDefined();
+      const sent = g.log.length;
+      await g.clock.run(3000);
+      expect(g.log.length).toBe(sent); // never by itself (D-P3-4)
+      g.grid.retry();
+      await g.clock.run(3000);
+      expect(g.problems()).toEqual([]);
+    });
+  }
 });

@@ -2,7 +2,7 @@
 /** REVIEW2 reproductions in React: each test fails on the reviewed code and names one defect. */
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { prng, ROW, Server, type Item } from "../../../core/src/fetch/review2-soak.harness";
+import { prng, ROW, Server, type Item } from "../../../core/src/fetch/soak.harness";
 import {
   domProblems,
   focusedRow,
@@ -10,7 +10,7 @@ import {
   stubLayout,
   type View,
   type ViewConfig,
-} from "./review2-soak.harness";
+} from "./soak.harness";
 
 afterEach(cleanup);
 beforeAll(stubLayout);

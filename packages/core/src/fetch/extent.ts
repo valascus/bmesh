@@ -59,8 +59,9 @@ export const notePage = (extent: Extent, page: PageFacts): void => {
       extent.empty = Math.min(offset, extent.empty ?? offset);
       // The row before it was seen: this is the end. An estimate that ends earlier is tried first.
       extent.end = found >= offset ? offset : undefined;
+      // At least one item: only an empty first page says that there is none.
       extent.guess =
-        (extent.count ?? Infinity) <= offset ? undefined : Math.max(found, extent.empty - back);
+        (extent.count ?? Infinity) <= offset ? undefined : Math.max(1, found, extent.empty - back);
       extent.back = Math.max(page.limit, back * 2);
     }
   } else {

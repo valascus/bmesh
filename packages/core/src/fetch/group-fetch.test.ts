@@ -31,6 +31,7 @@ import {
   swappable,
   R,
 } from "./group-fetch.harness";
+import { open, type Item } from "./soak.harness";
 
 const down = gridError("adapter", "down");
 
@@ -1148,4 +1149,132 @@ describe("grouped requests, moving data and fast scrolls (P4 review)", () => {
       h.destroy();
     }
   }, 120_000);
+});
+
+const many = (count: number, of: (i: number) => Partial<Item> = () => ({})): Partial<Item>[] =>
+  Array.from({ length: count }, (_, i) => of(i));
+
+describe("grouped views, second review", () => {
+  it("T-GT-29 a grouped view that matches nothing asks once, not for ever", async () => {
+    const g = await open(
+      many(40, (i) => ({ region: `R${i % 4}` })),
+      { groupBy: ["region"] },
+    );
+    g.log.length = 0;
+    g.grid.setFilter({ kind: "predicate", predicate: { field: "n", op: "gte", value: 999 } });
+    await g.clock.run(5000);
+    expect(g.shown()).toEqual([]);
+    expect(g.log.length).toBeLessThanOrEqual(2);
+  });
+
+  it("T-GT-30 inline children: a refresh far below the group header asks for something", async () => {
+    // One region with 30 accounts of 20 rows; the window sits between two accounts.
+    const g = await open(
+      many(600, (i) => ({
+        region: "R0",
+        account: `A${String(Math.floor(i / 20)).padStart(2, "0")}`,
+      })),
+      { groupBy: ["region", "account"], inline: true, native: false },
+    );
+    g.grid.expandAllGroups();
+    await g.clock.run(1000);
+    await g.scroll(300);
+    expect(g.problems()).toEqual([]);
+    g.server.rows = g.server.rows.map((r) => ({ ...r, v: 1 }));
+    g.log.length = 0;
+    g.grid.refresh();
+    await g.clock.run(3000);
+    expect(g.log.length).toBeGreaterThan(0);
+    expect(g.problems()).toEqual([]);
+  });
+
+  it("T-GT-31 a refresh of a cursor group reads its pages with new cursors", async () => {
+    const g = await open(many(100), { groupBy: ["region"], pagination: "cursor", native: false });
+    g.grid.toggleGroup(g.shown()[0]!);
+    await g.clock.run(1000);
+    for (const at of [20, 40, 60, 89]) await g.scroll(at);
+    expect(g.problems()).toEqual([]);
+    g.server.rows.unshift({ ...g.server.rows[0]!, id: "new", pos: -1 });
+    g.grid.refresh();
+    await g.clock.run(5000);
+    expect(g.problems()).toEqual([]);
+  });
+
+  it("T-GT-32 rows that came inline are freed when their group's block is evicted", async () => {
+    // 500 groups of 10 rows, at most 14 blocks of 10 kept.
+    const g = await open(
+      many(5000, (i) => ({ region: `R${String(Math.floor(i / 10)).padStart(3, "0")}` })),
+      { groupBy: ["region"], inline: true, maxBlocks: 14 },
+    );
+    const groups = new Set<string>();
+    for (let at = 0; at < 500; at += 12) {
+      await g.scroll(at);
+      for (const id of g.shown()) groups.add(id);
+    }
+    expect(groups.size).toBe(500);
+    let held = 0;
+    for (const id of groups) {
+      const row = g.grid.getRenderRow(id);
+      const children = row?.kind === "group" ? row.group.children : undefined;
+      if (children?.kind === "rows") held += children.rows.length;
+    }
+    expect(held).toBeLessThanOrEqual(1000);
+  });
+
+  it("T-GT-33 expand-all over estimated counts comes to rest", async () => {
+    // 30 regions of exactly 10 accounts (one full block) with one row each; the server estimates 11.
+    const pad = (n: number): string => String(n).padStart(3, "0");
+    const g = await open(
+      many(300, (i) => ({ region: `R${pad(Math.floor(i / 10))}`, account: `A${pad(i % 10)}` })),
+      { groupBy: ["region", "account"], count: "approximate", maxBlocks: 60 },
+      { prefetchRows: 50 },
+    );
+    g.grid.expandAllGroups();
+    await g.clock.run(500);
+    await g.scroll(138);
+    await g.clock.run(9000);
+    g.log.length = 0;
+    await g.clock.run(5000); // nobody touches the grid
+    expect(g.log.length).toBe(0);
+  });
+
+  it("T-GT-34 groups the server dropped are forgotten, and their expansion waits for them", async () => {
+    const g = await open(
+      many(40, (i) => ({ region: `R${i % 4}` })),
+      { groupBy: ["region"] },
+    );
+    const gone = g.shown()[1]!;
+    g.grid.toggleGroup(gone);
+    await g.clock.run(1000);
+    const all = g.server.rows;
+    g.server.rows = all.filter((r) => r.region !== "R1");
+    g.grid.refresh();
+    await g.clock.run(1000);
+    expect(g.grid.getRenderRow(gone)).toBeUndefined();
+    expect(g.grid.toggleGroup(gone).ok).toBe(false); // not in the grid any more
+    expect(g.grid.getState().expandedGroups).toEqual([gone]);
+    expect(g.problems()).toEqual([]);
+    g.server.rows = all;
+    g.grid.refresh();
+    await g.clock.run(1000);
+    expect(g.shown()).toContain("r1"); // open again
+    expect(g.problems()).toEqual([]);
+  });
+
+  it("T-GT-35 a list on its way brings its inline children: they are not asked for as well", async () => {
+    const g = await open(
+      many(400, (i) => ({ region: `R${Math.floor(i / 100)}` })),
+      { groupBy: ["region"], inline: true, native: false },
+    );
+    g.grid.expandAllGroups();
+    await g.clock.run(500);
+    g.log.length = 0;
+    g.grid.refresh();
+    await g.clock.run(20);
+    // The header leaves the window, not by much, while its list is being read.
+    g.grid.setViewport({ scrollTop: 25 * 32 });
+    await g.clock.run(1000);
+    expect(g.log.map((r) => r.path)).toEqual([""]);
+    expect(g.problems()).toEqual([]);
+  });
 });

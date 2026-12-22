@@ -81,8 +81,12 @@ export interface CreateGridOptions<TRow> {
    */
   overscanRows?: number;
   maxRowsPerRequest?: number;
-  /** No effect: the block cache bounds flat views (`blockCache.maxBlocks`), `maxLoadedRows` incremental ones. */
+  /** No effect: `blockCache.maxBlocks` bounds every view. */
   maxCachedRanges?: number;
+  /**
+   * Views without a count (cursor pages, `totalCount: "none"`): a lower bound than
+   * `blockCache.maxBlocks`, in rows. The blocks around the visible rows are never dropped for it.
+   */
   maxLoadedRows?: number;
   gapPolicy?: "skeleton" | "clamp";
   initialRange?: Range;
@@ -97,8 +101,7 @@ export interface CreateGridOptions<TRow> {
   sortDebounceMs?: number;
   scheduler?: Scheduler;
   /**
-   * Block cache policy overrides (master plan §7.3, D-7). Applies to flat offset-paginated views
-   * with a total count. `retained` adds app-owned INV-8 rows (keep-on-top) to the focused, open,
+   * Block cache policy overrides (master plan §7.3, D-7), for every view. `retained` adds app-owned INV-8 rows (keep-on-top) to the focused, open,
    * editing and draft rows the grid already keeps from eviction.
    */
   blockCache?: Partial<BlockCachePolicy> & { readonly retained?: (rowId: string) => boolean };

@@ -267,8 +267,8 @@ export interface GroupTree<TRow, TMeta = unknown> {
   abort(scope: PathKey, blockIndex: number): boolean;
   /** Evicts per the cache's LRU; nodes survive (they exist independently of their parent's blocks). */
   evict(): readonly Block<GroupTreeEntry<TRow>>[];
-  /** State of the block that lists this group. */
-  listOf(pathKey: PathKey): BlockState;
+  /** The block that lists this group. */
+  listOf(pathKey: PathKey): Block<GroupTreeEntry<TRow>> | undefined;
   /**
    * Forgets the nodes that no list holds any more (the server dropped the group), with their blocks.
    * Their expansion exceptions stay (INV-19). Returns their keys.
@@ -1207,8 +1207,7 @@ export const createGroupTreeCore = <TRow, TMeta = unknown>(
       notify();
       return evicted;
     },
-    listOf: (pathKey) =>
-      cache.locate(entryId({ kind: "group", pathKey })).at(-1)?.block.state ?? "missing",
+    listOf: (pathKey) => cache.locate(entryId({ kind: "group", pathKey })).at(-1)?.block,
     sweep() {
       const gone = new Set<PathKey>();
       // A parent is always stored before its children.

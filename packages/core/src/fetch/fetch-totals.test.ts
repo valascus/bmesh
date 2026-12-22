@@ -11,6 +11,7 @@ import {
   ROW_PX,
   visibleIds,
 } from "./fetch-server.harness";
+import { open, type Item } from "./soak.harness";
 
 describe("P3 review: empty and shrinking data", () => {
   it("refresh() refetches an empty grid", async () => {
@@ -174,5 +175,63 @@ describe("P3 review: undo and the memory of old queries", () => {
       expect(h.grid.getSnapshot().totalCount).toBe(1_000 - i - 1);
     }
     h.destroy();
+  });
+});
+
+const many = (count: number, of: (i: number) => Partial<Item> = () => ({})): Partial<Item>[] =>
+  Array.from({ length: count }, (_, i) => of(i));
+
+describe("totals, second review", () => {
+  it("T-BC-27 an older answer does not take back the count of a newer one", async () => {
+    const g = await open(many(300), { maxPage: 10 });
+    await g.clock.run(300);
+    // The blocks above the visible rows (asked last) are slow; all are read before the insert.
+    let nth = 0;
+    Object.defineProperty(g.net, "ms", { get: () => ([2, 3].includes(nth++) ? 600 : 100) });
+    g.grid.setViewport({ scrollTop: 288 * 32 });
+    await g.clock.run(60);
+    const row = { ...g.server.rows[0]!, id: "new", pos: 294.5 };
+    g.server.rows.splice(295, 0, row);
+    g.server.emit([{ kind: "row-insert", rowId: "new", row, index: 295 }]);
+    await g.clock.run(3000);
+    await g.scroll(289);
+    expect(g.shown().at(-1)).toBe("r299");
+    expect(g.problems()).toEqual([]);
+  });
+
+  for (const count of ["approximate", "none"] as const) {
+    it(`T-BC-32 the end is found in a few requests, however far off it is (${count})`, async () => {
+      const g = await open(
+        many(4000, (i) => ({ region: i < 25 ? "R0" : "R1" })),
+        { count },
+      );
+      for (let at = 400; at < 4000; at += 400) await g.scroll(at);
+      await g.scroll(3900);
+      g.log.length = 0;
+      // The server loses nearly everything and nobody tells the grid.
+      g.server.rows = g.server.rows.slice(0, 25);
+      g.grid.refresh();
+      for (let i = 0; i < 20; i += 1) {
+        await g.clock.run(300);
+        // The browser keeps its scroller inside the content.
+        const end = Math.max(0, g.grid._displayRows().size() - 12);
+        if (g.grid.getScroll().top > end * 32) g.grid.setViewport({ scrollTop: end * 32 });
+      }
+      expect(g.problems()).toEqual([]);
+      expect(g.log.length).toBeLessThanOrEqual(12); // about log2(4000 / 30), not 4000 / 30
+      const sent = g.log.length;
+      await g.clock.run(5000);
+      expect(g.log.length).toBe(sent);
+    });
+  }
+
+  it("T-BC-32 a new query of a view without a count starts at its top", async () => {
+    const g = await open(many(2000), { count: "none" }, { maxRowsPerRequest: 100 });
+    for (let at = 60; at < 900; at += 60) await g.scroll(at);
+    g.log.length = 0;
+    g.grid.setFilter({ kind: "predicate", predicate: { field: "n", op: "lt", value: 15 } });
+    await g.clock.run(1000);
+    expect(g.log.length).toBeLessThanOrEqual(2);
+    expect(g.shown()).toEqual(many(15).map((_, i) => `r${i}`));
   });
 });

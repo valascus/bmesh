@@ -408,7 +408,9 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     if (dropFlights(deps.window())) return "settled";
     const { w, wanted } = seedInline();
     const keys = wanted.map((b) => cacheKey(pathOf(b.scope), b.blockIndex));
-    tree.cache.pin(keys);
+    // The lists that hold the groups on display stay with them: their children may have come inline.
+    const lists = [...new Set(wanted.map((b) => tree.listOf(pathOf(b.scope))))];
+    tree.cache.pin([...keys, ...lists.flatMap((list) => (list ? [list.key] : []))]);
     tree.cache.touch(keys);
     evict(); // what came inline has just filled blocks
     const visible = new Set(

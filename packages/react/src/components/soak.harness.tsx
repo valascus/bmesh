@@ -1,5 +1,5 @@
 /**
- * REVIEW2 soak in React: the same server and clock as packages/core/src/fetch/review2-soak.harness.ts,
+ * Soak in React: the same server and clock as packages/core/src/fetch/soak.harness.ts,
  * with a mounted <BMesh>. After things go quiet the painted text, positions, ARIA and focus of every
  * mounted row are compared with the server's truth.
  */
@@ -18,7 +18,7 @@ import {
   type Config,
   type Item,
   type Req,
-} from "../../../core/src/fetch/review2-soak.harness";
+} from "../../../core/src/fetch/soak.harness";
 import { BMesh } from "./bmesh";
 
 export interface ViewConfig extends Config {

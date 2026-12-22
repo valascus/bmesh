@@ -80,7 +80,7 @@ export interface FlightCache {
   abort(key: BlockKey): boolean;
 }
 
-/** The cache of a request that is not a block: a page of a list, the children of a row. */
+/** The cache of a request that is not a block (the children of a row). */
 export const singleRequest = (abort: () => boolean): FlightCache => {
   let epoch = 0;
   return {

@@ -527,7 +527,7 @@ export const createGroupTreeController = <TRow>(
       return children && (freshInline.has(pathKey) ? children : "outdated");
     },
     group: (pathKey) => groups.get(pathKey),
-    isListed: (pathKey) => tree.listOf(pathKey) === "ready",
+    isListed: (pathKey) => tree.listOf(pathKey)?.state === "ready",
     isHidden(pathKey) {
       let key = "";
       for (const part of groups.get(pathKey)?.path ?? []) {
