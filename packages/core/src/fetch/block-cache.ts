@@ -29,7 +29,7 @@ export interface BlockCachePolicy {
   readonly prefetchBlocks: number;
   /** Abort hysteresis; default 1. */
   readonly keepAliveBlocks: number;
-  /** Rows/s above which no fetch is issued; default 2000. */
+  /** Rows/s above which no fetch is issued, until the speed drops below half of it; default 2000. */
   readonly flingVelocity: number;
   /** Velocity is measured per rAF from scroll deltas and decays to 0 after settleMs with no scroll event
    *  (one timer per grid, cleared on stop/destroy, INV-13); then the settle fetch runs. Default 80. */

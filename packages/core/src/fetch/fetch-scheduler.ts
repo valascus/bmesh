@@ -847,6 +847,14 @@ export const createFetchScheduler = <TRow>(
     }
   };
 
+  /**
+   * A fling starts above `flingVelocity` and lasts until the speed drops below half of it or the
+   * scroll stops. Speed is measured per frame: with one limit for both, a single slow frame in a
+   * scroll near it would send a request, and the count would depend on the machine.
+   */
+  let inFling = false;
+  const isFling = (): boolean => (inFling = velocity > policy.flingVelocity / (inFling ? 2 : 1));
+
   const armSettle = (): void => {
     cancelSettle?.();
     cancelSettle = tasks.after(policy.settleMs, () => {
@@ -872,7 +880,7 @@ export const createFetchScheduler = <TRow>(
       cancelSettle?.();
       cancelSettle = undefined;
     }
-    if (velocity <= policy.flingVelocity) return false;
+    if (!isFling()) return false;
     if (reason.kind !== "window") noteReason(reason);
     armSettle();
     return true;
@@ -1031,7 +1039,7 @@ export const createFetchScheduler = <TRow>(
         // The steps of a cursor walk belong to the refresh that began it: the next one waits.
         const walks = flight.restart && isCursor();
         const replaced = !walks && queuedRestart !== undefined && !restarting();
-        if (replaced || velocity > policy.flingVelocity) {
+        if (replaced || isFling()) {
           // The window is asked again right away, or the rows are passing by: only show them.
           grouped().seedInline();
           publishGrouped();

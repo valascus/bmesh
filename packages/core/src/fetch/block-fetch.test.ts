@@ -168,6 +168,27 @@ describe("block-aligned fetch policy (P3 stream a2)", () => {
     h.destroy();
   });
 
+  it("T-BC-04 slow frames inside a fling add no request: the count does not depend on frame times", async () => {
+    const callsFor = async (frameMs: readonly number[]): Promise<number> => {
+      const h = await mount(100_000, { latencyMs: 100 });
+      h.adapter.resetCalls();
+      // 25 frames of 40 rows: 2,500 rows/s at 16 ms, just above flingVelocity (2,000); 1,800 at 22 ms.
+      for (let i = 1; i <= 25; i += 1) {
+        h.scheduler.advance(frameMs[i % frameMs.length]!);
+        await scrollToRow(h, i * 40);
+      }
+      await h.advance(80);
+      await h.advance(100);
+      await h.advance(100);
+      expect(loadedIds(h).has("r1000")).toBe(true);
+      h.destroy();
+      return h.adapter.calls.length;
+    };
+    const steady = await callsFor([16]);
+    expect(await callsFor([16, 17, 16, 16, 22])).toBe(steady);
+    expect(await callsFor([16, 16, 16, 30, 16, 17, 24, 16, 16])).toBe(steady);
+  });
+
   it("T-BC-05 a query change drops the old key's in-flight response as stale (integrated)", async () => {
     const h = await mount(1_000, { latencyMs: 100, ignoreAbort: true });
     h.adapter.resetCalls();

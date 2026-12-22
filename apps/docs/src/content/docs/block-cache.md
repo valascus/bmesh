@@ -14,16 +14,16 @@ today.
 
 `BlockCachePolicy` has these defaults, exported as `DEFAULT_BLOCK_CACHE_POLICY`:
 
-| Field             | Default | Meaning                                                      |
-| ----------------- | ------- | ------------------------------------------------------------ |
-| `blockSize`       | 50      | Adapter page alignment; must divide `maxRowsPerRequest`.     |
-| `maxBlocks`       | 100     | Resident blocks per grid, across all scopes.                 |
-| `overscanRows`    | 10      | Rows beyond the window that are pinned too.                  |
-| `prefetchBlocks`  | 1       | Blocks fetched ahead in the scroll direction.                |
-| `keepAliveBlocks` | 1       | Abort hysteresis around the pinned blocks.                   |
-| `flingVelocity`   | 2000    | Rows per second above which no fetch is issued.              |
-| `settleMs`        | 80      | Time without a scroll event before the velocity decays to 0. |
-| `maxConcurrent`   | 4       | Per grid; a shared `RequestScheduler` may impose less.       |
+| Field             | Default | Meaning                                                                                 |
+| ----------------- | ------- | --------------------------------------------------------------------------------------- |
+| `blockSize`       | 50      | Adapter page alignment; must divide `maxRowsPerRequest`.                                |
+| `maxBlocks`       | 100     | Resident blocks per grid, across all scopes.                                            |
+| `overscanRows`    | 10      | Rows beyond the window that are pinned too.                                             |
+| `prefetchBlocks`  | 1       | Blocks fetched ahead in the scroll direction.                                           |
+| `keepAliveBlocks` | 1       | Abort hysteresis around the pinned blocks.                                              |
+| `flingVelocity`   | 2000    | Rows per second above which no fetch is issued, until the speed drops below half of it. |
+| `settleMs`        | 80      | Time without a scroll event before the velocity decays to 0.                            |
+| `maxConcurrent`   | 4       | Per grid; a shared `RequestScheduler` may impose less.                                  |
 
 `resolveBlockCachePolicy(partial, { maxRowsPerRequest })` merges a partial policy over the
 defaults and returns a `validation` error for a non-integer or out-of-range field, or a `blockSize`
