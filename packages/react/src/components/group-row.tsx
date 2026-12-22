@@ -46,6 +46,14 @@ export interface GroupRowEnv<TRow> {
   readonly format: (key: BMeshMessageKey, params?: MessageParams, count?: number) => string;
 }
 
+const numberFormats = new Map<string, Intl.NumberFormat>();
+/** One formatter per locale: constructing one costs more than a row. */
+const numberFormatOf = (locale: string): Intl.NumberFormat => {
+  let numbers = numberFormats.get(locale);
+  if (numbers === undefined) numberFormats.set(locale, (numbers = new Intl.NumberFormat(locale)));
+  return numbers;
+};
+
 const isEmptyKey = (key: unknown): boolean =>
   key === null || key === undefined || key === "" || Number.isNaN(key);
 
@@ -121,7 +129,7 @@ export const createGroupRowEnv = <TRow,>(input: {
     }
     return columns.get(field);
   };
-  const numbers = new Intl.NumberFormat(locale);
+  const numbers = numberFormatOf(locale);
   const format: GroupRowEnv<TRow>["format"] = (key, params, count) =>
     formatMessage(messages, key, locale, params, count);
   const context = { locale, messages, now: () => Date.now() };

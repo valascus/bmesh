@@ -601,24 +601,20 @@ export const createGroupTree = <TRow, TMeta = unknown>(
 
   const buildGroup = (rec: NodeRec<TMeta>): GroupLayout => {
     const n = Math.max(0, rec.childCount ?? 0);
-    const sizes: number[] = Array.from({ length: n });
-    const inexact = new Uint8Array(n);
-    let inexactCount = 0;
-    let unknownCount = 0;
-    const children = childIndex.get(rec.pathKey);
-    for (let i = 0; i < n; i += 1) {
-      const pk = children?.get(i);
-      const child = pk === undefined ? undefined : nodes.get(pk);
-      let s: Slot;
-      if (child) s = slotOf(child);
-      else {
-        s = unknownSlot(rec.level + 1);
-        unknownCount += 1;
-      }
+    // Every slot starts unknown; only resident children are visited (10,000 groups, 50 loaded).
+    const sizes = new Array<number>(n).fill(unknownSlot(rec.level + 1).size);
+    const inexact = new Uint8Array(n).fill(1);
+    let inexactCount = n;
+    let unknownCount = n;
+    for (const [i, pk] of childIndex.get(rec.pathKey) ?? []) {
+      const child = nodes.get(pk);
+      if (child === undefined || i >= n) continue;
+      const s = slotOf(child);
       sizes[i] = s.size;
-      if (!s.exact) {
-        inexact[i] = 1;
-        inexactCount += 1;
+      unknownCount -= 1;
+      if (s.exact) {
+        inexact[i] = 0;
+        inexactCount -= 1;
       }
     }
     return {
