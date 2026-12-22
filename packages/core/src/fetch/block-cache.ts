@@ -236,6 +236,8 @@ export interface Block<TRow> {
   readonly version: number;
   /** LRU tick (higher is more recent); a counter, not a clock. */
   readonly lastTouch: number;
+  /** Tick of the last landing: the newest copy of a row is the one that counts. */
+  readonly landed: number;
   readonly error?: GridError;
 }
 

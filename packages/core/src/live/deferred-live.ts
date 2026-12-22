@@ -130,8 +130,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   let opening = false;
   /** Blocks with rows of the list on screen. Others were left by a refresh: they have older rows. */
   let exact = new WeakSet<object>();
-  /** Blocks that a page of the list was made for, with their rows of before: it may never land. */
-  let filled = new WeakMap<object, readonly string[]>();
+  /** The last landing of before the list on screen: what landed later has rows of the list. */
+  let begins = 0;
   /** What the pages of the refresh told: they have to be of one state of the server. */
   let told: {
     readonly scope: string;
@@ -184,15 +184,15 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   };
 
   /** The block holds rows of the list on screen. */
-  const isOwn = (block: Pick<Block<unknown>, "state" | "ids">): boolean =>
-    block.state === "ready" ||
-    exact.has(block) ||
-    (filled.has(block) && filled.get(block) !== block.ids);
-  /** A refresh has landed: what it read is the list. */
-  const renewList = (): void => {
-    exact = new WeakSet(viewBlocks().filter(({ state }) => state === "ready"));
-    filled = new WeakMap();
+  const isOwn = (block: Pick<Block<unknown>, "state" | "landed">): boolean =>
+    block.state === "ready" || exact.has(block) || block.landed > begins;
+  /** From here on only `blocks` are of the list, and what lands. */
+  const begin = (blocks: readonly Block<unknown>[]): void => {
+    exact = new WeakSet(blocks);
+    begins = viewBlocks().reduce((last, { landed }) => Math.max(last, landed), 0);
   };
+  /** A refresh has landed: what it read is the list. */
+  const renewList = (): void => begin(viewBlocks().filter(({ state }) => state === "ready"));
   const viewBlocks = (): readonly Block<unknown>[] => {
     const blocks = blocksNow();
     return blocks.blocks(blocks.currentKey() ?? "");
@@ -332,8 +332,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     forget(take());
     taken = undefined;
     opening = false;
-    exact = new WeakSet();
-    filled = new WeakMap();
+    begin([]);
     bands = undefined;
     complete = undefined;
     finish(err(gridError("aborted", "The rows are read again for another reason.")));
@@ -641,13 +640,6 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
             }
           : { groups: value.groups.map((group) => groupInList(group, readAt)) }),
       } as GetRowsResponse<TRow>;
-      if (!taken) {
-        // The blocks that it fills have rows of the list from now on, also while they are read again.
-        for (let at = init.block ?? 0; at * blockSize < offset + ids.length; at += 1) {
-          const block = blocksNow().get({ queryKey, scope: scope as "root", blockIndex: at });
-          if (block) filled.set(block, block.ids);
-        }
-      }
       return ok(page);
     };
     return {
