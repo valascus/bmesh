@@ -238,6 +238,8 @@ export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
   refresh(mode?: "revalidate" | "reset", reason?: FetchReason): void;
   /** The next issue number, for a live patch that waits. */
   stamp(): number;
+  /** Drops what is on its way; the next plan asks for what is still missing. */
+  askAgain(): void;
   /** `api.retry()` (INV-15): re-requests the errored blocks of the window on the next plan. */
   retry(): void;
   /** stop / destroy / adapter swap: cancels frames, aborts requests, drops `loading` blocks. */
@@ -994,7 +996,7 @@ export const createFetchScheduler = <TRow>(
     // Fling: nothing is fetched until the velocity settles.
     if (flinging) return false;
     // A view that grows cannot show that more follows: it has to look ahead.
-    const wantsNow = grows() ? pinned : visible;
+    const wantsNow = grows() && scrollDelta !== 0 ? pinned : visible;
     if (ctx.deferred?.stops(wantsNow.map((b) => blockCache.get(blockKey(viewKey, b)))))
       return false;
     syncWindowError(viewKey);
@@ -1391,6 +1393,10 @@ export const createFetchScheduler = <TRow>(
     applyStructural,
     outdateViews: () => outdateViews(),
     stamp: flights.stamp,
+    askAgain() {
+      flights.drop([...flights.all]);
+      schedulePlan();
+    },
     groupedTotal: () => groupFetch?.totalCount(),
     expansionChanged(kind) {
       // Without groups there is nothing to show or load: the expansion waits for a `groupBy`.

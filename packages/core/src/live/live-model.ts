@@ -96,6 +96,7 @@ export interface DeferredLiveDeps<TRow> {
     stamp(): number;
     refresh(mode: "revalidate", reason: FetchReason): void;
     outdateViews(): void;
+    askAgain(): void;
     demand(): void;
   };
   readonly live: Pick<LiveController<TRow>, "apply" | "flushNow" | "forgetRow">;

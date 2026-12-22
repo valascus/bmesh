@@ -1295,7 +1295,8 @@ export const soak = async (
       const { top } = grid.getScroll();
       const isShown = top === grid.getSnapshot().viewport.scrollTop;
       const isList = live!.mode === "defer" && !live!.stale && queryState.kind === "success";
-      if (wasIdle && isList && isShown) {
+      // An apply after an error reads again. So do the lines of a parent that it changed.
+      if (wasIdle && isList && isShown && !failed && !config.lines) {
         shown = screen();
         scrolled = newerList = false;
       }

@@ -692,6 +692,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     movers = moved;
     const now = take();
     if (inPlace || !again) {
+      // Pages on their way, or waiting for each other, are placed in the list of before.
+      fetch.askAgain();
       deps.live.apply(all);
       now.values.clear();
       now.log = [];

@@ -399,6 +399,37 @@ describe("deferred live mode: adapters, applies and failures", () => {
     });
   }
 
+  it("T-LV-35 an apply while pages wait for each other does not bring an old value back", async () => {
+    const g = await paged(400, { maxPage: 10 });
+    await g.scroll(40);
+    await g.scroll(0);
+    g.grid.refresh(); // leaves rows 40 to 69 to be read again
+    await g.clock.run(1_000);
+    g.server.emit([set(g, "r45", 1)]);
+    const delays = [40, 300, 300, 300];
+    Object.defineProperty(g.net, "ms", { get: () => delays.shift() ?? 100 });
+    g.grid.setViewport({ scrollTop: 40 * ROW });
+    await g.clock.run(150); // one page has been answered and waits
+    expect((await g.grid.applyPending()).ok).toBe(true);
+    await g.clock.run(2_000);
+    expect(g.grid.getCellValue("r45", "v")).toBe(1);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
+  it("T-LV-29 near the end of a list that grows nothing appears by itself after an apply", async () => {
+    const g = await paged(200, { maxPage: 20, count: "none" });
+    await g.scroll(20);
+    g.server.emit([insert(g, "a", -1)]);
+    expect((await g.grid.applyPending()).ok).toBe(true);
+    const before = painted(g);
+    insert(g, "b", 22.5);
+    invalidate(g);
+    await g.clock.run(3_000);
+    expect(painted(g)).toEqual(before);
+    g.grid.destroy();
+  });
+
   it("T-LV-35 the view stays when the first row on screen is the one that moves", async () => {
     const g = await paged();
     await g.scroll(100);
