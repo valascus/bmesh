@@ -205,6 +205,8 @@ export interface Config {
   extended?: boolean;
   /** Inserts, deletes and moves whose effect an earlier answer already contained. */
   counted?: boolean;
+  /** With `deferred`: the server announces every change. */
+  told?: boolean;
   /**
    * Live changes wait (`live: deferredLive()`): while they do, the rows on screen stay as they are,
    * and after `applyPending` or a refresh the grid equals the server.
@@ -788,43 +790,43 @@ export const soak = async (
   /** When the user, or this test, last asked for something. */
   let askedAt = 0;
   let scrolled = false;
+  /** The list was read again as a newer one, because the user scrolled past the loaded rows. */
+  let newerList = false;
+  /** The ids of a flat list when the first change came, while the server announces every change. */
+  let frozen: readonly string[] | undefined;
+  if (config.deferred) {
+    grid.diagnostics.subscribe((event) => {
+      if (!("reason" in event) || event.reason.kind !== "invalidate") return;
+      if (event.reason.detail !== "newer-list" || event.phase !== "queued") return;
+      newerList = true;
+      frozen = undefined;
+      if (!grid.getSnapshot().live!.stale) fail("a newer list that the app was not told about");
+    });
+  }
   /**
    * The rows that were on screen are where they were, with the values they had. After a scroll that
-   * holds for those that are still in the viewport. A page that lands above can add detail or child
-   * rows there: all rows move by the same number then, and the scroll position with them.
+   * holds for those that are still in the viewport, unless a newer list was read. Groups, detail and
+   * child rows above can grow when their page lands: all rows move by the same number then, and the
+   * scroll position with them.
    */
   const compareScreen = (): void => {
     // The window of a scroll is published up to a frame after it.
     if (!shown || grid.getScroll().top !== grid.getSnapshot().viewport.scrollTop) return;
+    if (newerList) {
+      if (!scrolled) fail("a newer list without a scroll");
+      shown = undefined;
+      return;
+    }
     const was = shown;
     const now = screen();
     const place = new Map([...now.rows].map(([at, { id }]) => [id, at]));
-    // Groups above grow and shrink as their rows come; detail and child rows only come and go.
     const under = isGrouped()
       ? Infinity
       : (grid.getState().expandedDetail ?? []).length + (config.lines ? server.opened.size * 5 : 0);
     const shifts = new Set([0]);
-    const votes = new Map<number, number>();
     for (const [at, { id }] of was.rows) {
       const by = (place.get(id) ?? at) - at;
-      votes.set(by, (votes.get(by) ?? 0) + 1);
-    }
-    for (const [by, count] of votes) {
-      const overlap = [...was.rows.keys()].filter((at) => now.rows.has(at + by)).length;
-      if (Math.abs(by) <= under && count * 2 >= overlap) shifts.add(by);
-    }
-    // At most one row of what was on screen is left, or a list of groups came that does not fit the others:
-    // there is nothing to tell a shift from. A repeated group goes to the page that landed last.
-    const left = [...was.rows].filter(([, { id }]) => place.has(id));
-    if (scrolled && under > 0 && (isGrouped() || left.length < 2)) {
-      for (const [at, { id, text }] of left) {
-        const after = now.rows.get(place.get(id)!)!;
-        if (after.text !== text) fail(`changed on its own ${id}: ${text} became ${after.text}`);
-        compared += 1;
-        was.rows.delete(at);
-      }
-      shown = undefined;
-      return;
+      if (Math.abs(by) <= under) shifts.add(by);
     }
     /** What is wrong when all rows moved by `by`. */
     const wrong = (by: number): string | undefined => {
@@ -838,12 +840,47 @@ export const soak = async (
       }
       return undefined;
     };
+    // Without any row left there is nothing to tell a shift from.
+    if (scrolled && under > 0 && ![...was.rows.values()].some(({ id }) => place.has(id))) {
+      shown = undefined;
+      return;
+    }
     const found = [...shifts].map(wrong);
     if (!found.includes(undefined)) fail(`changed on its own ${found.join(" / ")}`);
     const by = [...shifts][found.indexOf(undefined)] ?? 0;
     for (const at of was.rows.keys()) {
       if (now.rows.has(at + by)) compared += 1;
       else was.rows.delete(at);
+    }
+  };
+  /** At rest a list whose changes wait has no gaps, and it is the one of when the first of them came. */
+  const compareList = (): void => {
+    const { live, queryState } = grid.getSnapshot();
+    // A failed page explains a gap: the view offers to try it again.
+    if (live!.mode !== "defer" || queryState.kind !== "success" || queryState.blockError) return;
+    const { top, rows } = screen();
+    const count = Math.min(VISIBLE, size() - top);
+    if (size() > 1 && rows.size < count) fail(`${rows.size} rows on screen, ${count} fit`);
+    const loading = [...rows].filter(([, { text }]) => text === "loading");
+    if (loading.length > 0) fail(`still loading at rest: ${loading.map(([at]) => at).join()}`);
+    if (isGrouped() || config.detail || config.lines) return;
+    if (!live!.stale) {
+      frozen = silent ? undefined : viewNow().map((row) => row.id);
+      return;
+    }
+    if (silent) frozen = undefined;
+    if (!frozen) return;
+    for (const [at, { id, text }] of rows) {
+      compared += 1;
+      if (text !== "error" && frozen[at] !== id)
+        fail(`at ${at}: ${id}, the list has ${frozen[at]}`);
+    }
+    if (
+      config.count === "exact" &&
+      config.pagination === "offset" &&
+      size() !== Math.max(1, frozen.length)
+    ) {
+      fail(`size ${size()}, the list has ${frozen.length}`);
     }
   };
   /** With deferred changes values only grow, so an older one that comes back is seen. */
@@ -1338,8 +1375,10 @@ export const soak = async (
   /** Read everything again: with deferred changes that is what `applyPending` is for. */
   const rereads = new Set(["revalidate", "reset", "invalidate"]);
   const groupOnly = new Set(["toggle", "toggleTwice", "expandAll", "collapseAll", "groupUpdate"]);
+  const untold = new Set(["drift", "overtaken", "repeated", "groupUpdate", "pushCounted"]);
   const bag = weights
     .filter(([name]) => !only || only.has(name))
+    .filter(([name]) => !config.told || !untold.has(name))
     .filter(([name]) => !config.deferred || config.groupBy.length > 0 || !groupOnly.has(name))
     .map(([name, w]): [string, number] => [name, config.deferred && rereads.has(name) ? 0.5 : w]);
   const weight = bag.reduce((sum, [, w]) => sum + w, 0);
@@ -1423,6 +1462,7 @@ export const soak = async (
       await ops[how]!();
       silent = false;
     } else trace.push(`${clock.t} settle`);
+    frozen = undefined;
     await quiet();
     for (
       let i = 0;
@@ -1465,6 +1505,7 @@ export const soak = async (
       if (rand() < 0.4) {
         await quiet();
         compareScreen();
+        compareList();
         shown = undefined;
       }
       const { live, queryState } = grid.getSnapshot();
@@ -1473,7 +1514,9 @@ export const soak = async (
       else if (!shown && atRest && queryState.kind === "success") {
         shown = screen();
         scrolled = false;
+        newerList = false;
       }
+      if (asks.has(name)) frozen = undefined;
       if (asks.has(name) || scrolls.has(name)) askedAt = clock.t;
     }
     trace.push(`${clock.t} ${name} top=${topRow()}`);

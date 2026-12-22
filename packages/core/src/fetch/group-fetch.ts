@@ -425,7 +425,7 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
 
     if (
       ctx.deferred?.stops(() =>
-        blocksIn(w.firstVisibleIndex, w.lastVisibleIndex).some(({ state }) => state === "missing"),
+        blocksIn(w.firstVisibleIndex, w.lastVisibleIndex).some(({ state }) => isRequestable(state, false)),
       )
     ) {
       return "settled";

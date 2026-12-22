@@ -358,9 +358,13 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         ? { ...range, limit }
         : { ...range, offset: place.from, limit };
     };
-    const refuse = (): GetRowsResult<TRow> => {
+    /** The answer cannot be placed: the app is told. */
+    const lose = (): void => {
       certain = false;
-      readAgain(waiting.reread ?? "marked");
+      readAgain("marked");
+    };
+    const refuse = (): GetRowsResult<TRow> => {
+      lose();
       fetch.demand();
       return err(gridError("aborted", "The answer does not fit the list on screen."));
     };
@@ -410,7 +414,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       if (late.length > 0 && (reread || !sure)) {
         if (tries < MAX_TRIES) return again();
         if (!reread) return refuse();
-        certain = false;
+        lose();
       }
       if (!reread && exact && ![undefined, ...late].some((_, i) => fits(i))) return refuse();
 
@@ -420,7 +424,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         const items = list?.items.slice(Math.max(0, offset - list.at)).slice(0, range.limit);
         if (!list || !items || list.at > offset) {
           if (!reread) return refuse();
-          certain = false;
+          lose();
         } else {
           const own: TRow[] = [];
           for (const item of items) {

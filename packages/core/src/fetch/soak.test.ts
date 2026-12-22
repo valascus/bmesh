@@ -129,6 +129,11 @@ const deferred: Record<string, Config> = Object.fromEntries(
       pagination: "cursor" as const,
       native: false,
     },
+    "told: flat offset": { ...base, maxPage: 20, told: true },
+    "told: flat offset, capped page": { ...base, cap: 13, told: true },
+    "told: flat offset, no count": { ...base, count: "none" as const, maxPage: 20, told: true },
+    "told: flat cursor": { ...base, pagination: "cursor" as const, maxPage: 20, told: true },
+    "told: one level": { ...base, groupBy: ["region"], regions: 8, told: true },
   }).map(([name, config]) => [`deferred: ${name}`, { ...config, extended: true, deferred: true }]),
 );
 

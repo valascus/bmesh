@@ -998,7 +998,7 @@ export const createFetchScheduler = <TRow>(
     // Fling: nothing is fetched until the velocity settles.
     if (flinging) return false;
     // A view that grows cannot show that more follows: it has to look ahead.
-    const isBlank = (b: number): boolean => stateOf(b) === "missing";
+    const isBlank = (b: number): boolean => isRequestable(stateOf(b), false);
     if (ctx.deferred?.stops(() => (grows() ? pinned : visible).some(isBlank))) return false;
     syncWindowError(viewKey);
 
