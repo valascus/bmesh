@@ -69,6 +69,16 @@ export interface Adapter<TRow> {
    * grid calls `getRows` with the group's path added to the filter and the remaining `groupBy`.
    */
   getGroupChildren?(req: GroupChildrenRequest<TRow>): Promise<GetRowsResult<TRow>>;
+  /**
+   * Lines of a parent row (tree rows, e.g. split items). Not part of the Query: never selected,
+   * summed or counted. Implementing it turns child rows on.
+   */
+  getChildren?(
+    parentId: string,
+    ctx: { readonly signal: AbortSignal },
+  ): Promise<AdapterResult<readonly TRow[]>>;
+  /** A row's number of child rows; default `row.childCount ?? 0`. */
+  childCount?(row: TRow): number;
   subscribe?(observer: PatchObserver<TRow>): () => void;
   exportRows?(
     request: ExportRequest<TRow>,

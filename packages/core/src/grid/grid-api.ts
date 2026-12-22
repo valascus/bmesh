@@ -1,4 +1,5 @@
-import type { Adapter } from "../adapter/adapter";
+import type { Adapter } from "../adapter/adapter";
+import type { ChildRowsApi } from "../rows/child-rows";
 import type { AdapterCapabilities, ExportFormat } from "../adapter/capabilities";
 import type { AdapterResult } from "../adapter/errors";
 import type { ColumnDef } from "../columns/column-def";
@@ -167,7 +168,7 @@ export interface ApplyStateOptions {
   onUnknownRef?: "error" | "drop";
 }
 
-export interface GridApi<TRow> extends LifecycleApi<TRow> {
+export interface GridApi<TRow> extends LifecycleApi<TRow>, ChildRowsApi {
   /**
    * Notified synchronously on every snapshot change. `render` is for code that renders the
    * snapshot: a new query's loading state is then announced only when the adapter does not answer

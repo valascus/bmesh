@@ -1,3 +1,4 @@
+import type { ChildRows } from "../rows/child-rows";
 import { describe, expect, it } from "vitest";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { createGridEventChannels } from "../grid/internal/events";
@@ -191,6 +192,13 @@ const makeProjection = (ctx: ReturnType<typeof setup>, snapRef: { current: GridS
       groupedTotal: () => undefined,
     },
     groups: {} as GroupedRows<Row>,
+    children: {
+      active: () => false,
+      version: () => 0,
+      info: () => undefined,
+      find: () => undefined,
+      expanded: () => new Set<string>(),
+    } as Partial<ChildRows<Row>> as ChildRows<Row>,
     heights: { heightOf: heightOf(measured), version: () => 0, deleteMeasured: () => {} },
     viewport: {
       withLive: (s) => s,

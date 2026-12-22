@@ -62,6 +62,8 @@ export interface ViewportControllerDeps<TRow> {
     geometry(snap: GridSnapshot<TRow>): { count: number; overrides: ReadonlyMap<number, number> };
     /** Rows can move or appear above the viewport (grouped views): keep the anchor row by id. */
     anchorsByRow?(): boolean;
+    /** Maps projected indices to server offsets when child rows sit between rows. */
+    serverRange?(range: VisibleRange): VisibleRange;
     republish(): void;
   };
   readonly fetch: () => { demand(): void };
@@ -282,7 +284,8 @@ export const createViewportController = <TRow>(
   ): VisibleRange => {
     // Uniform rows below the threshold: `scrollTop / rowHeight` is exact (unchanged planning).
     if (!virtualizer.scaled() && vOverrides.size === 0) {
-      return computeVisibleRange(viewport, { totalRows, prefetchRows });
+      const range = computeVisibleRange(viewport, { totalRows, prefetchRows });
+      return deps.projection().serverRange?.(range) ?? range;
     }
     // Scaled domain or taller rows: physical px / rowHeight is not an index. Map through the
     // virtualizer, then widen the start by the taller (detail) rows above it, so the plan's

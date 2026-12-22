@@ -29,6 +29,7 @@ import {
   type GroupScopePart,
 } from "../grouping/group-rows";
 import { deepValueEquals } from "../grid/state-codec";
+import type { ChildRows } from "../rows/child-rows";
 import {
   createGroupTreeCore,
   type ExpansionDefault,
@@ -54,6 +55,7 @@ export interface GroupTreeControllerDeps<TRow> {
   readonly initialExpansion?: Partial<GroupExpansion> | undefined;
   /** A row that was already loaded came back as a new object: its mounted cells must repaint. */
   rowReplaced(rowId: string, previous: TRow, next: TRow): void;
+  readonly children?: (() => ChildRows<TRow>) | undefined;
   isDestroyed(): boolean;
   /**
    * The expansion changed: publish the rows and load what became visible. `single` = one group was
@@ -64,6 +66,8 @@ export interface GroupTreeControllerDeps<TRow> {
 
 export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<TRow> {
   tree(): GroupTreeCore<TRow, GroupRow<TRow>>;
+  /** The rows under a parent changed: resize its slot. */
+  syncChildren(parentId: string): void;
   /** Children the adapter delivered inline with the group; they need no request. */
   inlineChildren(pathKey: PathKey): GroupChildren<TRow> | undefined;
   /** The group row at a path key (`undefined` for the root or an unknown group). */
@@ -402,13 +406,15 @@ export const createGroupTreeController = <TRow>(
   ): RenderRow<TRow> => {
     const posInSet = offset + 1;
     const setSize = tree.countsOf(scope)?.rowCount ?? undefined;
+    const info = deps.children?.().info(rowId, row);
     const cached = dataRows.get(rowId);
     if (
       cached?.kind === "data" &&
       cached.row === row &&
       cached.level === level &&
       cached.posInSet === posInSet &&
-      cached.setSize === setSize
+      cached.setSize === setSize &&
+      cached.tree === info
     ) {
       return cached;
     }
@@ -419,6 +425,7 @@ export const createGroupTreeController = <TRow>(
       level,
       posInSet,
       ...(setSize !== undefined ? { setSize } : {}),
+      ...(info !== undefined ? { tree: info } : {}),
     });
   };
 
@@ -430,6 +437,11 @@ export const createGroupTreeController = <TRow>(
     if (at.kind === "row") {
       if (at.childIndex === 0) {
         return dataRenderRow(at.rowId, at.row, scope, at.offset, at.level);
+      }
+      // Under the row: its detail row, then its child rows.
+      const detail = detailSet.has(at.rowId);
+      if (!detail || at.childIndex > 1) {
+        return deps.children!().below(at.rowId, at.level)[at.childIndex - (detail ? 2 : 1)];
       }
       const rowId = getDetailRowId(at.rowId);
       const cached = dataRows.get(rowId);
@@ -465,6 +477,12 @@ export const createGroupTreeController = <TRow>(
       const index = parent && tree.displayIndexOf(parent.scope, parent.offset);
       return index === undefined ? undefined : index + 1;
     }
+    const child = deps.children?.().find(rowId);
+    if (child !== undefined) {
+      const at = indexOf(child.row.parentRowId);
+      const detail = detailSet.has(child.row.parentRowId) ? 1 : 0;
+      return at === undefined ? undefined : at + 1 + detail + child.index;
+    }
     // A placeholder (`${scope}#${offset}`): its slot survives the landing (E-45).
     const hash = rowId.lastIndexOf("#");
     const offset = hash < 0 ? Number.NaN : Number(rowId.slice(hash + 1));
@@ -483,16 +501,32 @@ export const createGroupTreeController = <TRow>(
         const index = tree.displayIndexOf(scope, start + i);
         if (index === undefined) return;
         at.push(index);
-        if (entry.kind === "row" && detailSet.has(entry.id)) at.push(index + 1);
+        if (entry.kind !== "row") return;
+        const extra =
+          (detailSet.has(entry.id) ? 1 : 0) +
+          (deps.children?.().below(entry.id, 0).length ?? 0);
+        for (let n = 1; n <= extra; n += 1) at.push(index + n);
       });
     }
     at.sort((a, b) => a - b);
     return at.map((index) => rowAt(index)!);
   };
   let detailSet: ReadonlySet<string> = new Set();
+  /** Rows under a data row in its slot; `null` while they load (size not exact). */
+  const syncChildren = (rowId: string): void => {
+    const children = deps.children?.();
+    const detail = detailSet.has(rowId) ? 1 : 0;
+    tree.setRowChildren(
+      rowId,
+      children?.loading(rowId) && detail === 0
+        ? null
+        : detail + (children?.below(rowId, tree.getGroupBy().length).length ?? 0),
+    );
+  };
 
   const controller: GroupTreeController<TRow> = {
     tree: () => tree,
+    syncChildren,
     inlineChildren: (pathKey) => groups.get(pathKey)?.children,
     group: (pathKey) => groups.get(pathKey),
     isHidden(pathKey) {
@@ -536,10 +570,12 @@ export const createGroupTreeController = <TRow>(
     setDetails(ids) {
       if (ids === details) return;
       const next = new Set(ids);
-      for (const id of details) if (!next.has(id)) tree.setRowChildren(id, undefined);
-      for (const id of ids) if (!detailSet.has(id)) tree.setRowChildren(id, 1);
+      const before = detailSet;
       details = ids;
       detailSet = next;
+      for (const id of new Set([...before, ...next])) {
+        if (before.has(id) !== next.has(id)) syncChildren(id);
+      }
     },
 
     // GroupTree seam

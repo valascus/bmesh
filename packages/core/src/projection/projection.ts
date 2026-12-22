@@ -28,6 +28,8 @@ import type {
   QueryController,
   VirtualWindow,
 } from "../grid/internal/seams";
+import type { ChildRows } from "../rows/child-rows";
+import type { VisibleRange } from "../grid/viewport";
 import { computeTotalForScrollExtent } from "../grid/range-planner";
 import {
   computeRenderRowMetrics,
@@ -62,6 +64,7 @@ export interface ProjectionDeps<TRow> {
     groupedTotal(): number | undefined;
   };
   readonly groups: GroupedRows<TRow>;
+  readonly children: ChildRows<TRow>;
   /** Measured render-row heights (the viewport controller's `HeightModel`). */
   readonly heights: {
     heightOf(row: RenderRow<TRow>): number;
@@ -106,6 +109,8 @@ export interface LegacyProjection<TRow>
   geometry(snap: GridSnapshot<TRow>): { count: number; overrides: ReadonlyMap<number, number> };
   /** Grouped views keep the first visible row in place when rows above it change (INV-24). */
   anchorsByRow(): boolean;
+  /** A projected index range without the child rows above it: server offsets (§7.2 slots). */
+  serverRange(range: VisibleRange): VisibleRange;
   pinnedTop(): readonly TRow[];
   pinnedBottom(): readonly TRow[];
   hasRow(rowId: string): boolean;
@@ -120,6 +125,7 @@ interface EntryProjection<TRow> {
   version: number;
   rows: readonly TRow[] | undefined;
   expandedDetail: readonly string[];
+  childVersion: number;
   renderRows: RenderRow<TRow>[];
   metricsVersion: number;
   metrics: RenderRowMetrics | undefined;
@@ -180,7 +186,7 @@ const createBandJoin = <TRow>() => {
 };
 
 export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjection<TRow> => {
-  const { ctx, cache, query, fetch, heights, detailRowsEnabled } = deps;
+  const { ctx, cache, query, fetch, heights, detailRowsEnabled, children } = deps;
   const getRowId = ctx.getRowId;
 
   // ─── pinned bands ────────────────────────────────────────────────────────────
@@ -203,7 +209,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     return deps.groups;
   };
   const rowOf = (rowId: string): TRow | undefined =>
-    query.isGrouped() ? groups().row(rowId) : rowById.get(rowId);
+    (query.isGrouped() ? groups().row(rowId) : rowById.get(rowId)) ??
+    children.find(rowId)?.row.row;
   const renderRowOf = (rowId: string): RenderRow<TRow> | undefined =>
     query.isGrouped() ? groups().renderRow(rowId) : renderRowById.get(rowId);
   const loadedDataRows = () =>
@@ -215,10 +222,27 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     computeRenderRowMetrics(rows, heights.heightOf);
 
   const flattenEntry = (entry: EntryLike<TRow>): RenderRow<TRow>[] => {
-    const bodyRows = (entry.rows ?? []).map(
-      (row): RenderRow<TRow> => ({ kind: "data", rowId: getRowId(row), row }),
-    );
-    return detailRowsEnabled ? insertDetailRows(bodyRows, new Set(expandedDetail)) : bodyRows;
+    const bodyRows = (entry.rows ?? []).map((row): RenderRow<TRow> => {
+      const rowId = getRowId(row);
+      const tree = children.info(rowId, row);
+      return tree === undefined
+        ? { kind: "data", rowId, row }
+        : { kind: "data", rowId, row, tree };
+    });
+    const rows = detailRowsEnabled
+      ? insertDetailRows(bodyRows, new Set(expandedDetail))
+      : bodyRows;
+    if (!children.active()) return rows;
+    return rows.flatMap((renderRow) => {
+      // A parent's lines follow it (and its detail row).
+      const parentId =
+        renderRow.kind === "detail"
+          ? renderRow.parentRowId
+          : renderRow.kind === "data" && !expandedDetail.includes(renderRow.rowId)
+            ? renderRow.rowId
+            : undefined;
+      return parentId === undefined ? [renderRow] : [renderRow, ...children.below(parentId, 0)];
+    });
   };
 
   /**
@@ -233,7 +257,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       cached &&
       cached.version === (entry.version ?? 0) &&
       cached.rows === entry.rows &&
-      cached.expandedDetail === expandedDetail
+      cached.expandedDetail === expandedDetail &&
+      cached.childVersion === children.version()
     ) {
       return cached;
     }
@@ -241,6 +266,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       version: entry.version ?? 0,
       rows: entry.rows,
       expandedDetail,
+      childVersion: children.version(),
       renderRows: flattenEntry(entry),
       metricsVersion: -1,
       metrics: undefined,
@@ -274,6 +300,14 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     if (!query.isGrouped()) refreshRowByIdFromCache();
   };
 
+  /** Child and status rows under loaded parents. */
+  const childRowTotal = (): number => {
+    let count = 0;
+    for (const rowId of children.expanded()) {
+      if (rowById.has(rowId)) count += children.below(rowId, 0).length;
+    }
+    return count;
+  };
   // ─── extents ─────────────────────────────────────────────────────────────────
   const loadedExpandedDetailCount = (): number => {
     let count = 0;
@@ -301,10 +335,10 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       return opts?.provisional && !rows.hasRoot() ? provisionalRowsNeeded() : rows.size();
     }
     if (fetch.plannerMode !== "random-access") {
-      return cache.loadedRowCount(query.rowKey()) + loadedExpandedDetailCount();
+      return cache.loadedRowCount(query.rowKey()) + loadedExpandedDetailCount() + childRowTotal();
     }
     const known = knownTotal();
-    if (known !== undefined) return known + loadedExpandedDetailCount();
+    if (known !== undefined) return known + loadedExpandedDetailCount() + childRowTotal();
     const loaded = cache.loadedRowCount(query.rowKey());
     if (!opts?.provisional) return loaded;
     return Math.max(loaded, provisionalRowsNeeded());
@@ -613,7 +647,22 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     scrollExtent,
     refresh,
     geometry: (snap) => ({ count: scrollExtent(snap), overrides: heightOverrides() }),
-    anchorsByRow: () => query.isGrouped(),
+    anchorsByRow: () => query.isGrouped() || children.active(),
+    serverRange(range) {
+      if (query.isGrouped() || children.expanded().size === 0) return range;
+      const starts = [...children.expanded()].flatMap((id) => {
+        const at = indexOf(id);
+        return at === undefined ? [] : [{ at, count: children.below(id, 0).length }];
+      });
+      const offset = (index: number): number =>
+        starts.reduce((n, s) => n - Math.max(0, Math.min(s.count, index - s.at)), index);
+      return {
+        firstIndex: offset(range.firstIndex),
+        lastIndex: offset(range.lastIndex),
+        firstVisibleIndex: offset(range.firstVisibleIndex),
+        lastVisibleIndex: offset(range.lastVisibleIndex),
+      };
+    },
     pinnedTop: mergedPinnedTop,
     pinnedBottom: mergedPinnedBottom,
     hasRow: (rowId) => rowOf(rowId) !== undefined,

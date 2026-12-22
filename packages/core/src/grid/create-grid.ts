@@ -13,6 +13,7 @@ import {
   type GroupTreeController,
 } from "../group-tree/group-tree-controller";
 import { createProjection, type LegacyProjection } from "../projection/projection";
+import { createChildRows, type ChildRows } from "../rows/child-rows";
 import { createSelectionStore, emptySelection } from "../selection/selection-store";
 import type { RowFormatConfig } from "./conditional-format";
 import { createDiagnostics } from "../diagnostics/diagnostics";
@@ -299,6 +300,22 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     isDestroyed,
     expansionChanged: (kind) => fetch.expansionChanged(kind),
     rowReplaced,
+    children: () => childRows,
+  });
+
+  const childRows: ChildRows<TRow> = createChildRows<TRow>({
+    adapter: () => adapter,
+    getRowId,
+    diagnostics,
+    queryKey: () => query.rowKey(),
+    row: (rowId) => projection.row(rowId),
+    changed: (parentId) => {
+      groupTree.syncChildren(parentId);
+      projection.refresh();
+      projection.republish();
+      fetch.demand();
+    },
+    isDestroyed,
   });
 
   const projection: LegacyProjection<TRow> = createProjection<TRow>({
@@ -307,6 +324,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     query,
     fetch,
     groups: groupTree,
+    children: childRows,
     heights: viewport.heights,
     viewport,
     store: { getSnapshot: () => store.getSnapshot(), update: (updater) => store.update(updater) },
@@ -379,6 +397,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     // applyState keeps the live ledger (behaviour kept from before the extraction).
     if (!opts.fromApplyState) live.reset(kind);
     groupTree.reset(kind);
+    childRows.reset(kind);
     projection.reset(kind);
   };
 
@@ -403,6 +422,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     viewportTasks.cancelAll();
     viewport.halt();
     fetch.halt();
+    childRows.halt();
     live.detach();
   };
 
@@ -456,6 +476,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     events: gridEventObservables(events),
     ...query.api,
     ...groupTree.api,
+    ...childRows.api,
     ...applyState.api,
     ...viewState.api,
     ...selection.api,
