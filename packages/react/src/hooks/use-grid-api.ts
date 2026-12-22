@@ -7,6 +7,7 @@ import {
   type GridApi,
 } from "@bmesh/core";
 import { attachDensityLook } from "../rendering/look";
+import { shallowEqual } from "../store/shallow-equal";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import {
   CONTROLLED_OPTIONS,
@@ -308,26 +309,15 @@ const mountLifecycle = <TRow>(holder: GridHolder<TRow>, enabled: boolean): (() =
   };
 };
 
-const shallowEqualObject = (a: object, b: object): boolean => {
-  if (a === b) return true;
-  const aKeys = Object.keys(a);
-  if (aKeys.length !== Object.keys(b).length) return false;
-  return aKeys.every((key) =>
-    Object.is((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
-  );
-};
-
 const overlaysEqual = <TRow>(
   a: readonly ReactColumnOverlay<TRow>[] | undefined,
   b: readonly ReactColumnOverlay<TRow>[] | undefined,
-): boolean => {
-  if (a === b) return true;
-  if (a === undefined || b === undefined || a.length !== b.length) return false;
-  return a.every((overlay, index) => {
-    const other = b[index];
-    return other !== undefined && shallowEqualObject(overlay, other);
-  });
-};
+): boolean =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.length === b.length &&
+    a.every((overlay, index) => shallowEqual(overlay, b[index]!)));
 
 /**
  * Owns one `GridApi` per `gridKey` (master plan §7.6, INV-2):

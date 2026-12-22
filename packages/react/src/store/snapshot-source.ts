@@ -26,13 +26,7 @@ import {
   interactionOf,
 } from "@bmesh/core";
 import type { GridSelectorState, GridSource, StructureView } from "./grid-source";
-
-const sameIds = (a: readonly string[], b: readonly string[]): boolean => {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
-  return true;
-};
+import { shallowEqual } from "./shallow-equal";
 
 /** Group, detail and placeholder rows carry structure (counts, expansion, load state). */
 const sameStructuralRows = <TRow>(
@@ -92,7 +86,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       prev.firstIndex === firstIndex &&
       prev.startOffset === startOffset &&
       prev.scrollHeight === scrollHeight &&
-      sameIds(prev.windowRowIds, windowRowIds) &&
+      shallowEqual(prev.windowRowIds, windowRowIds) &&
       sameStructuralRows(structureRows, snapshot.rows)
     ) {
       return prev;
@@ -103,7 +97,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     structure = {
       version: structureVersion,
       windowRowIds:
-        prev !== undefined && sameIds(prev.windowRowIds, windowRowIds)
+        prev !== undefined && shallowEqual(prev.windowRowIds, windowRowIds)
           ? prev.windowRowIds
           : windowRowIds,
       rows: snapshot.rows,

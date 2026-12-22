@@ -12,6 +12,7 @@
  *   controlled, the public setters return `validation` / `controlled-option`; the prop path
  *   (`applyDensity` / `applyLook`) is the only writer.
  */
+import { deepValueEquals } from "../grid/state-codec";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { GridApi } from "../grid/grid-api";
 
@@ -101,12 +102,6 @@ const validateLook = (look: Partial<LookValue>): AdapterResult<void> | undefined
   return undefined;
 };
 
-const sameResolved = (a: ResolvedDensity, b: ResolvedDensity): boolean =>
-  a.rowHeight === b.rowHeight &&
-  a.headerHeight === b.headerHeight &&
-  a.groupRowHeight === b.groupRowHeight &&
-  a.explicit === b.explicit;
-
 export const createDensityHost = <TRow>(api: GridApi<TRow>): DensityHost => {
   let explicit: DensityValue | undefined;
   let resolved: ResolvedDensity | undefined;
@@ -125,7 +120,7 @@ export const createDensityHost = <TRow>(api: GridApi<TRow>): DensityHost => {
       explicit: explicit !== undefined,
     };
     // Keep the identity while the values are equal (stable for useSyncExternalStore).
-    if (resolved !== undefined && sameResolved(resolved, next)) return resolved;
+    if (resolved !== undefined && deepValueEquals(resolved, next)) return resolved;
     resolved = next;
     return next;
   };

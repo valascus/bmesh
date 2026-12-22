@@ -8,6 +8,7 @@ import type { ComputedColumnRequest, FilterExpr, JsonValue, SearchSpec } from ".
 import type { Precision, SelectionFilter } from "../adapter/selection-filter";
 import type { Field } from "../columns/column-def";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
+import { canonicalRepr } from "../grid/query-key";
 import {
   ancestorOrSelfKeys,
   decodePathKey,
@@ -308,18 +309,6 @@ const facetMode = (policy: SelectionPolicy, facet: SelectionPolicyFacet): Select
   typeof policy.onQueryChange === "string"
     ? policy.onQueryChange
     : (policy.onQueryChange[facet] ?? "narrow");
-
-const stableJson = (value: unknown): string => {
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    const record = value as Record<string, unknown>;
-    return `{${Object.keys(record)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${stableJson(record[k])}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
-};
 
 export const isEmptySelection = <TRow>(s: Selection<TRow>): boolean =>
   s.base === "none" && s.rules.size === 0 && s.include.size === 0;
@@ -913,13 +902,13 @@ export const unionSelections = <TRow>(
     return { kind: "ids", ids: [...new Set([...asIds(a), ...asIds(b)])].sort() };
   }
   if (describedA !== describedB) return { kind: "requires-materialisation" };
-  if (stableJson(a.scope.params ?? {}) !== stableJson(b.scope.params ?? {})) {
+  if (canonicalRepr(a.scope.params ?? {}) !== canonicalRepr(b.scope.params ?? {})) {
     return { kind: "requires-materialisation" };
   }
   const columns = new Map<string, ComputedColumnRequest>();
   for (const column of [...(a.scope.computedColumns ?? []), ...(b.scope.computedColumns ?? [])]) {
     const seen = columns.get(column.id);
-    if (seen && stableJson(seen) !== stableJson(column))
+    if (seen && canonicalRepr(seen) !== canonicalRepr(column))
       return { kind: "requires-materialisation" };
     columns.set(column.id, column);
   }
