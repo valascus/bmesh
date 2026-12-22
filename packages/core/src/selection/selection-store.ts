@@ -226,8 +226,13 @@ const createSelectionStore = <TRow>(
     const row = own?.row ?? projection.row(id);
     return row === undefined ? null : pathOfRow(row);
   };
-  /** Lines under a row are not rows of the query: never selected (D-25). */
-  const isRow = (id: string): boolean => projection.renderRow(id)?.kind !== "child";
+  /**
+   * Lines under a row are not rows of the query: never selected (D-25). One that was just collapsed is
+   * on screen until the next frame.
+   */
+  const isRow = (id: string): boolean =>
+    (projection.renderRow(id) ?? store.getSnapshot().rows.find((row) => row.rowId === id))?.kind !==
+    "child";
   /** The view holds this row, in a block that is up to date. */
   const isFresh = (id: string): boolean =>
     !fetch.isOutdated() &&
