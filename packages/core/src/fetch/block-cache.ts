@@ -225,6 +225,13 @@ export interface Block<TRow> {
    * a failed revalidation (`error`). Updated in place by `writeRow`; watch `version`.
    */
   readonly rows: readonly TRow[];
+  /** The id of each of `rows`. */
+  readonly ids: readonly string[];
+  /**
+   * Position of the first of `rows` in the view: the server offset the block was read at, until a
+   * live insert or delete before it moves it (`setRows`).
+   */
+  readonly start: number;
   /** Bumped by every resolve and every in-place `writeRow`. */
   readonly version: number;
   /** LRU tick (higher is more recent); a counter, not a clock. */
@@ -250,7 +257,7 @@ export interface BlockCacheCounters {
 }
 
 export interface CreateBlockCacheOptions<TRow> {
-  /** Only `maxBlocks` is read here; the rest of the policy drives the fetch policy. */
+  /** Only `maxBlocks` is read here, at each eviction; the rest drives the fetch policy. */
   readonly policy: Pick<BlockCachePolicy, "maxBlocks">;
   /**
    * INV-8: true for the focused row, the open row, editing rows, draft rows and keep-on-top rows.
@@ -277,7 +284,12 @@ export interface BlockCache<TRow> {
    * block that still holds one of the landing rows was read before the server moved it: it becomes
    * `stale`, once per block until `recheck()`, so a server that repeats rows cannot cause a loop.
    */
-  resolve(key: BlockKey, epoch: number, rows: readonly TRow[]): BlockSettleOutcome;
+  resolve(
+    key: BlockKey,
+    epoch: number,
+    rows: readonly TRow[],
+    start?: number,
+  ): BlockSettleOutcome;
   /**
    * Scopes the error to this block (INV-15), under the same match rule as `resolve`. Rows of a
    * failed revalidation are kept. An `aborted` error is not an error: it behaves as `abort`.
@@ -337,13 +349,19 @@ export interface BlockCache<TRow> {
   recheck(): void;
   /** Blocks of a key (and optionally one scope), ordered by scope then blockIndex. */
   blocks(queryKey: string, scope?: BlockScope): readonly Block<TRow>[];
-  /** Patch map: every resident location of `rowId`, O(1). */
+  /** Patch map: every resident location of `rowId`, O(1). The copy that landed last comes last. */
   locate(rowId: string): readonly { readonly block: Block<TRow>; readonly index: number }[];
   /**
    * Replaces the row in place at every location and bumps those blocks' versions. Returns false
    * when the row is not resident or `getRowId(row) !== rowId`.
    */
   writeRow(rowId: string, row: TRow): boolean;
+  /**
+   * Replaces the rows of a cached block and their position without a request (a live insert or
+   * delete, or rows handed over by a landing neighbour). A settled block left without rows is
+   * dropped.
+   */
+  setRows(key: BlockKey, start: number, rows: readonly TRow[]): void;
   getCounters(): BlockCacheCounters;
 }
 
@@ -353,8 +371,12 @@ interface Entry<TRow> {
   state: Exclude<BlockState, "missing">;
   epoch: number;
   rows: TRow[];
+  ids: string[];
+  start: number;
   version: number;
   lastTouch: number;
+  /** Tick of the last landing: the newest copy of a row is the one that counts. */
+  landed: number;
   error?: GridError;
 }
 
@@ -366,7 +388,7 @@ interface Location<TRow> {
 const idOf = (k: BlockKey): string => `${k.queryKey}\u0000${k.scope}\u0000${k.blockIndex}`;
 
 /** Members only `createBlockCache` adds; the grid runs on the core alone, so it does not ship them. */
-type BlockCacheExtras = "isPinned" | "writeRow" | "getCounters";
+type BlockCacheExtras = "isPinned" | "getCounters";
 
 /** The block cache the grid runs on. */
 export type BlockCacheCore<TRow> = Omit<BlockCache<TRow>, BlockCacheExtras>;
@@ -374,7 +396,6 @@ export type BlockCacheCore<TRow> = Omit<BlockCache<TRow>, BlockCacheExtras>;
 /** What the extras of `createBlockCache` read of the core. */
 interface BlockCacheInternals<TRow> {
   readonly entries: ReadonlyMap<string, Entry<TRow>>;
-  readonly patchMap: ReadonlyMap<string, readonly Location<TRow>[]>;
   isPinned(key: BlockKey): boolean;
 }
 
@@ -384,7 +405,6 @@ const isResident = <TRow>(e: Entry<TRow>): boolean => e.state !== "loading" || e
 export const createBlockCacheCore = <TRow>(
   opts: Omit<CreateBlockCacheOptions<TRow>, "onEvict">,
 ): BlockCacheCore<TRow> & { readonly internals: BlockCacheInternals<TRow> } => {
-  const maxBlocks = opts.policy.maxBlocks;
   const entries = new Map<string, Entry<TRow>>();
   const patchMap = new Map<string, Location<TRow>[]>();
   /** Blocks a landing already found out of date, see `resolve`. */
@@ -397,10 +417,13 @@ export const createBlockCacheCore = <TRow>(
   const view = (e: Entry<TRow>): Block<TRow> => e;
 
   const unindex = (e: Entry<TRow>): void => {
-    for (const row of e.rows) {
-      const rowId = opts.getRowId(row);
+    for (const rowId of e.ids) {
       const locs = patchMap.get(rowId);
       if (!locs) continue;
+      if (locs.length === 1 && locs[0]!.entry === e) {
+        patchMap.delete(rowId);
+        continue;
+      }
       const kept = locs.filter((l) => l.entry !== e);
       if (kept.length === 0) patchMap.delete(rowId);
       else patchMap.set(rowId, kept);
@@ -408,12 +431,26 @@ export const createBlockCacheCore = <TRow>(
   };
 
   const index = (e: Entry<TRow>): void => {
-    e.rows.forEach((row, i) => {
-      const rowId = opts.getRowId(row);
+    e.ids.forEach((rowId, i) => {
+      const at = { entry: e, index: i };
       const locs = patchMap.get(rowId);
-      if (locs) locs.push({ entry: e, index: i });
-      else patchMap.set(rowId, [{ entry: e, index: i }]);
+      if (!locs) {
+        patchMap.set(rowId, [at]);
+        return;
+      }
+      let place = locs.length;
+      while (place > 0 && locs[place - 1]!.entry.landed > e.landed) place -= 1;
+      locs.splice(place, 0, at);
     });
+  };
+
+  const fill = (e: Entry<TRow>, start: number, rows: readonly TRow[]): void => {
+    unindex(e);
+    e.rows = [...rows];
+    e.ids = e.rows.map(opts.getRowId);
+    e.start = start;
+    e.version += 1;
+    index(e);
   };
 
   const remove = (e: Entry<TRow>): void => {
@@ -428,8 +465,8 @@ export const createBlockCacheCore = <TRow>(
   /** Ready blocks that hold a row which has just landed elsewhere were read before it moved. */
   const outdateCopies = (landed: Entry<TRow>): void => {
     let found = false;
-    for (const row of landed.rows) {
-      for (const { entry } of patchMap.get(opts.getRowId(row))!) {
+    for (const rowId of landed.ids) {
+      for (const { entry } of patchMap.get(rowId)!) {
         if (entry === landed || entry.state !== "ready") continue;
         if (entry.key.queryKey !== current || rechecked.has(entry.id)) continue;
         rechecked.add(entry.id);
@@ -504,21 +541,30 @@ export const createBlockCacheCore = <TRow>(
         delete e.error;
         return true;
       }
-      entries.set(id, { id, key, state: "loading", epoch, rows: [], version: 0, lastTouch: tick });
+      entries.set(id, {
+        id,
+        key,
+        state: "loading",
+        epoch,
+        rows: [],
+        ids: [],
+        start: 0,
+        version: 0,
+        lastTouch: tick,
+        landed: 0,
+      });
       return true;
     },
 
-    resolve(key, epoch, rows) {
+    resolve(key, epoch, rows, start = 0) {
       const e = matches(key, epoch);
       if (!e) return "stale-dropped";
-      unindex(e);
-      e.rows = [...rows];
-      e.state = "ready";
-      e.version += 1;
       tick += 1;
+      e.state = "ready";
       e.lastTouch = tick;
+      e.landed = tick;
       delete e.error;
-      index(e);
+      fill(e, start, rows);
       if (lastGood !== undefined) {
         dropKey(lastGood);
         lastGood = undefined;
@@ -587,6 +633,7 @@ export const createBlockCacheCore = <TRow>(
         return;
       }
       dropKey(queryKey);
+      rechecked.clear();
       if (queryKey === lastGood) lastGood = undefined;
     },
 
@@ -617,6 +664,7 @@ export const createBlockCacheCore = <TRow>(
     },
 
     evict() {
+      const { maxBlocks } = opts.policy;
       let resident = 0;
       for (const e of entries.values()) if (isResident(e)) resident += 1;
       // `retained` is asked for every row of every candidate: only when over the cap.
@@ -625,7 +673,7 @@ export const createBlockCacheCore = <TRow>(
         (e) =>
           e.state !== "loading" &&
           !pinned.has(e.id) &&
-          !e.rows.some((row) => opts.retained(opts.getRowId(row))),
+          !e.ids.some(opts.retained),
       );
       candidates.sort((a, b) => a.lastTouch - b.lastTouch);
       const out: Block<TRow>[] = [];
@@ -670,7 +718,26 @@ export const createBlockCacheCore = <TRow>(
       return locs.map((l) => ({ block: view(l.entry), index: l.index }));
     },
 
-    internals: { entries, patchMap, isPinned: (key) => pinned.has(idOf(key)) },
+    writeRow(rowId, row) {
+      const locs = patchMap.get(rowId);
+      // A row whose id changed is a structural change, not an in-place write.
+      if (!locs || opts.getRowId(row) !== rowId) return false;
+      for (const l of locs) {
+        l.entry.rows[l.index] = row;
+        l.entry.version += 1;
+      }
+      return true;
+    },
+
+    setRows(key, start, rows) {
+      const e = entries.get(idOf(key));
+      if (!e) return;
+      if (rows === e.rows) e.start = start;
+      else if (rows.length > 0 || e.state === "loading") fill(e, start, rows);
+      else remove(e);
+    },
+
+    internals: { entries, isPinned: (key) => pinned.has(idOf(key)) },
   };
 };
 
@@ -680,7 +747,7 @@ export const createBlockCacheCore = <TRow>(
  */
 export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): BlockCache<TRow> => {
   const { internals, ...core } = createBlockCacheCore(opts);
-  const { entries, patchMap, isPinned } = internals;
+  const { entries, isPinned } = internals;
   const evictedIds = new Set<string>();
   let evicted = 0;
   let refetchAfterEviction = 0;
@@ -706,7 +773,7 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
       if (accepted && evictedIds.delete(idOf(key))) refetchAfterEviction += 1;
       return accepted;
     },
-    resolve: (key, epoch, rows) => settled(core.resolve(key, epoch, rows)),
+    resolve: (key, epoch, rows, start) => settled(core.resolve(key, epoch, rows, start)),
     reject: (key, epoch, error) => settled(core.reject(key, epoch, error)),
     clear(queryKey) {
       core.clear(queryKey);
@@ -722,17 +789,6 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
       return out;
     },
     isPinned,
-    writeRow(rowId, row) {
-      const locs = patchMap.get(rowId);
-      // A row whose id changed is a structural change, not an in-place write.
-      if (!locs || locs.length === 0 || opts.getRowId(row) !== rowId) return false;
-      for (const l of locs) {
-        l.entry.rows[l.index] = row;
-        l.entry.version += 1;
-      }
-      return true;
-    },
-
     getCounters() {
       let resident = 0;
       let loading = 0;

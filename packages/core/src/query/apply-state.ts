@@ -51,7 +51,6 @@ export interface ApplyStateDeps<TRow> {
     LegacyProjection<TRow>,
     | "expandedDetail"
     | "assignExpandedDetail"
-    | "refresh"
     | "republish"
     | "pinnedTop"
     | "pinnedBottom"
@@ -298,7 +297,6 @@ export const createApplyState = <TRow>(
       groupTree.changed();
     }
     if (!stringArraysEqual(previousExpandedDetail, projection.expandedDetail())) {
-      projection.refresh();
       projection.republish();
       events.detailExpansionChange.emit({
         expandedDetail: projection.expandedDetail(),

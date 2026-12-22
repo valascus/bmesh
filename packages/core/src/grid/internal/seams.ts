@@ -21,6 +21,7 @@ import type {
   TrackedRequestInit,
 } from "../../diagnostics/diagnostics";
 import type { FetchReason, QueryFacet } from "../../diagnostics/fetch-reason";
+import type { Block, BlockState } from "../../fetch/block-cache";
 import type { ColumnFiltersState } from "../../filtering/column-filter-model";
 import type { ExpansionDefault } from "../../group-tree/group-tree";
 import type { GroupScopePart } from "../../grouping/group-rows";
@@ -32,9 +33,7 @@ import type { GridApi } from "../grid-api";
 import type { GridSnapshot } from "../grid-snapshot";
 import type { GridState } from "../grid-state";
 import type { StateEvent } from "../grid-state-machine";
-import type { PlannerMode } from "../range-planner";
 import type { RenderRow } from "../render-row";
-import type { RowCacheEntry } from "../row-cache";
 import type { Scheduler } from "../scheduler";
 import type { SubscriptionsStore } from "../subscriptions";
 import type { GridEventChannels } from "./events";
@@ -146,16 +145,16 @@ export interface QueryController<TRow> extends Resettable {
 
 // ─── Fetch ─────────────────────────────────────────────────────────────────────
 
+/** The loaded rows of the committed flat view: what the projection and live patches read. */
 export interface BlockCacheView<TRow> {
-  entries(viewKey: string): readonly RowCacheEntry<TRow>[];
-  /** P1.0 addition: insertion-order walk without the sort/allocation of `entries`. */
-  forEach(viewKey: string, cb: (rangeKey: string, entry: RowCacheEntry<TRow>) => void): void;
-  loadedRowCount(viewKey: string): number;
-  /** O(1) once the patch map lands (b2); a scan over the view's entries until then. */
-  locate(rowId: string): readonly { entry: RowCacheEntry<TRow>; index: number }[];
-  /** In place + `entry.version++` (b2). P1.0: copy-on-write of the entry's rows array. */
+  /** The blocks that hold rows, in row order. */
+  blocks(): readonly Block<TRow>[];
+  /** State of the block that holds the server offset `offset`. */
+  stateAt(offset: number): BlockState;
+  /** Every copy of a row, O(1); the one that landed last comes last. */
+  locate(rowId: string): readonly { readonly block: Block<TRow>; readonly index: number }[];
+  /** In place; bumps the version of each block that holds the row. */
   writeRow(rowId: string, row: TRow): boolean;
-  applyStructural(viewKey: string, p: Patch<TRow>): { invalidatedRangeKeys: readonly string[] };
 }
 
 export interface RequestOptions<TRow> {
@@ -169,9 +168,20 @@ export interface RequestOptions<TRow> {
   readonly expectedCount?: number | undefined;
 }
 
+export type StructuralPatch<TRow> = Extract<
+  Patch<TRow>,
+  { kind: "row-insert" | "row-delete" | "row-move" }
+>;
+
+export interface PatchedRow<TRow> {
+  /** The patched row, when it is loaded. */
+  readonly row: TRow | undefined;
+  /** An answer that is on its way may bring the row. */
+  readonly awaited: boolean;
+}
+
 export interface FetchScheduler<TRow> extends Resettable {
   readonly cache: BlockCacheView<TRow>;
-  readonly plannerMode: PlannerMode;
   /**
    * P1.0 addition: records why the next plan runs without scheduling it (a debounced query
    * change notes its reason at commit and demands the fetch when the debounce fires).
@@ -195,7 +205,17 @@ export interface FetchScheduler<TRow> extends Resettable {
     signal: AbortSignal,
     opts?: RequestOptions<TRow>,
   ): { request: TrackedRequest; result: Promise<GetRowsResult<TRow>> };
-  totals(): { estimated?: number; observedTerminal?: number };
+  /** Rows of the flat view: `known` once the end is known or estimated, `reached` so far. */
+  totals(): { readonly known: number | undefined; readonly reached: number };
+  /** False until the flat view has its first answer (or cached rows). */
+  hasData(): boolean;
+  /**
+   * A value patch of a flat view. Requests on their way may bring the row as it was before, so
+   * their answers get the patch too (D-P3-23).
+   */
+  patchRow(rowId: string, patch: (row: TRow) => TRow): PatchedRow<TRow>;
+  /** A live insert, delete or move on a flat view; the ranges it left out of date. */
+  applyStructural(patch: StructuralPatch<TRow>): { readonly invalidatedRangeKeys: readonly string[] };
 }
 
 // ─── Projection ────────────────────────────────────────────────────────────────
@@ -205,7 +225,6 @@ export interface Projection<TRow> extends Resettable {
   all(): readonly RenderRow<TRow>[];
   row(id: string): TRow | undefined;
   renderRow(id: string): RenderRow<TRow> | undefined;
-  updateRow(id: string, row: TRow): void;
   setAdapterPinned(r: GetRowsResponse<TRow>): void;
 }
 

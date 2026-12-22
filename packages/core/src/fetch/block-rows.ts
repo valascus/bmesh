@@ -1,35 +1,19 @@
 /**
- * Row edits on the materialized entries of a flat block view (P3 review, findings 8, 9 and 13).
+ * Row edits on the cached blocks of a flat view (P3 review, findings 8, 9 and 13).
  *
- * A live insert, delete or move is applied to the loaded rows in place: the entry that holds the
- * index grows or shrinks and the entries after it shift, so the window stays contiguous. The
- * blocks behind them are stale (their server offsets moved) and are fetched again; when a block
- * lands, `makeRoom` hands the rows that fall outside it to the neighbouring entry, so no row
- * disappears or shows twice while the other blocks are still on their way.
+ * A live insert, delete or move is applied to the loaded rows in place: the block that holds the
+ * index grows or shrinks and the blocks after it shift, so the window stays contiguous. Their server
+ * offsets moved, so they are stale and are fetched again; before a block lands, `makeRoom` hands the
+ * rows that fall outside it to the neighbouring block, so no row disappears or shows twice while the
+ * other blocks are still on their way.
  */
-import type { RowCache, RowCacheEntry } from "../grid/row-cache";
-import type { Patch } from "../live/patch";
+import type { StructuralPatch } from "../grid/internal/seams";
+import type { Block, BlockCacheCore } from "./block-cache";
 
-type StructuralPatch<TRow> = Extract<
-  Patch<TRow>,
-  { kind: "row-insert" | "row-delete" | "row-move" }
->;
+type Cache<TRow> = Pick<BlockCacheCore<TRow>, "blocks" | "setRows" | "locate">;
 
-interface Loaded<TRow> {
-  readonly key: string;
-  readonly entry: RowCacheEntry<TRow>;
-  readonly rows: readonly TRow[];
-  readonly ids: readonly string[];
-}
-
-const loadedEntries = <TRow>(cache: RowCache<TRow>, viewKey: string): Loaded<TRow>[] => {
-  const out: Loaded<TRow>[] = [];
-  cache.forEach(viewKey, (key, entry) => {
-    if (entry.state !== "success" || !entry.rows || !entry.rowIdByIndex) return;
-    out.push({ key, entry, rows: entry.rows, ids: entry.rowIdByIndex });
-  });
-  return out;
-};
+const loadedBlocks = <TRow>(cache: Cache<TRow>, viewKey: string): readonly Block<TRow>[] =>
+  cache.blocks(viewKey, "root").filter((block) => block.rows.length > 0);
 
 const spliced = <T>(items: readonly T[], at: number, remove: number, ...add: T[]): T[] => {
   const out = items.slice();
@@ -37,92 +21,73 @@ const spliced = <T>(items: readonly T[], at: number, remove: number, ...add: T[]
   return out;
 };
 
+const endOf = <TRow>({ start, rows }: Block<TRow>): number => start + rows.length;
+
 export interface PatchEdit {
   /** Change of the total row count. */
   readonly total: -1 | 0 | 1;
-  /** Range key of the entry that held the patched index, when it was loaded. */
-  readonly rangeKey: string | undefined;
+  /** The block that held the patched row or index, when it was loaded. */
+  readonly block: number | undefined;
+  /** Where the patched row was, when that is not where the patch says. */
+  readonly at?: number;
 }
 
 /**
- * Applies a structural patch to the loaded rows. Rows are found by id, so a patch the entries
+ * Applies a structural patch to the loaded rows. Rows are found by id, so a patch the blocks
  * already reflect (a response that landed first, a move an insert already caused) changes nothing.
  */
 export const applyPatchInPlace = <TRow>(
-  cache: RowCache<TRow>,
+  cache: Cache<TRow>,
   viewKey: string,
-  patch: Patch<TRow>,
+  patch: StructuralPatch<TRow>,
 ): PatchEdit => {
-  const find = (rowId: string): { at: Loaded<TRow>; local: number } | undefined => {
-    for (const at of loadedEntries(cache, viewKey)) {
-      const local = at.ids.indexOf(rowId);
-      if (local !== -1) return { at, local };
-    }
-    return undefined;
-  };
-  const containing = (index: number): Loaded<TRow> | undefined =>
-    loadedEntries(cache, viewKey).find(
-      ({ entry }) => index >= entry.startIndex && index < entry.startIndex + entry.length,
-    );
-  const shift = (from: number, delta: 1 | -1, except?: string): void => {
-    for (const { key, entry } of loadedEntries(cache, viewKey)) {
-      if (key !== except && entry.startIndex >= from) entry.startIndex += delta;
+  const found = cache.locate(patch.rowId).filter(({ block }) => block.key.queryKey === viewKey).at(-1);
+  const position = found && found.block.start + found.index;
+  const containing = (index: number): Block<TRow> | undefined =>
+    loadedBlocks(cache, viewKey).find((b) => index >= b.start && index < endOf(b));
+  const shift = (from: number, by: 1 | -1, except?: Block<TRow>): void => {
+    for (const b of loadedBlocks(cache, viewKey)) {
+      if (b.key !== except?.key && b.start >= from) cache.setRows(b.key, b.start + by, b.rows);
     }
   };
-  const removeAt = ({ key, entry, rows, ids }: Loaded<TRow>, local: number): void => {
-    const start = entry.startIndex;
-    cache.setRows(viewKey, key, start, spliced(rows, local, 1), spliced(ids, local, 1));
-    shift(start + local + 1, -1, key);
+  const removeAt = (block: Block<TRow>, local: number): void => {
+    const { start } = block;
+    cache.setRows(block.key, start, spliced(block.rows, local, 1));
+    shift(start + local + 1, -1, block);
   };
-  const insertAt = (index: number, rowId: string, row: TRow): string | undefined => {
-    // The entry that holds the index, else the one that ends right before it (an append).
+  const insertAt = (index: number, row: TRow): number | undefined => {
+    // The block that holds the index, else the one that ends right before it (an append).
     const target =
-      containing(index) ??
-      loadedEntries(cache, viewKey).find(
-        ({ entry }) => entry.length > 0 && entry.startIndex + entry.length === index,
-      );
-    shift(index, 1, target?.key);
+      containing(index) ?? loadedBlocks(cache, viewKey).find((b) => endOf(b) === index);
+    shift(index, 1, target);
     if (!target) return undefined;
-    const { key, entry, rows, ids } = target;
-    const local = index - entry.startIndex;
-    cache.setRows(
-      viewKey,
-      key,
-      entry.startIndex,
-      spliced(rows, local, 0, row),
-      spliced(ids, local, 0, rowId),
-    );
-    return key;
+    cache.setRows(target.key, target.start, spliced(target.rows, index - target.start, 0, row));
+    return target.key.blockIndex;
   };
 
   if (patch.kind === "row-insert") {
-    const known = find(patch.rowId);
-    if (known) return { total: 0, rangeKey: known.at.key };
-    return { total: 1, rangeKey: insertAt(patch.index, patch.rowId, patch.row) };
+    if (found) return { total: 0, block: found.block.key.blockIndex };
+    return { total: 1, block: insertAt(patch.index, patch.row) };
   }
   if (patch.kind === "row-delete") {
-    const found = find(patch.rowId);
     if (found) {
-      removeAt(found.at, found.local);
-      return { total: -1, rangeKey: found.at.key };
+      removeAt(found.block, found.index);
+      return { total: -1, block: found.block.key.blockIndex, at: position! };
     }
-    // The index is loaded and the row is not there: the entries already reflect the delete.
+    // The index is loaded and the row is not there: the blocks already reflect the delete.
     const at = containing(patch.index);
-    if (at) return { total: 0, rangeKey: at.key };
+    if (at) return { total: 0, block: at.key.blockIndex };
     shift(patch.index + 1, -1);
-    return { total: -1, rangeKey: undefined };
+    return { total: -1, block: undefined };
   }
-  if (patch.kind === "row-move") {
-    const found = find(patch.rowId);
-    if (!found) return { total: 0, rangeKey: containing(patch.toIndex)?.key };
-    if (found.at.entry.startIndex + found.local !== patch.toIndex) {
-      const row = found.at.rows[found.local]!;
-      removeAt(found.at, found.local);
-      insertAt(patch.toIndex, patch.rowId, row);
-    }
-    return { total: 0, rangeKey: found.at.key };
+  if (!found) return { total: 0, block: containing(patch.toIndex)?.key.blockIndex };
+  const { blockIndex } = found.block.key;
+  if (position !== patch.toIndex) {
+    const row = found.block.rows[found.index]!;
+    removeAt(found.block, found.index);
+    insertAt(patch.toIndex, row);
   }
-  return { total: 0, rangeKey: undefined };
+  return { total: 0, block: blockIndex, at: position! };
 };
 
 /** The rows (absolute indices, inclusive) whose position a structural patch may change. */
@@ -137,71 +102,47 @@ export const patchedRange = <TRow>(
     : { from: patch.index, to: Infinity };
 
 /**
- * Clears `[start, end)` for a landing block with row ids `landing`. Other entries give up the
- * rows they have there. Rows the block's own entry (`ownKey`) held outside the range (it had grown
- * or shifted) move to the entry they touch. A row that is landing is dropped from the edge of a
- * neighbour that is still stale: the same row never shows twice.
+ * Clears `[start, end)` for the block `own`, about to land with the row ids `landing`. Other blocks
+ * give up the rows they have there. Rows `own` held outside the range (it had grown or shifted)
+ * move to the block they touch. A row that is landing is dropped from the edge of a neighbour that
+ * is not up to date: the same row never shows twice.
  */
 export const makeRoom = <TRow>(
-  cache: RowCache<TRow>,
+  cache: Cache<TRow>,
   viewKey: string,
-  range: { readonly start: number; readonly end: number; readonly ownKey: string },
+  own: Block<TRow>,
+  start: number,
+  end: number,
   landing: ReadonlySet<string>,
-  isStale: (rangeKey: string) => boolean,
 ): void => {
-  const { start, end, ownKey } = range;
-  const own = loadedEntries(cache, viewKey).find((e) => e.key === ownKey);
-  if (own) cache.delete(viewKey, ownKey);
-  for (const { key, entry, rows, ids } of loadedEntries(cache, viewKey)) {
-    const first = entry.startIndex;
-    const past = first + entry.length;
-    if (first >= start && past <= end) {
-      if (entry.length > 0) cache.delete(viewKey, key);
-      continue;
-    }
-    // Rows [lo, hi) of the entry stay.
-    let lo = 0;
-    let hi = entry.length;
-    if (first < start) hi = Math.min(hi, start - first);
-    else lo = Math.max(0, end - first);
-    if (isStale(key)) {
+  const { rows: ownRows, ids: ownIds, start: ownStart } = own;
+  const ownEnd = endOf(own);
+  cache.setRows(own.key, start, []);
+  for (const block of loadedBlocks(cache, viewKey)) {
+    const { ids, rows, start: first } = block;
+    // Rows [lo, hi) of the block stay.
+    let lo = first < start ? 0 : Math.max(0, end - first);
+    let hi = first < start ? Math.min(rows.length, start - first) : rows.length;
+    if (block.state !== "ready") {
       if (first + hi === start) while (hi > lo && landing.has(ids[hi - 1]!)) hi -= 1;
       if (first + lo === end) while (lo < hi && landing.has(ids[lo]!)) lo += 1;
     }
-    if (lo === 0 && hi === entry.length) continue;
-    cache.setRows(viewKey, key, first + lo, rows.slice(lo, hi), ids.slice(lo, hi));
+    if (lo > 0 || hi < rows.length) cache.setRows(block.key, first + lo, rows.slice(lo, hi));
   }
-  if (!own) return;
-  const ownStart = own.entry.startIndex;
-  const ownEnd = ownStart + own.entry.length;
   if (ownStart < start) {
-    let hi = Math.min(own.entry.length, start - ownStart);
-    while (hi > 0 && landing.has(own.ids[hi - 1]!)) hi -= 1;
-    const before = loadedEntries(cache, viewKey).find(
-      ({ entry }) => entry.startIndex + entry.length === ownStart,
-    );
+    let hi = Math.min(ownRows.length, start - ownStart);
+    while (hi > 0 && landing.has(ownIds[hi - 1]!)) hi -= 1;
+    const before = loadedBlocks(cache, viewKey).find((b) => endOf(b) === ownStart);
     if (before && hi > 0) {
-      cache.setRows(
-        viewKey,
-        before.key,
-        before.entry.startIndex,
-        [...before.rows, ...own.rows.slice(0, hi)],
-        [...before.ids, ...own.ids.slice(0, hi)],
-      );
+      cache.setRows(before.key, before.start, [...before.rows, ...ownRows.slice(0, hi)]);
     }
   }
   if (ownEnd > end) {
     let lo = Math.max(0, end - ownStart);
-    while (lo < own.entry.length && landing.has(own.ids[lo]!)) lo += 1;
-    const after = loadedEntries(cache, viewKey).find(({ entry }) => entry.startIndex === ownEnd);
-    if (after && lo < own.entry.length) {
-      cache.setRows(
-        viewKey,
-        after.key,
-        ownStart + lo,
-        [...own.rows.slice(lo), ...after.rows],
-        [...own.ids.slice(lo), ...after.ids],
-      );
+    while (lo < ownRows.length && landing.has(ownIds[lo]!)) lo += 1;
+    const after = loadedBlocks(cache, viewKey).find((b) => b.start === ownEnd);
+    if (after && lo < ownRows.length) {
+      cache.setRows(after.key, ownStart + lo, [...ownRows.slice(lo), ...after.rows]);
     }
   }
 };

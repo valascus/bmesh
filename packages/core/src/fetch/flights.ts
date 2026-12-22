@@ -90,7 +90,14 @@ export const singleRequest = (abort: () => boolean): FlightCache => {
   };
 };
 
+/** Turns a row that was read before a live patch into the patched one. */
+export type RowPatch<TRow> = (row: TRow) => TRow;
+
 export interface Flight {
+  /** Issue number: an answer never takes back what a later request or patch has told. */
+  readonly issued: number;
+  /** Values that live patches gave to rows its answer may bring as they were before. */
+  readonly patched: Map<string, (row: never) => unknown>;
   readonly controller: AbortController;
   readonly cache: FlightCache;
   readonly viewKey: string;
@@ -146,6 +153,7 @@ export interface FlightsDeps<TRow> {
 export const createFlights = <TRow>(deps: FlightsDeps<TRow>) => {
   const { diagnostics } = deps.ctx;
   const all = new Set<Flight>();
+  let issued = 0;
   const keyOf = ({ viewKey, scope }: Flight, blockIndex: number): BlockKey => ({
     queryKey: viewKey,
     scope,
@@ -200,6 +208,8 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>) => {
 
   return {
     all: all as ReadonlySet<Flight>,
+    /** The next issue number, for a live patch: requests issued before it are older. */
+    stamp: (): number => (issued += 1),
     /** A refresh or invalidate of `viewKey` is still being answered. */
     restarting(viewKey: string): boolean {
       for (const f of all) if (f.restart && f.viewKey === viewKey) return true;
@@ -214,6 +224,8 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>) => {
       );
       if (!accepted) return;
       const flight: Flight = {
+        issued: (issued += 1),
+        patched: new Map(),
         controller: new AbortController(),
         cache,
         viewKey,
