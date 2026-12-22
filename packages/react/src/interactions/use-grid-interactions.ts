@@ -112,7 +112,9 @@ const MENU = '[role="menu"],[role="dialog"],[role="listbox"]';
 
 const getNavigableRowIds = <TRow>(snapshot: GridSnapshot<TRow>): readonly string[] => {
   if (snapshot.rows.length === 0) return snapshot.rowIdByIndex;
-  return snapshot.rows.filter((row) => row.kind !== "detail").map((row) => row.rowId);
+  return snapshot.rows
+    .filter((row) => row.kind !== "detail" && row.kind !== "placeholder")
+    .map((row) => row.rowId);
 };
 
 /**
@@ -130,7 +132,7 @@ interface BodyModel {
 const bodyModelOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): BodyModel => {
   const flat =
     snapshot.totalCount !== undefined &&
-    snapshot.rows.every((row) => row.kind === "data") &&
+    snapshot.rows.every((row) => row.kind === "data" || row.kind === "placeholder") &&
     (api.getState().groupBy?.length ?? 0) === 0;
   if (!flat) {
     const ids = getNavigableRowIds(snapshot);
@@ -142,8 +144,11 @@ const bodyModelOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): Bo
     };
   }
   const start = snapshot.rowsStartIndex ?? 0;
-  const ids =
-    snapshot.rows.length === 0 ? snapshot.rowIdByIndex : snapshot.rows.map((row) => row.rowId);
+  // A placeholder is an off-window target: no id until its row loads.
+  const ids: readonly (string | undefined)[] =
+    snapshot.rows.length === 0
+      ? snapshot.rowIdByIndex
+      : snapshot.rows.map((row) => (row.kind === "placeholder" ? undefined : row.rowId));
   return {
     count: Math.max(snapshot.totalCount ?? 0, start + ids.length),
     absolute: true,

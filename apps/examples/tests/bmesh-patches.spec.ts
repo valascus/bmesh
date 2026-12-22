@@ -4,6 +4,24 @@ test("a cell-update patch mutates exactly one DOM text node", async ({ page }) =
   await page.goto("/?example=live");
   await page.waitForFunction(() => "patchRow" in window, undefined, { timeout: 10_000 });
   await expect(page.locator('[role="row"]').first()).toBeVisible();
+  // Off-screen cells fill in a deferred commit after mount (visible-first, DV-02-4). Count only what
+  // the patch does: start once the grid has been still for 400 ms.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const root = document.querySelector("[data-bmesh-root]")!;
+        const done = (): void => {
+          observer.disconnect();
+          resolve();
+        };
+        let timer = setTimeout(done, 400);
+        const observer = new MutationObserver(() => {
+          clearTimeout(timer);
+          timer = setTimeout(done, 400);
+        });
+        observer.observe(root, { characterData: true, childList: true, subtree: true });
+      }),
+  );
 
   await page.evaluate(() => {
     const w = window as unknown as {

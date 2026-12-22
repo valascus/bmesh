@@ -145,10 +145,15 @@ const useRowTick = <TRow,>(
   const [, tick] = useReducer(bump, 0);
   useEffect(() => {
     if (!enabled) return;
+    // A change flashes once: a refetch that repaints the row later is not that live change again.
+    let flashed: unknown;
     const onTick = () => {
       tick();
       const change = api.getLastChange(rowId, columnId);
-      if (change !== undefined) composer.flash(change.direction, FLASH_DURATION_MS);
+      if (change !== undefined && change !== flashed) {
+        composer.flash(change.direction, FLASH_DURATION_MS);
+      }
+      flashed = change;
     };
     const unsubscribe = api.subscribeRow(rowId, onTick);
     return () => {

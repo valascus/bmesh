@@ -43,7 +43,7 @@ const DEFAULT_DETAIL_ROW_ESTIMATED_HEIGHT = 96;
 
 const getAnchorRowId = <TRow,>(rows: readonly RenderRow<TRow>[]): string | undefined => {
   for (const row of rows) {
-    if (row.kind !== "detail") return row.rowId;
+    if (row.kind !== "detail" && row.kind !== "placeholder") return row.rowId;
   }
   return rows[0]?.rowId;
 };

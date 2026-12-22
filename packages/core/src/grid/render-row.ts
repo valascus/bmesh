@@ -29,8 +29,8 @@ export type DetailRenderRow<TRow> = {
 };
 
 /**
- * A slot of a grouped view whose block is not loaded: its size is known, its content is not.
- * `rowId` is `${scope}#${offset}` (E-45). It is not selectable and has no row data.
+ * A slot whose block is not loaded: its position is known, its content is not. `rowId` is
+ * `${scope}#${offset}` (E-45). It is not selectable and has no row data.
  */
 export type PlaceholderRenderRow = {
   kind: "placeholder";

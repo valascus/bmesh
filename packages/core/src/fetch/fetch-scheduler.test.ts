@@ -57,6 +57,7 @@ const setup = () => {
   let visible = { firstIndex: 0, lastIndex: 49, firstVisibleIndex: 0, lastVisibleIndex: 9 };
   const snapshot = {
     queryState: { kind: "loading", viewQueryKey: "k1" },
+    rows: [],
     viewport: {
       scrollTop: 0,
       scrollLeft: 0,
@@ -85,11 +86,13 @@ const setup = () => {
       setAdapterPinned: () => {},
       refresh: () => {},
       republish: () => {},
+      row: () => undefined,
     } as unknown as LegacyProjection<Row>,
     groups: () => {
       throw new Error("flat view");
     },
     moveFocus: () => {},
+    rowReplaced: () => {},
     resetForRefetch: (kind) => fetch.reset(kind),
     isDestroyed: () => false,
     options: {
@@ -179,6 +182,21 @@ describe("fetch scheduler (P1 b2)", () => {
     expect(t.held.map((h) => h.reason)).toEqual([
       { kind: "invalidate", source: "row", detail: "x" },
     ]);
+  });
+
+  it("rows of old queries are freed once the new query's rows land", async () => {
+    const t = setup();
+    for (let i = 1; i <= 13; i += 1) {
+      t.setKey(`k${i}`);
+      t.fetch.reset("query");
+      t.fetch.demand({ kind: "query-changed", facets: ["sort"] });
+      t.scheduler.tick();
+      // The previous query's rows stay until the new ones land (undo, lastGood).
+      if (i > 1) expect(t.fetch.cache.loadedRowCount(`k${i - 1}`)).toBeGreaterThan(0);
+      await t.releaseAll();
+    }
+    for (let i = 1; i <= 12; i += 1) expect(t.fetch.cache.loadedRowCount(`k${i}`)).toBe(0);
+    expect(t.fetch.cache.loadedRowCount("k13")).toBeGreaterThan(0);
   });
 
   it("halt aborts in-flight requests and cancels the pending plan", () => {

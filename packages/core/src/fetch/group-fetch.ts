@@ -313,7 +313,7 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       (value) => settle(value, false),
       (cause: unknown) =>
         settle(
-          { ok: false, error: gridError("adapter", "The adapter request failed.", cause) },
+          { ok: false, error: gridError("network", "The adapter request failed.", cause) },
           true,
         ),
     );
