@@ -204,7 +204,9 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       const isHere = fetch.blockCache
         .locate(patch.rowId)
         .some(({ block }) => isOwn(block) && block.key.queryKey === fetch.blockCache.currentKey());
-      return !isHere || waiting.gone.has(patch.rowId);
+      const size = sizeOf("root");
+      const isInside = size === undefined || patch.index <= size + growthOf(waiting.log);
+      return isInside && (!isHere || waiting.gone.has(patch.rowId));
     }
     const from = originOf(waiting.log, patch.kind === "row-move" ? patch.fromIndex : patch.index);
     if (typeof from === "string") return from === patch.rowId;

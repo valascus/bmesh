@@ -795,9 +795,8 @@ const createSelectionStore = <TRow>(
         // Anything may be different, and nobody said what.
         if (!patch || patch.kind === "group-update") run.end(rowsChanged());
         else if (patch.kind === "row-delete") {
-          // One that is on display is no row of a gap. While its deletion waits it can be selected.
-          const isShown = slotOf(patch.rowId) !== undefined;
-          (waits && isShown ? run.heard : run.gone).set(patch.rowId, !isShown || !!waits);
+          // One that is on display is no row of a gap.
+          run.gone.set(patch.rowId, slotOf(patch.rowId) === undefined);
         } else {
           // A whole row may also have another place in an order of the server that no sort names.
           const shapes = patch.kind === "row-update" || namesField(patch, query.rowKey());

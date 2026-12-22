@@ -337,8 +337,9 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       for (const observer of this.#observers) observer.onInvalidate?.();
       return [];
     }
-    this.#view.steps = this.#view.steps.concat(steps);
-    if (this.#view.steps.length > MAX_STEPS) this.#newView();
+    // Also so that they fit in the arguments of a call.
+    if (this.#view.steps.length + steps.length > MAX_STEPS) this.#newView();
+    else this.#view.steps.push(...steps);
     const { columns } = this.#sourceOf(query);
     const patches = [...changedCells(previousById, next, columns, this.#getRowId), ...steps];
 

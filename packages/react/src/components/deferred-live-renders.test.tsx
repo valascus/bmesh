@@ -1,5 +1,5 @@
 /** @vitest-environment happy-dom */
-/** Third review of the deferred live mode: what React renders at an apply. */
+/** What React renders while a change waits, and at the apply (T-LV-23). */
 import { Profiler } from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -78,27 +78,17 @@ const run = async (deferred: boolean, change: (rows: Row[]) => Row[]) => {
 };
 
 describe("what renders while a change waits, and at the apply", () => {
-  it("a value: no commit in either", async () => {
+  it("T-LV-23 a value: no commit in either", async () => {
     const r = await run(true, (rows) => rows.map((x) => (x.id === "r2" ? { ...x, n: 99 } : x)));
-    console.log("value", r.waiting, r.applied, r.marked, r.after);
     expect(r.waiting).toEqual({ commits: 0, same: true });
     expect(r.text).toEqual(r.want);
     expect(r.marked).toBeGreaterThan(0);
     expect(r.after).toBe(0);
   });
-  it("an insert and a delete: nothing while they wait", async () => {
+  it("T-LV-23 an insert and a delete: nothing while they wait", async () => {
     const change = (rows: Row[]) => [{ id: "new", n: 50 }, ...rows.filter((x) => x.id !== "r3")];
     const r = await run(true, change);
     const plain = await run(false, change);
-    console.log(
-      "structure",
-      r.waiting,
-      r.applied,
-      r.marked,
-      r.after,
-      "plain commits",
-      plain.waiting,
-    );
     expect(r.waiting).toEqual({ commits: 0, same: true });
     expect(r.text).toEqual(r.want);
     expect(r.after).toBe(0);

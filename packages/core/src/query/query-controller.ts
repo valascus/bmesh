@@ -149,6 +149,8 @@ export interface GridQueryController<TRow>
   ): AdapterResult<PreparedQuery<TRow>>;
   /** The canonical row key of a view query (`validation` error for an invalid filter). */
   computeKey(vq: ViewQueryState<TRow>): AdapterResult<string>;
+  /** The query is the one on screen; true for none. */
+  shows(of: ViewQueryState<TRow> | undefined): boolean;
   /**
    * Silent, immediate replace of the whole state (applyState, setAdapter): cancels a pending
    * debounce. The caller owns the reset, the fetch and the events. Throws `GridConfigError` for
@@ -558,6 +560,7 @@ export const createQueryController = <TRow>(
     flush: () => void commit(),
     hasPending: () => desiredState !== committedState,
     computeKey,
+    shows: (of) => !of || keyOrThrow(of) === committedState.key,
     assign,
     emitColumnFilterWarnings,
     emitInitialWarnings() {

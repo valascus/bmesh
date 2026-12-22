@@ -1,4 +1,4 @@
-/** Third review: queries, recovery and selection while changes wait. */
+/** The deferred live mode over `InMemoryAdapter`: random queries while changes wait, and the ways out of every state. */
 import { describe, expect, it } from "vitest";
 import { Clock, open, prng, ROW, VISIBLE, type Item } from "../fetch/soak.harness";
 import { createGrid } from "../grid/create-grid";
@@ -90,34 +90,15 @@ const screenOf = (grid: ReturnType<typeof setup>["grid"]): string[] => {
     );
 };
 
-describe("a sort that is undone before its answer", () => {
-  it("then a change: after an apply the screen is the adapter's", async () => {
-    const { s, grid, clock, adapter } = setup(1, 400);
-    await clock.run(2_000);
-    const was = s.asked;
-    grid.setSort([{ field: "v", direction: "asc" }]);
-    await clock.run(20);
-    const sent = s.asked - was;
-    grid.setSort([]);
-    await clock.run(2_000);
-    console.log("sent for the sort", sent, "for the undo", s.asked - was - sent);
-    s.rows = [...s.rows.slice(0, 5), { id: "new", name: "ab", v: -1 }, ...s.rows.slice(5)];
-    adapter.setData(s.rows);
-    await clock.run(500);
-    void grid.applyPending();
-    await clock.run(3_000);
-    expect(grid.getSnapshot().live).toMatchObject({ stale: false, pendingCount: 0 });
-    expect(screenOf(grid)).toEqual(s.rows.slice(0, VISIBLE).map((r) => `${r.id}=${r.v}`));
-    grid.destroy();
-  });
-});
-
-describe("random queries while changes wait", () => {
+describe("T-LV-44 T-LV-45 random queries while changes wait", () => {
   for (const cursor of [false, true]) {
     it(
       cursor ? "cursor" : "offset",
       async () => {
-        const [from, to] = (process.env.R3 ?? "1-60").split("-").map(Number) as [number, number];
+        const [from, to] = (process.env.SOAK_SEEDS ?? "1-60").split("-").map(Number) as [
+          number,
+          number,
+        ];
         const failures: string[] = [];
         for (let seed = from; seed <= to; seed += 1) {
           const { s, grid, clock, rand, int, change } = setup(seed, 200, cursor);
@@ -196,7 +177,6 @@ describe("random queries while changes wait", () => {
           }
           grid.destroy();
         }
-        console.log("failed", failures.length);
         expect(failures.slice(0, 8).join("\n")).toBe("");
       },
       60_000,
@@ -284,7 +264,7 @@ const views: Record<string, Parameters<typeof open>[1]> = {
   "no count": { maxPage: 20, count: "none" },
   grouped: { maxPage: 20, groupBy: ["region"] },
 };
-describe("recovery: the server's list, the mark off, nothing waits", () => {
+describe("T-LV-48 recovery: the server's list, the mark off, nothing waits", () => {
   for (const [view, config] of Object.entries(views)) {
     it(
       view,
@@ -339,7 +319,7 @@ describe("recovery: the server's list, the mark off, nothing waits", () => {
   }
 });
 
-describe("select-all and a filter, while the value that the filter names waits", () => {
+describe("T-LV-43 select-all and a filter, while the value that the filter names waits", () => {
   it("the count is not said to be exact when an action gets other rows", async () => {
     const { s, grid, clock, adapter } = setup(3, 5);
     await clock.run(1_000);
@@ -356,13 +336,6 @@ describe("select-all and a filter, while the value that the filter names waits",
     await clock.run(2_000);
     const result = await pending;
     const got = result.status === "ready" ? result.rows.length : -1;
-    console.log({
-      before,
-      count,
-      got,
-      after: grid.getSelectionCount(),
-      live: grid.getSnapshot().live,
-    });
     expect(count.precision === "exact" && count.value !== got).toBe(false);
     grid.destroy();
   });

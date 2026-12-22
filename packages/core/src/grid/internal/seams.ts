@@ -227,8 +227,8 @@ export interface FetchScheduler<TRow> extends Resettable {
   totals(): { readonly known: number | undefined; readonly reached: number };
   /** False until the flat view has its first answer. */
   hasData(): boolean;
-  /** The view that the adapter was asked for last. */
-  askedFor(): string | undefined;
+  /** The query that the adapter was asked for last. */
+  askedFor(): Query<TRow> | undefined;
   /**
    * A value patch of a flat view. Requests on their way may bring the row as it was before, so
    * their answers get the patch too (D-P3-23).

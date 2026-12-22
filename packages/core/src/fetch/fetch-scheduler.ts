@@ -19,7 +19,7 @@ import { changesMatch, namesField } from "../live/names-field";
 import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, gridError, type AdapterResult, type GridError } from "../adapter/errors";
-import type { Range } from "../adapter/query";
+import type { Query, Range } from "../adapter/query";
 import { trackedRequest } from "../diagnostics/diagnostics";
 import type { FetchOutcome, FetchReason } from "../diagnostics/fetch-reason";
 import type { GridSnapshot } from "../grid/grid-snapshot";
@@ -522,7 +522,7 @@ export const createFetchScheduler = <TRow>(
   const exactCount = (response: GetRowsResponse<TRow>, expected?: number): number | undefined =>
     ctx.capabilities().totalCount === "exact" ? (countOf(response) ?? expected) : undefined;
 
-  let askedFor: string | undefined;
+  let askedFor: Query<TRow> | undefined;
   /** Requests rows or groups; a page that a server cut short inside a block is completed. */
   const request: FetchScheduler<TRow>["request"] = (init, rowQuery, signal, opts) => {
     const { reason } = init;
@@ -552,9 +552,9 @@ export const createFetchScheduler = <TRow>(
       opts?.onStart?.();
       if (opts?.send) return opts.send(s);
       const adapter = ctx.adapter();
-      askedFor = init.queryKey;
       const of = list ? list.start() : range;
       const ranged = { ...rowQuery, range: of };
+      if (!path) askedFor = ranged; // that of a group names its path
       return path && of.kind === "offset" && adapter.getGroupChildren
         ? adapter.getGroupChildren({ query: ranged, path, range: of, signal: s, reason })
         : adapter.getRows(ranged, { signal: s, reason });

@@ -539,3 +539,54 @@ describe("deferred live mode: adapters, applies and failures", () => {
     g.grid.destroy();
   });
 });
+
+describe("deferred live mode: a row that comes back", () => {
+  it("T-LV-46 a row that is deleted, inserted again and changed: its old place has its old value", async () => {
+    const g = await paged(400, { maxPage: 20 });
+    g.server.emit([remove(g, "r205")]);
+    const back = insert(g, "r205", 390.5) as LivePatch<Item> & { row: Item };
+    g.server.emit([back]);
+    g.server.emit([set(g, "r205", 10)]);
+    await g.scroll(200);
+    expect(painted(g)).toContain("r205=0");
+    void g.grid.applyPending();
+    await g.clock.run(2_000);
+    await g.scroll(385);
+    expect(painted(g)).toContain("r205=10");
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+});
+
+describe("T-LV-49 a patch that cannot be a step from the list on screen", () => {
+  const wrong: Record<string, (g: G) => LivePatch<Item>> = {
+    "a delete at the place of another row": (g) => ({ ...remove(g, "r5"), index: 9 }) as never,
+    "a move from the place of another row": (g) => {
+      const row = g.server.rows.find((r) => r.id === "r5")!;
+      row.pos = 2.5;
+      return { kind: "row-move", rowId: "r5", fromIndex: 8, toIndex: 3 };
+    },
+    "an insert of a row that is there": (g) => {
+      const row = g.server.rows.find((r) => r.id === "r5")!;
+      row.pos = 2.5;
+      return { kind: "row-insert", rowId: "r5", row, index: 3 };
+    },
+    "an insert past the end": (g) => ({ ...insert(g, "new", 2.5), index: 900 }) as never,
+  };
+  for (const [name, patch] of Object.entries(wrong)) {
+    it(`${name}: the rows are read again at the apply`, async () => {
+      const g = await paged(100);
+      const before = painted(g);
+      g.server.emit([patch(g)]);
+      await g.clock.run(1_000);
+      expect(painted(g)).toEqual(before);
+      const asked = g.log.length;
+      void g.grid.applyPending();
+      await g.clock.run(2_000);
+      expect(g.log[asked]?.reason?.kind).toBe("apply-pending");
+      expect(live(g)).toMatchObject({ stale: false, pendingCount: 0 });
+      expect(g.problems()).toEqual([]);
+      g.grid.destroy();
+    });
+  }
+});

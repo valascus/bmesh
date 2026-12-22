@@ -1,4 +1,4 @@
-/** Third review: sums and counts of a selection while changes wait, and tests for breakages that none caught. */
+/** Sums and counts of a selection while changes wait: what is exact is what an action gets. */
 import { describe, expect, it } from "vitest";
 import { Clock, open, ROW, VISIBLE } from "../fetch/soak.harness";
 import { createGrid } from "../grid/create-grid";
@@ -57,7 +57,7 @@ const setup = async (deferred: boolean, count = 40) => {
   return { clock, grid, adapter, s, set, sum, action };
 };
 
-describe("the sum of the ticked rows", () => {
+describe("T-LV-43 the sum of the ticked rows", () => {
   for (const deferred of [true, false]) {
     for (const how of ["ticked", "select-all"] as const) {
       it(`${how}, ${deferred ? "while a change waits" : "without the option"}: not "exact" with another amount than the action gets`, async () => {
@@ -70,7 +70,6 @@ describe("the sum of the ticked rows", () => {
         await g.clock.run(1_000);
         const after = await g.sum();
         const got = await g.action();
-        console.log({ deferred, how, before, after, got });
         expect(after).not.toBe(before);
         if (after.endsWith("exact")) expect(after).toBe(`${got} exact`);
         g.grid.destroy();
@@ -79,7 +78,7 @@ describe("the sum of the ticked rows", () => {
   }
 });
 
-describe("the count of a select-all", () => {
+describe("T-LV-43 the count of a select-all", () => {
   for (const deferred of [true, false]) {
     it(`${deferred ? "while inserts wait" : "without the option"}: not "exact" with another number than the action gets`, async () => {
       const g = await setup(deferred);
@@ -99,7 +98,7 @@ describe("the count of a select-all", () => {
   }
 });
 
-describe("the sum when it is asked for the first time while the change waits", () => {
+describe("T-LV-43 the sum when it is asked for the first time while the change waits", () => {
   it("ticked rows: it is the one the action gets, or approximate", async () => {
     const g = await setup(true);
     g.grid.selectRows(["r1", "r2"]);
@@ -112,7 +111,7 @@ describe("the sum when it is asked for the first time while the change waits", (
   });
 });
 
-describe("breakages that no test caught", () => {
+describe("T-LV-49 rules that have a test of their own", () => {
   it("a row that moves to the place of a cursor is on the next page", async () => {
     const adapter = new InMemoryAdapter<R>({
       rows: [..."abcdefg"].map((id) => ({ id, amount: 0 })),
@@ -140,8 +139,9 @@ describe("breakages that no test caught", () => {
     g.grid.setViewport({ scrollTop: 300 * ROW });
     await g.clock.run(1_000);
     g.set("r1", 5_000);
-    void g.grid.applyPending();
+    g.grid.refresh();
     await g.clock.run(1_000);
+    expect(g.grid.getSelectedRows().rows).toEqual([{ id: "r1", amount: 5_000 }]);
     expect(await g.sum()).toBe("5000 exact");
     g.grid.destroy();
   });

@@ -500,7 +500,7 @@ describe("InMemoryAdapter", () => {
       value: 25,
       previousValue: 20,
     });
-    expect(onPatches).toHaveBeenCalledWith(patches);
+    expect(onPatches).toHaveBeenCalledWith(patches, undefined);
   });
 
   it("emits one cell patch for one changed field and no patches for unchanged stable rows", () => {
@@ -978,7 +978,7 @@ describe("InMemoryAdapter", () => {
       const patches = adapter.setData([{ ...rows[0]!, amount: 5 }, rows[1]!, rows[2]!]);
 
       expect(patches.map((patch) => patch.kind).sort()).toEqual(["cell-update", "row-move"]);
-      expect(onPatches).toHaveBeenCalledWith(patches);
+      expect(onPatches).toHaveBeenCalledWith(patches, expect.anything());
       const after = await adapter.getRows(page(0, 10));
       expect(idsOf(after)).toEqual(["a", "c", "b"]);
     });
