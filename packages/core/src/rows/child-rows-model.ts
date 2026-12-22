@@ -5,7 +5,8 @@
 import { err, gridError, type AdapterResult } from "../adapter/errors";
 import type { Block } from "../fetch/block-cache";
 import type { FlightsDeps } from "../fetch/flights";
-import type { GridContext, ResetKind } from "../grid/internal/seams";
+import type { GridApi } from "../grid/grid-api";
+import type { BlockCacheView, GridContext, GroupedRows, ResetKind } from "../grid/internal/seams";
 import type { ChildRenderRow, DataRenderRow, RenderRow } from "../grid/render-row";
 import type { VisibleRange } from "../grid/viewport";
 import type { NodeStatus } from "../group-tree/group-tree";
@@ -37,21 +38,28 @@ export interface ChildRowsApi {
 
 export interface ChildRowsDeps<TRow> {
   readonly ctx: Pick<GridContext<TRow>, "adapter" | "getRowId" | "isLive">;
-  /** The request path that the blocks use (`fetch/flights.ts`). */
-  readonly flights: FlightsDeps<TRow>;
-  /** Rows are only passing by (a fling): nothing is requested. */
-  passing(): boolean;
-  /** A loaded parent row. */
-  row(rowId: string): TRow | undefined;
-  /** The published window. */
-  rows(): readonly RenderRow<TRow>[];
-  indexOf(rowId: string): number | undefined;
-  /** The number of rows under a parent changed: resize its slot. */
-  resize(parentId: string): void;
-  /** Publishes the rows and loads what they revealed. */
-  publish(): void;
-  /** Plans within a frame: what is loaded is published, and what is missing requested. */
-  demand(): void;
+  readonly query: { isGrouped(): boolean };
+  readonly fetch: {
+    readonly cache: Pick<BlockCacheView<TRow>, "row">;
+    /** The request path that the blocks use (`fetch/flights.ts`). */
+    readonly flightDeps: FlightsDeps<TRow>;
+    /** Rows are only passing by (a fling): nothing is requested. */
+    passing(): boolean;
+    /** Plans within a frame: what is loaded is published, and what is missing requested. */
+    demand(): void;
+  };
+  readonly groupTree: Pick<GroupedRows<TRow>, "row"> & {
+    /** The number of rows under a parent changed: resizes its slot. */
+    syncChildren(rowId: string): void;
+    readonly api: Pick<GridApi<TRow>, "_groupedRowCount" | "_parentGroupId">;
+  };
+  /** Late-bound: it reads the child rows. */
+  projection(): {
+    indexOf(rowId: string): number | undefined;
+    /** The published window. */
+    window(): readonly RenderRow<TRow>[];
+    republish(): void;
+  };
   isDestroyed(): boolean;
 }
 
@@ -61,7 +69,8 @@ export type BlockWalk<TRow> = (
 ) => void;
 
 export interface ChildRows<TRow> {
-  readonly api: ChildRowsApi;
+  /** Also what `aria-rowcount` and the parent of a row are, now that there are child rows. */
+  readonly api: ChildRowsApi & Pick<GridApi<TRow>, "_groupedRowCount" | "_parentGroupId">;
   /** Changes whenever any row under any parent does (projection memo key). */
   version(): number;
   /** True once a parent was expanded: rows can appear above the viewport. */
@@ -76,7 +85,7 @@ export interface ChildRows<TRow> {
   parentOf(rowId: string): string | undefined;
   /** The data of a line on display. */
   row(rowId: string): TRow | undefined;
-  /** An index range of a flat view without the rows under other rows: server offsets. */
+  /** An index range without the rows under other rows: server offsets. Grouped views have none. */
   serverRange(range: VisibleRange, walk: BlockWalk<TRow>): VisibleRange;
   /** The window was published: requests the lines on display and drops the requests that left. */
   published(): void;
@@ -99,10 +108,12 @@ export interface ChildRowsModel {
 const refused = (): AdapterResult<void> =>
   err(gridError("validation", "Pass `childRows: childRows()` to createGrid for child rows."));
 
+const none = (): undefined => undefined;
+
 export const noChildRowsApi: ChildRowsApi = {
   toggleChildren: refused,
   retryChildren: refused,
   invalidateRow: refused,
-  getChildRowsState: () => undefined,
-  _childRowCount: () => undefined,
+  getChildRowsState: none,
+  _childRowCount: none,
 };

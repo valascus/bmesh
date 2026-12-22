@@ -37,9 +37,10 @@ const scopeOf = (parentId: string): BlockScope => `${STATUS}${parentId}` as Bloc
 const parentIn = (flight: Flight): string => flight.scope.slice(STATUS.length);
 
 const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): ChildRows<TRow> => {
-  const { ctx } = deps;
+  const { ctx, fetch, groupTree } = deps;
+  const { flightDeps } = fetch;
   const { getRowId } = ctx;
-  const flights = createFlights<TRow>(deps.flights);
+  const flights = createFlights<TRow>(flightDeps);
   const entries = new Map<string, Entry<TRow>>();
   const open = new Set<string>();
   /** Expanded parents that have no lines any more. They keep their expansion (INV-19). */
@@ -52,6 +53,14 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
   let version = 0;
   let touched = false;
 
+  /** A loaded parent row. */
+  const loadedRow = (rowId: string): TRow | undefined =>
+    deps.query.isGrouped() ? groupTree.row(rowId) : fetch.cache.row(rowId);
+  /** Publishes the rows and loads what they revealed. */
+  const publish = (): void => {
+    deps.projection().republish();
+    fetch.demand();
+  };
   const countOf = (row: TRow | undefined): number => {
     const adapter = ctx.adapter();
     if (row === undefined || adapter.getChildren === undefined) return 0;
@@ -64,11 +73,11 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
   const resize = (parentId: string): void => {
     version += 1;
     views.delete(parentId);
-    deps.resize(parentId);
+    groupTree.syncChildren(parentId);
   };
   /** Asking for these lines again is not a duplicate (D-3). */
   const noteRefetchable = (parentId: string, { viewKey }: Entry<TRow>): void => {
-    if (viewKey !== undefined) deps.flights.noteRefetchable(viewKey, scopeOf(parentId), 0);
+    if (viewKey !== undefined) flightDeps.noteRefetchable(viewKey, scopeOf(parentId), 0);
   };
   const forgetLines = (parentId: string): void => {
     for (const row of entries.get(parentId)?.rows ?? []) {
@@ -103,7 +112,7 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
    */
   const compare = (parentId: string): void => {
     const entry = entries.get(parentId);
-    const row = deps.row(parentId);
+    const row = loadedRow(parentId);
     if (entry?.rows && row !== undefined && entry.rows.length !== countOf(row)) {
       entry.outdated = true;
       noteRefetchable(parentId, entry);
@@ -115,7 +124,7 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
     if (entry.outdated || entry.count !== undefined) noteRefetchable(parentId, entry);
     touch(parentId, entry);
     patchedMeanwhile.delete(parentId);
-    const viewKey = deps.flights.query.rowKey();
+    const viewKey = flightDeps.query.rowKey();
     const settle = (next: Entry<TRow>): void => {
       forgetLines(parentId);
       Object.assign(entry, { rows: undefined, error: undefined, outdated: false, count, viewKey });
@@ -145,12 +154,12 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
         if (answer.kind === "flat") settle({ rows: answer.rows });
       },
       landed() {
-        deps.publish();
-        deps.flights.idle();
+        publish();
+        flightDeps.idle();
       },
       fail(_flight, error) {
         settle({ error });
-        deps.publish();
+        publish();
       },
     });
   };
@@ -198,7 +207,7 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
   const followCounts = (): boolean => {
     let changed = false;
     for (const parentId of open) {
-      const row = deps.row(parentId);
+      const row = loadedRow(parentId);
       if (row === undefined || countOf(row) > 0 !== barren.has(parentId)) continue;
       if (!barren.delete(parentId)) barren.add(parentId);
       resize(parentId);
@@ -210,35 +219,35 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
   const published = (): void => {
     if (open.size === 0 && flights.all.size === 0) return;
     if (followCounts()) {
-      deps.publish(); // comes back here
+      publish(); // comes back here
       return;
     }
     if (!ctx.isLive()) return;
-    const rows = deps.rows();
+    const rows = deps.projection().window();
     const onDisplay = new Set(
       rows.map((row) => ("parentRowId" in row ? row.parentRowId : row.rowId)),
     );
-    const start = rows[0] && deps.indexOf(rows[0].rowId);
+    const start = rows[0] && deps.projection().indexOf(rows[0].rowId);
     /** Within one window of the rows on display: a small scroll back costs nothing. */
     const isNear = (parentId: string): boolean => {
       if (onDisplay.has(parentId)) return true;
-      const at = deps.indexOf(parentId);
+      const at = deps.projection().indexOf(parentId);
       if (at === undefined || start === undefined) return false;
       return at >= start - rows.length && at < start + 2 * rows.length;
     };
     const gone = [...flights.all].filter((flight) => {
       const parentId = parentIn(flight);
-      return !isShown(parentId) || deps.row(parentId) === undefined || !isNear(parentId);
+      return !isShown(parentId) || loadedRow(parentId) === undefined || !isNear(parentId);
     });
     if (gone.length > 0) {
       flights.drop(gone);
       // A refresh may have waited for them; it must not start inside this publication.
-      queueMicrotask(() => deps.flights.idle());
+      queueMicrotask(() => flightDeps.idle());
     }
-    if (deps.passing()) return;
+    if (fetch.passing()) return;
     for (const parentId of onDisplay) {
       if (parentId === undefined || !isShown(parentId) || inFlight(parentId)) continue;
-      const count = countOf(deps.row(parentId));
+      const count = countOf(loadedRow(parentId));
       const entry = entries.get(parentId);
       if (count > 0 && (entry?.outdated || entry?.count !== count)) request(parentId, count);
     }
@@ -246,6 +255,21 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
 
   const destroyed = (): AdapterResult<void> | undefined =>
     deps.isDestroyed() ? err(gridError("lifecycle", "Grid has been destroyed.")) : undefined;
+
+  const parentOf = (rowId: string): string | undefined =>
+    lines.get(rowId)?.parentId ??
+    (rowId.startsWith(STATUS) ? rowId.slice(STATUS.length) : undefined);
+  const childRowCount = (): number | undefined => {
+    if (ctx.adapter().getChildren === undefined) return undefined;
+    let total = 0;
+    for (const parentId of open) {
+      if (!isShown(parentId) || deps.projection().indexOf(parentId) === undefined) continue;
+      const { rows, error } = entries.get(parentId) ?? {};
+      if (rows === undefined && error === undefined) return -1;
+      total += rows?.length || 1;
+    }
+    return total;
+  };
 
   return {
     version: () => version,
@@ -260,17 +284,16 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
       });
     },
     below,
-    parentOf: (rowId) =>
-      lines.get(rowId)?.parentId ??
-      (rowId.startsWith(STATUS) ? rowId.slice(STATUS.length) : undefined),
+    parentOf,
     row(rowId) {
       const line = lines.get(rowId);
       // A parent filtered out or evicted takes its lines with it (E-139).
-      return line && isShown(line.parentId) && deps.row(line.parentId) !== undefined
+      return line && isShown(line.parentId) && loadedRow(line.parentId) !== undefined
         ? line.row
         : undefined;
     },
     serverRange(range, walk) {
+      if (!touched || deps.query.isGrouped()) return range;
       const offsetOf = (index: number): number => {
         let offset = index;
         walk((block, rows, start) => {
@@ -292,13 +315,13 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
     },
     published,
     patched(rowId, row) {
-      const shown = deps.rows().find((r) => r.rowId === rowId);
+      const shown = deps.projection().window().find((r) => r.rowId === rowId);
       const before = shown?.kind === "data" ? (shown.tree?.count ?? 0) : undefined;
       if (inFlight(rowId)) patchedMeanwhile.add(rowId);
       else compare(rowId);
       // The next plan shows it: many patches of a frame cost one.
       if (open.has(rowId) || (before !== undefined && before !== Math.max(0, countOf(row)))) {
-        deps.demand();
+        fetch.demand();
       }
     },
     outdate() {
@@ -308,7 +331,7 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
         noteRefetchable(parentId, entry);
       }
     },
-    restarting: () => flights.restarting(deps.flights.query.rowKey()),
+    restarting: () => flights.restarting(flightDeps.query.rowKey()),
     reset(kind) {
       // Lines are not part of the Query: a sort or filter change keeps them.
       flights.abortAll();
@@ -327,7 +350,7 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
         if (guard) return guard;
         if (expanded === open.has(parentId)) return ok(undefined);
         if (expanded) {
-          if (countOf(deps.row(parentId)) <= 0) {
+          if (countOf(loadedRow(parentId)) <= 0) {
             return err(
               gridError("validation", `toggleChildren: "${parentId}" is not a loaded parent row.`),
             );
@@ -343,7 +366,7 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
           barren.delete(parentId);
         }
         resize(parentId);
-        deps.publish();
+        publish();
         return ok(undefined);
       },
       retryChildren(parentId) {
@@ -351,7 +374,7 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
         if (guard) return guard;
         if (entries.get(parentId)?.error === undefined) return ok(undefined);
         drop(parentId);
-        deps.publish();
+        publish();
         return ok(undefined);
       },
       invalidateRow(rowId) {
@@ -359,7 +382,7 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
         if (guard) return guard;
         if (!entries.has(rowId)) return ok(undefined);
         drop(rowId);
-        deps.publish();
+        publish();
         return ok(undefined);
       },
       getChildRowsState(parentId) {
@@ -370,17 +393,9 @@ const createChildRows = <TRow>(deps: ChildRowsDeps<TRow>, maxParents: number): C
         if (rows) return { status: outdated ? "stale" : "ready", count };
         return open.has(parentId) ? { status: "unloaded", count } : undefined;
       },
-      _childRowCount() {
-        if (ctx.adapter().getChildren === undefined) return undefined;
-        let total = 0;
-        for (const parentId of open) {
-          if (!isShown(parentId) || deps.indexOf(parentId) === undefined) continue;
-          const { rows, error } = entries.get(parentId) ?? {};
-          if (rows === undefined && error === undefined) return -1;
-          total += rows?.length || 1;
-        }
-        return total;
-      },
+      _childRowCount: childRowCount,
+      _groupedRowCount: () => (childRowCount() === -1 ? -1 : groupTree.api._groupedRowCount()),
+      _parentGroupId: (rowId) => parentOf(rowId) ?? groupTree.api._parentGroupId(rowId),
     },
   };
 };

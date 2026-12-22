@@ -93,6 +93,8 @@ export interface LegacyProjection<TRow>
   extends Projection<TRow>, ApiFragment<TRow, ProjectionApiKeys> {
   /** Projects the visible window into `snap` (today's `projectVisibleRange`). */
   project(snap: GridSnapshot<TRow>): GridSnapshot<TRow>;
+  /** The published window. */
+  window(): readonly RenderRow<TRow>[];
   /** `store.update(project)`. */
   republish(): void;
   /** Rows the scroll extent covers; `provisional` reserves rows for the first visible request. */
@@ -609,13 +611,13 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       adapterPinnedBottom = [...(response.pinnedBottom ?? [])];
     },
     project,
+    window: () => deps.store.getSnapshot().rows,
     republish,
     scrollExtent,
     settle: () => held.clear(),
     geometry: (snap) => ({ count: scrollExtent(snap), overrides: heightOverrides() }),
     anchorsByRow: () => query.isGrouped() || children?.active() === true,
-    serverRange: (range) =>
-      children?.active() && !query.isGrouped() ? children.serverRange(range, walkBlocks) : range,
+    serverRange: (range) => children?.serverRange(range, walkBlocks) ?? range,
     pinnedTop: mergedPinnedTop,
     pinnedBottom: mergedPinnedBottom,
     hasRow: (rowId) => rowOf(rowId) !== undefined,

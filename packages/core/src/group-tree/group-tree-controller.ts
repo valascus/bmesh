@@ -710,11 +710,8 @@ export const createGroupTreeController = <TRow>(
       },
       expandAllGroups: (level) => setAll("expanded", level),
       collapseAllGroups: (level) => setAll("collapsed", level),
-      _groupedRowCount: () =>
-        children()?.api._childRowCount() === -1 ? -1 : tree.ariaRowCount({ h: 0, d: 0, k: 0 }),
+      _groupedRowCount: () => tree.ariaRowCount({ h: 0, d: 0, k: 0 }),
       _parentGroupId(rowId) {
-        const parentId = children()?.parentOf(rowId);
-        if (parentId !== undefined) return parentId;
         const own = pathById.get(rowId);
         const scope = own === undefined ? tree.slotOfRow(rowId)?.scope : parentPathKey(own);
         return scope === undefined ? undefined : groups.get(scope)?.id;

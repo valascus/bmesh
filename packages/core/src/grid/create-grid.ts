@@ -306,17 +306,10 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
 
   const childRows: ChildRows<TRow> | undefined = options.childRows?.create<TRow>({
     ctx,
-    flights: fetch.flightDeps,
-    passing: () => fetch.passing(),
-    row: (rowId) => (query.isGrouped() ? groupTree.row(rowId) : fetch.cache.row(rowId)),
-    rows: () => store.getSnapshot().rows,
-    indexOf: (rowId) => projection.indexOf(rowId),
-    resize: (parentId) => groupTree.syncChildren(parentId),
-    publish() {
-      projection.republish();
-      fetch.demand();
-    },
-    demand: () => fetch.demand(),
+    query,
+    fetch,
+    groupTree,
+    projection: () => projection,
     isDestroyed,
   });
 
