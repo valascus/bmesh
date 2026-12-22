@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { ColumnsChangeEvent } from "../grid/events";
 import { createGrid } from "../grid/create-grid";
+import { viewState } from "../view-state/view-state-controller";
 import type { GridApi } from "../grid/grid-api";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 
@@ -21,6 +22,7 @@ const setup = (): ColumnsChangeEvent[] => {
       getRowId,
     }),
     getRowId,
+    viewState: viewState(),
   });
   const events: ColumnsChangeEvent[] = [];
   api.events.columnsChange.subscribe((event) => events.push(event));

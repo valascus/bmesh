@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { err, gridError, ok, type ColumnDef, type GridApi } from "@bmesh/core";
 import {
   createCallbackAdapter,
@@ -86,7 +86,8 @@ export const SharedSchedulerExample = () => {
   const [requestScheduler] = useState(() =>
     createRequestScheduler({ maxConcurrent: 4, fairness: "round-robin-by-owner" }),
   );
-  const [failState] = useState(() => ({ failing: false }));
+  // Read by the adapters when a request runs, so it is not state.
+  const failingRef = useRef(false);
   const [failing, setFailing] = useState(false);
   const [apis] = useState<GridApi<Row>[]>([]);
   const [metrics, setMetrics] = useState(requestScheduler.getMetrics());
@@ -100,8 +101,8 @@ export const SharedSchedulerExample = () => {
   }, [requestScheduler]);
 
   const toggleFailing = (): void => {
-    failState.failing = !failState.failing;
-    setFailing(failState.failing);
+    failingRef.current = !failingRef.current;
+    setFailing(failingRef.current);
   };
 
   return (
@@ -125,14 +126,14 @@ export const SharedSchedulerExample = () => {
           label="Bank statement"
           prefix="B"
           requestScheduler={requestScheduler}
-          failing={() => failState.failing}
+          failing={() => failingRef.current}
           onApi={onApi}
         />
         <Pane
           label="Ledger"
           prefix="G"
           requestScheduler={requestScheduler}
-          failing={() => failState.failing}
+          failing={() => failingRef.current}
           onApi={onApi}
         />
       </div>

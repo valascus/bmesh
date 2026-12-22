@@ -41,6 +41,7 @@ const workspaceAlias = {
 // The slowest tests take 1 to 2 s alone and passed the default 5 s when other builds kept the machine
 // busy. A test that hangs still fails.
 const testTimeout = 20_000;
+const domSetup = resolve("scripts/vitest-dom-setup.ts");
 
 export default defineConfig({
   resolve: {
@@ -71,6 +72,7 @@ export default defineConfig({
           name: "react",
           testTimeout,
           environment: "happy-dom",
+          setupFiles: [domSetup],
           include: ["packages/react/**/*.test.ts", "packages/react/**/*.test.tsx"],
         },
       },
@@ -80,6 +82,7 @@ export default defineConfig({
           name: "base-ui",
           testTimeout,
           environment: "happy-dom",
+          setupFiles: [domSetup],
           include: ["packages/base-ui/**/*.test.ts", "packages/base-ui/**/*.test.tsx"],
         },
       },
@@ -102,6 +105,7 @@ export default defineConfig({
           name: "leaf-dom",
           testTimeout,
           environment: "happy-dom",
+          setupFiles: [domSetup],
           // DOM-bearing leaf tests (.test.tsx). Pure-logic leaf .test.ts files
           // are covered by the node project.
           include: [

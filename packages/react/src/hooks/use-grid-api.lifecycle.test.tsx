@@ -339,11 +339,6 @@ describe("useGridApi option classes (§7.6)", () => {
   });
 });
 
-// Still open: the compiler bails out in the files listed in use-grid-api.compiler.test.ts.
-describe("P2 lifecycle (pending)", () => {
-  it.todo("T-LC-07 React Compiler build of the whole package and the examples, zero bailouts");
-});
-
 describe("T-LC-08 deferUntilSized (E-5, R-APP-34)", () => {
   type Observer = { callback: () => void };
   const observers = new Set<Observer>();

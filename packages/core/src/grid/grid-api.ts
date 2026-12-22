@@ -1,5 +1,6 @@
 import type { Adapter } from "../adapter/adapter";
 import type { ChildRowsApi, ChildRowsModel } from "../rows/child-rows-model";
+import type { ViewStateModel } from "../view-state/view-state-model";
 import type { AdapterCapabilities, ExportFormat } from "../adapter/capabilities";
 import type { AdapterResult } from "../adapter/errors";
 import type { ColumnDef } from "../columns/column-def";
@@ -116,6 +117,11 @@ export interface CreateGridOptions<TRow> {
    * none (`toggleChildren` returns an error) and their code is not bundled.
    */
   childRows?: ChildRowsModel;
+  /**
+   * Views (what a user saves and shares): `viewState({ initial })`. Without it `getViewState` and the
+   * other readers throw, `applyViewState` returns an error, and their code is not bundled.
+   */
+  viewState?: ViewStateModel;
   patchQueue?: {
     maxQueueSize?: number;
     maxQueueAge?: number;
@@ -309,7 +315,8 @@ export interface GridApi<TRow> extends LifecycleApi<TRow>, ChildRowsApi {
   /**
    * View state (ADR-0023): the saved-view subset of `GridState` (column layout, sort, groupBy,
    * column filters). Referentially stable until a view facet changes, so it is safe as a
-   * `useSyncExternalStore` snapshot.
+   * `useSyncExternalStore` snapshot. Throws a `GridConfigError` without the `viewState` option, as the
+   * other readers do.
    */
   getViewState(): ViewState;
   /** The view state of a freshly configured grid, derived from the current columns. */
@@ -365,7 +372,11 @@ export interface GridApi<TRow> extends LifecycleApi<TRow>, ChildRowsApi {
   setViewport(viewport: Partial<ViewportState>): AdapterResult<void>;
 
   scrollToRow(rowId: string, opts?: ScrollToRowOptions): AdapterResult<void>;
-  focusCell(rowId: string, columnId?: string): AdapterResult<void>;
+  /**
+   * Makes a cell the focused one and asks the renderer to move the DOM focus there.
+   * `hasFocus` (internal): the renderer has moved it already, so nothing is asked.
+   */
+  focusCell(rowId: string, columnId?: string, hasFocus?: boolean): AdapterResult<void>;
   highlight(rowIds: readonly string[], className: string): void;
   clearHighlight(className?: string): void;
 

@@ -80,9 +80,36 @@ test("T-PX-20 R-PRO-20: a drag into another zone changes nothing", async ({ page
   ).toBeUndefined();
 });
 
-test.fixme("T-PX-20 R-PRO-20: the last pinned column carries an edge class", async ({ page }) => {
-  await expect(header(page, "id")).toHaveClass(/bmesh-pinned-edge/);
-  await expect(page.locator('[data-bmesh-row-id="0"] [data-bmesh-column-id="id"]')).toHaveClass(
-    /bmesh-pinned-edge/,
+/** Where the panes end, and where their outer columns do; the row and the header have to agree. */
+const edges = (page: Page) =>
+  page.evaluate(() =>
+    [".bmesh-header", '[data-bmesh-row-id="0"]'].map((row) => {
+      const box = (selector: string) =>
+        [...document.querySelectorAll(`${row} ${selector}`)].map((el) =>
+          el.getBoundingClientRect(),
+        );
+      const cells = "> [data-bmesh-column-id]";
+      const start = box(`.bmesh-pane-start ${cells}`);
+      const end = box(`.bmesh-pane-end ${cells}`);
+      return {
+        start: [box(".bmesh-pane-start")[0]!.right, start.at(-1)?.right].map((x) => Math.round(x!)),
+        end: [box(".bmesh-pane-end")[0]!.left, end[0]?.left].map((x) => Math.round(x!)),
+      };
+    }),
   );
+
+test("T-PX-20 R-PRO-20: a pinned pane ends where its last column does, so a theme can draw the edge", async ({
+  page,
+}) => {
+  const check = async () => {
+    const [header, row] = await edges(page);
+    expect(header!.start[0]).toBe(header!.start[1]);
+    expect(header!.end[0]).toBe(header!.end[1]);
+    expect(row).toEqual(header);
+    return header!;
+  };
+  const before = await check();
+  await choose(page, "Account", "Pin start");
+  await zonesAre(page, ["id", "account"], ["status", "actions"]);
+  expect((await check()).start[0]).toBeGreaterThan(before.start[0]!);
 });

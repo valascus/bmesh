@@ -69,14 +69,27 @@ const dropHashParam = (namespace: string): string => {
   return next ? `#${next}` : "";
 };
 
+/** Runs `apply` with the flag up. Outside the hook: the React Compiler cannot read `try/finally`. */
+const whileFlagged = <T>(flag: { current: boolean }, apply: () => T): T => {
+  flag.current = true;
+  try {
+    return apply();
+  } finally {
+    flag.current = false;
+  }
+};
+
 export const useUrlState = <TRow>(api: GridApi<TRow>, opts?: UseUrlStateOptions): void => {
   const namespace = opts?.namespace ?? "grid";
   const historyMode = opts?.history ?? "replace";
   const debounceMs = opts?.debounceMs ?? 300;
   const includeRef = useRef(opts?.include);
   const excludeRef = useRef(opts?.exclude);
-  includeRef.current = opts?.include;
-  excludeRef.current = opts?.exclude;
+  // On commit, not in render; before the effects below, which read them.
+  useEffect(() => {
+    includeRef.current = opts?.include;
+    excludeRef.current = opts?.exclude;
+  });
 
   // Suppress the write that the subscribe-fired callback would otherwise make while
   // we are applying a hash-driven change (no replaceState loop).
@@ -87,11 +100,6 @@ export const useUrlState = <TRow>(api: GridApi<TRow>, opts?: UseUrlStateOptions)
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
-    const serializeOpts = {
-      ...(includeRef.current ? { include: includeRef.current } : {}),
-      ...(excludeRef.current ? { exclude: excludeRef.current } : {}),
-    };
-
     const write = (): void => {
       const state = api.getState();
       if (
@@ -123,7 +131,10 @@ export const useUrlState = <TRow>(api: GridApi<TRow>, opts?: UseUrlStateOptions)
           }
         }
       }
-      const serialized = serializeState(state, serializeOpts);
+      const serialized = serializeState(state, {
+        ...(includeRef.current ? { include: includeRef.current } : {}),
+        ...(excludeRef.current ? { exclude: excludeRef.current } : {}),
+      });
       if (serialized === lastSerializedRef.current) return;
       lastSerializedRef.current = serialized;
       const nextHash = writeHashParam(namespace, serialized);
@@ -177,15 +188,11 @@ export const useUrlState = <TRow>(api: GridApi<TRow>, opts?: UseUrlStateOptions)
         });
         return;
       }
-      applyingFromHashRef.current = true;
-      let result: ReturnType<typeof api.applyState>;
-      try {
-        lastSerializedRef.current = raw;
-        // Phase 12 (T0.1) overload: partial restore with drop-unknown-presentation-refs.
-        result = api.applyState(decoded.value, { partial: true, onUnknownRef: "drop" });
-      } finally {
-        applyingFromHashRef.current = false;
-      }
+      lastSerializedRef.current = raw;
+      // Phase 12 (T0.1) overload: partial restore with drop-unknown-presentation-refs.
+      const result = whileFlagged(applyingFromHashRef, () =>
+        api.applyState(decoded.value, { partial: true, onUnknownRef: "drop" }),
+      );
       if (!result.ok) {
         // Deserialized cleanly but the grid rejected the patch (e.g. an unknown columnFilter
         // ref). Drop the bad hash and surface exactly one warning, mirroring the decode path.
