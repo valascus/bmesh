@@ -93,7 +93,7 @@ describe("Soak", () => {
       const failures: string[] = [];
       let requests = 0;
       for (let seed = from; seed <= to; seed += 1) {
-        const out = await soak(config, seed, steps, undefined, env.SOAK_KNOWN === "skip");
+        const out = await soak(config, seed, steps);
         requests += out.requests;
         if (out.failure !== undefined)
           failures.push(

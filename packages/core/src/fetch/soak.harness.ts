@@ -526,8 +526,6 @@ export const soak = async (
   seed: number,
   steps: number,
   only?: ReadonlySet<string>,
-  /** Leaves out patches that overtake an answer (REVIEW2-03, -04), to look past them. */
-  skipKnown = false,
 ): Promise<Outcome> => {
   const rand = prng(seed);
   const int = (n: number): number => Math.floor(rand() * n);
@@ -607,11 +605,6 @@ export const soak = async (
   let silent = false;
   /** Something changed since everything was dropped: blocks out of the window may be old. */
   let loose = false;
-  const overtakes = (structural: boolean): boolean =>
-    skipKnown &&
-    !isGrouped() &&
-    (!structural || config.pagination === "cursor" || config.count === "none") &&
-    log.some((r) => r.open);
   const size = (): number => Math.max(1, grid._displayRows().size());
   const scrollTo = (index: number): void =>
     void grid.setViewport({ scrollTop: Math.max(0, Math.min(index, size() - VISIBLE)) * ROW });
@@ -721,7 +714,6 @@ export const soak = async (
       loose = true;
     },
     pushUpdate() {
-      if (overtakes(false)) return;
       const j = int(server.rows.length);
       const row = server.rows[j];
       if (!row) return;
@@ -735,7 +727,6 @@ export const soak = async (
       ]);
     },
     pushInsert() {
-      if (overtakes(true)) return;
       loose = true;
       const top = viewNow()[topRow() + int(20) - 4];
       const pos = rand() < 0.6 && top ? top.pos + (rand() - 0.5) * 0.001 : rand() * config.rows;
@@ -746,7 +737,6 @@ export const soak = async (
       if (index >= 0) tell([{ kind: "row-insert", rowId: row.id, row, index }]);
     },
     pushDelete() {
-      if (overtakes(true)) return;
       loose = true;
       const view = viewNow();
       const index = rand() < 0.6 ? Math.min(view.length - 1, topRow() + int(20)) : int(view.length);
@@ -757,7 +747,6 @@ export const soak = async (
       tell([{ kind: "row-delete", rowId: row.id, row, index }]);
     },
     pushMove() {
-      if (overtakes(true)) return;
       loose = true;
       const view = viewNow();
       const row = rand() < 0.6 ? view[topRow() + int(20)] : pick(view);

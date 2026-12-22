@@ -32,8 +32,12 @@ const Bold = ({ rowId, api }: { rowId: string; api: GridApi<Item> }) => (
 );
 
 /** happy-dom has no layout: the scroller is 12 rows tall and 900 px wide. */
-export const stubLayout = (): void => {
+export const stubLayout = (): (() => void) => {
   idStyle.plain = true;
+  const { prototype } = HTMLElement;
+  const own = (["clientHeight", "clientWidth"] as const).map(
+    (name) => [name, Object.getOwnPropertyDescriptor(prototype, name)] as const,
+  );
   for (const [name, size] of [
     ["clientHeight", ROW * VISIBLE],
     ["clientWidth", 900],
@@ -45,6 +49,13 @@ export const stubLayout = (): void => {
       },
     });
   }
+  return () => {
+    idStyle.plain = false;
+    for (const [name, descriptor] of own) {
+      if (descriptor) Object.defineProperty(prototype, name, descriptor);
+      else delete (prototype as unknown as Record<string, unknown>)[name];
+    }
+  };
 };
 
 export const mountView = async (config: ViewConfig, server: Server, log: Req[] = []) => {
@@ -192,13 +203,7 @@ export const focusedRow = (): string | undefined =>
   document.activeElement?.closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id") ??
   undefined;
 
-export const viewSoak = async (
-  config: ViewConfig,
-  seed: number,
-  steps: number,
-  /** Leaves out REVIEW2-11, to look past it. */
-  skipKnown = false,
-) => {
+export const viewSoak = async (config: ViewConfig, seed: number, steps: number) => {
   const rand = prng(seed);
   const int = (n: number): number => Math.floor(rand() * n);
   const pick = <T,>(list: readonly T[]): T => list[int(list.length)]!;
@@ -256,7 +261,6 @@ export const viewSoak = async (
       silent = loose = true;
     },
     pushUpdate() {
-      if (view.log.some((r) => r.open)) return;
       const visible = api.getSnapshot().rows.filter((r) => r.kind === "data");
       if (visible.length === 0) return;
       const { rowId } = pick(visible);
@@ -269,7 +273,6 @@ export const viewSoak = async (
       ]);
     },
     pushDelete() {
-      if (view.log.some((r) => r.open)) return;
       const now = viewNow();
       const index = Math.min(now.length - 1, topRow() + int(12));
       const row = now[index];
@@ -333,13 +336,7 @@ export const viewSoak = async (
     if (hadFocus && (active === null || active === document.body))
       found.push("focus fell to <body>");
     const focused = api.getSnapshot().focusedCell?.rowId;
-    if (
-      !skipKnown &&
-      hadFocus &&
-      focusedRow() !== undefined &&
-      focused !== undefined &&
-      focused !== focusedRow()
-    )
+    if (hadFocus && focusedRow() !== undefined && focused !== undefined && focused !== focusedRow())
       found.push(`DOM focus on ${focusedRow()}, grid says ${focused}`);
     if (found.length > 0) failure = `${found.slice(0, 5).join(" | ")} (${found.length})`;
   };

@@ -50,7 +50,7 @@ export type ProjectionApiKeys =
   | "setDetailExpansion";
 
 export interface ProjectionDeps<TRow> {
-  readonly ctx: Pick<GridContext<TRow>, "capabilities" | "getRowId" | "events">;
+  readonly ctx: Pick<GridContext<TRow>, "capabilities" | "events">;
   readonly cache: BlockCacheView<TRow>;
   readonly query: Pick<QueryController<TRow>, "rowKey" | "isGrouped">;
   readonly fetch: Pick<FetchScheduler<TRow>, "totals" | "hasData"> & {
@@ -177,7 +177,6 @@ const createBandJoin = <TRow>() => {
 
 export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjection<TRow> => {
   const { ctx, cache, query, fetch, heights, detailRowsEnabled } = deps;
-  const getRowId = ctx.getRowId;
 
   // ─── pinned bands ────────────────────────────────────────────────────────────
   const staticPinnedTop = [...(deps.pinnedTop ?? [])];

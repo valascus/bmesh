@@ -30,7 +30,7 @@ const configs: Record<string, ViewConfig> = {
 };
 afterEach(cleanup);
 // happy-dom does not parse escaped attribute selectors.
-beforeAll(stubLayout);
+beforeAll(() => void stubLayout());
 beforeAll(() => vi.stubGlobal("CSS", { escape: (value: string) => value }));
 afterAll(() => vi.unstubAllGlobals());
 
@@ -44,7 +44,7 @@ describe("Soak in React", () => {
     it(`${name}: seeds ${from}-${to}, ${steps} steps each`, async () => {
       const failures: string[] = [];
       for (let seed = from; seed <= to; seed += 1) {
-        const out = await viewSoak(config, seed, steps, env.SOAK_KNOWN === "skip");
+        const out = await viewSoak(config, seed, steps);
         cleanup();
         if (out.failure !== undefined)
           failures.push(`seed ${seed} step ${out.step}: ${out.failure}\n    ${out.trace}`);

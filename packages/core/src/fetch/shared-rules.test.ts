@@ -409,6 +409,30 @@ const many = (count: number, of: (i: number) => Partial<Item> = () => ({})): Par
   Array.from({ length: count }, (_, i) => of(i));
 
 describe("rules shared by flat and grouped views, second review", () => {
+  it("T-BC-33 a block that failed outside the visible rows offers its retry once it is visible", async () => {
+    const g = await open(many(300), { maxPage: 10 });
+    const blockError = (): unknown => {
+      const { queryState } = g.grid.getSnapshot();
+      return "blockError" in queryState ? queryState.blockError : undefined;
+    };
+    g.server.rows = g.server.rows.map((r) => ({ ...r, v: 1 }));
+    g.grid.refresh();
+    await g.clock.run(20);
+    // The visible rows are read; the overscan below them, sent later, is not.
+    await g.clock.run(100);
+    g.net.result = "error";
+    g.grid.setViewport({ scrollTop: 12 * 32 });
+    await g.clock.run(1000);
+    g.net.result = "ok";
+    expect(blockError()).toBeUndefined();
+    for (let at = 14; at <= 60 && blockError() === undefined; at += 2) await g.scroll(at);
+    expect(blockError()).toBeDefined();
+    g.grid.retry();
+    await g.clock.run(1000);
+    expect(blockError()).toBeUndefined();
+    expect(g.problems()).toEqual([]);
+  });
+
   for (const groupBy of [[], ["region"]]) {
     const view = groupBy.length === 0 ? "flat" : "grouped";
     it(`T-BC-20 ${view}: a row that moves between two answers leaves no hole, every time`, async () => {
