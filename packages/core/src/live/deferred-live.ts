@@ -841,9 +841,12 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const { rows, rowsStartIndex, viewport } = store.getSnapshot();
     const first = Math.floor(viewport.scrollTop / viewport.rowHeight) - rowsStartIndex;
     const last = first + Math.ceil(viewport.containerHeight / viewport.rowHeight);
-    const hasGap = rows
-      .slice(Math.max(0, first), last)
-      .some((row) => row.kind === "placeholder" && row.state === "loading");
+    const onScreen = rows.slice(Math.max(0, first), last);
+    // Nothing at all, although the list has rows: the page was given up (an outdated cursor).
+    const size = query.isGrouped() ? sizeOf("root") : fetch.totals().known;
+    const hasGap =
+      (onScreen.length === 0 && size !== 0) ||
+      onScreen.some((row) => row.kind === "placeholder" && row.state === "loading");
     if (hasGap) readNewer();
   };
   const settled = (): void => {
@@ -1023,7 +1026,6 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
           selection.announced(undefined, true);
           certain = false;
           readAgain("invalidate");
-          fetch.demand(); // the viewport may wait for a page that was given up for it
           if (mode === "apply" && !taken) void applyPending();
         },
       };
