@@ -1,13 +1,12 @@
 {
   "name": "@bmesh/multi-grid",
   "version": "0.0.0",
-  "description": "Cross-grid coordination for bmesh finance views (paired highlight, scroll sync).",
+  "description": "Linked tables for bmesh: shared column layout and horizontal scroll across N grids.",
   "keywords": [
     "bmesh",
     "data-grid",
+    "linked-tables",
     "multi-grid",
-    "react",
-    "account",
     "scroll-sync",
     "typescript"
   ],
@@ -41,10 +40,7 @@
     "build": "cd ../.. && BMESH_TSDOWN_PACKAGE=multi-grid bun run build:packages"
   },
   "peerDependencies": {
-    "@bmesh/core": "*",
-    "@bmesh/react": "*",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "@bmesh/core": "*"
   },
   "engines": {
     "node": ">=20.0.0"

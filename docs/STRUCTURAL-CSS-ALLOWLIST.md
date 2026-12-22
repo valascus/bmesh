@@ -119,12 +119,8 @@ plus a `data-bmesh-cell-finance-state` hook. The row-convention classes
 `packages/react/src/styles.css` never references them, so the structural audit
 rules are unchanged.
 
-## Multi-grid (Phase 19)
+## Partner-row highlight
 
-`@bmesh/multi-grid` renders a structural `.bmesh-multi-grid` container
-(`data-bmesh-multi-grid-layout="side-by-side" | "stacked"`) with two
-`.bmesh-multi-grid-pane` children. These ship in `@bmesh/multi-grid` and carry
-layout only. The partner-highlight color contract is `.bmesh-paired-highlight`
-(applied to the public `.bmesh-row` / `.bmesh-pinned-row` box via the T0.7
-highlight path); colors live in `@bmesh/themes` (`light.css` / `dark.css`), never
-in the package CSS.
+`@bmesh/multi-grid` renders nothing and ships no CSS (ADR-0020). `.bmesh-paired-highlight` is a
+theme class that apps put on the public `.bmesh-row` / `.bmesh-pinned-row` box with
+`api.highlight`; its colors live in `@bmesh/themes` (`light.css` / `dark.css`).

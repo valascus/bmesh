@@ -94,8 +94,8 @@
   background: var(--bmesh-row-selected-bg);
 }
 
-/* Multi-grid partner highlight (Phase 19). Applied to the public row box via the T0.7 highlight
- * path; the coordinator passes the dotless `bmesh-paired-highlight` classList token. */
+/* Partner-row highlight. Apps apply it with `api.highlight(ids, "bmesh-paired-highlight")`, which
+ * puts the class on the public row box. */
 :where([data-bmesh-theme="light"] .bmesh-row.bmesh-paired-highlight),
 :where([data-bmesh-theme="light"] .bmesh-pinned-row.bmesh-paired-highlight) {
   background-color: var(--bmesh-paired-highlight-bg);

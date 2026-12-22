@@ -300,19 +300,6 @@
     "bindGridToI18next",
     "mapLanguageToLocale"
   ],
-  "@bmesh/multi-grid": [
-    "CreateMultiGridOptions",
-    "GridMatch",
-    "MatchIndex",
-    "MultiGridCoordinator",
-    "MultiGridLayout",
-    "MultiGridProps",
-    "PairEvent",
-    "PairedGrid",
-    "PartnerRef",
-    "PartnerTier",
-    "buildMatchIndex"
-  ],
   "@bmesh/react": [
     "ActionRunner",
     "ActionRunnerOptions",
