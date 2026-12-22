@@ -188,13 +188,55 @@
   background: inherit;
 }
 
-/* Unthemed fallback so pinned panes are opaque: layered, so ANY unlayered theme row background
+/* Unthemed fallback so pinned panes and the grid are opaque: layered, so ANY unlayered theme row background
    (stripes, hover, selection) wins regardless of specificity or load order. */
 @layer bmesh-structural-fallback {
+  .bmesh,
   .bmesh-row,
   .bmesh-group-row,
   .bmesh-pinned-row {
     background-color: Canvas;
+  }
+
+  /* Opaque like the grid it sits in: the compositor then scrolls the Body without a repaint. */
+  .bmesh-viewport {
+    background-color: inherit;
+  }
+}
+
+/* The header follows the Body's native x-scroll on the compositor: 1 px of scroll is 1 px of the
+   animation range, so the keyframes need no width. Without scroll timelines, or when an app turns
+   the animation off, `createScrollXController` writes the transform instead. `!important`: a
+   reduced-motion reset (`* { animation: none !important }`) must not detach the header. */
+@supports (animation-timeline: scroll()) {
+  .bmesh {
+    timeline-scope: --bmesh-body-x;
+  }
+
+  .bmesh-viewport {
+    scroll-timeline: --bmesh-body-x inline;
+  }
+
+  .bmesh-header-inner {
+    animation: bmesh-scroll-x linear both !important;
+    animation-timeline: --bmesh-body-x !important;
+    animation-range: 0px 100000px !important;
+  }
+
+  .bmesh-header-inner:dir(rtl) {
+    animation-name: bmesh-scroll-x-rtl !important;
+  }
+}
+
+@keyframes bmesh-scroll-x {
+  to {
+    transform: translateX(-100000px);
+  }
+}
+
+@keyframes bmesh-scroll-x-rtl {
+  to {
+    transform: translateX(100000px);
   }
 }
 

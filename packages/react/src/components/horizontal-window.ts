@@ -248,9 +248,19 @@ export interface ScrollXController {
 const transformFor = (scrollLeft: number): string =>
   scrollLeft === 0 ? "" : `translateX(${-scrollLeft}px)`;
 
+/**
+ * True when structural CSS moves the strip with the Body scroller (a scroll-driven animation): the
+ * compositor does it in the same frame as the Body, and no script writes a transform. Browsers
+ * without scroll timelines, and apps that switch the animation off, get the transform write.
+ */
+const isScrollDriven = (element: HTMLElement): boolean =>
+  getComputedStyle(element).animationName?.startsWith("bmesh-scroll-x");
+
 export const createScrollXController = (): ScrollXController => {
   let scrollLeft = 0;
   const strips = new Set<HTMLElement>();
+  /** Read once, at the first scroll after a strip appeared. */
+  let driven: boolean | undefined;
   const panes = new Set<HTMLElement>();
   const listeners = new Set<(scrollLeft: number) => void>();
   const writePane = (element: HTMLElement): void => {
@@ -258,6 +268,7 @@ export const createScrollXController = (): ScrollXController => {
   };
   return {
     attach(element) {
+      driven = undefined;
       strips.add(element);
       element.style.transform = transformFor(scrollLeft);
     },
@@ -275,7 +286,10 @@ export const createScrollXController = (): ScrollXController => {
       if (next === scrollLeft) return;
       scrollLeft = next;
       const transform = transformFor(next);
-      for (const element of strips) element.style.transform = transform;
+      for (const element of strips) {
+        if (driven === undefined) driven = isScrollDriven(element);
+        if (!driven) element.style.transform = transform;
+      }
       for (const element of panes) writePane(element);
       for (const listener of listeners) listener(next);
     },

@@ -74,3 +74,22 @@ for (const direction of ["ltr", "rtl"] as const) {
     }
   });
 }
+
+test("T-CP-17 the compositor moves the header; without its animation the script does", async ({
+  page,
+}) => {
+  await openBasic(page, "ltr");
+  const inlineTransform = (): Promise<string> =>
+    page.locator(".bmesh-header-inner").evaluate((element) => element.style.transform);
+  await scrollViewportTo(page, 300);
+  expect((await misalignedColumns(page)).bad).toEqual([]);
+  expect(await inlineTransform(), "no script write in a scroll frame").toBe("");
+
+  await openBasic(page, "ltr");
+  await page.addStyleTag({
+    content: ".bmesh .bmesh-header .bmesh-header-inner { animation: none !important }",
+  });
+  await scrollViewportTo(page, 300);
+  expect((await misalignedColumns(page)).bad).toEqual([]);
+  expect(await inlineTransform()).toBe("translateX(-300px)");
+});
