@@ -798,9 +798,11 @@ export const soak = async (
   /** An insert, delete or move travelled: an answer may have had it before, and the size with it. */
   let blurred = false;
   let heardOf = 0;
+  let restartedAt = -Infinity;
   const watchList = (): void => {
     for (; heardOf < log.length; heardOf += 1) {
       const { reason, aborted } = log[heardOf]!;
+      if (clock.t < restartedAt + 100) continue; // the reason may be the one of before the stop
       if (aborted || reason?.kind !== "invalidate" || reason.detail !== "newer-list") continue;
       newerList = true;
       frozen = undefined;
@@ -864,12 +866,14 @@ export const soak = async (
   /** At rest a list whose changes wait has no gaps, and it is the one of when the first of them came. */
   const compareList = (): void => {
     const { live, queryState } = grid.getSnapshot();
-    // A failed page explains a gap: the view offers to try it again.
-    if (live!.mode !== "defer" || queryState.kind !== "success" || queryState.blockError) return;
+    // A failed page explains a gap.
+    if (live!.mode !== "defer" || queryState.kind !== "success" || failed) return;
     const { top, rows } = screen();
     const count = Math.min(VISIBLE, size() - top);
     watchList();
-    if (size() > 1 && rows.size < count) fail(`${rows.size} rows on screen, ${count} fit`);
+    // The pages of one refresh may be from before and after a change that no message told yet.
+    if (size() > 1 && rows.size < count && !silent && !blurred)
+      fail(`${rows.size} rows on screen, ${count} fit`);
     const loading = [...rows].filter(([, { text }]) => text === "loading");
     if (loading.length > 0) fail(`still loading at rest: ${loading.map(([at]) => at).join()}`);
     if (isGrouped() || config.detail || config.lines) return;
@@ -1176,6 +1180,7 @@ export const soak = async (
       // Queued patches are dropped, and later ones are not heard: start() makes up for it.
       if (!config.extended) silent = true;
       await clock.run(int(300), always);
+      restartedAt = clock.t;
       grid.start();
     },
     adapter() {
@@ -1526,7 +1531,8 @@ export const soak = async (
         shown = undefined;
       }
       const { live, queryState } = grid.getSnapshot();
-      const atRest = !log.some((r) => r.open) && onTheWay === 0 && clock.t - askedAt > 300;
+      const idle = !log.some((r) => r.open) && !shared?.getMetrics().queued;
+      const atRest = idle && onTheWay === 0 && clock.t - askedAt > 300;
       if (live!.mode !== "defer" || asks.has(name)) shown = undefined;
       else if (!shown && atRest && queryState.kind === "success") {
         shown = screen();

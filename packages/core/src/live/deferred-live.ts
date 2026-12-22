@@ -662,13 +662,12 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     if (mode === "defer") mend();
     else if (waiting.values.size + waiting.log.length > 0) void applyPending();
   };
+  /** A refresh leaves no old error behind, so one that is there now is its own, on screen or not. */
   const fetchError = (): GridError | undefined => {
     const { queryState } = store.getSnapshot();
-    return queryState.kind === "error"
-      ? queryState.error
-      : queryState.kind === "success"
-        ? queryState.blockError
-        : undefined;
+    if (queryState.kind === "error") return queryState.error;
+    const blocks = deps.blocks();
+    return blocks.blocks(blocks.currentKey() ?? "").find(({ error }) => error)?.error;
   };
 
   // ─── Highlights with an end ──────────────────────────────────────────────────

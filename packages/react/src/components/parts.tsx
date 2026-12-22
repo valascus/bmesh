@@ -615,8 +615,28 @@ const ConnectedPinnedRowPanel = <TRow,>({
 const selectFilterState = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
   columnFilters: snapshot.columnFilters,
   viewQueryKey: (snapshot.queryState as { viewQueryKey?: string }).viewQueryKey,
-  live: snapshot.live,
 });
+
+/** On its own: the count of what waits changes often, and only this row shows it. */
+const BannerRow = <TRow,>({
+  render,
+  colCount,
+}: {
+  readonly render: NonNullable<BMeshBodyProps<TRow>["renderBanner"]>;
+  readonly colCount: number;
+}): ReactElement | null => {
+  const api = useGridApiContext<TRow>();
+  const live = useGridSelector(api, (snapshot: GridSnapshot<TRow>) => snapshot.live);
+  const banner = render({
+    live: live ?? NOT_DEFERRED,
+    applyPending: () => void (live ? api.applyPending() : api.refresh()),
+  });
+  return banner === undefined || banner === null || banner === false ? null : (
+    <StateRow kind="banner" colCount={colCount}>
+      {banner}
+    </StateRow>
+  );
+};
 
 const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
   const api = useGridApiContext<TRow>();
@@ -645,10 +665,6 @@ const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
       },
     },
   });
-  const banner = props.renderBanner?.({
-    live: filters.live ?? NOT_DEFERRED,
-    applyPending: () => void (filters.live ? api.applyPending() : api.refresh()),
-  });
   const customRenderers =
     props.customRenderers ?? (EMPTY_CUSTOM_RENDERERS as unknown as CustomRendererRegistry<TRow>);
   const context = useMemo(() => ({ api, customRenderers }), [api, customRenderers]);
@@ -656,10 +672,8 @@ const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
 
   return (
     <BMeshProvider value={context as never}>
-      {banner !== undefined && banner !== null && banner !== false ? (
-        <StateRow kind="banner" colCount={colCount}>
-          {banner}
-        </StateRow>
+      {props.renderBanner ? (
+        <BannerRow<TRow> render={props.renderBanner} colCount={colCount} />
       ) : null}
       {chrome.pinnedTopCount > 0 ? (
         <ConnectedPinnedRowPanel api={api} position="top" prefetchColumns={bodyPrefetch} />
