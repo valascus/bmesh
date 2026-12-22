@@ -67,7 +67,12 @@ const setup = () => {
   } as unknown as GridSnapshot<Row>;
   const fetch = createFetchScheduler<Row>({
     ctx,
-    query: { rowKey: () => key, toQuery: (range) => ({ range }), isGrouped: () => false },
+    query: {
+      rowKey: () => key,
+      toQuery: (range) => ({ range }),
+      isGrouped: () => false,
+      committed: () => ({}),
+    },
     tasks: createTaskScope(scheduler),
     store: { getSnapshot: () => snapshot, dispatch: () => {} },
     viewport: {
@@ -78,11 +83,13 @@ const setup = () => {
     projection: {
       scrollExtent: () => 1_000,
       setAdapterPinned: () => {},
-      entryRenderRows: () => [],
       refresh: () => {},
       republish: () => {},
     } as unknown as LegacyProjection<Row>,
-    groupTree: { prune: () => {} },
+    groups: () => {
+      throw new Error("flat view");
+    },
+    moveFocus: () => {},
     resetForRefetch: (kind) => fetch.reset(kind),
     isDestroyed: () => false,
     options: {

@@ -30,9 +30,9 @@ import type {
 } from "../grid/internal/seams";
 import { canonicalizeRange } from "../grid/query-key";
 import { planRanges, selectPlanner, type PlannerMode } from "../grid/range-planner";
-import { getRenderRowId } from "../grid/render-row";
 import { createRowCache, type RowCache } from "../grid/row-cache";
 import type { LegacyProjection } from "../projection/projection";
+import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import type { ViewportController } from "../virtualizer/viewport-controller";
 import { createBlockCacheView } from "./block-cache-view";
 import {
@@ -45,6 +45,7 @@ import {
   type BlockKey,
   type PrefetchDirection,
 } from "./block-cache";
+import { createGroupFetch, type GroupFetch } from "./group-fetch";
 import {
   createRequestScheduler,
   SchedulerCancelledError,
@@ -170,7 +171,7 @@ export const planBlockRuns = (input: PlanBlockRunsInput): readonly BlockRun[] =>
 
 export interface FetchSchedulerDeps<TRow> {
   readonly ctx: GridContext<TRow>;
-  readonly query: Pick<QueryController<TRow>, "rowKey" | "toQuery" | "isGrouped">;
+  readonly query: Pick<QueryController<TRow>, "rowKey" | "toQuery" | "isGrouped" | "committed">;
   readonly tasks: TaskScope;
   readonly store: {
     getSnapshot(): GridSnapshot<TRow>;
@@ -179,9 +180,12 @@ export interface FetchSchedulerDeps<TRow> {
   readonly viewport: Pick<ViewportController<TRow>, "withLive" | "planRange" | "publishPending">;
   readonly projection: Pick<
     LegacyProjection<TRow>,
-    "scrollExtent" | "setAdapterPinned" | "entryRenderRows" | "refresh" | "republish"
+    "scrollExtent" | "setAdapterPinned" | "refresh" | "republish"
   >;
-  readonly groupTree: { prune(): void };
+  /** Late-bound: the tree reads the block geometry of this scheduler. */
+  readonly groups: () => GroupTreeController<TRow>;
+  /** A placeholder that had the focus became this row (E-45). */
+  moveFocus(rowId: string): void;
   /**
    * The coordinated data reset of an invalidate / refresh (`resetData(kind)` plus the store's
    * invalidated query state). The scheduler bumps the epoch and notes the reason first.
@@ -202,8 +206,7 @@ export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
   /**
    * `refresh({ mode })` (D-27). `revalidate`: every block of the current key goes stale and keeps
    * its rows; the window is refetched first, off-window blocks on re-entry (`stale-revalidate`).
-   * `reset`: clears the current key's blocks. Views outside the block cache (grouped, incremental)
-   * always reset (D-P3-6).
+   * `reset`: clears the current key's blocks. Incremental (cursor) flat views always reset (D-P3-6).
    */
   refresh(mode?: "revalidate" | "reset"): void;
   /** `api.retry()` (INV-15): re-requests the errored blocks of the window on the next plan. */
@@ -216,6 +219,10 @@ export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
   swapAdapter(capabilities: AdapterCapabilities): void;
   /** The pure block cache (flat random-access views; §7.3). Tests and diagnostics. */
   readonly blockCache: BlockCache<TRow>;
+  /** A group was expanded or collapsed: publish it and load what it revealed. */
+  expansionChanged(kind: "single" | "bulk"): void;
+  /** Leaf rows of a grouped match, as last reported by the group list. */
+  groupedTotal(): number | undefined;
   /** The block geometry in effect for the current adapter. */
   blockGeometry(): { blockSize: number; maxBlocksPerRequest: number };
 }
@@ -318,11 +325,9 @@ export const createFetchScheduler = <TRow>(
   // Total tracking (latest counts sourced from adapter responses; T0.9 group count).
   let estimatedTotal: number | undefined;
   let observedTerminal: number | undefined;
-  let groupCount: number | undefined;
   const resetTotals = (): void => {
     estimatedTotal = undefined;
     observedTerminal = undefined;
-    groupCount = undefined;
   };
 
   const noteReason = (reason: FetchReason): void => {
@@ -339,16 +344,22 @@ export const createFetchScheduler = <TRow>(
   };
 
   /** The only way the grid calls `adapter.getRows` for rows: a request always has a reason (INV-1). */
-  const request: FetchScheduler<TRow>["request"] = (init, rowQuery, signal) => {
+  const request: FetchScheduler<TRow>["request"] = (init, rowQuery, signal, opts) => {
     const tracked = trackedRequest(init);
     diagnostics.beginRequest(tracked);
+    const { reason } = init;
+    const path = opts?.groupPath;
+    const send = (s: AbortSignal): Promise<GetRowsResult<TRow>> => {
+      opts?.onStart?.();
+      const adapter = ctx.adapter();
+      if (path === undefined || rowQuery.range.kind !== "offset" || !adapter.getGroupChildren) {
+        return adapter.getRows(rowQuery, { signal: s, reason });
+      }
+      const { range } = rowQuery;
+      return adapter.getGroupChildren({ query: rowQuery, path, range, signal: s, reason });
+    };
     const result = requestScheduler
-      .schedule((s) => ctx.adapter().getRows(rowQuery, { signal: s, reason: init.reason }), {
-        owner,
-        priority: init.priority,
-        signal,
-        label: init.reason.kind,
-      })
+      .schedule(send, { owner, priority: init.priority, signal, label: reason.kind })
       .catch((error: unknown): GetRowsResult<TRow> => {
         // Dropped while queued (scroll-away, cancelOwner): an abort, never an adapter call.
         if (error instanceof SchedulerCancelledError || signal.aborted) {
@@ -418,16 +429,7 @@ export const createFetchScheduler = <TRow>(
       }
       const response = result.value;
       projection.setAdapterPinned(response);
-      const expectsGrouped = query.isGrouped();
-      if (expectsGrouped && response.kind !== "grouped") {
-        dispatchError(
-          viewKey,
-          rangeKey,
-          gridError("validation", "Adapter returned a flat response for a grouped query."),
-        );
-        return;
-      }
-      if (!expectsGrouped && response.kind !== "flat") {
+      if (response.kind !== "flat") {
         dispatchError(
           viewKey,
           rangeKey,
@@ -436,10 +438,7 @@ export const createFetchScheduler = <TRow>(
         return;
       }
       if (response.totalCount !== undefined) estimatedTotal = response.totalCount;
-      if (response.kind === "grouped" && response.groupCount !== undefined) {
-        groupCount = response.groupCount;
-      }
-      const itemCount = response.kind === "flat" ? response.rows.length : response.groups.length;
+      const itemCount = response.rows.length;
       const terminal =
         itemCount < range.limit || (range.kind === "cursor" && response.nextCursor === undefined);
       if (terminal) {
@@ -450,20 +449,12 @@ export const createFetchScheduler = <TRow>(
       }
       const fetchedAt = ctx.scheduler.now();
       const successData: Parameters<RowCache<TRow>["commitSuccess"]>[2] = { fetchedAt, terminal };
-      if (response.kind === "flat") {
-        successData.rows = response.rows;
-        successData.rowIdByIndex = response.rows.map((r) => ctx.getRowId(r));
-      } else {
-        const renderRows = projection.entryRenderRows({ groups: response.groups });
-        successData.groups = response.groups;
-        successData.rowIdByIndex = renderRows.map(getRenderRowId);
-        successData.length = renderRows.length;
-      }
+      successData.rows = response.rows;
+      successData.rowIdByIndex = response.rows.map((r) => ctx.getRowId(r));
       if (response.totalCount !== undefined) successData.totalCount = response.totalCount;
       if (response.nextCursor !== undefined) successData.nextCursor = response.nextCursor;
       if (response.prevCursor !== undefined) successData.prevCursor = response.prevCursor;
       rowCache.commitSuccess(viewKey, rangeKey, successData);
-      if (response.kind === "grouped") deps.groupTree.prune();
       projection.refresh();
       store.dispatch({ kind: "visible-range-success", viewQueryKey: viewKey, fetchedAt });
       projection.republish();
@@ -782,6 +773,117 @@ export const createFetchScheduler = <TRow>(
     return runs.length > 0;
   };
 
+  // ─── Grouped views (phase v2-04 a2): the window's group and row blocks ──────────
+  let groupFetch: GroupFetch | undefined;
+  const grouped = (): GroupFetch =>
+    (groupFetch ??= createGroupFetch<TRow>({
+      ctx,
+      query,
+      groups: deps.groups(),
+      request,
+      geometry: () => geometry,
+      keepAliveBlocks: policy.keepAliveBlocks,
+      isDestroyed: deps.isDestroyed,
+      window() {
+        const { initialRange } = options;
+        const snap = viewport.withLive(store.getSnapshot());
+        if (
+          initialRange?.kind === "offset" &&
+          !deps.groups().hasRoot() &&
+          snap.viewport.scrollTop === 0
+        ) {
+          const firstIndex = initialRange.offset;
+          const lastIndex = firstIndex + Math.max(1, initialRange.limit) - 1;
+          return {
+            firstIndex,
+            lastIndex,
+            firstVisibleIndex: firstIndex,
+            lastVisibleIndex: lastIndex,
+          };
+        }
+        const totalRows = projection.scrollExtent(snap, { provisional: true });
+        return viewport.planRange(snap.viewport, totalRows, policy.overscanRows);
+      },
+      onRootResponse: (response) => projection.setAdapterPinned(response),
+      onSettled(result) {
+        if (result.ok) {
+          retryAttempt = 0;
+          // Whatever the answer revealed (children of expanded groups) loads at once.
+          publishGroupedAfter(grouped().plan({ kind: "window", direction: "down" }, false));
+        } else publishGrouped();
+      },
+      onLanded(prefix, firstOffset, count) {
+        const focused = store.getSnapshot().focusedCell?.rowId;
+        if (focused === undefined || !focused.startsWith(prefix)) return;
+        const offset = Number(focused.slice(prefix.length));
+        if (!(offset >= firstOffset && offset < firstOffset + count)) return;
+        const index = deps.groups().indexOf(focused);
+        const row = index === undefined ? undefined : deps.groups().rowAt(index);
+        if (row !== undefined && row.rowId !== focused) deps.moveFocus(row.rowId);
+      },
+    }));
+
+  let cancelGroupedPublish: (() => void) | undefined;
+  const publishGrouped = (): void => {
+    cancelGroupedPublish?.();
+    cancelGroupedPublish = undefined;
+    const viewKey = query.rowKey();
+    const qs = store.getSnapshot().queryState;
+    const error = grouped().failedWithoutRows();
+    if (error !== undefined && !(qs.kind === "refreshing" && qs.lastGood !== undefined)) {
+      store.dispatch({ kind: "visible-range-error", viewQueryKey: viewKey, error });
+      viewport.publishPending();
+      return;
+    }
+    const hasRoot = deps.groups().hasRoot();
+    if (hasRoot && qs.kind !== "success") {
+      const fetchedAt = ctx.scheduler.now();
+      store.dispatch({ kind: "visible-range-success", viewQueryKey: viewKey, fetchedAt });
+    }
+    const blockError = grouped().windowError();
+    const state = store.getSnapshot().queryState;
+    if (
+      (state.kind === "success" || state.kind === "refreshing") &&
+      state.blockError !== blockError
+    ) {
+      store.dispatch({ kind: "block-error", viewQueryKey: viewKey, error: blockError });
+    }
+    if (hasRoot) projection.republish();
+    else viewport.publishPending();
+  };
+  /**
+   * Publishes now, or within a frame when rows on screen are still loading: an answer that comes
+   * first is then published in one step, without a commit of placeholders before it.
+   */
+  const publishGroupedAfter = (outcome: ReturnType<GroupFetch["plan"]>): void => {
+    if (outcome === "settled") publishGrouped();
+    else cancelGroupedPublish ??= tasks.frame(publishGrouped);
+  };
+
+  const planGrouped = (
+    snap: GridSnapshot<TRow>,
+    reason: FetchReason,
+    scrollDelta: number,
+  ): void => {
+    const now = ctx.scheduler.now();
+    if (scrollDelta !== 0) {
+      const dt = lastScrollAt === undefined ? 0 : now - lastScrollAt;
+      const rowsMoved = Math.abs(scrollDelta) / Math.max(1, snap.viewport.rowHeight);
+      velocity = dt > 0 && dt <= policy.settleMs ? (rowsMoved / dt) * 1000 : 0;
+      lastScrollAt = now;
+    } else if (lastScrollAt !== undefined && now - lastScrollAt >= policy.settleMs) {
+      velocity = 0;
+    }
+    if (velocity > policy.flingVelocity) {
+      armSettle();
+      publishGrouped();
+      return;
+    }
+    const retry = retryPending;
+    retryPending = false;
+    publishGroupedAfter(grouped().plan(reason, retry));
+  };
+
   /** No new fetches: project the cached visible range so the snapshot is up to date. */
   const publishCached = (snap: GridSnapshot<TRow>, viewKey: string): void => {
     const qs = snap.queryState;
@@ -828,6 +930,10 @@ export const createFetchScheduler = <TRow>(
     pendingPlanReason = undefined;
 
     const viewKey = query.rowKey();
+    if (query.isGrouped()) {
+      planGrouped(snap, planReason, scrollDelta);
+      return;
+    }
     if (blockMode()) {
       if (planBlocks(snap, viewKey, planReason, scrollDelta)) {
         viewport.publishPending();
@@ -933,6 +1039,12 @@ export const createFetchScheduler = <TRow>(
 
   const initial = (): void => {
     if (!ctx.isLive()) return;
+    if (query.isGrouped()) {
+      noteReason(firstFetchReason);
+      firstFetchReason = { kind: "initial" };
+      planAndFetch();
+      return;
+    }
     const range: Range =
       options.initialRange ??
       (ctx.capabilities().pagination === "cursor"
@@ -957,6 +1069,7 @@ export const createFetchScheduler = <TRow>(
   };
 
   const abortInFlight = (): void => {
+    groupFetch?.abort();
     for (const controller of inFlight.values()) controller.abort();
     inFlight.clear();
     for (const flight of blockFlights) {
@@ -971,6 +1084,8 @@ export const createFetchScheduler = <TRow>(
   const reset = (kind: ResetKind): void => {
     if (kind !== "adapter-swap") abortInFlight();
     resetTotals();
+    // An invalidated grouped view keeps its rows and counts until the new ones land.
+    if (kind !== "invalidate") groupFetch?.reset();
     if (kind === "invalidate" || kind === "refresh") {
       rowCache.clear(query.rowKey());
       blockCache.clear(query.rowKey());
@@ -1008,8 +1123,16 @@ export const createFetchScheduler = <TRow>(
     totals: () => ({
       ...(estimatedTotal !== undefined ? { estimated: estimatedTotal } : {}),
       ...(observedTerminal !== undefined ? { observedTerminal } : {}),
-      ...(groupCount !== undefined ? { groupCount } : {}),
     }),
+    groupedTotal: () => groupFetch?.totalCount(),
+    expansionChanged(kind) {
+      // Not running (INV-2): show the expansion; start() loads it. A pending plan loads it too.
+      if (!ctx.isLive() || pendingPlanCancel || kind === "bulk") {
+        if (deps.groups().hasRoot()) projection.republish();
+      }
+      if (!ctx.isLive() || pendingPlanCancel) return;
+      publishGroupedAfter(grouped().plan({ kind: "window", direction: "down" }, false));
+    },
     invalidate(reason, source = "adapter") {
       diagnostics.bumpEpoch();
       noteReason(
@@ -1024,6 +1147,12 @@ export const createFetchScheduler = <TRow>(
       diagnostics.bumpEpoch();
       noteReason({ kind: "refresh", mode, source: "api" });
       retryPending = false;
+      if (mode === "revalidate" && query.isGrouped()) {
+        abortInFlight();
+        deps.groups().revalidate();
+        schedulePlan();
+        return;
+      }
       if (mode === "revalidate" && blockMode()) {
         // Stale-while-revalidate (D-27): rows stay; in-flight responses of the old epoch drop.
         abortInFlight();
@@ -1050,6 +1179,10 @@ export const createFetchScheduler = <TRow>(
     },
     halt() {
       tasks.cancelAll();
+      if (cancelGroupedPublish !== undefined) {
+        cancelGroupedPublish = undefined;
+        if (!deps.isDestroyed() && deps.groups().hasRoot()) projection.republish();
+      }
       retryPending = false;
       pendingPlanCancel = undefined;
       cancelSettle = undefined;
@@ -1062,6 +1195,11 @@ export const createFetchScheduler = <TRow>(
     start() {
       tasks.frame(() => {
         const key = query.rowKey();
+        if (query.isGrouped()) {
+          if (deps.groups().hasRoot()) planAndFetch();
+          else initial();
+          return;
+        }
         if (
           rowCache.entriesByStartIndex(key).length === 0 &&
           blockCache.blocks(key, "root").length === 0

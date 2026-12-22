@@ -24,6 +24,8 @@ export interface GroupRow<TRow> {
   key: unknown;
   path: readonly GroupScopePart<TRow>[];
   rowCount: number;
+  /** Direct child groups; set by adapters that know it for a group whose children are groups. */
+  childCount?: number;
   aggregations: AggregationResult;
   children?: GroupChildren<TRow>;
 }
@@ -61,6 +63,9 @@ const createGroupKeyEncoder = () => {
 };
 
 type GroupKeyEncoder = ReturnType<typeof createGroupKeyEncoder>;
+
+/** The key part of a public group id (`group:<field>:<key id>|...`). */
+export const groupKeyId: GroupKeyEncoder = createGroupKeyEncoder();
 
 const encodeGroupPart = (field: string, key: unknown, encodeGroupKey: GroupKeyEncoder) =>
   `${field}:${encodeGroupKey(key)}`;

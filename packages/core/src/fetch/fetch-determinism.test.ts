@@ -100,22 +100,13 @@ describe("fetch determinism harness (P1.0 smoke)", () => {
       },
     });
     await h.settle();
-    // Baseline as of P1.0 (behaviour unchanged): a grouped mount plans one extra `window` request
-    // after the initial block. Recorded here so the fetch streams see the change when they fix it.
-    expectRequests(h.adapter, { rows: 2, groups: 0, reasons: ["initial", "window:down"] });
+    expectRequests(h.adapter, { rows: 1, groups: 0, reasons: ["initial"] });
     const firstGroup = h.grid.getSnapshot().rows.find((r) => r.kind === "group");
     expect(firstGroup).toBeDefined();
     if (firstGroup?.kind !== "group") return;
-    // The in-memory adapter may inline the children; then the expand needs no request.
-    const childrenLoaded = firstGroup.group.children !== undefined;
     expect(h.grid.toggleGroup(firstGroup.group.id).ok).toBe(true);
     await h.settle();
-    expectRequests(
-      h.adapter,
-      childrenLoaded
-        ? { rows: 0, groups: 0, reasons: [] }
-        : { rows: 0, groups: 1, reasonKinds: ["group-expand"] },
-    );
+    expectRequests(h.adapter, { rows: 0, groups: 1, reasonKinds: ["group-expand"] });
     h.destroy();
   });
 });

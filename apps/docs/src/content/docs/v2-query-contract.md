@@ -130,6 +130,6 @@ before committing. An immediate change flushes any pending debounced change into
 `query-changed` fetch.
 
 ```ts
-api.setColumnFilter("status", { op: "in", value: ["open"] });                  // commits now
+api.setColumnFilter("status", { op: "in", value: ["open"] }); // commits now
 api.setColumnFilter("reference", { op: "contains", value: q }, { debounce: true }); // typing
 ```

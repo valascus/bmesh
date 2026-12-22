@@ -245,7 +245,15 @@ export interface GridApi<TRow> extends LifecycleApi<TRow> {
   setGroupBy(groupBy?: readonly GroupClause<TRow>[]): AdapterResult<void>;
   setAggregations(aggregations?: readonly AggregationClause<TRow>[]): AdapterResult<void>;
   toggleGroup(groupId: string): AdapterResult<void>;
+  /** Expands exactly these groups and collapses every other one (ends expand-all). */
   setGroupExpansion(expanded: readonly string[]): AdapterResult<void>;
+  /**
+   * Expands every group, or every group of one 0-based level, in constant time: only groups in the
+   * window load their children. Groups closed afterwards stay closed. Changing `groupBy` ends it.
+   */
+  expandAllGroups(level?: number): AdapterResult<void>;
+  /** Collapses every group, or every group of one 0-based level, in constant time. */
+  collapseAllGroups(level?: number): AdapterResult<void>;
   toggleDetail(rowId: string): AdapterResult<void>;
   setDetailExpansion(expanded: readonly string[]): AdapterResult<void>;
   setRenderRowHeight(rowId: string, height: number): AdapterResult<void>;

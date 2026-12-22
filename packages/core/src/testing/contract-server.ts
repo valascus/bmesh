@@ -318,7 +318,12 @@ export function createContractServer<TRow>(
 }
 
 const buildServer = <TRow>(options: ContractServerOptions<TRow>): ContractServer<TRow> => {
-  const adapter = new InMemoryAdapter<TRow>({ ...options, pagination: "offset" });
+  const adapter = new InMemoryAdapter<TRow>({
+    // The REST and DevExtreme envelopes nest the whole tree.
+    groupChildren: "inline",
+    ...options,
+    pagination: "offset",
+  });
   const app = new Hono();
 
   app.post("/rest/rows", async (context) => {

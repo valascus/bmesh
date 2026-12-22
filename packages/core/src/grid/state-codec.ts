@@ -14,6 +14,8 @@ export type StateFieldKey =
   | "groupBy"
   | "aggregations"
   | "expandedGroups"
+  | "expansionDefaults"
+  | "collapsedGroups"
   | "expandedDetail"
   | "selection";
 
@@ -25,6 +27,8 @@ const ALL_STATE_FIELDS: readonly StateFieldKey[] = [
   "groupBy",
   "aggregations",
   "expandedGroups",
+  "expansionDefaults",
+  "collapsedGroups",
   "expandedDetail",
   "selection",
 ];

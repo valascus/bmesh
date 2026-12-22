@@ -8,7 +8,10 @@ import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import { processColumnFilters } from "../filtering/column-filter-process";
 import { deserializeSelection, type Selection } from "../selection/selection";
-import { createLegacyGroupTree } from "../group-tree/legacy-group-tree";
+import {
+  createGroupTreeController,
+  type GroupTreeController,
+} from "../group-tree/group-tree-controller";
 import { createProjection, type LegacyProjection } from "../projection/projection";
 import { createSelectionStore, emptySelection } from "../selection/selection-store";
 import type { RowFormatConfig } from "./conditional-format";
@@ -153,7 +156,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     store: { update: (updater) => store.update(updater) },
     fetch: { noteReason: (r) => fetch.noteReason(r), demand: (r) => fetch.demand(r) },
     selection: { onQueryCommitted: (c) => selection.onQueryCommitted(c) },
-    groupTree: { onGroupByChanged: (prev, next) => groupTree.onGroupByChanged(prev, next) },
+    groupTree: { onGroupByChanged: () => groupTree.onGroupByChanged() },
     resetForQuery: (nextKey) => {
       resetData("query");
       store.update((s) => ({ ...s, queryState: startQueryState(s, nextKey), ...pinnedBands() }));
@@ -207,6 +210,15 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     isDestroyed,
   });
 
+  // INV-8: a block holding one of these rows is never evicted.
+  const retained = (rowId: string): boolean => {
+    if (store.getSnapshot().focusedCell?.rowId === rowId) return true;
+    if (attachedInteractionOf(api)?.getOpenRow() === rowId) return true;
+    const edit = attachedEditSeamsOf(api);
+    if (edit?.getRetainedRowIds().has(rowId)) return true;
+    if (edit?.getDraftSource()?.getRowIds().includes(rowId)) return true;
+    return appRetained?.(rowId) === true;
+  };
   const fetch = createFetchScheduler<TRow>({
     ctx,
     query,
@@ -219,25 +231,20 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     projection: {
       scrollExtent: (snap, o) => projection.scrollExtent(snap, o),
       setAdapterPinned: (response) => projection.setAdapterPinned(response),
-      entryRenderRows: (entry) => projection.entryRenderRows(entry),
       refresh: () => projection.refresh(),
       republish: () => projection.republish(),
     },
-    groupTree: { prune: () => groupTree.prune() },
+    groups: () => groupTree,
+    moveFocus: (rowId) =>
+      store.update((s) =>
+        s.focusedCell === undefined ? s : { ...s, focusedCell: { ...s.focusedCell, rowId } },
+      ),
     resetForRefetch: (kind) => {
       resetData(kind);
       store.update((s) => ({ ...s, queryState: invalidateQueryState(s), ...pinnedBands() }));
     },
     isDestroyed,
-    // INV-8: a block holding one of these rows is never evicted.
-    retained: (rowId) => {
-      if (store.getSnapshot().focusedCell?.rowId === rowId) return true;
-      if (attachedInteractionOf(api)?.getOpenRow() === rowId) return true;
-      const edit = attachedEditSeamsOf(api);
-      if (edit?.getRetainedRowIds().has(rowId)) return true;
-      if (edit?.getDraftSource()?.getRowIds().includes(rowId)) return true;
-      return appRetained?.(rowId) === true;
-    },
+    retained,
     options: {
       blockPolicy,
       requestScheduler: options.requestScheduler,
@@ -249,12 +256,23 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     },
   });
 
+  const groupTree: GroupTreeController<TRow> = createGroupTreeController<TRow>({
+    ctx,
+    query,
+    blockSize: () => fetch.blockGeometry().blockSize,
+    maxBlocks: blockPolicy.maxBlocks,
+    retained,
+    initialExpansion: initialState,
+    isDestroyed,
+    expansionChanged: (kind) => fetch.expansionChanged(kind),
+  });
+
   const projection: LegacyProjection<TRow> = createProjection<TRow>({
     ctx,
     cache: fetch.cache,
     query,
     fetch,
-    groupTree: { expanded: () => groupTree.expanded(), version: () => groupTree.version() },
+    groups: groupTree,
     heights: viewport.heights,
     viewport,
     store: { getSnapshot: () => store.getSnapshot(), update: (updater) => store.update(updater) },
@@ -290,22 +308,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const initialColumnFilters = query.columnFilters();
   if (initialColumnFilters !== undefined) initialSnapshot.columnFilters = initialColumnFilters;
   const store = createGridStore<TRow>({ initial: initialSnapshot, scheduler });
-
-  const groupTree = createLegacyGroupTree<TRow>({
-    ctx,
-    cache: fetch.cache,
-    query,
-    fetch,
-    maxRowsPerRequest,
-    initialExpanded: initialState?.expandedGroups,
-    isRunning: () => lifecycle.isRunning(),
-    isDestroyed,
-    refreshMetadata: () => projection.refreshMetadata(),
-    reproject: () => {
-      projection.refresh();
-      projection.republish();
-    },
-  });
 
   const selection = createSelectionStore<TRow>({
     ctx,
@@ -365,7 +367,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     viewportTasks.cancelAll();
     viewport.halt();
     fetch.halt();
-    groupTree.halt();
     live.detach();
   };
 
@@ -435,7 +436,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       }
       fetch.start();
       live.attach();
-      groupTree.start();
       return ok(undefined);
     },
     stop() {
@@ -576,7 +576,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       destroyed = true;
       diagnostics.emitLifecycle({ kind: "destroyed", gridId: diagnostics.gridId });
       started = false;
-      // Aborts row-range AND group-children requests (childGroupInFlight leak fix, INV-13).
+      // Aborts row-range AND group-children requests (INV-13).
       haltActivity();
       query.dispose();
       viewport.dispose();

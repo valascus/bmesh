@@ -1,8 +1,8 @@
 /**
  * Fetch-determinism test harness (phase v2-01 P1.0). Test-only: not exported from the package.
  *
- * - `createCountingAdapter` wraps any adapter and records every `getRows` call with its
- *   `ctx.reason` (INV-1).
+ * - `createCountingAdapter` wraps any adapter and records every `getRows` and `getGroupChildren`
+ *   call with its reason (INV-1).
  * - `createFetchHarness` mounts a grid on that adapter with a manual frame/timer scheduler.
  * - `expectRequests` asserts "N row / M group requests with reasons [...]".
  */
@@ -27,7 +27,7 @@ export interface RecordedRequest<TRow> {
 
 export interface CountingAdapter<TRow> extends Adapter<TRow> {
   readonly inner: Adapter<TRow>;
-  /** Every `getRows` call since creation or the last `resetCalls()`, in issue order. */
+  /** Every row and group request since creation or the last `resetCalls()`, in issue order. */
   readonly calls: readonly RecordedRequest<TRow>[];
   callsOf(kind: RecordedRequestKind): readonly RecordedRequest<TRow>[];
   resetCalls(): void;
@@ -85,6 +85,17 @@ export const createCountingAdapter = <TRow>(inner: Adapter<TRow>): CountingAdapt
       return inner.getRows(query, ctx);
     },
   };
+  if (inner.getGroupChildren) {
+    const getGroupChildren = inner.getGroupChildren.bind(inner);
+    (counting as { getGroupChildren?: Adapter<TRow>["getGroupChildren"] }).getGroupChildren = (
+      req,
+    ) => {
+      seq += 1;
+      const { query, reason, signal } = req;
+      calls.push({ seq, kind: requestKindOf(reason), query, reason, signal });
+      return getGroupChildren(req);
+    };
+  }
   if (inner.subscribe) {
     const subscribe = inner.subscribe.bind(inner);
     (counting as { subscribe?: Adapter<TRow>["subscribe"] }).subscribe = subscribe;

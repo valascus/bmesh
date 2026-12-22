@@ -1,5 +1,6 @@
 import type { Query } from "../adapter/query";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
+import type { ExpansionDefault } from "../group-tree/group-tree";
 import type { GridStateSelection } from "../selection/selection";
 
 interface GridStateBase<TRow> {
@@ -33,6 +34,13 @@ export type GridStateV2<TRow> = GridStateBase<TRow> & {
 export type GridStateV3<TRow> = GridStateBase<TRow> & {
   version: 3;
   aggregations?: Query<TRow>["aggregations"];
+  /**
+   * Per-level expansion defaults, the last one repeating for deeper levels. Absent: every level is
+   * collapsed. `["expanded"]` is what `expandAllGroups()` saves.
+   */
+  expansionDefaults?: readonly ExpansionDefault[];
+  /** Groups closed at a level that is expanded by default. */
+  collapsedGroups?: readonly string[];
 };
 
 export type GridState<TRow> = GridStateV3<TRow>;

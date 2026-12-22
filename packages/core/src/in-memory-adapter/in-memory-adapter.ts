@@ -1,4 +1,9 @@
-import type { Adapter, GetRowsResponse, GetRowsResponseBase } from "../adapter/adapter";
+import type {
+  Adapter,
+  GetRowsResponse,
+  GetRowsResponseBase,
+  GroupChildrenRequest,
+} from "../adapter/adapter";
 import {
   defaultInMemoryCapabilities,
   type AdapterCapabilities,
@@ -12,7 +17,7 @@ import type { Query, Range, SearchSpec, SortClause } from "../adapter/query";
 import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
 import { evaluateFilter, validateFilter } from "../filtering/evaluate-filter";
 import { aggregateRows } from "../grouping/aggregate";
-import { groupRows, type GroupRow } from "../grouping/group-rows";
+import { groupKeyId, groupRows, type GroupChildren, type GroupRow } from "../grouping/group-rows";
 import type { Patch, PatchObserver } from "../live/patch";
 import { decodeCursor, encodeCursor } from "./cursor";
 import { diffRows } from "./diff-rows";
@@ -45,6 +50,12 @@ export interface InMemoryAdapterOptions<TRow> {
   nullSortPolicy?: NullSortPolicy;
   pinnedTop?: readonly TRow[];
   pinnedBottom?: readonly TRow[];
+  /**
+   * What a grouped `getRows` returns per group. `"paged"` (default): the group with its counts;
+   * its children are paged by `getGroupChildren`. `"inline"`: every descendant is attached as
+   * `GroupRow.children`, the shape of servers that answer with the whole tree at once.
+   */
+  groupChildren?: "paged" | "inline";
 }
 
 interface MaterializedRows<TRow> {
@@ -113,6 +124,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   readonly #pinnedTop: readonly TRow[];
   readonly #pinnedBottom: readonly TRow[];
   readonly #nullSortPolicy: NullSortPolicy;
+  readonly #inlineGroupChildren: boolean;
   /** Resolved value roles per column (master plan §7.15, D-24). */
   readonly #values: ColumnValuesModel<TRow>;
   readonly #fieldColumns: Set<string>;
@@ -124,6 +136,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     this.#pinnedTop = [...(options.pinnedTop ?? [])];
     this.#pinnedBottom = [...(options.pinnedBottom ?? [])];
     this.#nullSortPolicy = options.nullSortPolicy ?? "nulls-last";
+    this.#inlineGroupChildren = options.groupChildren === "inline";
     this.#values = createColumnValuesModel(this.columns);
     this.#fieldColumns = new Set(
       this.columns.filter(isFieldBackedColumn).map((column) => column.field as string),
@@ -171,9 +184,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       if (!paginated.ok) {
         return paginated;
       }
-      // Group rows are shared with the cached view; hand out shallow copies so consumers that
-      // attach children to a group never write into the cache.
-      const groupWindow = paginated.value.rows.map((group) => ({ ...group }));
+      const groupWindow = paginated.value.rows.map((group) => this.#groupForResponse(group));
       if (this.capabilities.totalCount !== "none") {
         base.totalCount = materialized.value.rows.length;
         base.groupCount = materialized.value.groupedRows.length;
@@ -207,6 +218,66 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       ? this.#viewIds(materialized.value)
       : undefined;
     return ok({ kind: "flat", ...base, ...paginated.value });
+  }
+
+  /**
+   * One page of a group's children, read from the materialised view of the whole query: paging a
+   * large group, or many groups, filters and groups the rows once.
+   */
+  async getGroupChildren(
+    req: GroupChildrenRequest<TRow>,
+  ): Promise<AdapterResult<GetRowsResponse<TRow>>> {
+    const { path, range, signal } = req;
+    const query: Query<TRow> = { ...req.query, range };
+    if (path.length === 0) return this.getRows(query, signal ? { signal } : {});
+    if (signal?.aborted) return err(gridError("aborted", "The query was aborted."));
+    const rangeValidation = this.#validateRange(query);
+    if (!rangeValidation.ok) return rangeValidation;
+    const materialized = this.#materialize(query);
+    if (!materialized.ok) return materialized;
+    this.#lastQuery = query;
+    this.#lastViewIds = undefined;
+
+    let children: GroupChildren<TRow> = {
+      kind: "groups",
+      groups: materialized.value.groupedRows,
+    };
+    for (const part of path) {
+      const id = groupKeyId(part.key);
+      const group: GroupRow<TRow> | undefined =
+        children.kind === "groups"
+          ? children.groups.find((g) => g.field === part.field && groupKeyId(g.key) === id)
+          : undefined;
+      // The group emptied since the caller saw it: it has no children any more.
+      children = group?.children ?? { kind: "rows", rows: [] };
+      if (group === undefined && path.length < (query.groupBy?.length ?? 0)) {
+        children = { kind: "groups", groups: [] };
+      }
+    }
+    const counted = this.capabilities.totalCount !== "none";
+    if (children.kind === "rows") {
+      const page = this.#paginate(children.rows, query);
+      if (!page.ok) return page;
+      const totalCount = children.rows.length;
+      return ok({ kind: "flat", ...page.value, ...(counted ? { totalCount } : {}) });
+    }
+    const page = this.#paginate(children.groups, query);
+    if (!page.ok) return page;
+    const { rows, ...cursorInfo } = page.value;
+    const groupCount = children.groups.length;
+    return ok({
+      kind: "grouped",
+      ...cursorInfo,
+      groups: rows.map((group) => this.#groupForResponse(group)),
+      ...(counted ? { groupCount } : {}),
+    });
+  }
+
+  /** Group rows are shared with the cached view: consumers get copies. */
+  #groupForResponse(group: GroupRow<TRow>): GroupRow<TRow> {
+    if (this.#inlineGroupChildren) return { ...group };
+    const { children, ...rest } = group;
+    return children?.kind === "groups" ? { ...rest, childCount: children.groups.length } : rest;
   }
 
   subscribe(observer: PatchObserver<TRow>): () => void {

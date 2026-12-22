@@ -2,10 +2,10 @@ import type { AggregateValue } from "../aggregates/aggregates";
 import type { AdapterCapabilities } from "./capabilities";
 import type { AdapterResult } from "./errors";
 import type { ExportRequest } from "./export-request";
-import type { Query } from "./query";
+import type { OffsetRange, Query } from "./query";
 import type { ColumnDef } from "../columns/column-def";
 import type { FetchReason } from "../diagnostics/fetch-reason";
-import type { GroupRow } from "../grouping/group-rows";
+import type { GroupRow, GroupScopePart } from "../grouping/group-rows";
 import type { PatchObserver } from "../live/patch";
 
 export interface GetRowsRequest<TRow> {
@@ -40,6 +40,18 @@ export type GetRowsResponse<TRow> = FlatGetRowsResponse<TRow> | GroupedGetRowsRe
 
 export type GetRowsResult<TRow> = AdapterResult<GetRowsResponse<TRow>>;
 
+/** One page of a group's children (master plan §7.2, R-SRV-17). */
+export interface GroupChildrenRequest<TRow> {
+  /** The grid's full query (every `groupBy` level); its `range` equals `range`. */
+  readonly query: Query<TRow>;
+  /** Path of the group whose children are wanted, top level first; `[]` = the top-level groups. */
+  readonly path: readonly GroupScopePart<TRow>[];
+  /** Server offsets among the direct children. */
+  readonly range: OffsetRange;
+  readonly signal?: AbortSignal;
+  readonly reason?: FetchReason;
+}
+
 export interface Adapter<TRow> {
   readonly capabilities: AdapterCapabilities;
   readonly columns: readonly ColumnDef<TRow>[];
@@ -51,6 +63,12 @@ export interface Adapter<TRow> {
     query: Query<TRow>,
     ctx?: { signal?: AbortSignal; reason?: FetchReason },
   ): Promise<GetRowsResult<TRow>>;
+  /**
+   * Pages the children of one group: groups (`kind: "grouped"`, with `groupCount`) above the last
+   * `groupBy` level, rows (`kind: "flat"`, with `totalCount`) below it. Optional: without it the
+   * grid calls `getRows` with the group's path added to the filter and the remaining `groupBy`.
+   */
+  getGroupChildren?(req: GroupChildrenRequest<TRow>): Promise<GetRowsResult<TRow>>;
   subscribe?(observer: PatchObserver<TRow>): () => void;
   exportRows?(
     request: ExportRequest<TRow>,

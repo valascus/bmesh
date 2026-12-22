@@ -8,21 +8,22 @@
  * the row count and the height overrides and takes the rows of the returned window.
  *
  * Memo keying: the entry object, its `version` (bumped in place by `BlockCacheView.writeRow`, b2),
- * the identity of its `rows`/`groups` arrays, the expansion arrays and the group-children
- * version.
+ * the identity of its `rows` array and the detail expansion array.
+ *
+ * Grouped views have no entries: every read goes to the group tree's index space (`groups`), which
+ * also places the detail rows and the slots that are not loaded.
  */
 import type { GetRowsResponse } from "../adapter/adapter";
 import { err, gridError, ok } from "../adapter/errors";
 import type { GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
-import type { GroupRow } from "../grouping/group-rows";
 import { stringArraysEqual, uniqueStrings } from "../grid/internal/equality";
 import type {
   ApiFragment,
   BlockCacheView,
   FetchScheduler,
   GridContext,
-  GroupTree,
+  GroupedRows,
   Projection,
   QueryController,
   VirtualWindow,
@@ -31,6 +32,7 @@ import { computeTotalForScrollExtent } from "../grid/range-planner";
 import {
   computeRenderRowMetrics,
   flattenRenderRows,
+  getDetailRowId,
   getRenderRowId,
   insertDetailRows,
   type RenderRow,
@@ -41,7 +43,6 @@ import type { ViewportState } from "../grid/viewport";
 
 type EntryLike<TRow> = {
   rows?: readonly TRow[];
-  groups?: readonly GroupRow<TRow>[];
   version?: number;
 };
 
@@ -58,8 +59,10 @@ export interface ProjectionDeps<TRow> {
   readonly ctx: Pick<GridContext<TRow>, "capabilities" | "getRowId" | "events">;
   readonly cache: BlockCacheView<TRow>;
   readonly query: Pick<QueryController<TRow>, "rowKey" | "isGrouped">;
-  readonly fetch: Pick<FetchScheduler<TRow>, "plannerMode" | "totals">;
-  readonly groupTree: Pick<GroupTree<TRow>, "expanded" | "version">;
+  readonly fetch: Pick<FetchScheduler<TRow>, "plannerMode" | "totals"> & {
+    groupedTotal(): number | undefined;
+  };
+  readonly groups: GroupedRows<TRow>;
   /** Measured render-row heights (the viewport controller's `HeightModel`). */
   readonly heights: {
     heightOf(row: RenderRow<TRow>): number;
@@ -98,11 +101,7 @@ export interface LegacyProjection<TRow>
   republish(): void;
   /** Rows the scroll extent covers; `provisional` reserves rows for the first visible request. */
   scrollExtent(snap: GridSnapshot<TRow>, opts?: { provisional?: boolean }): number;
-  /** The (memoised) flattened render rows of a cache entry or a fresh grouped response. */
-  entryRenderRows(entry: EntryLike<TRow>): RenderRow<TRow>[];
-  /** Recomputes grouped entries' lengths/ids after an expansion change. */
-  refreshMetadata(): void;
-  /** `refreshMetadata` + rebuild `rowById`/`renderRowById` from the cache. */
+  /** Rebuilds `rowById`/`renderRowById` from the cache. */
   refresh(): void;
   /** Rows the scroll extent covers and the height overrides, for the viewport controller. */
   geometry(snap: GridSnapshot<TRow>): { count: number; overrides: ReadonlyMap<number, number> };
@@ -119,10 +118,7 @@ export interface LegacyProjection<TRow>
 interface EntryProjection<TRow> {
   version: number;
   rows: readonly TRow[] | undefined;
-  groups: readonly GroupRow<TRow>[] | undefined;
-  expandedGroups: readonly string[];
   expandedDetail: readonly string[];
-  childrenVersion: number;
   renderRows: RenderRow<TRow>[];
   metricsVersion: number;
   metrics: RenderRowMetrics | undefined;
@@ -169,8 +165,10 @@ export const reuseProjection = <TRow>(
   return unchanged ? snap : reused;
 };
 
+const NOTHING_EXPANDED: ReadonlySet<string> = new Set();
+
 export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjection<TRow> => {
-  const { ctx, cache, query, fetch, groupTree, heights, detailRowsEnabled } = deps;
+  const { ctx, cache, query, fetch, heights, detailRowsEnabled } = deps;
   const getRowId = ctx.getRowId;
 
   // ─── pinned bands ────────────────────────────────────────────────────────────
@@ -214,6 +212,19 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
   const renderRowById = new Map<string, RenderRow<TRow>>();
   let expandedDetail = uniqueStrings(deps.initialExpandedDetail ?? []);
   let structureVersion = 0;
+  /** The grouped index space with the current detail rows placed in it. */
+  const groups = (): GroupedRows<TRow> => {
+    if (detailRowsEnabled) deps.groups.setDetails(expandedDetail);
+    return deps.groups;
+  };
+  const rowOf = (rowId: string): TRow | undefined =>
+    query.isGrouped() ? groups().row(rowId) : rowById.get(rowId);
+  const renderRowOf = (rowId: string): RenderRow<TRow> | undefined =>
+    query.isGrouped() ? groups().renderRow(rowId) : renderRowById.get(rowId);
+  const loadedDataRows = () =>
+    groups()
+      .loaded()
+      .flatMap((row) => (row.kind === "data" ? [row] : []));
 
   const getRenderRowMetrics = (rows: readonly RenderRow<TRow>[]) =>
     computeRenderRowMetrics(rows, heights.heightOf);
@@ -221,8 +232,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
   const flattenEntry = (entry: EntryLike<TRow>): RenderRow<TRow>[] => {
     const bodyRows = flattenRenderRows({
       ...(entry.rows !== undefined ? { rows: entry.rows } : {}),
-      ...(entry.groups !== undefined ? { groups: entry.groups } : {}),
-      expanded: new Set(groupTree.expanded()),
+      expanded: NOTHING_EXPANDED,
       getRowId,
     });
     return detailRowsEnabled ? insertDetailRows(bodyRows, new Set(expandedDetail)) : bodyRows;
@@ -230,8 +240,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
 
   /**
    * Projection memo (council item 4): an entry's flattened render rows and metrics are reused
-   * until something they depend on changes — the entry's rows/groups arrays, the expansion
-   * arrays (replaced, never mutated), children attached in place, or measured detail heights.
+   * until something they depend on changes — the entry's rows array, the detail expansion array
+   * (replaced, never mutated), or measured detail heights.
    */
   const entryProjections = new WeakMap<object, EntryProjection<TRow>>();
   const projectEntry = (entry: EntryLike<TRow>): EntryProjection<TRow> => {
@@ -240,20 +250,14 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       cached &&
       cached.version === (entry.version ?? 0) &&
       cached.rows === entry.rows &&
-      cached.groups === entry.groups &&
-      cached.expandedGroups === groupTree.expanded() &&
-      cached.expandedDetail === expandedDetail &&
-      cached.childrenVersion === groupTree.version()
+      cached.expandedDetail === expandedDetail
     ) {
       return cached;
     }
     const projection: EntryProjection<TRow> = {
       version: entry.version ?? 0,
       rows: entry.rows,
-      groups: entry.groups,
-      expandedGroups: groupTree.expanded(),
       expandedDetail,
-      childrenVersion: groupTree.version(),
       renderRows: flattenEntry(entry),
       metricsVersion: -1,
       metrics: undefined,
@@ -272,14 +276,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     return projection.metrics;
   };
 
-  const refreshProjectionMetadata = (): void => {
-    cache.forEach(query.rowKey(), (_rangeKey, entry) => {
-      if (entry.state !== "success" || !entry.groups) return;
-      const renderRows = getEntryRenderRows(entry);
-      entry.length = renderRows.length;
-      entry.rowIdByIndex = renderRows.map(getRenderRowId);
-    });
-  };
   const refreshRowByIdFromCache = (): void => {
     rowById.clear();
     renderRowById.clear();
@@ -293,8 +289,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
   };
   const refresh = (): void => {
     structureVersion += 1;
-    refreshProjectionMetadata();
-    refreshRowByIdFromCache();
+    if (!query.isGrouped()) refreshRowByIdFromCache();
   };
 
   // ─── extents ─────────────────────────────────────────────────────────────────
@@ -319,12 +314,9 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
         (snap.viewport.scrollTop + snap.viewport.containerHeight) / snap.viewport.rowHeight,
       ) + deps.prefetchRows;
     if (query.isGrouped()) {
-      // Top-level group count reserves scroll space for not-yet-loaded top-level groups (T0.9),
-      // while the loaded projected row count accounts for expanded children and detail rows.
-      const groupCount = fetch.totals().groupCount;
-      const loaded = cache.loadedRowCount(query.rowKey());
-      const extent = groupCount !== undefined ? Math.max(groupCount, loaded) : loaded;
-      return opts?.provisional ? Math.max(extent, provisionalRowsNeeded()) : extent;
+      // Unloaded slots are part of the group tree's size; before its first answer, provision.
+      const rows = groups();
+      return opts?.provisional && !rows.hasRoot() ? provisionalRowsNeeded() : rows.size();
     }
     if (fetch.plannerMode !== "random-access") {
       return cache.loadedRowCount(query.rowKey()) + loadedExpandedDetailCount();
@@ -344,9 +336,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     if (query.isGrouped()) {
       // The logical count is the adapter's leaf totalCount (T0.9), not the projected
       // group-row count. Selection counts target leaf rows.
-      const known = fetch.totals().estimated;
-      if (known !== undefined) return known > 0 ? known : undefined;
-      return loadedOrUndefined();
+      const known = fetch.groupedTotal() ?? groups().size();
+      return known > 0 ? known : undefined;
     }
     if (fetch.plannerMode !== "random-access") return loadedOrUndefined();
     const known = knownTotal();
@@ -376,6 +367,16 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
   const windowRows = (window: Pick<VirtualWindow, "firstIndex" | "lastIndex">) => {
     const rows: RenderRow<TRow>[] = [];
     const rowIds: string[] = [];
+    if (query.isGrouped()) {
+      const source = groups();
+      for (let i = window.firstIndex; i <= window.lastIndex; i += 1) {
+        const row = source.rowAt(i);
+        if (row === undefined) break;
+        rows.push(row);
+        rowIds.push(row.rowId);
+      }
+      return { rows, rowIds };
+    }
     let cursor = window.firstIndex;
     walkEntries((_entry, entryRows, start) => {
       const end = start + entryRows.length - 1;
@@ -401,6 +402,15 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     if (!detailRowsEnabled) return EMPTY_OVERRIDES;
     const rowHeight = deps.viewport.rowHeight();
     const overrides = new Map<number, number>();
+    if (query.isGrouped()) {
+      const source = groups();
+      for (const parentId of expandedDetail) {
+        const index = source.indexOf(getDetailRowId(parentId));
+        const row = index === undefined ? undefined : source.rowAt(index);
+        if (row?.kind === "detail") overrides.set(index!, heights.heightOf(row));
+      }
+      return overrides.size === 0 ? EMPTY_OVERRIDES : overrides;
+    }
     walkEntries((entry, rows, start) => {
       const metrics = getEntryMetrics(entry);
       if (metrics.totalHeight === rows.length * rowHeight) return true;
@@ -413,6 +423,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
   };
 
   const indexOf = (rowId: string): number | undefined => {
+    if (query.isGrouped()) return groups().indexOf(rowId);
     let found: number | undefined;
     walkEntries((_entry, rows, start) => {
       const local = rows.findIndex((row) => getRenderRowId(row) === rowId);
@@ -461,7 +472,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
   };
 
   /** Every loaded projected render row in absolute (detail-inclusive) index order. */
-  const all = (): RenderRow<TRow>[] => {
+  const all = (): readonly RenderRow<TRow>[] => {
+    if (query.isGrouped()) return groups().loaded();
     const out: RenderRow<TRow>[] = [];
     for (const entry of cache.entries(query.rowKey())) {
       if (entry.state !== "success") continue;
@@ -491,10 +503,12 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     err(gridError("validation", "Detail rows are not enabled for this grid."));
 
   const api: Pick<GridApi<TRow>, ProjectionApiKeys> = {
-    getRow: (rowId) => rowById.get(rowId),
-    getRenderRow: (rowId) => renderRowById.get(rowId),
-    getLoadedRows: () => [...rowById.values()],
-    getLoadedRowIds: () => [...rowById.keys()],
+    getRow: rowOf,
+    getRenderRow: renderRowOf,
+    getLoadedRows: () =>
+      query.isGrouped() ? loadedDataRows().map((row) => row.row) : [...rowById.values()],
+    getLoadedRowIds: () =>
+      query.isGrouped() ? loadedDataRows().map((row) => row.rowId) : [...rowById.keys()],
     getRowRangeIds(anchorId, focusId) {
       const projected = all();
       let anchorIndex = -1;
@@ -519,7 +533,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       const guard = destroyedErr();
       if (guard) return guard;
       if (!detailRowsEnabled) return detailDisabledErr();
-      if (!rowById.has(rowId)) {
+      if (rowOf(rowId) === undefined) {
         return err(
           gridError("validation", `toggleDetail: row "${rowId}" is not in the loaded window.`),
         );
@@ -556,8 +570,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     },
     indexOf,
     all,
-    row: (id) => rowById.get(id),
-    renderRow: (id) => renderRowById.get(id),
+    row: rowOf,
+    renderRow: renderRowOf,
     updateRow(rowId, row) {
       rowById.set(rowId, row);
       const renderRow = renderRowById.get(rowId);
@@ -590,13 +604,11 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     project,
     republish,
     scrollExtent,
-    entryRenderRows: getEntryRenderRows,
-    refreshMetadata: refreshProjectionMetadata,
     refresh,
     geometry: (snap) => ({ count: scrollExtent(snap), overrides: heightOverrides() }),
     pinnedTop: mergedPinnedTop,
     pinnedBottom: mergedPinnedBottom,
-    hasRow: (rowId) => rowById.has(rowId),
+    hasRow: (rowId) => rowOf(rowId) !== undefined,
     expandedDetail: () => expandedDetail,
     assignExpandedDetail(ids) {
       const previous = expandedDetail;

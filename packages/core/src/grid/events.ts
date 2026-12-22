@@ -1,4 +1,5 @@
 import type { AggregationClause, GroupClause, SortClause } from "../adapter/query";
+import type { ExpansionDefault } from "../group-tree/group-tree";
 import type { Selection } from "../selection/selection";
 
 export interface Observable<T> {
@@ -87,6 +88,10 @@ export interface AggregationsChangeEvent<TRow> {
 export interface GroupExpansionChangeEvent {
   expandedGroups: readonly string[];
   previousExpandedGroups: readonly string[];
+  /** Present while some level is expanded by default (`expandAllGroups`). */
+  expansionDefaults?: readonly ExpansionDefault[];
+  /** Groups closed at a level that is expanded by default. */
+  collapsedGroups?: readonly string[];
   source: "api" | "state";
 }
 
