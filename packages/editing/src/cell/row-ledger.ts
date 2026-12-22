@@ -135,10 +135,16 @@ export const createRowLedger = <TRow>(
         set(patch.field, patch.value);
         return;
       }
-      // A row patch says something new only about the fields that it changes.
+      // A row patch says something new only about the fields that it changes: from what the grid
+      // shows, or from what an earlier patch said that the grid may not show yet.
       const before = latest(patch.rowId) as Fields | undefined;
       for (const [field, value] of Object.entries(patch.row as Fields)) {
-        if (before === undefined || !sameValue(before[field], value)) set(field, value);
+        const note = record.notes.get(field);
+        const isNews =
+          before === undefined ||
+          !sameValue(before[field], value) ||
+          (note !== undefined && !sameValue(note.value, value));
+        if (isNews) set(field, value);
       }
     },
     requestStarted: (id) => void started.set(id, tick()),

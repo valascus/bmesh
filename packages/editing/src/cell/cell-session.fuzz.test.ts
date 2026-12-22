@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { mountCells, type CellHarness, type Item } from "./cell.harness";
 
-const RUNS = Number(process.env.BMESH_EDIT_RUNS ?? 400);
+const RUNS = Number(process.env.BMESH_EDIT_RUNS ?? 1000);
 const ONE = process.env.BMESH_EDIT_SEED;
 const STEPS = 60;
 /** Few rows: what happens to one cell has to overlap. */
@@ -166,22 +166,17 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     () => h.scheduler.tick(),
   ];
 
-  const noteSent = (): void => {
-    for (const { request } of h.saves) {
-      const key = cell(request.rowId, request.columnId);
-      const known = expected.get(key);
-      if (known === undefined || known.token < request.token) {
-        expected.set(key, { token: request.token, state: "saving" });
-      }
-    }
-  };
   const seen = new Set<number>();
   for (let i = 0; i < STEPS; i += 1) {
     await pick(steps)();
     for (const { request } of h.saves) {
       if (seen.has(request.token)) continue;
       seen.add(request.token);
-      noteSent();
+      // Every save is newer than the ones before it; a replaced one never comes back.
+      expected.set(cell(request.rowId, request.columnId), {
+        token: request.token,
+        state: "saving",
+      });
     }
   }
 
@@ -244,7 +239,9 @@ describe("T-ED-13 random edits, answers, patches and refreshes", () => {
   for (const live of [false, true]) {
     it(`at rest the screen is the server plus what is pending (${live ? "live" : "polled"})`, async () => {
       const seeds =
-        ONE === undefined ? Array.from({ length: RUNS }, (_, i) => i + 1) : [Number(ONE)];
+        ONE === undefined
+          ? [1973, ...Array.from({ length: RUNS }, (_, i) => i + 1)]
+          : [Number(ONE)];
       for (const seed of seeds) expect(await run(seed, live)).toEqual([]);
     });
   }
