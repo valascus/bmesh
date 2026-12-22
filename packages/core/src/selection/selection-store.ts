@@ -184,16 +184,10 @@ const createSelectionStore = <TRow>(
     }
     for (const ids of [selection.include, selection.exclude]) {
       for (const id of ids.keys()) {
-        const fresh = isFresh(id);
-        if (fresh) seen.add(id);
-        if (rows.has(id)) continue;
+        if (!seen.has(id) && isFresh(id)) seen.add(id);
         // Live patches change the loaded rows of flat views only: those of a grouped one may be old.
-        const row = query.isGrouped()
-          ? fresh
-            ? projection.row(id)
-            : undefined
-          : fetch.cache.row(id);
-        if (row !== undefined) rows.set(id, row);
+        const row = query.isGrouped() ? seen.has(id) && projection.row(id) : fetch.cache.row(id);
+        if (row && !rows.has(id)) rows.set(id, row);
       }
     }
   };
@@ -267,9 +261,8 @@ const createSelectionStore = <TRow>(
       const answer = await fetch.aux("resolve-paths", "aux", signal, (s, reason) =>
         adapter.getRows({ filter: { kind: "id-in", ids: page }, range }, { signal: s, reason }),
       );
-      if (signal.aborted || !ctx.isLive()) return;
-      // Still unknown: asked again when something lands.
-      if (!answer.ok || answer.value.kind !== "flat") return;
+      // Still unknown: asked again when something lands, or when the grid starts again.
+      if (signal.aborted || !answer.ok || answer.value.kind !== "flat") return;
       const { rows: found, totalCount = 0 } = answer.value;
       noteAux(found, since);
       place(found.map((row) => [ctx.getRowId(row), pathOfRow(row)]));

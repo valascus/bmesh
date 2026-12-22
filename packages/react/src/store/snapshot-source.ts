@@ -26,6 +26,7 @@ import {
   interactionOf,
 } from "@bmesh/core";
 import type { GridSelectorState, GridSource, StructureView } from "./grid-source";
+import { structuralKey } from "../hooks/grid-options";
 import { shallowEqual } from "./shallow-equal";
 
 /** Group, detail and placeholder rows carry structure (counts, expansion, load state). */
@@ -43,17 +44,6 @@ const movedViewportOnly = <TRow>(a: GridSnapshot<TRow>, b: GridSnapshot<TRow>): 
     if (key !== "viewport" && a[key as "rows"] !== b[key as "rows"]) return false;
   }
   return a !== b && a.viewport.rowHeight === b.viewport.rowHeight;
-};
-
-let unserialisable = 0;
-const stableJson = (value: unknown): string => {
-  try {
-    return JSON.stringify(value) ?? "undefined";
-  } catch {
-    // Not serialisable (cycle): treat as always changed.
-    unserialisable += 1;
-    return `\u0000${unserialisable}`;
-  }
 };
 
 /** The open row from the core interaction host (`interactionOf(api)`, §7.7, R-PRO-24). */
@@ -125,7 +115,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   const memo = new Map<string, { json: string; value: unknown }>();
   /** Keeps the previous identity while the value is structurally equal. */
   const stable = <T>(name: string, value: T): T => {
-    const json = stableJson(value);
+    const json = structuralKey(value);
     const prev = memo.get(name);
     if (prev !== undefined && prev.json === json) return prev.value as T;
     memo.set(name, { json, value });

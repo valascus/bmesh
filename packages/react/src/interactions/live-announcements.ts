@@ -39,27 +39,24 @@ export type LiveAnnouncement<TRow> =
   | { kind: "copyBlocked" }
   | { kind: "bulkActionRun"; label: string; rowCount: number | undefined };
 
+/** A message of the catalog with its `{placeholders}` filled in; `count` picks the plural form. */
 const message = (
-  messages: BMeshMessages | undefined,
+  { messages = {}, locale = "en-US" }: AnnouncementFormatInput,
   key: BMeshMessageKey,
+  values: Readonly<Record<string, string | number>> = {},
   count?: number,
-  locale = "en-US",
-): string => resolveMessage(messages ?? {}, key, locale, count);
-
-const interpolate = (template: string, values: Readonly<Record<string, string | number>>): string =>
-  template.replace(/\{([a-zA-Z]+)\}/g, (match, key: string) => {
-    const value = values[key];
-    return value === undefined ? match : String(value);
-  });
+): string =>
+  resolveMessage(messages, key, locale, count).replace(/\{([a-zA-Z]+)\}/g, (match, name: string) =>
+    String(values[name] ?? match),
+  );
 
 export const formatLoadingAnnouncement = (input: AnnouncementFormatInput = {}): string =>
-  message(input.messages, "grid.loading", undefined, input.locale);
+  message(input, "grid.loading");
 
 export const formatLoadedRowsAnnouncement = (
   rowCount: number,
   input: AnnouncementFormatInput = {},
-): string =>
-  interpolate(message(input.messages, "grid.loadedRows", rowCount, input.locale), { rowCount });
+): string => message(input, "grid.loadedRows", { rowCount }, rowCount);
 
 export const formatSortChangedAnnouncement = <TRow>(
   sort: readonly SortClause<TRow>[] | undefined,
@@ -67,11 +64,11 @@ export const formatSortChangedAnnouncement = <TRow>(
 ): string => {
   const first = sort?.[0];
   if (first === undefined) {
-    return message(input.messages, "grid.sortCleared", undefined, input.locale);
+    return message(input, "grid.sortCleared");
   }
   const direction =
     first.direction === "asc" ? "ascending" : first.direction === "desc" ? "descending" : "";
-  return interpolate(message(input.messages, "grid.sortChanged", undefined, input.locale), {
+  return message(input, "grid.sortChanged", {
     field: String(first.field),
     direction,
   });
@@ -104,30 +101,42 @@ export const formatRangeSelectedAnnouncement = (
   cellCount: number,
   input: AnnouncementFormatInput = {},
 ): string =>
-  interpolate(message(input.messages, "grid.rangeSelected", cellCount, input.locale), {
+  message(
+    input,
+    "grid.rangeSelected",
+    {
+      cellCount,
+    },
     cellCount,
-  });
+  );
 
 export const formatCopiedCellsAnnouncement = (
   cellCount: number,
   input: AnnouncementFormatInput & { skippedRowCount?: number | undefined } = {},
 ): string => {
   if (input.skippedRowCount !== undefined && input.skippedRowCount > 0) {
-    return interpolate(
-      message(input.messages, "grid.copiedCellsWithSkipped", cellCount, input.locale),
+    return message(
+      input,
+      "grid.copiedCellsWithSkipped",
       {
         cellCount,
         skippedRowCount: input.skippedRowCount,
       },
+      cellCount,
     );
   }
-  return interpolate(message(input.messages, "grid.copiedCells", cellCount, input.locale), {
+  return message(
+    input,
+    "grid.copiedCells",
+    {
+      cellCount,
+    },
     cellCount,
-  });
+  );
 };
 
 export const formatBlockedCopyAnnouncement = (input: AnnouncementFormatInput = {}): string =>
-  message(input.messages, "grid.copyBlocked", undefined, input.locale);
+  message(input, "grid.copyBlocked");
 
 export const formatLiveAnnouncement = <TRow>(
   announcement: LiveAnnouncement<TRow>,
@@ -142,11 +151,13 @@ export const formatLiveAnnouncement = <TRow>(
       return formatSortChangedAnnouncement(announcement.sort, input);
     case "selectedRows":
       if (announcement.allMatching === true && announcement.rowCount === undefined) {
-        return message(input.messages, "grid.allMatchingSelected", undefined, input.locale);
+        return message(input, "grid.allMatchingSelected");
       }
-      return interpolate(
-        message(input.messages, "grid.selectedRows", announcement.rowCount ?? 0, input.locale),
+      return message(
+        input,
+        "grid.selectedRows",
         { rowCount: announcement.rowCount ?? 0 },
+        announcement.rowCount ?? 0,
       );
     case "rangeSelected":
       return formatRangeSelectedAnnouncement(announcement.cellCount, input);
@@ -158,21 +169,20 @@ export const formatLiveAnnouncement = <TRow>(
           : {}),
       });
     case "copyEmpty":
-      return message(input.messages, "grid.copyEmpty", undefined, input.locale);
+      return message(input, "grid.copyEmpty");
     case "copyBlocked":
       return formatBlockedCopyAnnouncement(input);
     case "bulkActionRun":
       // For "none" precision (count unknown) we cannot honestly say "0 rows", so announce a
       // count-less variant instead.
       if (announcement.rowCount === undefined) {
-        return interpolate(
-          message(input.messages, "grid.bulkActionRunNoCount", undefined, input.locale),
-          { label: announcement.label },
-        );
+        return message(input, "grid.bulkActionRunNoCount", { label: announcement.label });
       }
-      return interpolate(
-        message(input.messages, "grid.bulkActionRun", announcement.rowCount, input.locale),
+      return message(
+        input,
+        "grid.bulkActionRun",
         { label: announcement.label, rowCount: announcement.rowCount },
+        announcement.rowCount,
       );
   }
 };
