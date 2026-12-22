@@ -14,7 +14,7 @@ import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { ExportRequest } from "../adapter/export-request";
 import type { AggregateValue } from "../aggregates/aggregates";
 import type { Query, Range, SearchSpec, SortClause } from "../adapter/query";
-import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
+import type { ColumnDef } from "../columns/column-def";
 import { evaluateFilter, validateFilter } from "../filtering/evaluate-filter";
 import { aggregateRows } from "../grouping/aggregate";
 import { groupKeyId, groupRows, type GroupChildren, type GroupRow } from "../grouping/group-rows";
@@ -22,7 +22,8 @@ import type { Patch, PatchObserver } from "../live/patch";
 import { decodeCursor, encodeCursor } from "./cursor";
 import { diffRows } from "./diff-rows";
 import { exportCsv } from "./export-csv";
-import { canonicalizeViewQuery } from "../grid/query-key";
+import { validateAggregations, validateGroupBy } from "../grid/group-validation";
+import { canonicalQueryKey } from "../query/canonical-key";
 import {
   createColumnValuesModel,
   createSearchPredicate,
@@ -127,7 +128,6 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   readonly #inlineGroupChildren: boolean;
   /** Resolved value roles per column (master plan §7.15, D-24). */
   readonly #values: ColumnValuesModel<TRow>;
-  readonly #fieldColumns: Set<string>;
 
   constructor(options: InMemoryAdapterOptions<TRow>) {
     this.#rows = [...options.rows];
@@ -138,9 +138,6 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     this.#nullSortPolicy = options.nullSortPolicy ?? "nulls-last";
     this.#inlineGroupChildren = options.groupChildren === "inline";
     this.#values = createColumnValuesModel(this.columns);
-    this.#fieldColumns = new Set(
-      this.columns.filter(isFieldBackedColumn).map((column) => column.field as string),
-    );
     const defaults = defaultInMemoryCapabilities(options.pagination);
     this.capabilities = mergeCapabilities(
       {
@@ -465,21 +462,15 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     return ok(value);
   }
 
-  /**
-   * Canonical view key (filter, sort incl. nulls, groupBy, aggregations incl. `by`, search), or
-   * undefined when not cacheable.
-   */
+  /** Canonical view key, or undefined when not cacheable. */
   #materializeKey(query: Query<TRow>): string | undefined {
-    const view = canonicalizeViewQuery(query);
+    const view = canonicalQueryKey(query);
     if (!view.ok) return undefined;
-    // The canonical form sorts aggregations; their order shapes the result objects, so keep it.
-    const aggregations = query.aggregations?.map(
-      (a) => `${a.function}:${a.field ?? ""}:${a.as}:${JSON.stringify(a.by ?? null)}`,
-    );
-    const nulls = query.sort?.map((clause) => clause.nulls ?? "").join(",") ?? "";
-    const search = this.#activeSearch(query.search);
-    const searchKey = search ? JSON.stringify([search.text, [...search.fields]]) : "";
-    return `${view.value}|${aggregations?.join(",") ?? ""}|${nulls}|${searchKey}`;
+    // An omitted `nulls` follows the adapter's policy, and the order of the aggregations shapes the
+    // result objects: the canonical key keeps neither.
+    const nulls = query.sort?.map((clause) => clause.nulls);
+    const aggregations = query.aggregations?.map((a) => [a.function, a.field, a.as, a.by]);
+    return `${view.value}|${JSON.stringify([nulls, aggregations])}`;
   }
 
   /** The search to apply, or undefined when absent or blank after trim (master plan §8.2.1). */
@@ -613,41 +604,14 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
       }
     }
 
-    if (query.groupBy?.length) {
-      if (!this.capabilities.grouping.enabled) {
-        return err(gridError("validation", "Grouping is not supported by this adapter."));
-      }
-      if (
-        this.capabilities.grouping.maxDepth !== undefined &&
-        query.groupBy.length > this.capabilities.grouping.maxDepth
-      ) {
-        return err(gridError("validation", "Grouping depth exceeds adapter capabilities."));
-      }
-      for (const clause of query.groupBy) {
-        if (!this.#fieldColumns.has(clause.field)) {
-          return err(gridError("validation", `Unknown group field "${clause.field}".`));
-        }
-      }
-    }
+    const { columns, capabilities } = this;
+    const groupValidation = validateGroupBy(query.groupBy, columns, capabilities.grouping);
+    if (!groupValidation.ok) return groupValidation;
 
     if (query.aggregations?.length) {
-      if (!this.capabilities.aggregations.enabled) {
-        return err(gridError("validation", "Aggregations are not supported by this adapter."));
-      }
       for (const aggregation of query.aggregations) {
-        if (!this.capabilities.aggregations.functions.includes(aggregation.function)) {
-          return err(
-            gridError("validation", `Aggregation "${aggregation.function}" is not supported.`),
-          );
-        }
-        if (
-          aggregation.function !== "count" &&
-          (!aggregation.field || !this.#fieldColumns.has(aggregation.field))
-        ) {
-          return err(
-            gridError("validation", `Unknown aggregation field "${aggregation.field ?? ""}".`),
-          );
-        }
+        const valid = validateAggregations([aggregation], columns, capabilities.aggregations);
+        if (!valid.ok) return valid;
         if (aggregation.by !== undefined) {
           if (!this.capabilities.aggregations.byDimension) {
             return err(

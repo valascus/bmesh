@@ -151,6 +151,14 @@ declare const process: { readonly env: Record<string, string | undefined> };
 const destroyedErr = (): AdapterResult<void> =>
   err(gridError("lifecycle", "Grid has been destroyed."));
 
+/** True when the input replaces a facet with a different object (a caller expected a change). */
+const touchesFacet = <TRow>(input: SetViewQueryInput<TRow>, base: QueryState<TRow>): boolean =>
+  (input.hasProgrammaticFilter === true && input.programmaticFilter !== base.programmaticFilter) ||
+  (input.hasColumnFilters === true && input.columnFilters !== base.columnFilters) ||
+  (input.hasSort === true && input.sort !== base.viewQuery.sort) ||
+  (input.hasGroupBy === true && input.groupBy !== base.viewQuery.groupBy) ||
+  (input.hasAggregations === true && input.aggregations !== base.viewQuery.aggregations);
+
 export const createQueryController = <TRow>(
   deps: QueryControllerDeps<TRow>,
 ): GridQueryController<TRow> => {
@@ -286,15 +294,6 @@ export const createQueryController = <TRow>(
     if (!verify.ok) return err(verify.error);
     return ok(undefined);
   };
-
-  /** True when the input replaces a facet with a different object (a caller expected a change). */
-  const touchesFacet = (input: SetViewQueryInput<TRow>, base: QueryState<TRow>): boolean =>
-    (input.hasProgrammaticFilter === true &&
-      input.programmaticFilter !== base.programmaticFilter) ||
-    (input.hasColumnFilters === true && input.columnFilters !== base.columnFilters) ||
-    (input.hasSort === true && input.sort !== base.viewQuery.sort) ||
-    (input.hasGroupBy === true && input.groupBy !== base.viewQuery.groupBy) ||
-    (input.hasAggregations === true && input.aggregations !== base.viewQuery.aggregations);
 
   const change = (
     input: SetViewQueryInput<TRow>,
