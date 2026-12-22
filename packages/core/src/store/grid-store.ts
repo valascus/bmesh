@@ -210,9 +210,9 @@ export const createGridStoreApi = <TRow>(
       highlights.add(rowIds, className);
       store.update((s) => ({ ...s, highlights: highlights.snapshot() }));
     },
-    clearHighlight(className) {
+    clearHighlight(className, rowIds?: readonly string[]) {
       if (isDestroyed()) return;
-      highlights.clear(className);
+      highlights.clear(className, rowIds);
       store.update((s) => ({ ...s, highlights: highlights.snapshot() }));
     },
     _notifyRowClick(rowId, modifiers) {

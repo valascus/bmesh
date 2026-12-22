@@ -43,7 +43,7 @@ import { countOf, isCutShort, itemsOf } from "./short-page";
 export interface GroupFetchDeps<TRow> {
   readonly ctx: Pick<
     GridContext<TRow>,
-    "adapter" | "capabilities" | "diagnostics" | "events" | "scheduler" | "getRowId"
+    "adapter" | "capabilities" | "diagnostics" | "events" | "scheduler" | "getRowId" | "deferred"
   >;
   readonly query: Pick<QueryController<TRow>, "rowKey" | "toQuery" | "committed">;
   readonly groups: GroupTreeController<TRow>;
@@ -214,6 +214,8 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     const { first, epoch } = flight;
     const scope = pathOf(flight.scope);
     const items = itemsOf(response);
+    const deferred = ctx.deferred?.();
+    deferred?.landing(flight, []);
     deps.beforeLanding(response.kind === "flat" ? response.rows.map(ctx.getRowId) : []);
     const range = rangeOf(scope, flight);
     const cut = isCutShort(response, range, deps.exactCount(response, fromParent(scope)));
@@ -236,7 +238,9 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       limit: range.limit,
       last: terminal,
     };
-    const count = countAfter(scope, page, countOf(response));
+    const told = countAfter(scope, page, countOf(response));
+    const shown = () => tree.cache.blocks(query.rowKey(), flight.scope);
+    const count = deferred ? deferred.end(flight, told, shown(), bs) : told;
     for (let i = 0; i < blocks; i += 1) {
       const b = first + i;
       if (i >= flight.count && !tree.request(scope, b, epoch)) continue;

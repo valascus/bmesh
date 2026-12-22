@@ -51,7 +51,7 @@ export type ProjectionApiKeys =
   | "setDetailExpansion";
 
 export interface ProjectionDeps<TRow> {
-  readonly ctx: Pick<GridContext<TRow>, "capabilities" | "events">;
+  readonly ctx: Pick<GridContext<TRow>, "capabilities" | "events" | "deferred">;
   readonly cache: BlockCacheView<TRow>;
   readonly query: Pick<QueryController<TRow>, "rowKey" | "isGrouped">;
   readonly fetch: Pick<FetchScheduler<TRow>, "totals" | "hasData"> & {
@@ -207,14 +207,16 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     if (detailRowsEnabled) deps.groups.setDetails(expandedDetail);
     return deps.groups;
   };
+  const copyOf = (rowId: string) => {
+    const copies = cache.locate(rowId);
+    return ctx.deferred?.()?.shown(rowId, copies) ?? copies.at(-1);
+  };
   /** Where a data row, or the parent of a detail row or a child row, is loaded. */
   const locate = (rowId: string) =>
-    cache.locate(rowId).at(-1) ??
-    cache
-      .locate(
-        rowId.startsWith(DETAIL) ? rowId.slice(DETAIL.length) : (children?.parentOf(rowId) ?? ""),
-      )
-      .at(-1);
+    copyOf(rowId) ??
+    copyOf(
+      rowId.startsWith(DETAIL) ? rowId.slice(DETAIL.length) : (children?.parentOf(rowId) ?? ""),
+    );
   const rowOf = (rowId: string): TRow | undefined => {
     const row =
       (query.isGrouped() ? groups().row(rowId) : cache.row(rowId)) ?? children?.row(rowId);
@@ -369,6 +371,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       }
       return { rows, rowIds };
     }
+    const deferred = ctx.deferred?.();
+    const keepsCopies = deferred?.active();
     const seen = new Set<string>();
     const isOldCopy = (block: Block<TRow>, rowId: string): boolean => {
       const copies = cache.locate(rowId);
@@ -399,7 +403,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
         let row = entryRows[i]!;
         // A row shows once: where it landed last, until the other block is read again.
         const own = "parentRowId" in row ? row.parentRowId : getRenderRowId(row);
-        if (seen.has(getRenderRowId(row)) || isOldCopy(block, own)) {
+        if (!keepsCopies && (seen.has(getRenderRowId(row)) || isOldCopy(block, own))) {
           const slot = block.start + block.ids.indexOf(own);
           // One id per slot: the rows under a row have ids of their own.
           row = placeholderAt("parentRowId" in row ? `${slot}:${row.rowId}` : slot, "loading");
@@ -412,6 +416,9 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
       cursor += take;
       return cursor <= window.lastIndex;
     });
+    if (keepsCopies) {
+      deferred!.unique(rows, rowIds, window.firstIndex, (slot) => placeholderAt(slot, "loading"));
+    }
     return { rows, rowIds };
   };
 
@@ -616,7 +623,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     scrollExtent,
     settle: () => held.clear(),
     geometry: (snap) => ({ count: scrollExtent(snap), overrides: heightOverrides() }),
-    anchorsByRow: () => query.isGrouped() || children?.active() === true,
+    anchorsByRow: () =>
+      query.isGrouped() || children?.active() === true || ctx.deferred?.()?.active() === true,
     serverRange: (range) => children?.serverRange(range, walkBlocks) ?? range,
     pinnedTop: mergedPinnedTop,
     pinnedBottom: mergedPinnedBottom,

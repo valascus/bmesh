@@ -44,7 +44,7 @@ export const acceptRun = (
 
 /** The plan of a refresh or an invalidate: another one waits for its answers (D-P3-12). */
 export const isRestart = (reason: FetchReason): boolean =>
-  reason.kind === "refresh" || reason.kind === "invalidate";
+  reason.kind === "refresh" || reason.kind === "invalidate" || reason.kind === "apply-pending";
 
 /** Missing or stale; a failed block only by an explicit retry (D-P3-4). */
 export const isRequestable = (state: BlockState, retry: boolean): boolean =>
@@ -110,8 +110,8 @@ export interface Flight {
   readonly restart: boolean;
   /** After its answer landed, alone or with its group. */
   readonly landed: (flight: Flight) => void;
-  /** The request left the queue and reached the adapter. */
-  started?: boolean;
+  /** Issue number at which the request left the queue and reached the adapter. */
+  started?: number;
   tracked?: TrackedRequest;
   /** Revalidations of one plan land together, so shifted rows never show twice. */
   landing?: Set<Flight> | undefined;
@@ -257,7 +257,7 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>) => {
         },
         plan.query(flight),
         flight.controller.signal,
-        { onStart: () => (flight.started = true), ...plan.options },
+        { onStart: () => (flight.started = issued += 1), ...plan.options },
       );
       flight.tracked = request;
       void result.then((answer) => {

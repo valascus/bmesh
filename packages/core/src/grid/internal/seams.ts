@@ -25,7 +25,8 @@ import type { Block, BlockState } from "../../fetch/block-cache";
 import type { ColumnFiltersState } from "../../filtering/column-filter-model";
 import type { ExpansionDefault } from "../../group-tree/group-tree";
 import type { GroupScopePart } from "../../grouping/group-rows";
-import type { LastChange, Patch } from "../../live/patch";
+import type { DeferredLive, PatchAge } from "../../live/live-model";
+import type { LastChange, LivePatch, Patch } from "../../live/patch";
 import type { Selection } from "../../selection/selection";
 import type { NormalizedColumn } from "../column-overlay";
 import type { ColumnsChangeOrigin, SelectionChangeEvent } from "../events";
@@ -75,6 +76,8 @@ export interface GridContext<TRow> {
   readonly events: GridEventChannels<TRow>;
   /** `started && !destroyed`. */
   isLive(): boolean;
+  /** The deferred live mode, with the `live` option. */
+  deferred?(): DeferredLive<TRow> | undefined;
 }
 
 export interface ApiFragment<TRow, K extends keyof GridApi<TRow>> {
@@ -217,7 +220,7 @@ export interface FetchScheduler<TRow> extends Resettable {
    * A value patch of a flat view. Requests on their way may bring the row as it was before, so
    * their answers get the patch too (D-P3-23).
    */
-  patchRow(rowId: string, patch: (row: TRow) => TRow): PatchedRow<TRow>;
+  patchRow(rowId: string, patch: (row: TRow) => TRow, age?: PatchAge): PatchedRow<TRow>;
   /** A live insert, delete or move on a flat view; the ranges it left out of date. */
   applyStructural(patch: StructuralPatch<TRow>): {
     readonly invalidatedRangeKeys: readonly string[];
@@ -272,11 +275,13 @@ export interface ColumnValues<TRow> extends ApiFragment<
 
 // ─── Live ──────────────────────────────────────────────────────────────────────
 
-export interface LiveController<_TRow> extends Resettable {
+export interface LiveController<TRow> extends Resettable {
   attach(): void;
   detach(): void;
   lastChange(rowId: string, col: string): LastChange | undefined;
   flushNow(): void;
+  /** Applies patches that waited, as one flush. */
+  apply(patches: readonly { readonly patch: LivePatch<TRow>; readonly age: PatchAge }[]): void;
   /** Applies what is queued: its positions belong to the view that has just been replaced. */
   queryChanged(): void;
 }

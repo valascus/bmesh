@@ -34,6 +34,7 @@ import { createQueryController, type ViewQueryState } from "../query/query-contr
 import { extractStateRefs } from "../query/state-refs";
 import { createColumnValues, visibleColumnCount } from "../values/column-values";
 import { createLiveController } from "../live/live-controller";
+import { noLiveApi, type DeferredLive } from "../live/live-model";
 import { createDefaultScheduler } from "./scheduler";
 import {
   createGridStore,
@@ -123,7 +124,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     diagnostics,
     events,
     isLive: () => started && !destroyed,
+    deferred: () => deferred,
   };
+  let deferred: DeferredLive<TRow> | undefined;
   const queryTasks = createTaskScope(scheduler);
   const fetchTasks = createTaskScope(scheduler);
   const viewportTasks = createTaskScope(scheduler);
@@ -394,6 +397,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     if (!opts.fromApplyState) live.reset(kind);
     groupTree.reset(kind);
     childRows?.reset(kind);
+    deferred?.reset(kind);
   };
 
   const ensureNotDestroyed = (): AdapterResult<void> | undefined =>
@@ -419,6 +423,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     fetch.halt();
     childRows?.halt();
     live.detach();
+    deferred?.halt();
   };
 
   const gridExport = createGridExport<TRow>({
@@ -458,9 +463,23 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     visibleColumns: () => columns.visibleColumns(),
   });
 
+  deferred = options.live?.create<TRow>({
+    ctx,
+    query,
+    store,
+    fetch,
+    apply: live.apply,
+    flush: live.flushNow,
+    loadedRows: () => api.getLoadedRows(),
+    highlight: storeApi.api.highlight,
+    unhighlight: storeApi.api.clearHighlight,
+  });
+  if (deferred) store.getSnapshot().live = deferred.initial;
+
   // ─── API ──────────────────────────────────────────────────────────────────────
   const api: GridApi<TRow> = {
     ...storeApi.api,
+    ...(deferred?.api ?? noLiveApi(ctx)),
     getCapabilities: () => ctx.capabilities(),
     ...columns.api,
     ...gridExport.api,
@@ -489,6 +508,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
         store.queryState.dispatch({ kind: "start-query", viewQueryKey: query.rowKey() });
       }
       fetch.start();
+      deferred?.start(adapter.subscribe !== undefined);
       live.attach();
       return ok(undefined);
     },
@@ -604,6 +624,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       if (guard) return guard;
       const mode = opts?.mode ?? "revalidate";
       if (opts?.selection === "clear") selection.set(emptySelection<TRow>(), "api");
+      deferred?.superseded();
       fetch.refresh(mode);
       if (mode === "reset" && store.getSnapshot().viewport.scrollTop !== 0) {
         api.setViewport({ scrollTop: 0 });
@@ -616,12 +637,13 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     retry() {
       const guard = ensureNotDestroyed() ?? ensureRunning("retry");
       if (guard) return guard;
-      fetch.retry();
+      if (!deferred?.retry()) fetch.retry();
       return ok(undefined);
     },
     invalidate(reason) {
       const guard = ensureNotDestroyed() ?? ensureRunning("invalidate");
       if (guard) return guard;
+      deferred?.superseded();
       fetch.invalidate(reason);
       return ok(undefined);
     },

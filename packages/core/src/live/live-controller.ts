@@ -7,6 +7,7 @@
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchScheduler, GridContext, LiveController } from "../grid/internal/seams";
 import { mergeLastChange } from "../grid/last-change";
+import type { PatchAge } from "./live-model";
 import type { LastChange, LivePatch, PatchObserver } from "./patch";
 import { createPatchQueue } from "./patch-queue";
 
@@ -81,7 +82,7 @@ export const createLiveController = <TRow>(
   /** The query changed while patches were queued: their positions are those of the old view. */
   let positionsLost = false;
 
-  const applyPatchToCache = (patch: LivePatch<TRow>): void => {
+  const applyPatchToCache = (patch: LivePatch<TRow>, age?: PatchAge): void => {
     const isValue = patch.kind === "cell-update" || patch.kind === "row-update";
     if (positionsLost && !isValue) {
       // The new view is asked for after this patch; only what is cached may be out of date.
@@ -107,10 +108,13 @@ export const createLiveController = <TRow>(
     }
     if (patch.kind === "cell-update" || patch.kind === "row-update") {
       const { rowId } = patch;
-      const { row, awaited } = fetch.patchRow(rowId, (before) =>
-        patch.kind === "row-update"
-          ? patch.row
-          : ({ ...before, [patch.field]: patch.value } as TRow),
+      const { row, awaited } = fetch.patchRow(
+        rowId,
+        (before) =>
+          patch.kind === "row-update"
+            ? patch.row
+            : ({ ...before, [patch.field]: patch.value } as TRow),
+        age,
       );
       if (row === undefined) {
         if (awaited) return;
@@ -201,9 +205,11 @@ export const createLiveController = <TRow>(
       if (adapterUnsubscribe || !currentAdapter.subscribe) return;
       const observer: PatchObserver<TRow> = {
         onPatches: (patches) => {
+          if (ctx.deferred?.()?.patches(patches)) return;
           for (const p of patches) patchQueue.enqueue(p);
         },
         onInvalidate: (reason) => {
+          if (ctx.deferred?.()?.invalidated()) return;
           patchQueue.enqueueInvalidate(reason ?? "adapter-invalidate");
         },
       };
@@ -218,6 +224,10 @@ export const createLiveController = <TRow>(
     lastChange: (rowId, col) =>
       lastChangeByCell.size === 0 ? undefined : lastChangeByCell.get(lastChangeKey(rowId, col)),
     flushNow: () => patchQueue.flushNow(),
+    apply(patches) {
+      lastChangeByCell.clear();
+      for (const { patch, age } of patches) applyPatchToCache(patch, age);
+    },
     queryChanged() {
       positionsLost = true;
       patchQueue.flushNow();
