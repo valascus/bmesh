@@ -13,6 +13,10 @@
  *   bundle-gzip.json     `bun perf/check-bundle.ts` ({ coreGzipBytes, reactGzipBytes }), report only
  *   fetch-session.json   T-PF-10 churn session (`bunx playwright test --grep "@perf fetch"`)
  *   fetch-query.json     T-PF-10 same-frame filter + sort (same command)
+ *   pf-jump.json         T-PF-07 jump + fling (`bunx playwright test --grep "@perf fetch policy"`)
+ *   pf-mem.json          T-PF-11 cache-cap heap delta (same command)
+ *   fetch-refresh.json   PF-FETCH-REFRESH refresh() revalidate (same command)
+ *   pf-leak.json         T-LC-06 / T-PF-12 200 StrictMode cycles (`bunx playwright test --grep "@perf memory"`)
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -132,6 +136,10 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
     num(consumer?.find((entry) => entry.scenario === scenario)?.gzipBytes);
   const fetchSession = readJson(dir, "fetch-session.json");
   const fetchQuery = readJson(dir, "fetch-query.json");
+  const pfJump = readJson(dir, "pf-jump.json");
+  const pfMem = readJson(dir, "pf-mem.json");
+  const pfLeak = readJson(dir, "pf-leak.json");
+  const fetchRefresh = readJson(dir, "fetch-refresh.json");
 
   const scroll = asRecord(browser?.scroll);
   const vertical = asRecord(scroll?.["vertical 1 row/frame"]);
@@ -301,20 +309,53 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
         }
       : {},
   );
-  const listenersBefore = num(memory?.listenersBefore);
-  const listenersAfter = num(memory?.listenersAfterUnmount);
+  // T-PF-11 (apps/examples/tests/perf/fetch-policy.perf.spec.ts) on the finance-split fixture when
+  // present; otherwise the older browser-bmesh.json approximation.
+  if (pfMem) {
+    add(
+      "PF-MEM",
+      { heapDeltaMB: num(pfMem.heapDeltaMB), leakedListeners: num(pfMem.leakedListeners) },
+      "pf-mem.json (T-PF-11: finance-split, both block caches driven past 100 blocks x 50 rows x 30 cols, forced GC; listeners compared at the same scroll position)",
+    );
+  } else {
+    const listenersBefore = num(memory?.listenersBefore);
+    const listenersAfter = num(memory?.listenersAfterUnmount);
+    add(
+      "PF-MEM",
+      {
+        heapDeltaMB: num(memory?.heapDeltaMB),
+        leakedListeners:
+          listenersBefore !== undefined && listenersAfter !== undefined
+            ? listenersAfter - listenersBefore
+            : undefined,
+        heapAfterUnmountDeltaMB: num(memory?.heapAfterUnmountDeltaMB),
+      },
+      "browser-bmesh.json memory (100k rows after scrolling ~5,000 rows, forced GC)",
+      { notes: "Approximation: not the 100-block x 50 x 30 cache-cap scenario of T-PF-11" },
+    );
+  }
   add(
-    "PF-MEM",
+    "PF-JUMP",
     {
-      heapDeltaMB: num(memory?.heapDeltaMB),
-      leakedListeners:
-        listenersBefore !== undefined && listenersAfter !== undefined
-          ? listenersAfter - listenersBefore
-          : undefined,
-      heapAfterUnmountDeltaMB: num(memory?.heapAfterUnmountDeltaMB),
+      networkRequestsPerGrid: num(pfJump?.networkRequestsPerGrid),
+      abortedPerGrid: num(pfJump?.abortedPerGrid),
+      realRowsAfterGestureMs: num(pfJump?.realRowsAfterGestureMs),
     },
-    "browser-bmesh.json memory (100k rows after scrolling ~5,000 rows, forced GC)",
-    { notes: "Approximation: not the 100-block x 50 x 30 cache-cap scenario of T-PF-11" },
+    "pf-jump.json (T-PF-07: finance-split, 0 -> 90% jump + 24-frame fling; worst of the two grids)",
+  );
+  add(
+    "PF-FETCH-REFRESH",
+    { requests: num(fetchRefresh?.requests) },
+    "fetch-refresh.json (refresh() revalidate on finance-split after warming the cache; flat equivalent of 30 expanded groups until P4)",
+  );
+  add(
+    "PF-LEAK",
+    {
+      heapDeltaMB: num(pfLeak?.heapDeltaMB),
+      leakedListeners: num(pfLeak?.leakedListeners),
+      liveTimers: num(pfLeak?.liveTimers),
+    },
+    "pf-leak.json (T-LC-06 = T-PF-12: 200 StrictMode mount/unmount cycles after 300 warm-up, forced GC)",
   );
   // T-PF-10 (apps/examples/tests/perf/fetch-determinism.perf.spec.ts) on the perf-finance-split
   // fixture. Counts are the worst of the two grids; they are deterministic, so they gate exactly.

@@ -207,7 +207,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     regressionKey: null,
     measuredBy: ["T-PF-07"],
     gatePhase: "P3",
-    gating: false,
+    gating: true, // P3 exit: green (4/4 requests, finance-split, 2026-12-22)
   },
   {
     id: "PF-PATCH",
@@ -260,7 +260,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     regressionKey: "heapDeltaMB",
     measuredBy: ["T-PF-11"],
     gatePhase: "P3",
-    gating: false,
+    gating: false, // P3: heap green (2.6-4.5 MB/grid); +3 listeners at the same position unexplained (phase v2-03 D-P3-8)
   },
   {
     id: "PF-LEAK",
@@ -271,7 +271,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     regressionKey: null,
     measuredBy: ["T-PF-12", "T-LC-06"],
     gatePhase: "P3",
-    gating: false,
+    gating: true, // P3 exit: green via T-LC-06 (apps/examples/tests/perf/memory.perf.spec.ts)
   },
   {
     id: "PF-MAXROWS",
@@ -330,7 +330,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     regressionKey: null,
     measuredBy: ["T-BC-13"],
     gatePhase: "P3",
-    gating: false,
+    gating: true, // P3 exit: green (2/2 browser, <= 10 in T-BC-13)
   },
   {
     id: "PF-TYPE",

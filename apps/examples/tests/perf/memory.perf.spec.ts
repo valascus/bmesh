@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { expect, test, type CDPSession, type Page } from "@playwright/test";
 
 // T-LC-06 / PF-LEAK (master plan 10.2): 200 StrictMode mount/unmount cycles leave a heap delta
@@ -78,6 +80,13 @@ test.describe("@perf memory", () => {
       description: `heapDelta=${heapDeltaMB.toFixed(3)}MB listeners=${listenerDelta} timers=${liveTimers}`,
     });
 
+    // PF-LEAK (T-PF-12) result for `perf/compare-perf.ts` (`perf/results/`, git-ignored).
+    const dir = fileURLToPath(new URL("../../../../perf/results/", import.meta.url));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      `${dir}pf-leak.json`,
+      `${JSON.stringify({ heapDeltaMB, leakedListeners: listenerDelta, liveTimers }, null, 2)}\n`,
+    );
     expect(heapDeltaMB).toBeLessThan(HEAP_BUDGET_MB);
     expect(listenerDelta).toBe(0);
     expect(liveTimers).toBe(0);

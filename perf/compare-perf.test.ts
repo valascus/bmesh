@@ -54,7 +54,7 @@ const budgets: readonly PerfBudget[] = [
 const options = { maxRegression: 0.15, budgets };
 
 describe("budgets data", () => {
-  it("has unique ids and gates PF-BUNDLE (never off), the P1 fetch metrics, the green P2 metrics and the PF-MOUNT regression gate (10.5(2))", () => {
+  it("has unique ids and gates PF-BUNDLE (never off), the P1 fetch metrics, the green P2 and P3 metrics and the PF-MOUNT regression gate (10.5(2))", () => {
     const ids = PERF_BUDGETS.map((budget) => budget.id);
     expect(new Set(ids).size).toBe(ids.length);
     const gated = PERF_BUDGETS.filter((budget) => budget.gating).map((budget) => budget.id);
@@ -71,11 +71,14 @@ describe("budgets data", () => {
         "PF-OVERSCAN",
         "PF-DOM",
         "PF-DRAG",
+        "PF-JUMP",
+        "PF-LEAK",
+        "PF-FETCH-REFRESH",
       ].sort(),
     );
     for (const budget of PERF_BUDGETS) {
       // Gates turn on in their owning phase (§10.5(2)); later-phase metrics stay off.
-      if (budget.gatePhase !== "P0" && budget.gatePhase !== "P1" && budget.gatePhase !== "P2") {
+      if (!["P0", "P1", "P2", "P3"].includes(budget.gatePhase)) {
         expect(budget.gating).toBe(false);
       }
     }
