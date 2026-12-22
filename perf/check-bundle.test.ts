@@ -98,18 +98,16 @@ describe("PF-BUNDLE v2 baseline and allowances (R-NFR-07)", () => {
       expect(allowance.aTypicalGzipBytes, phase).toBeLessThanOrEqual(
         (phase === "P5" ? 10.5 : 4) * 1024,
       );
-      // P8 has nothing on (a) until a saving of the same size lands (council r6, W3 and W4).
-      if (phase === "P8") continue;
       expect(allowance.bCoreOnlyGzipBytes, phase).toBeLessThanOrEqual(allowance.aTypicalGzipBytes);
     }
   });
 
-  it("baseline + the unspent allowances stays at the ceiling, which is under the caps", () => {
+  it("baseline + the unspent allowances stays at the ceiling, which is at most the cap", () => {
     for (const key of ["aTypicalGzipBytes", "bCoreOnlyGzipBytes"] as const) {
       const unspent = Object.values(allowances.phases).reduce((sum, phase) => sum + phase[key], 0);
       // The council counts in tenths of a KB.
       expect(baseline[key] + unspent, key).toBeLessThanOrEqual(allowances.ceiling[key] + 52);
-      expect(allowances.ceiling[key], key).toBeLessThan(BUNDLE_CAPS[key]);
+      expect(allowances.ceiling[key], key).toBeLessThanOrEqual(BUNDLE_CAPS[key]);
     }
   });
 });

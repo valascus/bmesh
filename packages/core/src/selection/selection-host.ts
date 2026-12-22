@@ -108,3 +108,18 @@ export const selectionHostOf = <TRow>(
 /** The host, running or not. */
 export const peekSelectionHost = <TRow>(api: GridApi<TRow>): SelectionHost<TRow> | undefined =>
   hosts.get(api.getSelection) as SelectionHost<TRow> | undefined;
+
+/**
+ * Whether `selectAllMatching` can do what it says now; the error says why not: the adapter cannot select
+ * across pages, or it runs a search of its own or has params, which a select-all cannot carry yet.
+ */
+export const canSelectAllMatching = <TRow>(api: GridApi<TRow>): AdapterResult<void> => {
+  const host = peekSelectionHost(api);
+  const error = host
+    ? (host.scopeError() ??
+      (api.getCapabilities().selectAllAcrossPages
+        ? undefined
+        : gridError("validation", "Adapter does not support selecting all rows across pages.")))
+    : gridError("validation", NO_SELECTION);
+  return error ? err(error) : ok(undefined);
+};

@@ -35,6 +35,8 @@ export interface AggregationCapabilities {
 export interface SearchCapabilities {
   /** Searchable fields: any schema column, or an explicit list (master plan §7.11). */
   readonly fields: "any" | readonly string[];
+  /** Capitals make no difference: the grid does not ask again for "ACME" after "acme". */
+  readonly ignoresCase?: boolean;
 }
 
 export interface MutationCapabilities {

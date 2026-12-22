@@ -45,6 +45,7 @@ const setup = () => {
   const ctx: GridContext<Row> = {
     adapter: () => adapter,
     capabilities: () => adapter.capabilities,
+    schema: () => adapter.columns,
     getRowId: (r) => r.id,
     scheduler,
     diagnostics,

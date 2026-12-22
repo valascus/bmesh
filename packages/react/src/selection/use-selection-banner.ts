@@ -1,4 +1,4 @@
-import type { GridApi } from "@bmesh/core";
+import { canSelectAllMatching, type GridApi } from "@bmesh/core";
 import { readMessage } from "../i18n/read-message";
 import { isWholeMatch, shownCount } from "./shown-count";
 import { useGridSnapshot } from "../hooks/use-grid-snapshot";
@@ -16,6 +16,8 @@ export interface SelectionBannerContext extends SelectionBannerCopy {
   /** Every matching row is selected; false once one was unticked: show `selectedCount` then. */
   isAllMatching: boolean;
   canSelectAll: boolean;
+  /** Why not, for developers (not translated): e.g. the adapter runs a search. */
+  cannotSelectAllReason?: string | undefined;
   selectAll: () => void;
   clear: () => void;
   /** Reserved; never a client-side partial sum (deferred-discipline). */
@@ -45,6 +47,7 @@ export const useSelectionBanner = <TRow>(api: GridApi<TRow>): SelectionBannerCon
         : readMessage(messages, "grid.selectAllMatching", "Select all matching rows");
 
   const isAllMatching = isWholeMatch(snapshot.selection);
+  const offered = canSelectAllMatching(api);
   const selectableLoaded = snapshot.rowIdByIndex.length;
   const hasMoreThanLoaded = total === undefined ? precision === "none" : total > selectableLoaded;
   const visible =
@@ -54,7 +57,8 @@ export const useSelectionBanner = <TRow>(api: GridApi<TRow>): SelectionBannerCon
   return {
     visible,
     isAllMatching,
-    canSelectAll: capabilities.selectAllAcrossPages,
+    canSelectAll: offered.ok,
+    cannotSelectAllReason: offered.ok ? undefined : offered.error.message,
     selectAllLabel,
     selectedCount: counted.count,
     selectedCountPrecision: counted.precision,

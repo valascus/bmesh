@@ -1,6 +1,7 @@
 import type { Adapter } from "../adapter/adapter";
 import type { ChildRowsApi, ChildRowsModel } from "../rows/child-rows-model";
 import type { ViewStateModel } from "../view-state/view-state-model";
+import type { QuerySurfaceApi, QuerySurfaceModel } from "../query/query-surface-model";
 import type { AdapterCapabilities, ExportFormat } from "../adapter/capabilities";
 import type { AdapterResult } from "../adapter/errors";
 import type { ColumnDef } from "../columns/column-def";
@@ -137,6 +138,11 @@ export interface CreateGridOptions<TRow> {
    * other readers throw, `applyViewState` returns an error, and their code is not bundled.
    */
   viewState?: ViewStateModel;
+  /**
+   * Search, filter slots, params and computed columns: `querySurface()`. Without it their setters
+   * return an error and their code is not bundled.
+   */
+  querySurface?: QuerySurfaceModel<TRow>;
   patchQueue?: {
     maxQueueSize?: number;
     maxQueueAge?: number;
@@ -197,7 +203,7 @@ export interface ApplyStateOptions {
   onUnknownRef?: "error" | "drop";
 }
 
-export interface GridApi<TRow> extends LifecycleApi<TRow>, ChildRowsApi {
+export interface GridApi<TRow> extends LifecycleApi<TRow>, ChildRowsApi, QuerySurfaceApi<TRow> {
   /**
    * Notified synchronously on every snapshot change. `render` is for code that renders the
    * snapshot: a new query's loading state is then announced only when the adapter does not answer

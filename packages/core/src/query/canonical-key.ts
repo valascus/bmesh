@@ -47,7 +47,8 @@ const encodeFilterOrderFree = <TRow>(filter: NormalizedFilter<TRow>): string => 
   }
   if (filter.kind === "and" || filter.kind === "or") {
     const children = sortedUnique(filter.children.map((child) => encodeFilterOrderFree(child)));
-    return `${filter.kind}(${children.join(",")})`;
+    // The same filter twice is that filter once.
+    return children.length === 1 ? children[0]! : `${filter.kind}(${children.join(",")})`;
   }
   return encodeFilter(filter);
 };
@@ -69,17 +70,17 @@ export const canonicalFilterKey = <TRow>(
 // Sort order is semantic (first clause wins), so clauses keep their order. D-23: a missing `nulls`
 // is "last", so `{ nulls: "last" }` and absent produce the same segment.
 export const encodeSort = <TRow>(clauses: readonly SortClause<TRow>[]): string =>
-  clauses.map((c) => `${String(c.field)}:${c.direction}:${c.nulls ?? "last"}`).join(",");
+  clauses.map((c) => `${JSON.stringify(c.field)}:${c.direction}:${c.nulls ?? "last"}`).join(",");
 
 // Group levels are ordered; a missing `direction` is "asc".
 export const encodeGroupBy = <TRow>(clauses: readonly GroupClause<TRow>[]): string =>
-  clauses.map((c) => `${String(c.field)}:${c.direction ?? "asc"}`).join(",");
+  clauses.map((c) => `${JSON.stringify(c.field)}:${c.direction ?? "asc"}`).join(",");
 
 // `by` is a string or a list; both normalise to a bracketed list. The order of dimensions inside
 // `by` is kept because it fixes the order of `DimensionedAggregate.dimensions` in the result.
 const encodeAggregation = <TRow>(c: AggregationClause<TRow>): string => {
   const by = c.by === undefined ? [] : typeof c.by === "string" ? [c.by] : c.by;
-  return `${c.function}:${c.field === undefined ? "" : String(c.field)}:${JSON.stringify(c.as)}:[${by.map((d) => JSON.stringify(d)).join(",")}]`;
+  return `${c.function}:${JSON.stringify(c.field ?? "")}:${JSON.stringify(c.as)}:[${by.map((d) => JSON.stringify(d)).join(",")}]`;
 };
 
 export const encodeAggregations = <TRow>(clauses: readonly AggregationClause<TRow>[]): string =>

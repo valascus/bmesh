@@ -21,7 +21,14 @@
  */
 import { viewFacets } from "./view-facets";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
-import type { AggregationClause, FilterExpr, GroupClause, SortClause } from "../adapter/query";
+import type {
+  AggregationClause,
+  FilterExpr,
+  GroupClause,
+  Query,
+  SearchSpec,
+  SortClause,
+} from "../adapter/query";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import {
   getColumnFilterOperators,
@@ -30,7 +37,8 @@ import {
   type ColumnFiltersState,
 } from "../filtering/column-filter-model";
 import { processColumnFilters, type ColumnFilterWarning } from "../filtering/column-filter-process";
-import { GridConfigError } from "../grid/grid-config-error";
+import type { NormalizedColumn } from "../grid/column-overlay";
+import { GridConfigError, valueOrThrow } from "../grid/grid-config-error";
 import type { FilterChangeOptions, GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import type { SavedGridState } from "../grid/grid-state";
@@ -55,6 +63,12 @@ import type {
 import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import type { ColumnValuesModule } from "../values/column-values";
 import { canonicalQueryKey, rowBlockKey } from "./canonical-key";
+import type {
+  QuerySurface,
+  ResolvedQuery,
+  ResolveTarget,
+  SurfaceState,
+} from "./query-surface-model";
 import { extractStateRefs } from "./state-refs";
 
 /** The view-query facets the grid tracks today. */
@@ -63,21 +77,36 @@ export interface ViewQueryState<TRow> {
   sort?: readonly SortClause<TRow>[];
   groupBy?: readonly GroupClause<TRow>[];
   aggregations?: readonly AggregationClause<TRow>[];
+  search?: SearchSpec;
+  params?: NonNullable<Query<TRow>["params"]>;
+  computedColumns?: NonNullable<Query<TRow>["computedColumns"]>;
 }
 
 /** A full query state: the raw filter inputs, the processed view query and its row key. */
-interface QueryState<TRow> {
+interface QueryState<TRow> extends ResolvedQuery<TRow> {
   readonly programmaticFilter: FilterExpr<TRow> | undefined;
   readonly columnFilters: ColumnFiltersState | undefined;
-  readonly viewQuery: ViewQueryState<TRow>;
+  readonly surface: SurfaceState<TRow> | undefined;
   readonly key: string;
 }
 
-/** Input of `assign`: a silent, immediate replace of the whole query state. */
-export interface QueryAssignInput<TRow> {
+/** A whole query but for its surface state: made by `prepare`, input of `assign`. */
+export interface QueryAssignInput<TRow> extends ResolvedQuery<TRow>, FilterInputs<TRow> {}
+
+export interface FilterInputs<TRow> {
   readonly programmaticFilter: FilterExpr<TRow> | undefined;
   readonly columnFilters: ColumnFiltersState | undefined;
-  readonly viewQuery: ViewQueryState<TRow>;
+}
+
+export interface PreparedQuery<TRow> extends QueryAssignInput<TRow> {
+  readonly warnings: readonly ColumnFilterWarning[];
+}
+
+/** What a query is prepared for, where that is not the grid as it is. */
+export interface PrepareTarget<TRow> extends Partial<ResolveTarget<TRow>> {
+  readonly columns?: readonly NormalizedColumn<TRow>[];
+  /** Default: as it is, pending changes included. */
+  readonly state?: SurfaceState<TRow> | undefined;
 }
 
 export interface QueryAssignResult<TRow> {
@@ -104,6 +133,20 @@ export interface GridQueryController<TRow>
   committed(): ViewQueryState<TRow>;
   /** `true` while a debounced change waits to commit. */
   hasPending(): boolean;
+  /** The slots, search and params, and the search with its fields; pending or lowered ones included. */
+  state(): {
+    readonly surface: SurfaceState<TRow> | undefined;
+    readonly own?: ResolvedQuery<TRow>["own"];
+  };
+  /**
+   * A query from its filters and other facets, with what the surface adds, for `assign`. An error
+   * when `target` (default: the grid as it is) cannot answer it.
+   */
+  prepare(
+    filters: FilterInputs<TRow>,
+    facets: ViewQueryState<TRow>,
+    target?: PrepareTarget<TRow>,
+  ): AdapterResult<PreparedQuery<TRow>>;
   /** The canonical row key of a view query (`validation` error for an invalid filter). */
   computeKey(vq: ViewQueryState<TRow>): AdapterResult<string>;
   /**
@@ -126,6 +169,7 @@ export interface QueryControllerDeps<TRow> {
     ColumnValuesModule<TRow>,
     "columns" | "byId" | "knownIds" | "columnsState" | "normalizeFor"
   >;
+  readonly surface?: QuerySurface<TRow> | undefined;
   /** The query region's frames and timers (the debounce). */
   readonly tasks: TaskScope;
   readonly initialState: SavedGridState<TRow> | undefined;
@@ -144,6 +188,8 @@ export interface QueryControllerDeps<TRow> {
   isDestroyed(): boolean;
 }
 
+export const DEFAULT_FILTER_DEBOUNCE_MS = 150;
+
 declare const process: { readonly env: Record<string, string | undefined> };
 
 const destroyedErr = (): AdapterResult<void> =>
@@ -151,6 +197,7 @@ const destroyedErr = (): AdapterResult<void> =>
 
 /** True when the input replaces a facet with a different object (a caller expected a change). */
 const touchesFacet = <TRow>(input: SetViewQueryInput<TRow>, base: QueryState<TRow>): boolean =>
+  input.surface !== undefined ||
   (input.hasProgrammaticFilter === true && input.programmaticFilter !== base.programmaticFilter) ||
   (input.hasColumnFilters === true && input.columnFilters !== base.columnFilters) ||
   (input.hasSort === true && input.sort !== base.viewQuery.sort) ||
@@ -170,11 +217,7 @@ export const createQueryController = <TRow>(
     const k = canonicalQueryKey(vq, { for: "totals" });
     return k.ok ? k.value : "";
   };
-  const keyOrThrow = (vq: ViewQueryState<TRow>): string => {
-    const k = computeKey(vq);
-    if (!k.ok) throw new GridConfigError(k.error);
-    return k.value;
-  };
+  const keyOrThrow = (vq: ViewQueryState<TRow>): string => valueOrThrow(computeKey(vq));
 
   // ─── Initial state checks ─────────────────────────────────────────────────────
   // ADR-0011 / T0.1: an unknown columnFilter ref at the initialState RESTORE ingress rejects the
@@ -189,32 +232,63 @@ export const createQueryController = <TRow>(
       );
     }
   }
-  const initialFilterProcess = processColumnFilters({
-    columnFilters: initialState?.columnFilters,
-    programmaticFilter: initialState?.filter,
-    columns: columns.columns(),
-    capabilities: ctx.capabilities(),
-  });
-  if (!initialFilterProcess.ok) throw new GridConfigError(initialFilterProcess.error);
-  let pendingInitialWarnings: readonly ColumnFilterWarning[] = initialFilterProcess.value.warnings;
-  const initialViewQuery: ViewQueryState<TRow> = viewFacets({
-    ...initialState,
-    filter: initialFilterProcess.value.filter,
-  });
-
-  let committedState: QueryState<TRow> = {
-    programmaticFilter: initialState?.filter,
-    columnFilters: initialFilterProcess.value.columnFilters,
-    viewQuery: initialViewQuery,
-    key: keyOrThrow(initialViewQuery),
-  };
+  const { surface } = deps;
+  let committedState!: QueryState<TRow>;
   /** `=== committedState` when nothing is pending. */
-  let desiredState: QueryState<TRow> = committedState;
+  let desiredState!: QueryState<TRow>;
+  const prepare = (
+    filters: FilterInputs<TRow>,
+    facets: ViewQueryState<TRow>,
+    target: PrepareTarget<TRow> = {},
+  ): AdapterResult<PreparedQuery<TRow>> => {
+    const { programmaticFilter } = filters;
+    const processed = processColumnFilters({
+      ...filters,
+      columns: target.columns ?? columns.columns(),
+      capabilities: (target.adapter ?? ctx.adapter()).capabilities,
+    });
+    if (!processed.ok) return processed;
+    const { filter, columnFilters, warnings } = processed.value;
+    const viewQuery = viewFacets({ ...facets, filter });
+    // Without a query surface the query is what it is given.
+    const resolved: AdapterResult<ResolvedQuery<TRow>> =
+      surface?.resolve(
+        viewQuery,
+        target.state ?? desiredState.surface!,
+        committedState?.viewQuery,
+        {
+          hidden: columns.columnsState().hidden,
+          ...target,
+        },
+      ) ?? ok({ viewQuery });
+    return resolved.ok
+      ? ok({ programmaticFilter, columnFilters, warnings, ...resolved.value })
+      : resolved;
+  };
+  const initialQuery = valueOrThrow(
+    prepare(
+      {
+        programmaticFilter: initialState?.filter,
+        columnFilters: initialState?.columnFilters,
+      },
+      viewFacets({ ...initialState }),
+      { state: surface?.initial },
+    ),
+  );
+  let pendingInitialWarnings = initialQuery.warnings;
+  committedState = {
+    ...initialQuery,
+    surface: surface?.initial,
+    key: keyOrThrow(initialQuery.viewQuery),
+  };
+  desiredState = committedState;
   let pendingCancel: (() => void) | undefined;
 
-  const changedFacets = (prev: ViewQueryState<TRow>, next: ViewQueryState<TRow>): QueryFacet[] => {
-    const facets: QueryFacet[] = [];
-    if (!filtersCanonicallyEqual(prev.filter, next.filter)) facets.push("filter");
+  const changedFacets = (before: QueryState<TRow>, after: QueryState<TRow>): QueryFacet[] => {
+    const { viewQuery: prev } = before;
+    const { viewQuery: next } = after;
+    const facets: QueryFacet[] = surface?.changed(before, after) ?? [];
+    if (!surface && !filtersCanonicallyEqual(prev.filter, next.filter)) facets.push("filter");
     if (!sortClausesEqual(prev.sort, next.sort)) facets.push("sort");
     if (!groupClausesEqual(prev.groupBy, next.groupBy)) facets.push("groupBy");
     if (!aggregationClausesEqual(prev.aggregations, next.aggregations)) facets.push("aggregations");
@@ -254,17 +328,14 @@ export const createQueryController = <TRow>(
     const prev = committedState;
     committedState = desiredState;
     if (prev.key === committedState.key) return false; // canonically equal: no fetch
-    const facets = changedFacets(prev.viewQuery, committedState.viewQuery);
+    const facets = changedFacets(prev, committedState);
     ctx.diagnostics.bumpEpoch();
     deps.fetch.noteReason({ kind: "query-changed", facets });
     deps.selection.onQueryCommitted({
       prevKey: prev.key,
       nextKey: committedState.key,
       facets,
-      filterChanged: !filtersCanonicallyEqual(
-        prev.viewQuery.filter,
-        committedState.viewQuery.filter,
-      ),
+      filterChanged: surface?.matchesOther(prev, committedState) ?? facets.includes("filter"),
     });
     deps.resetForQuery(committedState.key);
     deps.fetch.demand();
@@ -281,7 +352,7 @@ export const createQueryController = <TRow>(
       expandedDetail: [],
       selection: EMPTY_SELECTION_STATE,
     });
-    const verify = columns.normalizeFor(ctx.adapter().columns, refs);
+    const verify = columns.normalizeFor(ctx.schema(), refs);
     if (!verify.ok) return err(verify.error);
     return ok(undefined);
   };
@@ -292,33 +363,31 @@ export const createQueryController = <TRow>(
   ): AdapterResult<void> => {
     if (deps.isDestroyed()) return destroyedErr();
     const base = desiredState;
-    const nextProgrammaticFilter = input.hasProgrammaticFilter
-      ? input.programmaticFilter
-      : base.programmaticFilter;
-    const nextColumnFilters = input.hasColumnFilters ? input.columnFilters : base.columnFilters;
-    const processed = processColumnFilters({
-      columnFilters: nextColumnFilters,
-      programmaticFilter: nextProgrammaticFilter,
-      columns: columns.columns(),
-      capabilities: ctx.capabilities(),
-    });
-    if (!processed.ok) return processed;
+    const nextSurface = input.surface ?? base.surface;
+    const prepared = prepare(
+      {
+        programmaticFilter: input.hasProgrammaticFilter
+          ? input.programmaticFilter
+          : base.programmaticFilter,
+        columnFilters: input.hasColumnFilters ? input.columnFilters : base.columnFilters,
+      },
+      viewFacets({
+        sort: input.hasSort ? input.sort : base.viewQuery.sort,
+        groupBy: input.hasGroupBy ? input.groupBy : base.viewQuery.groupBy,
+        aggregations: input.hasAggregations ? input.aggregations : base.viewQuery.aggregations,
+      }),
+      { state: nextSurface },
+    );
+    if (!prepared.ok) return prepared;
+    const next = prepared.value;
 
-    const nextViewQuery: ViewQueryState<TRow> = viewFacets({
-      filter: processed.value.filter,
-      sort: input.hasSort ? input.sort : base.viewQuery.sort,
-      groupBy: input.hasGroupBy ? input.groupBy : base.viewQuery.groupBy,
-      aggregations: input.hasAggregations ? input.aggregations : base.viewQuery.aggregations,
-    });
-
-    const validation = validateViewQueryRefs(nextViewQuery);
+    const validation = validateViewQueryRefs(next.viewQuery);
     if (!validation.ok) return validation;
-    const nextKey = computeKey(nextViewQuery);
+    const nextKey = computeKey(next.viewQuery);
     if (!nextKey.ok) return err(nextKey.error);
 
-    const nextStoredColumnFilters = processed.value.columnFilters;
-    const columnFiltersChanged = !columnFiltersEqual(nextStoredColumnFilters, base.columnFilters);
-    const facetsChanged = fullKey(nextViewQuery) !== fullKey(base.viewQuery);
+    const columnFiltersChanged = !columnFiltersEqual(next.columnFilters, base.columnFilters);
+    const facetsChanged = fullKey(next.viewQuery) !== fullKey(base.viewQuery);
     if (
       typeof process !== "undefined" &&
       process.env.NODE_ENV !== "production" &&
@@ -328,14 +397,9 @@ export const createQueryController = <TRow>(
     ) {
       ctx.diagnostics.warn({ kind: "no-op-query-change", queryKey: nextKey.value });
     }
-    desiredState = {
-      programmaticFilter: nextProgrammaticFilter,
-      columnFilters: nextStoredColumnFilters,
-      viewQuery: nextViewQuery,
-      key: nextKey.value,
-    };
-    emitColumnFilterWarnings(processed.value.warnings);
-    if (columnFiltersChanged) publishColumnFilters(nextStoredColumnFilters);
+    desiredState = { ...next, surface: nextSurface, key: nextKey.value };
+    emitColumnFilterWarnings(next.warnings);
+    if (columnFiltersChanged) publishColumnFilters(next.columnFilters);
 
     let published = columnFiltersChanged;
     if (o.debounceMs > 0) {
@@ -348,8 +412,9 @@ export const createQueryController = <TRow>(
       published = true;
     }
     // `getState` reads the desired state: a change the store has not published yet (a pending
-    // debounced filter, aggregations on a flat grid) still notifies grid subscribers once.
-    if (!published && facetsChanged) deps.store.update((s) => ({ ...s }));
+    // debounced filter, aggregations on a flat grid, a slot with the filter of another slot) still
+    // notifies grid subscribers once.
+    if (!published && (facetsChanged || input.surface)) deps.store.update((s) => ({ ...s }));
     return ok(undefined);
   };
 
@@ -357,18 +422,13 @@ export const createQueryController = <TRow>(
     cancelPending();
     const prev = committedState;
     const key = keyOrThrow(next.viewQuery);
-    committedState = {
-      programmaticFilter: next.programmaticFilter,
-      columnFilters: next.columnFilters,
-      viewQuery: next.viewQuery,
-      key,
-    };
+    committedState = { ...next, surface: desiredState.surface, key };
     desiredState = committedState;
     return {
       prevKey: prev.key,
       nextKey: key,
       prevViewQuery: prev.viewQuery,
-      facets: changedFacets(prev.viewQuery, next.viewQuery),
+      facets: changedFacets(prev, committedState),
     };
   };
 
@@ -444,11 +504,7 @@ export const createQueryController = <TRow>(
     },
     setGroupBy(groupBy) {
       if (deps.isDestroyed()) return destroyedErr();
-      const validation = validateGroupBy(
-        groupBy,
-        ctx.adapter().columns,
-        ctx.capabilities().grouping,
-      );
+      const validation = validateGroupBy(groupBy, ctx.schema(), ctx.capabilities().grouping);
       if (!validation.ok) return validation;
       const previousGroupBy = desiredState.viewQuery.groupBy;
       const result = change({ groupBy, hasGroupBy: true }, { debounceMs: 0 });
@@ -466,7 +522,7 @@ export const createQueryController = <TRow>(
       if (deps.isDestroyed()) return destroyedErr();
       const validation = validateAggregations(
         aggregations,
-        ctx.adapter().columns,
+        ctx.schema(),
         ctx.capabilities().aggregations,
       );
       if (!validation.ok) return validation;
@@ -493,6 +549,8 @@ export const createQueryController = <TRow>(
     rowKey: () => committedState.key,
     isGrouped: () => !!committedState.viewQuery.groupBy?.length,
     toQuery,
+    state: () => desiredState,
+    prepare,
     // The latest requested values (pending included): what `getState` persists.
     programmaticFilter: () => desiredState.programmaticFilter,
     columnFilters: () => desiredState.columnFilters,

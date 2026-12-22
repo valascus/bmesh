@@ -6,8 +6,11 @@ import type {
   Query,
   SortClause,
 } from "../adapter/query";
+import { defaultInMemoryCapabilities } from "../adapter/capabilities";
+import type { ColumnDef } from "../columns/column-def";
+import { evaluateFilter } from "../filtering/evaluate-filter";
 import { Operator } from "../filtering/operators";
-import { canonicalQueryKey, rowBlockKey } from "./canonical-key";
+import { canonicalFilterKey, canonicalQueryKey, rowBlockKey } from "./canonical-key";
 
 type Row = { a: string; b: number; c: string; d: string };
 type Q = Omit<Query<Row>, "range">;
@@ -398,4 +401,85 @@ describe("property: determinism and order independence", () => {
       expect(key(flipped), `seed ${seed}`).not.toBe(key(base));
     }
   });
+});
+
+it("T-QS-15 the same filter twice is that filter once", () => {
+  const eu = { kind: "predicate", predicate: { field: "region", op: "eq", value: "EU" } } as const;
+  for (const kind of ["and", "or"] as const) {
+    expect(canonicalFilterKey({ kind, children: [eu, eu] })).toEqual(canonicalFilterKey(eu));
+  }
+});
+
+it("T-QS-15 an invalid Date is a validation error, in a filter and in params", () => {
+  const value = new Date(Number.NaN);
+  const filter = { kind: "predicate", predicate: { field: "a", op: "eq", value } } as const;
+  expect(canonicalFilterKey(filter)).toMatchObject({ ok: false, error: { kind: "validation" } });
+  expect(canonicalQueryKey({ params: { at: value as never } })).toMatchObject({ ok: false });
+});
+
+it("T-QS-15 column ids with separators in them cannot make two queries one key", () => {
+  const sorts = (...fields: string[]) =>
+    canonicalQueryKey({ sort: fields.map((field) => ({ field, direction: "asc" })) } as never);
+  expect(sorts("a:asc:last,b")).not.toEqual(sorts("a", "b"));
+  const groups = (...fields: string[]) =>
+    canonicalQueryKey({ groupBy: fields.map((field) => ({ field })) } as never);
+  expect(groups("a:asc,b")).not.toEqual(groups("a", "b"));
+});
+
+type FuzzRow = Record<string, unknown> & { id: string };
+it("T-QS-15 filters with one key select the same rows (fuzz)", () => {
+  let seed = 7;
+  const rnd = (n: number): number => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return (seed >> 8) % n;
+  };
+  const fields = ["x", "y", "x.y", 'q"', "z z"];
+  const values = [null, "", "1", 1, 0, "a,b", new Date(0), "1970-01-01T00:00:00.000Z", 1.5, "1.50"];
+  const data = Array.from({ length: 60 }, (_, i) => ({
+    id: String(i),
+    ...Object.fromEntries(fields.map((f) => [f, values[rnd(values.length)]])),
+  })) as FuzzRow[];
+  const cols = fields.map((f) => ({
+    id: f,
+    field: f,
+    type: "custom",
+  })) as never as ColumnDef<FuzzRow>[];
+  const make = (depth: number): FilterExpr<FuzzRow> => {
+    const kind = depth === 0 ? 0 : rnd(6);
+    if (kind === 1 || kind === 2)
+      return {
+        kind: kind === 1 ? "and" : "or",
+        children: Array.from({ length: 1 + rnd(3) }, () => make(depth - 1)),
+      };
+    if (kind === 3) return { kind: "not", child: make(depth - 1) };
+    if (kind === 4) return { kind: "id-in", ids: [String(rnd(9)), String(rnd(9))] };
+    const field = fields[rnd(2)] as never;
+    const op = [Operator.Eq, Operator.Neq, Operator.In, Operator.IsNull, Operator.Gt][rnd(5)]!;
+    const v = () => values[rnd(values.length)];
+    return op === Operator.IsNull
+      ? { kind: "predicate", predicate: { field, op } }
+      : {
+          kind: "predicate",
+          predicate: { field, op, value: op === Operator.In ? [v(), v()] : v() },
+        };
+  };
+  const seen = new Map<string, { rows: string; filter: FilterExpr<FuzzRow> }>();
+  let shared = 0;
+  const context = {
+    columns: cols,
+    capabilities: defaultInMemoryCapabilities(),
+    getRowId: (r: FuzzRow) => r.id,
+  };
+  for (let i = 0; i < 20000; i += 1) {
+    const filter = make(3);
+    const key = canonicalFilterKey(filter);
+    if (!key.ok) continue;
+    const got = data.map((r) => (evaluateFilter(filter, r, context) ? 1 : 0)).join("");
+    const before = seen.get(key.value);
+    if (before) {
+      shared += 1;
+      expect(got, `${key.value}\n${JSON.stringify([before.filter, filter])}`).toBe(before.rows);
+    } else seen.set(key.value, { rows: got, filter });
+  }
+  expect(shared).toBeGreaterThan(1000);
 });

@@ -57,6 +57,12 @@ export interface Adapter<TRow> extends RowIdResolverCapability<TRow> {
   readonly capabilities: AdapterCapabilities;
   readonly columns: readonly ColumnDef<TRow>[];
   /**
+   * The adapter answers from memory: the grid searches with every key instead of waiting for a pause,
+   * and may search columns that only have a value in the browser. An adapter that wraps another one
+   * to make it slower or remote leaves this out.
+   */
+  readonly local?: boolean;
+  /**
    * `ctx.reason` is informational: why the grid issued this request (INV-1, §7.4). Adapters may
    * log or ignore it; it never changes the query.
    */

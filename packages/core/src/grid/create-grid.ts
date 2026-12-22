@@ -4,9 +4,10 @@
  * data reset and owns the lifecycle (INV-2). Modules read the adapter only through `ctx`, so the
  * in-place `setAdapter` swap (D-4) stays correct.
  */
+import type { Adapter } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
+import type { ColumnDef } from "../columns/column-def";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
-import { processColumnFilters } from "../filtering/column-filter-process";
 import {
   createGroupTreeController,
   type GroupTreeController,
@@ -31,7 +32,12 @@ import { resolveBlockCachePolicy } from "../fetch/block-cache";
 import { attachedInteractionOf } from "../interaction/open-row";
 import { attachedEditSeamsOf } from "../editing/edit-seams";
 import { createApplyState } from "../query/apply-state";
-import { createQueryController, type ViewQueryState } from "../query/query-controller";
+import { createQueryController, DEFAULT_FILTER_DEBOUNCE_MS } from "../query/query-controller";
+import {
+  noQuerySurfaceApi,
+  type QuerySurface,
+  type QuerySurfaceApi,
+} from "../query/query-surface-model";
 import { extractStateRefs } from "../query/state-refs";
 import { createColumnValues, visibleColumnCount } from "../values/column-values";
 import { createLiveController } from "../live/live-controller";
@@ -51,7 +57,7 @@ import {
 } from "../virtualizer/viewport-controller";
 import { noViewStateApi } from "../view-state/view-state-model";
 import { createLifecycleMachine, lifecycleErr } from "../lifecycle/lifecycle";
-import { GridConfigError } from "./grid-config-error";
+import { GridConfigError, valueOrThrow } from "./grid-config-error";
 
 export { GridConfigError } from "./grid-config-error";
 
@@ -83,27 +89,14 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const { retained: appRetained, ...blockCacheOverrides } = options.blockCache ?? {};
   // Fetch overscan: the blocks pinned around the visible rows cover `prefetchRows` (the DOM
   // overscan stays `overscanRows`).
-  const blockPolicyResult = resolveBlockCachePolicy({
-    overscanRows: prefetchRows,
-    ...blockCacheOverrides,
-  });
-  if (!blockPolicyResult.ok) throw new GridConfigError(blockPolicyResult.error);
-  const blockPolicy = blockPolicyResult.value;
+  const blockPolicy = valueOrThrow(
+    resolveBlockCachePolicy({
+      overscanRows: prefetchRows,
+      ...blockCacheOverrides,
+    }),
+  );
   const scheduler = options.scheduler ?? createDefaultScheduler();
   const initialState = options.initialState ? migrateGridState(options.initialState) : undefined;
-
-  const initialGroupValidation = validateGroupBy(
-    initialState?.groupBy,
-    adapter.columns,
-    capabilities.grouping,
-  );
-  if (!initialGroupValidation.ok) throw new GridConfigError(initialGroupValidation.error);
-  const initialAggValidation = validateAggregations(
-    initialState?.aggregations,
-    adapter.columns,
-    capabilities.aggregations,
-  );
-  if (!initialAggValidation.ok) throw new GridConfigError(initialAggValidation.error);
 
   // ─── Lifecycle state (INV-2) ──────────────────────────────────────────────────
   // `destroyed`/`started` mirror the machine for the hot paths: `started` is true only while running.
@@ -118,45 +111,63 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const ctx: GridContext<TRow> = {
     adapter: () => adapter,
     capabilities: () => capabilities,
+    schema: (loaded) => schemaOf(adapter, loaded),
     getRowId,
     scheduler,
     diagnostics,
     events,
     isLive: () => started && !destroyed,
   };
+  /** The columns of an adapter, with the computed columns of the query surface. */
+  const schemaOf = (from: Adapter<TRow>, loaded?: boolean): readonly ColumnDef<TRow>[] =>
+    surface?.schemaFor(from, loaded) ?? from.columns;
+  const surface: QuerySurface<TRow> | undefined = options.querySurface?.create(ctx, () => ({
+    api,
+    columns,
+    options,
+    query,
+    store,
+  }));
+
+  valueOrThrow(validateGroupBy(initialState?.groupBy, ctx.schema(), capabilities.grouping));
+  valueOrThrow(
+    validateAggregations(initialState?.aggregations, ctx.schema(), capabilities.aggregations),
+  );
+
   const queryTasks = createTaskScope(scheduler);
   const fetchTasks = createTaskScope(scheduler);
   const viewportTasks = createTaskScope(scheduler);
   const selectionTasks = createTaskScope(scheduler);
 
   // ─── Modules ──────────────────────────────────────────────────────────────────
-  const columnsResult = createColumnValues<TRow>({
-    ctx,
-    overlays: options.columns ?? [],
-    initialState,
-    initialStateRefs: extractStateRefs(initialState),
-    locale: options.locale ?? "en-US",
-    messages: options.messages ?? {},
-    store: {
-      update: (updater) => store.update(updater),
-      mutate: (mutator) => store.mutate(mutator),
-      notifyAllCells: () => store.notifyAllCells(),
-      notifyAllRows: () => store.notifyAllRows(),
-    },
-    row: (rowId) => projection.row(rowId),
-    isDestroyed,
-    stateRefs: () => extractStateRefs(api.getState()),
-  });
-  if (!columnsResult.ok) throw new GridConfigError(columnsResult.error);
-  const columns = columnsResult.value;
+  const columns = valueOrThrow(
+    createColumnValues<TRow>({
+      ctx,
+      overlays: options.columns ?? [],
+      initialState,
+      initialStateRefs: extractStateRefs(initialState),
+      locale: options.locale ?? "en-US",
+      messages: options.messages ?? {},
+      store: {
+        update: (updater) => store.update(updater),
+        mutate: (mutator) => store.mutate(mutator),
+        notifyAllCells: () => store.notifyAllCells(),
+        notifyAllRows: () => store.notifyAllRows(),
+      },
+      row: (rowId) => projection.row(rowId),
+      isDestroyed,
+      stateRefs: () => extractStateRefs(api.getState()),
+    }),
+  );
 
   let cancelOwedFrame: (() => void) | undefined;
   const query = createQueryController<TRow>({
     ctx,
     columns,
+    surface,
     tasks: queryTasks,
     initialState,
-    filterDebounceMs: options.filterDebounceMs ?? 150,
+    filterDebounceMs: options.filterDebounceMs ?? DEFAULT_FILTER_DEBOUNCE_MS,
     store: { update: (updater) => store.update(updater) },
     fetch: { noteReason: (r) => fetch.noteReason(r), demand: (r) => fetch.demand(r) },
     selection: { onQueryCommitted: (c) => selection.onQueryCommitted(c) },
@@ -356,6 +367,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     projection,
     tasks: selectionTasks,
     guard: (operation) => ensureNotDestroyed() ?? ensureRunning(operation),
+    scopeError: () => surface?.scopeError(query.desired()),
     isDestroyed,
   });
   selection.init(initialState?.selection ?? EMPTY_SELECTION_STATE, query.lostFilters());
@@ -489,6 +501,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     diagnostics: diagnostics.api,
     events: gridEventObservables(events),
     ...query.api,
+    ...(surface?.api ?? (noQuerySurfaceApi as QuerySurfaceApi<TRow>)),
     ...groupTree.api,
     ...(childRows?.api ?? noChildRowsApi(ctx)),
     ...applyState.api,
@@ -527,26 +540,27 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       query.flush();
       const nextCapabilities = next.capabilities;
       const committed = query.committed();
+      const nextSchema = schemaOf(next);
       // Validate the current view state against the new schema before touching anything, so an
       // incompatible adapter leaves the grid exactly as it was (D-4).
       const groupValidation = validateGroupBy(
         committed.groupBy,
-        next.columns,
+        nextSchema,
         nextCapabilities.grouping,
       );
       if (!groupValidation.ok) return err(groupValidation.error);
       const aggValidation = validateAggregations(
         committed.aggregations,
-        next.columns,
+        nextSchema,
         nextCapabilities.aggregations,
       );
       if (!aggValidation.ok) return err(aggValidation.error);
-      const renormalized = columns.normalizeFor(next.columns);
+      const renormalized = columns.normalizeFor(nextSchema);
       if (!renormalized.ok) return err(renormalized.error);
       const nextNormalized = renormalized.value;
       // Every query reference (sort/filter/group/aggregation) must resolve in the new schema.
       const nextIds = new Set<string>(nextNormalized.map((column) => column.id));
-      for (const column of next.columns) {
+      for (const column of nextSchema) {
         if ("field" in column && typeof column.field === "string") nextIds.add(column.field);
       }
       const refs = extractStateRefs(api.getState());
@@ -558,21 +572,17 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
           gridError("validation", `setAdapter: the new schema has no column "${missing}".`),
         );
       }
-      const nextFilters = processColumnFilters({
-        columnFilters: query.columnFilters(),
-        programmaticFilter: query.programmaticFilter(),
-        columns: nextNormalized,
-        capabilities: nextCapabilities,
-      });
-      if (!nextFilters.ok) return err(nextFilters.error);
       const nextLayout = columns.layout(columns.columnsState(), nextNormalized);
       if (visibleColumnCount(nextLayout) === 0) {
         return err(gridError("validation", "At least one column must remain visible."));
       }
-      const nextViewQuery: ViewQueryState<TRow> = { ...committed };
-      if (nextFilters.value.filter !== undefined) nextViewQuery.filter = nextFilters.value.filter;
-      else delete nextViewQuery.filter;
-      const nextKey = query.computeKey(nextViewQuery);
+      const nextQuery = query.prepare(
+        { programmaticFilter: query.programmaticFilter(), columnFilters: query.columnFilters() },
+        committed,
+        { adapter: next, columns: nextNormalized },
+      );
+      if (!nextQuery.ok) return nextQuery;
+      const nextKey = query.computeKey(nextQuery.value.viewQuery);
       if (!nextKey.ok) return err(nextKey.error);
 
       // Commit: stop everything bound to the old adapter, then swap.
@@ -583,13 +593,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       capabilities = nextCapabilities;
       fetch.swapAdapter(nextCapabilities);
       columns.commit(nextNormalized);
-      query.assign({
-        programmaticFilter: query.programmaticFilter(),
-        columnFilters: nextFilters.value.columnFilters,
-        viewQuery: nextViewQuery,
-      });
+      query.assign(nextQuery.value);
       resetData("adapter-swap");
-      query.emitColumnFilterWarnings(nextFilters.value.warnings);
+      query.emitColumnFilterWarnings(nextQuery.value.warnings);
       const columnFilters = query.columnFilters();
       store.update((s) => {
         const nextSnapshot: GridSnapshot<TRow> = {
@@ -624,6 +630,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const guard = ensureNotDestroyed() ?? ensureRunning("refresh");
       if (guard) return guard;
       const mode = opts?.mode ?? "revalidate";
+      // A search that still waits goes along: one request, for the rows that were asked for last.
+      query.flush();
       if (opts?.selection === "clear") api.clearSelection();
       selection.countsStale();
       fetch.refresh(mode);

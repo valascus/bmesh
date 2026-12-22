@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "note": "Per-phase gzip allowance on the consumer bundle (R-NFR-07, council v2-budgets r2 to r6). A phase landing moves perf/bundle-baseline.json by at most its allowance on (a) and (b), and its allowance then drops to 0; every other PR is held to baseline + 2%, and never above the ceiling: 109.9 KB on (a) and 55.1 KB on (b), measured size plus unspent allowances. The baseline was recorded on 2026-12-22 at 98.7 and 53.4 (r6, W4). P5 lands at what it measures, then P7-a. P8-c has 0 on (a) until a saving of at least 0.6 lands (r6, W3). What is not built yet adds nothing net, or comes to the council before it is built (r5, V5). A correctness fix that does not fit gets a quick decision of the council, never a weaker fix. Changing a value is a council item, not an edit to pass a build.",
+  "note": "Per-phase gzip allowance on the consumer bundle (R-NFR-07, council v2-budgets r2 to r6). A phase landing moves perf/bundle-baseline.json by at most its allowance on (a) and (b), and its allowance then drops to 0; every other PR is held to baseline + 2%, and never above the ceiling. P5 and P7-a have landed. Council r7: P8-c lands if (a) stays at or under the cap of 110 KB, which is the ceiling for this one landing; after it (a) has no reserve, and every later change that adds to it brings a saving in the same landing. What is not built yet adds nothing net, or comes to the council before it is built (r5, V5). A correctness fix that does not fit gets a quick decision of the council, never a weaker fix. Changing a value is a council item, not an edit to pass a build.",
   "units": "bytes, gzip level 9",
   "caps": {
     "bCoreOnlyGzipBytes": 61440,
@@ -33,12 +33,13 @@
       "scope": "@bmesh/adapter-server, own cap, opt-in import"
     },
     "P7": {
-      "aTypicalGzipBytes": 717,
-      "bCoreOnlyGzipBytes": 717,
-      "scope": "query surface; the optional totals UI is an opt-in import"
+      "aTypicalGzipBytes": 0,
+      "bCoreOnlyGzipBytes": 0,
+      "scope": "query surface; the optional totals UI is an opt-in import",
+      "status": "spent"
     },
     "P8": {
-      "aTypicalGzipBytes": 0,
+      "aTypicalGzipBytes": 614,
       "bCoreOnlyGzipBytes": 614,
       "scope": "deferred live updates (hooks in fetching); the rest are opt-in imports, a flat grid does not grow"
     },
@@ -49,7 +50,7 @@
     }
   },
   "ceiling": {
-    "aTypicalGzipBytes": 112538,
+    "aTypicalGzipBytes": 112640,
     "bCoreOnlyGzipBytes": 56422
   }
 }

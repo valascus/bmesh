@@ -9,7 +9,6 @@ import { definedProps } from "../grid/internal/defined-props";
 import { viewFacets } from "./view-facets";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
-import { processColumnFilters } from "../filtering/column-filter-process";
 import type { ApplyStateOptions, GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import {
@@ -79,13 +78,13 @@ export const createApplyState = <TRow>(
   const validateApplyState = (state: SavedGridState<TRow>): AdapterResult<void> => {
     const groupValidation = validateGroupBy(
       state.groupBy,
-      ctx.adapter().columns,
+      ctx.schema(),
       ctx.capabilities().grouping,
     );
     if (!groupValidation.ok) return groupValidation;
     const aggregationValidation = validateAggregations(
       state.aggregations,
-      ctx.adapter().columns,
+      ctx.schema(),
       ctx.capabilities().aggregations,
     );
     if (!aggregationValidation.ok) return aggregationValidation;
@@ -94,7 +93,7 @@ export const createApplyState = <TRow>(
     // (`selection.change` below). `setSelection` remains a hard validation
     // reject because it is programmatic misuse.
     const refs = extractStateRefs(state);
-    const verify = columns.normalizeFor(ctx.adapter().columns, refs);
+    const verify = columns.normalizeFor(ctx.schema(), refs);
     if (!verify.ok) return err(verify.error);
     const known = columns.knownIds();
     const unknown = (id: string): AdapterResult<void> =>
@@ -212,13 +211,13 @@ export const createApplyState = <TRow>(
     }
     const v = validateApplyState(effectiveState);
     if (!v.ok) return v;
-    const processed = processColumnFilters({
-      columnFilters: effectiveState.columnFilters,
-      programmaticFilter: effectiveState.filter,
-      columns: columns.columns(),
-      capabilities: ctx.capabilities(),
-    });
-    if (!processed.ok) return processed;
+    // The slots, search and params are not part of a state: they stay as they are.
+    const prepared = query.prepare(
+      { programmaticFilter: effectiveState.filter, columnFilters: effectiveState.columnFilters },
+      viewFacets(effectiveState),
+      { hidden: effectiveState.columns.hidden },
+    );
+    if (!prepared.ok) return prepared;
     // A patch without `selection` is a query change like any other: the policy decides.
     const saved =
       effectiveState.selection === undefined ||
@@ -232,12 +231,8 @@ export const createApplyState = <TRow>(
     const previousExpandedDetail = projection.expandedDetail();
     const previousColumns = columns.columnsState();
     columns.setColumnsState(effectiveState.columns);
-    const commit = query.assign({
-      programmaticFilter: effectiveState.filter,
-      columnFilters: processed.value.columnFilters,
-      viewQuery: viewFacets({ ...effectiveState, filter: processed.value.filter }),
-    });
-    const nextColumnFilters: ColumnFiltersState | undefined = processed.value.columnFilters;
+    const commit = query.assign(prepared.value);
+    const nextColumnFilters: ColumnFiltersState | undefined = prepared.value.columnFilters;
     const previousExpansion = groupTree.assign({
       expandedGroups: groupClausesEqual(previousGroupBy, query.committed().groupBy)
         ? [...effectiveState.expandedGroups]
@@ -257,7 +252,7 @@ export const createApplyState = <TRow>(
     const announceSelection = selection.change(
       commit.facets,
       saved?.value,
-      processed.value.warnings.length > 0,
+      prepared.value.warnings.length > 0,
     );
     store.update((s) => {
       const next: GridSnapshot<TRow> = {
@@ -273,7 +268,7 @@ export const createApplyState = <TRow>(
       }
       return next;
     });
-    query.emitColumnFilterWarnings(processed.value.warnings);
+    query.emitColumnFilterWarnings(prepared.value.warnings);
     if (stateChangesViewQuery) deps.fetch.demand();
     columns.emitChange(previousColumns, "api");
     if (!sortClausesEqual(previousSort, query.committed().sort)) {

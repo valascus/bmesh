@@ -1,4 +1,4 @@
-import type { GridError } from "../adapter/errors";
+import type { AdapterResult, GridError } from "../adapter/errors";
 
 /** Thrown by `createGrid` for invalid options or an invalid initial state. */
 export class GridConfigError extends Error {
@@ -9,3 +9,9 @@ export class GridConfigError extends Error {
     this.gridError = gridError_;
   }
 }
+
+/** The value of a result that a grid cannot be made without. */
+export const valueOrThrow = <T>(result: AdapterResult<T>): T => {
+  if (!result.ok) throw new GridConfigError(result.error);
+  return result.value;
+};
