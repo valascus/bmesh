@@ -12,7 +12,7 @@ Finance queued "hundreds of loads": exact-gap ranges issued a small request almo
 - Keep-alive is one block of hysteresis. Requests whose blocks all leave window + prefetch + keep-alive are aborted; requests still queued are dropped without taking a slot.
 - Fling: above 2,000 rows/s nothing is fetched until the velocity, measured from scroll deltas, decays to 0 after `settleMs` (80) without a scroll event. One settle timer per grid, cleared on `stop`/`destroy`.
 - Every response is applied only if its block is still `loading` at the request's epoch under the current key (INV-3). A refresh, a query change, a stop or an adapter swap bumps the epoch; late responses are `stale-dropped`.
-- **D-P3-1.** The pure block cache owns block state for flat random-access views. Each ready block is also committed as one aligned entry of `grid/row-cache.ts`, which the projection, live patches and the patch map still read. Grouped root fetches (P4) and incremental/cursor views keep the P1 planner until then.
+- **D-P3-1 (closed 2026-12-22).** The block cache is the only store of flat rows, for offset, cursor and no-count views; grouped views use the same cache per group. The row cache and the range planner of P1 are deleted. Cursor views and lists without a count follow D-P3-21 and D-P3-22 of the P3 plan; the order of patches and answers is D-P3-23.
 
 ## Decision 2 (D-8): one app-owned request scheduler; transport is separate
 
@@ -29,7 +29,7 @@ Finance queued "hundreds of loads": exact-gap ranges issued a small request almo
 - `reset` clears the current key's cache and scrolls to the top (`{ kind: "refresh", mode: "reset" }`).
 - `selection: "clear"` clears the selection (finance's hard refresh). Expansion is always preserved (INV-19).
 - `refetch()` stays as a `@deprecated` alias of `refresh({ mode: "reset" })`.
-- **D-P3-6.** Views outside the block cache (grouped until P4, incremental/cursor) still reset on `revalidate`: their rows are cleared and refetched with the `revalidate` reason. P4 moves group scopes onto blocks, which gives them E-25 ("30 expanded groups: the window first, the rest on re-entry").
+- **D-P3-6 (closed 2026-12-22).** `revalidate` and `invalidate` keep the rows of every view. In a cursor view the pages up to the window are read again, because old cursors point into moved rows.
 - **D-P3-7.** `refresh` and `retry` return `AdapterResult<void>` synchronously, like `refetch` and `invalidate` before them, not the `Promise` of the master plan's §7.14 sketch. Completion is observable through `queryState` and `onDataSettled` (P8). Making them async would change `refetch`'s existing signature.
 
 ## Decision 4 (D-28): error model and scoping

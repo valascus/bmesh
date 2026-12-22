@@ -42,8 +42,23 @@ block still holds. The row is shown where it landed last, and the other block is
 `refetch()` is deprecated: it is an alias of `refresh({ mode: "reset" })`.
 
 Grouped views keep their rows too: the group list and the open groups in the window are refetched
-first, other open groups when they are scrolled back into view. Flat cursor views are not on the
-block cache, so for them `revalidate` still clears the rows (D-P3-6).
+first, other open groups when they are scrolled back into view. So do cursor views, flat or
+grouped: old cursors would page through moved rows, so the pages up to the window are read again in
+order, and the new rows replace the old ones as they arrive.
+
+`stop()` ends the live subscription. When an adapter has `subscribe`, the next `start()` keeps the
+rows on screen and reads the window again, because patches may have been missed.
+
+## Live patches and answers on their way
+
+A `cell-update` or `row-update` that arrives while a request is being answered is not lost: it is
+applied to the loaded row now and to the answer when it lands. An insert, delete or move edits the
+loaded rows at once and the blocks it moved are read again. An older answer never takes back a count
+that a later request or patch has told.
+
+Send patches in the order of the changes they announce. `index`, `fromIndex` and `toIndex` are
+positions in the view the grid shows. If the adapter computed them for an earlier sort, filter or
+grouping, call `onInvalidate` instead.
 
 ## Errors are scoped to blocks
 
