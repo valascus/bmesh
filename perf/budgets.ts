@@ -178,11 +178,18 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
   },
   {
     id: "PF-GROUP",
-    metric: "Group toggle with cached children",
-    budget: "<= 16 ms",
-    unit: "ms",
-    limits: { ms: 16 },
-    regressionKey: "ms",
+    metric: "Group expand and collapse with cached children: script + style + layout",
+    budget:
+      "children are groups: <= 16 ms; children are data rows: <= 2x the browser's floor for the same cells, same run; no cell of the visible window left out (council r4; median of 3 runs on an idle machine)",
+    unit: "mixed",
+    limits: {
+      groupsExpandWorkMs: 16,
+      groupsCollapseWorkMs: 16,
+      rowsExpandOverFloor: 2,
+      rowsCollapseOverFloor: 2,
+      cellsLeftOut: 0,
+    },
+    regressionKey: null,
     measuredBy: ["T-PF-09"],
     gatePhase: "P4",
     gating: false,
