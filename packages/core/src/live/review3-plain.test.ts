@@ -153,7 +153,7 @@ describe("random changes: the screen is the adapter's, and what was asked", () =
         const other = view.startsWith("two") ? gridOn(adapter, clock, options) : undefined;
         if (view === "sorted") grid.setSort([{ field: "v", direction: "asc" }]);
         if (view === "filtered") {
-          grid.setFilter({ kind: "comparison", field: "v", op: "gt", value: 0.3 } as never);
+          grid.setFilter({ kind: "predicate", predicate: { field: "v", type: "number", op: "gt", value: 0.3 } } as never);
         }
         other?.setSort([{ field: "v", direction: "asc" }]);
         const list = () =>
