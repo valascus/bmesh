@@ -303,18 +303,20 @@ const readGaps = async <TRow>(
     const ids = groups
       ? got.map((item) => childOf(group, item as GroupRow<TRow>).pathKey)
       : (got as string[]);
-    const start = (place(before) ?? from - 1) + 1;
+    const isElsewhere = (id: string): boolean => {
+      const at = slotOf(id);
+      if (!at) return false;
+      const isOutside =
+        at.offset <= (place(before) ?? -1) || at.offset >= (place(after) ?? Infinity);
+      return at.scope !== scope || isOutside;
+    };
     const inside = ids.slice(head, after === undefined ? undefined : head + count);
     usable &&=
       (before === undefined || ids[0] === before) &&
       (after === undefined || ids[head + count] === after) &&
       (gap.size === undefined || inside.length <= size) &&
       new Set(inside).size === inside.length &&
-      (groups ||
-        inside.every((id, i) => {
-          const at = slotOf(id);
-          return !run.heard.get(id) && (!at || (at.scope === scope && at.offset === start + i));
-        }));
+      (groups || inside.every((id) => !run.heard.get(id) && !isElsewhere(id)));
     return got.slice(head, head + inside.length);
   };
 
