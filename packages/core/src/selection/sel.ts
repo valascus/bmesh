@@ -793,7 +793,7 @@ export const deserialize = <TRow>(
           path: decodePathKey(key),
           mode: mode(rule.mode),
           count: must(rows, rows === null || typeof rows === "number"),
-          dataVersion: must(dataVersion, typeof dataVersion === "number"),
+          dataVersion,
         },
       ];
     });

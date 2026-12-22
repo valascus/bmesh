@@ -419,7 +419,7 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     readonly signal: AbortSignal;
   }): Promise<AdapterResult<SelectionSummary>> {
     const { filter, signal } = req;
-    const rows = this.#matching(filter.kind === "expr" ? filter.expr : filter, signal);
+    const rows = this.#matching({ filter: filter.kind === "expr" ? filter.expr : filter }, signal);
     if (!rows.ok) return rows;
     return ok({
       count: rows.value.length,
@@ -439,25 +439,20 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
   }): Promise<AdapterResult<ReadonlySet<string>>> {
     const { filter, search } = req.query;
     const idIn: FilterExpr<TRow> = { kind: "id-in", ids: req.ids };
+    const children = filter ? [idIn, filter] : [idIn];
     const rows = this.#matching(
-      filter ? { kind: "and", children: [idIn, filter] } : idIn,
+      { filter: { kind: "and", children }, ...(search && { search }) },
       req.signal,
-      search,
     );
     return rows.ok ? ok(new Set(rows.value.map(this.#getRowId))) : rows;
   }
 
   #matching(
-    filter: FilterExpr<TRow>,
+    query: Omit<Query<TRow>, "range">,
     signal: AbortSignal,
-    search?: SearchSpec,
   ): AdapterResult<readonly TRow[]> {
     if (signal.aborted) return err(gridError("aborted", "The query was aborted."));
-    const view = this.#materialize({
-      range: this.#fullRange(),
-      filter,
-      ...(search && { search }),
-    });
+    const view = this.#materialize({ range: this.#fullRange(), ...query });
     return view.ok ? ok(view.value.rows) : view;
   }
 

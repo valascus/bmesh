@@ -234,12 +234,8 @@ const readOnceValues = <TRow>(options: UseGridApiOptions<TRow>): ReadonlyMap<str
 const syncChannelOptions = <TRow>(api: GridApi<TRow>, options: UseGridApiOptions<TRow>): void => {
   const channel = gridOptionsOf(api);
   const { selectionPolicy } = options;
-  if (
-    selectionPolicy !== undefined &&
-    structuralKey(selectionPolicy) !== structuralKey(channel.get("selectionPolicy"))
-  ) {
-    api.setSelectionPolicy({ ...defaultSelectionPolicy, ...selectionPolicy });
-  }
+  // Sets a value that the next query change reads: nothing is published, so nothing is compared.
+  if (selectionPolicy) api.setSelectionPolicy({ ...defaultSelectionPolicy, ...selectionPolicy });
   for (const name of CONTROLLED_OPTIONS) channel.applyControlled(name, options[name] as never);
   const latest: Record<string, unknown> = {};
   for (const name of LATEST_REF_OPTIONS) latest[name] = options[name];

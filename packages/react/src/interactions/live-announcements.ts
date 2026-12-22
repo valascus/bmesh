@@ -114,25 +114,9 @@ export const formatCopiedCellsAnnouncement = (
   cellCount: number,
   input: AnnouncementFormatInput & { skippedRowCount?: number | undefined } = {},
 ): string => {
-  if (input.skippedRowCount !== undefined && input.skippedRowCount > 0) {
-    return message(
-      input,
-      "grid.copiedCellsWithSkipped",
-      {
-        cellCount,
-        skippedRowCount: input.skippedRowCount,
-      },
-      cellCount,
-    );
-  }
-  return message(
-    input,
-    "grid.copiedCells",
-    {
-      cellCount,
-    },
-    cellCount,
-  );
+  const { skippedRowCount = 0 } = input;
+  const key = skippedRowCount > 0 ? "grid.copiedCellsWithSkipped" : "grid.copiedCells";
+  return message(input, key, { cellCount, skippedRowCount }, cellCount);
 };
 
 export const formatBlockedCopyAnnouncement = (input: AnnouncementFormatInput = {}): string =>
@@ -175,13 +159,10 @@ export const formatLiveAnnouncement = <TRow>(
     case "bulkActionRun":
       // For "none" precision (count unknown) we cannot honestly say "0 rows", so announce a
       // count-less variant instead.
-      if (announcement.rowCount === undefined) {
-        return message(input, "grid.bulkActionRunNoCount", { label: announcement.label });
-      }
       return message(
         input,
-        "grid.bulkActionRun",
-        { label: announcement.label, rowCount: announcement.rowCount },
+        announcement.rowCount === undefined ? "grid.bulkActionRunNoCount" : "grid.bulkActionRun",
+        { label: announcement.label, rowCount: announcement.rowCount ?? 0 },
         announcement.rowCount,
       );
   }

@@ -255,6 +255,7 @@ const createSelectionStore = <TRow>(
     );
   };
   const resolvePaths = async (signal: AbortSignal): Promise<void> => {
+    if (!store.getSnapshot().selectionResolving) return;
     const adapter = ctx.adapter();
     let ids = unplaced();
     while (ids.length > 0) {
@@ -305,7 +306,7 @@ const createSelectionStore = <TRow>(
       const { signal } = requests;
       if (!ctx.isLive() || asking === signal) return;
       asking = signal;
-      if (store.getSnapshot().selectionResolving) await resolvePaths(signal);
+      await resolvePaths(signal);
       if (!signal.aborted) await readCount(signal);
       if (asking === signal) asking = undefined;
     });
@@ -362,14 +363,15 @@ const createSelectionStore = <TRow>(
     err(gridError("lifecycle", "Grid has been destroyed."));
   const invalid = (message: string): AdapterResult<never> => err(gridError("validation", message));
 
-  /** Under the committed scope, with the paths the grid knows. */
+  /** Under the committed scope, with the paths the grid knows, and without lines. */
   const rehome = (s: Selection<TRow>): Selection<TRow> => {
     const groupBy = groupByNow();
     const all = regrouped(s, groupBy);
-    const paths = [...s.include, ...s.exclude].flatMap(([id, path]) =>
+    const include = new Map([...s.include].filter(([id]) => isRow(id)));
+    const paths = [...include, ...s.exclude].flatMap(([id, path]) =>
       path === null || all ? [[id, pathOf(id)] as const] : [],
     );
-    return repathIds({ ...s, scope: scopeNow(), groupBy }, new Map(paths));
+    return repathIds({ ...s, include, scope: scopeNow(), groupBy }, new Map(paths));
   };
 
   /** A saved selection under the committed query; `cleared` when it could not be kept. */
@@ -424,17 +426,11 @@ const createSelectionStore = <TRow>(
     noteGroups(scope, groups) {
       if (fetch.isOutdated() || regrown) return;
       if (scope === ROOT_PATH_KEY) rootStale = false;
-      const { rules } = get();
-      amend(
-        refreshCounts(
-          get(),
-          groups.flatMap((pathKey) =>
-            rules.has(pathKey)
-              ? [{ pathKey, ...groupTree.tree().countsOf(pathKey)!, dataVersion: version }]
-              : [],
-          ),
-        ),
-      );
+      const nodes = groups.map((pathKey) => {
+        const { rowCount } = groupTree.tree().countsOf(pathKey)!;
+        return { pathKey, rowCount, dataVersion: version };
+      });
+      amend(refreshCounts(get(), nodes));
       ask();
     },
     notePatch(patch) {
@@ -488,7 +484,6 @@ const createSelectionStore = <TRow>(
       if (changed) store.mutate((s) => void (s.selection = selection));
       else amend(selection);
       if (scoped) outdate();
-      const moved = regrouped(previous);
       restartRequests();
       return () => {
         retain();
@@ -497,10 +492,7 @@ const createSelectionStore = <TRow>(
           events.selectionChange.emit({ selection, previousSelection: previous, source });
         }
         if (narrowed && !restored) events.selectionNarrowed.emit({ dropped });
-        // An id that did not resolve is not asked for again before the grouping changes.
-        const { selectionResolving } = store.getSnapshot();
-        if (restored || moved || selectionResolving) placeAll();
-        else ask();
+        placeAll();
       };
     },
     exportPayload() {
@@ -546,8 +538,7 @@ const createSelectionStore = <TRow>(
             return invalid("The selection must be described under the active filter and groupBy.");
           }
         }
-        const lines = [...next.include.keys()].filter((id) => !isRow(id));
-        write(rehome(lines.length > 0 ? removeIds(next, lines) : next), "api");
+        write(rehome(next), "api");
         placeAll();
         return ok(undefined);
       },
