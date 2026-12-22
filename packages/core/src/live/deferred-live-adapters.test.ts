@@ -649,9 +649,9 @@ describe("T-LV-50 rules of the deferred live mode that have a test of their own"
     g.grid.destroy();
   });
 
-  it("an apply reads the rows again when the pinned totals of the server are others", async () => {
+  it("an apply reads the rows again when a page told of other pinned totals", async () => {
     const clock = new Clock();
-    let rows = Array.from({ length: 100 }, (_, i) => ({ id: `r${i}`, n: 1 }));
+    let rows = Array.from({ length: 2_000 }, (_, i) => ({ id: `r${i}`, n: 1 }));
     const adapter = new InMemoryAdapter({
       rows,
       columns: [{ id: "n", field: "n", type: "number" }],
@@ -677,15 +677,30 @@ describe("T-LV-50 rules of the deferred live mode that have a test of their own"
     });
     await clock.run(1_000);
     const total = () => (grid.getSnapshot().pinnedBottom?.[0] as { n: number } | undefined)?.n;
-    expect(total()).toBe(100);
+    expect(total()).toBe(2_000);
     rows = rows.map((r) => (r.id === "r2" ? { ...r, n: 11 } : r));
     adapter.setData(rows);
-    grid.setViewport({ scrollTop: 60 * ROW });
+    grid.setViewport({ scrollTop: 1_500 * ROW });
     await clock.run(1_000);
-    expect(total()).toBe(100); // as the rows on screen
+    expect(total()).toBe(2_000); // as the rows on screen
     void grid.applyPending();
     await clock.run(1_000);
-    expect(total()).toBe(110);
+    expect(total()).toBe(2_010);
     grid.destroy();
+  });
+
+  it("an apply keeps the row that has the focus, also in a block that a refresh did not read", async () => {
+    const g = await paged(400, { maxPage: 20 });
+    g.grid.focusCell("r5", "v");
+    await g.scroll(300);
+    g.grid.refresh(); // reads the rows around 300; those around r5 are older ones now
+    await g.clock.run(1_000);
+    g.server.emit([insert(g, "a", 305.5)]);
+    void g.grid.applyPending();
+    await g.clock.run(50);
+    expect(g.grid.getRow("r5")).toBeDefined();
+    await g.clock.run(1_000);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
   });
 });
