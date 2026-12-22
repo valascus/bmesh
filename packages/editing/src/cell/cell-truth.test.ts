@@ -741,6 +741,33 @@ describe("another adapter", () => {
   });
 });
 
+it("T-ED-07 another adapter that is still loading when the save of the last one is answered", async () => {
+  const h = await mountCells({ rows: 3 });
+  save(h, "r0", "amount", "6");
+  h.holdReads = true;
+  h.api.setAdapter(h.nextAdapter());
+  h.scheduler.tick();
+  await flush();
+  h.reads[0]!.read(); // the server reads the row before it has the value
+  h.saves[0]!.answer(h.saves[0]!.handle());
+  await h.settle();
+  h.holdReads = false;
+  for (const read of h.reads.slice()) read.answer();
+  await h.settle();
+  honest(h, "r0", "amount");
+  expect(h.session.getEditing()).toEqual([]);
+
+  // Other data, without that row: nothing is left over.
+  const other = await mountCells({ rows: 3 });
+  save(other, "r0", "amount", "6");
+  other.server.rows = other.server.rows.slice(1);
+  other.api.setAdapter(other.nextAdapter());
+  await other.settle();
+  other.saves[0]!.answer(undefined);
+  await other.settle();
+  expect(other.session.getView()).toMatchObject({ marks: [], hidden: [] });
+});
+
 describe("patches that wait for the editor", () => {
   const ids = (h: H): readonly string[] => h.api.getSnapshot().rowIdByIndex;
   const move = (h: H, from: number, to: number): LivePatch<Item> => {

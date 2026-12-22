@@ -512,7 +512,8 @@ export const createEditSession = <TRow>(
     rowId: string,
     column: NormalizedColumn<TRow>,
     rules: CellEditor<TRow>,
-    row: TRow,
+    row: TRow | undefined,
+    label = row === undefined ? column.id : labelOf(column, row),
   ): Cell<TRow> => {
     const key = keyOf(rowId, column.id);
     let cell = cells.get(key);
@@ -525,7 +526,7 @@ export const createEditSession = <TRow>(
         columnId: column.id,
         column,
         rules,
-        label: labelOf(column, row),
+        label,
         release() {
           off();
           untrack();
@@ -665,15 +666,25 @@ export const createEditSession = <TRow>(
         const reads = rowIds.map(async (id) => {
           const startedAt = ledger.tick();
           let row: TRow | undefined;
+          let isAnswered = true;
           try {
             row = await (options.readRow?.(id) ?? channel.readRow(id, api.getRowId));
           } catch {
-            row = undefined;
+            isAnswered = false;
           }
           if (from !== generation) return;
-          if (row !== undefined) rowKnown(id, row, startedAt, true);
-          // The row is gone, or cannot be read alone. The next answer that has it ends the doubt.
-          else if (cellsOf(id).some((cell) => cell.doubt !== undefined)) isRefreshNeeded = true;
+          if (row !== undefined) {
+            rowKnown(id, row, startedAt, true);
+            return;
+          }
+          for (const cell of cellsOf(id)) {
+            if (cell.doubt === undefined) continue;
+            // The server has no such row and the grid shows none: nothing is left to find out.
+            if (isAnswered && !isShown(id)) {
+              cell.doubt = undefined;
+              changed(id, cell.columnId);
+            } else isRefreshNeeded = true; // The next answer that has the row ends the doubt.
+          }
         });
         void Promise.all(reads).then(() => {
           if (isRefreshNeeded && from === generation) api.refresh();
@@ -751,15 +762,16 @@ export const createEditSession = <TRow>(
    * A save of the adapter before was stored, or may have been. The new one may ask the same server,
    * and may have read the row before it had this value.
    */
-  const verify = (rowId: string, columnId: string): void => {
+  const verify = ({ rowId, columnId, label, text }: Lost): void => {
     if (api.status === "destroyed") return;
     const row = api.getRow(rowId);
     const column = columnOf(columnId);
     const rules = column && cellEditorOf(column, options.editors?.[columnId]);
-    if (row === undefined || column === undefined || rules === undefined) return;
-    const cell = cellFor(rowId, column, rules, row);
+    if (column === undefined || rules === undefined) return;
+    // The row may still be loading, asked for before the server had the value.
+    const cell = cellFor(rowId, column, rules, row, label);
     if (cell.flying !== undefined) return; // its answer tells
-    doubt(cell, rules.format(valueIn(cell, row), row, context()), undefined);
+    doubt(cell, row === undefined ? text : textIn(cell, row), undefined);
   };
 
   const fly = (cell: Cell<TRow>, commit: Commit): void => {
@@ -889,7 +901,7 @@ export const createEditSession = <TRow>(
       }
       lost.delete(entry.id);
       notify();
-      verify(rowId, columnId);
+      verify(entry);
     };
 
     const settle = (error?: { readonly reason: unknown }, answer?: TRow): void => {
@@ -1651,7 +1663,7 @@ export const createEditSession = <TRow>(
         if (entry.phase === "saving") return; // its answer is still to come
         lost.delete(id);
         notify();
-        if (entry.isUnsure) verify(entry.rowId, entry.columnId);
+        if (entry.isUnsure) verify(entry);
         return;
       }
       if (open !== undefined && keyOf(open.rowId, open.columnId) === id) session.cancel();
