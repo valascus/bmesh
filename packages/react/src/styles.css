@@ -18,6 +18,17 @@
   block-size: 100%;
 }
 
+/* Main header cells share one grid area, shifted by their inline offset, so the tallest one gives
+   the header its height (absolute cells would leave it at 0 when no column is pinned). */
+.bmesh-header-inner {
+  display: grid;
+  justify-items: start;
+}
+
+.bmesh-header-inner > .bmesh-header-cell {
+  grid-area: 1 / 1;
+}
+
 .bmesh-header-cell,
 .bmesh-cell {
   box-sizing: border-box;

@@ -70,7 +70,7 @@
 | P4      | Group tree                             | [phase-v2-04](./2026-12-21-phase-v2-04-group-tree.md)                     | ⌛ (a) landed; (b) in progress              |
 | P5      | Selection                              | [phase-v2-05](./2026-12-21-phase-v2-05-selection.md)                      | ⌛ (a) landed; (b) in progress              |
 | P7      | Query surface                          | [phase-v2-07](./2026-12-21-phase-v2-07-query-surface.md)                  | ⌛ (b0) landed                              |
-| P8      | Views, linking, live, output           | [phase-v2-08](./2026-12-21-phase-v2-08-views-linking-live-output.md)      | ⌛ (a0) landed; (b) in progress             |
+| P8      | Views, linking, live, output           | [phase-v2-08](./2026-12-21-phase-v2-08-views-linking-live-output.md)      | ⌛ (a0), (b) landed             |
 | P9      | Reference pages                        | [phase-v2-09](./2026-12-21-phase-v2-09-reference-pages.md)                | ⌛ (b0) landed                              |
 | P10–P11 | see master plan §11                    | —                                                                         | ☐                                           |
 | P12     | Editing                                | [phase-v2-12](./2026-12-21-phase-v2-12-editing.md)                        | ⌛ (p0) landed                              |
