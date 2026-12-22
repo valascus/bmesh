@@ -8,8 +8,8 @@ import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { GetRowsResult } from "../adapter/adapter";
 import type { Range } from "../adapter/query";
 import type { BlockCacheCore } from "../fetch/block-cache";
+import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import type {
-  BlockCacheView,
   GridContext,
   LiveController,
   RequestOptions,
@@ -46,7 +46,11 @@ export interface LiveState {
 
 export interface LiveApi {
   /** An error without the `live` option. Switching to `apply` applies what waits. */
-  setLiveMode(mode: LiveOptions["mode"]): AdapterResult<void>;
+  setLiveMode(
+    mode: LiveOptions["mode"],
+    /** @internal The option of a framework shell: it is the only writer from then on. */
+    byOption?: boolean,
+  ): AdapterResult<void>;
   /**
    * Says that the list is out of date when no patch does (a push message of the app). `reason` is
    * for the reader of the code; `live.reason` is `marked`.
@@ -82,7 +86,9 @@ export interface DeferredLiveDeps<TRow> {
     update(updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
   };
   readonly fetch: {
-    readonly cache: Pick<BlockCacheView<TRow>, "row">;
+    readonly blockCache: Pick<BlockCacheCore<TRow>, "blocks" | "currentKey" | "locate" | "row">;
+    hasData(): boolean;
+    totals(): { readonly known: number | undefined };
     /** The next issue number of requests and patches. */
     stamp(): number;
     refresh(mode: "revalidate", reason: FetchReason): void;
@@ -95,8 +101,7 @@ export interface DeferredLiveDeps<TRow> {
     highlight(rowIds: readonly string[], className: string): void;
     clearHighlight(className: string, rowIds: readonly string[]): void;
   };
-  /** The blocks of the view, flat or grouped. */
-  blocks(): Pick<BlockCacheCore<unknown>, "blocks" | "currentKey" | "locate">;
+  readonly groups: Pick<GroupTreeController<TRow>, "group" | "hasRoot" | "isListed" | "tree">;
 }
 
 /** A page of the list on screen, read from a server whose list is another one by now. */

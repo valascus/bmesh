@@ -469,7 +469,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     live,
     rows: projection.api,
     marks: storeApi.api,
-    blocks: () => (query.isGrouped() ? groupTree.tree().cache : fetch.blockCache),
+    groups: groupTree,
   });
   ctx.deferred = deferred;
 

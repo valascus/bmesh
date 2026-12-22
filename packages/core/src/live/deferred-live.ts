@@ -19,9 +19,10 @@
 import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type { Range } from "../adapter/query";
+import type { BlockCacheCore } from "../fetch/block-cache";
 import { isRestart } from "../fetch/flights";
 import { countOf } from "../fetch/short-page";
-import { encodePathKey } from "../group-tree/path-key";
+import { encodePathKey, ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
 import type { GroupRow } from "../grouping/group-rows";
 import { deepValueEquals } from "../grid/state-codec";
 import type { StructuralPatch } from "../grid/internal/seams";
@@ -141,6 +142,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   const { changedHighlight = DEFAULT_HIGHLIGHT, maxPending = 5_000 } = options;
   const tasks = createTaskScope(ctx.scheduler);
   let mode = options.mode;
+  let controlled = false;
 
   let waiting = nothing<TRow>();
   /** What a refresh, an `applyPending` or a newer list is reading; kept until it has landed. */
@@ -197,7 +199,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       if (patch.kind === "row-delete") to.gone.add(patch.rowId);
       if (patch.kind === "row-insert") to.gone.delete(patch.rowId);
       if (to.log.length < MAX_LOG) {
-        const row = patch.kind === "row-move" ? fetch.cache.row(patch.rowId) : undefined;
+        const row = patch.kind === "row-move" ? fetch.blockCache.row(patch.rowId) : undefined;
         to.log.push({ patch, issued, row });
       } else certain = false;
       // The positions in a grouped view are not told by a patch (ADR-0003).
@@ -271,6 +273,21 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     finish(err(gridError("aborted", "The rows are read again for another reason.")));
   };
 
+  /** The blocks of the view, flat or grouped. */
+  const blocksNow = (): Pick<BlockCacheCore<unknown>, "blocks" | "currentKey" | "locate"> =>
+    query.isGrouped() ? deps.groups.tree().cache : fetch.blockCache;
+  /** How many items the list of `scope` has on screen, when the server counts exactly. */
+  const sizeOf = (scope: string): number | undefined => {
+    if (ctx.adapter().capabilities.totalCount !== "exact") return undefined;
+    const { groups } = deps;
+    if (!query.isGrouped()) return fetch.totals().known;
+    if (scope === "root") return groups.tree().countsOf(ROOT_PATH_KEY)?.childCount ?? undefined;
+    // A group row that is out of date does not say how many children it has.
+    const group = groups.isListed(scope as PathKey) ? groups.group(scope as PathKey) : undefined;
+    const isLeaf = group?.path.length === groups.tree().getGroupBy().length;
+    return (isLeaf ? group?.rowCount : group?.childCount) ?? undefined;
+  };
+
   // ─── Pages ───────────────────────────────────────────────────────────────────
   /** The row with the values that it has in the list. What waits takes the answer's newer ones. */
   const asInList = (row: TRow, readAt: number): TRow => {
@@ -328,7 +345,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const offset = (init.block ?? 0) * blockSize;
     /** The app asked for the newest rows: they need not fit those on screen. */
     const refreshes = isRestart(init.reason) || taken !== undefined;
-    const isFresh = (): boolean => o.fresh?.() === true;
+    const isFresh = (): boolean => !(query.isGrouped() ? deps.groups.hasRoot() : fetch.hasData());
     let tries = 1;
     let at = frame;
     let readAt = 0;
@@ -381,9 +398,9 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       };
       // Without an up-to-date row on screen there is no list that it has to fit.
       const isReady = ({ state }: { readonly state: string }): boolean => state === "ready";
-      const scoped = deps.blocks().blocks(init.queryKey, scope as "root");
+      const scoped = blocksNow().blocks(init.queryKey, scope as "root");
       const reread = refreshes || !(scope === "root" ? scoped : [{ state: "ready" }]).some(isReady);
-      const known = o.known?.();
+      const known = sizeOf(scope);
       let { value } = answer;
       const count = countOf(value);
       let rows = value.kind === "flat" ? value.rows : [];
@@ -472,7 +489,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
                 ({ path }) =>
                   `\u0000group:${encodePathKey(path.map((p) => ({ field: String(p.field), value: p.key })))}`,
               );
-        const blocks = deps.blocks();
+        const blocks = blocksNow();
         const isOther = ({ block }: ReturnType<typeof blocks.locate>[number]): boolean =>
           block.state === "ready" && block.key.queryKey === queryKey;
         const short = !exact && ids.length < range.limit && value.nextCursor === undefined;
@@ -615,7 +632,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
    */
   let mended = 0;
   const mend = (): void => {
-    const blocks = deps.blocks();
+    const blocks = blocksNow();
     const queryKey = blocks.currentKey();
     const isTorn = store
       .getSnapshot()
@@ -666,7 +683,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   const fetchError = (): GridError | undefined => {
     const { queryState } = store.getSnapshot();
     if (queryState.kind === "error") return queryState.error;
-    const blocks = deps.blocks();
+    const blocks = blocksNow();
     return blocks.blocks(blocks.currentKey() ?? "").find(({ error }) => error)?.error;
   };
 
@@ -691,8 +708,13 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       highlight,
       applyPending,
       markStale: () => readAgain("marked"),
-      setLiveMode(next) {
+      setLiveMode(next, byOption = false) {
+        controlled ||= byOption;
         if (next === mode) return ok(undefined);
+        if (controlled && !byOption) {
+          const message = '"live" is controlled by the useGridApi option; change its mode there.';
+          return err({ ...gridError("validation", message), code: "controlled-option" });
+        }
         if (next === "defer") deps.live.flushNow();
         mode = next;
         publish();

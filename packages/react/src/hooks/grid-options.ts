@@ -110,7 +110,7 @@ export const structuralKey = (value: unknown): string => {
   }
 };
 
-export const controlledOptionError = (name: string): AdapterResult<void> => ({
+const controlledOptionError = (name: string): AdapterResult<void> => ({
   ok: false,
   error: {
     kind: "validation",

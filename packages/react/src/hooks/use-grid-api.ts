@@ -6,7 +6,6 @@ import {
   CONTROLLED_OPTIONS,
   LATEST_REF_OPTIONS,
   READ_ONCE_OPTIONS,
-  controlledOptionError,
   gridOptionsOf,
   hasViewportHost,
   initGridOptions,
@@ -174,15 +173,7 @@ const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> 
   // Side-effect free (INV-2): the grid is started by the layout effect, never during render.
   const { live } = channel;
   const api = createGrid<TRow>({ ...gridOptions, ...(live ? { live } : {}), enabled: false });
-  const values = initGridOptions(api, channel);
-  if (live) {
-    // While the option is supplied, its mode is the only one the setter takes.
-    const { setLiveMode } = api;
-    api.setLiveMode = (mode) =>
-      values.isControlled("live") && values.get("live")!.mode !== mode
-        ? controlledOptionError("live")
-        : setLiveMode(mode);
-  }
+  initGridOptions(api, channel);
   attachDensityLook(api); // controlled density/look -> core's density host (P2 stream d)
   if (options.initialViewState !== undefined) {
     // A created api records view state without fetching (INV-2); start() loads it.
@@ -233,7 +224,7 @@ const syncChannelOptions = <TRow>(api: GridApi<TRow>, options: UseGridApiOptions
   const latest: Record<string, unknown> = {};
   for (const name of LATEST_REF_OPTIONS) latest[name] = options[name];
   channel.setLatest(latest as never);
-  if (options.live) api.setLiveMode(options.live.mode);
+  if (options.live) api.setLiveMode(options.live.mode, true);
 };
 
 /** Applies `columns` in place unless they equal (shallowly) what the grid already has. */

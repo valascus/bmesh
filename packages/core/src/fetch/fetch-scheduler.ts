@@ -685,11 +685,7 @@ export const createFetchScheduler = <TRow>(
       landed: () => finishLanding(viewKey, reason),
       wants: "flat",
       query: (flight) => query.toQuery(rangeOf(flight)),
-      options: {
-        blockSize: bs,
-        fresh: () => !hasData(),
-        known: () => (ctx.capabilities().totalCount === "exact" ? knownTotal(viewKey) : undefined),
-      },
+      options: { blockSize: bs },
       fail(flight, error) {
         failedRuns.push({ viewKey, first: flight.first, count: flight.count });
         // INV-15: the error belongs to these blocks. A failed revalidation keeps its rows.

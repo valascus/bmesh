@@ -171,10 +171,6 @@ export interface RequestOptions<TRow> {
   readonly blockSize?: number | undefined;
   /** The number of items the range is part of, for an answer that does not say it. */
   readonly expectedCount?: number | undefined;
-  /** Nothing of the view has been answered yet. */
-  readonly fresh?: (() => boolean) | undefined;
-  /** How many items the list that the range is part of has on screen. */
-  readonly known?: (() => number | undefined) | undefined;
   /** Asks the adapter for something else than rows or groups (the children of a row). */
   readonly send?: ((signal: AbortSignal) => Promise<GetRowsResult<TRow>>) | undefined;
 }

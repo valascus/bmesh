@@ -318,14 +318,6 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
         groupPath: direct && scope !== ROOT_PATH_KEY ? groups.group(scope)!.path : undefined,
         blockSize: tree.blockSize,
         expectedCount: fromParent(scope),
-        fresh: () => !groups.hasRoot(),
-        // A group row that is out of date does not say how many children it has.
-        known: () =>
-          scope === ROOT_PATH_KEY
-            ? (tree.countsOf(scope)?.childCount ?? undefined)
-            : groups.isListed(scope)
-              ? fromParent(scope)
-              : undefined,
       },
       problem(answer) {
         if (answer.kind !== "grouped") return undefined;
