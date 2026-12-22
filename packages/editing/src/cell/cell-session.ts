@@ -95,7 +95,8 @@ export interface CreateEditSessionOptions<TRow> {
   readonly rowName?: (row: TRow) => string;
   /**
    * After a save. "hold" (default): the row stays where it is until the next sort, filter, search or
-   * refresh, unless it does not match the filter any more; in a grouped view until the editor closes.
+   * refresh, with its new value, also when it does not match the filter any more (the cell says so).
+   * In a grouped view until the editor closes: the grid reads the groups again for every change.
    * "move": the row goes to its new place, by the server's own patch or by one refresh.
    */
   readonly afterEdit?: "hold" | "move";
@@ -141,8 +142,11 @@ export type CellPhase = "draft" | "saving" | "error" | "unknown";
 export interface CellMark {
   readonly rowId: string;
   readonly columnId: string;
-  /** `saved`: the server has the value and the grid does not show it yet; needs no sign. */
-  readonly phase: CellPhase | "saved";
+  /**
+   * `saved`: the server has the value and the grid does not show it yet; needs no sign.
+   * `outside`: saved, and the row does not match the filter any more; it leaves with the next query.
+   */
+  readonly phase: CellPhase | "saved" | "outside";
   /** The value the user entered, as text. */
   readonly text: string;
   /** What a screen reader says for the cell. */
@@ -362,7 +366,9 @@ export const createEditSession = <TRow>(
   let overflow = false;
   /** "hold": rows that were edited since the query was last answered as a whole. */
   const held = new Set<string>();
-  /** Saved rows whose new place has to be asked for. */
+  /** "hold": saved rows that do not match the filter any more, and the cell that says so. */
+  const outside = new Map<string, string>();
+  /** "move": saved rows whose new place has to be asked for. */
   const toMove = new Map<string, TRow>();
   const moving = new Map<string, TRow>();
   /** The refresh for `moving` was answered; its rows are in the next publication. */
@@ -435,7 +441,8 @@ export const createEditSession = <TRow>(
   // ── Cells ──
 
   type Layer = Omit<CellMark, "rowId" | "columnId" | "label"> & { readonly draft: unknown };
-  const topOf = ({ draft, next, flying, failed, saved, doubt }: Cell<TRow>): Layer | undefined => {
+  const topOf = (cell: Cell<TRow>): Layer | undefined => {
+    const { rowId, columnId, draft, next, flying, failed, saved, doubt } = cell;
     if (draft !== undefined) {
       const { text, message, checking } = draft;
       const phase = checking ? "saving" : message === undefined ? "draft" : "error";
@@ -447,9 +454,18 @@ export const createEditSession = <TRow>(
     if (doubt !== undefined) {
       return { phase: "unknown", text: doubt.text, message: undefined, draft: undefined };
     }
-    if (saved === undefined || saved.isCovered) return undefined;
+    if (saved === undefined) return undefined;
+    if (outside.get(rowId) === columnId) {
+      const message = editingMessage("editing.leftFilter", {}, context());
+      return { phase: "outside", text: saved.text, message, draft: undefined };
+    }
+    if (saved.isCovered) return undefined;
     return { phase: "saved", text: saved.text, message: undefined, draft: undefined };
   };
+
+  /** Nothing left to do for the user: the server has the value. */
+  const isSettled = (layer: Layer | undefined): boolean =>
+    layer === undefined || layer.phase === "saved" || layer.phase === "outside";
 
   /** Writes the state of one cell to the grid's seams, which keep the rows it needs in the cache. */
   const sync = (rowId: string, columnId: string): void => {
@@ -548,6 +564,13 @@ export const createEditSession = <TRow>(
     if (isCovered === saved.isCovered) return;
     saved.isCovered = isCovered;
     changed(rowId, columnId);
+  };
+  const setOutside = (rowId: string, columnId: string | undefined): void => {
+    const before = outside.get(rowId);
+    if (before === columnId) return;
+    if (columnId === undefined) outside.delete(rowId);
+    else outside.set(rowId, columnId);
+    for (const each of [before, columnId]) if (each !== undefined) changed(rowId, each);
   };
   const settleShown = (rowId: string): void => cellsOf(rowId).forEach(settleCell);
 
@@ -775,8 +798,10 @@ export const createEditSession = <TRow>(
 
       const isLeaving = leavesFilter(row);
       const isVisible = isShown(rowId, columnId);
-      if (options.afterEdit === "move" ? !channel.isLive() : isLeaving) toMove.set(rowId, row);
-      if (options.afterEdit !== "move") held.add(rowId);
+      if (options.afterEdit !== "move") {
+        held.add(rowId);
+        setOutside(rowId, isLeaving ? columnId : undefined);
+      } else if (!channel.isLive()) toMove.set(rowId, row);
       cell.doubt = undefined;
       cell.unsureSince = undefined;
       setSaved(cell, value, text);
@@ -1182,6 +1207,7 @@ export const createEditSession = <TRow>(
   /** A live patch deleted the row. What was entered there stays, and shows if the row comes back. */
   const rowRemoved = (rowId: string): void => {
     held.delete(rowId);
+    setOutside(rowId, undefined);
     toMove.delete(rowId);
     const message = editingMessage("editing.rowRemoved", {}, context());
     let isLoss = open?.rowId === rowId;
@@ -1205,7 +1231,7 @@ export const createEditSession = <TRow>(
       columnId: cell.columnId,
       label: cell.label,
       text: layer.text,
-      phase: layer.phase === "saved" ? "unknown" : layer.phase,
+      phase: isSettled(layer) ? "unknown" : (layer.phase as CellPhase),
       message: layer.message,
     });
     park();
@@ -1310,9 +1336,10 @@ export const createEditSession = <TRow>(
     for (const cell of cells.values()) {
       const { rowId, columnId, key, label } = cell;
       const top = topOf(cell);
-      if (top === undefined || top.phase === "saved") continue;
+      if (top === undefined || isSettled(top)) continue;
       if (open !== undefined && keyOf(open.rowId, open.columnId) === key) continue;
-      const { phase, text, message } = top;
+      const { text, message } = top;
+      const phase = top.phase as CellPhase;
       if (!isShown(rowId, columnId)) {
         hidden.push({ id: key, rowId, columnId, label, text, phase, message });
       }
@@ -1471,6 +1498,7 @@ export const createEditSession = <TRow>(
           if (phase === "start" && /^(query-changed|refresh|initial)$/.test(reason.kind)) {
             // The rows are read in the order of the server again, with all that waited.
             held.clear();
+            for (const rowId of outside.keys()) setOutside(rowId, undefined);
             waiting = [];
           }
           if (phase === "end" && outcome === "ok" && reason.kind === "refresh") {
@@ -1507,8 +1535,9 @@ export const createEditSession = <TRow>(
         const { rowId, columnId } = cell;
         if (open?.rowId === rowId && open.columnId === columnId) continue;
         const top = topOf(cell);
-        if (top === undefined || top.phase === "saved") continue;
-        const { phase, message } = top;
+        if (top === undefined || isSettled(top)) continue;
+        const { message } = top;
+        const phase = top.phase as CellPhase;
         found.push({ rowId, columnId, phase, ...(message ? { error: message } : {}) });
       }
       return found;
