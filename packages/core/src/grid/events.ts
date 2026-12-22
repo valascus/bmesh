@@ -1,3 +1,4 @@
+import type { RangeResult } from "../selection/range-resolver";
 import type { AggregationClause, GroupClause, SortClause } from "../adapter/query";
 import type { ExpansionDefault } from "../group-tree/group-tree";
 import type { SelectionDroppedPart, Selection } from "../selection/sel";
@@ -79,6 +80,13 @@ export interface SelectionNarrowedEvent {
 }
 
 /** Selected ids that `materialiseSelection` did not find any more (E-57). */
+/** A Shift-range ended (`selectRange`): an app may say that it was `capped` (E-62), or that it failed. */
+export interface RangeSelectEvent {
+  /** The row the gesture was made on. */
+  readonly rowId: string;
+  readonly result: RangeResult;
+}
+
 export interface SelectionPrunedEvent {
   readonly ids: readonly string[];
 }

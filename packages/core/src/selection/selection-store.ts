@@ -32,7 +32,9 @@ import type { GroupTreeController } from "../group-tree/group-tree-controller";
 import { encodePathKey, ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
 import type { LivePatch } from "../live/patch";
 import type { LegacyProjection } from "../projection/projection";
+import type { RangeEndpoint } from "./range-resolver";
 import {
+  applyRange,
   count as countOf,
   empty,
   fromIds,
@@ -55,7 +57,7 @@ import {
   type SelectionPolicy,
   type SerializedSelection,
 } from "./sel";
-import { registerSelectionHost } from "./selection-host";
+import { registerSelectionHost, type RangeRun } from "./selection-host";
 
 /** Delay before the requests of the selection (§8.4.6). */
 const ASK_DELAY_MS = 150;
@@ -103,12 +105,18 @@ export interface SelectionStoreDeps<TRow> {
     update(updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
     mutate(mutator: (snapshot: GridSnapshot<TRow>) => void): void;
   };
-  readonly query: Pick<QueryController<TRow>, "committed" | "flush" | "isGrouped" | "rowKey">;
+  readonly query: Pick<
+    QueryController<TRow>,
+    "committed" | "flush" | "isGrouped" | "rowKey" | "toQuery"
+  >;
   readonly fetch: Pick<
     GridFetchScheduler<TRow>,
     "aux" | "cache" | "groupedTotal" | "isOutdated" | "matches"
   >;
-  readonly groupTree: Pick<GroupTreeController<TRow>, "isListed" | "renderRow" | "tree">;
+  readonly groupTree: Pick<
+    GroupTreeController<TRow>,
+    "child" | "group" | "isListed" | "renderRow" | "tree"
+  >;
   readonly projection: Pick<LegacyProjection<TRow>, "row" | "renderRow">;
   readonly tasks: TaskScope;
   /** `lifecycle` error unless the grid is running. */
@@ -189,6 +197,12 @@ const createSelectionStore = <TRow>(
   let owed: readonly SelectionDroppedPart[] = [];
   let retryMs = 0;
   let cancelTimer: (() => void) | undefined;
+  /** Where the Shift anchor was when it was set, and the query of that time. */
+  let anchored: Omit<RangeEndpoint, "rowId"> | undefined;
+  /** The Shift-range being resolved. */
+  let range:
+    | { readonly abort: AbortController; readonly heard: RangeRun<TRow>["heard"] }
+    | undefined;
 
   const get = (): Selection<TRow> => store.getSnapshot().selection;
   const has = (id: string, { include, exclude } = get()): boolean =>
@@ -304,6 +318,70 @@ const createSelectionStore = <TRow>(
     if (since < silentAt && query.isGrouped()) for (const [id] of found) lost.add(id);
   };
 
+  // ─── Shift-range (`range-resolver.ts`) ───────────────────────────────────────
+  const setRanging = (on: boolean): void => {
+    const rangeResolving = on || undefined;
+    if (store.getSnapshot().rangeResolving === rangeResolving) return;
+    store.update((s) => ({ ...s, rangeResolving }));
+  };
+  const stopRange = (): void => {
+    range?.abort.abort();
+    range = undefined;
+    setRanging(false);
+  };
+  const slotOf = (id: string): Pick<RangeEndpoint, "scope" | "offset"> | undefined => {
+    if (query.isGrouped()) return groupTree.tree().slotOfRow(id);
+    const at = fetch.cache.locate(id).at(-1);
+    return at?.block.key.queryKey === query.rowKey()
+      ? { scope: ROOT_PATH_KEY, offset: at.block.start + at.index }
+      : undefined;
+  };
+  const endpoint = (rowId: string): RangeEndpoint | undefined => {
+    const slot = slotOf(rowId);
+    return slot && { rowId, queryKey: query.rowKey(), ...slot };
+  };
+  const startRange = (signal?: AbortSignal): RangeRun<TRow> => {
+    stopRange();
+    const abort = new AbortController();
+    const heard: RangeRun<TRow>["heard"] = new Map();
+    const own = (range = { abort, heard });
+    const rows: [readonly TRow[], number][] = [];
+    const end = (): void => {
+      if (range === own) stopRange();
+    };
+    if (signal?.aborted) end();
+    signal?.addEventListener("abort", end, { once: true });
+    return {
+      signal: abort.signal,
+      heard,
+      rows,
+      wait: () => setRanging(range === own),
+      end,
+      select(ids, on, from, next = from?.rowId) {
+        range = undefined; // done: the change below is its own
+        const refs = ids
+          .filter(({ id }) => isRow(id))
+          // A row that was heard of may be in another group by now.
+          .map(({ id, parent }) => ({ id, parent: pathOf(id) ?? (heard.has(id) ? null : parent) }));
+        if (next !== from?.rowId) anchored = endpoint(next!);
+        const input = {
+          anchorId: from?.rowId ?? next!,
+          anchorQueryKey: query.rowKey(),
+          ids: refs,
+          targetState: on,
+        };
+        write(applyRange(get(), input, policy.rangeMode), "api", next);
+        for (const [answer, since] of rows) {
+          noteAnswer(
+            answer.filter((row) => !heard.has(ctx.getRowId(row))),
+            since,
+          );
+        }
+        if (query.isGrouped() || needsMaterialisation(get())) placeAll();
+      },
+    };
+  };
+
   // ─── Count (INV-7) ───────────────────────────────────────────────────────────
   const count = (): SelectionCount => {
     const selection = get();
@@ -327,6 +405,7 @@ const createSelectionStore = <TRow>(
 
   // ─── Requests ────────────────────────────────────────────────────────────────
   const restartRequests = (): void => {
+    stopRange();
     requests.abort();
     requests = new AbortController();
   };
@@ -427,9 +506,11 @@ const createSelectionStore = <TRow>(
     selectionAnchorId = store.getSnapshot().selectionAnchorId,
     added?: number,
   ): void => {
-    const { selection: previous, selectionAnchorId: anchored } = store.getSnapshot();
+    // The newest gesture counts; a live patch is none.
+    if (source !== "patch") stopRange();
+    const { selection: previous, selectionAnchorId: anchorId } = store.getSnapshot();
     const same = selectionsEqual(previous, next);
-    if (same && selectionAnchorId === anchored) return;
+    if (same && selectionAnchorId === anchorId) return;
     // Before the publication, so that its listeners read it: the server's count moves with the rows.
     if (!same && added !== undefined && recount?.selection === previous) {
       recount = { selection: next, value: recount.value + added };
@@ -448,12 +529,14 @@ const createSelectionStore = <TRow>(
     if (ids.length === 0) forgetAnchor();
     const refs = ids.map((id) => ({ id, parent: pathOf(id) }));
     const from = o.replace ? none() : get();
+    const anchorId = o.anchorId ?? given.at(-1);
+    anchored = anchorId === undefined ? undefined : endpoint(anchorId);
     const changed = refs.filter(({ id, parent }) => isSelected(from, id, parent) !== on).length;
     const added = on ? changed : -changed;
     write(
       setIds(from, refs, on),
       "api",
-      o.anchorId ?? given.at(-1),
+      anchorId,
       !o.replace && ids.every(isFresh) ? added : undefined,
     );
     if (refs.some(({ parent }) => parent === null)) placeAll();
@@ -612,6 +695,7 @@ const createSelectionStore = <TRow>(
         return;
       }
       const { rowId, kind } = patch;
+      range?.heard.set(rowId, kind);
       if (kind === "row-insert" || kind === "row-delete") {
         outdate();
         if (!query.isGrouped()) ask();
@@ -716,6 +800,15 @@ const createSelectionStore = <TRow>(
     version: () => version,
     noteAnswer,
     noteHidden,
+    slotOf,
+    endpoint,
+    anchor() {
+      const { selectionAnchorId: rowId } = store.getSnapshot();
+      return rowId === undefined || !anchored
+        ? undefined
+        : { rowId, ...anchored, ...slotOf(rowId) };
+    },
+    startRange,
     prune(missing, since) {
       const ids = missing.filter((id) => get().include.has(id) && known.get(id)!.rowAt <= since);
       if (ids.length === 0) return;

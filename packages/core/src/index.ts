@@ -243,6 +243,7 @@ export type {
   CellRangesChangeEvent,
   SelectionChangeEvent,
   SelectionNarrowedEvent,
+  RangeSelectEvent,
   SelectionPrunedEvent,
   SortChangeEvent,
 } from "./grid/events";
@@ -384,6 +385,13 @@ export type {
 export { Sel, unionSelections } from "./selection/sel";
 export { toggleGroupSelection } from "./selection/group-selection";
 export { materialiseSelection } from "./selection/materialise";
+export { rangeEndpoint, resolveRange, selectRange } from "./selection/range-resolver";
+export type {
+  RangeCapReason,
+  RangeEndpoint,
+  RangeResult,
+  ResolveRangeOptions,
+} from "./selection/range-resolver";
 export type { MaterialiseOptions, MaterialiseResult } from "./selection/materialise";
 export { getSelectionSummary, peekSelectionSummary } from "./selection/selection-summary";
 export type { SelectionSummaryOptions } from "./selection/selection-summary";

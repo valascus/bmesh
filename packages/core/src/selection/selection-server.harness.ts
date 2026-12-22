@@ -62,6 +62,7 @@ const server = (rows: Row[]) => {
       pass(ctx?.reason?.kind === "aux" ? ctx.reason.op : "rows", inner.getRows(q, ctx)),
     exportRows: (r, ctx) => inner.exportRows(r, ctx),
     countSelection: (r) => pass("count-selection", inner.countSelection(r)),
+    getRowIds: (r) => pass("resolve-range", inner.getRowIds(r)),
     summariseSelection: (r) => pass("selection-summary", inner.summariseSelection(r)),
     matches: (r) => pass("matches", inner.matches(r)),
     subscribe: (o) => {
@@ -82,6 +83,12 @@ const server = (rows: Row[]) => {
     },
     patch: (p: Patch<Row>) => observers.slice().forEach((o) => o.onPatches?.([p])),
     invalidate: () => observers.slice().forEach((o) => o.onInvalidate?.("test")),
+    /** Replaces the rows on the server; no patch is sent. */
+    set: (next: Row[]) => {
+      current = next;
+      inner.setData(next);
+    },
+    rows: () => current,
     /** Changes a row on the server; no patch is sent. */
     change: (id: string, values: Partial<Row>) => {
       current = current.map((r) => (r.id === id ? { ...r, ...values } : r));
@@ -94,9 +101,10 @@ const server = (rows: Row[]) => {
 export const setup = (
   options: Partial<CreateGridOptions<Row>> = {},
   tweak: (a: Adapter<Row>) => Adapter<Row> = (a) => a,
+  rows = makeRows(),
 ) => {
   const scheduler = createManualScheduler();
-  const s = server(makeRows());
+  const s = server(rows);
   const grid = createGrid<Row>({
     adapter: tweak(s.adapter),
     getRowId: (r) => r.id,

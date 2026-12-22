@@ -7,7 +7,9 @@ import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchPriority } from "../fetch/request-scheduler";
 import type { GridApi } from "../grid/grid-api";
-import type { Selection } from "./sel";
+import type { LivePatch } from "../live/patch";
+import type { RangeEndpoint } from "./range-resolver";
+import type { Selection, SelectionIdRef } from "./sel";
 import type { SelectionStoreDeps } from "./selection-store";
 
 export type AuxOp = Extract<FetchReason, { kind: "aux" }>["op"];
@@ -19,6 +21,22 @@ export type AuxRequest = <T>(
   signal: AbortSignal,
   run: (signal: AbortSignal, reason: FetchReason) => Promise<AdapterResult<T>>,
 ) => Promise<AdapterResult<T>>;
+
+/** A Shift-range that is being resolved (`range-resolver.ts`). */
+export interface RangeRun<TRow> {
+  /** Aborted by a newer range or gesture, a query change, a stop. */
+  readonly signal: AbortSignal;
+  /** The last live patch of each row since the gesture. */
+  readonly heard: Map<string, LivePatch<TRow>["kind"]>;
+  /** Rows that its requests returned, with the time each was sent at (see `noteAnswer`). */
+  readonly rows: (readonly [rows: readonly TRow[], since: number])[];
+  /** It waits for an answer: `snapshot.rangeResolving`. */
+  wait(): void;
+  /** Applies it as the policy says. The anchor is `next`, or stays where it is. */
+  select(ids: readonly SelectionIdRef[], on: boolean, from?: RangeEndpoint, next?: string): void;
+  /** Ends it without a change. */
+  end(): void;
+}
 
 export interface SelectionHost<TRow> extends SelectionStoreDeps<TRow> {
   /** The row kept for a selected id. */
@@ -35,6 +53,13 @@ export interface SelectionHost<TRow> extends SelectionStoreDeps<TRow> {
   noteAnswer(rows: readonly TRow[], since: number): void;
   /** Ticked ids that an answer to a request sent at `since` says do not exist. */
   prune(ids: readonly string[], since: number): void;
+  /** Where a loaded row is: its group (`""` in a flat view) and its server offset there. */
+  slotOf(rowId: string): Pick<RangeEndpoint, "scope" | "offset"> | undefined;
+  endpoint(rowId: string): RangeEndpoint | undefined;
+  /** The row that a Shift-range starts from, where it was when it was last loaded. */
+  anchor(): RangeEndpoint | undefined;
+  /** Starts a range; the one before it is given up. */
+  startRange(signal?: AbortSignal): RangeRun<TRow>;
   /** Reports the ticked rows of `before` that a wider gesture dropped although the filter hides them. */
   noteHidden(before: Selection<TRow>): Promise<void>;
 }

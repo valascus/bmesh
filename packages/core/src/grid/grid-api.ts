@@ -45,6 +45,7 @@ import type {
   CellRangesChangeEvent,
   SelectionChangeEvent,
   SelectionNarrowedEvent,
+  RangeSelectEvent,
   SelectionPrunedEvent,
   SortChangeEvent,
 } from "./events";
@@ -249,6 +250,7 @@ export interface GridApi<TRow> extends LifecycleApi<TRow>, ChildRowsApi {
     selectionChange: Observable<SelectionChangeEvent<TRow>>;
     selectionNarrowed: Observable<SelectionNarrowedEvent>;
     selectionPruned: Observable<SelectionPrunedEvent>;
+    rangeSelect: Observable<RangeSelectEvent>;
     cellRangesChange: Observable<CellRangesChangeEvent>;
     sortChange: Observable<SortChangeEvent<TRow>>;
     groupByChange: Observable<GroupByChangeEvent<TRow>>;

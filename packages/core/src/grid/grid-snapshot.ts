@@ -57,6 +57,8 @@ export interface GridSnapshot<TRow> {
    * checkboxes are disabled meanwhile (master plan §8.4.4b).
    */
   selectionResolving?: true | undefined;
+  /** `true` while a Shift-range (`selectRange`) waits for rows that are not loaded. */
+  rangeResolving?: true | undefined;
   /** Cell ranges, a separate store from the row selection (`api.setCellRanges`). */
   cellRanges?: readonly RangeSelection[];
   focusedCell?: FocusedCell;

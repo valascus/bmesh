@@ -1,0 +1,665 @@
+/** Shift-range (master plan §7.5, §8.4.4, D-12, E-60 to E-64, E-164; DV-05-33 to DV-05-38). */
+import { describe, expect, it } from "vitest";
+import { createLatencyAdapter } from "../../../adapter-kit/src/latency-adapter";
+import type { Adapter } from "../adapter/adapter";
+import type { RangeSelectEvent } from "../grid/events";
+import { createGrid } from "../grid/create-grid";
+import type { CreateGridOptions } from "../grid/grid-api";
+import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
+import { childRows } from "../rows/child-rows";
+import { rangeEndpoint, resolveRange, selectRange, type RangeResult } from "./range-resolver";
+import { Sel } from "./sel";
+import {
+  byCcy,
+  ccyKey,
+  groupId,
+  ids,
+  makeRows,
+  setup as setupServer,
+  type Row,
+} from "./selection-server.harness";
+import { scopedSelection } from "./selection-store";
+
+const ROW = 40;
+const span = (from: number, to: number, step = 1): string[] =>
+  Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => `r${from + i * step}`);
+const sorted = (list: readonly string[]): string[] =>
+  [...list].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)));
+const layer = { selection: scopedSelection({ rangeMode: "replace-layer" }) };
+
+const setup = async (
+  options: Partial<CreateGridOptions<Row>> = {},
+  tweak?: (a: Adapter<Row>) => Adapter<Row>,
+  rows = makeRows(2000),
+) => {
+  const t = setupServer({ prefetchRows: 0, ...options }, tweak, rows);
+  const events: RangeSelectEvent[] = [];
+  t.grid.events.rangeSelect.subscribe((e) => events.push(e));
+  await t.drain();
+  /** Jumps, as with the scrollbar: what is in between is not loaded. */
+  const jump = async (index: number): Promise<void> => {
+    t.scheduler.advance(500);
+    const { rowHeight = ROW } = t.grid.getSnapshot().viewport;
+    t.grid.setViewport({ scrollTop: index * rowHeight });
+    await t.drain();
+  };
+  const range = async (id: string, o?: Parameters<typeof selectRange>[2]) => {
+    const pending = selectRange(t.grid, id, o);
+    await t.drain();
+    return pending;
+  };
+  const asked = (): number => t.log.filter((op) => op === "resolve-range").length;
+  return { ...t, events, jump, range, asked, picked: () => sorted(ids(t.grid)) };
+};
+const okOf = (result: RangeResult) => {
+  if (result.status !== "ok") throw new Error(JSON.stringify(result));
+  return result;
+};
+
+describe("resolveRange in a flat view", () => {
+  it("T-RR-01 takes loaded rows from the cache, at once and without a request", async () => {
+    const t = await setup();
+    t.grid.selectRows(["r3"]);
+    const sent = t.log.length;
+    void selectRange(t.grid, "r7");
+    expect(t.picked()).toEqual(span(3, 7));
+    expect(t.grid.getSnapshot().rangeResolving).toBeUndefined();
+    await t.drain();
+    expect(t.log.length).toBe(sent);
+    expect(t.events).toMatchObject([{ rowId: "r7", result: { status: "ok", count: 5 } }]);
+  });
+
+  it("T-RR-01 gives the ids in display order, whichever end is the anchor", async () => {
+    const t = await setup();
+    const [a, b] = [rangeEndpoint(t.grid, "r3")!, rangeEndpoint(t.grid, "r6")!];
+    const down = okOf(await resolveRange(t.grid, a, b));
+    const up = okOf(await resolveRange(t.grid, b, a));
+    expect(down.ids.map((ref) => ref.id)).toEqual(span(3, 6));
+    expect(up).toEqual(down);
+    expect(ids(t.grid)).toEqual([]);
+  });
+
+  it("T-RR-02 asks for the gap by id, with one request, and shows that it waits", async () => {
+    const t = await setup();
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    t.hold("resolve-range");
+    const before = t.log.length;
+    const done = selectRange(t.grid, "r805");
+    expect(t.grid.getSnapshot().rangeResolving).toBe(true);
+    await t.drain();
+    expect(ids(t.grid)).toEqual(["r3"]);
+    expect(t.log.slice(before)).toEqual(["resolve-range"]);
+    t.release("resolve-range");
+    await t.drain();
+    expect(okOf(await done)).toMatchObject({ count: 803, capped: false });
+    expect(t.picked()).toEqual(span(3, 805));
+    expect(t.grid.getSnapshot().rangeResolving).toBeUndefined();
+    expect(t.grid.getSelectionCount()).toEqual({ value: 803, precision: "exact" });
+  });
+
+  it("T-RR-02 reads a gap upwards", async () => {
+    const t = await setup();
+    await t.jump(800);
+    t.grid.selectRows(["r805"]);
+    await t.jump(0);
+    await t.range("r2");
+    expect(t.picked()).toEqual(span(2, 805));
+  });
+
+  it("T-RR-02 asks in pages of `maxPageSize`", async () => {
+    const t = await setup({}, (a) => ({
+      ...a,
+      capabilities: { ...a.capabilities, maxPageSize: 300 },
+    }));
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    await t.range("r805");
+    expect(t.picked()).toEqual(span(3, 805));
+    expect(t.asked()).toBe(3);
+  });
+
+  it("T-RR-04 trims to the limit toward the anchor, and says so (E-62)", async () => {
+    const t = await setup();
+    t.grid.selectRows(["r3"]);
+    await t.jump(1500);
+    await t.range("r1505");
+    expect(t.picked()).toEqual(span(3, 1002));
+    expect(t.events[0]!.result).toMatchObject({ count: 1000, capped: true, reason: "limit" });
+    t.grid.clearSelection();
+    t.grid.selectRows(["r1505"]);
+    await t.jump(0);
+    await t.range("r2");
+    expect(t.picked()).toEqual(span(506, 1505));
+  });
+
+  it("T-RR-04 trims loaded rows as well, and exactly the limit is not capped", async () => {
+    const t = await setup();
+    t.grid.selectRows(["r3"]);
+    expect(await t.range("r12", { limit: 10 })).toMatchObject({ count: 10, capped: false });
+    t.grid.selectRows(["r3"], { replace: true });
+    expect(await t.range("r12", { limit: 9 })).toMatchObject({ count: 9, capped: true });
+    expect(t.picked()).toEqual(span(3, 11));
+  });
+
+  it("T-RR-05 after a sort change it is a click on the row alone, which is the next anchor (E-61)", async () => {
+    const t = await setup();
+    t.grid.selectRows(["r3"]);
+    t.grid.setSort([{ field: "id", direction: "desc" }]);
+    await t.drain();
+    const { rows } = t.grid.getSnapshot();
+    const [first, , third] = rows.map((row) => row.rowId);
+    expect(await t.range(first!)).toEqual({ status: "stale-anchor" });
+    expect(new Set(ids(t.grid))).toEqual(new Set(["r3", first]));
+    expect(t.grid.getSnapshot().selectionAnchorId).toBe(first);
+    expect(await t.range(third!)).toMatchObject({ status: "ok", count: 3 });
+  });
+
+  it("T-RR-05 a deleted anchor is stale, whether a patch said so or not", async () => {
+    const t = await setup();
+    t.grid.selectRows(["r3"]);
+    t.patch({ kind: "row-delete", rowId: "r3", row: t.rows()[3]!, index: 3 });
+    await t.drain();
+    await t.range("r8");
+    expect(t.picked()).toEqual(["r8"]);
+    t.grid.clearSelection();
+    t.grid.selectRows(["r10"]);
+    t.set(t.rows().filter((row) => row.id !== "r10"));
+    t.grid.refresh();
+    await t.drain();
+    expect(await t.range("r14")).toEqual({ status: "stale-anchor" });
+    expect(t.picked()).toEqual(["r10", "r14"]);
+  });
+
+  it("T-RR-05 an anchor that is not loaded any more is checked before it is used", async () => {
+    const t = await setup({ blockCache: { blockSize: 50, maxBlocks: 2 }, maxRowsPerRequest: 50 });
+    t.grid.selectRows(["r3"]);
+    await t.jump(600);
+    await t.jump(1200);
+    await t.jump(800);
+    expect(t.grid.getRow("r3")).toBeUndefined();
+    await t.range("r805");
+    expect(t.picked()).toEqual(span(3, 805));
+    // Another row is in its place now.
+    t.grid.clearSelection();
+    await t.jump(0);
+    t.grid.selectRows(["r3"]);
+    await t.jump(600);
+    await t.jump(1200);
+    await t.jump(800);
+    t.set(t.rows().filter((row) => row.id !== "r1" && row.id !== "r900"));
+    await t.range("r805");
+    expect(t.picked()).toEqual(["r3", "r805"]);
+  });
+
+  it("T-RR-06 without `getRowIds` the rows themselves are read (D-12)", async () => {
+    const t = await setup({}, ({ getRowIds: _none, ...rest }) => rest);
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    await t.range("r805");
+    expect(t.picked()).toEqual(span(3, 805));
+    expect(t.asked()).toBe(1);
+    // They came with the ids: nothing is missing for a bulk action.
+    expect(t.grid.getSelectedRows().missingIds).toEqual([]);
+  });
+
+  it("T-RR-06 a gap that cannot be read ends the range there, and says so (E-63)", async () => {
+    const rows = makeRows(600);
+    const adapter = new InMemoryAdapter<Row>({
+      rows,
+      columns: [{ id: "id", field: "id", type: "string" }],
+      getRowId: (r) => r.id,
+      capabilities: { pagination: "cursor" },
+    });
+    (adapter as { getRowIds?: unknown }).getRowIds = undefined;
+    const t = await setup({ adapter, blockCache: { blockSize: 10, maxBlocks: 6 } });
+    await t.jump(20);
+    await t.jump(40);
+    const at = t.grid.getLoadedRowIds().at(-1)!;
+    t.grid.selectRows([at]);
+    for (let i = 60; i <= 300; i += 20) await t.jump(i);
+    const last = t.grid.getLoadedRowIds().at(-1)!;
+    t.grid.selectRows([last], { replace: true });
+    for (let i = 280; i >= 0; i -= 10) await t.jump(i);
+    const result = await t.range("r0");
+    if (result.status === "ok" && result.capped) expect(result.reason).toBe("unloaded");
+    // Whatever it could read, only rows between the ends.
+    for (const id of t.picked())
+      expect(Number(id.slice(1))).toBeLessThanOrEqual(Number(last.slice(1)));
+  });
+
+  it("T-RR-07 a newer range gives up the older one", async () => {
+    const t = await setup(layer);
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    t.hold("resolve-range");
+    const older = selectRange(t.grid, "r805");
+    const newer = selectRange(t.grid, "r802");
+    await t.drain();
+    t.release("resolve-range");
+    await t.drain();
+    expect(await older).toMatchObject({ status: "error", error: { kind: "aborted" } });
+    expect(await newer).toMatchObject({ status: "ok", count: 800 });
+    expect(t.picked()).toEqual(span(3, 802));
+    expect(t.events).toHaveLength(1);
+  });
+
+  it.each([
+    ["a click on another row", (t) => t.grid.selectRows(["r801"], { replace: true }), ["r801"]],
+    ["the same click again", (t) => t.grid.selectRows(["r3"], { replace: true }), ["r3"]],
+    ["a cleared selection", (t) => t.grid.clearSelection(), []],
+    ["a sort", (t) => void t.grid.setSort([{ field: "id", direction: "desc" }]), ["r3"]],
+    ["stop()", (t) => t.grid.stop(), ["r3"]],
+    ["destroy()", (t) => t.grid.destroy(), ["r3"]],
+  ] as [string, (t: Awaited<ReturnType<typeof setup>>) => void, string[]][])(
+    "T-RR-07 %s gives it up: nothing lands late",
+    async (_name, act, left) => {
+      const t = await setup();
+      t.grid.selectRows(["r3"]);
+      await t.jump(800);
+      t.hold("resolve-range");
+      const done = selectRange(t.grid, "r805");
+      await t.drain();
+      act(t);
+      expect(t.grid.getSnapshot().rangeResolving).toBeUndefined();
+      t.release("resolve-range");
+      await t.drain();
+      expect(await done).toMatchObject({ status: "error", error: { kind: "aborted" } });
+      expect(ids(t.grid)).toEqual(left);
+      expect(t.events).toEqual([]);
+    },
+  );
+
+  it("T-RR-07 the caller's signal gives it up", async () => {
+    const t = await setup();
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    const abort = new AbortController();
+    const done = selectRange(t.grid, "r805", { signal: abort.signal });
+    abort.abort();
+    await t.drain();
+    expect(await done).toMatchObject({ status: "error", error: { kind: "aborted" } });
+    expect(ids(t.grid)).toEqual(["r3"]);
+  });
+
+  it("T-RR-10 a failed request selects nothing, and the anchor stays for another try", async () => {
+    let down = true;
+    const t = await setup({}, (a) => ({
+      ...a,
+      getRowIds: (r) =>
+        down
+          ? Promise.resolve({ ok: false, error: { kind: "network", message: "down" } })
+          : a.getRowIds!(r),
+    }));
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    await t.range("r805");
+    expect(ids(t.grid)).toEqual(["r3"]);
+    expect(t.events[0]!.result).toMatchObject({ status: "error", error: { kind: "network" } });
+    expect(t.grid.getSnapshot().rangeResolving).toBeUndefined();
+    down = false;
+    await t.range("r805");
+    expect(t.picked()).toEqual(span(3, 805));
+  });
+
+  it("T-RR-11 lines and detail rows are not in a range (D-25)", async () => {
+    const t = await setup({ childRows: childRows(), detailRows: true });
+    t.grid.selectRows(["r3"]);
+    t.grid.toggleDetail("r4");
+    await t.drain();
+    await t.range("r6");
+    expect(t.picked()).toEqual(span(3, 6));
+  });
+});
+
+describe("the ways to apply a range (SelectionPolicy.rangeMode)", () => {
+  it("T-SL-19 toggle-to-target: the range takes the opposite of the target, which is the next anchor", async () => {
+    const t = await setup();
+    t.grid.selectRows(["r3"]);
+    await t.range("r8");
+    expect(t.picked()).toEqual(span(3, 8));
+    expect(t.grid.getSnapshot().selectionAnchorId).toBe("r8");
+    await t.range("r5"); // selected: back to not selected
+    expect(t.picked()).toEqual(["r3", "r4"]);
+    await t.range("r2");
+    expect(t.picked()).toEqual(span(2, 5));
+  });
+
+  it("T-SL-20 replace-layer: a second one shrinks, grows or turns the range; other rows stay", async () => {
+    const t = await setup(layer);
+    t.grid.selectRows(["r1", "r12", "r5"]);
+    await t.range("r9");
+    expect(t.picked()).toEqual(["r1", ...span(5, 9), "r12"]);
+    await t.range("r6");
+    expect(t.picked()).toEqual(["r1", "r5", "r6", "r12"]);
+    await t.range("r12");
+    await t.range("r3");
+    expect(t.picked()).toEqual(["r1", "r3", "r4", "r5", "r12"]);
+    expect(t.grid.getSnapshot().selectionAnchorId).toBe("r5");
+  });
+
+  it("T-SL-20 replace-layer: shrinks a range over rows that are not loaded", async () => {
+    const t = await setup(layer);
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    await t.range("r805");
+    await t.jump(400);
+    await t.range("r402");
+    expect(t.picked()).toEqual(span(3, 402));
+  });
+
+  it("T-SL-19 under a select-all the range is excluded, and the count follows", async () => {
+    const t = await setup();
+    t.grid.selectAllMatching();
+    t.grid.deselectRows(["r3"]);
+    await t.jump(800);
+    await t.range("r805");
+    expect(t.grid.getSelection().base).toBe("all");
+    expect(sorted([...t.grid.getSelection().exclude.keys()])).toEqual(span(3, 805));
+    await t.drain();
+    expect(t.grid.getSelectionCount()).toEqual({ value: 2000 - 803, precision: "exact" });
+  });
+
+  it("T-SL-20 an anchor that was moved by a live patch keeps its place in the list", async () => {
+    const t = await setup(layer);
+    t.grid.selectRows(["r3"]);
+    t.patch({ kind: "row-move", rowId: "r3", fromIndex: 3, toIndex: 7 });
+    t.scheduler.tick();
+    await t.range("r9");
+    expect(t.picked()).toEqual(["r3", "r8", "r9"]);
+  });
+});
+
+describe("rows that change while a range is read (DV-05-34)", () => {
+  const waiting = async () => {
+    const t = await setup(layer);
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    t.hold("resolve-range");
+    const done = selectRange(t.grid, "r805");
+    await t.drain();
+    const land = async (): Promise<RangeResult> => {
+      t.release("resolve-range");
+      await t.drain();
+      return done;
+    };
+    const insert = (id: string, index: number): void => {
+      const row = { ...t.rows()[0]!, id };
+      t.set([...t.rows().slice(0, index), row, ...t.rows().slice(index)]);
+      t.patch({ kind: "row-insert", rowId: id, row, index });
+    };
+    const remove = (id: string): void => {
+      const index = t.rows().findIndex((row) => row.id === id);
+      const row = t.rows()[index]!;
+      t.set(t.rows().filter((r) => r.id !== id));
+      t.patch({ kind: "row-delete", rowId: id, row, index });
+    };
+    return { ...t, land, insert, remove };
+  };
+
+  it("T-RR-12 a row that arrives between the ends is not selected", async () => {
+    const t = await waiting();
+    t.insert("r9001", 5);
+    t.insert("r9002", 400);
+    await t.drain();
+    expect((await t.land()).status).toBe("ok");
+    expect(t.picked()).toEqual(span(3, 805));
+  });
+
+  it("T-RR-12 rows that arrive above it are not selected, also when the answer is older or newer", async () => {
+    // The answer is older than the patch.
+    const older = await waiting();
+    older.insert("r9001", 0);
+    await older.drain();
+    await older.land();
+    expect(older.picked()).toEqual(span(3, 805));
+    // The answer has counted a row that the grid has not heard of: it is asked again once it has.
+    const t = await setup(layer);
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    const row = { ...t.rows()[0]!, id: "r9001" };
+    t.set([row, ...t.rows()]);
+    t.hold("resolve-range");
+    const done = selectRange(t.grid, "r805");
+    await t.drain();
+    t.patch({ kind: "row-insert", rowId: "r9001", row, index: 0 });
+    await t.drain();
+    t.release("resolve-range");
+    await t.drain();
+    expect((await done).status).toBe("ok");
+    expect(t.picked()).toEqual(span(3, 805));
+  });
+
+  it("T-RR-12 a row that leaves is not selected, loaded or not", async () => {
+    const t = await waiting();
+    t.remove("r5");
+    t.remove("r400");
+    await t.drain();
+    expect((await t.land()).status).toBe("ok");
+    expect(t.picked()).toEqual(span(3, 805).filter((id) => id !== "r5" && id !== "r400"));
+  });
+
+  it("T-RR-12 a list that changed without a word selects nothing, and says so", async () => {
+    const t = await setup(layer);
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    t.set([...t.rows().slice(0, 300), { ...t.rows()[0]!, id: "r9001" }, ...t.rows().slice(300)]);
+    const result = await t.range("r805");
+    expect(result).toMatchObject({ status: "error", error: { kind: "adapter" } });
+    expect(ids(t.grid)).toEqual(["r3"]);
+    // Read again, the same gesture works, and the new row was there this time.
+    t.grid.refresh();
+    await t.drain();
+    await t.jump(0);
+    await t.jump(800);
+    expect((await t.range("r805")).status).toBe("ok");
+    expect(ids(t.grid)).toHaveLength(804);
+  });
+
+  it("T-RR-12 a loaded row that moves away stays in the range: the user covered it", async () => {
+    const t = await waiting();
+    t.patch({ kind: "row-move", rowId: "r10", fromIndex: 10, toIndex: 0 });
+    await t.drain();
+    await t.land();
+    expect(t.picked()).toContain("r10");
+  });
+});
+
+describe("resolveRange in a grouped view", () => {
+  // 500 rows in each of GBP, EUR, USD and JPY: rN is in group N % 4.
+  const grouped = async (
+    open: readonly string[],
+    options: Partial<CreateGridOptions<Row>> = {},
+    tweak?: (a: Adapter<Row>) => Adapter<Row>,
+  ) => {
+    const t = await setup(
+      { ...layer, initialState: { groupBy: byCcy } as never, ...options },
+      tweak,
+    );
+    for (const key of open) t.grid.toggleGroup(groupId(t.grid, key));
+    await t.drain();
+    return t;
+  };
+  // EUR (r1, r5, …) comes first, then GBP (r0, r4, …), JPY (r3, …) and USD (r2, …).
+
+  it("T-RR-03 a collapsed group adds nothing (E-60)", async () => {
+    const t = await grouped(["EUR"]);
+    await t.jump(495);
+    t.grid.selectRows(["r1997"]);
+    t.grid.toggleGroup(groupId(t.grid, "JPY"));
+    await t.drain();
+    const result = await t.range("r7");
+    expect(okOf(result).ids.map((ref) => ref.id)).toEqual(["r1997", "r3", "r7"]);
+    expect(ids(t.grid)).not.toContain("r0");
+    expect(t.grid.getSelection().include.get("r3")).toBe(ccyKey("JPY"));
+  });
+
+  it.each([true, false])(
+    "T-RR-08 a gap inside a group is read by its child query, native: %s",
+    async (native) => {
+      const paths: unknown[] = [];
+      const t = await grouped(["EUR"], {}, (a) => ({
+        ...a,
+        ...(native && {
+          getGroupChildren: (req) => {
+            if (req.reason?.kind === "aux") paths.push(req.path);
+            return a.getRows(
+              {
+                ...req.query,
+                groupBy: [],
+                filter: {
+                  kind: "predicate",
+                  predicate: { field: "ccy", op: "eq", value: req.path[0]!.key },
+                },
+              },
+              req,
+            );
+          },
+        }),
+      }));
+      t.grid.selectRows(["r9"]);
+      await t.jump(400);
+      const target = t.grid.getSnapshot().rows.find((row) => row.kind === "data")!.rowId;
+      const result = okOf(await t.range(target));
+      expect(t.picked()).toEqual(span(9, Number(target.slice(1)), 4));
+      expect(result.ids.every((ref) => ref.parent === ccyKey("EUR"))).toBe(true);
+      expect(paths.length).toBe(native ? 1 : 0);
+      // The group of each row is known: a click on the group reaches them, without a look-up.
+      expect(t.grid.getSnapshot().selectionResolving).toBeUndefined();
+      expect(t.log).not.toContain("resolve-paths");
+    },
+  );
+
+  it("T-RR-08 a range over several groups, down and up", async () => {
+    const t = await grouped([]);
+    t.grid.expandAllGroups();
+    await t.drain();
+    await t.jump(490);
+    t.grid.selectRows(["r1957"]); // the 490th of EUR
+    await t.jump(1010);
+    const { rows } = t.grid.getSnapshot();
+    const target = rows.find((row) => row.kind === "data" && row.rowId.endsWith("3"))!.rowId;
+    const want = [
+      ...span(1957, 1997, 4),
+      ...span(0, 1996, 4),
+      ...span(3, Number(target.slice(1)), 4),
+    ];
+    const down = okOf(await t.range(target));
+    expect(down.ids.map((ref) => ref.id)).toEqual(want);
+    t.grid.selectRows([target], { replace: true });
+    await t.jump(485);
+    const up = okOf(await t.range("r1957"));
+    expect(up.ids.map((ref) => ref.id)).toEqual(want);
+  });
+
+  it("T-RR-08 the limit holds across groups, nearest to the anchor", async () => {
+    const t = await grouped([]);
+    t.grid.expandAllGroups();
+    await t.drain();
+    t.grid.selectRows(["r1"]);
+    await t.jump(1900);
+    const target = t.grid.getSnapshot().rows.find((row) => row.kind === "data")!.rowId;
+    const result = okOf(await t.range(target));
+    expect(result).toMatchObject({ count: 1000, capped: true, reason: "limit" });
+    expect(new Set(result.ids.map((ref) => ref.id))).toEqual(
+      new Set([...span(1, 1997, 4), ...span(0, 1996, 4)]),
+    );
+  });
+
+  it("T-RR-08 groups that are not loaded are read first, and only open ones add rows", async () => {
+    // 300 groups of 3 rows, all open but one that is closed by hand.
+    const rows = Array.from({ length: 900 }, (_, i): Row => {
+      const g = String(Math.floor(i / 3)).padStart(3, "0");
+      return { id: `r${i}`, amount: "1", ccy: `G${g}`, side: "bank" };
+    });
+    const t = await setup(
+      {
+        ...layer,
+        blockCache: { blockSize: 10, maxBlocks: 20 },
+        maxRowsPerRequest: 10,
+        initialState: {
+          groupBy: byCcy,
+          expansionDefaults: ["expanded"],
+          collapsedGroups: ['group:ccy:string:"G050"'],
+        } as never,
+      },
+      undefined,
+      rows,
+    );
+    t.grid.selectRows(["r4"]);
+    await t.jump(400);
+    const shown = t.grid.getSnapshot().rows.filter((row) => row.kind === "data");
+    const target = shown[0]!.rowId;
+    const n = Number(target.slice(1));
+    expect(n).toBeGreaterThan(160);
+    const want = span(4, n).filter((id) => ![150, 151, 152].includes(Number(id.slice(1))));
+    const down = okOf(await t.range(target));
+    if (down.capped) expect(down.reason).toBe("unloaded");
+    expect(down.ids.map((ref) => ref.id)).toEqual(want.slice(0, down.count));
+    expect(down.count).toBeGreaterThan(150);
+  });
+
+  it("T-RR-09 the anchor survives a group that opens or closes elsewhere (E-164)", async () => {
+    const t = await grouped(["GBP"]);
+    t.grid.selectRows(["r4"]);
+    t.grid.toggleGroup(groupId(t.grid, "EUR"));
+    await t.drain();
+    t.grid.toggleGroup(groupId(t.grid, "EUR"));
+    await t.drain();
+    expect(await t.range("r12")).toMatchObject({ status: "ok", count: 3 });
+  });
+
+  it("T-RR-05 an anchor in a group that was closed is stale", async () => {
+    const t = await grouped(["EUR", "GBP"]);
+    t.grid.selectRows(["r1"]);
+    t.grid.toggleGroup(groupId(t.grid, "EUR"));
+    await t.drain();
+    expect(await t.range("r8")).toEqual({ status: "stale-anchor" });
+    expect(t.picked()).toEqual(["r1", "r8"]);
+  });
+
+  it("T-SL-19 a range inside a ticked group is excluded from it", async () => {
+    const t = await grouped(["EUR"], { selection: scopedSelection() });
+    const rule = { pathKey: ccyKey("EUR"), rowCount: 500, dataVersion: 0 };
+    t.grid.setSelection(Sel.setGroup(t.grid.getSelection(), rule, "all"));
+    t.grid.deselectRows(["r5"]);
+    await t.range("r13");
+    expect(sorted([...t.grid.getSelection().exclude.keys()])).toEqual(["r5", "r9", "r13"]);
+    expect(t.grid.isRowSelected("r17")).toBe(true);
+  });
+});
+
+describe("resolveRange over a slow network", () => {
+  it("T-RR-02 selects exactly the rows between the ends, on the latency adapter", async () => {
+    const rows = makeRows(1000);
+    const adapter = createLatencyAdapter<Row>(
+      new InMemoryAdapter<Row>({
+        rows,
+        columns: [{ id: "id", field: "id", type: "string" }],
+        getRowId: (r) => r.id,
+      }),
+      { baseMs: 5, jitterMs: 4, seed: 7 },
+    );
+    const grid = createGrid<Row>({
+      adapter,
+      getRowId: (r) => r.id,
+      selection: scopedSelection({ rangeMode: "replace-layer" }),
+      prefetchRows: 0,
+    });
+    const until = async (done: () => boolean): Promise<void> => {
+      for (let i = 0; i < 400 && !done(); i += 1) await new Promise((r) => setTimeout(r, 5));
+      expect(done()).toBe(true);
+    };
+    await until(() => grid.getRow("r3") !== undefined);
+    grid.selectRows(["r3"]);
+    grid.setViewport({ scrollTop: 700 * grid.getSnapshot().viewport.rowHeight });
+    await until(() => grid.getRow("r702") !== undefined);
+    const older = selectRange(grid, "r702");
+    expect(grid.getSnapshot().rangeResolving).toBe(true);
+    const newer = selectRange(grid, "r701");
+    expect(await older).toMatchObject({ status: "error" });
+    expect(await newer).toMatchObject({ status: "ok", count: 699 });
+    expect(sorted([...grid.getSelection().include.keys()])).toEqual(span(3, 701));
+    grid.destroy();
+  });
+});

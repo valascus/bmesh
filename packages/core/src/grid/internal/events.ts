@@ -18,6 +18,7 @@ import {
   type CellRangesChangeEvent,
   type SelectionChangeEvent,
   type SelectionNarrowedEvent,
+  type RangeSelectEvent,
   type SelectionPrunedEvent,
   type SortChangeEvent,
 } from "../events";
@@ -31,6 +32,7 @@ export interface GridEventChannels<TRow> {
   readonly selectionChange: Channel<SelectionChangeEvent<TRow>>;
   readonly selectionNarrowed: Channel<SelectionNarrowedEvent>;
   readonly selectionPruned: Channel<SelectionPrunedEvent>;
+  readonly rangeSelect: Channel<RangeSelectEvent>;
   readonly cellRangesChange: Channel<CellRangesChangeEvent>;
   readonly sortChange: Channel<SortChangeEvent<TRow>>;
   readonly groupByChange: Channel<GroupByChangeEvent<TRow>>;
@@ -55,6 +57,7 @@ export const createGridEventChannels = <TRow>(): GridEventChannels<TRow> => ({
   selectionChange: createChannel<SelectionChangeEvent<TRow>>(),
   selectionNarrowed: createChannel<SelectionNarrowedEvent>(),
   selectionPruned: createChannel<SelectionPrunedEvent>(),
+  rangeSelect: createChannel<RangeSelectEvent>(),
   cellRangesChange: createChannel<CellRangesChangeEvent>(),
   sortChange: createChannel<SortChangeEvent<TRow>>(),
   groupByChange: createChannel<GroupByChangeEvent<TRow>>(),
