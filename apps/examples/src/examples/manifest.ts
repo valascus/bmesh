@@ -13,6 +13,7 @@ import { HeadlessUnstyledExample } from "./headless-unstyled";
 import { InteractionsExample } from "./interactions";
 import { LiveExample } from "./live";
 import { MultiGridExample } from "./multi-grid";
+import { NestedGridsExample } from "./nested-grids";
 import { PerfMemoryExample } from "./perf-memory";
 import { PerfFinanceSplitExample, PerfFinanceSplitGroupedExample } from "./perf-finance-split";
 import { FinanceExample } from "./finance";
@@ -64,6 +65,13 @@ export const examples: ExampleManifest = [
     summary: "Tree rows loaded through adapter.getChildren, with loading, retry and keyboard.",
     usesBatteries: true,
     component: ChildRowsExample,
+  },
+  {
+    id: "nested-grids",
+    title: "Nested grids",
+    summary: "A grid inside a detail row of another grid, both with child rows.",
+    usesBatteries: true,
+    component: NestedGridsExample,
   },
   {
     id: "conditional",

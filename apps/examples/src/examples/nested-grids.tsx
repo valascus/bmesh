@@ -1,11 +1,13 @@
-/** Page of the REVIEW3 browser tests: a grid with a grid inside its detail row. */
-import { useState } from "react";
-import { createRoot } from "react-dom/client";
+/**
+ * A grid inside the detail row of another one, both with child rows. The query string sets `dir`,
+ * `zoom` and an app renderer (`render`), for bmesh-nested-grids.spec.ts.
+ */
+import { useEffect, useState } from "react";
 import { InMemoryAdapter, childRows, ok } from "@bmesh/core";
 import { BMesh, useGridApi } from "@bmesh/react";
-import "./examples/styles";
+import "./styles";
 
-const query = new URLSearchParams(location.search);
+const query = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
 const ids = Array.from({ length: 30 }, (_, i) => `c${i}`);
 type Row = { id: string; childCount?: number } & Record<string, unknown>;
 const make = (id: string, childCount = 0): Row => ({
@@ -35,7 +37,9 @@ const Grid = ({ name, nested }: { name: string; nested?: boolean }) => {
       ? { columns: [{ id: "c3", renderCell: ({ rowId }: { rowId: string }) => <i>{rowId}</i> }] }
       : {}),
   } as never);
-  (window as never as Record<string, unknown>)[name] = api;
+  useEffect(() => {
+    (window as never as Record<string, unknown>)[name] = api;
+  }, [api, name]);
   return (
     <div
       className={`frame-${name}`}
@@ -51,8 +55,8 @@ const Grid = ({ name, nested }: { name: string; nested?: boolean }) => {
     </div>
   );
 };
-createRoot(document.getElementById("root")!).render(
+export const NestedGridsExample = () => (
   <div dir={query.get("dir") ?? "ltr"} style={{ zoom: query.get("zoom") ?? "1" }}>
     <Grid name="outer" nested />
-  </div>,
+  </div>
 );

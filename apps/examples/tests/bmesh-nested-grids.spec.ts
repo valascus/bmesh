@@ -40,13 +40,13 @@ const scrollX = (page: Page, name: string, left: number) =>
     [name, left] as const,
   );
 
-for (const query of ["", "?dir=rtl", "?zoom=1.5", "?zoom=0.8", "?render"]) {
-  test(`REVIEW3-40 headers of nested grids follow their own body (${query || "plain"})`, async ({
+for (const query of ["", "&dir=rtl", "&zoom=1.5", "&zoom=0.8", "&render"]) {
+  test(`T-CP-18 headers of nested grids follow their own body (${query || "plain"})`, async ({
     page,
   }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(`/review3.html${query}`);
+    await page.goto(`/?example=nested-grids${query}`);
     await page.waitForSelector('[data-bmesh-row-id="outer3"]');
     await page.evaluate(() =>
       (window as never as { outer: { toggleDetail(id: string): void } }).outer.toggleDetail(
@@ -74,10 +74,10 @@ for (const query of ["", "?dir=rtl", "?zoom=1.5", "?zoom=0.8", "?render"]) {
   });
 }
 
-test("REVIEW3-41 focus and text selection survive cells that come and go around them", async ({
+test("T-KB-26 focus and text selection survive cells that come and go around them", async ({
   page,
 }) => {
-  await page.goto("/review3.html?render");
+  await page.goto("/?example=nested-grids&render");
   await page.waitForSelector('[data-bmesh-row-id="outer3"]');
   const cell = page.locator('[data-bmesh-row-id="outer2"] [data-bmesh-column-id="c4"]').first();
   await cell.click();
@@ -103,8 +103,8 @@ test("REVIEW3-41 focus and text selection survive cells that come and go around 
   }
 });
 
-test("REVIEW3-42 a chevron click keeps the page of rows in place", async ({ page }) => {
-  await page.goto("/review3.html");
+test("T-VZ-16 a chevron click keeps the page of rows in place", async ({ page }) => {
+  await page.goto("/?example=nested-grids");
   await page.waitForSelector('[data-bmesh-row-id="outer3"]');
   const scroller = page.locator(".frame-outer .bmesh-viewport").first();
   await scroller.evaluate((e) => (e.scrollTop = 1000));
@@ -124,14 +124,14 @@ test("REVIEW3-42 a chevron click keeps the page of rows in place", async ({ page
   await row.locator("[data-bmesh-tree-toggle]").click();
   await page.waitForTimeout(400);
   expect((await row.boundingBox())!.y).toBeCloseTo(before, 0);
-  await expect(page.locator(`[data-bmesh-row-id="${id}x1"]`)).toBeVisible();
+  await expect(page.locator(`[data-bmesh-row-id="child:${id}/${id}x1"]`)).toBeVisible();
   await row.locator("[data-bmesh-tree-toggle]").click();
   await page.waitForTimeout(400);
   expect((await row.boundingBox())!.y).toBeCloseTo(before, 0);
 });
 
-test("REVIEW3-44 many mounts leave no nodes or listeners", async ({ page }) => {
-  await page.goto("/review3.html?render");
+test("T-LC-12 many mounts leave no nodes or listeners", async ({ page }) => {
+  await page.goto("/?example=nested-grids&render");
   await page.waitForSelector('[data-bmesh-row-id="outer3"]');
   const client = await page.context().newCDPSession(page);
   const cycle = async (n: number) => {
@@ -150,15 +150,14 @@ test("REVIEW3-44 many mounts leave no nodes or listeners", async ({ page }) => {
   };
   const first = await cycle(15);
   const second = await cycle(45);
-  console.log(JSON.stringify([first, second]));
   expect(second.nodes - first.nodes).toBeLessThan(600);
   expect(second.jsEventListeners - first.jsEventListeners).toBeLessThan(30);
 });
 
-test("REVIEW3-45 a chevron cell with an app renderer sits in a gridcell and works by keyboard", async ({
+test("T-KB-20 a chevron cell with an app renderer sits in a gridcell and works by keyboard", async ({
   page,
 }) => {
-  await page.goto("/review3.html?render");
+  await page.goto("/?example=nested-grids&render");
   await page.waitForSelector('[data-bmesh-row-id="outer3"]');
   await page.evaluate(() => {
     const api = (window as never as { outer: Record<string, (...a: unknown[]) => void> }).outer;
@@ -171,6 +170,8 @@ test("REVIEW3-45 a chevron cell with an app renderer sits in a gridcell and work
   await page.keyboard.press("ArrowRight");
   await page.waitForTimeout(300);
   const byArrow = await chevron.getAttribute("aria-expanded");
+  await page.keyboard.press("ArrowLeft");
+  await expect(chevron).toHaveAttribute("aria-expanded", "false");
   await chevron.click();
   await page.waitForTimeout(300);
   await page.keyboard.press("ArrowDown");
@@ -181,7 +182,24 @@ test("REVIEW3-45 a chevron cell with an app renderer sits in a gridcell and work
   const inCell = await chevron.evaluate((e) => e.closest('[role="gridcell"]') !== null);
   expect({ byArrow, focused, inCell }).toEqual({
     byArrow: "true",
-    focused: "outer0x1",
+    focused: "child:outer0/outer0x1",
     inCell: true,
   });
+});
+
+test("T-KB-24 closed chevrons point to where the row opens, in both directions", async ({
+  page,
+}) => {
+  for (const [dir, mirrored] of [
+    ["ltr", false],
+    ["rtl", true],
+  ] as const) {
+    await page.goto(`/?example=nested-grids&dir=${dir}`);
+    const glyph = page
+      .locator('[data-bmesh-row-id="outer0"] [data-bmesh-tree-toggle] [aria-hidden]')
+      .first();
+    await expect(glyph).toHaveText("▸");
+    const transform = await glyph.evaluate((e) => getComputedStyle(e).transform);
+    expect(transform === "matrix(-1, 0, 0, 1, 0, 0)").toBe(mirrored);
+  }
 });
