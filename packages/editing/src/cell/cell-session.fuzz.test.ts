@@ -289,7 +289,10 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
         savedOver.get(key) ?? null,
         // Of a row that went meanwhile: what the user saw when the editor opened.
         row === undefined ? (h.session.getView().editor?.row[field] ?? null) : row[field],
-        history.get(key)!.at(-1)!.value,
+        ...history
+          .get(key)!
+          .filter(({ at }) => at >= Math.max(own.get(key) ?? 0, told.get(key) ?? 0))
+          .map(({ value }) => value),
       ],
       isVisible:
         isVisible(rowId) &&
@@ -619,7 +622,6 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     if (h.api.status !== "running") isBehind = true;
     const isBack = (): void => {
       churned.add(id);
-      gone.delete(id);
     };
     if (h.delayed !== null) late.push(isBack);
     else isBack();
@@ -898,6 +900,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     arriving = arriving.filter((entry) => !patches.includes(entry));
     for (const [key, at] of patches) told.set(key, Math.max(told.get(key) ?? 0, at));
     if (!isAll) return;
+    if (h.api.getSnapshot().queryState.kind === "success") gone.clear();
     // An export takes the rows of the grid, and `getEditing` says what is missing in them.
     for (const { rowId, columnId, phase } of h.session.getView().marks) {
       const isThere = !gone.has(rowId);
@@ -948,11 +951,10 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       reach("said Saved");
       // The server can have had the value all along: then it is saved too.
       const isTrue = [...committed].some((sent) => {
+        if (openKey() === sent.split("=")[0]) return false;
         const [key, value] = sent.split("=") as [string, string];
         const isKnown = history.get(key)!.some((version) => version.value === value);
-        return (
-          isKnown && openKey() !== key && isVisible(key.split(".")[0]!) && shownOn(key) === value
-        );
+        return isKnown && isVisible(key.split(".")[0]!) && shownOn(key) === value;
       });
       if (!isTrue) problems.push(`said "${text}", and no saved value is on screen`);
     }
@@ -1197,7 +1199,7 @@ describe("T-ED-13 random edits, answers, patches and views against a model", () 
         const problems = await run(seed, live);
         if (problems.length > 0) failed.push(problems);
       }
-      if (failed.length > 1) {
+      if (failed.length > 0) {
         console.info(
           `Failed ${failed.length}: ${failed.map((each) => each.slice(0, 2).join(": ")).join("\n")}`,
         );

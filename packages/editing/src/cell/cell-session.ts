@@ -860,21 +860,21 @@ export const createEditSession = <TRow>(
         cell.saved = isGone ? undefined : { value };
         if (!isGone) noteFilter(cell, row);
       }
+      const isLast = follower === undefined || isRepeat === true;
+      if (inDoubt) doubt(cell, (wanted ?? commit).value, isLast && wanted?.isOwn);
       // A. Only when the grid has it all, and nothing older is on its way, is there nothing to hand
       // over: a grouped view reads its groups again for every patch.
       // Without a row in the answer only the field is known.
       if (isGone || !(isNew || asked.size > 0)) settleCell(cell);
       else push(rowId, row, answer === undefined ? field : undefined);
       dispute(rowId, new Map([...disputed].filter(([each]) => each !== field)));
-      const isLast = follower === undefined || isRepeat === true;
-      if (inDoubt) doubt(cell, (wanted ?? commit).value, isLast && wanted?.isOwn);
       if (!isLast) fly(cell, follower!);
       else if (!inDoubt) {
         if (isGone) {
           // A live patch took the row out of the view: because of this edit, or because it is gone.
           const key = leavesFilter(row) ? "editing.leftFilter" : "editing.rowRemoved";
           announce(editingMessage(key, {}, context()));
-        } else if (cell.draft === undefined) announceSaved(cell, value, isKept);
+        } else if (isSettled(topOf(cell))) announceSaved(cell, value, isKept);
         changed(rowId, columnId);
       }
     };

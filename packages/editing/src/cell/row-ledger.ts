@@ -157,12 +157,13 @@ export const createRowLedger = <TRow>(
       const at = tick();
       let isNew = false;
       for (const [field, value] of Object.entries(answer)) {
-        if (doubts.has(field)) {
+        const isNews = known.some((each) => !each || !sameValue(each[field], value));
+        const isDoubtful = doubts.has(field);
+        if (isLive() && (isNews || isDoubtful || field === own)) record.told.set(field, value);
+        if (isDoubtful) {
           row[field] = doubts.get(field);
           continue;
         }
-        const isNews = known.some((each) => !each || !sameValue(each[field], value));
-        if (isLive() && (isNews || field === own)) record.told.set(field, value);
         isNew ||= isNews;
         record.said.set(field, { at, value });
       }
