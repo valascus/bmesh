@@ -108,7 +108,10 @@ export class SelectionOracle {
       out.push(`${selection.rules.size} rules, model ${this.groups.length}`);
 
     // What the rows on screen show.
-    const states = createRowStateChannel(() => grid.getSnapshot());
+    const states = createRowStateChannel(
+      () => grid.getSnapshot(),
+      () => ({ isSelected: grid.isRowSelected }),
+    );
     for (const shown of grid.getSnapshot().rows) {
       if (shown.kind === "data") {
         const row = server.rows.find((r) => r.id === shown.rowId);

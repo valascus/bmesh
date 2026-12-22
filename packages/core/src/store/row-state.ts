@@ -15,7 +15,6 @@ import type { ColumnLayoutState } from "../grid/column-layout";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import { deepValueEquals } from "../grid/state-codec";
 import { isSelected } from "../selection/sel";
-import type { PathKey } from "../group-tree/path-key";
 
 export interface RowState {
   readonly selected: boolean;
@@ -98,15 +97,11 @@ const rangeModelOf = /* @__PURE__ */ memo((snapshot: GridSnapshot<unknown>): Ran
   return { rowIndexById, spans };
 });
 
-/** The groups of the rows in the window; only group rules need them. */
-const parentPathsOf = /* @__PURE__ */ memo(
-  (rows: GridSnapshot<unknown>["rows"]): ReadonlyMap<string, PathKey | undefined> =>
-    new Map(rows.map((row) => [row.rowId, row.kind === "data" ? row.parentPath : undefined])),
-);
-
-/** Inputs of a row's state that are not on `GridSnapshot` yet (open row: P2 (c) / P5). */
+/** Inputs of a row's state that are not on `GridSnapshot`. */
 export interface RowStateExtras {
   readonly openRowId?: string | undefined;
+  /** `api.isRowSelected`: under group rules the state of a row depends on its group. */
+  readonly isSelected?: ((rowId: string) => boolean) | undefined;
 }
 
 const NONE: readonly never[] = [];
@@ -117,12 +112,14 @@ const rowStateOf = (
   extras?: RowStateExtras,
 ): RowState => {
   const { selection, focusedCell } = snapshot;
-  const parent = selection.rules.size > 0 ? parentPathsOf(snapshot.rows).get(rowId) : undefined;
   const model = snapshot.cellRanges ? rangeModelOf(snapshot) : null;
   const rowIndex = model?.rowIndexById.get(rowId) ?? -1;
   const highlights = snapshot.highlights.get(rowId);
   return {
-    selected: isSelected(selection, rowId, parent ?? null),
+    selected:
+      selection.rules.size > 0 && extras?.isSelected
+        ? extras.isSelected(rowId)
+        : isSelected(selection, rowId, null),
     focusedColumnId: focusedCell?.rowId === rowId ? focusedCell.columnId : undefined,
     open: extras?.openRowId === rowId,
     highlights: highlights?.size ? [...highlights].sort() : NONE,

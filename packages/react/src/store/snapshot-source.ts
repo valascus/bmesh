@@ -113,7 +113,10 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   // ── row state (core channel over the snapshot) ──
   const rowState = createRowStateChannel(
     () => api.getSnapshot(),
-    () => ({ openRowId: openRowOf(api as GridApi<unknown>) }),
+    () => ({
+      openRowId: openRowOf(api as GridApi<unknown>),
+      isSelected: api.isRowSelected,
+    }),
   );
 
   // ── selector state ──

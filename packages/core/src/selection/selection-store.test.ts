@@ -539,8 +539,9 @@ describe("SelectionStore", () => {
     t.grid.deselectRows(["r0"]);
     expect(t.grid.getSelectionCount()).toEqual({ value: 99, precision: "exact" });
     const moved = { ...t.rows[0]!, ccy: "EUR" };
-    t.adapter.setData([moved, ...t.rows.slice(1)]);
     t.patch({ kind: "row-update", rowId: "r0", row: moved, previousRow: t.rows[0]! });
+    t.scheduler.tick();
+    t.adapter.setData([moved, ...t.rows.slice(1)]);
     await t.drain();
     // EUR is not ticked, so the exception says nothing there.
     expect(t.grid.getSelection().exclude.size).toBe(0);

@@ -442,7 +442,6 @@ export const createGroupTreeController = <TRow>(
     if (
       cached?.kind === "data" &&
       cached.row === row &&
-      cached.parentPath === scope &&
       cached.level === level &&
       cached.posInSet === posInSet &&
       cached.setSize === setSize
@@ -453,7 +452,6 @@ export const createGroupTreeController = <TRow>(
       kind: "data",
       rowId,
       row,
-      parentPath: scope,
       level,
       posInSet,
       ...(setSize !== undefined ? { setSize } : {}),
