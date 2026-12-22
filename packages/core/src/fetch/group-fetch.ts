@@ -20,7 +20,15 @@ import { ROOT_PATH_KEY, pathKeyDepth, type PathKey } from "../group-tree/path-ke
 import type { VisibleRange } from "../grid/viewport";
 import type { BlockScope } from "./block-cache";
 import { firstStartable, walkCursors } from "./cursor-walk";
-import { createExtent, knownEnd, notePage, seenEnd, type Extent, type PageFacts } from "./extent";
+import {
+  createExtent,
+  knownEnd,
+  notePage,
+  reopenExtent,
+  seenEnd,
+  type Extent,
+  type PageFacts,
+} from "./extent";
 import { allFailed, firstError, planBlockRuns } from "./fetch-scheduler";
 import {
   blocksOf,
@@ -471,7 +479,10 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     totalCount: () => total,
     outdate() {
       cursors.clear();
-      extents.clear();
+      for (const [scope, extent] of extents) {
+        if (scope === ROOT_PATH_KEY || groups.group(scope)) reopenExtent(extent);
+        else extents.delete(scope);
+      }
     },
     reset() {
       cursors.clear();

@@ -661,7 +661,10 @@ export const createFetchScheduler = <TRow>(
         // Before the first plan the request itself is the window.
         lastVisible ??= blocksOf(flight);
         if (windowFailedWithoutRows(viewKey)) noteFailure(viewKey, error);
-        else syncWindowError(viewKey);
+        else {
+          syncWindowError(viewKey);
+          projection.republish(); // the slots of these blocks no longer load
+        }
       },
       apply(flight, response) {
         if (response.kind !== "flat") return;
@@ -732,10 +735,14 @@ export const createFetchScheduler = <TRow>(
     const view = viewOf(viewKey);
     outdateViews(viewKey);
     const edit = applyPatchInPlace(blockCache, viewKey, patch);
-    // Past what a view that grows has read, a row is not known to it yet.
-    const known =
-      patch.kind === "row-move" || knownTotal(viewKey) !== undefined || patch.index <= view.reached;
-    if (edit.total !== 0 && known) shiftExtent(view, edit.total, flights.stamp());
+    // Past what a view that grows has read, a row is not known to it yet. A row deleted past the end
+    // is one that the answer which told the end had left out already.
+    const total = knownTotal(viewKey);
+    const counted =
+      patch.kind === "row-delete"
+        ? patch.index < (total ?? view.reached)
+        : patch.kind === "row-insert" && (total !== undefined || patch.index <= view.reached);
+    if (edit.total !== 0 && counted) shiftExtent(view, edit.total, flights.stamp());
     blockCache.recheck();
     const range = patchedRange(patch);
     const from = Math.min(range.from, edit.at ?? Infinity);

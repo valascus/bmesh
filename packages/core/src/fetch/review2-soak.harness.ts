@@ -899,6 +899,9 @@ export const soak = async (
       silent = true;
       failed = false;
     }
+    // Patches that are older than a silent change must not arrive after the refresh that makes up for
+    // it: they would put the older value back, and no grid could tell.
+    while (silent && onTheWay > 0) await clock.run(50, always);
     if (silent) {
       const how = pick(["revalidate", "invalidate", "reset"] as const);
       trace.push(`${clock.t} settle:${how}`);
