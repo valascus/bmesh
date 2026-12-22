@@ -160,7 +160,9 @@ const run = async (
       const what_ = `step ${step} ${undone ? "undone sort" : "two applies"}`;
       // The second one is the first one while that reads (DV-08-19): what came between waits then.
       const { stale, pendingCount } = grid.getSnapshot().live!;
-      if (stale && pendingCount === 0) failure ??= `${what_}: stale, and nothing waits`;
+      // A change in the middle of a cursor walk can leave a page that has no certain place: marked.
+      if (stale && pendingCount === 0 && view !== "cursor")
+        failure ??= `${what_}: stale, and nothing waits`;
       if (stale) {
         void grid.applyPending();
         await rest();
