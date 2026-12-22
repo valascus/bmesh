@@ -236,7 +236,9 @@ const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactE
   // scrolls and grid publications — only while someone listens.
   useLayoutEffect(() => {
     const host = geometryOf<TRow, HTMLElement>(api);
-    const detach = host.attach(createDomGeometryProvider(() => rootRef.current, rowMap));
+    const detach = host.attach(
+      createDomGeometryProvider(() => rootRef.current, rowMap, scrollX.set),
+    );
     let frame: number | undefined;
     const schedule = (): void => {
       if (frame !== undefined || host.listenerCount() === 0) return;
@@ -261,7 +263,7 @@ const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactE
       unsubscribe();
       detach();
     };
-  }, [api, rowMap]);
+  }, [api, rowMap, scrollX]);
 
   useLayoutEffect(() => {
     applyReserve();

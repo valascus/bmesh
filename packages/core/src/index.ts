@@ -233,6 +233,8 @@ export type {
   GridWarningEvent,
   HeaderContextMenuEvent,
   KeyModifiers,
+  ColumnsChangeEvent,
+  ColumnsChangeOrigin,
   LiveBackpressureEvent,
   Observable,
   RowClickEvent,

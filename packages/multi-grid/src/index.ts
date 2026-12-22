@@ -1,16 +1,3 @@
-export { createMultiGrid } from "./coordinator";
-export { buildMatchIndex, createMatchSet } from "./match-set";
-export { MultiGrid } from "./multi-grid";
-export type {
-  CreateMultiGridOptions,
-  GridMatch,
-  MatchIndex,
-  MatchSet,
-  MultiGridCoordinator,
-  MultiGridLayout,
-  MultiGridProps,
-  PairEvent,
-  PairedGrid,
-  PartnerRef,
-  PartnerTier,
-} from "./types";
+export { linkColumns, type LinkColumnsKey, type LinkColumnsOptions } from "./link-columns";
+export { linkScrollX, type LinkScrollXOptions } from "./link-scroll-x";
+export type { LinkedGrids } from "./types";

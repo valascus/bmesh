@@ -21,6 +21,8 @@ import type {
   GridWarningEvent,
   AggregationsChangeEvent,
   CellContextMenuEvent,
+  ColumnsChangeEvent,
+  ColumnsChangeOrigin,
   ContextMenuAnchor,
   DetailExpansionChangeEvent,
   GroupByChangeEvent,
@@ -226,6 +228,8 @@ export interface GridApi<TRow> extends LifecycleApi<TRow> {
     aggregationsChange: Observable<AggregationsChangeEvent<TRow>>;
     groupExpansionChange: Observable<GroupExpansionChangeEvent>;
     detailExpansionChange: Observable<DetailExpansionChangeEvent>;
+    /** Committed column changes only (a resize drag commits on release); never fetches. */
+    columnsChange: Observable<ColumnsChangeEvent>;
     liveBackpressure: Observable<LiveBackpressureEvent>;
     diagnostic: Observable<GridDiagnosticEvent>;
     warning: Observable<GridWarningEvent>;
@@ -271,6 +275,14 @@ export interface GridApi<TRow> extends LifecycleApi<TRow> {
   setColumnWidth(columnId: string, width: number): AdapterResult<void>;
   setColumnVisibility(columnId: string, visible: boolean): AdapterResult<void>;
   setColumnPinning(columnId: string, pin: "start" | "end" | null): AdapterResult<void>;
+  /**
+   * Replaces the given column facets in one update; absent facets are kept. Never fetches. Emits
+   * `columnsChange` with `origin` (default `"api"`), and nothing when no value changed.
+   */
+  applyColumnState(
+    patch: Partial<GridState<TRow>["columns"]>,
+    opts?: { readonly origin?: ColumnsChangeOrigin },
+  ): AdapterResult<void>;
 
   applyState(
     state: PersistedGridState<TRow>,

@@ -4,6 +4,7 @@ import {
   type AggregationsChangeEvent,
   type CellContextMenuEvent,
   type Channel,
+  type ColumnsChangeEvent,
   type DetailExpansionChangeEvent,
   type GridScrollEvent,
   type GridWarningEvent,
@@ -19,7 +20,7 @@ import {
 } from "../events";
 import type { GridApi } from "../grid-api";
 
-/** The grid's 15 event channels, keyed by their `GridApi["events"]` name. */
+/** The grid's 16 event channels, keyed by their `GridApi["events"]` name. */
 export interface GridEventChannels<TRow> {
   readonly rowClick: Channel<RowClickEvent>;
   readonly rowFocus: Channel<RowFocusEvent<TRow>>;
@@ -30,6 +31,7 @@ export interface GridEventChannels<TRow> {
   readonly aggregationsChange: Channel<AggregationsChangeEvent<TRow>>;
   readonly groupExpansionChange: Channel<GroupExpansionChangeEvent>;
   readonly detailExpansionChange: Channel<DetailExpansionChangeEvent>;
+  readonly columnsChange: Channel<ColumnsChangeEvent>;
   readonly liveBackpressure: Channel<LiveBackpressureEvent>;
   readonly diagnostic: Channel<GridDiagnosticEvent>;
   readonly warning: Channel<GridWarningEvent>;
@@ -49,6 +51,7 @@ export const createGridEventChannels = <TRow>(): GridEventChannels<TRow> => ({
   aggregationsChange: createChannel<AggregationsChangeEvent<TRow>>(),
   groupExpansionChange: createChannel<GroupExpansionChangeEvent>(),
   detailExpansionChange: createChannel<DetailExpansionChangeEvent>(),
+  columnsChange: createChannel<ColumnsChangeEvent>(),
   liveBackpressure: createChannel<LiveBackpressureEvent>(),
   diagnostic: createChannel<GridDiagnosticEvent>(),
   warning: createChannel<GridWarningEvent>(),
@@ -70,6 +73,7 @@ export const gridEventObservables = <TRow>(
   aggregationsChange: channels.aggregationsChange.observable,
   groupExpansionChange: channels.groupExpansionChange.observable,
   detailExpansionChange: channels.detailExpansionChange.observable,
+  columnsChange: channels.columnsChange.observable,
   liveBackpressure: channels.liveBackpressure.observable,
   diagnostic: channels.diagnostic.observable,
   warning: channels.warning.observable,
