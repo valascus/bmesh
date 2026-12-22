@@ -25,12 +25,7 @@ import type {
   TaskScope,
 } from "../grid/internal/seams";
 import type { GroupTreeController } from "../group-tree/group-tree-controller";
-import {
-  encodePathKey,
-  isSameOrAncestorKey,
-  ROOT_PATH_KEY,
-  type PathKey,
-} from "../group-tree/path-key";
+import { encodePathKey, ROOT_PATH_KEY, type PathKey } from "../group-tree/path-key";
 import type { LivePatch } from "../live/patch";
 import {
   count as countOf,
@@ -48,7 +43,6 @@ import {
   serialize,
   setIds,
   toFilter,
-  type GroupRule,
   type QueryScope,
   type Selection,
   type SelectionDroppedPart,

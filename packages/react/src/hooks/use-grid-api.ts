@@ -75,12 +75,10 @@ interface GridHolder<TRow> {
   readonly gridKey: string | undefined;
   readonly api: GridApi<TRow>;
   readonly getRowId: UseGridApiOptions<TRow>["getRowId"];
-  readonly initialStateKey: string | undefined;
-  readonly scalars: ReadonlyMap<string, unknown>;
   /** Overlays handed to the grid at construction. */
   readonly initialColumns: readonly ReactColumnOverlay<TRow>[] | undefined;
-  /** Structural keys of the read-once §7.6 options at construction. */
-  readonly readOnceKeys: ReadonlyMap<string, string>;
+  /** What the read-once options were at construction. Development only: for the warnings. */
+  readonly readOnce: ReadonlyMap<string, unknown> | undefined;
 }
 
 /** Mutable per-api bookkeeping, touched only from effects (never during render). */
@@ -195,17 +193,16 @@ const createHolder = <TRow>(options: UseGridApiOptions<TRow>): GridHolder<TRow> 
     gridKey: options.gridKey,
     api,
     getRowId: options.getRowId,
-    initialStateKey: stableKey(options.initialState),
-    scalars: new Map(READ_ONCE_SCALARS.map((name) => [name, options[name]] as const)),
     initialColumns: options.columns,
-    readOnceKeys: new Map(
-      READ_ONCE_OPTIONS.map((name) => [name, readOnceKey(options[name])] as const),
-    ),
+    readOnce:
+      typeof process !== "undefined" && process.env.NODE_ENV !== "production"
+        ? readOnceValues(options)
+        : undefined,
   };
 };
 
 /** Read-once options compare structurally; a scheduler instance compares by identity. */
-const schedulerIds = new WeakMap<object, number>();
+const schedulerIds = /* @__PURE__ */ new WeakMap<object, number>();
 let nextSchedulerId = 0;
 const readOnceKey = (value: unknown): string => {
   if (typeof value === "object" && value !== null && !Array.isArray(value)) {
@@ -222,6 +219,13 @@ const readOnceKey = (value: unknown): string => {
   }
   return structuralKey(value);
 };
+
+const readOnceValues = <TRow>(options: UseGridApiOptions<TRow>): ReadonlyMap<string, unknown> =>
+  new Map<string, unknown>([
+    ["initialState", stableKey(options.initialState)],
+    ...READ_ONCE_SCALARS.map((name) => [name, options[name]] as const),
+    ...READ_ONCE_OPTIONS.map((name) => [name, readOnceKey(options[name])] as const),
+  ]);
 
 /**
  * Applies the controlled §7.6 options (structurally compared: inline objects recreated every
@@ -381,37 +385,22 @@ export const useGridApi = <TRow>(options: UseGridApiOptions<TRow>): GridApi<TRow
 
   // Read-once and latest-ref options: dev warnings only, never a rebuild.
   useLayoutEffect(() => {
-    if (typeof process === "undefined" || process.env.NODE_ENV === "production") return;
-    if (options.getRowId !== holder.getRowId && api.status !== "created") {
-      warnOnce(
-        holder,
-        "getRowId-changed",
-        "getRowId changed after start and is ignored. Pass a stable (module-level or memoised) function.",
-      );
-    }
-    if (stableKey(options.initialState) !== holder.initialStateKey) {
-      warnOnce(
-        holder,
-        "option-ignored:initialState",
-        "initialState is read once per gridKey; the change is ignored. Change gridKey to rebuild.",
-      );
-    }
-    for (const name of READ_ONCE_OPTIONS) {
-      if (readOnceKey(options[name]) !== holder.readOnceKeys.get(name)) {
+    if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
+      if (options.getRowId !== holder.getRowId && api.status !== "created") {
         warnOnce(
           holder,
-          `option-ignored:${name}`,
-          `${name} is read once per gridKey; the change is ignored. Change gridKey to rebuild.`,
+          "getRowId-changed",
+          "getRowId changed after start and is ignored. Pass a stable (module-level or memoised) function.",
         );
       }
-    }
-    for (const name of READ_ONCE_SCALARS) {
-      if (!Object.is(options[name], holder.scalars.get(name))) {
-        warnOnce(
-          holder,
-          `option-ignored:${name}`,
-          `${name} is read once per gridKey; the change is ignored. Change gridKey to rebuild.`,
-        );
+      for (const [name, value] of readOnceValues(options)) {
+        if (!Object.is(value, holder.readOnce?.get(name))) {
+          warnOnce(
+            holder,
+            `option-ignored:${name}`,
+            `${name} is read once per gridKey; the change is ignored. Change gridKey to rebuild.`,
+          );
+        }
       }
     }
   });
