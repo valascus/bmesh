@@ -18,9 +18,18 @@ const THROTTLE = Number(process.env.PERF_CPU_THROTTLE ?? 4);
 const RESULTS_DIR = resolve(process.cwd(), "perf/results");
 const HOSTS = (process.env.PERF_HOSTS ?? "bmesh,othergrid").split(",");
 
+interface GroupSample {
+  kind: "expand" | "collapse" | "floor";
+  rows: number;
+  scriptMs: number;
+  workMs: number;
+  paintMs: number;
+}
+
 type SplitApi = {
   mount(grouped?: boolean): Promise<number>;
-  toggleGroup(level?: number): Promise<{ scriptMs: number; paintMs: number }>;
+  toggleGroup(level?: number): Promise<GroupSample>;
+  insertReadyRows(): Promise<GroupSample>;
   expandAll(): Promise<{
     stateMs: number;
     maxInFlight: number;
@@ -118,11 +127,28 @@ test("perf scenarios: finance-split grouped (3 levels, shared scheduler)", async
   const run = async (level: number) => {
     await toggle(level);
     await page.waitForTimeout(400);
-    const samples: { scriptMs: number; paintMs: number }[] = [];
-    for (let i = 0; i < 10; i += 1) samples.push(await toggle(level));
+    const samples: GroupSample[] = [];
+    // The group is open: every round is a collapse, an expand and, with data rows, the floor.
+    for (let i = 0; i < 11; i += 1) {
+      samples.push(await toggle(level), await toggle(level));
+      await page.waitForTimeout(150); // the fill of the expand is over
+      if (level === 3) samples.push(await split(page, (api) => api.insertReadyRows()));
+    }
+    const of = (kind: GroupSample["kind"]) => {
+      const mine = samples.filter((sample) => sample.kind === kind);
+      const mid = (key: "rows" | "scriptMs" | "workMs" | "paintMs") =>
+        median(mine.map((sample) => sample[key]));
+      return {
+        rows: mid("rows"),
+        scriptMs: mid("scriptMs"),
+        workMs: mid("workMs"),
+        paintMs: mid("paintMs"),
+      };
+    };
     return {
-      scriptMs: median(samples.map((sample) => sample.scriptMs)),
-      paintMs: median(samples.map((sample) => sample.paintMs)),
+      expand: of("expand"),
+      collapse: of("collapse"),
+      ...(level === 3 ? { floor: of("floor") } : {}),
     };
   };
   const groupsOfGroups = await run(1);

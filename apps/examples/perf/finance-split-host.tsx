@@ -14,6 +14,32 @@ const hasRows = (grid: HTMLElement): boolean =>
   grid.querySelector('[role="row"][data-bmesh-row-id] [role="gridcell"]') !== null &&
   (grid.querySelector('[role="row"][data-bmesh-row-id]')?.textContent ?? "") !== "";
 
+/** The positioned wrappers of the left grid's data rows. */
+const dataRows = (): HTMLElement[] =>
+  [...gridRoots()[0]!.querySelectorAll<HTMLElement>(".bmesh-row[data-bmesh-row-id]")].map(
+    (row) => row.parentElement!,
+  );
+
+export interface GroupSample {
+  readonly kind: "expand" | "collapse" | "floor";
+  /** Data rows in the left grid after the action. */
+  readonly rows: number;
+  readonly scriptMs: number;
+  readonly workMs: number;
+  readonly paintMs: number;
+}
+
+const timed = async (act: () => void): Promise<Omit<GroupSample, "kind" | "rows">> => {
+  await nextPaint();
+  const start = performance.now();
+  act();
+  await new Promise<void>((resolve) => queueMicrotask(() => queueMicrotask(resolve)));
+  const scriptMs = performance.now() - start;
+  void document.body.offsetHeight; // the style and layout the next frame would do
+  const workMs = performance.now() - start;
+  return { scriptMs, workMs, paintMs: (await nextPaint()) - start };
+};
+
 let root: Root | undefined;
 
 const api = {
@@ -34,17 +60,32 @@ const api = {
   },
   /**
    * PF-GROUP: toggles the left grid's first group of an `aria-level`; its children are cached after
-   * the first expand. `scriptMs` ends when the click's commit is done, `paintMs` after the next paint.
+   * the first expand. `scriptMs` ends when the click's commit is done, `workMs` after the style and
+   * layout it needs (not rounded up to a frame), `paintMs` after the next paint.
    */
-  async toggleGroup(level = 1): Promise<{ scriptMs: number; paintMs: number }> {
-    const button = gridRoots()[0]!.querySelector<HTMLElement>(
-      `[aria-level="${level}"] [data-bmesh-group-toggle]`,
+  async toggleGroup(level = 1): Promise<GroupSample> {
+    const row = gridRoots()[0]!.querySelector<HTMLElement>(
+      `[role="row"][aria-level="${level}"]:has([data-bmesh-group-toggle])`,
     )!;
-    const start = performance.now();
-    button.click();
-    await new Promise<void>((resolve) => queueMicrotask(() => queueMicrotask(resolve)));
-    const scriptMs = performance.now() - start;
-    return { scriptMs, paintMs: (await nextPaint()) - start };
+    const kind = row.getAttribute("aria-expanded") === "true" ? "collapse" : "expand";
+    const button = row.querySelector<HTMLElement>("[data-bmesh-group-toggle]")!;
+    const sample = await timed(() => button.click());
+    return { ...sample, kind, rows: dataRows().length };
+  },
+  /**
+   * The floor of an expand: the left grid's data rows, copied beforehand, are inserted again in one
+   * call. What this costs is the browser's; no grid can show that many new rows for less.
+   */
+  async insertReadyRows(): Promise<GroupSample> {
+    const rows = dataRows();
+    const copies = document.createDocumentFragment();
+    for (const row of rows) copies.append(row.cloneNode(true));
+    const added = [...copies.children];
+    const parent = rows[0]!.parentElement!;
+    const sample = await timed(() => parent.append(copies));
+    for (const row of added) row.remove();
+    await nextPaint();
+    return { ...sample, kind: "floor", rows: rows.length };
   },
   /** PF-EXPANDALL: expand-all on both grids, then the requests it caused. */
   async expandAll() {
