@@ -1277,6 +1277,10 @@ export const soak = async (
       void grid.setLiveMode(grid.getSnapshot().live?.mode === "defer" ? "apply" : "defer"),
     /** The server changes right after an apply, or while that reads blocks again, and invalidates. */
     async invalidateAfterApply() {
+      const wasIdle =
+        !log.some((req) => req.open) &&
+        !shared?.getMetrics().queued &&
+        clock.t - Math.max(busyAt, askedAt) > 40;
       shown = undefined;
       askedAt = clock.t;
       void applyPending();
@@ -1284,7 +1288,8 @@ export const soak = async (
       const { live, queryState } = grid.getSnapshot();
       const { top } = grid.getScroll();
       const isShown = top === grid.getSnapshot().viewport.scrollTop;
-      if (live!.mode === "defer" && !live!.stale && queryState.kind === "success" && isShown) {
+      const isList = live!.mode === "defer" && !live!.stale && queryState.kind === "success";
+      if (wasIdle && isList && isShown) {
         shown = screen();
         scrolled = newerList = false;
       }

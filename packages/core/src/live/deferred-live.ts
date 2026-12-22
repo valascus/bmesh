@@ -386,7 +386,9 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     // After an apply the moved blocks are read again. That confirms the list, it is no newer one.
     const confirms = reason.kind === "invalidate" && reason.source === "row";
     const refreshes = taken !== undefined || (isRestart(reason) && !confirms);
-    const isFresh = (): boolean => !(query.isGrouped() ? deps.groups.hasRoot() : fetch.hasData());
+    /** Nothing of the view has been answered, not even a page that waits for the others. */
+    const isFresh = (): boolean =>
+      told.size === 0 && !(query.isGrouped() ? deps.groups.hasRoot() : fetch.hasData());
     let tries = 1;
     let at = frame;
     let readAt = 0;
@@ -658,10 +660,14 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       }
     }
     const grouped = query.isGrouped();
-    // Older rows would be taken for rows of the list. A block with a retained row (INV-8) stays, and
-    // is read again.
+    // Older rows would be taken for rows of the list. A block with a retained row (INV-8), or one on
+    // screen, stays and is read again.
     const old = grouped || waiting.log.length === 0 ? [] : viewBlocks().filter((b) => !isOwn(b));
-    const kept = old.filter((b) => b.state === "loading" || b.ids.some(deps.retained));
+    const onScreen = new Set(store.getSnapshot().rowIdByIndex);
+    const kept = old.filter(
+      (b) =>
+        b.state === "loading" || b.ids.some((rowId) => onScreen.has(rowId) || deps.retained(rowId)),
+    );
     for (const block of old) if (!kept.includes(block)) fetch.blockCache.remove(block.key);
     const inPlace = certain && !taken && !grouped;
     const all: readonly WaitingPatch<TRow>[] = [...waiting.values.values(), ...waiting.log].sort(
