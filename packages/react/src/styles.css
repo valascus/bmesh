@@ -252,10 +252,6 @@
   display: none;
 }
 
-.bmesh-row-selected {
-  --bmesh-row-selected: 1;
-}
-
 .bmesh-detail-row {
   box-sizing: border-box;
   display: block;
@@ -563,10 +559,6 @@
   --bmesh-cell-focused: 1;
   /* Themes provide the outline; structural CSS only sets the offset. */
   outline-offset: var(--bmesh-cell-focus-outline-offset, -2px);
-}
-
-.bmesh-cell-selected {
-  --bmesh-cell-selected: 1;
 }
 
 .bmesh-cell-range-selected {

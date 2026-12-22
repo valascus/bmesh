@@ -365,7 +365,11 @@ export interface GridApi<TRow> extends LifecycleApi<TRow>, ChildRowsApi {
   setViewport(viewport: Partial<ViewportState>): AdapterResult<void>;
 
   scrollToRow(rowId: string, opts?: ScrollToRowOptions): AdapterResult<void>;
-  focusCell(rowId: string, columnId?: string): AdapterResult<void>;
+  /**
+   * Makes a cell the focused one and asks the renderer to move the DOM focus there.
+   * `hasFocus` (internal): the renderer has moved it already, so nothing is asked.
+   */
+  focusCell(rowId: string, columnId?: string, hasFocus?: boolean): AdapterResult<void>;
   highlight(rowIds: readonly string[], className: string): void;
   clearHighlight(className?: string): void;
 

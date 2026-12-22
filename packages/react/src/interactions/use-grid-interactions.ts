@@ -232,10 +232,11 @@ export const createGridInteractions = <TRow>(
   const focus = createFocusController({
     rowIds: () => getNavigableRowIds(api.getSnapshot()),
     columnIds: () => getVisibleColumnIds(api.getSnapshot()),
-    onCellFocus: (rowId, columnId) => {
+    onCellFocus: (rowId, columnId, hasFocus) => {
       const focused = api.getSnapshot().focusedCell;
       if (focused?.rowId === rowId && focused.columnId === columnId) return;
-      api.focusCell(rowId, columnId);
+      if (hasFocus) api.focusCell(rowId, columnId, true);
+      else api.focusCell(rowId, columnId);
     },
     collapsedInto(rowId) {
       let id = api._parentGroupId(rowId);
@@ -315,11 +316,10 @@ export const createGridInteractions = <TRow>(
   const controlKeys = (): string[] => {
     const grid = focus.grid();
     if (grid === null) return [];
-    return Array.from(
-      grid.querySelectorAll<HTMLElement>("[data-bmesh-state]:not([data-bmesh-state='loading'])"),
-    ).flatMap((row) => {
+    // State rows are children of the Grid element: no query over every cell on each key.
+    return Array.from(grid.children).flatMap((row) => {
       const key = row.getAttribute("data-bmesh-state");
-      return key && row.querySelector("[data-bmesh-state-cell]") ? [key] : [];
+      return key && key !== "loading" && row.querySelector("[data-bmesh-state-cell]") ? [key] : [];
     });
   };
 
@@ -985,7 +985,10 @@ export const createGridInteractions = <TRow>(
           const focused = api.getSnapshot().focusedCell;
           if (focused?.rowId !== target.rowId || focused.columnId !== target.columnId) {
             if (isDataRow(target.rowId) || api.getRenderRow(target.rowId) !== undefined) {
-              api.focusCell(target.rowId, target.columnId);
+              // From a control inside the cell the focus moves on to the cell itself.
+              const onCell = element.hasAttribute("data-bmesh-column-id");
+              if (onCell) api.focusCell(target.rowId, target.columnId, true);
+              else api.focusCell(target.rowId, target.columnId);
             }
           }
           api._notifyRowFocus(target.rowId, "mouse");

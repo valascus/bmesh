@@ -252,17 +252,19 @@ describe("<Cell> render precedence", () => {
     expect(cell.getAttribute("aria-current")).toBeNull();
     expect(cell.getAttribute("aria-selected")).toBe("true");
     expect(cell.className).toContain("bmesh-cell-focused");
-    expect(cell.className).toContain("bmesh-cell-selected");
+    expect(screen.getByRole("row").className).toContain("bmesh-row-selected");
     expect(cell.className).toContain("bmesh-cell-range-selected");
   });
 
-  it("marks a cell selected when an all-matching selection includes its data row", () => {
+  it("marks the row, not its cells, when an all-matching selection includes it", () => {
     const snapshot = makeSnapshot({
       selection: { kind: "all-matching", scope: {}, excludedRowIds: new Set(["other"]) },
     });
     const api = makeApi({ getSnapshot: () => snapshot });
     renderCell(api, schemaColumn, {}, snapshot);
-    expect(screen.getByRole("gridcell").className).toContain("bmesh-cell-selected");
+    expect(screen.getByRole("row").className).toContain("bmesh-row-selected");
+    expect(screen.getByRole("row").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("gridcell").hasAttribute("aria-selected")).toBe(false);
   });
 
   it("writes default cells from ONE row subscription (host-element cells, no per-cell channel)", () => {

@@ -53,8 +53,8 @@ export interface FocusControllerDeps {
   readonly rowIds: () => readonly string[];
   /** Visible column ids in visual order. */
   readonly columnIds: () => readonly string[];
-  /** Notifies the grid state of a body-cell focus (api.focusCell). */
-  readonly onCellFocus?: (rowId: string, columnId: string) => void;
+  /** Notifies the grid state of a body-cell focus (api.focusCell); `hasFocus`: DOM focus is there. */
+  readonly onCellFocus?: (rowId: string, columnId: string, hasFocus: boolean) => void;
   /** The collapsed group on display that hides a row, if that is why the row is gone. */
   readonly collapsedInto?: (rowId: string) => string | undefined;
   /** Rows of the window are still loading: a missing row may be among them. */
@@ -151,6 +151,14 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
           `[data-bmesh-state="${cssEscape(target.rowKey)}"] [data-bmesh-state-cell]`,
         );
       case "cell": {
+        // A key asks for the active cell several times: only the others are looked up.
+        if (
+          stop?.getAttribute("data-bmesh-column-id") === target.columnId &&
+          stop.closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id") === target.rowId &&
+          grid.contains(stop)
+        ) {
+          return stop;
+        }
         const row = rowElementIn(grid, target.rowId);
         return row === null ? null : cellIn(row, target.columnId);
       }
@@ -201,7 +209,7 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     if (element === null && target.kind === "cell") {
       // Off-window: scroll it in; the pending focus intent focuses it once mounted.
       if (gridElement !== null) deps.scrollToRow?.(target.rowId);
-      deps.onCellFocus?.(target.rowId, target.columnId);
+      deps.onCellFocus?.(target.rowId, target.columnId, false);
       remember(target);
       awaiting = gridElement !== null;
       return false;
@@ -210,13 +218,18 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     widget = false;
     awaiting = false;
     remember(target);
-    setStop(element);
-    if (target.kind === "cell") deps.onCellFocus?.(target.rowId, target.columnId);
+    // The browser computes style and layout for both calls: they come before the row composer writes
+    // the new state, so there is nothing to compute and the frame does it once (PF-FOCUS).
     if (options.focus !== false) {
-      element.focus({ preventScroll: true });
       if (options.scroll !== false && typeof element.scrollIntoView === "function") {
         element.scrollIntoView({ block: "nearest", inline: "nearest" });
       }
+      setStop(element);
+      element.focus({ preventScroll: true });
+    } else setStop(element);
+    if (target.kind === "cell") {
+      const hasFocus = element.ownerDocument.activeElement === element;
+      deps.onCellFocus?.(target.rowId, target.columnId, hasFocus);
     }
     return true;
   };
