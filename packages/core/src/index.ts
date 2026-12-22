@@ -533,7 +533,7 @@ export type {
   RowDoubleClickEvent,
 } from "./interaction/open-row";
 /** Editing render seams (§7.16): the single-writer cell edit state and the one `canEdit` gate. */
-export { createEditSeams, editSeamsOf } from "./editing/edit-seams";
+export { attachedEditSeamsOf, createEditSeams, editSeamsOf } from "./editing/edit-seams";
 export type {
   CellEditState,
   DraftSource,

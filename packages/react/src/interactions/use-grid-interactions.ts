@@ -4,7 +4,7 @@
  * click policy; the roving focus controller (`focus-controller.ts`) moves focus imperatively.
  */
 import {
-  editSeamsOf,
+  attachedEditSeamsOf,
   interactionOf,
   resolveInteractionOptions,
   type CellRef,
@@ -580,7 +580,7 @@ export const createGridInteractions = <TRow>(
         return;
       case "edit":
         if (target.kind === "cell") {
-          editSeamsOf(api).activate(target.rowId, target.columnId, command.trigger);
+          attachedEditSeamsOf(api)?.activate(target.rowId, target.columnId, command.trigger);
         }
         return;
       case "enter-widget":
@@ -692,10 +692,10 @@ export const createGridInteractions = <TRow>(
     if (target.kind === "cell" && model.indexOf(target.rowId) < 0) return;
     const grid = focus.grid();
     const renderRow = target.kind === "cell" ? api.getRenderRow(target.rowId) : undefined;
+    // An editing package creates these: a grid without one does not bundle their runtime.
+    const edit = attachedEditSeamsOf(api);
     const editState =
-      target.kind === "cell"
-        ? editSeamsOf(api).getCellEditState(target.rowId, target.columnId)
-        : undefined;
+      target.kind === "cell" ? edit?.getCellEditState(target.rowId, target.columnId) : undefined;
     // Widget mode: focus is on a nested control of the active cell.
     const widgetMode =
       cellElement !== null &&
@@ -729,8 +729,8 @@ export const createGridInteractions = <TRow>(
           (column.kind !== "schema" ||
             (column.column as { sortable?: boolean }).sortable !== false),
         editable:
-          target.kind === "cell" && rowKind === "data" && editSeamsOf(api).hasController()
-            ? editSeamsOf(api).canEdit(target.rowId, target.columnId)
+          target.kind === "cell" && rowKind === "data" && edit?.hasController() === true
+            ? edit.canEdit(target.rowId, target.columnId)
             : false,
         innerControls: cellElement?.querySelectorAll(WIDGET_CONTROL).length ?? 0,
         treeToggle: cellElement?.querySelector("[data-bmesh-tree-toggle]") != null,
@@ -924,9 +924,9 @@ export const createGridInteractions = <TRow>(
         if (cell === undefined || isInteractive(event.target)) return;
         const line = isLine(cell.rowId);
         if (!line && !isDataRow(cell.rowId)) return;
-        const seams = editSeamsOf(api);
-        if (!line && seams.hasController() && seams.canEdit(cell.rowId, cell.columnId)) {
-          seams.activate(cell.rowId, cell.columnId, "dblclick");
+        const edit = attachedEditSeamsOf(api);
+        if (!line && edit?.hasController() && edit.canEdit(cell.rowId, cell.columnId)) {
+          edit.activate(cell.rowId, cell.columnId, "dblclick");
           return;
         }
         interactionOf(api).emitRowDoubleClick(cell);
