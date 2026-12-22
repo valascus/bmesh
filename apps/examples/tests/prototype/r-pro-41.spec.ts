@@ -58,7 +58,8 @@ test("T-PX-41 R-PRO-41: scrolling does not touch the header", async ({ page }) =
   await page.evaluate(() => {
     const w = window as unknown as { chrome: number };
     w.chrome = 0;
-    const seen = ((w as unknown as { seen: string[] }).seen = []);
+    const seen: string[] = [];
+    (w as unknown as { seen: string[] }).seen = seen;
     new MutationObserver((records) => {
       w.chrome += records.length;
       seen.push(
