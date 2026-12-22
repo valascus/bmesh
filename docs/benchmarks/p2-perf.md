@@ -106,6 +106,32 @@ and the double-movement bug.
   under a sticky ancestor.
 - Re-baseline the screenshots only if the difference is intended.
 
+### H-scroll layerization and one-commit sort (2026-12-22)
+
+- **Cause.** Layerize ran 7-9 ms in every h-scroll frame (4x). Isolated on the flat page, moving only the header:
+
+  | Containment of the ~1,300 body cells          | Layerize per frame |
+  | --------------------------------------------- | -----------------: |
+  | `overflow: hidden` + `contain: content`       |             7.1 ms |
+  | `overflow: visible` + `contain: layout style` |             9.0 ms |
+  | `overflow: hidden` alone                      |             5.9 ms |
+  | `overflow: visible` + `contain: style`        |             1.0 ms |
+
+  The overflow clip, paint containment and layout containment each cost about the same, so all three must go.
+- **Fix.** A plain-text cell whose text certainly fits gets `data-bmesh-fits` (`rendering/cell-fit.ts`) and only
+  `contain: style`. The rest keep the clip. Fit = sum of canvas character advances x 1.15 + 2 px + padding and
+  border, against the known column width; the line must also fit the row height.
+- **Cost of the check.** About 13 ms at 4x per mount, of which about 6 ms is a style recalculation the frame needs
+  anyway. Entering rows only add up advances (about 0.9 ms at 4x for a full sort).
+- **V-scroll** (unpaired, 1 row/frame): p50 38 to 23 ms with the clips off.
+- **Next lever for h-scroll.** An opaque Body scroller plus a header that is not moved by a main-thread transform
+  skips Layerize altogether (0.1 ms per frame, p95 5.7 ms in a CSS experiment). `will-change` and a native header
+  scroller did not reach it; a scroll-driven animation is untested.
+- **Sort.** One urgent commit (was two) plus the fill. The query plan runs in a microtask, a stale background fill
+  is dropped, and rows are flex instead of grid (layout per sort 24 to 13 ms). Scripting is about 27 ms of a
+  55-60 ms sort at 4x. Next lever: creating and removing every row (keyed by row id) and the 120 ms fill, which
+  lands inside the next sort when the machine is slow.
+
 ## Where the remaining time goes
 
 ### PF-MOUNT (D-31 evidence)
