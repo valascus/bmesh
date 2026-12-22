@@ -7,7 +7,14 @@ import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions } from "../grid/grid-api";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { childRows } from "../rows/child-rows";
-import { rangeEndpoint, resolveRange, selectRange, type RangeResult } from "./range-resolver";
+import {
+  cancelRange,
+  rangeEndpoint,
+  resolveRange,
+  selectRange,
+  type RangeResult,
+} from "./range-resolver";
+import { toggleGroupSelection } from "./group-selection";
 import { Sel } from "./sel";
 import {
   byCcy,
@@ -48,9 +55,23 @@ const setup = async (
     await t.drain();
     return pending;
   };
+  const insert = (id: string, index: number): Row => {
+    const row = { ...t.rows()[0]!, id };
+    t.set([...t.rows().slice(0, index), row, ...t.rows().slice(index)]);
+    t.patch({ kind: "row-insert", rowId: id, row, index });
+    return row;
+  };
+  const remove = (id: string): void => {
+    const index = t.rows().findIndex((r) => r.id === id);
+    const row = t.rows()[index]!;
+    t.set(t.rows().filter((r) => r.id !== id));
+    t.patch({ kind: "row-delete", rowId: id, row, index });
+  };
   const asked = (): number => t.log.filter((op) => op === "resolve-range").length;
-  return { ...t, events, jump, range, asked, picked: () => sorted(ids(t.grid)) };
+  return { ...t, events, jump, insert, remove, range, asked, picked: () => sorted(ids(t.grid)) };
 };
+/** As the finance pane has it. */
+const live: typeof setup = (options, tweak, rows) => setup({ ...layer, ...options }, tweak, rows);
 const okOf = (result: RangeResult) => {
   if (result.status !== "ok") throw new Error(JSON.stringify(result));
   return result;
@@ -414,18 +435,7 @@ describe("rows that change while a range is read (DV-05-34)", () => {
       await t.drain();
       return done;
     };
-    const insert = (id: string, index: number): void => {
-      const row = { ...t.rows()[0]!, id };
-      t.set([...t.rows().slice(0, index), row, ...t.rows().slice(index)]);
-      t.patch({ kind: "row-insert", rowId: id, row, index });
-    };
-    const remove = (id: string): void => {
-      const index = t.rows().findIndex((row) => row.id === id);
-      const row = t.rows()[index]!;
-      t.set(t.rows().filter((r) => r.id !== id));
-      t.patch({ kind: "row-delete", rowId: id, row, index });
-    };
-    return { ...t, land, insert, remove };
+    return { ...t, land };
   };
 
   it("T-RR-12 a row that arrives between the ends is not selected", async () => {
@@ -692,5 +702,463 @@ describe("resolveRange over a slow network", () => {
     expect(await newer).toMatchObject({ status: "ok", count: 699 });
     expect(sorted([...grid.getSelection().include.keys()])).toEqual(span(3, 701));
     grid.destroy();
+  });
+});
+
+/** What a range r3..r805 has beyond, and misses of, the rows of the gesture. */
+const diff = (got: readonly string[], want: readonly string[]) => ({
+  extra: got.filter((id) => !want.includes(id)),
+  missing: want.filter((id) => !got.includes(id)),
+});
+const reading = async (t: Awaited<ReturnType<typeof setup>>) => {
+  t.grid.selectRows(["r3"]);
+  await t.jump(800);
+  t.hold("resolve-range");
+  const done = selectRange(t.grid, "r805");
+  await t.drain();
+  return async () => {
+    t.release("resolve-range");
+    await t.drain(20);
+    return done;
+  };
+};
+
+describe("a range is what lay between its ends at the gesture (DV-05-34)", () => {
+  it("T-RR-14 changes between two pages of one gap leave no row out", async () => {
+    let n = 0;
+    let act = () => {};
+    const t = await live({}, (a) => ({
+      ...a,
+      capabilities: { ...a.capabilities, maxPageSize: 300 },
+      getRowIds: (r) => {
+        n += 1;
+        if (n === 2) act();
+        return a.getRowIds!(r);
+      },
+    }));
+    act = () => {
+      t.remove("r200"); // in the first page
+      t.insert("r9001", 600); // after it
+    };
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    const done = selectRange(t.grid, "r805");
+    await t.drain(20);
+    const result = await done;
+    expect(result).toMatchObject({ status: "error", error: { kind: "adapter" } });
+    expect(ids(t.grid)).toEqual(["r3"]);
+  });
+  it("T-RR-15 an answer that repeats a row (unstable order of equal sort values) is not taken", async () => {
+    const t = await live({}, (a) => ({
+      ...a,
+      getRowIds: async (r) => {
+        const got = await a.getRowIds!(r);
+        return got.ok
+          ? { ...got, value: got.value.map((id) => (id === "r400" ? "r399" : id)) }
+          : got;
+      },
+    }));
+    const land = await reading(t);
+    const result = await land();
+    expect(result).toMatchObject({ status: "error", error: { kind: "adapter" } });
+    expect(ids(t.grid)).toEqual(["r3"]);
+  });
+  it("T-RR-15 a row on display outside the range is not selected by an answer about the gap", async () => {
+    const t = await live();
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    expect(t.grid.getRow("r810")).toBeDefined();
+    const next = [...t.rows()];
+    [next[400], next[810]] = [next[810]!, next[400]!];
+    t.set(next); // no patch
+    const done = selectRange(t.grid, "r805");
+    await t.drain();
+    const result = await done;
+    expect(result).toMatchObject({ status: "error", error: { kind: "adapter" } });
+    expect(ids(t.grid)).toEqual(["r3"]);
+  });
+  it("T-RR-12 a late insert patch of a row on display does not take it out of the range", async () => {
+    const t = await live();
+    const land = await reading(t);
+    t.patch({ kind: "row-insert", rowId: "r5", row: t.rows()[5]!, index: 5 });
+    await t.drain();
+    const result = await land();
+    expect(result.status).toBe("ok");
+    expect(diff(ids(t.grid), span(3, 805))).toEqual({ extra: [], missing: [] });
+  });
+  it("T-RR-16 groups opened while the list of groups is read add nothing", async () => {
+    const rows = Array.from(
+      { length: 900 },
+      (_, i): Row => ({
+        id: `r${i}`,
+        amount: "1",
+        side: "bank",
+        ccy: `G${String(Math.floor(i / 3)).padStart(3, "0")}`,
+      }),
+    );
+    const t = await live(
+      {
+        blockCache: { blockSize: 10, maxBlocks: 20 },
+        maxRowsPerRequest: 10,
+        initialState: { groupBy: byCcy } as never,
+      },
+      undefined,
+      rows,
+    );
+    t.grid.toggleGroup(groupId(t.grid, "G000"));
+    await t.drain();
+    t.grid.selectRows(["r0"]);
+    await t.jump(200);
+    const g = t.grid
+      .getSnapshot()
+      .rows.filter((r) => r.kind === "group")
+      .at(3)!;
+    t.grid.toggleGroup(g.rowId);
+    await t.drain();
+    const target = t.grid.getSnapshot().rows.find((r) => r.kind === "data")!.rowId;
+    t.hold("resolve-range");
+    const done = selectRange(t.grid, target);
+    await t.drain();
+    expect(t.grid.getSnapshot().rangeResolving).toBe(true);
+    t.grid.expandAllGroups();
+    await t.drain();
+    t.release("resolve-range");
+    await t.drain(60);
+    const result = await done;
+    expect(result.status).toBe("ok");
+    expect(ids(t.grid)).toHaveLength(4); // r0, r1, r2 and the target
+  });
+  it("T-RR-13 rows whose sort value changes: one leaves the gap, one comes", async () => {
+    const rows = makeRows(2000).map((r, i) => ({ ...r, amount: String(100000 + i) }));
+    let act = () => {};
+    const t = await live(
+      { initialState: { sort: [{ field: "amount", direction: "asc" }] } as never },
+      (a) => ({
+        ...a,
+        getRowIds: (r) => {
+          act();
+          act = () => {};
+          return a.getRowIds!(r);
+        },
+      }),
+      rows,
+    );
+    act = () => {
+      for (const [id, amount] of [
+        ["r1500", "100450.5"],
+        ["r400", "109999"],
+      ] as const) {
+        const previousRow = t.rows().find((r) => r.id === id)!;
+        t.change(id, { amount });
+        t.patch({ kind: "row-update", rowId: id, row: { ...previousRow, amount }, previousRow });
+      }
+    };
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    const done = selectRange(t.grid, "r805");
+    await t.drain(20);
+    const result = await done;
+    expect(result).toMatchObject({ status: "error", error: { kind: "adapter" } });
+    expect(ids(t.grid)).toEqual(["r3"]);
+  });
+  it("T-RR-17 a destroyed grid selects nothing", async () => {
+    const t = await live();
+    t.grid.selectRows(["r3"]);
+    t.grid.destroy();
+    let changes = 0;
+    t.grid.events.selectionChange.subscribe(() => (changes += 1));
+    await selectRange(t.grid, "r7");
+    expect({ ids: ids(t.grid), changes }).toEqual({ ids: ["r3"], changes: 0 });
+  });
+  it("T-RR-18 an adapter that never answers does not hold the toolbar for good", async () => {
+    const t = await live({}, (a) => ({ ...a, getRowIds: () => new Promise(() => {}) }));
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    void selectRange(t.grid, "r805");
+    for (let i = 0; i < 120; i += 1) {
+      t.scheduler.advance(5000);
+      await t.drain(1);
+    }
+    expect(t.grid.getSnapshot().rangeResolving).toBeUndefined();
+  });
+  it("T-RR-19 `resolveRange` by the app leaves the gesture of the user alone", async () => {
+    const t = await live();
+    const land = await reading(t);
+    const at = rangeEndpoint(t.grid, "r801")!;
+    await resolveRange(t.grid, at, at);
+    const result = await land();
+    expect({ status: result.status, events: t.events.length }).toEqual({ status: "ok", events: 1 });
+  });
+  it("T-RR-20 the number of requests for a long list of collapsed groups is bounded", async () => {
+    const rows = Array.from(
+      { length: 20000 },
+      (_, i): Row => ({
+        id: `r${i}`,
+        amount: "1",
+        side: "bank",
+        ccy: `G${String(i).padStart(5, "0")}`,
+      }),
+    );
+    const t = await live(
+      { initialState: { groupBy: byCcy } as never },
+      (a) => ({
+        ...a,
+        capabilities: { ...a.capabilities, maxPageSize: 100 },
+      }),
+      rows,
+    );
+    t.grid.toggleGroup(groupId(t.grid, "G00000"));
+    await t.drain();
+    t.grid.selectRows(["r0"]);
+    await t.jump(19000);
+    const g = t.grid
+      .getSnapshot()
+      .rows.filter((r) => r.kind === "group")
+      .at(3)!;
+    t.grid.toggleGroup(g.rowId);
+    await t.drain();
+    const target = t.grid.getSnapshot().rows.find((r) => r.kind === "data")!.rowId;
+    const before = t.log.length;
+    const done = selectRange(t.grid, target);
+    await t.drain(400);
+    await Promise.race([done, Promise.resolve()]);
+    expect(t.log.slice(before).filter((op) => op === "resolve-range").length).toBeLessThan(100);
+  });
+  /** A range r3..r805; `act` changes the server right before it reads the answer about the gap. */
+  const racing = async (
+    act: (t: Awaited<ReturnType<typeof setup>>) => void,
+    options: Partial<CreateGridOptions<Row>> = {},
+    rows?: Row[],
+  ) => {
+    let go: (() => void) | undefined;
+    const t = await live(
+      options,
+      (a) => ({
+        ...a,
+        getRowIds: (r) => {
+          go?.();
+          go = undefined;
+          return a.getRowIds!(r);
+        },
+      }),
+      rows,
+    );
+    go = () => act(t);
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    const done = selectRange(t.grid, "r805");
+    await t.drain(20);
+    return { ...diff(ids(t.grid), span(3, 805)), status: (await done).status };
+  };
+  it("T-RR-13 a row that is moved out of the gap is not left out in silence", async () => {
+    const got = await racing((t) => {
+      const x = t.rows().find((r) => r.id === "r400")!;
+      t.set([x, ...t.rows().filter((r) => r !== x)]);
+      t.patch({ kind: "row-move", rowId: "r400", fromIndex: 400, toIndex: 0 });
+    });
+    expect(got).toMatchObject({ status: "error", extra: [] });
+  });
+  it("T-RR-13 a patch counts when it arrives, not with the next frame", async () => {
+    const t = await live();
+    const land = await reading(t);
+    const held = t.rows();
+    t.set([...held.slice(0, 400), { ...held[0]!, id: "r9001" }, ...held.slice(401)]);
+    t.release("resolve-range"); // this answer is older: the next one has the new row
+    void selectRange(t.grid, "r804");
+    t.patch({ kind: "row-delete", rowId: "r400", row: held[400]!, index: 400 });
+    t.patch({ kind: "row-insert", rowId: "r9001", row: { ...held[0]!, id: "r9001" }, index: 400 });
+    for (let i = 0; i < 100; i += 1) await Promise.resolve(); // no frame
+    await land();
+    expect(ids(t.grid)).not.toContain("r9001");
+  });
+  it("T-RR-12 a row that is deleted before the gap is read is left out, and nothing else", async () => {
+    const got = await racing((t) => t.remove("r400"));
+    expect(got).toEqual({ status: "ok", extra: [], missing: ["r400"] });
+  });
+  it("T-RR-12 a new value of a field that the query does not name changes nothing", async () => {
+    const value = (t: Awaited<ReturnType<typeof setup>>, field: "amount" | "side") =>
+      t.patch({ kind: "cell-update", rowId: "r400", field, value: "7", previousValue: "x" });
+    const sort = { initialState: { sort: [{ field: "amount", direction: "asc" }] } as never };
+    const rows = makeRows(2000).map((r, i) => ({ ...r, amount: String(100000 + i) }));
+    expect(await racing((t) => value(t, "side"), sort, rows)).toEqual({
+      status: "ok",
+      extra: [],
+      missing: [],
+    });
+    expect((await racing((t) => value(t, "amount"), sort, rows)).status).toBe("error");
+  });
+  it("T-RR-18 a range that has no answer after 30 s is an error, and Escape gives one up at once", async () => {
+    const t = await live({}, (a) => ({ ...a, getRowIds: () => new Promise(() => {}) }));
+    t.grid.selectRows(["r3"]);
+    await t.jump(800);
+    const late = selectRange(t.grid, "r805");
+    t.scheduler.advance(31_000);
+    expect(await late).toMatchObject({ status: "error", error: { kind: "network" } });
+    expect(t.events).toHaveLength(1);
+    const given = selectRange(t.grid, "r805");
+    cancelRange(t.grid);
+    expect(await given).toMatchObject({ status: "error", error: { kind: "aborted" } });
+    expect(t.grid.getSnapshot().rangeResolving).toBeUndefined();
+    expect(ids(t.grid)).toEqual(["r3"]);
+  });
+  it("T-RR-13 one row deleted, one inserted and then updated: the new one is not selected", async () => {
+    const got = await racing((t) => {
+      t.remove("r400");
+      const row = t.insert("r9001", 500);
+      t.patch({
+        kind: "row-update",
+        rowId: "r9001",
+        row: { ...row, amount: "7" },
+        previousRow: row,
+      });
+    });
+    expect(got).toMatchObject({ status: "error", extra: [] });
+  });
+  it("T-RR-13 one row deleted, one moved into the gap and then updated: it is not selected", async () => {
+    const got = await racing((t) => {
+      t.remove("r400");
+      const x = t.rows().find((r) => r.id === "r1500")!;
+      const rest = t.rows().filter((r) => r !== x);
+      t.set([...rest.slice(0, 500), x, ...rest.slice(500)]);
+      t.patch({ kind: "row-move", rowId: "r1500", fromIndex: 1499, toIndex: 500 });
+      t.patch({
+        kind: "cell-update",
+        rowId: "r1500",
+        field: "side",
+        value: "bank",
+        previousValue: "x",
+      } as never);
+    });
+    expect(got).toMatchObject({ status: "error", extra: [] });
+  });
+  it("T-RR-13 one row deleted, one inserted, is refused", async () => {
+    const got = await racing((t) => {
+      t.remove("r400");
+      t.insert("r9001", 500);
+    });
+    expect(got).toMatchObject({ status: "error", extra: [] });
+  });
+  it("T-RR-13 the adapter says that everything may have changed (invalidate) while one row came and one left", async () => {
+    const got = await racing((t) => {
+      const rows = t.rows().filter((r) => r.id !== "r400");
+      t.set([...rows.slice(0, 500), { ...rows[0]!, id: "r9001" }, ...rows.slice(500)]);
+      t.invalidate();
+    });
+    expect(got).toMatchObject({ status: "error", extra: [] });
+  });
+  it("T-RR-07 setAdapter gives the range up", async () => {
+    const t = await live();
+    const land = await reading(t);
+    t.grid.setAdapter({ ...t.adapter });
+    await t.drain();
+    const result = await land();
+    expect([result.status, ids(t.grid), t.grid.getSnapshot().rangeResolving]).toEqual([
+      "error",
+      [],
+      undefined,
+    ]);
+  });
+  it("T-RR-13 grouped: row updates that swap a row of the gap's group with one of another group", async () => {
+    let act: (() => void) | undefined;
+    const t = await live({ initialState: { groupBy: byCcy } as never }, (a) => ({
+      ...a,
+      getRows: (q, c) => {
+        if (c?.reason?.kind === "aux") {
+          act?.();
+          act = undefined;
+        }
+        return a.getRows(q, c);
+      },
+    }));
+    t.grid.toggleGroup(groupId(t.grid, "EUR"));
+    await t.drain();
+    t.grid.selectRows(["r9"]);
+    await t.jump(400);
+    const target = t.grid.getSnapshot().rows.find((r) => r.kind === "data")!.rowId;
+    act = () => {
+      for (const [id, ccy] of [
+        ["r800", "EUR"],
+        ["r801", "GBP"],
+      ] as const) {
+        const previousRow = t.rows().find((r) => r.id === id)!;
+        t.change(id, { ccy });
+        t.patch({ kind: "row-update", rowId: id, row: { ...previousRow, ccy }, previousRow });
+      }
+    };
+    const done = selectRange(t.grid, target);
+    await t.drain(30);
+    expect(act).toBeUndefined();
+    const result = await done;
+    expect(result).toMatchObject({ status: "error", error: { kind: "adapter" } });
+    expect(ids(t.grid)).toEqual(["r9"]);
+  });
+  it("T-RR-16 a group opened by hand after the gesture adds nothing", async () => {
+    // The answer about the groups is on its way; the user scrolls back and opens one that was closed.
+    const rows = Array.from(
+      { length: 900 },
+      (_, i): Row => ({
+        id: `r${i}`,
+        amount: "1",
+        side: "bank",
+        ccy: `G${String(Math.floor(i / 3)).padStart(3, "0")}`,
+      }),
+    );
+    const t = await live(
+      {
+        blockCache: { blockSize: 10, maxBlocks: 20 },
+        maxRowsPerRequest: 10,
+        initialState: { groupBy: byCcy } as never,
+      },
+      undefined,
+      rows,
+    );
+    t.grid.toggleGroup(groupId(t.grid, "G000"));
+    await t.drain();
+    t.grid.selectRows(["r0"]);
+    await t.jump(200);
+    t.grid.toggleGroup(
+      t.grid
+        .getSnapshot()
+        .rows.filter((r) => r.kind === "group")
+        .at(3)!.rowId,
+    );
+    await t.drain();
+    const target = t.grid.getSnapshot().rows.find((r) => r.kind === "data")!.rowId;
+    t.hold("resolve-range");
+    const done = selectRange(t.grid, target);
+    await t.drain();
+    await t.jump(100);
+    t.grid.toggleGroup(
+      t.grid
+        .getSnapshot()
+        .rows.filter((r) => r.kind === "group")
+        .at(3)!.rowId,
+    );
+    await t.drain();
+    t.release("resolve-range");
+    await t.drain(60);
+    const result = await done;
+    expect(result.status).toBe("ok");
+    expect(ids(t.grid)).toHaveLength(4);
+  });
+  it("T-SL-20 replace-layer: a row that changed groups is not left ticked when its new group is unticked", async () => {
+    const t = await live({ initialState: { groupBy: byCcy } as never });
+    t.grid.toggleGroup(groupId(t.grid, "EUR"));
+    await t.drain();
+    t.grid.selectRows(["r9", "r1"]); // r1 is the anchor
+    await selectRange(t.grid, "r13"); // r1, r5, r9, r13
+    const previousRow = t.rows()[9]!;
+    t.change("r9", { ccy: "GBP" });
+    t.patch({ kind: "row-update", rowId: "r9", row: { ...previousRow, ccy: "GBP" }, previousRow });
+    await t.drain(30);
+    expect(t.grid.getSelection().include.get("r9")).toBe(ccyKey("GBP"));
+    await selectRange(t.grid, "r5"); // the range shrinks; r9 was ticked before it
+    await t.drain(30);
+    expect(ids(t.grid).sort()).toEqual(["r1", "r5", "r9"]);
+    t.grid.toggleGroup(groupId(t.grid, "EUR")); // to have the other group in view
+    await t.drain();
+    expect(toggleGroupSelection(t.grid, groupId(t.grid, "GBP"), "all").ok).toBe(true);
+    expect(toggleGroupSelection(t.grid, groupId(t.grid, "GBP"), "none").ok).toBe(true);
+    expect(ids(t.grid).sort()).toEqual(["r1", "r5"]);
   });
 });

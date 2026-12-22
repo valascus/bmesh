@@ -784,9 +784,9 @@ export const soak = async (
     if (new Set(ids).size !== ids.length) fail("a row id is in the window twice");
     const running = log.filter((r) => r.open && !r.aborted);
     if (running.length > (shared ? 2 : 4)) fail(`${running.length} requests at once`);
-    // A Shift-range may read a group that the grid is reading again: neither can use the other's answer.
+    // A Shift-range or a selection may read what the grid is reading again: neither uses the other's answer.
     const keys = running
-      .filter(({ reason }) => !(reason?.kind === "aux" && reason.op === "resolve-range"))
+      .filter(({ reason }) => reason?.kind !== "aux")
       .map((r) => JSON.stringify([r.path, r.range, r.query.filter, r.query.sort]));
     if (new Set(keys).size !== keys.length) fail(`same request twice at once: ${keys.join(" ")}`);
   };
@@ -1142,7 +1142,7 @@ export const soak = async (
       trace.push(`  ${ids.join()} on${replace ? ", nothing else" : ""}`);
       if (replace) oracle.reset();
       ids.forEach((id, i) => oracle.row(id, true, paths[i]));
-      ranging = undefined;
+      if (ids.length > 0 || replace) ranging = undefined;
       grid.selectRows(ids, { replace });
       if (ids.length > 0) anchored = { id: ids.at(-1)!, query: queryText() };
     },
@@ -1211,7 +1211,7 @@ export const soak = async (
     /** A range over rows that are not loaded, and changes of every kind while it is read. */
     async rangeFar() {
       if (isGrouped() && rand() < 0.7) grid.expandAllGroups();
-      grid.refresh({ mode: "reset" });
+      await ops.reset!();
       const down = rand() < 0.5;
       await clock.run(300, always);
       if (!down) scrollTo(size());

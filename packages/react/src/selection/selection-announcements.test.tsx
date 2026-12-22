@@ -1,4 +1,4 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createGrid,
@@ -88,6 +88,35 @@ describe("what is announced about the selection", () => {
     await act(async () => fail());
     await settle(400);
     expect(grid.hasAttribute("data-bmesh-ranging")).toBe(false);
+    expect(said(container)).toContain("The range was not selected.");
+    expect([...api.getSelection().include.keys()]).toEqual(["r0"]);
+    api.destroy();
+  });
+
+  it("T-RR-18 Escape gives up a range that is being read, says so, and keeps the selection", async () => {
+    const adapter: Adapter<Row> = { ...makeAdapter(), getRowIds: () => new Promise(() => {}) };
+    const api = createGrid<Row>({
+      adapter,
+      getRowId,
+      selection: scopedSelection(),
+      blockCache: { blockSize: 5 },
+      maxRowsPerRequest: 5,
+      prefetchRows: 0,
+      overscanRows: 0,
+      initialViewport: { containerHeight: 80, rowHeight: 40 },
+    });
+    const { container } = render(<BMesh api={api} />);
+    await settle();
+    act(() => void api.selectRows(["r0"]));
+    act(() => void api.setViewport({ scrollTop: 40 * 30, containerHeight: 80 }));
+    await settle(200);
+    act(() => void selectRange(api, "r30"));
+    const grid = container.querySelector("[data-bmesh-part=grid]")!;
+    expect(grid.hasAttribute("data-bmesh-ranging")).toBe(true);
+    const cell = container.querySelector('[data-bmesh-row-id="r30"] [data-bmesh-column-id]')!;
+    act(() => void fireEvent.keyDown(cell, { key: "Escape" }));
+    expect(grid.hasAttribute("data-bmesh-ranging")).toBe(false);
+    await settle(400);
     expect(said(container)).toContain("The range was not selected.");
     expect([...api.getSelection().include.keys()]).toEqual(["r0"]);
     api.destroy();
