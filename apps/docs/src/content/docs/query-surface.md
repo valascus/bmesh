@@ -22,7 +22,9 @@ once, when the grid is created. `querySurface()` returns a `QuerySurfaceModel` a
 the first request already has. The methods below are the `QuerySurfaceApi` part of the grid api.
 
 **When the grid asks.** Changes made in one turn are one request. A change that leaves the query as it
-is asks for nothing. An immediate change takes a search that still waits along in its request.
+is asks for nothing: setting an equal value again keeps the objects that the getters return and tells
+no one, so an effect may set a slot with every render. An immediate change takes a search that still
+waits along in its request, and so does `refresh()`: one request, with the new search.
 
 ## Search
 
@@ -34,6 +36,8 @@ is asks for nothing. An immediate change takes a search that still waits along i
   memory (`Adapter.local`, as `InMemoryAdapter`) is searched at once. If your app debounces the input
   itself, use `searchDebounceMs: 0`.
 - `flushQuery()` sends what waits now, for example on Enter.
+- "ACME" after "acme" is the same search if the adapter declares `capabilities.search.ignoresCase`, as
+  `InMemoryAdapter` and a server adapter do. Otherwise it is one more request.
 - The text is trimmed, and empty text ends the search. `getSearch()` returns the search as last set,
   with the fields it looks in, as a `SearchSpec`.
 - Text, custom and progress columns are searched, and any column with a `searchText`, visible or not.
@@ -62,7 +66,7 @@ keystroke passes `{ debounce: true }`. A filter the adapter cannot evaluate is r
 not saved in `getState()` or in a view yet.
 
 `setParams(params)` replaces the parameters that shape the query beside the filter (`QueryParams`, for
-example `{ viewMode: 2 }`), and `getParams()` returns them. `InMemoryAdapter` ignores them.
+example `{ viewMode: 2 }`) with a copy, and `getParams()` returns them. `InMemoryAdapter` ignores them.
 
 ## Computed columns
 
@@ -78,10 +82,12 @@ The server evaluates the expression; the grid does not read it. The adapter must
 exported, and an overlay with its id can format it.
 
 - The call replaces all computed columns, also those of the adapter's own schema. A column that a
-  sort, filter, group or slot uses cannot be removed, nor one that has an overlay: the call returns an
-  error and changes nothing.
+  sort, filter, group, aggregation or slot uses cannot be removed, nor one that has an overlay, and
+  a filtered column cannot get a type that its filter does not fit: the call returns an error and
+  changes nothing.
 - The grid requests the computed columns that are visible or used by the query. Showing another one is
-  one request. Hiding one is none; it leaves the query with the next change.
+  one request. Hiding one is none; it leaves the query the next time rows are fetched for another
+  reason.
 
 To let `InMemoryAdapter` evaluate them, give it a `ColumnComputer`:
 
@@ -99,12 +105,19 @@ const adapter = new InMemoryAdapter({
 });
 ```
 
-It gets a `RowSource` (the rows and columns of the adapter) and returns one with the computed values in it.
+The function depends on the column and the row only. If it throws for a row, that cell is empty and the
+first error is logged in development.
+
+A `ColumnComputer` gets a `RowSource` (the rows and columns of the adapter) and returns one with the computed values in it.
 
 ## Selecting all rows during a search
 
-A search, params or filter change ends an all-matching selection. The scope of a new one holds the
-filter only: under a search that the adapter runs itself (`Query.search`), add `getSearch()` to what you
-send to a bulk endpoint, or it acts on more rows than the user sees.
+The scope of an all-matching selection holds the filter only. While the adapter runs a search, or while
+params are set, it would cover more rows than the user sees, so `selectAllMatching()` returns an error.
+A saved all-matching selection is then not restored: the grid emits a `selection-dropped` warning. A
+search that the grid turned into filters is in the scope, and works.
+
+A change of the search, the params, the filter, or the expression of a filtered column ends an
+all-matching selection.
 
 In React, `useGridSelector((s) => s.search)` and `(s) => s.filterSlots` follow the search and the slots.
