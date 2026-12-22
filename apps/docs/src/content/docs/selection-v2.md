@@ -8,8 +8,9 @@ order: 33
 ## In the grid
 
 `useGridApi` grids select rows out of the box; its `selectionPolicy` option sets the policy. For
-`createGrid`, selection is a model you pass in. A grid without it bundles no selection code, selects
-nothing, and returns an error from `setSelection` and `selectAllMatching`:
+`createGrid`, selection is a model you pass in. A grid without it bundles no selection code and selects
+nothing: `setSelection` and `selectAllMatching` return an error, and `selectRows`, `deselectRows` and
+`clearSelection` emit one development warning (`option-missing`, see `diagnostics.subscribeWarnings`):
 
 ```ts
 import { createGrid, scopedSelection } from "@bmesh/core";
@@ -26,21 +27,23 @@ grid.deselectRows(["item-7"]); // … except this one
 grid.getSelectionCount(); // { value: 1199, precision: "exact" }
 ```
 
-| Member                                                | What it does                                                                                                                                    |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `getSelection()` / `setSelection(s)`                  | The `Selection` value. A select-all or group rule must use the active filter and grouping.                                                      |
-| `selectRows(ids, options?)`, `deselectRows(ids)`      | Changes these rows only. `SelectRowsOptions`: `replace` clears first, `anchorId` sets the Shift-range anchor.                                   |
-| `selectAllMatching()`, `clearSelection()`             | Everything / nothing.                                                                                                                           |
-| `isRowSelected(id)`                                   | Effective state of a row.                                                                                                                       |
-| `getSelectionCount()`                                 | `SelectionCount`: `{ value, precision }`. Say "About N" for `approximate`; omit the number for `unknown`.                                       |
-| `getSelectedRows()`                                   | `{ rows, missingIds }` of the ticked ids. The rows are kept fresh by fetches and patches and are never evicted. `missingIds` were never loaded. |
-| `setSelectionPolicy(p)` / `getSelectionPolicy()`      | Merges into the policy; the default is `defaultSelectionPolicy`.                                                                                |
-| `setCellRanges(ranges)`                               | Cell ranges are separate from the row selection (`snapshot.cellRanges`, event `cellRangesChange` with a `CellRangesChangeEvent`).               |
-| `events.selectionChange`                              | The selected rows changed.                                                                                                                      |
-| `events.selectionNarrowed` (`SelectionNarrowedEvent`) | A query change dropped a part of the selection (`dropped`).                                                                                     |
-| `events.selectionPruned` (`SelectionPrunedEvent`)     | Ticked `ids` that no longer exist.                                                                                                              |
+| Member                                                | What it does                                                                                                                                                                             |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getSelection()` / `setSelection(s)`                  | The `Selection` value. A select-all or group rule must use the active filter and grouping.                                                                                               |
+| `selectRows(ids, options?)`, `deselectRows(ids)`      | Changes these rows only. `SelectRowsOptions`: `replace` clears first, `anchorId` sets the Shift-range anchor.                                                                            |
+| `selectAllMatching()`, `clearSelection()`             | Everything / nothing.                                                                                                                                                                    |
+| `isRowSelected(id)`                                   | Effective state of a row.                                                                                                                                                                |
+| `getSelectionCount()`                                 | `SelectionCount`: `{ value, precision }`. Say "About N" for `approximate`; omit the number for `unknown`.                                                                                |
+| `getSelectedRows()`                                   | `{ rows, missingIds }` of the ticked ids. The rows are kept fresh by fetches and patches and are never evicted. `missingIds` were never loaded, or only an out-of-date copy of them was. |
+| `setSelectionPolicy(p)` / `getSelectionPolicy()`      | Merges into the policy; the default is `defaultSelectionPolicy`.                                                                                                                         |
+| `setCellRanges(ranges)`                               | Cell ranges are separate from the row selection (`snapshot.cellRanges`, event `cellRangesChange` with a `CellRangesChangeEvent`).                                                        |
+| `events.selectionChange`                              | The selected rows changed.                                                                                                                                                               |
+| `events.selectionNarrowed` (`SelectionNarrowedEvent`) | A query change dropped a part of the selection (`dropped`).                                                                                                                              |
+| `events.selectionPruned` (`SelectionPrunedEvent`)     | Ticked `ids` that no longer exist.                                                                                                                                                       |
 
-A toggle publishes one snapshot and sends no request. `snapshot.selectionAnchorId` is the row a
+A toggle of a loaded row publishes one snapshot and sends no request. In a grouped view, ids that are not
+loaded are looked up once to find their group; `snapshot.selectionResolving` is set meanwhile, group
+checkboxes should be disabled, and `toggleGroupSelection` returns an error. `snapshot.selectionAnchorId` is the row a
 Shift-range starts from.
 
 The functions below are separate imports, so an app that does not use them does not bundle them:
@@ -78,14 +81,14 @@ toggleGroupSelection(grid, groupId);
 
 All members are optional. `InMemoryAdapter` implements them all.
 
-| Adapter member                       | Used for                                                        | Without it                                            |
-| ------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------- |
-| `countSelection`                     | One exact re-count after a `follow` re-scope                    | The count stays `approximate`                         |
-| `summariseSelection`                 | Summaries of select-all, groups and rows that are not loaded    | `getSelectionSummary` returns an error for those      |
-| `matches`                            | `hiddenCount`                                                   | `hiddenCount` is `undefined`                          |
-| `getRowIds`                          | Ids of rows that are not loaded, for a Shift-range              | —                                                     |
-| `normaliseGroupKey`                  | The group of a selected row, when group keys differ from values | The raw row value is the key                          |
-| `capabilities.exportSelectionFilter` | Exporting a selection with whole groups                         | That export is refused; other selections still export |
+| Adapter member                       | Used for                                                                                                    | Without it                                            |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `countSelection`                     | One exact count when the view cannot tell it, for example after a filter change, a refresh or a live insert | The count stays `approximate`                         |
+| `summariseSelection`                 | Summaries of select-all, groups and rows that are not loaded                                                | `getSelectionSummary` returns an error for those      |
+| `matches`                            | `hiddenCount`                                                                                               | `hiddenCount` is `undefined`                          |
+| `getRowIds`                          | Ids of rows that are not loaded, for a Shift-range                                                          | —                                                     |
+| `normaliseGroupKey`                  | The group of a selected row, when group keys differ from values                                             | The raw row value is the key                          |
+| `capabilities.exportSelectionFilter` | Exporting a selection with whole groups                                                                     | That export is refused; other selections still export |
 
 ### Saved states
 
@@ -96,6 +99,9 @@ select-all is dropped when the adapter cannot select across pages, and saved gro
 grouping differs. Cell ranges and the anchor are not saved.
 
 ### Migrating from the explicit / all-matching model
+
+**If you call `createGrid` yourself and select rows, add `selection: scopedSelection()` to its options.**
+Without it the grid selects nothing. `useGridApi` adds it by itself.
 
 | Before                                             | Now                                                        |
 | -------------------------------------------------- | ---------------------------------------------------------- |

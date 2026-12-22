@@ -361,7 +361,8 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
       const active = document.activeElement;
       if (!active || !container.contains(active)) return;
       fireEvent.keyDown(active, { key: "a", ctrlKey: true });
-      if (api.getSelection().base === "all") oracle.reset(true);
+      const { base, rules, exclude } = api.getSelection();
+      if (base === "all" && rules.size + exclude.size === 0) oracle.reset(true);
       // The keyboard does nothing while the focused row is not on display any more.
       else if (api._displayRows().indexOf(focusedRow() ?? "") !== undefined)
         throw new Error("Ctrl+A did nothing");
