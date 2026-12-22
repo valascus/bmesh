@@ -203,7 +203,7 @@ export const getSelectionSummary = async <TRow>(
   let base: Omit<SelectionSummary, "hiddenCount">;
   if (isLocal) {
     const previous = cache.local.get(key);
-    const columns = valueColumns(adapter.columns);
+    const columns = valueColumns(host.ctx.schema());
     const byClause = localAggregates(previous, rows, aggregations, columns);
     cache.local.set(key, { rows, byClause });
     base = {

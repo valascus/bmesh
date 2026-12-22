@@ -97,6 +97,7 @@ export const createCountingAdapter = <TRow>(inner: Adapter<TRow>): CountingAdapt
       return getGroupChildren(req);
     };
   }
+  if (inner.sourceId !== undefined) Object.assign(counting, { sourceId: inner.sourceId });
   if (inner.subscribe) {
     const subscribe = inner.subscribe.bind(inner);
     (counting as { subscribe?: Adapter<TRow>["subscribe"] }).subscribe = subscribe;

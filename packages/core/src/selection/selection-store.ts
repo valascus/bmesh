@@ -13,7 +13,7 @@
  * clock of what it hears, and for each id when it last heard of its row and of its group. An answer
  * is taken for an id only when nothing was heard about it since; what it leaves open is asked again.
  */
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type { ExportRequest } from "../adapter/export-request";
 import { sourceOf } from "../adapter/source-of";
 import type { FilterExpr, GroupClause } from "../adapter/query";
@@ -35,6 +35,8 @@ import { encodePathKey, ROOT_PATH_KEY, type PathKey } from "../group-tree/path-k
 import { changesMatch, namesField } from "../live/names-field";
 import type { LivePatch } from "../live/patch";
 import type { LegacyProjection } from "../projection/projection";
+import { programmaticFilterFieldIds } from "../query/state-refs";
+import { rowShape } from "../query/view-facets";
 import type { RangeEndpoint } from "./range-resolver";
 import {
   applyRange,
@@ -127,6 +129,12 @@ export interface SelectionStoreDeps<TRow> {
   readonly tasks: TaskScope;
   /** `lifecycle` error unless the grid is running. */
   guard(operation: string): AdapterResult<void> | undefined;
+  /**
+   * Why a selection may only be a list of ids now: the rows on screen depend on a search of the
+   * adapter's own or on params, which a scope does not carry yet. A select-all or a ticked group would
+   * then stand for rows that nobody sees.
+   */
+  scopeError(): GridError | undefined;
   isDestroyed(): boolean;
 }
 
@@ -223,9 +231,19 @@ const createSelectionStore = <TRow>(
     include.has(id) || exclude.has(id);
   const recorded = (id: string, { include, exclude } = get()): PathKey | null =>
     include.get(id) ?? exclude.get(id) ?? null;
+  /**
+   * The rows that a select-all stands for. A search of the adapter's own and params belong here too:
+   * until they do, `deps.scopeError` refuses.
+   */
   const scopeNow = (): QueryScope<TRow> => {
-    const { filter } = query.committed();
-    return filter === undefined ? {} : { filter };
+    const { filter, groupBy = [], computedColumns = [] } = query.committed();
+    // The server needs the expression of a computed column that the filter or a group names.
+    const named = new Set([
+      ...programmaticFilterFieldIds(filter),
+      ...groupBy.map((clause) => String(clause.field)),
+    ]);
+    const used = computedColumns.filter(({ id }) => named.has(id));
+    return { ...(filter && { filter }), ...(used.length > 0 && { computedColumns: used }) };
   };
   const groupByNow = (): readonly string[] =>
     (query.committed().groupBy ?? []).map((clause: GroupClause<TRow>) => String(clause.field));
@@ -450,7 +468,10 @@ const createSelectionStore = <TRow>(
       const since = clock;
       const range = pageRange(adapter.capabilities, 0, ids.length);
       const answer = await fetch.aux("resolve-paths", "aux", signal, (s, reason) =>
-        adapter.getRows({ filter: { kind: "id-in", ids }, range }, { signal: s, reason }),
+        adapter.getRows(
+          { filter: { kind: "id-in", ids }, range, ...rowShape(query.committed()) },
+          { signal: s, reason },
+        ),
       );
       if (signal.aborted || !answer.ok || answer.value.kind !== "flat") return false;
       const { rows: found, totalCount = 0 } = answer.value;
@@ -680,16 +701,31 @@ const createSelectionStore = <TRow>(
     // Only the order of the groups changed: the same groups, and the same rows in them.
     const moved = regrouped(previous);
     const facets = changedFacets.map((facet) => (facet === "groupBy" && !moved ? "sort" : facet));
-    const { selection, dropped } = saved
+    const next = saved
       ? restore(saved, widened)
       : onQueryChange(previous, facets, scopeNow(), groupByNow(), policy, (id) => {
           const row = known.get(id)?.row;
           return row === undefined ? "pending" : pathOfRow(row);
         });
+    let { selection } = next;
+    const dropped = [...next.dropped];
+    // Whatever the policy says, and also for a saved one: only ticked ids mean the same rows.
+    const undescribed = needsMaterialisation(selection) && deps.scopeError() !== undefined;
+    if (undescribed) {
+      if (selection.base === "all") dropped.push("base");
+      if (selection.rules.size > 0) dropped.push("rules");
+      const { include, scope, groupBy } = selection;
+      selection = { ...empty<TRow>(scope, groupBy), include };
+    }
     const narrowed = dropped.some((part) => part !== "range");
     const isOther = saved !== undefined && saved.source !== sourceOf(ctx.adapter());
     const lostParts = narrowed
-      ? { dropped, ...(isOther && { reason: "other-source" as const }) }
+      ? {
+          dropped,
+          ...(isOther
+            ? { reason: "other-source" as const }
+            : undescribed && { reason: "search-or-params" as const }),
+        }
       : undefined;
     const scoped =
       saved !== undefined ||
@@ -831,7 +867,11 @@ const createSelectionStore = <TRow>(
         if (!own.row) placeAll();
       }
     },
-    onQueryCommitted: ({ facets }) => self.change(facets)(),
+    onQueryCommitted({ facets, filterChanged }) {
+      // Another expression of a computed column that the filter reads is another filter.
+      const isSaid = facets.some((f) => f === "filter" || f === "search" || f === "params");
+      self.change(filterChanged && !isSaid ? [...facets, "filter"] : facets)();
+    },
     read: parse,
     init(raw, widened) {
       const saved = parse<TRow>(raw);
@@ -878,6 +918,8 @@ const createSelectionStore = <TRow>(
           if (next.base === "all" && !ctx.capabilities().selectAllAcrossPages) {
             return invalid("Adapter does not support selecting all rows across pages.");
           }
+          const refused = deps.scopeError();
+          if (refused) return err(refused);
           if (!sameScope(next.scope, scopeNow()) || (next.rules.size > 0 && regrouped(next))) {
             return invalid("The selection must be described under the active filter and groupBy.");
           }

@@ -41,7 +41,7 @@ export const createGridExport = <TRow>(deps: GridExportDeps<TRow>): GridExport<T
 
   const formatRowForExport = (row: TRow): readonly string[] => {
     const rowId = ctx.getRowId(row);
-    return extractExportColumns(ctx.adapter().columns).map((column) =>
+    return extractExportColumns(ctx.schema(true)).map((column) =>
       deps.formattedCellValue(rowId, column.id),
     );
   };
@@ -60,7 +60,7 @@ export const createGridExport = <TRow>(deps: GridExportDeps<TRow>): GridExport<T
 
         const currentAdapter = ctx.adapter();
         const scope = opts.scope ?? "all-filtered";
-        const exportColumns = extractExportColumns(currentAdapter.columns);
+        const exportColumns = extractExportColumns(ctx.schema(true));
         const header = exportColumns.map(extractColumnHeader);
         const values = opts.values ?? "raw";
 
@@ -120,7 +120,10 @@ export const createGridExport = <TRow>(deps: GridExportDeps<TRow>): GridExport<T
           if (!selectionPayload.ok) return selectionPayload;
           Object.assign(request, selectionPayload.value);
           // A ticked row is exported whether or not the filter shows it: the count counts it (§7.17).
-          if (request.selection?.kind === "explicit") delete request.filter;
+          if (request.selection?.kind === "explicit") {
+            delete request.filter;
+            delete request.search;
+          }
         }
 
         const exportReason: FetchReason = { kind: "aux", op: "export" };

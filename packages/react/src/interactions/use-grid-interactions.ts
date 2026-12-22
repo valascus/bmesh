@@ -4,6 +4,7 @@
  * click policy; the roving focus controller (`focus-controller.ts`) moves focus imperatively.
  */
 import {
+  canSelectAllMatching,
   cancelRange,
   editSeamsOf,
   interactionOf,
@@ -295,12 +296,9 @@ export const createGridInteractions = <TRow>(
     }
   };
 
-  /** §8.4.11: every matching row in one step; the loaded rows when the adapter cannot do that. */
+  /** §8.4.11: every matching row in one step; the loaded rows when that cannot be done (a search). */
   const selectAllMatching = (): void => {
-    if (api.getCapabilities().selectAllAcrossPages) {
-      api.selectAllMatching();
-      return;
-    }
+    if (canSelectAllMatching(api).ok && api.selectAllMatching().ok) return;
     const rowIds = selectableDataRowIds(api);
     api.selectRows(rowIds, {
       replace: true,

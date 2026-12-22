@@ -1,7 +1,8 @@
 import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
-import type { ComputedColumnRequest, FilterExpr } from "../adapter/query";
+import type { ComputedColumnRequest, FilterExpr, JsonValue } from "../adapter/query";
 import { pageRange } from "../fetch/cursor-walk";
 import type { GridApi } from "../grid/grid-api";
+import { rowShape } from "../query/view-facets";
 import { needsMaterialisation, toFilter } from "./sel";
 import { rangePending, rowsChanged, selectionHostOf, type SelectionHost } from "./selection-host";
 
@@ -22,13 +23,13 @@ export type MaterialiseResult<TRow> =
 interface Described<TRow> {
   readonly expr: FilterExpr<TRow>;
   readonly computedColumns?: readonly ComputedColumnRequest[];
+  readonly params?: Readonly<Record<string, JsonValue>> | undefined;
 }
 /** The rows by id; `undefined`: more than the limit. */
 type Rows<TRow> = AdapterResult<Map<string, TRow> | undefined>;
 
 const reader = <TRow>(
   host: SelectionHost<TRow>,
-  params: Readonly<Record<string, never>> | undefined,
   { limit, signal = new AbortController().signal }: MaterialiseOptions,
 ) => {
   const { ctx, fetch, query } = host;
@@ -36,7 +37,7 @@ const reader = <TRow>(
   const { pagination, maxPageSize = Infinity, totalCount } = adapter.capabilities;
   const { sort } = query.committed();
   const page = async (
-    { expr: filter, computedColumns = [] }: Described<TRow>,
+    { expr: filter, computedColumns = [], params }: Described<TRow>,
     offset: number,
     size: number,
     cursor?: string,
@@ -61,14 +62,20 @@ const reader = <TRow>(
 
   /**
    * Rows by id. What a request leaves out is asked for again, until an answer has none of its ids:
-   * only these do not exist. No row can be missed because another one came or went.
+   * only these do not exist. No row can be missed because another one came or went. They come as the
+   * view shows them; one that its params hide is asked for without them, and does exist.
    */
-  const byId = async (ids: Iterable<string>, gone: string[]): Promise<Rows<TRow>> => {
+  const byId = async (
+    ids: Iterable<string>,
+    gone: string[],
+    shape: Omit<Described<TRow>, "expr"> = rowShape(query.committed()),
+  ): Promise<Rows<TRow>> => {
     const rows = new Map<string, TRow>();
+    const missing: string[] = [];
     const left = new Set(ids);
     while (left.size > 0) {
       const asked = [...left].slice(0, Math.min(IDS_PER_REQUEST, maxPageSize));
-      const answer = await page({ expr: { kind: "id-in", ids: asked } }, 0, asked.length);
+      const answer = await page({ ...shape, expr: { kind: "id-in", ids: asked } }, 0, asked.length);
       if (!answer.ok) return answer;
       const before = left.size;
       for (const row of answer.value.rows) {
@@ -78,9 +85,16 @@ const reader = <TRow>(
       if (rows.size > limit) return ok(undefined);
       if (left.size < before) continue;
       for (const id of asked) left.delete(id);
-      gone.push(...asked);
+      missing.push(...asked);
     }
-    return ok(rows);
+    if (!shape.params || missing.length === 0) {
+      gone.push(...missing);
+      return ok(rows);
+    }
+    const hidden = await byId(missing, gone, { ...shape, params: undefined });
+    if (!hidden.ok || !hidden.value) return hidden;
+    for (const [id, row] of hidden.value) rows.set(id, row);
+    return ok(rows.size > limit ? undefined : rows);
   };
 
   /**
@@ -153,7 +167,7 @@ export const materialiseSelection = async <TRow>(
   const host = found.value;
   const since = host.now();
   const selection = api.getSelection();
-  const { byId, matching } = reader(host, selection.scope.params as never, options);
+  const { byId, matching } = reader(host, options);
   const gone: string[] = [];
   const rows = new Map<string, TRow>();
   // What the select-all and the groups describe, without the rows that were ticked by themselves.
@@ -161,7 +175,10 @@ export const materialiseSelection = async <TRow>(
     ? toFilter({ ...selection, include: new Map() })
     : undefined;
   for (const read of [
-    () => (described?.kind === "expr" ? matching(described) : ok(new Map<string, TRow>())),
+    () =>
+      described?.kind === "expr"
+        ? matching({ ...described, params: selection.scope.params })
+        : ok(new Map<string, TRow>()),
     () => byId(selection.include.keys(), gone),
   ]) {
     const part = await read();

@@ -391,6 +391,7 @@ export type {
 } from "./selection/selection";
 export { Sel, unionSelections } from "./selection/sel";
 export { toggleGroupSelection } from "./selection/group-selection";
+export { canSelectAllMatching } from "./selection/selection-host";
 export { materialiseSelection } from "./selection/materialise";
 export { cancelRange, rangeEndpoint, resolveRange, selectRange } from "./selection/range-resolver";
 export type {
@@ -569,6 +570,17 @@ export type {
 export { viewState } from "./view-state/view-state-controller";
 export type { ViewStateOptions } from "./view-state/view-state-controller";
 export type { ViewStateModel } from "./view-state/view-state-model";
+export { computeColumns } from "./in-memory-adapter/compute-columns";
+export type { ColumnComputer, RowSource } from "./in-memory-adapter/compute-columns";
+export { querySurface } from "./query/query-surface";
+export type { QuerySurfaceOptions } from "./query/query-surface";
+export type {
+  ComputedColumnDef,
+  FilterSlots,
+  QueryParams,
+  QuerySurfaceApi,
+  QuerySurfaceModel,
+} from "./query/query-surface-model";
 export { childRows } from "./rows/child-rows";
 export type { ChildRowsOptions } from "./rows/child-rows";
 export type { ChildRowsApi, ChildRowsModel, ChildRowsState } from "./rows/child-rows-model";

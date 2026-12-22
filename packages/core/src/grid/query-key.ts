@@ -35,7 +35,9 @@ export const validateSerializableValue = (value: unknown): AdapterResult<void> =
     return err(gridError("validation", `${kind}s are not serializable`));
   }
   if (value instanceof Date) {
-    return ok(undefined);
+    return Number.isNaN(value.getTime())
+      ? err(gridError("validation", "an invalid Date is not serializable"))
+      : ok(undefined);
   }
   if (Array.isArray(value) || isPlainObject(value)) {
     for (const item of Array.isArray(value) ? value : Object.values(value)) {

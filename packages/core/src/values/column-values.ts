@@ -117,7 +117,7 @@ export const createColumnValues = <TRow>(
   let messages = deps.messages;
 
   const initial = normalizeColumns<TRow>({
-    schema: ctx.adapter().columns,
+    schema: ctx.schema(),
     overlays,
     ...(deps.initialStateRefs !== undefined ? { stateRefs: deps.initialStateRefs } : {}),
   });
@@ -241,7 +241,7 @@ export const createColumnValues = <TRow>(
       setColumnOverlays(newOverlays) {
         const guard = notDestroyed();
         if (guard) return guard;
-        const result = normalizeFor(ctx.adapter().columns, deps.stateRefs(), newOverlays);
+        const result = normalizeFor(ctx.schema(), deps.stateRefs(), newOverlays);
         if (!result.ok) return err(result.error);
         commit(result.value);
         overlays = newOverlays;
