@@ -405,7 +405,7 @@ describe("while it is not known what the server has", () => {
     save(h, "r1", "name", "x");
     h.edit("r1", "status", "open"); // what the screen still says
     void h.session.commit("enter");
-    for (const each of [...h.saves]) each.answer(each.handle());
+    for (const each of h.saves.slice()) each.answer(each.handle());
     await h.settle();
     expect(h.api.getRow("r1")).toEqual(h.server.rows[1]);
   });
