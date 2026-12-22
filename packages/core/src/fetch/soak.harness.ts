@@ -197,6 +197,8 @@ export interface Config {
   lines?: boolean;
   /** Patches that arrive late, row moves, focus, and stops that nobody makes up for. */
   extended?: boolean;
+  /** Inserts, deletes and moves whose effect an earlier answer already contained. */
+  counted?: boolean;
   initial?: CreateGridOptions<Item>["initialState"];
 }
 
@@ -721,14 +723,15 @@ export const soak = async (
   let lastArrival = 0;
   const viewKey = (): string =>
     JSON.stringify([grid.getEffectiveFilter(), grid.getState().sort, grid.getState().groupBy]);
-  const tell = (patches: readonly LivePatch<Item>[]): void => {
+  /** `least`: the patch is on its way for at least so long. */
+  const tell = (patches: readonly LivePatch<Item>[], least = 0): void => {
     const from = server;
-    if (!config.extended || (onTheWay === 0 && rand() < 0.4)) {
+    if (least === 0 && (!config.extended || (onTheWay === 0 && rand() < 0.4))) {
       from.emit(patches);
       return;
     }
     const madeIn = viewKey();
-    lastArrival = Math.max(lastArrival, clock.t + int(300));
+    lastArrival = Math.max(lastArrival, clock.t + least + int(300));
     onTheWay += 1;
     clock.scheduleAfter(lastArrival - clock.t, () => {
       onTheWay -= 1;
@@ -870,6 +873,43 @@ export const soak = async (
       server.rows[server.rows.indexOf(row)] = moved;
       const toIndex = viewNow().indexOf(moved);
       if (toIndex !== fromIndex) tell([{ kind: "row-move", rowId: row.id, fromIndex, toIndex }]);
+    },
+    /** Answers that contain the changes come first, their patches after them. */
+    pushCounted() {
+      loose = true;
+      const patches: LivePatch<Item>[] = [];
+      for (let i = 0; i < 1 + int(3); i += 1) {
+        const view = viewNow();
+        // Often near the end, where the length of the view is told.
+        const near = (): number => (rand() < 0.5 ? view.length - 1 - int(4) : int(view.length));
+        const at = near();
+        const row = view[at];
+        const next = view[near()];
+        if (!row || !next) continue;
+        const kind = pick(["insert", "delete", "move"]);
+        if (kind === "insert") {
+          const added = server.make(
+            row.pos + (rand() - 0.5) * 0.001,
+            config.regions,
+            config.accounts,
+          );
+          server.rows.push(added);
+          const index = viewNow().indexOf(added);
+          if (index >= 0) patches.push({ kind: "row-insert", rowId: added.id, row: added, index });
+        } else if (kind === "delete") {
+          server.rows = server.rows.filter((r) => r.id !== row.id);
+          patches.push({ kind: "row-delete", rowId: row.id, row, index: at });
+        } else {
+          const moved = { ...row, pos: next.pos + (rand() - 0.5) * 0.001 };
+          server.rows[server.rows.indexOf(row)] = moved;
+          const toIndex = viewNow().indexOf(moved);
+          if (toIndex !== at)
+            patches.push({ kind: "row-move", rowId: row.id, fromIndex: at, toIndex });
+        }
+      }
+      if (rand() < 0.5) scrollTo(rand() < 0.5 ? size() : int(size()));
+      if (rand() < 0.5) grid.refresh();
+      for (const patch of patches) tell([patch], 1 + int(500));
     },
     focus() {
       const rows = grid.getSnapshot().rows.filter((row) => row.kind !== "detail");
@@ -1021,6 +1061,7 @@ export const soak = async (
           ["focus", 3],
         ] as [string, number][])
       : []),
+    ...(config.counted ? ([["pushCounted", 20]] as [string, number][]) : []),
     ...(config.lines
       ? ([
           ["lines", 14],
@@ -1044,6 +1085,7 @@ export const soak = async (
     const before = log.length;
     for (let i = 0; i < 60; i += 1) {
       const sent = log.length;
+      const awaited = onTheWay > 0;
       await clock.run(400, always);
       // A browser never leaves its scroller past the end of the content.
       if (topRow() > Math.max(0, size() - VISIBLE)) {
@@ -1053,7 +1095,8 @@ export const soak = async (
         scrollTo(size());
         if (grid.getScroll().top !== top) continue;
       }
-      if (onTheWay > 0) continue;
+      // A patch that has just come is answered in the next round.
+      if (onTheWay > 0 || (config.counted && awaited)) continue;
       if (sent === log.length && !log.some((r) => r.open) && !shared?.getMetrics().queued) return;
       if (log.length - before > 150) break;
     }
@@ -1073,6 +1116,7 @@ export const soak = async (
       silent = true;
       failed = false;
     }
+    if (config.counted && rand() < 0.5) scrollTo(size());
     // Patches that are older than a silent change must not arrive after the refresh that makes up for
     // it: they would put the older value back, and no grid could tell.
     while (silent && onTheWay > 0) await clock.run(50, always);

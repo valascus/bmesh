@@ -87,11 +87,35 @@ const lines: Record<string, Config> = {
   },
 };
 
+/** Patches that come after an answer which contained what they announce (D-P3-30). */
+const counted: Record<string, Config> = Object.fromEntries(
+  Object.entries({
+    "flat offset": base,
+    "flat offset, no count": { ...base, count: "none" as const, rows: 150 },
+    "flat offset, approximate count": { ...base, count: "approximate" as const, rows: 150 },
+    "flat offset, approximate count, one block per request": {
+      ...base,
+      count: "approximate" as const,
+      rows: 150,
+      maxPage: 10,
+    },
+    "flat cursor": { ...base, pagination: "cursor" as const, rows: 150 },
+    "one level, approximate count": {
+      ...base,
+      groupBy: ["region"],
+      count: "approximate" as const,
+      regions: 3,
+    },
+    "one level, no count": { ...base, groupBy: ["region"], count: "none" as const, regions: 3 },
+  }).map(([name, config]) => [`counted: ${name}`, { ...config, extended: true, counted: true }]),
+);
+
 const three = { ...base, groupBy: ["region", "account", "desk"], regions: 8, accounts: 6 };
 /** Every reviewed view once more with late patches, moves, focus and stops, and the views it left out. */
 export const configs: Record<string, Config> = {
   ...reviewed,
   ...lines,
+  ...counted,
   ...Object.fromEntries(
     Object.entries({
       ...reviewed,
@@ -145,6 +169,12 @@ describe("Soak", () => {
     ["two levels, no count", 60022],
     ["extended: two levels, inline children", 40134],
     ["extended: three levels, approximate count", 40071],
+    ["counted: flat offset, approximate count", 205],
+    ["counted: flat offset, approximate count, one block per request", 331],
+    ["counted: flat offset, approximate count, one block per request", 97],
+    ["counted: flat offset, approximate count, one block per request", 254],
+    ["counted: flat offset, approximate count, one block per request", 977],
+    ["counted: one level, no count", 40129],
   ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? found : []) {
     it(`${name}: seed ${seed} stays fixed`, async () => {
