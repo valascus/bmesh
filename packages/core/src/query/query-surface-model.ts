@@ -4,7 +4,7 @@
  * the option bundles only this file.
  */
 import type { Adapter } from "../adapter/adapter";
-import { err, gridError, type AdapterResult } from "../adapter/errors";
+import { err, gridError, type AdapterResult, type GridError } from "../adapter/errors";
 import type {
   ComputedColumnRequest,
   FilterExpr,
@@ -93,12 +93,14 @@ export interface ResolveTarget<TRow> {
 export interface QuerySurface<TRow> {
   readonly api: QuerySurfaceApi<TRow>;
   readonly initial: SurfaceState<TRow>;
-  /** The columns of an adapter with the computed columns merged in; an error if they do not fit. */
-  schemaFor(adapter: Adapter<TRow>): AdapterResult<readonly ColumnDef<TRow>[]>;
-  /** The merged columns of the current adapter. The same array until they change. */
-  schema(): readonly ColumnDef<TRow>[];
-  /** The columns that the rows of the committed query have a value for. */
-  loadedColumns(): readonly ColumnDef<TRow>[];
+  /**
+   * The columns of an adapter with the computed columns merged in: the same array until they change.
+   * If they do not fit, its own columns; `resolve` then says what does not fit. `loaded`: only those
+   * that the rows of the committed query have a value for.
+   */
+  schemaFor(adapter: Adapter<TRow>, loaded?: boolean): readonly ColumnDef<TRow>[];
+  /** Why a selection scope cannot cover all matching rows now. `warn`: also as an event. */
+  scopeError(committed: ViewQuery<TRow>, warn?: boolean): GridError | undefined;
   /**
    * Adds the slots, search, params and computed columns to a view query. `base` is the committed one:
    * what does not change it leaves its computed columns alone.
@@ -127,8 +129,10 @@ export interface QuerySurfaceHost<TRow> {
     QueryController<TRow>,
     "change" | "committed" | "desired" | "flush" | "programmaticFilter" | "columnFilters"
   > & {
-    surface(): SurfaceState<TRow>;
-    search(): SearchSpec | undefined;
+    state(): {
+      readonly surface: SurfaceState<TRow> | undefined;
+      readonly own?: ResolvedQuery<TRow>["own"];
+    };
   };
   readonly store: { update(updater: (s: GridSnapshot<TRow>) => GridSnapshot<TRow>): void };
 }
@@ -144,17 +148,18 @@ export interface QuerySurfaceModel<TRow> {
 
 const refused = (): AdapterResult<void> =>
   err(gridError("validation", "Pass `querySurface: querySurface()` to createGrid for this."));
+const none = (): undefined => undefined;
 const NO_SLOTS = {};
 
 /** The methods of a grid without the option. */
 export const noQuerySurfaceApi: QuerySurfaceApi<never> = {
   setSearch: refused,
-  getSearch: () => undefined,
+  getSearch: none,
   flushQuery: refused,
   setFilterSlot: refused,
   getFilterSlots: () => NO_SLOTS,
   validateFilter: refused,
   setParams: refused,
-  getParams: () => undefined,
+  getParams: none,
   setComputedColumns: refused,
 };

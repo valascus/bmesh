@@ -37,7 +37,8 @@ import {
   type ColumnFiltersState,
 } from "../filtering/column-filter-model";
 import { processColumnFilters, type ColumnFilterWarning } from "../filtering/column-filter-process";
-import { GridConfigError } from "../grid/grid-config-error";
+import type { NormalizedColumn } from "../grid/column-overlay";
+import { GridConfigError, valueOrThrow } from "../grid/grid-config-error";
 import type { FilterChangeOptions, GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import type { GridState } from "../grid/grid-state";
@@ -88,10 +89,23 @@ interface QueryState<TRow> extends ResolvedQuery<TRow> {
   readonly key: string;
 }
 
-/** Input of `assign`: a silent, immediate replace of the whole query state but its surface. */
-export interface QueryAssignInput<TRow> extends ResolvedQuery<TRow> {
+/** A whole query but for its surface state: made by `prepare`, input of `assign`. */
+export interface QueryAssignInput<TRow> extends ResolvedQuery<TRow>, FilterInputs<TRow> {}
+
+export interface FilterInputs<TRow> {
   readonly programmaticFilter: FilterExpr<TRow> | undefined;
   readonly columnFilters: ColumnFiltersState | undefined;
+}
+
+export interface PreparedQuery<TRow> extends QueryAssignInput<TRow> {
+  readonly warnings: readonly ColumnFilterWarning[];
+}
+
+/** What a query is prepared for, where that is not the grid as it is. */
+export interface PrepareTarget<TRow> extends Partial<ResolveTarget<TRow>> {
+  readonly columns?: readonly NormalizedColumn<TRow>[];
+  /** Default: as it is, pending changes included. */
+  readonly state?: SurfaceState<TRow> | undefined;
 }
 
 export interface QueryAssignResult<TRow> {
@@ -118,18 +132,20 @@ export interface GridQueryController<TRow>
   committed(): ViewQueryState<TRow>;
   /** `true` while a debounced change waits to commit. */
   hasPending(): boolean;
-  /** The filter slots, search and params, pending ones included. */
-  surface(): SurfaceState<TRow>;
-  /** The search with its fields, pending or lowered into the filter. */
-  search(): SearchSpec | undefined;
+  /** The slots, search and params, and the search with its fields; pending or lowered ones included. */
+  state(): {
+    readonly surface: SurfaceState<TRow> | undefined;
+    readonly own?: ResolvedQuery<TRow>["own"];
+  };
   /**
-   * The query with the current slots, search, params and computed columns added, for `assign`. An
-   * error when `target` (default: the grid as it is) cannot answer them.
+   * A query from its filters and other facets, with what the surface adds, for `assign`. An error
+   * when `target` (default: the grid as it is) cannot answer it.
    */
-  resolve(
-    vq: ViewQueryState<TRow>,
-    target?: Partial<ResolveTarget<TRow>>,
-  ): AdapterResult<ResolvedQuery<TRow>>;
+  prepare(
+    filters: FilterInputs<TRow>,
+    facets: ViewQueryState<TRow>,
+    target?: PrepareTarget<TRow>,
+  ): AdapterResult<PreparedQuery<TRow>>;
   /** The canonical row key of a view query (`validation` error for an invalid filter). */
   computeKey(vq: ViewQueryState<TRow>): AdapterResult<string>;
   /**
@@ -198,11 +214,7 @@ export const createQueryController = <TRow>(
     const k = canonicalQueryKey(vq, { for: "totals" });
     return k.ok ? k.value : "";
   };
-  const keyOrThrow = (vq: ViewQueryState<TRow>): string => {
-    const k = computeKey(vq);
-    if (!k.ok) throw new GridConfigError(k.error);
-    return k.value;
-  };
+  const keyOrThrow = (vq: ViewQueryState<TRow>): string => valueOrThrow(computeKey(vq));
 
   // ─── Initial state checks ─────────────────────────────────────────────────────
   // ADR-0011 / T0.1: an unknown columnFilter ref at the initialState RESTORE ingress rejects the
@@ -217,41 +229,56 @@ export const createQueryController = <TRow>(
       );
     }
   }
-  const initialFilterProcess = processColumnFilters({
-    columnFilters: initialState?.columnFilters,
-    programmaticFilter: initialState?.filter,
-    columns: columns.columns(),
-    capabilities: ctx.capabilities(),
-  });
-  if (!initialFilterProcess.ok) throw new GridConfigError(initialFilterProcess.error);
-  let pendingInitialWarnings: readonly ColumnFilterWarning[] = initialFilterProcess.value.warnings;
   const { surface } = deps;
-  /** Without a query surface the query is what it is given. */
-  const resolveWith = (
-    viewQuery: ViewQueryState<TRow>,
-    state?: SurfaceState<TRow>,
-    base?: ViewQuery<TRow>,
-    target?: Partial<ResolveTarget<TRow>>,
-  ): AdapterResult<ResolvedQuery<TRow>> =>
-    surface?.resolve(viewQuery, state!, base, {
-      hidden: columns.columnsState().hidden,
-      ...target,
-    }) ?? ok({ viewQuery });
-  const initialQuery = resolveWith(
-    viewFacets({ ...initialState, filter: initialFilterProcess.value.filter }),
-    surface?.initial,
-  );
-  if (!initialQuery.ok) throw new GridConfigError(initialQuery.error);
-
-  let committedState: QueryState<TRow> = {
-    programmaticFilter: initialState?.filter,
-    columnFilters: initialFilterProcess.value.columnFilters,
-    surface: surface?.initial,
-    ...initialQuery.value,
-    key: keyOrThrow(initialQuery.value.viewQuery),
-  };
+  let committedState!: QueryState<TRow>;
   /** `=== committedState` when nothing is pending. */
-  let desiredState: QueryState<TRow> = committedState;
+  let desiredState!: QueryState<TRow>;
+  const prepare = (
+    filters: FilterInputs<TRow>,
+    facets: ViewQueryState<TRow>,
+    target: PrepareTarget<TRow> = {},
+  ): AdapterResult<PreparedQuery<TRow>> => {
+    const { programmaticFilter } = filters;
+    const processed = processColumnFilters({
+      ...filters,
+      columns: target.columns ?? columns.columns(),
+      capabilities: (target.adapter ?? ctx.adapter()).capabilities,
+    });
+    if (!processed.ok) return processed;
+    const { filter, columnFilters, warnings } = processed.value;
+    const viewQuery = viewFacets({ ...facets, filter });
+    // Without a query surface the query is what it is given.
+    const resolved: AdapterResult<ResolvedQuery<TRow>> =
+      surface?.resolve(
+        viewQuery,
+        target.state ?? desiredState.surface!,
+        committedState?.viewQuery,
+        {
+          hidden: columns.columnsState().hidden,
+          ...target,
+        },
+      ) ?? ok({ viewQuery });
+    return resolved.ok
+      ? ok({ programmaticFilter, columnFilters, warnings, ...resolved.value })
+      : resolved;
+  };
+  const initialQuery = valueOrThrow(
+    prepare(
+      {
+        programmaticFilter: initialState?.filter,
+        columnFilters: initialState?.columnFilters,
+      },
+      viewFacets({ ...initialState }),
+      { state: surface?.initial },
+    ),
+  );
+  let pendingInitialWarnings = initialQuery.warnings;
+  committedState = {
+    ...initialQuery,
+    surface: surface?.initial,
+    key: keyOrThrow(initialQuery.viewQuery),
+  };
+  desiredState = committedState;
   let pendingCancel: (() => void) | undefined;
 
   const changedFacets = (before: QueryState<TRow>, after: QueryState<TRow>): QueryFacet[] => {
@@ -333,40 +360,31 @@ export const createQueryController = <TRow>(
   ): AdapterResult<void> => {
     if (deps.isDestroyed()) return destroyedErr();
     const base = desiredState;
-    const nextProgrammaticFilter = input.hasProgrammaticFilter
-      ? input.programmaticFilter
-      : base.programmaticFilter;
-    const nextColumnFilters = input.hasColumnFilters ? input.columnFilters : base.columnFilters;
-    const processed = processColumnFilters({
-      columnFilters: nextColumnFilters,
-      programmaticFilter: nextProgrammaticFilter,
-      columns: columns.columns(),
-      capabilities: ctx.capabilities(),
-    });
-    if (!processed.ok) return processed;
-
     const nextSurface = input.surface ?? base.surface;
-    const resolved = resolveWith(
+    const prepared = prepare(
+      {
+        programmaticFilter: input.hasProgrammaticFilter
+          ? input.programmaticFilter
+          : base.programmaticFilter,
+        columnFilters: input.hasColumnFilters ? input.columnFilters : base.columnFilters,
+      },
       viewFacets({
-        filter: processed.value.filter,
         sort: input.hasSort ? input.sort : base.viewQuery.sort,
         groupBy: input.hasGroupBy ? input.groupBy : base.viewQuery.groupBy,
         aggregations: input.hasAggregations ? input.aggregations : base.viewQuery.aggregations,
       }),
-      nextSurface,
-      committedState.viewQuery,
+      { state: nextSurface },
     );
-    if (!resolved.ok) return resolved;
-    const nextViewQuery: ViewQueryState<TRow> = resolved.value.viewQuery;
+    if (!prepared.ok) return prepared;
+    const next = prepared.value;
 
-    const validation = validateViewQueryRefs(nextViewQuery);
+    const validation = validateViewQueryRefs(next.viewQuery);
     if (!validation.ok) return validation;
-    const nextKey = computeKey(nextViewQuery);
+    const nextKey = computeKey(next.viewQuery);
     if (!nextKey.ok) return err(nextKey.error);
 
-    const nextStoredColumnFilters = processed.value.columnFilters;
-    const columnFiltersChanged = !columnFiltersEqual(nextStoredColumnFilters, base.columnFilters);
-    const facetsChanged = fullKey(nextViewQuery) !== fullKey(base.viewQuery);
+    const columnFiltersChanged = !columnFiltersEqual(next.columnFilters, base.columnFilters);
+    const facetsChanged = fullKey(next.viewQuery) !== fullKey(base.viewQuery);
     if (
       typeof process !== "undefined" &&
       process.env.NODE_ENV !== "production" &&
@@ -376,15 +394,9 @@ export const createQueryController = <TRow>(
     ) {
       ctx.diagnostics.warn({ kind: "no-op-query-change", queryKey: nextKey.value });
     }
-    desiredState = {
-      programmaticFilter: nextProgrammaticFilter,
-      columnFilters: nextStoredColumnFilters,
-      surface: nextSurface,
-      ...resolved.value,
-      key: nextKey.value,
-    };
-    emitColumnFilterWarnings(processed.value.warnings);
-    if (columnFiltersChanged) publishColumnFilters(nextStoredColumnFilters);
+    desiredState = { ...next, surface: nextSurface, key: nextKey.value };
+    emitColumnFilterWarnings(next.warnings);
+    if (columnFiltersChanged) publishColumnFilters(next.columnFilters);
 
     let published = columnFiltersChanged;
     if (o.debounceMs > 0) {
@@ -407,14 +419,7 @@ export const createQueryController = <TRow>(
     cancelPending();
     const prev = committedState;
     const key = keyOrThrow(next.viewQuery);
-    committedState = {
-      programmaticFilter: next.programmaticFilter,
-      columnFilters: next.columnFilters,
-      surface: desiredState.surface,
-      viewQuery: next.viewQuery,
-      ...(next.own && { own: next.own }),
-      key,
-    };
+    committedState = { ...next, surface: desiredState.surface, key };
     desiredState = committedState;
     return {
       prevKey: prev.key,
@@ -541,10 +546,8 @@ export const createQueryController = <TRow>(
     rowKey: () => committedState.key,
     isGrouped: () => !!committedState.viewQuery.groupBy?.length,
     toQuery,
-    surface: () => desiredState.surface!,
-    search: () => desiredState.own?.search,
-    resolve: (vq, target) =>
-      resolveWith(vq, desiredState.surface, committedState.viewQuery, target),
+    state: () => desiredState,
+    prepare,
     // The latest requested values (pending included): what `getState` persists.
     programmaticFilter: () => desiredState.programmaticFilter,
     columnFilters: () => desiredState.columnFilters,

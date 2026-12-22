@@ -71,8 +71,11 @@ export interface GridContext<TRow> {
   /** Never capture the result: P0's `setAdapter` swaps it in place. */
   adapter(): Adapter<TRow>;
   capabilities(): AdapterCapabilities;
-  /** The adapter's columns, with the computed columns of the query surface. */
-  schema(): readonly ColumnDef<TRow>[];
+  /**
+   * The adapter's columns, with the computed columns of the query surface. `loaded`: only those that
+   * the rows of the committed query have a value for.
+   */
+  schema(loaded?: boolean): readonly ColumnDef<TRow>[];
   readonly getRowId: (row: TRow) => string;
   readonly scheduler: Scheduler;
   readonly diagnostics: DiagnosticsController;

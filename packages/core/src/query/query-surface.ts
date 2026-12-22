@@ -6,6 +6,7 @@
  * slots, resolves the searched fields, lowers a search the adapter does not have, and picks the
  * computed columns to request.
  */
+import type { Adapter } from "../adapter/adapter";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { FilterExpr, SearchSpec } from "../adapter/query";
@@ -14,7 +15,7 @@ import type { QueryFacet } from "../diagnostics/fetch-reason";
 import { getColumnFilterOperators } from "../filtering/column-filter-model";
 import { validateFilter } from "../filtering/evaluate-filter";
 import { Operator } from "../filtering/operators";
-import { GridConfigError } from "../grid/grid-config-error";
+import { valueOrThrow } from "../grid/grid-config-error";
 import { filtersCanonicallyEqual } from "../grid/internal/equality";
 import type { ViewQuery } from "../grid/internal/seams";
 import { canonicalRepr, validateSerializableValue } from "../grid/query-key";
@@ -120,7 +121,10 @@ const createQuerySurface = <TRow>(
   let spec: SearchSpec | undefined;
 
   // ─── Computed columns ─────────────────────────────────────────────────────────
-  const schemaFor: QuerySurface<TRow>["schemaFor"] = ({ columns, capabilities }) => {
+  const merge = ({
+    columns,
+    capabilities,
+  }: Adapter<TRow>): AdapterResult<readonly ColumnDef<TRow>[]> => {
     if (catalogue === undefined) return ok(columns);
     if (catalogue.length > 0 && capabilities.computedColumns !== true) {
       return invalid("This adapter does not support computed columns.");
@@ -145,19 +149,16 @@ const createQuerySurface = <TRow>(
     return ok(schema);
   };
 
-  const schema = (): readonly ColumnDef<TRow>[] => {
-    const adapter = ctx.adapter();
+  const schema = (adapter = ctx.adapter()): readonly ColumnDef<TRow>[] => {
     const { columns } = adapter;
-    if (merged?.from !== columns || merged.defs !== catalogue) {
-      const next = schemaFor(adapter);
-      // Checked before the adapter or the catalogue was replaced.
-      merged = { from: columns, defs: catalogue, schema: next.ok ? next.value : columns };
-    }
-    return merged.schema;
+    if (merged?.from === columns && merged.defs === catalogue) return merged.schema;
+    const next = merge(adapter);
+    if (!next.ok) return columns;
+    // An adapter that is only being checked does not take the place of the current one.
+    if (adapter === ctx.adapter()) merged = { from: columns, defs: catalogue, schema: next.value };
+    return next.value;
   };
-
-  const initialSchema = schemaFor(ctx.adapter());
-  if (!initialSchema.ok) throw new GridConfigError(initialSchema.error);
+  valueOrThrow(merge(ctx.adapter()));
 
   // ─── The query ────────────────────────────────────────────────────────────────
   /** What decides whether rows are fetched. */
@@ -173,7 +174,7 @@ const createQuerySurface = <TRow>(
   const resolve: QuerySurface<TRow>["resolve"] = (query, state, base, target) => {
     const { adapter = ctx.adapter(), hidden } = target;
     const { capabilities, local } = adapter;
-    const next = adapter === ctx.adapter() ? ok(schema()) : schemaFor(adapter);
+    const next = adapter === ctx.adapter() ? ok(schema()) : merge(adapter);
     if (!next.ok) return next;
     const columns = next.value;
     const slots = Object.values(state.slots);
@@ -287,13 +288,14 @@ const createQuerySurface = <TRow>(
     );
   };
 
+  const surfaceState = (): SurfaceState<TRow> => host().query.state().surface!;
   const isDestroyed = (): boolean => host().api.status === "destroyed";
 
   // Showing a computed column that the query does not ask for changes the query.
   ctx.events.columnsChange.observable.subscribe(({ kind, columnIds }) => {
     const { columns, query } = host();
     if (kind !== "hidden" || isDestroyed()) return;
-    if (!capabilitiesNow().computedColumns && query.surface().text === "") return;
+    if (!capabilitiesNow().computedColumns && surfaceState().text === "") return;
     const { hidden } = columns.columnsState();
     const asked = askedFor(query.desired());
     const shown = schema().some(
@@ -309,7 +311,7 @@ const createQuerySurface = <TRow>(
   // ─── Setters ──────────────────────────────────────────────────────────────────
   const change = (patch: Partial<SurfaceState<TRow>>, debounceMs = 0): AdapterResult<void> =>
     host().query.change(
-      { surface: { ...host().query.surface(), ...patch } },
+      { surface: { ...surfaceState(), ...patch } },
       // A grid that is not running has nothing to wait for: its first request has the change.
       { debounceMs: ctx.isLive() ? debounceMs : 0 },
     );
@@ -320,17 +322,20 @@ const createQuerySurface = <TRow>(
       text: "",
       params: copyParams(options.params),
     },
-    schemaFor,
-    schema,
-    loadedColumns() {
+    schemaFor(adapter, loaded) {
+      const columns = schema(adapter);
+      if (!loaded || !adapter.capabilities.computedColumns) return columns;
       const requested = host().query.committed().computedColumns ?? [];
-      return schema().filter(
-        (column) =>
-          !isComputed(column) ||
-          column.valueGetter ||
-          !capabilitiesNow().computedColumns ||
-          requested.some((c) => c.id === column.id),
+      return columns.filter(
+        ({ id, source, valueGetter }) =>
+          !source || valueGetter || requested.some((request) => request.id === id),
       );
+    },
+    scopeError({ search, params }, warn) {
+      if (!search && !params) return undefined;
+      const message = "All matching rows cannot be selected during a search or with params.";
+      if (warn) ctx.events.warning.emit({ kind: "selection-dropped", message });
+      return gridError("validation", message);
     },
     resolve,
     changed,
@@ -338,7 +343,7 @@ const createQuerySurface = <TRow>(
     api: {
       setSearch(input) {
         const text = input.trim();
-        const { text: before } = host().query.surface();
+        const { text: before } = surfaceState();
         const same = capabilitiesNow().search?.ignoresCase
           ? text.toLowerCase() === before.toLowerCase()
           : text === before;
@@ -346,7 +351,7 @@ const createQuerySurface = <TRow>(
         const wait = ctx.adapter().local === true ? 0 : REMOTE_SEARCH_DEBOUNCE_MS;
         return change({ text }, options.searchDebounceMs ?? wait);
       },
-      getSearch: () => host().query.search(),
+      getSearch: () => host().query.state().own?.search,
       flushQuery() {
         if (isDestroyed()) return err(gridError("lifecycle", "Grid has been destroyed."));
         host().query.flush();
@@ -357,7 +362,7 @@ const createQuerySurface = <TRow>(
           const setter = name === "view" ? "setColumnFilter" : "setSearch";
           return invalid(`Use ${setter} for the "${name}" slot.`);
         }
-        const { [name]: previous, ...others } = host().query.surface().slots;
+        const { [name]: previous, ...others } = surfaceState().slots;
         const [before, key] = [canonicalFilterKey(previous), canonicalFilterKey(filter)];
         if (key.ok && before.ok && before.value === key.value && !isDestroyed()) {
           return ok(undefined);
@@ -366,16 +371,16 @@ const createQuerySurface = <TRow>(
         const wait = host().options.filterDebounceMs ?? DEFAULT_FILTER_DEBOUNCE_MS;
         return change({ slots }, o?.debounce === true ? wait : 0);
       },
-      getFilterSlots: () => host().query.surface().slots,
+      getFilterSlots: () => surfaceState().slots,
       validateFilter: (filter) => checkFilter(filter, schema(), capabilitiesNow()),
       setParams(params) {
         const valid = validateSerializableValue(params);
         if (!valid.ok) return err(gridError("validation", `params: ${valid.error.message}`));
         const next = copyParams(params);
-        const same = equal(next, host().query.surface().params) && !isDestroyed();
+        const same = equal(next, surfaceState().params) && !isDestroyed();
         return same ? ok(undefined) : change({ params: next });
       },
-      getParams: () => host().query.surface().params,
+      getParams: () => surfaceState().params,
       setComputedColumns(defs) {
         const { api, columns, query, store } = host();
         if (isDestroyed()) return err(gridError("lifecycle", "Grid has been destroyed."));
@@ -384,7 +389,7 @@ const createQuerySurface = <TRow>(
         const previous = { catalogue, normalized: columns.columns() };
         catalogue = defs.map((def) => ({ ...def }));
         const apply = (): AdapterResult<boolean> => {
-          const next = schemaFor(adapter);
+          const next = merge(adapter);
           if (!next.ok) return next;
           if (equal(before.map(definitionOf), next.value.map(definitionOf))) {
             merged = { from: adapter.columns, defs: catalogue, schema: before };

@@ -3,7 +3,7 @@
  * legacy selection held in `snapshot.selection`. P5 replaces the internals with the `sel.ts`
  * algebra; the interface stays.
  */
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
+import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type { ExportSelectionPayload } from "../adapter/export-request";
 import type { FilterExpr } from "../adapter/query";
 import type { GridSnapshot } from "../grid/grid-snapshot";
@@ -22,10 +22,11 @@ export interface SelectionStoreDeps<TRow> {
   /** The committed effective filter (programmatic + column filters). */
   effectiveFilter(): FilterExpr<TRow> | undefined;
   /**
-   * The rows on screen depend on more than that filter: a search of the adapter's own, or params. A
-   * scope cannot say so yet. P5: replace this with `SelectionScope.search` and `.params`.
+   * Why all matching rows cannot be selected: the rows on screen depend on more than that filter, on a
+   * search of the adapter's own or on params, and a scope cannot say so yet. When `restoring`, the
+   * grid also warns. P5: goes when the scope has the search and the params.
    */
-  beyondFilter(): boolean;
+  scopeError(restoring?: boolean): GridError | undefined;
   /** Commits a pending debounced query change (before an all-matching scope is checked). */
   flushQuery(): void;
   isDestroyed(): boolean;
@@ -42,8 +43,6 @@ export const emptySelection = <TRow>(): Selection<TRow> => ({
   kind: "explicit",
   rowIds: new Set<string>(),
 });
-
-const BEYOND_FILTER = "All matching rows cannot be selected during a search or with params.";
 
 export const createSelectionStore = <TRow>(
   deps: SelectionStoreDeps<TRow>,
@@ -91,13 +90,10 @@ export const createSelectionStore = <TRow>(
     // scope is only honored when (1) the adapter supports `selectAllAcrossPages` AND (2) its
     // filter canonically equals the effective filter; otherwise the restore auto-clears.
     resolveRestored(restored, filter) {
-      if (restored.kind === "all-matching" && deps.beyondFilter()) {
-        ctx.events.warning.emit({ kind: "selection-dropped", message: BEYOND_FILTER });
-        return emptySelection();
-      }
       if (
         restored.kind === "all-matching" &&
-        (!ctx.capabilities().selectAllAcrossPages ||
+        (deps.scopeError(true) ||
+          !ctx.capabilities().selectAllAcrossPages ||
           !filtersCanonicallyEqual(restored.scope.filter, filter))
       ) {
         return emptySelection();
@@ -141,7 +137,8 @@ export const createSelectionStore = <TRow>(
               ),
             );
           }
-          if (deps.beyondFilter()) return err(gridError("validation", BEYOND_FILTER));
+          const scopeError = deps.scopeError();
+          if (scopeError) return err(scopeError);
           if (!filtersCanonicallyEqual(next.scope.filter, deps.effectiveFilter())) {
             return err(
               gridError(

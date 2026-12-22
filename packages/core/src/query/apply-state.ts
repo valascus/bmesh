@@ -9,7 +9,6 @@ import { definedProps } from "../grid/internal/defined-props";
 import { viewFacets } from "./view-facets";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import type { ColumnFiltersState } from "../filtering/column-filter-model";
-import { processColumnFilters } from "../filtering/column-filter-process";
 import type { ApplyStateOptions, GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
 import {
@@ -212,19 +211,13 @@ export const createApplyState = <TRow>(
     }
     const v = validateApplyState(effectiveState);
     if (!v.ok) return v;
-    const processed = processColumnFilters({
-      columnFilters: effectiveState.columnFilters,
-      programmaticFilter: effectiveState.filter,
-      columns: columns.columns(),
-      capabilities: ctx.capabilities(),
-    });
-    if (!processed.ok) return processed;
     // The slots, search and params are not part of a state: they stay as they are.
-    const resolved = query.resolve(
-      viewFacets({ ...effectiveState, filter: processed.value.filter }),
+    const prepared = query.prepare(
+      { programmaticFilter: effectiveState.filter, columnFilters: effectiveState.columnFilters },
+      viewFacets(effectiveState),
       { hidden: effectiveState.columns.hidden },
     );
-    if (!resolved.ok) return resolved;
+    if (!prepared.ok) return prepared;
     const previousSort = query.desired().sort;
     const previousGroupBy = query.desired().groupBy;
     const previousAggregations = query.desired().aggregations;
@@ -232,12 +225,8 @@ export const createApplyState = <TRow>(
     const previousSelection = selection.get();
     const previousColumns = columns.columnsState();
     columns.setColumnsState(effectiveState.columns);
-    const commit = query.assign({
-      programmaticFilter: effectiveState.filter,
-      columnFilters: processed.value.columnFilters,
-      ...resolved.value,
-    });
-    const nextColumnFilters: ColumnFiltersState | undefined = processed.value.columnFilters;
+    const commit = query.assign(prepared.value);
+    const nextColumnFilters: ColumnFiltersState | undefined = prepared.value.columnFilters;
     const previousExpansion = groupTree.assign({
       expandedGroups: groupClausesEqual(previousGroupBy, query.committed().groupBy)
         ? [...effectiveState.expandedGroups]
@@ -275,7 +264,7 @@ export const createApplyState = <TRow>(
       }
       return next;
     });
-    query.emitColumnFilterWarnings(processed.value.warnings);
+    query.emitColumnFilterWarnings(prepared.value.warnings);
     if (stateChangesViewQuery) deps.fetch.demand();
     columns.emitChange(previousColumns, "api");
     if (!sortClausesEqual(previousSort, query.committed().sort)) {
