@@ -288,3 +288,29 @@ describe("T-LV-44 a sort that is undone, then a change", () => {
     }
   }
 });
+
+describe("T-LV-44 an adapter that does not name the query of its patches", () => {
+  for (const deferred of [true, false]) {
+    it(`${deferred ? "deferred" : "without the option"}: they are about the last one it was asked for`, async () => {
+      const g = await open(
+        Array.from({ length: 100 }, (_, i) => ({ n: 99 - i })),
+        {},
+        deferred ? { live: deferredLive() } : {},
+      );
+      g.grid.setSort([{ field: "n", direction: "asc" }]);
+      await g.clock.run(50);
+      g.grid.setSort([]);
+      await g.clock.run(1_000);
+      // First on screen, last in the order of the sort that was taken back.
+      const patch = insert(g, "new", -1) as { row: Item; index: number };
+      patch.row.n = 1_000;
+      g.server.emit([{ ...patch, index: 100 } as never]);
+      await g.clock.run(1_000);
+      if (deferred) void g.grid.applyPending();
+      await g.clock.run(1_000);
+      expect(g.grid.getSnapshot().rows[0]!.rowId).toBe("new");
+      expect(g.problems()).toEqual([]);
+      g.grid.destroy();
+    });
+  }
+});

@@ -22,6 +22,7 @@ import type { Range } from "../adapter/query";
 import type { Block, BlockCacheCore, BlockScope } from "../fetch/block-cache";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { GridApi } from "../grid/grid-api";
+import { changesMatch } from "./names-field";
 import { reportContradictions } from "./patch-check";
 import { isRestart } from "../fetch/flights";
 import { countOf } from "../fetch/short-page";
@@ -963,6 +964,16 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       ? -1
       : toServer(waiting.log, place, place + 1).from;
 
+  /** A change waits that passes the test; without a patch it is one that does not say what changed. */
+  const waitsFor = (test: (patch: LivePatch<TRow> | undefined) => boolean): boolean =>
+    [waiting, taken].some(
+      (of) =>
+        of !== undefined &&
+        ((of.reread !== undefined && test(undefined)) ||
+          of.log.some(({ patch }) => test(patch)) ||
+          [...of.values.values()].some(({ patch }) => test(patch))),
+    );
+
   return {
     extend(api) {
       base = { ...api };
@@ -1011,13 +1022,13 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     page,
     stops,
     settled,
-    waitsFor: (test) =>
-      [waiting, taken].some(
-        (of) =>
-          of !== undefined &&
-          ((of.reread !== undefined && test(undefined)) ||
-            of.log.some(({ patch }) => test(patch)) ||
-            [...of.values.values()].some(({ patch }) => test(patch))),
+    doubtsRow: (rowId) =>
+      waitsFor((patch) => !patch || ("rowId" in patch && patch.rowId === rowId)),
+    doubtsCount: (rows) =>
+      waitsFor((patch) =>
+        rows
+          ? patch?.kind === "row-delete" && rows.has(patch.rowId)
+          : !patch || changesMatch(patch, query.rowKey()),
       ),
     async readIds(offset, size, max, read) {
       const unknown = err(gridError("adapter", "The rows changed meanwhile."));

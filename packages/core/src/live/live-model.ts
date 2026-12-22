@@ -84,7 +84,7 @@ export interface DeferredLiveDeps<TRow> {
     GridContext<TRow>,
     "adapter" | "capabilities" | "diagnostics" | "events" | "getRowId" | "isLive" | "scheduler"
   >;
-  readonly query: { isGrouped(): boolean };
+  readonly query: { isGrouped(): boolean; rowKey(): string };
   readonly store: {
     getSnapshot(): GridSnapshot<TRow>;
     update(updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>): void;
@@ -138,8 +138,10 @@ export interface DeferredLive<TRow> {
    * a change which is being applied moves.
    */
   anchors(rowId?: string): boolean | undefined;
-  /** A change waits that passes the test; without a patch it is one that does not say what changed. */
-  waitsFor(test: (patch: LivePatch<TRow> | undefined) => boolean): boolean;
+  /** A change waits that may have this row, or what changed is not known. */
+  doubtsRow(rowId: string): boolean;
+  /** A change waits that takes one of these rows away; without them, one of the rows of the query. */
+  doubtsCount(rows: { has(rowId: string): boolean } | undefined): boolean;
   /**
    * `size` ids of a list on screen from `offset`: `read` asks the server, at most `max` rows at once,
    * for the place where it has them. An error when what waits does not tell where that is.

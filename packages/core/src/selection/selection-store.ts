@@ -447,21 +447,16 @@ const createSelectionStore = <TRow>(
     const result = countOf(selection, total, version);
     const { base } = selection;
     const described = needsMaterialisation(selection);
-    /** An action gets other rows than the list on screen has. */
-    const waits = ctx.deferred?.waitsFor((patch) =>
-      described
-        ? !patch || changesMatch(patch, query.rowKey())
-        : patch?.kind === "row-delete" && has(patch.rowId, selection),
-    );
     const exact =
-      (!described && !waits) ||
-      (!waits &&
-        totalCount === "exact" &&
+      !described ||
+      (totalCount === "exact" &&
         (base === "none" || (sure && !fetch.isOutdated())) &&
         // The ids of an initial state are not known before the grid starts.
         known.size === selection.include.size + selection.exclude.size &&
         [...known.values()].every(({ seenAt }) => seenAt >= staleAt));
-    return exact || result.precision !== "exact" ? result : { ...result, precision: "approximate" };
+    // While a change waits an action may get other rows than the list on screen has.
+    const holds = exact && !ctx.deferred?.doubtsCount(described ? undefined : selection.include);
+    return holds || result.precision !== "exact" ? result : { ...result, precision: "approximate" };
   };
 
   // ─── Requests ────────────────────────────────────────────────────────────────
@@ -968,9 +963,7 @@ const createSelectionStore = <TRow>(
   registerSelectionHost(self.api, {
     ...deps,
     row: (id) => known.get(id)?.row,
-    isCertain: (id) =>
-      (known.get(id)?.wholeAt ?? -1) >= silentAt &&
-      !ctx.deferred?.waitsFor((patch) => !patch || ("rowId" in patch && patch.rowId === id)),
+    isCertain: (id) => (known.get(id)?.wholeAt ?? -1) >= silentAt && !ctx.deferred?.doubtsRow(id),
     now: () => clock,
     changedAt: () => changedAt,
     areGroupsCurrent: () => !rootStale,

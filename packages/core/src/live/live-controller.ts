@@ -232,13 +232,11 @@ export const createLiveController = <TRow>(
           patchQueue.enqueueInvalidate(reason ?? "adapter-invalidate");
         },
       };
-      const target = ctx.deferred ? ctx.deferred.observe(observer) : observer;
+      const target = ctx.deferred?.observe(observer) ?? observer;
       adapterUnsubscribe = currentAdapter.subscribe({
         onPatches(patches, of) {
-          // About another query it only says that something changed. An adapter that does not name the
-          // query tells of all rows, so their new values hold in every view.
-          const isOther = query.shows?.(of ?? fetch.askedFor?.()) === false;
-          if (isOther && (of || !patches.every(isValuePatch))) target.onInvalidate!();
+          // About another query it only says that something changed.
+          if (query.shows?.(of ?? fetch.askedFor?.()) === false) target.onInvalidate!();
           else target.onPatches!(patches);
         },
         onInvalidate: target.onInvalidate!,
