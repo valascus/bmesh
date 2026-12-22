@@ -900,7 +900,6 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     arriving = arriving.filter((entry) => !patches.includes(entry));
     for (const [key, at] of patches) told.set(key, Math.max(told.get(key) ?? 0, at));
     if (!isAll) return;
-    if (h.api.getSnapshot().queryState.kind === "success") gone.clear();
     // An export takes the rows of the grid, and `getEditing` says what is missing in them.
     for (const { rowId, columnId, phase } of h.session.getView().marks) {
       const isThere = !gone.has(rowId);
@@ -908,6 +907,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
         problems.push(`${keyOf(rowId, columnId)} is saved, and the grid does not have it`);
       }
     }
+    if (h.api.getSnapshot().queryState.kind === "success") gone.clear();
     await checkQuiet();
   };
 

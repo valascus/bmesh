@@ -770,9 +770,10 @@ export const createEditSession = <TRow>(
     if (cell.flying === undefined) fly(cell, commit);
     else {
       // The value that waited is never sent: this one starts from what that one started from.
-      const { next } = cell;
-      const isAfter = next !== undefined && cell.rules.same(commit.previous, next.value);
-      cell.next = isAfter ? { ...commit, previous: next.previous } : commit;
+      const { next, rules } = cell;
+      if (next && rules.same(commit.previous, next.value)) commit.previous = next.previous;
+      if (next && rules.same(commit.seen, next.value)) commit.seen = next.seen;
+      cell.next = commit;
       changed(cell.rowId, cell.columnId);
     }
   };

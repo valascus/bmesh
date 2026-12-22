@@ -266,13 +266,14 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
   // ── Leaving the editor ──
 
   let pressed: "user" | "scrollbar" | undefined;
-  /** The focus moves while the button is down, or with the mouse events that follow a touch. */
+  /**
+   * A press moves the focus right after `mousedown`, in the same task; a touch has one too. Whatever
+   * moves it later is not this press: a release is not always heard, so nothing waits for one.
+   */
   const onPress = (event: MouseEvent): void => {
     const element = event.target as HTMLElement;
-    if (element.closest(`[${EDITOR_ATTR}]`)) {
-      pressed = undefined; // not elsewhere, also when its release is never heard
-      return;
-    }
+    pressed = undefined;
+    if (element.closest(`[${EDITOR_ATTR}]`)) return;
     // From the edge of the content: right to left the scrollbar is on the left.
     const box = element.getBoundingClientRect();
     const x = event.clientX - box.left - element.clientLeft;
@@ -282,8 +283,9 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
       (x < 0 || x >= element.clientWidth || y >= element.clientHeight) &&
       /(auto|scroll)/.test(doc.defaultView!.getComputedStyle(element).overflow);
     pressed = isBar ? "scrollbar" : "user";
+    setTimeout(onPressed, 0);
   };
-  const onRelease = (): void => {
+  const onPressed = (): void => {
     pressed = undefined;
   };
   const leaving = (): "user" | "scrollbar" | "app" => pressed ?? "app";
@@ -412,11 +414,8 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     [grid, "focusout", onFocusOut],
     [grid, "pointerover", onPointerOver as EventListener],
     [grid, "copy", onCopy],
-    [doc, "pointerdown", onPress as EventListener],
     [doc, "mousedown", onPress as EventListener],
-    [view, "pointerup", onRelease],
-    [view, "mouseup", onRelease],
-    [view, "pointercancel", onRelease],
+    [doc, "keydown", onPressed],
     [doc, "focusin", onPageFocusIn as EventListener],
     [view, "scroll", placeMessages],
     [view, "resize", placeMessages],

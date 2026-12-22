@@ -112,8 +112,7 @@ describe("a callback belongs to one editor", () => {
     const h = await mount();
     fireEvent.dblClick(cell("r0", "name"));
     fireEvent.input(input(), { target: { value: "half" } });
-    fireEvent.pointerDown(input(), { button: 2 }); // some systems swallow the release of a right click
-    fireEvent.mouseDown(input(), { button: 2 });
+    fireEvent.mouseDown(input(), { button: 2 }); // some systems swallow the release of a right click
     const other = document.createElement("input");
     document.body.append(other);
     await act(async () => other.focus()); // the app opens a dialog
@@ -376,7 +375,7 @@ describe("CellEditing", () => {
     open("r0", "amount");
     fireEvent.input(input(), { target: { value: "5" } });
     act(() => document.querySelector(".bmesh-edit-host")!.remove()); // as a scroll does
-    fireEvent.pointerDown(document.querySelector("button")!);
+    fireEvent.mouseDown(document.querySelector("button")!);
     act(() => document.querySelector("button")!.focus());
     expect(h.saves[0]?.request.value).toBe("5");
   });
@@ -438,9 +437,8 @@ describe("CellEditing", () => {
     open("r0", "amount");
     expect(input().value).toBe("15");
     fireEvent.input(input(), { target: { value: "1500" } });
-    fireEvent.pointerDown(outside);
+    fireEvent.mouseDown(outside);
     act(() => outside.focus());
-    fireEvent.pointerUp(outside);
     expect(h.saves[0]?.request.value).toBe("1500");
   });
 
