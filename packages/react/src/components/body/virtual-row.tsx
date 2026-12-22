@@ -2,6 +2,7 @@ import { createContext, memo, useCallback, useContext, useLayoutEffect, useRef }
 import type { BMeshMessages, GridApi, NormalizedColumn, RowFormatConfig } from "@bmesh/core";
 import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
 import type { RowElementMap } from "../../intent/row-element-map";
+import type { CellFit } from "../../rendering/cell-fit";
 import { createRowComposer, type RowAria, type RowComposer } from "../../rendering/row-composer";
 import { useRowFormatComposer } from "../../rendering/use-format-composer";
 import type { GridSource } from "../../store/grid-source";
@@ -45,6 +46,8 @@ export interface BodyContextValue<TRow> {
   readonly actionsDisplayMax: number | undefined;
   readonly requestConfirm: BMeshSlots<TRow>["requestConfirm"] | undefined;
   readonly rowRegistry: Map<string, RowRegistration>;
+  /** Decides which text cells need no overflow clip. */
+  readonly fit: CellFit;
   /** Structural aria of a row id as of the current structure (undefined while unknown). */
   readonly ariaOf: (rowId: string) => RowAria | undefined;
 }
@@ -111,7 +114,7 @@ const VirtualRowImpl = ({
     const element = ref.current;
     if (!element) return;
     const composer = createRowComposer(element);
-    const writer = createHostCellWriter(api, rowId, element);
+    const writer = createHostCellWriter(api, rowId, element, ctx.fit);
     composerRef.current = composer;
     writerRef.current = writer;
     rowMap.set(rowId, element);
@@ -127,7 +130,6 @@ const VirtualRowImpl = ({
     };
     const { rowRegistry } = ctx;
     rowRegistry.set(rowId, registration);
-    writer.sync();
     applyState();
     const offState = source.subscribeRowState(rowId, applyState);
     const offPatch = api.subscribeRow(rowId, () => writer.update());
@@ -145,11 +147,12 @@ const VirtualRowImpl = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, source, rowId, rowMap]);
 
+  // Runs right after the effect above on mount (and whenever that one re-runs).
   // Cells React created for a new column window / layout: fill their text, apply the state.
   useLayoutEffect(() => {
-    writerRef.current?.sync();
+    writerRef.current?.sync({ widths: ctx.widths, height });
     composerRef.current?.refreshCells();
-  }, [columnLayoutVersion, columnWindow, ctx]);
+  }, [api, rowId, height, columnLayoutVersion, columnWindow, ctx]);
 
   // Pointer, click, context-menu and focus handling are delegated on the Grid element
   // (P2 stream (c), `interactions/delegated-events.ts`).
@@ -164,7 +167,14 @@ const VirtualRowImpl = ({
 
   return (
     <div className="bmesh-row-positioner" style={{ height, transform: `translateY(${top}px)` }}>
-      <div ref={setRef} role="row" tabIndex={-1} data-bmesh-row-id={rowId} className="bmesh-row">
+      <div
+        ref={setRef}
+        role="row"
+        tabIndex={-1}
+        data-bmesh-row-id={rowId}
+        data-bmesh-row-format={ctx.rowFormat === undefined ? undefined : ""}
+        className="bmesh-row"
+      >
         <PinnedColumnPane side="start">
           {renderPaneCells(ctx, rowId, "start", layoutColumns.start)}
         </PinnedColumnPane>

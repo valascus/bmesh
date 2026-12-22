@@ -32,6 +32,47 @@
   -webkit-user-select: none;
 }
 
+/* A plain-text cell whose text certainly fits (rendering/cell-fit.ts) has nothing to clip, so it
+   drops its overflow clip and its paint and layout containment. Each of the three gives every
+   mounted cell its own paint-property node, and layerizing ~1,300 of them was most of the cost of a
+   scroll frame (PF-VS h-scroll: 6-8 ms of 10; about 1 ms without). Any other cell keeps the rule
+   above, and so does a row whose app classes may change its font. */
+.bmesh-cell[data-bmesh-fits] {
+  overflow: visible;
+  contain: style;
+}
+
+:is([data-bmesh-row-format], [data-bmesh-row-highlighted]) .bmesh-cell[data-bmesh-fits] {
+  overflow: hidden;
+  contain: content;
+}
+
+/* Font, density and padding changes resize the hidden probe cell; its observer re-decides. */
+.bmesh-fit-probe {
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.bmesh-fit-probe > .bmesh-cell {
+  position: absolute;
+  inline-size: max-content;
+  white-space: nowrap;
+}
+
+.bmesh-fit-probe > .bmesh-cell::before {
+  content: attr(data-bmesh-fit-sample);
+}
+
+/* Main-pane cells of a data row (or their positioner): React writes only their offset and width. */
+.bmesh-row-positioner > .bmesh-row > .bmesh-row-main > .bmesh-row-inner > * {
+  position: absolute;
+  block-size: 100%;
+}
+
 .bmesh-viewport {
   position: relative;
   min-block-size: 0;
@@ -57,10 +98,24 @@
   contain: layout;
 }
 
+/* Panes at their content width, the main strip in what is left. Flex, not grid: the same three
+   boxes, about half the layout time when a commit replaces every row (sort, filter, mount). */
+.bmesh-row,
+.bmesh-group-row,
+.bmesh-pinned-row {
+  display: flex;
+}
+
+:is(.bmesh-row, .bmesh-group-row, .bmesh-pinned-row) > .bmesh-row-main {
+  flex: 1 1 0;
+}
+
+:is(.bmesh-row, .bmesh-group-row, .bmesh-pinned-row) > .bmesh-pane {
+  flex: 0 0 auto;
+}
+
 .bmesh-row {
   box-sizing: border-box;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
   inline-size: 100%;
   block-size: 100%;
   /* Suppress native text selection so pointer range/shift selection doesn't drag a text
@@ -143,8 +198,6 @@
 .bmesh-group-row,
 .bmesh-pinned-row {
   box-sizing: border-box;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
   inline-size: 100%;
   /* Match data rows: pointer range/shift selection must not drag a native text highlight. */
   user-select: none;

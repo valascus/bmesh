@@ -4,6 +4,14 @@ test("a cell-update patch mutates exactly one DOM text node", async ({ page }) =
   await page.goto("/?example=live");
   await page.waitForFunction(() => "patchRow" in window, undefined, { timeout: 10_000 });
   await expect(page.locator('[role="row"]').first()).toBeVisible();
+  // The mount's overscan fill (DV-02-4) is a later commit: let it land before counting mutations.
+  await page.evaluate(async () => {
+    const cells = () => document.querySelectorAll('[role="gridcell"]').length;
+    for (let before = -1; before !== cells(); ) {
+      before = cells();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+  });
 
   await page.evaluate(() => {
     const w = window as unknown as {

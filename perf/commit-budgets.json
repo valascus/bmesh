@@ -60,7 +60,7 @@
     "adapterCalls": 0
   },
   "sort change: amount desc": {
-    "commits": 3,
+    "commits": 2,
     "cellRenders": 78,
     "rowRenders": 69,
     "adapterCalls": 1

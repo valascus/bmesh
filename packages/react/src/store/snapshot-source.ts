@@ -25,12 +25,7 @@ import {
   type RenderRow,
   interactionOf,
 } from "@bmesh/core";
-import {
-  subscribeRender,
-  type GridSelectorState,
-  type GridSource,
-  type StructureView,
-} from "./grid-source";
+import type { GridSelectorState, GridSource, StructureView } from "./grid-source";
 
 const sameIds = (a: readonly string[], b: readonly string[]): boolean => {
   if (a === b) return true;
@@ -230,7 +225,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   const retain = (): void => {
     listenerCount += 1;
     if (unsubscribeApi === undefined) {
-      unsubscribeApi = subscribeRender(api, onSnapshot);
+      unsubscribeApi = api.subscribe(onSnapshot, { render: true });
       // An open-row change re-publishes row state (only the old and new open rows re-render).
       unsubscribeOpenRow = interactionOf(api).subscribeOpenRow(onSnapshot);
     }

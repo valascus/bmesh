@@ -24,12 +24,6 @@ import type {
 import type { Density, LiveState, LookOptions, TotalsState } from "../types/v2-contracts";
 import { createSnapshotSource } from "./snapshot-source";
 
-/** `api.subscribe` for rendering (see `GridApi._subscribeRender`); test doubles may lack it. */
-export const subscribeRender = <TRow>(api: GridApi<TRow>, listener: () => void): (() => void) =>
-  typeof api._subscribeRender === "function"
-    ? api._subscribeRender(listener)
-    : api.subscribe(listener);
-
 /** Per-row render state (plan §3). The composer writes it to the row element without a render. */
 /** Per-row render state (plan §3), from core's row-state channel. */
 export type { RowState } from "@bmesh/core";

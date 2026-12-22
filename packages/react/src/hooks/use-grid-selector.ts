@@ -1,6 +1,6 @@
 import { useCallback, useContext, useRef, useSyncExternalStore } from "react";
 import type { GridApi, GridSnapshot } from "@bmesh/core";
-import { gridSourceOf, subscribeRender, type GridSelectorState } from "../store/grid-source";
+import { gridSourceOf, type GridSelectorState } from "../store/grid-source";
 import { BMeshContext } from "./use-grid-api-context";
 
 export type { GridSelectorState } from "../store/grid-source";
@@ -65,7 +65,10 @@ export const useSnapshotSelector = <TRow, T>(
   selector: (snapshot: GridSnapshot<TRow>) => T,
   isEqual: EqualityFn<T> = Object.is,
 ): T => {
-  const subscribe = useCallback((listener: () => void) => subscribeRender(api, listener), [api]);
+  const subscribe = useCallback(
+    (listener: () => void) => api.subscribe(listener, { render: true }),
+    [api],
+  );
   return useSelected(subscribe, api.getSnapshot, selector, isEqual);
 };
 
