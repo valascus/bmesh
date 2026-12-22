@@ -9,13 +9,10 @@
  *   else closes the editor keeps the text as an unsent draft of the cell, and the cell is marked.
  * - The saves of a cell go out one after another. Of several that wait only the newest is sent.
  * - A cell without a mark shows what the server has, as far as the server told. When that is not
- *   sure (an answer was lost, someone else wrote during the save, the row went and came back), the
- *   cell is marked and the row is read again.
+ *   sure, the cell is marked and the row is read again. `row-ledger.ts` has the rules (A to D).
  * - The session has a value of its own only while the grid cannot know it: an unsent draft, a save
  *   that waits or is on its way, a failed save, a doubt. A confirmed value goes to the grid as a
- *   patch, and stays on its cell until the grid shows it once (the next frame; in a grouped view,
- *   which core reads again for every patch, its answer). After that it is only compared: a patch
- *   that says something else is news or older than the save, and one read of the row decides.
+ *   patch, and stays on its cell until the grid shows it (the next frame).
  * - Live patches go to the grid at once. The editor keeps its text wherever the row goes.
  *
  * So a cell is a stack of layers, and the mark shows the top one. They stay whatever happens to the
@@ -49,7 +46,7 @@ import {
   type TextContext,
 } from "./cell-values";
 import type { EditChannel } from "./edit-channel";
-import { createRowLedger, type SentSave } from "./row-ledger";
+import { createRowLedger, type Disputed } from "./row-ledger";
 
 export interface CellCommitRequest<TRow> {
   readonly rowId: string;
@@ -262,6 +259,8 @@ interface Editor<TRow> extends Origin {
   readonly start: unknown;
   readonly locale: string;
   readonly unwatch: () => void;
+  previous: unknown;
+  seen: unknown;
   draft: unknown;
   /** The user changed the draft since the editor opened. */
   typed: boolean;
@@ -287,29 +286,18 @@ interface Draft {
   readonly checked: Commit | undefined;
 }
 
+/** One request that saves a cell. */
 interface Flight extends Commit {
-  /** Its answer does not tell what the server has: not everything that was said since was heard. */
+  readonly sentAt: number;
+  /** Not everything that was said since was heard, so its answer is not sure to be the last word. */
   isUnsure: boolean;
   /** The row went while the save was on its way. */
   isGone: boolean;
-  /** `saveTimeout` passed. */
-  isLate: boolean;
   /** The adapter was replaced: the entry in `lost` that stands for the save. */
   orphan: Lost | undefined;
 }
 
-/** What the server said last about a cell that was saved. */
-interface Saved {
-  readonly value: unknown;
-  readonly at: number;
-  /** The grid showed it: from here on it is only compared with what comes. */
-  isShown: boolean;
-  /** The live patches agree with it: forgotten once the grid shows it. */
-  readonly isOver: boolean;
-}
-
 interface Doubt {
-  readonly since: number;
   readonly value: unknown;
   /** The user saved this value and waits to hear of it. */
   readonly isOwn: boolean;
@@ -328,13 +316,18 @@ interface Cell<TRow> {
   draft: Draft | undefined;
   next: Commit | undefined;
   flying: Flight | undefined;
-  failed:
-    | (Commit & { readonly of: Commit; readonly message: string; readonly refused: boolean })
-    | undefined;
-  saved: Saved | undefined;
+  failed: (Commit & { readonly of: Flight; readonly message: string }) | undefined;
+  /** Confirmed, and handed to a grid that does not show it yet. */
+  saved: { readonly value: unknown } | undefined;
   doubt: Doubt | undefined;
-  /** Since when a save that got no clear answer may have been stored. */
-  unsureSince: number | undefined;
+  /** The requests that may still be stored: `flying`, and those that timed out. */
+  readonly out: Set<Flight>;
+  /** All requests without an answer, also those that the user does not wait for. */
+  pending: number;
+  /** When the last of its requests ended. */
+  quietSince: number;
+  /** A save ended without a clear answer: it may have been stored. */
+  isUnsure: boolean;
 }
 
 type Lost = { -readonly [K in keyof HiddenEdit]: HiddenEdit[K] } & {
@@ -352,6 +345,8 @@ const REFUSALS: ReadonlySet<unknown> = /* @__PURE__ */ new Set([
   "not-found",
 ] satisfies GridError["kind"][]);
 const SAVE_TIMEOUT = 30_000;
+/** `setTimeout` fires at once for more than this. */
+const MAX_TIMEOUT = 2 ** 31 - 1;
 
 const keyOf = (rowId: string, columnId: string): string => `${rowId}\u0000${columnId}`;
 
@@ -373,7 +368,14 @@ export const createEditSession = <TRow>(
 ): EditSession<TRow> => {
   const { api, channel } = options;
   const seams = editSeamsOf(api);
-  const ledger = createRowLedger(api);
+  const ledger = createRowLedger(
+    api,
+    (field, a, b) => {
+      const column = api.getNormalizedColumns().find((each) => fieldOf(each) === field);
+      return (column && rulesOf(column))?.same(a, b) === true;
+    },
+    channel.isLive,
+  );
   const cells = new Map<string, Cell<TRow>>();
   /** What was left when the adapter was replaced: there is no cell for it any more. */
   const lost = new Map<string, Lost>();
@@ -386,7 +388,10 @@ export const createEditSession = <TRow>(
   const outside = new Map<string, string>();
   /** "move": a saved row has to go to its new place, which only a refresh can tell. */
   let needsMove = false;
-  const toRead = new Set<string>();
+  /** Rows that are being read again. */
+  const reading = new Set<string>();
+  /** Rows with a doubt about a field that no cell can be marked for. */
+  const doubted = new Set<string>();
   let open: Editor<TRow> | undefined;
   let view: CellEditView<TRow> | undefined;
   let hiddenKeys = "";
@@ -409,6 +414,8 @@ export const createEditSession = <TRow>(
   const announce = (message: string): void => emit({ kind: "announce", message });
   const columnOf = (columnId: string): NormalizedColumn<TRow> | undefined =>
     api.getNormalizedColumns().find(({ id }) => id === columnId);
+  const rulesOf = (column: NormalizedColumn<TRow>): CellEditor<TRow> | undefined =>
+    cellEditorOf(column, options.editors?.[column.id]);
   const headerOf = (column: NormalizedColumn<TRow>): string =>
     column.overlay?.header ??
     (column.kind === "schema" ? column.column.header : undefined) ??
@@ -476,11 +483,10 @@ export const createEditSession = <TRow>(
         ...rest,
         phase: "outside",
         message,
-        value: knownOf(cell, ledger.latest(cell.rowId)),
+        value: knownOf(cell),
       };
     }
-    if (saved === undefined || saved.isShown) return undefined;
-    return { ...rest, phase: "saved", value: saved.value };
+    return saved && { ...rest, phase: "saved", value: saved.value };
   };
   const textOf = (cell: Cell<TRow>, layer: Layer): string =>
     "value" in layer ? formatted(cell, layer.value) : cell.rules.textOf(layer.draft, context());
@@ -520,7 +526,7 @@ export const createEditSession = <TRow>(
   const changed = (rowId: string, columnId: string): void => {
     const key = keyOf(rowId, columnId);
     const cell = cells.get(key);
-    if (cell !== undefined && cell.saved === undefined && topOf(cell) === undefined) {
+    if (cell !== undefined && topOf(cell) === undefined && cell.pending === 0) {
       cells.delete(key);
       cell.release();
     }
@@ -537,8 +543,8 @@ export const createEditSession = <TRow>(
     const key = keyOf(rowId, column.id);
     let cell = cells.get(key);
     if (cell === undefined) {
-      const untrack = ledger.track(rowId);
-      const off = api.subscribeRow(rowId, () => {
+      ledger.follow(rowId);
+      const release = api.subscribeRow(rowId, () => {
         cellsOf(rowId).forEach(settleCell);
         // The grid writes every row again after `setLocale`, and tells nobody else.
         if (view !== undefined && viewLocale !== context().locale) notify();
@@ -551,17 +557,17 @@ export const createEditSession = <TRow>(
         rules,
         label,
         row,
-        release() {
-          off();
-          untrack();
-        },
+        release,
         draft: undefined,
         next: undefined,
         flying: undefined,
         failed: undefined,
         saved: undefined,
         doubt: undefined,
-        unsureSince: undefined,
+        out: new Set(),
+        pending: 0,
+        quietSince: 0,
+        isUnsure: false,
       };
       cells.set(key, cell);
     }
@@ -578,27 +584,18 @@ export const createEditSession = <TRow>(
   const formatted = (cell: Cell<TRow>, value: unknown): string =>
     cell.rules.format(value, ledger.latest(cell.rowId) ?? cell.row ?? ({} as TRow), context());
   /** What the server has in a cell, as far as it told. */
-  const knownOf = (
-    { saved, column }: Pick<Cell<TRow>, "column"> & { readonly saved?: Saved | undefined },
-    row?: TRow,
-  ): unknown => {
-    if (saved !== undefined && (!saved.isShown || row === undefined)) return saved.value;
-    return row === undefined ? undefined : valueIn({ column }, row);
+  const knownOf = (cell: Cell<TRow>): unknown => {
+    const row = ledger.latest(cell.rowId) ?? cell.row;
+    return row && valueIn(cell, row);
   };
 
-  // ── What the server has ──
+  // ── What the server has: rules A to D of `row-ledger.ts` ──
 
-  /** Ends the time in which a saved value stands in for the grid's: never again after that. */
+  /** The grid shows what was handed to it: from here on its row is the only truth. */
   const settleCell = (cell: Cell<TRow>): void => {
-    const { saved, rowId, columnId, rules } = cell;
-    if (saved === undefined || saved.isShown) return;
-    const row = api.getRow(rowId);
-    // Not loaded: older rows can still be on screen, or come back while a query loads.
-    if (row === undefined || !rules.same(valueIn(cell, row), saved.value)) return;
-    // Without live patches nothing older can come any more.
-    if (saved.isOver || !channel.isLive()) cell.saved = undefined;
-    else saved.isShown = true;
-    changed(rowId, columnId);
+    if (cell.saved === undefined || ledger.isQueued(cell.rowId)) return;
+    cell.saved = undefined;
+    changed(cell.rowId, cell.columnId);
   };
   const setOutside = (rowId: string, columnId: string | undefined): void => {
     const before = outside.get(rowId);
@@ -631,52 +628,96 @@ export const createEditSession = <TRow>(
     ]);
   };
 
-  const doubt = (cell: Cell<TRow>, value: unknown, isOwn: boolean): void => {
+  const doubt = (cell: Cell<TRow>, value: unknown, isOwn = false): void => {
     cell.saved = undefined;
-    cell.doubt = { since: ledger.tick(), value, isOwn };
+    cell.doubt = { value, isOwn };
     changed(cell.rowId, cell.columnId);
     readAgain(cell.rowId);
   };
-
-  /** The server said what a row is; `startedAt` is when it was asked. */
-  const rowKnown = (rowId: string, read: TRow, startedAt: number, isOwnRead: boolean): void => {
-    ledger.rowRead(rowId, read, startedAt);
-    const row = ledger.absorb(rowId, read, startedAt);
-    for (const cell of cellsOf(rowId)) {
-      const { saved, doubt: doubted, rules, columnId } = cell;
-      const isUnsure = cell.unsureSince !== undefined && cell.unsureSince < startedAt;
-      if (isUnsure) {
-        cell.unsureSince = undefined;
-        if (cell.failed !== undefined) cell.failed = { ...cell.failed, refused: true };
+  /** D: marks the cells of these fields, below a draft or a save that they have. */
+  const dispute = (rowId: string, fields: Disputed): void => {
+    for (const [field, value] of fields) {
+      const column = api.getNormalizedColumns().find((each) => fieldOf(each) === field);
+      const rules = column && rulesOf(column);
+      if (rules) doubt(cellFor(rowId, column!, rules, ledger.latest(rowId)), value);
+      else {
+        doubted.add(rowId);
+        readAgain(rowId);
       }
-      const value = valueIn(cell, row);
-      if (doubted === undefined || doubted.since > startedAt) {
-        const isNews =
-          saved !== undefined && saved.at < startedAt && !rules.same(value, saved.value);
-        if (doubted === undefined && (isUnsure || isNews)) {
-          // The grid may drop this answer, for a newer request.
-          cell.saved = { value, at: ledger.tick(), isShown: false, isOver: false };
-          changed(rowId, columnId);
-        }
-        continue;
-      }
-      if (!rules.same(value, valueIn(cell, read))) {
-        doubt(cell, doubted.value, doubted.isOwn); // a patch came meanwhile and says something else
-        continue;
-      }
-      const isTop = topOf(cell)?.phase === "unknown";
-      const isOver = rules.same(ledger.noteOf(rowId, fieldOf(cell.column)), value);
-      cell.doubt = undefined;
-      cell.saved = { value, at: ledger.tick(), isShown: false, isOver };
-      if (doubted.isOwn) noteFilter(cell, row);
-      if (isTop && doubted.isOwn) announceSaved(cell, value, rules.same(value, doubted.value));
-      changed(rowId, columnId);
     }
-    // Also when the grid shows the same: an older patch can still be in its queue.
-    if (isOwnRead) push(rowId, row);
-    cellsOf(rowId).forEach(settleCell);
+  };
+  const endDoubt = (cell: Cell<TRow>): void => {
+    cell.doubt = undefined;
+    changed(cell.rowId, cell.columnId);
   };
 
+  /** The server said what a row is; `startedAt` is when it was asked. */
+  const rowRead = (rowId: string, row: TRow, startedAt: number): void => {
+    if (!ledger.read(rowId, row, startedAt)) return; // B
+    let isNeeded = doubted.delete(rowId);
+    for (const cell of cellsOf(rowId)) {
+      const { doubt: doubted_, rules } = cell;
+      if (doubted_ === undefined || cell.out.size > 0 || cell.quietSince > startedAt) continue; // B, C
+      isNeeded = true;
+      const value = valueIn(cell, row);
+      const isTop = topOf(cell)?.phase === "unknown";
+      cell.doubt = undefined;
+      cell.saved = { value };
+      if (doubted_.isOwn) {
+        noteFilter(cell, row);
+        const isKept = rules.same(value, doubted_.value);
+        if (isKept) noteOwn(cell, value);
+        if (isTop) announceSaved(cell, value, isKept);
+      }
+      changed(rowId, cell.columnId);
+    }
+    if (isNeeded) push(rowId, row); // the grid may drop this answer, or have an older patch to come
+  };
+
+  const readAgain = (rowId: string): void => {
+    const cellsInDoubt = cellsOf(rowId).filter((cell) => cell.doubt !== undefined);
+    const isUseful = doubted.has(rowId) || cellsInDoubt.some(({ out }) => out.size === 0); // C
+    // Without a connection when the grid starts again, see `attach`. Once for all cells of a row.
+    if (!isUseful || !channel.isConnected() || reading.has(rowId)) return;
+    reading.add(rowId);
+    const from = generation;
+    queueMicrotask(async () => {
+      const startedAt = ledger.tick();
+      let row: TRow | undefined;
+      let isAnswered = true;
+      try {
+        if (from === generation) {
+          row = await (options.readRow?.(rowId) ?? channel.readRow(rowId, api.getRowId));
+        }
+      } catch {
+        isAnswered = false;
+      }
+      if (from !== generation) return;
+      reading.delete(rowId);
+      if (row !== undefined) {
+        rowRead(rowId, row, startedAt);
+        readAgain(rowId); // it did not count
+        return;
+      }
+      const left = cellsOf(rowId).filter((cell) => cell.doubt !== undefined);
+      if (left.length === 0 && !doubted.has(rowId)) return;
+      // The next answer that has the row ends the doubt.
+      if (!isAnswered || isShown(rowId)) api.refresh();
+      else {
+        // The server has no such row and the grid shows none: nothing is left to find out.
+        doubted.delete(rowId);
+        for (const cell of left) endDoubt(cell);
+      }
+    });
+  };
+
+  /** The user's own value was stored: an editor that is open over it starts from it. */
+  const noteOwn = ({ rowId, columnId }: Cell<TRow>, value: unknown): void => {
+    if (open?.rowId === rowId && open.columnId === columnId) {
+      open.previous = value;
+      open.seen = value;
+    }
+  };
   /** Says what became of a save, when the user can see it. */
   const announceSaved = (cell: Cell<TRow>, value: unknown, isKept: boolean): void => {
     const { rowId, columnId } = cell;
@@ -689,39 +730,6 @@ export const createEditSession = <TRow>(
         ? `${message}. ${editingMessage("editing.leftFilter", {}, context())}`
         : message,
     );
-  };
-
-  const readAgain = (rowId: string): void => {
-    // Without a connection when the grid starts again, see `attach`. Once for all cells of a row.
-    if (!channel.isConnected() || toRead.has(rowId)) return;
-    toRead.add(rowId);
-    const from = generation;
-    queueMicrotask(() => {
-      toRead.delete(rowId);
-      if (from !== generation) return;
-      const startedAt = ledger.tick();
-      const known = (row: TRow | undefined, isAnswered: boolean): void => {
-        if (from !== generation) return;
-        if (row !== undefined) {
-          rowKnown(rowId, row, startedAt, true);
-          return;
-        }
-        const doubted = cellsOf(rowId).filter((cell) => cell.doubt !== undefined);
-        if (doubted.length === 0) return;
-        // The next answer that has the row ends the doubt.
-        if (!isAnswered || isShown(rowId)) api.refresh();
-        // The server has no such row and the grid shows none: nothing is left to find out.
-        else for (const cell of doubted) endDoubt(cell);
-      };
-      (async () => options.readRow?.(rowId) ?? channel.readRow(rowId, api.getRowId))().then(
-        (row) => known(row, true),
-        () => known(undefined, false),
-      );
-    });
-  };
-  const endDoubt = (cell: Cell<TRow>): void => {
-    cell.doubt = undefined;
-    changed(cell.rowId, cell.columnId);
   };
 
   // ── Where the row goes (OD-6) ──
@@ -759,47 +767,37 @@ export const createEditSession = <TRow>(
     REFUSALS.has((error as { kind?: unknown } | undefined)?.kind);
 
   /**
-   * A save that nobody waits for any more was stored, or may have been: of the adapter before (the new
-   * one may ask the same server, and may have read the row before it had this value), or after
-   * `saveTimeout`.
+   * A save of the adapter before was stored, or may have been. The new one may ask the same server,
+   * and may have read the row before it had this value.
    */
-  const verify = (entry: Pick<Lost, "rowId" | "columnId" | "label" | "value">): void => {
+  const verify = ({ rowId, columnId, label, value }: Lost): void => {
     if (api.status === "destroyed") return;
-    const { rowId, columnId, label, value } = entry;
-    const row = api.getRow(rowId);
     const column = columnOf(columnId);
-    const rules = column && cellEditorOf(column, options.editors?.[columnId]);
+    const rules = column && rulesOf(column);
     if (column === undefined || rules === undefined) return;
     // The row may still be loading, asked for before the server had the value.
-    const cell = cellFor(rowId, column, rules, row, label);
-    if (cell.flying !== undefined)
-      cell.flying.isUnsure = true; // which one came last?
-    else doubt(cell, value, false);
+    const cell = cellFor(rowId, column, rules, api.getRow(rowId), label);
+    if (cell.flying !== undefined) cell.flying.isUnsure = true;
+    doubt(cell, value);
   };
 
   const fly = (cell: Cell<TRow>, commit: Commit): void => {
     const { rowId, columnId, rules, column } = cell;
     const flight: Flight = {
       ...commit,
+      sentAt: ledger.tick(),
       isUnsure: detach === undefined,
       isGone: false,
-      isLate: false,
       orphan: undefined,
     };
+    cell.out.add(flight);
+    cell.pending += 1;
     cell.flying = flight;
     cell.next = undefined;
     cell.failed = undefined;
-    // `saved` and `doubt` stay below it: they count again when this save is refused.
+    // `doubt` stays below it: it counts again when this save is refused.
     const base = ledger.latest(rowId) ?? cell.row ?? ({} as TRow);
-    const sent: SentSave<TRow> = {
-      rowId,
-      field: fieldOf(column),
-      value: commit.value,
-      seq: (token += 1),
-      sentAt: ledger.tick(),
-      base,
-      same: rules.same,
-    };
+    const seq = (token += 1);
     const from = generation;
     const controller = new AbortController();
     controllers.add(controller);
@@ -812,80 +810,89 @@ export const createEditSession = <TRow>(
       return rules.same(commit_.previous, commit.value) ? { ...commit_, previous } : commit_;
     };
 
+    /** It is not the one the cell waits for any more: it was given up, and the user went on. */
+    const isPast = (): boolean => cell.flying !== flight && cell.failed?.of !== flight;
+
     const succeeded = (answer: TRow | undefined): void => {
-      const { row, isNew, isDoubtful } = ledger.merge(sent, answer);
+      const field = fieldOf(column);
+      const said = answer ?? ((field === undefined ? {} : { [field]: commit.value }) as TRow);
+      const { row, disputed } = ledger.answer(rowId, said, flight.sentAt);
       // Without a field and without a row nobody knows what the column shows now.
-      const isTold = sent.field !== undefined || answer !== undefined;
-      const value = isTold ? valueIn(cell, row) : commit.value;
+      const wanted = isPast() ? cell.doubt : { value: commit.value, isOwn: true };
+      const isTold = field !== undefined || answer !== undefined;
+      const value = isTold ? valueIn(cell, said) : commit.value;
       const isKept = rules.same(value, commit.value);
       const isGone = flight.isGone && !isShown(rowId);
+      const isOwnDisputed = field !== undefined && disputed.has(field);
       const inDoubt =
         !isGone &&
-        (isDoubtful || flight.isGone || flight.isUnsure || !isTold || !channel.isConnected());
-      cell.flying = undefined;
-      cell.unsureSince = undefined;
-      const follower = next(value);
-      const isRepeat =
-        follower !== undefined && isKept && !inDoubt && rules.same(follower.value, value);
+        (isOwnDisputed ||
+          flight.isGone ||
+          flight.isUnsure ||
+          cell.out.size > 0 || // C
+          !isTold ||
+          !channel.isConnected());
+      const follower = cell.flying === flight ? next(value) : undefined;
+      const isRepeat = isKept && !inDoubt && follower && rules.same(follower.value, value);
+      if (cell.flying === flight) cell.flying = undefined;
+      if (cell.failed?.of === flight) cell.failed = undefined;
       if (isRepeat) cell.next = undefined;
+      cell.isUnsure = false;
 
       if (options.afterEdit === "move") needsMove ||= !channel.isLive();
       else held.add(rowId);
+      if (isKept) noteOwn(cell, value);
       if (!inDoubt) {
         cell.doubt = undefined;
-        cell.saved = { value, at: ledger.tick(), isShown: isGone, isOver: false };
+        cell.saved = isGone ? undefined : { value };
         if (!isGone) noteFilter(cell, row);
-        // Without a row in the answer only the field is known: the others may have newer patches in
-        // the queue of the grid.
-        if (isNew) push(rowId, row, answer === undefined ? sent.field : undefined);
-        else settleCell(cell); // a live patch was faster
       }
-      const isLast = follower === undefined || isRepeat;
-      if (inDoubt) doubt(cell, commit.value, isLast);
-      if (!isLast) fly(cell, follower);
+      // A. Without a row in the answer only the field is known.
+      if (!isGone) push(rowId, row, answer === undefined ? field : undefined);
+      dispute(rowId, new Map([...disputed].filter(([each]) => each !== field)));
+      const isLast = follower === undefined || isRepeat === true;
+      if (inDoubt) doubt(cell, (wanted ?? commit).value, isLast && wanted?.isOwn);
+      if (!isLast) fly(cell, follower!);
       else if (!inDoubt) {
         if (isGone) {
           // A live patch took the row out of the view: because of this edit, or because it is gone.
-          announce(
-            editingMessage(
-              leavesFilter(row) ? "editing.leftFilter" : "editing.rowRemoved",
-              {},
-              context(),
-            ),
-          );
+          const key = leavesFilter(row) ? "editing.leftFilter" : "editing.rowRemoved";
+          announce(editingMessage(key, {}, context()));
         } else if (cell.draft === undefined) announceSaved(cell, value, isKept);
         changed(rowId, columnId);
       }
     };
 
     const failed = (error: unknown): void => {
-      cell.flying = undefined;
-      if (!isRefusal(error)) cell.unsureSince = ledger.tick();
-      const follower = next(commit.previous);
+      const isUnclear = !isRefusal(error);
+      const wasPast = isPast();
+      if (isUnclear && !cell.out.has(flight)) {
+        cell.isUnsure = true;
+        // The user went on, and it may have been stored after all.
+        if (cell.flying !== undefined && cell.flying !== flight) cell.flying.isUnsure = true;
+        if (wasPast) doubt(cell, cell.doubt?.value ?? knownOf(cell));
+      }
+      if (wasPast) return;
+      const follower = cell.flying === flight ? next(commit.previous) : undefined;
+      if (cell.flying === flight) cell.flying = undefined;
       if (follower !== undefined) {
         fly(cell, follower); // the newer value decides
         return;
       }
       const message = failureText(error);
-      cell.failed = { ...commit, of: commit, message, refused: cell.unsureSince === undefined };
+      cell.failed = { ...commit, of: flight, message };
+      // Its editor was opened on this value, which is not the server's now.
+      if (
+        open?.rowId === rowId &&
+        open.columnId === columnId &&
+        rules.same(open.seen, commit.value)
+      ) {
+        open.previous = commit.previous;
+        open.seen = commit.seen;
+      }
       announce(isShown(rowId, columnId) ? message : `${cell.label}: ${message}`);
       changed(rowId, columnId);
-    };
-
-    /** The answer of a save that was given up: the user may have gone on since. */
-    const late = (error: { readonly reason: unknown } | undefined): void => {
-      const isLast = cell.failed?.of === commit;
-      if (error !== undefined && isRefusal(error.reason)) {
-        if (!isLast) return;
-        cell.unsureSince = undefined;
-        cell.failed = { ...cell.failed!, message: failureText(error.reason), refused: true };
-        changed(rowId, columnId);
-      } else if (!isLast) verify({ rowId, columnId, label: cell.label, value: commit.value });
-      else if (error === undefined) {
-        cell.failed = undefined;
-        cell.unsureSince = undefined;
-        doubt(cell, commit.value, true);
-      }
+      rowChanged();
     };
 
     /** The adapter was replaced meanwhile. */
@@ -894,7 +901,7 @@ export const createEditSession = <TRow>(
         entry.phase = "error";
         entry.canDiscard = true;
         entry.message = failureText(error.reason);
-        entry.isUnsure = cell.unsureSince !== undefined || !isRefusal(error.reason);
+        entry.isUnsure = cell.isUnsure || !isRefusal(error.reason);
         announce(`${entry.label}: ${entry.message}`);
         notify();
         return;
@@ -908,23 +915,26 @@ export const createEditSession = <TRow>(
       if (controller.signal.aborted) return; // the session was destroyed
       if (flight.orphan !== undefined) orphaned(flight.orphan, error);
       if (from !== generation) return;
-      if (flight.isLate) late(error);
-      else if (error === undefined) succeeded(answer);
+      if (error === undefined) succeeded(answer);
       else failed(error.reason);
       moveRows();
     };
     const { saveTimeout = SAVE_TIMEOUT } = options;
     const timer =
-      saveTimeout > 0
-        ? setTimeout(() => {
-            settle({ reason: editingMessage("editing.noAnswer", {}, context()) });
-            flight.isLate = true;
-          }, saveTimeout)
+      saveTimeout > 0 && saveTimeout <= MAX_TIMEOUT
+        ? setTimeout(
+            () => settle({ reason: editingMessage("editing.noAnswer", {}, context()) }),
+            saveTimeout,
+          )
         : undefined;
     const answered = (error?: { readonly reason: unknown }, row?: TRow): void => {
       clearTimeout(timer);
       controllers.delete(controller);
+      cell.out.delete(flight);
+      if (from === generation) cell.pending -= 1;
+      cell.quietSince = ledger.tick();
       settle(error, row);
+      readAgain(rowId); // C: what waited for the end of this request
     };
 
     let answer: Promise<TRow | void>;
@@ -936,7 +946,7 @@ export const createEditSession = <TRow>(
           value: commit.value,
           previous: commit.previous,
           row: base,
-          token: sent.seq,
+          token: seq,
           signal: controller.signal,
         }),
       );
@@ -1050,7 +1060,7 @@ export const createEditSession = <TRow>(
     // then even the old value is sent.
     const pending = before?.next ?? before?.flying;
     const isKnown = pending !== undefined || !(before?.failed ?? before?.doubt);
-    const last = pending ? pending.value : knownOf(before ?? editor, row);
+    const last = pending ? pending.value : valueIn(editor, row);
     if (isKnown && rules.same(value, last)) {
       if (before !== undefined) before.draft = undefined;
       return finish();
@@ -1121,7 +1131,7 @@ export const createEditSession = <TRow>(
     if (cell?.flying !== undefined) return undefined; // the answer tells
     const row = ledger.latest(rowId);
     if (row === undefined) return undefined;
-    const now = knownOf(cell ?? { column }, row);
+    const now = valueIn({ column }, row);
     // The user's own value, stored after all, is not someone else's change.
     const isOwn = cell?.failed !== undefined && rules.same(now, cell.failed.value);
     if (isOwn || rules.same(now, seen)) return undefined;
@@ -1152,13 +1162,12 @@ export const createEditSession = <TRow>(
     if (cell?.draft?.checked) cell.draft = { ...cell.draft, checked: undefined };
     const pending = cell?.next ?? cell?.flying;
     const kept = cell?.draft ?? pending ?? cell?.failed;
-    const previous = pending ? pending.value : knownOf(cell ?? { column }, row);
+    const previous = pending ? pending.value : valueIn({ column }, row);
     const ctx = context();
     const start =
       typed !== undefined ? new LocalText(typed, ctx.locale) : (kept?.draft ?? previous);
     const seed = typed ?? (kept ? rules.textOf(start, ctx) : rules.seed(start, ctx));
-    const untrack = ledger.track(rowId);
-    const off = api.subscribeRow(rowId, () => rowChanged());
+    ledger.follow(rowId);
     open = {
       id: (editorId += 1),
       rowId,
@@ -1172,10 +1181,7 @@ export const createEditSession = <TRow>(
       seed,
       start,
       locale: ctx.locale,
-      unwatch() {
-        off();
-        untrack();
-      },
+      unwatch: api.subscribeRow(rowId, () => rowChanged()),
       draft: kept ? start : new LocalText(seed, ctx.locale),
       typed: typed !== undefined,
       error: cell && (cell.draft ?? cell.failed)?.message,
@@ -1292,7 +1298,7 @@ export const createEditSession = <TRow>(
       }
       if (top && (cell.draft ?? cell.next ?? cell.failed) !== undefined) {
         const entry = unsent(cell, top);
-        entry.isUnsure = cell.unsureSince !== undefined;
+        entry.isUnsure = cell.isUnsure || cell.out.size > 0;
         if (entry.phase === "saving") entry.phase = "draft"; // it waited, and is not sent any more
         lost.set(entry.id, entry);
         isLoss = true;
@@ -1304,12 +1310,14 @@ export const createEditSession = <TRow>(
         failed: undefined,
         saved: undefined,
         doubt: undefined,
-        unsureSince: undefined,
+        isUnsure: false,
+        pending: 0,
       });
+      cell.out.clear();
       changed(cell.rowId, cell.columnId);
     }
     needsMove = false;
-    for (const set of [held, outside, toRead]) set.clear();
+    for (const set of [held, outside, reading, doubted, ledger]) set.clear();
     if (isLoss) announce(editingMessage("editing.discarded", {}, context()));
   };
 
@@ -1317,7 +1325,7 @@ export const createEditSession = <TRow>(
   const hear = (patches: readonly LivePatch<TRow>[]): readonly LivePatch<TRow>[] => {
     const removed = new Set<string>();
     const passed = patches.filter((patch) => {
-      ledger.note(patch);
+      const disputed = ledger.patch(patch);
       if (patch.kind === "group-update") return true;
       const { rowId } = patch;
       // "hold" (OD-6): the place of a saved row is not asked for and not taken, until the next query.
@@ -1328,33 +1336,15 @@ export const createEditSession = <TRow>(
       if (patch.kind === "row-delete") removed.add(rowId);
       else {
         if (patch.kind === "row-insert") removed.delete(rowId);
-        if (ledger.isTracked(rowId)) valueSaid(patch);
+        dispute(rowId, disputed);
+        const row = ledger.latest(rowId);
+        if (outside.has(rowId) && row && !leavesFilter(row)) setOutside(rowId, undefined);
+        if (open?.rowId === rowId) rowChanged();
       }
       return true;
     });
     removed.forEach(rowRemoved);
     return passed;
-  };
-
-  /** A patch came for a row with edits. Does it say what the server said when a cell was saved? */
-  const valueSaid = (
-    patch: Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" | "row-insert" }>,
-  ): void => {
-    const { rowId } = patch;
-    const row =
-      patch.kind === "cell-update"
-        ? ({ ...ledger.latest(rowId), [patch.field]: patch.value } as TRow)
-        : patch.row;
-    for (const cell of cellsOf(rowId)) {
-      const { saved, rules, column } = cell;
-      if (saved === undefined || cell.flying !== undefined) continue; // the answer tells
-      if (patch.kind === "cell-update" && (fieldOf(column) ?? patch.field) !== patch.field)
-        continue;
-      // News, or on its way since before the save: the patches do not say.
-      if (!rules.same(valueIn(cell, row), saved.value)) doubt(cell, saved.value, false);
-    }
-    if (outside.has(rowId) && !leavesFilter(row)) setOutside(rowId, undefined);
-    if (open?.rowId === rowId) rowChanged();
   };
 
   // ── What the user sees ──
@@ -1508,7 +1498,7 @@ export const createEditSession = <TRow>(
             if (from !== generation || (cells.size === 0 && open === undefined)) return;
             for (const row of rows) {
               const rowId = api.getRowId(row);
-              if (ledger.isTracked(rowId)) rowKnown(rowId, row, startedAt, false);
+              if (ledger.isFollowed(rowId)) rowRead(rowId, row, startedAt);
             }
           };
         },
@@ -1526,7 +1516,10 @@ export const createEditSession = <TRow>(
         } else if (event.kind === "started") {
           // What was answered while the grid did not run.
           queueMicrotask(() => {
-            for (const cell of cells.values()) if (cell.doubt !== undefined) readAgain(cell.rowId);
+            for (const cell of cells.values()) {
+              if (cell.saved !== undefined) doubt(cell, cell.saved.value); // it never got to the grid
+              readAgain(cell.rowId);
+            }
           });
         } else if (event.kind === "adapter-swapped" || event.kind === "destroyed") forgetRows();
       });
@@ -1605,15 +1598,20 @@ export const createEditSession = <TRow>(
     discard(rowId, columnId) {
       const cell = cells.get(keyOf(rowId, columnId));
       if (cell === undefined) return false;
-      const { draft, next, failed } = cell;
-      if ((draft ?? next ?? failed) === undefined) return false;
+      const { draft, next, failed, out } = cell;
+      // C: the user decides not to wait for a request that was given up.
+      const isWaiting = cell.doubt !== undefined && cell.flying === undefined && out.size > 0;
+      if ((draft ?? next ?? failed) === undefined && !isWaiting) return false;
+      announce(editingMessage("editing.discarded", {}, context()));
       if (draft !== undefined) cell.draft = undefined;
       else if (next !== undefined) cell.next = undefined;
-      else cell.failed = undefined;
-      announce(editingMessage("editing.discarded", {}, context()));
-      const isUnsure = draft === undefined && next === undefined && failed?.refused === false;
-      if (isUnsure) doubt(cell, knownOf(cell, ledger.latest(rowId)), false);
-      else changed(rowId, columnId);
+      else if (failed !== undefined) {
+        cell.failed = undefined;
+        if (cell.isUnsure || out.size > 0) cell.doubt ??= { value: knownOf(cell), isOwn: false };
+        cell.isUnsure = false;
+      } else out.clear();
+      changed(rowId, columnId);
+      readAgain(rowId);
       return true;
     },
     dismiss(id) {
@@ -1676,7 +1674,7 @@ export const createEditSession = <TRow>(
       for (const cell of cells.values()) cell.release();
       cells.clear();
       lost.clear();
-      for (const set of [held, outside, toRead]) set.clear();
+      for (const set of [held, outside, reading, doubted, ledger]) set.clear();
       view = undefined;
     },
   };
