@@ -323,7 +323,8 @@ describe("deferred live mode", () => {
   it("T-LV-06 rows on screen keep their values when another page repeats them", async () => {
     const g = await openLive(400, {}, PAGED);
     await g.scroll(28);
-    for (let i = 0; i < 15; i += 1) insert(g, `x${i}`, -1 - i);
+    // Rows 80 to 99 of the server are r45 to r64 now.
+    for (let i = 0; i < 35; i += 1) insert(g, `x${i}`, -1 - i);
     for (let i = 28; i < 60; i += 1) set(g, `r${i}`, 9);
     g.grid.setViewport({ scrollTop: 40 * ROW });
     await g.clock.run(1_000);
