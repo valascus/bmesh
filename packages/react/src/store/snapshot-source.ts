@@ -328,8 +328,6 @@ export const NOT_DEFERRED: LiveState = {
   mode: "apply",
   stale: false,
   pendingCount: 0,
-  staleSince: undefined,
-  reason: undefined,
 };
 const NO_IDS: readonly string[] = /* @__PURE__ */ Object.freeze([]);
 const NO_DRAFTS = /* @__PURE__ */ Object.freeze({ count: 0, forcedVisibleColumns: NO_IDS });

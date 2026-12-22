@@ -39,9 +39,9 @@ export interface LiveState {
   /** Changes that wait. Several changes of one cell count once, an invalidate counts as 1. */
   readonly pendingCount: number;
   /** Epoch ms. */
-  readonly staleSince: number | undefined;
+  readonly staleSince?: number | undefined;
   /** `patches`: they are applied. `invalidate` and `marked`: the rows are read again. */
-  readonly reason: "patches" | "invalidate" | "marked" | undefined;
+  readonly reason?: "patches" | "invalidate" | "marked" | undefined;
 }
 
 export interface LiveApi {
