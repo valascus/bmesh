@@ -146,7 +146,6 @@ const rowsOnly = (inner: Adapter<Row>): Adapter<Row> => ({
   columns: inner.columns,
   getRows: (query, ctx) => inner.getRows(query, ctx),
 });
-const down = gridError("adapter", "down");
 
 const show = (h: FetchHarness<Row>): string => ids(h).join(",");
 /** An adapter whose data can be swapped without telling the grid. */
@@ -521,7 +520,7 @@ describe("REVIEW P4", () => {
     h.destroy();
   }, 120_000);
 
-  it("REVIEW-11c control: the flat view under the same invalidations", async () => {
+  it("REVIEW-11c the same in the flat view under the same invalidations", async () => {
     let observer: { onInvalidate?: (r?: string) => void } | undefined;
     const inner = memory(makeRows(3, 2));
     const net = overNetwork(inner, () => h.scheduler, {});
@@ -571,6 +570,304 @@ describe("REVIEW P4", () => {
       [1, 2],
       [2, 2],
     ]);
+    h.destroy();
+  });
+
+  it.each([
+    { from: 2, to: 4 },
+    { from: 4, to: 2 },
+  ])("REVIEW-30 a refresh of inline children, $from to $to rows", async ({ from, to }) => {
+    const rows = (n: number): Row[] => [
+      ...Array.from({ length: n }, (_, i) => R(`a${i}`, 0)),
+      R("z", 1),
+    ];
+    const s = swappable(rows(from), { groupChildren: "inline" });
+    const h = await mount(rowsOnly(s.adapter));
+    h.grid.toggleGroup(regionId(0));
+    await answer(h);
+    s.set(rows(to));
+    h.grid.refresh();
+    await answer(h, 8);
+    expect(ids(h)).toEqual([
+      regionId(0),
+      ...Array.from({ length: to }, (_, i) => `a${i}`),
+      regionId(1),
+    ]);
+    h.destroy();
+  });
+
+  it("REVIEW-31 a group inserted on the server between two pages leaves no slot loading for ever", async () => {
+    const rows = makeRows(400, 1);
+    const s = swappable(rows, { capabilities: { maxPageSize: 50 } });
+    const h = await mount(s.adapter, { network: {}, prefetchRows: 0 });
+    s.set([{ id: "new", region: "Q", account: "A", n: 0 }, ...rows]);
+    await goTo(h, 35);
+    await answer(h, 10);
+    expect(kinds(h)).not.toContain("placeholder");
+    h.destroy();
+  });
+
+  it.each([true, false])(
+    "REVIEW-32 a row inserted on the server between two pages is not shown twice, grouped: %s",
+    async (grouped) => {
+      const rows = makeRows(1, 400);
+      const s = swappable(rows, { capabilities: { maxPageSize: 50 } });
+      const h = await mount(s.adapter, {
+        network: {},
+        prefetchRows: 0,
+        initialState: stateOf({
+          groupBy: grouped ? [{ field: "region" }] : [],
+          expandedGroups: [regionId(0)],
+        }),
+      });
+      await answer(h, 8);
+      s.set([R("new", 0), ...rows]);
+      await goTo(h, 35);
+      await answer(h, 10);
+      const list = ids(h);
+      expect(list.filter((id, i) => list.indexOf(id) !== i)).toEqual([]);
+      h.destroy();
+    },
+  );
+
+  it.each([true, false])(
+    "REVIEW-33 an approximate count that is too high ends at the last row, grouped: %s",
+    async (grouped) => {
+      const inner = memory(makeRows(1, 30), { capabilities: { totalCount: "approximate" } });
+      const over = (r: GetRowsResult<Row>): GetRowsResult<Row> =>
+        r.ok && r.value.kind === "flat" ? { ok: true, value: { ...r.value, totalCount: 40 } } : r;
+      const h = await mount(
+        {
+          capabilities: inner.capabilities,
+          columns: inner.columns,
+          getRows: async (q) => over(await inner.getRows(q)),
+          getGroupChildren: async (q) => over(await inner.getGroupChildren(q)),
+        },
+        {
+          initialState: stateOf({
+            groupBy: grouped ? [{ field: "region" }] : [],
+            expandedGroups: [regionId(0)],
+          }),
+        },
+      );
+      await answer(h, 8);
+      await goTo(h, 25);
+      await answer(h, 8);
+      expect(kinds(h)).not.toContain("placeholder");
+      h.destroy();
+    },
+  );
+
+  it("REVIEW-34 small scrolls do not restart a cursor walk", async () => {
+    const h = await mount(memory(makeRows(1_300, 1), { pagination: "cursor" }), {
+      network: {},
+      maxRowsPerRequest: 50,
+    });
+    h.adapter.resetCalls();
+    h.scheduler.advance(200);
+    h.grid.setViewport({ scrollTop: 600 * ROW_PX });
+    await h.settle();
+    for (let i = 1; i <= 100; i += 1) {
+      await h.advance(20);
+      h.grid.setViewport({ scrollTop: 600 * ROW_PX + (i % 2) });
+      await h.settle();
+    }
+    const cursors = h.adapter.calls.map((c) => JSON.stringify(c.query.range));
+    expect(cursors.length).toBe(new Set(cursors).size);
+    h.destroy();
+  });
+
+  it("REVIEW-35 a live patch on a grouped view keeps the pinned rows on screen", async () => {
+    let observer: { onInvalidate?: (r?: string) => void } | undefined;
+    const inner = memory(makeRows(3, 2), { pinnedBottom: [R("total", 9)] });
+    const net = overNetwork(inner, () => h.scheduler, {});
+    const h: FetchHarness<Row> = createFetchHarness<Row>({
+      adapter: {
+        ...net,
+        capabilities: inner.capabilities,
+        subscribe: (o) => {
+          observer = o;
+          return () => {};
+        },
+      },
+      getRowId: (r) => r.id,
+      initialState: stateOf(),
+    });
+    await answer(h);
+    const seen = new Set<number>();
+    h.grid.subscribe(() => seen.add(h.grid.getSnapshot().pinnedBottom.length));
+    observer!.onInvalidate?.("changed");
+    await answer(h);
+    expect([...seen]).toEqual([1]);
+    h.destroy();
+  });
+
+  it("REVIEW-36 focus on the loading row of a group moves to the row that lands", async () => {
+    const inner = memory(makeRows(2, 2));
+    const noCount = (r: GetRowsResult<Row>): GetRowsResult<Row> =>
+      r.ok && r.value.kind === "grouped"
+        ? {
+            ok: true,
+            value: { ...r.value, groups: r.value.groups.map(({ childCount: _, ...g }) => g) },
+          }
+        : r;
+    const h = await mount(
+      {
+        capabilities: inner.capabilities,
+        columns: inner.columns,
+        getRows: async (q) => noCount(await inner.getRows(q)),
+      },
+      {
+        network: {},
+        initialState: stateOf({ groupBy: [{ field: "region" }, { field: "account" }] }),
+      },
+    );
+    h.grid.toggleGroup(regionId(0));
+    await h.settle();
+    const loading = h.grid.getSnapshot().rows[1]!;
+    expect(loading.kind).toBe("placeholder");
+    expect(h.grid.focusCell(loading.rowId, "n")).toMatchObject({ ok: true });
+    await answer(h);
+    expect(h.grid.getSnapshot().focusedCell?.rowId).toBe(accountId(0, 0));
+    h.destroy();
+  });
+
+  it("REVIEW-19 a groupBy change keeps the saved expansion of ids that contain a bar", async () => {
+    const inner = memory(makeRows(2, 2));
+    const rename = (r: GetRowsResult<Row>): GetRowsResult<Row> =>
+      r.ok && r.value.kind === "grouped"
+        ? {
+            ok: true,
+            value: {
+              ...r.value,
+              groups: r.value.groups.map((g) => ({ ...g, id: `desk|${String(g.key)}` })),
+            },
+          }
+        : r;
+    const h = await mount(
+      {
+        capabilities: inner.capabilities,
+        columns: inner.columns,
+        getRows: async (q) => rename(await inner.getRows(q)),
+        getGroupChildren: async (q) => rename(await inner.getGroupChildren(q)),
+      },
+      { initialState: stateOf({ groupBy: [{ field: "region" }, { field: "account" }] }) },
+    );
+    const id = `desk|R${pad(0)}`;
+    h.grid.toggleGroup(id);
+    await answer(h);
+    h.grid.setGroupBy([{ field: "region" }, { field: "n" }]);
+    await answer(h);
+    expect(h.grid.getRenderRow(id)).toMatchObject({ expanded: true });
+    expect(h.grid.getState().expandedGroups).toEqual([id]);
+    h.destroy();
+  });
+
+  it.each([true, false])(
+    "REVIEW-37 cell patches faster than the server still load the view, grouped: %s",
+    async (grouped) => {
+      let push: ((p: unknown) => void) | undefined;
+      const inner = memory(makeRows(3, 2));
+      const net = overNetwork(inner, () => h.scheduler, {});
+      const h: FetchHarness<Row> = createFetchHarness<Row>({
+        adapter: {
+          ...net,
+          capabilities: inner.capabilities,
+          subscribe: (o) => {
+            push = (p) => o.onPatches?.([p as never]);
+            return () => {};
+          },
+        },
+        getRowId: (r) => r.id,
+        initialState: stateOf({ groupBy: grouped ? [{ field: "region" }] : [] }),
+      });
+      await h.settle();
+      for (let i = 0; i < 100; i += 1) {
+        await h.advance(50);
+        push!({ kind: "cell-update", rowId: "0-0", field: "n", value: i + 1, previousValue: i });
+      }
+      expect(h.grid.getSnapshot().queryState.kind).toBe("success");
+      expect(ids(h).length).toBeGreaterThan(0);
+      h.destroy();
+    },
+  );
+
+  it("REVIEW-07b the same in the flat view: a server that caps its page", async () => {
+    const inner = memory(makeRows(1, 300));
+    const h = await mount(
+      {
+        capabilities: inner.capabilities,
+        columns: inner.columns,
+        getRows: (q) =>
+          inner.getRows({ ...q, range: { ...q.range, limit: Math.min(30, q.range.limit) } }),
+      },
+      { initialState: stateOf({ groupBy: [] }) },
+    );
+    await goTo(h, 25);
+    await answer(h, 10);
+    expect(kinds(h)).not.toContain("placeholder");
+    expect(ids(h)).toContain("0-35");
+    h.destroy();
+  });
+
+  it("REVIEW-35b the same in the flat view", async () => {
+    let observer: { onInvalidate?: (r?: string) => void } | undefined;
+    const inner = memory(makeRows(3, 2), { pinnedBottom: [R("total", 9)] });
+    const net = overNetwork(inner, () => h.scheduler, {});
+    const h: FetchHarness<Row> = createFetchHarness<Row>({
+      adapter: {
+        ...net,
+        capabilities: inner.capabilities,
+        subscribe: (o) => {
+          observer = o;
+          return () => {};
+        },
+      },
+      getRowId: (r) => r.id,
+      initialState: stateOf({ groupBy: [] }),
+    });
+    await answer(h);
+    const seen = new Set<number>();
+    h.grid.subscribe(() => seen.add(h.grid.getSnapshot().pinnedBottom.length));
+    observer!.onInvalidate?.("changed");
+    await answer(h);
+    expect([...seen]).toEqual([1]);
+    h.destroy();
+  });
+
+  it("REVIEW-31b where the hole is, and that nothing asks for it", async () => {
+    const rows = makeRows(400, 1);
+    const s = swappable(rows, { capabilities: { maxPageSize: 50 } });
+    const h = await mount(s.adapter, { network: {}, prefetchRows: 0 });
+    s.set([{ id: "new", region: "Q", account: "A", n: 0 }, ...rows]);
+    await goTo(h, 35);
+    h.adapter.resetCalls();
+    await goTo(h, 36);
+    await goTo(h, 35);
+    await answer(h, 20);
+    expect({ asked: ranges(h), holes: ids(h).filter((id) => id.includes("#")) }).toEqual({
+      asked: [],
+      holes: [],
+    });
+    h.destroy();
+  });
+
+  it("REVIEW-30b a second refresh of inline children catches up", async () => {
+    const rows = (n: number): Row[] => [
+      ...Array.from({ length: n }, (_, i) => R(`a${i}`, 0)),
+      R("z", 1),
+    ];
+    const s = swappable(rows(2), { groupChildren: "inline" });
+    const h = await mount(rowsOnly(s.adapter));
+    h.grid.toggleGroup(regionId(0));
+    await answer(h);
+    s.set(rows(4));
+    for (let i = 0; i < 3; i += 1) {
+      h.grid.refresh();
+      await answer(h, 8);
+    }
+    expect(h.grid.getRenderRow(regionId(0))).toMatchObject({ group: { rowCount: 4 } });
+    expect(show(h)).toBe([regionId(0), "a0", "a1", "a2", "a3", regionId(1)].join(","));
     h.destroy();
   });
 });
