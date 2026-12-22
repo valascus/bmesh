@@ -2,6 +2,7 @@
 /** Soak in React. `SOAK_SEEDS=from-to` and `SOAK_ONLY=name` narrow it. */
 import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { Sel } from "@bmesh/core";
 import { stubLayout, viewSoak, type ViewConfig } from "./soak.harness";
 
 const base: ViewConfig = {
@@ -27,6 +28,18 @@ const configs: Record<string, ViewConfig> = {
   "two levels, text only": { ...base, groupBy: ["region", "account"] },
   "three levels, null keys": { ...base, groupBy: ["region", "account", "desk"], regions: 5 },
   "flat cursor": { ...base, pagination: "cursor" },
+  "selection, flat": { ...base, select: {}, counts: true },
+  "selection, flat, follow": {
+    ...base,
+    select: Sel.policies.itemsPage,
+    counts: true,
+    renderer: true,
+  },
+  "selection, two levels": {
+    ...base,
+    groupBy: ["region", "account"],
+    select: Sel.policies.itemsPage,
+  },
 };
 afterEach(cleanup);
 // happy-dom does not parse escaped attribute selectors.
@@ -50,6 +63,6 @@ describe("Soak in React", () => {
           failures.push(`seed ${seed} step ${out.step}: ${out.failure}\n    ${out.trace}`);
       }
       expect(failures.join("\n")).toBe("");
-    }, 180_000);
+    }, 540_000);
   }
 });

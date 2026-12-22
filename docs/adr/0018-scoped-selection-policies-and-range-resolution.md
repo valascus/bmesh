@@ -1,0 +1,55 @@
+# Scoped selection model, selection policies and range resolution
+
+Status: Accepted for the model and the grid services (phase v2-05, streams a and b). The range resolver (stream c) and the checkbox column (stream d) are decided here and not built yet. Whether selection stays an option of `createGrid` waits for the owner (see "Opt-in"). Supersedes the selection parts of ADR-0011 ("All-matching selection scope" and "Selection lifecycle"); its partial-apply rules stand. Source: master plan `the v2 plan` D-10, D-11, D-12, §7.1, §7.5, §8.4; deviations DV-05-1 to DV-05-20 in `docs/plans/2026-12-21-phase-v2-05-selection.md`.
+
+ADR-0011 knew two selections: a list of ids, and "all matching" with excluded ids. Neither can say "this group", so ticking a group meant loading its rows. And a deselected row that was not loaded could flip the meaning of the whole selection.
+
+## Decision
+
+### The model
+
+- A selection is `base` (`none` or `all`) under a `scope` (the query it was made in), `rules` for whole groups, and `include` / `exclude` ids with the group each row was in.
+- **An id wins over a rule, the deepest rule wins over the one above it, and rules win over the base.** Setting a rule deletes the rules and ids under it, so no order has to be kept.
+- Changing one id changes that id only, loaded or not. `Sel.toFilter` gives the server a filter for exactly the rows that `isSelected` says.
+- Cell ranges are not part of it: they have their own state, method and event.
+
+### On a query change
+
+`SelectionPolicy.onQueryChange` is one mode, or one per facet: `follow` (keep it for the new query), `narrow` (keep the ticked ids), `clear`, `clear-if-described` (clear unless it is a list of ids). The library default is `narrow`; the Items page uses `follow`; the finance pane clears on a filter change, as it does today. **A change of grouping never widens a selection**: with group rules present only the ticked ids stay. This is the one deliberate difference from finance.
+
+### Counts
+
+A count is `exact` only when everything in it was read since the last change that could have moved it. The grid keeps a generation number for that:
+
+- A refresh, an invalidate, a new filter, a live insert, delete or `group-update`, and a start after a stop begin a new generation. Value patches and toggles do not.
+- The total, the count of each rule, and every excepted id must have been seen in this generation. An answer that was on its way when a later change arrived does not count as seen.
+- When that is not so after something landed, the grid asks `adapter.countSelection` once, 150 ms later. A toggle never asks. Without the capability the count stays `approximate`.
+
+### Rows of selected ids
+
+They are kept outside the block cache, replaced by every answer and patch that carries them, and never evicted. A row is captured when it is ticked only from a copy that is up to date: live patches change the loaded rows of flat views, but not those of grouped ones. Until one lands, the id is in `missingIds`.
+
+An id whose group is unknown while the view is grouped is looked up with `aux:resolve-paths`. Until then `snapshot.selectionResolving` is set, group checkboxes are disabled and `toggleGroupSelection` is refused, because a group rule could not tell whether the id is under it.
+
+### Shift-range
+
+A range is resolved to ids over the rows on display: loaded rows from the cache, gaps with `getRowIds` or the group's child query. Collapsed groups add nothing. More than the limit (1,000) is trimmed toward the anchor and reported. The anchor goes stale only when the query changes or its row leaves the display. `rangeMode` says how it is applied: `toggle-to-target` (Items page) or `replace-layer` (finance). `Sel.applyRange` has both.
+
+### Opt-in
+
+`createGrid` selects rows only with `selection: scopedSelection(policy?)`; `useGridApi` passes it by itself. The model costs a grid that does not select about 0.2 KB instead of 4. Without the option nothing fails silently: methods that return a result return an error, and `selectRows`, `deselectRows` and `clearSelection` emit one development warning (`option-missing`). `materialiseSelection`, `getSelectionSummary`, `peekSelectionSummary` and `toggleGroupSelection` are functions, so an app pays only for those it imports. To make selection built in, default the option in `create-grid.ts`.
+
+## Considered options
+
+- **An ordered list of rules.** Not needed once a rule deletes what is under it.
+- **Plain id sets.** They cannot tell which ids a group toggle covers without a request.
+- **Always clear on a query change** (ADR-0011). The prototype keeps a selection while filtering, and finance keeps ticked rows while searching.
+- **A collapsed group inside a Shift-range becomes a rule.** It would select rows nobody saw.
+- **Trust the server total after a live insert or delete.** The answer may or may not have counted the change already; the count could be wrong by one and still say `exact`.
+
+## Consequences
+
+- `Selection` has a new shape. States saved with the old one still restore; the count of a restored rule is not exact before it is read again.
+- Headless callers of `createGrid` that select rows have to add the option.
+- An adapter whose group keys differ from the row values has to implement `normaliseGroupKey`, or ids move to the wrong group when the grouping changes.
+- After a live insert or delete under a select-all the count says "about" for a moment, and costs one request when the adapter can count.

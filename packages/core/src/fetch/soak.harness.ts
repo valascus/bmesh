@@ -666,7 +666,7 @@ export const soak = async (
   };
   const tell = (patches: readonly LivePatch<Item>[]): void => {
     const from = server;
-      console.log(clock.t, "tell", JSON.stringify(patches).slice(0, 300), from.observers.size);
+    console.log(clock.t, "tell", JSON.stringify(patches).slice(0, 300), from.observers.size);
     if (from.observers.size === 0) unheard(patches);
     if (!config.extended || (onTheWay === 0 && rand() < 0.4)) {
       from.emit(patches);
@@ -1077,20 +1077,6 @@ export const soak = async (
   for (; done < steps && !failure; done += 1) {
     const name = next();
     trace.push(`${clock.t} ${name} top=${topRow()}`);
-      console.log(
-        clock.t,
-        name,
-        JSON.stringify(groupByNow()),
-        grid.getSnapshot().selectionResolving,
-        JSON.stringify(
-          [...grid.getSelection().include].filter(([i]) =>
-          ),
-        ),
-        JSON.stringify(
-          [...grid.getSelection().exclude].filter(([i]) =>
-          ),
-        ),
-      );
     verbose?.push(
       `${clock.t} -- ${name} top=${topRow()} rows=${grid.getSnapshot().rows.length} ${grid.getSnapshot().queryState.kind} ${JSON.stringify(grid.getEffectiveFilter() ?? null)}`,
     );

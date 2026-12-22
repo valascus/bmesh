@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Adapter } from "../adapter/adapter";
 import type { FilterExpr, Query } from "../adapter/query";
-import type { FetchDiagnostic } from "../diagnostics/fetch-reason";
+import type { DevWarning, FetchDiagnostic } from "../diagnostics/fetch-reason";
 import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions } from "../grid/grid-api";
+import { encodePathKey, type GroupKey } from "../group-tree/path-key";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { interactionOf } from "../interaction/open-row";
 import type { Patch, PatchObserver } from "../live/patch";
@@ -461,6 +462,160 @@ describe("SelectionStore", () => {
     expect(t.grid.getSelectionCount()).toEqual({ value: 0, precision: "exact" });
     expect(t.grid.selectAllMatching().ok).toBe(false);
     expect(t.grid.getState().selection.include).toEqual([]);
+  });
+
+  it("without a selection model every way to select says so, once per grid", async () => {
+    const t = setup({ selection: undefined as never });
+    const warnings: DevWarning[] = [];
+    t.grid.diagnostics.subscribeWarnings((w) => warnings.push(w));
+    await t.drain();
+    expect(warnings).toEqual([]);
+    t.grid.selectRows(["r1"]);
+    t.grid.deselectRows(["r1"]);
+    t.grid.clearSelection();
+    expect(warnings).toEqual([
+      {
+        kind: "option-missing",
+        option: "selection",
+        message: expect.stringContaining("selection: scopedSelection()") as string,
+      },
+    ]);
+    // The functions beside the api return the same message.
+    const missing = { ok: false, error: { kind: "validation" } };
+    expect(toggleGroupSelection(t.grid, "g")).toMatchObject(missing);
+    expect(await getSelectionSummary(t.grid, { aggregations: [] })).toMatchObject(missing);
+    const rows = await materialiseSelection(t.grid, { limit: 1 });
+    expect(rows).toMatchObject({ status: "error", error: { kind: "validation" } });
+  });
+
+  it("swapping the adapter of a grid without selection warns about nothing", async () => {
+    const t = setup({ selection: undefined as never });
+    const warnings: DevWarning[] = [];
+    t.grid.diagnostics.subscribeWarnings((w) => warnings.push(w));
+    t.grid.setAdapter(setup().adapter);
+    expect(warnings.filter((w) => w.kind === "option-missing")).toEqual([]);
+  });
+
+  it("T-SL-35 a live insert makes a select-all count approximate until the server counts", async () => {
+    const t = setup();
+    await t.drain();
+    t.grid.selectAllMatching();
+    // Far below the window: nothing on screen is read again.
+    const row = { id: "new", amount: "1", ccy: "GBP", side: "bank" };
+    t.rows.push(row);
+    t.patch({ kind: "row-insert", rowId: "new", row, index: ROWS });
+    t.scheduler.tick();
+    expect(t.grid.getSelectionCount()).toEqual({ value: ROWS + 1, precision: "approximate" });
+    await t.drain();
+    expect(t.aux).toEqual(["count-selection"]);
+    expect(t.grid.getSelectionCount().precision).toBe("exact");
+  });
+
+  it("T-SL-36 a group-update gives its own rule the new count; the group above it is not exact", async () => {
+    const t = setup({}, ["countSelection"]);
+    t.grid.setGroupBy([...byCcy, { field: "side" }]);
+    await t.drain();
+    const gbp = groupId(t.grid, "GBP");
+    const grow = (rowCount: number, ...path: GroupKey[]) =>
+      t.patch({ kind: "group-update", pathKey: encodePathKey(path), rowCount } as never);
+    const ccy = { field: "ccy", value: "GBP" };
+    toggleGroupSelection(t.grid, gbp);
+    grow(107, ccy);
+    t.scheduler.tick();
+    expect(t.grid.getSelectionCount()).toEqual({ value: 107, precision: "exact" });
+    grow(108, ccy, { field: "side", value: "bank" });
+    t.scheduler.tick();
+    expect(t.grid.getSelectionCount()).toEqual({ value: 107, precision: "approximate" });
+  });
+
+  it("T-SL-37 an unticked row that moves to another group moves its exception with it", async () => {
+    const t = setup();
+    t.grid.setGroupBy(byCcy);
+    await t.drain();
+    const gbp = groupId(t.grid, "GBP");
+    t.grid.toggleGroup(gbp);
+    await t.drain();
+    toggleGroupSelection(t.grid, gbp);
+    t.grid.deselectRows(["r0"]);
+    expect(t.grid.getSelectionCount()).toEqual({ value: 99, precision: "exact" });
+    const moved = { ...t.rows[0]!, ccy: "EUR" };
+    t.adapter.setData([moved, ...t.rows.slice(1)]);
+    t.patch({ kind: "row-update", rowId: "r0", row: moved, previousRow: t.rows[0]! });
+    await t.drain();
+    // EUR is not ticked, so the exception says nothing there.
+    expect(t.grid.getSelection().exclude.size).toBe(0);
+    expect(t.grid.isRowSelected("r0")).toBe(false);
+    expect(t.grid.getSelectionCount()).toEqual({ value: 99, precision: "exact" });
+  });
+
+  it("T-SL-38 ids that are not loaded are placed before a group can be ticked", async () => {
+    const t = setup({ maxRowsPerRequest: 100 });
+    t.grid.setGroupBy(byCcy);
+    await t.drain();
+    t.grid.selectRows(["r396"]);
+    expect(t.grid.getSnapshot().selectionResolving).toBe(true);
+    const gbp = groupId(t.grid, "GBP");
+    expect(toggleGroupSelection(t.grid, gbp, "none").ok).toBe(false);
+    await t.drain();
+    expect(t.aux).toEqual(["resolve-paths"]);
+    expect(toggleGroupSelection(t.grid, gbp, "none").ok).toBe(true);
+    expect(t.selected()).toEqual([]);
+  });
+
+  it("T-SL-39 a cut-short answer to resolve-paths is completed", async () => {
+    const t = setup();
+    await t.drain();
+    t.grid.selectRows(["r397", "r398", "r399"]);
+    const { getRows } = t.adapter;
+    t.adapter.getRows = async (query, ctx) => {
+      const answer = await getRows(query, ctx);
+      if (query.filter?.kind !== "id-in" || !answer.ok || answer.value.kind !== "flat")
+        return answer;
+      return { ok: true, value: { ...answer.value, rows: answer.value.rows.slice(0, 1) } };
+    };
+    t.grid.setGroupBy(byCcy);
+    await t.drain();
+    expect([...t.grid.getSelection().include.values()]).toEqual([
+      "ccy=sEUR/",
+      "ccy=sUSD/",
+      "ccy=sJPY/",
+    ]);
+  });
+
+  it("T-SL-40 stop drops a running count; start asks again and counts what it missed", async () => {
+    const t = setup();
+    await t.drain();
+    const answers: ((n: number) => void)[] = [];
+    t.adapter.countSelection = () =>
+      new Promise((resolve) => answers.push((n) => resolve({ ok: true, value: n })));
+    t.grid.selectAllMatching();
+    t.grid.deselectRows(["r399"]); // not loaded
+    t.grid.refresh();
+    await t.drain();
+    expect(answers).toHaveLength(1);
+    t.grid.stop();
+    answers[0]!(7);
+    t.grid.start();
+    await t.drain();
+    expect(t.grid.getSelectionCount().value).not.toBe(7);
+    expect(answers).toHaveLength(2);
+    answers[1]!(399);
+    await t.drain();
+    expect(t.grid.getSelectionCount()).toEqual({ value: 399, precision: "exact" });
+  });
+
+  it("T-SL-41 a row ticked from an out-of-date copy is missing until it is read again", async () => {
+    const t = setup();
+    t.grid.setGroupBy(byCcy);
+    await t.drain();
+    t.grid.toggleGroup(groupId(t.grid, "GBP"));
+    await t.drain();
+    t.adapter.setData(t.rows.map((r) => (r.id === "r0" ? { ...r, amount: "9.99" } : r)));
+    t.scheduler.tick(); // the patch is heard, and the group is being read again
+    t.grid.selectRows(["r0"]);
+    expect(t.grid.getSelectedRows()).toEqual({ rows: [], missingIds: ["r0"] });
+    await t.drain();
+    expect(t.grid.getSelectedRows().rows.map((r) => r.amount)).toEqual(["9.99"]);
   });
 
   it("cell ranges are a separate store", async () => {

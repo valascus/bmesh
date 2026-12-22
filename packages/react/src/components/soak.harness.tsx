@@ -4,7 +4,14 @@
  * mounted row are compared with the server's truth.
  */
 import { act, fireEvent, render } from "@testing-library/react";
-import { createGrid, type ColumnOverlay, type GridApi } from "@bmesh/core";
+import {
+  createGrid,
+  scopedSelection,
+  Sel,
+  toggleGroupSelection,
+  type ColumnOverlay,
+  type GridApi,
+} from "@bmesh/core";
 import {
   adapterOn,
   Clock,
@@ -19,6 +26,7 @@ import {
   type Item,
   type Req,
 } from "../../../core/src/fetch/soak.harness";
+import { SelectionOracle } from "../../../core/src/selection/selection-oracle.harness";
 import { BMesh } from "./bmesh";
 
 export interface ViewConfig extends Config {
@@ -85,6 +93,7 @@ export const mountView = async (config: ViewConfig, server: Server, log: Req[] =
       selection: { kind: "explicit", rowIds: [] },
     } as never,
     blockCache: { blockSize: config.blockSize, maxBlocks: config.maxBlocks },
+    ...(config.select ? { selection: scopedSelection(config.select) } : {}),
     ...(config.renderer
       ? {
           columns: [
@@ -130,6 +139,9 @@ export const domProblems = (view: View, loose = false): string[] => {
   const want = new Map(truth(server, api).map((w) => [w.id, w]));
   const grouped = (api.getState().groupBy ?? []).length > 0;
   const mounted = rowsIn(container);
+  const filter = Sel.toFilter(api.getSelection());
+  const chosenRows = filter.kind === "false" ? [] : server.view({ filter: filter.expr });
+  const selected = (id: string): boolean => chosenRows.some((row) => row.id === id);
   const ids = mounted.map((e) => e.getAttribute("data-bmesh-row-id")!);
   if (new Set(ids).size !== ids.length) out.push("a row is mounted twice");
   const expected = snap.rows.map((r) => r.rowId);
@@ -171,6 +183,11 @@ export const domProblems = (view: View, loose = false): string[] => {
         out.push(`${id}: paints "${element.textContent}", count ${w.rowCount}`);
       continue;
     }
+    const chosen = selected(id);
+    if ((element.getAttribute("aria-selected") === "true") !== chosen)
+      out.push(`${id}: aria-selected ${!chosen}`);
+    if (element.classList.contains("bmesh-row-selected") !== chosen)
+      out.push(`${id}: painted as selected ${!chosen}`);
     const cells = [...element.querySelectorAll<HTMLElement>('[role="gridcell"]')];
     const shown = cells.map((c) => c.getAttribute("data-bmesh-column-id")!);
     if (shown.join() !== columns.join())
@@ -211,6 +228,26 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
   server.seed(config.rows, config.regions, config.accounts);
   const view = await mountView(config, server);
   const { api, container, run, rest } = view;
+  const oracle = new SelectionOracle({ ...Sel.policies.library, ...config.select });
+  const groupByNow = (): string[] => (api.getState().groupBy ?? []).map((g) => String(g.field));
+  /** A click on a data row, with or without Ctrl. */
+  const clickRow = (ctrlKey: boolean): void => {
+    const rows = rowsIn(container).filter((e) =>
+      server.rows.some((r) => r.id === e.dataset.bmeshRowId),
+    );
+    if (rows.length === 0) return;
+    const element = pick(rows);
+    const id = element.dataset.bmeshRowId!;
+    const cell = element.querySelector<HTMLElement>("[data-bmesh-column-id]");
+    if (cell === null) return;
+    const on = ctrlKey ? !api.isRowSelected(id) : true;
+    if (!ctrlKey) oracle.reset();
+    const row = server.rows.find((r) => r.id === id)!;
+    oracle.row(id, on, SelectionOracle.pathOf(row, groupByNow()));
+    fireEvent.click(cell, { ctrlKey });
+    if (api.isRowSelected(id) !== on) throw new Error(`${id} is selected: ${!on}`);
+    hadFocus ||= document.activeElement !== document.body;
+  };
   const trace: string[] = [];
   let failure: string | undefined;
   let silent = false;
@@ -240,12 +277,15 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
           ? undefined
           : [{ field: pick(["n", "account"]) as "n", direction: pick(["asc", "desc"]) }],
       ),
-    filter: () =>
-      void api.setFilter(
+    filter() {
+      const before = JSON.stringify(api.getEffectiveFilter());
+      api.setFilter(
         rand() < 0.5
           ? undefined
           : { kind: "predicate", predicate: { field: "n", op: "gte", value: int(80) } },
-      ),
+      );
+      if (JSON.stringify(api.getEffectiveFilter()) !== before) oracle.filterChanged();
+    },
     refresh: () => void api.refresh({ mode: pick(["revalidate", "revalidate", "reset"]) }),
     invalidate: () => void api.invalidate("soak"),
     drift() {
@@ -256,7 +296,10 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
           server.rows.push(
             server.make(rand() * server.rows.length, config.regions, config.accounts),
           );
-        else server.rows[j] = { ...server.rows[j]!, v: int(1000) };
+        else {
+          server.rows[j] = { ...server.rows[j]!, v: int(1000) };
+          oracle.unheard.add(server.rows[j]!.id);
+        }
       }
       silent = loose = true;
     },
@@ -311,8 +354,31 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
       fireEvent.scroll(scroller);
     },
   };
+  const gestures: Record<string, () => void> = {
+    click: () => clickRow(false),
+    ctrlClick: () => clickRow(true),
+    selectAll() {
+      const active = document.activeElement;
+      if (!active || !container.contains(active)) return;
+      fireEvent.keyDown(active, { key: "a", ctrlKey: true });
+      oracle.reset(true);
+    },
+    tickGroup() {
+      const groups = api.getSnapshot().rows.filter((r) => r.kind === "group");
+      if (groups.length === 0) return;
+      const { group, rowId } = pick(groups);
+      const mode = pick(["all", "none"] as const);
+      if (!toggleGroupSelection(api, rowId, mode).ok) return;
+      oracle.group(
+        group.path.map((p) => p.key as string | null),
+        mode === "all",
+      );
+    },
+  };
+  if (config.select) Object.assign(ops, gestures);
   const names = [
     ...Object.keys(ops),
+    ...(config.select ? ["click", "ctrlClick", "ctrlClick", "ctrlClick", "tickGroup"] : []),
     "scroll",
     "scroll",
     "toggle",
@@ -332,6 +398,7 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
     } else trace.push("settle");
     await rest();
     const found = [...problems(server, api, config, loose), ...domProblems(view, loose)];
+    if (config.select) found.push(...oracle.problems(server, api, viewNow()));
     const active = document.activeElement;
     if (hadFocus && (active === null || active === document.body))
       found.push("focus fell to <body>");
