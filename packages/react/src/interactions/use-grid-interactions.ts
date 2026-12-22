@@ -740,7 +740,10 @@ export const createGridInteractions = <TRow>(
     );
     if (command.type === "none") {
       // Tab leaves the grid: make sure no nested control is a stop before the browser moves on.
-      if (event.key === "Tab") focus.ensureTabStop();
+      if (event.key === "Tab") {
+        focus.sweepNested();
+        focus.ensureTabStop();
+      }
       return;
     }
     event.preventDefault();
@@ -822,6 +825,7 @@ export const createGridInteractions = <TRow>(
   let restoreFrame: number | undefined;
   let hadFocus = false;
   let sweptRows: unknown;
+  let sweptStart: number | undefined;
   const scheduleRestore = (): void => {
     if (restoreFrame !== undefined || focus.grid() === null) return;
     const raf =
@@ -831,9 +835,13 @@ export const createGridInteractions = <TRow>(
     restoreFrame = raf(() => {
       restoreFrame = undefined;
       if (focus.grid() === null) return;
-      // New rows (scroll, fetch) may bring nested controls: keep the Grid one tab stop.
-      const rows = api.getSnapshot().rows;
-      if (rows !== sweptRows) {
+      // The observer sweeps the rows that mount. A control that became focusable in a row that stays
+      // is looked for in the whole grid, once the scroll rests: not in every frame (PF-SCROLL).
+      const { rows, rowsStartIndex } = api.getSnapshot();
+      if (rowsStartIndex !== sweptStart) {
+        sweptStart = rowsStartIndex;
+        scheduleRestore();
+      } else if (rows !== sweptRows) {
         sweptRows = rows;
         focus.sweepNested();
       }

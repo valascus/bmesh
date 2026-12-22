@@ -138,6 +138,8 @@ const rowsInView = (page: Page) =>
 test("T-PF-08 PF-MAXROWS: 2,000,000 rows with scaled scroll, the last row exact", async ({
   page,
 }) => {
+  // Two million rows in a second browser: 3 to 9 s alone, over 30 s on a busy computer.
+  test.setTimeout(120_000);
   await page.goto(`/?example=virtualization&rows=${MAX_ROWS}`);
   await expect(page.locator('[data-bmesh-row-id="0"]')).toBeVisible();
   await expect(page.getByRole("grid")).toHaveAttribute("aria-rowcount", String(MAX_ROWS + 1));

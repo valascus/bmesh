@@ -6,6 +6,7 @@ import type {
   RowFormatConfig,
   TreeInfo,
 } from "@bmesh/core";
+import { shallowEqual } from "../../hooks/use-grid-selector";
 import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
 import type { RowElementMap } from "../../intent/row-element-map";
 import type { CellFit } from "../../rendering/cell-fit";
@@ -134,17 +135,21 @@ const VirtualRowImpl = ({
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
+    // Only an element that lives on is cleared: a row that leaves the window takes its own with it.
+    composerRef.current?.dispose();
     const composer = createRowComposer(element, ctx.fit.clipsSelection);
     const writer = createHostCellWriter(api, rowId, element, ctx.fit);
     composerRef.current = composer;
     writerRef.current = writer;
     rowMap.set(rowId, element);
     const applyState = () => {
-      const aria = ariaRef.current ?? ctx.ariaOf(rowId);
+      const aria = (ariaRef.current ??= ctx.ariaOf(rowId));
       if (aria !== undefined) composer.apply(source.getRowState(rowId), aria);
     };
     const registration: RowRegistration = {
       aria(aria) {
+        // Every new window calls this for every row; a scroll changes nothing in the rows that stay.
+        if (ariaRef.current !== undefined && shallowEqual(ariaRef.current, aria)) return;
         ariaRef.current = aria;
         composer.apply(source.getRowState(rowId), aria);
       },
@@ -160,8 +165,6 @@ const VirtualRowImpl = ({
       if (rowRegistry.get(rowId) === registration) rowRegistry.delete(rowId);
       if (rowMap.get(rowId) === element) rowMap.delete(rowId);
       writer.dispose();
-      composer.dispose();
-      composerRef.current = undefined;
       writerRef.current = undefined;
     };
     // The context identity changes with the column window; the element and its channels do not.

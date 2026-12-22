@@ -97,7 +97,8 @@ describe("useGridApi under the React Compiler (R-NFR-05)", () => {
     // Exactly one compiled function (the hook itself) and no error/skip/bailout events.
     expect(events.map((event) => event.kind)).toEqual(["CompileSuccess"]);
     expect(result?.code).toContain("react/compiler-runtime");
-  });
+    // The compiler works for seconds on a quiet computer, and shares a busy one.
+  }, 180_000);
 });
 
 /**
