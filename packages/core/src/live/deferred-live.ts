@@ -593,19 +593,22 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
               ({ path }) =>
                 `\u0000group:${encodePathKey(path.map((p) => ({ field: String(p.field), value: p.key })))}`,
             );
+      const places = new Map(ids.map((id, i) => [id, offset + i]));
+      // The two parts of a page that was cut short: one of the places would load for ever.
+      const repeats = places.size < ids.length;
       if (reread) {
         // Pages that differ in the count, or have a row in two places, are of different moments.
         const total = shown === undefined ? undefined : shown + hidden;
-        const places = new Map(ids.map((id, i) => [id, offset + i]));
         torn ||=
           taken !== undefined &&
-          told.some(
-            (page) =>
-              page.scope === scope &&
-              !page.signal.aborted &&
-              ((exactly && page.count !== total) ||
-                ids.some((id) => (page.places.get(id) ?? places.get(id)) !== places.get(id))),
-          );
+          (repeats ||
+            told.some(
+              (page) =>
+                page.scope === scope &&
+                !page.signal.aborted &&
+                ((exactly && page.count !== total) ||
+                  ids.some((id) => (page.places.get(id) ?? places.get(id)) !== places.get(id))),
+            ));
         told.push({ scope, signal, count: total, places });
       } else {
         // Loaded rows show once, and none of them is past the end.
@@ -624,6 +627,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         const isPast = ({ state, key, rows: own }: Block<unknown>): boolean =>
           state === "ready" && own.length > 0 && key.blockIndex * blockSize >= past;
         if (
+          repeats ||
           ids.some(isElsewhere) ||
           (short && blocks.blocks(queryKey, scope as "root").some(isPast))
         ) {

@@ -278,7 +278,11 @@ describe("Soak", () => {
   }
   // With the steps that came later. A page of a grouped refresh took a change for told that another
   // page of it had been answered before.
-  const foundLater: typeof found = [["deferred: told: flat offset, capped page", 30004]];
+  const foundLater: typeof found = [
+    ["deferred: told: flat offset, capped page", 30004],
+    // A row came between the two parts of a page that the server cut short: it was there twice.
+    ["deferred: told: flat offset, capped page", 60050],
+  ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? foundLater : []) {
     it(`${name}: seed ${seed} stays fixed`, async () => {
       expect((await soak({ ...configs[name]!, more: true }, seed, 100)).failure).toBeUndefined();
