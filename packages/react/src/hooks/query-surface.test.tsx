@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, render } from "@testing-library/react";
-import { StrictMode, useState } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { InMemoryAdapter, querySurface, type Adapter, type GridApi } from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
@@ -41,6 +41,7 @@ const Page = ({ adapter }: { adapter: Adapter<TestRow> }) => {
   return <BMesh api={api} />;
 };
 
+const surface = querySurface<TestRow>();
 const settle = () => act(async () => settleReal(80));
 
 it("T-QS-01 T-QS-06 the option is read once, and chrome follows the search and the slots", async () => {
@@ -88,4 +89,28 @@ it("T-QS-01 T-QS-06 the option is read once, and chrome follows the search and t
   expect(state.slots).toEqual(["quick:none"]);
   expect(stats.requests).toBe(3);
   expect(api.getLoadedRowIds()).toEqual([]);
+});
+
+it("T-QS-18 a slot set from an effect, with a filter made in render, settles", async () => {
+  const adapter = new InMemoryAdapter<TestRow>({
+    rows: testRows,
+    columns: [{ id: "id", field: "id", type: "string" }],
+    getRowId: testGetRowId,
+  });
+  let renders = 0;
+  const Scoped = () => {
+    const grid = useGridApi<TestRow>({ adapter, getRowId: testGetRowId, querySurface: surface });
+    useGridSelector(grid, (s) => s.filterSlots);
+    renders += 1;
+    const scope = { kind: "predicate", predicate: { field: "id", op: "eq", value: "4" } } as const;
+    useEffect(() => {
+      grid.setFilterSlot("scope", scope);
+    }, [grid, scope]);
+    api = grid;
+    return <BMesh api={grid} />;
+  };
+  render(<Scoped />);
+  await settle();
+  expect(renders).toBeLessThan(5);
+  expect(api.getLoadedRowIds()).toEqual(["4"]);
 });

@@ -5,6 +5,7 @@ import type { ComputedColumnRequest, FilterExpr, Query } from "../adapter/query"
 import type { ColumnDef } from "../columns/column-def";
 import {
   createFetchHarness,
+  describeReason,
   expectRequests,
   flushMicrotasks,
   type FetchHarness,
@@ -95,12 +96,17 @@ const setup = async (
   return h;
 };
 
-const is = (field: "status" | "name" | "ref", value: string): FilterExpr<Row> => ({
+const is = (
+  field: "status" | "name" | "ref" | "shout" | "twice",
+  value: string,
+): FilterExpr<Row> => ({
   kind: "predicate",
-  predicate: { field, op: Operator.Eq, value },
+  predicate: { field: field as never, op: Operator.Eq, value },
 });
 const ids = (h: FetchHarness<Row>): readonly string[] => h.grid.getLoadedRowIds();
 const lastQuery = (h: FetchHarness<Row>): Query<Row> => h.adapter.calls.at(-1)!.query;
+const reasons = (h: FetchHarness<Row>): readonly string[] =>
+  h.adapter.calls.map((c) => describeReason(c.reason));
 const requested = (h: FetchHarness<Row>): readonly string[] | undefined =>
   lastQuery(h).computedColumns?.map((c) => c.id);
 
@@ -275,17 +281,6 @@ describe("search", () => {
     expect(ids(h)).toEqual(["b", "a"]);
   });
 
-  it("T-QS-03 a search or params change drops an all-matching selection", async () => {
-    const h = await setup();
-    h.grid.selectAllMatching();
-    h.grid.setSearch("acme");
-    h.grid.flushQuery();
-    expect(h.grid.getSnapshot().selection).toMatchObject({ kind: "explicit" });
-    h.grid.selectAllMatching();
-    h.grid.setParams({ mode: 1 });
-    expect(h.grid.getSnapshot().selection).toMatchObject({ kind: "explicit" });
-  });
-
   it("a column's serverKey is what a remote adapter searches; actions and money are not", async () => {
     const h = await setup(
       remote({ search: { fields: "any" } }, [
@@ -344,6 +339,24 @@ describe("filter slots", () => {
     expect(heard).toBe(1);
     expect(warnings).toEqual(["no-op-query-change"]);
     expectRequests(h.adapter, { rows: 0 });
+  });
+
+  it("T-QS-04 validateFilter refuses what setFilterSlot refuses", async () => {
+    const h = await setup();
+    const predicate = (op: Operator, value?: unknown): FilterExpr<Row> => ({
+      kind: "predicate",
+      predicate: { field: "name", op, ...(value === undefined ? {} : { value }) },
+    });
+    const refusals: FilterExpr<Row>[] = [
+      { kind: "and", children: [] },
+      predicate(Operator.Eq),
+      predicate(Operator.In, "open"),
+      predicate(Operator.Eq, new Date(Number.NaN)),
+    ];
+    for (const filter of refusals) {
+      expect(h.grid.validateFilter(filter)).toMatchObject({ ok: false });
+      expect(h.grid.setFilterSlot("user", filter)).toMatchObject({ ok: false });
+    }
   });
 
   it("T-QS-05 params are a facet of their own, not a filter", async () => {
@@ -652,5 +665,414 @@ describe("a grid without the option", () => {
     expect(h.grid.getFilterSlots()).toEqual({});
     await h.settle();
     expectRequests(h.adapter, { rows: 0 });
+  });
+});
+
+describe("T-QS-17 what happens while a search waits", () => {
+  const cases: [string, (h: FetchHarness<Row>) => unknown, number][] = [
+    ["sort", (h) => h.grid.setSort([{ field: "name", direction: "asc" }]), 1],
+    ["filter", (h) => h.grid.setFilter(is("status", "open")), 1],
+    ["params", (h) => h.grid.setParams({ m: 1 }), 1],
+    ["applyState", (h) => h.grid.applyState(h.grid.getState()), 1],
+    [
+      "applyViewState",
+      (h) =>
+        h.grid.applyViewState({
+          ...h.grid.getViewState(),
+          sort: [{ columnId: "name", direction: "desc" }] as never,
+        }),
+      1,
+    ],
+    ["getEffectiveFilter", (h) => h.grid.getEffectiveFilter(), 1],
+  ];
+  for (const [name, act, count] of cases) {
+    it(`${name}: ${count} request with the search, and no late one`, async () => {
+      const h = await setup();
+      h.grid.setSearch("acme");
+      act(h);
+      await h.settle();
+      await h.advance(1000);
+      expect(reasons(h)).toHaveLength(count);
+      expect(lastQuery(h).search?.text).toBe("acme");
+    });
+  }
+  for (const mode of ["revalidate", "reset"] as const) {
+    it(`refresh (${mode}): one request, with the search`, async () => {
+      const h = await setup();
+      h.grid.setSearch("acme");
+      h.grid.refresh({ mode });
+      await h.settle();
+      await h.advance(1000);
+      expect(reasons(h)).toHaveLength(1);
+      expect(lastQuery(h).search?.text).toBe("acme");
+      expect(ids(h)).toEqual(["a", "b"]);
+    });
+  }
+  it("stop and start: one request, with the search", async () => {
+    const h = await setup();
+    h.grid.setSearch("acme");
+    h.grid.stop();
+    await h.advance(1000);
+    expect(reasons(h)).toEqual([]);
+    h.grid.start();
+    await h.settle();
+    await h.advance(1000);
+    expect(reasons(h)).toHaveLength(1);
+    expect(lastQuery(h).search?.text).toBe("acme");
+  });
+  it("destroy: nothing", async () => {
+    const h = await setup();
+    h.grid.setSearch("acme");
+    h.grid.destroy();
+    await h.advance(1000);
+    expect(reasons(h)).toEqual([]);
+    expect(h.grid.setSearch("acme")).toMatchObject({ ok: false, error: { kind: "lifecycle" } });
+    expect(h.grid.setComputedColumns([twice])).toMatchObject({ ok: false });
+  });
+  it("setAdapter: nothing to the old adapter, one to the new", async () => {
+    const h = await setup();
+    h.grid.setSearch("acme");
+    const seen: Query<Row>[] = [];
+    const next = remote();
+    h.grid.setAdapter({ ...next, getRows: (q, c) => (seen.push(q), next.getRows(q, c)) });
+    await h.settle();
+    await h.advance(1000);
+    expect(reasons(h)).toEqual([]);
+    expect(seen.map((q) => q.search?.text)).toEqual(["acme"]);
+  });
+});
+
+describe("T-QS-18 an equal value is no change", () => {
+  it("no request, no notification and the same objects", async () => {
+    const h = await setup(remote(), { surface: { computedColumns: [{ ...twice, header: "2x" }] } });
+    const params = { mode: 1, nested: { a: [1] } };
+    h.grid.setFilterSlot("user", is("status", "open"));
+    h.grid.setParams(params);
+    h.grid.setSearch("acme");
+    h.grid.flushQuery();
+    await h.settle();
+    h.adapter.resetCalls();
+    const read = () => [
+      h.grid.getFilterSlots(),
+      h.grid.getParams(),
+      h.grid.getSearch(),
+      h.grid.getEffectiveFilter(),
+      h.grid.getNormalizedColumns(),
+      h.grid.getSnapshot(),
+    ];
+    const before = read();
+    let heard = 0;
+    h.grid.subscribe(() => (heard += 1));
+    h.grid.setFilterSlot("user", is("status", "open"));
+    h.grid.setFilterSlot("quick:none", undefined);
+    h.grid.setParams({ nested: { a: [1] }, mode: 1 });
+    h.grid.setSearch(" acme ");
+    h.grid.setComputedColumns([{ ...twice, header: "2x" }]);
+    h.grid.flushQuery();
+    await h.advance(1000);
+    expect(heard).toBe(0);
+    read().forEach((value, i) => expect(value).toBe(before[i]));
+    // Another facet changes: what did not change keeps its identity.
+    h.grid.setSort([{ field: "name", direction: "asc" }]);
+    await h.settle();
+    read()
+      .slice(0, 5)
+      .forEach((value, i) => expect(value).toBe(before[i]));
+    expect(reasons(h)).toEqual(["query-changed:sort"]);
+  });
+
+  it("the computed columns of the adapter itself, set again, are no change", async () => {
+    const own = { ...shout, field: "shout", type: "string", header: "Loud" } as const;
+    const { expression, ...column } = own;
+    const schema = [
+      ...columns,
+      { ...column, source: { kind: "computed", expression } } as unknown as ColumnDef<Row>,
+    ];
+    const h = await setup(remote({}, schema));
+    const before = h.grid.getNormalizedColumns();
+    let heard = 0;
+    h.grid.subscribe(() => (heard += 1));
+    h.grid.setComputedColumns([{ ...shout, header: "Loud" }]);
+    await h.settle();
+    expect({ heard, requests: reasons(h) }).toEqual({ heard: 0, requests: [] });
+    expect(h.grid.getNormalizedColumns()).toBe(before);
+  });
+
+  it("other capitals are the same search only where the adapter says so", async () => {
+    for (const ignoresCase of [true, false]) {
+      const h = await setup(remote({ search: { fields: "any", ignoresCase } }));
+      h.grid.setSearch("acme");
+      await h.advance(250);
+      h.grid.setSearch("ACME");
+      await h.advance(250);
+      expect(reasons(h)).toHaveLength(ignoresCase ? 1 : 2);
+    }
+  });
+
+  it("params and definitions changed in place do not leak into the query", async () => {
+    const h = await setup();
+    const params = { mode: 1, nested: { a: 1 } };
+    const definition = { ...twice };
+    h.grid.setParams(params);
+    h.grid.setComputedColumns([definition]);
+    await h.settle();
+    params.nested.a = 2;
+    definition.expression = "amount * 9";
+    h.grid.refresh();
+    await h.settle();
+    expect(lastQuery(h)).toMatchObject({
+      params: { mode: 1, nested: { a: 1 } },
+      computedColumns: [twice],
+    });
+    // The changed object is a change when it is set again.
+    h.grid.setParams(params);
+    h.grid.setComputedColumns([definition]);
+    await h.settle();
+    expect(lastQuery(h)).toMatchObject({
+      params: { nested: { a: 2 } },
+      computedColumns: [{ expression: "amount * 9" }],
+    });
+  });
+});
+
+describe("T-QS-19 all matching rows are the rows on screen", () => {
+  const refused = { ok: false, error: { kind: "validation" } };
+
+  it("during a search of the adapter, or with params, all matching cannot be selected", async () => {
+    const h = await setup();
+    const all = { kind: "all-matching", scope: {}, excludedRowIds: new Set<string>() } as const;
+    h.grid.setSearch("acme"); // still waits
+    expect(h.grid.selectAllMatching()).toMatchObject(refused);
+    expect(h.grid.setSelection(all)).toMatchObject(refused);
+    h.grid.setSearch("");
+    h.grid.flushQuery();
+    expect(h.grid.selectAllMatching()).toMatchObject({ ok: true });
+    h.grid.setParams({ mode: 1 });
+    expect(h.grid.getSnapshot().selection.kind).toBe("explicit");
+    expect(h.grid.selectAllMatching()).toMatchObject(refused);
+    h.grid.setParams({});
+    expect(h.grid.selectAllMatching()).toMatchObject({ ok: true });
+  });
+
+  it("a saved one is not restored into a search, and the grid says why", async () => {
+    const h = await setup();
+    h.grid.selectAllMatching();
+    const saved = h.grid.getState();
+    h.grid.setSearch("acme");
+    h.grid.flushQuery();
+    await h.settle();
+    h.grid.setSelection({ kind: "explicit", rowIds: new Set(["a"]) });
+    const warnings: string[] = [];
+    const sources: string[] = [];
+    h.grid.events.warning.subscribe((w) => warnings.push(w.kind));
+    h.grid.events.selectionChange.subscribe((e) => sources.push(e.source));
+    expect(h.grid.applyState(saved)).toMatchObject({ ok: true });
+    expect(h.grid.getSnapshot().selection).toMatchObject({ kind: "explicit", rowIds: new Set() });
+    expect({ warnings, sources }).toEqual({
+      warnings: ["selection-dropped"],
+      sources: ["view-change"],
+    });
+
+    const created = await setup(remote(), { initialState: saved, surface: { params: { m: 1 } } });
+    expect(created.grid.getSnapshot().selection.kind).toBe("explicit");
+  });
+
+  it("a search in the filter is in the scope and in the export", async () => {
+    const h = await setup(withoutSearch());
+    h.grid.setSearch("X-");
+    expect(h.grid.selectAllMatching()).toMatchObject({ ok: true });
+    const { selection } = h.grid.getSnapshot();
+    expect(selection.kind === "all-matching" && selection.scope.filter).toEqual(
+      h.grid.getEffectiveFilter(),
+    );
+    const result = await h.grid.exportData({ format: "csv", scope: "selection" });
+    expect(result.ok && String(result.value.content).trim().split(/\r?\n/)).toHaveLength(4);
+  });
+
+  it("another expression for a filtered column ends it, one for an unfiltered column does not", async () => {
+    const h = await setup(remote(), { surface: { computedColumns: [twice, shout] } });
+    h.grid.setFilterSlot("user", is("twice", "20.20"));
+    h.grid.selectAllMatching();
+    h.grid.setComputedColumns([twice, { ...shout, expression: "upper(name) " }]);
+    expect(h.grid.getSnapshot().selection.kind).toBe("all-matching");
+    h.grid.setComputedColumns([{ ...twice, expression: "amount * 101" }, shout]);
+    await h.settle();
+    expect(ids(h)).toEqual(["b"]);
+    expect(h.grid.getSnapshot().selection.kind).toBe("explicit");
+  });
+});
+
+describe("T-QS-20 a computed column in use", () => {
+  const own = (extra: object): ColumnDef<Row> =>
+    ({ source: { kind: "computed", expression: "amount * 2" }, ...extra }) as never;
+
+  it("hidden and grouped, sorted or aggregated by, it is requested", async () => {
+    const uses: [string, (h: FetchHarness<Row>) => unknown][] = [
+      ["groupBy", (h) => h.grid.setGroupBy([{ field: "shout" as never }])],
+      ["sort", (h) => h.grid.setSort([{ field: "shout" as never, direction: "asc" }])],
+      [
+        "aggregation",
+        (h) => {
+          h.grid.setGroupBy([{ field: "status" }]);
+          h.grid.setAggregations([{ function: "count", as: "n", by: "shout" }]);
+        },
+      ],
+    ];
+    for (const [name, use] of uses) {
+      const h = await setup(remote(), { surface: { computedColumns: [twice, shout] } });
+      h.grid.setColumnVisibility("shout", false);
+      h.grid.setColumnVisibility("twice", false);
+      use(h);
+      await h.settle();
+      expect([name, requested(h)]).toEqual([name, ["shout"]]);
+      expect(h.grid.getSnapshot().queryState.kind).toBe("success");
+    }
+  });
+
+  it("hidden and filtered by its field, it is requested, also with a serverKey", async () => {
+    const seen: Query<Row>[] = [];
+    const inner = remote({}, [
+      ...columns,
+      own({ id: "loudId", field: "loud", serverKey: "loud_srv", type: "string" }),
+    ]);
+    const h = await setup({
+      ...inner,
+      getRows: (query, ctx) => {
+        seen.push(query);
+        return inner.getRows(query, ctx);
+      },
+    });
+    h.grid.setColumnVisibility("loudId", false);
+    h.grid.setFilter({
+      kind: "predicate",
+      predicate: { field: "loud" as never, op: Operator.IsNotNull },
+    });
+    await h.settle();
+    expect(seen.at(-1)?.computedColumns?.map((c) => c.id)).toEqual(["loudId"]);
+    expect(ids(h)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("the dimension of an aggregation cannot be removed", async () => {
+    const h = await setup(remote(), { surface: { computedColumns: [shout] } });
+    h.grid.setAggregations([{ function: "count", as: "n", by: "shout" }]);
+    expect(h.grid.setComputedColumns([])).toMatchObject({ ok: false });
+    h.grid.setAggregations([]);
+    expect(h.grid.setComputedColumns([])).toMatchObject({ ok: true });
+  });
+
+  it("its filter is never dropped: a type that cannot have the filter is refused", async () => {
+    const contains = {
+      kind: "predicate",
+      predicate: { field: "shout" as never, op: Operator.Contains, value: "BOLT" },
+    } as const;
+    const filters: ((h: FetchHarness<Row>) => unknown)[] = [
+      (h) => h.grid.setColumnFilter("shout", { op: "contains", value: "BOLT" }),
+      (h) => h.grid.setFilterSlot("user", contains),
+      (h) => h.grid.setFilter(contains),
+    ];
+    for (const filter of filters) {
+      const h = await setup(remote(), { surface: { computedColumns: [shout] } });
+      filter(h);
+      await h.settle();
+      expect(ids(h)).toEqual(["b"]);
+      const number = { id: "shout", expression: "amount * 1", dataType: "currency" } as const;
+      expect(h.grid.setComputedColumns([number])).toMatchObject({
+        ok: false,
+        error: { kind: "validation" },
+      });
+      await h.settle();
+      expect(ids(h)).toEqual(["b"]);
+      expect(h.grid.getEffectiveFilter()).toBeDefined();
+    }
+  });
+
+  it("a new expression replaces what the adapter's own column computes in the browser", async () => {
+    const h = await setup(
+      remote({}, [
+        ...columns,
+        own({
+          id: "twice",
+          type: "currency",
+          valueGetter: (r: Row) => evaluate(twice, r),
+          sortValue: () => 0,
+        }),
+      ]),
+    );
+    expect(h.grid.getCellValue("a", "twice")).toBe("20.20");
+    h.grid.setComputedColumns([{ ...twice, expression: "amount * 3" }]);
+    h.grid.setSort([{ field: "twice" as never, direction: "asc" }]);
+    await h.settle();
+    expect(h.grid.getCellValue("a", "twice")).toBe("30.30");
+    expect(ids(h)).toEqual(["b", "c", "a", "d"]);
+  });
+
+  it("hidden, it leaves the query only with rows that are fetched for another reason", async () => {
+    const h = await setup(remote(), { surface: { computedColumns: [twice, shout] } });
+    h.grid.setColumnVisibility("shout", false);
+    // A flat grid fetches no rows for these.
+    h.grid.setAggregations([{ function: "count", as: "n" }]);
+    h.grid.setSearch("acme");
+    h.grid.setSearch("");
+    await h.advance(1000);
+    expect(reasons(h)).toEqual([]);
+  });
+
+  it("hidden as the only searched column, it goes on being searched", async () => {
+    const h = await setup(remote({}, columns.slice(2)), { surface: { computedColumns: [shout] } });
+    h.grid.setSearch("ACME");
+    h.grid.flushQuery();
+    await h.settle();
+    h.grid.setColumnVisibility("shout", false);
+    expect(h.grid.setSort([{ field: "amount", direction: "asc" }])).toMatchObject({ ok: true });
+    await h.settle();
+    expect(lastQuery(h).search?.fields).toEqual(["shout"]);
+    expect(ids(h)).toEqual(["a"]);
+  });
+
+  it("a state that hides it and changes the query asks without it", async () => {
+    const h = await setup(remote(), { surface: { computedColumns: [twice, shout] } });
+    const state = h.grid.getState();
+    h.grid.applyState({
+      ...state,
+      columns: { ...state.columns, hidden: ["shout"] },
+      sort: [{ field: "name", direction: "desc" }],
+    });
+    await h.settle();
+    expect(requested(h)).toEqual(["twice"]);
+    expectRequests(h.adapter, { rows: 1 });
+    h.grid.applyState(state);
+    await h.settle();
+    expect(requested(h)).toEqual(["shout", "twice"]);
+    expectRequests(h.adapter, { rows: 1 });
+  });
+
+  it("an adapter swap resolves the search for the new adapter", async () => {
+    const schema = [
+      ...columns.slice(1),
+      { id: "label", type: "custom", valueGetter: (r: Row) => r.name } as ColumnDef<Row>,
+    ];
+    const h = await setup(remote({}, schema));
+    h.grid.setSearch("acme");
+    h.grid.flushQuery();
+    await h.settle();
+    // Only the browser knows `label`: a remote adapter cannot search it, one in memory can.
+    expect(h.grid.getSearch()?.fields).toEqual(["ref"]);
+    h.grid.setAdapter(memory({ columns: schema }));
+    expect(h.grid.getSearch()?.fields).toEqual(["ref", "label"]);
+    await h.settle();
+    expect(ids(h)).toEqual(["a", "b"]);
+  });
+
+  it("hidden, an export of the loaded rows leaves it out", async () => {
+    const h = await setup(remote(), { surface: { computedColumns: [twice, shout] } });
+    h.grid.setColumnVisibility("shout", false);
+    h.grid.setSort([{ field: "name", direction: "asc" }]);
+    await h.settle();
+    for (const scope of ["loaded", "all-filtered"] as const) {
+      const result = await h.grid.exportData({ format: "csv", scope });
+      expect(result.ok && String(result.value.content).split(/\r?\n/)[0]).toBe(
+        "name,ref,status,amount,twice",
+      );
+    }
   });
 });
