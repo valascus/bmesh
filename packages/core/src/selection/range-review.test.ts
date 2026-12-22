@@ -433,6 +433,8 @@ describe("review", () => {
     await selectRange(t.grid, "r5"); // the range shrinks; r9 was ticked before it
     await t.drain(30);
     expect(ids(t.grid).sort()).toEqual(["r1", "r5", "r9"]);
+    t.grid.toggleGroup(groupId(t.grid, "EUR")); // to have the other group in view
+    await t.drain();
     expect(toggleGroupSelection(t.grid, groupId(t.grid, "GBP"), "all").ok).toBe(true);
     expect(toggleGroupSelection(t.grid, groupId(t.grid, "GBP"), "none").ok).toBe(true);
     expect(ids(t.grid).sort()).toEqual(["r1", "r5"]);
