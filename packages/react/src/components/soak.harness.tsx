@@ -236,6 +236,7 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
   const int = (n: number): number => Math.floor(rand() * n);
   const pick = <T,>(list: readonly T[]): T => list[int(list.length)]!;
   const server = new Server(rand, config.lines);
+  server.clash = true;
   server.seed(config.rows, config.regions, config.accounts);
   const view = await mountView(config, server);
   const { api, container, run, rest } = view;

@@ -62,6 +62,8 @@ export interface ViewportControllerDeps<TRow> {
     geometry(snap: GridSnapshot<TRow>): { count: number; overrides: ReadonlyMap<number, number> };
     /** Rows can move or appear above the viewport (grouped views): keep the anchor row by id. */
     anchorsByRow?(): boolean;
+    /** The rows on screen are of an earlier query: where they went says nothing. */
+    isNewView?(): boolean;
     /** The server offsets of an index range, when child rows sit between the rows. */
     serverRange?(range: VisibleRange): VisibleRange;
     republish(): void;
@@ -263,7 +265,10 @@ export const createViewportController = <TRow>(
     if (anchor) {
       let index = movedTo ?? anchor.index;
       if (shrink && movedTo === undefined) {
-        const located = anchorId !== undefined ? deps.projection().indexOf(anchorId) : undefined;
+        const located =
+          anchorId === undefined || deps.projection().isNewView?.()
+            ? undefined
+            : deps.projection().indexOf(anchorId);
         index = located !== undefined && located < count ? located : Math.min(index, count - 1);
       }
       v.restoreAnchor(anchor, index);

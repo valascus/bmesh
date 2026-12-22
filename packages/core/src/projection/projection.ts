@@ -108,6 +108,8 @@ export interface LegacyProjection<TRow>
    * (INV-24). Not across a query change: that orders the rows anew, and the scroll position stays.
    */
   anchorsByRow(): boolean;
+  /** The rows on screen are of an earlier query. */
+  isNewView(): boolean;
   /** An index range of a flat view as server offsets, when child rows sit between the rows. */
   serverRange(range: VisibleRange): VisibleRange;
   pinnedTop(): readonly TRow[];
@@ -623,7 +625,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     settle: () => held.clear(),
     geometry: (snap) => ({ count: scrollExtent(snap), overrides: heightOverrides() }),
     anchorsByRow: () =>
-      shownKey === query.rowKey() && (query.isGrouped() || children?.active() === true),
+      !projection.isNewView() && (query.isGrouped() || children?.active() === true),
+    isNewView: () => shownKey !== query.rowKey(),
     serverRange: (range) => children?.serverRange(range, walkBlocks) ?? range,
     pinnedTop: mergedPinnedTop,
     pinnedBottom: mergedPinnedBottom,
