@@ -320,6 +320,55 @@ describe("deferred live mode", () => {
     g.grid.destroy();
   });
 
+  it("T-LV-06 rows on screen keep their values when another page repeats them", async () => {
+    const g = await openLive(400, {}, PAGED);
+    await g.scroll(28);
+    for (let i = 0; i < 15; i += 1) insert(g, `x${i}`, -1 - i);
+    for (let i = 28; i < 60; i += 1) set(g, `r${i}`, 9);
+    g.grid.setViewport({ scrollTop: 40 * ROW });
+    await g.clock.run(1_000);
+    expect(painted(g)).toEqual(Array.from({ length: VISIBLE }, (_, i) => `${40 + i}:r${40 + i}=0`));
+    void g.grid.applyPending();
+    await g.clock.run(1_000);
+    expect(live(g).stale).toBe(false);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
+  it("T-LV-06 rows on screen stay when an answer says that the list is shorter now", async () => {
+    const g = await openLive(400, {}, PAGED);
+    await g.scroll(300);
+    const before = ids(g);
+    g.server.rows = g.server.rows.slice(0, 250);
+    g.grid.setViewport({ scrollTop: 304 * ROW });
+    await g.clock.run(300);
+    g.grid.setViewport({ scrollTop: 290 * ROW });
+    await g.clock.run(1_000);
+    g.grid.setViewport({ scrollTop: 300 * ROW });
+    await g.clock.run(1_000);
+    expect(ids(g)).toEqual(before);
+    expect(live(g)).toMatchObject({ stale: true, reason: "marked" });
+    void g.grid.applyPending();
+    await g.clock.run(1_000);
+    expect(g.grid.getSnapshot().totalCount).toBe(250);
+    expect(live(g).stale).toBe(false);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
+  it("T-LV-06 an insert that a later page already showed is counted once", async () => {
+    const g = await openLive(400, {}, PAGED);
+    g.server.emit([insert(g, "new", 204.5)]);
+    await g.scroll(200);
+    expect(ids(g)).toContain("new");
+    await g.scroll(0);
+    void g.grid.applyPending();
+    await g.clock.run(1_000);
+    expect(g.grid.getSnapshot().totalCount).toBe(401);
+    expect(g.problems()).toEqual([]);
+    g.grid.destroy();
+  });
+
   it("T-LV-07 more than maxPending patches become one pending invalidate", async () => {
     const g = await openLive(100, { maxPending: 3 });
     const events: string[] = [];
