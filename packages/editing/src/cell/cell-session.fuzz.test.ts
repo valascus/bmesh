@@ -760,7 +760,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
 };
 
 /** Seeds beyond the usual ones that found a bug once. */
-const FOUND = [22057, 865, 944, 1292, 1990, 4409, 5487, 5795];
+const FOUND = [22057, 24080, 25312, 865, 944, 1292, 1990, 4409, 5487, 5795];
 
 describe("T-ED-13 random edits, answers, patches and views against a model", () => {
   for (const live of [false, true]) {

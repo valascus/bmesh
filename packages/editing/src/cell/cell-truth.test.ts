@@ -796,6 +796,22 @@ describe("patches that wait for the editor", () => {
     expect(h.api.getRow("r0")?.due).toBe("2027-02-02");
   });
 
+  it("T-ED-15 a new value of a row that waits to be inserted comes after the row", async () => {
+    const h = await mountCells({ rows: 3, live: true });
+    h.edit("r0", "amount", "9");
+    const [row] = h.server.rows.splice(2, 1);
+    const again = { ...row!, name: "again" };
+    const newest = { ...again, name: "newest" };
+    h.emit([{ kind: "row-delete", rowId: "r2", row: row!, index: 2 }]);
+    h.server.rows.push(newest);
+    h.emit([{ kind: "row-insert", rowId: "r2", row: again, index: 2 }]);
+    h.emit([{ kind: "row-update", rowId: "r2", row: newest, previousRow: again }]);
+    h.holdReads = true; // what the patches say, not what a request brings
+    h.session.cancel();
+    await h.settle();
+    expect(h.api.getRow("r2")?.name).toBe("newest");
+  });
+
   it("T-ED-15 too many of them are replaced by one refresh", async () => {
     const h = await mountCells({ rows: 6, live: true });
     h.edit("r0", "amount", "9");

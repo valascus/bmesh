@@ -563,9 +563,11 @@ export const createEditSession = <TRow>(
     const { saved, rowId, columnId } = cell;
     if (saved === undefined) return;
     const row = api.getRow(rowId);
-    // While a query loads, rows can be on screen that are not loaded any more.
+    // A row can be on screen that is not loaded (any more): it may show an older value.
     const isCovered =
-      row === undefined ? isAtRest() : cell.rules.same(valueIn(cell, row), saved.value);
+      row === undefined
+        ? !api.getSnapshot().rowIdByIndex.includes(rowId)
+        : cell.rules.same(valueIn(cell, row), saved.value);
     if (isCovered === saved.isCovered) return;
     saved.isCovered = isCovered;
     changed(rowId, columnId);
@@ -1293,7 +1295,11 @@ export const createEditSession = <TRow>(
       if (patch.kind === "row-delete" && !inserted.has(patch.rowId)) rowRemoved(patch.rowId);
       else if (rowId !== undefined && ledger.isTracked(rowId)) valueSaid(patch);
       if (isGrouped() && isKnown(patch)) continue;
-      if (!hasToWait(patch)) passed.push(patch);
+      // A new value of a row that waits to be inserted comes after the row.
+      const isBehind = waiting.some(
+        (other) => other.kind === "row-insert" && other.rowId === rowId,
+      );
+      if (!isBehind && !hasToWait(patch)) passed.push(patch);
       else if (waiting.length < MAX_WAITING_PATCHES) waiting.push(patch);
       else overflow = true;
     }
