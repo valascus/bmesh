@@ -2179,7 +2179,7 @@ export const soak = async (
 
   /** What the app and the user do that may change rows on screen; anything else must not. */
   const asks = new Set(
-    "toggle toggleTwice expandAll collapseAll sort filter groupBy revalidate reset invalidate stopStart adapter retry detail lines linesTwice linesRetry linesInvalidate applyPending liveMode rangeFar restore groupOrder corrupt save pushFiltered".split(
+    "toggle toggleTwice expandAll collapseAll sort filter groupBy revalidate reset invalidate stopStart adapter retry detail lines linesTwice linesRetry linesInvalidate applyPending liveMode rangeFar restore groupOrder corrupt save".split(
       " ",
     ),
   );
