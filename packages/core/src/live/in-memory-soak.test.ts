@@ -127,6 +127,8 @@ const run = async (view: View, seed: number, steps: number): Promise<string | un
 
   await rest();
   compare("at first");
+  /** Nothing was on its way before this step, nor about to be asked for. */
+  let rested = true;
   for (let step = 0; step < steps && failure === undefined; step += 1) {
     const what = rand();
     let name = "scroll";
@@ -140,7 +142,7 @@ const run = async (view: View, seed: number, steps: number): Promise<string | un
       const done = grid.applyPending();
       if (!grid.getSnapshot().live!.stale) {
         adopt();
-        if (open === 0) compare(`step ${step} at once`);
+        if (rested) compare(`step ${step} at once`);
       }
       if (rand() < 0.3) {
         // In place: what comes right after it waits again.
@@ -161,7 +163,8 @@ const run = async (view: View, seed: number, steps: number): Promise<string | un
       if (grid.getSnapshot().live!.stale) failure ??= "refresh: still stale";
       adopt();
     }
-    if (rand() < 0.7) {
+    rested = rand() < 0.7;
+    if (rested) {
       await rest();
       if (!grid.getSnapshot().live!.stale) adopt();
       compare(`step ${step} ${name}`);
