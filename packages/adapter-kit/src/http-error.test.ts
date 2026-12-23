@@ -64,4 +64,12 @@ describe("mapHttpError", () => {
     expect(error.message).not.toContain("at Orders.Read()");
     expect(error.message.length).toBeLessThanOrEqual(1_000);
   });
+
+  it("cuts a message between letters, at 300 characters, and says that it did", () => {
+    const said = (message: string) => mapHttpError({ status: 400 }, { error: { message } }).message;
+    expect(said("Too many\r\n   at Orders.Read()")).toBe("Too many");
+    expect(said("x".repeat(300))).toBe("x".repeat(300));
+    expect(said("😀".repeat(400))).toBe(`${"😀".repeat(299)}…`);
+    expect(said(" \n ")).toBe("Request failed with HTTP 400.");
+  });
 });

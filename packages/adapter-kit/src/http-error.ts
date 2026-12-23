@@ -17,6 +17,18 @@ export const errorOf = (
   meta: { status?: number; code?: string; retryable: boolean },
 ): GridError => ({ ...gridError(kind, message, cause), ...meta });
 
+const MAX_MESSAGE = 300;
+
+/**
+ * @internal The words for the user: the first line, 300 characters at most. A server can answer with a stack
+ * trace; all of it is in the `cause` of the error.
+ */
+export const shortText = (text: string): string => {
+  const [line = ""] = text.trim().split(/\s*[\r\n]/);
+  const letters = Array.from(line);
+  return letters.length > MAX_MESSAGE ? `${letters.slice(0, MAX_MESSAGE - 1).join("")}…` : line;
+};
+
 /** What the server says itself, in the ABP form: `{ error: { code, message } }`. */
 const readServerWords = (body: unknown): { code?: string; message?: string } => {
   const error = isRecord(body) ? body["error"] : undefined;
@@ -24,7 +36,9 @@ const readServerWords = (body: unknown): { code?: string; message?: string } => 
   const { code, message } = error;
   return {
     ...(typeof code === "string" && code !== "" ? { code } : {}),
-    ...(typeof message === "string" && message !== "" ? { message } : {}),
+    ...(typeof message === "string" && message.trim() !== ""
+      ? { message: shortText(message) }
+      : {}),
   };
 };
 
@@ -42,7 +56,8 @@ const kindOf = (status: number): GridError["kind"] => {
  * Map an HTTP failure to a {@link GridError} with its `status`: 401 `auth` (the session ended), 403
  * `forbidden` (a right is missing), 404 `not-found`, 400 and 422 `validation` (a value was refused), 408, 429
  * and 5xx `network` (`retryable`), other 4xx `adapter`, anything else `unknown`. Message and `code` are
- * those of the server when the body has them as `{ error: { code, message } }`.
+ * those of the server when the body has them as `{ error: { code, message } }`; the message is cut to its
+ * first line and 300 characters, and the whole body is the `cause`.
  */
 export const mapHttpError = (
   { status, statusText }: HttpErrorResponse,

@@ -1,5 +1,5 @@
 import type { GridError } from "@bmesh/core";
-import { errorOf, isRecord, mapServerHttpError } from "../http-error";
+import { errorOf, isRecord, mapServerHttpError, shortText } from "../http-error";
 import type { GridTransport, GridTransportRequest, GridTransportResponse } from "./grid-transport";
 
 export interface FetchTransportNormalizeContext {
@@ -41,8 +41,8 @@ const defaultNormalizeError = (cause: unknown, ctx: FetchTransportNormalizeConte
   if (isRecord(cause) && typeof cause["status"] === "number") {
     return mapServerHttpError(cause["status"], cause["body"] ?? cause["data"], cause);
   }
-  const msg = cause instanceof Error && cause.message ? cause.message : "Network request failed.";
-  return errorOf("network", msg, cause, { retryable: true });
+  const words = cause instanceof Error ? shortText(cause.message) : "";
+  return errorOf("network", words || "Network request failed.", cause, { retryable: true });
 };
 
 /** Resolves after `ms`, or early (false) when `signal` aborts. Always clears its timer. */
