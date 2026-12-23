@@ -391,7 +391,7 @@ const create = <TRow>(
       for (const [rowId, at] of own) if (at <= since) own.delete(rowId);
     }
     version += 1;
-    leaving = new Set([...going, ...apart.keys()]);
+    leaving = new Set([...crossing, ...apart.keys()]);
     show();
   };
   /** What is edited or saved is drawn where it is, whatever is read. */

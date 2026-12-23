@@ -1089,9 +1089,11 @@ export const createEditSession = <TRow>(
       if (options.afterEdit === "move") needsMove ||= !channel.isLive();
       else {
         held.set(rowId, flight.sentAt);
+        // The field that was saved counts always: what is known of a row that is not loaded can be old.
+        const previousRow = field === undefined ? base : { ...base, [field]: undefined };
         mayHaveMoved(
           isTold
-            ? { kind: "row-update", rowId, row: { ...base, ...said }, previousRow: base }
+            ? { kind: "row-update", rowId, row: { ...base, ...said }, previousRow }
             : savedPatch(cell, value),
         );
       }

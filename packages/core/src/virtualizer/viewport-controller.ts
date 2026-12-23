@@ -251,8 +251,8 @@ export const createViewportController = <TRow>(
         rowIdByIndex.findIndex((_, i) => {
           by = shiftOf(i);
           // The view does not follow a row that went elsewhere by itself: it went further than the one
-          // behind it. By one place nobody can tell which of the two went.
-          return !isNaN(by) && !(Math.abs(by) > 1 + Math.abs(by && shiftOf(i + 1)));
+          // behind it. By a place or two nobody can tell which of them went.
+          return !isNaN(by) && !(Math.abs(by) > 2 + Math.abs(by && shiftOf(i + 1)));
         });
       // After a scroll upwards the published rows can start below the top of the screen, or below all of it.
       if (by && old + by < count && rowsStartIndex <= v.window(0).lastVisibleIndex) {
