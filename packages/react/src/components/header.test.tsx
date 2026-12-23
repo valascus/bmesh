@@ -234,6 +234,28 @@ describe("<Header>", () => {
     expect(secondApi.setColumnWidth).not.toHaveBeenCalled();
   });
 
+  it("T-I18N-01 says a refused drop in the words of the grid, and nothing for a press", () => {
+    const words = "Hier nicht möglich";
+    const dragApi = makeApi([], {
+      ...snapshot,
+      messages: { "bmesh.header.dropRefused": words },
+    });
+    const onAnnounce = vi.fn();
+    render(
+      <BMeshProvider value={{ api: dragApi, customRenderers: {} } as never}>
+        <Header<Row> onAnnounce={onAnnounce} />
+      </BMeshProvider>,
+    );
+    const header = screen.getByText("amount").closest('[role="columnheader"]')!;
+    fireEvent.pointerDown(header, { clientX: 140, pointerId: 1 });
+    fireEvent.pointerUp(window, { clientX: 141, pointerId: 1 });
+    expect(onAnnounce).not.toHaveBeenCalled();
+    fireEvent.pointerDown(header, { clientX: 140, pointerId: 1 });
+    fireEvent.pointerUp(window, { clientX: 9000, pointerId: 1 });
+    expect(onAnnounce.mock.calls).toEqual([[words]]);
+    expect(dragApi.setColumnOrder).not.toHaveBeenCalled();
+  });
+
   it("suppresses the trailing sort click after a drag even when the click is delayed", () => {
     vi.useFakeTimers();
     const dragSnapshot: GridSnapshot<Row> = {

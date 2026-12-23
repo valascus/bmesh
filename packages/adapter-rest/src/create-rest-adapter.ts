@@ -1,8 +1,14 @@
 import {
+  assertDeclaredParts,
   buildGroupRows,
   composeSignals,
   createCallbackAdapter,
   mapHttpError,
+  mapRequestError,
+  paramsOf,
+  releaseSignal,
+  resolveCapabilities,
+  UnsupportedQueryError,
   type CallbackCapabilitiesInput,
 } from "@bmesh/adapter-kit";
 import {
@@ -32,6 +38,10 @@ export interface RestAdapterConfig<TRow> {
   fetch?: typeof globalThis.fetch;
   headers?: () => Record<string, string> | Promise<Record<string, string>>;
   encodeFilter?: (filter: FilterExpr<TRow>) => unknown;
+  /** What the body says for a search. Default: as it is, with `capabilities.search`. */
+  encodeSearch?: PlanRequestContext<TRow>["encodeSearch"];
+  /** What the body says for the `params` of a query. Without it a query with params is refused. */
+  encodeParams?: PlanRequestContext<TRow>["encodeParams"];
   planRequest?: (query: Query<TRow>, ctx: PlanRequestContext<TRow>) => RequestPlan;
   mapResponse?: (raw: unknown, query: Query<TRow>) => ReturnType<typeof defaultMapResponse<TRow>>;
   timeoutMs?: number;
@@ -46,7 +56,9 @@ const toResponse = <TRow>(
     groupCount?: number;
     nextCursor?: string;
     prevCursor?: string;
+    aggregates?: NonNullable<RestResponseEnvelope<TRow>["aggregates"]>;
   } = {};
+  if (envelope.aggregates && query.aggregations?.length) base.aggregates = envelope.aggregates;
   if (typeof envelope.totalCount === "number") base.totalCount = envelope.totalCount;
   if (envelope.nextCursor) base.nextCursor = envelope.nextCursor;
   if (envelope.prevCursor) base.prevCursor = envelope.prevCursor;
@@ -68,7 +80,7 @@ const toResponse = <TRow>(
  * a `Query` into a {@link RequestPlan} (POST a serialized query to `config.url`),
  * calls `fetch`, maps non-OK HTTP statuses to typed `GridError`s, and normalizes
  * the JSON body through `mapResponse` + the kit's group-tree reconstruction.
- * Every seam (`encodeFilter`, `planRequest`, `mapResponse`, `fetch`, `headers`,
+ * Every seam (`encodeFilter`, `encodeSearch`, `encodeParams`, `planRequest`, `mapResponse`, `fetch`, `headers`,
  * `mode`, `timeoutMs`) is overridable.
  */
 export const createRestAdapter = <TRow>(config: RestAdapterConfig<TRow>): Adapter<TRow> => {
@@ -82,48 +94,77 @@ export const createRestAdapter = <TRow>(config: RestAdapterConfig<TRow>): Adapte
     pagination: config.mode ?? config.capabilities?.pagination ?? "offset",
   };
 
+  const declared = resolveCapabilities(capabilities);
+  const planContext: PlanRequestContext<TRow> = {
+    url: config.url,
+    encodeFilter,
+    ...(config.encodeSearch ? { encodeSearch: config.encodeSearch } : {}),
+    ...(config.encodeParams ? { encodeParams: config.encodeParams } : {}),
+  };
+
   return createCallbackAdapter<TRow>({
     columns: config.columns,
     capabilities,
     getRows: async (query, ctx) => {
-      const requestPlan = plan(query, { url: config.url, encodeFilter });
+      let requestPlan: RequestPlan;
+      try {
+        // Never left out in silence (INV-5). A `planRequest` of the app gets the whole query.
+        if (!config.planRequest) {
+          assertDeclaredParts(query, declared);
+          if (paramsOf(query) !== undefined && !config.encodeParams) {
+            throw new UnsupportedQueryError(
+              "This adapter has no `encodeParams`: the params cannot be sent.",
+              query.params,
+            );
+          }
+        }
+        requestPlan = plan(query, planContext);
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : "The query cannot be sent.";
+        return err(gridError("validation", message, cause));
+      }
       const resolvedHeaders = config.headers ? await config.headers() : {};
       const headers = { ...resolvedHeaders, ...requestPlan.headers };
       const signal = composeSignals([ctx.signal], config.timeoutMs);
 
-      let httpResponse: Response;
-      try {
-        const init: RequestInit = { method: requestPlan.method, headers };
-        if (requestPlan.body !== undefined) init.body = requestPlan.body;
-        if (signal) init.signal = signal;
-        httpResponse = await fetchImpl(new Request(requestPlan.url, init));
-      } catch (cause) {
-        if (ctx.signal?.aborted) {
-          return err(gridError("aborted", "The query was aborted."));
-        }
-        return err(gridError("network", "REST request failed.", cause));
-      }
-
-      if (!httpResponse.ok) {
-        let body: unknown;
-        try {
-          body = await httpResponse.json();
-        } catch {
-          body = undefined;
-        }
-        return err(
-          mapHttpError({ status: httpResponse.status, statusText: httpResponse.statusText }, body),
-        );
-      }
-
+      const signals = { caller: ctx.signal, signal };
       let raw: unknown;
       try {
-        raw = (await httpResponse.json()) as unknown;
-      } catch (cause) {
-        if (ctx.signal?.aborted) {
-          return err(gridError("aborted", "The query was aborted."));
+        let httpResponse: Response;
+        try {
+          const init: RequestInit = { method: requestPlan.method, headers };
+          if (requestPlan.body !== undefined) init.body = requestPlan.body;
+          if (signal) init.signal = signal;
+          httpResponse = await fetchImpl(new Request(requestPlan.url, init));
+        } catch (cause) {
+          return err(mapRequestError(cause, signals));
         }
-        return err(gridError("adapter", "REST response body was not valid JSON.", cause));
+
+        if (!httpResponse.ok) {
+          let body: unknown;
+          try {
+            body = await httpResponse.json();
+          } catch {
+            // The status is known: what is missing is only what the server says about it.
+            if (ctx.signal?.aborted) return err(mapRequestError(undefined, signals));
+            body = undefined;
+          }
+          return err(
+            mapHttpError(
+              { status: httpResponse.status, statusText: httpResponse.statusText },
+              body,
+            ),
+          );
+        }
+
+        try {
+          raw = (await httpResponse.json()) as unknown;
+        } catch (cause) {
+          if (signal?.aborted) return err(mapRequestError(cause, signals));
+          return err(gridError("adapter", "REST response body was not valid JSON.", cause));
+        }
+      } finally {
+        releaseSignal(signal);
       }
       const mapped = mapResponse(raw, query);
       if (!mapped.ok) {

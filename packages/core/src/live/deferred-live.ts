@@ -43,7 +43,7 @@ import type {
   WaitingPatch,
 } from "./live-model";
 import { isSaved } from "./live-controller";
-import type { ValuePatch } from "./names-field";
+import { isValuePatch, rowAfter, type ValuePatch } from "./names-field";
 import type { LivePatch } from "./patch";
 import { outOfOrder } from "./structural-steps";
 import {
@@ -83,6 +83,8 @@ interface Waiting<TRow> {
   log: LoggedChange<TRow>[];
   /** Deleted rows: they leave the selection when the list without them is on screen. */
   readonly gone: Set<string>;
+  /** Rows that got another id, by the old one: for the selection the old row is gone as well. */
+  readonly renamed: Map<string, string>;
   /** The rows have to be read again to show what changed. */
   reread: "invalidate" | "marked" | undefined;
   since: number | undefined;
@@ -91,6 +93,7 @@ const nothing = <TRow>(): Waiting<TRow> => ({
   values: new Map(),
   log: [],
   gone: new Set(),
+  renamed: new Map(),
   reread: undefined,
   since: undefined,
 });
@@ -106,7 +109,10 @@ const countIn = ({ values, log, reread }: Pick<Waiting<unknown>, "reread"> & Siz
 const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): DeferredLive<TRow> => {
   const { ctx, fetch, groupTree, live, query, selection, store } = deps;
   /** The api without the option, from {@link DeferredLive.extend} on. */
-  let base: Pick<GridApi<TRow>, "clearHighlight" | "getLoadedRows" | "highlight" | "setCellRanges">;
+  let base: Pick<
+    GridApi<TRow>,
+    "clearHighlight" | "getLoadedRows" | "getRow" | "highlight" | "setCellRanges"
+  >;
   const { getRowId } = ctx;
   const { changedHighlight = DEFAULT_HIGHLIGHT, maxPending = 5_000 } = options;
   const tasks = createTaskScope(ctx.scheduler);
@@ -125,7 +131,16 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   let frame = 0;
   /** The rows are being read as a newer list, because the user scrolled past the loaded ones. */
   let newer = false;
+  /**
+   * The grid did that by itself already. An adapter can give up the same page every time, and neither
+   * that nor its answer is a new reason. What the user does is one (a scroll, another size, a group that
+   * opens or closes), and so is another list: an insert, a delete or a move that comes since, an apply,
+   * a refresh. An invalidate is none: with it an adapter also says that it gives a page up.
+   */
+  let hasReadNewer = false;
   let failed = false;
+  /** The adapter gave a page of what is being read up, for no reason of the grid. */
+  let givenUp: GridError | undefined;
   /** An apply moved blocks, and their pages are read again: a row that one gives up is in another. */
   let confirming = false;
   /** Another query, or a start: it is read once nothing is on its way any more. */
@@ -140,6 +155,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   /** What the pages of the refresh told: they have to be of one state of the server. */
   let told: {
     readonly scope: string;
+    readonly block: number | null | undefined;
     /** A page that was dropped before it landed tells nothing. */
     readonly signal: AbortSignal;
     readonly count: number | undefined;
@@ -230,6 +246,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   // ─── What waits ──────────────────────────────────────────────────────────────
   const wait = (patch: LivePatch<TRow>, issued = stamp(), to = waiting): void => {
     if (isPositional(patch)) {
+      hasReadNewer = false;
       if (to === waiting && !taken && !query.isGrouped() && !follows(patch)) certain = false;
       if (patch.kind === "row-delete") to.gone.add(patch.rowId);
       if (patch.kind === "row-insert") to.gone.delete(patch.rowId);
@@ -295,8 +312,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     for (const { patch } of waiting.values.values()) live.notePatch(patch);
   };
   /** The rows that these changes deleted are not in the list any more. */
-  const forget = ({ gone }: Waiting<TRow>): void => {
-    for (const rowId of gone) {
+  const forget = ({ gone, renamed }: Waiting<TRow>): void => {
+    for (const rowId of [...gone, ...renamed.keys()]) {
       if (waiting.gone.has(rowId)) continue;
       selection.pruneDeleted(rowId);
       live.forgetRow(rowId);
@@ -307,6 +324,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     for (const { patch, issued } of after.values.values()) wait(patch, issued, before);
     before.log.push(...after.log);
     for (const rowId of after.gone) before.gone.add(rowId);
+    for (const [rowId, id] of after.renamed) before.renamed.set(rowId, id);
     if (before.reread !== "invalidate") before.reread = after.reread ?? before.reread;
     before.since ??= after.since;
     return before;
@@ -319,10 +337,12 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     waiting = nothing();
     frame += 1;
     certain = true;
+    givenUp = undefined;
     failed = newer = bandsHeld = opening = torn = false;
     told = [];
     cap = undefined;
     hidden = 0;
+    hasReadNewer = false;
     return taken;
   };
   /** What was being read did not come: it waits again, and the next try reads all of it. */
@@ -458,10 +478,9 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         (waiting.log.length > 0 || waiting.reread === "invalidate")
       ) {
         // The answer has these changes, and there is no list to keep.
-        forget(waiting);
-        waiting.reread = undefined;
-        waiting.log = [];
-        waiting.gone.clear();
+        const was = waiting;
+        waiting = { ...nothing(), values: was.values, since: was.since };
+        forget(was);
         certain = true;
         clearedAt = stamp();
         publish();
@@ -495,6 +514,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     let asked = range;
     const ask = async (of: Range): Promise<GetRowsResult<TRow>> => whole(await askRest(of), of);
     const finishPage = async (answer: GetRowsResult<TRow>): Promise<GetRowsResult<TRow>> => {
+      if (!answer.ok && !isOver()) givenUp = answer.error;
       if (!answer.ok || isOver()) return answer;
       const again = async (): Promise<GetRowsResult<TRow>> => {
         tries += 1;
@@ -609,7 +629,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
                 ((exactly && page.count !== total) ||
                   ids.some((id) => (page.places.get(id) ?? places.get(id)) !== places.get(id))),
             ));
-        told.push({ scope, signal, count: total, places });
+        told.push({ scope, block: init.block, signal, count: total, places });
       } else {
         // Loaded rows show once, and none of them is past the end.
         const blocks = blocksNow();
@@ -674,7 +694,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         ? isBlank(w.firstIndex, w.lastIndex)
         : isBlank(w.firstVisibleIndex, w.lastVisibleIndex)
     ) {
-      readNewer();
+      readNewerOnce();
     }
     return true;
   };
@@ -709,8 +729,20 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   };
   const readNewer = (): void => {
     take();
-    newer = true;
+    newer = hasReadNewer = true;
     reread({ kind: "invalidate", source: "row", detail: "newer-list" });
+  };
+  const readNewerOnce = (): void => {
+    if (!hasReadNewer) readNewer();
+  };
+  const { demand, expansionChanged } = fetch;
+  fetch.demand = (reason, isAct) => {
+    if (isAct) hasReadNewer = false;
+    demand(reason, isAct);
+  };
+  fetch.expansionChanged = (kind) => {
+    hasReadNewer = false;
+    expansionChanged(kind);
   };
 
   // ─── Applying ────────────────────────────────────────────────────────────────
@@ -754,7 +786,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const hasError = fetchError() !== undefined;
     if (!stateNow().stale && !hasError) return Promise.resolve(ok({ changedRowIds: [] }));
     const before = new Map(base.getLoadedRows().map((row) => [getRowId(row), row]));
-    const added = new Set<string>();
+    const added = new Set(waiting.renamed.values());
     const moved = new Set<string>();
     for (const { patch } of waiting.log) {
       if (patch.kind !== "row-delete") {
@@ -837,21 +869,46 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   /** How often in a row a refresh was read again because its pages were of different moments. */
   let mended = 0;
   /**
-   * Detail rows shift the places of the rows, so a plan can take a gap on screen for overscan: a list
-   * that is not certain any more, and has one, is read again as a newer one.
+   * The row at `index` of a flat view is there only as a refresh left it behind: it is of an older list.
+   * What stands between the rows only moves them down, so a row above its own place is one that is kept
+   * on top.
+   */
+  const isLeftBehind = (rowId: string, index: number): boolean => {
+    const copies = fetch.blockCache
+      .locate(rowId)
+      .filter(({ block }) => block.key.queryKey === fetch.blockCache.currentKey());
+    return (
+      copies.length > 0 &&
+      copies.every(
+        ({ block, index: at }) =>
+          block.state === "stale" && !isOwn(block) && block.start + at <= index,
+      )
+    );
+  };
+  /**
+   * Detail rows shift the places of the rows, so a plan can take a gap on screen for overscan. And the
+   * page that the user scrolled to can be given up (an outdated cursor): what a refresh left there is
+   * a gap too. A list that is not certain any more, and has one, is read again as a newer one.
    */
   const fillGap = (): void => {
     if (certain || failed || isAsking()) return;
     const { rows, rowsStartIndex, viewport } = store.getSnapshot();
     const first = Math.floor(viewport.scrollTop / viewport.rowHeight) - rowsStartIndex;
     const last = first + Math.ceil(viewport.containerHeight / viewport.rowHeight);
-    const onScreen = rows.slice(Math.max(0, first), last);
+    const from = Math.max(0, first);
+    const onScreen = rows.slice(from, last);
+    const grouped = query.isGrouped();
     // Nothing at all, although the list has rows: the page was given up (an outdated cursor).
-    const size = query.isGrouped() ? sizeOf("root") : fetch.totals().known;
+    const size = grouped ? sizeOf("root") : fetch.totals().known;
     const hasGap =
       (onScreen.length === 0 && size !== 0) ||
-      onScreen.some((row) => row.kind === "placeholder" && row.state === "loading");
-    if (hasGap) readNewer();
+      onScreen.some((row, i) =>
+        row.kind === "placeholder"
+          ? row.state === "loading"
+          : !grouped && isLeftBehind(row.rowId, rowsStartIndex + from + i),
+      ) ||
+      (grouped && isBlank(rowsStartIndex + from, rowsStartIndex + from + onScreen.length - 1));
+    if (hasGap) readNewerOnce();
   };
   const settled = (): void => {
     if (!isAsking()) confirming = false;
@@ -859,11 +916,23 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       if (mode === "defer") fillGap();
       return;
     }
-    const error = fetchError();
+    let error = fetchError();
     // While the rows are asked for the error can be the one from before.
     if ((opening || error) && isAsking()) return;
-    // Scrolled away before any of it landed: it goes on with the pages that are on screen now.
-    if (!error && isUntold()) return;
+    // Scrolled away before any of it landed: it goes on with the pages that are on screen now. One that
+    // was answered can still wait for the page next to it.
+    const cache = blocksNow();
+    const queryKey = cache.currentKey()!;
+    const isOut = ({ signal, scope, block }: (typeof told)[number]): boolean =>
+      signal.aborted ||
+      cache.get({ queryKey, scope: scope as BlockScope, blockIndex: block ?? -1 })?.state ===
+        "loading";
+    if (!error && told.every(isOut)) {
+      // Or nothing will come any more: an apply that somebody waits for has failed.
+      if (!running || isAsking()) return;
+      error = givenUp;
+      if (!error) return;
+    }
     const was = taken;
     if (error) {
       giveBack(was);
@@ -960,6 +1029,13 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   const applyAnyway = (): void => {
     if (mode === "apply" && !taken) void applyPending();
   };
+  /** The other id that this value gives to its row. */
+  const idAfter = (patch: LivePatch<TRow>): string | undefined => {
+    if (!isValuePatch(patch)) return undefined;
+    const row = rowAfter(patch, base.getRow(patch.rowId));
+    const id = row && getRowId(row);
+    return id === patch.rowId ? undefined : id;
+  };
   /** Takes what the adapter pushed. */
   const takeIn = (list: readonly LivePatch<TRow>[]): void => {
     if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
@@ -972,6 +1048,12 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     }
     for (const patch of list) {
       selection.announced(patch, true);
+      const id = idAfter(patch);
+      if (id !== undefined) {
+        // Another row, and nothing in the log says so: the rows are read again to show it.
+        waiting.renamed.set((patch as ValuePatch<TRow>).rowId, id);
+        certain = false;
+      }
       wait(patch);
     }
     const all = countIn(waiting);
@@ -1097,6 +1179,10 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     doubtsRow: (rowId) =>
       waitsFor((patch) => !patch || ("rowId" in patch && patch.rowId === rowId)),
     doubtsCount: (rows) =>
+      // A row with a new id is another one for the selection, but the count is of the list on screen.
+      [waiting, taken].some((of) =>
+        [...(of?.renamed.keys() ?? [])].some((rowId) => !rows || rows.has(rowId)),
+      ) ||
       waitsFor((patch) =>
         rows
           ? patch?.kind === "row-delete" && rows.has(patch.rowId)

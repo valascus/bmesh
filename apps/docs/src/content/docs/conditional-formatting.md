@@ -56,6 +56,17 @@ const Accounts = () => {
 A function of a cell gets `(value, row, context)`; `value` is the raw value of the cell, not its text. A
 function of a row gets `(row, context)`. The context is a `FormatContext`: `locale`, `messages` and `now()`.
 
+The types of `@bmesh/core`, if you keep rules in a file of their own:
+
+| Cells                                   | Rows                                  |
+| --------------------------------------- | ------------------------------------- |
+| `CellFormatConfig` (all three)          | `RowFormatConfig` (all three)         |
+| `CellClassNameConfig`, `CellClassRules` | `RowClassNameConfig`, `RowClassRules` |
+| `CellStyleConfig` of `CellStyleObject`  | `RowStyleConfig`                      |
+
+A renderer of your own writes a value as the grid does with
+`defaultFormatValue(value, row, column, context)`.
+
 ## When the rules are asked
 
 A cell or a row with rules asks them again when its row changes (a live patch, a saved edit), and when the

@@ -39,3 +39,8 @@ loaded, and after a select-all. It offers "Select all 1000" ("~1000" for an appr
 matching rows" without one), or "Clear selection" when every row is selected. A banner of your own reads
 `visible`, `isAllMatching`, `canSelectAll`, `selectAllLabel`, `selectedCount`, `selectAll()` and `clear()` of
 the `SelectionBannerContext`.
+
+The banner of `@bmesh/base-ui` takes the context as `context` (`BMeshSelectAllBannerProps`). The hook returns a
+`SelectionBannerContext`; its texts and count are a `SelectionBannerCopy` (`selectAllLabel`, `selectedCount`,
+`selectedCountPrecision`). `cannotSelectAllReason` says why `canSelectAll` is false. It is for developers and is
+not translated.

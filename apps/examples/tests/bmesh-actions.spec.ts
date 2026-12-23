@@ -107,6 +107,42 @@ test("cancelling a requiresConfirm action does not run it", async ({ page }) => 
   expect(messages.some((m) => /Escalating account/i.test(m))).toBe(false);
 });
 
+test("a requiresConfirm bulk action asks, says how many rows, and runs only after confirming", async ({
+  page,
+}) => {
+  await page.goto("/?example=actions");
+  const messages: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "info") messages.push(msg.text());
+  });
+  const rows = page.locator("[data-bmesh-row-id]");
+  await rows.nth(0).locator('[role="gridcell"]').first().click();
+  await rows
+    .nth(1)
+    .locator('[role="gridcell"]')
+    .first()
+    .click({ modifiers: ["ControlOrMeta"] });
+  const archive = page.locator('[data-bmesh-action-id="archive"]');
+  const dialog = page.locator("[data-bmesh-confirm-dialog]");
+
+  await archive.click();
+  await expect(dialog).toContainText("Archive: 2 rows selected");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(archive).toBeFocused();
+  expect(messages.filter((text) => text.startsWith("Archiving"))).toEqual([]);
+
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  const results = await new AxeBuilder({ page }).include("[data-bmesh-confirm-dialog]").analyze();
+  expect(results.violations).toEqual([]);
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(dialog).toBeHidden();
+  await expect
+    .poll(() => messages.filter((text) => text.startsWith("Archiving")))
+    .toEqual(["Archiving 2 rows"]);
+});
+
 test("right-clicking a header does not show an empty bmesh context menu (native menu fallback)", async ({
   page,
 }) => {

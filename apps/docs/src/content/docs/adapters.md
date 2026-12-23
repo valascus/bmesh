@@ -63,12 +63,56 @@ const adapter = createRestAdapter<Row>({
 
 - A page without filter, grouping and sums is a `GET` with `skip`, `take` and `sort` (JSON) in the URL.
   Anything else is a `POST` with a JSON body: `skip` and `take` (or `range` for cursors), `filter`, `sort`,
-  `groupBy` and `aggregations`. The search and `params` of a query are not sent.
+  `groupBy` and `aggregations`.
+- **Search.** With `capabilities: { search: { fields: "any" } }` the body has `search`: `text`, `fields` and `mode`, or
+  what `encodeSearch` makes of them. Without it the grid sends a search as a filter (`contains`), and refuses one when
+  the adapter has no such filter.
+- **Params.** The body has `params` as `encodeParams` maps them: `encodeParams: (params) => params` sends them as they
+  are. Without it a query with `params` gives a `validation` error, and nothing is requested.
 - The answer is `{ rows, totalCount? }`, or `{ groups, groupCount?, totalCount? }` for a grouped query, with
   `nextCursor` and `prevCursor` for cursor pages (`mode: "cursor"`).
-- `RestAdapterConfig` can replace each step: `planRequest`, `encodeFilter`, `mapResponse`, `fetch`. It also takes
-  `timeoutMs`.
-- A status that is not a success and a failed request are errors of the result.
+- `RestAdapterConfig` can replace each step: `planRequest`, `encodeFilter`, `mapResponse`, `fetch`. A
+  `planRequest` of your own gets the whole query, with the search and the params: nothing is refused for it then. The default plan that it may
+  call leaves `params` out unless `encodeParams` is set, so a plan of your own can add them to the URL.
+- A status that is not a success and a failed request are errors of the result. After `timeoutMs` it is a `timeout`
+  error with `retryable: true`; an abort is `aborted`.
+
+To change a step of the REST adapter and keep the rest, call the default from yours. `planRequest` gets a
+`PlanRequestContext` (`url`, `encodeFilter`) and returns a `RequestPlan` (`method`, `url`, `headers`, `body`).
+`defaultEncodeFilter` sends the filter as it is. `defaultMapResponse(raw, query)` reads the answer into a
+`RestResponseEnvelope` (`rows` or `groups`, the counts and cursors, and `aggregates`: the sums over all rows).
+
+`flattenFilterParams(filter)` turns a filter into parameters such as `filter.status.eq=open`, for a server that reads
+no body. It takes one condition, or an `and` of them, and joins a list with commas; `eq null` is sent as
+`isNull`. For anything else it throws an
+`UnsupportedQueryError`: `or`, `not`, `false`, `id-in`, `null` in a comparison such as `gt`, a comma within a list, and two conditions
+with the same field and operator. Thrown in a `planRequest` or `encodeFilter`, it is the `validation` error of the
+answer, and nothing is requested.
+
+## What an adapter cannot send
+
+A part of a query that an adapter cannot send is refused before the request, with a `validation` error. Left out, a
+filter would give more rows than the user asked for.
+
+| Part of the query                         | REST, without a `planRequest` of your own        | DevExtreme                            |
+| ----------------------------------------- | ------------------------------------------------ | ------------------------------------- |
+| `and`, `or`, `not`                        | sent                                             | sent                                  |
+| `false`, `id-in`                          | sent                                             | refused                               |
+| `between`, `in`, `notIn`                  | sent                                             | refused, and not offered              |
+| `null` as a value                         | sent                                             | sent                                  |
+| `undefined`, `NaN`, a `bigint` as a value | refused                                          | refused                               |
+| a second sort                             | sent with `sorting.multi`                        | sent with `sorting.multi`             |
+| `nulls: "first"` of a sort                | sent, but not with `sorting.nulls: "db-default"` | refused                               |
+| the direction of a group                  | sent                                             | sent                                  |
+| sums by a dimension (`by`)                | sent with `aggregations.byDimension`             | refused, and not offered              |
+| a search                                  | sent with `search`                               | sent with `search` and `encodeSearch` |
+| `params`                                  | sent with `encodeParams`                         | sent with `encodeParams`              |
+| computed columns                          | sent with `computedColumns`                      | refused, and not offered              |
+
+`sent with` names the capability that has to be declared; without it the part is refused. For an adapter of your own,
+`@bmesh/adapter-kit` has `assertDeclaredParts(query, capabilities)` for the last rows of the table and
+`assertJsonFilter(filter)` for values that JSON would lose. Both throw an `UnsupportedQueryError`; throw it as well for
+what your server cannot do, and answer with `gridError("validation", message)`.
 
 ## DevExtreme DataSourceLoader
 
@@ -91,6 +135,120 @@ const adapter = createDataSourceLoaderAdapter<Row>({
 The query becomes `LoadOptions`; the store posts them as JSON and reads the `LoadResultObject`. A
 `DataSourceLoaderStore` of your own replaces the HTTP one. A filter that cannot be said in this form is a
 `validation` error, never left out.
+
+Load options have no place for a search or `params`. `encodeSearch` and `encodeParams` of the config
+(`DataSourceLoaderAdapterConfig`) say which fields your server takes for them; the result (`LoadOptionsAddition`) is
+added to the load options. Without `encodeSearch` the grid sends a search as a filter, also when
+`capabilities.search` is declared. Without `encodeParams` a query with `params` gives a `validation` error.
+
+```ts
+import {
+  createDataSourceLoaderAdapter,
+  createHttpDataSourceLoaderStore,
+} from "@bmesh/adapter-devextreme-datasource-loader";
+
+const adapter = createDataSourceLoaderAdapter<Row>({
+  store: createHttpDataSourceLoaderStore({ url: "/api/items/load" }),
+  columns,
+  capabilities: { search: { fields: "any" } },
+  encodeSearch: ({ text, fields }) => ({ searchValue: text, searchExpr: fields }),
+  encodeParams: (params) => ({ userData: params }),
+});
+```
+
+The adapter declares `sorting.nulls: "db-default"`: load options cannot say where nulls go. Declare `"last"` if your
+server puts them there. The sums over all rows (`totalSummary`) come with a flat and with a grouped answer.
+
+After `timeoutMs`, of the adapter or of the HTTP store, the answer is a `timeout` error with `retryable: true`.
+
+The config is a `DataSourceLoaderAdapterConfig`: `store`, `columns`, `capabilities` and `timeoutMs`. The HTTP
+store takes `HttpDataSourceLoaderStoreOptions`: `url`, `fetch`, `headers` and `timeoutMs`. It throws a
+`DataSourceLoaderHttpError` (`status`, `body`) for a status that is not a success; a store of your own can do
+the same, and the adapter then maps the status.
+
+A store of your own that does not speak JSON over HTTP can use the two translations: `translateQuery(query)`
+gives the `LoadOptions`, and `mapResult(result, query)` the response of the grid. The parts of the options are
+`SortDescriptor` (`selector`, `desc`), `GroupDescriptor` (also `isExpanded`), `SummaryDescriptor` (`selector`,
+`summaryType`, a `SummaryType`) and the filter array `LoadFilter`. A grouped answer is made of `GroupItem`
+(`key`, `count`, `summary`, `items`); `isGroupItem(item)` tells one from a row.
+
+## What an adapter says and returns
+
+`capabilities` is an `AdapterCapabilities`. Its parts:
+
+| Field           | Type                      | What it says                                                  |
+| --------------- | ------------------------- | ------------------------------------------------------------- |
+| `pagination`    | `PaginationMode`          | `"offset"` or `"cursor"`.                                     |
+| `filtering`     | `FilteringCapabilities`   | `enabled`, and the `operators`.                               |
+| `sorting`       | `SortingCapabilities`     | `enabled`, `multi`, optionally `nulls`.                       |
+| `grouping`      | `GroupingCapabilities`    | `enabled`, optionally `maxDepth`.                             |
+| `aggregations`  | `AggregationCapabilities` | `enabled`, the `functions` (`AggregationFunction`), and more. |
+| `totalCount`    | `TotalCountPrecision`     | `"exact"`, `"approximate"` or `"none"`.                       |
+| `exportFormats` | `ExportFormat` list       | What `exportRows` can make.                                   |
+| `mutations`     | `MutationCapabilities`    | `writeCells`, `insertRows`, `deleteRows`.                     |
+
+`allOperators` of `@bmesh/core` is the list of all filter operators, and `validOperatorsByColumnType` says which
+a column type takes (`isOperatorValidForColumnType(type, operator)`). `defaultInMemoryCapabilities(pagination)`
+is what `InMemoryAdapter` declares when you give none.
+
+`getRows` resolves to a `GetRowsResult`: an `AdapterResult` of a `GetRowsResponse`. That is a `FlatGetRowsResponse` or a
+`GroupedGetRowsResponse`; both have the fields of `GetRowsResponseBase`: `totalCount`, `groupCount`,
+`nextCursor`, `prevCursor`, `pinnedTop`, `pinnedBottom` and `aggregates`. Aggregates of a group are an
+`AggregationResult`, keyed by the `as` of each clause; a plain value is an `AggregationValue`. The `range` of a
+query is a `Range`: an `OffsetRange` (`offset`, `limit`) or a `CursorRange` (`cursor`, `direction`, `limit`).
+One condition of a filter is a `Predicate`: `field`, `op`, `value`.
+
+An error is made with `gridError(kind, message, cause)`. The `GridErrorKind` is `network`, `adapter`,
+`validation`, `aborted`, `unknown`, `lifecycle`, `timeout`, `auth`, `forbidden` or `not-found`.
+
+```ts
+import { err, gridError } from "@bmesh/core";
+
+const refused = err(gridError("forbidden", "You may not read these rows."));
+```
+
+`InMemoryAdapter` takes `InMemoryAdapterOptions`: `rows`, `columns`, `getRowId`, and optionally
+`capabilities`, `pagination`, `nullSortPolicy`, `pinnedTop`, `pinnedBottom`, `groupChildren` and
+`computedColumns`.
+
+## An adapter of your own, in more detail
+
+An adapter that holds some rows itself can use the logic of the in-memory one:
+
+```ts
+import { aggregateRows, defaultInMemoryCapabilities, evaluateFilter, groupRows } from "@bmesh/core";
+
+const context = { columns, capabilities: defaultInMemoryCapabilities(), getRowId };
+declare const all: Row[];
+
+const matching = all.filter((row) => evaluateFilter(filter, row, context));
+const groups = groupRows(matching, [{ field: "status" }], [], columns);
+const totals = aggregateRows(
+  matching,
+  [{ field: "amount", function: "sum", as: "total" }],
+  columns,
+);
+```
+
+A `group` of `getGroupChildren` names its place with `path`, a list of `GroupScopePart` (`field`, `key`).
+`GroupChildren` are the rows or groups under a group. In `exportRows`, `isSelectionRequest(request)` and
+`isAllFilteredRequest(request)` say which `scope` the request has; a selection is an `ExportSelectionPayload`,
+either the `rowIds`, or "all that match" without the `excludedRowIds`.
+
+`@bmesh/adapter-kit` has the steps that the shipped adapters share:
+
+| Function                                     | What it does                                                                                                                |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `resolveOffsetWindow(range)`                 | `{ skip, take }` of an `OffsetRange`.                                                                                       |
+| `resolveCursorWindow(range, decode)`         | `skip`, `take` and `basis` of a `CursorRange`; a `prev` page goes back by the limit, not below 0.                           |
+| `encodeOffsetCursor`, `decodeOffsetCursor`   | A cursor that holds an offset.                                                                                              |
+| `buildGroupRows(nodes, keys)`                | The groups of a response from a plain tree of `GroupNode` (`field`, `key`, `rowCount`, `aggregations`, `children`, `rows`). |
+| `rekeyAggregations(raw, clauses)`            | The sums of a server under the `as` names (`AggregationKeyClause`); a missing one is `null`.                                |
+| `mapHttpError(response, body)`               | An `HttpErrorResponse` (`status`) as a `GridError`, see [HTTP transport](#http-transport).                                  |
+| `mapRequestError(cause, { caller, signal })` | A request without an answer (`RequestErrorContext`): `aborted` when the caller ended it, `timeout` or `network`.            |
+| `paramsOf(query)`                            | The `params` of a query, `undefined` for an empty object.                                                                   |
+| `composeSignals(signals, timeoutMs)`         | One `AbortSignal` of several, with an optional timeout.                                                                     |
+| `releaseSignal(signal)`                      | Stops the timer of that timeout: call it when the request is over, in a `finally`.                                          |
 
 ## Paging groups
 
@@ -143,9 +301,27 @@ telemetry live there, and `send` never throws (it resolves to a `GridTransportRe
 `createFetchTransport(options)` builds one from a caller-supplied `execute`. Its
 `CreateFetchTransportOptions` are `execute`, `defaultTimeoutMs`, `retry`, `normalizeError` and
 `onFailure`. A custom `normalizeError` receives a `FetchTransportNormalizeContext`
-(`callerAborted`, `timedOut`). `mapServerHttpError(status, body)` is the default mapping from a
-server's HTTP status (and ABP error body) to a `GridError`: 401 `auth`, 403 `forbidden`, 404
-`not-found`, 422 `validation`, 5xx `network` (retryable), other 4xx `adapter`.
+(`callerAborted`, `timedOut`). `mapServerHttpError(status, body)` is the default mapping.
+
+One mapping from an HTTP status to a `GridError` is used by the transport, `mapHttpError` and both HTTP adapters:
+
+| Status        | `kind`       | What it means                                 |
+| ------------- | ------------ | --------------------------------------------- |
+| 401           | `auth`       | The session ended.                            |
+| 403           | `forbidden`  | A right is missing.                           |
+| 404           | `not-found`  | There is no such thing.                       |
+| 400, 422      | `validation` | The server refused a value.                   |
+| 408, 429, 5xx | `network`    | A fault that may pass: `retryable` is `true`. |
+| other 4xx     | `adapter`    | The request is wrong.                         |
+| 200, no JSON  | `adapter`    | Another page answered, such as a login.       |
+
+The error has the `status`. With a body `{ error: { code, message } }` it has that `code`, and its `message` is what
+the user reads. A `validation` error without a `status` is of the adapter: it could not send the query.
+
+`execute` throws for a status that is not a success, with the `status`, the parsed `body` and the `headers` on what it
+throws. From the headers the transport reads `Retry-After`, in seconds or as a date, and waits at least that long
+before it repeats the request. Above `retry.maxRetryAfterMs` (default 60,000) it does not repeat it, and the message of
+the error says how long the server asks to wait. The error has it as `retryAfterMs`.
 
 ```ts
 import { createFetchTransport, mapServerHttpError } from "@bmesh/adapter-kit";
@@ -160,7 +336,13 @@ const transport = createFetchTransport({
       ...(req.body === undefined ? {} : { body: JSON.stringify(req.body) }),
       signal,
     });
-    return { status: res.status, data: await res.json().catch(() => undefined) };
+    if (!res.ok) {
+      // `fetch` does not throw for a status: without this a 403 would count as an answer.
+      const body: unknown = await res.json().catch(() => undefined);
+      const { status, headers } = res;
+      throw Object.assign(new Error(`HTTP ${status}`), { status, headers, body });
+    }
+    return { status: res.status, data: await res.json() };
   },
 });
 

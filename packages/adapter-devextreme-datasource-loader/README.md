@@ -51,15 +51,17 @@ const adapter = createDataSourceLoaderAdapter({
 
 - **Query → LoadOptions** (`translateQuery`): range → `skip`/`take`, sort →
   `{selector, desc}` descriptors, filter → the array DSL (`translateFilter`),
-  groupBy → collapsed `group` descriptors, aggregations → `groupSummary` (grouped)
-  or `totalSummary` (flat). `requireTotalCount` is always set; `requireGroupCount`
+  groupBy → collapsed `group` descriptors, aggregations → `totalSummary`, and
+  `groupSummary` too when grouped (the answer's `summary` becomes `aggregates`). `requireTotalCount` is always set; `requireGroupCount`
   only when grouped.
 - **Filter DSL** (`translateFilter`): produces binary `[selector, token, value]`,
   combinator arrays `[expr, "and"|"or", expr, ...]`, and unary negation
   `["!", expr]`. Operator coverage matches the loadOptions tokens
   (`= <> > >= < <= contains startswith endswith`, plus `isNull`/`isNotNull` →
   `= null` / `<> null`). Operators outside this set (Between, In, NotIn) surface
-  as a `validation` `GridError`, so advertise only what your server honors.
+  as a `validation` `GridError`, and the adapter takes them out of the declared
+  `filtering.operators`. So do `id-in`, `false`, `nulls: "first"`, sums by a dimension
+  and computed columns: nothing is left out in silence.
 - **LoadResultObject → GetRowsResponse** (`mapResult`): flat data → flat response
   with the leaf `totalCount`; `GroupItem[]` → grouped response carrying both the
   leaf `totalCount` and the top-level `groupCount` (T0.9). Each `GroupItem.summary`

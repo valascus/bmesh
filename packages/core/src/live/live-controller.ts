@@ -9,7 +9,7 @@ import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchScheduler, GridContext, LiveController } from "../grid/internal/seams";
 import { changedFields } from "../grid/internal/equality";
 import { mergeLastChange } from "../grid/last-change";
-import { isValuePatch, type ValuePatch } from "./names-field";
+import { isValuePatch, rowAfter, type ValuePatch } from "./names-field";
 import type { LastChange, LivePatch, PatchObserver } from "./patch";
 import { reportContradictions } from "./patch-check";
 import { createPatchQueue } from "./patch-queue";
@@ -28,6 +28,7 @@ export interface LiveProjection<TRow> {
   onRowDeleted(rowId: string): void;
   /** Re-project and publish the visible window after a structural patch. */
   republish(): void;
+  hasRow(rowId: string): boolean;
   /** Patches a row of a group, or one that is only on screen until new rows are published. */
   patchRow(rowId: string, patch: (row: TRow) => TRow): TRow | undefined;
 }
@@ -70,6 +71,7 @@ export interface LiveControllerDeps<TRow> {
     source: Extract<FetchReason, { kind: "invalidate" }>["source"],
     paced?: boolean,
   ): unknown;
+  whenClosed(rowId: string, run: () => void): void;
   /** An invalidate that needs no request of its own: what was counted before it is out of date. */
   countsStale(): void;
   demand(reason: FetchReason): void;
@@ -102,10 +104,18 @@ export const createLiveController = <TRow>(
     const isCell = patch.kind === "cell-update";
     const before = (isCell ? { [patch.field]: patch.previousValue } : patch.previousRow) as Fields;
     const after = (isCell ? { [patch.field]: patch.value } : patch.row) as Fields;
-    const change = (row: TRow): TRow => (isCell ? { ...row, ...after } : patch.row);
+    const change = (row: TRow): TRow => rowAfter(patch, row)!;
     const held = projection.patchRow(rowId, change);
     const { row = held, awaited } = fetch.patchRow(patch, change);
     if (row === undefined) {
+      const own = isCell ? undefined : { ...patch, rowId: ctx.getRowId(patch.row) };
+      if (own && own.rowId !== rowId && projection.hasRow(own.rowId)) {
+        // The row has its new id here already. A save that took longer than that change cannot tell the
+        // value: the editing knew the row by the old one.
+        if (isSaved(own)) return own.row;
+        applyValue(own);
+        return undefined;
+      }
       if (awaited || query.isGrouped()) return undefined;
       ctx.events.diagnostic.emit({
         kind: "patch-dropped-unknown-row",
@@ -150,23 +160,23 @@ export const createLiveController = <TRow>(
     }
     // The group tree and the aggregations are the adapter's (ADR-0003): a live patch that may change them
     // has the view read again. Until that answer, a changed value shows in the rows on screen.
-    if (query.isGrouped()) {
-      let reason = ctx.named(patch); // before the row has the new value
-      if (isValue) {
-        const row = applyValue(patch);
-        // It is another row now, and has its place by the id that it had.
-        if (row !== undefined && ctx.getRowId(row) !== patch.rowId) reason ??= "row id";
-      }
-      if (positionsLost) return;
-      // The user's own save does not wait for the reads of a stream.
-      if (reason) deps.invalidate(reason, "grouped-row-move", !isSaved(patch));
-      else ctx.diagnostics.noteSkippedRead();
-      return;
-    }
-    if (isValue) {
-      applyValue(patch);
-      return;
-    }
+    const isGrouped = query.isGrouped();
+    const reason = isGrouped && ctx.named(patch); // before the row has the new value
+    const row = isValue ? applyValue(patch) : undefined;
+    if (positionsLost) return;
+    // The user's own save does not wait for the reads of a stream.
+    const paced = !isSaved(patch);
+    if (reason) deps.invalidate(reason, "grouped-row-move", paced);
+    else if (row !== undefined && ctx.getRowId(row) !== patch.rowId) {
+      // Another row is there now: a change of the list, and no new value. Its editor stays until the user
+      // is done (INV-20). When another read has brought the row by then, there is nothing to read.
+      deps.whenClosed(patch.rowId, () => {
+        deps.notePatch(patch); // the old row can have been ticked since
+        if (projection.hasRow(patch.rowId) || isSaved(patch))
+          deps.invalidate("row id", "row", paced);
+      });
+    } else if (isGrouped) ctx.diagnostics.noteSkippedRead();
+    if (isGrouped || isValue) return;
 
     // Structural patches.
     const result = fetch.applyStructural(patch);

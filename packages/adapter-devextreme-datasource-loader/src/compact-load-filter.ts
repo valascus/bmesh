@@ -72,7 +72,11 @@ const compact = (filter: unknown): LoadFilter | undefined => {
   if (isUnary(filter)) {
     const child = compact(filter[1]);
     if (child === undefined) {
-      return undefined;
+      // Every row, turned around: left out, "no row" would become "every row" (INV-5).
+      throw new FilterTranslationError(`"!" of an empty filter matches no row.`, {
+        code: "unsatisfiable",
+        node: filter,
+      });
     }
     // ["!", ["!", x]] → x
     if (Array.isArray(child) && isUnary(child)) {
@@ -156,7 +160,8 @@ export const loadFilterDepth = (filter: LoadFilter | undefined): number => {
  * - nested groups using the same single combinator as their parent are flattened;
  * - `["!", ["!", x]]` becomes `x`;
  * - groups with mixed combinators keep their shape (only their operands are compacted).
- * Throws {@link FilterTranslationError} when the result is deeper than `options.maxDepth`.
+ * Throws {@link FilterTranslationError} when the result is deeper than `options.maxDepth`, and for the `"!"`
+ * of an empty filter, which matches no row.
  */
 export const compactLoadFilter = (
   filter: LoadFilter | readonly unknown[] | null | undefined,

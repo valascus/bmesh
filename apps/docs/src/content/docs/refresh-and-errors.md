@@ -95,6 +95,13 @@ else if ((qs.kind === "success" || qs.kind === "refreshing") && qs.blockError) {
 }
 ```
 
+## What the query is doing
+
+`api.getSnapshot().queryState` is a `GridQueryState` with a `kind`: `idle`, `loading`, `success`, `refreshing` or
+`error`. While it is `success` or `refreshing`, a `blockError` says that some blocks of the rows on screen
+failed. `refreshing` and `error` can carry `lastGood` (`LastGoodSnapshot`): the rows of the last answer that
+worked.
+
 ## Abort is not an error; timeout is
 
 A caller abort (the block scrolled out of window + overscan + keep-alive, a newer query

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { composeSignals } from "./abort";
+import { composeSignals, releaseSignal } from "./abort";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -65,5 +65,25 @@ describe("composeSignals", () => {
     expect(composed?.aborted).toBe(false);
     vi.advanceTimersByTime(1000);
     expect(composed?.aborted).toBe(true);
+  });
+
+  it("INV-13 leaves no timer behind once the request is over", () => {
+    vi.useFakeTimers();
+    const signal = composeSignals([new AbortController().signal], 60_000);
+    expect(vi.getTimerCount()).toBe(1);
+    releaseSignal(signal);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(60_000);
+    expect(signal?.aborted).toBe(false);
+    // Twice, and for a signal without a timeout: nothing happens.
+    releaseSignal(signal);
+    releaseSignal(new AbortController().signal);
+    releaseSignal(undefined);
+  });
+
+  it("starts no timer for a request that is aborted already", () => {
+    vi.useFakeTimers();
+    expect(composeSignals([AbortSignal.abort()], 60_000)?.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

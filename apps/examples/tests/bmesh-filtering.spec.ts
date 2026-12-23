@@ -75,6 +75,109 @@ test("numeric between filter sends an AND-merged adapter query", async ({ page }
     });
 });
 
+test("T-QS-12 T-QS-13 a range is refused in words when it is the wrong way round, and open with one bound", async ({
+  page,
+}) => {
+  await waitForGrid(page);
+  const amountFilter = async () => (await gridState(page)).columnFilters;
+  await filterButton(page, "Amount").click();
+  await page.getByLabel("Operator").selectOption("between");
+  const [from, to] = [page.getByLabel("Amount start"), page.getByLabel("Amount end")];
+  const words = page.getByRole("alert");
+
+  await from.fill("20");
+  await expect.poll(amountFilter).toEqual({ amount: { op: "gte", value: 20 } });
+  await to.fill("10");
+  await expect(words).toHaveText("Not applied: the start is after the end.");
+  await expect(to).toHaveAccessibleDescription("Not applied: the start is after the end.");
+  // The fields keep what was typed, and the grid the last range that made sense.
+  await expect(from).toHaveValue("20");
+  expect(await amountFilter()).toEqual({ amount: { op: "gte", value: 20 } });
+  const results = await new AxeBuilder({ page })
+    .include("[data-bmesh-column-filter-popover]")
+    .analyze();
+  expect(results.violations).toEqual([]);
+
+  // Half a number is no empty field.
+  await to.press("End");
+  await to.press("e");
+  await page.waitForTimeout(400);
+  expect(await amountFilter()).toEqual({ amount: { op: "gte", value: 20 } });
+
+  await to.fill("30.5");
+  await expect.poll(amountFilter).toEqual({ amount: { op: "between", value: [20, 30.5] } });
+  await expect(words).toHaveCount(0);
+  await from.fill("");
+  await expect.poll(amountFilter).toEqual({ amount: { op: "lte", value: 30.5 } });
+  await expect(page.getByLabel("Operator")).toHaveValue("between");
+});
+
+test("T-QS-13 a bound that is typed wrong and then emptied opens the range", async ({ page }) => {
+  await waitForGrid(page);
+  const amountFilter = async () => (await gridState(page)).columnFilters;
+  await filterButton(page, "Amount").click();
+  await page.getByLabel("Operator").selectOption("between");
+  const [from, to] = [page.getByLabel("Amount start"), page.getByLabel("Amount end")];
+  await from.fill("20");
+  await to.fill("30");
+  await expect.poll(amountFilter).toEqual({ amount: { op: "between", value: [20, 30] } });
+  await to.press("End");
+  await to.press("e");
+  await to.press("ControlOrMeta+a");
+  await to.press("Backspace");
+  await expect(to).toHaveValue("");
+  await expect.poll(amountFilter).toEqual({ amount: { op: "gte", value: 20 } });
+});
+
+test("T-QS-13 a date that is cleared part by part opens the range, also in Firefox", async ({
+  page,
+}) => {
+  await waitForGrid(page);
+  const filters = async () => (await gridState(page)).columnFilters;
+  await filterButton(page, "Updated").click();
+  await page.getByLabel("Operator").selectOption("between");
+  const [from, to] = [page.getByLabel("Updated start"), page.getByLabel("Updated end")];
+  await from.fill("2026-05-01");
+  await to.fill("2026-05-20");
+  const both = { updatedAt: { op: "between", value: ["2026-05-01", "2026-05-20"] } };
+  await expect.poll(filters).toEqual(both);
+
+  // The first part of the end is empty: half a date, and the last range stays.
+  await to.focus();
+  await page.keyboard.press("Backspace");
+  await expect
+    .poll(() => to.evaluate((input: HTMLInputElement) => input.validity.badInput))
+    .toBe(true);
+  await page.waitForTimeout(400);
+  expect(await filters()).toEqual(both);
+  // The other two: the field is empty, and nothing but the start filters.
+  for (let part = 0; part < 2; part += 1) {
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Backspace");
+  }
+  await expect
+    .poll(() => to.evaluate((input: HTMLInputElement) => input.validity.badInput))
+    .toBe(false);
+  await expect.poll(filters).toEqual({ updatedAt: { op: "gte", value: "2026-05-01" } });
+
+  await to.fill("2026-04-30");
+  await expect(page.getByRole("alert")).toHaveText("Not applied: the start is after the end.");
+});
+
+test("the clear button empties a field that holds half a number", async ({ page }) => {
+  await waitForGrid(page);
+  await filterButton(page, "Amount").click();
+  await page.getByLabel("Operator").selectOption("between");
+  const to = page.getByLabel("Amount end");
+  await to.fill("30");
+  await to.press("End");
+  await to.press("e");
+  const isHalf = () => to.evaluate((input: HTMLInputElement) => input.validity.badInput);
+  expect(await isHalf()).toBe(true);
+  await page.getByRole("button", { name: "Clear all filters" }).click();
+  await expect.poll(isHalf).toBe(false);
+});
+
 test("enum Status filter applies immediately", async ({ page }) => {
   await waitForGrid(page);
 

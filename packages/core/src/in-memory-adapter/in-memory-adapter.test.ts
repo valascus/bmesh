@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { Adapter, ColumnDef } from "../index";
+import type { Adapter, ColumnDef, Predicate, Query } from "../index";
 import { InMemoryAdapter, Operator } from "../index";
 
 interface Row {
@@ -1306,5 +1306,64 @@ describe("InMemoryAdapter", () => {
       });
       expect(unknown.ok).toBe(false);
     });
+  });
+});
+
+describe("a date column whose values are text with a time", () => {
+  interface Dated {
+    id: string;
+    on: string;
+  }
+  const idsOf = async (
+    texts: readonly string[],
+    query: Partial<Query<Dated>>,
+    values: Partial<ColumnDef<Dated>> = {},
+  ) => {
+    const adapter = new InMemoryAdapter<Dated>({
+      rows: texts.map((on, index) => ({ id: String(index), on })),
+      columns: [{ id: "on", field: "on", type: "date", ...values } as ColumnDef<Dated>],
+      getRowId: ({ id }) => id,
+    });
+    const answer = await adapter.getRows({
+      range: { kind: "offset", offset: 0, limit: 10 },
+      ...query,
+    });
+    if (!answer.ok || answer.value.kind !== "flat") throw new Error("no rows");
+    return answer.value.rows.map(({ id }) => id);
+  };
+
+  // Known and open: section 5.5 of docs/plans/v2-remaining-work.md has the price. `fails` tells when it holds.
+  it.fails("finds a row by the day that its cell shows", async () => {
+    // The cells say 3/4, 3/5 and 3/6; the date field of the filter sends a day.
+    const texts = ["2026-03-04T09:30:00", "2026-03-05T09:30:00", "2026-03-06T09:30:00"];
+    const by = (predicate: Predicate<Dated>) =>
+      idsOf(texts, { filter: { kind: "predicate", predicate } });
+    expect({
+      eq: await by({ field: "on", op: "eq", value: "2026-03-05" }),
+      lte: await by({ field: "on", op: "lte", value: "2026-03-05" }),
+      between: await by({ field: "on", op: "between", value: ["2026-03-04", "2026-03-05"] }),
+    }).toEqual({ eq: ["1"], lte: ["0", "1"], between: ["0", "1"] });
+  });
+
+  it.fails("sorts moments of different time zones by the moment", async () => {
+    // 04:30 and 23:00 of the day before in UTC.
+    const texts = ["2026-03-05T23:30:00-05:00", "2026-03-06T01:00:00+02:00"];
+    expect(await idsOf(texts, { sort: [{ field: "on", direction: "asc" }] })).toEqual(["1", "0"]);
+  });
+
+  it("does both with the values that the column says, as the docs show", async () => {
+    const values: Partial<ColumnDef<Dated>> = {
+      filterValue: ({ on }) => on.slice(0, 10),
+      sortValue: ({ on }) => Date.parse(on),
+    };
+    const filter = {
+      kind: "predicate",
+      predicate: { field: "on", op: "lte", value: "2026-03-05" },
+    } as const;
+    const days = ["2026-03-04T09:30:00", "2026-03-05T09:30:00", "2026-03-06T09:30:00"];
+    expect(await idsOf(days, { filter }, values)).toEqual(["0", "1"]);
+    const moments = ["2026-03-05T23:30:00-05:00", "2026-03-06T01:00:00+02:00"];
+    const sort = [{ field: "on", direction: "asc" }] as const;
+    expect(await idsOf(moments, { sort }, values)).toEqual(["1", "0"]);
   });
 });

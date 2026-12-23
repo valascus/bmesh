@@ -194,6 +194,17 @@ export const mayTick = <TRow>(api: GridApi<TRow>, rowId: string): boolean => {
   return !row || isRowSelectable!(row);
 };
 
+/** The menu opens for a row that is not selected: `contextMenuSelection` says whether it gets selected. */
+export const selectForMenu = <TRow>(api: GridApi<TRow>, rowId: string): void => {
+  if (
+    interactionPolicyOf(api).contextMenuSelection === "select-if-unselected" &&
+    mayTick(api, rowId) &&
+    !api.isRowSelected(rowId)
+  ) {
+    replaceRowSelection(api, rowId);
+  }
+};
+
 export const useGridInteractions = <TRow>(
   api: GridApi<TRow>,
   options: UseGridInteractionsOptions = {},
@@ -893,13 +904,7 @@ export const createGridInteractions = <TRow>(
       contextmenu(event) {
         const cell = cellRefOf(event.target); // none for a header cell, which has its own menu
         if (cell === undefined || !(isDataRow(cell.rowId) || isGroup(cell.rowId))) return;
-        if (
-          policy().contextMenuSelection === "select-if-unselected" &&
-          isSelectable(cell.rowId) &&
-          !api.isRowSelected(cell.rowId)
-        ) {
-          replaceRowSelection(api, cell.rowId);
-        }
+        if (isDataRow(cell.rowId)) selectForMenu(api, cell.rowId);
         const target: FocusTarget = { kind: "cell", ...cell };
         const anchor = pointerAnchor(event, focus.elementOf(target));
         focus.moveTo(target, { scroll: false });

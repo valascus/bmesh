@@ -349,8 +349,10 @@ export const createDraftSession = <TRow>(
   /** How a column is filled in; undefined when it cannot be. */
   const editableOf = (column: NormalizedColumn<TRow>): Editable | undefined => {
     const all = api.getNormalizedColumns();
-    if (editablesOf[0] !== all || editablesOf[1] !== options.editors) {
-      editablesOf = [all, options.editors];
+    const { messages } = api.getSnapshot();
+    const madeOf = [all, options.editors, messages];
+    if (madeOf.some((part, index) => part !== editablesOf[index])) {
+      editablesOf = madeOf;
       editables = new Map();
     }
     if (editables.has(column.id)) return editables.get(column.id);
@@ -360,7 +362,7 @@ export const createDraftSession = <TRow>(
     if (field !== undefined && creatable !== false && creatable?.fixedBy === undefined) {
       const spec = options.editors?.[column.id];
       const required = creatable?.required === true || spec?.required === true;
-      const rules = cellEditorOf(column, { ...spec, required });
+      const rules = cellEditorOf(column, { ...spec, required }, messages);
       if (rules !== undefined) editable = { field, rules };
     }
     editables.set(column.id, editable);

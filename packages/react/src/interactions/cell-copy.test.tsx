@@ -455,6 +455,24 @@ describe("T-EX-07 rows that are not loaded", () => {
     expect(new Set(written)).toEqual(new Set(["r800"]));
   });
 
+  it("does not say `scroll to load them` when it is the server that has nothing there", async () => {
+    const { api, select, press, results, said } = await mount({
+      rows: rowsOf(1_000),
+      tweak: (adapter) => ({
+        ...remote(adapter),
+        getRows: async (query, ctx) =>
+          ctx?.reason?.kind === "aux"
+            ? { ok: false, error: { kind: "not-found", status: 404, message: "Gone" } }
+            : adapter.getRows(query, ctx),
+      }),
+    });
+    await scrollTo(api, 800);
+    select(["r1", "id"], ["r800", "id"]);
+    await press();
+    expect(results[0]).toMatchObject({ outcome: "failed", error: { kind: "not-found" } });
+    expect(said.at(-1)).toBe("The rows could not be read. Nothing was copied.");
+  });
+
   it("is `failed` when the rows cannot be read, `aborted` when the view changes", async () => {
     let act_: (() => void) | undefined;
     const { api, select, press, results, said, written } = await mount({

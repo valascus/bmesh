@@ -353,10 +353,30 @@ describe("Soak", () => {
     ["odd: flat offset, approximate count, child rows", 92368],
     // Not of the grid: the check took no account of a page above the screen that failed late.
     ["extended: two levels, one block per request", 130198],
+    // Nor these: the count that is read a second after the last insert was taken for unrest.
+    ["flat cursor, shared scheduler", 130142],
+    ["top: flat cursor", 130194],
+    ["counted: flat cursor", 130208],
   ];
   for (const [name, seed] of env.SOAK_SEEDS === undefined ? foundLater : []) {
     it(`${name}: seed ${seed} stays fixed`, async () => {
       expect((await soak({ ...configs[name]!, more: true }, seed, 100)).failure).toBeUndefined();
+    });
+  }
+  // As `SOAK_SEEDS` runs them.
+  const foundLast: typeof found = [
+    // A change waited for the frame, or a request in the queue, and the wrong one of them was the newer.
+    ["two levels, inline children", 30000100],
+    ["top: flat cursor", 100000035],
+    ["extended: flat offset, child rows, shared scheduler", 60000102],
+    // A row was in both parts of a page that the server had cut short.
+    ["flat cursor, capped page, no count", 30000049],
+    ["flat cursor, capped page, few rows", 70000020],
+  ];
+  for (const [name, seed] of env.SOAK_SEEDS === undefined ? foundLast : []) {
+    it(`${name}: seed ${seed} stays fixed`, async () => {
+      const config = { ...configs[name]!, more: true, counting: true };
+      expect((await soak(config, seed, 60)).failure).toBeUndefined();
     });
   }
 });

@@ -1,11 +1,11 @@
 import { geometryOf, type GridApi } from "@bmesh/core";
 import { gridOptionsOf } from "../hooks/grid-options";
-import { createLiveRegion } from "./announcer";
+import { frameAnnouncerClock } from "./announcer";
 import { CAPTURE_PASSIVE, listen } from "./listen";
 
 /**
  * Says why an act was refused after the user had chosen it: on the screen at its row until the next key or
- * press in the grid, in the live region of the grid (or to its `announcer`), and to the app.
+ * press in the grid, as an alert to a screen reader (or to the `announcer` of the grid), and to the app.
  * What it shows is inside of the grid's root, and so are its listeners: both go with the grid.
  */
 export const sayRefusal = <TRow>(
@@ -28,35 +28,30 @@ export const sayRefusal = <TRow>(
   const drawn = [own, ...api.getSnapshot().rowIdByIndex.map(getRowElement)].find(Boolean);
   const root = drawn?.closest<HTMLElement>(".bmesh-root");
   if (!root) return;
-  const doc = root.ownerDocument;
-
   const announcer = gridOptionsOf(api).get("announcer");
   if (typeof announcer === "function") announcer(reason, "action");
-  else if (announcer !== false) {
-    // A region of its own only finds the one that speaks for the page. In the next frame: a confirm
-    // dialog hides the page from a screen reader until it is closed.
-    const region = createLiveRegion();
-    region.attach(doc.createElement("div"));
-    region.say(reason, { defer: true });
-    region.dispose();
-  }
 
-  root.querySelector(":scope > .bmesh-refusal")?.remove();
-  const element = doc.createElement("div");
-  element.className = "bmesh-refusal";
-  element.textContent = reason;
-  // Under the row, and always inside of the grid.
-  const below = own ? own.getBoundingClientRect().bottom - root.getBoundingClientRect().top : 0;
-  element.style.top = `clamp(0px, ${below}px, 100% - 4em)`;
-  root.append(element);
+  // In the next frame: a confirm dialog hides the page from a screen reader until it is closed.
+  frameAnnouncerClock.scheduleAfter(0, () => {
+    root.querySelector(":scope > .bmesh-refusal")?.remove();
+    const element = root.ownerDocument.createElement("div");
+    element.className = "bmesh-refusal";
+    // A region of its own: in the status line of the page a count that comes with new rows takes its place.
+    if (announcer === undefined) element.role = "alert";
+    element.textContent = reason;
+    // Under the row, and always inside of the grid.
+    const below = own ? own.getBoundingClientRect().bottom - root.getBoundingClientRect().top : 0;
+    element.style.top = `clamp(0px, ${below}px, 100% - 4em)`;
+    root.append(element);
 
-  const close = (): void => {
-    element.remove();
-    stop();
-  };
-  const stop = listen(root, [
-    ["keydown", close, true],
-    ["pointerdown", close, true],
-    ["wheel", close, CAPTURE_PASSIVE],
-  ]);
+    const close = (): void => {
+      element.remove();
+      stop();
+    };
+    const stop = listen(root, [
+      ["keydown", close, true],
+      ["pointerdown", close, true],
+      ["wheel", close, CAPTURE_PASSIVE],
+    ]);
+  });
 };

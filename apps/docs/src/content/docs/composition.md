@@ -52,6 +52,48 @@ const api = useGridApi({ adapter, getRowId, density: { rowHeight: 32 } });
 The one-piece `<BMesh>` accepts the same slots plus `toolbar`, `footer` and `overlay`
 (`BMeshChromeProps`).
 
+## Your own cells and rows
+
+`<BMesh>` takes `BMeshProps`: either an `api` of your own, or the options of `useGridApi` (`adapter`, `getRowId`
+and so on), and in both cases the props of `BMeshChromeProps`. These include the slots (`BMeshSlots`).
+
+A column draws its own content with `renderCell`. A column of `type: "custom"` can instead name a `subtype`,
+and `customRenderers` (`CustomRendererRegistry`) says how to draw each one.
+
+```tsx
+import { BMesh, useGridApi, type CustomRendererRegistry } from "@bmesh/react";
+
+// For the column { id: "badge", type: "custom", subtype: "badge", field: "status" }.
+const customRenderers: CustomRendererRegistry<Row> = {
+  badge: ({ value, ctx }) => <span data-selected={ctx.isSelected}>{String(value)}</span>,
+};
+
+const Items = () => {
+  const api = useGridApi<Row>({ adapter, getRowId });
+  return <BMesh api={api} aria-label="Items" customRenderers={customRenderers} />;
+};
+```
+
+Both get `CellRendererProps`: `value`, `row`, `rowId`, `column` (a `NormalizedColumn`) and `ctx`, a
+`RenderContext`: the `FormatContext`, `gridApi`, `isFocused`, `isSelected`, `isInRangeSelection` and, after a
+live change, `lastChange` (`LastChange`: `previousValue`, `value` and a `PatchChangeDirection`, `"up"`, `"down"`
+or `"neutral"`).
+
+`renderDetail` draws the part under an opened row. It gets a `DetailRendererContext`: `api`, `row`, `rowId` and
+`expanded`.
+
+`useCellValue(rowId, columnId)` reads one cell in a component inside the grid and renders it again when that
+cell changes. Outside, pass the api first: `useCellValue(api, rowId, columnId)`.
+
+```tsx
+import { useCellValue } from "@bmesh/react";
+
+const Amount = ({ rowId }: { rowId: string }) => <>{String(useCellValue(api, rowId, "amount"))}</>;
+```
+
+`api.getRenderRow(rowId)` returns a `RenderRow`. Look at its `kind`: a `DataRenderRow` has the `row`, a
+`GroupRenderRow` the `group` and `expanded`, a `DetailRenderRow` the `parentRowId`.
+
 ## Geometry
 
 Geometry lives on a host attached to the api: `geometryOf(api)` from `@bmesh/core` returns a
@@ -63,6 +105,9 @@ never cache them), `scrollToRow` (a non-resident id is `not-found` and never fet
 `sameLayout` are the framework-neutral pieces for other shells.
 
 ```tsx
+import { geometryOf } from "@bmesh/core";
+import { useGridLayout } from "@bmesh/react";
+
 const plusLeft = useGridLayout((layout) => layout.body.x + layout.pinnedStartWidth);
 // outside Root: useGridLayout(api, selector)
 const rect = geometryOf(api).getColumnRect("amount"); // position a floating "+" button
@@ -112,6 +157,8 @@ Test ids come from `getTestId(part: GridPart)`. Use `useTestId(api, part)` to re
 `rowCheckboxPart(absoluteRowIndex)` for row checkboxes:
 
 ```ts
+import { useGridApi } from "@bmesh/react";
+
 useGridApi({ adapter, getRowId, getTestId: (part) => `orders-${part}` });
 // "orders-select-all", "orders-row-12-checkbox" (rowCheckboxPart(12))
 ```

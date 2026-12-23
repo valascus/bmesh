@@ -248,4 +248,183 @@ describe("BMeshColumnFilterControl", () => {
 
     expect((screen.getByLabelText("Account") as HTMLInputElement).value).toBe("Cash");
   });
+
+  describe("a range", () => {
+    const dateColumn: NormalizedColumn<Row> = {
+      kind: "schema",
+      id: "date",
+      copyable: true,
+      column: { id: "date", field: "account", type: "date", header: "Amount" },
+    };
+    const moneyColumn: NormalizedColumn<Row> = {
+      kind: "schema",
+      id: "amount",
+      copyable: true,
+      column: { id: "amount", field: "amount", type: "currency", header: "Amount" },
+    };
+    const range = (
+      column: NormalizedColumn<Row> = amountColumn,
+      operators: ColumnFilterSlotContext<Row>["operators"] = ["between", "gte", "lte"],
+    ) => {
+      vi.useFakeTimers();
+      const setModel = vi.fn(() => ok);
+      render(
+        <BMeshColumnFilterControl
+          context={makeContext(setModel, { column, label: "Amount", operators })}
+          defaultOpen
+        />,
+      );
+      const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
+      const fill = (from: string, to: string): void => {
+        fireEvent.change(field("Amount start"), { target: { value: from } });
+        fireEvent.change(field("Amount end"), { target: { value: to } });
+        act(() => vi.advanceTimersByTime(300));
+      };
+      return { setModel, field, fill };
+    };
+
+    it.each([
+      [amountColumn, "20", "10"],
+      [amountColumn, "9", "-10"],
+      [amountColumn, "100", "20"],
+      [moneyColumn, "9007199254740993.02", "9007199254740993.01"],
+      [moneyColumn, "0.300000000000000001", "0.3"],
+      [dateColumn, "2026-03-06", "2026-03-05"],
+    ])("T-QS-12 refuses a start after its end, in words beside the field", (column, from, to) => {
+      const { setModel, field, fill } = range(column);
+      fill(from, to);
+      expect(setModel).not.toHaveBeenCalled();
+      const words = screen.getByRole("alert");
+      expect(words.textContent).toBe("Not applied: the start is after the end.");
+      for (const name of ["Amount start", "Amount end"]) {
+        expect(field(name).getAttribute("aria-invalid")).toBe("true");
+        expect(field(name).getAttribute("aria-describedby")).toBe(words.id);
+      }
+      fill(to, from);
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(field("Amount start").getAttribute("aria-invalid")).toBeNull();
+      expect(setModel).toHaveBeenCalledTimes(1);
+    });
+
+    it("T-QS-12 takes the same value twice, and says nothing before the user stops typing", () => {
+      const { setModel, field, fill } = range();
+      fill("20", "20.0");
+      expect(setModel).toHaveBeenLastCalledWith({ op: "between", value: [20, 20] });
+      fireEvent.change(field("Amount end"), { target: { value: "1" } });
+      act(() => vi.advanceTimersByTime(200));
+      fireEvent.change(field("Amount end"), { target: { value: "100" } });
+      expect(screen.queryByRole("alert")).toBeNull();
+      act(() => vi.advanceTimersByTime(300));
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(setModel).toHaveBeenLastCalledWith({ op: "between", value: [20, 100] });
+    });
+
+    it.each([
+      [amountColumn, "20", 20],
+      [moneyColumn, "9007199254740993.01", "9007199254740993.01"],
+      [moneyColumn, "10.50", 10.5],
+      [dateColumn, "2026-03-05", "2026-03-05"],
+    ])("T-QS-13 takes one bound as an open range, exactly", (column, text, value) => {
+      const { setModel, fill } = range(column);
+      fill(text, "");
+      expect(setModel).toHaveBeenLastCalledWith({ op: "gte", value });
+      fill("", text);
+      expect(setModel).toHaveBeenLastCalledWith({ op: "lte", value });
+      fill("", "");
+      expect(setModel).toHaveBeenLastCalledWith(null);
+    });
+
+    it("INV-5 says that both are needed where the adapter has no open range", () => {
+      const { setModel, fill } = range(amountColumn, ["between"]);
+      fill("20", "");
+      expect(setModel).toHaveBeenLastCalledWith(null);
+      expect(screen.getByRole("alert").textContent).toBe("Enter both values.");
+    });
+
+    it("keeps the filter while a field holds what is no value yet", () => {
+      const { setModel, field, fill } = range();
+      fill("10", "20");
+      setModel.mockClear();
+      const end = field("Amount end");
+      Object.defineProperty(end, "validity", { value: { badInput: true } });
+      fireEvent.change(end, { target: { value: "" } });
+      act(() => vi.advanceTimersByTime(300));
+      expect(setModel).not.toHaveBeenCalled();
+    });
+
+    it("empties the fields and the words with the clear button", () => {
+      const { setModel, field, fill } = range();
+      fill("20", "10");
+      fireEvent.click(screen.getByRole("button", { name: "Clear all filters" }));
+      act(() => vi.advanceTimersByTime(300));
+      expect(setModel).toHaveBeenLastCalledWith(null);
+      expect(field("Amount start").value + field("Amount end").value).toBe("");
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it.each([
+      ["0.0000001", 1e-7],
+      ["1000000000000000000000", 1e21],
+    ])("sends %s as the number that it is, for a server that takes no text", (text, value) => {
+      const { setModel, fill } = range(amountColumn);
+      fill(text, "");
+      expect(setModel).toHaveBeenLastCalledWith({ op: "gte", value });
+    });
+
+    it("reads the fields when it is applied, and sends nothing that came from outside", () => {
+      const { setModel, field, fill } = range();
+      fill("20", "30");
+      setModel.mockClear();
+      // As a browser does from half a number to an empty field: no `change`, the value was "" already.
+      const end = field("Amount end");
+      let isHalf = true;
+      Object.defineProperty(end, "validity", { get: () => ({ badInput: isHalf }) });
+      fireEvent.input(end, { target: { value: "" } });
+      act(() => vi.advanceTimersByTime(300));
+      expect(setModel).not.toHaveBeenCalled();
+      isHalf = false;
+      fireEvent.keyUp(end, { key: "Backspace" });
+      act(() => vi.advanceTimersByTime(300));
+      expect(setModel.mock.calls).toEqual([[{ op: "gte", value: 20 }]]);
+    });
+
+    it("does not send a saved range again, and keeps its words", () => {
+      vi.useFakeTimers();
+      const setModel = vi.fn(() => ok);
+      const at = (value: readonly [number, number]) => (
+        <BMeshColumnFilterControl
+          context={makeContext(setModel, {
+            column: amountColumn,
+            label: "Amount",
+            operators: ["between", "gte", "lte"],
+            model: { op: "between", value },
+          })}
+          defaultOpen
+        />
+      );
+      const { rerender } = render(at([10, 20]));
+      expect(screen.queryByRole("alert")).toBeNull();
+      rerender(at([20, 10]));
+      act(() => vi.advanceTimersByTime(300));
+      expect(setModel).not.toHaveBeenCalled();
+      expect(screen.getByRole("alert").textContent).toBe(
+        "No row can match: the start is after the end.",
+      );
+    });
+
+    it("says so when a saved range that is in force is the wrong way round", () => {
+      render(
+        <BMeshColumnFilterControl
+          context={makeContext(undefined, {
+            column: amountColumn,
+            label: "Amount",
+            operators: ["between", "gte", "lte"],
+            model: { op: "between", value: [20, 10] },
+          })}
+          defaultOpen
+        />,
+      );
+      expect(screen.queryByRole("alert")?.textContent).toMatch(/start is after the end/);
+    });
+  });
 });

@@ -68,6 +68,7 @@ export interface LoadSortDescriptor {
 
 export interface LoadGroupDescriptor {
   selector: string;
+  desc?: boolean;
 }
 
 export interface LoadSummaryDescriptor {
@@ -190,6 +191,7 @@ const translateLoadOptions = <TRow>(options: LoadOptions): Query<TRow> => {
     query.groupBy = options.group.map(
       (descriptor): GroupClause<TRow> => ({
         field: descriptor.selector as GroupClause<TRow>["field"],
+        direction: descriptor.desc ? "desc" : "asc",
       }),
     );
     if (options.groupSummary && options.groupSummary.length > 0) {

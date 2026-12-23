@@ -49,11 +49,12 @@ Requests and patches share one numbering (phase plan D-P3-23). A request is numb
 
 8. The pages that confirm an apply land together too: a row that one page gives up is in another.
 9. A row that is not loaded, or that moves twice, is not placed in the list. The rows are read again first.
-10. A newer list is read only when a _place_ in the viewport has no row. An apply moves blocks, so a row can be in the block before the one of its number.
+10. A newer list is read only when a _place_ in the viewport has no row. What a refresh left behind there counts as no row, also when the page that would replace it is given up. The grid does it by itself once for each act of the user: a scroll (also back to a place), another size, a group that opens or closes. A page that is given up again, or its answer, is no new reason. An insert, a delete or a move that comes since, an apply, a refresh and `retry()` are. An apply moves blocks, so a row can be in the block before the one of its number.
 
 11. An answer is judged by the list that was on screen when the page was asked for. When an apply made another list since, or the user scrolled the page away, it tells nothing: not what is on screen, not that the list is stale.
 12. A read of an apply or a refresh is answered when a page of it has landed. If a scroll drops all of them it goes on for the rows that are on screen then.
 13. A patch that cannot be a step from the list on screen (another row is at that place, the row is there already, or the place is past the end) makes the next apply read the rows again.
+14. A value that gives a row another id is a change of the list, and the log cannot place it. The loaded rows stay, and the next apply reads them again. Without this option the list is read once, with the detail `row id`, as a grouped view does. That read waits while an editor is open on the row, and is not made when another one has brought the row by then. For the selection it is a new row: the mark goes with the old id.
 
 ## The user's own saves
 
@@ -96,7 +97,7 @@ Only a message of the adapter tells of these for sure:
 
 - Without an exact count: a row that is missing between two pages, because a row before it was deleted between the two requests.
 - With an exact count: an insert and a delete between two pages of one refresh, when the total stays the same and no row comes twice.
-- Without this option, and when the server cuts its pages short without `maxPageSize`: an insert and a delete between the two parts of one page, when the total stays the same. The row at the seam is then missing, or is there twice and its second place does not load until the next refresh. With another total the page is asked for again (T-BC-43), with this option also when it repeats a row.
+- Without this option, and when the server cuts its pages short without `maxPageSize`: an insert and a delete between the two parts of one page, when the total stays the same. The row at the seam is then missing. With another total, or when a row is in both parts, the page is asked for again (T-BC-43).
 - An action that reads its rows in several pages: a selected row that moves from the pages to come to one that was read, while another row goes and one comes. The total and the row at the seam stay the same, and the row is missing.
 - A cursor refresh that fails on its way can leave rows of two states on screen. The list is marked.
 - A value that changed without a message, until its row is read again.

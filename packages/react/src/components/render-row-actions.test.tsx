@@ -11,7 +11,9 @@ import {
 import { StrictMode, useLayoutEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useGridApi } from "../hooks/use-grid-api";
+import { createLiveRegion } from "../interactions/announcer";
 import { isRowLocked, unlessRowLocked } from "../interactions/row-lock";
+import { sayRefusal } from "../interactions/say-refusal";
 import type { RequestConfirm } from "../interactions/run-row-action";
 import { BMesh } from "./bmesh";
 import { renderRowActions } from "./render-row-actions";
@@ -175,14 +177,32 @@ describe("a locked row", () => {
     const shown = () => document.querySelector(".bmesh-root > .bmesh-refusal");
     h.again(() => true);
     await act(async () => void fireEvent.click(button("Split: Item a")));
-    expect(shown()!.textContent).toBe(REASON);
-    await settle();
-    expect(document.querySelector(".bmesh-status")!.textContent).toBe(REASON);
+    await vi.waitFor(() => expect(shown()?.textContent).toBe(REASON));
+    expect(shown()!.role).toBe("alert");
     // A second one replaces the first.
-    await act(async () => void fireEvent.click(button("Split: Item b")));
+    const first = shown();
+    sayRefusal(h.api, "split", "b", REASON);
+    await vi.waitFor(() => expect(shown()).not.toBe(first));
     expect(document.querySelectorAll(".bmesh-refusal")).toHaveLength(1);
     fireEvent.keyDown(button("Split: Item a"), { key: "ArrowLeft" });
     expect(shown()).toBeNull();
+  });
+
+  // The status line of the page has room for one text, and the count of the rows came after the reason.
+  it("the reason is not lost when rows land at the same moment", async () => {
+    const h = await mount();
+    const status = document.querySelector<HTMLElement>(".bmesh-status")!;
+    const page = createLiveRegion();
+    page.attach(document.createElement("div"));
+    h.again(() => true);
+    await act(async () => void fireEvent.click(button("Split: Item a")));
+    page.say("2 rows loaded");
+    const alert = () => document.querySelector(".bmesh-refusal[role=alert]");
+    await vi.waitFor(() => expect(alert()?.textContent).toBe(REASON));
+    page.say("3 rows loaded");
+    expect(status.textContent).toBe("3 rows loaded");
+    expect(alert()!.textContent).toBe(REASON);
+    page.dispose();
   });
 
   it("gives the reason to the `announcer` of the app, and says nothing with `false`", async () => {
@@ -190,8 +210,9 @@ describe("a locked row", () => {
       const h = await mount({ announcer });
       h.again(() => true);
       await act(async () => void fireEvent.click(button("Split: Item a")));
-      await settle();
-      expect(document.querySelector(".bmesh-refusal")!.textContent).toBe(REASON);
+      const shown = () => document.querySelector(".bmesh-refusal");
+      await vi.waitFor(() => expect(shown()?.textContent).toBe(REASON));
+      expect(document.querySelector("[role=alert]")).toBeNull();
       expect(document.querySelector(".bmesh-status")!.textContent).toBe("");
       if (announcer) expect(announcer).toHaveBeenCalledWith(REASON, "action");
       cleanup();

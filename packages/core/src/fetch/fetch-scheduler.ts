@@ -208,6 +208,8 @@ export interface FetchSchedulerDeps<TRow> {
    * invalidated query state). The scheduler bumps the epoch and notes the reason first.
    */
   resetForRefetch(kind: "invalidate" | "refresh"): void;
+  /** Changes that were heard, and wait for this frame: a request reads the rows with them. */
+  applyHeard?(): void;
   isDestroyed(): boolean;
   /** INV-8: focused, open, editing, draft and keep-on-top rows; never evicted with their block. */
   readonly retained?: ((rowId: string) => boolean) | undefined;
@@ -545,11 +547,14 @@ export const createFetchScheduler = <TRow>(
       return result;
     };
     // A page that a server cut short inside a block: one more request brings the rest of it.
-    const whole = (answer: GetRowsResult<TRow>, of: Range = range) => {
+    const whole = (
+      answer: GetRowsResult<TRow>,
+      of: Range = range,
+    ): GetRowsResult<TRow> | Promise<GetRowsResult<TRow>> => {
       if (blockSize === undefined || !answer.ok) return answer;
       const count = exactCount(answer.value, expectedCount);
       if (!isCutShort(answer.value, of, count)) return answer;
-      return completePage(answer.value, of, blockSize, count, askRest);
+      return completePage(answer.value, of, blockSize, count, askRest, !list && ctx.getRowId);
     };
     // While live changes wait, the list on screen is not the one of the server.
     const list =
@@ -901,7 +906,9 @@ export const createFetchScheduler = <TRow>(
     const at = cache.locate(rowId).at(-1);
     if (!at) return { row: undefined, awaited };
     const row = patch(at.block.rows[at.index]!);
-    return { row: blockCache.writeRow(rowId, row) ? row : undefined, awaited };
+    // A row with another id is not written: the one that is there keeps its place until the next answer.
+    blockCache.writeRow(rowId, row);
+    return { row, awaited };
   };
 
   /**
@@ -1351,6 +1358,7 @@ export const createFetchScheduler = <TRow>(
   };
 
   const runPlan = (): void => {
+    deps.applyHeard?.();
     planAndFetch();
     checkSettled();
   };

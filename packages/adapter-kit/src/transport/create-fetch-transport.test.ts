@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GridError } from "@bmesh/core";
-import { createFetchTransport, mapServerHttpError } from "./create-fetch-transport";
+import { mapServerHttpError } from "../http-error";
+import { createFetchTransport } from "./create-fetch-transport";
 import type { GridTransportRequest } from "./grid-transport";
 
 afterEach(() => {
@@ -22,8 +23,11 @@ describe("T-AU-12 error mapping", () => {
     [401, undefined, "auth", false],
     [403, undefined, "forbidden", false],
     [404, undefined, "not-found", false],
-    [400, undefined, "adapter", false],
-    [422, undefined, "adapter", false],
+    [400, undefined, "validation", false],
+    [409, undefined, "adapter", false],
+    [422, undefined, "validation", false],
+    [408, undefined, "network", true],
+    [429, undefined, "network", true],
     [500, undefined, "network", true],
     [503, undefined, "network", true],
   ];
@@ -300,5 +304,96 @@ describe("T-AU-17 transport behaviour", () => {
     });
     const r = await t.send(mkReq());
     expect(!r.ok && r.error.kind).toBe("network");
+  });
+
+  it("does not repeat an answer that is no JSON", async () => {
+    const execute = vi.fn(async () => ({
+      status: 200,
+      data: (await new Response("<html>Sign in</html>").json()) as unknown,
+    }));
+    const t = createFetchTransport({ execute, retry: { maxRetries: 2, baseDelayMs: 0 } });
+    const r = await t.send(mkReq());
+    expect(!r.ok && r.error).toMatchObject({ kind: "adapter", retryable: false });
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  describe("Retry-After", () => {
+    const at = Date.UTC(2026, 11, 23, 12);
+    const refusing = (headers: unknown, retry: object = {}) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(at);
+      const execute = vi.fn(
+        (): Promise<{ status: number; data: unknown }> =>
+          Promise.reject(Object.assign(new Error("Too many"), { status: 429, headers })),
+      );
+      const onFailure = vi.fn();
+      const t = createFetchTransport({
+        execute,
+        onFailure,
+        retry: { maxRetries: 1, baseDelayMs: 200, ...retry },
+      });
+      return { execute, onFailure, sent: t.send(mkReq()) };
+    };
+
+    it.each<[string, unknown]>([
+      ["seconds", new Headers({ "Retry-After": "30" })],
+      ["a date", new Headers({ "Retry-After": new Date(at + 30_000).toUTCString() })],
+      ["a plain object", { "Retry-After": "30" }],
+    ])("is waited for: %s", async (_name, headers) => {
+      const { execute, sent } = refusing(headers);
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(execute).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(execute).toHaveBeenCalledTimes(2);
+      const r = await sent;
+      expect(!r.ok && r.error).toMatchObject({ kind: "network", retryAfterMs: expect.any(Number) });
+    });
+
+    it.each<[string, string]>([
+      ["shorter than the delay of its own", "0"],
+      ["a date that is over", new Date(at - 60_000).toUTCString()],
+      ["no time at all", "soon"],
+    ])("leaves the delay as it is: %s", async (_name, value) => {
+      const { execute, sent } = refusing(new Headers({ "Retry-After": value }));
+      await vi.advanceTimersByTimeAsync(199);
+      expect(execute).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(execute).toHaveBeenCalledTimes(2);
+      await sent;
+    });
+
+    it("above the limit is not repeated, and the error says so", async () => {
+      const { execute, onFailure, sent } = refusing(new Headers({ "Retry-After": "3600" }));
+      const r = await sent;
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(!r.ok && r.error).toMatchObject({ status: 429, retryAfterMs: 3_600_000 });
+      expect(!r.ok && r.error.message).toMatch(/The server asks to wait 3600 seconds\.$/);
+      expect(onFailure).toHaveBeenCalledWith(!r.ok && r.error, expect.anything());
+    });
+
+    it("takes the limit of the app", async () => {
+      const { execute, sent } = refusing(new Headers({ "Retry-After": "5" }), {
+        maxRetryAfterMs: 4_000,
+      });
+      await sent;
+      expect(execute).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("waits as long as Retry-After of a 429 says", async () => {
+    vi.useFakeTimers();
+    // `if (!response.ok) throw response`: the status and the headers are those of the server.
+    const execute = vi.fn(() =>
+      Promise.reject(new Response(null, { status: 429, headers: { "retry-after": "30" } })),
+    );
+    const t = createFetchTransport({ execute, retry: { maxRetries: 2, baseDelayMs: 200 } });
+    const caller = new AbortController();
+    const sent = t.send(mkReq({ signal: caller.signal }));
+    await vi.advanceTimersByTimeAsync(29_000);
+    const tries = execute.mock.calls.length;
+    caller.abort();
+    await sent;
+    expect(tries).toBe(1);
   });
 });

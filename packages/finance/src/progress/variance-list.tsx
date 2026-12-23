@@ -50,7 +50,9 @@ export const VarianceList = ({
     >
       {variances.map((variance, index) => {
         const id = variance.accountTypeSideRelationId;
-        const label = id === undefined ? undefined : labels?.[id];
+        // An id of the server: only what the labels hold themselves.
+        const label =
+          id !== undefined && labels && Object.hasOwn(labels, id) ? labels[id] : undefined;
         return (
           <li
             key={id ?? `${variance.currencyCode ?? ""}:${index}`}

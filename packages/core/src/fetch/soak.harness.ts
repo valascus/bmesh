@@ -194,7 +194,10 @@ export class Server {
       .sort(([a], [b]) => (keyRank(a) < keyRank(b) === !desc[path.length] ? -1 : 1))
       .map(([key, members]) => ({ key, members, field, path: [...path, { field, key }] }));
   }
+  /** Hears what is pushed, before the grid does. */
+  heard: ((patches: readonly LivePatch<Item>[]) => void) | undefined;
   emit(patches: readonly LivePatch<Item>[]): void {
+    this.heard?.(patches);
     for (const o of this.observers) o.onPatches?.(patches);
   }
 }
@@ -263,7 +266,43 @@ export interface Req {
   readonly query: Query<Item>;
   open: boolean;
   aborted: boolean;
+  /** When its rows came; not for one that failed. */
+  answeredAt?: number;
 }
+
+/** An insert, a delete or a move that was pushed. */
+export interface Shift {
+  readonly at: number;
+  readonly counts: boolean;
+}
+/** Its first answer brings the count of a view. A refresh that keeps the rows keeps the count as well. */
+const begins = ({ reason }: Req): boolean =>
+  reason?.kind === "refresh"
+    ? reason.mode === "reset"
+    : ["initial", "query-changed", "adapter-swap"].includes(reason?.kind ?? "");
+/**
+ * T-BC-50: `last` reads the count of a flat list, once, because its first answer and a change crossed:
+ * nobody could tell whether the count had the change. It comes a second after the last insert or delete,
+ * and only when nothing that was asked for after the last change has been answered.
+ */
+export const isCountRead = (last: Req, log: readonly Req[], shifts: readonly Shift[]): boolean => {
+  const { kind, source, detail } = { source: "", detail: undefined, ...last.reason! };
+  if (kind !== "invalidate" || source !== "row" || detail !== undefined) return false;
+  const viewOf = ({ query: { range: _, ...query } }: Req): string => JSON.stringify(query);
+  const own = log.filter((req) => req !== last && viewOf(req) === viewOf(last));
+  const start = own.map(begins).lastIndexOf(true);
+  const first = own
+    .slice(Math.max(0, start))
+    .filter(({ answeredAt, aborted }) => answeredAt !== undefined && !aborted)
+    .sort((a, b) => a.answeredAt! - b.answeredAt!)[0];
+  const changed = shifts.filter(({ counts }) => counts).at(-1)?.at ?? Infinity;
+  return (
+    first !== undefined &&
+    shifts.some(({ at }) => at >= first.at && at <= first.answeredAt!) &&
+    last.at >= changed + 1_000 &&
+    !own.some(({ at, answeredAt }) => at > shifts.at(-1)!.at && answeredAt !== undefined)
+  );
+};
 
 /** Ids without quotes, for happy-dom's selectors. Not for scoped requests: the grid builds those ids. */
 export const idStyle = { plain: false };
@@ -417,7 +456,10 @@ export const adapterOn = (
         req.open = false;
         if (fate === "error") resolve(err(gridError("network", "HTTP 500")));
         else if (fate === "reject") reject(new Error("socket hang up"));
-        else resolve(ok(early ?? read(fate === "short")));
+        else {
+          req.answeredAt = clock.t;
+          resolve(ok(early ?? read(fate === "short")));
+        }
       });
       const honours = net.honoursAbort();
       signal?.addEventListener(
@@ -752,6 +794,13 @@ export const soak = async (
   const pick = <T>(list: readonly T[]): T => list[int(list.length)]!;
   const clock = new Clock();
   let server = new Server(rand, config.lines);
+  const shifts: Shift[] = [];
+  const noteShift = (patches: readonly LivePatch<Item>[]): void => {
+    const kinds = patches.map(({ kind }) => kind);
+    const counts = kinds.includes("row-insert") || kinds.includes("row-delete");
+    if (counts || kinds.includes("row-move")) shifts.push({ at: clock.t, counts });
+  };
+  server.heard = noteShift;
   server.clash = config.odd === true;
   server.seed(config.rows, config.regions, config.accounts);
   let calm = !config.faults;
@@ -1431,6 +1480,7 @@ export const soak = async (
     adapter() {
       server.observers.clear();
       server = new Server(rand, config.lines, server.nextId);
+      server.heard = noteShift;
       server.clash = config.odd === true;
       server.seed(config.rows, config.regions, config.accounts);
       hadLines.clear();
@@ -2416,8 +2466,13 @@ export const soak = async (
       grid.refresh();
       await quiet();
     }
-    const sent = log.length;
+    let sent = log.length;
     await clock.run(3000, always);
+    // The rest above can be shorter than the second after which the count is read.
+    if (log.length === sent + 1 && !isGrouped() && isCountRead(log[sent]!, log, shifts)) {
+      sent += 1;
+      await clock.run(3000, always);
+    }
     if (log.length !== sent) fail("a request at rest");
     const found = problems(server, grid, config, loose);
     if (config.select) {

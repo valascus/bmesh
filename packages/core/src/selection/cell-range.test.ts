@@ -1,6 +1,7 @@
 /** What ends a cell range (R-PRO-04, §8.13.1, E-159), and where it is drawn. */
 import { describe, expect, it } from "vitest";
 import { open } from "../fetch/soak.harness";
+import { readCells } from "../export/read-cells";
 import { deferredLive } from "../live/deferred-live";
 import { createRowStateChannel } from "../store/row-state";
 import { viewState } from "../view-state/view-state-controller";
@@ -129,6 +130,74 @@ describe("a cell range and the query", () => {
     void g.grid.applyPending();
     await g.clock.run(1000);
     expect(g.left()).toEqual([]);
+  });
+});
+
+/** Groups R0 (r0, r3, r6, ...) and R1; the range is r3 to r9 in R0. `move` sends a row to R1. */
+const inGroups = async (options: Parameters<typeof open>[2] = {}, isTargetOpen = true) => {
+  const members = Array.from({ length: 24 }, (_, i) => ({ region: `R${i % 3}` }));
+  const g = await open(members, { groupBy: ["region"], regions: 3 }, options);
+  const [first, second] = g.shown();
+  for (const id of isTargetOpen ? [first!, second!] : [first!]) {
+    g.grid.toggleGroup(id);
+    await g.clock.run(1000);
+  }
+  g.grid.setCellRanges(range("r3", "r9"));
+  const channel = channelOf(g);
+  return {
+    ...g,
+    drawn: () => g.shown().filter((id) => channel.getRowState(id).rangeSpans.length > 0),
+    /** The mounted grid clears a range that is lost. */
+    isOver: () => channel.isRangeLost() || g.grid.getSnapshot().cellRanges?.length === 0,
+    async move(rowId: string) {
+      g.server.rows = g.server.rows.map((r) => (r.id === rowId ? { ...r, region: "R1" } : r));
+      g.server.emit([
+        { kind: "cell-update", rowId, field: "region", value: "R1", previousValue: "R0" },
+      ]);
+      await g.clock.run(2000);
+    },
+  };
+};
+
+describe("T-EX-30 a cell range whose rows move to another group", () => {
+  it("a row between the corners leaves it, the others stay", async () => {
+    const g = await inGroups();
+    expect(g.drawn()).toEqual(["r3", "r6", "r9"]);
+    await g.move("r6");
+    expect(g.shown()).toContain("r6");
+    expect(g.drawn()).toEqual(["r3", "r9"]);
+    expect(g.isOver()).toBe(false);
+    expect(await readCells(g.grid, range("r3", "r9")[0]!)).toMatchObject({
+      status: "ready",
+      rows: 2,
+      skippedRows: 0,
+    });
+  });
+
+  it.each(["r3", "r9"])("the corner %s goes to a closed group: the range is over", async (id) => {
+    const g = await inGroups({}, false);
+    await g.move(id);
+    expect(g.drawn()).toEqual([]);
+    expect(g.isOver()).toBe(true);
+  });
+
+  it.each(["r3", "r6", "r9"])("deferred: %s ends it with the apply, not before", async (id) => {
+    const g = await inGroups({ live: deferredLive() });
+    await g.move(id);
+    expect(g.drawn()).toEqual(["r3", "r6", "r9"]);
+    void g.grid.applyPending();
+    await g.clock.run(2000);
+    expect(g.isOver()).toBe(true);
+  });
+
+  // Open, and not decided: these are rows that nobody picked, but by the documentation a live value does
+  // not end a range. The test says what happens until then.
+  it("a corner goes to an open group: the range goes on to it, through both groups", async () => {
+    const g = await inGroups();
+    await g.move("r9");
+    const from = g.shown().indexOf("r3");
+    expect(g.drawn()).toEqual(g.shown().slice(from, g.shown().indexOf("r9") + 1));
+    expect(g.drawn()).toHaveLength(11);
   });
 });
 

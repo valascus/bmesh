@@ -153,8 +153,11 @@ export const cellCopy = ({ limit = 5_000, onCopy }: CellCopyOptions = {}): ApiEx
           say("grid.copyRefused", { limit }, limit);
           return ended("refused");
         case "error": {
-          const isAborted = read.error.kind === "aborted";
-          say(read.error.kind === "not-found" ? "grid.copyBlocked" : "grid.copyFailed");
+          const { kind, status } = read.error;
+          const isAborted = kind === "aborted";
+          // With a status it is the server that did not find something: scrolling loads nothing then.
+          const isUnloaded = kind === "not-found" && status === undefined;
+          say(isUnloaded ? "grid.copyBlocked" : "grid.copyFailed");
           return ended(isAborted ? "aborted" : "failed", { error: read.error });
         }
         case "ready": {

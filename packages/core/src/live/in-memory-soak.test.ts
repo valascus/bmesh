@@ -264,6 +264,11 @@ describe("Soak of the deferred live mode over InMemoryAdapter", () => {
     ["cursor", 3051],
     // A row that moved away and back, over a place that is not loaded.
     ["as given", 5058],
+    // An apply ended with a page that was answered and waited for the one next to it.
+    ["as given", 170155],
+    ["sorted", 170065],
+    ["sorted", 30010048],
+    ["as given", 30010123],
   ] as const;
   for (const [view, seed] of env.SOAK_SEEDS === undefined ? found : []) {
     it(`T-LV-34 ${view}: seed ${seed}, which found a defect`, async () => {

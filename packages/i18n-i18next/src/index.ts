@@ -1,5 +1,4 @@
 import {
-  BMESH_MESSAGE_KEYS,
   defaultMessages,
   type BMeshMessages,
   type BMeshMessageValue,
@@ -36,6 +35,11 @@ export interface BindGridToI18nextOptions {
   syncLocale?: boolean;
   /** Map an i18next language (e.g. "de") to a BCP-47 locale (e.g. "de-DE"). */
   mapLanguageToLocale?: (language: string) => string;
+  /**
+   * More texts to translate, with their defaults: those of a package that is not in the core catalogue,
+   * e.g. `financeProgressMessages` of `@bmesh/finance`, or of the app's own cells.
+   */
+  catalog?: BMeshMessages;
 }
 
 const DEFAULT_REGION_BY_LANGUAGE: Readonly<Record<string, string>> = {
@@ -136,6 +140,30 @@ const buildVariantRecord = (
 };
 
 /**
+ * What the app gave a grid, and what was made of it: a second bind or another language must not take its
+ * own translations for texts of the app.
+ */
+const pushedTo = new WeakMap<
+  object,
+  { readonly own: BMeshMessages; readonly made: BMeshMessages }
+>();
+
+const isSameText = (a: BMeshMessageValue | undefined, b: BMeshMessageValue): boolean =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** The texts of the app. One that equals what the bridge pushed is not: an app adds a text to all others. */
+const ownMessages = <TRow>(api: GridApi<TRow>): BMeshMessages => {
+  const now = api.getSnapshot().messages ?? {};
+  const { own = {}, made = {} } = pushedTo.get(api) ?? {};
+  return Object.fromEntries(
+    Object.entries(now).flatMap(([key, text]) => {
+      const mine = isSameText(made[key], text) ? own[key] : text;
+      return mine === undefined ? [] : [[key, mine]];
+    }),
+  );
+};
+
+/**
  * Resolve every catalog key through i18next and push the results + a mapped locale into the grid.
  *
  * Flat keys become flat strings. Count-bearing keys (whose core default is a variant record) become
@@ -143,7 +171,8 @@ const buildVariantRecord = (
  * core's `Intl.PluralRules` pluralization. Each lookup passes the core English default as
  * i18next's `defaultValue` so a key i18next does not have falls back to the core catalog rather
  * than to the raw key string (which `setMessages` would otherwise treat as an override and use to
- * shadow the English default). `language` is the active i18next language — the `languageChanged`
+ * shadow the English default). A text that the app gave the grid itself goes before that default, and a
+ * key that only the app or `opts.catalog` has is translated too. `language` is the active i18next language — the `languageChanged`
  * argument when re-syncing, falling back to `i18n.language` on the initial bind.
  */
 const sync = <TRow>(
@@ -154,16 +183,25 @@ const sync = <TRow>(
 ): void => {
   const map = opts.mapLanguageToLocale ?? mapLanguageToLocale;
   const locale = map(language);
+  const own = ownMessages(api);
+  const catalog: BMeshMessages = { ...defaultMessages, ...opts.catalog };
   const messages: Record<string, BMeshMessageValue> = {};
-  for (const key of BMESH_MESSAGE_KEYS) {
-    const fallback: BMeshMessageValue = defaultMessages[key];
+  for (const key of new Set([...Object.keys(catalog), ...Object.keys(own)])) {
+    const fallback = own[key] ?? catalog[key]!;
     const i18nextKey = buildKey(key, opts);
-    messages[key] = isVariantRecord(fallback)
-      ? buildVariantRecord(i18n, i18nextKey, fallback, locale)
-      : translate(i18n, i18nextKey, fallback);
+    const isPlural = [fallback, catalog[key]].some((text) => text && isVariantRecord(text));
+    messages[key] = isPlural
+      ? buildVariantRecord(
+          i18n,
+          i18nextKey,
+          isVariantRecord(fallback) ? fallback : { other: fallback },
+          locale,
+        )
+      : translate(i18n, i18nextKey, fallback as string);
   }
-  const setResult = api.setMessages(messages as BMeshMessages);
+  const setResult = api.setMessages(messages);
   if (!setResult.ok) throw setResult.error;
+  pushedTo.set(api, { own, made: messages });
   if (opts.syncLocale !== false) {
     const localeResult = api.setLocale(locale);
     if (!localeResult.ok) throw localeResult.error;

@@ -1,4 +1,4 @@
-export { composeSignals } from "./abort";
+export { composeSignals, releaseSignal } from "./abort";
 export { rekeyAggregations } from "./aggregations";
 export type { AggregationKeyClause } from "./aggregations";
 export { resolveCapabilities } from "./capabilities";
@@ -7,7 +7,7 @@ export { createCallbackAdapter } from "./create-callback-adapter";
 export type { CallbackAdapterConfig } from "./create-callback-adapter";
 export { buildGroupRows } from "./group-tree";
 export type { GroupNode } from "./group-tree";
-export { mapHttpError } from "./http-error";
+export { mapHttpError, mapServerHttpError } from "./http-error";
 export type { HttpErrorResponse } from "./http-error";
 export {
   decodeOffsetCursor,
@@ -20,13 +20,21 @@ export type {
   GridTransportRequest,
   GridTransportResponse,
 } from "./transport/grid-transport";
-export { createFetchTransport, mapServerHttpError } from "./transport/create-fetch-transport";
+export { createFetchTransport } from "./transport/create-fetch-transport";
 export type {
   CreateFetchTransportOptions,
   FetchTransportNormalizeContext,
 } from "./transport/create-fetch-transport";
 export { createLatencyAdapter } from "./latency-adapter";
 export type { LatencyAdapter, LatencyAdapterOptions } from "./latency-adapter";
+export { mapRequestError } from "./request-error";
+export type { RequestErrorContext } from "./request-error";
+export {
+  assertDeclaredParts,
+  assertJsonFilter,
+  paramsOf,
+  UnsupportedQueryError,
+} from "./unsupported-query";
 export { createVersionPinnedAdapter, isStaleVersionError } from "./version-pinning";
 export type {
   PinnableGrid,

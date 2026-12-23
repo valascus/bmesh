@@ -55,6 +55,8 @@ export const runRowActionWithConfirm = async <TRow>({
     closeMenu();
     try {
       if (!(await requestConfirm({ actionId, label, rowId, ...(tone ? { tone } : {}) }))) return;
+    } catch {
+      return; // a dialog that fails is a no
     } finally {
       confirming?.delete(actionId);
     }

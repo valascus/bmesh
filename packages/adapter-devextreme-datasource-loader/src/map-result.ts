@@ -4,6 +4,7 @@ import {
   gridError,
   ok,
   type AdapterResult,
+  type AggregateValue,
   type AggregationClause,
   type AggregationValue,
   type GetRowsResponse,
@@ -123,8 +124,8 @@ const toGroupNode = <TRow>(
 
 /**
  * Map a DevExtreme {@link LoadResultObject} into a core {@link GetRowsResponse}.
- * Flat results become a flat response with the leaf `totalCount`; grouped results
- * become a grouped response carrying both the leaf `totalCount` and the top-level
+ * The `summary` of the answer are the sums over all rows (`totalSummary`). Flat results become a flat response
+ * with the leaf `totalCount`; grouped results become a grouped response carrying both the leaf `totalCount` and the top-level
  * `groupCount` (T0.9), with each `GroupItem.summary` re-keyed onto the requested
  * aggregation `as` names and the tree handed to the kit's `buildGroupRows` for
  * consistent ids/levels/paths.
@@ -133,7 +134,16 @@ export const mapResult = <TRow>(
   result: LoadResultObject,
   query: Query<TRow>,
 ): AdapterResult<GetRowsResponse<TRow>> => {
+  if (!Array.isArray((result as LoadResultObject | null)?.data)) {
+    return err(gridError("adapter", "The answer is no LoadResult: it has no `data`.", result));
+  }
   const grouped = !!query.groupBy?.length;
+  let aggregates: Record<string, AggregateValue> | undefined;
+  if (query.aggregations?.length && result.summary) {
+    const sums = summaryToAggregations(result.summary, query.aggregations);
+    if (!sums.ok) return sums;
+    aggregates = sums.value as Record<string, AggregateValue>;
+  }
 
   if (grouped && query.groupBy) {
     const aggregations = query.aggregations ?? [];
@@ -158,6 +168,7 @@ export const mapResult = <TRow>(
     const aggregationKeys = aggregations.map((clause) => clause.as);
     const groups = buildGroupRows<TRow>(nodes, aggregationKeys);
     const response: GetRowsResponse<TRow> = { kind: "grouped", groups };
+    if (aggregates) response.aggregates = aggregates;
     if (typeof result.totalCount === "number") response.totalCount = result.totalCount;
     if (typeof result.groupCount === "number") response.groupCount = result.groupCount;
     return ok(response);
@@ -167,6 +178,7 @@ export const mapResult = <TRow>(
     kind: "flat",
     rows: result.data as readonly TRow[],
   };
+  if (aggregates) response.aggregates = aggregates;
   if (typeof result.totalCount === "number") response.totalCount = result.totalCount;
   return ok(response);
 };

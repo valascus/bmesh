@@ -57,7 +57,7 @@ export interface LoadResultObject {
   data: readonly unknown[] | readonly GroupItem[];
   totalCount?: number;
   groupCount?: number;
-  /** Top-level `totalSummary` results — deferred in v1 (no neutral home). */
+  /** Top-level `totalSummary` results, in request order: the `aggregates` of the response. */
   summary?: readonly (number | string | boolean | null)[];
 }
 

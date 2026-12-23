@@ -403,14 +403,6 @@ test("T-PX-10 R-PRO-10: a lock that comes behind the open menu: the reason stand
   const split = page.locator("[data-bmesh-context-menu]").getByRole("menuitem", { name: "Split" });
   await expect(split).not.toHaveAttribute("aria-disabled", "true");
   await page.evaluate((id) => {
-    // What the live region says goes away after a second.
-    const said: string[] = [];
-    Object.assign(window, { said });
-    for (const region of document.querySelectorAll(".bmesh-status")) {
-      new MutationObserver(() => said.push(region.textContent!)).observe(region, {
-        childList: true,
-      });
-    }
     // Somebody else matched it: the grid has the new row, and the menu was drawn before.
     const { standard } = (
       window as unknown as {
@@ -424,9 +416,8 @@ test("T-PX-10 R-PRO-10: a lock that comes behind the open menu: the reason stand
   await split.press("Enter");
   await expect(reason).toHaveText("A matched item cannot be split");
   await expect(reason).toBeInViewport({ ratio: 1 });
-  await expect
-    .poll(() => page.evaluate(() => (window as unknown as { said: string[] }).said))
-    .toContain("A matched item cannot be split");
+  // Of its own: a count of rows in the status line cannot take its place.
+  await expect(reason).toHaveRole("alert");
   expect(await items(page)).toHaveLength(all.length);
   const { violations } = await new AxeBuilder({ page }).include(".bmesh-refusal").analyze();
   expect(violations.map(({ id }) => id)).toEqual([]);

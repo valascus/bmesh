@@ -194,3 +194,9 @@ change of their row.
 returns a `LiveModel`, the value of the `live` option. `GridSnapshot.live` is a `LiveState`.
 `applyPending`, `markStale` and `setLiveMode` form `LiveApi`, part of `GridApi`. `HighlightOptions` is
 the third argument of `highlight`.
+
+One change is a `Patch`: `cell-update`, `row-update`, `row-insert`, `row-delete` or `row-move`. An adapter's
+`subscribe` gets a `PatchObserver`: `onPatches(patches, query)` and `onInvalidate(reason)`. Each index in a
+patch counts the list as it is after the patches before it. A source that does not know the places calls
+`onInvalidate`. `api.events.liveBackpressure` (`LiveBackpressureEvent`: the counts) says that more changes came
+than the grid keeps.

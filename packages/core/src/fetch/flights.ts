@@ -119,8 +119,11 @@ export const withPatches =
   };
 
 export interface Flight {
-  /** Issue number: an answer never takes back what a later request or patch has told. */
-  readonly issued: number;
+  /**
+   * Issue number, of when it reached the adapter: an answer never takes back what a later request or
+   * patch has told, and it has what came while the request still waited in the queue.
+   */
+  issued: number;
   /** Values that live patches gave to rows its answer may bring as they were before. */
   readonly patched: Map<string, LateRow>;
   /** The same for group rows: each `group-update` that came since. */
@@ -312,7 +315,13 @@ export const createFlights = <TRow>(deps: FlightsDeps<TRow>, maxAsks = MAX_ASKS)
         },
         plan.query(flight),
         flight.controller.signal,
-        { onStart: () => (flight.started = true), ...plan.options },
+        {
+          onStart() {
+            flight.started = true;
+            flight.issued = issued += 1;
+          },
+          ...plan.options,
+        },
       );
       flight.tracked = request;
       void result.then((answer) => {
