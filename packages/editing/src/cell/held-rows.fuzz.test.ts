@@ -334,6 +334,14 @@ const FIXED: readonly (readonly [seed: number, kind: string, readsAhead?: false]
   [3_900_087, "live, no count", false],
   [3_900_157, "live, no count", false],
   [8_000_056, "live, no count", false],
+  // The first row went two places on, and the next one, which moved too, none.
+  [40_200_461, "live, a page is cut short"],
+  [40_300_136, "live, no count"],
+  // The row that moved was saved after its page was asked for.
+  [40_200_442, "polled"],
+  // A second save of a row that is not loaded was compared with an old copy, as if nothing had changed.
+  [40_400_369, "polled, no count"],
+  [40_400_369, "polled, by cursor"],
   // Rows that were held at the end of a list that could not go on.
   [5_000_137, "live, no count"],
   [6_300_188, "live, no count"],
