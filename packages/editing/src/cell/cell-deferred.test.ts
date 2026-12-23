@@ -455,3 +455,20 @@ describe("where the saved row goes while changes wait", () => {
     expect(live(h).stale).toBe(false);
   });
 });
+
+it("T-ED-13 a refresh after a list that could not be read shows what waits, not the error of before", async () => {
+  const h = await mount();
+  h.failReads = true;
+  h.api.stop();
+  h.api.setAdapter(h.nextAdapter());
+  h.api.setSort([{ field: "name", direction: "asc" }]);
+  h.api.start();
+  await h.settle();
+  expect(h.api.getSnapshot().queryState.kind).toBe("error");
+  h.emit([write(h, "r1", { due: "2027-01-01" })]);
+  h.failReads = false;
+  h.api.refresh();
+  await h.settle();
+  expect(h.api.getRow("r1")?.due).toBe("2027-01-01");
+  expect(live(h)).toEqual({ stale: false, pendingCount: 0 });
+});

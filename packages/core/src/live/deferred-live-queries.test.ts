@@ -7,9 +7,8 @@ import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { querySurface } from "../query/query-surface";
 import { materialiseSelection } from "../selection/materialise";
 import { scopedSelection } from "../selection/selection-store";
-import { createManualScheduler } from "../testing";
 import { deferredLive } from "./deferred-live";
-import type { LivePatch, PatchObserver } from "./patch";
+import type { LivePatch } from "./patch";
 
 interface R {
   id: string;
@@ -337,60 +336,6 @@ describe("T-LV-43 select-all and a filter, while the value that the filter names
     const result = await pending;
     const got = result.status === "ready" ? result.rows.length : -1;
     expect(count.precision === "exact" && count.value !== got).toBe(false);
-    grid.destroy();
-  });
-});
-
-describe("T-LV-61 a refresh of a list that could not be read, while a value waits", () => {
-  it("does not end with the error of before, while its own request is out", async () => {
-    const scheduler = createManualScheduler();
-    const rows = Array.from({ length: 3 }, (_, i): R => ({ id: `r${i}`, name: "ab", v: 1 }));
-    const inner = new InMemoryAdapter<R>({
-      rows,
-      columns: [{ id: "v", field: "v", type: "number" }],
-      getRowId: (r) => r.id,
-    });
-    let observer!: PatchObserver<R>;
-    let isDown = true;
-    const down = { ok: false, error: { kind: "network", message: "500" } } as never;
-    const adapter = () => ({
-      capabilities: inner.capabilities,
-      columns: inner.columns!,
-      getRows: (query: Parameters<typeof inner.getRows>[0]) =>
-        isDown ? Promise.resolve(down) : inner.getRows(query),
-      subscribe: (own: PatchObserver<R>) => ((observer = own), () => {}),
-    });
-    const grid = createGrid<R>({
-      adapter: adapter(),
-      getRowId: (r) => r.id,
-      scheduler,
-      live: deferredLive(),
-    });
-    const settle = async (): Promise<void> => {
-      for (let i = 0; i < 12; i += 1) {
-        scheduler.tick(); // the frame comes before the answer
-        await Clock.drain();
-      }
-    };
-    await settle();
-    grid.stop();
-    grid.setAdapter(adapter());
-    grid.start();
-    await settle();
-    expect(grid.getSnapshot().queryState.kind).toBe("error");
-    inner.setData(rows.map((row) => (row.id === "r1" ? { ...row, v: 9 } : row)));
-    observer.onPatches!([
-      { kind: "cell-update", rowId: "r1", field: "v", value: 9, previousValue: 1 },
-    ]);
-    isDown = false;
-    grid.refresh();
-    await settle();
-    const { stale, pendingCount } = grid.getSnapshot().live!;
-    expect({ v: grid.getRow("r1")?.v, stale, pendingCount }).toEqual({
-      v: 9,
-      stale: false,
-      pendingCount: 0,
-    });
     grid.destroy();
   });
 });
