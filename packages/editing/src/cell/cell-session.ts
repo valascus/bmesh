@@ -645,7 +645,6 @@ export const createEditSession = <TRow>(
     own: ReadonlySet<PropertyKey>,
     since = ledger.tick(),
   ): void => {
-    if (!channel.isConnected()) return; // a doubt then, that is read when the grid starts
     // What the grid has: it reads from the difference which fields changed (counts, matches).
     const previousRow = (api.getRow(rowId) ?? row) as Record<string, unknown>;
     const fields = Object.entries(row).filter(

@@ -138,12 +138,19 @@ export const createRowLedger = <TRow>(
     }
     return queued;
   };
-  const enqueue = (rowId: string, fields: Fields, at: number, isInsert = false): void => {
+  const enqueue = (
+    rowId: string,
+    fields: Fields,
+    at: number,
+    by?: LivePatch<TRow>["kind"],
+  ): void => {
+    const isPatch = by !== undefined;
+    const isInsert = by === "row-insert";
     const row = api.getRow(rowId) as Fields | undefined;
     for (const [field, value] of Object.entries(fields)) {
       // Core does not tell of a row that was inserted.
       const wasShown = !isInsert && row !== undefined && sameValue(row[field], value);
-      records.get(rowId)?.queued.set(field, { at, value, wasShown });
+      records.get(rowId)?.queued.set(field, { at, value, wasShown, isPatch });
     }
   };
   const latest = (rowId: string): TRow | undefined => {
@@ -178,13 +185,16 @@ export const createRowLedger = <TRow>(
     isEcho(patch, own) {
       if (patch.kind !== "cell-update" && patch.kind !== "row-update") return false;
       const said = records.get(patch.rowId)?.said;
-      const row = latest(patch.rowId) as Fields | undefined;
+      const queued = waiting(patch.rowId);
+      const row = api.getRow(patch.rowId) as Fields | undefined;
       if (said === undefined || row === undefined) return false;
       const values: Fields =
         patch.kind === "cell-update" ? { [patch.field]: patch.value } : (patch.row as Fields);
       return Object.entries(values).every(([field, value]) => {
         if (field === own) return true;
-        if (!isSame(field, row[field], value)) return false;
+        // What the session handed over may not have been heard: the grid was stopped.
+        const next = queued?.get(field);
+        if (!isSame(field, next?.isPatch ? next.value : row[field], value)) return false;
         // Without a save on its way it has to be said, or an older patch could be in the grid's queue.
         const last = said.get(field);
         return own !== undefined || (last !== undefined && isSame(field, last.value, value));
@@ -200,7 +210,7 @@ export const createRowLedger = <TRow>(
       const doubts = new Map<string, unknown>();
       const values: Fields =
         patch.kind === "cell-update" ? { [patch.field]: patch.value } : (patch.row as Fields);
-      if (!isEcho) enqueue(patch.rowId, values, at, patch.kind === "row-insert");
+      if (!isEcho) enqueue(patch.rowId, values, at, patch.kind);
       for (const [field, value] of Object.entries(values)) {
         said.set(field, { at, value, isPatch: true });
         const known = told.get(field);
