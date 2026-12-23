@@ -117,3 +117,97 @@ test("T-ED-37 in no frame is a row there twice, and the scroll position and a fo
   expect(frames.filter((ids) => new Set(ids).size < ids.length)).toEqual([]);
   expect(await shown(page)).not.toContain(before[2]);
 });
+
+/** Turns the wheel over the rows without a stop. */
+const turn = async (page: Page, times: number, by: number): Promise<void> => {
+  const box = (await page.locator(".bmesh-viewport").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < times; i += 1) {
+    await page.mouse.wheel(0, by);
+    await page.waitForTimeout(16);
+  }
+};
+
+interface Frame {
+  readonly top: number;
+  /** Where the rows are on screen, by id. */
+  readonly rows: Record<string, number>;
+}
+/** Notes in each frame what is painted, until `stop` is called in the page. */
+const watch = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const frames: Frame[] = [];
+    let isOn = true;
+    const look = (): void => {
+      const viewport = document.querySelector<HTMLElement>(".bmesh-viewport")!;
+      const box = viewport.getBoundingClientRect();
+      const rows: Record<string, number> = {};
+      for (const cell of document.querySelectorAll('[data-bmesh-column-id="amount"]')) {
+        const row = cell.closest<HTMLElement>("[data-bmesh-row-id^=PAY]");
+        const at = row?.getBoundingClientRect();
+        if (at && at.bottom > box.top && at.top < box.bottom) {
+          rows[row!.dataset.bmeshRowId!] = at.top - box.top;
+        }
+      }
+      frames.push({ top: viewport.scrollTop, rows });
+      if (isOn) requestAnimationFrame(look);
+    };
+    Object.assign(window, { watched: frames, stop: () => (isOn = false) });
+    requestAnimationFrame(look);
+  });
+const watched = (page: Page): Promise<readonly Frame[]> =>
+  page.evaluate(() => {
+    const target = window as unknown as { watched: Frame[]; stop(): void };
+    target.stop();
+    return target.watched;
+  });
+/**
+ * How far the rows went on screen from frame to frame, by the rows that both frames have: what a user sees
+ * of a scroll. All of them go together, but for the one that is held.
+ */
+const steps = (frames: readonly Frame[], held: string): { by: number; isTorn: boolean }[] =>
+  frames.slice(1).flatMap((next, i) => {
+    const moves = Object.entries(next.rows).flatMap(([id, y]) => {
+      const before = frames[i]!.rows[id];
+      return before === undefined || id === held ? [] : [Math.round(y - before)];
+    });
+    if (moves.length === 0) return [];
+    return [{ by: moves[0]!, isTorn: new Set(moves).size > 1 }];
+  });
+
+for (const isUp of [false, true]) {
+  test(`T-ED-37 the wheel turns without a stop while a held row goes from above: no row jumps (${isUp ? "up" : "down"})`, async ({
+    page,
+  }) => {
+    await open(page, 60);
+    if (isUp) await scrollTo(page, 7_000);
+    const id = (await shown(page))[isUp ? 12 : 2]!;
+    // Far away: below when the wheel goes down, above when it goes up.
+    await save(page, id, isUp ? "2.5" : "4990.5");
+    await watch(page);
+    await turn(page, 90, isUp ? -48 : 48);
+    await page.waitForTimeout(500);
+    const frames = await watched(page);
+    expect(Object.keys(frames.at(-1)!.rows)).not.toContain(id);
+    const seen = steps(frames, id);
+    expect(seen.length).toBeGreaterThan(40);
+    expect(seen.filter(({ isTorn }) => isTorn)).toEqual([]);
+    // The wheel goes one way, and so does every row: one that jumps by a row goes back, or too far.
+    const back = seen.filter(({ by }) => (isUp ? by < 0 : by > 0));
+    expect(back).toEqual([]);
+    const all = seen.reduce((sum, { by }) => sum + Math.abs(by), 0);
+    expect(all).toBe(90 * 48);
+  });
+}
+
+test("T-ED-37 the wheel goes on from a cell that was clicked right after a sort, before all its columns are drawn", async ({
+  page,
+}) => {
+  await open(page);
+  await amount(page, (await shown(page))[2]!).click();
+  await turn(page, 30, 48);
+  await page.waitForTimeout(500);
+  expect(await page.locator(".bmesh-viewport").evaluate((element) => element.scrollTop)).toBe(
+    30 * 48,
+  );
+});
