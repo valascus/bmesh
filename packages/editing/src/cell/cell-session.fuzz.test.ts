@@ -1858,6 +1858,10 @@ const FOUND_PLACES = [
   40332,
   // The view goes from row 40 to the top of the list: it follows the saved row, which was in two places.
   21500444,
+  // A row that is edited was drawn on the other side of a place that loads.
+  21000551, 21000861,
+  // The user scrolled on to a page that was on its way: the held row stayed.
+  21700445,
 ];
 
 // `saveTimeout`; promises, frames and `setImmediate` are real.

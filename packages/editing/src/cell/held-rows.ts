@@ -40,7 +40,7 @@ import { sameValue } from "./cell-values";
 interface Overlay<TRow> {
   row: DataRenderRow<TRow>;
   /** The rows around it, the nearest first; the first of them that is loaded says where it is drawn. */
-  readonly beside: readonly { readonly rowId: string; readonly isAfter: boolean }[];
+  beside: readonly { readonly rowId: string; readonly isAfter: boolean }[];
   /** The rows of the block that it was drawn in, to count from its neighbour. */
   drawn?: readonly RenderRow<TRow>[];
 }
@@ -282,9 +282,16 @@ const create = <TRow>(
       const count = Math.abs(by) - (below.start - end);
       if (by === 0 || count <= 0) continue;
       const [cut, from] = by > 0 ? [above, -count] : [below, 0];
+      const lost = cut.ids.slice(from, from + count || undefined);
       // The place is not sure, and a row that is being edited or saved stays all the same (INV-20).
-      if (!isByCursor()) {
-        setApart(cut.ids.slice(from, from + count || undefined).filter(owner.isBusy));
+      if (!isByCursor()) setApart(lost.filter(owner.isBusy));
+      // A row that was drawn on the far side of these places stays there, beside the next row that is sure.
+      for (const own of apart.values()) {
+        const near = own.beside.find(({ rowId }) => !apart.has(rowId) && locate(rowId));
+        if (near === undefined || near.isAfter !== by > 0 || !lost.includes(near.rowId)) continue;
+        const rowId = by > 0 ? below.ids[0]! : above.ids.at(-1)!;
+        own.beside = [{ rowId, isAfter: by < 0 }, ...own.beside];
+        version += 1;
       }
       if (by > 0) cache.setRows(above.key, above.start, above.rows.slice(0, -count));
       else cache.setRows(below.key, below.start + count, below.rows.slice(count));
@@ -564,7 +571,9 @@ const create = <TRow>(
           if (apart.has(rowId) || (isMore && !locate(rowId))) unsure.add(rowId);
         }
         if (signal?.aborted) return cancelled();
-        if (!reading && isPast && release(range.kind === "offset")) return cancelled();
+        // The user scrolled on, and what is on screen now waits for this page: the held rows go.
+        const isOver = isNeeded(range) && [...apart.keys()].some((rowId) => !owner.isBusy(rowId));
+        if (!reading && (isPast || isOver) && release(range.kind === "offset")) return cancelled();
         const got = answer.ok && (answer.value as Partial<FlatGetRowsResponse<TRow>>).rows?.[0];
         if (got && range.kind === "offset") {
           const rowId = ctx.getRowId(got);
