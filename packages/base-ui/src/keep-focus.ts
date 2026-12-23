@@ -39,13 +39,11 @@ export const keepFocus = (root: HTMLElement | null): (() => void) | undefined =>
     // takes the first control of its dialog.
     if (recover(true)) return;
     // It can also come a moment later, on a busy computer: it takes the dialog or its first control.
-    if (restored && restored !== target && isUsable(restored)) {
-      if (target === root || target === root.querySelector(CONTROLS)) {
-        restored.focus();
-        return;
-      }
-    }
-    if (target instanceof HTMLElement && target.matches(CONTROLS)) focused = target;
+    const taken = [root, controls[0]].includes(target as HTMLElement);
+    if (taken && restored && isUsable(restored)) {
+      focused = restored;
+      restored.focus();
+    } else if (target instanceof HTMLElement && target.matches(CONTROLS)) focused = target;
   };
   const onFocusOut = ({ relatedTarget }: FocusEvent): void => {
     if (relatedTarget !== null) return;
