@@ -130,8 +130,6 @@ export interface GridQueryController<TRow>
   /** The view query including pending (debounced) facets; `getState` reads it. */
   desired(): ViewQueryState<TRow>;
   committed(): ViewQueryState<TRow>;
-  /** `true` while a debounced change waits to commit. */
-  hasPending(): boolean;
   /** The slots, search and params, and the search with its fields; pending or lowered ones included. */
   state(): {
     readonly surface: SurfaceState<TRow> | undefined;
@@ -557,7 +555,6 @@ export const createQueryController = <TRow>(
     columnFilters: () => desiredState.columnFilters,
     change,
     flush: () => void commit(),
-    hasPending: () => desiredState !== committedState,
     shows(of) {
       // An adapter names the same query with each push: its key is made once.
       if (of !== asked[0] || committedState !== asked[1]) {

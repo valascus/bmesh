@@ -400,7 +400,7 @@ export type BlockCacheCore<TRow> = Omit<BlockCache<TRow>, BlockCacheExtras>;
 /** What the extras of `createBlockCache` read of the core. */
 interface BlockCacheInternals<TRow> {
   readonly entries: ReadonlyMap<string, Entry<TRow>>;
-  isPinned(key: BlockKey): boolean;
+  readonly pinned: () => ReadonlySet<string>;
 }
 
 const isResident = <TRow>(e: Entry<TRow>): boolean => e.state !== "loading" || e.rows.length > 0;
@@ -751,7 +751,7 @@ export const createBlockCacheCore = <TRow>(
       else remove(e);
     },
 
-    internals: { entries, isPinned: (key) => pinned.has(idOf(key)) },
+    internals: { entries, pinned: () => pinned },
   };
 };
 
@@ -761,7 +761,7 @@ export const createBlockCacheCore = <TRow>(
  */
 export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): BlockCache<TRow> => {
   const { internals, ...core } = createBlockCacheCore(opts);
-  const { entries, isPinned } = internals;
+  const { entries, pinned } = internals;
   const evictedIds = new Set<string>();
   let evicted = 0;
   let refetchAfterEviction = 0;
@@ -803,7 +803,7 @@ export const createBlockCache = <TRow>(opts: CreateBlockCacheOptions<TRow>): Blo
       evicted += out.length;
       return out;
     },
-    isPinned,
+    isPinned: (key) => pinned().has(idOf(key)),
     getCounters() {
       let resident = 0;
       let loading = 0;
