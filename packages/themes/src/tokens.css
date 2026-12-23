@@ -228,3 +228,190 @@
   margin-block: 4px;
   margin-inline: 0;
 }
+
+:where([data-bmesh-column-menu]:focus),
+:where([data-bmesh-toolbar-popover]:focus) {
+  outline: none;
+}
+
+:where([data-bmesh-column-menu]) {
+  max-block-size: var(--available-height);
+  overflow-y: auto;
+}
+
+:where([data-bmesh-column-width]) {
+  padding-block: 2px;
+  padding-inline: 10px;
+  color: var(--bmesh-color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+:where([data-bmesh-column-insert-trigger]) {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 4px;
+  color: var(--bmesh-color-muted);
+  cursor: pointer;
+  font: inherit;
+  line-height: 1;
+}
+
+:where([data-bmesh-column-insert-trigger]:hover),
+:where([data-bmesh-column-insert-trigger]:focus-visible),
+:where([data-bmesh-column-insert-trigger][data-popup-open]) {
+  background: color-mix(in srgb, currentcolor 14%, transparent);
+  color: var(--bmesh-color-text);
+}
+
+/* A finger cannot hover: the controls of a header are always there, and large enough. */
+@media (hover: none) {
+  :where(.bmesh-header-cell-controls) {
+    opacity: 1;
+  }
+
+  :where([data-bmesh-column-menu-trigger]),
+  :where([data-bmesh-column-insert-trigger]) {
+    inline-size: 28px;
+    block-size: 28px;
+  }
+}
+
+:where([data-bmesh-toolbar-popover]) {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  inline-size: 320px;
+  max-inline-size: var(--available-width);
+  max-block-size: var(--available-height);
+  padding: 12px;
+  overflow-y: auto;
+  background: var(--bmesh-color-surface);
+  color: var(--bmesh-color-text);
+  border: 1px solid var(--bmesh-color-border);
+  border-radius: 6px;
+  box-shadow: 0 6px 16px color-mix(in srgb, currentcolor 18%, transparent);
+  font-family: var(--bmesh-font-family);
+  font-size: var(--bmesh-font-size);
+}
+
+:where([data-bmesh-toolbar-popover] :is(h2, h3, p, ul)) {
+  margin: 0;
+  padding: 0;
+}
+
+:where([data-bmesh-toolbar-popover] h2) {
+  font-size: 1.1em;
+}
+
+:where([data-bmesh-toolbar-popover] h3) {
+  padding-block: 6px 2px;
+  color: var(--bmesh-color-muted);
+  font-size: 0.9em;
+  font-weight: 600;
+}
+
+:where([data-bmesh-toolbar-popover] input[type="search"]) {
+  font: inherit;
+  min-block-size: 28px;
+}
+
+:where([data-bmesh-chooser-list]) {
+  flex: 1 1 auto;
+  min-block-size: 96px;
+  overflow-y: auto;
+}
+
+:where([data-bmesh-chooser-item]) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 28px;
+  list-style: none;
+}
+
+:where([data-bmesh-chooser-item] label) {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+:where([data-bmesh-chooser-item] small) {
+  color: var(--bmesh-color-muted);
+}
+
+:where([data-bmesh-chooser-grip]) {
+  flex: 0 0 auto;
+  inline-size: 28px;
+  block-size: 28px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: var(--bmesh-color-muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+:where([data-bmesh-chooser-grip])::before {
+  content: "\2807" / "";
+}
+
+:where([data-bmesh-chooser-drop])::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  block-size: 2px;
+  background: currentcolor;
+  pointer-events: none;
+}
+
+:where([data-bmesh-chooser-drop="before"])::after {
+  inset-block-start: -1px;
+}
+
+:where([data-bmesh-chooser-drop="after"])::after {
+  inset-block-end: -1px;
+}
+
+:where([data-bmesh-chooser-actions]) {
+  display: flex;
+  justify-content: flex-end;
+}
+
+:where([data-bmesh-toolbar-popover] > header) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:where([data-bmesh-toolbar-popover] :is(button, label)) {
+  min-block-size: 28px;
+}
+
+:where([data-bmesh-toolbar-popover] li:not([data-bmesh-chooser-item])) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  list-style: none;
+}
+
+:where([data-bmesh-toolbar-popover] fieldset) {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--bmesh-color-border);
+  border-radius: 4px;
+}

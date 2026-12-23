@@ -4,6 +4,10 @@ test.use({ colorScheme: "light" });
 
 const waitForGrid = async (page: Page): Promise<void> => {
   await page.goto("/?example=basic");
+  // The list of the examples grows, and the grid gets the height that is left. The images need one size.
+  await page.addStyleTag({
+    content: ".examples-nav { block-size: 190.359375px; flex: none; overflow: hidden }",
+  });
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForFunction(() => "gridApi" in window, undefined, { timeout: 10_000 });
   await expect(page.locator("[data-bmesh-root]")).toBeVisible();
