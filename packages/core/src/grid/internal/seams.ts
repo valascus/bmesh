@@ -149,6 +149,8 @@ export interface QueryController<TRow> extends Resettable {
   rowKey(): string;
   isGrouped(): boolean;
   toQuery(range: Range): Query<TRow>;
+  /** The query is the one on screen; true for none. */
+  shows(of: ViewQuery<TRow> | undefined): boolean;
   programmaticFilter(): FilterExpr<TRow> | undefined;
   columnFilters(): ColumnFiltersState | undefined;
   change(input: SetViewQueryInput<TRow>, o: { debounceMs: number }): AdapterResult<void>;

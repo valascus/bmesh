@@ -300,8 +300,7 @@ describe("T-LV-44 an adapter that does not name the query of its patches", () =>
       g.grid.setSort([{ field: "n", direction: "asc" }]);
       await g.clock.run(50);
       g.grid.setSort([]);
-      await g.clock.run(1_000);
-      // First on screen, last in the order of the sort that was taken back.
+      // The grid has not asked again yet. First on screen, last in the order of the sort that was taken back.
       const patch = insert(g, "new", -1) as { row: Item; index: number };
       patch.row.n = 1_000;
       g.server.emit([{ ...patch, index: 100 } as never]);

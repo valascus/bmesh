@@ -130,8 +130,13 @@ describe("P3 review: empty and shrinking data", () => {
 describe("P3 review: undo and the memory of old queries", () => {
   const desc = [{ field: "n" as const, direction: "desc" as const }];
 
-  it("undoing a sort before its response lands keeps the total and the rows", async () => {
-    const h = await mountServer(createTestServer(makeRows(100_000)));
+  it.each([
+    // The rows were cached: only the sort itself was requested.
+    { isLive: false, requests: 1 },
+    // A live adapter told of changes to the sorted list only: the rows are read once more (D-P3-35).
+    { isLive: true, requests: 2 },
+  ])("undoing a sort before its response lands keeps the total and the rows: %o", async (is) => {
+    const h = await mountServer(createTestServer(makeRows(100_000), { isLive: is.isLive }));
     h.adapter.resetCalls();
     h.grid.setSort(desc);
     await h.settle();
@@ -142,11 +147,10 @@ describe("P3 review: undo and the memory of old queries", () => {
     expect(snap.totalCount).toBe(100_000);
     expect(h.grid.getRow("r0")?.n).toBe(0);
     expect(visibleIds(h)).toEqual(makeRows(20).map((r) => r.id));
-    // The rows were cached: only the sort itself was requested.
-    expect(h.adapter.calls).toHaveLength(1);
+    expect(h.adapter.calls).toHaveLength(is.requests);
     await h.advance(LATENCY);
     expect(h.grid.getSnapshot().totalCount).toBe(100_000);
-    expect(h.adapter.calls).toHaveLength(1);
+    expect(h.adapter.calls).toHaveLength(is.requests);
     h.destroy();
   });
 

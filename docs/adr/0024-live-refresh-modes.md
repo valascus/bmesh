@@ -73,7 +73,7 @@ Only a message of the adapter tells of these for sure:
 
 - Without an exact count: a row that is missing between two pages, because a row before it was deleted between the two requests.
 - With an exact count: an insert and a delete between two pages of one refresh, when the total stays the same and no row comes twice.
-- Without this option, and when the server cuts its pages short without `maxPageSize`: an insert and a delete between the two parts of one page, when the total stays the same. The row at the seam is then missing, or is there twice and its second place does not load until the next refresh. With another total the page is asked for again (T-BC-40), with this option also when it repeats a row.
+- Without this option, and when the server cuts its pages short without `maxPageSize`: an insert and a delete between the two parts of one page, when the total stays the same. The row at the seam is then missing, or is there twice and its second place does not load until the next refresh. With another total the page is asked for again (T-BC-43), with this option also when it repeats a row.
 - A cursor refresh that fails on its way can leave rows of two states on screen. The list is marked.
 - A value that changed without a message, until its row is read again.
 - A grid without this option does not compare pages at all. A change between two pages of one refresh can skip or repeat a row there, without a mark, until the next refresh.

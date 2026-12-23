@@ -198,7 +198,10 @@ export const planBlockRuns = (input: PlanBlockRunsInput): readonly BlockRun[] =>
 
 export interface FetchSchedulerDeps<TRow> {
   readonly ctx: GridContext<TRow>;
-  readonly query: Pick<QueryController<TRow>, "rowKey" | "toQuery" | "isGrouped" | "committed">;
+  readonly query: Pick<
+    QueryController<TRow>,
+    "rowKey" | "toQuery" | "isGrouped" | "committed" | "shows"
+  >;
   readonly tasks: TaskScope;
   readonly store: {
     getSnapshot(): GridSnapshot<TRow>;
@@ -1364,6 +1367,9 @@ export const createFetchScheduler = <TRow>(
       cancelPlan();
       // What is known of a view lives and dies with its cached rows.
       if (blockCache.blocks(viewKey, "root").length === 0) views.delete(viewKey);
+      // An adapter tells of changes to the query it was asked for last. When that one is undone before
+      // its answer, the rows kept for this one may have missed some: they are read again (D-P3-35).
+      if (ctx.adapter().subscribe && !query.shows(askedFor)) outdateViews((key) => key !== viewKey);
     }
   };
 
