@@ -1201,6 +1201,11 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
       h.saves.length + h.reads.length + (h.delayed?.length ?? 0) === 0 &&
       h.session.getEditing().every(({ phase }) => phase === "editing" || phase === "draft");
     if (!isQuiet) return;
+    if (grouped) {
+      // The last read of the groups for live changes comes up to a second after them (ADR-0003).
+      h.scheduler.advance(1_000);
+      await h.settle();
+    }
     for (const { id } of h.server.rows) {
       const row = h.api.getRow(id);
       if (row === undefined) continue;

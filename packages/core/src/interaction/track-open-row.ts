@@ -301,10 +301,10 @@ const create = <TRow>(deps: OpenRowDeps<TRow>): void => {
     else rereads();
     refresh(mode, reason);
   };
-  fetch.invalidate = (reason, source) => {
+  fetch.invalidate = (reason, source, paced) => {
     // A live patch in a grouped view says itself what it deletes.
     if (source !== "grouped-row-move" && source !== "row") reads(false);
-    invalidate(reason, source);
+    invalidate(reason, source, paced);
   };
   fetch.noteReason = (reason) => {
     if (reason.kind === "query-changed") {

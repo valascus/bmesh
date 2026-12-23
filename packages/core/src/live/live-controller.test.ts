@@ -160,7 +160,7 @@ describe("createLiveController", () => {
     h.live.attach();
     h.emit([cellPatch("r1", 5, 1)]);
     h.scheduler.tick();
-    expect(h.invalidate).toHaveBeenCalledWith("Live patch on a grouped view.", "grouped-row-move");
+    expect(h.invalidate).toHaveBeenCalledWith("amount (groupBy)", "grouped-row-move", true);
     expect(h.updated).toEqual(["r1"]);
   });
 

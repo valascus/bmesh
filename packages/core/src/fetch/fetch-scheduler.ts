@@ -105,6 +105,8 @@ export const READ_AHEAD_SECONDS = 0.3;
 const VELOCITY_WINDOW_MS = 100;
 /** No row came or went for this long: a count that is read now is right. */
 const COUNT_QUIET_MS = 1_000;
+/** While live patches keep coming, the groups are read again for them at most this often (ADR-0003). */
+const REGROUP_MS = 1_000;
 
 export interface PlanBlockRunsInput {
   /** Window + overscan blocks, ascending. */
@@ -205,10 +207,14 @@ export interface FetchSchedulerDeps<TRow> {
 }
 
 export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
-  /** Invalidates the current key and replans (adapter `onInvalidate`, live patches, api). */
+  /**
+   * Invalidates the current key and replans (adapter `onInvalidate`, live patches, api). `paced`: not
+   * sooner than a second after the last read for a live patch.
+   */
   invalidate(
     reason?: string,
     source?: Extract<FetchReason, { kind: "invalidate" }>["source"],
+    paced?: boolean,
   ): void;
   /**
    * `refresh({ mode })` (D-27). `revalidate`: every block of the current key goes stale and keeps
@@ -236,7 +242,7 @@ export interface GridFetchScheduler<TRow> extends FetchScheduler<TRow> {
   matches(): { readonly count: number | undefined; readonly sure: boolean };
   /** What the adapter says, when it says it: the count of the view may not hold any more. */
   announced(patch?: LivePatch<TRow>): void;
-  /** A refresh waits for the one being answered: what lands until then is out of date already. */
+  /** A refresh, or a read for live patches, waits: what lands until then is out of date already. */
   isOutdated(): boolean;
   /** What flights outside the blocks need to follow the same rules (child rows). */
   readonly flightDeps: FlightsDeps<TRow>;
@@ -329,6 +335,11 @@ export const createFetchScheduler = <TRow>(
   let failedRuns: { viewKey: string; first: number; count: number }[] = [];
   // A refresh or an invalidate during another one: it runs when that one has landed.
   let queuedRestart: (() => void) | undefined;
+  // It is for live patches of a grouped view, which are read for at most every `REGROUP_MS`.
+  let isPaced = false;
+  let regroupedAt = -Infinity;
+  let isRegrouping = false;
+  let cancelPace: (() => void) | undefined;
   // The total the last plan went by (undefined: it knew none), to notice that an answer moved it.
   let plannedTotal: number | undefined;
   // Fling (D-7): velocity in rows/s from scroll deltas between plans; one settle timer per grid.
@@ -632,15 +643,32 @@ export const createFetchScheduler = <TRow>(
    * A refresh or an invalidate. While another one is being answered it waits for it, so a stream of
    * them faster than the server cannot keep the view from loading (D-P3-12).
    */
-  const restart = (run: () => void): void => {
-    // One that can run now takes the place of one that waited: it reads everything (D-P3-37).
+  const restart = (run: () => void, paced = false): void => {
+    // One that can run now takes the place of one that waited: it reads everything (D-P3-37). So does
+    // one that waits only for an answer: a live patch does not take its place.
+    if (paced && queuedRestart && !isPaced) return;
     queuedRestart = run;
+    isPaced = paced;
     runQueuedRestart();
+  };
+  /** The one that waits can run now. */
+  const isDue = (): boolean => {
+    if (!queuedRestart || restarting()) return false;
+    if (!isPaced) return true;
+    // The first list of a view is on its way: it lands first.
+    if (flights.all.size > 0 && !deps.groups().hasRoot()) return false;
+    const wait = regroupedAt + REGROUP_MS - ctx.scheduler.now();
+    if (wait <= 0) return true;
+    cancelPace ??= tasks.after(wait, () => {
+      cancelPace = undefined;
+      runQueuedRestart();
+    });
+    return false;
   };
   /** Runs what arrived during the last refresh or invalidate, once that one is done. */
   const runQueuedRestart = (): boolean => {
     const run = queuedRestart;
-    if (!run || restarting()) {
+    if (!run || !isDue()) {
       checkSettled();
       return false;
     }
@@ -1139,7 +1167,7 @@ export const createFetchScheduler = <TRow>(
         if (flights.all.size === 0) deps.groups().sweep();
         // The steps of a cursor walk belong to the refresh that began it: the next one waits.
         const walks = flight.restart && isCursor();
-        const replaced = !walks && queuedRestart !== undefined && !restarting();
+        const replaced = !walks && isDue();
         if (replaced || isFling()) {
           // The window is asked again right away, or the rows are passing by: only show them.
           grouped().seedInline();
@@ -1211,6 +1239,9 @@ export const createFetchScheduler = <TRow>(
       publishGrouped();
       return;
     }
+    // The second is one between requests: they go out now, up to a frame after the decision.
+    if (isRegrouping) regroupedAt = ctx.scheduler.now();
+    isRegrouping = false;
     const retry = retryPending;
     retryPending = false;
     publishGroupedAfter(grouped().plan(reason, retry));
@@ -1478,14 +1509,18 @@ export const createFetchScheduler = <TRow>(
       recheck();
       publishGroupedAfter(grouped().plan({ kind: "window", direction: "down" }, false));
     },
-    invalidate(reason, source = "adapter") {
+    invalidate(reason, source = "adapter", paced) {
       restart(() => {
+        if (paced) {
+          regroupedAt = ctx.scheduler.now();
+          isRegrouping = true;
+        }
         diagnostics.bumpEpoch();
         const detail = reason !== undefined ? { detail: reason } : {};
         noteReason({ kind: "invalidate", source, ...detail });
         deps.resetForRefetch("invalidate");
         schedulePlan();
-      });
+      }, paced);
     },
     refresh(mode = "reset", reason = { kind: "refresh", mode, source: "api" }) {
       const run = (): void => {
@@ -1519,7 +1554,7 @@ export const createFetchScheduler = <TRow>(
       pendingQueryPlanCancel = undefined;
       queryPlannedThisFrame = false;
       startPending = false;
-      cancelSettle = undefined;
+      cancelSettle = cancelPace = undefined;
       velocity = 0;
       lastScrollAt = undefined;
       // The next start reads the window again when a refresh was still waiting, and when the

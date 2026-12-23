@@ -28,6 +28,7 @@ import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
 import { validateAggregations } from "../grid/group-validation";
 import { valueOrThrow } from "../grid/grid-config-error";
 import { definedProps } from "../grid/internal/defined-props";
+import { sameItems } from "../grid/internal/equality";
 import { createOptionLock } from "../grid/internal/option-lock";
 import { createTaskScope } from "../grid/internal/task-scope";
 import { deepValueEquals } from "../grid/state-codec";
@@ -474,10 +475,27 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     },
   } satisfies TotalsDeps<TRow>["selection"]);
 
-  const { toQuery } = query;
+  const { toQuery, names } = query;
+  const hasSubtotals = (): boolean =>
+    query.isGrouped() && spec?.groupSubtotals !== false && wanted !== undefined;
+  // The group rows have these sums, so a new value of one of their fields has the groups read again.
+  let merged: { readonly from: readonly QueryNames[]; readonly names: QueryNames } | undefined;
+  query.names = () => {
+    const own = names();
+    if (!hasSubtotals()) return own;
+    const from = [own, wanted!.names];
+    if (!merged || !sameItems(merged.from, from)) {
+      const parts = new Map([...wanted!.names.parts, ...own.parts]);
+      merged = {
+        from,
+        names: { parts, counting: parts, every: own.every ?? wanted!.names.every },
+      };
+    }
+    return merged.names;
+  };
   query.toQuery = (range) => {
     const own = toQuery(range);
-    if (!query.isGrouped() || spec?.groupSubtotals === false || !wanted) return own;
+    if (!hasSubtotals()) return own;
     const asked = own.aggregations ?? [];
     const more = clauses.filter(({ as }) => !asked.some((clause) => clause.as === as));
     return { ...own, aggregations: [...asked, ...more] };

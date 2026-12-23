@@ -57,10 +57,14 @@ export interface LiveControllerDeps<TRow> {
   readonly rowPatched?: ((rowId: string, row: TRow) => void) | undefined;
   /** Applies a `group-update`; false when the group is not loaded. */
   updateGroup(patch: Extract<LivePatch<TRow>, { kind: "group-update" }>): boolean;
-  /** Full invalidate + refetch of the current view (grouped patches, adapter invalidations). */
+  /**
+   * Full invalidate + refetch of the current view (grouped patches, adapter invalidations). `paced`: at
+   * most once a second.
+   */
   invalidate(
     reason: string,
     source: Extract<FetchReason, { kind: "invalidate" }>["source"],
+    paced?: boolean,
   ): unknown;
   /** An invalidate that needs no request of its own: what was counted before it is out of date. */
   countsStale(): void;
@@ -141,12 +145,16 @@ export const createLiveController = <TRow>(
       deps.demand({ kind: "invalidate", source: "row", detail: patch.kind });
       return;
     }
-    // The group tree and the aggregations are the adapter's (ADR-0003/0007): any live patch on a
-    // grouped view reads it again. Until that answer, a changed value shows in the rows on screen.
+    // The group tree and the aggregations are the adapter's (ADR-0003): a live patch that may change them
+    // has the view read again. Until that answer, a changed value shows in the rows on screen.
     if (query.isGrouped()) {
-      fetch.outdateViews(); // the flat rows kept for an undone groupBy
+      const reason = ctx.named(patch); // before the row has the new value
       if (isValue) applyValue(patch);
-      if (!positionsLost) deps.invalidate("Live patch on a grouped view.", "grouped-row-move");
+      else fetch.outdateViews(); // the flat rows kept for an undone groupBy
+      if (positionsLost) return;
+      // The user's own save does not wait for the reads of a stream.
+      if (reason) deps.invalidate(reason, "grouped-row-move", !isSaved(patch));
+      else ctx.diagnostics.noteSkippedRead();
       return;
     }
     if (isValue) return applyValue(patch);

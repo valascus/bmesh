@@ -405,11 +405,11 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     store,
     updateGroup: groupTree.update,
     rowPatched: childRows?.patched,
-    invalidate(reason, source) {
+    invalidate(reason, source, paced) {
       if (destroyed) return;
       // A patch of a grouped view: the rows kept for the selection have heard it.
       selection.countsStale(source === "grouped-row-move");
-      fetch.invalidate(reason, source);
+      fetch.invalidate(reason, source, paced);
     },
     countsStale: () => selection.countsStale(),
     announced(patch) {

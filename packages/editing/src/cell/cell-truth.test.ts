@@ -384,7 +384,7 @@ const mountGrouped = async (live: boolean) => {
 };
 
 describe("a grouped view", () => {
-  it("T-ED-11 a save of a flat field reads the groups once, also when the server echoes it first", async () => {
+  it("T-ED-11 a save of a field that the view does not name reads nothing, also when the server echoes it first", async () => {
     for (const live of [false, true]) {
       const g = await mountGrouped(live);
       g.api.expandAllGroups();
@@ -400,8 +400,8 @@ describe("a grouped view", () => {
       }
       g.sent[0]!.resolve(row);
       await g.settle();
-      const tops = g.asked.filter((kind) => kind.startsWith("rows")).length;
-      expect({ live, tops, asked: g.asked }).toMatchObject({ live, tops: 1 });
+      expect({ live, asked: g.asked }).toEqual({ live, asked: [] });
+      expect(g.api.getRow("r0")?.amount).toBe("77");
     }
   });
 
@@ -518,12 +518,12 @@ describe("the requests of one save in a grouped view", () => {
   const echo = (h: H, row: Item, before: Item): void =>
     h.emit([{ kind: "row-update", rowId: row.id, row, previousRow: before }]);
 
-  it("T-ED-11 the list of groups once and each open group once, whatever the echo", async () => {
+  it("T-ED-11 the list of groups once and each open group once for a field that the view names, whatever the echo", async () => {
     const once = ["top", "invalidate", "invalidate"];
-    for (const [field, value] of [
-      ["name", "x"], // the query does not use it: core reads all the same
-      ["amount", "90"],
-      ["status", "matched"],
+    for (const [field, value, asked] of [
+      ["name", "x", []],
+      ["amount", "90", once], // the sort
+      ["status", "matched", once], // the groups
     ] as const) {
       for (const echoed of ["never", "before the answer", "after the answer"]) {
         const h = await start(echoed !== "never");
@@ -536,8 +536,8 @@ describe("the requests of one save in a grouped view", () => {
         await h.settle();
         if (echoed === "after the answer") echo(h, row, before);
         await h.settle();
-        // Core reads for every patch: the answer is one (rule A), and an echo of it is not passed on.
-        expect({ field, echoed, asked: h.grouped }).toEqual({ field, echoed, asked: once });
+        // The answer is a patch (rule A), and an echo of it is not passed on.
+        expect({ field, echoed, asked: h.grouped }).toEqual({ field, echoed, asked });
         expect(h.api.getRow("r0")?.[field]).toBe(value);
         expect(h.session.getView().marks).toEqual([]);
       }

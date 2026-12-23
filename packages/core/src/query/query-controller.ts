@@ -554,7 +554,14 @@ export const createQueryController = <TRow>(
     change,
     flush: () => void commit(),
     hasPending: () => desiredState !== committedState,
-    shows: (of) => !of || valueOrThrow(computeKey(of)) === committedState.key,
+    shows(of) {
+      if (!of) return true;
+      // Sums change no row of a view, nor its place: `totals()` adds some to what it asks for.
+      const { aggregations: _own, ...rows } = of;
+      const { aggregations } = committedState.viewQuery;
+      const same = { ...rows, ...(aggregations && { aggregations }) };
+      return valueOrThrow(computeKey(same)) === committedState.key;
+    },
     assign,
     emitColumnFilterWarnings,
     emitInitialWarnings() {
