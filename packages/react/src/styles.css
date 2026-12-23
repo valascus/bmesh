@@ -192,6 +192,20 @@
   inset-inline-end: 0;
 }
 
+/* While all columns fit, nothing scrolls sideways and no pane has to stick. Two sticky panes in each mounted
+   row are 5 ms of a scroll frame (docs/benchmarks/items-page.md). The browser answers after the layout and
+   before the paint of the same frame, so a pane is never late when the columns stop to fit. One that does
+   not know the question leaves them sticky. `relative` keeps their place, their layer and what is in them. */
+.bmesh-viewport {
+  container: bmesh-viewport / scroll-state;
+}
+
+@container bmesh-viewport not scroll-state(scrollable: inline) {
+  .bmesh-pane {
+    position: relative;
+  }
+}
+
 .bmesh-cell-positioner {
   block-size: 100%;
 }
