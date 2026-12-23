@@ -1,9 +1,13 @@
 import { useEffect, useRef } from "react";
 import {
+  DEFAULT_STATE_PROJECTION,
   deserializeState,
   serializeState,
   stateEquals,
+  type AdapterResult,
+  type ClearableGridStatePatch,
   type GridApi,
+  type GridState,
   type GridWarningEvent,
   type StateFieldKey,
 } from "@bmesh/core";
@@ -48,26 +52,69 @@ const collectFilterFieldIds = (expr: unknown, out: Set<string>): void => {
   }
 };
 
+/**
+ * The hash as what stands around its `name=value` entries, and the entries as they are written. A router
+ * that keeps the page in the hash (`#/items?tab=1`) has them behind its "?".
+ */
+const readHash = (): { before: string; entries: string[]; after: string } => {
+  const hash = window.location.hash.replace(/^#/, "");
+  const routed = /^(!?\/[^?#]*)(?:\?([^#]*))?(#.*)?$/.exec(hash);
+  const query = routed ? (routed[2] ?? "") : hash;
+  return {
+    before: routed ? `${routed[1]}?` : "",
+    entries: query.split("&").filter((entry) => entry !== ""),
+    after: routed?.[3] ?? "",
+  };
+};
+
+const valueIn = (entry: string, namespace: string): string | undefined =>
+  new URLSearchParams(entry).get(namespace) ?? undefined;
+
 const readHashParam = (namespace: string): string | undefined => {
-  const hash = window.location.hash.replace(/^#/, "");
-  const params = new URLSearchParams(hash);
-  return params.get(namespace) ?? undefined;
+  for (const entry of readHash().entries) {
+    const value = valueIn(entry, namespace);
+    if (value !== undefined) return value;
+  }
+  return undefined;
 };
 
-const writeHashParam = (namespace: string, value: string): string => {
-  const hash = window.location.hash.replace(/^#/, "");
-  const params = new URLSearchParams(hash);
-  params.set(namespace, value);
-  return `#${params.toString()}`;
+/** The URL with this entry, or without one. Everything else of the hash stays as it is written. */
+const urlWith = (namespace: string, value: string | undefined): string => {
+  const { before, entries, after } = readHash();
+  const own = value === undefined ? [] : [new URLSearchParams([[namespace, value]]).toString()];
+  const at = entries.findIndex((entry) => valueIn(entry, namespace) !== undefined);
+  const others = entries.filter((entry) => valueIn(entry, namespace) === undefined);
+  others.splice(at < 0 ? others.length : at, 0, ...own);
+  const hash = `${others.length > 0 ? before : before.slice(0, -1)}${others.join("&")}${after}`;
+  return `${window.location.pathname}${window.location.search}${hash && `#${hash}`}`;
 };
 
-const dropHashParam = (namespace: string): string => {
-  const hash = window.location.hash.replace(/^#/, "");
-  const params = new URLSearchParams(hash);
-  params.delete(namespace);
-  const next = params.toString();
-  return next ? `#${next}` : "";
-};
+/**
+ * What the URL says, as a patch of every part that the hook writes: a part that it does not name is
+ * empty. Parts that the hook does not write stay, unless the entry has them.
+ */
+const wholePatch = <TRow>(
+  said: ClearableGridStatePatch<TRow>,
+  include: readonly StateFieldKey[] = DEFAULT_STATE_PROJECTION,
+  exclude: readonly StateFieldKey[] = [],
+): ClearableGridStatePatch<TRow> => ({
+  ...Object.fromEntries(
+    include.filter((key) => !exclude.includes(key)).map((key) => [key, undefined]),
+  ),
+  ...said,
+});
+
+/** What the hook knows of one grid and its entry. */
+interface UrlSync<TRow> {
+  readonly api: GridApi<TRow>;
+  readonly namespace: string;
+  /** Before anything of the URL was applied: what a URL without the entry says. */
+  readonly start: GridState<TRow>;
+  /** The state that the URL is up to date with. */
+  state: GridState<TRow>;
+  /** The entry as it was read or written last; `undefined`: the URL has none. */
+  entry: string | undefined;
+}
 
 /** Runs `apply` with the flag up. Outside the hook: the React Compiler cannot read `try/finally`. */
 const whileFlagged = <T>(flag: { current: boolean }, apply: () => T): T => {
@@ -94,12 +141,18 @@ export const useUrlState = <TRow>(api: GridApi<TRow>, opts?: UseUrlStateOptions)
   // Suppress the write that the subscribe-fired callback would otherwise make while
   // we are applying a hash-driven change (no replaceState loop).
   const applyingFromHashRef = useRef(false);
-  const lastSerializedRef = useRef<string | undefined>(undefined);
+  const syncRef = useRef<UrlSync<TRow> | undefined>(undefined);
   const sensitiveWarnedRef = useRef(false);
   // Shared across both effects so a hash-driven apply can cancel a pending user-edit write.
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
+    // Once for a grid and a name: StrictMode runs this again, with the entry applied already.
+    if (syncRef.current?.api !== api || syncRef.current.namespace !== namespace) {
+      const start = api.getState();
+      syncRef.current = { api, namespace, start, state: start, entry: undefined };
+    }
+    const sync = syncRef.current;
     const write = (): void => {
       const state = api.getState();
       if (
@@ -135,20 +188,22 @@ export const useUrlState = <TRow>(api: GridApi<TRow>, opts?: UseUrlStateOptions)
         ...(includeRef.current ? { include: includeRef.current } : {}),
         ...(excludeRef.current ? { exclude: excludeRef.current } : {}),
       });
-      if (serialized === lastSerializedRef.current) return;
-      lastSerializedRef.current = serialized;
-      const nextHash = writeHashParam(namespace, serialized);
-      const url = `${window.location.pathname}${window.location.search}${nextHash}`;
-      if (historyMode === "push") window.history.pushState(null, "", url);
-      else window.history.replaceState(null, "", url);
+      sync.entry = serialized;
+      // Read from the URL: a router may have taken the entry away without an event.
+      if (serialized === readHashParam(namespace)) return;
+      // A router keeps data of its own in `history.state`.
+      window.history[historyMode === "push" ? "pushState" : "replaceState"](
+        window.history.state,
+        "",
+        urlWith(namespace, serialized),
+      );
     };
 
-    const lastApplied = { state: api.getState() };
     const unsubscribe = api.subscribe(() => {
       if (applyingFromHashRef.current) return;
       const next = api.getState();
-      if (stateEquals(lastApplied.state, next)) return;
-      lastApplied.state = next;
+      if (stateEquals(sync.state, next)) return;
+      sync.state = next;
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = setTimeout(write, debounceMs);
     });
@@ -161,49 +216,58 @@ export const useUrlState = <TRow>(api: GridApi<TRow>, opts?: UseUrlStateOptions)
 
   // Apply the hash on mount and whenever popstate / hashchange fires.
   useEffect(() => {
-    const emitWarning = (event: GridWarningEvent): void => api._emitWarning(event);
-    const dropBadHash = (): void => {
-      window.history.replaceState(
-        null,
-        "",
-        `${window.location.pathname}${window.location.search}${dropHashParam(namespace)}`,
+    const sync = syncRef.current;
+    if (sync === undefined) return undefined;
+    const apply = (said: ClearableGridStatePatch<TRow>): AdapterResult<void> => {
+      const result = whileFlagged(applyingFromHashRef, () =>
+        api.applyState(wholePatch(said, includeRef.current, excludeRef.current), {
+          partial: true,
+          onUnknownRef: "drop",
+        }),
       );
+      // The URL said this: nothing is to be written, or Forward would be lost.
+      sync.state = api.getState();
+      return result;
+    };
+    const applyStart = (): void => {
+      if (stateEquals(api.getState(), sync.start)) return;
+      const { version: _version, ...start } = sync.start;
+      const said = Object.entries(start).filter(
+        ([key]) =>
+          (includeRef.current ?? DEFAULT_STATE_PROJECTION).includes(key as StateFieldKey) &&
+          !excludeRef.current?.includes(key as StateFieldKey),
+      );
+      apply(Object.fromEntries(said));
+    };
+    const refuse = (reason: RestoreReason, message: string): void => {
+      sync.entry = undefined;
+      window.history.replaceState(window.history.state, "", urlWith(namespace, undefined));
+      applyStart();
+      api._emitWarning({ kind: "state-url-restore-failed", reason, message });
     };
     const applyFromHash = (): void => {
       const raw = readHashParam(namespace);
-      if (raw === undefined) return;
+      // Something else of the URL changed. A change that waits to be written keeps waiting.
+      if (raw === sync.entry) return;
       // A hash-driven apply supersedes any pending user-edit write; cancel it so a stale
       // serialization cannot clobber the just-restored state once its debounce fires.
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
         debounceTimerRef.current = undefined;
       }
-      const decoded = deserializeState<TRow>(raw);
-      if (!decoded.ok) {
-        dropBadHash();
-        emitWarning({
-          kind: "state-url-restore-failed",
-          reason: classifyRestoreFailure(decoded.error.message),
-          message: decoded.error.message,
-        });
+      sync.entry = raw;
+      if (raw === undefined) {
+        applyStart();
         return;
       }
-      lastSerializedRef.current = raw;
-      // Phase 12 (T0.1) overload: partial restore with drop-unknown-presentation-refs.
-      const result = whileFlagged(applyingFromHashRef, () =>
-        api.applyState(decoded.value, { partial: true, onUnknownRef: "drop" }),
-      );
-      if (!result.ok) {
-        // Deserialized cleanly but the grid rejected the patch (e.g. an unknown columnFilter
-        // ref). Drop the bad hash and surface exactly one warning, mirroring the decode path.
-        lastSerializedRef.current = undefined;
-        dropBadHash();
-        emitWarning({
-          kind: "state-url-restore-failed",
-          reason: "apply",
-          message: result.error.message,
-        });
+      const decoded = deserializeState<TRow>(raw);
+      if (!decoded.ok) {
+        refuse(classifyRestoreFailure(decoded.error.message), decoded.error.message);
+        return;
       }
+      // Deserialized cleanly, but the grid can reject it (e.g. an unknown columnFilter ref).
+      const result = apply(decoded.value);
+      if (!result.ok) refuse("apply", result.error.message);
     };
 
     applyFromHash();

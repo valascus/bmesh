@@ -75,6 +75,43 @@ test("numeric between filter sends an AND-merged adapter query", async ({ page }
     });
 });
 
+test("T-QS-12 T-QS-13 a range is refused in words when it is the wrong way round, and open with one bound", async ({
+  page,
+}) => {
+  await waitForGrid(page);
+  const amountFilter = async () => (await gridState(page)).columnFilters;
+  await filterButton(page, "Amount").click();
+  await page.getByLabel("Operator").selectOption("between");
+  const [from, to] = [page.getByLabel("Amount start"), page.getByLabel("Amount end")];
+  const words = page.getByRole("alert");
+
+  await from.fill("20");
+  await expect.poll(amountFilter).toEqual({ amount: { op: "gte", value: 20 } });
+  await to.fill("10");
+  await expect(words).toHaveText("Not applied: the start is after the end.");
+  await expect(to).toHaveAccessibleDescription("Not applied: the start is after the end.");
+  // The fields keep what was typed, and the grid the last range that made sense.
+  await expect(from).toHaveValue("20");
+  expect(await amountFilter()).toEqual({ amount: { op: "gte", value: 20 } });
+  const results = await new AxeBuilder({ page })
+    .include("[data-bmesh-column-filter-popover]")
+    .analyze();
+  expect(results.violations).toEqual([]);
+
+  // Half a number is no empty field.
+  await to.press("End");
+  await to.press("e");
+  await page.waitForTimeout(400);
+  expect(await amountFilter()).toEqual({ amount: { op: "gte", value: 20 } });
+
+  await to.fill("30.5");
+  await expect.poll(amountFilter).toEqual({ amount: { op: "between", value: [20, 30.5] } });
+  await expect(words).toHaveCount(0);
+  await from.fill("");
+  await expect.poll(amountFilter).toEqual({ amount: { op: "lte", value: 30.5 } });
+  await expect(page.getByLabel("Operator")).toHaveValue("between");
+});
+
 test("enum Status filter applies immediately", async ({ page }) => {
   await waitForGrid(page);
 

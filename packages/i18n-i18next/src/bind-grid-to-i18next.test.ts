@@ -193,6 +193,83 @@ describe("bindGridToI18next", () => {
   });
 });
 
+describe("bindGridToI18next beside texts of other packages and of the app", () => {
+  const catalog = {
+    "finance.value.none": "No value",
+    "finance.match.untagged": { one: "{count} untagged", other: "{count} untagged" },
+  };
+  const bound = (
+    store: Record<string, string>,
+    messages?: BMeshMessages,
+    opts?: Parameters<typeof bindGridToI18next>[2],
+  ) => {
+    const api = makeApi();
+    if (messages) api.setMessages(messages);
+    const i18n = makeFakeI18n("de", store);
+    const dispose = bindGridToI18next(api, i18n, opts);
+    const say = (key: string, count?: number): string =>
+      resolveMessage(
+        api.getSnapshot().messages ?? {},
+        key as Parameters<typeof resolveMessage>[1],
+        "de-DE",
+        count,
+      );
+    return { api, i18n, dispose, say };
+  };
+
+  it("translates another catalogue, with its plurals, and keeps its text for a missing key", () => {
+    const { say } = bound(
+      {
+        "finance.match.untagged_one": "{count} offen (1)",
+        "finance.match.untagged_other": "{count} offen",
+      },
+      undefined,
+      { catalog },
+    );
+    expect(say("finance.match.untagged", 1)).toBe("{count} offen (1)");
+    expect(say("finance.match.untagged", 5)).toBe("{count} offen");
+    expect(say("finance.value.none")).toBe("No value");
+  });
+
+  it("keeps the messages of the app where i18next has none, and translates their keys", () => {
+    const store: Record<string, string> = { "finance.value.none": "Kein Wert" };
+    const { i18n, say } = bound(store, {
+      ...catalog,
+      "bmesh.state.noMatch": "Nichts da",
+      "grid.loadedRows": "{rowCount} Posten",
+      "app.own": { one: "ein", other: "viele" },
+    });
+    expect(say("bmesh.state.noMatch")).toBe("Nichts da");
+    expect(say("grid.loadedRows", 1)).toBe("{rowCount} Posten");
+    expect(say("app.own", 1)).toBe("ein");
+    expect(say("app.own", 2)).toBe("viele");
+    expect(say("finance.value.none")).toBe("Kein Wert");
+    // Another language that lacks a key goes back to the text of the app, not to the last translation.
+    delete store["finance.value.none"];
+    i18n.emitLanguageChanged("fr");
+    expect(say("finance.value.none")).toBe("No value");
+    expect(say("bmesh.state.noMatch")).toBe("Nichts da");
+  });
+
+  it("keeps the messages that the app sets after the bind", () => {
+    const { api, i18n, say } = bound({}, { "bmesh.state.noMatch": "Nichts da" });
+    api.setMessages({ "bmesh.state.noMatch": "Leer" });
+    i18n.emitLanguageChanged("fr");
+    expect(say("bmesh.state.noMatch")).toBe("Leer");
+  });
+
+  it("does not take its own translations for texts of the app when it is bound again", () => {
+    const store: Record<string, string> = { "bmesh.state.noMatch": "Keine Treffer" };
+    const { api, i18n, dispose, say } = bound(store);
+    dispose();
+    bindGridToI18next(api, i18n);
+    expect(say("bmesh.state.noMatch")).toBe("Keine Treffer");
+    delete store["bmesh.state.noMatch"];
+    i18n.emitLanguageChanged("fr");
+    expect(say("bmesh.state.noMatch")).toBe(defaultMessages["bmesh.state.noMatch"]);
+  });
+});
+
 describe("mapLanguageToLocale", () => {
   it("maps a bare language to a default region", () => {
     expect(mapLanguageToLocale("de")).toBe("de-DE");

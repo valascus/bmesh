@@ -31,10 +31,16 @@ What happens:
 
 - When the grid mounts, the entry in the hash is applied before the first request.
 - After a change of the state the hash is written. It is not written before something changes.
-- On `popstate` and `hashchange` the entry is applied again.
+- On `popstate` and `hashchange` the entry is applied, when it is another one than before.
+- The URL says the whole of what the hook writes. A part that an entry does not name is empty: Back takes away a
+  filter or a grouping that the older entry does not have. A URL without the entry gives what the grid started
+  with, as a reload of that URL would. What `include` and `exclude` leave out stays as it is.
+- The hook writes only its own entry. The rest of the hash stays as it is, and so does `history.state`, where a
+  router keeps data of its own; with `"push"` the new history entry gets the same data. Beside a router that keeps
+  the page in the hash, the entry stands behind its path: `#/items?tab=1&accounts=…`.
 - An entry that cannot be read or applied is removed from the URL, and the grid emits one warning,
   `state-url-restore-failed`, with a `reason`: `"oversize"`, `"version"`, `"decode"`, `"parse"` or
-  `"apply"`. See [Diagnostics](../diagnostics/).
+  `"apply"`. See [Diagnostics](../diagnostics/). The grid then shows what it started with.
 
 The entry is applied with `applyState(patch, { partial: true, onUnknownRef: "drop" })`. A column that is gone is
 dropped from the sort, the grouping and the column layout. A filter on such a column is not dropped, because
@@ -70,10 +76,7 @@ if (restored.ok) api.applyState(restored.value, { partial: true, onUnknownRef: "
 
 - The state has no search, filter slots, params, computed columns or density. [View state](../view-state/) holds
   filter slots, computed columns and density.
-- At present, Back does not undo everything. An entry is applied as a patch: a filter or a grouping that the
-  older entry does not name stays. A URL without the entry changes nothing.
-- At present the hook writes `history.state` as `null`. A router that keeps its own data there loses it.
-- The hook reads the whole hash as `name=value` pairs. It does not work beside a router that keeps the page in
-  the hash (`#/items`).
+- A navigation inside a hash router that goes to a path without the entry takes the entry away, like any other URL
+  without it.
 - A filter value is written into the URL as it is, only encoded. Do not filter on secrets. A column with
   `sensitive: true` gives a console warning in development when its filter is written; nothing is removed.

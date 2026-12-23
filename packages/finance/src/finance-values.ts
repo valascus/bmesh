@@ -29,7 +29,8 @@ export const resolveStatus = (
     };
   }
   const key = String(value);
-  const match = values[key];
+  // Its own keys only: a value such as "constructor" is no status.
+  const match = Object.hasOwn(values, key) ? values[key] : undefined;
   if (match) {
     return { kind: "known", tone: match.tone, text: match.label, ariaLabel: match.label };
   }
@@ -123,6 +124,8 @@ export const resolveConfidence = (
     kind: "value",
     value: clamped,
     text: `${percent}%`,
-    ariaLabel: resolveFinanceMessage("finance.confidence.label", i18n, { percent: String(percent) }),
+    ariaLabel: resolveFinanceMessage("finance.confidence.label", i18n, {
+      percent: String(percent),
+    }),
   };
 };

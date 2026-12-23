@@ -4,12 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createGrid, InMemoryAdapter, viewState, type GridApi } from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
 import { settleReal } from "../hooks/test-adapters";
-import {
-  effectiveLayout,
-  effectiveWidth,
-  getMoneyFloor,
-  setMoneyFloorMeasure,
-} from "./money-floor";
+import { effectiveLayout, getMoneyFloor, setMoneyFloorMeasure } from "./money-floor";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -61,14 +56,6 @@ const settle = async () => {
   });
 };
 
-describe("effectiveWidth", () => {
-  it("raises a width below the floor and never lowers one above it", () => {
-    expect(effectiveWidth("amount", 60, 98)).toBe(98);
-    expect(effectiveWidth("amount", 200, 98)).toBe(200);
-    expect(effectiveWidth("amount", 60, undefined)).toBe(60);
-  });
-});
-
 describe("money width floor (R-PRO-02, E-158)", () => {
   it("T-CP-16 a width applied below the floor renders at the floor; ViewState.widths and columnsChange are untouched", async () => {
     const api = makeApi(makeRows(30));
@@ -100,8 +87,13 @@ describe("money width floor (R-PRO-02, E-158)", () => {
     // Core state is unchanged and nothing was emitted.
     expect(api.getViewState().columns.widths.amount).toBe(50);
     expect(columnsChanges).toBe(0);
-    // Same object while no floor binds: identity-based memoisation keeps working.
+    // Same object while nothing changes: identity-based memoisation keeps working.
     expect(effectiveLayout(api, snapshot)).toBe(layout);
+    expect(effectiveLayout(api, { ...snapshot, rows: [...snapshot.rows] })).toBe(layout);
+    // A width above the floor is not lowered, and the layout is the one of the state.
+    api.setColumnWidth("amount", floor + 100);
+    const wider = api.getSnapshot();
+    expect(effectiveLayout(api, wider)).toBe(wider.columnLayout);
     api.destroy();
   });
 

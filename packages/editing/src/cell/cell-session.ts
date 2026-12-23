@@ -434,7 +434,7 @@ export const createEditSession = <TRow>(
   const announce = (message: string): void => emit({ kind: "announce", message });
   const columnOf = (columnId: string) => columnIn(api, columnId);
   const rulesOf = (column: NormalizedColumn<TRow>): CellEditor<TRow> | undefined =>
-    cellEditorOf(column, options.editors?.[column.id]);
+    cellEditorOf(column, options.editors?.[column.id], context().messages);
   const labelOf = (column: NormalizedColumn<TRow>, row: TRow): string => {
     const ctx = context();
     const name =
@@ -1305,7 +1305,7 @@ export const createEditSession = <TRow>(
   const canEdit = (rowId: string, columnId: string): boolean => {
     if (!channel.isConnected()) return false; // no way to show what the server answers
     const column = columnOf(columnId);
-    const rules = column && cellEditorOf(column, options.editors?.[columnId]);
+    const rules = column && rulesOf(column);
     return (
       rules !== undefined &&
       rules.accepts(api.getCellValue(rowId, columnId)) &&
@@ -1343,7 +1343,7 @@ export const createEditSession = <TRow>(
     typed: string | undefined,
   ): boolean => {
     const column = columnOf(columnId);
-    const rules = column && cellEditorOf(column, options.editors?.[columnId]);
+    const rules = column && rulesOf(column);
     const row = ledger.latest(rowId);
     if (column === undefined || rules === undefined || row === undefined) return false;
     const cell = cells.get(keyOf(rowId, columnId));

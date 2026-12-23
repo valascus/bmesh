@@ -167,14 +167,14 @@ describe("T-FD-12 per-grid formatter cache", () => {
 
     expect(a.values.format(row, "amount")).toBe("1,234.5");
     expect(b.values.format(row, "amount")).toBe("1,234.5");
-    const bFormatters = b.values.formatters.numbers.get(numberFormat);
+    const bFormatters = b.values.formatters.get("en-US|false")?.get(numberFormat);
     expect(bFormatters).toBeDefined();
-    expect(a.values.formatters.numbers.get(numberFormat)).not.toBe(bFormatters);
+    expect(a.values.formatters.get("en-US|false")?.get(numberFormat)).not.toBe(bFormatters);
 
     expect(a.values.api.setLocale("de-DE").ok).toBe(true);
     // A dropped its own formatters; B kept the very same cached instances.
-    expect(a.values.formatters.numbers.get(numberFormat)).toBeUndefined();
-    expect(b.values.formatters.numbers.get(numberFormat)).toBe(bFormatters);
+    expect(a.values.formatters.get("en-US|false")?.get(numberFormat)).toBeUndefined();
+    expect(b.values.formatters.get("en-US|false")?.get(numberFormat)).toBe(bFormatters);
     expect(b.values.format(row, "amount")).toBe("1,234.5");
     expect(a.values.format(row, "amount")).toBe("1.234,5");
     expect(a.cells.notifyAllCells).toHaveBeenCalledTimes(1);
@@ -185,9 +185,9 @@ describe("T-FD-12 per-grid formatter cache", () => {
     const numberFormat: Intl.NumberFormatOptions = { maximumFractionDigits: 2 };
     const { values } = standalone(numberFormat);
     values.format(rows[0]!, "amount");
-    const cached = values.formatters.numbers.get(numberFormat)?.get("en-US");
+    const cached = values.formatters.get("en-US|false")?.get(numberFormat);
     expect(cached).toBeInstanceOf(Intl.NumberFormat);
     values.format(rows[1]!, "amount");
-    expect(values.formatters.numbers.get(numberFormat)?.get("en-US")).toBe(cached);
+    expect(values.formatters.get("en-US|false")?.get(numberFormat)).toBe(cached);
   });
 });

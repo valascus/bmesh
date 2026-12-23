@@ -48,11 +48,56 @@ test("persists a sort to the URL hash and restores it on reload", async ({ page 
   expect(exemptBodyScroller(results.violations)).toEqual([]);
 });
 
-// NOTE: same-document popstate/hashchange re-apply is covered deterministically by unit tests
-// (packages/react/src/hooks/use-url-state.test.tsx — both listeners + loop-suppression). A browser
-// e2e for it proved environmentally brittle (debounce + history/bfcache semantics in headless),
-// so it is intentionally unit-only; the end-to-end value (write-to-hash + restore-on-reload, and
-// malformed-hash recovery) is covered by the two browser tests here.
+test("Back and Forward show what each entry says, and a router keeps its hash and its data", async ({
+  page,
+}) => {
+  await page.goto("/?example=url-state&history=push");
+  await waitForGrid(page);
+  // A router that keeps the page in the hash, and data of its own in `history.state`.
+  await page.evaluate(() => history.replaceState({ key: "router" }, "", "#/items?tab=1"));
+  const shown = () =>
+    page.evaluate(() => {
+      const state = (
+        window as unknown as {
+          gridApi: { getState: () => { sort?: unknown[]; columnFilters?: object } };
+        }
+      ).gridApi.getState();
+      return {
+        sorted: (state.sort ?? []).length,
+        filtered: Object.keys(state.columnFilters ?? {}).length,
+        page: location.hash.split("&")[0],
+        written: location.hash.includes("&demo="),
+        router: (history.state as { key?: string } | null)?.key,
+        entries: history.length,
+      };
+    });
+  const router = { page: "#/items?tab=1", router: "router" };
+  const start = (await shown()).entries;
+
+  await sortByAmount(page);
+  const sorted = { ...router, sorted: 1, filtered: 0, written: true };
+  await expect.poll(shown).toEqual({ ...sorted, entries: start + 1 });
+  await page.evaluate(() =>
+    (
+      window as unknown as { gridApi: { setColumnFilter: (id: string, model: object) => void } }
+    ).gridApi.setColumnFilter("amount", { op: "gt", value: 5 }),
+  );
+  const both = { ...sorted, filtered: 1, entries: start + 2 };
+  await expect.poll(shown).toEqual(both);
+
+  await page.goBack();
+  await expect.poll(shown).toEqual({ ...sorted, entries: start + 2 });
+  await page.goBack();
+  const first = { ...router, sorted: 0, filtered: 0, written: false, entries: start + 2 };
+  await expect.poll(shown).toEqual(first);
+  // Longer than the debounce: nothing is written by itself, so Forward is still there.
+  await page.waitForTimeout(500);
+  expect(await shown()).toEqual(first);
+  await page.goForward();
+  await expect.poll(shown).toEqual({ ...sorted, entries: start + 2 });
+  await page.goForward();
+  await expect.poll(shown).toEqual(both);
+});
 
 test("recovers from a malformed hash without crashing", async ({ page }) => {
   await page.goto("/?example=url-state#demo=not-valid-base64url!!!");

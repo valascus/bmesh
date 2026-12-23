@@ -216,6 +216,170 @@ describe("useUrlState failure recovery and namespace", () => {
   });
 });
 
+const written = (state: Partial<ReturnType<GridApi<Row>["getState"]>>): string =>
+  serializeState({ ...createSeedApi(makeAdapter()).getState(), ...state });
+
+/** What Back and Forward do: another URL, then the events. */
+const travel = (hash: string): void =>
+  act(() => {
+    window.history.replaceState(window.history.state, "", hash === "" ? "/" : hash);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+
+describe("useUrlState says the whole of what it writes", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    window.history.replaceState(null, "", "/");
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    window.history.replaceState(null, "", "/");
+  });
+  const byAmount = [{ field: "amount", direction: "desc" }] as const;
+  const over5 = { kind: "predicate", predicate: { field: "amount", op: "gt", value: 5 } } as const;
+  const mount = (
+    opts?: Parameters<typeof useUrlState>[1],
+    initialState?: Parameters<typeof useGridApi<Row>>[0]["initialState"],
+  ) => {
+    const adapter = makeAdapter();
+    const view = renderHook(() => {
+      const api = useGridApi<Row>({
+        adapter,
+        getRowId,
+        ...(initialState ? { initialState } : {}),
+      });
+      useUrlState<Row>(api, opts);
+      return api;
+    });
+    return view.result.current;
+  };
+  const settle = (): void => act(() => void vi.advanceTimersByTime(300));
+
+  it("Back empties a filter, a column filter and a grouping that the older entry does not have", () => {
+    const api = mount();
+    travel(`#grid=${written({ sort: byAmount })}`);
+    act(() => {
+      api.setFilter(over5);
+      api.setColumnFilter("amount", { op: "gt", value: 1 });
+      api.setGroupBy([{ field: "amount" }]);
+    });
+    settle();
+    travel(`#grid=${written({ sort: byAmount })}`);
+    const state = api.getState();
+    expect(state.sort).toEqual(byAmount);
+    expect(state.filter).toBeUndefined();
+    expect(state.columnFilters ?? {}).toEqual({});
+    expect(state.groupBy ?? []).toEqual([]);
+  });
+
+  it("Back to a URL without the entry gives what the grid started with", () => {
+    const start = { ...createSeedApi(makeAdapter()).getState(), sort: byAmount };
+    const api = mount(undefined, start);
+    act(() => {
+      api.setSort([]);
+      api.setFilter(over5);
+    });
+    settle();
+    travel("");
+    expect(api.getState().sort).toEqual(byAmount);
+    expect(api.getState().filter).toBeUndefined();
+    // The same change again is a change again.
+    act(() => void api.setFilter(over5));
+    settle();
+    expect(window.location.hash).toContain("grid=");
+  });
+
+  it("leaves alone what it does not write", () => {
+    const api = mount({ exclude: ["sort"] });
+    act(() => {
+      api.setSort(byAmount);
+      api.setFilter(over5);
+    });
+    settle();
+    travel("");
+    expect(api.getState().sort).toEqual(byAmount);
+    expect(api.getState().filter).toBeUndefined();
+  });
+
+  it("writes no entry of its own after Back, so that Forward stays", () => {
+    const api = mount({ history: "push" });
+    act(() => void api.setSort(byAmount));
+    settle();
+    const push = vi.spyOn(window.history, "pushState");
+    travel("");
+    act(() => void api.refresh());
+    settle();
+    expect(push).not.toHaveBeenCalled();
+    push.mockRestore();
+  });
+
+  it("keeps a change that is not written yet when another part of the URL changes", () => {
+    const api = mount();
+    act(() => void api.setSort(byAmount));
+    travel("#other=1");
+    settle();
+    expect(api.getState().sort).toEqual(byAmount);
+    expect(window.location.hash).toMatch(/^#other=1&grid=/);
+  });
+
+  it("applies the entry to a grid that is built again", () => {
+    window.history.replaceState(null, "", `#grid=${written({ sort: byAmount })}`);
+    const adapter = makeAdapter();
+    const { result, rerender } = renderHook(
+      ({ gridKey }) => {
+        const api = useGridApi<Row>({ adapter, getRowId, gridKey });
+        useUrlState<Row>(api);
+        return api;
+      },
+      { initialProps: { gridKey: "a" } },
+    );
+    const first = result.current;
+    rerender({ gridKey: "b" });
+    expect(result.current).not.toBe(first);
+    expect(result.current.getState().sort).toEqual(byAmount);
+  });
+
+  it.each(["replace", "push"] as const)("keeps history.state with %s", (history) => {
+    const router = { key: "abc", idx: 3 };
+    window.history.replaceState(router, "", "/");
+    const api = mount({ history });
+    act(() => void api.setSort(byAmount));
+    settle();
+    expect(window.location.hash).toContain("grid=");
+    expect(window.history.state).toEqual(router);
+    travel("#grid=broken!!!");
+    expect(window.location.hash).toBe("");
+    expect(window.history.state).toEqual(router);
+  });
+
+  it.each([
+    ["#/items", "#/items?grid=X", "#/items"],
+    ["#/items?tab=a%20b&x", "#/items?tab=a%20b&x&grid=X", "#/items?tab=a%20b&x"],
+    ["#!/items#part", "#!/items?grid=X#part", "#!/items#part"],
+    ["#part-2", "#part-2&grid=X", "#part-2"],
+    ["#a=1+2&grid=old&b=%2F", "#a=1+2&grid=X&b=%2F", "#a=1+2&b=%2F"],
+  ])("keeps the rest of the hash %s as it is", (before, during, after) => {
+    const clean = before.replace("grid=old&", "");
+    window.history.replaceState(null, "", clean);
+    const api = mount();
+    if (clean !== before) {
+      travel(before.replace("old", written({})));
+    }
+    act(() => void api.setSort(byAmount));
+    settle();
+    const entry = written({ ...api.getState() });
+    expect(window.location.hash).toBe(during.replace("X", entry));
+    travel(during.replace("X", "broken!!!"));
+    expect(window.location.hash).toBe(after);
+  });
+
+  it("reads its entry behind the path of a router", () => {
+    window.history.replaceState(null, "", `#/items?tab=1&grid=${written({ sort: byAmount })}`);
+    expect(mount().getState().sort).toEqual(byAmount);
+  });
+});
+
 // Encode an arbitrary persisted payload to a base64url hash value (bypasses serializeState
 // so we can craft structurally-valid-but-rejected and version-mismatched payloads).
 const encodeHashPayload = (payload: unknown): string => {

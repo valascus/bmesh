@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { NormalizedColumn, FormatContext } from "./column-overlay";
 import { clearIntlFormatterCaches, defaultFormatValue } from "./default-format-value";
 
@@ -174,5 +174,72 @@ describe("defaultFormatValue", () => {
       column: { id: "amount", field: "amount", type: "number" },
     };
     for (let i = 0; i < 1000; i += 1) defaultFormatValue(i, { amount: i }, col, ctx);
+  });
+
+  describe("a date column whose values are text", () => {
+    const zone = process.env.TZ;
+    afterEach(() => {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+      clearIntlFormatterCaches();
+    });
+    const column = (dateFormat?: Intl.DateTimeFormatOptions): NormalizedColumn<{ on: string }> => ({
+      kind: "schema",
+      id: "on",
+      copyable: true,
+      column: { id: "on", field: "on", type: "date" },
+      ...(dateFormat ? { overlay: { id: "on", dateFormat } } : {}),
+    });
+    const show = (value: unknown, dateFormat?: Intl.DateTimeFormatOptions, locale = "en-US") =>
+      defaultFormatValue(value, { on: "" }, column(dateFormat), { ...ctx, locale });
+
+    for (const tz of ["America/Los_Angeles", "UTC", "Pacific/Kiritimati"]) {
+      it(`shows the day that the text names, in ${tz}`, () => {
+        process.env.TZ = tz;
+        clearIntlFormatterCaches();
+        expect(show("2026-03-05")).toBe("3/5/2026");
+        expect(show("2026-03-05", undefined, "de-DE")).toBe("5.3.2026");
+        expect(show("0099-03-05", { year: "numeric" })).toBe("99");
+        // Whatever zone the column says: the text has none.
+        for (const timeZone of ["UTC", "America/New_York", "Asia/Tokyo"]) {
+          expect(show("2026-03-05", { dateStyle: "short", timeZone })).toBe("3/5/26");
+        }
+        const minutes = { dateStyle: "short", timeStyle: "short", hourCycle: "h23" } as const;
+        expect(show("2026-03-05T23:45:00", minutes)).toBe("3/5/26, 23:45");
+        expect(show("2026-03-05T00:15:00.000", { ...minutes, timeZone: "Asia/Tokyo" })).toBe(
+          "3/5/26, 00:15",
+        );
+      });
+
+      it(`shows a moment in the zone of the column, or else of the browser, in ${tz}`, () => {
+        process.env.TZ = tz;
+        clearIntlFormatterCaches();
+        const moment = new Date(Date.UTC(2026, 2, 5, 12));
+        const long = { dateStyle: "short", timeStyle: "long" } as const;
+        for (const text of ["2026-03-05T12:00:00Z", "2026-03-05T14:00:00+02:00"]) {
+          expect(show(text, long)).toBe(new Intl.DateTimeFormat("en-US", long).format(moment));
+          expect(show(text, { ...long, timeZone: "UTC" })).toBe("3/5/26, 12:00:00 PM UTC");
+        }
+        // The day and the moment of one column do not share a formatter.
+        const options = { dateStyle: "short", timeZone: "Asia/Tokyo" } as const;
+        expect(show("2026-03-05T20:00:00Z", options)).toBe("3/6/26");
+        expect(show("2026-03-05", options)).toBe("3/5/26");
+        expect(show("2026-03-05T20:00:00Z", options)).toBe("3/6/26");
+      });
+    }
+
+    it("shows text that is no date as it is, and never throws", () => {
+      const texts = ["soon", "Q1 2026", "", "5", "12/31/2026", "2026-13-01", "2026-02-31"];
+      for (const text of [...texts, "2026-03-05T99:00:00", "2026-03-05 to 2026-04-01"]) {
+        expect(show(text)).toBe(text);
+      }
+      expect(() => show(new Date(Number.NaN))).not.toThrow();
+    });
+
+    it("shows a Date and a time in ms as before", () => {
+      const moment = new Date(2026, 2, 5, 12);
+      expect(show(moment)).toBe("3/5/2026");
+      expect(show(moment.getTime())).toBe("3/5/2026");
+    });
   });
 });

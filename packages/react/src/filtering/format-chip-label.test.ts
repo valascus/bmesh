@@ -82,6 +82,28 @@ describe("formatChipLabel", () => {
     ).toBe("Active Equals Paused");
   });
 
+  it("shows the day that was picked, also in a column with a time zone", () => {
+    const column = schemaColumn({
+      kind: "schema",
+      id: "settledAt",
+      copyable: true,
+      column: { id: "settledAt", field: "settledAt", type: "date" },
+    });
+    const label = (timeZone: string) =>
+      formatChipLabel({
+        column: {
+          ...column,
+          overlay: { id: "settledAt", dateFormat: { dateStyle: "short", timeZone } },
+        } as typeof column,
+        model: { op: "eq", value: "2026-05-18" },
+        formatContext: formatContext("en-GB"),
+        messages,
+      });
+    for (const zone of ["Pacific/Kiritimati", "UTC", "Pacific/Pago_Pago"]) {
+      expect(label(zone)).toContain("18/05/2026");
+    }
+  });
+
   it("formats date-only YYYY-MM-DD values through the date display pipeline", () => {
     const column = schemaColumn({
       kind: "schema",

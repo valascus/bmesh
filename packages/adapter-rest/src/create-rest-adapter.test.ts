@@ -1,6 +1,6 @@
-import { Operator, type ColumnDef } from "@bmesh/core";
+import { createGrid, Operator, querySurface, type ColumnDef } from "@bmesh/core";
 import { describe, expect, it, vi } from "vitest";
-import { createRestAdapter } from "./create-rest-adapter";
+import { createRestAdapter, type RestAdapterConfig } from "./create-rest-adapter";
 
 interface Row {
   id: string;
@@ -207,5 +207,138 @@ describe("createRestAdapter", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.kind).toBe("aborted");
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  describe("search and params", () => {
+    const range = { kind: "offset", offset: 0, limit: 10 } as const;
+    const search = { text: "acme", fields: ["status"], mode: "contains" } as const;
+    const setup = (config: Partial<RestAdapterConfig<Row>> = {}) => {
+      const fetchImpl = vi.fn(async (_input: RequestInfo | URL) => jsonResponse({ rows: [] }));
+      const adapter = createRestAdapter<Row>({
+        url: "http://api/rest/rows",
+        columns,
+        fetch: fetchImpl,
+        ...config,
+      });
+      const body = async (): Promise<unknown> =>
+        (fetchImpl.mock.calls[0]?.[0] as Request | undefined)?.clone().json();
+      return { adapter, fetchImpl, body };
+    };
+
+    it("INV-5 refuses params that nobody maps, before the request", async () => {
+      const { adapter, fetchImpl } = setup();
+      const result = await adapter.getRows({ range, params: { viewMode: 2 } });
+      expect(result).toMatchObject({ ok: false, error: { kind: "validation" } });
+      expect(!result.ok && result.error.message).toContain("encodeParams");
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect((await adapter.getRows({ range, params: {} })).ok).toBe(true);
+    });
+
+    it("INV-5 refuses a search that the capabilities do not name, before the request", async () => {
+      const { adapter, fetchImpl } = setup();
+      expect(adapter.capabilities.search).toBeUndefined();
+      const result = await adapter.getRows({ range, search });
+      expect(result).toMatchObject({ ok: false, error: { kind: "validation" } });
+      expect(fetchImpl).not.toHaveBeenCalled();
+    });
+
+    it("sends a declared search as it is, or as the app maps it", async () => {
+      const capabilities = { search: { fields: "any" } } as const;
+      const plain = setup({ capabilities });
+      expect(plain.adapter.capabilities.search).toEqual({ fields: "any" });
+      await plain.adapter.getRows({ range, search });
+      expect(await plain.body()).toEqual({ skip: 0, take: 10, search });
+      const mapped = setup({ capabilities, encodeSearch: ({ text }) => text });
+      await mapped.adapter.getRows({ range, search });
+      expect(await mapped.body()).toEqual({ skip: 0, take: 10, search: "acme" });
+    });
+
+    it("sends the params as the app maps them", async () => {
+      const { adapter, body } = setup({ encodeParams: ({ viewMode }) => ({ mode: viewMode }) });
+      await adapter.getRows({ range, params: { viewMode: 2 } });
+      expect(await body()).toEqual({ skip: 0, take: 10, params: { mode: 2 } });
+    });
+
+    it("leaves both to a planRequest of the app", async () => {
+      const seen = vi.fn(() => ({ method: "GET", url: "http://api/own" }) as const);
+      const { adapter } = setup({ planRequest: seen });
+      const query = { range, search, params: { viewMode: 2 } };
+      expect((await adapter.getRows(query)).ok).toBe(true);
+      expect(seen).toHaveBeenCalledWith(query, expect.anything());
+    });
+
+    it("the search of a grid reaches the server only when it is declared", async () => {
+      const { adapter, body } = setup({ capabilities: { search: { fields: "any" } } });
+      const grid = createGrid<Row>({
+        adapter,
+        getRowId: (row) => row.id,
+        querySurface: querySurface(),
+      });
+      expect(grid.setSearch("acme").ok).toBe(true);
+      grid.flushQuery();
+      grid.start();
+      await vi.waitFor(async () =>
+        expect(await body()).toMatchObject({ search: { text: "acme", fields: ["status"] } }),
+      );
+      grid.destroy();
+      const none = createGrid<Row>({
+        adapter: setup().adapter,
+        getRowId: (row) => row.id,
+        querySurface: querySurface(),
+      });
+      expect(none.setSearch("acme").ok).toBe(false);
+      none.destroy();
+    });
+  });
+
+  describe("timeoutMs", () => {
+    const range = { kind: "offset", offset: 0, limit: 10 } as const;
+    const until = (signal: AbortSignal): Promise<never> =>
+      new Promise((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason as Error), { once: true });
+      });
+    const setup = (fetchImpl: (input: RequestInfo | URL) => Promise<Response>) =>
+      createRestAdapter<Row>({
+        url: "http://api/rest/rows",
+        columns,
+        timeoutMs: 10,
+        fetch: fetchImpl as typeof globalThis.fetch,
+      });
+
+    it("INV-14 is an error of its own that can be retried", async () => {
+      const adapter = setup((input) => until((input as Request).signal));
+      expect(await adapter.getRows({ range })).toMatchObject({
+        ok: false,
+        error: { kind: "timeout", retryable: true },
+      });
+    });
+
+    it.each([200, 500])("INV-14 also while the body of a %i is read", async (status) => {
+      const adapter = setup(async (input) => {
+        const response = new Response("{", { status });
+        response.json = () => until((input as Request).signal);
+        return response;
+      });
+      expect(await adapter.getRows({ range })).toMatchObject({
+        ok: false,
+        error: { kind: "timeout", retryable: true },
+      });
+    });
+
+    it("INV-14 an abort of the caller stays an abort", async () => {
+      const controller = new AbortController();
+      const adapter = setup((input) => until((input as Request).signal));
+      const result = adapter.getRows({ range }, { signal: controller.signal });
+      controller.abort();
+      expect(await result).toMatchObject({ ok: false, error: { kind: "aborted" } });
+    });
+
+    it("a request that fails by itself is a network error", async () => {
+      const adapter = setup(() => Promise.reject(new TypeError("Failed to fetch")));
+      expect(await adapter.getRows({ range })).toMatchObject({
+        ok: false,
+        error: { kind: "network" },
+      });
+    });
   });
 });

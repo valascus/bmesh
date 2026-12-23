@@ -310,11 +310,6 @@ const TEXT_NAME =
 const ALLOWED_TEXTS: ReadonlySet<string> = new Set([
   // The documented default of a pure function without a catalogue; `react` passes `totals.unknown`.
   "core/totals/format-total.ts:not known",
-  // Known faults, to be fixed with the files they belong to: the list of a boolean editor needs
-  // `grid.yes` and `grid.no`, and `header.tsx` announces the refused drop.
-  "editing/cell/cell-values.ts:Yes",
-  "editing/cell/cell-values.ts:No",
-  "react/column-ui/reorder.ts:Cannot drop here. Use the column menu to change pinning.",
 ]);
 
 const nameOf = (node: ts.Node): string | undefined =>

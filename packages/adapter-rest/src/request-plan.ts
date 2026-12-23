@@ -1,4 +1,4 @@
-import type { FilterExpr, Predicate, Query } from "@bmesh/core";
+import type { FilterExpr, Predicate, Query, SearchSpec } from "@bmesh/core";
 
 export interface RequestPlan {
   method: "GET" | "POST";
@@ -10,17 +10,25 @@ export interface RequestPlan {
 export interface PlanRequestContext<TRow> {
   url: string;
   encodeFilter: (filter: FilterExpr<TRow>) => unknown;
+  /** Without one the search is sent as it is. */
+  encodeSearch?: (search: SearchSpec) => unknown;
+  /** Without one the params are sent as they are. */
+  encodeParams?: (params: NonNullable<Query<TRow>["params"]>) => unknown;
 }
+
+/** An empty object asks for nothing. */
+export const paramsOf = <TRow>({ params }: Query<TRow>): Query<TRow>["params"] =>
+  params && Object.keys(params).length > 0 ? params : undefined;
 
 /** Default filter encoder: pass the filter tree through verbatim into the request body. */
 export const defaultEncodeFilter = <TRow>(filter: FilterExpr<TRow>): unknown => filter;
 
 /**
  * Default request strategy (ADR-0013 / Phase 16). A *simple* read — an offset
- * range with at most a `sort`, and no filter, grouping, or aggregations — is a
+ * range with at most a `sort`, and no filter, search, params, grouping, or aggregations — is a
  * cacheable, side-effect-free `GET` carrying `skip`/`take`/`sort` as query-string
- * parameters. Anything that needs a structured body (a `filter`, `groupBy`,
- * `aggregations`, or a cursor range) becomes a `POST` of a serialized `Query`,
+ * parameters. Anything that needs a structured body (a `filter`, `search`,
+ * `params`, `groupBy`, `aggregations`, or a cursor range) becomes a `POST` of a serialized `Query`,
  * with the offset `range` flattened to `{ skip, take }` (`{ range }` forwarded
  * verbatim for cursor pagination). The filter is run through `encodeFilter` so
  * callers can rewrite the tree for their backend.
@@ -29,20 +37,23 @@ export const planRequest = <TRow>(
   query: Query<TRow>,
   ctx: PlanRequestContext<TRow>,
 ): RequestPlan => {
+  const params = paramsOf(query);
   const needsBody =
     query.range.kind !== "offset" ||
     query.filter !== undefined ||
+    query.search !== undefined ||
+    params !== undefined ||
     !!query.groupBy?.length ||
     !!query.aggregations?.length;
 
   if (!needsBody && query.range.kind === "offset") {
-    const params = new URLSearchParams();
-    params.set("skip", String(query.range.offset));
-    params.set("take", String(query.range.limit));
-    if (query.sort?.length) params.set("sort", JSON.stringify(query.sort));
+    const inUrl = new URLSearchParams();
+    inUrl.set("skip", String(query.range.offset));
+    inUrl.set("take", String(query.range.limit));
+    if (query.sort?.length) inUrl.set("sort", JSON.stringify(query.sort));
     return {
       method: "GET",
-      url: `${ctx.url}?${params.toString()}`,
+      url: `${ctx.url}?${inUrl.toString()}`,
     };
   }
 
@@ -56,6 +67,10 @@ export const planRequest = <TRow>(
   }
 
   if (query.filter !== undefined) body.filter = ctx.encodeFilter(query.filter);
+  if (query.search !== undefined) {
+    body.search = ctx.encodeSearch ? ctx.encodeSearch(query.search) : query.search;
+  }
+  if (params !== undefined) body.params = ctx.encodeParams ? ctx.encodeParams(params) : params;
   if (query.sort?.length) body.sort = query.sort;
   if (query.groupBy?.length) body.groupBy = query.groupBy;
   if (query.aggregations?.length) body.aggregations = query.aggregations;

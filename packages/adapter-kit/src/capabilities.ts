@@ -6,6 +6,7 @@ import type {
   GroupingCapabilities,
   MutationCapabilities,
   PaginationMode,
+  SearchCapabilities,
   SortingCapabilities,
   TotalCountPrecision,
 } from "@bmesh/core";
@@ -28,6 +29,8 @@ export interface CallbackCapabilitiesInput {
   pinnedRows?: boolean;
   exportFormats?: readonly ExportFormat[];
   selectAllAcrossPages?: boolean;
+  /** Only when the server searches by itself. Without it the grid sends a search as a filter. */
+  search?: SearchCapabilities;
 }
 
 const conservativeDefaults = (): AdapterCapabilities => ({
