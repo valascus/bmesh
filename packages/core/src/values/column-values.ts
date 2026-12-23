@@ -36,9 +36,6 @@ export const defaultColumnsState = <TRow>(
   pinned: {},
 });
 
-export const visibleColumnCount = <TRow>(layout: ColumnLayoutState<TRow>): number =>
-  layout.visibleStart.length + layout.visibleMain.length + layout.visibleEnd.length;
-
 export const readColumnValue = <TRow>(col: NormalizedColumn<TRow>, row: TRow): unknown => {
   if (col.kind === "schema") return getColumnValue(col.column, row);
   const valueGetter = col.overlay.valueGetter;
@@ -131,12 +128,6 @@ export const createColumnValues = <TRow>(
 
   let columnsState: ColumnsState<TRow> =
     deps.initialState?.columns ?? defaultColumnsState(normalized);
-  const initialLayout = computeColumnLayout(normalized, columnsState, {
-    defaultWidth: DEFAULT_COLUMN_WIDTH,
-  });
-  if (visibleColumnCount(initialLayout) === 0) {
-    return err(gridError("validation", "At least one column must remain visible."));
-  }
 
   const formatters = createIntlFormatterCache();
   const formatContext: FormatContext = {
@@ -149,6 +140,8 @@ export const createColumnValues = <TRow>(
     now: deps.now,
   };
 
+  /** Columns that show while items are created, whatever the view says. */
+  let forced: readonly string[] = [];
   /** The last layout and what it was made of: each focus move asks for the visible columns. */
   let known: readonly [unknown, unknown, unknown, ColumnLayoutState<TRow>] | undefined;
   const layoutOf = (
@@ -158,7 +151,7 @@ export const createColumnValues = <TRow>(
     // An `"auto"` width is known later than the state that asks for it.
     const epoch = ctx.autoWidth?.epoch();
     if (known?.[0] !== state || known[1] !== columns || known[2] !== epoch) {
-      const defaults = { defaultWidth: DEFAULT_COLUMN_WIDTH, auto: ctx.autoWidth?.width };
+      const defaults = { defaultWidth: DEFAULT_COLUMN_WIDTH, auto: ctx.autoWidth?.width, forced };
       known = [state, columns, epoch, computeColumnLayout(columns, state, defaults)];
     }
     return known[3];
@@ -168,9 +161,13 @@ export const createColumnValues = <TRow>(
     state: ColumnsState<TRow>,
     columns: readonly NormalizedColumn<TRow>[] = normalized,
   ): AdapterResult<void> => {
-    if (visibleColumnCount(layoutOf(state, columns)) > 0) return ok(undefined);
+    // Not one that shows only while items are created: it goes with them.
+    if (columns.some(({ id }) => !state.hidden?.includes(id))) return ok(undefined);
     return err(gridError("validation", "At least one column must remain visible."));
   };
+
+  const isVisible = validateVisible(columnsState);
+  if (!isVisible.ok) return isVisible;
 
   const rerenderColumnLayout = (): void => {
     store.update((s) => ({ ...s, columnLayout: layoutOf() }));
@@ -279,6 +276,8 @@ export const createColumnValues = <TRow>(
       setColumnWidth: (columnId, width) =>
         writeColumns({ widths: { ...columnsState.widths, [columnId]: width } }, "user"),
       setColumnVisibility(columnId, visible) {
+        if (!visible && forced.includes(columnId))
+          return err(gridError("validation", "Needed by new items."));
         const column = normalizedById.get(columnId);
         if (!visible && column?.kind === "schema" && column.column.lockVisible) {
           return err(gridError("validation", "This column must remain visible."));
@@ -296,6 +295,12 @@ export const createColumnValues = <TRow>(
       },
       applyColumnState: (patch, opts) => writeColumns(patch, opts?.origin ?? "api"),
       getNormalizedColumns: () => normalized,
+      _setDrafts(drafts) {
+        const next = drafts?.forcedVisibleColumns ?? [];
+        if (next !== forced) known = undefined;
+        forced = next;
+        store.update((s) => ({ ...s, drafts, columnLayout: layoutOf() }));
+      },
       setMessages(next) {
         messages = next;
         return publishWords();

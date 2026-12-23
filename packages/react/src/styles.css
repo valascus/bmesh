@@ -262,11 +262,6 @@
   transform: translateX(var(--bmesh-scroll-x, 0px));
 }
 
-/* Non-virtual bands above the window (draft, keep-on-top): placeholders until P4/P12. */
-.bmesh-band[hidden] {
-  display: none;
-}
-
 .bmesh-detail-row {
   box-sizing: border-box;
   display: block;

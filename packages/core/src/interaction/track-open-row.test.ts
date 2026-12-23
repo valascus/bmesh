@@ -6,6 +6,7 @@ import type { CreateGridOptions } from "../grid/grid-api";
 import { deferredLive } from "../live/deferred-live";
 import type { LivePatch } from "../live/patch";
 import { childRows } from "../rows/child-rows";
+import { keepOnTop } from "../rows/keep-on-top";
 import { line, parents } from "../rows/child-rows.harness";
 import { querySurface } from "../query/query-surface";
 import { scopedSelection } from "../selection/selection-store";
@@ -1063,6 +1064,23 @@ describe("what a landing and a patch say of the open row", () => {
     await g.clock.run(1000);
     expect(g.asked()).toHaveLength(1);
     expect(g.removed).toEqual([["r3"]]);
+  });
+
+  it("T-LV-89 a created row that is kept on top: open, it is asked for once it is on top no more", async () => {
+    const g = await openAt(undefined, { keepOnTop: keepOnTop() });
+    await g.scroll(0);
+    const row = { ...g.server.rows[0]!, id: "made", pos: 500, v: 1 };
+    g.server.rows = [...g.server.rows, row];
+    expect(g.grid.keepOnTop!([row]).ok).toBe(true);
+    g.host.setOpenRow("made");
+    await g.clock.run(1000);
+    expect(g.asked()).toEqual([]);
+    g.write("made", { v: 2 });
+    g.grid.refresh();
+    await g.clock.run(2000);
+    expect(g.asked()).toHaveLength(1);
+    expect(g.host.getOpenRowData()?.v).toBe(2);
+    expect(g.removed).toEqual([]);
   });
 
   it("T-LV-89 the id of a pinned row: not asked for, until the list has a row of that id", async () => {

@@ -120,51 +120,36 @@ export const createApplyState = <TRow>(
     patch: ClearableGridStatePatch<TRow>,
     currentState: GridState<TRow>,
   ): SavedGridState<TRow> => {
-    // A key that is present replaces the current value; present with undefined clears it to
-    // `cleared` (design §3 T0.1: groupBy, aggregations and sort clear to [], not to undefined).
-    const pick = <T extends object, K extends keyof T, V>(
-      from: T,
-      key: K,
-      current: V,
-      cleared: V,
-    ): V =>
-      Object.prototype.hasOwnProperty.call(from, key)
-        ? ((from[key] as V | undefined) ?? cleared)
-        : current;
-
+    /**
+     * A key that is present replaces the current value; present with undefined clears it to `cleared`
+     * (design §3 T0.1: groupBy, aggregations and sort clear to [], not to undefined).
+     */
+    const merge = <T extends object>(current: T, from: object, cleared: T): T => {
+      const next = { ...current };
+      for (const key of Object.keys(cleared) as (keyof T)[]) {
+        if (Object.hasOwn(from, key)) next[key] = (from as T)[key] ?? cleared[key];
+      }
+      return next;
+    };
     // columns: top-level present clears all sub-keys; otherwise per-sub-key presence.
     const defaults = columns.defaultState();
-    const currentColumns = currentState.columns;
-    const columnsPatch = pick(patch, "columns", currentColumns, defaults);
-    return {
-      version: 3,
-      columns:
-        columnsPatch === currentColumns
-          ? currentColumns
-          : {
-              order: pick(columnsPatch, "order", currentColumns.order, defaults.order),
-              widths: pick(columnsPatch, "widths", currentColumns.widths, {}),
-              hidden: pick(columnsPatch, "hidden", currentColumns.hidden, []),
-              pinned: pick(columnsPatch, "pinned", currentColumns.pinned, {}),
-            },
-      sort: pick(patch, "sort", currentState.sort, []),
-      expandedGroups: pick(patch, "expandedGroups", currentState.expandedGroups, []),
-      expandedDetail: pick(patch, "expandedDetail", currentState.expandedDetail, []),
-      selection: pick(patch, "selection", currentState.selection, EMPTY_SELECTION_STATE),
-      ...definedProps({
-        expansionDefaults: pick(
-          patch,
-          "expansionDefaults",
-          currentState.expansionDefaults,
-          undefined,
-        ),
-        collapsedGroups: pick(patch, "collapsedGroups", currentState.collapsedGroups, undefined),
-        filter: pick(patch, "filter", currentState.filter, undefined),
-        columnFilters: pick(patch, "columnFilters", currentState.columnFilters, {}),
-        groupBy: pick(patch, "groupBy", currentState.groupBy, []),
-        aggregations: pick(patch, "aggregations", currentState.aggregations, []),
-      }),
-    };
+    const current: SavedGridState<TRow> = currentState;
+    const merged = merge<Record<string, unknown>>({ ...current }, patch, {
+      sort: [],
+      expandedGroups: [],
+      expandedDetail: [],
+      selection: EMPTY_SELECTION_STATE,
+      expansionDefaults: undefined,
+      collapsedGroups: undefined,
+      filter: undefined,
+      columnFilters: {},
+      groupBy: [],
+      aggregations: [],
+    });
+    if (Object.hasOwn(patch, "columns")) {
+      merged.columns = merge(currentState.columns, patch.columns ?? defaults, defaults);
+    }
+    return definedProps(merged) as unknown as SavedGridState<TRow>;
   };
 
   const getState = (): GridState<TRow> => {
@@ -251,20 +236,16 @@ export const createApplyState = <TRow>(
       saved?.value,
       prepared.value.warnings.length > 0,
     );
-    store.update((s) => {
-      const next: GridSnapshot<TRow> = {
-        ...s,
-        columnLayout: columns.layout(),
-      };
-      if (nextColumnFilters !== undefined) next.columnFilters = nextColumnFilters;
-      else delete (next as { columnFilters?: ColumnFiltersState }).columnFilters;
-      if (stateChangesViewQuery) {
-        next.queryState = startQueryState(s, query.rowKey());
-        next.pinnedTop = projection.pinnedTop();
-        next.pinnedBottom = projection.pinnedBottom();
-      }
-      return next;
-    });
+    store.update(({ columnFilters: _before, ...s }) => ({
+      ...s,
+      columnLayout: columns.layout(),
+      ...definedProps({ columnFilters: nextColumnFilters }),
+      ...(stateChangesViewQuery && {
+        queryState: startQueryState(s, query.rowKey()),
+        pinnedTop: projection.pinnedTop(),
+        pinnedBottom: projection.pinnedBottom(),
+      }),
+    }));
     query.emitColumnFilterWarnings(prepared.value.warnings);
     if (stateChangesViewQuery) deps.fetch.demand();
     columns.emitChange(previousColumns, "api");

@@ -351,15 +351,15 @@ type Lost = { -readonly [K in keyof HiddenEdit]: HiddenEdit[K] } & {
   isUnsure: boolean;
 };
 
-const REFUSALS: ReadonlySet<unknown> = /* @__PURE__ */ new Set([
+export const REFUSALS: ReadonlySet<unknown> = /* @__PURE__ */ new Set([
   "validation",
   "forbidden",
   "auth",
   "not-found",
 ] satisfies GridError["kind"][]);
-const SAVE_TIMEOUT = 30_000;
+export const SAVE_TIMEOUT = 30_000;
 /** `setTimeout` fires at once for more than this. */
-const MAX_TIMEOUT = 2 ** 31 - 1;
+export const MAX_TIMEOUT = 2 ** 31 - 1;
 /** The longest pause between two reads of a row that changes all the time. */
 const MAX_PAUSE = 30_000;
 
@@ -372,7 +372,7 @@ const isPromise = <T>(value: T | Promise<T>): value is Promise<T> =>
 const chain = <T, U>(value: T | Promise<T>, next: (value: T) => U | Promise<U>): U | Promise<U> =>
   isPromise(value) ? value.then(next) : next(value);
 
-const messageOf = (error: unknown): string | undefined => {
+export const messageOf = (error: unknown): string | undefined => {
   const text =
     typeof error === "string" ? error : (error as { message?: unknown } | undefined)?.message;
   return typeof text === "string" && text !== "" ? text : undefined;

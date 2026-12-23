@@ -34,6 +34,17 @@ describe("defaultFormatValue", () => {
     expect(defaultFormatValue(1234.5, { amount: 1234.5 }, col, ctx)).toBe("1,234.5");
   });
 
+  it("a number column is a number, also when the app writes a currency into it", () => {
+    const col = {
+      kind: "schema",
+      id: "amount",
+      copyable: true,
+      column: { id: "amount", field: "amount", type: "number", currency: "EUR" },
+    } as unknown as NormalizedColumn<{ amount: number }>;
+    expect(defaultFormatValue(5, { amount: 5 }, col, ctx)).toBe("5");
+    expect(defaultFormatValue(1234.5, { amount: 1234.5 }, col, ctx)).toBe("1,234.5");
+  });
+
   it("formats currency using the schema currency code", () => {
     const col: NormalizedColumn<{ amount: number }> = {
       kind: "schema",

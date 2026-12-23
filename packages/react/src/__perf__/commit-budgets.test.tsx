@@ -787,7 +787,6 @@ describe("P2 render layer gates (INV-9)", () => {
       "DetailRow",
       "PinnedColumnPane",
       "Viewport",
-      "Bands",
       "BMeshBody",
       "Body",
     ]);

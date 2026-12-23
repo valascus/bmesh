@@ -308,7 +308,10 @@ export const createFetchScheduler = <TRow>(
       const viewKey = query.rowKey();
       const structure = blockCache.structure();
       if (walked.structure !== structure || walked.viewKey !== viewKey) {
-        const blocks = blockCache.blocks(viewKey, "root").filter((b) => b.rows.length > 0);
+        // Rows on top need the first block, also when the list is empty.
+        const blocks = blockCache
+          .blocks(viewKey, "root")
+          .filter((b) => b.rows[0] || (deps.children?.()?.top && !b.start && b.landed));
         walked = { viewKey, structure, blocks };
       }
       return walked.blocks;
@@ -1485,6 +1488,7 @@ export const createFetchScheduler = <TRow>(
         diagnostics.bumpEpoch();
         noteReason(reason);
         retryPending = false;
+        if (reason.kind === "refresh") deps.children?.()?.refreshed?.();
         if (mode === "revalidate") revalidate();
         else deps.resetForRefetch("refresh");
         schedulePlan();

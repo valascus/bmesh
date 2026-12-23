@@ -238,7 +238,13 @@ export const readCells = <TRow>(
       const gapIds = new Set(older);
       for (const { rowId } of [first, last]) gapIds.delete(rowId);
       const seen = gapIds.size > 0 ? withGapsFor(host, (id) => gapIds.has(id)) : host;
-      const answer = await resolveOn(seen, first, last, { limit, signal: run.signal });
+      const answer = await resolveOn(
+        seen,
+        first,
+        last,
+        { limit, signal: run.signal },
+        api.getKeepOnTopIds?.(),
+      );
       if (answer.status === "stale-anchor") return isOver() ?? failed(rowsChanged());
       if (answer.status === "error") return isOver() ?? failed(answer.error);
       if (answer.reason === "limit") return { status: "over-limit", limit };

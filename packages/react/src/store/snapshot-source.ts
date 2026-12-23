@@ -10,8 +10,7 @@
  * - scroll: notified when `viewport.scrollTop/scrollLeft` change.
  *
  * Facets that land in later phases report documented defaults:
- * `openRowId` undefined, `drafts`
- * empty, `keepOnTopIds` `[]`, `density` from the snapshot row height, `look` banded/horizontal.
+ * `openRowId` undefined, `density` from the snapshot row height, `look` banded/horizontal.
  * Row state: `open` false, `editing` false, `band` "data".
  *
  * Every getter is consistent with the current snapshot; a channel notifies when its value differs
@@ -185,8 +184,8 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       look: DEFAULT_LOOK,
       totals: snapshot.totals,
       live: snapshot.live ?? NOT_DEFERRED,
-      drafts: NO_DRAFTS,
-      keepOnTopIds: NO_IDS,
+      drafts: snapshot.drafts ?? NO_DRAFTS,
+      keepOnTopIds: api.getKeepOnTopIds?.() ?? NO_IDS,
       get windowRowIds() {
         readsWindow = true;
         return getStructure().windowRowIds;

@@ -17,7 +17,7 @@ import {
   type NormalizedColumn,
   type RenderRow,
 } from "@bmesh/core";
-import { computeAriaRowIndex, resolveGridRole } from "../../aria/aria-attrs";
+import { resolveGridRole } from "../../aria/aria-attrs";
 import { columnTypeOf, visibleColumnsOf } from "../../columns/column-facts";
 import { useCustomRenderers, useGridApiContext } from "../../hooks/use-grid-api-context";
 import { shallowEqual, useGridSelector, useSnapshotSelector } from "../../hooks/use-grid-selector";
@@ -131,7 +131,9 @@ const selectBodyEnv = <TRow,>(snapshot: GridSnapshot<TRow>) => ({
   rowHeight: snapshot.viewport.rowHeight,
   // Rows that are not filled yet show the columns of this width.
   containerWidth: snapshot.viewport.containerWidth,
-  pinnedTopCount: snapshot.pinnedTop.length,
+  // `aria-rowindex` of the first row (INV-18): after the header, the items that are being created and the
+  // pinned rows.
+  firstAriaRow: 2 + (snapshot.drafts?.count ?? 0) + snapshot.pinnedTop.length,
   rowFormat: snapshot.rowFormat,
   locale: snapshot.locale,
   messages: snapshot.messages,
@@ -182,7 +184,7 @@ const BodyRowsImpl = <TRow,>({
   const [fit] = useState(createCellFit);
   const fitProbeRef = useRef<HTMLDivElement>(null);
   const { rows, firstIndex, startOffset, metrics: rowMetrics } = structure;
-  const { rowHeight, pinnedTopCount } = env;
+  const { rowHeight, firstAriaRow } = env;
   const childRows = api._childRowCount?.() !== undefined;
   const isTreegrid =
     childRows ||
@@ -209,7 +211,7 @@ const BodyRowsImpl = <TRow,>({
   const knownAria = useMemo(
     () => new WeakMap<RenderRow<TRow>, RowAria>(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pinnedTopCount, isTreegrid, detailParents],
+    [firstAriaRow, isTreegrid, detailParents],
   );
   /** Structural aria per row id for the current structure (composer input). */
   const ariaById = useMemo(() => {
@@ -220,7 +222,7 @@ const BodyRowsImpl = <TRow,>({
       let aria = knownAria.get(row);
       if (aria?.displayIndex !== absoluteIndex) {
         aria = {
-          rowIndex: computeAriaRowIndex(absoluteIndex, pinnedTopCount),
+          rowIndex: firstAriaRow + absoluteIndex,
           displayIndex: absoluteIndex,
           level: isTreegrid ? (row.level ?? 0) + 1 : undefined,
           posInSet: isTreegrid ? row.posInSet : undefined,
@@ -239,7 +241,7 @@ const BodyRowsImpl = <TRow,>({
     rows.forEach((row, index) => add(row, firstIndex + index));
     if (retained !== undefined) add(retained.row, retained.index);
     return map;
-  }, [rows, retained, firstIndex, pinnedTopCount, isTreegrid, detailParents, knownAria]);
+  }, [rows, retained, firstIndex, firstAriaRow, isTreegrid, detailParents, knownAria]);
 
   const layoutColumns = useMemo<BodyLayoutColumns<TRow>>(
     () => ({
@@ -454,7 +456,7 @@ const BodyRowsImpl = <TRow,>({
       key={row.rowId}
       api={api}
       row={row}
-      ariaRowIndex={computeAriaRowIndex(index, pinnedTopCount)}
+      ariaRowIndex={firstAriaRow + index}
       columnId={allColumns[0]?.id}
       colSpan={allColumns.length}
       style={{ height, top }}
@@ -486,7 +488,7 @@ const BodyRowsImpl = <TRow,>({
           key={row.rowId}
           env={groupEnv}
           row={row}
-          ariaRowIndex={computeAriaRowIndex(absoluteIndex, pinnedTopCount)}
+          ariaRowIndex={firstAriaRow + absoluteIndex}
           offset={top}
           height={height}
           status={childStatusOf(row, rows[index + 1])}
@@ -502,7 +504,7 @@ const BodyRowsImpl = <TRow,>({
           row={row.row}
           rowId={row.rowId}
           parentRowId={row.parentRowId}
-          ariaRowIndex={computeAriaRowIndex(absoluteIndex, pinnedTopCount)}
+          ariaRowIndex={firstAriaRow + absoluteIndex}
           offset={top}
           height={height}
           minHeight={detailRowMinHeight}
@@ -640,7 +642,7 @@ const BodyRowsImpl = <TRow,>({
           key={row.rowId}
           env={groupEnv}
           row={row}
-          ariaRowIndex={computeAriaRowIndex(index, pinnedTopCount)}
+          ariaRowIndex={firstAriaRow + index}
           offset={top}
           height={rowHeight}
           status={childStatusOf(row, api._displayRows().rowAt(index + 1))}

@@ -116,7 +116,8 @@ const Chooser = ({ api }) => {
 - `move` goes one place within the zone, `moveTo(id, targetId, "before" | "after")` is a drop.
 - `reset()` puts order, visibility, pins and widths back, as one change: to the grid's defaults, with
   `defaults` (`ColumnDefaults`) on top. If the grid starts with hidden columns, name them there.
-- `alwaysShown` is true for a visible column that cannot be hidden: disable its checkbox.
+- `alwaysShown` is true for a visible column that cannot be hidden: disable its checkbox. With `shownForItems` the
+  reason is that [new items](../editing/#create-items) need it.
 - A refusal (`{ ok: false }`) has the words of the grid's messages, and `announcement` says it.
 - `isLinked` marks the columns that a linked table shares.
 - The types are `ColumnChooserModel` and `ColumnChooserOptions`; the props of the default one are

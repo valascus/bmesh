@@ -228,9 +228,11 @@ const ColumnMenuItems = <TRow,>({
           act(() => showColumn(api, id, false), "bmesh.columns.hidden", neighbourOf(api, id))
         }
       >
-        {column.kind === "schema" && column.column.lockVisible
-          ? text("bmesh.columnMenu.alwaysShown")
-          : readLabel(context, "hide")}
+        {entry?.shownForItems
+          ? text("bmesh.columnMenu.shownForItems")
+          : column.kind === "schema" && column.column.lockVisible
+            ? text("bmesh.columnMenu.alwaysShown")
+            : readLabel(context, "hide")}
       </MenuActionItem>
     </>
   );

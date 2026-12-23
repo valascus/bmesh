@@ -40,7 +40,7 @@ import {
   type QuerySurfaceApi,
 } from "../query/query-surface-model";
 import { extractStateRefs } from "../query/state-refs";
-import { createColumnValues, visibleColumnCount } from "../values/column-values";
+import { createColumnValues } from "../values/column-values";
 import { createLiveController } from "../live/live-controller";
 import { noLiveApi } from "../live/live-model";
 import { changedFields } from "./internal/equality";
@@ -61,7 +61,7 @@ import {
 import { noTotalsApi } from "../totals/totals-model";
 import { noViewStateApi } from "../view-state/view-state-model";
 import { createLifecycleMachine, lifecycleErr } from "../lifecycle/lifecycle";
-import { GridConfigError, valueOrThrow } from "./grid-config-error";
+import { valueOrThrow } from "./grid-config-error";
 
 export { GridConfigError } from "./grid-config-error";
 
@@ -140,6 +140,17 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const selectionTasks = createTaskScope(scheduler);
 
   // ─── Modules ──────────────────────────────────────────────────────────────────
+  /** The store for the modules that are made before it. */
+  const lateStore = {
+    getSnapshot: () => store.getSnapshot(),
+    update: (updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>) => store.update(updater),
+    mutate: (mutator: (draft: GridSnapshot<TRow>) => void) => store.mutate(mutator),
+    subscribe: (listener: () => void) => store.subscribe(listener),
+    notifyAllCells: () => store.notifyAllCells(),
+    notifyAllRows: () => store.notifyAllRows(),
+    notifyViewport: () => store.notifyViewport(),
+    nextIntentId: () => store.nextIntentId(),
+  };
   const columns = valueOrThrow(
     createColumnValues<TRow>({
       ctx,
@@ -149,12 +160,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       locale: options.locale ?? "en-US",
       messages: options.messages ?? {},
       now,
-      store: {
-        update: (updater) => store.update(updater),
-        mutate: (mutator) => store.mutate(mutator),
-        notifyAllCells: () => store.notifyAllCells(),
-        notifyAllRows: () => store.notifyAllRows(),
-      },
+      store: lateStore,
       row: (rowId) => projection.row(rowId),
       isDestroyed,
       stateRefs: () => extractStateRefs(api.getState()),
@@ -169,7 +175,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     tasks: queryTasks,
     initialState,
     filterDebounceMs: options.filterDebounceMs ?? DEFAULT_FILTER_DEBOUNCE_MS,
-    store: { update: (updater) => store.update(updater) },
+    store: lateStore,
     fetch: { noteReason: (r) => fetch.noteReason(r), demand: (r) => fetch.demand(r) },
     selection: { onQueryCommitted: (c) => selection.onQueryCommitted(c) },
     groupTree: { onGroupByChanged: () => groupTree.onGroupByChanged() },
@@ -203,18 +209,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ...options.initialViewport,
   };
   const initialColumnLayout = columns.layout();
-  if (visibleColumnCount(initialColumnLayout) === 0) {
-    throw new GridConfigError(gridError("validation", "At least one column must remain visible."));
-  }
 
   const viewport: ViewportController<TRow> = createViewportController<TRow>({
-    store: {
-      getSnapshot: () => store.getSnapshot(),
-      update: (updater) => store.update(updater),
-      subscribe: (listener) => store.subscribe(listener),
-      notifyViewport: () => store.notifyViewport(),
-      nextIntentId: () => store.nextIntentId(),
-    },
+    store: lateStore,
     events,
     tasks: viewportTasks,
     projection: () => projection,
@@ -241,6 +238,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   // Rows kept outside the cache (INV-8): the selected ids' and the open row's.
   const openRow = () => attachedInteractionOf(api);
   const rowsLanded = (rows: readonly TRow[], scope?: PathKey): void => {
+    childRows?.landed?.(rows);
     if (fetch.isOutdated()) return;
     selection.noteRows(rows, scope);
     openRow()?.noteRows(rows);
@@ -254,6 +252,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     const edit = attachedEditSeamsOf(api);
     if (edit?.getRetainedRowIds().has(rowId)) return true;
     if (edit?.getDraftSource()?.getRowIds().includes(rowId)) return true;
+    if (childRows?.retains?.(rowId)) return true;
     return appRetained?.(rowId) === true;
   };
   const fetch = createFetchScheduler<TRow>({
@@ -312,12 +311,16 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     children: () => childRows,
   });
 
-  const childRows: ChildRows<TRow> | undefined = options.childRows?.create<TRow>({
+  const childRows: ChildRows<TRow> | undefined = (
+    options.keepOnTop?.over(options.childRows) ?? options.childRows
+  )?.create<TRow>({
     ctx,
     query,
     fetch,
     groupTree,
     projection: () => projection,
+    rowReplaced,
+    news: (patch) => selection.notePatch(patch),
     isDestroyed,
   });
 
@@ -330,7 +333,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     children: childRows,
     heights: viewport.heights,
     viewport,
-    store: { getSnapshot: () => store.getSnapshot(), update: (updater) => store.update(updater) },
+    store: lateStore,
     detailRowsEnabled: options.detailRows === true,
     prefetchRows,
     overscanRows,
@@ -376,6 +379,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     fetch,
     groupTree,
     projection,
+    topIds: childRows?.topIds,
     tasks: selectionTasks,
     guard: (operation) => guard(operation),
     scopeError: () => surface?.scopeError(query.desired()),
@@ -393,6 +397,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     notePatch(patch) {
       selection.notePatch(patch);
       openRow()?.notePatch(patch);
+      childRows?.heard?.(patch);
     },
     store,
     updateGroup: groupTree.update,
@@ -406,6 +411,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     countsStale: () => selection.countsStale(),
     announced(patch) {
       fetch.announced(patch);
+      if (patch) childRows?.heard?.(patch);
       selection.announced(patch);
     },
     demand: (reason) => fetch.demand(reason),

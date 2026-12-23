@@ -44,6 +44,8 @@ export interface FocusControllerRuntime extends FocusController {
 const NESTED = 'a[href],button,input,select,textarea,[contenteditable="true"],[tabindex]';
 /** Focusable descendants that the roving model forces to `tabIndex=-1` (§8.20). */
 export const NESTED_FOCUSABLE = `${NESTED}:not([tabindex="-1"])`;
+/** Items that are being created: their fields are tab stops of their own, and keep the focus. */
+const DRAFTS = ".bmesh-drafts";
 
 const HEADER_CELL = '[role="columnheader"][data-bmesh-column-id]';
 const CONTROL_CELL = "[data-bmesh-state]:not([data-bmesh-state='loading']) [data-bmesh-state-cell]";
@@ -170,7 +172,7 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
 
   const forceNested = (root: HTMLElement): void => {
     for (const element of root.querySelectorAll<HTMLElement>(NESTED_FOCUSABLE)) {
-      if (element === stop) continue;
+      if (element === stop || element.closest(DRAFTS)) continue;
       // Roving cells themselves carry -1 already; nested controls are forced to -1.
       if (element.tabIndex !== -1) element.tabIndex = -1;
     }
@@ -203,7 +205,7 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
 
   const hasFocus = (): boolean => {
     const active = gridElement?.ownerDocument.activeElement ?? null;
-    return active !== null && gridElement !== null && gridElement.contains(active);
+    return active !== null && !active.closest(DRAFTS) && gridElement?.contains(active) === true;
   };
 
   const moveTo: FocusController["moveTo"] = (target, options = {}) => {
@@ -380,7 +382,8 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
         return;
       }
       for (const root of roots) {
-        if (!(root instanceof HTMLElement) || !gridElement.contains(root)) continue;
+        if (!(root instanceof HTMLElement) || !gridElement.contains(root) || root.closest(DRAFTS))
+          continue;
         if (root !== stop && root.matches(NESTED_FOCUSABLE) && root.tabIndex !== -1) {
           root.tabIndex = -1;
         }

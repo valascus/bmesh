@@ -49,7 +49,7 @@ export interface LiveControllerDeps<TRow> {
   /** Rows kept outside the cache (selected ids, the open row): every patch reaches them. */
   notePatch(patch: LivePatch<TRow>): void;
   /** The adapter has just said something, before the queue; without a patch anything may be different. */
-  announced(patch?: LivePatch<TRow>): void;
+  readonly announced: (patch?: LivePatch<TRow>) => void;
   readonly store: {
     notifyCell(rowId: string, columnId: string): void;
     notifyRow(rowId: string): void;
@@ -245,6 +245,8 @@ export const createLiveController = <TRow>(
             (patches.length === 0 ||
               patches.some((patch) => !isSaved(patch) && namesField(patch, query.rowKey())))
           ) {
+            // It reads the rows of the list again, and not those that are kept besides it.
+            patches.forEach(deps.announced);
             target.onInvalidate!();
           } else target.onPatches!(patches);
         },
