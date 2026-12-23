@@ -1,4 +1,5 @@
-// Review of P8: the drag of a cell range in real browsers (R-PRO-04, §8.13.1, E-159).
+// The hands of a user on the drag of a cell range, in real browsers (R-PRO-04, §8.13.1, E-159): the wheel,
+// pinned rows and columns, other buttons, dialogs.
 import { expect, test, type Page } from "@playwright/test";
 
 interface Corner {
@@ -57,7 +58,7 @@ const scrollTo = async (page: Page, row: number) => {
   await page.waitForTimeout(300);
 };
 
-test("RV-PW-01 upwards: the range grows with the rows that come in, in Firefox too", async ({
+test("T-EX-29 upwards: the range grows with the rows that come in, in Firefox too", async ({
   page,
 }) => {
   await open(page);
@@ -75,7 +76,7 @@ test("RV-PW-01 upwards: the range grows with the rows that come in, in Firefox t
   await page.mouse.up();
 });
 
-test("RV-PW-02 the wheel during the drag: released, the range ends under the pointer, in Firefox too", async ({
+test("T-EX-29 the wheel during the drag: released, the range ends under the pointer, in Firefox too", async ({
   page,
 }) => {
   await open(page);
@@ -100,7 +101,7 @@ test("RV-PW-02 the wheel during the drag: released, the range ends under the poi
   expect(await state(page)).toMatchObject({ anchor: 2, focus: under });
 });
 
-test("RV-PW-03 no text of the page is selected by a drag that leaves the grid, in Firefox too", async ({
+test("T-EX-29 no text of the page is selected by a drag that leaves the grid, in Firefox too", async ({
   page,
 }) => {
   await open(page);
@@ -117,7 +118,7 @@ test("RV-PW-03 no text of the page is selected by a drag that leaves the grid, i
   expect((await state(page)).selected).toBe("");
 });
 
-test("RV-PW-04 the page itself does not scroll with it, in Firefox too", async ({ page }) => {
+test("T-EX-29 the page itself does not scroll with it, in Firefox too", async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 560 });
   await open(page);
   await page.evaluate(() => (document.body.style.paddingBottom = "2000px"));
@@ -132,7 +133,7 @@ test("RV-PW-04 the page itself does not scroll with it, in Firefox too", async (
   await page.mouse.up();
 });
 
-test("RV-PW-05 pinned columns: sideways past a pinned one, in Firefox too", async ({ page }) => {
+test("T-EX-29 pinned columns: sideways past a pinned one, in Firefox too", async ({ page }) => {
   await page.setViewportSize({ width: 620, height: 700 });
   await open(page);
   await page.evaluate(() => {
@@ -149,7 +150,7 @@ test("RV-PW-05 pinned columns: sideways past a pinned one, in Firefox too", asyn
   await page.mouse.up();
 });
 
-test("RV-PW-06 Escape in a dialog of the app that takes the focus during the drag", async ({
+test("T-EX-29 Escape in a dialog of the app that takes the focus during the drag", async ({
   page,
 }) => {
   await open(page);
@@ -170,7 +171,7 @@ test("RV-PW-06 Escape in a dialog of the app that takes the focus during the dra
   await page.mouse.up();
 });
 
-test("RV-PW-07 the right button, and the menu of the browser: no drag goes on after it", async ({
+test("T-EX-29 the right button, and the menu of the browser: no drag goes on after it, in Firefox too", async ({
   page,
 }) => {
   await open(page);
@@ -181,7 +182,7 @@ test("RV-PW-07 the right button, and the menu of the browser: no drag goes on af
   await page.mouse.up({ button: "right" });
 });
 
-test("RV-PW-08 grid gone during the drag, by another page of the app: no error", async ({
+test("T-EX-29 grid gone during the drag, by another page of the app: no error", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -197,7 +198,7 @@ test("RV-PW-08 grid gone during the drag, by another page of the app: no error",
   expect(errors).toEqual([]);
 });
 
-test("RV-PW-09 rows pinned to the bottom: past the lower edge the range ends at a row of the list and is drawn, in Firefox too", async ({
+test("T-EX-29 rows pinned to the bottom: past the lower edge the range ends at a row of the list and is drawn, in Firefox too", async ({
   page,
 }) => {
   await page.goto("/?example=sticky-pinned");
@@ -238,4 +239,27 @@ test("RV-PW-09 rows pinned to the bottom: past the lower edge the range ends at 
   await page.mouse.up();
   expect(during.top).toBeGreaterThan(100);
   expect(during).toMatchObject({ isInList: true, drawn: true });
+});
+
+test("T-EX-29 without cellCopy() nothing scrolls, and the drag goes on inside of the grid, in Firefox too", async ({
+  page,
+}) => {
+  await page.goto("/?example=virtualization");
+  const at = (row: number) =>
+    page.locator(`.bmesh-viewport [data-bmesh-row-id="${row}"] [data-bmesh-column-id="account"]`);
+  await expect(at(3)).toBeVisible();
+  const [from, to] = [(await at(2).boundingBox())!, (await at(5).boundingBox())!];
+  await page.mouse.move(from.x + 10, from.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 10, page.viewportSize()!.height - 2, { steps: 5 });
+  await page.waitForTimeout(600);
+  expect(await page.evaluate(() => document.querySelector(".bmesh-viewport")!.scrollTop)).toBe(0);
+  await page.mouse.move(to.x + 10, to.y + 5, { steps: 3 });
+  await page.mouse.up();
+  const range = await page.evaluate(() => {
+    const { gridApi } = window as never as { gridApi: Api };
+    const [first] = gridApi.getSnapshot().cellRanges!;
+    return [first!.anchor.rowId, first!.focus.rowId];
+  });
+  expect(range).toEqual(["2", "5"]);
 });
