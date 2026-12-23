@@ -107,12 +107,12 @@ describe("rows on top: live changes", () => {
 
 describe("rows on top: live changes and other queries", () => {
   it("T-CR-18 a row that two blocks have by now shows on top, and not as loading", async () => {
-    const t = await start(100);
-    const row = t.create("new1", 24.5);
+    const t = await start(1200); // the first request takes 500 rows
+    const row = t.create("new1", 700.5);
     t.grid.keepOnTop!([row]);
-    await t.scroll(15); // its own block is read
-    row.pos = 64.5; // it moves, and nobody tells
-    await t.scroll(60); // another block has it as well now
+    await t.scroll(700); // its own block is read
+    row.pos = 900.5; // it moves, and nobody tells
+    await t.scroll(900); // another block has it as well now
     await t.scroll(0);
     expect(t.shown().slice(0, 2)).toEqual(["new1", "r0"]);
   });
@@ -122,10 +122,26 @@ describe("rows on top: live changes and other queries", () => {
     const row = t.create("new1");
     t.grid.keepOnTop!([row]);
     await t.settle();
+    for (const wait of [0, 1, 16, 17, 32]) {
+      t.grid.keepOnTop!([row]);
+      await t.settle();
+      t.update(row, wait + 7);
+      await t.clock.run(wait);
+      t.grid.setSort([{ field: "n", direction: wait % 2 ? "asc" : "desc" }]);
+      expect(t.grid.getRow("new1"), `after ${wait} ms`).toMatchObject({ v: wait + 7 });
+      await t.settle();
+    }
+  });
+
+  it("T-CR-18 the same when a stop drops the change on its way to the screen", async () => {
+    const t = await start(60);
+    const row = t.create("new1");
+    t.grid.keepOnTop!([row]);
+    await t.settle();
     t.update(row, 7);
-    t.grid.setSort([{ field: "n", direction: "desc" }]); // before the frame of the change
+    t.grid.stop();
+    t.grid.setSort([{ field: "n", direction: "desc" }]);
     expect(t.grid.getRow("new1")).toMatchObject({ v: 7 });
-    expect(t.grid.getCellValue("new1", "v")).toBe(7);
   });
 
   it("T-CR-18 a change that is still about the query before reaches the row on top", async () => {

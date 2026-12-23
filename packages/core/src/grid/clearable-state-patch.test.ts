@@ -42,9 +42,15 @@ describe("ClearableGridStatePatch", () => {
     grid.setColumnWidth("amount", 333);
     grid.setColumnVisibility("amount", false);
     expect(grid.applyState({ columns: { hidden: undefined } }, { partial: true }).ok).toBe(true);
-    expect(grid.getState().columns).toMatchObject({ widths: { amount: 333 }, hidden: [] });
+    const order = ["id", "amount"];
+    expect(grid.getState().columns).toEqual({
+      order,
+      widths: { amount: 333 },
+      hidden: [],
+      pinned: {},
+    });
     expect(grid.applyState({ columns: undefined }, { partial: true }).ok).toBe(true);
-    expect(grid.getState().columns).toMatchObject({ widths: {}, hidden: [], pinned: {} });
+    expect(grid.getState().columns).toEqual({ order, widths: {}, hidden: [], pinned: {} });
     grid.destroy();
   });
 
