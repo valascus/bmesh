@@ -118,3 +118,61 @@ it("T-CR-01 a sort tells nothing either when nobody has read the view yet", asyn
   t.api.setColumnVisibility("note", false);
   expect(view).toHaveBeenCalled();
 });
+
+it("PF-PASTE one paste is told once: to the view, to each draft that is there, and by the grid", async () => {
+  const t = await mountDrafts({ rows: 100 });
+  t.api.setViewport({ containerHeight: 800, containerWidth: 900 });
+  await t.settle();
+  const ids = [t.add({ name: "Rent", amount: "x" }), t.add({ name: "Gas" })];
+  await t.session.create(); // from now on their errors follow what is typed
+  const seen: string[] = [];
+  for (const id of ids) {
+    t.session.subscribeCell(id, "name", () => seen.push(t.session.getCell(id, "name").text));
+    t.session.subscribeCell(id, "amount", () => {
+      const { text, error } = t.session.getCell(id, "amount");
+      seen.push(`${text} ${error}`);
+    });
+  }
+  const [view, grid] = [vi.fn(), vi.fn()];
+  t.session.subscribe(view);
+  t.api.subscribe(grid);
+  t.session.paste({ rowId: ids[0]!, columnId: "name" }, "A\t1\nB\tmany\nC\t3\nD\t4");
+  // Each once, and with all that is new: no value without its error.
+  expect(seen).toEqual(["A", "1 undefined", "B", expect.stringMatching(/^many .*number/)]);
+  expect(view).toHaveBeenCalledTimes(1);
+  expect(grid).toHaveBeenCalledTimes(1);
+  await t.settle();
+  expect(grid).toHaveBeenCalledTimes(1);
+  expect(t.requests).toEqual([]);
+});
+
+it("PF-PASTE the rows of a shorter list come with the drafts that took its room", async () => {
+  const t = await mountDrafts({ rows: 100, attach: false });
+  t.api.setViewport({ containerHeight: 800, containerWidth: 900 });
+  await t.settle();
+  const before = t.api.getSnapshot().rows.length;
+  t.api.setViewport({ containerHeight: 200, containerWidth: 900 });
+  t.api._setDrafts({ count: 20, forcedVisibleColumns: [] });
+  const { rows } = t.api.getSnapshot();
+  expect(rows.length).toBeLessThan(before);
+  const later = vi.fn();
+  t.api.subscribe(later);
+  await t.settle();
+  expect(later).not.toHaveBeenCalled(); // the frame has nothing to add
+  expect(t.api.getSnapshot().rows).toBe(rows);
+  expect(t.requests).toEqual([]);
+});
+
+it("T-CR-01 a session that is not attached tells of what it writes, and of what a listener writes", async () => {
+  const t = await mountDrafts({ attach: false });
+  const [a, b] = [t.add(), t.add()];
+  const [first, second] = [vi.fn(), vi.fn()];
+  t.session.subscribeCell(a, "name", first);
+  t.session.subscribeCell(b, "name", second);
+  const off = t.source.subscribeRow(a, () => {
+    off();
+    t.source.setField(b, "title", "By the app");
+  });
+  t.session.setText(a, "name", "Rent");
+  expect([first, second].map(({ mock }) => mock.calls.length)).toEqual([1, 1]);
+});

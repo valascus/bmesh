@@ -41,7 +41,7 @@ import {
   type TextContext,
 } from "../cell/cell-values";
 import { MAX_TIMEOUT, messageOf, REFUSALS, SAVE_TIMEOUT } from "../cell/cell-session";
-import type { DraftStore } from "../draft-store";
+import type { DraftStore, PasteApplyResult } from "../draft-store";
 import { draftMessage } from "../messages";
 import { DEFAULT_MAX_CELL_CHARS } from "../normalise";
 import { parsePasteGrid } from "../paste";
@@ -251,6 +251,7 @@ const HIDDEN_TIMEOUT = 5_000;
 /** How long live changes are kept for a create that nobody answers. They cost memory. */
 const WAIT_FOR_ANSWER = 10 * 60_000;
 const NO_ERRORS: FieldErrors = {};
+const NOBODY: ReadonlySet<string> = new Set();
 const NOTHING_PASTED: PasteOutcome = {
   rows: 0,
   truncated: false,
@@ -309,7 +310,11 @@ export const createDraftSession = <TRow>(
     string,
     { readonly spots: Map<Part, Spot>; readonly unwatch: () => void }
   >();
-  let isWriting = false;
+  /**
+   * The drafts that an act of this session changes now. They are told once, when the store and the desk both
+   * have what is new: one act is one message.
+   */
+  let writing: ReadonlySet<string> = NOBODY;
   let view: DraftView<TRow> | undefined;
   let detach: (() => void) | undefined;
   let isDestroyed = false;
@@ -497,6 +502,7 @@ export const createDraftSession = <TRow>(
 
   /** Tells the fields and the row of a draft that changed. */
   const draftChanged = (draftId: string): void => {
+    if (writing.has(draftId)) return;
     for (const [part, spot] of watched.get(draftId)?.spots ?? []) {
       const next = read(draftId, part);
       if (spot.told === next) continue;
@@ -508,7 +514,8 @@ export const createDraftSession = <TRow>(
     let draft = watched.get(draftId);
     if (draft === undefined) {
       const unwatch = source.subscribeRow(draftId, () => {
-        if (!isWriting && desk.checked.has(draftId)) desk.checked.set(draftId, check(draftId));
+        if (!writing.has(draftId) && desk.checked.has(draftId))
+          desk.checked.set(draftId, check(draftId));
         draftChanged(draftId);
       });
       watched.set(draftId, (draft = { spots: new Map(), unwatch }));
@@ -592,6 +599,18 @@ export const createDraftSession = <TRow>(
     }
     return errors;
   };
+  /** Runs an act that changes these drafts, and then tells of them. */
+  const tellOnce = (draftIds: readonly string[], act: () => void): void => {
+    const before = writing;
+    writing = new Set([...before, ...draftIds]);
+    try {
+      act();
+    } finally {
+      writing = before;
+      desk.changed(draftIds);
+      if (detach === undefined) draftIds.forEach(draftChanged); // it does not listen to the desk
+    }
+  };
   const write = (
     draftId: string,
     columnId: string,
@@ -604,17 +623,13 @@ export const createDraftSession = <TRow>(
     const { field, rules } = editable;
     const { [field]: _over, ...refused } = desk.refused.get(draftId) ?? NO_ERRORS;
     desk.refused.set(draftId, refused);
-    isWriting = true;
-    try {
+    tellOnce([draftId], () => {
       run(field, rules);
       if (desk.checked.has(draftId)) {
         source.validateRow(draftId);
         desk.checked.set(draftId, check(draftId));
       }
-    } finally {
-      isWriting = false;
-    }
-    desk.changed([draftId]);
+    });
     return true;
   };
   const keepText = (draftId: string, field: string, entry: TypedText | undefined): void => {
@@ -1106,34 +1121,40 @@ export const createDraftSession = <TRow>(
       );
       // Only `whole` is of no row and no column.
       const fieldIn = (id: string | null): string => byId.get(id!)!.field!;
-      const applied = source.applyPaste(
-        {
-          ...result,
-          rows,
-          columnIds: targetsOf.map(({ field }) => field!),
-          errors: errors.map((error) => ({ ...error, columnId: fieldIn(error.columnId) })),
-        },
-        { startDraftId: rowId },
-      );
-      const ids = source.getRowIds().slice(start, start + applied.applied);
-      for (const [row, id] of ids.entries()) {
-        const refused = { ...desk.refused.get(id) };
-        for (const at of rows[row]!.keys()) {
-          const field = targetsOf[at]!.field!;
-          keepText(id, field, undefined);
-          delete refused[field];
+      const ids = [...targets];
+      let applied!: PasteApplyResult;
+      tellOnce(ids, () => {
+        applied = source.applyPaste(
+          {
+            ...result,
+            rows,
+            columnIds: targetsOf.map(({ field }) => field!),
+            errors: errors.map((error) => ({ ...error, columnId: fieldIn(error.columnId) })),
+          },
+          { startDraftId: rowId },
+        );
+        ids.push(...source.getRowIds().slice(start + ids.length, start + applied.applied));
+        for (const [row, id] of ids.entries()) {
+          // A draft that is new has neither typed text nor a refusal.
+          const before = desk.refused.get(id);
+          if (before === undefined && !desk.texts.has(id)) continue;
+          const refused = { ...before };
+          for (const at of rows[row]!.keys()) {
+            const field = targetsOf[at]!.field!;
+            keepText(id, field, undefined);
+            delete refused[field];
+          }
+          desk.refused.set(id, refused);
         }
-        desk.refused.set(id, refused);
-      }
-      for (const { row, columnId: at, value, code } of errors) {
-        const id = ids[row!];
-        // The field shows what was pasted, for the user to put right.
-        if (id === undefined || code === "too-long") continue;
-        const typed = new LocalText(value!, locale);
-        keepText(id, fieldIn(at), { typed, written: null, isBroken: true });
-      }
-      for (const id of ids) if (desk.checked.has(id)) desk.checked.set(id, check(id));
-      desk.changed(ids);
+        for (const { row, columnId: at, value, code } of errors) {
+          const id = ids[row!];
+          // The field shows what was pasted, for the user to put right.
+          if (id === undefined || code === "too-long") continue;
+          const typed = new LocalText(value!, locale);
+          keepText(id, fieldIn(at), { typed, written: null, isBroken: true });
+        }
+        for (const id of ids) if (desk.checked.has(id)) desk.checked.set(id, check(id));
+      });
 
       const kept = errors.filter(({ row }) => row! < applied.applied);
       const said = applied.truncated ? "editing.pasteTruncated" : "editing.pasted";
