@@ -1159,6 +1159,29 @@ describe("InMemoryAdapter", () => {
       );
     });
 
+    it("T-CF-14 a filter on text ignores case, as the search does (R-PRO-35, R-PRO-36)", async () => {
+      const adapter = itemAdapter();
+      const search = await adapter.getRows({
+        range,
+        search: { text: "ALPHA", fields: ["note"], mode: "contains" },
+      });
+      expect(ids(search)).toEqual(["i1"]);
+      for (const [op, value] of [
+        [Operator.Contains, "ALPHA"],
+        [Operator.StartsWith, "aLp"],
+        [Operator.EndsWith, "PHA"],
+      ] as const) {
+        const filter = { kind: "predicate", predicate: { field: "note", op, value } } as const;
+        expect(ids(await adapter.getRows({ range, filter }))).toEqual(["i1"]);
+      }
+      // "is" stays exact.
+      const is = {
+        kind: "predicate",
+        predicate: { field: "note", op: "eq", value: "ALPHA" },
+      } as const;
+      expect(ids(await adapter.getRows({ range, filter: is }))).toEqual([]);
+    });
+
     it("searches case-insensitively after trim over the query's fields, hidden ones included (OD-13)", async () => {
       const adapter = itemAdapter({
         columns: itemColumns.map((column) =>

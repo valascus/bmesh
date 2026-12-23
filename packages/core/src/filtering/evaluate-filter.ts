@@ -86,20 +86,13 @@ const evaluatePredicateValue = (
     case Operator.NotIn:
       return !asArray(right).some((value) => equals(value, left, numeric));
     case Operator.Contains:
-      if (left == null || right == null) {
-        return false;
-      }
-      return String(left).includes(String(right));
     case Operator.StartsWith:
-      if (left == null || right == null) {
-        return false;
-      }
-      return String(left).startsWith(String(right));
-    case Operator.EndsWith:
-      if (left == null || right == null) {
-        return false;
-      }
-      return String(left).endsWith(String(right));
+    case Operator.EndsWith: {
+      if (left == null || right == null) return false;
+      // Upper and lower case are the same, as in the search (R-PRO-36).
+      const how = predicate.op === Operator.Contains ? "includes" : predicate.op;
+      return String(left).toLowerCase()[how](String(right).toLowerCase());
+    }
     case Operator.IsNull:
       return left == null;
     case Operator.IsNotNull:
