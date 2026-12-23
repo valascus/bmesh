@@ -17,9 +17,9 @@ import type { GridSnapshot } from "../grid/grid-snapshot";
 import {
   reduceQueryState,
   type LastGoodSnapshot,
-  type StateEvent,
 } from "../grid/grid-state-machine";
 import { createHighlightStore } from "../grid/highlights";
+import { definedProps } from "../grid/internal/defined-props";
 import type { GridEventChannels } from "../grid/internal/events";
 import type { ApiFragment, GridStore } from "../grid/internal/seams";
 import type { Scheduler } from "../grid/scheduler";
@@ -53,24 +53,21 @@ export const buildLastGood = <TRow>(
 export const startQueryState = <TRow>(
   s: GridSnapshot<TRow>,
   key: string,
-): GridSnapshot<TRow>["queryState"] => {
-  const lastGood = buildLastGood(s);
-  const event: StateEvent<TRow> = lastGood
-    ? { kind: "start-query", viewQueryKey: key, lastGood }
-    : { kind: "start-query", viewQueryKey: key };
-  return reduceQueryState(s.queryState, event);
-};
+): GridSnapshot<TRow>["queryState"] =>
+  reduceQueryState(s.queryState, {
+    kind: "start-query",
+    viewQueryKey: key,
+    ...definedProps({ lastGood: buildLastGood(s) }),
+  });
 
 /** Pure updater fragment: the `invalidate` transition, carrying the last good rows. */
 export const invalidateQueryState = <TRow>(
   s: GridSnapshot<TRow>,
-): GridSnapshot<TRow>["queryState"] => {
-  const lastGood = buildLastGood(s);
-  const event: StateEvent<TRow> = lastGood
-    ? { kind: "invalidate", lastGood }
-    : { kind: "invalidate" };
-  return reduceQueryState(s.queryState, event);
-};
+): GridSnapshot<TRow>["queryState"] =>
+  reduceQueryState(s.queryState, {
+    kind: "invalidate",
+    ...definedProps({ lastGood: buildLastGood(s) }),
+  });
 
 export const createGridStore = <TRow>(options: CreateGridStoreOptions<TRow>): GridStore<TRow> => {
   const inner = createSubscriptionsStore<GridSnapshot<TRow>>(options.initial);

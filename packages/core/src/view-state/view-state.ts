@@ -1,5 +1,5 @@
 import { deepValueEquals, reviveSpecialValues, tagSpecialValues } from "../grid/state-codec";
-import { type AdapterResult, err, gridError, ok } from "../adapter/errors";
+import { type AdapterResult, err, type GridError, gridError, ok } from "../adapter/errors";
 import type { FilterExpr, GroupClause, SortClause } from "../adapter/query";
 import type { Field } from "../columns/column-def";
 import {
@@ -9,6 +9,7 @@ import {
 } from "../filtering/column-filter-model";
 import { allOperators, type Operator } from "../filtering/operators";
 import type { ClearableGridStatePatch, ColumnWidth, GridState } from "../grid/grid-state";
+import { definedProps } from "../grid/internal/defined-props";
 import type { ExpansionDefault } from "../group-tree/group-tree";
 import type { ComputedColumnDef } from "../query/query-surface-model";
 
@@ -246,56 +247,66 @@ const isStringArray = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((x) => typeof x === "string");
 
 const isFilterValue = (v: unknown): v is string | number | boolean =>
-  typeof v === "string" ||
-  typeof v === "boolean" ||
-  typeof v === "bigint" ||
-  (typeof v === "number" && Number.isFinite(v)) ||
-  (v instanceof Date && !Number.isNaN(+v));
+  v instanceof Date
+    ? !Number.isNaN(+v)
+    : typeof v === "number"
+      ? Number.isFinite(v)
+      : ["string", "boolean", "bigint"].includes(typeof v);
 
-const isPositiveFinite = (v: unknown): v is number =>
-  typeof v === "number" && Number.isFinite(v) && v > 0;
+const isHeight = (v: unknown): v is number => isFilterValue(v) && typeof v === "number" && v > 0;
+
+/** Leaves the decoder; the message is the end of "Invalid view state: ". */
+const refuse = (message: string): never => {
+  throw gridError("validation", `Invalid view state: ${message}`);
+};
+
+const recordAt = (raw: unknown, path: string): Record<string, unknown> =>
+  isRecord(raw) ? raw : refuse(`${path} must be an object.`);
+
+const listAt = (raw: unknown, path: string): readonly unknown[] =>
+  Array.isArray(raw) ? raw : refuse(`${path} must be an array.`);
+
+const idsAt = (raw: unknown, path: string): readonly string[] =>
+  isStringArray(raw) ? [...raw] : refuse(`${path} must be a string array.`);
+
+/** Every entry of the object at `path` as it is, if `isValid`. */
+const entriesAt = <T>(
+  raw: unknown,
+  path: string,
+  expected: string,
+  isValid: (entry: unknown) => entry is T,
+): Record<string, T> => {
+  const entries = recordAt(raw, path);
+  for (const [id, entry] of Object.entries(entries)) {
+    if (!isValid(entry)) refuse(`${path}["${id}"] ${expected}`);
+  }
+  return entries as Record<string, T>;
+};
+
+const isDirection = (v: unknown): v is "asc" | "desc" => v === "asc" || v === "desc";
+const isWidth = (v: unknown): v is ColumnWidth => v === "auto" || isHeight(v);
+const isSide = (v: unknown): v is "start" | "end" => v === "start" || v === "end";
+const isText = (v: unknown): v is string => typeof v === "string";
 
 /** A `density` object (`rowHeight` required); anything else is not a density. */
 const decodeDensity = (raw: unknown): ViewDensity | undefined => {
-  if (!isRecord(raw) || !isPositiveFinite(raw.rowHeight)) return undefined;
-  const out: { rowHeight: number; headerHeight?: number; groupRowHeight?: number } = {
-    rowHeight: raw.rowHeight,
-  };
-  if (raw.headerHeight !== undefined) {
-    if (!isPositiveFinite(raw.headerHeight)) return undefined;
-    out.headerHeight = raw.headerHeight;
-  }
-  if (raw.groupRowHeight !== undefined) {
-    if (!isPositiveFinite(raw.groupRowHeight)) return undefined;
-    out.groupRowHeight = raw.groupRowHeight;
-  }
-  return out;
+  if (!isRecord(raw)) return undefined;
+  const { rowHeight, headerHeight, groupRowHeight } = raw;
+  return [rowHeight, headerHeight ?? 1, groupRowHeight ?? 1].every(isHeight)
+    ? (definedProps({ rowHeight, headerHeight, groupRowHeight }) as unknown as ViewDensity)
+    : undefined;
 };
 
-const decodeFilterModel = (raw: unknown): ColumnFilterModel | undefined => {
-  if (!isRecord(raw) || typeof raw.op !== "string") return undefined;
-  const op = raw.op as Operator;
-  if (!isColumnFilterOperator(op)) return undefined;
-  switch (op) {
-    case "isNull":
-    case "isNotNull":
-      return { op };
-    case "in":
-    case "notIn": {
-      const values = raw.values;
-      if (!Array.isArray(values) || !values.every(isFilterValue)) return undefined;
-      return { op, values: [...values] };
-    }
-    case "between": {
-      const value = raw.value;
-      if (!Array.isArray(value) || value.length !== 2) return undefined;
-      const [from, to] = value as unknown[];
-      if (!isFilterValue(from) || !isFilterValue(to)) return undefined;
-      return { op, value: [from, to] };
-    }
-    default:
-      return isFilterValue(raw.value) ? { op, value: raw.value } : undefined;
-  }
+const decodeFilterModel = (raw: unknown, id: string): ColumnFilterModel => {
+  const { op, value, values } = isRecord(raw) ? raw : {};
+  const isList = (v: unknown): boolean => Array.isArray(v) && v.every(isFilterValue);
+  let model: object | undefined;
+  if (op === "isNull" || op === "isNotNull") model = { op };
+  else if (op === "in" || op === "notIn") model = isList(values) ? { op, values } : undefined;
+  else if (op === "between") {
+    model = isList(value) && (value as unknown[]).length === 2 ? { op, value } : undefined;
+  } else if (isColumnFilterOperator(op as Operator) && isFilterValue(value)) model = { op, value };
+  return (model as ColumnFilterModel) ?? refuse(`filters["${id}"] is not a column filter.`);
 };
 
 /** Deeper filters are not a view that somebody made, and would end the recursion with a throw. */
@@ -313,30 +324,10 @@ const isFilterExpr = (expr: unknown, depth = 0): expr is SerializedFilterExpr =>
   if (kind !== "predicate" || !isRecord(predicate)) return false;
   const { field, op, value } = predicate;
   return (
-    typeof field === "string" &&
+    isText(field) &&
     allOperators.includes(op as Operator) &&
     [value].flat().every((v) => v == null || isFilterValue(v))
   );
-};
-
-const invalid = (message: string): AdapterResult<never> =>
-  err(gridError("validation", `Invalid view state: ${message}`));
-
-/** Decodes every entry of the object at `path`; an entry that does not decode is an error. */
-const decodeRecord = <T>(
-  raw: unknown,
-  path: string,
-  expected: string,
-  decode: (entry: unknown) => T | undefined,
-): AdapterResult<Record<string, T>> => {
-  if (!isRecord(raw)) return invalid(`${path} must be an object.`);
-  const out: [string, T][] = [];
-  for (const [id, entry] of Object.entries(raw)) {
-    const decoded = decode(entry);
-    if (decoded === undefined) return invalid(`${path}["${id}"] ${expected}`);
-    out.push([id, decoded]);
-  }
-  return ok(Object.fromEntries(out));
 };
 
 const VERSION = 1;
@@ -346,194 +337,123 @@ const MIGRATIONS: readonly ((view: Record<string, unknown>) => Record<string, un
   // 0: the view part of a saved `GridState`, which names fields and `columnFilters`.
   ({ columnFilters, ...view }) => {
     const named = (clauses: unknown): unknown =>
-      Array.isArray(clauses)
-        ? clauses.map((clause: unknown) =>
-            isRecord(clause) ? { columnId: clause.field, ...clause } : clause,
-          )
-        : clauses;
+      clauses &&
+      listAt(clauses, "sort and groupBy").map((clause) => ({
+        columnId: (clause as { field?: unknown } | null)?.field,
+        ...(clause as object),
+      }));
     return {
+      filters: columnFilters,
       ...view,
       sort: named(view.sort),
       groupBy: named(view.groupBy),
-      filters: view.filters ?? columnFilters,
     };
   },
 ];
 
-/** The view in today's version, or why it cannot be read. */
-const migrated = (view: Record<string, unknown>): AdapterResult<Record<string, unknown>> => {
+const decode = (raw: unknown): { state: ViewState; droppedKeys: readonly string[] } => {
+  let view = recordAt(isText(raw) ? JSON.parse(raw) : raw, "a view");
   const { version } = view;
   if (typeof version !== "number" || !Number.isInteger(version) || version < 0) {
-    return invalid("it has no version.");
+    return refuse("it has no version.");
   }
-  if (version > VERSION) return invalid(`version ${version} is newer than this grid reads.`);
-  let next = view;
-  for (const migrate of MIGRATIONS.slice(version)) next = migrate(next);
-  return ok(next);
+  if (version > VERSION) refuse(`version ${version} is newer than this grid reads.`);
+  for (const migrate of MIGRATIONS.slice(version)) view = migrate(view);
+
+  // What is left is not part of a view, e.g. other-grid's `quickFilterValues`.
+  const {
+    version: _version,
+    columns = {},
+    computedColumns,
+    sort = [],
+    groupBy = [],
+    expansionDefaults,
+    filters = {},
+    filterSlots,
+    density,
+    ...others
+  } = view;
+  const layout = recordAt(columns, "columns");
+  // A `density` that is not a { rowHeight } object (e.g. other-grid's "Comfortable") is dropped.
+  const heights = decodeDensity(density);
+  const droppedKeys = Object.keys(others);
+  if (density !== undefined && !heights) droppedKeys.unshift("density");
+
+  const clauses = <T>(list: unknown, path: string, isOptional: boolean): readonly T[] =>
+    listAt(list, path).map((clause) => {
+      const { columnId, direction } = isRecord(clause) ? clause : {};
+      if (!isText(columnId) || !(isDirection(direction) || (isOptional && !direction))) {
+        refuse(`${path} must have { columnId, direction: "asc" | "desc" }.`);
+      }
+      return definedProps({ columnId, direction }) as T;
+    });
+  const state: ViewState = {
+    version: VERSION,
+    columns: {
+      order: idsAt(layout.order ?? [], "columns.order"),
+      widths: entriesAt(layout.widths ?? {}, "columns.widths", 'must be > 0 or "auto".', isWidth),
+      hidden: idsAt(layout.hidden ?? [], "columns.hidden"),
+      pinned: entriesAt(layout.pinned ?? {}, "columns.pinned", 'must be "start" or "end".', isSide),
+      ...(layout.labels !== undefined && {
+        labels: entriesAt(layout.labels, "columns.labels", "must be a string.", isText),
+      }),
+    },
+    ...(computedColumns !== undefined && {
+      computedColumns: listAt(computedColumns, "computedColumns").map((column) => {
+        const { id, expression, dataType, header } = isRecord(column) ? column : {};
+        if (![id, expression, dataType, header ?? ""].every(isText)) {
+          refuse("computedColumns must have { id, expression, dataType }.");
+        }
+        return definedProps({ id, expression, dataType, header }) as unknown as ComputedColumnDef;
+      }),
+    }),
+    sort: clauses(sort, "sort", false),
+    groupBy: clauses(groupBy, "groupBy", true),
+    ...(expansionDefaults !== undefined && {
+      expansionDefaults: listAt(expansionDefaults, "expansionDefaults").map((level) =>
+        level === "collapsed" || level === "expanded"
+          ? level
+          : refuse('expansionDefaults must be "collapsed" or "expanded".'),
+      ),
+    }),
+    filters: Object.fromEntries(
+      Object.entries(recordAt(reviveSpecialValues(filters), "filters")).map(([id, model]) => [
+        id,
+        decodeFilterModel(model, id),
+      ]),
+    ),
+    ...(filterSlots !== undefined && {
+      filterSlots: entriesAt(
+        reviveSpecialValues(filterSlots),
+        "filterSlots",
+        "is not a filter expression.",
+        (expr): expr is SerializedFilterExpr => isFilterExpr(expr),
+      ),
+    }),
+    ...(heights && { density: heights }),
+  };
+  return { state, droppedKeys };
 };
 
 /**
  * Decode a persisted view state (JSON string or already-parsed object). Never throws. An older version
- * is migrated; a newer one is an error. Missing facets decode to their empty value; unknown top-level keys (e.g. other-grid's `density`,
- * `quickFilterValues`) are dropped and reported in `droppedKeys`, not treated as errors.
+ * is migrated; a newer one is an error. Missing facets decode to their empty value; unknown top-level
+ * keys (e.g. other-grid's `density`, `quickFilterValues`) are dropped and reported in `droppedKeys`, not
+ * treated as errors.
  */
 export const decodeViewState = (
   raw: string | unknown,
 ): AdapterResult<{ state: ViewState; droppedKeys: readonly string[] }> => {
   try {
-    return decode(raw);
+    return ok(decode(raw));
   } catch (cause) {
-    return err(gridError("validation", "Invalid view state: it cannot be read.", cause));
-  }
-};
-
-const decode = (raw: unknown): ReturnType<typeof decodeViewState> => {
-  let value: unknown = raw;
-  if (typeof raw === "string") {
-    try {
-      value = JSON.parse(raw);
-    } catch (cause) {
-      return err(gridError("validation", "Invalid view state: not valid JSON.", cause));
-    }
-  }
-  if (!isRecord(value)) return invalid("expected an object.");
-  const current = migrated(value);
-  if (!current.ok) return current;
-  value = current.value;
-  if (!isRecord(value)) return invalid("expected an object.");
-
-  // A `density` that is not a { rowHeight } object (e.g. other-grid's "Comfortable") is dropped, not an error.
-  const density = decodeDensity(value.density);
-  const droppedKeys = Object.keys(value).filter(
-    (k) => !KNOWN_TOP_LEVEL_KEYS.has(k) || (k === "density" && density === undefined),
-  );
-
-  const columnsRaw = value.columns ?? {};
-  if (!isRecord(columnsRaw)) return invalid("columns must be an object.");
-  const order = columnsRaw.order ?? [];
-  if (!isStringArray(order)) return invalid("columns.order must be a string array.");
-  const hidden = columnsRaw.hidden ?? [];
-  if (!isStringArray(hidden)) return invalid("columns.hidden must be a string array.");
-  const widths = decodeRecord<ColumnWidth>(
-    columnsRaw.widths ?? {},
-    "columns.widths",
-    'must be a positive number or "auto".',
-    (w) => (w === "auto" || isPositiveFinite(w) ? w : undefined),
-  );
-  if (!widths.ok) return widths;
-  const pinned = decodeRecord(
-    columnsRaw.pinned ?? {},
-    "columns.pinned",
-    'must be "start" or "end".',
-    (side) => (side === "start" || side === "end" ? side : undefined),
-  );
-  if (!pinned.ok) return pinned;
-  const labels = decodeRecord(
-    columnsRaw.labels === undefined ? {} : columnsRaw.labels,
-    "columns.labels",
-    "must be a string.",
-    (label) => (typeof label === "string" ? label : undefined),
-  );
-  if (!labels.ok) return labels;
-
-  let computedColumns: ComputedColumnDef[] | undefined;
-  if (value.computedColumns !== undefined) {
-    if (!Array.isArray(value.computedColumns)) return invalid("computedColumns must be an array.");
-    computedColumns = [];
-    for (const c of value.computedColumns as unknown[]) {
-      if (
-        !isRecord(c) ||
-        typeof c.id !== "string" ||
-        typeof c.expression !== "string" ||
-        typeof c.dataType !== "string"
-      ) {
-        return invalid("computedColumns entries must be { id, expression, dataType }.");
-      }
-      computedColumns.push({
-        id: c.id,
-        expression: c.expression,
-        dataType: c.dataType as ComputedColumnDef["dataType"],
-        ...(typeof c.header === "string" ? { header: c.header } : {}),
-      });
-    }
-  }
-
-  const sortRaw = value.sort ?? [];
-  if (!Array.isArray(sortRaw)) return invalid("sort must be an array.");
-  const sort: { columnId: string; direction: "asc" | "desc" }[] = [];
-  for (const s of sortRaw as unknown[]) {
-    if (
-      !isRecord(s) ||
-      typeof s.columnId !== "string" ||
-      (s.direction !== "asc" && s.direction !== "desc")
-    ) {
-      return invalid("sort entries must be { columnId, direction: 'asc' | 'desc' }.");
-    }
-    sort.push({ columnId: s.columnId, direction: s.direction });
-  }
-
-  const groupRaw = value.groupBy ?? [];
-  if (!Array.isArray(groupRaw)) return invalid("groupBy must be an array.");
-  const groupBy: { columnId: string; direction?: "asc" | "desc" }[] = [];
-  for (const g of groupRaw as unknown[]) {
-    if (
-      !isRecord(g) ||
-      typeof g.columnId !== "string" ||
-      (g.direction !== undefined && g.direction !== "asc" && g.direction !== "desc")
-    ) {
-      return invalid("groupBy entries must be { columnId, direction?: 'asc' | 'desc' }.");
-    }
-    groupBy.push(
-      g.direction === undefined
-        ? { columnId: g.columnId }
-        : { columnId: g.columnId, direction: g.direction },
+    const isOurs = isRecord(cause) && cause.kind === "validation";
+    return err(
+      isOurs
+        ? (cause as unknown as GridError)
+        : gridError("validation", "Invalid view state: it cannot be read.", cause),
     );
   }
-
-  let expansionDefaults: ExpansionDefault[] | undefined;
-  if (value.expansionDefaults !== undefined) {
-    const raw = value.expansionDefaults;
-    if (!Array.isArray(raw) || !raw.every((d) => d === "collapsed" || d === "expanded")) {
-      return invalid("expansionDefaults must be an array of 'collapsed' | 'expanded'.");
-    }
-    expansionDefaults = [...(raw as ExpansionDefault[])];
-  }
-
-  const filters = decodeRecord(
-    reviveSpecialValues(value.filters ?? {}),
-    "filters",
-    "is not a valid column filter model.",
-    decodeFilterModel,
-  );
-  if (!filters.ok) return filters;
-  const filterSlots = decodeRecord(
-    value.filterSlots === undefined ? {} : reviveSpecialValues(value.filterSlots),
-    "filterSlots",
-    "is not a filter expression.",
-    (expr) => (isFilterExpr(expr) ? expr : undefined),
-  );
-  if (!filterSlots.ok) return filterSlots;
-
-  return ok({
-    state: {
-      version: 1,
-      columns: {
-        order: [...order],
-        widths: widths.value,
-        hidden: [...hidden],
-        pinned: pinned.value,
-        ...(columnsRaw.labels !== undefined ? { labels: labels.value } : {}),
-      },
-      ...(computedColumns ? { computedColumns } : {}),
-      sort,
-      groupBy,
-      ...(expansionDefaults ? { expansionDefaults } : {}),
-      filters: filters.value,
-      ...(value.filterSlots !== undefined ? { filterSlots: filterSlots.value } : {}),
-      ...(density ? { density } : {}),
-    },
-    droppedKeys,
-  });
 };
 
 // ─── GridState bridge (used by the `viewState` option) ─────────────────────────

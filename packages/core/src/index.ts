@@ -569,6 +569,7 @@ export type {
   EditSeamsRuntime,
   EditTrigger,
 } from "./editing/edit-seams";
+export { measureText } from "./values/measure-text";
 export { viewState } from "./view-state/view-state-controller";
 export type { ViewStateOptions } from "./view-state/view-state-controller";
 export type { AutoWidthOptions } from "./view-state/auto-width";

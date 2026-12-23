@@ -27,15 +27,16 @@ describe("createHighlightStore", () => {
     expect(store.snapshot().size).toBe(0);
   });
 
-  it("emits change only when state actually changes (idempotent)", () => {
+  it("is another snapshot only when something changes (idempotent)", () => {
     const store = createHighlightStore();
-    let changes = 0;
-    store.onChange(() => {
-      changes += 1;
-    });
+    store.add(["r1", "r1"], "x");
+    const before = store.snapshot();
+    const { size } = before;
     store.add(["r1"], "x");
-    store.add(["r1"], "x");
-    expect(changes).toBe(1);
+    store.clear("y");
+    expect(store.snapshot()).toBe(before);
+    store.add(["r2"], "y");
+    expect([size, before.size, store.snapshot().size]).toEqual([1, 1, 2]);
   });
 
   it("snapshot returns a stable reference between mutations", () => {
