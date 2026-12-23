@@ -1,4 +1,4 @@
-/** Second review of P7-c/d: reproductions. */
+/** Pushes that come late, and pushes that never stop (second review of P7-c/d). */
 import { describe, expect, it } from "vitest";
 import type { Adapter } from "../adapter/adapter";
 import { createGrid } from "../grid/create-grid";
@@ -65,7 +65,7 @@ const openLagging = async (lag: number, isDeferred: boolean) => {
   return { clock, server, grid, seen, expectHonest };
 };
 
-describe("R2-1 defer: a push that comes after an answer that has its change already", () => {
+describe("T-AG-18 defer: a push that comes after an answer that has its change already", () => {
   it.each([true, false])("a sort just after the change (defer: %s)", async (isDeferred) => {
     const h = await openLagging(300, isDeferred);
     h.server.set("a", { amount: "20.00" });
@@ -119,24 +119,66 @@ describe("R2-1 defer: a push that comes after an answer that has its change alre
   );
 });
 
-describe("R2-2 changes that never stop", () => {
+describe("T-AG-19 changes that never stop", () => {
+  /** A push each 100 ms for a minute, with an answer in 200 ms. */
+  const stream = async (push: (h: Awaited<ReturnType<typeof openPayments>>, i: number) => void) => {
+    const h = await openPayments(rows);
+    h.asked();
+    let ready = 0;
+    for (let i = 0; i < 600; i += 1) {
+      push(h, i);
+      await h.clock.run(100, () => void (h.state().status === "ready" && (ready += 1)));
+    }
+    return { h, ready };
+  };
+  it("about a field that no sum and no filter reads: ready all the time, and no request", async () => {
+    const { h, ready } = await stream((g, i) => g.server.set("a", { fee: `${i % 90}.00` }));
+    expect(h.asked()).toBe(0);
+    expect(ready).toBeGreaterThan(500);
+    h.grid.destroy();
+  });
   it.each([
-    ["values", false],
-    ["empty pushes", true],
-  ])(
-    "a push each 100 ms for a minute, with an answer in 200 ms (%s): sometimes ready",
-    async (_, isEmpty) => {
-      const h = await openPayments(rows, isEmpty ? { grid: { live: deferredLive() } } : {});
+    ["amounts", (g, i) => g.server.set("a", { amount: `${i % 90}.00` })],
+    ["empty pushes", (g) => g.server.pushNothing()],
+  ] as [string, Parameters<typeof stream>[0]][])(
+    "%s: dimmed, asked less and less, and right soon after the last one",
+    async (_, push) => {
+      const { h } = await stream(push);
+      const gaps = h.server.sent.map(({ at }, i, all) => at! - (all[i - 1]?.at ?? at!)).slice(1);
+      expect(gaps.slice(0, 4).map((gap) => Math.round(gap / 100) * 100)).toEqual([
+        500, 1000, 2000, 4000,
+      ]);
+      expect(Math.max(...gaps)).toBeLessThan(5_050);
+      expect(gaps.length).toBeLessThan(18);
+      expect(h.state().status).toBe("loading");
+      await h.settle(1_300);
+      expect(h.state().status).toBe("ready");
+      // And the next change is asked about at once again.
       h.asked();
-      let ready = 0;
-      for (let i = 0; i < 600; i += 1) {
-        if (isEmpty) h.server.pushNothing();
-        else h.server.set("a", { fee: `${i % 90}.00` }); // not even a field that is summed
-        await h.clock.run(100, () => void (h.state().status === "ready" && (ready += 1)));
-      }
-      expect(h.asked()).toBeLessThanOrEqual(121);
-      expect(ready).toBeGreaterThan(0);
+      await h.settle(1_000);
+      h.server.set("a", { amount: "77.00" });
+      await h.settle(20);
+      expect(h.asked()).toBe(1);
       h.grid.destroy();
     },
   );
+});
+
+describe("T-AG-18 deferred changes", () => {
+  it("the normal case: a change long after the last read waits, and the totals stay ready", async () => {
+    const h = await openPayments(rows, { grid: { live: deferredLive() } });
+    h.server.set("a", { amount: "20.00" });
+    h.server.set("b", { amount: "3.00" });
+    await h.settle(10_000);
+    expect(`${h.state().status} ${h.sums()}`).toBe("ready GBP 16.00");
+    void h.grid.applyPending();
+    await h.settle(300); // it came so soon that nobody knows whether the totals have it
+    h.server.set("a", { amount: "30.00" });
+    await h.settle(10_000);
+    expect(h.state().status).toBe("unavailable");
+    h.grid.refresh();
+    await h.settle(10_000);
+    expect(`${h.state().status} ${h.sums()}`).toBe("ready GBP 38.00");
+    h.grid.destroy();
+  });
 });

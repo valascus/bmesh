@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** Second review of P7-c/d: reproductions. */
+/** Amounts that cannot be read in group rows, and views without rows (second review of P7-c/d). */
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -109,7 +109,7 @@ const bad = [
   item("c", { account: "B", currency: "EUR" }),
 ];
 
-describe("R2-4 an amount that cannot be read, in the group rows", () => {
+describe("T-AG-17 an amount that cannot be read, in the group rows", () => {
   const grouped = { initialState: { groupBy: [{ field: "account" }] } as never };
   it("summed by totals(): in words", async () => {
     const page = await open(bad, grouped);
@@ -137,7 +137,7 @@ describe("R2-4 an amount that cannot be read, in the group rows", () => {
   });
 });
 
-describe("R2-5 a view that filters everything away", () => {
+describe("T-ST-08 a view that filters everything away", () => {
   const views = { viewState: viewState() } as Options;
   it("says so, offers to clear, and clearing brings the rows and their totals", async () => {
     const page = await open(items, views);

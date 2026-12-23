@@ -12,6 +12,19 @@ const CURRENCY = /^[A-Z]{3}$/;
 /** The text of a number, and not "000123", which is a reference. */
 const PLAIN = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/;
 
+const isUnreadable = (value: unknown): boolean =>
+  (typeof value === "string" || typeof value === "number") && !readAmount(value);
+
+/** A total that a server sends as "" or NaN is not known either. */
+export const markUnknown = (value: AggregateValue): AggregateValue =>
+  Array.isArray(value)
+    ? value.map((entry) =>
+        isUnreadable(entry.value) ? { ...entry, value: null, unknown: true } : entry,
+      )
+    : isUnreadable(value)
+      ? [{ dimension: null, value: null, unknown: true }]
+      : value;
+
 /** With the decimals of its currency, and with all it has when those would round it. */
 const amount = (value: unknown, currency: string | null | undefined, locale: string): string => {
   if (value === null || value === undefined) return EMPTY_MONEY;
@@ -45,7 +58,7 @@ export interface FormatTotalOptions {
  * one of them could not be read. No digit of a sum is rounded away.
  */
 export const formatTotal = (
-  value: AggregateValue,
+  total: AggregateValue,
   {
     locale = "en-US",
     emptyLabel = EMPTY_MONEY,
@@ -53,6 +66,7 @@ export const formatTotal = (
     showCode,
   }: FormatTotalOptions = {},
 ): readonly string[] => {
+  const value = markUnknown(total);
   if (!Array.isArray(value)) return [amount(value, null, locale)];
   if (value.length === 0) return [EMPTY_MONEY];
   return value

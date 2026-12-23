@@ -409,9 +409,11 @@ describe("T-AG-15 the user's own save", () => {
       h.server.set("c", { fee: "3.00" });
       await h.settle();
       expect(h.grid.getSnapshot().live!.stale).toBe(true);
-      save(h, "a", "50.00");
+      h.server.save("a", "50.00");
       await h.settle(5_000);
       expect(h.grid.getCellValue("a", "amount")).toBe("50.00");
+      // What waits is in no sum, so a flat list has its new total.
+      if (!isGrouped) expect(`${h.state().status} ${h.sums()}`).toBe("ready GBP 56.00");
       expect(`${h.state().status} ${h.sums()}`).not.toBe("ready GBP 16.00");
       h.grid.destroy();
     },

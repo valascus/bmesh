@@ -130,7 +130,7 @@ const TotalsRow = <TRow,>({ renderTotal }: TotalsFooterProps): ReactElement | nu
     const lines = formatTotal(value, {
       locale,
       emptyLabel: formatGridMessage(messages, "bmesh.group.empty", locale),
-      unknownLabel: formatTotalsMessage(messages, "totals.unknown", locale),
+      unknownLabel: formatGridMessage(messages, "totals.unknown", locale),
     });
     return (
       <div

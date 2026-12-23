@@ -413,12 +413,12 @@ describe("T-AG-09 the totals belong to the query of the rows", () => {
 });
 
 describe("T-AG-09 live changes", () => {
-  it("every change is asked about once: a field that no sum reads, an amount, an insert, a delete", async () => {
+  it("an amount, an insert and a delete are asked about once; a field that no sum and no filter reads is not", async () => {
     const h = await openPayments(rows);
     h.asked();
     h.server.set("a", { fee: "9.00" });
     await h.settle();
-    expect(h.asked()).toBe(1);
+    expect(h.asked()).toBe(0);
     h.server.set("a", { amount: "11.10" });
     expect(h.state().status).toBe("loading");
     await h.settle();

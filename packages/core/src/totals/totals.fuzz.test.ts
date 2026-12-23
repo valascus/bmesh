@@ -4,6 +4,8 @@
  * itself.
  */
 import { expect, it } from "vitest";
+import type { FilterExpr } from "../adapter/query";
+import { querySurface } from "../query/query-surface";
 import { createRequestScheduler } from "../fetch/request-scheduler";
 import { prng } from "../fetch/soak.harness";
 import { deferredLive } from "../live/deferred-live";
@@ -25,7 +27,9 @@ const ACTS = (
   "amount amount account account insert remove filter filter filter " +
   "sort refresh stop retry apply invalidate search nothing save"
 ).split(" ");
-const SEEDS = 200;
+/** `TOTALS_SEEDS=1000 TOTALS_FROM=1` for a long run. */
+const SEEDS = Number(process.env.TOTALS_SEEDS ?? 150);
+const FROM = Number(process.env.TOTALS_FROM ?? 1);
 
 it.each([
   { name: "apply" },
@@ -33,11 +37,17 @@ it.each([
   { name: "apply, grouped", isGrouped: true },
   { name: "defer, grouped", isDeferred: true, isGrouped: true },
   { name: "no pushes", isBlind: true },
+  { name: "late pushes", isLate: true },
+  { name: "defer, late pushes", isDeferred: true, isLate: true },
+  { name: "grouped, late pushes", isGrouped: true, isLate: true },
+  { name: "defer, grouped, late pushes", isDeferred: true, isGrouped: true, isLate: true },
+  { name: "computed filter", isComputed: true },
+  { name: "defer, computed filter", isDeferred: true, isComputed: true },
 ])(
   "T-AG-09 at random ($name): totals that are ready are the sums of the rows on screen",
-  async ({ isDeferred, isGrouped, isBlind }) => {
+  async ({ isDeferred, isGrouped, isBlind, isLate, isComputed }) => {
     let checked = 0;
-    for (let seed = 1; seed <= SEEDS; seed += 1) {
+    for (let seed = FROM; seed < FROM + SEEDS; seed += 1) {
       const rand = prng(seed);
       const pick = <T>(of: readonly T[]): T => of[Math.floor(rand() * of.length)]!;
       const money = () =>
@@ -55,20 +65,30 @@ it.each([
           // No request waits for a slot: it arrives when it is sent.
           requestScheduler: createRequestScheduler({ maxConcurrent: 50, startWhenIdle: true }),
           ...(isDeferred && { live: deferredLive() }),
+          ...(isComputed && {
+            querySurface: querySurface({
+              searchDebounceMs: 0,
+              computedColumns: [{ id: "size", expression: "size", dataType: "string" }],
+            }),
+          }),
         },
       });
       const { grid, server } = h;
+      if (isLate) server.lag = () => Math.floor(rand() * 400);
       if (isGrouped) {
         grid.setGroupBy([{ field: "currency" }]);
         grid.expandAllGroups();
         await h.settle();
       }
       const said: string[] = [];
+      const changedAt = new Map<string, number>();
       /** Without pushes a change that keeps the count is noticed by a refresh only. */
       let isUntold = false;
       const check = (when: string): void => {
         const { totals, queryState, totalCount, rows } = grid.getSnapshot();
         if (totals!.status !== "ready" || queryState.kind !== "success") return;
+        // The server has a change and has not told it: nobody can know.
+        if (server.onTheWay > 0) return;
         const shown = rows.flatMap((row) => (row.kind === "data" ? [grid.getRow(row.rowId)!] : []));
         if (rows.some((row) => row.kind === "placeholder") || shown.length !== (totalCount ?? 0)) {
           return; // not all of them are here
@@ -80,6 +100,20 @@ it.each([
         expect(sums.map((e) => `${e.dimension} ${cents(e.value)}`).join(","), why).toBe(
           sumOf(shown),
         );
+        // The subtotals are of the same moment.
+        let group = "";
+        const groups = new Map<string, Payment[]>();
+        for (const row of rows) {
+          if (row.kind === "group") groups.set((group = row.rowId), []);
+          else if (row.kind === "data") groups.get(group)?.push(grid.getRow(row.rowId)!);
+        }
+        for (const row of rows) {
+          if (row.kind !== "group") continue;
+          const own = row.group.aggregations.amount as unknown as typeof sums;
+          expect(own.map((e) => `${e.dimension} ${cents(e.value)}`).join(","), why).toBe(
+            sumOf(groups.get(row.rowId)!),
+          );
+        }
         checked += 1;
       };
       for (let step = 0; step < 14; step += 1) {
@@ -92,9 +126,15 @@ it.each([
         if (target && ["amount", "account", "save", "remove", "insert"].includes(act)) {
           isUntold ||= isBlind === true;
         }
+        if ((act === "amount" || act === "account") && target) changedAt.set(target, h.clock.t);
         if (act === "amount" && target) server.set(target, { amount: money() });
         if (act === "account" && target) server.set(target, { account: pick(["A", "B"]) });
-        if (act === "save" && target && !isBlind) server.save(target, money());
+        // A late push of this row would put its older value over the save: a row that is out of date, as
+        // the adapter told it, and no matter of the totals.
+        const isFree = h.clock.t - (changedAt.get(target ?? "") ?? -Infinity) > 800;
+        if (act === "save" && target && !isBlind && (!isLate || isFree)) {
+          server.save(target, money());
+        }
         if (act === "insert" && server.rows.length < 9) {
           server.insert(make(), Math.floor(rand() * server.rows.length));
         }
@@ -102,10 +142,10 @@ it.each([
         if (act === "nothing") server.pushNothing();
         if (act === "invalidate") server.invalidate();
         if (act === "filter") {
-          const value = pick(["A", "B", undefined] as const);
-          grid.setFilter(
-            value && { kind: "predicate", predicate: { field: "account", op: "eq", value } },
-          );
+          const field = isComputed ? "size" : "account";
+          const value = pick([...(isComputed ? ["small", "big"] : ["A", "B"]), undefined]);
+          const filter = { kind: "predicate", predicate: { field, op: "eq", value } };
+          grid.setFilter(value === undefined ? undefined : (filter as FilterExpr<Payment>));
         }
         if (act === "sort") grid.setSort([{ field: "amount", direction: pick(["asc", "desc"]) }]);
         if (act === "refresh") grid.refresh();

@@ -1,4 +1,4 @@
-/** Second review of P7-c/d: colours of what is pending. */
+/** T-ST-10 the colours of what is pending (second review of P7-c/d). */
 import { expect, test, type Page } from "@playwright/test";
 const open = async (page: Page): Promise<void> => {
   await page.goto("/?example=totals");
@@ -44,7 +44,7 @@ const setStale = (page: Page, on: boolean) =>
     await new Promise((r) => setTimeout(r, 300));
   }, on);
 
-test("dimmed text: contrast in every row state, light and dark", async ({ page }) => {
+test("T-ST-10 dimmed text: contrast in every row state, light and dark", async ({ page }) => {
   await open(page);
   const low: string[] = [];
   for (const theme of ["Light", "Dark"]) {
@@ -81,13 +81,15 @@ const looksTheSame = async (page: Page, theme: string): Promise<boolean> => {
 };
 
 for (const theme of ["Light", "Dark"]) {
-  test(`control: pending totals look other than ready ones (${theme})`, async ({ page }) => {
+  test(`T-ST-10 control: pending totals look other than ready ones (${theme})`, async ({
+    page,
+  }) => {
     await open(page);
     expect(await looksTheSame(page, theme)).toBe(false);
   });
   test.describe("forced colours", () => {
     test.use({ contextOptions: { forcedColors: "active" } });
-    test(`pending totals look other than ready ones (${theme})`, async ({ page }) => {
+    test(`T-ST-10 pending totals look other than ready ones (${theme})`, async ({ page }) => {
       await open(page);
       expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
       expect(await looksTheSame(page, theme)).toBe(false);

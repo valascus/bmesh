@@ -67,6 +67,7 @@ export const gridMessages = {
   "bmesh.group.collapse": "Hide {label}",
   "bmesh.group.label": "{header}: {value}",
   "bmesh.group.empty": "(empty)",
+  "totals.unknown": "not known",
   "bmesh.group.select": "Select the {count} items in {label}",
   "bmesh.group.itemCount": { one: "{count} item", other: "{count} items" },
 
@@ -96,7 +97,6 @@ export const totalsMessages = {
   "totals.label": { one: "Total, {count} item", other: "Total, {count} items" },
   "totals.labelApproximate": "Total, about {count} items",
   "totals.labelUncounted": "Total",
-  "totals.unknown": "not known",
   "totals.unknownWhy": "An amount could not be read, so this total is not known.",
   "totals.failed": "The totals could not be loaded.",
 } as const satisfies Record<string, BMeshMessageValue>;

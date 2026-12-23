@@ -183,7 +183,9 @@ export const formatMinor = (minor: bigint, scale: number, locale = "en-GB"): str
   const digits = (negative ? -minor : minor).toString().padStart(scale + 1, "0");
   const { integer, decimal } = localeFormat(locale);
   const whole = integer.format(BigInt(digits.slice(0, digits.length - scale)));
-  const text = scale > 0 ? `${whole}${decimal}${digits.slice(digits.length - scale)}` : whole;
+  // The digits of the locale here too: Arabic and Persian have their own.
+  const fraction = [...digits.slice(digits.length - scale)].map((d) => integer.format(BigInt(d)));
+  const text = scale > 0 ? `${whole}${decimal}${fraction.join("")}` : whole;
   return negative ? `${MONEY_MINUS}${text}` : text;
 };
 

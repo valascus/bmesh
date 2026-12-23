@@ -432,8 +432,19 @@
    (2.8:1 at 0.45 on white; WCAG 1.4.3 asks 4.5:1). Not at once, so a quick answer does not flicker. */
 .bmesh[data-bmesh-stale] > .bmesh-viewport .bmesh-cell,
 .bmesh-totals[data-bmesh-stale] .bmesh-cell {
-  color: var(--bmesh-stale-color, var(--bmesh-color-muted, GrayText));
+  color: var(
+    --bmesh-stale-color,
+    color-mix(in srgb, var(--bmesh-color-muted, GrayText) 75%, var(--bmesh-color-text, GrayText))
+  );
   transition: color 0s 100ms;
+}
+
+/* The colors of a theme are not used then; a system color is. */
+@media (forced-colors: active) {
+  .bmesh[data-bmesh-stale] > .bmesh-viewport .bmesh-cell,
+  .bmesh-totals[data-bmesh-stale] .bmesh-cell {
+    color: GrayText;
+  }
 }
 
 /* The totals row (totals-footer.tsx): the label lies over the panes and covers what scrolls under it.

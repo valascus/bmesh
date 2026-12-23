@@ -10,6 +10,7 @@ import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions } from "../grid/grid-api";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import type { PatchObserver } from "../live/patch";
+import { computeColumns } from "../in-memory-adapter/compute-columns";
 import { querySurface } from "../query/query-surface";
 import { totals } from "./totals";
 import type { TotalsState } from "./totals-model";
@@ -51,6 +52,10 @@ export const isTotals = ({ reason }: Sent): boolean =>
 export const ROWS_MS = 100;
 export const TOTALS_MS = 200;
 
+/** What the server computes: a filter on it reads the amount without naming it. */
+export const sizeOf = ({ amount }: Payment): string =>
+  Math.abs(Number(amount)) < 500 ? "small" : "big";
+
 /** An `InMemoryAdapter` behind a slow line: its patches are those of the view, as an adapter promises. */
 export class PaymentServer {
   sent: Sent[] = [];
@@ -65,6 +70,11 @@ export class PaymentServer {
   /** Counts one row more in its totals than in its list. */
   miscounts = false;
   private isMuted = false;
+  /** How late the next push is, in ms. */
+  lag: () => number = () => 0;
+  private lastPush = 0;
+  /** Changes that the server has and the grid was not told of. */
+  onTheWay = 0;
   private readonly inner: InMemoryAdapter<Payment>;
   private readonly observers = new Set<PatchObserver<Payment>>();
   constructor(
@@ -78,6 +88,7 @@ export class PaymentServer {
       columns: paymentColumns,
       getRowId: (row) => row.id,
       capabilities,
+      computedColumns: computeColumns((_, row) => sizeOf(row)),
     });
   }
 
@@ -123,8 +134,8 @@ export class PaymentServer {
         subscribe: (observer: PatchObserver<Payment>) => {
           this.observers.add(observer);
           const off = inner.subscribe({
-            onPatches: (...push) => void (this.isMuted || observer.onPatches?.(...push)),
-            onInvalidate: (why) => void (this.isMuted || observer.onInvalidate?.(why)),
+            onPatches: (...push) => this.deliver(observer, () => observer.onPatches?.(...push)),
+            onInvalidate: (why) => this.deliver(observer, () => observer.onInvalidate?.(why)),
           });
           return () => {
             this.observers.delete(observer);
@@ -135,12 +146,24 @@ export class PaymentServer {
     };
   }
 
+  /** Pushes come in their order, each as late as `lag` says. */
+  private deliver(observer: PatchObserver<Payment>, push: () => void): void {
+    if (this.isMuted) return;
+    const lag = Math.max(this.lag(), this.lastPush - this.clock.t);
+    if (lag <= 0) return push();
+    this.lastPush = this.clock.t + lag;
+    this.onTheWay += 1;
+    this.clock.scheduleAfter(lag, () => {
+      this.onTheWay -= 1;
+      if (this.observers.has(observer)) push();
+    });
+  }
   invalidate(): void {
-    for (const observer of this.observers) observer.onInvalidate?.();
+    for (const own of this.observers) this.deliver(own, () => own.onInvalidate?.());
   }
   /** Rows changed that the view does not show. */
   pushNothing(): void {
-    for (const observer of this.observers) observer.onPatches?.([]);
+    for (const own of this.observers) this.deliver(own, () => own.onPatches?.([]));
   }
   /** The user's own save: the grid hears it from the editor, and the server sends no echo. */
   save(rowId: string, value: string): void {

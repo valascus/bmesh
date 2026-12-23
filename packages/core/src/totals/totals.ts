@@ -10,6 +10,10 @@
  * start, and a query that was left and came back. A push that the list takes in place counts as read.
  * Otherwise they are `loading`, and asked for again when that can help.
  *
+ * A push can come after the answer that has its change already. In apply mode it is asked about again. With
+ * deferred changes nobody can know which answers have it, when one was read shortly before (`QUIET_MS`):
+ * then there are no totals until the apply.
+ *
  * Without pushes nobody tells that the data moved between two answers. The exact counts of the rows and
  * of the totals are compared then; a change that leaves the count alone is not noticed until a refresh.
  */
@@ -25,14 +29,23 @@ import { valueOrThrow } from "../grid/grid-config-error";
 import { definedProps } from "../grid/internal/defined-props";
 import { createTaskScope } from "../grid/internal/task-scope";
 import { deepValueEquals } from "../grid/state-codec";
-import { formatGridMessage, formatTotalsMessage } from "../i18n/resolve-message";
+import { formatGridMessage } from "../i18n/resolve-message";
+import { namesField } from "../live/names-field";
+import type { LivePatch } from "../live/patch";
 import { canonicalQueryKey } from "../query/canonical-key";
 import { programmaticFilterFieldIds } from "../query/state-refs";
-import { formatTotal } from "./format-total";
+import { formatTotal, markUnknown } from "./format-total";
 import type { TotalsDeps, TotalsModel, TotalsSpec, TotalsState } from "./totals-model";
 
 /** One query is summed at most this often, whatever happens. */
 export const TOTALS_INTERVAL_MS = 500;
+/** While changes keep coming the pause doubles up to this. */
+const MAX_INTERVAL_MS = 5_000;
+/**
+ * A push says nothing about when it happened, and may be this late. So a change that comes sooner after a
+ * read may be in its answer; and a stream of changes has ended when none came for so long.
+ */
+export const QUIET_MS = 1_000;
 
 /** An answer. `asked` and `landed` are moments of the clock below. */
 interface Totals extends Pick<TotalsState, "values" | "count" | "queryKey" | "error"> {
@@ -89,6 +102,12 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
   let pushed = 0;
   /** The first push that may still wait (deferred live changes). */
   let waiting = Infinity;
+  /** When anything was last read, by the scheduler. */
+  let readAt = -Infinity;
+  /** The last push that counts, and the first of its stream. */
+  let pushedAt = -Infinity;
+  let streamAt = -Infinity;
+  let pause = TOTALS_INTERVAL_MS;
   /** The list was last read again. */
   let read = 0;
   /** The last push for the list as it is, and the last of them that it has taken. */
@@ -97,8 +116,12 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
   let isDirty = true;
   let wasStale = false;
   const push = (): void => {
+    const now = ctx.scheduler.now();
     pushed = tick();
-    waiting = Math.min(waiting, pushed);
+    // Before everything, when an answer may have it that is here already.
+    if (waiting === Infinity) waiting = now - readAt < QUIET_MS ? 0 : pushed;
+    if (now - pushedAt >= QUIET_MS) streamAt = now;
+    pushedAt = now;
     isDirty = true;
   };
   const change = (): void => {
@@ -202,12 +225,11 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     if (!wanted || !ctx.isLive()) return;
     isDirty = false;
     const { live, totalCount } = store.getSnapshot();
-    const isStale = live?.stale === true;
-    // Nothing waits: the list has all that was told.
-    if (!isStale) {
-      changed = Math.max(changed, pushed);
-      waiting = Infinity;
-    }
+    if (!live?.stale) waiting = Infinity;
+    /** Something waits that may be in a total. */
+    const isHeld = waiting < Infinity;
+    // Otherwise the list has all that was told.
+    if (!isHeld) changed = Math.max(changed, pushed);
     const own = last?.queryKey === wanted.key ? last : undefined;
     const isSure = isSettled();
     let asks = !own || own.asked < changed;
@@ -229,14 +251,14 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     else if (own?.error && !asks) {
       clear({ status: "error", error: own.error });
       return;
-    } else if (isSure && (isStale || !asks)) {
+    } else if (isSure && (isHeld || !asks)) {
       // The server adds what waits, and counts what it counts: another answer is no better.
       clear({ status: "unavailable" }, isOwed);
       return;
     }
     // Not the sums of a list that is not here, or that has what waits.
     const isHere =
-      own && !own.error && !isStale && store.getSnapshot().queryState.kind === "success";
+      own && !own.error && !isHeld && store.getSnapshot().queryState.kind === "success";
     publish({ status: "loading", ...(isHere && shownOf(own)) }, isOwed);
     if (asks) ask();
   };
@@ -264,11 +286,22 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     cancelAsk?.();
     cancelAsk = undefined;
   };
-  /** Within a frame, once for everything that happens in it. */
+  /** Within a frame, once for everything that happens in it; later when it was asked just now. */
   const ask = (): void => {
-    const isAgain = sent.key === wanted?.key;
-    const wait = isAgain ? sent.at + TOTALS_INTERVAL_MS - ctx.scheduler.now() : 0;
-    cancelAsk ??= wait > 0 ? tasks.after(wait, send) : tasks.frame(send);
+    if (cancelAsk) return;
+    const now = ctx.scheduler.now();
+    const quietIn = pushedAt + QUIET_MS - now;
+    if (quietIn <= 0) pause = TOTALS_INTERVAL_MS;
+    const wait = sent.key === wanted?.key ? sent.at + pause - now : 0;
+    if (wait <= 0) cancelAsk = tasks.frame(send);
+    else if (quietIn <= 0 || wait <= quietIn) cancelAsk = tasks.after(wait, send);
+    else {
+      // The pause is shorter when the stream has ended by then.
+      cancelAsk = tasks.after(quietIn, () => {
+        cancelAsk = undefined;
+        ask();
+      });
+    }
   };
   const send = (): void => {
     cancelAsk = undefined;
@@ -277,7 +310,11 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     const asked = tick();
     const own = new AbortController();
     flight = own;
-    sent = { key, at: ctx.scheduler.now() };
+    const now = ctx.scheduler.now();
+    const isStream = sent.key === key && sent.at >= streamAt && now - pushedAt < QUIET_MS;
+    pause = isStream ? Math.min(pause * 2, MAX_INTERVAL_MS) : TOTALS_INTERVAL_MS;
+    sent = { key, at: now };
+    readAt = now;
     const range: Range =
       ctx.capabilities().pagination === "cursor"
         ? { kind: "cursor", direction: "next", limit: 1 }
@@ -293,9 +330,10 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
         const values: Record<string, AggregateValue> = {};
         for (const { as } of clauses) {
           const value = aggregates[as];
-          if (value !== undefined) values[as] = value;
+          if (value !== undefined) values[as] = markUnknown(value);
         }
         const error = answer.ok ? undefined : answer.error;
+        readAt = ctx.scheduler.now();
         last = { queryKey: key, asked, landed: tick(), values, count: totalCount, error };
         judge();
       });
@@ -310,7 +348,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     const { live, totalCount } = store.getSnapshot();
     const isStale = live?.stale === true;
     // The app or the grid says so, and no push did.
-    if (isStale && !wasStale && waiting === Infinity) push();
+    if (isStale && live.reason !== "patches" && waiting === Infinity) push();
     isDirty ||= isStale !== wasStale || counted !== totalCount;
     wasStale = isStale;
     counted = totalCount;
@@ -348,6 +386,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
 
   ctx.diagnostics.api.subscribe((event) => {
     if (!("phase" in event) || event.reason.kind === "aux") return;
+    readAt = ctx.scheduler.now();
     const hasLanded = event.phase === "end" && event.outcome === "ok";
     if (hasLanded && !PAGING.has(event.reason.kind)) read = tick();
     // Rows of another query were asked for. What an adapter tells is about that one now (D-P3-35);
@@ -359,17 +398,38 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
 
   const { announced, countsStale, start, halt } = selection;
   const { shows } = query;
+  /** The selection tells itself that all may be different: that is no push. */
+  let isCounting = false;
+  /** A push has come, and no patch of it yet. */
+  let isEmpty = false;
   // Asked with every push before anything is done with it. A reset asks it too, of the query before.
   query.shows = (of) => {
     if (rowKey === query.rowKey()) {
-      push();
-      judgeSoon();
+      isEmpty = true;
+      tasks.microtask(() => {
+        // Rows changed that the view does not show.
+        if (isEmpty) push();
+        isEmpty = false;
+        judge();
+      });
     }
     return shows(of);
+  };
+  /** A new value changes a total when the query or the sums name its field. */
+  const counts = (patch: LivePatch<TRow> | undefined): boolean => {
+    if (!patch || !wanted) return true;
+    const { key } = wanted;
+    const by = list(spec?.by).map((name) => {
+      const column = ctx.schema().find(({ id }) => id === name);
+      return column && isFieldBackedColumn(column) ? column.field : name;
+    });
+    return namesField(patch, key, `${key}|${by.join("|")}`);
   };
   Object.assign(selection, {
     announced(patch, waits) {
       announced(patch, waits);
+      isEmpty = false;
+      if (isCounting || !counts(patch)) return;
       // The list has the user's own save at once, also while other changes wait.
       if (patch && "origin" in patch && patch.origin !== undefined) change();
       else push();
@@ -385,7 +445,9 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
       );
     },
     countsStale(heard) {
+      isCounting = true;
       countsStale(heard);
+      isCounting = false;
       if (heard) return;
       change();
       judgeSoon();
@@ -455,7 +517,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
       return formatTotal(value, {
         locale,
         emptyLabel: formatGridMessage(messages, "bmesh.group.empty", locale),
-        unknownLabel: formatTotalsMessage(messages, "totals.unknown", locale),
+        unknownLabel: formatGridMessage(messages, "totals.unknown", locale),
         showCode: true,
       }).join(", ");
     },

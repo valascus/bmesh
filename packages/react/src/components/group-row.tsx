@@ -168,9 +168,11 @@ export const createGroupRowEnv = <TRow,>(input: {
   };
 };
 
-const aggregateText = (value: AggregateValue): string =>
+const aggregateText = (value: AggregateValue, unknown: string): string =>
   Array.isArray(value)
-    ? value.map((entry) => `${entry.value ?? ""} ${entry.dimension ?? ""}`.trim()).join(", ")
+    ? value
+        .map((own) => `${own.unknown ? unknown : (own.value ?? "")} ${own.dimension ?? ""}`.trim())
+        .join(", ")
     : String(value);
 
 export interface GroupRowProps<TRow = unknown> {
@@ -225,7 +227,10 @@ const GroupRowImpl = <TRow,>({
       const place = placeById.get(id);
       const value = aggregates[id];
       if (place === undefined || place === first || value === null || value === undefined) continue;
-      cells.push({ place, content: api._totalText?.(id, value) ?? aggregateText(value) });
+      cells.push({
+        place,
+        content: api._totalText?.(id, value) ?? aggregateText(value, format("totals.unknown")),
+      });
     }
     if (cells.length > 1) cells.sort((a, b) => a.place.index - b.place.index);
     content = (
