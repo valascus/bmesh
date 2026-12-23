@@ -5,6 +5,9 @@ export interface ComposerInput {
   style: CellStyleObject | undefined;
 }
 
+/** No class and no style of the app: `apply` takes away what it wrote before. */
+export const UNSTYLED: ComposerInput = { classes: [], style: undefined };
+
 export interface StyleComposer {
   /** Write the union of composed classes + inline style props to the public box. */
   apply(input: ComposerInput): void;
@@ -90,7 +93,7 @@ export const createStyleComposer = (element: HTMLElement): StyleComposer => {
     clearFlash,
     recycle() {
       clearFlash();
-      apply({ classes: [], style: undefined });
+      apply(UNSTYLED);
     },
   };
 };
