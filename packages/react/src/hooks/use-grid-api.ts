@@ -135,40 +135,22 @@ const stableKey = (value: unknown): string | undefined => {
   }
 };
 
+const CHANNEL_OPTIONS = [
+  ...CONTROLLED_OPTIONS,
+  ...LATEST_REF_OPTIONS,
+  ...READ_ONCE_OPTIONS,
+] as const;
+
 /** Splits the §7.6 channel options off the createGrid options. */
 const splitOptions = <TRow>(options: UseGridApiOptions<TRow>) => {
-  const {
-    gridKey,
-    enabled,
-    density,
-    look,
-    selectionPolicy,
-    interaction,
-    clock,
-    announcer,
-    getTestId,
-    portalContainer,
-    requestScheduler,
-    blockCache,
-    deferUntilSized,
-    ...gridOptions
-  } = options;
-  void gridKey;
-  void enabled;
-  const channel: GridOptionValues<TRow> = {
-    density,
-    look,
-    selectionPolicy,
-    interaction,
-    clock,
-    announcer,
-    getTestId,
-    portalContainer,
-    requestScheduler,
-    blockCache,
-    deferUntilSized,
-  };
-  return { gridOptions, channel };
+  const gridOptions = { ...options };
+  const channel: Record<string, unknown> = {};
+  for (const name of CHANNEL_OPTIONS) {
+    channel[name] = options[name];
+    // The core reads these two as well, when the grid is made.
+    if (name !== "requestScheduler" && name !== "blockCache") delete gridOptions[name];
+  }
+  return { gridOptions, channel: channel as GridOptionValues<TRow> };
 };
 
 const viewStateKey = <TRow>({ viewState }: UseGridApiOptions<TRow>): string =>

@@ -47,6 +47,7 @@ import {
 } from "../hooks/use-grid-selector";
 import { NOT_DEFERRED } from "../store/snapshot-source";
 import { readMessage } from "../i18n/read-message";
+import { coalescePerFrame } from "../interactions/delegated-events";
 import { createLiveRegion, frameAnnouncerClock } from "../interactions/announcer";
 import {
   createDebouncedAnnouncer,
@@ -240,13 +241,9 @@ const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactE
     const detach = host.attach(
       createDomGeometryProvider(() => rootRef.current, rowMap, scrollX.set),
     );
-    let frame: number | undefined;
+    const notify = coalescePerFrame<void>(host.notifyLayout);
     const schedule = (): void => {
-      if (frame !== undefined || host.listenerCount() === 0) return;
-      frame = requestAnimationFrame(() => {
-        frame = undefined;
-        host.notifyLayout();
-      });
+      if (host.listenerCount() > 0) notify();
     };
     const root = rootRef.current;
     const resize =
@@ -258,7 +255,7 @@ const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactE
     const unsubscribe = api.subscribe(schedule);
     host.notifyLayout();
     return () => {
-      if (frame !== undefined) cancelAnimationFrame(frame);
+      notify.cancel();
       resize?.disconnect();
       root?.removeEventListener("scroll", schedule, { capture: true });
       unsubscribe();

@@ -18,9 +18,9 @@ import type { CustomRendererRegistry } from "../../types/react-column-overlay";
 import { PinnedColumnPane } from "../pinned-column-pane";
 import {
   createHostCellWriter,
+  mainSliceOf,
   renderPaneCells,
-  stripTemplateOf,
-  type RowPane,
+  rowTemplatesOf,
   type StripTemplate,
 } from "./row-cells";
 
@@ -170,33 +170,17 @@ const VirtualRowImpl = ({
 
   // Visible-first (§4.2): a row may mount a slice of the main window (`columnWindow` narrower than
   // the context's window); BodyRows widens it in a later non-urgent commit.
-  const [windowFirst, windowLast] = columnWindow;
-  const sliceFrom = Math.max(0, windowFirst - layoutColumns.mainFirstIndex);
-  const sliceTo = windowLast - layoutColumns.mainFirstIndex + 1;
-  const isSlice = sliceFrom > 0 || sliceTo < layoutColumns.main.length;
-  const mainColumns = isSlice ? layoutColumns.main.slice(sliceFrom, sliceTo) : layoutColumns.main;
-  const mainFirst = layoutColumns.mainFirstIndex + sliceFrom;
+  const [mainColumns, mainFirst] = mainSliceOf(layoutColumns, columnWindow);
 
   // Runs right after the effect above on mount (and whenever that one re-runs).
   // Cells React created for a new column window / layout: fill their text, apply the state.
   useLayoutEffect(() => {
     const [start, main, end] = ref.current!.children;
-    const pane = (
-      side: "start" | "main" | "end",
-      element: Element,
-      columns: typeof mainColumns,
-    ): RowPane => ({
-      side,
-      element,
-      template:
-        side === "main" || textPanes[side]
-          ? stripTemplateOf(ctx, side, columns, mainFirst, height)
-          : undefined,
-    });
+    const templates = rowTemplatesOf(ctx, columnWindow, height);
     writerRef.current?.sync({ widths: ctx.widths, height }, [
-      pane("start", start!, layoutColumns.start),
-      pane("main", main!.firstElementChild!, mainColumns),
-      pane("end", end!, layoutColumns.end),
+      { side: "start", element: start!, template: templates.start },
+      { side: "main", element: main!.firstElementChild!, template: templates.main },
+      { side: "end", element: end!, template: templates.end },
     ]);
     composerRef.current?.refreshCells();
   }, [api, rowId, height, columnLayoutVersion, columnWindow, ctx, tree]);

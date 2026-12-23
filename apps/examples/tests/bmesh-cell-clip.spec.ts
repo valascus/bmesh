@@ -12,7 +12,20 @@ import type { ClipPage } from "./fixtures/cell-clip";
 declare global {
   interface Window {
     clip: ClipPage;
+    firstRows?: FirstRows;
   }
+}
+
+/** The first rows, as `watchFirstRows` saw them. */
+interface FirstRows {
+  /** Styles read from a cell of a row by the commit that brought the rows. */
+  readonly reads: number;
+  /** Cells whose answer changed after they were in the document. */
+  readonly rewritten: number;
+  /** Columns with a cell without a clip, just before the first paint. */
+  readonly fitting: readonly string[];
+  /** `ClipPage.escaping()` at the same moment. */
+  readonly escaping: readonly string[];
 }
 
 const SHORT = "short";
@@ -310,6 +323,176 @@ test("T-CF-04 a rule for odd rows that is there from the start", async ({ page }
   await open(page, { red: "start", text: "medium text" });
   expect(await escapingAfter(page, "() => {}")).toEqual([]);
 });
+
+/** Before the page loads: adds `css`, and fills `window.firstRows` before the first rows are painted. */
+const watchFirstRows = (page: Page, css: string) =>
+  page.addInitScript((source) => {
+    const inRow = (element: Element) => element.closest(".bmesh-viewport [data-bmesh-row-id]");
+    let reads = 0;
+    let rewritten = 0;
+    const original = window.getComputedStyle;
+    window.getComputedStyle = (element, pseudo) => {
+      if (inRow(element)) reads += 1;
+      return original.call(window, element, pseudo);
+    };
+    // At once, and not when the document is parsed: the rows may be there by then (Firefox).
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(source);
+    document.adoptedStyleSheets = [sheet];
+    const writes = new MutationObserver((records) => {
+      rewritten += records.filter((record) => inRow(record.target as Element)).length;
+    });
+    writes.observe(document, { subtree: true, attributeFilter: ["data-bmesh-fits"] });
+    const rows = new MutationObserver(() => {
+      const cell = document.querySelector(".bmesh-viewport [data-bmesh-row-id] .bmesh-cell");
+      if (cell === null) return;
+      rows.disconnect();
+      const readsInCommit = reads;
+      // Younger than the observer of the grid, so it is called after it: after the layout of the
+      // frame that brings the rows, and before its paint.
+      new ResizeObserver(([entry], observer) => {
+        if (entry!.contentRect.width === 0) return; // hidden
+        observer.disconnect();
+        const fitting = document.querySelectorAll<HTMLElement>(
+          ".bmesh-viewport [data-bmesh-row-id] .bmesh-cell[data-bmesh-fits]",
+        );
+        window.firstRows = {
+          reads: readsInCommit,
+          rewritten,
+          fitting: [...new Set([...fitting].map((each) => each.dataset.bmeshColumnId!))].sort(),
+          escaping: window.clip.escaping(),
+        };
+      }).observe(cell);
+    });
+    rows.observe(document, { subtree: true, childList: true });
+  }, css);
+const firstRowsOf = async (page: Page): Promise<FirstRows> =>
+  (await page.waitForFunction(() => window.firstRows)).jsonValue() as Promise<FirstRows>;
+const ALL_COLUMNS = ["center", "end", "gap1", "gap2", "gap3", "pinned", "start"];
+
+/** Rules that are there from the start and match the cells of real rows only, not the probe cells. */
+const REAL_ROW_RULES: Readonly<Record<string, string>> = {
+  "font size": `.bmesh-row-positioner ${START} { font-size: 24px }`,
+  padding: `[data-bmesh-row-id] ${START} { padding-inline: 30px }`,
+  "generated content": `.bmesh-row-positioner ${START}::before { content: "and more text " }`,
+};
+for (const [name, css] of Object.entries(REAL_ROW_RULES)) {
+  test(`T-CF-10 a rule for real rows only is seen before the first paint: ${name}`, async ({
+    page,
+  }) => {
+    await watchFirstRows(page, css);
+    await open(page, { red: "start", text: "medium text" });
+    const others = ALL_COLUMNS.filter((id) => id !== "start");
+    expect((await firstRowsOf(page)).fitting).toEqual(others);
+    expect(await escapingAfter(page, "() => {}")).toEqual([]);
+    await expect(fitting(page, "start")).toHaveCount(0);
+  });
+}
+
+test("T-CF-11 the first rows come in with the answer: nothing is read from them or written again", async ({
+  page,
+}) => {
+  await watchFirstRows(page, "");
+  await open(page, { red: "start", text: "medium text" });
+  expect(await firstRowsOf(page)).toEqual({
+    reads: 0,
+    rewritten: 0,
+    fitting: ALL_COLUMNS,
+    escaping: [],
+  });
+});
+
+const HIDE = '() => { document.getElementById("app").style.display = "none"; }';
+const SHOW = '() => { document.getElementById("app").style.display = "flex"; }';
+const LATE_FONT = `async () => {
+  const face = new FontFace("LateFont", 'local("Arial"), local("Liberation Sans"), local("DejaVu Sans")', { sizeAdjust: "250%" });
+  document.fonts.add(await face.load());
+}`;
+interface BeforeRows {
+  readonly css?: string;
+  readonly query?: Record<string, string>;
+  /** Runs while the first rows are on their way. */
+  readonly act?: string;
+  /** Runs when they are in the document. */
+  readonly after?: string;
+  /** The line is higher than the row: every cell clips. */
+  readonly tall?: boolean;
+}
+/** What may happen between the first commit and the first rows, and after they were answered. */
+const BEFORE_ROWS: Readonly<Record<string, BeforeRows>> = {
+  nothing: {},
+  "StrictMode mounts twice": { query: { strict: "1" } },
+  "right to left": { query: { dir: "rtl" } },
+  "cells that React owns": { query: { mixed: "1" } },
+  "a rule for the first cell of a pane": { css: ".bmesh-cell:first-child { font-size: 20px }" },
+  "a rule for a column type": {
+    css: '.bmesh-cell[data-bmesh-column-type="string"] { font-size: 20px }',
+  },
+  "a rule for the place of the main pane": {
+    css: ".bmesh-row > :nth-child(2) .bmesh-cell { font-size: 20px }",
+  },
+  "a class on a row": {
+    css: ".big { font-size: 40px }",
+    act: '(clip) => clip.api.highlight(["1"], "big")',
+  },
+  "a selected row": {
+    css: ".bmesh-row-selected .bmesh-cell { font-size: 20px }",
+    act: '(clip) => clip.api.selectRows(["1"], { replace: true })',
+  },
+  "a theme": { css: `[data-dark] ${START} { font-size: 20px }`, act: DARK },
+  "a density": {
+    act: '() => { document.getElementById("app").dataset.bmeshDensity = "comfortable"; }',
+  },
+  "a row height": { tall: true, act: "(clip) => clip.api.setViewport({ rowHeight: 14 })" },
+  "a column width": { act: '(clip) => clip.api.setColumnWidth("start", 45)' },
+  "a pinned column": {
+    css: ".bmesh-pane-end .bmesh-cell { font-size: 20px }",
+    act: '(clip) => clip.api.setColumnPinning("start", "end")',
+  },
+  "an unpinned column": {
+    css: ".bmesh-row-main .bmesh-cell { font-size: 20px }",
+    act: '(clip) => clip.api.setColumnPinning("pinned", undefined)',
+  },
+  "another adapter": { act: `(clip) => clip.swapAdapter(${JSON.stringify(LONG)})` },
+  "a late font": { tall: true, act: LATE_FONT },
+  "a grid that is hidden while its rows come": { act: HIDE, after: SHOW },
+};
+for (const [name, { css = "", query = {}, act, after, tall }] of Object.entries(BEFORE_ROWS)) {
+  for (const [kind, realOnly] of [
+    ["", ""],
+    [", and a rule for real rows only", `.bmesh-row-positioner ${START} { font-size: 20px }`],
+  ] as const) {
+    test(`T-CF-13 no text of the first rows leaves its cell: ${name}${kind}`, async ({ page }) => {
+      await watchFirstRows(page, css + realOnly);
+      const params = new URLSearchParams({
+        red: "start",
+        text: "medium text",
+        hold: "1",
+        ...query,
+      });
+      await page.goto(`/tests/fixtures/cell-clip.html?${params.toString()}`);
+      // The header is there, and two frames later the probes have their sizes too.
+      await expect(page.locator('[role="columnheader"]').first()).toBeAttached();
+      await escapingAfter(page, "() => {}");
+      await expect(page.locator(".bmesh-viewport [data-bmesh-row-id]")).toHaveCount(0);
+      // In one go: the grid has no frame between the change and the answer.
+      await page.evaluate(async (source) => {
+        await (new Function("clip", `return (${source})(clip)`) as (clip: ClipPage) => unknown)(
+          window.clip,
+        );
+        window.clip.release();
+      }, act ?? "() => {}");
+      await expect(page.locator(".bmesh-viewport [data-bmesh-row-id]").first()).toBeAttached();
+      if (after !== undefined) await escapingAfter(page, after);
+      const { escaping, fitting } = await firstRowsOf(page);
+      expect(escaping).toEqual([]);
+      // Not clipped for want of an answer: these are far narrower than their columns.
+      if (!tall) expect(fitting).toContain("gap1");
+      if (realOnly) expect(fitting).not.toContain("start");
+      expect(await page.evaluate(() => window.clip.escaping())).toEqual([]);
+    });
+  }
+}
 
 test("T-CF-05 a column that is pinned later is measured in its pane", async ({ page }) => {
   await open(page, { red: "start", text: "medium text" });
