@@ -372,6 +372,8 @@ test("T-CP-22 an act that takes its own button away keeps the focus, in Firefox 
   await expect(button("No filters")).toBeFocused();
 
   await press(/^Group$/);
+  // The popover takes the focus a frame after it opens; an Enter before that would be taken from us.
+  await expect(button("Close")).toBeFocused();
   await press("Group by Region");
   await expect(button("Stop grouping by Region")).toBeVisible();
   await expect(button("Group by Owner")).toBeFocused();

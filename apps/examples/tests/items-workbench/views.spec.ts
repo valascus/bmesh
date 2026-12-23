@@ -141,7 +141,7 @@ test("T-PX-37 R-PRO-37: the page goes into a text and comes back from it", async
   await expect(header(page, "status", "bank")).toHaveAttribute("aria-sort", "ascending");
   await expect(header(page, "status", "ledger")).toHaveAttribute("aria-sort", "none");
   await expect(paneOf(page, "ledger").locator(".iw-chips")).toContainText("Status: Exempted");
-  await expect.poll(async () => (await rows(page, "bank").first().boundingBox())!.height).toBe(28);
+  await expect.poll(async () => (await rows(page, "bank").first().boundingBox())?.height).toBe(28);
   expect(await readText(page)).toBe(text);
   await expect(views(page)).toHaveText("View: Shared view");
 });

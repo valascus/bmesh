@@ -28,7 +28,7 @@ Nothing was published yet and nobody uses bmesh: what is built here is the first
 
 **The first rule of this grid:** it never refreshes, reads or moves anything without a reason that can be named. A design is judged by that first, then by speed.
 
-1. Commit on the work branch. Push, open a pull request or publish only when the owner asks.
+1. Commit on the work branch. Work branches may be pushed to the private repository as a backup. Pull requests, merging into main and publishing need the owner's yes.
 2. Any single command that may run longer than 10 minutes needs the owner's yes first.
 3. When a finding would change a decision (section 8), stop and ask the owner.
 4. A deviation from this plan gets a number and a line in this file, with its reason. Never a silent one.
@@ -69,7 +69,7 @@ bunx vitest run --shard=n/3 --maxWorkers=2            # n = 1..3, side by side
 BMESH_BROWSER_PORT=4732n bunx playwright test --shard=n/4 --workers=2 --output=test-results/sn   # n = 1..4
 ```
 
-Adapt the number of parts to the computer. The full suites run once per landing, not per worker. Format only the files you changed (`bunx oxfmt <files>`).
+Adapt the number of parts to the computer. Measure sizes with the Bun version that CI pins (1.5.0): 1.4.0 gives up to 0.9% more, which is over the limits. The full suites run once per landing, not per worker. Format only the files you changed (`bunx oxfmt <files>`).
 
 **Random tests.** Run new seeds for what the landing touches; a seed that fails becomes a fixed test.
 
@@ -202,13 +202,15 @@ T-ED-28 (exact decimals to 10 places, dates without a time zone) exists for cell
 | 18  | The install test uses every entry of every package                                                                                                                                                                                                                                                                                                             | S    | done                                                               |
 | 19  | Peer ranges instead of `*`                                                                                                                                                                                                                                                                                                                                     | S    | done                                                               |
 | 20  | ADRs that say what is no longer so: 0003, 0007, 0008, 0013 need a note, 0028 the limits of section 4                                                                                                                                                                                                                                                           | S    | no                                                                 |
-| 21  | Safari is promised and untested: add a WebKit project, or take the promise back                                                                                                                                                                                                                                                                                | M    | **yes**                                                            |
+| 21  | Safari: **decided**, no tests for it and no promise. Checked: no page names it                                                                                                                                                                                                                                                                                 | M    | done                                                               |
 | 22  | The check for fixed English covers every package now. Two known faults are on its allow-list: "Yes" and "No" in `editing/src/cell/cell-values.ts` (use `grid.yes` and `grid.no`), and the refused drop of a column that `header.tsx` announces                                                                                                                 | S    | no                                                                 |
 | 23  | Run a dependency audit (`exceljs` brings old packages), the release gate as a whole, the docs build with its links                                                                                                                                                                                                                                             | S    | no                                                                 |
 
 **Not proven yet about what is done:** no workflow has run on GitHub since the change (the number of parts is an estimate, and a job for the theme pictures uploads new ones without failing the run); the real `npm publish` with trusted publishing; the install test on Linux and macOS. `docs/RELEASING.md` has the reason for each version range.
 
 ### 5.5 Faults that are known and open
+
+The owner wants these fixed before the rest of 5.4 (2026-12-23).
 
 | What                                                                                                                                                                                                                                                                | How to see it                                                                                    |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -298,9 +300,8 @@ Other labels in comments (`D-`, `E-`, `R-`, `OD-`, `DV-` with a number) come fro
 
 ## 11. Questions for the owner
 
-1. Safari: test it, or do not promise it?
-2. The result of a bulk action (`patches`, `failures`, `clearSelection`): build it, or take it out?
-3. The new looks of the themes: accept them when the pictures are made again?
+1. The result of a bulk action (`patches`, `failures`, `clearSelection`): build it, or take it out?
+2. The new looks of the themes: accept them when the pictures are made again?
 
 ## 12. What demanding users and servers ask of it
 
