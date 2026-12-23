@@ -54,6 +54,7 @@
 @media (forced-colors: none) {
   :where(:root) {
     --bmesh-color-muted: color-mix(in srgb, GrayText 85%, CanvasText);
+    --bmesh-editing-pending-color: color-mix(in srgb, GrayText 85%, CanvasText);
   }
 }
 
