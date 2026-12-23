@@ -6,7 +6,7 @@
 > grouping, sums or cursor pages, and has no limit on the length of a URL. See the
 > [Adapters](../../apps/docs/src/content/docs/adapters.md) page.
 
-Adapters are written against the bare `Adapter` contract in `@bmesh/core`, with an **optional `@bmesh/adapter-kit`** that supplies the repetitive plumbing (capability defaulting, `AbortSignal` wiring, HTTP-error→`GridError` mapping, group-tree→`GroupRow` reconstruction, aggregation re-keying, pagination helpers, `createCallbackAdapter`) and **re-exports the capability-gated contract suite from `@bmesh/adapter-kit/testing`**. The shipped concrete adapters — `@bmesh/adapter-rest` and `@bmesh/adapter-devextreme-datasource-loader` — are built *on* the kit, which proves the third-party path. This ADR also settles two contract changes the adapters force: a viewport-independent **`ExportRequest`** and a split between **logical-row `totalCount` and top-level `groupCount`**.
+Adapters are written against the bare `Adapter` contract in `@bmesh/core`, with an **optional `@bmesh/adapter-kit`** that supplies the repetitive plumbing (capability defaulting, `AbortSignal` wiring, HTTP-error→`GridError` mapping, group-tree→`GroupRow` reconstruction, aggregation re-keying, pagination helpers, `createCallbackAdapter`) and **re-exports the capability-gated contract suite from `@bmesh/adapter-kit/testing`**. The shipped concrete adapters — `@bmesh/adapter-rest` and `@bmesh/adapter-devextreme-datasource-loader` — are built _on_ the kit, which proves the third-party path. This ADR also settles two contract changes the adapters force: a viewport-independent **`ExportRequest`** and a split between **logical-row `totalCount` and top-level `groupCount`**.
 
 This is the adapter-authoring analogue of the headless-core + optional-batteries principle: the grid is usable against the raw contract, with an optional kit that makes authoring ergonomic.
 
@@ -19,7 +19,7 @@ This is the adapter-authoring analogue of the headless-core + optional-batteries
 
 ## Capability-gated contract suite
 
-The shared suite (`packages/core/src/testing/adapter-contract.ts`) runs each block only when the adapter declares the capability — filtering only when `filtering.enabled`, sorting only when `sorting.enabled`, multi-sort only when `sorting.multi`, grouping/aggregation only when declared, cursor only for a cursor adapter — and drops the unconditional `filtering.enabled` assertion. The InMemory *engine* already gates these; the gap was the *suite* asserting them unconditionally. A reusable Hono fixture server over `contractRows` backs both the contract test and the `apps/examples` demos.
+The shared suite (`packages/core/src/testing/adapter-contract.ts`) runs each block only when the adapter declares the capability — filtering only when `filtering.enabled`, sorting only when `sorting.enabled`, multi-sort only when `sorting.multi`, grouping/aggregation only when declared, cursor only for a cursor adapter — and drops the unconditional `filtering.enabled` assertion. The InMemory _engine_ already gates these; the gap was the _suite_ asserting them unconditionally. A reusable Hono fixture server over `contractRows` backs both the contract test and the `apps/examples` demos.
 
 ## ExportRequest
 
