@@ -36,6 +36,8 @@ interface Kind {
   readonly isShared?: boolean;
   readonly options?: Parameters<typeof mountHeld>[0];
 }
+/** A grid without any read-ahead is not what an app has: here it is one row (T-BC-51 is the other case). */
+const NO_COUNT = { count: "none", grid: { prefetchRows: 1 } } as const;
 const KINDS: readonly Kind[] = [
   { name: "polled", live: false },
   { name: "live", live: true },
@@ -45,17 +47,17 @@ const KINDS: readonly Kind[] = [
   { name: "live, a page is cut short", live: true, options: { cap: 7 } },
   { name: "polled, few blocks kept", live: false, options: { maxBlocks: 4 } },
   { name: "live, few blocks kept", live: true, options: { maxBlocks: 4 } },
-  { name: "polled, no count", live: false, options: { count: "none" } },
-  { name: "live, no count", live: true, options: { count: "none" } },
+  { name: "polled, no count", live: false, options: NO_COUNT },
+  { name: "live, no count", live: true, options: NO_COUNT },
   { name: "polled, about counted", live: false, options: { count: "approximate" } },
   { name: "live, about counted", live: true, options: { count: "approximate" } },
-  { name: "polled, by cursor", live: false, options: { pagination: "cursor", count: "none" } },
+  { name: "polled, by cursor", live: false, options: { ...NO_COUNT, pagination: "cursor" } },
   { name: "polled, with a colleague", live: false, isShared: true },
   {
     name: "polled, a colleague, no count",
     live: false,
     isShared: true,
-    options: { count: "none", maxPageSize: 5 },
+    options: { ...NO_COUNT, maxPageSize: 5 },
   },
 ];
 
@@ -303,7 +305,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
 };
 
 /** Each found a fault once. */
-const FIXED: readonly (readonly [seed: number, kind: string])[] = [
+const FIXED: readonly (readonly [seed: number, kind: string, readsAhead?: false])[] = [
   // A row that was saved before the filter changed was taken out of rows that were read after that.
   [1_500_122, "polled"],
   [1_500_122, "polled, pages of one block"],
@@ -313,10 +315,10 @@ const FIXED: readonly (readonly [seed: number, kind: string])[] = [
   [800_053, "live, about counted"],
   // The answer of a save moved a row that was not loaded.
   [1_500_124, "live"],
-  [1_500_124, "live, no count"],
+  [1_500_124, "live, no count", false],
   // A row that was not loaded moved in, and the block behind it was cut one row too far.
   [3_100_057, "live, pages of one block"],
-  [3_100_073, "live, no count"],
+  [3_100_073, "live, no count", false],
   [3_200_019, "live"],
   [3_600_055, "polled, a page is cut short"],
   [5_000_208, "live, about counted"],
@@ -325,12 +327,27 @@ const FIXED: readonly (readonly [seed: number, kind: string])[] = [
   [5_000_269, "live, about counted"],
   // The rows on screen were out of date, and were not read again as long as a held row was in view.
   [6_300_207, "live, about counted"],
+  // Two held rows changed places at the top of the screen.
+  [40_100_054, "polled, about counted"],
+  // A colleague moved a row in above, while nothing was held (INV-24).
+  [3_800_062, "live, no count", false],
+  [3_900_087, "live, no count", false],
+  [3_900_157, "live, no count", false],
+  [8_000_056, "live, no count", false],
+  // Rows that were held at the end of a list that could not go on.
+  [5_000_137, "live, no count"],
+  [6_300_188, "live, no count"],
+  [7_100_136, "live, no count"],
+  [7_200_256, "live, no count"],
 ];
 
 describe("T-ED-35 a saved row and the rows around it, against a server of its own", () => {
-  for (const [seed, name] of ONE ? [] : FIXED) {
+  for (const [seed, name, readsAhead] of ONE ? [] : FIXED) {
     it(`stays right (seed ${seed}, ${name})`, async () => {
-      expect(await run(seed, KINDS.find((kind) => kind.name === name)!)).toEqual([]);
+      const kind = KINDS.find((each) => each.name === name)!;
+      // As it was found.
+      const grid = readsAhead === false ? { grid: { prefetchRows: 0 } } : {};
+      expect(await run(seed, { ...kind, options: { ...kind.options, ...grid } })).toEqual([]);
     });
   }
   for (const kind of KINDS.filter(({ name }) => KIND === undefined || name === KIND)) {
