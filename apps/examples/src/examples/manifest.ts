@@ -19,6 +19,7 @@ import { NestedGridsExample } from "./nested-grids";
 import { PerfMemoryExample } from "./perf-memory";
 import { PerfFinanceSplitExample, PerfFinanceSplitGroupedExample } from "./perf-finance-split";
 import { FinanceExample } from "./finance";
+import { SavedViewsExample } from "./saved-views";
 import { SearchExample } from "./search";
 import { SelectAllExample } from "./select-all";
 import { SharedSchedulerExample } from "./shared-scheduler";
@@ -68,6 +69,13 @@ export const examples: ExampleManifest = [
     summary: "Quick search, a filter slot and a server-computed column, with a request count.",
     usesBatteries: true,
     component: SearchExample,
+  },
+  {
+    id: "saved-views",
+    title: "Saved views",
+    summary: "Save, apply and compare named views; a reload opens the view on screen.",
+    usesBatteries: true,
+    component: SavedViewsExample,
   },
   {
     id: "child-rows",

@@ -151,10 +151,7 @@ describe("T-VS-14 a view that the page remembers", () => {
 
   it("two tabs: the one that only looks writes nothing, of two that change the last one wins", async () => {
     // A tab has a storage object of its own.
-    const [mine, other] = [
-      createLocalStorageViewStorage(KEY),
-      createLocalStorageViewStorage(KEY),
-    ];
+    const [mine, other] = [createLocalStorageViewStorage(KEY), createLocalStorageViewStorage(KEY)];
     const looking = render(<Page storage={mine} adapter={makeAdapter()} />);
     other.save(saved());
     looking.unmount();
@@ -216,29 +213,42 @@ describe("T-VS-14 a view that the page remembers", () => {
     expect(storage.load()).toEqual({ layout: "stack" });
   });
 
-  it("server rendering: nothing is read, and the page hydrates without a mismatch of its own", async () => {
-    const storage = createLocalStorageViewStorage(KEY);
-    localStorage.setItem(KEY, encodeViewState(saved()));
+  /** Renders on a "server", hydrates, and returns what React could not match. */
+  const hydrate = async (storage: ViewStorage<ViewState>): Promise<readonly string[]> => {
     const onServer = vi.spyOn(globalThis, "window", "get").mockReturnValue(undefined as never);
-    expect(storage.load()).toBeUndefined();
     const html = renderToString(<Page storage={storage} adapter={makeAdapter()} />);
     onServer.mockRestore();
-    expect(orders).toEqual(["id,amount"]);
     const root = document.createElement("div");
     root.innerHTML = html;
     document.body.append(root);
-    const mismatches: unknown[] = [];
+    const mismatches: string[] = [];
     const adapter = makeAdapter();
     let app!: ReturnType<typeof hydrateRoot>;
     await act(async () => {
       app = hydrateRoot(root, <Page storage={storage} adapter={adapter} />, {
-        onRecoverableError: (error) => mismatches.push(error),
+        onRecoverableError: (error) => mismatches.push(String(error)),
       });
     });
     expect(adapter.asked).toHaveBeenCalledTimes(1);
-    expect(orders.at(-1)).toBe("amount,id");
-    console.log("MISMATCHES", mismatches.length);
     act(() => app.unmount());
     root.remove();
+    return mismatches;
+  };
+
+  it("server rendering: nothing is read or written there, and the browser opens the stored view", async () => {
+    const storage = createLocalStorageViewStorage(KEY);
+    expect(await hydrate(storage)).toEqual([]);
+    expect(orders[0]).toBe("id,amount");
+
+    // The server cannot know the view: React makes the grid again in the browser, with one request.
+    localStorage.setItem(KEY, encodeViewState(saved()));
+    orders = [];
+    expect(await hydrate(storage)).toHaveLength(1);
+    expect([orders[0], orders.at(-1)]).toEqual(["id,amount", "amount,id"]);
+
+    // A storage that the server can read too (a cookie) has no such step.
+    orders = [];
+    expect(await hydrate({ load: () => saved(), save() {} })).toEqual([]);
+    expect(new Set(orders)).toEqual(new Set(["amount,id"]));
   });
 });

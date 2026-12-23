@@ -14,10 +14,7 @@ import { err, gridError, ok } from "../adapter/errors";
 import type { NormalizedColumn } from "../grid/column-overlay";
 import type { GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
-import {
-  reduceQueryState,
-  type LastGoodSnapshot,
-} from "../grid/grid-state-machine";
+import { reduceQueryState, type LastGoodSnapshot } from "../grid/grid-state-machine";
 import { createHighlightStore } from "../grid/highlights";
 import { definedProps } from "../grid/internal/defined-props";
 import type { GridEventChannels } from "../grid/internal/events";

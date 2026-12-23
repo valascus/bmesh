@@ -444,7 +444,10 @@ describe("T-VS-06 what the grid cannot have is reported", () => {
 
   it("levels that the adapter cannot group by, and a locked column that a view hides", async () => {
     const columnDefs = schema.map((c) => (c.id === "name" ? { ...c, lockVisible: true } : c));
-    const h = await setup({ columnDefs, capabilities: { grouping: { enabled: true, maxDepth: 1 } } });
+    const h = await setup({
+      columnDefs,
+      capabilities: { grouping: { enabled: true, maxDepth: 1 } },
+    });
     const { dropped } = applied(
       h,
       changed(h, {
@@ -660,7 +663,10 @@ describe("T-VS-15 views of another version (E-103)", () => {
       cyclic,
       thrower,
     ]) {
-      expect(h.grid.applyViewState(raw)).toMatchObject({ ok: false, error: { kind: "validation" } });
+      expect(h.grid.applyViewState(raw)).toMatchObject({
+        ok: false,
+        error: { kind: "validation" },
+      });
     }
     expect(h.grid.getViewState()).toBe(start);
     expect(h.seen.publications).toBe(0);
@@ -690,7 +696,10 @@ describe("T-VS-17 the baseline is `applied` (E-169)", () => {
       { version: 1, filters: { amount: { op: "eq", value: "30" }, gone: { op: "isNull" } } },
       { version: 1, expansionDefaults: ["expanded", "expanded"], groupBy: [{ columnId: "state" }] },
       { version: 1, expansionDefaults: ["expanded"] },
-      { version: 1, filters: { name: { op: "contains", value: "" }, amount: { op: "in", values: [] } } },
+      {
+        version: 1,
+        filters: { name: { op: "contains", value: "" }, amount: { op: "in", values: [] } },
+      },
       { version: 1, density: { rowHeight: 40, headerHeight: 36, groupRowHeight: 40 } },
       { version: 1, density: { rowHeight: 32 } },
       { version: 1, computedColumns: [twice], sort: [{ columnId: "twice", direction: "asc" }] },

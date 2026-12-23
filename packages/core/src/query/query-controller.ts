@@ -255,15 +255,10 @@ export const createQueryController = <TRow>(
     const viewQuery = viewFacets({ ...facets, filter });
     // Without a query surface the query is what it is given.
     const resolved: AdapterResult<ResolvedQuery<TRow>> =
-      surface?.resolve(
-        viewQuery,
-        state!,
-        committedState?.viewQuery,
-        {
-          hidden: columns.columnsState().hidden,
-          ...target,
-        },
-      ) ?? ok({ viewQuery });
+      surface?.resolve(viewQuery, state!, committedState?.viewQuery, {
+        hidden: columns.columnsState().hidden,
+        ...target,
+      }) ?? ok({ viewQuery });
     return resolved.ok
       ? ok({ programmaticFilter, columnFilters, warnings, surface: state, ...resolved.value })
       : resolved;

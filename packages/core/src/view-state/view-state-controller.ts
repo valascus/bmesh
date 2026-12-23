@@ -186,7 +186,10 @@ const createViewStateController = <TRow>(
           pinned: pick(pinned, isKnown),
         },
         sort: sort.map(({ field, direction }) => ({ columnId: idOf(field), direction })),
-        groupBy: groupBy.map(({ field, ...direction }) => ({ columnId: idOf(field), ...direction })),
+        groupBy: groupBy.map(({ field, ...direction }) => ({
+          columnId: idOf(field),
+          ...direction,
+        })),
         filters: { ...query.columnFilters() },
       },
       {
@@ -342,9 +345,7 @@ const createViewStateController = <TRow>(
     const filterSlots = fitSlots(wanted.filterSlots ?? {}, dropped);
     if (dropped.length > 0 && options?.onUnknownRef === "error") {
       const refs = dropped.map((d) => `${d.facet}:${d.ref}`).join(", ");
-      return fail(
-        err(gridError("validation", `View state references unknown columns (${refs}).`)),
-      );
+      return fail(err(gridError("validation", `View state references unknown columns (${refs}).`)));
     }
 
     const { columns: layout, sort, groupBy, filters } = resolved.state;

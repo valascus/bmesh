@@ -63,10 +63,7 @@ export const reduceQueryState = <TRow>(
   }
   const previousViewQueryKey = state.viewQueryKey;
   if (event.kind === "invalidate") {
-    return withLastGood(
-      { kind: "refreshing", viewQueryKey: previousViewQueryKey },
-      event.lastGood,
-    );
+    return withLastGood({ kind: "refreshing", viewQueryKey: previousViewQueryKey }, event.lastGood);
   }
   const { viewQueryKey } = event;
   const isSameQuery = viewQueryKey === previousViewQueryKey;

@@ -262,6 +262,7 @@
     "isFieldBackedColumn",
     "isOperatorValidForColumnType",
     "isSelectionRequest",
+    "measureText",
     "mergeLastChange",
     "migrateGridState",
     "normalizeColumnFilterModel",

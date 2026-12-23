@@ -132,10 +132,10 @@ const createQuerySurface = <TRow>(
   let spec: SearchSpec | undefined;
 
   // ─── Computed columns ─────────────────────────────────────────────────────────
-  const merge = ({
-    columns,
-    capabilities,
-  }: Adapter<TRow>, wanted = catalogue): AdapterResult<readonly ColumnDef<TRow>[]> => {
+  const merge = (
+    { columns, capabilities }: Adapter<TRow>,
+    wanted = catalogue,
+  ): AdapterResult<readonly ColumnDef<TRow>[]> => {
     if (wanted === undefined) return ok(columns);
     if (wanted.length > 0 && capabilities.computedColumns !== true) {
       return invalid("This adapter does not support computed columns.");
@@ -415,7 +415,13 @@ const createQuerySurface = <TRow>(
         else passing.delete(name);
         const { [name]: previous, ...others } = surfaceState().slots;
         const [before, key] = [canonicalFilterKey(previous), canonicalFilterKey(filter)];
-        if (key.ok && before.ok && before.value === key.value && kept === inViews(name) && !isDestroyed()) {
+        if (
+          key.ok &&
+          before.ok &&
+          before.value === key.value &&
+          kept === inViews(name) &&
+          !isDestroyed()
+        ) {
           return ok(undefined);
         }
         const slots = filter === undefined ? others : { ...others, [name]: filter };

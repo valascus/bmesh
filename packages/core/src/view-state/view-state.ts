@@ -572,7 +572,10 @@ export const viewStateToPatch = <TRow>(
   }
   if (changed.has("groupBy")) {
     patch.groupBy = view.groupBy.map(
-      ({ columnId, ...direction }): GroupClause<TRow> => ({ field: fieldOf(columnId), ...direction }),
+      ({ columnId, ...direction }): GroupClause<TRow> => ({
+        field: fieldOf(columnId),
+        ...direction,
+      }),
     );
   }
   if (changed.has("groupBy") || changed.has("expansionDefaults")) {
