@@ -279,6 +279,19 @@ describe("the draft rows", () => {
     expect(said()).toBe("1 item created");
   });
 
+  it("T-CR-08 the focus stays where the user put it, also on nothing", async () => {
+    const t = await mount();
+    add(t, 2);
+    type(0, "name", "Rent");
+    act(() => void t.session.create());
+    await act(async () => (document.activeElement as HTMLElement).blur());
+    expect(document.activeElement).toBe(document.body);
+    await act(() => t.creates[0]!.answer(t.creates[0]!.store()));
+    await t.settled();
+    expect(rows()).toHaveLength(1);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("T-CR-09, T-CR-10 errors are on their fields, and the first has the focus", async () => {
     const t = await mount();
     add(t, 2);

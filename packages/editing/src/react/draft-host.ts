@@ -156,6 +156,14 @@ export const createBandHost = <TRow>(
   const onFocus = (): void => queueMicrotask(explain);
   element.addEventListener("focusin", onFocus);
   element.addEventListener("focusout", onFocus);
+  /** The user went elsewhere, perhaps to nothing: only a field that was taken away is replaced. */
+  const onLeave = (event: Event): void => {
+    const field = event.target as Element;
+    queueMicrotask(() => {
+      if (field.isConnected && !element.contains(doc.activeElement)) last = undefined;
+    });
+  };
+  element.addEventListener("focusout", onLeave);
   doc.defaultView!.addEventListener("scroll", onFocus, true);
   const waiting = new Map<Element, () => void>();
   const near =
@@ -228,6 +236,7 @@ export const createBandHost = <TRow>(
       doc.defaultView?.removeEventListener("scroll", onFocus, true);
       element.removeEventListener("focusin", onFocus);
       element.removeEventListener("focusout", onFocus);
+      element.removeEventListener("focusout", onLeave);
       grid.removeEventListener("scroll", onScroll, true);
       element.removeEventListener("copy", onCopy);
       resize?.disconnect();

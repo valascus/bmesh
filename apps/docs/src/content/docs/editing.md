@@ -1,13 +1,13 @@
 ---
 title: Editing
-summary: Edit a cell in place and save it, plus paste parsing, cell normalisers, validators and the draft store.
+summary: Edit a cell in place and save it, create items in rows above the list, and paste them from a sheet.
 group: features
 order: 20
 ---
 
 `@bmesh/editing` is an opt-in package: a grid that does not import it does not grow. Its core has no
-DOM and depends on `@bmesh/core` only; `@bmesh/editing/react` draws the editors. Creating items (the
-Draft Band) and editing whole rows are not shipped yet.
+DOM and depends on `@bmesh/core` only; `@bmesh/editing/react` draws the editors. Editing whole rows is
+not shipped yet.
 
 ## Edit a cell
 
@@ -233,6 +233,140 @@ user saves does not:
 - An `EditSessionEvent` is a text to announce, or a cell that gets the focus back.
 - `onCellEdit` is an `OnCellEdit`; it gets a `CellCommitRequest`.
 
+## Create items
+
+New items stand in rows between the header and the list, one field per column. The user types them or pastes
+them from a sheet, and saves them together. The `create-items` example runs this against a server that can be
+slow, refuse items, or never answer.
+
+```tsx
+import { keepOnTop } from "@bmesh/core";
+import { createDraftStore } from "@bmesh/editing";
+import { DraftBand, useDraftSession } from "@bmesh/editing/react";
+import "@bmesh/editing/styles.css";
+
+const [drafts] = useState(() =>
+  createDraftStore<Payment>({ empty: () => ({ side: "bank", payee: null, amount: null }) }),
+);
+const [options] = useState(() => ({ keepOnTop: keepOnTop() }));
+const api = useGridApi({ adapter, getRowId, ...options });
+const session = useDraftSession<Payment>({
+  api,
+  source: drafts,
+  onCreate: async ({ drafts, signal }) => {
+    const answer = await postPayments(drafts, signal);
+    return { created: answer.rows, errors: answer.errors };
+  },
+  editors: { due: { kind: "date" }, payee: { maxLength: 120 } },
+  confirmDiscard: (ids) => askTheUser(`Discard ${ids.length} items?`),
+});
+
+<button onClick={() => session.addDraft()}>New item</button>
+<button onClick={() => session.create()}>Create</button>
+<BMesh api={api} aria-label="Payments" overlay={<DraftBand session={session} />} />;
+```
+
+**Make the store once, outside of the grid.** It has what the user typed. The text that is not a value yet, the
+errors and a request on its way belong to it as well, so a grid that is made anew goes on where the last one
+was, and nothing is sent twice. A `DraftSession` from `useDraftSession` (`UseDraftSessionOptions`) or
+`createDraftSession` (`CreateDraftSessionOptions`) belongs to one grid.
+
+### Which columns
+
+The column definition says it: `creatable: { required: true }` for a value that an item needs, `creatable: false`
+for one that the server makes, and `creatable: { fixedBy: "…" }` for one that the app has set (put its value into
+`empty`). Without `creatable` a column can be filled in when it has a `field` and its type has an editor. Those
+that cannot be filled in show the value that the draft began with, or what `renderReadOnly` of `DraftBandProps`
+returns. The editors are those of the cells: `editors` takes the same `CellEditorSpec`, and `renderEditor` of the
+column overlay works here too (`setField` writes a sibling field; `commit` and `cancel` do nothing).
+
+A required column that the view hides shows while there are items. The view does not change: no
+`columnsChange`, nothing in `getViewState()`. Hiding it meanwhile returns a `validation` error.
+`session.getView().forcedColumns` names them, for a sentence such as "Payee is shown while you create items".
+
+### Keys
+
+|                                      |                                                                        |
+| ------------------------------------ | ---------------------------------------------------------------------- |
+| Tab, Shift+Tab                       | The next or previous field, on to the next item, and then the grid.    |
+| Enter                                | The same column of the next item. In a list it keeps its own meaning.  |
+| Ctrl+Enter, Cmd+Enter                | Creates the items.                                                     |
+| Escape                               | Puts the field back to what it was; pressed again it goes to the grid. |
+| Alt+Shift+Enter, Alt+Shift+Backspace | Duplicates, or removes, the item. Two buttons in its row do the same.  |
+
+### Create
+
+`session.create()` checks every item that is not empty. An item that has only what `empty` or the seed of
+`addDraft(seed)` gave it is empty. It returns a `CreateOutcome`:
+
+- `empty`: there was nothing to create. `busy`: a create is running.
+- `invalid`: `invalidCount` items have errors, nothing was sent, and the focus is on the first error. From then
+  on the errors follow what is typed. An error of a column that is not on screen stands below its item.
+- `created`: `createdIds`, and in `hiddenByQuery` how many of them the search and the filters hide (undefined when
+  the adapter has no `matches`, or the grid no `keepOnTop`).
+- `partial`: the same, and `failed` items are still there with their errors.
+- `error`: every item is still there.
+
+`onCreate` (`OnCreate`) gets a `CreateRequest` and returns a `CreateResult`: the rows as the server has them, and one
+error for each item that was not created, with the `field` it is about when there is one. **Name every item that
+was refused.** When fewer rows come back than items are left, nobody can tell which were created: then all of them
+stay and say so.
+
+**When the answer is late, or never comes.** While a request is on its way its items cannot be changed; others
+can be added. After `createTimeout` (30 seconds; 0 or `Infinity` for never) it is given up. Its items can be
+changed again and say that they may have been created. The same goes for an error of any kind but `validation`,
+`forbidden`, `auth` and `not-found`. When the answer comes after all, what it created leaves the drafts and shows
+in the list; an item that was changed since stays, and says that it was created without the last changes. Each
+item has a `key` that stays the same when it is sent again: **let the server remember it**, and an item is never
+created twice.
+
+Created rows show on top of the list, with the class of `CREATED_CLASS`, until the next sort, filter, search,
+params, `groupBy` or refresh; see [below](#rows-on-top). In a grouped view, or without the `keepOnTop` option, the
+grid is refreshed once instead. Nothing else asks for rows, so without live patches the count and the totals have
+the new items after the next refresh. With `deferredLive()` the server's own patch about a created row counts as a
+change that waits.
+
+### Paste
+
+The text of a sheet goes from the field that has the focus over the columns to the right and the items below, and
+adds items for the rest, all in one step. A single value goes in where the caret is. `session.paste(target, text)`
+returns a `PasteOutcome`, and a screen reader hears it: how many rows, and what was left out.
+
+- At most 500 rows, and never more items than the store may have (`truncated`).
+- Columns that cannot be filled in are passed over (`skippedColumns`); cells past the last one are dropped
+  (`droppedCells`).
+- A cell that is no valid value keeps its text, with an error. A text that is too long is not cut.
+- Amounts and dates are read in the locale of the grid. What a bmesh grid copied is read as it was written
+  (`copied`).
+
+### Without React
+
+`session.getView()` is a `DraftView` (the items, and each `DraftColumn`), `getRow(id)` a `DraftRow` and
+`getCell(id, columnId)` a `DraftCell`. `subscribe`, `subscribeRow` and `subscribeCell` tell of each: typed text
+tells its own cell and nothing else. `setText` takes typed text and `setValue` an exact value. A
+`DraftSessionEvent` from `onEvent` is a text to announce, a field that gets the focus, or `created` with the rows and
+`isLate`. Call `attach()` while the drafts are on screen.
+
+### Rows on top
+
+`keepOnTop()` of `@bmesh/core` is a grid option of its own (`KeepOnTopModel`); it adds the methods of
+`KeepOnTopApi`:
+
+```ts
+const grid = createGrid({ adapter, getRowId, keepOnTop: keepOnTop() });
+grid.keepOnTop([createdRow, "id-of-a-loaded-row"]);
+grid.getKeepOnTopIds();
+grid.releaseKeepOnTop();
+```
+
+The rows stand above the list, the newest first, at most 500. They are ordinary rows: they can be selected,
+edited and copied, and live changes and deletes reach them. Each shows once, because its own place in the list is
+left out. While that place was not read yet, `aria-rowcount` is -1: nobody knows whether the server's count has
+the row already. A refresh lets the rows go when its first rows land; one that fails keeps them.
+
+`snapshot.drafts` (`DraftsState`) has the number of items that are being created and the columns that show for
+them.
+
 ## The headless parts
 
 ```ts
@@ -338,7 +472,7 @@ store.applyPaste(result, { startDraftId }); // one commit, one notification
 ```
 
 A `DraftStore` offers `add`, `get`, `list` (a `Draft` is `{ id, row }`), `duplicate`, `remove`,
-`discard`, `subscribe`, `subscribeRow`, `setField`, `restoreRow`, `isEmpty`, `validateRow`,
+`removeAll`, `discard`, `subscribe`, `subscribeRow`, `setField`, `restoreRow`, `isEmpty`, `validateRow`,
 `validateAll`, `getErrors` and `applyPaste`. `duplicate` and `insert` return `""` when refused.
 
 `applyPaste(result, { startDraftId })` writes a `PasteGridResult` from the given draft, overwriting the

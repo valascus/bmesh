@@ -68,6 +68,9 @@ const plusLeft = useGridLayout((layout) => layout.body.x + layout.pinnedStartWid
 const rect = geometryOf(api).getColumnRect("amount"); // position a floating "+" button
 ```
 
+`useColumnLayout(api)` gives the columns as they are drawn: the panes, and the widths with the room that amounts
+need. Use it for rows of your own that have to line up with the columns.
+
 ## useGridApi option classes
 
 `UseGridApiOptions` sorts every option into one class:
