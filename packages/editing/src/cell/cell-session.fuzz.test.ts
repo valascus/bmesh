@@ -1433,7 +1433,9 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
 };
 
 /** Seeds beyond the usual ones that found a bug once. */
-const FOUND = [12260, 18539, 22816, 701325, 712367];
+const FOUND = [
+  12260, 18539, 22816, 701325, 712367, 805472, 809241, 811037, 820365, 826772, 835694, 852789,
+];
 
 // `saveTimeout`; promises, frames and `setImmediate` are real.
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
