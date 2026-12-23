@@ -95,6 +95,12 @@ export const encodePathKey = (path: GroupPath): PathKey => {
   return key as PathKey;
 };
 
+/** The key of a group row. */
+export const pathKeyOf = (group: {
+  readonly path: readonly { readonly field: unknown; readonly key: unknown }[];
+}): PathKey =>
+  encodePathKey(group.path.map((part) => ({ field: String(part.field), value: part.key })));
+
 /**
  * Decodes a {@link PathKey} back into its group path (master plan §7.2). Round trip:
  * `decodePathKey(encodePathKey(p))` equals `p` (`NaN` stays `NaN`, `-0` stays `-0`, dates compare by

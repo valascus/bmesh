@@ -21,14 +21,16 @@ import type { AdapterResult } from "../adapter/errors";
 import { err, gridError, ok } from "../adapter/errors";
 import type { AggregationClause, ComputedColumnRequest, Query, Range } from "../adapter/query";
 import type { FetchReason } from "../diagnostics/fetch-reason";
-import { encodePathKey } from "../group-tree/path-key";
+import { pathKeyOf } from "../group-tree/path-key";
 import type { AggregateValue } from "../aggregates/aggregates";
 import { isFieldBackedColumn, type ColumnDef } from "../columns/column-def";
 import { validateAggregations } from "../grid/group-validation";
 import { valueOrThrow } from "../grid/grid-config-error";
 import { definedProps } from "../grid/internal/defined-props";
+import { createOptionLock } from "../grid/internal/option-lock";
 import { createTaskScope } from "../grid/internal/task-scope";
 import { deepValueEquals } from "../grid/state-codec";
+import { lifecycleErr } from "../lifecycle/lifecycle";
 import { namesField } from "../live/names-field";
 import type { LivePatch } from "../live/patch";
 import { canonicalQueryKey } from "../query/canonical-key";
@@ -69,7 +71,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
 
   let spec: TotalsSpec | undefined;
   let clauses: readonly AggregationClause<TRow>[] = [];
-  let controlled = false;
+  const refusal = createOptionLock("totals", "it");
   let state: TotalsState = {
     status: "idle",
     columns: [],
@@ -192,7 +194,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
         dataType: type,
         expression: source!.expression,
       })) as ComputedColumnRequest[];
-    return used.length > 0 ? used.sort((a, b) => (a.id < b.id ? -1 : 1)) : undefined;
+    return used.length > 0 ? used : undefined;
   };
   const readQuery = (): typeof wanted => {
     if (!supports(clauses)) return undefined;
@@ -216,8 +218,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     return rows.every((row) => {
       if (row.kind === "data") return locate(row.rowId).at(-1)?.block.state === "ready";
       if (row.kind !== "group") return true;
-      const path = row.group.path.map(({ field, key }) => ({ field, value: key }));
-      return tree?.listOf(encodePathKey(path))?.state === "ready";
+      return tree?.listOf(pathKeyOf(row.group))?.state === "ready";
     });
   };
   const judge = (isOwed = false): void => {
@@ -481,14 +482,11 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
   Object.assign(api, {
     setTotals(next, byOption = false) {
       if (api.status === "destroyed") {
-        return err(gridError("lifecycle", "Grid has been destroyed."));
+        return lifecycleErr(api.status);
       }
-      controlled ||= byOption;
+      const refused = refusal(byOption);
       if (deepValueEquals(next, spec)) return ok(undefined);
-      if (controlled && !byOption) {
-        const message = '"totals" is controlled by the useGridApi option; change it there.';
-        return err({ ...gridError("validation", message), code: "controlled-option" });
-      }
+      if (refused) return refused;
       const made = clausesOf(next, ctx.schema());
       if (!made.ok) return made;
       const showsSubtotals = query.isGrouped() && ctx.isLive();
