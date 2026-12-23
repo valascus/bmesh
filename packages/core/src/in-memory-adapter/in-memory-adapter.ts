@@ -33,7 +33,6 @@ import { groupKeyId, groupRows, type GroupChildren, type GroupRow } from "../gro
 import type { Patch, PatchObserver } from "../live/patch";
 import { decodeCursor, encodeCursor, type CursorPayload } from "./cursor";
 import { structuralSteps } from "../live/structural-steps";
-import { sameItems } from "../grid/internal/equality";
 import { changedCells } from "./diff-rows";
 import { exportCsv } from "./export-csv";
 import { validateAggregations, validateGroupBy } from "../grid/group-validation";
@@ -321,9 +320,8 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
         : last;
     // Grouped views are not patched row by row.
     const isFlat = !last || (query !== undefined && !query.groupBy?.length);
-    const byId = (rows: readonly TRow[]) => new Map(rows.map((row) => [this.#getRowId(row), row]));
     const previous = isFlat ? this.#rowsOf(query) : [];
-    const previousById = byId(previous);
+    const previousById = new Map(previous.map((row) => [this.#getRowId(row), row]));
     const before = this.#sourceOf(query).rows;
     this.#rows = [...nextRows];
     this.#dataVersion++;
@@ -345,19 +343,20 @@ export class InMemoryAdapter<TRow> implements Adapter<TRow> {
     else this.#view.steps.push(...steps);
     const { columns, rows } = this.#sourceOf(query);
     const patches = [...changedCells(previousById, next, columns, this.#getRowId), ...steps];
-    const push = (list: readonly Patch<TRow>[]): void => {
-      for (const observer of this.#observers) observer.onPatches?.(list, last);
-    };
-    if (patches.length > 0) push(patches);
-    if (steps.length === 0 && next !== rows) {
-      // What this view does not show, for a grid with another one: new values of the other rows, and
-      // an empty push when rows came, went or moved.
-      const others = rows.filter((row) => !previousById.has(this.#getRowId(row)));
-      const isMoved = !sameItems(before.map(this.#getRowId), rows.map(this.#getRowId));
-      const cells = isMoved ? [] : changedCells(byId(before), others, columns, this.#getRowId);
-      if (isMoved || cells.length > 0) push(cells);
+    const id = this.#getRowId;
+    // Rows that changed and that this view does not show, or that have another place in it: an empty
+    // push says so, for a grid that shows another view.
+    const isTold =
+      steps.length > 0 ||
+      (before.length === rows.length &&
+        rows.every((row, i) => {
+          const was = before[i]!;
+          return row === was || (previousById.has(id(row)) && id(row) === id(was));
+        }));
+    for (const observer of this.#observers) {
+      if (patches.length > 0) observer.onPatches?.(patches, last);
+      if (!isTold) observer.onPatches?.([], last);
     }
-
     return patches;
   }
 

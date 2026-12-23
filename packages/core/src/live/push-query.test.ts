@@ -142,12 +142,24 @@ describe("T-LV-55 a push about another query", () => {
       .rows.slice(0, 6)
       .map((r) => r.rowId);
 
-  it("tells the new value of a row that the other query does not show, without a request", async () => {
+  it("reads again for the new value of a row that the other query does not show", async () => {
     const g = await pair(false, few);
     g.tick(7);
     await g.clock.run(1_000);
     expect(g.grid.getCellValue("r3", "v")).toBe(7);
-    expect(g.requests()).toBe(g.before);
+  });
+
+  it("with the option nothing waits for a change that the filter of the grid hides", async () => {
+    const g = make((inner) => inner, { live: deferredLive() });
+    g.grid.setFilter(few);
+    await g.clock.run(1_000);
+    const before = g.requests();
+    g.tick(7);
+    g.inner.setData([{ id: "new", n: 5, v: 0 }, ...g.rows()]);
+    await g.clock.run(1_000);
+    expect(g.grid.getSnapshot().live).toMatchObject({ stale: false, pendingCount: 0 });
+    expect(g.requests()).toBe(before);
+    g.grid.destroy();
   });
 
   it("reads again when the value can change this view: its sort names the field", async () => {
