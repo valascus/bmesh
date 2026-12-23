@@ -2,6 +2,7 @@
  * Cursor pages are sequential: only the answer before a block brings the cursor it starts at. Flat
  * and grouped views reach a block of the window by the same walk (D-P3-21).
  */
+import { ascending } from "../grid/internal/equality";
 import type { AdapterCapabilities } from "../adapter/capabilities";
 import type { Range } from "../adapter/query";
 import type { BlockRun } from "./flights";
@@ -32,13 +33,13 @@ export const walkCursors = (
   isReady: (block: number) => boolean,
   canStart: (block: number) => boolean,
 ): CursorWalk => {
-  const blocks = [...wanted].sort((a, b) => a - b);
+  const blocks = ascending(wanted);
   const leading = leadingTo(blocks, isMissing, canStart);
   const from = leading[0];
   const reread =
     from !== undefined && isReady(from) ? { from, to: from + leading.length - 1 } : undefined;
   return {
-    blocks: [...new Set([...leading, ...blocks])].sort((a, b) => a - b),
+    blocks: ascending([...leading, ...blocks]),
     reread,
   };
 };

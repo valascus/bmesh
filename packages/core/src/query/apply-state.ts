@@ -23,7 +23,7 @@ import {
   aggregationClausesEqual,
   groupClausesEqual,
   sortClausesEqual,
-  stringArraysEqual,
+  sameItems,
 } from "../grid/internal/equality";
 import type {
   FetchScheduler,
@@ -291,7 +291,7 @@ export const createApplyState = <TRow>(
     if (groupTree.emitIfChanged(previousExpansion, "state") && !stateChangesViewQuery) {
       groupTree.changed();
     }
-    if (!stringArraysEqual(previousExpandedDetail, projection.expandedDetail())) {
+    if (!sameItems(previousExpandedDetail, projection.expandedDetail())) {
       projection.republish();
       events.detailExpansionChange.emit({
         expandedDetail: projection.expandedDetail(),

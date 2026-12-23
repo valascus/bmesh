@@ -7,6 +7,7 @@
  *
  * Sending, dropping and landing a request follow the rules of `flights.ts`, shared with flat views.
  */
+import { ascending } from "../grid/internal/equality";
 import type { GetRowsResponse } from "../adapter/adapter";
 import { err, gridError, ok, type GridError } from "../adapter/errors";
 import type { Range } from "../adapter/query";
@@ -428,7 +429,7 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
       const isMissing = (b: number): boolean =>
         isRequestable(tree.cache.stateOf(cacheKey(scope, b)), retry);
       const canStart = (b: number): boolean => b === 0 || cursors.has(blockId(scope, b));
-      let blocks: readonly number[] = pinned.sort((a, b) => a - b);
+      let blocks: readonly number[] = ascending(pinned);
       if (cursorMode) {
         const isReady = (b: number) => tree.cache.stateOf(cacheKey(scope, b)) === "ready";
         const walk = walkCursors(pinned, isMissing, isReady, canStart);

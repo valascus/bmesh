@@ -16,6 +16,7 @@
  * Requests and patches share one numbering (D-P3-23), a request from when it reached the adapter. A
  * value that waits is replaced by the one of a later answer, so the newest wins when it is applied.
  */
+import { changedFields } from "../grid/internal/equality";
 import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
 import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type { Range } from "../adapter/query";
@@ -67,13 +68,8 @@ type Applied = AdapterResult<{ readonly changedRowIds: readonly string[] }>;
 const isPositional = <TRow>(patch: LivePatch<TRow>): patch is StructuralPatch<TRow> =>
   patch.kind === "row-insert" || patch.kind === "row-delete" || patch.kind === "row-move";
 
-const sameRow = (a: unknown, b: unknown): boolean => {
-  const before = a as Record<string, unknown>;
-  const after = b as Record<string, unknown>;
-  return [...Object.keys(before), ...Object.keys(after)].every((field) =>
-    deepValueEquals(before[field], after[field]),
-  );
-};
+const sameRow = (a: unknown, b: unknown): boolean =>
+  changedFields(a, b, deepValueEquals).length === 0;
 
 /** What waits. */
 interface Waiting<TRow> {

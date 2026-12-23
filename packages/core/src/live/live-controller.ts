@@ -7,6 +7,7 @@
 import type { Query } from "../adapter/query";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchScheduler, GridContext, LiveController } from "../grid/internal/seams";
+import { changedFields } from "../grid/internal/equality";
 import { mergeLastChange } from "../grid/last-change";
 import type { LastChange, LivePatch, PatchObserver } from "./patch";
 import { reportContradictions } from "./patch-check";
@@ -108,9 +109,8 @@ export const createLiveController = <TRow>(
       });
       return;
     }
-    for (const field of Object.keys({ ...before, ...after })) {
-      // A row says which fields it changed; a cell patch is news, whatever it calls the old value.
-      if (!isCell && before[field] === after[field]) continue;
+    // A row says which fields it changed; a cell patch is news, whatever it calls the old value.
+    for (const field of isCell ? [patch.field as string] : changedFields(before, after)) {
       const key = lastChangeKey(rowId, field);
       const merged = mergeLastChange(lastChangeByCell.get(key), before[field], after[field]);
       if (merged === undefined) lastChangeByCell.delete(key);

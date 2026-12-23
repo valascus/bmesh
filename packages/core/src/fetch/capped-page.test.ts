@@ -1,4 +1,4 @@
-/** T-BC-36: a page that a server cuts short is completed with rows of the same moment. */
+/** T-BC-40: a page that a server cuts short is completed with rows of the same moment. */
 import { describe, expect, it } from "vitest";
 import { deferredLive } from "../live/deferred-live";
 import { firstStartable } from "./cursor-walk";
@@ -21,7 +21,7 @@ const change = {
   "a row goes": (g: G) => void (g.server.rows = g.server.rows.filter((r) => r.id !== "r3")),
 };
 
-describe("T-BC-36 the server changes between the two parts of a capped page, and tells nobody", () => {
+describe("T-BC-40 the server changes between the two parts of a capped page, and tells nobody", () => {
   for (const deferred of [false, true]) {
     for (const [name, apply] of Object.entries(change)) {
       it(`${name}, ${deferred ? "deferred" : "without the option"}: every row loads, once`, async () => {
@@ -101,7 +101,7 @@ describe("T-LV-52 deferred: a row comes and another one goes between the two par
   });
 });
 
-describe("T-BC-37 a cursor view that dropped the blocks above", () => {
+describe("T-BC-41 a cursor view that dropped the blocks above", () => {
   it("scrolling up asks for them, also when no piece of what is missing starts at a cursor", () => {
     // Pages have two blocks, so every other block has a cursor; 2 to 4 are missing.
     const hasCursor = (block: number): boolean => block % 2 === 0;

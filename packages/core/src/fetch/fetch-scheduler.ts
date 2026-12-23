@@ -14,6 +14,7 @@
  * diagnostics epoch was bumped (invalidate, refresh, query change, stop/destroy, adapter swap)
  * since it was requested. A later plan of the same key never makes an in-flight response stale.
  */
+import { ascending } from "../grid/internal/equality";
 import type { LivePatch } from "../live/patch";
 import { changesMatch, namesField } from "../live/names-field";
 import type { GetRowsResponse, GetRowsResult } from "../adapter/adapter";
@@ -129,7 +130,7 @@ export const planBlockRuns = (input: PlanBlockRunsInput): readonly BlockRun[] =>
   const { pinned, direction, blockCount, isMissing } = input;
   const max = Math.max(1, input.maxBlocksPerRequest);
   const prefetch = prefetchBlocksIn(pinned, direction, input.prefetchBlocks, blockCount);
-  const wanted = [...new Set([...pinned, ...prefetch])].sort((a, b) => a - b);
+  const wanted = ascending([...pinned, ...prefetch]);
   const needed = wanted.filter(isMissing);
   if (needed.length === 0) return [];
   const runs: { first: number; last: number }[] = [];
@@ -1046,7 +1047,7 @@ export const createFetchScheduler = <TRow>(
       });
     }
     const isMissing = (b: number): boolean => isRequestable(stateOf(b), retryPending);
-    let wanted = [...new Set([...pinned, ...retried])].sort((a, b) => a - b);
+    let wanted = ascending([...pinned, ...retried]);
     if (isCursor()) {
       const walk = walkCursors(wanted, isMissing, (b) => stateOf(b) === "ready", canStart);
       if (walk.reread) blockCache.markRangeStale(viewKey, "root", walk.reread.from, walk.reread.to);

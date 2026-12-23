@@ -18,7 +18,7 @@ import type { Block } from "../fetch/block-cache";
 import { err, gridError, ok } from "../adapter/errors";
 import type { GridApi } from "../grid/grid-api";
 import type { GridSnapshot } from "../grid/grid-snapshot";
-import { stringArraysEqual, uniqueStrings } from "../grid/internal/equality";
+import { sameItems, uniqueStrings } from "../grid/internal/equality";
 import type {
   ApiFragment,
   BlockCacheView,
@@ -135,16 +135,6 @@ interface EntryProjection<TRow> {
   metrics: RenderRowMetrics | undefined;
 }
 
-const sameRenderRows = <TRow>(
-  a: readonly RenderRow<TRow>[],
-  b: readonly RenderRow<TRow>[],
-): boolean => {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
-  return true;
-};
-
 /**
  * Keeps the previous snapshot's arrays (and the snapshot itself) when the projected window is
  * unchanged, so subscribers selecting `rows` see the same identity and React does not commit.
@@ -153,7 +143,7 @@ export const reuseProjection = <TRow>(
   snap: GridSnapshot<TRow>,
   next: GridSnapshot<TRow>,
 ): GridSnapshot<TRow> => {
-  if (!sameRenderRows(snap.rows, next.rows)) return next;
+  if (!sameItems(snap.rows, next.rows)) return next;
   const reused: GridSnapshot<TRow> = {
     ...next,
     rows: snap.rows,
@@ -517,7 +507,7 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     children?.published();
   };
   const emitDetailExpansionIfChanged = (previous: readonly string[], source: "api" | "state") => {
-    if (stringArraysEqual(previous, expandedDetail)) return;
+    if (sameItems(previous, expandedDetail)) return;
     ctx.events.detailExpansionChange.emit({
       expandedDetail,
       previousExpandedDetail: previous,
