@@ -51,7 +51,7 @@ import {
 } from "./cell-values";
 import type { EditChannel } from "./edit-channel";
 import type { HeldRows, Saved, Step } from "./held-rows";
-import { createRowLedger, type Disputed } from "./row-ledger";
+import { createRowLedger, valuesOf, type Disputed } from "./row-ledger";
 
 export interface CellCommitRequest<TRow> {
   readonly rowId: string;
@@ -1635,8 +1635,7 @@ export const createEditSession = <TRow>(
     patch: LivePatch<TRow>,
   ): { readonly flying: Flight; readonly field: string } | undefined => {
     if (patch.kind !== "cell-update" && patch.kind !== "row-update") return undefined;
-    const values: Partial<Record<string, unknown>> =
-      patch.kind === "cell-update" ? { [patch.field]: patch.value } : (patch.row as object);
+    const values = valuesOf(patch);
     for (const { flying, column, rules } of cellsOf(patch.rowId)) {
       const field = fieldOf(column);
       if (flying === undefined || field === undefined || !(field in values)) continue;

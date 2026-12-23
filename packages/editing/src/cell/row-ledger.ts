@@ -106,6 +106,12 @@ export interface RowLedger<TRow> {
 
 const NONE: Disputed = new Map();
 
+/** What a patch says of the fields of its row. */
+export const valuesOf = <TRow>(
+  patch: Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" | "row-insert" }>,
+): Fields =>
+  patch.kind === "cell-update" ? { [patch.field]: patch.value } : (patch.row as Fields);
+
 export const createRowLedger = <TRow>(
   api: Pick<GridApi<TRow>, "getRow" | "subscribeRow">,
   /** Two spellings of one value ("12.5", "12.50"). */
@@ -194,9 +200,7 @@ export const createRowLedger = <TRow>(
       const queued = waiting(patch.rowId);
       const row = api.getRow(patch.rowId) as Fields | undefined;
       if (said === undefined || row === undefined) return false;
-      const values: Fields =
-        patch.kind === "cell-update" ? { [patch.field]: patch.value } : (patch.row as Fields);
-      return Object.entries(values).every(([field, value]) => {
+      return Object.entries(valuesOf(patch)).every(([field, value]) => {
         if (field === own) return true;
         // What the session handed over may not have been heard: the grid was stopped.
         const next = queued?.get(field);
@@ -229,13 +233,11 @@ export const createRowLedger = <TRow>(
     patch(patch, isEcho) {
       if (patch.kind === "group-update" || patch.kind === "row-move") return NONE;
       const record = records.get(patch.rowId);
-      if (record === undefined) return NONE;
+      if (record === undefined || patch.kind === "row-delete") return NONE;
       const { said, told } = record;
-      if (patch.kind === "row-delete") return NONE;
       const at = tick();
       const doubts = new Map<string, unknown>();
-      const values: Fields =
-        patch.kind === "cell-update" ? { [patch.field]: patch.value } : (patch.row as Fields);
+      const values = valuesOf(patch);
       const before = latest(patch.rowId) as Fields | undefined;
       if (!isEcho) enqueue(patch.rowId, values, at, patch.kind);
       for (const [field, value] of Object.entries(values)) {
