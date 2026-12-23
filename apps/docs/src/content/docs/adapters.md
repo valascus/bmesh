@@ -155,6 +155,9 @@ const adapter = createDataSourceLoaderAdapter<Row>({
 });
 ```
 
+The adapter declares `sorting.nulls: "db-default"`: load options cannot say where nulls go. Declare `"last"` if your
+server puts them there. The sums over all rows (`totalSummary`) come with a flat and with a grouped answer.
+
 After `timeoutMs`, of the adapter or of the HTTP store, the answer is a `timeout` error with `retryable: true`.
 
 The config is a `DataSourceLoaderAdapterConfig`: `store`, `columns`, `capabilities` and `timeoutMs`. The HTTP
@@ -309,6 +312,7 @@ One mapping from an HTTP status to a `GridError` is used by the transport, `mapH
 | 400, 422      | `validation` | The server refused a value.                   |
 | 408, 429, 5xx | `network`    | A fault that may pass: `retryable` is `true`. |
 | other 4xx     | `adapter`    | The request is wrong.                         |
+| 200, no JSON  | `adapter`    | Another page answered, such as a login.       |
 
 The error has the `status`. With a body `{ error: { code, message } }` it has that `code`, and its `message` is what
 the user reads. A `validation` error without a `status` is of the adapter: it could not send the query.

@@ -51,8 +51,8 @@ const adapter = createDataSourceLoaderAdapter({
 
 - **Query → LoadOptions** (`translateQuery`): range → `skip`/`take`, sort →
   `{selector, desc}` descriptors, filter → the array DSL (`translateFilter`),
-  groupBy → collapsed `group` descriptors, aggregations → `groupSummary` (grouped)
-  or `totalSummary` (flat; the answer's `summary` becomes `aggregates`). `requireTotalCount` is always set; `requireGroupCount`
+  groupBy → collapsed `group` descriptors, aggregations → `totalSummary`, and
+  `groupSummary` too when grouped (the answer's `summary` becomes `aggregates`). `requireTotalCount` is always set; `requireGroupCount`
   only when grouped.
 - **Filter DSL** (`translateFilter`): produces binary `[selector, token, value]`,
   combinator arrays `[expr, "and"|"or", expr, ...]`, and unary negation

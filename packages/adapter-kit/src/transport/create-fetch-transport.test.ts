@@ -306,6 +306,17 @@ describe("T-AU-17 transport behaviour", () => {
     expect(!r.ok && r.error.kind).toBe("network");
   });
 
+  it("does not repeat an answer that is no JSON", async () => {
+    const execute = vi.fn(async () => ({
+      status: 200,
+      data: (await new Response("<html>Sign in</html>").json()) as unknown,
+    }));
+    const t = createFetchTransport({ execute, retry: { maxRetries: 2, baseDelayMs: 0 } });
+    const r = await t.send(mkReq());
+    expect(!r.ok && r.error).toMatchObject({ kind: "adapter", retryable: false });
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
   it("waits as long as Retry-After of a 429 says", async () => {
     vi.useFakeTimers();
     // `if (!response.ok) throw response`: the status and the headers are those of the server.

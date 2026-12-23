@@ -309,7 +309,12 @@ const loadAnswer = async (body: LoadBody): Promise<object> => {
     summary: valuesOf(aggregations),
     items: children?.kind === "groups" ? children.groups.map(itemOf) : null,
   });
-  return { data: answer.groups.map(itemOf), totalCount, groupCount };
+  return {
+    data: answer.groups.map(itemOf),
+    totalCount,
+    groupCount,
+    ...(body.totalSummary ? { summary: valuesOf(answer.aggregates) } : {}),
+  };
 };
 
 /** A query string has no types: the server reads each text as its field has it. */
@@ -445,8 +450,7 @@ const shown = async (adapter: Adapter<Row>, query: Query<Row>): Promise<unknown>
   if (!answer.ok) return { error: answer.error.kind, message: answer.error.message };
   const { value } = answer;
   const { totalCount: count, groupCount } = value;
-  // The sums over all rows beside groups have a test of their own.
-  const aggregates = value.kind === "flat" ? value.aggregates : undefined;
+  const { aggregates } = value;
   return JSON.parse(
     JSON.stringify({
       count,

@@ -31,8 +31,8 @@ const toSummaryDescriptor = <TRow>(clause: AggregationClause<TRow>): SummaryDesc
 /**
  * Translate a core {@link Query} into DevExtreme {@link LoadOptions}: range →
  * skip/take, sort → `{selector, desc}` descriptors, filter → the array DSL,
- * groupBy → collapsed `group` descriptors, and aggregations → `groupSummary`
- * (when grouped) or `totalSummary` (when flat). `requireTotalCount` is always set;
+ * groupBy → collapsed `group` descriptors, and aggregations → `totalSummary`,
+ * and `groupSummary` when grouped. `requireTotalCount` is always set;
  * `requireGroupCount` only when grouped. This adapter is offset-oriented, so a
  * cursor range is resolved into a `{ skip, take }` window via the kit's opaque
  * offset-cursor codec (a `next` page starts at the decoded offset; a `prev` page
@@ -97,11 +97,9 @@ export const translateQuery = <TRow>(query: Query<TRow>): LoadOptions => {
 
   if (query.aggregations?.length) {
     const summaries = query.aggregations.map(toSummaryDescriptor);
-    if (grouped) {
-      options.groupSummary = summaries;
-    } else {
-      options.totalSummary = summaries;
-    }
+    // The sums over all rows come beside those of the groups.
+    options.totalSummary = summaries;
+    if (grouped) options.groupSummary = summaries;
   }
 
   return options;
