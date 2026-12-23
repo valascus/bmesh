@@ -1,6 +1,8 @@
 export { BMeshColumnHeaderControls } from "./column-header-controls";
 export { BMeshColumnFilterControl } from "./column-filter-control";
 export { BMeshColumnMenu, columnMenuMessageFallbacks } from "./column-menu";
+export { BMeshColumnInsert } from "./column-insert";
+export { BMeshColumnChooser } from "./column-chooser";
 export { BMeshContextMenu } from "./context-menu";
 export { BMeshConfirmDialog } from "./confirm-dialog";
 export { BMeshBulkToolbar } from "./bulk-toolbar";
@@ -12,6 +14,8 @@ export { BMeshExportMenu, exportMenuMessageFallbacks } from "./exports/export-me
 export type { BMeshColumnHeaderControlsProps } from "./column-header-controls";
 export type { BMeshColumnFilterControlProps } from "./column-filter-control";
 export type { BMeshColumnMenuProps } from "./column-menu";
+export type { BMeshColumnInsertProps } from "./column-insert";
+export type { BMeshColumnChooserProps } from "./column-chooser";
 export type { BMeshContextMenuProps } from "./context-menu";
 export type { BMeshConfirmDialogProps } from "./confirm-dialog";
 export type { BMeshBulkToolbarProps } from "./bulk-toolbar";

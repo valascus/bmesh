@@ -1,14 +1,8 @@
-import { Sel } from "@bmesh/core";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createGrid, InMemoryAdapter, type ColumnDef, type GridApi } from "@bmesh/core";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ColumnHeaderSlotContext } from "@bmesh/react";
-import type {
-  AdapterResult,
-  GridApi,
-  GridSnapshot,
-  GridState,
-  NormalizedColumn,
-} from "@bmesh/core";
+import { BMeshColumnInsert } from "./column-insert";
 import { BMeshColumnMenu } from "./column-menu";
 
 interface Row {
@@ -17,67 +11,36 @@ interface Row {
   status: string;
 }
 
-afterEach(() => cleanup());
-
-const ok: AdapterResult<void> = { ok: true, value: undefined };
-
-const column = (id: keyof Row): NormalizedColumn<Row> => ({
-  kind: "schema",
-  id,
-  copyable: true,
-  column: { id, field: id, type: id === "amount" ? "number" : "string" },
+afterEach(() => {
+  cleanup();
+  for (const grid of grids.splice(0)) grid.destroy();
 });
 
-const amountColumn = column("amount");
+const columns: ColumnDef<Row>[] = [
+  { id: "id", field: "id", type: "string", header: "ID", system: true },
+  { id: "amount", field: "amount", type: "number", header: "Amount" },
+  { id: "status", field: "status", type: "string", header: "Status", lockVisible: true },
+];
+const grids: GridApi<Row>[] = [];
 
-const snapshot: GridSnapshot<Row> = {
-  queryState: { kind: "idle" },
-  rows: [{ kind: "data", rowId: "r1", row: { id: "r1", amount: 1, status: "open" } }],
-  rowsStartIndex: 0,
-  rowIdByIndex: ["r1"],
-  pinnedTop: [],
-  pinnedBottom: [],
-  viewport: {
-    scrollTop: 0,
-    scrollLeft: 0,
-    containerHeight: 200,
-    containerWidth: 400,
-    rowHeight: 32,
-  },
-  columnLayout: {
-    visibleStart: [],
-    visibleMain: [amountColumn, column("status")],
-    visibleEnd: [],
-    hidden: [],
-    widths: { amount: 120, status: 120 },
-    totalWidth: 240,
-  },
-  highlights: new Map(),
-  selection: Sel.fromIds([]),
-  focusedCell: { rowId: "r1", columnId: "amount" },
+const makeApi = (): GridApi<Row> => {
+  const getRowId = (row: Row) => row.id;
+  const adapter = new InMemoryAdapter<Row>({
+    rows: [{ id: "r1", amount: 1, status: "open" }],
+    columns,
+    getRowId,
+  });
+  const api = createGrid<Row>({ adapter, getRowId });
+  grids.push(api);
+  return api;
 };
-
-const state: GridState<Row> = {
-  version: 3,
-  columns: { order: ["amount", "status"], widths: {}, hidden: [], pinned: {} },
-  sort: [{ field: "amount", direction: "asc" }],
-  expandedGroups: [],
-  expandedDetail: [],
-  selection: Sel.serialize(Sel.fromIds([])),
-};
-
-const makeApi = (): GridApi<Row> =>
-  ({
-    getSnapshot: vi.fn(() => snapshot),
-    getState: vi.fn(() => state),
-    setColumnVisibility: vi.fn(() => ok),
-    focusCell: vi.fn(() => ok),
-  }) as unknown as GridApi<Row>;
+const columnOf = (api: GridApi<Row>, id: string) =>
+  api.getNormalizedColumns().find((column) => column.id === id)!;
 
 const makeContext = (
   overrides: Partial<ColumnHeaderSlotContext<Row>> = {},
 ): ColumnHeaderSlotContext<Row> => {
-  const api = makeApi();
+  const api = overrides.api ?? makeApi();
   const actions = {
     cycleSort: vi.fn(),
     setSort: vi.fn(),
@@ -88,18 +51,14 @@ const makeContext = (
     pinStart: vi.fn(),
     pinEnd: vi.fn(),
     unpin: vi.fn(),
-    hide: vi.fn(() => {
-      const result = api.setColumnVisibility("amount", false);
-      if (result.ok) api.focusCell("r1", "status");
-      return result;
-    }),
+    hide: vi.fn(),
     setWidth: vi.fn(),
     autosize: vi.fn(),
   };
   return {
     api,
-    snapshot,
-    column: amountColumn,
+    snapshot: api.getSnapshot(),
+    column: columnOf(api, "amount"),
     label: "Amount",
     sortDirection: "asc",
     sortIndex: 1,
@@ -194,14 +153,93 @@ describe("BMeshColumnMenu", () => {
     ).toBe("true");
   });
 
-  it("routes hide through the React column action helper so focus moves", () => {
+  it("hides the column and moves the focused cell to its neighbour", async () => {
     const context = makeContext();
+    const { api } = context;
+    api.start();
+    await waitFor(() => expect(api.getLoadedRowIds()).toEqual(["r1"]));
+    api.focusCell("r1", "amount", true);
 
     render(<BMeshColumnMenu context={context} defaultOpen />);
     fireEvent.click(screen.getByRole("menuitem", { name: "Hide column" }));
 
-    expect(context.actions.hide).toHaveBeenCalled();
-    expect(context.api.setColumnVisibility).toHaveBeenCalledWith("amount", false);
-    expect(context.api.focusCell).toHaveBeenCalledWith("r1", "status");
+    expect(api.getState().columns.hidden).toEqual(["amount"]);
+    expect(api.getSnapshot().focusedCell).toEqual({ rowId: "r1", columnId: "status" });
+  });
+
+  it("T-CP-13 one click on Wider is one step of 20 px, and the menu stays open", () => {
+    const context = makeContext();
+    const setColumnWidth = vi.spyOn(context.api, "setColumnWidth");
+    render(<BMeshColumnMenu context={context} defaultOpen />);
+    const wider = screen.getByRole("menuitem", { name: "Wider" });
+    fireEvent.pointerDown(wider);
+    fireEvent.mouseDown(wider);
+    fireEvent.pointerUp(wider);
+    fireEvent.mouseUp(wider);
+    fireEvent.click(wider);
+    expect(setColumnWidth.mock.calls).toEqual([["amount", 140]]);
+    expect(screen.getByRole("menuitem", { name: "Narrower" })).toBeTruthy();
+  });
+
+  it("T-CP-13 Narrower is disabled at the limit", () => {
+    render(<BMeshColumnMenu context={makeContext()} width={{ min: 120 }} defaultOpen />);
+    expect(screen.getByRole("menuitem", { name: "Narrower" }).getAttribute("aria-disabled")).toBe(
+      "true",
+    );
+    expect(screen.getByRole("menuitem", { name: "Wider" }).getAttribute("aria-disabled")).not.toBe(
+      "true",
+    );
+  });
+
+  it("T-CP-14 moves, and is disabled at the ends", () => {
+    const context = makeContext();
+    render(<BMeshColumnMenu context={context} defaultOpen />);
+    expect(screen.getByRole("menuitem", { name: "Move left" }).getAttribute("aria-disabled")).toBe(
+      "true",
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move right" }));
+    expect(context.api.getState().columns.order).toEqual(["id", "status", "amount"]);
+  });
+
+  it("T-QS-11 says that a lockVisible column is always shown", () => {
+    const api = makeApi();
+    const context = makeContext({ api, column: columnOf(api, "status"), label: "Status" });
+    render(<BMeshColumnMenu context={context} defaultOpen />);
+    expect(
+      screen
+        .getByRole("menuitem", { name: "Hide column (always shown)" })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
+  });
+
+  it("T-VS-08 a system column has no menu and no +", () => {
+    const api = makeApi();
+    const context = makeContext({ api, column: columnOf(api, "id"), label: "ID" });
+    render(
+      <>
+        <BMeshColumnMenu context={context} />
+        <BMeshColumnInsert context={context} />
+      </>,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("BMeshColumnInsert", () => {
+  it("T-QS-11 lists the hidden columns, or says that all are shown", async () => {
+    const api = makeApi();
+    const context = makeContext({ api, column: columnOf(api, "status"), label: "Status" });
+    render(<BMeshColumnInsert context={context} />);
+    const button = screen.getByRole("button", { name: "Add a column after Status" });
+    fireEvent.click(button);
+    expect(await screen.findByRole("menuitem", { name: "All columns are shown." })).toBeTruthy();
+    fireEvent.click(button);
+    api.setColumnVisibility("amount", false);
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Amount" }));
+    expect(api.getState().columns).toMatchObject({
+      order: ["id", "status", "amount"],
+      hidden: [],
+    });
   });
 });
