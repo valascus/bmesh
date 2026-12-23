@@ -88,6 +88,7 @@ export const computeColumnLayout = <TRow>(
   const visibleMain: NormalizedColumn<TRow>[] = [];
   const visibleEnd: NormalizedColumn<TRow>[] = [];
   const hidden: NormalizedColumn<TRow>[] = [];
+  let totalWidth = 0;
 
   // Order: respect state.order for ids present in it; append unknown normalized columns at the end.
   for (const id of new Set([...(state?.order ?? []), ...byId.keys()])) {
@@ -97,16 +98,12 @@ export const computeColumnLayout = <TRow>(
       hidden.push(col);
       continue;
     }
+    totalWidth += widths[id]!;
     const pin = statePinned[id] ?? ownLayout(col, "pinned");
     const pane = pin === "start" ? visibleStart : pin === "end" ? visibleEnd : visibleMain;
     // The checkboxes come first, whatever the order says (R-PRO-20).
     if (col.overlay?.type === "selection") pane.unshift(col);
     else pane.push(col);
-  }
-
-  let totalWidth = 0;
-  for (const col of [...visibleStart, ...visibleMain, ...visibleEnd]) {
-    totalWidth += widths[col.id] ?? defaults.defaultWidth;
   }
 
   return { visibleStart, visibleMain, visibleEnd, hidden, widths, totalWidth };

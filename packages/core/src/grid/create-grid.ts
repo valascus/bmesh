@@ -51,7 +51,7 @@ import {
   invalidateQueryState,
   startQueryState,
 } from "../store/grid-store";
-import { validateAggregations, validateGroupBy } from "./group-validation";
+import { validateGrouping } from "./group-validation";
 import { computeRenderRowMetrics } from "./render-row";
 import type { ViewportState } from "./viewport";
 import {
@@ -129,10 +129,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     store,
   }));
 
-  valueOrThrow(validateGroupBy(initialState?.groupBy, ctx.schema(), capabilities.grouping));
-  valueOrThrow(
-    validateAggregations(initialState?.aggregations, ctx.schema(), capabilities.aggregations),
-  );
+  valueOrThrow(validateGrouping(initialState, ctx.schema(), capabilities));
 
   const queryTasks = createTaskScope(scheduler);
   const fetchTasks = createTaskScope(scheduler);
@@ -564,18 +561,8 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       const nextSchema = schemaOf(next);
       // Validate the current view state against the new schema before touching anything, so an
       // incompatible adapter leaves the grid exactly as it was (D-4).
-      const groupValidation = validateGroupBy(
-        committed.groupBy,
-        nextSchema,
-        nextCapabilities.grouping,
-      );
-      if (!groupValidation.ok) return groupValidation;
-      const aggValidation = validateAggregations(
-        committed.aggregations,
-        nextSchema,
-        nextCapabilities.aggregations,
-      );
-      if (!aggValidation.ok) return aggValidation;
+      const grouping = validateGrouping(committed, nextSchema, nextCapabilities);
+      if (!grouping.ok) return grouping;
       const renormalized = columns.normalizeFor(nextSchema);
       if (!renormalized.ok) return renormalized;
       const nextNormalized = renormalized.value;

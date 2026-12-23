@@ -6,7 +6,7 @@
  *   channel (`grid-options.ts`) to core's `densityOf(api)`. The prop is the only writer while the
  *   option is controlled; the core setters then return `validation` / `controlled-option`.
  * - `useRootDensityLook(api, rootRef)`: subscribes to the density host and writes the Root
- *   attributes and, once a density was set, `--bmesh-row-height` / `--bmesh-header-height` /
+ *   attributes, from the first frame on, and, once a density was set, `--bmesh-row-height` / `--bmesh-header-height` /
  *   `--bmesh-group-row-height` (the theme defaults stay in force until then).
  */
 import { useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
@@ -70,8 +70,7 @@ export const useRootDensityLook = <TRow>(
   }, [rootRef, density]);
 
   return {
-    // Until a look is set the theme keeps its own look (no attributes, no behavioural change).
-    ...(host.isLookExplicit() ? rootLookAttributes(look) : {}),
+    ...rootLookAttributes(look),
     ...(density.explicit ? { "data-density": String(density.rowHeight) } : {}),
   };
 };

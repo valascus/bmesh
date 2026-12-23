@@ -1,7 +1,7 @@
 /** Column references of a grid state (phase v2-01 §1 `query/state-refs.ts`). Pure. */
 import type { FilterExpr } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
-import type { PersistedGridState } from "../grid/grid-state";
+import type { GridState, PersistedGridState } from "../grid/grid-state";
 
 export interface ExtractedStateRefs {
   sortIds: readonly string[];
@@ -30,18 +30,16 @@ export const programmaticFilterFieldIds = <TRow>(
 
 /** The column ids a (persisted) grid state references in sort, filters, groupBy and aggregations. */
 export const extractStateRefs = <TRow>(state?: PersistedGridState<TRow>): ExtractedStateRefs => {
-  if (!state) return { sortIds: [], filterIds: [], groupIds: [], aggIds: [] };
-  const sortIds = (state.sort ?? []).map((s) => s.field as unknown as string);
-  const filterIds = [
-    ...programmaticFilterFieldIds(state.filter),
-    ...Object.keys("columnFilters" in state ? (state.columnFilters ?? {}) : {}),
-  ];
-  const groupIds = (state.groupBy ?? []).map((g) => g.field as unknown as string);
-  const aggIds = (state.version === 3 ? (state.aggregations ?? []) : [])
-    .map((a) => a.field)
-    .filter((field): field is NonNullable<typeof field> => field !== undefined)
-    .map((field) => field as unknown as string);
-  return { sortIds, filterIds, groupIds, aggIds };
+  const aggregations = state?.version === 3 ? state.aggregations : undefined;
+  return {
+    sortIds: (state?.sort ?? []).map(({ field }) => field),
+    filterIds: [
+      ...programmaticFilterFieldIds(state?.filter),
+      ...Object.keys((state as Partial<GridState<TRow>> | undefined)?.columnFilters ?? {}),
+    ],
+    groupIds: (state?.groupBy ?? []).map(({ field }) => field),
+    aggIds: (aggregations ?? []).flatMap(({ field }) => field ?? []),
+  };
 };
 
 /** What a sort, group or filter may name: a column by its id, its field or its server key. */

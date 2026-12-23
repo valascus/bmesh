@@ -27,14 +27,11 @@ export const createStyleComposer = (element: HTMLElement): StyleComposer => {
   let flashTimer: ReturnType<typeof setTimeout> | undefined;
 
   const clearFlash = (): void => {
-    if (flashTimer !== undefined) {
-      clearTimeout(flashTimer);
-      flashTimer = undefined;
-    }
+    clearTimeout(flashTimer);
     element.removeAttribute(FLASH_ATTR);
   };
 
-  return {
+  const composer: StyleComposer = {
     apply({ classes, style }) {
       const next = new Set(classes);
       for (const className of ownedClasses) {
@@ -56,22 +53,17 @@ export const createStyleComposer = (element: HTMLElement): StyleComposer => {
       ownedStyleKeys = nextKeys;
     },
     flash(direction, durationMs) {
-      if (flashTimer !== undefined) clearTimeout(flashTimer);
+      clearTimeout(flashTimer);
       element.setAttribute(FLASH_ATTR, direction);
-      flashTimer = setTimeout(() => {
-        flashTimer = undefined;
-        element.removeAttribute(FLASH_ATTR);
-      }, durationMs);
+      flashTimer = setTimeout(clearFlash, durationMs);
     },
     clearFlash,
     recycle() {
       clearFlash();
-      for (const className of ownedClasses) element.classList.remove(className);
-      ownedClasses = new Set();
-      for (const key of ownedStyleKeys) element.style.removeProperty(toCssProp(key));
-      ownedStyleKeys = new Set();
+      composer.apply({ classes: [], style: undefined });
     },
   };
+  return composer;
 };
 
 // camelCase JS style key -> CSS property; passes through `--custom-props` untouched.

@@ -1,4 +1,8 @@
-import type { AggregationCapabilities, GroupingCapabilities } from "../adapter/capabilities";
+import type {
+  AdapterCapabilities,
+  AggregationCapabilities,
+  GroupingCapabilities,
+} from "../adapter/capabilities";
 import { invalid, ok, type AdapterResult } from "../adapter/errors";
 import type { AggregationClause, GroupClause } from "../adapter/query";
 import type { ColumnDef, Field } from "../columns/column-def";
@@ -64,4 +68,19 @@ export const validateAggregations = <TRow>(
   }
 
   return ok(undefined);
+};
+
+/** Whether these columns and this adapter can group and aggregate so. */
+export const validateGrouping = <TRow>(
+  state:
+    | {
+        readonly groupBy?: readonly GroupClause<TRow>[] | undefined;
+        readonly aggregations?: readonly AggregationClause<TRow>[] | undefined;
+      }
+    | undefined,
+  columns: readonly ColumnDef<TRow>[],
+  { grouping, aggregations }: Pick<AdapterCapabilities, "grouping" | "aggregations">,
+): AdapterResult<void> => {
+  const grouped = validateGroupBy(state?.groupBy, columns, grouping);
+  return grouped.ok ? validateAggregations(state?.aggregations, columns, aggregations) : grouped;
 };

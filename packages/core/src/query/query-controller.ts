@@ -218,9 +218,7 @@ export const createQueryController = <TRow>(
   if (initialState?.columnFilters !== undefined) {
     const unknown = Object.keys(initialState.columnFilters).find((id) => !columns.byId(id));
     if (unknown !== undefined) {
-      throw new GridConfigError(
-        gridError("validation", `Saved state references unknown column "${unknown}".`),
-      );
+      valueOrThrow(invalid(`Saved state references unknown column "${unknown}".`));
     }
   }
   const { surface } = deps;

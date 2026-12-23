@@ -35,7 +35,7 @@ import type {
   ColumnHeaderSlotContext,
   MessageReader,
 } from "../types/bmesh-props";
-import { HeaderCell, type HeaderReorderEvent } from "./header-cell";
+import { HeaderCell, isHeaderControl, type HeaderReorderEvent } from "./header-cell";
 import {
   useHorizontalColumnWindow,
   useScrollXController,
@@ -50,9 +50,6 @@ export interface HeaderProps<TRow> {
     | undefined;
   onAnnounce?: ((message: string) => void) | undefined;
 }
-
-const isHeaderControlTarget = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.closest("[data-bmesh-header-control]") !== null;
 
 export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: HeaderProps<TRow>) => {
   const api = useGridApiContext<TRow>();
@@ -167,7 +164,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     zone: ColumnReorderZone,
     event: HeaderReorderEvent,
   ) => {
-    if (isHeaderControlTarget(event.target)) return;
+    if (isHeaderControl(event.target)) return;
     dragCleanupRef.current?.();
     dragRef.current = {
       columnId: column.id,
@@ -308,10 +305,6 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
         reorderZone={zone}
         dropIndicator={dropIndicator?.columnId === column.id ? dropIndicator.placement : undefined}
         onReorderPointerDown={(_, event) => handleReorderPointerDown(column, zone, event)}
-        onReorderPointerUp={(_, event) => {
-          updateReorderDrag(event.clientX);
-          commitReorderDrag();
-        }}
         onContextMenu={(event) => handleHeaderContextMenu(api, column.id, event)}
       />
     );

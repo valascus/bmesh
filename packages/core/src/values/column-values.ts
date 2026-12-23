@@ -85,11 +85,7 @@ export interface ColumnValuesModule<TRow> extends ColumnValues<TRow> {
   format(row: TRow, columnId: string): string;
   /** The per-grid Intl formatter cache. */
   readonly formatters: IntlFormatterCache;
-  /** Layout of the current columns state (or of `state` / `columns` when given). */
-  layout(
-    state?: ColumnsState<TRow>,
-    columns?: readonly NormalizedColumn<TRow>[],
-  ): ColumnLayoutState<TRow>;
+  layout(): ColumnLayoutState<TRow>;
   /** At least one column must remain visible, in `state` or in what `commit(columns)` makes. */
   validateVisible(
     columns: readonly NormalizedColumn<TRow>[],
@@ -146,15 +142,13 @@ export const createColumnValues = <TRow>(
   let forced: readonly string[] = [];
   /** The last layout and what it was made of: each focus move asks for the visible columns. */
   let known: readonly [unknown, unknown, unknown, ColumnLayoutState<TRow>] | undefined;
-  const layoutOf = (
-    state: ColumnsState<TRow> = columnsState,
-    columns: readonly NormalizedColumn<TRow>[] = normalized,
-  ): ColumnLayoutState<TRow> => {
+  const layoutOf = (): ColumnLayoutState<TRow> => {
     // An `"auto"` width is known later than the state that asks for it.
     const epoch = ctx.autoWidth?.epoch();
-    if (known?.[0] !== state || known[1] !== columns || known[2] !== epoch) {
+    if (known?.[0] !== columnsState || known[1] !== normalized || known[2] !== epoch) {
       const defaults = { defaultWidth: DEFAULT_COLUMN_WIDTH, auto: ctx.autoWidth?.width, forced };
-      known = [state, columns, epoch, computeColumnLayout(columns, state, defaults)];
+      const layout = computeColumnLayout(normalized, columnsState, defaults);
+      known = [columnsState, normalized, epoch, layout];
     }
     return known[3];
   };

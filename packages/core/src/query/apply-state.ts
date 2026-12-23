@@ -18,7 +18,7 @@ import {
   type PersistedGridState,
   type SavedGridState,
 } from "../grid/grid-state";
-import { validateAggregations, validateGroupBy } from "../grid/group-validation";
+import { validateGrouping } from "../grid/group-validation";
 import {
   aggregationClausesEqual,
   groupClausesEqual,
@@ -77,18 +77,8 @@ export const createApplyState = <TRow>(
   const events = ctx.events;
 
   const validateApplyState = (state: SavedGridState<TRow>): AdapterResult<void> => {
-    const groupValidation = validateGroupBy(
-      state.groupBy,
-      ctx.schema(),
-      ctx.capabilities().grouping,
-    );
-    if (!groupValidation.ok) return groupValidation;
-    const aggregationValidation = validateAggregations(
-      state.aggregations,
-      ctx.schema(),
-      ctx.capabilities().aggregations,
-    );
-    if (!aggregationValidation.ok) return aggregationValidation;
+    const grouping = validateGrouping(state, ctx.schema(), ctx.capabilities());
+    if (!grouping.ok) return grouping;
     // A select-all restore with a missing capability is NOT rejected here: per design §5 Phase 12
     // edge c a state/URL restore must be resilient and clears the selection instead
     // (`selection.change` below). `setSelection` remains a hard validation

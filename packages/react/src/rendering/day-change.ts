@@ -11,7 +11,7 @@ const shown = new WeakMap<object, number>();
 const readDay = <TRow>(api: GridApi<TRow>): number => {
   const timeZone = gridOptionsOf(api).get("clock")?.timeZone;
   // Swedish writes a date as yyyy-mm-dd.
-  const day = new Intl.DateTimeFormat("sv", { ...(timeZone && { timeZone }) }).format(api._now());
+  const day = new Intl.DateTimeFormat("sv", { timeZone }).format(api._now());
   return Number(day.replaceAll("-", ""));
 };
 
