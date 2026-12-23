@@ -30,18 +30,6 @@ export interface ActionsCellProps<TRow> {
   rowName?: string | undefined;
 }
 
-/**
- * The `ref` of an open row menu: into the top layer, where no box clips it. The cell, its strip, the
- * viewport and the grid all do. styles.css gives it its place. A row that changes its place takes its menu
- * out of there, and no event says so: then styles.css starts an animation, which shows it again.
- */
-export const showMenu = (menu: HTMLElement | null): void => {
-  if (menu)
-    (menu.onanimationstart = () => {
-      menu.showPopover?.();
-    })();
-};
-
 /** The cell of a grid: its row knows the words already, and one listener per row is one per scroll frame. */
 export const RowActions = <TRow,>({
   api,
@@ -132,7 +120,11 @@ export const RowActions = <TRow,>({
         &#8942;
       </button>
       {open && (
-        <div role="menu" ref={showMenu} className="bmesh-actions-kebab-menu" popover="manual">
+        <div
+          role="menu"
+          className="bmesh-actions-kebab-menu"
+          popover="manual" // the grid shows it (focus-controller.ts)
+        >
           {visible.map((action) => renderButton(action, true))}
         </div>
       )}

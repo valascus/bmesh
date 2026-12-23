@@ -728,24 +728,11 @@
     --bmesh-row-menu-inline inline;
 }
 
+/* In the cell until the grid shows it. */
 .bmesh-actions-kebab-menu {
+  display: block;
   position: absolute;
   z-index: 1;
-}
-
-/* Its row changed its place, which closes a popover: the start of this shows it again (actions-cell.tsx).
-   Until then it stands in the cell. */
-@supports selector(:popover-open) {
-  .bmesh-actions-kebab-menu:not(:popover-open) {
-    display: block;
-    animation: bmesh-row-menu-moved 1ms;
-  }
-}
-
-@keyframes bmesh-row-menu-moved {
-  from {
-    clip-path: none;
-  }
 }
 
 .bmesh-actions-kebab-menu:popover-open {
@@ -765,8 +752,7 @@
   inline-size: 100%;
 }
 
-/* Insets and not `position-area`, which Firefox puts elsewhere for a grid that runs right to left in a page
-   that does not. */
+/* Insets and not `position-area`, which Firefox puts elsewhere for a grid that runs right to left in a page that does not. */
 @supports (top: anchor(bottom)) and (anchor-scope: --bmesh-row-menu) {
   .bmesh-actions-kebab-menu:popover-open {
     inset: auto;
@@ -788,37 +774,28 @@
 
 /* While its button is scrolled out of the grid the menu is away, and there again with it. By the place of
    the button in the viewport: `position-visibility` does not do it for the top layer in Firefox. Not with
-   `visibility`, which would take the focus from an item. */
+   `visibility`, which would take the focus from an item. Before and behind the viewport an animation hides it,
+   so where a page allows none the menu can be seen. `!important`: against a rule of the page for all elements. */
 @supports (animation-timeline: --bmesh-row-menu-block) and (timeline-scope: --bmesh-row-menu-block) {
   .bmesh-actions-kebab-menu:popover-open {
     animation:
-      bmesh-row-menu-block linear both,
-      bmesh-row-menu-inline linear both;
-    animation-timeline: --bmesh-row-menu-block, --bmesh-row-menu-inline;
+      bmesh-row-menu-away linear,
+      bmesh-row-menu-away linear,
+      bmesh-row-menu-away linear,
+      bmesh-row-menu-away linear !important;
+    animation-timeline:
+      --bmesh-row-menu-block, --bmesh-row-menu-block, --bmesh-row-menu-inline,
+      --bmesh-row-menu-inline !important;
+    animation-range:
+      cover -1e7px cover 0%,
+      cover 100% cover calc(100% + 1e7px) !important;
   }
 }
 
-@keyframes bmesh-row-menu-block {
-  0%,
-  100% {
+@keyframes bmesh-row-menu-away {
+  from,
+  to {
     clip-path: inset(50%);
-  }
-
-  0.1%,
-  99.9% {
-    clip-path: none;
-  }
-}
-
-@keyframes bmesh-row-menu-inline {
-  0%,
-  100% {
-    scale: 0;
-  }
-
-  0.1%,
-  99.9% {
-    scale: 1;
   }
 }
 

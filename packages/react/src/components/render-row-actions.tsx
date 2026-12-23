@@ -3,7 +3,7 @@ import { useContext, useState, type KeyboardEvent, type ReactNode } from "react"
 import { gridOptionsOf } from "../hooks/grid-options";
 import { readMessage } from "../i18n/read-message";
 import type { CellRendererProps } from "../types/react-column-overlay";
-import { RowActions, showMenu, type ActionsCellProps } from "./actions-cell";
+import { RowActions, type ActionsCellProps } from "./actions-cell";
 import { actionsOf } from "./body/custom-cell";
 import { BodyContext, type BodyContextValue } from "./body/virtual-row";
 
@@ -85,7 +85,7 @@ const drawActions = <TRow,>(
         &#8942;
       </button>
       {open ? (
-        <div role="menu" className="bmesh-actions-kebab-menu" popover="manual" ref={showMenu}>
+        <div role="menu" className="bmesh-actions-kebab-menu" popover="manual">
           {buttons}
         </div>
       ) : null}

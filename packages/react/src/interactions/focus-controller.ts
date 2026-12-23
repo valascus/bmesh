@@ -46,6 +46,7 @@ export const NESTED_FOCUSABLE = `${NESTED}:not([tabindex="-1"])`;
 /** Items that are being created: their fields are tab stops of their own, and keep the focus. */
 const DRAFTS = ".bmesh-drafts";
 
+const ROW_MENU = ".bmesh-actions-kebab-menu";
 const HEADER_CELL = '[role="columnheader"][data-bmesh-column-id]';
 const CONTROL_CELL = "[data-bmesh-state]:not([data-bmesh-state='loading']) [data-bmesh-state-cell]";
 
@@ -391,7 +392,13 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
           root.tabIndex = -1;
         }
         // Most added nodes are text cells: nothing nested to look for.
-        if (root.firstElementChild !== null) forceNested(root);
+        if (root.firstElementChild === null) continue;
+        forceNested(root);
+        // The open menu of the row actions, into the top layer, where no box clips it. It is new, or its row
+        // changed its place: that takes it out of there, and no event says so.
+        (
+          root.closest<HTMLElement>(ROW_MENU) ?? root.querySelector<HTMLElement>(ROW_MENU)
+        )?.showPopover?.();
       }
     },
     afterFocus(task) {

@@ -278,6 +278,10 @@ for (const [name, opened, patched, account] of [
 /** Rules for the whole page: many apps have one of them, for tests or for people who want less motion. */
 const RESETS: Record<string, string> = {
   "animation: none": "*, ::before, ::after { animation: none !important }",
+  "animation: none, with more weight and later":
+    "#none#none, html body *:not(#none#none) { animation: none !important }",
+  "animation-duration: 0s, with more weight and later":
+    "html body *:not(#none#none) { animation-duration: 0s !important }",
   "animation-duration: 0s": "*, ::before, ::after { animation-duration: 0s !important }",
   "animation-duration: 0.01ms":
     "*, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important }",
@@ -328,6 +332,8 @@ for (const [name, content] of Object.entries(RESETS)) {
       await expectWhole(page, button);
     });
 
+    // Seen in the wrong place is better than never seen: Firefox needs the animation for this.
+    if (name.includes("more weight")) return;
     test("the menu is away while its button is scrolled out, in Firefox too", async ({ page }) => {
       await kebabs(page).nth(1).click();
       await expect(menu(page)).toHaveCount(1);
