@@ -251,17 +251,20 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
       ("blockError" in queryState && queryState.blockError !== undefined)
     );
   };
-  /** Nothing is on its way and nothing failed: no place is blank, and the user can reach the rest of the list. */
+  /** Nothing is on its way and nothing failed: no place is blank, and the last row can be reached. */
   const filled = (): void => {
     if (!quiet() || server.state.isDown || saysFailed()) return;
     const screen = h.screen();
-    const { length } = server.list();
     if (screen.includes("-")) say(`blank, and nothing is asked for: ${screen.join()}`);
-    const { scrollTop } = api.getSnapshot().viewport;
-    const size = api._displayRows().size();
-    // Without live patches nobody tells of a colleague's row.
-    if (!kind.isShared && size < length && scrollTop / HEIGHT >= size - SHOWN) {
-      say(`the list ends at ${size} of ${length}, and nothing is asked for`);
+    // Without live patches nobody tells of a colleague's row, nor where a saved one went.
+    if (kind.isShared || api.getSnapshot().viewport.scrollTop / HEIGHT < lastTop()) return;
+    const isElse = (id: string): boolean => !saved.has(id);
+    const last = server
+      .list()
+      .filter(({ id }) => isElse(id))
+      .at(-1)?.id;
+    if (last !== undefined && screen.some(isElse) && !screen.includes(last)) {
+      say(`the list ends at ${screen.join()}, before ${last}, and nothing is asked for`);
     }
   };
   const step = async (): Promise<void> => {

@@ -351,8 +351,9 @@ const create = <TRow>(
    * saved stays (INV-20), and with it the rows between it and the rest of its block: one place that loads at
    * the edge is enough to say that something may be missing there.
    */
-  const mend = (): void => {
+  const mend = (): boolean => {
     const all = blocks();
+    let isCut = false;
     for (let i = 1; i < all.length; i += 1) {
       const [above, below] = [all[i - 1]!, all[i]!];
       const by = byOf(above) - byOf(below);
@@ -387,7 +388,9 @@ const create = <TRow>(
       if (count <= 0) continue;
       if (isEnd) cache.setRows(above.key, above.start, above.rows.slice(0, -count));
       else cache.setRows(below.key, below.start + count, below.rows.slice(count));
+      isCut = true;
     }
+    return isCut;
   };
   /**
    * Rows are about to land. What is out of date goes on before the first and behind the last of them that it
@@ -453,8 +456,10 @@ const create = <TRow>(
     projection.republish = () => {
       // All pages, or none. A walk by cursor asks for its next one in the same task.
       if (isLanding) return void Promise.resolve().then(isAllHere);
-      mend();
+      const isCut = mend();
       republish();
+      // Nobody scrolled, so the grid does not know that a place on screen has to load.
+      if (isCut && isNeeded({ kind: "offset", offset: 0, limit: Infinity })) fetch.demand();
     };
   };
   /** Not `isWhole`: a walk by cursor failed on its way, and what it read is newer than the rest. */
