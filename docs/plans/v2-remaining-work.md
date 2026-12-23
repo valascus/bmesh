@@ -220,14 +220,13 @@ The owner wants these fixed before the rest of 5.4 (2026-12-23).
 | The same mode: a scroll while one change waits puts a row two places off                                                                                                                                                                                            | `SOAK_SEEDS=96110-96110`, same command                                                           |
 | In a flat list a row that gets a new id still shows the old id                                                                                                                                                                                                      | no test yet                                                                                      |
 | A range whose rows move to another group                                                                                                                                                                                                                            | not tested                                                                                       |
-| T-ED-07, "pressing the scrollbar does not leave the editor": failed once in a full run. The text was kept as "not saved yet" and nothing was sent, but the editor closed. 110 repeats passed, 80 of them under heavy load. Look at `leaving()` in `cell-surface.ts` | not reproduced                                                                                   |
 
 Found on 2026-12-23, also open:
 
 - The menu behind the "⋮" button of an actions column is cut off by its own cell (`contain: content`). The menu by right click is not.
-- In a custom editor of a new item that is a plain `div`, the grid takes Enter, Space, Home and the down arrow (`use-grid-interactions.ts`, where it asks whether a control has the focus). No test yet.
+- A plain element that has the focus in a detail row loses Enter, Space, Home and the arrows to the grid. `data-bmesh-interactive` on it avoids that. No test yet.
 
-Tests that failed once or twice on a very busy computer and pass alone: "a change of one column renders each row once" (`column-model.test.tsx`), T-EX-01 and T-EX-05 (`cell-copy.test.tsx`, order of announcements), T-CR-18 (timing). Make each wait for its result rather than for a time.
+The tests that failed now and then on a busy computer wait for their result now; each time the test was at fault, not the grid.
 
 ## 6. Open test IDs
 
@@ -237,7 +236,6 @@ Tests that failed once or twice on a very busy computer and pass alone: "a chang
 | T-ED-31, -33, -35, -36, -37 | on the branch of 5.1; -35 has the open seeds                                                                         |
 | T-SL-24, -25, -33           | the contract of a bulk action, 5.4 item 11                                                                           |
 | T-QS-12, -13                | the filters of `@bmesh/base-ui`, 5.4 item 12                                                                         |
-| T-FD-13                     | options written inline cause no request and no setter call; a comment in `use-grid-api.ts` names it as if it existed |
 | T-PF-01, -03, -04, -05      | only check that another file names the metric                                                                        |
 | T-CP-10                     | tests the long press; the double tap to edit has no test                                                             |
 
