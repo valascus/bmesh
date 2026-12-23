@@ -8,8 +8,7 @@ import { sanitizeFormula } from "./sanitize-formula";
 export const cellText = (value: unknown, type = ""): string => {
   if (value == null) return "";
   if (value instanceof Date) return value.toISOString();
-  return typeof value !== "string" ||
-    (/^(number|cu)/.test(type) && !/[a-df-z=@(|!]/i.test(value))
+  return typeof value !== "string" || (/^(number|cu)/.test(type) && !/[a-df-z=@(|!]/i.test(value))
     ? String(value)
     : sanitizeFormula(value);
 };

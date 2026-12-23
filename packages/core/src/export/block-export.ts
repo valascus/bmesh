@@ -13,9 +13,9 @@
  *
  * What nobody told is found when two blocks do not fit together, by the row on their edge and the count.
  */
-import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
-import type { SortClause } from "../adapter/query";
+import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
 import type { ApiExtension, ExportDataOptions, GridApi } from "../grid/grid-api";
+import { encodePathKey } from "../group-tree/path-key";
 import { defaultFormatValue } from "../grid/default-format-value";
 import { viewFacets } from "../query/view-facets";
 import { rowReader, type Described } from "../selection/row-reader";
@@ -77,7 +77,6 @@ const readScope = async <TRow>(
   const { groupBy = [], sort = [] } = view;
   const viewKey = query.rowKey();
   const schema = ctx.schema(true);
-  const isLocal = adapter.local === true;
   const selection = scope === "selection" ? api.getSelection() : undefined;
   if (selection && api.getSnapshot().rangeResolving) return err(rangePending());
 
@@ -91,37 +90,45 @@ const readScope = async <TRow>(
   }
   const ids = [...(selection?.include.keys() ?? [])];
 
-  // A server lists the groups as it sorts their field; in memory their keys have an order of their own.
-  const groupSort = groupBy.map(({ field, direction = "asc" }) => ({ field, direction }));
-  const order: readonly SortClause<TRow>[] = [
-    ...groupSort,
-    ...sort.filter(({ field }) => !groupBy.some((group) => group.field === field)),
-  ];
-  const sent = isLocal ? sort : order;
+  const placeOf = (path: Parameters<typeof encodePathKey>[0]): number | undefined => {
+    const key = encodePathKey(path);
+    const block = host.groupTree.isListed(key) ? host.groupTree.tree().listOf(key) : undefined;
+    const index = block?.ids.indexOf(key) ?? -1;
+    return index < 0 ? undefined : block!.start + index;
+  };
   const count = selection && api.getSelectionCount();
   const expected = count?.precision === "exact" ? count.value : undefined;
 
+  let lastError: GridError | undefined;
   const readOnce = async (): Promise<AdapterResult<ReadRows<TRow>> | undefined> => {
     const run = host.startRange(false, signal);
     const since = host.now();
     let before = 0;
+    let hasPage = false;
     const reader = rowReader(host, {
       limit: Infinity,
       signal: run.signal,
       op: "export",
       priority: "aux",
       pageSize: blockSize,
-      sort: sent.length > 0 ? sent : undefined,
-      onPage: (read, total = expected) =>
-        onProgress?.({ exported: before + read, ...(total !== undefined && { total }) }),
+      sort: sort.length > 0 ? sort : undefined,
+      onPage(read, total = expected) {
+        hasPage = true;
+        onProgress?.({ exported: before + read, ...(total !== undefined && { total }) });
+      },
     });
     /** Undefined: read it all again. */
-    const failed = (answer?: AdapterResult<never>) => {
+    const failed = (answer?: { readonly ok: false; readonly error: GridError }) => {
       if (signal.aborted) return aborted();
       if (ctx.adapter() !== adapter || query.rowKey() !== viewKey || !ctx.isLive()) {
         return aborted("The view changed during the export.");
       }
-      return run.error ? undefined : answer;
+      if (run.error || !answer) return undefined;
+      // A cursor is outdated when the rows changed, and each adapter says that in its own way.
+      const isCursor = hasPage && adapter.capabilities.pagination === "cursor";
+      if (!isCursor || !["adapter", "aborted"].includes(answer.error.kind)) return answer;
+      lastError = answer.error;
+      return undefined;
     };
     try {
       const rows = new Map<string, TRow>();
@@ -151,9 +158,9 @@ const readScope = async <TRow>(
       // One answer has the order of the server. Rows from several are put in order here.
       const isWhole = ids.length === 0 || (!described && ids.length <= Math.min(500, blockSize));
       let all: readonly TRow[] = [...rows.values()];
-      if (!isWhole && order.length > 0) {
+      if (!isWhole && sort.length > 0) {
         const model = createColumnValuesModel(schema);
-        const clauses = resolveSortClauses(model, isLocal ? sort : order);
+        const clauses = resolveSortClauses(model, sort);
         const keyed = lists.map((list) =>
           list.map((old) => {
             const id = ctx.getRowId(old);
@@ -180,7 +187,7 @@ const readScope = async <TRow>(
         const value = (row as Record<string, unknown>)[field];
         return adapter.normaliseGroupKey ? adapter.normaliseGroupKey(field, value) : value;
       };
-      return ok({ rows: await inGroupOrder(all, groupBy, keyOf, !isLocal, breath), gone });
+      return ok({ rows: await inGroupOrder(all, groupBy, keyOf, placeOf as never, breath), gone });
     } finally {
       run.end();
     }
@@ -190,7 +197,7 @@ const readScope = async <TRow>(
     const answer = await readOnce();
     if (answer) return answer;
   }
-  return err(rowsChanged());
+  return err(lastError ?? rowsChanged());
 };
 
 /** The server makes the file, when it can make the one that was asked for. */

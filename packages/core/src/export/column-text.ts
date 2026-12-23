@@ -16,8 +16,7 @@ export const columnWriter = <TRow>({
   of: { overlay },
 }: OutputColumn<TRow>): ((value: unknown) => string) => {
   if (type !== "date") {
-    return (value) =>
-      value instanceof Date && Number.isNaN(+value) ? "" : cellText(value, type);
+    return (value) => (value instanceof Date && Number.isNaN(+value) ? "" : cellText(value, type));
   }
   const format = overlay?.dateFormat;
   const hasTime = TIME_PARTS.some((part) => format?.[part] !== undefined);

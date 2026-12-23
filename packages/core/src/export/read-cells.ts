@@ -186,7 +186,8 @@ export const readCells = <TRow>(
       for (; next < ids.length; next += 1) all.push({ id: ids[next]! });
 
       const rows = new Map<string, TRow>();
-      const missing = () => all.filter(({ id, isLine }) => !isLine && !api.getRow(id) && !rows.has(id));
+      const missing = () =>
+        all.filter(({ id, isLine }) => !isLine && !api.getRow(id) && !rows.has(id));
       const total = missing().length;
       const reader = rowReader(host, {
         limit: Infinity,

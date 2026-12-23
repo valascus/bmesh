@@ -71,7 +71,10 @@ export const rowReader = <TRow>(
   const { pagination, totalCount } = adapter.capabilities;
   const { limit, signal = new AbortController().signal, op = "materialise", onPage } = options;
   const { priority = "interactive", sort = query.committed().sort } = options;
-  const maxPageSize = Math.min(options.pageSize ?? Infinity, adapter.capabilities.maxPageSize ?? Infinity);
+  const maxPageSize = Math.min(
+    options.pageSize ?? Infinity,
+    adapter.capabilities.maxPageSize ?? Infinity,
+  );
 
   const page = async (
     { expr: filter, search, computedColumns = [], params }: Described<TRow>,

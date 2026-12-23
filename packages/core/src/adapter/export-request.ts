@@ -92,9 +92,9 @@ export type ExportDataResult =
       readonly format: ExportFormat;
       readonly status: "queued";
       readonly jobId?: string;
-      /** A job has no file yet. */
-      readonly content?: never;
-      readonly rowCount?: never;
+      /** A job has no file yet, and its rows are not counted. */
+      readonly content?: undefined;
+      readonly rowCount?: -1;
     } & JobLimits);
 
 export const isAllFilteredRequest = <TRow>(

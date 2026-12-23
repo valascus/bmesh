@@ -3,7 +3,11 @@
  * `blockExport()` option puts one in its place that reads the rows itself (`block-export.ts`).
  */
 import { viewFacets } from "../query/view-facets";
-import type { AdapterExportResult, ExportDataResult, ExportRequest } from "../adapter/export-request";
+import type {
+  AdapterExportResult,
+  ExportDataResult,
+  ExportRequest,
+} from "../adapter/export-request";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";
 import { missingOption } from "../grid/internal/missing-option";
 import { buildCsv } from "./build-csv";
@@ -28,7 +32,15 @@ export interface GridExportDeps<TRow> {
 }
 
 export const createGridExport =
-  <TRow>({ ctx, guard, query, fetch, loadedRows, textOf, selectionPayload }: GridExportDeps<TRow>) =>
+  <TRow>({
+    ctx,
+    guard,
+    query,
+    fetch,
+    loadedRows,
+    textOf,
+    selectionPayload,
+  }: GridExportDeps<TRow>) =>
   async (
     opts: ExportDataOptions<TRow>,
     /** From the `exporter` option: the columns that the server is asked for. */

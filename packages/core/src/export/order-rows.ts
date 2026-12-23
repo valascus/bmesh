@@ -26,19 +26,23 @@ export const mergeSorted = async <T>(
   return runs[0] ?? [];
 };
 
+type GroupPath = readonly { readonly field: string; readonly value: unknown }[];
+
 /**
- * Rows in the order of their groups, each group in the order that the rows have. The groups come as
- * `compareGroupKeys` says, or (`isListed`) as the rows have them already.
+ * Rows in the order of their groups, each group in the order that the rows have. `placeOf` says where the
+ * grid lists a group: a server has an order of its own. When it does not list all of them, they come as
+ * `compareGroupKeys` says.
  */
 export const inGroupOrder = async <TRow>(
   rows: readonly TRow[],
   groupBy: readonly GroupClause<TRow>[],
   keyOf: (row: TRow, field: string) => unknown,
-  isListed: boolean,
+  placeOf: (path: GroupPath) => number | undefined,
   breath: Breath,
+  parents: GroupPath = [],
 ): Promise<readonly TRow[]> => {
   const [clause, ...rest] = groupBy;
-  if (!clause || rows.length < 2) return rows;
+  if (!clause || rows.length === 0) return rows;
   const groups = new Map<unknown, { readonly key: unknown; readonly rows: TRow[] }>();
   for (const row of rows) {
     const key = keyOf(row, clause.field);
@@ -48,11 +52,17 @@ export const inGroupOrder = async <TRow>(
     else groups.set(id, { key, rows: [row] });
     if (breath.due()) await breath.take();
   }
-  const list = [...groups.values()];
-  if (!isListed) list.sort((a, b) => compareGroupKeys(a.key, b.key, clause.direction));
+  const list = [...groups.values()].map((group) => {
+    const path = [...parents, { field: clause.field, value: group.key }];
+    return { ...group, path, place: placeOf(path) };
+  });
+  const isListed = list.every(({ place }) => place !== undefined);
+  list.sort((a, b) =>
+    isListed ? a.place! - b.place! : compareGroupKeys(a.key, b.key, clause.direction),
+  );
   const out: TRow[] = [];
-  for (const group of list) {
-    for (const row of await inGroupOrder(group.rows, rest, keyOf, isListed, breath)) out.push(row);
+  for (const { rows: inside, path } of list) {
+    for (const row of await inGroupOrder(inside, rest, keyOf, placeOf, breath, path)) out.push(row);
     if (breath.due()) await breath.take();
   }
   return out;

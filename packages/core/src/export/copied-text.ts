@@ -17,7 +17,8 @@ export const copiedCell = (text: string, value: unknown): string => {
 export const pastedCell = (cell: string): string => {
   const inner = /^"([\s\S]*)"$/.exec(cell)?.[1];
   // A sheet copies `"a"` as it is: only what had to be quoted was.
-  const text = inner !== undefined && /[\t\r\n]|""/.test(inner) ? inner.replaceAll('""', '"') : cell;
+  const text =
+    inner !== undefined && /[\t\r\n]|""/.test(inner) ? inner.replaceAll('""', '"') : cell;
   return GUARDED.test(text) ? text.slice(1) : text;
 };
 
