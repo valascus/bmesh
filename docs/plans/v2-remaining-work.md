@@ -69,7 +69,7 @@ bunx vitest run --shard=n/3 --maxWorkers=2            # n = 1..3, side by side
 BMESH_BROWSER_PORT=4732n bunx playwright test --shard=n/4 --workers=2 --output=test-results/sn   # n = 1..4
 ```
 
-Adapt the number of parts to the computer. Measure sizes with the Bun version that CI pins (1.5.0): 1.4.0 gives up to 0.7% more, which is over the limits. The full suites run once per landing, not per worker. Format only the files you changed (`bunx oxfmt <files>`).
+Adapt the number of parts to the computer. Measure sizes with the Bun version that CI pins (1.5.0): 1.4.0 gives up to 0.9% more, which is over the limits. The full suites run once per landing, not per worker. Format only the files you changed (`bunx oxfmt <files>`).
 
 **Random tests.** Run new seeds for what the landing touches; a seed that fails becomes a fixed test.
 
