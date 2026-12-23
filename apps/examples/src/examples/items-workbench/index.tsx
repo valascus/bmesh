@@ -50,7 +50,7 @@ import { Pane } from "./pane";
 import { PopupContainer } from "./popup";
 import { combine, useSelectionSummary } from "./selection-summary";
 import { createItemsServer, type ActTarget, type ItemsServer, type ServerMode } from "./server";
-import { SidePanel, useHeightOf } from "./side-panel";
+import { SidePanel } from "./side-panel";
 import { ShareMenu, ViewsMenu } from "./views-menu";
 
 const NAMES = { standard: "Items", bank: "Bank items", ledger: "Ledger items" } as const;
@@ -448,7 +448,6 @@ export const ItemsWorkbenchExample = ({
   }, [standard, bank, ledger]);
   const openPane = panes.find((pane) => openIds[pane] !== undefined);
   const headerRef = useRef<HTMLElement>(null);
-  const headerHeight = useHeightOf(headerRef);
 
   return (
     <PopupContainer value={portalContainer}>
@@ -524,7 +523,7 @@ export const ItemsWorkbenchExample = ({
           <Selected apis={apis} panes={panes} opened={opened} server={server} notify={notify} />
         </div>
         {openPane === undefined ? null : (
-          <SidePanel api={apis[openPane]} rowId={openIds[openPane]!} top={headerHeight} />
+          <SidePanel api={apis[openPane]} rowId={openIds[openPane]!} header={headerRef} />
         )}
         <div role="status" className="iw-toast">
           {toast}

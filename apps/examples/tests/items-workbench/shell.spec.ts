@@ -331,3 +331,50 @@ for (const theme of ["Light", "Dark"] as const) {
     await check("share dialog");
   });
 }
+
+test("T-PX-52 the page renders once before its first rows", async ({ page }) => {
+  // React tells its development tools of each commit: this counts those in which the page itself ran.
+  await page.addInitScript(() => {
+    interface Fiber {
+      type: { name?: string } | null;
+      flags: number;
+      child: Fiber | null;
+      sibling: Fiber | null;
+    }
+    let last: Fiber | undefined;
+    const count = { renders: 0, rowsAt: 0 };
+    const find = (fiber: Fiber | null): Fiber | undefined => {
+      for (let at = fiber; at; at = at.sibling) {
+        if (at.type?.name === "ItemsWorkbenchExample") return at;
+        const below = find(at.child);
+        if (below) return below;
+      }
+      return undefined;
+    };
+    Object.assign(window, {
+      pageRenders: count,
+      __REACT_DEVTOOLS_GLOBAL_HOOK__: {
+        supportsFiber: true,
+        // Asked for by the refresh runtime of the dev server.
+        renderers: new Map(),
+        onScheduleFiberRoot: () => {},
+        inject: () => 1,
+        onCommitFiberUnmount: () => {},
+        onCommitFiberRoot: (_: number, root: { current: Fiber }) => {
+          const fiber = find(root.current.child);
+          // A commit elsewhere leaves the fiber as it was; 1 says that the component ran.
+          const ran = fiber !== undefined && fiber !== last && (fiber.flags & 1) !== 0;
+          last = fiber;
+          if (ran && count.rowsAt === 0) count.renders += 1;
+          if (document.querySelector(".bmesh-row[data-bmesh-row-id]")) count.rowsAt ||= 1;
+        },
+      },
+    });
+  });
+  await page.goto("/?example=items-workbench");
+  await expect(page.locator(".bmesh-row").first()).toBeVisible();
+  const count = await page.evaluate(
+    () => (window as unknown as { pageRenders: { renders: number; rowsAt: number } }).pageRenders,
+  );
+  expect(count).toEqual({ renders: 1, rowsAt: 1 });
+});
