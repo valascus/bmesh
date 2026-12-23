@@ -117,7 +117,12 @@ test("T-PX-16 paste from a sheet: rows and values, what is wrong, and 600 rows",
     void document.body.offsetHeight;
     return [handled, drawn, performance.now() - start];
   });
-  console.log(`paste of 600 rows: ${spent.map(Math.round).join(", ")} ms`);
+  test
+    .info()
+    .annotations.push({
+      type: "600 rows: handled, drawn, laid out (ms)",
+      description: String(spent),
+    });
   await expect(drafts(page)).toHaveCount(500);
   await expect(said(page)).toContainText("Only the first 500 rows were pasted");
   // The list still has its room, and the last item can be reached.
