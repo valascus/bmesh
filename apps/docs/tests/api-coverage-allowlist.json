@@ -248,6 +248,7 @@
     "extractRowValuesRaw",
     "flattenRenderRows",
     "formatGridMessage",
+    "formatTotalIn",
     "getColumnFilterOperators",
     "getColumnValue",
     "getDefaultState",
