@@ -1,5 +1,5 @@
 import { Profiler } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { createGrid, InMemoryAdapter } from "@bmesh/core";
 import { createManualScheduler } from "@bmesh/core/testing";
@@ -143,5 +143,65 @@ describe("cell re-formats on setLocale", () => {
     expect(grid.getSnapshot().locale).toBe("de-DE");
 
     grid.destroy();
+  });
+});
+
+describe("the words of a row's actions", () => {
+  const mount = async (count: number) => {
+    const scheduler = createManualScheduler();
+    const grid = createGrid({
+      adapter: new InMemoryAdapter<Row>({
+        rows: Array.from({ length: count }, (_, i) => ({ id: String(i), amount: i })),
+        columns: [{ id: "amount", field: "amount", type: "number" }],
+        getRowId: (r) => r.id,
+      }),
+      columns: [
+        {
+          id: "actions",
+          type: "actions",
+          actions: ["a", "b", "c"].map((id) => ({
+            id,
+            label: id,
+            scope: "row" as const,
+            onClick: () => {},
+          })),
+        },
+      ],
+      getRowId: (r) => r.id,
+      scheduler,
+    });
+    const view = render(<BMesh api={grid} />);
+    const publish = (change: () => void) =>
+      act(async () => {
+        change();
+        await drain(scheduler);
+      });
+    await publish(() => grid.setViewport({ containerHeight: 800, containerWidth: 600 }));
+    return { grid, publish, kebabs: () => view.container.querySelectorAll(".bmesh-actions-kebab") };
+  };
+
+  it("T-RN-24 change with the messages of the grid", async () => {
+    const { grid, publish, kebabs } = await mount(1);
+    expect(kebabs()[0]!.getAttribute("aria-label")).toMatch(/^More actions/);
+    await publish(() => {
+      grid.setMessages({ "bmesh.actions.moreFor": "Mais: {rowName}" });
+      grid.setViewport({ scrollLeft: 5 });
+    });
+    expect(kebabs()[0]!.getAttribute("aria-label")).toMatch(/^Mais: /);
+  });
+
+  it("T-RN-24 a sideways scroll does not ask every row", async () => {
+    const readsOf = async (count: number): Promise<number> => {
+      const { grid, publish, kebabs } = await mount(count);
+      expect(kebabs()).toHaveLength(count);
+      await publish(() => grid.setViewport({ scrollLeft: 5 }));
+      const reads = vi.spyOn(grid, "getSnapshot");
+      await publish(() => grid.setViewport({ scrollLeft: 10 }));
+      cleanup();
+      return reads.mock.calls.length;
+    };
+    const one = await readsOf(1);
+    expect(one).toBeGreaterThan(0);
+    expect(await readsOf(12)).toBe(one);
   });
 });

@@ -92,6 +92,8 @@ export interface GridSource<TRow> {
   subscribeChrome(cb: () => void): () => void;
   /** Every publication, except one that only moves the focused cell. */
   subscribeSnapshot(cb: () => void): () => void;
+  /** Another locale or other messages. Never a scroll: a component that only needs words listens here. */
+  subscribeWords(cb: () => void): () => void;
   getScroll(): { readonly top: number; readonly left: number };
   subscribeScroll(cb: () => void): () => void;
 }

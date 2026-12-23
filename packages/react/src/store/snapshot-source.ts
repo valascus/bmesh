@@ -7,6 +7,7 @@
  *   rows whose key changed;
  * - chrome: a `GridSelectorState` derived once per snapshot (selectors filter with `isEqual`);
  * - snapshot: every publication that does more than move the focused cell;
+ * - words: another locale or other messages;
  * - scroll: notified when `viewport.scrollTop/scrollLeft` change.
  *
  * Facets that land in later phases report documented defaults:
@@ -211,6 +212,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   const chromeListeners = new Set<() => void>();
   const scrollListeners = new Set<() => void>();
   const snapshotListeners = new Set<() => void>();
+  const wordListeners = new Set<() => void>();
   let seen: Snap | undefined;
   /** `setLocale` and `setMessages` write into the snapshot: the next publication tells of it. */
   let messages: Snap["messages"];
@@ -225,6 +227,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     if (seen === previous) selectorSnapshot = undefined; // the open row, which is not in it
     const sameWords = messages === seen.messages && locale === seen.locale;
     ({ messages, locale } = seen);
+    if (!sameWords) pending.push(...wordListeners);
     // A focus move changes the state of two rows at most, and no structure.
     const isFocusMove =
       previous !== undefined &&
@@ -323,6 +326,7 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       return addTo(chromeListeners, cb);
     },
     subscribeSnapshot: (cb) => addTo(snapshotListeners, cb),
+    subscribeWords: (cb) => addTo(wordListeners, cb),
     getScroll,
     subscribeScroll(cb) {
       notifiedScroll = getScroll();

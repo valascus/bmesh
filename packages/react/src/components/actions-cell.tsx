@@ -1,5 +1,5 @@
 import { useMemo, useReducer, useRef, useState } from "react";
-import type { ActionContext, GridApi, RowAction } from "@bmesh/core";
+import type { ActionContext, GridApi, GridMessageKey, MessageParams, RowAction } from "@bmesh/core";
 import { resolveRowActionState } from "@bmesh/core";
 import { useOwnMessages } from "../i18n/use-grid-messages";
 import { createActionRunner } from "../interactions/action-runner";
@@ -30,7 +30,8 @@ export interface ActionsCellProps<TRow> {
   rowName?: string | undefined;
 }
 
-export const ActionsCell = <TRow,>({
+/** The cell of a grid: its row knows the words already, and one listener per row is one per scroll frame. */
+export const RowActions = <TRow,>({
   api,
   row,
   rowId,
@@ -39,10 +40,12 @@ export const ActionsCell = <TRow,>({
   renderKebab,
   requestConfirm,
   rowName,
-}: ActionsCellProps<TRow>) => {
+  format,
+}: ActionsCellProps<TRow> & {
+  format: (key: GridMessageKey, params?: MessageParams) => string;
+}) => {
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const [open, setOpen] = useState(false);
-  const format = useOwnMessages<TRow>(api);
   // Actions whose confirm dialog is currently open but not yet resolved. The runner only tracks
   // pending state once onClick is invoked (after confirm), so a separate guard is needed to stop a
   // second click from opening a second dialog.
@@ -138,3 +141,7 @@ export const ActionsCell = <TRow,>({
     </div>
   );
 };
+
+export const ActionsCell = <TRow,>(props: ActionsCellProps<TRow>) => (
+  <RowActions {...props} format={useOwnMessages<TRow>(props.api)} />
+);

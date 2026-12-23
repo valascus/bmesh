@@ -11,6 +11,7 @@ import type {
   RowAction,
   TreeInfo,
 } from "@bmesh/core";
+import { formatGridMessage } from "@bmesh/core";
 import { columnTypeOf } from "../../columns/column-facts";
 import { gridOptionsOf } from "../../hooks/grid-options";
 import { readMessage } from "../../i18n/read-message";
@@ -22,7 +23,7 @@ import { isTruncateColumn } from "../../interactions/truncation-tooltip";
 import { gridSourceOf } from "../../store/grid-source";
 import type { BMeshSlots, RenderContext } from "../../types/bmesh-props";
 import type { CustomRendererRegistry, ReactColumnOverlay } from "../../types/react-column-overlay";
-import { ActionsCell } from "../actions-cell";
+import { RowActions } from "../actions-cell";
 import { renderChevron } from "./child-rows";
 
 export { FLASH_DURATION_MS } from "../../rendering/use-cell-format-composer";
@@ -258,8 +259,9 @@ const CustomCellImpl = <TRow,>({
   if (rowActions) {
     return (
       <div {...common}>
-        <ActionsCell
+        <RowActions
           api={api}
+          format={(key, params) => formatGridMessage(messages, key, locale ?? "en-US", params)}
           row={row as TRow}
           rowId={rowId}
           actions={rowActions}
