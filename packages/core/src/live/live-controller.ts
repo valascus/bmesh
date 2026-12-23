@@ -171,6 +171,7 @@ export const createLiveController = <TRow>(
       // Another row is there now: a change of the list, and no new value. Its editor stays until the user
       // is done (INV-20). When another read has brought the row by then, there is nothing to read.
       deps.whenClosed(patch.rowId, () => {
+        deps.notePatch(patch); // the old row can have been ticked since
         if (projection.hasRow(patch.rowId) || isSaved(patch))
           deps.invalidate("row id", "row", paced);
       });

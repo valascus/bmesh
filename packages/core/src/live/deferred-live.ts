@@ -478,10 +478,9 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         (waiting.log.length > 0 || waiting.reread === "invalidate")
       ) {
         // The answer has these changes, and there is no list to keep.
-        forget(waiting);
-        waiting.reread = undefined;
-        waiting.log = [];
-        waiting.gone.clear();
+        const was = waiting;
+        waiting = { ...nothing(), values: was.values, since: was.since };
+        forget(was);
         certain = true;
         clearedAt = stamp();
         publish();
