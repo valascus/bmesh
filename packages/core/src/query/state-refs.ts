@@ -1,7 +1,7 @@
 /** Column references of a grid state (phase v2-01 §1 `query/state-refs.ts`). Pure. */
 import type { FilterExpr } from "../adapter/query";
 import type { ColumnDef } from "../columns/column-def";
-import type { GridState, PersistedGridState } from "../grid/grid-state";
+import type { GridState } from "../grid/grid-state";
 
 export interface ExtractedStateRefs {
   sortIds: readonly string[];
@@ -28,19 +28,23 @@ export const programmaticFilterFieldIds = <TRow>(
   return ids;
 };
 
-/** The column ids a (persisted) grid state references in sort, filters, groupBy and aggregations. */
-export const extractStateRefs = <TRow>(state?: PersistedGridState<TRow>): ExtractedStateRefs => {
-  const aggregations = state?.version === 3 ? state.aggregations : undefined;
-  return {
-    sortIds: (state?.sort ?? []).map(({ field }) => field),
-    filterIds: [
-      ...programmaticFilterFieldIds(state?.filter),
-      ...Object.keys((state as Partial<GridState<TRow>> | undefined)?.columnFilters ?? {}),
-    ],
-    groupIds: (state?.groupBy ?? []).map(({ field }) => field),
-    aggIds: (aggregations ?? []).flatMap(({ field }) => field ?? []),
-  };
+/** The parts of a state, or of a query, that name columns. */
+type Referring<TRow> = {
+  readonly [K in "sort" | "filter" | "columnFilters" | "groupBy" | "aggregations"]?:
+    | GridState<TRow>[K]
+    | undefined;
 };
+
+/** The column ids a grid state or a query references in sort, filters, groupBy and aggregations. */
+export const extractStateRefs = <TRow>(state: Referring<TRow> = {}): ExtractedStateRefs => ({
+  sortIds: (state.sort ?? []).map(({ field }) => field),
+  filterIds: [
+    ...programmaticFilterFieldIds(state.filter),
+    ...Object.keys(state.columnFilters ?? {}),
+  ],
+  groupIds: (state.groupBy ?? []).map(({ field }) => field),
+  aggIds: (state.aggregations ?? []).flatMap(({ field }) => field ?? []),
+});
 
 /** What a sort, group or filter may name: a column by its id, its field or its server key. */
 export const queryNames = <TRow>(columns: readonly ColumnDef<TRow>[]): ReadonlySet<string> =>

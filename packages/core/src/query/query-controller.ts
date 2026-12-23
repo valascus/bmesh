@@ -61,7 +61,6 @@ import type {
   ViewQuery,
 } from "../grid/internal/seams";
 import { queryNames, type QueryNames } from "../live/names-field";
-import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import type { ColumnValuesModule } from "../values/column-values";
 import { queryKeyOf } from "./canonical-key";
 import type {
@@ -150,6 +149,13 @@ export interface GridQueryController<TRow>
    */
   assign(next: QueryAssignInput<TRow>): QueryCommit;
   emitColumnFilterWarnings(warnings: readonly ColumnFilterWarning[]): void;
+  /** Emits the change event of a facet when the committed one is another than `previous`. */
+  readonly said: {
+    readonly [K in "sort" | "groupBy" | "aggregations"]: (
+      previous: ViewQueryState<TRow>[K],
+      source: "api" | "state",
+    ) => void;
+  };
   /** Emits the initial-state column-filter warnings, once (on the first start). */
   emitInitialWarnings(): void;
   clearInitialWarnings(): void;
@@ -171,12 +177,7 @@ export interface QueryControllerDeps<TRow> {
   readonly store: { update(updater: (s: GridSnapshot<TRow>) => GridSnapshot<TRow>): void };
   readonly fetch: Pick<FetchScheduler<TRow>, "noteReason" | "demand">;
   readonly selection: { onQueryCommitted(c: QueryCommit): void };
-  readonly groupTree: {
-    onGroupByChanged(
-      prev?: readonly GroupClause<TRow>[],
-      next?: readonly GroupClause<TRow>[],
-    ): void;
-  };
+  readonly groupTree: { onGroupByChanged(): void };
   /** The data reset of a committed key change: `resetData("query")` and the new query state. */
   resetForQuery(nextKey: string): void;
   isDestroyed(): boolean;
@@ -190,13 +191,10 @@ const destroyedErr = (): AdapterResult<void> =>
   err(gridError("lifecycle", "Grid has been destroyed."));
 
 /** True when the input replaces a facet with a different object (a caller expected a change). */
-const touchesFacet = <TRow>(input: SetViewQueryInput<TRow>, base: QueryState<TRow>): boolean =>
-  input.surface !== undefined ||
-  (input.hasProgrammaticFilter === true && input.programmaticFilter !== base.programmaticFilter) ||
-  (input.hasColumnFilters === true && input.columnFilters !== base.columnFilters) ||
-  (input.hasSort === true && input.sort !== base.viewQuery.sort) ||
-  (input.hasGroupBy === true && input.groupBy !== base.viewQuery.groupBy) ||
-  (input.hasAggregations === true && input.aggregations !== base.viewQuery.aggregations);
+const touchesFacet = <TRow>(input: SetViewQueryInput<TRow>, base: QueryState<TRow>): boolean => {
+  const before: Record<string, unknown> = { ...base.viewQuery, ...base };
+  return Object.entries(input).some(([facet, value]) => value !== before[facet]);
+};
 
 /** Of the warnings of a query: a dropped filter shows more rows, a dropped sort the same. */
 export const isFilterLost = (warnings: readonly ColumnFilterWarning[]): boolean =>
@@ -361,45 +359,27 @@ export const createQueryController = <TRow>(
     return true;
   };
 
-  const validateViewQueryRefs = (viewQuery: ViewQueryState<TRow>): AdapterResult<void> => {
-    const refs = extractStateRefs<TRow>({
-      version: 3,
-      columns: columns.columnsState(),
-      sort: [],
-      ...viewFacets(viewQuery),
-      expandedGroups: [],
-      expandedDetail: [],
-      selection: EMPTY_SELECTION_STATE,
-    });
-    const verify = columns.normalizeFor(ctx.schema(), refs);
-    if (!verify.ok) return verify;
-    return ok(undefined);
-  };
-
   const change = (
     input: SetViewQueryInput<TRow>,
     o: { debounceMs: number },
   ): AdapterResult<void> => {
     if (deps.isDestroyed()) return destroyedErr();
     const base = desiredState;
-    const prepared = prepare(
-      {
-        programmaticFilter: input.hasProgrammaticFilter
-          ? input.programmaticFilter
-          : base.programmaticFilter,
-        columnFilters: input.hasColumnFilters ? input.columnFilters : base.columnFilters,
-      },
-      viewFacets({
-        sort: input.hasSort ? input.sort : base.viewQuery.sort,
-        groupBy: input.hasGroupBy ? input.groupBy : base.viewQuery.groupBy,
-        aggregations: input.hasAggregations ? input.aggregations : base.viewQuery.aggregations,
-      }),
-      { state: input.surface },
-    );
+    const { programmaticFilter, columnFilters } = base;
+    const { sort, groupBy, aggregations } = base.viewQuery;
+    const { surface: state, ...asked } = {
+      programmaticFilter,
+      columnFilters,
+      sort,
+      groupBy,
+      aggregations,
+      ...input,
+    };
+    const prepared = prepare(asked, viewFacets(asked), { state });
     if (!prepared.ok) return prepared;
     const next = prepared.value;
 
-    const validation = validateViewQueryRefs(next.viewQuery);
+    const validation = columns.normalizeFor(ctx.schema(), extractStateRefs(next.viewQuery));
     if (!validation.ok) return validation;
 
     const columnFiltersChanged = !columnFiltersEqual(next.columnFilters, base.columnFilters);
@@ -446,6 +426,28 @@ export const createQueryController = <TRow>(
     ...viewFacets(committedState.viewQuery),
   });
 
+  /** Tells the app of a facet that is another one than before, whoever changed it. */
+  const said: GridQueryController<TRow>["said"] = {
+    sort(previousSort, source) {
+      const { sort } = committedState.viewQuery;
+      if (!sortClausesEqual(previousSort, sort)) {
+        events.sortChange.emit({ sort, previousSort, source });
+      }
+    },
+    groupBy(previousGroupBy, source) {
+      const { groupBy } = committedState.viewQuery;
+      if (!groupClausesEqual(previousGroupBy, groupBy)) {
+        events.groupByChange.emit({ groupBy, previousGroupBy, source });
+      }
+    },
+    aggregations(previousAggregations, source) {
+      const { aggregations } = committedState.viewQuery;
+      if (!aggregationClausesEqual(previousAggregations, aggregations)) {
+        events.aggregationsChange.emit({ aggregations, previousAggregations, source });
+      }
+    },
+  };
+
   // ─── Setters api fragment ─────────────────────────────────────────────────────
   // `{ debounce: true }` is the input path (filter editors); an API call commits immediately.
   const filterDebounce = (o: FilterChangeOptions | undefined): { debounceMs: number } => ({
@@ -454,7 +456,7 @@ export const createQueryController = <TRow>(
 
   const api: Pick<GridApi<TRow>, QuerySetterKeys> = {
     setFilter(filter, o) {
-      return change({ programmaticFilter: filter, hasProgrammaticFilter: true }, filterDebounce(o));
+      return change({ programmaticFilter: filter }, filterDebounce(o));
     },
     setColumnFilter(columnId, model, o) {
       if (deps.isDestroyed()) return destroyedErr();
@@ -476,15 +478,12 @@ export const createQueryController = <TRow>(
         } else delete nextFilters[columnId];
       }
       return change(
-        {
-          columnFilters: Object.keys(nextFilters).length > 0 ? nextFilters : undefined,
-          hasColumnFilters: true,
-        },
+        { columnFilters: Object.keys(nextFilters).length > 0 ? nextFilters : undefined },
         filterDebounce(o),
       );
     },
     clearAllColumnFilters(o) {
-      return change({ columnFilters: undefined, hasColumnFilters: true }, filterDebounce(o));
+      return change({ columnFilters: undefined }, filterDebounce(o));
     },
     getEffectiveFilterOperators(columnId) {
       const column = columns.byId(columnId);
@@ -498,14 +497,8 @@ export const createQueryController = <TRow>(
     },
     setSort(sort) {
       const previousSort = desiredState.viewQuery.sort;
-      const result = change({ sort, hasSort: true }, { debounceMs: 0 });
-      if (result.ok && !sortClausesEqual(previousSort, committedState.viewQuery.sort)) {
-        events.sortChange.emit({
-          sort: committedState.viewQuery.sort,
-          previousSort,
-          source: "api",
-        });
-      }
+      const result = change({ sort }, { debounceMs: 0 });
+      if (result.ok) said.sort(previousSort, "api");
       return result;
     },
     setGroupBy(groupBy) {
@@ -513,14 +506,10 @@ export const createQueryController = <TRow>(
       const validation = validateGroupBy(groupBy, ctx.schema(), ctx.capabilities().grouping);
       if (!validation.ok) return validation;
       const previousGroupBy = desiredState.viewQuery.groupBy;
-      const result = change({ groupBy, hasGroupBy: true }, { debounceMs: 0 });
+      const result = change({ groupBy }, { debounceMs: 0 });
       if (result.ok && !groupClausesEqual(previousGroupBy, committedState.viewQuery.groupBy)) {
-        deps.groupTree.onGroupByChanged(previousGroupBy, committedState.viewQuery.groupBy);
-        events.groupByChange.emit({
-          groupBy: committedState.viewQuery.groupBy,
-          previousGroupBy,
-          source: "api",
-        });
+        deps.groupTree.onGroupByChanged();
+        said.groupBy(previousGroupBy, "api");
       }
       return result;
     },
@@ -533,17 +522,8 @@ export const createQueryController = <TRow>(
       );
       if (!validation.ok) return validation;
       const previousAggregations = desiredState.viewQuery.aggregations;
-      const result = change({ aggregations, hasAggregations: true }, { debounceMs: 0 });
-      if (
-        result.ok &&
-        !aggregationClausesEqual(previousAggregations, committedState.viewQuery.aggregations)
-      ) {
-        events.aggregationsChange.emit({
-          aggregations: committedState.viewQuery.aggregations,
-          previousAggregations,
-          source: "api",
-        });
-      }
+      const result = change({ aggregations }, { debounceMs: 0 });
+      if (result.ok) said.aggregations(previousAggregations, "api");
       return result;
     },
   };
@@ -580,6 +560,7 @@ export const createQueryController = <TRow>(
       return asked[2] as boolean;
     },
     assign,
+    said,
     emitColumnFilterWarnings,
     emitInitialWarnings() {
       const warnings = pendingInitialWarnings;

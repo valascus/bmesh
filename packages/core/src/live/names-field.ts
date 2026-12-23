@@ -27,7 +27,7 @@ export const queryNames = <TRow>(
   query: Omit<Query<TRow>, "range">,
   columns: readonly ColumnDef<TRow>[],
 ): QueryNames => {
-  const refs = extractStateRefs<TRow>({ ...query, version: 3 } as never);
+  const refs = extractStateRefs(query);
   const names = new Map<string, QueryFacet>();
   // The first part that names a field tells why. A query may use the id of a column or the key of the
   // server; a patch has the field. Nothing tells which fields a column without one reads.
