@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { BMeshColumnChooser, BMeshColumnHeaderControls } from "@bmesh/base-ui";
+import {
+  BMeshColumnChooser,
+  BMeshColumnHeaderControls,
+  BMeshToolbarCustomise,
+  BMeshToolbarFilters,
+  BMeshToolbarGroups,
+  BMeshToolbarSearch,
+} from "@bmesh/base-ui";
 import {
   computeColumns,
   InMemoryAdapter,
   querySurface,
   type ColumnDef,
+  type GridApi,
   type GridState,
 } from "@bmesh/core";
-import { BMesh, useGridApi, type ColumnHeaderSlotContext } from "@bmesh/react";
+import { BMesh, useGridApi, useToolbarModel, type ColumnHeaderSlotContext } from "@bmesh/react";
 import "./styles";
 import {
   actionsColumn,
@@ -34,6 +42,20 @@ const initialState = {
 const controls = (context: ColumnHeaderSlotContext<Row>) => (
   <BMeshColumnHeaderControls context={context} insert />
 );
+
+/** The app composes its toolbar; every part reads the one model. */
+const Toolbar = ({ api }: { api: GridApi<Row> }) => {
+  const model = useToolbarModel(api);
+  return (
+    <>
+      <BMeshToolbarSearch api={api} model={model} />
+      <BMeshToolbarFilters api={api} model={model} />
+      <BMeshToolbarGroups api={api} model={model} />
+      <BMeshColumnChooser api={api} defaults={firstColumns} />
+      <BMeshToolbarCustomise api={api} model={model} />
+    </>
+  );
+};
 
 /**
  * Managing columns: the chooser above the grid, the menu of each header and the "+" at its edge. The
@@ -68,10 +90,7 @@ export const ColumnsExample = () => {
   }, [api, adapter]);
 
   return (
-    <ExampleShell
-      title="bmesh — managing columns"
-      toolbarExtras={<BMeshColumnChooser api={api} defaults={firstColumns} />}
-    >
+    <ExampleShell title="bmesh — managing columns" toolbarExtras={<Toolbar api={api} />}>
       <GridFrame>
         <BMesh api={api} aria-label="Accounts" renderColumnHeaderControls={controls} />
       </GridFrame>

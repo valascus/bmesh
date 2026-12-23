@@ -284,4 +284,30 @@ describe("T-RN-08 renders of the column acts", () => {
     expect(readTally().renders.Chooser ?? 0).toBe(0);
     chooser.unmount();
   });
+
+  it("a change of one column renders each row once, and asks for nothing", async () => {
+    const { api, requests } = await makeGrid();
+    render(<BMesh api={api} aria-label="Items" />);
+    await settle();
+    requests.mockClear();
+    const rowCount = document.querySelectorAll('[data-bmesh-row-id][role="row"]').length;
+    const tally = async (run: () => unknown) => {
+      resetTally();
+      await act(async () => void run());
+      await settle();
+      return readTally().renders;
+    };
+    for (const [name, run, passes] of [
+      ["wider", () => resizeColumn(api, "note", 1), 1],
+      ["move", () => moveColumn(api, "note", 1), 1],
+      ["pin", () => api.setColumnPinning("note", "end"), 1],
+      ["hide", () => showColumn(api, "status", false), 1],
+      // The column that comes in is drawn in a second pass, as with `setColumnVisibility`.
+      ["insert", () => insertColumnAfter(api, "amount", "status"), 2],
+    ] as const) {
+      const renders = await tally(run);
+      expect(renders.VirtualRow, name).toBeLessThanOrEqual(rowCount * passes);
+    }
+    expect(requests).not.toHaveBeenCalled();
+  });
 });

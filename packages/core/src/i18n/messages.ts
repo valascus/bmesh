@@ -175,7 +175,6 @@ const uiMessages = {
 
   // Toolbar parts (base-ui: toolbar-parts.tsx).
   "toolbar.search": "Search",
-  "toolbar.clearSearch": "Clear the search",
   "toolbar.filters": { one: "{count} filter", other: "{count} filters" },
   "toolbar.noFilters": "No filters",
   "toolbar.removeFilter": "Remove filter: {label}",

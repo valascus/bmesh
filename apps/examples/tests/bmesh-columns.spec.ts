@@ -246,7 +246,7 @@ test("T-A11Y the menu, the + and the chooser have no axe violation", async ({ pa
   expect(await violations("[data-bmesh-column-menu]")).toEqual([]);
   await page.keyboard.press("Escape");
   await openChooser(page);
-  expect(await violations("[data-bmesh-column-chooser]")).toEqual([]);
+  expect(await violations("[data-bmesh-toolbar-popover]")).toEqual([]);
 });
 
 test("T-A11Y at 200% zoom the chooser fits the page and scrolls", async ({ page }) => {
@@ -283,4 +283,49 @@ test.describe("with a finger", () => {
     await page.getByRole("checkbox", { name: "Region" }).tap();
     await expect(header(page, "region")).toHaveCount(0);
   });
+});
+
+test("T-CP-15 the toolbar acts on the grid; a popover changes nothing of it", async ({ page }) => {
+  await openColumns(page);
+  // The grid draws its columns off screen a moment after it is mounted.
+  await expect(page.locator("[data-bmesh-settling]")).toHaveCount(0);
+  await page.waitForTimeout(300);
+  // Any render of the grid that shows would change its DOM.
+  await page.evaluate(() => {
+    const state = window as unknown as { mutations: number };
+    state.mutations = 0;
+    new MutationObserver((records) => (state.mutations += records.length)).observe(
+      document.querySelector(".bmesh-root")!,
+      { childList: true, subtree: true, characterData: true },
+    );
+  });
+  for (const name of ["No filters", "Group", "Customise", "Columns"]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  expect(await page.evaluate(() => (window as unknown as { mutations: number }).mutations)).toBe(0);
+  expect(await requests(page)).toBe(0);
+
+  await page.getByRole("searchbox", { name: "Search" }).fill("Account 000012");
+  await expect(page.locator('[data-bmesh-row-id="12"]')).toBeVisible();
+  await expect(page.locator('[data-bmesh-row-id="0"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  // The grid keeps the row that was on top in its place; the others are back around it.
+  await expect(page.locator('[data-bmesh-row-id="13"]')).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search" })).toHaveValue("");
+
+  await page.getByRole("button", { name: "Customise" }).click();
+  await page.getByRole("radio", { name: "Comfortable" }).check();
+  await expect
+    .poll(async () => (await page.locator('[data-bmesh-row-id="13"]').boundingBox())!.height)
+    .toBe(40);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Group", exact: true }).click();
+  await page.getByRole("button", { name: "Group by Region" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-bmesh-group-cell]").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Group: Region" })).toBeFocused();
 });

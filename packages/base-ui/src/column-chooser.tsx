@@ -1,9 +1,7 @@
-import { Popover } from "@base-ui/react/popover";
 import type { GridApi } from "@bmesh/core";
 import {
   useColumnChooser,
   useGridMessages,
-  usePortalContainer,
   type ColumnChooserItem,
   type ColumnChooserModel,
   type ColumnChooserOptions,
@@ -18,7 +16,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { directionOf, type Direction } from "./use-header-menu";
+import { ToolbarPopover } from "./toolbar-popover";
 
 export interface BMeshColumnChooserProps<TRow> extends ColumnChooserOptions {
   api: GridApi<TRow>;
@@ -173,7 +171,6 @@ const ColumnChooserPanel = <TRow,>({
 
   return (
     <>
-      <Popover.Title>{format("bmesh.columns.title")}</Popover.Title>
       <p data-bmesh-chooser-count="">
         {format("bmesh.columns.count", { visible: model.visibleCount, total: model.total })}
       </p>
@@ -215,7 +212,6 @@ const ColumnChooserPanel = <TRow,>({
         <button type="button" disabled={!model.canReset} onClick={() => model.reset()}>
           {format("bmesh.columns.reset")}
         </button>
-        <Popover.Close>{format("bmesh.columns.close")}</Popover.Close>
       </div>
       {/* Its own live region: the page behind a dialog may be hidden from a screen reader. */}
       <div role="status" aria-live="polite" className="bmesh-status">
@@ -234,27 +230,10 @@ export const BMeshColumnChooser = <TRow,>({
   children,
   ...options
 }: BMeshColumnChooserProps<TRow>) => {
-  const format = useGridMessages(api);
-  const portalContainer = usePortalContainer(api);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const [direction, setDirection] = useState<Direction>("ltr");
+  const title = useGridMessages(api)("bmesh.columns.title");
   return (
-    <Popover.Root
-      modal="trap-focus"
-      onOpenChange={(open) => {
-        if (open) setDirection(directionOf(triggerRef.current));
-      }}
-    >
-      <Popover.Trigger ref={triggerRef} data-bmesh-chooser-trigger="">
-        {children ?? format("bmesh.columns.title")}
-      </Popover.Trigger>
-      <Popover.Portal container={portalContainer}>
-        <Popover.Positioner side="bottom" align="start" sideOffset={4}>
-          <Popover.Popup data-bmesh-column-chooser="" dir={direction}>
-            <ColumnChooserPanel api={api} options={options} />
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+    <ToolbarPopover api={api} label={children ?? title} title={title}>
+      <ColumnChooserPanel api={api} options={options} />
+    </ToolbarPopover>
   );
 };
