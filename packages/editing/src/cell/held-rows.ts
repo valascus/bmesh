@@ -421,7 +421,8 @@ const create = <TRow>(
     const projection = deps.projection();
     const { republish } = projection;
     projection.republish = () => {
-      if (isLanding) return; // all pages, or none
+      // All pages, or none. A walk by cursor asks for its next one in the same task.
+      if (isLanding) return void Promise.resolve().then(isAllHere);
       mend();
       republish();
     };
@@ -464,7 +465,7 @@ const create = <TRow>(
     const all = [...pages];
     if (all.length === 0 || all.some(({ answer }) => answer === undefined)) return;
     pages.clear();
-    const { since, asked, isDue } = reading!;
+    const { since, asked, isDue, landed } = reading!;
     const newer = viewNow().moved;
     if (asked > 1 && [...newer.values()].some((at) => at > since)) {
       // A save ended in between: the pages are from before it and after it.
@@ -491,21 +492,16 @@ const create = <TRow>(
         if (row !== undefined) onScreen.set(rowId, row);
       }
     }
+    if (failed) {
+      if (blocks().some((block) => block.landed > landed)) finish(false);
+      else reading = undefined;
+    }
     for (const page of all) page.done!(failed ?? page.answer!);
-    void (async () => {
-      // The grid takes them in, in its own promises; nothing is painted in between.
-      for (let i = 0; i < 40; i += 1) await undefined;
-      if (reading?.since !== since) return; // it was given up
-      if (failed) {
-        const { landed } = reading;
-        if (blocks().some((block) => block.landed > landed)) finish(false);
-        else reading = undefined;
-      }
-      // A page that the server cut short, or the next one of a walk by cursor: the rows of before stay.
-      else if (reading && !cache.blocks(query.rowKey()).some(({ state }) => state === "loading")) {
-        finish(true);
-      }
-    })();
+  };
+  /** Pages have landed. The rows of before stay while the server cut one short, or the next one is on its way. */
+  const isAllHere = (): void => {
+    if (!isLanding || !reading?.asked || pages.size > 0) return;
+    if (!cache.blocks(query.rowKey()).some(({ state }) => state === "loading")) finish(true);
   };
 
   /** The rows that are not busy go. True when the list is read again for it. */
