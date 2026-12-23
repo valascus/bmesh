@@ -252,8 +252,9 @@ test("T-ED-31 a saved row stays until rows load, then it is in its real place; t
   }
   expect(await focused()).toBe(before[3]);
   await viewport.evaluate((element) => (element.scrollTop = 0));
-  await expect.poll(shown).not.toContain(before[2]);
-  expect((await shown()).slice(0, 5)).toEqual([before[0], before[1], ...before.slice(3, 6)]);
+  await expect
+    .poll(async () => (await shown()).slice(0, 5))
+    .toEqual([before[0], before[1], ...before.slice(3, 6)]);
   await page.keyboard.press("ArrowDown");
   await expect.poll(focused).toBe(before[4]);
   await page.keyboard.press("Control+End");

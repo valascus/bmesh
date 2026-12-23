@@ -47,6 +47,7 @@ const setup = (count: number) => {
     isBusy: (id) => busy.has(id),
     isOut: (id) => !server.includes(id),
     screen: () => [],
+    sideOf: () => undefined,
     maxRows: () => Infinity,
     released: (ids) => ids.forEach((id) => unplaced.delete(id)),
   });

@@ -963,11 +963,19 @@ export const createEditSession = <TRow>(
         i += 1
       ) {
         const row = rows.rowAt(i);
-        // The id of a place that is not loaded has its index: `root#120`.
-        if (row?.kind === "placeholder") shown.push(Number.parseInt(row.rowId.slice(5), 10));
-        else if (row?.kind === "data" && !tops.includes(row.rowId)) shown.push(row.rowId);
+        // The id of a place that is not loaded has its index: `root#120`. Past all that is loaded there
+        // is not even that.
+        if (row === undefined) shown.push(i);
+        else if (row.kind === "placeholder") shown.push(Number.parseInt(row.rowId.slice(5), 10));
+        else if (row.kind === "data" && !tops.includes(row.rowId)) shown.push(row.rowId);
       }
       return shown;
+    },
+    sideOf(rowId) {
+      const { scrollTop, containerHeight, rowHeight } = api.getSnapshot().viewport;
+      const top = (api._displayRows().indexOf(rowId) ?? NaN) * rowHeight;
+      if (top + rowHeight <= scrollTop) return "above";
+      return top >= scrollTop + containerHeight ? "below" : undefined;
     },
     released(rowIds) {
       for (const rowId of rowIds) {

@@ -49,6 +49,8 @@ export interface HeldRowsOptions<TRow> {
   readonly isOut: (rowId: string) => boolean;
   /** What is on screen after the scroll: the id of a row, or the index of one that is not loaded. */
   readonly screen: () => readonly (string | number)[];
+  /** Where a loaded row is that is not on screen then. */
+  readonly sideOf: (rowId: string) => "above" | "below" | undefined;
   /** These rows are where the server has them from now on. */
   readonly released: (rowIds: readonly string[]) => void;
 }
@@ -177,6 +179,11 @@ export const createHeldRows = <TRow>(options: HeldRowsOptions<TRow>): HeldRows<T
       );
       if (next !== undefined && follows !== undefined && follows[0] !== idOf(next)) {
         push([{ ...EVERYWHERE, fromIndex: offset + limit }]);
+        // Where they are now, and with them the held rows among them.
+        const off = rest.findIndex((item) => idOf(item) === follows[0]) - start - size;
+        for (const [rowId, index] of off < -start - size ? [] : places) {
+          if (index >= offset + limit) places.set(rowId, index + off);
+        }
       }
     }
     const page = rest.slice(start, start + size);
@@ -254,12 +261,13 @@ export const createHeldRows = <TRow>(options: HeldRowsOptions<TRow>): HeldRows<T
         const shown = screen().flatMap((row) =>
           typeof row === "number" ? row : (places.get(row) ?? []),
         );
-        const top = Math.max(0, Math.min(...shown) - 1);
-        const bottom = Math.max(...shown) + 1;
+        const beside = {
+          above: Math.max(0, Math.min(...shown) - 1),
+          below: Math.max(...shown) + 1,
+        };
         for (const rowId of rows) {
-          const at = places.get(rowId);
-          if (at === undefined || shown.length === 0) go(rowId, 0, 0);
-          else go(rowId, at, Math.min(bottom, Math.max(top, at)));
+          const side = shown.length > 0 ? options.sideOf(rowId) : undefined;
+          go(rowId, 0, side === undefined ? 0 : beside[side]);
         }
         steps.push(EVERYWHERE);
         places.clear();

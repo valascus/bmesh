@@ -1678,7 +1678,9 @@ const runPlaces = async (seed: number, mode: Mode): Promise<string[]> => {
         }
         return "";
       };
-      const busy = held.filter(isBusy).map((id) => [id, placeOf(id)] as const);
+      // A colleague's row can come in between when its page is still to land.
+      const isSettled = !live || isQuiet();
+      const busy = (isSettled ? held.filter(isBusy) : []).map((id) => [id, placeOf(id)] as const);
       const stay = (): void => {
         for (const [id, place] of busy) {
           const now = placeOf(id);
@@ -1814,6 +1816,12 @@ const FOUND = [
   910554, 913121, 914090, 919630,
 ];
 
+/** The same for the places of the rows. */
+const FOUND_PLACES = [
+  1076, 1124, 1154, 3174, 3208, 5013, 5015, 5058, 5078, 7110, 7222, 20526, 30415, 40105, 40278,
+  40332,
+];
+
 // `saveTimeout`; promises, frames and `setImmediate` are real.
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
 afterEach(() => void vi.useRealTimers());
@@ -1841,7 +1849,9 @@ describe("T-ED-13 random edits, answers, patches and views against a model", () 
   for (const mode of ["polled", "live", "deferred"] as const) {
     it(`T-ED-29 the rows of a long list are the server's, without a gap or a double (${mode})`, async () => {
       const seeds =
-        ONE === undefined ? Array.from({ length: LIST_RUNS }, (_, i) => FROM + i) : [Number(ONE)];
+        ONE === undefined
+          ? [...FOUND_PLACES, ...Array.from({ length: LIST_RUNS }, (_, i) => FROM + i)]
+          : [Number(ONE)];
       const failed: string[][] = [];
       for (const seed of seeds) {
         const problems = await runPlaces(seed, mode);
