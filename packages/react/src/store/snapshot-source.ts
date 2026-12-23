@@ -39,15 +39,23 @@ const sameStructuralRows = <TRow>(
   (a.length === b.length &&
     a.every((row, i) => row === b[i] || (row.kind === "data" && b[i]!.kind === "data")));
 
+/** What a scroll changes. */
+const SCROLLED = /^(viewport|rows|rowsStart.*|rowIdByIndex|renderRowMetrics)$/;
 /**
- * True when `b` is `a` with another viewport (a scroll that moves no row, a resize). A snapshot with
- * nothing new in it announces what is not in it: a search or filter that waits for its debounce.
+ * True when `b` is `a` at another scroll position (or size): the same list, in which every row that
+ * both show is the same. A snapshot with nothing new in it announces what is not in it: a search or
+ * filter that waits for its debounce.
  */
-const movedViewportOnly = <TRow>(a: GridSnapshot<TRow>, b: GridSnapshot<TRow>): boolean => {
+const isScrolled = <TRow>(a: GridSnapshot<TRow>, b: GridSnapshot<TRow>): boolean => {
   for (const key in { ...a, ...b }) {
-    if (key !== "viewport" && a[key as "rows"] !== b[key as "rows"]) return false;
+    if (a[key as "rows"] !== b[key as "rows"] && !SCROLLED.test(key)) return false;
   }
-  return a.viewport !== b.viewport && a.viewport.rowHeight === b.viewport.rowHeight;
+  const shift = b.rowsStartIndex - a.rowsStartIndex;
+  return (
+    a.viewport !== b.viewport &&
+    a.viewport.rowHeight === b.viewport.rowHeight &&
+    b.rows.every((row, i) => row === (a.rows[i + shift] ?? row))
+  );
 };
 
 /** The open row from the core interaction host (`interactionOf(api)`, §7.7, R-PRO-24). */
@@ -116,6 +124,8 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
   // ── selector state ──
   let selectorState: GridSelectorState<TRow> | undefined;
   let selectorSnapshot: Snap | undefined;
+  /** A selector reads the window: only then a scroll changes the state. */
+  let readsWindow = false;
   const memo = new Map<string, { json: string; value: unknown }>();
   /** Keeps the previous identity while the value is structurally equal. */
   const stable = <T>(name: string, value: T): T => {
@@ -161,7 +171,10 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       live: snapshot.live ?? NOT_DEFERRED,
       drafts: NO_DRAFTS,
       keepOnTopIds: NO_IDS,
-      windowRowIds: getStructure().windowRowIds,
+      get windowRowIds() {
+        readsWindow = true;
+        return getStructure().windowRowIds;
+      },
     };
     return selectorState;
   };
@@ -196,8 +209,14 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
     const pending: (() => void)[] = [];
     const previous = seen;
     seen = api.getSnapshot();
-    // Nothing but the scroll channel depends on the offsets: a scroll derives nothing else.
-    if (previous === undefined || !movedViewportOnly(previous, seen)) {
+    // A scroll changes the window alone, and while no row moves only the scroll channel.
+    const scrolled = previous !== undefined && isScrolled(previous, seen);
+    if (scrolled && !readsWindow && selectorSnapshot === previous) selectorSnapshot = seen;
+    if (
+      !scrolled ||
+      previous.rows !== seen.rows ||
+      previous.rowsStartOffset !== seen.rowsStartOffset
+    ) {
       if (structureListeners.size > 0) {
         const next = getStructure();
         if (next !== notifiedStructure) {
@@ -205,7 +224,8 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
           pending.push(...structureListeners);
         }
       }
-      rowState.publish();
+      // A cell range is drawn between the rows of the window that hold its corners.
+      if (!scrolled || seen.cellRanges) rowState.publish();
       if (chromeListeners.size > 0) {
         const next = getSelectorState();
         if (next !== notifiedSelector) {
