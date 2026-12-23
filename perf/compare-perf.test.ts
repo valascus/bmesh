@@ -73,6 +73,7 @@ describe("budgets data", () => {
         "PF-BUNDLE",
         "PF-BUNDLE-PAGE",
         "PF-BUNDLE-COLUMNS",
+        "PF-BUNDLE-OPT-IN",
         "PF-BUNDLE-CANARY",
         "PF-MOUNT",
         "PF-BURST",
@@ -96,7 +97,7 @@ describe("budgets data", () => {
       // The product page gates since P8-c landed (council r7, X3).
       if (budget.id === "PF-BUNDLE-PAGE") continue;
       // The columns page since P8-d landed (council r8, Z3).
-      if (budget.id === "PF-BUNDLE-COLUMNS") continue;
+      if (["PF-BUNDLE-COLUMNS", "PF-BUNDLE-OPT-IN"].includes(budget.id)) continue;
       if (!["P0", "P1", "P2", "P3", "P5"].includes(budget.gatePhase)) {
         expect(budget.gating).toBe(false);
       }
@@ -442,7 +443,14 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     "PF-BUNDLE-CANARY": measured({ canaryReactGzipBytes: 2_400, canaryCoreGzipBytes: 130 }),
   });
   const page = (bytes = 117_000) => measured({ productPageGzipBytes: bytes });
-  const columnsPage = (bytes = 130_000) => measured({ productColumnsGzipBytes: bytes });
+  const columnsPage = (bytes = 13_000) => measured({ columnPartsGzipBytes: bytes });
+  const optIn = (cellCopy = 5_012) =>
+    measured({
+      "block-export": 4_132,
+      "cell-copy": cellCopy,
+      "open-row": 1_279,
+      "keep-on-top": 1_373,
+    });
   const run = (values: Record<string, number>, react = 2_400, core = 130, pageBytes?: number) =>
     comparePerf(
       bundleBaseline,
@@ -450,6 +458,7 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
         "PF-BUNDLE": measured(values),
         "PF-BUNDLE-PAGE": page(pageBytes),
         "PF-BUNDLE-COLUMNS": columnsPage(),
+        "PF-BUNDLE-OPT-IN": optIn(),
         "PF-BUNDLE-CANARY": measured({
           canaryReactGzipBytes: react,
           canaryCoreGzipBytes: core,
@@ -479,8 +488,20 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
         { "PF-BUNDLE-COLUMNS": columnsPage(bytes) },
         { maxRegression: 0.15, budgets },
       ).failures;
-    expect(check(152_368)).toEqual([]);
-    expect(check(152_369)).toEqual([expect.stringContaining("productColumnsGzipBytes")]);
+    expect(check(14_626)).toEqual([]);
+    expect(check(14_627)).toEqual([expect.stringContaining("columnPartsGzipBytes")]);
+  });
+
+  it("holds each part that a page may add to 3% over its recorded size (council r9, Y3)", () => {
+    const budgets = PERF_BUDGETS.filter(({ id }) => id === "PF-BUNDLE-OPT-IN");
+    const check = (bytes: number) =>
+      comparePerf(
+        bundleBaseline,
+        { "PF-BUNDLE-OPT-IN": optIn(bytes) },
+        { maxRegression: 0.15, budgets },
+      ).failures;
+    expect(check(5_162)).toEqual([]);
+    expect(check(5_163)).toEqual([expect.stringContaining("cell-copy")]);
   });
 
   it("holds search, live updates and totals of the page to 3% over what the council measured (r8, Z3)", () => {
@@ -512,6 +533,7 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
         "PF-BUNDLE": measured({ bCoreOnlyGzipBytes: 61_441, aTypicalGzipBytes: 112_641 }),
         "PF-BUNDLE-PAGE": page(),
         "PF-BUNDLE-COLUMNS": columnsPage(),
+        "PF-BUNDLE-OPT-IN": optIn(),
         "PF-BUNDLE-CANARY": measured({ canaryReactGzipBytes: 2_400, canaryCoreGzipBytes: 130 }),
       },
       { maxRegression: 0.15, budgets: bundleBudgets },
