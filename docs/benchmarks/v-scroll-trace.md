@@ -116,9 +116,13 @@ CPU time over the run's own render median, difference to the base in the same ro
 | Steps 1 and 2 | 5 | -0.09 | -0.09 | -0.43 | 1.66 to 1.59 | 1.69 to 1.47 |
 | Steps 1 to 3 | 5 | -0.10 | -0.11 | -0.04 | 1.66 to 1.56 | 1.69 to 1.64 |
 | Final | 6 | -0.14 | -0.15 | -0.36 | 1.71 to 1.67 | 2.01 to 1.69 |
+| Final, again | 7 | -0.09 | -0.10 | -0.21 | 1.69 to 1.63 | 1.75 to 1.65 |
 
-At p50 all 10 rounds of the middle two sessions got better, and 5 of 6 of the last. p95 moves by more than the steps save, so
+At p50 every round of three sessions got better (5, 5 and 7), and 5 of 6 of the first final one. p95 moves by more than the steps save, so
 only its direction counts. The base is 1.66 to 1.73 here and 1.87 in the quiet run: the quiet run decides about the gate.
+
+Counts per frame are as before: 1 row in, 1 out, 38 nodes, the same attribute writes. Timers went from 2 to at most 1. After a scroll
+the hidden columns now fill in after 120 to 240 ms without an event, where it was 120.
 
 **What makes a skipped plan safe.** Only a scroll may skip. The window has to want the same blocks, in the same direction and at the
 same read-ahead, with nothing on its way. The blocks are asked for their state each time, so one that went stale is read again.
