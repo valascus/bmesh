@@ -66,6 +66,19 @@ if (restored.ok) api.applyState(restored.value, { partial: true, onUnknownRef: "
 - `getDefaultState(columns)` makes an empty state for the normalised columns. `stateEquals(a, b)` compares two
   states.
 
+## Saved states
+
+`api.getState()` returns the current version of the state. `applyState` and `initialState` also take older
+ones: `PersistedGridState` is `GridStateV1`, `GridStateV2` or `GridStateV3`. `migrateGridState(state)` makes
+the current one, if your code stores states and wants to read them. Sums that an older state names are dropped.
+
+| Type                      | What it is                                                                                  |
+| ------------------------- | -------------------------------------------------------------------------------------------- |
+| `ClearableGridStatePatch` | What `applyState(patch, { partial: true })` takes: any field, or `undefined` to clear it.    |
+| `ApplyStateOptions`       | `partial`, and `onUnknownRef`: `"error"` or `"drop"`.                                        |
+| `SerializeStateOptions`   | `include` and `exclude` of `serializeState`.                                                 |
+| `GridStateSelection`      | The selection as a saved state holds it.                                                     |
+
 ## Limits
 
 - The state has no search, filter slots, params, computed columns or density. [View state](../view-state/) holds
