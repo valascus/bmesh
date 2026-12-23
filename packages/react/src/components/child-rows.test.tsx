@@ -14,6 +14,7 @@ import {
 } from "@bmesh/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLatencyAdapter } from "../../../adapter-kit/src/latency-adapter";
+import { initGridOptions } from "../hooks/grid-options";
 import { BMesh } from "./bmesh";
 
 interface Row {
@@ -40,7 +41,7 @@ const settle = (): Promise<void> =>
     }
   });
 
-const setup = async (latency: boolean) => {
+const setup = async (latency: boolean, rowName?: (row: Row) => string) => {
   const state = { fail: false, lines: 2, calls: 0 };
   const memory: Adapter<Row> = Object.assign(
     new InMemoryAdapter<Row>({
@@ -68,6 +69,7 @@ const setup = async (latency: boolean) => {
     childRows: childRows(),
     selection: scopedSelection(),
   });
+  if (rowName) initGridOptions(api, { interaction: { rowName } });
   const view = render(<BMesh api={api} />);
   await settle();
   const $ = (selector: string) => view.container.querySelector<HTMLElement>(selector);
@@ -255,4 +257,11 @@ it("T-TR-01 text cells beside the chevron and an app renderer keep the column or
   act(() => void fireEvent.click(row("a").querySelector("[data-bmesh-tree-toggle]")!));
   await settle();
   expect(row(line("a0"))).toBeNull();
+});
+
+it("T-TR-01 the chevron says the name that the app gives a row", async () => {
+  const { row } = await setup(false, ({ name }) => `invoice ${name}`);
+  expect(row("a").querySelector("[data-bmesh-tree-toggle]")!.getAttribute("aria-label")).toBe(
+    "Show the 2 lines of invoice Parent",
+  );
 });

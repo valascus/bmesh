@@ -10,6 +10,7 @@ import {
   type GridApi,
   type TreeInfo,
 } from "@bmesh/core";
+import { gridOptionsOf } from "../../hooks/grid-options";
 import type { BMeshSlots } from "../../types/bmesh-props";
 
 export interface TreeCellInput<TRow> {
@@ -42,7 +43,13 @@ export const renderChevron = <TRow,>({
         messages,
         tree.expanded ? "bmesh.tree.hide" : "bmesh.tree.show",
         locale ?? "en-US",
-        { count: tree.count, label: rowId },
+        {
+          count: tree.count,
+          label:
+            gridOptionsOf(api)
+              .get("interaction")
+              ?.rowName?.(api.getRow(rowId) as TRow) ?? rowId,
+        },
       )}
       onClick={() => void api.toggleChildren(rowId)}
     >
