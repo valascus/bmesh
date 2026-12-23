@@ -171,7 +171,9 @@ describe("review P8: a drag in a mounted grid", () => {
     act(() => void fireEvent.pointerMove(cell(view, "r9"), point(300)));
     await frame();
     expect(ranges(view)).toEqual(["r3 r6"]);
-    expect(document.activeElement?.closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id")).toBe("r3");
+    expect(
+      document.activeElement?.closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id"),
+    ).toBe("r3");
   });
 });
 
@@ -240,8 +242,6 @@ describe("review P8: Ctrl+C on a range that outlives its window", () => {
     view.server.rows = view.server.rows.map((r) => ({ ...r, n: r.n + 1000 }));
     act(() => void view.api.refresh());
     await view.rest();
-    const copied = await copy(view);
-    console.log("COPIED", copied?.slice(0, 20).join(), copied?.slice(-20).join());
-    expect(copied).toEqual(numbers(1002, 1120));
+    expect(await copy(view)).toEqual(numbers(1002, 1120));
   });
 });

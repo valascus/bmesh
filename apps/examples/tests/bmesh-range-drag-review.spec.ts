@@ -31,7 +31,12 @@ const state = (page: Page) =>
       focusIn: document.activeElement?.closest("[data-bmesh-root]") != null,
     };
   });
-const press = async (page: Page, row: number, column = "payee", button: "left" | "right" = "left") => {
+const press = async (
+  page: Page,
+  row: number,
+  column = "payee",
+  button: "left" | "right" = "left",
+) => {
   const id = `PAY-${String(row + 1).padStart(5, "0")}`;
   const box = (await page
     .locator(`[data-bmesh-row-id="${id}"] [data-bmesh-column-id="${column}"]`)
@@ -52,7 +57,9 @@ const scrollTo = async (page: Page, row: number) => {
   await page.waitForTimeout(300);
 };
 
-test("RV-PW-01 upwards: the range grows with the rows that come in, in Firefox too", async ({ page }) => {
+test("RV-PW-01 upwards: the range grows with the rows that come in, in Firefox too", async ({
+  page,
+}) => {
   await open(page);
   await scrollTo(page, 100);
   const from = await press(page, 106);
@@ -97,7 +104,7 @@ test("RV-PW-03 no text of the page is selected by a drag that leaves the grid, i
   page,
 }) => {
   await open(page);
-  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   const from = await press(page, 6);
   const box = (await page.locator(".bmesh-viewport").boundingBox())!;
   const below = Math.min(page.viewportSize()!.height - 2, box.y + box.height + 60);
@@ -114,7 +121,7 @@ test("RV-PW-04 the page itself does not scroll with it, in Firefox too", async (
   await page.setViewportSize({ width: 1000, height: 560 });
   await open(page);
   await page.evaluate(() => (document.body.style.paddingBottom = "2000px"));
-  await page.evaluate(() => scrollTo(0, 0));
+  await page.evaluate(() => window.scrollTo(0, 0));
   const from = await press(page, 2);
   expect(from.y).toBeLessThan(500);
   await page.mouse.move(from.x, 558, { steps: 5 });
@@ -142,7 +149,9 @@ test("RV-PW-05 pinned columns: sideways past a pinned one, in Firefox too", asyn
   await page.mouse.up();
 });
 
-test("RV-PW-06 Escape in a dialog of the app that takes the focus during the drag", async ({ page }) => {
+test("RV-PW-06 Escape in a dialog of the app that takes the focus during the drag", async ({
+  page,
+}) => {
   await open(page);
   const from = await press(page, 2);
   await page.mouse.move(from.x, from.y + 60, { steps: 4 });
@@ -172,7 +181,9 @@ test("RV-PW-07 the right button, and the menu of the browser: no drag goes on af
   await page.mouse.up({ button: "right" });
 });
 
-test("RV-PW-08 grid gone during the drag, by another page of the app: no error", async ({ page }) => {
+test("RV-PW-08 grid gone during the drag, by another page of the app: no error", async ({
+  page,
+}) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(String(error)));
   await open(page);

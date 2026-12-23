@@ -71,7 +71,7 @@ describe("review P8: a cell range that outlives its window", () => {
     const [left] = g.grid.getSnapshot().cellRanges ?? [];
     expect(left === undefined || g.spans("r5") === 1).toBe(true);
   });
-  it("RV-CR-05 deferred: readNewer and an adapter swap leave no old range", async () => {
+  it("RV-CR-05 deferred: another adapter leaves no old range", async () => {
     const g = await ranged({}, { live: deferredLive() });
     g.grid.setCellRanges(range("r4", "r6"));
     g.grid.setAdapter(g.connect(g.server));

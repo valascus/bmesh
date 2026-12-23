@@ -221,11 +221,7 @@ describe("review P8: live changes", () => {
   });
   it("RV-OR-10 grouped: a value moves the open row to a closed group; it is not gone", async () => {
     for (const live of [undefined, deferredLive()]) {
-      const g = await openAt(
-        "r3",
-        { ...(live && { live }) },
-        { groupBy: ["region"], regions: 2 },
-      );
+      const g = await openAt("r3", { ...(live && { live }) }, { groupBy: ["region"], regions: 2 });
       g.server.emit([g.set("r3", "region", "R0")]);
       await g.clock.run(1000);
       if (live) void g.grid.applyPending();
@@ -355,7 +351,8 @@ describe("review P8: against a model", () => {
           const index = indexOf(id);
           if (row) kept.set(id, row);
           g.server.rows = g.server.rows.filter((r) => r.id !== id);
-          if (told && index >= 0) g.server.emit([{ kind: "row-delete", rowId: id, row, index } as never]);
+          if (told && index >= 0)
+            g.server.emit([{ kind: "row-delete", rowId: id, row, index } as never]);
         } else if (what === 4) {
           const row = kept.get(id);
           if (row && !g.server.rows.some((r) => r.id === id)) {
