@@ -1,6 +1,6 @@
 /**
- * A row of a flat list gets another id, such as the one that the server gave to a new item. It stays in
- * its place, so nothing has to be read; for what goes by ids it is another row.
+ * A row of a flat list gets another id, such as the one that the server gave to a new item. That is a
+ * change of the list and no new value: the list is read again, once, with the reason "row id".
  */
 import { describe, expect, it } from "vitest";
 import { open, type Item } from "../fetch/soak.harness";
@@ -13,12 +13,18 @@ import { deferredLive } from "./deferred-live";
 import type { LivePatch } from "./patch";
 
 type Opened = Awaited<ReturnType<typeof open>>;
-const start = (options: Partial<CreateGridOptions<Item>> = {}): Promise<Opened> =>
+const start = (options: Partial<CreateGridOptions<Item>> = {}, maxPage = 500): Promise<Opened> =>
   open(
     Array.from({ length: 60 }, () => ({})),
-    {},
+    { maxPage },
     { selection: scopedSelection(), ...options },
   );
+/** An apply that reads: the answer needs the clock. */
+const apply = async (g: Opened) => {
+  const result = g.grid.applyPending();
+  await g.clock.run(1_000);
+  return result;
+};
 const top = (g: Opened): string[] => g.shown().slice(0, 5);
 /** `r2` is `real` on the server, with another value. */
 const renamed = (g: Opened): { previousRow: Item; row: Item } => {
@@ -42,7 +48,7 @@ const patches: Record<string, (g: Opened) => LivePatch<Item>[]> = {
 describe("a row of a flat list that gets a new id", () => {
   for (const [how, patchesOf] of Object.entries(patches)) {
     for (const deferred of [false, true]) {
-      it(`${how}${deferred ? ", deferred" : ""}: shows the new id and value in its place, without a request`, async () => {
+      it(`${how}${deferred ? ", deferred" : ""}: shows the new id and value in its place, with one read of the list`, async () => {
         const g = await start(deferred ? { live: deferredLive() } : {});
         const dropped: string[] = [];
         g.grid.events.diagnostic.subscribe(({ kind }) => dropped.push(kind));
@@ -51,13 +57,18 @@ describe("a row of a flat list that gets a new id", () => {
         await g.clock.run(100);
         if (deferred) {
           expect(top(g)).toEqual(["r0", "r1", "r2", "r3", "r4"]);
-          await g.grid.applyPending();
-        }
+          expect(g.log).toHaveLength(sent);
+          await apply(g);
+        } else await g.clock.run(1_000);
         expect(top(g)).toEqual(["r0", "r1", "real", "r3", "r4"]);
         expect(g.grid.getCellValue("real", "v")).toBe(7);
         expect(g.grid.getCellValue("r2", "v")).toBeUndefined();
         await g.clock.run(2_000);
-        expect(g.log).toHaveLength(sent);
+        expect(g.log.slice(sent).map(({ reason }) => reason)).toEqual([
+          deferred
+            ? { kind: "apply-pending" }
+            : { kind: "invalidate", source: "row", detail: "row id" },
+        ]);
         expect(dropped).toEqual([]);
         // Later changes find it.
         g.server.emit([
@@ -71,12 +82,12 @@ describe("a row of a flat list that gets a new id", () => {
     }
   }
 
-  it("the old id leaves the selection", async () => {
+  it("a ticked row stays ticked, under its new id", async () => {
     const g = await start();
     g.grid.selectRows(["r2", "r3"]);
     g.server.emit(patches["a row patch"]!(g));
-    await g.clock.run(100);
-    expect([...g.grid.getSelection().include.keys()]).toEqual(["r3"]);
+    await g.clock.run(1_000);
+    expect([...g.grid.getSelection().include.keys()].sort()).toEqual(["r3", "real"]);
     g.grid.destroy();
   });
 
@@ -143,7 +154,7 @@ describe("a new id next to other changes", () => {
     const opened = (): Promise<Opened> => start(deferred ? { live: deferredLive() } : {});
     const applied = async (g: Opened) => {
       await g.clock.run(100);
-      const result = deferred ? await g.grid.applyPending() : undefined;
+      const result = deferred ? await apply(g) : undefined;
       await g.clock.run(3_000);
       return result;
     };
@@ -195,7 +206,7 @@ describe("a new id next to other changes", () => {
     const g = await start({ live: deferredLive() });
     g.server.emit([change(g, "r2", { id: "real", v: 7 })]);
     await g.clock.run(100);
-    expect(await g.grid.applyPending()).toEqual({ ok: true, value: { changedRowIds: ["real"] } });
+    expect(await apply(g)).toEqual({ ok: true, value: { changedRowIds: ["real"] } });
     g.grid.destroy();
   });
 
@@ -207,8 +218,7 @@ describe("a new id next to other changes", () => {
     g.server.emit([change(g, "r2", { id: "real", v: 7 })]);
     await g.clock.run(50);
     g.server.emit([change(g, "real", { v: 9 })]);
-    await g.clock.run(100);
-    expect(g.grid.getCellValue("real", "v")).toBe(9);
+    // The row is there under its new id with the first answer, and has the last value with the next one.
     await g.clock.run(3_000);
     expect(g.grid.getCellValue("real", "v")).toBe(9);
     g.grid.destroy();
@@ -225,6 +235,60 @@ describe("a new id next to other changes", () => {
     await g.clock.run(3_000);
     expect(g.grid.isRowSelected("real")).toBe(false);
     expect(g.grid.getSelectionCount().value).toBe(59);
+    g.grid.destroy();
+  });
+
+  // The selection hears each change once and in order, also when the queue is dropped with the frame.
+  for (const how of ["apply", "deferred", "grouped", "an invalidate in the same frame"] as const) {
+    it(`${how}: what was left out goes with its id through a swap`, async () => {
+      const g = await start(how === "deferred" ? { live: deferredLive() } : {});
+      if (how === "grouped") {
+        g.grid.setGroupBy([{ field: "region" }]);
+        g.grid.expandAllGroups();
+        await g.clock.run(1_000);
+      }
+      g.grid.selectAllMatching();
+      g.grid.deselectRows(["r2"]);
+      await g.clock.run(1_000);
+      g.server.emit([
+        change(g, "r2", { id: "swap" }),
+        change(g, "r4", { id: "r2" }),
+        change(g, "swap", { id: "r4" }),
+      ]);
+      const out = (): string[] =>
+        ["r2", "r3", "r4"].filter((rowId) => !g.grid.isRowSelected(rowId));
+      if (how === "an invalidate in the same frame") {
+        for (const observer of g.server.observers) observer.onInvalidate?.();
+      }
+      await g.clock.run(1_000);
+      if (how === "deferred") {
+        expect(out()).toEqual(["r2"]); // the list on screen has the old ids
+        await apply(g);
+      }
+      expect(out()).toEqual(["r4"]);
+      await g.clock.run(3_000);
+      expect(g.grid.getSelectionCount().value).toBe(59);
+      g.grid.destroy();
+    });
+  }
+
+  it("deferred: a row that is not loaded does not show its new id among the rows of before", async () => {
+    const g = await start({ live: deferredLive() }, 10);
+    expect(g.grid.getRow("r50")).toBeUndefined();
+    g.server.emit([change(g, "r50", { id: "real" })]);
+    const sent = g.log.length;
+    await g.scroll(48);
+    // Nothing tells where the rows of before are: one newer list is read, and it is marked.
+    const reads = g.log.slice(sent);
+    expect(new Set(reads.map(({ range }) => JSON.stringify(range))).size).toBe(reads.length);
+    for (const { reason } of reads) {
+      expect(reason).toEqual({ kind: "invalidate", source: "row", detail: "newer-list" });
+    }
+    expect(reads.length).toBeGreaterThan(0);
+    expect(g.grid.getSnapshot().live!.stale).toBe(true);
+    await apply(g);
+    expect(g.grid.getRow("real")).toBeDefined();
+    expect(g.grid.getSnapshot().live!.stale).toBe(false);
     g.grid.destroy();
   });
 

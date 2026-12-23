@@ -636,13 +636,21 @@ describe("T-KB-14 focus after delete or refresh (INV-12, E-132)", () => {
     });
     await focusCell("r7", "amount");
     const previousRow = itemRows(40)[7]!;
+    const row = { ...previousRow, id: "real", name: "from the server" };
+    const getRows = adapter.getRows.bind(adapter);
+    adapter.getRows = async (query, ctx) => {
+      const answer = await getRows(query, ctx);
+      if (!answer.ok || answer.value.kind !== "flat") return answer;
+      const rows = answer.value.rows.map((each) => (each.id === "r7" ? row : each));
+      return { ok: true, value: { ...answer.value, rows } };
+    };
     await act(async () => {
       push!.onPatches!([
         {
           kind: "row-update",
           rowId: "r7",
           previousRow,
-          row: { ...previousRow, id: "real", name: "from the server" },
+          row,
         },
       ]);
       await settleReal(60);

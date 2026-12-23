@@ -9,7 +9,7 @@ import type { FetchReason } from "../diagnostics/fetch-reason";
 import type { FetchScheduler, GridContext, LiveController } from "../grid/internal/seams";
 import { changedFields } from "../grid/internal/equality";
 import { mergeLastChange } from "../grid/last-change";
-import { isValuePatch, type ValuePatch } from "./names-field";
+import { isValuePatch, rowAfter, type ValuePatch } from "./names-field";
 import type { LastChange, LivePatch, PatchObserver } from "./patch";
 import { reportContradictions } from "./patch-check";
 import { createPatchQueue } from "./patch-queue";
@@ -102,10 +102,12 @@ export const createLiveController = <TRow>(
     const isCell = patch.kind === "cell-update";
     const before = (isCell ? { [patch.field]: patch.previousValue } : patch.previousRow) as Fields;
     const after = (isCell ? { [patch.field]: patch.value } : patch.row) as Fields;
-    const change = (row: TRow): TRow => (isCell ? { ...row, ...after } : patch.row);
+    const change = (row: TRow): TRow => rowAfter(patch, row)!;
     const held = projection.patchRow(rowId, change);
     const { row = held, awaited } = fetch.patchRow(patch, change);
     if (row === undefined) {
+      // The row has its new id here already, as after a save that took longer than that change.
+      if (!isCell && fetch.cache?.row(ctx.getRowId(patch.row))) return patch.row;
       if (awaited || query.isGrouped()) return undefined;
       ctx.events.diagnostic.emit({
         kind: "patch-dropped-unknown-row",
@@ -148,36 +150,38 @@ export const createLiveController = <TRow>(
       deps.demand({ kind: "invalidate", source: "row", detail: patch.kind });
       return;
     }
-    const isGrouped = query.isGrouped();
-    let reason = isGrouped && ctx.named(patch); // before the row has the new value
-    const row = isValue ? applyValue(patch) : undefined;
-    // It is another row now, in the place of the one that it was.
-    const isRenamed = row !== undefined && ctx.getRowId(row) !== patch.rowId;
     // The group tree and the aggregations are the adapter's (ADR-0003): a live patch that may change them
     // has the view read again. Until that answer, a changed value shows in the rows on screen.
-    if (isGrouped) {
-      if (isRenamed) reason ||= "row id";
+    if (query.isGrouped()) {
+      let reason = ctx.named(patch); // before the row has the new value
+      if (isValue) {
+        const row = applyValue(patch);
+        // It is another row now, and has its place by the id that it had.
+        if (row !== undefined && ctx.getRowId(row) !== patch.rowId) reason ??= "row id";
+      }
       if (positionsLost) return;
       // The user's own save does not wait for the reads of a stream.
       if (reason) deps.invalidate(reason, "grouped-row-move", !isSaved(patch));
       else ctx.diagnostics.noteSkippedRead();
       return;
     }
-    let news: LivePatch<TRow> = patch;
     if (isValue) {
-      if (!isRenamed) return;
-      // Nothing moved, so nothing is read: only the row with the old id is gone.
-      news = { kind: "row-delete", rowId: patch.rowId, row, index: 0 };
-    } else {
-      for (const rangeKey of fetch.applyStructural(patch).invalidatedRangeKeys) {
-        ctx.events.diagnostic.emit({
-          kind: "structural-patch-invalidated-range",
-          details: { viewKey: query.rowKey(), rangeKey, patchKind: patch.kind },
-        });
-      }
+      const row = applyValue(patch);
+      // A change of the list, and no new value: it is read again, once for all that comes with it.
+      if (row !== undefined && ctx.getRowId(row) !== patch.rowId) deps.invalidate("row id", "row");
+      return;
     }
-    deps.notePatch(news);
-    if (news.kind === "row-delete") forgetRow(news.rowId);
+
+    // Structural patches.
+    const result = fetch.applyStructural(patch);
+    deps.notePatch(patch);
+    if (patch.kind === "row-delete") forgetRow(patch.rowId);
+    for (const rangeKey of result.invalidatedRangeKeys) {
+      ctx.events.diagnostic.emit({
+        kind: "structural-patch-invalidated-range",
+        details: { viewKey: query.rowKey(), rangeKey, patchKind: patch.kind },
+      });
+    }
     store.notifyRow(patch.rowId);
     // Structural changes affect row identity and visible window — emit a snapshot update.
     projection.republish();

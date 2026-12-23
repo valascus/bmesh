@@ -15,6 +15,10 @@ const ANY = "";
 const HIDDEN = ["search", "params", "computedColumns"] as const;
 
 export type ValuePatch<TRow> = Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }>;
+/** The row with the new value. The one that is there is needed for a patch of one field. */
+export const rowAfter = <TRow>(patch: ValuePatch<TRow>, row: TRow | undefined): TRow | undefined =>
+  patch.kind === "row-update" ? patch.row : row && { ...row, [patch.field]: patch.value };
+
 export const isValuePatch = <TRow>(patch: LivePatch<TRow>): patch is ValuePatch<TRow> =>
   patch.kind === "cell-update" || patch.kind === "row-update";
 

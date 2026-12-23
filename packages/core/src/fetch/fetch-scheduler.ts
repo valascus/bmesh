@@ -901,7 +901,9 @@ export const createFetchScheduler = <TRow>(
     const at = cache.locate(rowId).at(-1);
     if (!at) return { row: undefined, awaited };
     const row = patch(at.block.rows[at.index]!);
-    return { row: blockCache.writeRow(rowId, row) ? row : undefined, awaited };
+    // A row with another id is not written: the one that is there keeps its place until the next answer.
+    blockCache.writeRow(rowId, row);
+    return { row, awaited };
   };
 
   /**

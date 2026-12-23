@@ -211,7 +211,12 @@ const createKeepOnTop = <TRow>(
         }
         const next =
           each.kind === "row-update" ? each.row : { ...before, [each.field]: each.value };
-        write(each.rowId, next);
+        const id = ctx.getRowId(next);
+        // It got another id, and stays in its place.
+        if (id !== each.rowId) {
+          set(new Map([...kept].map(([key, own]) => [key === each.rowId ? id : key, own])));
+        }
+        write(id, next);
         deps.rowReplaced(each.rowId, before, next);
       } else return;
       fetch.demand(); // the patch itself may never come to publish it

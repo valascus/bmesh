@@ -43,7 +43,7 @@ import type {
   WaitingPatch,
 } from "./live-model";
 import { isSaved } from "./live-controller";
-import type { ValuePatch } from "./names-field";
+import { isValuePatch, rowAfter, type ValuePatch } from "./names-field";
 import type { LivePatch } from "./patch";
 import { outOfOrder } from "./structural-steps";
 import {
@@ -83,6 +83,8 @@ interface Waiting<TRow> {
   log: LoggedChange<TRow>[];
   /** Deleted rows: they leave the selection when the list without them is on screen. */
   readonly gone: Set<string>;
+  /** Values that give a row another id, and that id: the selection follows when the rows are there. */
+  readonly renamed: { readonly patch: LivePatch<TRow>; readonly id: string }[];
   /** The rows have to be read again to show what changed. */
   reread: "invalidate" | "marked" | undefined;
   since: number | undefined;
@@ -91,6 +93,7 @@ const nothing = <TRow>(): Waiting<TRow> => ({
   values: new Map(),
   log: [],
   gone: new Set(),
+  renamed: [],
   reread: undefined,
   since: undefined,
 });
@@ -108,7 +111,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   /** The api without the option, from {@link DeferredLive.extend} on. */
   let base: Pick<
     GridApi<TRow>,
-    "clearHighlight" | "getLoadedRows" | "getScroll" | "highlight" | "setCellRanges"
+    "clearHighlight" | "getLoadedRows" | "getRow" | "getScroll" | "highlight" | "setCellRanges"
   >;
   const { getRowId } = ctx;
   const { changedHighlight = DEFAULT_HIGHLIGHT, maxPending = 5_000 } = options;
@@ -306,7 +309,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     for (const { patch } of waiting.values.values()) live.notePatch(patch);
   };
   /** The rows that these changes deleted are not in the list any more. */
-  const forget = ({ gone }: Waiting<TRow>): void => {
+  const forget = ({ gone, renamed }: Waiting<TRow>): void => {
+    for (const { patch } of renamed) selection.announced(patch);
     for (const rowId of gone) {
       if (waiting.gone.has(rowId)) continue;
       selection.pruneDeleted(rowId);
@@ -318,6 +322,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     for (const { patch, issued } of after.values.values()) wait(patch, issued, before);
     before.log.push(...after.log);
     for (const rowId of after.gone) before.gone.add(rowId);
+    before.renamed.push(...after.renamed);
     if (before.reread !== "invalidate") before.reread = after.reread ?? before.reread;
     before.since ??= after.since;
     return before;
@@ -776,7 +781,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const hasError = fetchError() !== undefined;
     if (!stateNow().stale && !hasError) return Promise.resolve(ok({ changedRowIds: [] }));
     const before = new Map(base.getLoadedRows().map((row) => [getRowId(row), row]));
-    const added = new Set<string>();
+    const added = new Set(waiting.renamed.map(({ id }) => id));
     const moved = new Set<string>();
     for (const { patch } of waiting.log) {
       if (patch.kind !== "row-delete") {
@@ -1007,6 +1012,13 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
   const applyAnyway = (): void => {
     if (mode === "apply" && !taken) void applyPending();
   };
+  /** The other id that this value gives to its row. */
+  const idAfter = (patch: LivePatch<TRow>): string | undefined => {
+    if (!isValuePatch(patch)) return undefined;
+    const row = rowAfter(patch, base.getRow(patch.rowId));
+    const id = row && getRowId(row);
+    return id === patch.rowId ? undefined : id;
+  };
   /** Takes what the adapter pushed. */
   const takeIn = (list: readonly LivePatch<TRow>[]): void => {
     if (typeof process !== "undefined" && process.env.NODE_ENV !== "production") {
@@ -1019,6 +1031,12 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     }
     for (const patch of list) {
       selection.announced(patch, true);
+      const id = idAfter(patch);
+      if (id !== undefined) {
+        // Another row, and nothing in the log says so: the rows are read again to show it.
+        waiting.renamed.push({ patch, id });
+        certain = false;
+      }
       wait(patch);
     }
     const all = countIn(waiting);
