@@ -38,9 +38,12 @@ export const keepFocus = (root: HTMLElement | null): (() => void) | undefined =>
     // Right after the control went, before the observer hears of it, only a focus trap does this: it
     // takes the first control of its dialog.
     if (recover(true)) return;
-    if (target === root && restored && isUsable(restored)) {
-      restored.focus();
-      return;
+    // It can also come a moment later, on a busy computer: it takes the dialog or its first control.
+    if (restored && restored !== target && isUsable(restored)) {
+      if (target === root || target === root.querySelector(CONTROLS)) {
+        restored.focus();
+        return;
+      }
     }
     if (target instanceof HTMLElement && target.matches(CONTROLS)) focused = target;
   };

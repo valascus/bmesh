@@ -148,9 +148,9 @@ test("row click modifiers and pointer drag update selection", async ({ page }) =
   await expect.poll(async () => (await gridState(page)).selectedRowIds).toEqual(["2"]);
   await expect.poll(async () => (await gridState(page)).rowAnchorId).toBe("2");
 
-  await row(page, "4").click({ modifiers: ["Control"] });
+  await row(page, "4").click({ modifiers: ["ControlOrMeta"] });
   await expect.poll(async () => (await gridState(page)).selectedRowIds.sort()).toEqual(["2", "4"]);
-  await row(page, "2").click({ modifiers: ["Control"] });
+  await row(page, "2").click({ modifiers: ["ControlOrMeta"] });
   await expect.poll(async () => (await gridState(page)).selectedRowIds).toEqual(["4"]);
 
   await row(page, "2").click();
