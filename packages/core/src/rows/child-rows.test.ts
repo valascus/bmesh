@@ -10,6 +10,7 @@ import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions, GridApi } from "../grid/grid-api";
 import type { ChildRenderRow, RenderRow } from "../grid/render-row";
 import { open as openSoak } from "../fetch/soak.harness";
+import { selectRange } from "../selection/range-resolver";
 import { scopedSelection } from "../selection/selection-store";
 import { childRows as childRowsOption } from "./child-rows";
 import { line } from "./child-rows.harness";
@@ -157,12 +158,14 @@ describe.each([
 
   it("T-TR-03 lines are not loaded rows: not counted, not in a row range", async () => {
     const src = source(latency, makeRows(30));
-    const api = await open(src);
+    const api = await open(src, { selection: scopedSelection() });
     api.toggleChildren("p0");
     await until(() => api.getChildRowsState("p0")?.status === "ready");
     expect(api.getSnapshot().totalCount).toBe(30);
     expect(api.getLoadedRowIds()).not.toContain(line("p0", 1));
-    expect(api.getRowRangeIds("p0", "p2")).toEqual(["p0", "p1", "p2"]);
+    api.selectRows(["p0"]);
+    expect((await selectRange(api, "p2")).status).toBe("ok");
+    expect([...api.getSnapshot().selection.include.keys()]).toEqual(["p0", "p1", "p2"]);
     api.destroy();
   });
 

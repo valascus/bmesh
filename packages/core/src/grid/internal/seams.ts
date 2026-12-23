@@ -265,7 +265,6 @@ export interface FetchScheduler<TRow> extends Resettable {
 
 export interface Projection<TRow> extends Pick<Resettable, "reset"> {
   indexOf(rowId: string): number | undefined;
-  all(): readonly RenderRow<TRow>[];
   row(id: string): TRow | undefined;
   renderRow(id: string): RenderRow<TRow> | undefined;
   setAdapterPinned(r: GetRowsResponse<TRow>): void;
