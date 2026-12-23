@@ -76,6 +76,10 @@ About 2.5 ms of a frame, of layers and pre-paint, are the browser's price for a 
 | One sticky box with the pinned cells of all rows | the cells leave their rows: another reading order, focus order and row events |
 | Fewer rows outside the window | they are the reserve for a fast scroll |
 
+**Later the same day:** a grid whose columns all fit cannot scroll sideways, and its panes are not sticky any more. That is a
+`scroll-state()` container query, answered after the layout and before the paint of the same frame, so no pane is late (T-CP-43). Measured
+in [items-page.md](items-page.md).
+
 ## What had to stay as it is
 
 - Screenshots before and after are the same to the pixel: pinned at both ends, two horizontal positions, left to right and right to

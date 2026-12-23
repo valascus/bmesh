@@ -192,6 +192,21 @@
   inset-inline-end: 0;
 }
 
+/* While all columns fit, nothing scrolls sideways and no pane has to stick. Two sticky panes in each mounted
+   row are 5 ms of a scroll frame (docs/benchmarks/items-page.md). The browser answers after the layout and
+   before the paint of the same frame, so a pane is never late when the columns stop to fit. One that does
+   not know the question leaves them sticky. `relative` keeps their place, their layer and what is in them. */
+.bmesh-viewport {
+  container: bmesh-viewport / scroll-state;
+}
+
+@container bmesh-viewport not scroll-state(scrollable: inline) {
+  /* Not the empty ones: a grid without pinned columns does not pay for the question. */
+  .bmesh-pane:not(:empty) {
+    position: relative;
+  }
+}
+
 .bmesh-cell-positioner,
 .bmesh-cell-positioner > .bmesh-cell {
   block-size: 100%;
@@ -220,7 +235,7 @@
   }
 }
 
-/* The header follows the Body's native x-scroll on the compositor: 1 px of scroll is 1 px of the
+/* The header, the totals and the pinned rows follow the Body's native x-scroll on the compositor: 1 px of scroll is 1 px of the
    animation range, so the keyframes need no width. Without scroll timelines, or when an app turns
    the animation off, `createScrollXController` writes the variable above instead. `!important`: a
    reduced-motion reset (`* { animation: none !important }`) must not detach the header. */
@@ -233,13 +248,15 @@
     scroll-timeline: --bmesh-body-x inline;
   }
 
-  .bmesh-header-inner[data-bmesh-scrolled] {
+  .bmesh-header-inner[data-bmesh-scrolled],
+  [data-bmesh-scrolled] .bmesh-row-strip {
     animation: bmesh-scroll-x linear both !important;
     animation-timeline: --bmesh-body-x !important;
     animation-range: 0px 1000000px !important;
   }
 
-  .bmesh-header-inner[data-bmesh-scrolled]:dir(rtl) {
+  .bmesh-header-inner[data-bmesh-scrolled]:dir(rtl),
+  [data-bmesh-scrolled] .bmesh-row-strip:dir(rtl) {
     animation-name: bmesh-scroll-x-rtl !important;
   }
 }
@@ -256,8 +273,9 @@
   }
 }
 
-/* Pinned-row panels sit outside the Body scroller: their strips follow the ONE `--bmesh-scroll-x`
-   write on the panel (amended D-5: "otherwise they follow with one write per pane container"). */
+/* Without the animation above: ONE `--bmesh-scroll-x` write on the panel moves its strips (amended D-5:
+   "otherwise they follow with one write per pane container"). It is inherited, so the browser then styles
+   the whole panel in each frame. */
 .bmesh-header-inner,
 :is(.bmesh-pinned-panel, .bmesh-totals) .bmesh-row-strip {
   transform: translateX(var(--bmesh-scroll-x, 0px));
@@ -741,7 +759,13 @@
   inline-size: 1.25rem;
 }
 
-.bmesh:not(:has([data-bmesh-tree-toggle])) .bmesh-tree-spacer {
+/* No room for a chevron while no row of the window has one. An attribute that the viewport writes, and not
+   `:has()`: that the browser would ask again for the whole grid with every row that comes or goes, which was
+   3 ms of a scroll frame (docs/benchmarks/items-page.md). Not for a grid inside a detail row. */
+.bmesh-viewport-spacer:not([data-bmesh-tree])
+  > .bmesh-row-positioner
+  > .bmesh-row:not(.bmesh-detail-row)
+  .bmesh-tree-spacer {
   display: none;
 }
 

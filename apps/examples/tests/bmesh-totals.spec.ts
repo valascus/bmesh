@@ -83,6 +83,29 @@ test("T-AG-01 under its column from right to left too", async ({ page }) => {
   await expect.poll(() => offBy(page, "amount")).toBeLessThan(1);
 });
 
+test("T-CP-42 the compositor moves the totals; without its animation the script does", async ({
+  page,
+}) => {
+  const scroll = (left: number) =>
+    page.locator(".bmesh-viewport").evaluate((element, to) => (element.scrollLeft = to), left);
+  const written = (): Promise<string> =>
+    page
+      .locator(".bmesh-totals")
+      .evaluate((element) => element.style.getPropertyValue("--bmesh-scroll-x"));
+  await open(page);
+  await scroll(200);
+  await expect.poll(() => offBy(page, "amount")).toBeLessThan(1);
+  expect(await written(), "no script write in a scroll frame").toBe("0px");
+
+  await open(page);
+  await page.addStyleTag({
+    content: ".bmesh .bmesh-totals .bmesh-row-strip { animation: none !important }",
+  });
+  await scroll(200);
+  await expect.poll(written).toBe("-200px");
+  expect(await offBy(page, "amount")).toBeLessThan(1);
+});
+
 test("T-AG-04 T-AG-09 T-AG-10 one request for another question, none for another look", async ({
   page,
 }) => {

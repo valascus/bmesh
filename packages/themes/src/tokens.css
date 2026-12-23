@@ -66,12 +66,11 @@
 }
 
 /* Row actions (R-PRO-14, R-NFR-09): always in the DOM; revealed on row hover, focus-within or while
- * a menu is open, and always on coarse pointers (a long-press opens the context menu). */
+ * a menu is open, and always on coarse pointers (a long-press opens the context menu). `:has()` stands on
+ * the cell: on the row the browser asked it of every row again, with each row that a scroll brings. */
 :where(
-  .bmesh-row:not(:hover):not(:focus-within):not(
-      :has(.bmesh-actions-cell [aria-expanded="true"])
-    ):not(:has(.bmesh-actions-cell [data-popup-open]))
-    .bmesh-actions-cell
+  .bmesh-row:not(:hover):not(:focus-within)
+    .bmesh-actions-cell:not(:has([aria-expanded="true"], [data-popup-open]))
 ) {
   opacity: 0;
 }

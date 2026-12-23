@@ -195,6 +195,7 @@ export const Viewport = <TRow,>({
         : undefined;
   }, [api, source, rowMetrics, rowsStartOffset, rows]);
 
+  const hasChevron = rows.some((row) => row.kind === "data" && row.tree !== undefined);
   const innerHeight = Math.max(structure.scrollHeight, rowsStartOffset + rowMetrics.totalHeight);
 
   return (
@@ -205,7 +206,11 @@ export const Viewport = <TRow,>({
       tabIndex={-1}
       onScroll={handleScroll}
     >
-      <div className="bmesh-viewport-spacer" style={{ height: innerHeight, width: innerWidth }}>
+      <div
+        className="bmesh-viewport-spacer"
+        data-bmesh-tree={hasChevron ? "" : undefined}
+        style={{ height: innerHeight, width: innerWidth }}
+      >
         <BodyRows<TRow>
           interactions={interactions}
           prefetchColumns={prefetchColumns}

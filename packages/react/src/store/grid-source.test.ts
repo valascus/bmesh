@@ -56,6 +56,35 @@ describe("gridSourceOf (snapshot adapter)", () => {
     for (const off of offs) off();
   });
 
+  it("T-RN-24 tells of other words once, and never of a scroll", async () => {
+    const { api, scheduler } = await startedGrid();
+    const source = gridSourceOf(api);
+    const words = vi.fn();
+    const all = vi.fn();
+    const offs = [source.subscribeWords(words), source.subscribeSnapshot(all)];
+    api.setViewport({ scrollLeft: 10 });
+    await drain(scheduler);
+    words.mockClear(); // the first publication says what the words are
+    all.mockClear();
+
+    api.setViewport({ scrollLeft: 40 });
+    await drain(scheduler);
+    api.setViewport({ scrollTop: 64 });
+    await drain(scheduler);
+    expect(all).toHaveBeenCalled();
+    expect(words).not.toHaveBeenCalled();
+
+    api.setMessages({ "grid.loading": "Wait" });
+    api.setViewport({ scrollLeft: 0 });
+    await drain(scheduler);
+    expect(words).toHaveBeenCalledTimes(1);
+    api.setLocale("de-DE");
+    api.setViewport({ scrollLeft: 20 });
+    await drain(scheduler);
+    expect(words).toHaveBeenCalledTimes(2);
+    for (const off of offs) off();
+  });
+
   it("keeps StructureView identity while ids and layout are unchanged", async () => {
     const { api, scheduler } = await startedGrid();
     const source = gridSourceOf(api);

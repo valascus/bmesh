@@ -1,16 +1,21 @@
-import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
 import { useFocusToGrid } from "@bmesh/base-ui";
 import { interactionOf, type GridApi } from "@bmesh/core";
 import { StatusCell } from "@bmesh/finance";
 import { formatAmount, formatDay, STATUS } from "./columns";
 import type { Item } from "./data";
 
-/** The height of the page header, also after it wraps: the panel starts below it. */
-export const useHeightOf = (ref: RefObject<HTMLElement | null>): number => {
+/**
+ * The height of the page header, also after it wraps: the panel starts below it. Only the open panel asks: in
+ * the page, the height that came after the mount rendered every list once more before its first rows.
+ */
+const useHeightOf = (ref: RefObject<HTMLElement | null>): number => {
   const [height, setHeight] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
+    // Now too, so that the panel is painted at its place.
+    setHeight(element.offsetHeight);
     const observer = new ResizeObserver(() => setHeight(element.offsetHeight));
     observer.observe(element);
     return () => observer.disconnect();
@@ -48,12 +53,14 @@ const fieldsOf = (item: Item): readonly (readonly [string, string | null | undef
 export const SidePanel = ({
   api,
   rowId,
-  top,
+  header,
 }: {
   api: GridApi<Item>;
   rowId: string;
-  top: number;
+  /** The header of the page. */
+  header: RefObject<HTMLElement | null>;
 }) => {
+  const top = useHeightOf(header);
   const host = interactionOf(api);
   // Renders when the values of this row change, and not with the grid.
   const item = useSyncExternalStore(

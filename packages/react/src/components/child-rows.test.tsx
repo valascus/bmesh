@@ -116,6 +116,22 @@ describe.each([
     expect($(".bmesh")!.getAttribute("aria-rowcount")).toBe("3");
   });
 
+  it("T-TR-31 the viewport says whether a row of the window has a chevron", async () => {
+    const { api, $ } = await setup(latency);
+    const spacer = $(".bmesh-viewport-spacer")!;
+    expect(spacer.hasAttribute("data-bmesh-tree")).toBe(true);
+    await act(
+      async () =>
+        void api.setFilter({
+          kind: "predicate",
+          predicate: { field: "name", op: "eq", value: "Plain" },
+        }),
+    );
+    await vi.waitFor(() => expect($('[data-bmesh-row-id="a"]')).toBeNull());
+    expect($("[data-bmesh-tree-toggle]")).toBeNull();
+    expect(spacer.hasAttribute("data-bmesh-tree")).toBe(false);
+  });
+
   it("T-TR-02 arrows and Enter on the chevron cell expand and collapse", async () => {
     const { row, state, press, focus } = await setup(latency);
     await focus("a");

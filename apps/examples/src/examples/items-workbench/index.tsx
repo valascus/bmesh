@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRequestScheduler, type RequestScheduler } from "@bmesh/adapter-kit";
 import {
   blockExport,
@@ -55,7 +55,7 @@ import { Pane } from "./pane";
 import { PopupContainer } from "./popup";
 import { combine, useSelectionSummary } from "./selection-summary";
 import { createItemsServer, type ActTarget, type ItemsServer, type ServerMode } from "./server";
-import { SidePanel, useHeightOf } from "./side-panel";
+import { SidePanel } from "./side-panel";
 import { ShareMenu, ViewsMenu } from "./views-menu";
 
 const NAMES = { standard: "Items", bank: "Bank items", ledger: "Ledger items" } as const;
@@ -99,7 +99,7 @@ const useItemsGrid = ({
   actions: readonly RowAction<Item>[];
   notify: (message: string) => void;
   initial: ViewState | undefined;
-  portalContainer: HTMLElement | null;
+  portalContainer: HTMLElement;
 }): { readonly api: GridApi<Item>; readonly editing: Editing } => {
   const { density, banded, lines } = useLook();
   const [{ channel, adapter, drafts }] = useState(() => {
@@ -287,8 +287,14 @@ export const ItemsWorkbenchExample = ({
     },
   ]);
 
-  /** Menus and dialogs open in here, so they have the theme of the page. */
-  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(null);
+  /**
+   * Menus and dialogs open in here, so they have the theme of the page. It is made before the first render:
+   * an element that came with a `ref` would render the whole page again before its first rows.
+   */
+  const [portalContainer] = useState(() => document.createElement("div"));
+  const popups = useRef<HTMLDivElement>(null);
+  // Once: to append it again would take the focus out of an open menu.
+  useLayoutEffect(() => popups.current?.append(portalContainer), [portalContainer]);
   const shared = { server, requestScheduler, actions, notify, portalContainer };
   const standardGrid = useItemsGrid({
     ...shared,
@@ -480,7 +486,6 @@ export const ItemsWorkbenchExample = ({
   }, [standard, bank, ledger, notify]);
   const openPane = panes.find((pane) => openIds[pane] !== undefined);
   const headerRef = useRef<HTMLElement>(null);
-  const headerHeight = useHeightOf(headerRef);
 
   return (
     <PopupContainer value={portalContainer}>
@@ -558,7 +563,7 @@ export const ItemsWorkbenchExample = ({
           <Selected apis={apis} panes={panes} opened={opened} server={server} notify={notify} />
         </div>
         {openPane === undefined ? null : (
-          <SidePanel api={apis[openPane]} rowId={openIds[openPane]!} top={headerHeight} />
+          <SidePanel api={apis[openPane]} rowId={openIds[openPane]!} header={headerRef} />
         )}
         <div role="status" className="iw-toast">
           {toast}
@@ -607,7 +612,7 @@ export const ItemsWorkbenchExample = ({
           </button>
         </section>
       </div>
-      <div ref={setPortalContainer} className="iw-popups" data-bmesh-theme={theme} />
+      <div ref={popups} className="iw-popups" data-bmesh-theme={theme} />
     </PopupContainer>
   );
 };

@@ -139,21 +139,22 @@ export interface FormatMoneyOptions {
   readonly scales?: Readonly<Record<string, number>>;
 }
 
-const separatorCache = /* @__PURE__ */ new Map<
-  string,
-  { integer: Intl.NumberFormat; decimal: string }
->();
+interface LocaleFormat {
+  readonly integer: Intl.NumberFormat;
+  readonly decimal: string;
+  /** 0 to 9: Arabic and Persian have their own. */
+  readonly digits: readonly string[];
+}
+const separatorCache = /* @__PURE__ */ new Map<string, LocaleFormat>();
 
-const localeFormat = (locale: string): { integer: Intl.NumberFormat; decimal: string } => {
+const localeFormat = (locale: string): LocaleFormat => {
   let entry = separatorCache.get(locale);
   if (!entry) {
     const decimal =
       new Intl.NumberFormat(locale).formatToParts(1.5).find((part) => part.type === "decimal")
         ?.value ?? ".";
-    entry = {
-      integer: new Intl.NumberFormat(locale, { useGrouping: true, maximumFractionDigits: 0 }),
-      decimal,
-    };
+    const integer = new Intl.NumberFormat(locale, { useGrouping: true, maximumFractionDigits: 0 });
+    entry = { integer, decimal, digits: Array.from("0123456789", (d) => integer.format(+d)) };
     separatorCache.set(locale, entry);
   }
   return entry;
@@ -181,12 +182,9 @@ export function formatMoney(
 export const formatMinor = (minor: bigint, scale: number, locale = "en-GB"): string => {
   const negative = minor < 0n;
   const digits = (negative ? -minor : minor).toString().padStart(scale + 1, "0");
-  const { integer, decimal } = localeFormat(locale);
+  const { integer, decimal, digits: own } = localeFormat(locale);
   const whole = integer.format(BigInt(digits.slice(0, digits.length - scale)));
-  // The digits of the locale here too: Arabic and Persian have their own.
-  const fraction = Array.from(digits.slice(digits.length - scale), (d) =>
-    integer.format(BigInt(d)),
-  );
+  const fraction = Array.from(digits.slice(digits.length - scale), (d) => own[+d]);
   const text = scale > 0 ? `${whole}${decimal}${fraction.join("")}` : whole;
   return negative ? `${MONEY_MINUS}${text}` : text;
 };

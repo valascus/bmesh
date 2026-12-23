@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   BMeshBulkToolbar,
   BMeshColumnChooser,
@@ -131,8 +131,14 @@ export const CloseSummaryExample = () => {
   const [server] = useState(() => makeCloseServer(closeColumns(clock)));
   const [overlays] = useState(() => [selectionColumn<Account>(), ...closeOverlays(clock)]);
   const { density, banded, lines } = useLook();
-  /** Menus render in here, so that they have the theme of the page. */
-  const [container, setContainer] = useState<HTMLElement | null>(null);
+  /**
+   * Menus render in here, so that they have the theme of the page. It is made before the first render: an
+   * element that came with a `ref` would render the whole page again before its first rows.
+   */
+  const [container] = useState(() => document.createElement("div"));
+  const popups = useRef<HTMLDivElement>(null);
+  // Once: to append it again would take the focus out of an open menu.
+  useLayoutEffect(() => popups.current?.append(container), [container]);
   const [message, setMessage] = useState("");
   const api = useGridApi<Account>({
     adapter: server.adapter,
@@ -181,7 +187,7 @@ export const CloseSummaryExample = () => {
 
   return (
     <ExampleShell title="bmesh — close">
-      <div ref={setContainer} className="close-page">
+      <div className="close-page">
         <PageSwitch current="close-summary" />
         <div className="close-legends">
           <MatchBarLegend />
@@ -215,6 +221,7 @@ export const CloseSummaryExample = () => {
         <p role="status" style={message === "" ? visuallyHiddenLiveStyle : undefined}>
           {message}
         </p>
+        <div ref={popups} style={{ display: "contents" }} />
       </div>
     </ExampleShell>
   );
