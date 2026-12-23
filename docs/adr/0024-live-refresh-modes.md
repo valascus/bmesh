@@ -49,7 +49,7 @@ Requests and patches share one numbering (phase plan D-P3-23). A request is numb
 
 8. The pages that confirm an apply land together too: a row that one page gives up is in another.
 9. A row that is not loaded, or that moves twice, is not placed in the list. The rows are read again first.
-10. A newer list is read only when a _place_ in the viewport has no row. An apply moves blocks, so a row can be in the block before the one of its number.
+10. A newer list is read only when a _place_ in the viewport has no row. What a refresh left behind there counts as no row, also when the page that would replace it is given up. An apply moves blocks, so a row can be in the block before the one of its number.
 
 11. An answer is judged by the list that was on screen when the page was asked for. When an apply made another list since, or the user scrolled the page away, it tells nothing: not what is on screen, not that the list is stale.
 12. A read of an apply or a refresh is answered when a page of it has landed. If a scroll drops all of them it goes on for the rows that are on screen then.

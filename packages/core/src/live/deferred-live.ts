@@ -836,9 +836,20 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
 
   /** How often in a row a refresh was read again because its pages were of different moments. */
   let mended = 0;
+  /** The row is here only as a refresh left it behind: that is the row of an older list. */
+  const isLeftBehind = (rowId: string): boolean => {
+    const cache = blocksNow();
+    const copies = cache
+      .locate(rowId)
+      .filter(({ block }) => block.key.queryKey === cache.currentKey());
+    return (
+      copies.length > 0 && copies.every(({ block }) => block.state === "stale" && !isOwn(block))
+    );
+  };
   /**
-   * Detail rows shift the places of the rows, so a plan can take a gap on screen for overscan: a list
-   * that is not certain any more, and has one, is read again as a newer one.
+   * Detail rows shift the places of the rows, so a plan can take a gap on screen for overscan. And the
+   * page that the user scrolled to can be given up (an outdated cursor): what a refresh left there is
+   * a gap too. A list that is not certain any more, and has one, is read again as a newer one.
    */
   const fillGap = (): void => {
     if (certain || failed || isAsking()) return;
@@ -850,7 +861,9 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     const size = query.isGrouped() ? sizeOf("root") : fetch.totals().known;
     const hasGap =
       (onScreen.length === 0 && size !== 0) ||
-      onScreen.some((row) => row.kind === "placeholder" && row.state === "loading");
+      onScreen.some((row) =>
+        row.kind === "placeholder" ? row.state === "loading" : isLeftBehind(row.rowId),
+      );
     if (hasGap) readNewer();
   };
   const settled = (): void => {

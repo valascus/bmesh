@@ -1,34 +1,66 @@
 /**
- * Rows of another list than the one on screen stay in the cache, such as those of a sort that was taken
- * back. Nothing may take them for rows of the list (T-LV-34).
+ * Rows of another list than the one on screen stay in the cache: those of a sort that was taken back,
+ * and those that a refresh did not read. Nothing may take them for rows of the list (T-LV-34).
  */
 import { describe, expect, it } from "vitest";
 import { Clock, ROW, VISIBLE } from "../fetch/soak.harness";
+import { err, gridError } from "../adapter/errors";
+import type { FetchReason } from "../diagnostics/fetch-reason";
 import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions } from "../grid/grid-api";
+import type { PatchObserver } from "../live/patch";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
 import { deferredLive } from "./deferred-live";
 
 interface Row {
   id: string;
   n: number;
+  g: string;
 }
 const BY_N = [{ field: "n" as const, direction: "desc" as const }];
 
-const openGrid = async (count: number, options: Partial<CreateGridOptions<Row>> = {}) => {
-  let rows: Row[] = Array.from({ length: count }, (_, i) => ({ id: `r${i}`, n: i }));
+const openGrid = async (
+  count: number,
+  options: Partial<CreateGridOptions<Row>> = {},
+  pagination: "offset" | "cursor" = "cursor",
+) => {
+  let rows: Row[] = Array.from({ length: count }, (_, i) => ({ id: `r${i}`, n: i, g: "a" }));
   const memory = new InMemoryAdapter<Row>({
     rows,
-    columns: [{ id: "n", field: "n", type: "number" }],
+    columns: [
+      { id: "n", field: "n", type: "number" },
+      { id: "g", field: "g", type: "string" },
+    ],
     getRowId: (row) => row.id,
-    capabilities: { pagination: "cursor", maxPageSize: 40, pageSize: 20 },
+    capabilities: { pagination, maxPageSize: 40, pageSize: 20 },
   });
   const clock = new Clock();
-  const getRows = memory.getRows.bind(memory);
-  memory.getRows = async (query, ctx) => {
-    const answer = await getRows(query, ctx);
-    await new Promise<void>((resolve) => clock.scheduleAfter(50, resolve));
-    return answer;
+  const reasons: string[] = [];
+  const observers = new Set<PatchObserver<Row>>();
+  /** The next page is given up: the adapter cannot tell any more where it starts. */
+  let givesUp = false;
+  const slow =
+    <TArgs extends unknown[], TAnswer>(
+      read: (...args: TArgs) => Promise<TAnswer>,
+      reasonOf: (...args: TArgs) => FetchReason | undefined,
+    ) =>
+    async (...args: TArgs): Promise<TAnswer> => {
+      const reason = reasonOf(...args);
+      reasons.push(reason?.kind === "invalidate" ? (reason.detail ?? "") : (reason?.kind ?? ""));
+      const isGivenUp = givesUp;
+      givesUp = false;
+      const answer = await read(...args);
+      await new Promise<void>((resolve) => clock.scheduleAfter(50, resolve));
+      if (!isGivenUp) return answer;
+      for (const observer of observers) observer.onInvalidate?.();
+      return err(gridError("aborted", "Outdated.")) as TAnswer;
+    };
+  memory.getRows = slow(memory.getRows.bind(memory), (_, ctx) => ctx?.reason);
+  memory.getGroupChildren = slow(memory.getGroupChildren.bind(memory), ({ reason }) => reason);
+  const subscribe = memory.subscribe.bind(memory);
+  memory.subscribe = (observer) => {
+    observers.add(observer);
+    return subscribe(observer);
   };
   const grid = createGrid<Row>({
     adapter: memory,
@@ -47,9 +79,23 @@ const openGrid = async (count: number, options: Partial<CreateGridOptions<Row>> 
     grid,
     clock,
     warnings,
+    reasons,
+    giveUpNext: () => (givesUp = true),
+    server: (from: number) => rows.slice(from, from + VISIBLE).map(({ id }) => id),
     change(to: (rows: readonly Row[]) => Row[]) {
       rows = to(rows);
       memory.setData(rows);
+    },
+    async scroll(index: number) {
+      grid.setViewport({ scrollTop: index * ROW });
+      await clock.run(2_000);
+    },
+    screen() {
+      const { rows: shown, rowsStartIndex, viewport } = grid.getSnapshot();
+      const first = Math.floor(viewport.scrollTop / ROW) - rowsStartIndex;
+      return shown
+        .slice(first, first + VISIBLE)
+        .map(({ kind, rowId }) => (kind === "data" ? rowId : kind));
     },
   };
 };
@@ -82,5 +128,42 @@ describe("rows of a sort that was taken back", () => {
       expect(g.warnings).toEqual([]);
       g.grid.destroy();
     });
+  }
+});
+
+describe("rows that a refresh did not read", () => {
+  // The user scrolls to them, and the page that would replace them is given up.
+  for (const pagination of ["cursor", "offset"] as const) {
+    for (const groupBy of [[], [{ field: "g" as const }]]) {
+      const view = `${pagination}, ${groupBy.length ? "grouped" : "flat"}`;
+      it(`T-LV-34 ${view}: none of them stays on screen (soak seed 96110)`, async () => {
+        const g = await openGrid(300, { live: deferredLive() }, pagination);
+        if (groupBy.length > 0) {
+          g.grid.setGroupBy(groupBy);
+          g.grid.expandAllGroups();
+          await g.clock.run(1_000);
+        }
+        const header = groupBy.length;
+        await g.scroll(100 + header);
+        await g.scroll(0);
+        g.change((rows) => rows.slice(2));
+        g.grid.refresh({ mode: "revalidate" });
+        await g.clock.run(1_000);
+        expect(g.grid.getSnapshot().live!.stale).toBe(false);
+
+        g.reasons.length = 0;
+        g.giveUpNext();
+        await g.scroll(100 + header);
+        // The view keeps its first row (INV-24), so it may be at another place by now.
+        expect(g.screen()).toEqual(g.server(g.grid.getScroll().top / ROW - header));
+        expect(g.grid.getSnapshot().live!.stale).toBe(true);
+        expect(new Set(g.reasons)).toEqual(new Set(["stale-revalidate", "newer-list"]));
+        // Read once: nothing more is asked for by itself.
+        const sent = g.reasons.length;
+        await g.clock.run(10_000);
+        expect(g.reasons).toHaveLength(sent);
+        g.grid.destroy();
+      });
+    }
   }
 });
