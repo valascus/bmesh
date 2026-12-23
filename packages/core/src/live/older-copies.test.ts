@@ -8,8 +8,9 @@ import { err, gridError } from "../adapter/errors";
 import type { FetchReason } from "../diagnostics/fetch-reason";
 import { createGrid } from "../grid/create-grid";
 import type { CreateGridOptions } from "../grid/grid-api";
-import type { PatchObserver } from "../live/patch";
+import type { LivePatch, PatchObserver } from "../live/patch";
 import { InMemoryAdapter } from "../in-memory-adapter/in-memory-adapter";
+import { keepOnTop } from "../rows/keep-on-top";
 import { deferredLive } from "./deferred-live";
 
 interface Row {
@@ -23,8 +24,9 @@ const openGrid = async (
   count: number,
   options: Partial<CreateGridOptions<Row>> = {},
   pagination: "offset" | "cursor" = "cursor",
+  groupOf: (i: number) => string = () => "a",
 ) => {
-  let rows: Row[] = Array.from({ length: count }, (_, i) => ({ id: `r${i}`, n: i, g: "a" }));
+  let rows: Row[] = Array.from({ length: count }, (_, i) => ({ id: `r${i}`, n: i, g: groupOf(i) }));
   const memory = new InMemoryAdapter<Row>({
     rows,
     columns: [
@@ -39,6 +41,8 @@ const openGrid = async (
   const observers = new Set<PatchObserver<Row>>();
   /** The next page is given up: the adapter cannot tell any more where it starts. */
   let givesUp = false;
+  /** Every page with this row or a later one is given up. */
+  let givesUpFrom = Infinity;
   const slow =
     <TArgs extends unknown[], TAnswer>(
       read: (...args: TArgs) => Promise<TAnswer>,
@@ -47,11 +51,12 @@ const openGrid = async (
     async (...args: TArgs): Promise<TAnswer> => {
       const reason = reasonOf(...args);
       reasons.push(reason?.kind === "invalidate" ? (reason.detail ?? "") : (reason?.kind ?? ""));
-      const isGivenUp = givesUp;
+      const isNext = givesUp;
       givesUp = false;
       const answer = await read(...args);
       await new Promise<void>((resolve) => clock.scheduleAfter(50, resolve));
-      if (!isGivenUp) return answer;
+      const { value } = answer as { value?: { rows?: readonly Row[] } };
+      if (!isNext && !value?.rows?.some(({ n }) => n >= givesUpFrom)) return answer;
       for (const observer of observers) observer.onInvalidate?.();
       return err(gridError("aborted", "Outdated.")) as TAnswer;
     };
@@ -81,6 +86,11 @@ const openGrid = async (
     warnings,
     reasons,
     giveUpNext: () => (givesUp = true),
+    giveUpFrom: (n: number) => (givesUpFrom = n),
+    push: (patches: readonly LivePatch<Row>[]) =>
+      observers.forEach((observer) => observer.onPatches?.(patches)),
+    /** The adapter says that anything may be different. */
+    invalidate: () => observers.forEach((observer) => observer.onInvalidate?.()),
     server: (from: number) => rows.slice(from, from + VISIBLE).map(({ id }) => id),
     change(to: (rows: readonly Row[]) => Row[]) {
       rows = to(rows);
@@ -128,6 +138,19 @@ describe("rows of a sort that was taken back", () => {
       expect(g.warnings).toEqual([]);
       g.grid.destroy();
     });
+
+    it(`T-LV-36 wrong ones still are, in the order that is on screen again (${deferred ? "deferred" : "apply"})`, async () => {
+      const g = await undone(deferred ? { live: deferredLive() } : {});
+      await g.clock.run(1_000);
+      const gone = (n: number, index: number): LivePatch<Row> => {
+        const rowId = `r${n}`;
+        return { kind: "row-delete", rowId, row: { id: rowId, n, g: "a" }, index };
+      };
+      g.push([gone(3, 3), gone(8, 3)]);
+      await g.clock.run(1_000);
+      expect(g.warnings).toContain("contradicting-patches");
+      g.grid.destroy();
+    });
   }
 });
 
@@ -166,4 +189,65 @@ describe("rows that a refresh did not read", () => {
       });
     }
   }
+
+  // Every read that is given up is the reason for the next one.
+  it("an adapter that gives up these pages every time is not asked without end", async () => {
+    const g = await openGrid(300, { live: deferredLive() });
+    await g.scroll(120);
+    await g.scroll(0);
+    g.change((rows) => rows.slice(2));
+    g.grid.refresh({ mode: "revalidate" });
+    await g.clock.run(1_000);
+
+    g.reasons.length = 0;
+    g.giveUpFrom(100);
+    await g.scroll(120);
+    const sent = g.reasons.length;
+    await g.clock.run(10_000);
+    expect(g.reasons.length - sent).toBe(0);
+    g.grid.destroy();
+  });
+
+  it("closed groups: none of them stays on screen", async () => {
+    const name = (i: number): string => `g${String(i).padStart(3, "0")}`;
+    const g = await openGrid(300, { live: deferredLive() }, "cursor", name);
+    g.grid.setGroupBy([{ field: "g" }]);
+    await g.clock.run(1_000);
+    await g.scroll(100);
+    await g.scroll(0);
+    g.change((rows) => rows.slice(2));
+    g.grid.refresh({ mode: "revalidate" });
+    await g.clock.run(1_000);
+
+    g.giveUpNext();
+    await g.scroll(100);
+    const { rows, rowsStartIndex } = g.grid.getSnapshot();
+    const at = g.grid.getScroll().top / ROW;
+    // The first two groups are gone.
+    expect(rows[at - rowsStartIndex]!.rowId).toContain(name(at + 2));
+    g.grid.destroy();
+  });
+
+  // Its own block can be of an older list. The row on top has its values from elsewhere, so no place
+  // on screen lacks a row.
+  it("a row that is kept on top is no gap: nothing is read, and what waits does not show", async () => {
+    const g = await openGrid(300, { live: deferredLive(), keepOnTop: keepOnTop() }, "offset");
+    await g.scroll(150);
+    expect(g.grid.keepOnTop!(["r155"]).ok).toBe(true);
+    await g.scroll(0);
+    g.invalidate();
+    void g.grid.applyPending();
+    await g.clock.run(2_000);
+    expect(g.screen().slice(0, 2)).toEqual(["r155", "r0"]);
+    expect(g.grid.getSnapshot().live!.stale).toBe(false);
+
+    g.reasons.length = 0;
+    for (const index of [1, 0, 1, 0]) {
+      g.invalidate();
+      await g.clock.run(100);
+      await g.scroll(index);
+    }
+    expect(g.reasons).toEqual([]);
+    g.grid.destroy();
+  });
 });
