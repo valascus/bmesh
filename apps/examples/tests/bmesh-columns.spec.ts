@@ -186,7 +186,10 @@ test("T-QS-11 the chooser with the keyboard, in Firefox too", async ({ page }) =
 
   // Tab goes round inside the dialog; Escape gives the focus back to the button.
   for (let i = 0; i < 40; i += 1) await page.keyboard.press("Tab");
-  expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  // The guard at the edge of the dialog has the focus for a moment, before it passes it on.
+  await expect
+    .poll(() => dialog.evaluate((element) => element.contains(document.activeElement)))
+    .toBe(true);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Columns", exact: true })).toBeFocused();
