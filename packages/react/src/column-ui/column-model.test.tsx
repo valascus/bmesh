@@ -304,26 +304,51 @@ describe("T-RN-08 renders of the column acts", () => {
 
   it("a change of one column renders each row once, and asks for nothing", async () => {
     const { api, requests } = await makeGrid();
+    resetTally();
     render(<BMesh api={api} aria-label="Items" />);
-    await settle();
+    const count = (): number => document.querySelectorAll('[data-bmesh-row-id][role="row"]').length;
+    /** Until `isDone`, and then until nothing was drawn for longer than the grid puts a fill off. */
+    const drawn = async (isDone: () => boolean): Promise<void> => {
+      for (let i = 0; i < 200 && !isDone(); i += 1) {
+        await act(() => new Promise((done) => setTimeout(done, 10)));
+      }
+      expect(isDone()).toBe(true);
+      for (let still = 0; still < 5; still += 1) {
+        const { commits } = readTally();
+        await act(() => new Promise((done) => setTimeout(done, 40)));
+        await act(() => new Promise<void>((done) => requestAnimationFrame(() => done())));
+        if (readTally().commits !== commits) still = -1;
+      }
+    };
+    // The rest of the columns comes once after the mount, when the grid rests: any change puts it off, so
+    // on a busy computer it was counted for one of the changes below.
+    await drawn(() => {
+      const { renders, mounts } = readTally();
+      return count() > 0 && renders.VirtualRow! > mounts.VirtualRow!;
+    });
     requests.mockClear();
-    const rowCount = document.querySelectorAll('[data-bmesh-row-id][role="row"]').length;
-    const tally = async (run: () => unknown) => {
+    const rowCount = count();
+    const ids = (): string =>
+      [...document.querySelectorAll('[data-bmesh-row-id="0"] [data-bmesh-column-id]')]
+        .map((cell) => cell.getAttribute("data-bmesh-column-id"))
+        .join();
+    for (const [name, run, passes, shown] of [
+      ["wider", () => resizeColumn(api, "note", 1), 1, "name,mark,amount,status,note,extra"],
+      ["move", () => moveColumn(api, "note", 1), 1, "name,mark,amount,status,extra,note"],
+      ["pin", () => api.setColumnPinning("note", "end"), 1, "name,mark,amount,status,extra,note"],
+      ["hide", () => showColumn(api, "status", false), 1, "name,mark,amount,extra,note"],
+      // The column that comes in is drawn in a second pass, as with `setColumnVisibility`.
+      [
+        "insert",
+        () => insertColumnAfter(api, "amount", "status"),
+        2,
+        "name,mark,amount,status,extra,note",
+      ],
+    ] as const) {
       resetTally();
       await act(async () => void run());
-      await settle();
-      return readTally().renders;
-    };
-    for (const [name, run, passes] of [
-      ["wider", () => resizeColumn(api, "note", 1), 1],
-      ["move", () => moveColumn(api, "note", 1), 1],
-      ["pin", () => api.setColumnPinning("note", "end"), 1],
-      ["hide", () => showColumn(api, "status", false), 1],
-      // The column that comes in is drawn in a second pass, as with `setColumnVisibility`.
-      ["insert", () => insertColumnAfter(api, "amount", "status"), 2],
-    ] as const) {
-      const renders = await tally(run);
-      expect(renders.VirtualRow, name).toBeLessThanOrEqual(rowCount * passes);
+      await drawn(() => readTally().commits > 0 && ids() === shown);
+      expect(readTally().renders.VirtualRow ?? 0, name).toBeLessThanOrEqual(rowCount * passes);
     }
     expect(requests).not.toHaveBeenCalled();
   });
