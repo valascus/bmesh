@@ -342,6 +342,14 @@ const FIXED: readonly (readonly [seed: number, kind: string, readsAhead?: false]
   // A second save of a row that is not loaded was compared with an old copy, as if nothing had changed.
   [40_400_369, "polled, no count"],
   [40_400_369, "polled, by cursor"],
+  // A row that is edited stood beside a wrong neighbour when the rows around it had to load.
+  [40_300_153, "polled, no count"],
+  [41_000_178, "polled, a page is cut short"],
+  [41_000_456, "polled, no count"],
+  [41_000_478, "polled"],
+  [41_100_214, "polled, no count"],
+  [41_100_267, "polled"],
+  [41_100_594, "polled, no count"],
   // Rows that were held at the end of a list that could not go on.
   [5_000_137, "live, no count"],
   [6_300_188, "live, no count"],

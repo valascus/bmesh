@@ -150,7 +150,6 @@ No request for a re-render, a resize, a column move or a selection; no duplicate
 - With cursor pages a row that is being edited goes when rows load; with deferred live data it goes with the apply.
 - A Shift range or a copy across a row that is being edited can leave it out.
 - Without live patches, a saved row whose real place is in rows that were read before is missing there until those are read again: nobody says where it is (decided on 2026-12-23).
-- When the rows on both sides of an edited row have to load at once, it stands beside a row that is not its neighbour until they are here (T-ED-35 seed 40300153, 1 of 22,500 runs).
 - The view follows a first row that goes elsewhere by itself when that is by one or two places: then nobody can tell which of the rows went.
 
 ### 5.2 A second hunt for size in the editing sessions

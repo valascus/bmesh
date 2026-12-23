@@ -272,28 +272,46 @@ const create = <TRow>(
   };
   /** A cursor names a row and not a place: nothing can be drawn apart there. */
   const isByCursor = (): boolean => ctx.adapter().capabilities.pagination === "cursor";
-  /** Where an older block meets a newer one, the places that may be of other rows load. */
+  /**
+   * Where an older block meets a newer one, the places that may be of other rows load. A row that is edited or
+   * saved stays (INV-20), and with it the rows between it and the rest of its block: one place that loads at
+   * the edge is enough to say that something may be missing there.
+   */
   const mend = (): void => {
     const all = blocks();
     for (let i = 1; i < all.length; i += 1) {
       const [above, below] = [all[i - 1]!, all[i]!];
       const by = byOf(above) - byOf(below);
-      const end = above.start + above.rows.length;
-      const count = Math.abs(by) - (below.start - end);
+      const gap = below.start - above.start - above.rows.length;
+      let count = Math.abs(by) - gap;
       if (by === 0 || count <= 0) continue;
-      const [cut, from] = by > 0 ? [above, -count] : [below, 0];
-      const lost = cut.ids.slice(from, from + count || undefined);
-      // The place is not sure, and a row that is being edited or saved stays all the same (INV-20).
-      if (!isByCursor()) setApart(lost.filter(owner.isBusy));
-      // A row that was drawn on the far side of these places stays there, beside the next row that is sure.
-      for (const own of apart.values()) {
-        const near = own.beside.find(({ rowId }) => !apart.has(rowId) && locate(rowId));
-        if (near === undefined || near.isAfter !== by > 0 || !lost.includes(near.rowId)) continue;
-        const rowId = by > 0 ? below.ids[0]! : above.ids.at(-1)!;
-        own.beside = [{ rowId, isAfter: by < 0 }, ...own.beside];
-        version += 1;
+      const isEnd = by > 0;
+      /** From the edge inwards. */
+      const ids = isEnd ? above.ids.slice().reverse() : below.ids.slice();
+      if (!isByCursor()) {
+        /** Rows that are drawn apart at this edge, by the one that they stand beside. */
+        const beside = new Map<string, Overlay<TRow>>();
+        for (const own of apart.values()) {
+          const near = own.beside.find(({ rowId }) => !apart.has(rowId) && locate(rowId));
+          if (near?.isAfter === isEnd) beside.set(near.rowId, own);
+        }
+        const first = ids.findIndex((rowId) => owner.isBusy(rowId) || beside.has(rowId));
+        if (first >= 0 && first < count) {
+          count = Math.max(first, 1 - gap);
+          for (const rowId of ids.slice(first, count)) {
+            // No place is left for it, or for the one that it stands beside.
+            const [inner, outer] = [ids[count], isEnd ? below.ids[0]! : above.ids.at(-1)!];
+            if (owner.isBusy(rowId)) setApart([rowId]);
+            const own = beside.get(rowId);
+            if (own) own.beside = [{ rowId: outer, isAfter: !isEnd }, ...own.beside];
+            const it = apart.get(rowId);
+            if (it && inner) it.beside = [{ rowId: inner, isAfter: isEnd }, ...it.beside];
+            version += 1;
+          }
+        }
       }
-      if (by > 0) cache.setRows(above.key, above.start, above.rows.slice(0, -count));
+      if (count <= 0) continue;
+      if (isEnd) cache.setRows(above.key, above.start, above.rows.slice(0, -count));
       else cache.setRows(below.key, below.start + count, below.rows.slice(count));
     }
   };
