@@ -340,7 +340,7 @@ export interface GridApi<TRow>
     began: unknown,
     last: unknown,
   ): /** The element there; `isScrolling`: ask again in the next frame. */
-  { readonly target: unknown; readonly isScrolling?: true } | undefined;
+    { readonly target: unknown; readonly isScrolling?: true } | undefined;
   getLastChange(rowId: string, columnId: string): LastChange | undefined;
 
   /**
