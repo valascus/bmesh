@@ -707,20 +707,23 @@ const run = async (seed: number, mode: Mode): Promise<string[]> => {
       log.push(`delete ${id}`);
       // Of a row that the user saves or saved, and that the filter leaves out: it only left the filter, and its
       // edits go on (DV-12-66).
-      const { filter, groupBy = [] } = h.api.getState();
-      const wanted = filter?.kind === "predicate" ? (filter.predicate as { value: unknown }) : null;
-      const isExit =
-        !isDeferred &&
-        afterEdit === "hold" &&
-        groupBy.length === 0 &&
-        wanted !== null &&
-        row!.status !== wanted.value &&
-        COLUMNS.some((column) => {
-          const { checking, sent } = entered.get(keyOf(id, column)) ?? {};
-          return checking !== undefined || sent !== undefined;
-        });
+      // By the view of when the grid hears it.
+      const isExit = (): boolean => {
+        const { filter, groupBy = [] } = h.api.getState();
+        const wanted =
+          filter?.kind === "predicate" ? (filter.predicate as { value: unknown }) : null;
+        return (
+          !isDeferred &&
+          afterEdit === "hold" &&
+          groupBy.length === 0 &&
+          wanted !== null &&
+          row!.status !== wanted.value &&
+          // Not one that is only being checked: nothing of it was sent.
+          COLUMNS.some((column) => entered.get(keyOf(id, column))?.sent !== undefined)
+        );
+      };
       const arrives = (): void => {
-        if (isExit) return;
+        if (isExit()) return;
         if (!isDeferred || !isVisible(id) || h.api.status !== "running") heard();
         else {
           gone.add(id);
