@@ -123,6 +123,11 @@ export interface RowAction<TRow> extends ActionBase {
   scope: "row";
   visible?: (row: TRow, ctx: ActionContext<TRow>) => boolean;
   disabled?: (row: TRow, ctx: ActionContext<TRow>) => boolean;
+  /**
+   * Asked while the action is disabled: why. Said by the context menu of `@bmesh/base-ui`, and by the
+   * buttons of a column with `renderCell: renderRowActions` of `@bmesh/react`.
+   */
+  disabledReason?: (row: TRow, ctx: ActionContext<TRow>) => string | undefined;
   onClick: (row: TRow, ctx: ActionContext<TRow>) => void | Promise<void>;
 }
 

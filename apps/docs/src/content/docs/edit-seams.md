@@ -42,7 +42,8 @@ screen.
 ## The one gate
 
 `canEdit(rowId, columnId)` is true only when the column is `editable` (a boolean or a row
-predicate), the row is not locked (`InteractionOptions.isRowLocked`), it is a data row, a controller
+predicate), the row is not locked (`setRowLockedPredicate`; `useCellEditing` passes
+`InteractionOptions.isRowLocked` on to it), it is a data row, a controller
 is attached and the controller agrees. `startEdit(rowId, columnId)` uses the same gate; on failure it
 emits `editRejected` with an `EditRejectReason` (`"no-controller"`, `"column-not-editable"`,
 `"row-locked"`, `"not-a-data-row"` or `"controller-declined"`) and returns an error. Enter, F2 and a

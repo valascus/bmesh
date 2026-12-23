@@ -285,7 +285,7 @@ const newKey = (): string =>
   globalThis.crypto?.randomUUID?.() ??
   `${Date.now().toString(36)}-${(keys += 1).toString(36)}-${Math.random().toString(36).slice(2)}`;
 
-const sameShape = <T extends object>(a: T | undefined, b: T): boolean =>
+const sameShape = <T extends object>(a: T | undefined, b: T): a is T =>
   a !== undefined && (Object.keys(b) as (keyof T)[]).every((key) => Object.is(a[key], b[key]));
 
 export const createDraftSession = <TRow>(
@@ -296,14 +296,19 @@ export const createDraftSession = <TRow>(
   adapterOf(api);
   const listeners = new Set<() => void>();
   const eventListeners = new Set<(event: DraftSessionEvent<TRow>) => void>();
-  const rowListeners = new Map<string, Set<() => void>>();
-  const cellListeners = new Map<string, Map<string, Set<() => void>>>();
-  const knownRows = new Map<string, DraftRow>();
-  const knownCells = new Map<string, Map<string, DraftCell>>();
-  /** What the listeners of a field, or of a draft, were last told. */
-  const told = new WeakMap<Set<() => void>, DraftCell | DraftRow>();
-  /** The drafts that are listened to in the store: the app may write into it as well. */
-  const watched = new Map<string, () => void>();
+  /** A field of a draft by its column, or the draft as a whole. */
+  type Part = string | undefined;
+  /** What was read last, by draft: the same object until it changes. */
+  const known = new Map<string, Map<Part, DraftCell | DraftRow>>();
+  interface Spot {
+    readonly listeners: Set<() => void>;
+    told: DraftCell | DraftRow;
+  }
+  /** The drafts that are listened to, here and in the store: the app may write into it as well. */
+  const watched = new Map<
+    string,
+    { readonly spots: Map<Part, Spot>; readonly unwatch: () => void }
+  >();
   let isWriting = false;
   let view: DraftView<TRow> | undefined;
   let detach: (() => void) | undefined;
@@ -408,15 +413,16 @@ export const createDraftSession = <TRow>(
       isLocked: isLocked(draftId),
     };
   };
-  const getCell = (draftId: string, columnId: string): DraftCell => {
-    let row = knownCells.get(draftId);
-    if (row === undefined) knownCells.set(draftId, (row = new Map()));
-    const next = readCell(draftId, columnId);
-    const known = row.get(columnId);
-    if (known !== undefined && sameShape(known, next)) return known;
-    row.set(columnId, next);
+  const keep = <T extends DraftCell | DraftRow>(draftId: string, part: Part, next: T): T => {
+    let parts = known.get(draftId);
+    if (parts === undefined) known.set(draftId, (parts = new Map()));
+    const last = parts.get(part) as T | undefined;
+    if (sameShape(last, next)) return last;
+    parts.set(part, next);
     return next;
   };
+  const getCell = (draftId: string, columnId: string): DraftCell =>
+    keep(draftId, columnId, readCell(draftId, columnId));
 
   const readView = (): DraftView<TRow> => {
     const draftIds = source.getRowIds();
@@ -451,19 +457,13 @@ export const createDraftSession = <TRow>(
       isCreating: desk.flight !== undefined,
     };
   };
-  let viewLayout: unknown;
-  let viewWords: readonly unknown[] = [];
-  const wordsNow = (): readonly unknown[] => {
-    const { locale, messages } = api.getSnapshot();
-    return [locale, messages];
+  const getView = (): DraftView<TRow> => (view ??= readView());
+  /** What the columns and the texts were made with. */
+  const looksNow = (): readonly unknown[] => {
+    const { columnLayout, locale, messages } = api.getSnapshot();
+    return [columnLayout, locale, messages];
   };
-  const getView = (): DraftView<TRow> => {
-    if (view === undefined) {
-      view = readView();
-      viewLayout = api.getSnapshot().columnLayout;
-    }
-    return view;
-  };
+  let looks: readonly unknown[] = [];
 
   /** Errors of fields that have no column on display, in words. */
   const hiddenErrors = (draftId: string): string[] => {
@@ -479,50 +479,55 @@ export const createDraftSession = <TRow>(
       return [`${column ? headerOf(column) : field}: ${message}`];
     });
   };
+  const numberOf = (draftId: string): number => source.getRowIds().indexOf(draftId) + 1;
   const getRow = (draftId: string): DraftRow => {
     const parts = [...hiddenErrors(draftId)];
     const own = desk.messages.get(draftId);
     if (own !== undefined) parts.unshift(own);
-    const next: DraftRow = {
-      number: source.getRowIds().indexOf(draftId) + 1,
+    return keep(draftId, undefined, {
+      number: numberOf(draftId),
       isLocked: isLocked(draftId),
       message: parts.length === 0 ? undefined : parts.join(". "),
-    };
-    const known = knownRows.get(draftId);
-    if (known !== undefined && sameShape(known, next)) return known;
-    knownRows.set(draftId, next);
-    return next;
+    });
   };
+  const read = (draftId: string, part: Part): DraftCell | DraftRow =>
+    part === undefined ? getRow(draftId) : getCell(draftId, part);
 
   /** Tells the fields and the row of a draft that changed. */
   const draftChanged = (draftId: string): void => {
-    for (const [columnId, set] of cellListeners.get(draftId) ?? [])
-      tell(set, getCell(draftId, columnId));
-    const rows = rowListeners.get(draftId);
-    if (rows !== undefined) tell(rows, getRow(draftId));
+    for (const [part, spot] of watched.get(draftId)?.spots ?? []) {
+      const next = read(draftId, part);
+      if (spot.told === next) continue;
+      spot.told = next;
+      for (const listener of Array.from(spot.listeners)) listener();
+    }
   };
-  const tell = (set: Set<() => void>, next: DraftCell | DraftRow): void => {
-    if (told.get(set) === next) return;
-    told.set(set, next);
-    for (const listener of Array.from(set)) listener();
-  };
-  const watch = (draftId: string): void => {
-    if (watched.has(draftId)) return;
-    const off = source.subscribeRow(draftId, () => {
-      if (!isWriting && desk.checked.has(draftId) && source.get(draftId) !== undefined)
-        desk.checked.set(draftId, check(draftId));
-      draftChanged(draftId);
-    });
-    watched.set(draftId, off);
-  };
-  const unwatch = (draftId: string): void => {
-    if (cellListeners.has(draftId) || rowListeners.has(draftId)) return;
-    watched.get(draftId)?.();
-    watched.delete(draftId);
+  const subscribePart = (draftId: string, part: Part, listener: () => void): (() => void) => {
+    let draft = watched.get(draftId);
+    if (draft === undefined) {
+      const unwatch = source.subscribeRow(draftId, () => {
+        if (!isWriting && desk.checked.has(draftId)) desk.checked.set(draftId, check(draftId));
+        draftChanged(draftId);
+      });
+      watched.set(draftId, (draft = { spots: new Map(), unwatch }));
+    }
+    const { spots, unwatch } = draft;
+    let spot = spots.get(part);
+    if (spot === undefined) {
+      spots.set(part, (spot = { listeners: new Set(), told: read(draftId, part) }));
+    }
+    const off = subscribeTo(spot.listeners, listener);
+    return () => {
+      off();
+      // Not those that came after an end that is called twice.
+      if (spot.listeners.size === 0 && spots.get(part) === spot) spots.delete(part);
+      if (spots.size > 0 || watched.get(draftId) !== draft) return;
+      watched.delete(draftId);
+      unwatch();
+    };
   };
   const allChanged = (): void => {
-    for (const draftId of new Set([...cellListeners.keys(), ...rowListeners.keys()]))
-      draftChanged(draftId);
+    for (const draftId of watched.keys()) draftChanged(draftId);
   };
   const viewChanged = (): void => {
     view = undefined;
@@ -552,19 +557,15 @@ export const createDraftSession = <TRow>(
     const gone = shownIds.filter((id) => !left.has(id));
     shownIds = ids;
     desk.forget(gone);
-    for (const id of gone) {
-      knownCells.delete(id);
-      knownRows.delete(id);
-    }
+    for (const id of gone) known.delete(id);
     syncGrid();
     viewChanged();
     allChanged(); // their numbers
   };
   const apiChanged = (): void => {
-    const words = wordsNow();
-    const isSameLayout = viewLayout === api.getSnapshot().columnLayout;
-    if (isSameLayout && words.every((each, i) => each === viewWords[i])) return;
-    viewWords = words;
+    const next = looksNow();
+    if (next.every((each, i) => each === looks[i])) return;
+    looks = next;
     syncGrid(); // another adapter can have other required columns
     viewChanged();
     allChanged();
@@ -589,11 +590,6 @@ export const createDraftSession = <TRow>(
     }
     return errors;
   };
-  const without = (errors: FieldErrors | undefined, field: string): FieldErrors | undefined => {
-    if (errors === undefined || !(field in errors)) return errors;
-    const { [field]: _gone, ...rest } = errors;
-    return rest;
-  };
   const write = (
     draftId: string,
     columnId: string,
@@ -604,8 +600,8 @@ export const createDraftSession = <TRow>(
       return false;
     }
     const { field, rules } = editable;
-    const refused = without(desk.refused.get(draftId), field);
-    if (refused !== undefined) desk.refused.set(draftId, refused);
+    const { [field]: _over, ...refused } = desk.refused.get(draftId) ?? NO_ERRORS;
+    desk.refused.set(draftId, refused);
     isWriting = true;
     try {
       run(field, rules);
@@ -644,21 +640,23 @@ export const createDraftSession = <TRow>(
     [...(desk.texts.get(draftId)?.keys() ?? [])].some((field) => typedIn(draftId, field)?.isBroken);
   const isEmpty = (draftId: string): boolean => !hasBrokenText(draftId) && source.isEmpty(draftId);
 
-  const numberOf = (draftId: string): number => source.getRowIds().indexOf(draftId) + 1;
   const destroyedError = (): GridError => gridError("lifecycle", "The session has been destroyed.");
 
   // ── Creating ──
 
   const failureOf = (error: unknown): GridError => {
-    const { kind } = (error ?? {}) as Partial<GridError>;
-    const isGridError = typeof kind === "string" && typeof messageOf(error) === "string";
-    return isGridError
+    const message = messageOf(error);
+    return message !== undefined && typeof (error as Partial<GridError>).kind === "string"
       ? (error as GridError)
-      : gridError("unknown", messageOf(error) ?? text("editing.saveFailedUnknown"));
+      : gridError("unknown", message ?? text("editing.saveFailedUnknown"));
   };
   /** Nobody changed the draft since it was sent. */
   const isAsSent = (draftId: string, flight: CreateFlight<TRow>): boolean =>
     source.get(draftId) === flight.rows.get(draftId);
+  /** An answer still says something of this draft: it is there, and nothing newer was typed or sent. */
+  const isConcerned = (draftId: string, flight: CreateFlight<TRow>, isCurrent: boolean): boolean =>
+    source.get(draftId) !== undefined &&
+    (isCurrent || (!isLocked(draftId) && isAsSent(draftId, flight)));
   const say = (draftIds: Iterable<string>, message: string | undefined): void => {
     for (const id of draftIds) {
       if (message === undefined) desk.messages.delete(id);
@@ -698,17 +696,10 @@ export const createDraftSession = <TRow>(
 
   const flightFailed = (flight: CreateFlight<TRow>, error: GridError): CreateOutcome => {
     const isCurrent = endFlight(flight);
-    const isRefusal = REFUSALS.has(error.kind);
-    const ids = [...flight.rows.keys()].filter(
-      (id) =>
-        source.get(id) !== undefined && (isCurrent || (!isLocked(id) && isAsSent(id, flight))),
-    );
-    say(
-      ids,
-      isRefusal
-        ? text("editing.createFailed", { message: error.message })
-        : text("editing.createUnsure", { message: error.message }),
-    );
+    const ids = [...flight.rows.keys()].filter((id) => isConcerned(id, flight, isCurrent));
+    const { kind, message } = error;
+    const failed = text("editing.createFailed", { message });
+    say(ids, REFUSALS.has(kind) ? failed : text("editing.createUnsure", { message }));
     const gone = isCurrent ? settleCreated(flight) : new Map<string, string>();
     leave([...gone.keys()]);
     desk.changed(flight.rows.keys());
@@ -716,9 +707,7 @@ export const createDraftSession = <TRow>(
       // An earlier request had created them all, and has said so.
       return { status: "created", createdIds: [...gone.values()], hiddenByQuery: undefined };
     }
-    if (ids.length > 0) {
-      hostOf(flight)?.announce(text("editing.createFailed", { message: error.message }));
-    }
+    if (ids.length > 0) hostOf(flight)?.announce(failed);
     return { status: "error", error };
   };
 
@@ -751,7 +740,7 @@ export const createDraftSession = <TRow>(
     for (const [at, id] of accepted.entries()) {
       if (source.get(id) === undefined) continue;
       if (isShort) {
-        if (isCurrent || (!isLocked(id) && isAsSent(id, flight)))
+        if (isConcerned(id, flight, isCurrent))
           say([id], text("editing.createUnsure", { message: text("editing.createUnclear") }));
       } else if (isLocked(id)) {
         const own = { sent: flight.rows.get(id)!, rowId: createdIds[at]! };
@@ -760,8 +749,7 @@ export const createDraftSession = <TRow>(
       else say([id], text("editing.createdBefore"));
     }
     for (const [id, { fields, messages }] of refused) {
-      if (source.get(id) === undefined) continue;
-      if (!isCurrent && (isLocked(id) || !isAsSent(id, flight))) continue; // old news
+      if (!isConcerned(id, flight, isCurrent)) continue;
       desk.refused.set(id, fields);
       say([id], messages.length > 0 ? messages.join(". ") : undefined);
     }
@@ -815,18 +803,23 @@ export const createDraftSession = <TRow>(
   const create = async (): Promise<CreateOutcome> => {
     if (isDestroyed) return { status: "error", error: destroyedError() };
     if (desk.flight !== undefined) return { status: "busy" };
-    const ids = source.getRowIds().filter((id) => !isEmpty(id));
-    if (ids.length === 0) {
-      announce(text("editing.createEmpty"));
-      return { status: "empty" };
-    }
-    const invalid = ids.filter((id) => {
+    // A listener of the app can remove a draft while they are checked: then it is neither wrong nor sent.
+    const isThere = (id: string): boolean => source.get(id) !== undefined;
+    const full = source.getRowIds().filter((id) => !isEmpty(id));
+    const wrong = full.filter((id) => {
+      if (!isThere(id)) return false;
       const errors = check(id);
       desk.checked.set(id, errors);
       desk.refused.delete(id); // the server decides again
       const isValid = source.validateRow(id);
       return !isValid || Object.keys(errors).length > 0;
     });
+    const ids = full.filter(isThere);
+    if (ids.length === 0) {
+      announce(text("editing.createEmpty"));
+      return { status: "empty" };
+    }
+    const invalid = wrong.filter(isThere);
     const [first] = invalid;
     if (first !== undefined) {
       desk.changed(ids);
@@ -996,7 +989,7 @@ export const createDraftSession = <TRow>(
         }
       };
       detach = off;
-      viewWords = wordsNow();
+      looks = looksNow();
       shownIds = source.getRowIds();
       syncGrid();
       // What changed while nobody listened.
@@ -1091,8 +1084,8 @@ export const createDraftSession = <TRow>(
       const errors = [...result.errors];
       const rows = result.rows.map((cells, row) =>
         cells.map((value, at) => {
-          const column = targetsOf[at];
-          if (column === undefined || value === null) return value;
+          const column = targetsOf[at]!;
+          if (value === null) return value;
           if (column.kind === "select") {
             return column.options.find(({ label }) => label === value)?.value as string;
           }
@@ -1109,7 +1102,8 @@ export const createDraftSession = <TRow>(
           return value;
         }),
       );
-      const fieldIn = (id: string | null): string => byId.get(id ?? "")?.field ?? "";
+      // Only `whole` is of no row and no column.
+      const fieldIn = (id: string | null): string => byId.get(id!)!.field!;
       const applied = source.applyPaste(
         {
           ...result,
@@ -1122,32 +1116,30 @@ export const createDraftSession = <TRow>(
       const ids = source.getRowIds().slice(start, start + applied.applied);
       for (const [row, id] of ids.entries()) {
         const refused = { ...desk.refused.get(id) };
-        for (let at = 0; at < (rows[row]?.length ?? 0); at += 1) {
-          keepText(id, targetsOf[at]!.field!, undefined);
-          delete refused[targetsOf[at]!.field!];
+        for (const at of rows[row]!.keys()) {
+          const field = targetsOf[at]!.field!;
+          keepText(id, field, undefined);
+          delete refused[field];
         }
         desk.refused.set(id, refused);
       }
       for (const { row, columnId: at, value, code } of errors) {
         const id = ids[row!];
         // The field shows what was pasted, for the user to put right.
-        if (id === undefined || value === undefined || code === "too-long") continue;
-        const typed = new LocalText(value, locale);
+        if (id === undefined || code === "too-long") continue;
+        const typed = new LocalText(value!, locale);
         keepText(id, fieldIn(at), { typed, written: null, isBroken: true });
       }
       for (const id of ids) if (desk.checked.has(id)) desk.checked.set(id, check(id));
       desk.changed(ids);
 
       const kept = errors.filter(({ row }) => row! < applied.applied);
-      const parts = [
-        applied.truncated
-          ? text("editing.pasteTruncated", {}, applied.applied)
-          : text("editing.pasted", {}, applied.applied),
-      ];
+      const said = applied.truncated ? "editing.pasteTruncated" : "editing.pasted";
+      const parts = [text(said, {}, applied.applied)];
       const { droppedCells, skippedColumns } = result;
       if (droppedCells > 0) parts.push(text("editing.pasteDropped", {}, droppedCells));
       if (skippedColumns.length > 0) {
-        const names = skippedColumns.map((id) => byId.get(id)?.header ?? id).join(", ");
+        const names = skippedColumns.map((id) => byId.get(id)!.header).join(", ");
         parts.push(text("editing.pasteSkipped", { columns: names }));
       }
       if (kept.length > 0) parts.push(text("editing.pasteProblems", {}, kept.length));
@@ -1201,33 +1193,8 @@ export const createDraftSession = <TRow>(
     getRow,
     getCell,
     subscribe: (listener) => subscribeTo(listeners, listener),
-    subscribeRow(draftId, listener) {
-      let set = rowListeners.get(draftId);
-      if (set === undefined) rowListeners.set(draftId, (set = new Set()));
-      if (set.size === 0) told.set(set, getRow(draftId));
-      watch(draftId);
-      const off = subscribeTo(set, listener);
-      return () => {
-        off();
-        if (set.size === 0 && rowListeners.get(draftId) === set) rowListeners.delete(draftId);
-        unwatch(draftId);
-      };
-    },
-    subscribeCell(draftId, columnId, listener) {
-      let row = cellListeners.get(draftId);
-      if (row === undefined) cellListeners.set(draftId, (row = new Map()));
-      let set = row.get(columnId);
-      if (set === undefined) row.set(columnId, (set = new Set()));
-      if (set.size === 0) told.set(set, getCell(draftId, columnId));
-      watch(draftId);
-      const off = subscribeTo(set, listener);
-      return () => {
-        off();
-        if (set.size === 0 && row.get(columnId) === set) row.delete(columnId);
-        if (row.size === 0 && cellListeners.get(draftId) === row) cellListeners.delete(draftId);
-        unwatch(draftId);
-      };
-    },
+    subscribeRow: (draftId, listener) => subscribePart(draftId, undefined, listener),
+    subscribeCell: subscribePart,
     onEvent(listener) {
       eventListeners.add(listener);
       return () => void eventListeners.delete(listener);

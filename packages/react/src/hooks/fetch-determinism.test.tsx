@@ -2,8 +2,16 @@
 
 import { act, cleanup, render } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { InMemoryAdapter, type Adapter, type GridApi } from "@bmesh/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  deferredLive,
+  densityOf,
+  InMemoryAdapter,
+  scopedSelection,
+  totals,
+  type Adapter,
+  type GridApi,
+} from "@bmesh/core";
 import { BMesh } from "../components/bmesh";
 import type { ReactColumnOverlay } from "../types/react-column-overlay";
 import { stubViewportSize, type ViewportStub } from "./test-viewport";
@@ -76,6 +84,74 @@ describe("fetch determinism (INV-1, D-3)", () => {
       expect(api?.status).toBe("running");
     }, 30_000);
   }
+
+  it("T-FD-13 options written inline cause no request, and no setter changes or publishes anything", async () => {
+    const { adapter, stats } = makeCountingAdapter();
+    let api!: GridApi<TestRow>;
+    let renderAgain!: (rowHeight?: number) => void;
+    const Host = () => {
+      const [{ rowHeight }, set] = useState({ rowHeight: 30 });
+      renderAgain = (next = rowHeight) => set({ rowHeight: next });
+      api = useGridApi<TestRow>({
+        adapter,
+        getRowId: (row) => row.id,
+        columns: [{ id: "amount", header: "Amount" }],
+        density: { rowHeight, headerHeight: 40, groupRowHeight: 40 },
+        look: { banded: true },
+        interaction: { rowClick: "open", rowName: (row) => row.id },
+        selection: scopedSelection(),
+        selectionPolicy: {},
+        live: deferredLive(),
+        totals: totals({ columns: ["amount"] }),
+        announcer: () => {},
+        getTestId: (part) => part,
+        clock: { now: () => 0, timeZone: "UTC" },
+      });
+      return <BMesh api={api} aria-label="Items" />;
+    };
+    render(<Host />);
+    await vi.waitFor(() => act(async () => expect(stats.requests).toBeGreaterThan(0)));
+    /** Until nothing was asked or published for a while: the totals come after the rows. */
+    const quiet = async (): Promise<void> => {
+      for (let still = 0; still < 5; still += 1) {
+        const before = [stats.requests, api.getSnapshot()] as const;
+        await act(() => settleReal(50));
+        if (stats.requests !== before[0] || api.getSnapshot() !== before[1]) still = -1;
+      }
+    };
+    await quiet();
+
+    const called = new Set<string>();
+    for (const [name, own] of Object.entries(api)) {
+      if (typeof own !== "function" || !/^(set|apply|start|stop|refresh|invalidate)/.test(name))
+        continue;
+      vi.spyOn(api, name as "refresh").mockImplementation((...args) => {
+        called.add(name);
+        return (own as typeof api.refresh)(...args);
+      });
+    }
+    const { requests } = stats;
+    const snapshot = api.getSnapshot();
+    const heard = vi.fn();
+    const offs = [
+      api.subscribe(heard),
+      densityOf(api).subscribeDensity(heard),
+      densityOf(api).subscribeLook(heard),
+    ];
+    for (let i = 0; i < 10; i += 1) act(() => renderAgain());
+    await quiet();
+    expect(stats.requests).toBe(requests);
+    expect(heard).not.toHaveBeenCalled();
+    expect(api.getSnapshot()).toBe(snapshot);
+    // These three compare the value themselves; no other one is called.
+    expect([...called].sort()).toEqual(["setLiveMode", "setSelectionPolicy", "setTotals"]);
+
+    act(() => renderAgain(44)); // another value does arrive
+    expect(heard).toHaveBeenCalled();
+    expect(densityOf(api).getDensity().rowHeight).toBe(44);
+    expect(stats.requests).toBe(requests);
+    for (const off of offs) off();
+  });
 
   it("T-FD-08 adapter identity churn → one in-place swap fetch per change, same api", async () => {
     const adapters = Array.from({ length: 5 }, () => makeCountingAdapter());

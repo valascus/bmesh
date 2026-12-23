@@ -118,3 +118,44 @@ test("right-clicking a header does not show an empty bmesh context menu (native 
   // so the bmesh context-menu surface must NOT appear (rather than appearing empty).
   await expect(page.locator("[data-bmesh-context-menu]")).toHaveCount(0);
 });
+
+for (const theme of ["light", "dark", "none"] as const) {
+  test(`an action that says why it is not available can be read, theme ${theme}`, async ({
+    page,
+  }) => {
+    await page.goto("/?example=actions");
+    const button = page.locator(".bmesh-actions-cell button").first();
+    await button.waitFor();
+    // As `renderRowActions` draws it: not `disabled`, so its words must reach 4.5:1 (WCAG 1.4.3).
+    const contrast = await button.evaluate((element, name) => {
+      const host = element.closest("[data-bmesh-theme]")!;
+      if (name === "none") host.removeAttribute("data-bmesh-theme");
+      else host.setAttribute("data-bmesh-theme", name);
+      element.setAttribute("aria-disabled", "true");
+      const context = document.createElement("canvas").getContext("2d", {
+        willReadFrequently: true,
+      })!;
+      context.fillStyle = "white";
+      context.fillRect(0, 0, 1, 1);
+      const luminance = (): number => {
+        const [r, g, b] = Array.from(context.getImageData(0, 0, 1, 1).data, (byte) => {
+          const part = byte / 255;
+          return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+      };
+      const paint = (color: string): void => {
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+      };
+      const around: Element[] = [];
+      for (let at: Element | null = element; at !== null; at = at.parentElement) around.unshift(at);
+      for (const each of around) paint(getComputedStyle(each).backgroundColor);
+      const behind = luminance();
+      paint(getComputedStyle(element).color);
+      const words = luminance();
+      return (Math.max(behind, words) + 0.05) / (Math.min(behind, words) + 0.05);
+    }, theme);
+    expect(contrast).toBeGreaterThanOrEqual(4.5);
+  });
+}

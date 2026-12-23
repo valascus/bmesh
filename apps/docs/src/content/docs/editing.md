@@ -57,8 +57,13 @@ or opens another editor, a live lock, an unmount), or when its cell is not on sc
 stays as a draft of that cell: marked, never sent, and there to go on with, save or discard.
 
 One editor is open at a time. The gate is the one of the [edit seams](../edit-seams/): column
-`editable`, not locked (pass `isRowLocked` as in the interaction options), a data row, and
-`isEditable` of the session. F2 or a double click on a locked cell emits `editRejected`.
+`editable`, not locked, a data row, and `isEditable` of the session. F2 or a double click on a locked cell emits `editRejected`.
+
+`useCellEditing` asks [`interaction.isRowLocked`](../interaction/#locked-rows) of the grid. Its own option
+`isRowLocked` is for a lock that concerns the cells alone: with both, a row is locked when **one of them** says so.
+`createEditSession` without the hook knows only its own option. When a live patch locks the row of an open editor,
+the editor closes, the text stays as a draft of the cell, nothing is sent, and "This item can no longer be edited"
+is announced.
 
 ### Editors and values
 
@@ -302,7 +307,8 @@ for one that the server makes, and `creatable: { fixedBy: "…" }` for one that 
 `empty`). Without `creatable` a column can be filled in when it has a `field` and its type has an editor. Those
 that cannot be filled in show the value that the draft began with, or what `renderReadOnly` of `DraftBandProps`
 returns. The editors are those of the cells: `editors` takes the same `CellEditorSpec`, and `renderEditor` of the
-column overlay works here too (`setField` writes a sibling field; `commit` and `cancel` do nothing).
+column overlay works here too (`setField` writes a sibling field; `commit` and `cancel` do nothing). Whatever has
+the focus in it, also a plain focusable element, gets its keys first; the grid takes none of them.
 
 A required column that the view hides shows while there are items. The view does not change: no
 `columnsChange`, nothing in `getViewState()`. Hiding it meanwhile returns a `validation` error; the column chooser and the column

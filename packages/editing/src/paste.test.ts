@@ -107,6 +107,24 @@ describe("T-CR-05 paste cap, maxDrafts and one commit", () => {
   });
 });
 
+describe("T-CR-05 where there is no TextEncoder, as in some test environments", () => {
+  it("a small text is read all the same: its size is no question", () => {
+    vi.stubGlobal("TextEncoder", undefined);
+    try {
+      const columns: PasteColumn[] = [{ id: "name", kind: "text" }];
+      const result = parsePasteGrid("Rent\nRates", {
+        columns,
+        startColumnId: "name",
+        locale: "en-GB",
+      });
+      expect(result.errors).toEqual([]);
+      expect(result.rows).toEqual([["Rent"], ["Rates"]]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("T-CR-06 locale numbers and dates", () => {
   it("parses 1.234,50 in de-DE and flags it invalid in en-GB (E-86)", () => {
     expect(normaliseNumber("1.234,50", "de-DE")).toEqual({ ok: true, value: "1234.50" });

@@ -18,7 +18,10 @@ export interface InteractionOptions<TRow> {
   readonly rangeLimit?: number;
   /** `false`: no click, key or checkbox changes this row. A select-all, a group or a range over it does. */
   readonly isRowSelectable?: (row: TRow) => boolean;
-  /** Shared by editing, row actions and bulk gates. */
+  /**
+   * Rows that nobody can change now. `useCellEditing` opens no editor there, and a row action made with
+   * `unlessRowLocked` is not available. Selection and bulk actions do not ask it.
+   */
   readonly isRowLocked?: (row: TRow) => boolean;
   /** a11y labels; default "item without a reference" (catalog `grid.rowNameFallback`). */
   readonly rowName?: (row: TRow) => string;

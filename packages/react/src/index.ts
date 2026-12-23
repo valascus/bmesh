@@ -76,6 +76,8 @@ export type {
 export { useGridAnnouncer } from "./components/parts";
 export { createActionRunner } from "./interactions/action-runner";
 export type { ActionRunner, ActionRunnerOptions } from "./interactions/action-runner";
+export { renderRowActions } from "./components/render-row-actions";
+export { isRowLocked, unlessRowLocked } from "./interactions/row-lock";
 export { runRowActionWithConfirm } from "./interactions/run-row-action";
 export type {
   ConfirmTone,

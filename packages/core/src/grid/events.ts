@@ -201,7 +201,8 @@ export type GridWarningEvent =
       kind: "action-failed";
       actionId: string;
       scope: "row" | "bulk";
-      reason: "rejected";
+      /** `row-locked`: `unlessRowLocked` refused it, and `message` is its reason. */
+      reason: "rejected" | "row-locked";
       message: string;
     }
   | {

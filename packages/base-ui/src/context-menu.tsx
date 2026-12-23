@@ -101,6 +101,8 @@ export const BMeshContextMenu = <TRow,>({
               <Menu.Item
                 key={action.id}
                 disabled={disabled}
+                // The tooltip, and what a screen reader says after the name.
+                title={disabled ? action.disabledReason?.(row as TRow, ctx) : undefined}
                 data-bmesh-action-id={action.id}
                 onClick={() => {
                   runRowActionWithConfirm({
