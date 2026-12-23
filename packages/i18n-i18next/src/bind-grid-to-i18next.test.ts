@@ -258,6 +258,17 @@ describe("bindGridToI18next beside texts of other packages and of the app", () =
     expect(say("bmesh.state.noMatch")).toBe("Leer");
   });
 
+  it("does not take its own translations for texts of the app that adds one to them", () => {
+    const store: Record<string, string> = { "bmesh.state.noMatch": "Keine Treffer" };
+    const { api, i18n, say } = bound(store);
+    // `setMessages` replaces: this is how an app adds a text.
+    api.setMessages({ ...api.getSnapshot().messages, "app.own": "Mein Text" });
+    delete store["bmesh.state.noMatch"];
+    i18n.emitLanguageChanged("fr");
+    expect(say("app.own")).toBe("Mein Text");
+    expect(say("bmesh.state.noMatch")).toBe(defaultMessages["bmesh.state.noMatch"]);
+  });
+
   it("does not take its own translations for texts of the app when it is bound again", () => {
     const store: Record<string, string> = { "bmesh.state.noMatch": "Keine Treffer" };
     const { api, i18n, dispose, say } = bound(store);
