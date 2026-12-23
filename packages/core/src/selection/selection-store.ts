@@ -208,6 +208,7 @@ const createSelectionStore = <TRow>(
   let staleAt = 0;
   /** The last patch, refresh or invalidate: an answer asked for before it may not count it. */
   let changedAt = 0;
+  let heldAt = 0;
   /** The last time that rows or groups landed. */
   let landedAt = 0;
   /**
@@ -835,7 +836,7 @@ const createSelectionStore = <TRow>(
         const id = ctx.getRowId(row);
         const own = known.get(id);
         if (own === undefined) continue;
-        const at = clock;
+        const at = (heldAt = clock);
         Object.assign(own, { row, rowAt: at, wholeAt: at, pathAt: at, seenAt: at });
         found.push([id, scope ?? pathOfRow(row)]);
       }
@@ -987,6 +988,7 @@ const createSelectionStore = <TRow>(
     isCertain: (id) => (known.get(id)?.wholeAt ?? -1) >= silentAt && !ctx.deferred?.doubtsRow(id),
     now: () => clock,
     changedAt: () => changedAt,
+    heldAt: () => heldAt,
     areGroupsCurrent: () => !rootStale,
     version: () => version,
     noteAnswer,
