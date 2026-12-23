@@ -138,7 +138,8 @@ export const Viewport = <TRow,>({
       const { top } = source.getScroll();
       if (top !== domScroll.current.top) {
         domScroll.current = { ...domScroll.current, top };
-        element.scrollTop = top;
+        // By how much, not where to: Firefox drops a turn of the wheel that is on its way otherwise.
+        element.scrollBy({ top: top - element.scrollTop, behavior: "instant" });
       }
     };
     sync();
