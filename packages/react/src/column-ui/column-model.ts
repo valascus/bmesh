@@ -305,8 +305,16 @@ export const focusColumnHeader = <TRow>(
   const { ownerDocument: document } = root;
   const before = document.activeElement;
   let frames = FRAMES;
+  const retry = (): void => {
+    if ((frames -= 1) > 0) requestAnimationFrame(attempt);
+  };
   const attempt = (): void => {
     const { activeElement } = document;
+    // A menu that is closing holds the focus until it is gone.
+    if (activeElement?.closest('[role="menu"]')) {
+      retry();
+      return;
+    }
     if (activeElement !== before && activeElement !== document.body) return;
     const scroller = root.querySelector<HTMLElement>(".bmesh-viewport");
     const layout = effectiveLayout(api, api.getSnapshot());
@@ -326,7 +334,7 @@ export const focusColumnHeader = <TRow>(
       `[role="columnheader"][data-bmesh-column-id="${cssEscape(columnId)}"]`,
     );
     if (cell) cell.focus({ preventScroll: true });
-    else if ((frames -= 1) > 0) requestAnimationFrame(attempt);
+    else retry();
   };
   requestAnimationFrame(attempt);
 };

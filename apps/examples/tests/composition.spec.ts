@@ -202,8 +202,7 @@ test("T-CP-14 a header drag reorders within its zone, with a drop indicator", as
   await expect(page.locator(".bmesh-header-cell-drop-after")).toHaveCount(0);
 });
 
-// R-PRO-27's menu half: the column menu has no Move left / Move right (P8 scope lists them).
-test.fixme("T-CP-14 the column menu moves a column left and right", async ({ page }) => {
+test("T-CP-14 the column menu moves a column left and right", async ({ page }) => {
   await openItems(page);
   await page.getByRole("button", { name: "Column menu: Account" }).click();
   await page.getByRole("menuitem", { name: "Move right" }).click();

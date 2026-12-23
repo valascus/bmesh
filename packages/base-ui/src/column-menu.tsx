@@ -15,11 +15,11 @@ import {
   type ColumnHeaderSlotContext,
   type ColumnWidthOptions,
 } from "@bmesh/react";
-import { useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { catalogText } from "./catalog-text";
 import { HiddenColumnItems } from "./column-insert";
-import { directionOf, type Direction } from "./direction";
 import { defaultFilterMessages } from "./filter-messages";
+import { useHeaderMenu, type Direction } from "./use-header-menu";
 
 export interface BMeshColumnMenuProps<TRow> {
   context: ColumnHeaderSlotContext<TRow>;
@@ -85,10 +85,10 @@ const ColumnMenuItems = <TRow,>({
   context,
   width: widthOptions,
   direction,
-  rootOf,
+  leave,
 }: Pick<BMeshColumnMenuProps<TRow>, "context" | "width"> & {
   direction: Direction;
-  rootOf: () => Element | null;
+  leave: () => Element | null;
 }) => {
   // Reads the api in render; the header renders this again with every change of the columns.
   "use no memo";
@@ -108,7 +108,7 @@ const ColumnMenuItems = <TRow,>({
     said: Parameters<typeof catalogText>[1] | (() => string),
     focusId: string | undefined = id,
   ) => {
-    const root = rootOf();
+    const root = leave();
     const result = run();
     if (!result.ok) announce(result.error.message);
     else announce(typeof said === "string" ? text(said, { label }) : said());
@@ -214,7 +214,7 @@ const ColumnMenuItems = <TRow,>({
         <Menu.Portal container={context.portalContainer}>
           <Menu.Positioner>
             <Menu.Popup data-bmesh-column-menu="" dir={direction} finalFocus={false}>
-              <HiddenColumnItems context={context} rootOf={rootOf} />
+              <HiddenColumnItems context={context} leave={leave} />
             </Menu.Popup>
           </Menu.Positioner>
         </Menu.Portal>
@@ -242,19 +242,12 @@ export const BMeshColumnMenu = <TRow,>({
   defaultOpen = false,
   width,
 }: BMeshColumnMenuProps<TRow>) => {
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const [direction, setDirection] = useState<Direction>("ltr");
+  const { triggerRef, direction, onOpenChange, leave, finalFocus } = useHeaderMenu();
   if (isSystemColumn(context.column)) return null;
 
   return (
     <DirectionProvider direction={direction}>
-      <Menu.Root
-        defaultOpen={defaultOpen}
-        modal={false}
-        onOpenChange={(open) => {
-          if (open) setDirection(directionOf(triggerRef.current));
-        }}
-      >
+      <Menu.Root defaultOpen={defaultOpen} modal={false} onOpenChange={onOpenChange}>
         <Menu.Trigger
           ref={triggerRef}
           type="button"
@@ -268,15 +261,11 @@ export const BMeshColumnMenu = <TRow,>({
         </Menu.Trigger>
         <Menu.Portal container={context.portalContainer}>
           <Menu.Positioner side="bottom" align="start">
-            <Menu.Popup
-              data-bmesh-column-menu=""
-              dir={direction}
-              finalFocus={() => triggerRef.current?.closest<HTMLElement>('[role="columnheader"]')}
-            >
+            <Menu.Popup data-bmesh-column-menu="" dir={direction} finalFocus={finalFocus}>
               <ColumnMenuItems
                 context={context}
                 direction={direction}
-                rootOf={() => triggerRef.current?.closest(".bmesh-root") ?? null}
+                leave={leave}
                 {...(width && { width })}
               />
             </Menu.Popup>

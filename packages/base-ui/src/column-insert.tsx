@@ -7,17 +7,17 @@ import {
   useGridAnnouncer,
   type ColumnHeaderSlotContext,
 } from "@bmesh/react";
-import { useRef, useState } from "react";
 import { catalogText } from "./catalog-text";
-import { directionOf, type Direction } from "./direction";
+import { useHeaderMenu } from "./use-header-menu";
 
 /** The hidden columns as menu items; one that is chosen appears after the column of the header. */
 export const HiddenColumnItems = <TRow,>({
   context,
-  rootOf,
+  leave,
 }: {
   context: ColumnHeaderSlotContext<TRow>;
-  rootOf: () => Element | null;
+  /** See `useHeaderMenu`. */
+  leave: () => Element | null;
 }) => {
   // Reads the api in render; it is mounted while its menu is open.
   "use no memo";
@@ -31,7 +31,7 @@ export const HiddenColumnItems = <TRow,>({
     <Menu.Item
       key={id}
       onClick={() => {
-        const root = rootOf();
+        const root = leave();
         const result = insertColumnAfter(api, column.id, id);
         announce(
           result.ok
@@ -55,16 +55,10 @@ export interface BMeshColumnInsertProps<TRow> {
  * keyboard the same list is in the column menu.
  */
 export const BMeshColumnInsert = <TRow,>({ context }: BMeshColumnInsertProps<TRow>) => {
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const [direction, setDirection] = useState<Direction>("ltr");
+  const { triggerRef, direction, onOpenChange, leave, finalFocus } = useHeaderMenu();
   if (isSystemColumn(context.column)) return null;
   return (
-    <Menu.Root
-      modal={false}
-      onOpenChange={(open) => {
-        if (open) setDirection(directionOf(triggerRef.current));
-      }}
-    >
+    <Menu.Root modal={false} onOpenChange={onOpenChange}>
       <Menu.Trigger
         ref={triggerRef}
         type="button"
@@ -75,15 +69,8 @@ export const BMeshColumnInsert = <TRow,>({ context }: BMeshColumnInsertProps<TRo
       </Menu.Trigger>
       <Menu.Portal container={context.portalContainer}>
         <Menu.Positioner side="bottom" align="end">
-          <Menu.Popup
-            data-bmesh-column-menu=""
-            dir={direction}
-            finalFocus={() => triggerRef.current?.closest<HTMLElement>('[role="columnheader"]')}
-          >
-            <HiddenColumnItems
-              context={context}
-              rootOf={() => triggerRef.current?.closest(".bmesh-root") ?? null}
-            />
+          <Menu.Popup data-bmesh-column-menu="" dir={direction} finalFocus={finalFocus}>
+            <HiddenColumnItems context={context} leave={leave} />
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

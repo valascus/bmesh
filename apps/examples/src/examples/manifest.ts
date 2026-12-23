@@ -4,6 +4,7 @@ import { BasicExample } from "./basic";
 import { BatteriesExample } from "./batteries";
 import { ChildRowsExample } from "./child-rows";
 import { ColumnUiExample } from "./column-ui";
+import { ColumnsExample } from "./columns";
 import { ConditionalExample } from "./conditional";
 import { DetailExample } from "./detail";
 import { EditingExample } from "./editing";
@@ -161,6 +162,13 @@ export const examples: ExampleManifest = [
     summary: "Column resize, reorder, and visibility controls.",
     usesBatteries: true,
     component: ColumnUiExample,
+  },
+  {
+    id: "columns",
+    title: "Managing columns",
+    summary: "The column chooser, the column menu and the + that inserts a hidden column.",
+    usesBatteries: true,
+    component: ColumnsExample,
   },
   {
     id: "sticky-pinned",

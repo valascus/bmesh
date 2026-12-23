@@ -18,7 +18,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { directionOf, type Direction } from "./direction";
+import { directionOf, type Direction } from "./use-header-menu";
 
 export interface BMeshColumnChooserProps<TRow> extends ColumnChooserOptions {
   api: GridApi<TRow>;
