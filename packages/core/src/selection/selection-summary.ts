@@ -61,9 +61,12 @@ const cacheOf = <TRow>(api: GridApi<TRow>, adapter: unknown): Cache<TRow> => {
 const keyOf = <TRow>(aggregations: readonly AggregationClause<TRow>[]): string =>
   JSON.stringify(aggregations.map((a) => [a.function, a.field, a.as, a.by]));
 
-/** Changes with the query and with the data: what a cached answer is valid for. */
-const dataKeyOf = <TRow>({ now, query }: SelectionHost<TRow>): string =>
-  `${now()}|${query.rowKey()}`;
+/**
+ * Changes with the query and with the data: what a cached answer is valid for. Other rows that land,
+ * as in a scroll, are no change.
+ */
+const dataKeyOf = <TRow>({ changedAt, heldAt, query }: SelectionHost<TRow>): string =>
+  `${changedAt()}|${heldAt()}|${query.rowKey()}`;
 
 /** Adds (or subtracts) partial sums; `undefined` when only a full pass is exact. */
 const merge = (

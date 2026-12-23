@@ -473,6 +473,37 @@ describe("InMemoryAdapter", () => {
     }
   });
 
+  it("setData tells of a field that has no column", async () => {
+    interface Item {
+      id: string;
+      name: string;
+      childCount: number;
+    }
+    const first: Item[] = [
+      { id: "a", name: "A", childCount: 0 },
+      { id: "b", name: "B", childCount: 0 },
+    ];
+    const adapter = new InMemoryAdapter<Item>({
+      rows: first,
+      columns: [{ id: "name", field: "name", type: "string" }],
+      getRowId: (row) => row.id,
+    });
+    await adapter.getRows({ range: { kind: "offset", offset: 0, limit: 10 } });
+    const seen: unknown[] = [];
+    adapter.subscribe({ onPatches: (patches) => seen.push(...patches) });
+    const split = { ...first[0]!, childCount: 2 };
+    adapter.setData([split, { ...first[1]! }]);
+    expect(seen).toEqual([{ kind: "row-update", rowId: "a", row: split, previousRow: first[0] }]);
+    // With a cell of the same row: the cell says how it changed, the row brings the rest.
+    seen.length = 0;
+    const renamed = { ...split, name: "A2", childCount: 3 };
+    adapter.setData([renamed, first[1]!]);
+    expect(seen).toMatchObject([
+      { kind: "cell-update", rowId: "a", field: "name" },
+      { kind: "row-update", rowId: "a", row: renamed },
+    ]);
+  });
+
   it("emits cell, insert, delete, and move patches from setData", () => {
     const adapter = createAdapter();
     const onPatches = vi.fn();

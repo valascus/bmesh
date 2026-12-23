@@ -9,7 +9,6 @@ import {
   hideColumn,
   pinColumnEnd,
   pinColumnStart,
-  setColumnSortDirection,
   setColumnWidth,
   ungroupColumn,
   unpinColumn,
@@ -121,7 +120,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
       field ? announceResult(run(field)) : undefined;
     return {
       cycleSort: (multi) => onField((f) => cycleColumnSort(api, f, { multi })),
-      setSort: (direction) => onField((f) => setColumnSortDirection(api, f, direction)),
+      setSort: (direction) => onField((field) => api.setSort([{ field, direction }])),
       clearSort: () => onField((f) => clearColumnSort(api, f)),
       clearAllSorts: () => announceResult(clearAllSorts(api)),
       groupBy: () => onField((f) => groupColumn(api, f)),
@@ -295,7 +294,7 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
         ariaColIndex={ariaColIndex}
         label={label}
         sortDirection={slotContext.sortDirection}
-        sortIndex={slotContext.sortIndex}
+        sortIndex={sort?.[1] && slotContext.sortIndex}
         width={width}
         style={style}
         controls={controls}

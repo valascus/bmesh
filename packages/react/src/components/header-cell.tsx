@@ -173,7 +173,6 @@ export const HeaderCell = <TRow,>({
       role="columnheader"
       aria-colindex={ariaColIndex}
       aria-sort={computeAriaSort(sortDirection)}
-      aria-describedby={sortIndex !== undefined ? `bmesh-sort-index-${column.id}` : undefined}
       ref={rootRef}
       className={className}
       data-bmesh-column-id={column.id}
@@ -189,7 +188,6 @@ export const HeaderCell = <TRow,>({
       <span className="bmesh-header-cell-label">{label}</span>
       {sortIndex !== undefined ? (
         <span
-          id={`bmesh-sort-index-${column.id}`}
           className="bmesh-header-sort-index"
           aria-label={format("bmesh.header.sortPriority", { position: sortIndex + 1 })}
         >

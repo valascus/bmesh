@@ -285,7 +285,10 @@ export const createSnapshotSource = <TRow>(api: GridApi<TRow>): GridSource<TRow>
       seen = selectorSnapshot = undefined; // publications went by unheard
       unsubscribeApi = api.subscribe(onSnapshot, { render: true });
       // An open-row change re-publishes row state (only the old and new open rows re-render).
-      unsubscribeOpenRow = interactionOf(api).subscribeOpenRow(onSnapshot);
+      unsubscribeOpenRow = interactionOf(api).subscribeOpenRow(() => {
+        selectorState = undefined; // it has the open row, and there is no new snapshot
+        onSnapshot();
+      });
     }
     let active = true;
     return () => {
