@@ -43,8 +43,8 @@ export interface DraftDesk<TRow> {
   readonly refused: Map<string, FieldErrors>;
   /** What is to be said of a whole draft. */
   readonly messages: Map<string, string>;
-  /** Created by a request that was given up, and sent again since. */
-  readonly created: Map<string, TRow>;
+  /** Created by requests that were given up, and sent again since: as each of them sent it. */
+  readonly created: Map<string, TRow[]>;
   /** A key for each draft that does not change: a server can use it to create an item once. */
   readonly keys: Map<string, string>;
   /** Created while no session was on screen. */

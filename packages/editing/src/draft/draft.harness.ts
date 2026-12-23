@@ -92,8 +92,9 @@ export interface PendingCreate {
   fail(error: unknown): Promise<void>;
 }
 
-export interface ThingOptions
-  extends Partial<Omit<CreateDraftSessionOptions<Thing>, "api" | "source" | "onCreate">> {
+export interface ThingOptions extends Partial<
+  Omit<CreateDraftSessionOptions<Thing>, "api" | "source" | "onCreate">
+> {
   readonly rows?: number;
   readonly live?: boolean;
   readonly deferred?: boolean;
@@ -225,7 +226,8 @@ export const mountDrafts = async (options: ThingOptions = {}) => {
     });
     session.onEvent((event) => {
       if (event.kind === "announce") said.push(event.message);
-      else if (event.kind === "focus-draft") focused.push(`${event.draftId}.${event.columnId ?? ""}`);
+      else if (event.kind === "focus-draft")
+        focused.push(`${event.draftId}.${event.columnId ?? ""}`);
       else events.push({ ids: event.rows.map(({ id }) => id), isLate: event.isLate });
     });
     return session;

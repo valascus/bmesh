@@ -673,7 +673,7 @@ export const createDraftSession = <TRow>(
     for (const [id, sent] of desk.created) {
       if (!flight.rows.has(id)) continue;
       desk.created.delete(id);
-      if (source.get(id) === sent) gone.push(id);
+      if (sent.includes(source.get(id)!)) gone.push(id);
       else say([id], text("editing.createdBefore"));
     }
     return gone;
@@ -729,8 +729,9 @@ export const createDraftSession = <TRow>(
       if (isShort) {
         if (isCurrent || (!isLocked(id) && isAsSent(id, flight)))
           say([id], text("editing.createUnsure", { message: text("editing.createUnclear") }));
-      } else if (isLocked(id)) desk.created.set(id, flight.rows.get(id)!);
-      else if (isAsSent(id, flight)) gone.push(id);
+      } else if (isLocked(id)) {
+        desk.created.set(id, [...(desk.created.get(id) ?? []), flight.rows.get(id)!]);
+      } else if (isAsSent(id, flight)) gone.push(id);
       else say([id], text("editing.createdBefore"));
     }
     let failed = isShort ? accepted.length : 0;

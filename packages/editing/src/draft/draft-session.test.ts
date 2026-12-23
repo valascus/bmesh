@@ -253,7 +253,10 @@ describe("create", () => {
 
   it("T-CR-11, E-92 says how many the query hides", async () => {
     const t = await mountDrafts();
-    t.api.setFilter({ kind: "predicate", predicate: { field: "status", op: "eq", value: "open" } } as never);
+    t.api.setFilter({
+      kind: "predicate",
+      predicate: { field: "status", op: "eq", value: "open" },
+    } as never);
     await t.settle();
     t.add({ name: "Rent" });
     const shown = t.add({ name: "Gas" });
@@ -410,6 +413,21 @@ describe("a create without an answer", () => {
     await t.settle();
     expect(t.source.getRowIds()).toEqual([]);
     expect(t.shown().filter((id) => id?.startsWith("new"))).toEqual(["new1"]);
+  });
+
+  it("T-CR-13 two requests were given up, and both had created it: it is no draft any more", async () => {
+    const t = await giveUp();
+    t.session.setText(t.a, "name", "Rent and gas");
+    void t.session.create();
+    vi.advanceTimersByTime(30_000);
+    await flush();
+    const third = t.session.create();
+    await t.creates[1]!.answer(t.creates[1]!.store()); // as it is now
+    await t.creates[0]!.answer(t.creates[0]!.store()); // as it was first
+    await t.creates[2]!.fail(refusal);
+    await third;
+    expect(t.source.getRowIds()).toEqual([]);
+    expect(t.api.getKeepOnTopIds!()).toEqual(["new2", "new1"]);
   });
 
   it("T-CR-13 a late refusal says so; one about a draft that was changed says nothing", async () => {

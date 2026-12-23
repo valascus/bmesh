@@ -76,8 +76,7 @@ const run = async (seed: number): Promise<void> => {
     typed.set(id, { ...typed.get(id)!, ...change });
     edits.set(id, (edits.get(id) ?? 0) + 1);
   };
-  const amountText = (): string =>
-    ["", "5", "1,250.5", "12x", "1.234", "(3.00)"][pick(6)]!;
+  const amountText = (): string => ["", "5", "1,250.5", "12x", "1.234", "(3.00)"][pick(6)]!;
   const isFine = ({ name, amount }: Typed): boolean =>
     name !== "" && !["12x", "1.234"].includes(amount);
   const isBlank = ({ name, amount }: Typed): boolean => name === "" && amount === "";
@@ -110,6 +109,7 @@ const run = async (seed: number): Promise<void> => {
       const refused = new Set(earlier.result.errors.map(({ draftId }) => draftId));
       for (const id of earlier.content.keys()) {
         if (refused.has(id) || !flight.content.has(id) || !typed.has(id)) continue;
+        if (isLocked(id)) continue; // a newer request has it: that one ends first
         if (edits.get(id) === earlier.edits.get(id)) typed.delete(id);
       }
     }
