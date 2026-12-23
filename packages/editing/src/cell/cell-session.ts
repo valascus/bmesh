@@ -1098,7 +1098,11 @@ export const createEditSession = <TRow>(
         if (!isGone) noteFilter(cell, row);
       }
       const isLast = follower === undefined || isRepeat === true;
-      if (inDoubt) doubt(cell, (wanted ?? commit).value, isLast && wanted?.isOwn);
+      if (inDoubt) {
+        // The user may have dropped it before this answer: it was stored, and the list does not have it.
+        const isLost = wanted === undefined || !isMine(cell, wanted.value);
+        doubt(cell, (isLost ? commit : wanted).value, isLast && wanted?.isOwn);
+      }
       // A. Without a row in the answer only the field is known.
       if (isGone) settleCell(cell);
       else {
