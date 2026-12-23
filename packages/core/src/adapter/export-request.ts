@@ -55,24 +55,47 @@ export type AdapterExportResult =
       readonly kind: "download";
       readonly data: Blob | string | Uint8Array;
       readonly fileName?: string;
+      /** The number of rows in the file, when the server says it. */
+      readonly rowCount?: number;
     }
-  | { readonly kind: "job"; readonly status: "queued"; readonly jobId?: string };
+  | ({ readonly kind: "job"; readonly status: "queued"; readonly jobId?: string } & JobLimits);
 
-/** Result of `api.exportData` in v2: a file now, or a queued job (master plan §7.17, D-29). */
+export interface JobLimits {
+  /**
+   * The server applies the filter of the grid to a list of ticked rows too: those that the filter hides
+   * are not in the file, although the selection counts them.
+   */
+  readonly omitsHiddenRows?: true;
+}
+
+/** Result of `api.exportData`: a file now, or a queued job (master plan §7.17, D-29). */
 export type ExportDataResult =
   | {
       readonly kind: "download";
       readonly format: ExportFormat;
       readonly content: string | Blob | Uint8Array;
+      /** The number of rows in the file, without the header; -1 when the server did not say it. */
       readonly rowCount: number;
       readonly fileName?: string;
+      /** The ids of its columns, in order. Not for a file that the server made. */
+      readonly columnIds?: readonly string[];
+      /**
+       * Live changes wait (`live` option): the file has the rows of the server, which are newer than those
+       * on screen.
+       */
+      readonly newerThanScreen?: true;
+      /** Ticked rows that the server does not have any more: they are not in the file. */
+      readonly missingRowIds?: readonly string[];
     }
-  | {
+  | ({
       readonly kind: "job";
       readonly format: ExportFormat;
       readonly status: "queued";
       readonly jobId?: string;
-    };
+      /** A job has no file yet, and its rows are not counted. */
+      readonly content?: undefined;
+      readonly rowCount?: -1;
+    } & JobLimits);
 
 export const isAllFilteredRequest = <TRow>(
   request: ExportRequest<TRow>,

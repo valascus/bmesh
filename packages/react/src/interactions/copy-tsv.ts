@@ -1,5 +1,5 @@
-import { sanitizeFormula, type GridApi, type GridSnapshot, type RangeSelection } from "@bmesh/core";
-import { visibleColumnsOf } from "../columns/column-facts";
+import { cellText, type GridApi, type GridSnapshot, type RangeSelection } from "@bmesh/core";
+import { columnTypeOf, visibleColumnsOf } from "../columns/column-facts";
 
 export type CopyTsvResult =
   | {
@@ -24,8 +24,6 @@ export interface BuildTsvForRangeInput<TRow> {
   snapshot: GridSnapshot<TRow>;
   range: RangeSelection;
 }
-
-const sanitizeTsvValue = (value: string): string => value.replace(/\t|\r\n|\r|\n/g, " ");
 
 export const buildTsvForRange = <TRow>({
   api,
@@ -65,7 +63,10 @@ export const buildTsvForRange = <TRow>({
         columnsInRange
           .map((column) =>
             column.copyable
-              ? sanitizeTsvValue(sanitizeFormula(api.getFormattedCellValue(rowId, column.id)))
+              ? cellText(api.getFormattedCellValue(rowId, column.id), columnTypeOf(column)).replace(
+                  /\t|\r?\n|\r/g,
+                  " ",
+                )
               : "",
           )
           .join("\t"),

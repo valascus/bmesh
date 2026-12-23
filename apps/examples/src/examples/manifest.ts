@@ -16,6 +16,7 @@ import { ItemsExample } from "./items";
 import { LiveExample } from "./live";
 import { MultiGridExample } from "./multi-grid";
 import { NestedGridsExample } from "./nested-grids";
+import { OutputExample } from "./output";
 import { PerfMemoryExample } from "./perf-memory";
 import { PerfFinanceSplitExample, PerfFinanceSplitGroupedExample } from "./perf-finance-split";
 import { FinanceExample } from "./finance";
@@ -190,6 +191,14 @@ export const examples: ExampleManifest = [
     summary: "CSV / TSV copy and an Excel export of the current result set.",
     usesBatteries: true,
     component: ExportExample,
+  },
+  {
+    id: "output",
+    title: "Output",
+    summary:
+      "A file read from the server in blocks, with progress and a stop, and Ctrl+C for a sheet.",
+    usesBatteries: true,
+    component: OutputExample,
   },
   {
     id: "virtualization",

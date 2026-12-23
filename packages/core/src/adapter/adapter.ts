@@ -1,7 +1,7 @@
 import type { AggregateValue } from "../aggregates/aggregates";
 import type { AdapterCapabilities } from "./capabilities";
 import type { AdapterResult } from "./errors";
-import type { ExportRequest } from "./export-request";
+import type { AdapterExportResult, ExportRequest } from "./export-request";
 import type { OffsetRange, Query } from "./query";
 import type { ColumnDef } from "../columns/column-def";
 import type { FetchReason } from "../diagnostics/fetch-reason";
@@ -101,5 +101,6 @@ export interface Adapter<TRow> extends RowIdResolverCapability<TRow> {
   exportRows?(
     request: ExportRequest<TRow>,
     ctx?: { signal?: AbortSignal; reason?: FetchReason },
-  ): Promise<AdapterResult<Blob | string | Uint8Array>>;
+    /** The bare file, or what `AdapterExportResult` says: a file with its row count, or a job. */
+  ): Promise<AdapterResult<Blob | string | Uint8Array | AdapterExportResult>>;
 }

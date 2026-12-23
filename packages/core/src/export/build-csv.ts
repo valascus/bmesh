@@ -1,4 +1,5 @@
-import { sanitizeFormula } from "./sanitize-formula";
+import type { ColumnType } from "../columns/column-def";
+import { cellText } from "./cell-text";
 
 export interface CsvBuilderOptions {
   /** Field delimiter. Default ",". */
@@ -13,31 +14,22 @@ export interface BuildCsvInput {
   header: readonly string[];
   /** Each cell is already RAW (native). The builder owns stringify + sanitize + quote. */
   rows: readonly (readonly unknown[])[];
+  /**
+   * The type of each column (§7.17): amounts are never guarded against formulas. Without it every string
+   * is guarded as text.
+   */
+  columnTypes?: readonly ColumnType[];
   options?: CsvBuilderOptions;
 }
 
-const stringifyCell = (value: unknown): string => {
-  if (value == null) return "";
-  if (value instanceof Date) return value.toISOString();
-  if (typeof value === "string") return sanitizeFormula(value);
-  // Numbers/booleans/bigints are native, non-string output: never formula-quoted.
-  return String(value);
-};
+export const quoteField = (field: string, delimiter: string): string =>
+  /["\r\n]/.test(field) || field.includes(delimiter) ? `"${field.replaceAll('"', '""')}"` : field;
 
-const quoteField = (field: string, delimiter: string): string => {
-  const needsQuote =
-    field.includes(delimiter) ||
-    field.includes('"') ||
-    field.includes("\r") ||
-    field.includes("\n");
-  return needsQuote ? `"${field.replaceAll('"', '""')}"` : field;
-};
-
-export const buildCsv = ({ header, rows, options }: BuildCsvInput): string => {
+export const buildCsv = ({ header, rows, columnTypes, options }: BuildCsvInput): string => {
   const delimiter = options?.delimiter ?? ",";
   const newline = options?.newline ?? "\r\n";
   const encodeRow = (cells: readonly unknown[]): string =>
-    cells.map((cell) => quoteField(stringifyCell(cell), delimiter)).join(delimiter);
+    cells.map((cell, i) => quoteField(cellText(cell, columnTypes?.[i]), delimiter)).join(delimiter);
 
   const lines = [
     header.map((label) => quoteField(label, delimiter)).join(delimiter),

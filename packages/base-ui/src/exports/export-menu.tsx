@@ -60,7 +60,8 @@ export const BMeshExportMenu = <TRow,>({
         scope: scope ?? "all-filtered",
         ...(format === "xlsx" && xlsxBuilder ? { buildContent: xlsxBuilder } : {}),
       });
-      if (result.ok) {
+      // A queued job has no file yet: the app says where it will be.
+      if (result.ok && result.value.content !== undefined) {
         downloadBlob(result.value.content, `${fileName ?? "export"}.${EXT[format]}`, MIME[format]);
       }
     },
