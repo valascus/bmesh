@@ -92,4 +92,17 @@ describe("held rows, second review", () => {
     await h.settle();
     expect(h.screen()[0]).toBe(first);
   });
+
+  it("T-ED-33 (R06) the last row on screen is held and the server has it first: a refresh still reads the list (live patches)", async () => {
+    const h = await mountHeld({ rows: 4, block: 5, shown: 6, live: true });
+    await h.save("k3", "rank", "-1");
+    h.server.change("k900", { rank: "1.5" }); // another row changes its place: k3 is drawn apart
+    await h.settle();
+    expect(h.screen()).toEqual(["k0", "k1", "k900", "k2", "k3"]);
+    h.server.log.length = 0;
+    h.api.refresh();
+    await h.settle();
+    expect(h.server.log.length).toBeGreaterThan(0);
+    expect(h.screen()).toEqual(h.wanted());
+  });
 });
