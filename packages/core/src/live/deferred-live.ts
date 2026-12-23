@@ -139,6 +139,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
    */
   let hasReadNewer = false;
   let failed = false;
+  /** The adapter gave a page of what is being read up, for no reason of the grid. */
+  let givenUp: GridError | undefined;
   /** An apply moved blocks, and their pages are read again: a row that one gives up is in another. */
   let confirming = false;
   /** Another query, or a start: it is read once nothing is on its way any more. */
@@ -335,6 +337,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     waiting = nothing();
     frame += 1;
     certain = true;
+    givenUp = undefined;
     failed = newer = bandsHeld = opening = torn = false;
     told = [];
     cap = undefined;
@@ -512,6 +515,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
     let asked = range;
     const ask = async (of: Range): Promise<GetRowsResult<TRow>> => whole(await askRest(of), of);
     const finishPage = async (answer: GetRowsResult<TRow>): Promise<GetRowsResult<TRow>> => {
+      if (!answer.ok && !isOver()) givenUp = answer.error;
       if (!answer.ok || isOver()) return answer;
       const again = async (): Promise<GetRowsResult<TRow>> => {
         tries += 1;
@@ -913,7 +917,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       if (mode === "defer") fillGap();
       return;
     }
-    const error = fetchError();
+    let error = fetchError();
     // While the rows are asked for the error can be the one from before.
     if ((opening || error) && isAsking()) return;
     // Scrolled away before any of it landed: it goes on with the pages that are on screen now. One that
@@ -924,7 +928,12 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       signal.aborted ||
       cache.get({ queryKey, scope: scope as BlockScope, blockIndex: block ?? -1 })?.state ===
         "loading";
-    if (!error && told.every(isOut)) return;
+    if (!error && told.every(isOut)) {
+      // Or nothing will come any more: an apply that somebody waits for has failed.
+      if (!running || isAsking()) return;
+      error = givenUp;
+      if (!error) return;
+    }
     const was = taken;
     if (error) {
       giveBack(was);

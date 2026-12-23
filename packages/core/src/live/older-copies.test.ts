@@ -309,17 +309,23 @@ describe("rows that a refresh did not read", () => {
     }
   }
 
-  // Older than the change to one read for each place. "Apply" then does nothing until a scroll.
-  it("an apply whose page is given up ends", async () => {
+  it("an apply whose page is given up ends as failed, and another one reads again", async () => {
     const g = await openGrid(300, { live: deferredLive() }, "offset");
     await g.scroll(120);
     g.invalidate();
     await g.clock.run(100);
-    let isDone = false;
+    const press = async () => {
+      let isOk: boolean | undefined;
+      void g.grid.applyPending().then(({ ok }) => (isOk = ok));
+      await g.clock.run(10_000);
+      return isOk;
+    };
     g.giveUpNext();
-    void g.grid.applyPending().then(() => (isDone = true));
-    await g.clock.run(10_000);
-    expect(isDone).toBe(true);
+    expect(await press()).toBe(false);
+    expect(g.grid.getSnapshot().live!.stale).toBe(true);
+    expect(g.screen()).toEqual(g.server(120));
+    expect(await press()).toBe(true);
+    expect(g.grid.getSnapshot().live!.stale).toBe(false);
     g.grid.destroy();
   });
 
