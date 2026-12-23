@@ -60,7 +60,7 @@ its own look); the themes style them
 (`--bmesh-row-banded-bg`, `--bmesh-row-border-color`, `--bmesh-column-divider-color`). Look options
 are view-only and never reach the adapter.
 
-New theme tokens: `--bmesh-header-height`, `--bmesh-stale-color` (text of rows and totals of the previous query; default the muted color),
+New theme tokens: `--bmesh-header-height`, `--bmesh-stale-color` (text of rows and totals of the previous query; default between the muted and the text color),
 `--bmesh-row-changed-accent`, `--bmesh-row-banded-bg`, `--bmesh-editing-pending-color`,
 `--bmesh-editing-error-color` and `--bmesh-draft-band-bg`.
 

@@ -640,6 +640,20 @@ describe("formatTotal", () => {
     expect(formatTotal([])).toEqual(["–"]);
     expect(formatTotal(null)).toEqual(["–"]);
   });
+  it("T-AG-13 a server that sends an empty text or NaN for a sum: not known", () => {
+    expect(formatTotal([of("GBP", ""), of("EUR", Number.NaN)])).toEqual([
+      "EUR not known",
+      "GBP not known",
+    ]);
+    expect(formatTotal(Number.NaN)).toEqual(["not known"]);
+    expect(formatTotal("" as never)).toEqual(["not known"]);
+  });
+  it("one kind of digits, also after the decimal separator", () => {
+    for (const locale of ["ar-EG", "fa-IR", "de-DE", "en-IN"]) {
+      const usual = new Intl.NumberFormat(locale, { minimumFractionDigits: 2 }).format(1234567.89);
+      expect(formatTotal([of("GBP", "1234567.89")], { locale })).toEqual([usual]);
+    }
+  });
   it("plain numbers, other dimensions, no currency and another locale", () => {
     expect(formatTotal(-1234.5)).toEqual(["\u22121,234.5"]);
     expect(formatTotal([of("open", "3"), of(null, "4")])).toEqual(["open 3", "– 4"]);

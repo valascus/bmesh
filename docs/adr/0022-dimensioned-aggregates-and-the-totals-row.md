@@ -18,8 +18,10 @@ The plan has two ways: `inline` with the first page of rows, and `aux`. The grid
 
 One rule (`judge` in `totals/totals.ts`). Totals are `ready` only when they and all rows on screen were asked for after the last thing that may have changed the data, and nothing waits that one of them has and the other does not.
 
-- "May have changed": every push, an empty one too, whatever it says and whatever query it names; a save; a refresh or an invalidate; a start; a query that was left and came back.
-- We first looked at what a push says (does it name a summed field?). That was wrong in several orders: a push is about the query that the adapter was asked for last, not about the one that the kept totals belong to.
+- "May have changed": a push that can change the total (an empty one, an insert, a delete, or a value of a field that is summed, in `by` or in the query); a save; a refresh or an invalidate; a start; a query that was left and came back.
+- Looking at the field is right for the query on screen only. The totals of a query that was left are dropped when rows of another one are asked for, because the pushes are about that one from then on.
+- A push can be late. With deferred changes one that starts to wait within a second after a read may be in its answer, and nobody can know: no totals until the apply. After a quiet second, totals and rows are both from before it.
+- While changes keep coming the totals stay `loading`, and the pause between requests grows from 500 ms to 5 s.
 - A push that the list takes in place counts as read, once the frame that applies it has passed.
 - In every other case the totals are `loading` and asked for again, at most once per 500 ms and query.
 - With deferred live changes the grid can take waiting rows out of a page (ADR-0024), but not out of a sum. When another answer would not help, the totals are `unavailable` until the apply. We chose no number over a number that is almost right.

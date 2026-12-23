@@ -51,13 +51,14 @@ footer of your own.
 One request with the reason `aux: "totals"` for each of these, and never more than one per 500 ms for the
 same query:
 
-| What happens                                                                            | Requests for totals |
-| --------------------------------------------------------------------------------------- | ------------------- |
-| Another filter, search or params, `refresh()`, an invalidate, a start, `applyPending()` | 1                   |
-| Any push of the adapter, also about a field that is not summed, and an empty one        | 1                   |
-| A save of cell editing                                                                  | 1                   |
-| Sort, scroll, group, fold, select, hide, show, move or pin a column, or nothing         | 0                   |
-| A filter that is undone in the same task                                                | 0                   |
+| What happens                                                                                                                     | Requests for totals |
+| -------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Another filter, search or params, `refresh()`, an invalidate, a start, `applyPending()`                                          | 1                   |
+| A push that can change the total: a value of a field that is summed, in `by` or in the query, an insert, a delete, an empty push | 1                   |
+| A push of values of other fields only                                                                                            | 0                   |
+| A save of cell editing                                                                                                           | 1                   |
+| Sort, scroll, group, fold, select, hide, show, move or pin a column, or nothing                                                  | 0                   |
+| A filter that is undone in the same task                                                                                         | 0                   |
 
 ## They belong to the rows
 
@@ -71,6 +72,16 @@ have changed the data, and nothing waits that one of them has and the other does
 - With [deferred live updates](./live-updates.md) a change that waits is not in the totals. The server
   has it already, so an answer that may contain it is not shown: the footer shows the count until
   `applyPending()`. The same goes for a save while other changes wait.
+
+**Changes that keep coming.** The total stays dimmed while they do: it is out of date all the time. The pause
+between two requests grows from 500 ms to 5 s, and goes back once a second passed without a change.
+
+**Pushes that come late.** A push says nothing about when it happened, and the server may have used the
+change in an answer before. Without deferred updates the grid asks again. With them it cannot know which
+answers have a change that waits, when it comes within a second after the last read of rows or totals (an
+apply, a sort, a filter, a save, a scroll). The footer then shows the count until the next apply or refresh.
+A change that comes later than that waits as usual, and the totals of the list stay. A push that is more
+than a second late can still be taken for one of those.
 
 **The limit: an adapter without `subscribe`.** Nobody tells the grid that the data changed between two
 answers. It compares the exact count of the rows with that of the totals, asks once more when they

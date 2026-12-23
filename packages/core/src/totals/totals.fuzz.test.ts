@@ -132,7 +132,9 @@ it.each([
         // A late push of this row would put its older value over the save: a row that is out of date, as
         // the adapter told it, and no matter of the totals.
         const isFree = h.clock.t - (changedAt.get(target ?? "") ?? -Infinity) > 800;
-        if (act === "save" && target && !isBlind && (!isLate || isFree)) {
+        // A user edits what is on screen.
+        const isHere = target !== undefined && grid.getRow(target) !== undefined;
+        if (act === "save" && isHere && !isBlind && (!isLate || isFree)) {
           server.save(target, money());
         }
         if (act === "insert" && server.rows.length < 9) {

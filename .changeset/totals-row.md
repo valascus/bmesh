@@ -16,3 +16,5 @@ Totals, opt-in: `createGrid({ totals: totals({ columns: ["amount"], by: "currenc
 - An amount that cannot be read makes the sum of its currency "not known" (`DimensionedAggregate.unknown`); it was `null`, and `NaN` was left out. `InMemoryAdapter` also sums decimal strings without `by`, reads `"1e3"`, `"+5"` and U+2212, and adds numbers without float errors.
 - `currencyScale` asks `Intl` instead of a list: TND and JOD have 3 decimals, CLP 0.
 - **Fix:** a value being edited is formatted with the clock of the grid.
+- Totals and old rows are dimmed in forced colors too. Group rows say "not known" for an amount of the app's own aggregation that cannot be read; the message `totals.unknown` is one of `gridMessages`.
+- **Fix:** amounts in `ar-EG`, `fa-IR` and the like have the digits of the locale after the decimal separator too.

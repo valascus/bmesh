@@ -161,6 +161,8 @@ test("T-AG-09 held updates are in the sums when they are in the list", async ({ 
   await open(page);
   await page.getByRole("checkbox", { name: "Hold updates" }).check();
   const before = await lines(page, "amount").allTextContents();
+  // A change within a second after a read could be one that its answer has already.
+  await page.waitForTimeout(1_100);
   await page.getByRole("button", { name: "Change an amount" }).click();
   await expect(page.getByRole("button", { name: "Show 1 updates" })).toBeEnabled();
   await page.waitForTimeout(700);
