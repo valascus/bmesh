@@ -3,6 +3,7 @@
  * build; by `bun`, because `consumer-bundle.ts` uses `Bun.build`.
  */
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { ModuleSize } from "./consumer-bundle.ts";
 
@@ -18,6 +19,7 @@ const modulesOf = (scenario: string): ReadonlyMap<string, number> => {
   );
 };
 const CORE = "packages/core/src/";
+const REACT = "packages/react/src/";
 /** Bundling takes 0.1 s, but reads every source file: 1 run in 98 waited 15 s for a busy disk. */
 const BUNDLING_MS = 120_000;
 
@@ -44,4 +46,40 @@ describe("parts that a grid bundles only when it uses them", () => {
     },
     BUNDLING_MS,
   );
+});
+
+/** What council v2-budgets r5 (V1) puts into the product page, each as soon as it has landed. */
+const PAGE_PARTS: Readonly<Record<string, string>> = {
+  grid: `${REACT}components/bmesh.tsx`,
+  "row selection": `${CORE}selection/selection-store.ts`,
+  "saved views": `${CORE}view-state/view-state-controller.ts`,
+  "child rows": `${CORE}rows/child-rows.ts`,
+  "column filters": `${CORE}filtering/column-filter-model.ts`,
+  search: `${CORE}query/query-surface.ts`,
+  "deferred live updates": `${CORE}live/deferred-live.ts`,
+  "the checkbox column": `${REACT}selection/selection-column.tsx`,
+  totals: `${CORE}totals/totals.ts`,
+};
+/** On their way. Take a name out here when it lands, and set the ceiling of r8 (Z3) in budgets.ts. */
+const NOT_LANDED = ["the checkbox column", "totals"];
+
+describe("the product page (council r5, V1 and r8, Z3)", () => {
+  it(
+    "has every part that the council named and that has landed",
+    () => {
+      const modules = modulesOf("p-product-page");
+      const missing = Object.entries(PAGE_PARTS)
+        .filter(([, file]) => (modules.get(file) ?? 0) < 500)
+        .map(([part]) => part);
+      expect(missing).toEqual(NOT_LANDED);
+    },
+    BUNDLING_MS,
+  );
+
+  it("knows a part by a file that exists as soon as it has landed", () => {
+    const absent = Object.entries(PAGE_PARTS)
+      .filter(([, file]) => !existsSync(file))
+      .map(([part]) => part);
+    expect(absent).toEqual(NOT_LANDED);
+  });
 });

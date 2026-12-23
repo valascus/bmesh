@@ -22,6 +22,7 @@
  *   pf-leak.json         T-LC-06 / T-PF-12 200 StrictMode cycles (`bunx playwright test --grep "@perf memory"`)
  */
 import { existsSync, readFileSync } from "node:fs";
+import { partSizes } from "./consumer-bundle.ts";
 import { join } from "node:path";
 import {
   GROUP_OVER_FLOOR_TARGET,
@@ -480,8 +481,8 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
   );
   add(
     "PF-BUNDLE-PAGE",
-    { productPageGzipBytes: consumerGzip("p-product-page") },
-    "consumer-bundle.json (scenario p-product-page)",
+    { productPageGzipBytes: consumerGzip("p-product-page"), ...partSizes(consumer ?? []) },
+    "consumer-bundle.json (scenario p-product-page, and what it loses without each part)",
   );
   add(
     "PF-BUNDLE-CANARY",

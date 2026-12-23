@@ -80,6 +80,13 @@ export const BUNDLE_CAPS = {
   canaryCoreGzipBytes: 0.5 * 1024,
 } as const;
 
+/**
+ * What council v2-budgets r8 (Z3) allows a part of the product page: its size then, in KB, plus 3%.
+ * Checkboxes (2.4) and totals (4.4) join when they land. Saved views are reported alone: the 2.3 of the
+ * council is what P8-a added, not what a page without them saves.
+ */
+const partLimit = (kb: number): number => Math.floor(kb * 1.03 * 1024);
+
 /** Any PR may add at most this over `perf/bundle-baseline.json` unless it is a phase-landing PR. */
 export const BUNDLE_RATCHET = 0.02;
 
@@ -425,9 +432,14 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     id: "PF-BUNDLE-PAGE",
     metric: "Gzip size of a product page: core and react with all parts a product uses",
     budget:
-      "<= 129 KB until the checkbox column and totals are in it, then 136 (council r8, Z3: provisional, stops growth and approves nothing); the size of each part is reported",
+      "<= 129 KB until the checkbox column and totals are in it, then 136 (council r8, Z3: provisional, stops growth and approves nothing); the size of each part is reported, and search and live updates grow by at most 3%",
     unit: "bytes",
-    limits: { productPageGzipBytes: BUNDLE_CAPS.productPageGzipBytes },
+    limits: {
+      productPageGzipBytes: BUNDLE_CAPS.productPageGzipBytes,
+      search: partLimit(3.6),
+      "live-updates": partLimit(7.0),
+    },
+    reported: ["saved-views", "child-rows"],
     regressionKey: null,
     measuredBy: ["T-BN-07"],
     gatePhase: "P8",
