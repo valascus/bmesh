@@ -278,7 +278,9 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
       const errorsByRow = new Map<number, Record<string, string>>();
       for (const { row, columnId, message } of result.errors) {
         if (row === null || columnId === null) continue;
-        errorsByRow.set(row, { ...errorsByRow.get(row), [columnId]: message });
+        let own = errorsByRow.get(row);
+        if (own === undefined) errorsByRow.set(row, (own = {}));
+        own[columnId] = message;
       }
       for (const [offset, cells] of result.rows.entries()) {
         const position = start + offset;

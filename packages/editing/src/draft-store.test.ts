@@ -184,8 +184,11 @@ describe("createDraftStore", () => {
   });
 
   it("T-CR-07 a paste of wrong cells takes as long in wide rows as in many", () => {
-    /** The best of a few: the same 40,000 errors each time. */
-    const timeOf = (rows: number, columns: number): number => {
+    /**
+     * How often the errors of a row are put down, for the same 40,000 errors: a copy of them for each new one
+     * has to be put down each time. Counted, because the time of a wide row is not the same on every computer.
+     */
+    const writesOf = (rows: number, columns: number): number => {
       const columnIds = Array.from({ length: columns }, (_, at) => `c${at}`);
       const result: PasteGridResult = {
         rows: Array.from({ length: rows }, () => columnIds.map(() => null)),
@@ -199,21 +202,24 @@ describe("createDraftStore", () => {
             row,
             columnId,
             value: "x",
-            message: "No",
+            message: `No ${columnId}`,
           })),
         ).flat(),
       };
-      const times = Array.from({ length: 5 }, () => {
-        const store = createDraftStore();
-        const first = store.add();
-        if (!first.ok) throw new Error("add failed");
-        const start = performance.now();
-        store.applyPaste(result, { startDraftId: first.value });
-        return performance.now() - start;
-      });
-      return Math.min(...times);
+      const store = createDraftStore();
+      const first = store.add();
+      if (!first.ok) throw new Error("add failed");
+      const set = vi.spyOn(Map.prototype, "set");
+      store.applyPaste(result, { startDraftId: first.value });
+      const writes = set.mock.calls.length;
+      set.mockRestore();
+      const [last] = store.getRowIds().slice(-1);
+      expect(Object.keys(store.getErrors(last!))).toHaveLength(columns);
+      expect(store.getErrors(last!)).toMatchObject({ c0: "No c0" });
+      return writes;
     };
-    timeOf(400, 100); // warm
-    expect(timeOf(100, 400) / timeOf(400, 100)).toBeLessThan(2.5);
+    // The errors of each row, and the drafts that the paste makes.
+    expect(writesOf(400, 100)).toBeLessThanOrEqual(2 * 400);
+    expect(writesOf(100, 400)).toBeLessThanOrEqual(2 * 100);
   });
 });
