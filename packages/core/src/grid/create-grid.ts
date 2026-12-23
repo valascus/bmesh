@@ -61,7 +61,7 @@ import {
 import { noTotalsApi } from "../totals/totals-model";
 import { noViewStateApi } from "../view-state/view-state-model";
 import { createLifecycleMachine, lifecycleErr } from "../lifecycle/lifecycle";
-import { GridConfigError, valueOrThrow } from "./grid-config-error";
+import { valueOrThrow } from "./grid-config-error";
 
 export { GridConfigError } from "./grid-config-error";
 
@@ -140,6 +140,17 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const selectionTasks = createTaskScope(scheduler);
 
   // ─── Modules ──────────────────────────────────────────────────────────────────
+  /** The store for the modules that are made before it. */
+  const lateStore = {
+    getSnapshot: () => store.getSnapshot(),
+    update: (updater: (prev: GridSnapshot<TRow>) => GridSnapshot<TRow>) => store.update(updater),
+    mutate: (mutator: (draft: GridSnapshot<TRow>) => void) => store.mutate(mutator),
+    subscribe: (listener: () => void) => store.subscribe(listener),
+    notifyAllCells: () => store.notifyAllCells(),
+    notifyAllRows: () => store.notifyAllRows(),
+    notifyViewport: () => store.notifyViewport(),
+    nextIntentId: () => store.nextIntentId(),
+  };
   const columns = valueOrThrow(
     createColumnValues<TRow>({
       ctx,
@@ -149,12 +160,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
       locale: options.locale ?? "en-US",
       messages: options.messages ?? {},
       now,
-      store: {
-        update: (updater) => store.update(updater),
-        mutate: (mutator) => store.mutate(mutator),
-        notifyAllCells: () => store.notifyAllCells(),
-        notifyAllRows: () => store.notifyAllRows(),
-      },
+      store: lateStore,
       row: (rowId) => projection.row(rowId),
       isDestroyed,
       stateRefs: () => extractStateRefs(api.getState()),
@@ -169,7 +175,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     tasks: queryTasks,
     initialState,
     filterDebounceMs: options.filterDebounceMs ?? DEFAULT_FILTER_DEBOUNCE_MS,
-    store: { update: (updater) => store.update(updater) },
+    store: lateStore,
     fetch: { noteReason: (r) => fetch.noteReason(r), demand: (r) => fetch.demand(r) },
     selection: { onQueryCommitted: (c) => selection.onQueryCommitted(c) },
     groupTree: { onGroupByChanged: () => groupTree.onGroupByChanged() },
@@ -205,13 +211,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
   const initialColumnLayout = columns.layout();
 
   const viewport: ViewportController<TRow> = createViewportController<TRow>({
-    store: {
-      getSnapshot: () => store.getSnapshot(),
-      update: (updater) => store.update(updater),
-      subscribe: (listener) => store.subscribe(listener),
-      notifyViewport: () => store.notifyViewport(),
-      nextIntentId: () => store.nextIntentId(),
-    },
+    store: lateStore,
     events,
     tasks: viewportTasks,
     projection: () => projection,
@@ -319,7 +319,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     children: childRows,
     heights: viewport.heights,
     viewport,
-    store: { getSnapshot: () => store.getSnapshot(), update: (updater) => store.update(updater) },
+    store: lateStore,
     detailRowsEnabled: options.detailRows === true,
     prefetchRows,
     overscanRows,
@@ -346,11 +346,9 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     columnLayout: initialColumnLayout,
     highlights: new Map(),
     messages: columns.messages(),
-    ...definedProps({ rowFormat }),
+    ...definedProps({ rowFormat, columnFilters: query.columnFilters() }),
     selection: nothingSelected(),
   };
-  const initialColumnFilters = query.columnFilters();
-  if (initialColumnFilters !== undefined) initialSnapshot.columnFilters = initialColumnFilters;
   const store = createGridStore<TRow>({ initial: initialSnapshot, scheduler });
 
   const selection = (options.selection ?? noSelection).create<TRow>({
@@ -405,7 +403,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     skipped: childRows?.heard,
     announced(patch) {
       fetch.announced(patch);
-      if (patch?.kind === "row-delete") childRows?.heard?.([patch]);
+      if (patch) childRows?.heard?.([patch]);
       selection.announced(patch);
     },
     demand: (reason) => fetch.demand(reason),

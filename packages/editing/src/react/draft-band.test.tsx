@@ -5,7 +5,16 @@ import { Profiler, StrictMode, type ReactElement } from "react";
 import { gridError } from "@bmesh/core";
 import { BMesh } from "@bmesh/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { mountDrafts, type ThingHarness, type ThingOptions } from "../draft/draft.harness";
+import { createEditSession } from "../cell/cell-session";
+import { createEditChannel } from "../cell/edit-channel";
+import {
+  mountDrafts,
+  thingColumns,
+  type Thing,
+  type ThingHarness,
+  type ThingOptions,
+} from "../draft/draft.harness";
+import { CellEditing } from "./cell-editing";
 import { DraftBand } from "./draft-band";
 
 afterEach(cleanup);
@@ -58,6 +67,82 @@ const paste = (row: number, column: string, text: string, type = ""): boolean =>
   fireEvent.paste(field(row, column), {
     clipboardData: { getData: (kind: string) => (kind === "text/plain" ? text : type && "1") },
   });
+
+describe("creating items next to cell editing", () => {
+  const both = async (live = false) => {
+    const channel = createEditChannel<Thing>();
+    const t = await mountDrafts({
+      attach: false,
+      live,
+      connect: (adapter) => channel.connect(adapter),
+      columns: thingColumns.map((column) => ({ ...column, editable: column.id === "name" })),
+    });
+    const saves: { rowId: string; value: unknown; done(row?: Thing): void }[] = [];
+    const cells = createEditSession<Thing>({
+      api: t.api,
+      channel,
+      mode: "cell",
+      onCellEdit: ({ rowId, value }) =>
+        new Promise((done) => void saves.push({ rowId, value, done })),
+    });
+    render(
+      <BMesh
+        api={t.api}
+        aria-label="Things"
+        overlay={
+          <>
+            <CellEditing session={cells} />
+            <DraftBand session={t.session} />
+          </>
+        }
+      />,
+    );
+    const settled = async (): Promise<void> => {
+      await act(() => t.settle());
+      await frame();
+    };
+    await settled();
+    return { ...t, cells, saves, settled };
+  };
+  const cell = (rowId: string): HTMLElement =>
+    document.querySelector<HTMLElement>(
+      `[data-bmesh-row-id="${rowId}"] [data-bmesh-column-id="name"]`,
+    )!;
+
+  it("T-CR-17 a created item on top is edited and saved like any other row", async () => {
+    const t = await both();
+    add(t);
+    type(0, "name", "Rent");
+    act(() => void t.session.create());
+    await act(() => t.creates[0]!.answer(t.creates[0]!.store()));
+    await t.settled();
+    act(() => void t.cells.beginEdit("new1", { columnId: "name" }));
+    act(() => t.cells.setText("Rent, May"));
+    await act(async () => void (await t.cells.commit("enter")));
+    expect(t.saves.map(({ rowId, value }) => [rowId, value])).toEqual([["new1", "Rent, May"]]);
+    const row = { ...t.api.getRow("new1")!, title: "Rent, May" };
+    await act(async () => t.saves[0]!.done(row));
+    await t.settled();
+    expect(cell("new1").textContent).toBe("Rent, May");
+    expect(t.api.getKeepOnTopIds!()).toEqual(["new1"]);
+    expect(t.cells.getEditing()).toEqual([]);
+    expect(t.requests).toEqual([]);
+  });
+
+  it("T-CR-17 a new item while a cell is edited: its text stays as a draft of the cell", async () => {
+    const t = await both();
+    act(() => void t.cells.beginEdit("t1", { columnId: "name" }));
+    act(() => t.cells.setText("Half"));
+    add(t);
+    expect(focusedAt()).toBe("0.name");
+    await t.settled();
+    expect(t.saves).toEqual([]);
+    expect(t.cells.getEditing()).toMatchObject([{ rowId: "t1", phase: "draft" }]);
+    type(0, "name", "Rent");
+    expect(field(0, "name").value).toBe("Rent");
+    expect(focusedAt()).toBe("0.name");
+  });
+});
 
 describe("the draft rows", () => {
   it("T-CR-01 a new item is above the list and has the focus in its first field", async () => {

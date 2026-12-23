@@ -42,6 +42,7 @@ interface Words {
   readonly remove: (number: number) => string;
   readonly duplicate: (number: number) => string;
   readonly status: string;
+  readonly item: (number: number) => string;
 }
 
 interface RowProps<TRow> {
@@ -56,9 +57,11 @@ interface RowProps<TRow> {
   /** The column with the two buttons, and the first one that says "New". */
   readonly actionsIn: string | undefined;
   readonly statusIn: string | undefined;
-  readonly onError: () => void;
+  readonly host: BandHost;
 }
 
+/** Rows that have their fields from the start; more than fit on a screen. */
+const EAGER_ROWS = 30;
 const PANES = ["start", "main", "end"] as const;
 const PANE_CLASS = {
   start: "bmesh-pane bmesh-pane-start",
@@ -77,7 +80,7 @@ const DraftRowImpl = <TRow,>({
   renderReadOnly,
   actionsIn,
   statusIn,
-  onError,
+  host,
 }: RowProps<TRow>): ReactElement => {
   const { number, isLocked, message } = useSyncExternalStore(
     useCallback(
@@ -88,6 +91,14 @@ const DraftRowImpl = <TRow,>({
     () => session.getRow(draftId),
   );
   const id = `${prefix}-${draftId}`;
+  const element = useRef<HTMLDivElement>(null);
+  // A paste of 500 rows has 5,000 fields: those far below come when they are near, and stay.
+  const [isDrawn, setDrawn] = useState(number <= EAGER_ROWS);
+  useLayoutEffect(() => {
+    if (!isDrawn) return host.whenNear(element.current!, () => setDrawn(true));
+    host.settle(); // the focus may wait for a field of this row
+    return undefined;
+  }, [host, isDrawn]);
   const cellOf = (column: DraftColumn<TRow>, index: number): ReactElement => {
     let content: ReactNode;
     if (column.field !== undefined) {
@@ -98,7 +109,7 @@ const DraftRowImpl = <TRow,>({
           column={column}
           id={`${id}-${column.id}`}
           label={words.label(column.header, number)}
-          onError={onError}
+          onError={host.explain}
         />
       );
     } else if (renderReadOnly !== undefined) {
@@ -152,6 +163,7 @@ const DraftRowImpl = <TRow,>({
   };
   return (
     <div
+      ref={element}
       role="row"
       // After the header row (INV-18).
       aria-rowindex={number + 1}
@@ -161,11 +173,19 @@ const DraftRowImpl = <TRow,>({
       {...{ [DRAFT]: draftId }}
     >
       <div role="presentation" className="bmesh-draft-cells" style={{ height }}>
-        {PANES.map((pane) => (
-          <div key={pane} role="presentation" className={PANE_CLASS[pane]}>
-            {columns.map((column, index) => (column.pane === pane ? cellOf(column, index) : null))}
+        {isDrawn ? (
+          PANES.map((pane) => (
+            <div key={pane} role="presentation" className={PANE_CLASS[pane]}>
+              {columns.map((column, index) =>
+                column.pane === pane ? cellOf(column, index) : null,
+              )}
+            </div>
+          ))
+        ) : (
+          <div role="gridcell" aria-colspan={columns.length} className="bmesh-draft-text">
+            {words.item(number)}
           </div>
-        ))}
+        )}
       </div>
       {message === undefined ? null : (
         <div
@@ -212,6 +232,7 @@ const DraftRows = <TRow,>({
       remove: (number) => editingMessage("editing.draftRemove", { number }, text),
       duplicate: (number) => editingMessage("editing.draftDuplicate", { number }, text),
       status: editingMessage("editing.draftStatus", {}, text),
+      item: (number) => editingMessage("editing.draftAdded", { number }, text),
     };
   }, [locale, messages]);
 
@@ -322,7 +343,7 @@ const DraftRows = <TRow,>({
           renderReadOnly={renderReadOnly}
           actionsIn={actionsIn}
           statusIn={statusIn}
-          onError={host.explain}
+          host={host}
         />
       ))}
     </div>

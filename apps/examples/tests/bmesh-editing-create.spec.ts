@@ -16,11 +16,9 @@ const paste = (page: Page, text: string): Promise<void> =>
   page.evaluate((value) => {
     const data = new DataTransfer();
     data.setData("text/plain", value);
-    const event = new ClipboardEvent("paste", {
-      clipboardData: data,
-      bubbles: true,
-      cancelable: true,
-    });
+    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    // Firefox leaves the data of an event that a script made empty.
+    Object.defineProperty(event, "clipboardData", { value: data });
     document.activeElement!.dispatchEvent(event);
   }, text);
 const firstIds = (page: Page, count: number): Promise<string[]> =>
@@ -76,11 +74,13 @@ test("T-PX-15 by keyboard: add, type, Tab, Enter, and create with Ctrl+Enter", a
 test("T-PX-15 Tab leaves the last item for the grid, and Shift+Tab comes back", async ({
   page,
 }) => {
+  await rows(page).nth(1).getByText("Supplier").click();
   await button(page, "New item").click();
   await field(page, 0, "region").focus();
   await page.keyboard.press("Tab");
-  expect(await page.evaluate(() => document.activeElement?.closest(".bmesh-drafts"))).toBeNull();
-  await page.keyboard.press("Escape");
+  await expect(page.locator(".bmesh-viewport [tabindex='0']")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(field(page, 0, "region")).toBeFocused();
   await field(page, 0, "payee").focus();
   await page.keyboard.press("Escape"); // nothing to undo: to the grid
   await expect(page.locator(".bmesh [tabindex='0']")).toBeFocused();
@@ -107,19 +107,31 @@ test("T-PX-16 paste from a sheet: rows and values, what is wrong, and 600 rows",
     const text = Array.from({ length: 600 }, (_, i) => `Payee ${i}\t${i}.5\t2027-01-31`).join("\n");
     const data = new DataTransfer();
     data.setData("text/plain", text);
+    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: data });
     const start = performance.now();
-    document.activeElement!.dispatchEvent(
-      new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
-    );
-    return performance.now() - start;
+    document.activeElement!.dispatchEvent(event);
+    const handled = performance.now() - start;
+    while (document.querySelectorAll("[data-bmesh-draft-id]").length < 500) await Promise.resolve();
+    const drawn = performance.now() - start;
+    void document.body.offsetHeight;
+    return [handled, drawn, performance.now() - start];
   });
-  console.log(`paste of 600 rows: ${spent.toFixed(0)} ms`);
+  console.log(`paste of 600 rows: ${spent.map(Math.round).join(", ")} ms`);
   await expect(drafts(page)).toHaveCount(500);
   await expect(said(page)).toContainText("Only the first 500 rows were pasted");
   // The list still has its room, and the last item can be reached.
   await expect(rows(page).first()).toBeInViewport();
+  await drafts(page).nth(499).scrollIntoViewIfNeeded();
   await field(page, 499, "payee").focus();
   await expect(field(page, 499, "payee")).toBeInViewport();
+  await expect(field(page, 499, "payee")).toHaveValue("Payee 499");
+  // The first error is far away: it is drawn, and has the focus.
+  await field(page, 499, "amount").fill("many");
+  await field(page, 0, "payee").focus();
+  await field(page, 1, "status").selectOption("");
+  await page.keyboard.press("Control+Enter");
+  await expect(field(page, 499, "amount")).toBeFocused();
 });
 
 test("T-PX-17 what the server refuses stays, with its error", async ({ page }) => {
@@ -130,7 +142,9 @@ test("T-PX-17 what the server refuses stays, with its error", async ({ page }) =
   await expect(page.locator("output")).toHaveText("Created 2, 1 refused");
   await expect(drafts(page)).toHaveCount(1);
   await expect(field(page, 0, "payee")).toHaveValue("Bolt");
-  await expect(field(page, 0, "amount")).toHaveAccessibleDescription("Over the limit of this payee");
+  await expect(field(page, 0, "amount")).toHaveAccessibleDescription(
+    "Over the limit of this payee",
+  );
   await page.getByLabel("Refuse every second item").uncheck();
   await button(page, "Create").click();
   await expect(page.locator("output")).toHaveText("Created 1");
@@ -252,5 +266,7 @@ test("T-CR-02 accessible, with items, errors and a message", async ({ page }) =>
   await expect(page.locator("output")).toHaveText("1 to fix");
   await page.screenshot({ path: test.info().outputPath("create-items.png") });
   const results = await new AxeBuilder({ page }).include(".bmesh-root").analyze();
-  expect(exemptBodyScroller(results.violations).map(({ id, nodes }) => `${id}: ${nodes[0]?.html}`)).toEqual([]);
+  expect(
+    exemptBodyScroller(results.violations).map(({ id, nodes }) => `${id}: ${nodes[0]?.html}`),
+  ).toEqual([]);
 });

@@ -6,7 +6,6 @@ import {
   evaluateFilter,
   InMemoryAdapter,
   keepOnTop,
-  ok,
   scopedSelection,
   viewState,
   type Adapter,
@@ -105,6 +104,9 @@ export interface ThingOptions extends Partial<
   readonly source?: DraftStore<Thing>;
   readonly grid?: Partial<CreateGridOptions<Thing>>;
   readonly attach?: boolean;
+  /** What the grid gets instead of the adapter: `channel.connect` of cell editing. */
+  readonly connect?: (adapter: Adapter<Thing>) => Adapter<Thing>;
+  readonly columns?: readonly ColumnDef<Thing>[];
 }
 
 export const mountDrafts = async (options: ThingOptions = {}) => {
@@ -118,6 +120,8 @@ export const mountDrafts = async (options: ThingOptions = {}) => {
     source = createDraftStore<Thing>({ empty: emptyThing, ...drafts }),
     grid = {},
     attach = true,
+    connect = (adapter) => adapter,
+    columns = thingColumns,
     ...rest
   } = options;
   const scheduler = createManualScheduler();
@@ -136,7 +140,7 @@ export const mountDrafts = async (options: ThingOptions = {}) => {
       getRowId: ({ id }) => id,
     });
   const makeAdapter = (): Adapter<Thing> => ({
-    columns: thingColumns,
+    columns,
     capabilities: defaultInMemoryCapabilities(),
     getRows(query) {
       requests.push(query);
@@ -155,7 +159,7 @@ export const mountDrafts = async (options: ThingOptions = {}) => {
       : {}),
   });
   const api = createGrid<Thing>({
-    adapter: makeAdapter(),
+    adapter: connect(makeAdapter()),
     getRowId: ({ id }) => id,
     scheduler,
     locale,

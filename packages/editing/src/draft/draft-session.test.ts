@@ -179,6 +179,36 @@ describe("create", () => {
     }
   });
 
+  it("T-CR-17 a created item is selected and summed like any other row", async () => {
+    const t = await mountDrafts();
+    t.add({ name: "Rent", amount: "10" });
+    void t.session.create();
+    await t.creates[0]!.answer(t.creates[0]!.store());
+    await t.settle();
+    t.api.selectRows(["new1", "t1"]);
+    await t.settle();
+    expect(t.api.getSelectionCount()).toMatchObject({ value: 2, precision: "exact" });
+    t.api.selectAllMatching();
+    await t.settle();
+    expect(t.api.isRowSelected("new1")).toBe(true);
+  });
+
+  it("T-CR-17 a saved view that is applied keeps the items, and the column they need", async () => {
+    const t = await mountDrafts();
+    const id = t.add({ name: "Rent" });
+    const view = t.api.getViewState();
+    const result = t.api.applyViewState({
+      ...view,
+      columns: { ...view.columns, hidden: ["name", "note"] },
+      sort: [{ columnId: "amount", direction: "desc" }],
+    });
+    expect(result.ok).toBe(true);
+    await t.settle();
+    expect(t.session.getView().forcedColumns).toEqual(["name"]);
+    expect(t.api.getViewState().columns.hidden).toEqual(["name", "note"]);
+    expect(t.texts(id).name).toBe("Rent");
+  });
+
   it("T-CR-09, E-90 only empty drafts, also with what the app put in: nothing is sent", async () => {
     const t = await mountDrafts();
     t.session.addDraft({ note: "from the app" });

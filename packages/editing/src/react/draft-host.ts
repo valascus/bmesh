@@ -23,6 +23,8 @@ export interface BandHost {
   created(rowIds: readonly string[]): void;
   /** Called after each commit of the rows. */
   settle(): void;
+  /** Calls back once, when the row comes near to what is on screen; at once where nobody can tell. */
+  whenNear(row: HTMLElement, callback: () => void): () => void;
   /** Shows the error of the field with the focus below it, or nothing. */
   explain(): void;
   /** Moves the focus to the active cell of the grid. */
@@ -43,6 +45,7 @@ export const createBandHost = <TRow>(
   element.className = "bmesh-drafts bmesh-top-band";
   element.setAttribute("role", "rowgroup");
   element.setAttribute("aria-label", label);
+  element.tabIndex = -1; // Firefox makes a tab stop of what can scroll
   let wanted: FieldTarget | undefined;
   /** The field with the focus, and the place of its draft then. */
   let last: { readonly target: FieldTarget; readonly index: number } | undefined;
@@ -65,7 +68,10 @@ export const createBandHost = <TRow>(
     const { draftId, columnId } = wanted;
     const row = rows().find((each) => each.getAttribute(DRAFT) === draftId);
     const field = row && fieldIn(row, columnId);
-    if (field === undefined) return false;
+    if (field === undefined) {
+      row?.scrollIntoView?.({ block: "nearest" }); // its fields are drawn when it is near
+      return false;
+    }
     wanted = undefined;
     field.focus();
     if (field instanceof doc.defaultView!.HTMLInputElement) field.select();
@@ -151,6 +157,22 @@ export const createBandHost = <TRow>(
   element.addEventListener("focusin", onFocus);
   element.addEventListener("focusout", onFocus);
   doc.defaultView!.addEventListener("scroll", onFocus, true);
+  const waiting = new Map<Element, () => void>();
+  const near =
+    typeof IntersectionObserver === "undefined"
+      ? undefined
+      : new IntersectionObserver(
+          (entries) => {
+            for (const { target, isIntersecting } of entries) {
+              const callback = isIntersecting ? waiting.get(target) : undefined;
+              if (callback === undefined) continue;
+              near!.unobserve(target);
+              waiting.delete(target);
+              callback();
+            }
+          },
+          { root: element, rootMargin: "600px 0px" },
+        );
   const resize =
     typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => fit());
 
@@ -189,6 +211,18 @@ export const createBandHost = <TRow>(
       if (!tryFocus()) rescue();
     },
     leave,
+    whenNear(row, callback) {
+      if (near === undefined) {
+        callback();
+        return () => {};
+      }
+      waiting.set(row, callback);
+      near.observe(row);
+      return () => {
+        near.unobserve(row);
+        waiting.delete(row);
+      };
+    },
     explain,
     dispose() {
       doc.defaultView?.removeEventListener("scroll", onFocus, true);
@@ -197,6 +231,7 @@ export const createBandHost = <TRow>(
       grid.removeEventListener("scroll", onScroll, true);
       element.removeEventListener("copy", onCopy);
       resize?.disconnect();
+      near?.disconnect();
       element.remove();
     },
   };
