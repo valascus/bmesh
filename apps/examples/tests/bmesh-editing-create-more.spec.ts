@@ -68,7 +68,8 @@ test("T-CR-24 Escape after a click beside the fields keeps what was typed before
 test("T-CR-24 from right to left the fields stand under their headers, also when scrolled", async ({
   page,
 }) => {
-  await page.evaluate(() => (document.documentElement.dir = "rtl"));
+  await page.getByLabel("Direction").selectOption("rtl");
+  await expect(page.locator(".bmesh-viewport")).toHaveCSS("direction", "rtl");
   await page.setViewportSize({ width: 700, height: 600 });
   await button(page, "New item").click();
   await expect.poll(() => lined(page, "payee", "Payee")).toBeLessThan(2);
@@ -95,7 +96,8 @@ test("T-CR-24 a field that gets the focus is not under a pinned column", async (
 });
 
 test("T-CR-24 nor from right to left", async ({ page }) => {
-  await page.evaluate(() => (document.documentElement.dir = "rtl"));
+  await page.getByLabel("Direction").selectOption("rtl");
+  await expect(page.locator(".bmesh-viewport")).toHaveCSS("direction", "rtl");
   await page.setViewportSize({ width: 520, height: 600 });
   await button(page, "New item").click();
   await field(page, 0, "region").focus();
