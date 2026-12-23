@@ -1,6 +1,5 @@
 /**
- * Deferred live mode over the in-memory adapter, around an apply, and after failures (second review):
- * T-LV-28 to T-LV-33.
+ * Deferred live mode over the in-memory adapter, around an apply, and after failures (T-LV-28 and further).
  */
 import { describe, expect, it } from "vitest";
 import { Clock, open, prng, ROW, VISIBLE, type Item } from "../fetch/soak.harness";
@@ -822,25 +821,24 @@ describe("T-LV-53 an apply that takes every row on screen away, while an invalid
   }
 });
 
+const move = (g: G, id: string, pos: number): LivePatch<Item> => {
+  const place = (): number => order(g).findIndex((r) => r.id === id);
+  const fromIndex = place();
+  g.server.rows.find((r) => r.id === id)!.pos = pos;
+  return { kind: "row-move", rowId: id, fromIndex, toIndex: place() };
+};
+
 describe("T-LV-54 a row that waits to move, told while an apply reads the rows again", () => {
   for (const pagination of ["offset", "cursor"] as const) {
     it(`${pagination}: it has the value that this apply brings, not the one of the list before`, async () => {
       const g = await paged(100, { pagination });
-      const move = (id: string, pos: number): LivePatch<Item> => {
-        const row = g.server.rows.find((r) => r.id === id)!;
-        const place = (): number =>
-          [...g.server.rows].sort((a, b) => a.pos - b.pos).findIndex((r) => r.id === id);
-        const fromIndex = place();
-        row.pos = pos;
-        return { kind: "row-move", rowId: id, fromIndex, toIndex: place() };
-      };
       // A row that moves twice makes the apply read the rows again.
       g.server.emit([set(g, "r5", 3)]);
-      g.server.emit([move("r9", 30.5)]);
-      g.server.emit([move("r9", 8.5)]);
+      g.server.emit([move(g, "r9", 30.5)]);
+      g.server.emit([move(g, "r9", 8.5)]);
       void g.grid.applyPending();
       await g.clock.run(50);
-      g.server.emit([move("r5", 60.5)]);
+      g.server.emit([move(g, "r5", 60.5)]);
       await g.clock.run(2_000);
       const r5 = painted(g).find((text) => text.startsWith("r5="));
       expect(r5 ?? "r5=3").toBe("r5=3");
@@ -855,17 +853,15 @@ describe("T-LV-54 a row that waits to move, told while an apply reads the rows a
   }
 });
 
-describe("T-LV-58 without a count: an invalidate while the pages of an apply are on their way", () => {
+describe("T-LV-58 without a count: an invalidate while the page that confirms an apply is on its way", () => {
   it("no row changes by itself: the newer page is not taken", async () => {
     const g = await paged(200, { maxPage: 20, count: "none" });
-    await g.scroll(20);
-    g.server.emit([insert(g, "a", 10.5)]);
+    g.server.emit([move(g, "r3", 7.5)]);
     g.net.late = true; // the server reads its rows when it answers
     void g.grid.applyPending();
-    await g.clock.run(50); // the pages that confirm it are on their way
+    await g.clock.run(20);
     const before = painted(g);
-    insert(g, "b", 22.5);
-    set(g, "r24", 9);
+    insert(g, "b", 8.5); // the last place of the page: every other row of it is where it was
     invalidate(g);
     await g.clock.run(3_000);
     expect(painted(g)).toEqual(before);
