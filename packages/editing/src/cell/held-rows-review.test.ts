@@ -6,12 +6,15 @@
 import { describe, expect, it } from "vitest";
 import {
   createInteractionHost,
+  deferredLive,
   keepOnTop,
   rangeEndpoint,
+  readCells,
   resolveRange,
   scopedSelection,
   totals,
   trackOpenRow,
+  viewState,
 } from "@bmesh/core";
 import { flush, mountCells } from "./cell.harness";
 import { HEIGHT, mountHeld, onlyOpen, type Mounted, type Row } from "./held-rows-review.harness";
@@ -181,10 +184,64 @@ describe("review, reproductions", () => {
     expect(h.session.getView().marks).toEqual([]);
     expect(h.shown("r2", "amount")).toBe("0.50");
   });
+
+  it("REV-B11 `deferredLive()` without live patches: after two saves and a jump the list ends early, with no editor open", async () => {
+    const h = await mountHeld({ ...small, grid: { live: deferredLive() } });
+    await h.save("k0", "rank", "60.5");
+    await h.save("k1", "rank", "53.5");
+    await h.scroll(50);
+    expect.soft(h.api.getSnapshot().totalCount).toBe(70);
+    await h.scroll(64);
+    expect(h.screen()).toHaveLength(6);
+  });
+
+  for (const live of both) {
+    // As documented in editing.md ("the rows below it move up by one"): a question for the owner.
+    it(`REV-B12 a scroll by one row moves what is on screen by two, when a held row goes from above it (${how(live)})`, async () => {
+      const h = await mountHeld({ live });
+      await h.save("k3", "rank", "80.5");
+      await h.scroll(4);
+      const [, second] = h.screen();
+      await h.scroll(5); // row 10 is next: block 1 loads
+      expect(h.screen()[0]).toBe(second);
+    });
+  }
 });
 
 describe("review, what holds", () => {
   for (const live of both) {
+    it(`REV-H11 a copy over a held row and rows that are not loaded has each row once (${how(live)})`, async () => {
+      const h = await mountHeld({ rows: 70, live, grid: { selection: scopedSelection() } });
+      await h.scroll(60);
+      await h.scroll(0);
+      await h.save("k3", "rank", "30.5");
+      const text = await readCells(h.api, {
+        anchor: { rowId: "k1", columnId: "id" },
+        focus: { rowId: "k62", columnId: "rank" },
+      });
+      expect(text).toMatchObject({ status: "ready", rows: 62 });
+      const lines = text.status === "ready" ? text.text.trim().split(/\r?\n/) : [];
+      expect(lines.map((line) => line.split("\t")[0])).toEqual(
+        Array.from({ length: 62 }, (_, i) => `k${i + 1}`),
+      );
+      expect(lines[2]).toContain("30.5");
+    });
+
+    it(`REV-H12 a saved view puts a held row in its place (${how(live)})`, async () => {
+      const h = await mountHeld({ rows: 70, live, grid: { viewState: viewState() } });
+      const byRankView = h.api.getViewState!();
+      h.api.setSort(byNote);
+      await h.settle();
+      h.api.applyViewState!(byRankView);
+      await h.settle();
+      await h.save("k3", "rank", "50.5");
+      h.api.setSort(byNote);
+      await h.settle();
+      h.api.applyViewState!(byRankView);
+      await h.settle();
+      await expectWhole(h);
+    });
+
     it(`REV-H01 a value that is put back by a second edit asks for nothing it did not need (${how(live)})`, async () => {
       const h = await mountHeld({ live });
       await h.save("k3", "rank", "80.5");
