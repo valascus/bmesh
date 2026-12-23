@@ -50,20 +50,15 @@ const subtypeOf = <TRow,>(column: NormalizedColumn<TRow>): string | undefined =>
 
 export const overlayOf = <TRow,>(
   column: NormalizedColumn<TRow>,
-): ReactColumnOverlay<TRow> | undefined => {
-  if (column.kind === "schema") return column.overlay as ReactColumnOverlay<TRow> | undefined;
-  return column.overlay as ReactColumnOverlay<TRow>;
-};
+): ReactColumnOverlay<TRow> | undefined => column.overlay as ReactColumnOverlay<TRow> | undefined;
 
 /** The overlay itself when it has format rules: as stable as the column, so effect deps stay the same. */
 export const cellConfigOf = <TRow,>(
   overlay: ReactColumnOverlay<TRow> | undefined,
 ): CellFormatConfig<TRow> | undefined =>
-  overlay?.cellClassName !== undefined ||
-  overlay?.cellClassRules !== undefined ||
-  overlay?.cellStyle !== undefined
-    ? (overlay as CellFormatConfig<TRow>)
-    : undefined;
+  (overlay?.cellClassName ?? overlay?.cellClassRules ?? overlay?.cellStyle) === undefined
+    ? undefined
+    : (overlay as CellFormatConfig<TRow>);
 
 /**
  * True when a column needs a component cell: an app renderer (overlay `renderCell` or a registered

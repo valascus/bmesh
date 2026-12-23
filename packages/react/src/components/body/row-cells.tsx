@@ -3,7 +3,7 @@ import { isFieldBackedColumn, type GridApi, type NormalizedColumn } from "@bmesh
 import { createStyleComposer, type StyleComposer } from "../../rendering/style-composer";
 import { columnTypeOf } from "../../columns/column-facts";
 import { isTruncateColumn } from "../../interactions/truncation-tooltip";
-import { ROW_CLIP_ATTR } from "../../rendering/row-composer";
+import { ROW_CLIP_ATTR, setAttr } from "../../rendering/row-composer";
 import { FITS_ATTR, fitKeyOf, type CellFit } from "../../rendering/cell-fit";
 import type { BodyContextValue } from "./virtual-row";
 import { CustomCell, FLASH_DURATION_MS, isComponentColumn, treeText } from "./custom-cell";
@@ -278,9 +278,7 @@ const placeCells = (
     if (stays !== undefined) {
       if (isText && previous?.geometry !== geometry) {
         for (const name of GEOMETRY_ATTRS) {
-          const value = source!.getAttribute(name);
-          if (value === null) stays.removeAttribute(name);
-          else if (stays.getAttribute(name) !== value) stays.setAttribute(name, value);
+          setAttr(stays, name, source!.getAttribute(name) ?? undefined);
         }
         stays.style.insetInlineStart = source!.style.insetInlineStart;
         stays.style.inlineSize = source!.style.inlineSize;
@@ -307,8 +305,6 @@ const placeCells = (
 interface HostCell {
   readonly element: HTMLElement;
   readonly text: Text;
-  /** What `text` holds. Nobody else writes it, and reading it back from the DOM is not free. */
-  shown: string;
   /** Undefined when the cell always keeps its clip (format rules). */
   readonly fitKey: string | undefined;
   fits: boolean;
@@ -357,11 +353,15 @@ export const createHostCellWriter = <TRow,>(
 
   const decide = (columnId: string, cell: HostCell): void => {
     if (fit === undefined || geometry === undefined || cell.fitKey === undefined) return;
-    const fits = fit.fits(cell.fitKey, cell.shown, geometry.widths[columnId], geometry.height);
+    const fits = fit.fits(
+      cell.fitKey,
+      cell.text.nodeValue ?? "",
+      geometry.widths[columnId],
+      geometry.height,
+    );
     if (fits === cell.fits) return;
     cell.fits = fits;
-    if (fits) cell.element.setAttribute(FITS_ATTR, "");
-    else cell.element.removeAttribute(FITS_ATTR);
+    cell.element.toggleAttribute(FITS_ATTR, fits);
   };
   const unregister = fit?.register({
     sample() {
@@ -379,8 +379,7 @@ export const createHostCellWriter = <TRow,>(
 
   const write = (columnId: string, cell: HostCell, flash: boolean): void => {
     const next = api.getFormattedCellValue(rowId, columnId);
-    if (cell.shown !== next) {
-      cell.shown = next;
+    if (cell.text.nodeValue !== next) {
       cell.text.nodeValue = next;
       decide(columnId, cell);
     }
@@ -417,7 +416,6 @@ export const createHostCellWriter = <TRow,>(
         const cell: HostCell = {
           element,
           text,
-          shown: text.nodeValue ?? "",
           fitKey:
             element.getAttribute(HOST_TEXT_ATTR) === "" ? fitKeyOf(columnId, side) : undefined,
           fits: element.hasAttribute(FITS_ATTR),
@@ -426,7 +424,7 @@ export const createHostCellWriter = <TRow,>(
         };
         next.set(columnId, cell);
         write(columnId, cell, false);
-        if (cell.shown === "") decide(columnId, cell);
+        if (text.nodeValue === "") decide(columnId, cell);
       };
       for (const { side: paneSide, element: pane, template } of panes) {
         side = paneSide;
@@ -446,12 +444,13 @@ export const createHostCellWriter = <TRow,>(
       cells = next;
     },
     update(field) {
-      if (field === undefined) for (const [columnId, cell] of cells) write(columnId, cell, true);
-      else {
-        for (const column of api.getNormalizedColumns()) {
-          const cell = showsField(column, field) && cells.get(column.id);
-          if (cell) write(column.id, cell, true);
-        }
+      if (field === undefined) {
+        for (const [columnId, cell] of cells) write(columnId, cell, true);
+        return;
+      }
+      for (const column of api.getNormalizedColumns()) {
+        const cell = cells.get(column.id);
+        if (cell && showsField(column, field)) write(column.id, cell, true);
       }
     },
     dispose() {
