@@ -230,6 +230,52 @@ const uiMessages = {
     one: "At most {max} draft can be created at once.",
     other: "At most {max} drafts can be created at once.",
   },
+
+  // Creating items (editing: draft/, react/draft-band.tsx).
+  "editing.draftBand": "New items",
+  "editing.draftLabel": "{header}, new item {number}",
+  "editing.draftStatus": "New",
+  "editing.draftAdded": "New item {number}",
+  "editing.draftRemove": "Remove new item {number}",
+  "editing.draftRemoved": "New item removed",
+  "editing.draftDuplicate": "Duplicate new item {number}",
+  "editing.draftsDiscarded": "New items discarded",
+  "editing.draftsInvalid": {
+    one: "{count} new item needs fixing before it can be created",
+    other: "{count} new items need fixing before they can be created",
+  },
+  "editing.createEmpty": "Enter at least one item to create",
+  "editing.creating": { one: "Creating {count} item", other: "Creating {count} items" },
+  "editing.created": { one: "{count} item created", other: "{count} items created" },
+  "editing.createdHidden": {
+    one: "{count} is hidden by the search or filters",
+    other: "{count} are hidden by the search or filters",
+  },
+  "editing.createFailed": "Could not create: {message}",
+  "editing.createRefused": {
+    one: "{count} item was not created",
+    other: "{count} items were not created",
+  },
+  "editing.createUnsure":
+    "This item may have been created: {message}. Check before you create it again",
+  "editing.createUnclear": "the server did not say whether it was",
+  "editing.createdBefore":
+    "This item was created, but without your last changes. Change the created item, and remove this one",
+  "editing.pasted": { one: "{count} row pasted", other: "{count} rows pasted" },
+  "editing.pasteTruncated": {
+    one: "Only the first {count} row was pasted",
+    other: "Only the first {count} rows were pasted",
+  },
+  "editing.pasteDropped": {
+    one: "{count} cell did not fit and was left out",
+    other: "{count} cells did not fit and were left out",
+  },
+  "editing.pasteSkipped": "Cannot be filled in, so left out: {columns}",
+  "editing.pasteProblems": {
+    one: "{count} cell needs fixing",
+    other: "{count} cells need fixing",
+  },
+  "editing.pasteLocked": "Items that are being created cannot be changed",
 } as const satisfies Record<string, BMeshMessageValue>;
 
 /** The English catalog. */

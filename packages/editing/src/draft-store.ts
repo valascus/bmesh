@@ -46,6 +46,8 @@ export interface DraftStore<TRow> extends DraftSource<TRow> {
   get(draftId: string): TRow | undefined;
   /** Drafts in order. The array is stable until something changes. */
   list(): readonly Draft<TRow>[];
+  /** Removes these drafts, in one commit. */
+  removeAll(draftIds: Iterable<string>): void;
   /** Removes every draft (the confirmation is the app's). One notification. */
   discard(): void;
   /**
@@ -60,6 +62,8 @@ export interface DraftStore<TRow> extends DraftSource<TRow> {
 
 interface Record_<TRow> {
   row: TRow;
+  /** What the draft began with: a draft that has nothing more is empty. */
+  readonly start: TRow | undefined;
   touched: Set<string>;
   /** Errors from `validate`, shown once the row has been validated or edited into error. */
   errors: Readonly<Record<string, string>>;
@@ -88,8 +92,9 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
   const listeners = new Set<() => void>();
   const rowListeners = new Map<string, Set<() => void>>();
 
-  const fresh = (row: TRow): Record_<TRow> => ({
+  const fresh = (row: TRow, start?: TRow): Record_<TRow> => ({
     row,
+    start,
     touched: new Set(),
     errors: NO_ERRORS,
     pasteErrors: NO_ERRORS,
@@ -147,8 +152,8 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
   const fieldKeys = (record: Record_<TRow>): Set<string> =>
     new Set([...Object.keys(record.row), ...Object.keys(makeEmpty())]);
 
-  const create = (id: string, row: TRow, index: number): void => {
-    records.set(id, fresh(row));
+  const create = (id: string, row: TRow, index: number, start?: TRow): void => {
+    records.set(id, fresh(row, start));
     const next = [...order];
     next.splice(index, 0, id);
     order = next;
@@ -175,7 +180,8 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
         );
       }
       const id = newId();
-      create(id, { ...makeEmpty(), ...seed }, order.length);
+      const row = { ...makeEmpty(), ...seed };
+      create(id, row, order.length, row);
       commit([id]);
       return ok(id);
     },
@@ -190,14 +196,16 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
       const source = records.get(draftId);
       if (!source || order.length >= maxDrafts) return "";
       const id = newId();
-      create(id, { ...source.row }, order.indexOf(draftId) + 1);
+      create(id, { ...source.row }, order.indexOf(draftId) + 1, source.start);
       commit([id]);
       return id;
     },
-    remove: (draftId) => {
-      if (!records.delete(draftId)) return;
-      order = order.filter((id) => id !== draftId);
-      commit([draftId]);
+    remove: (draftId) => store.removeAll([draftId]),
+    removeAll: (draftIds) => {
+      const gone = [...draftIds].filter((id) => records.delete(id));
+      if (gone.length === 0) return;
+      order = order.filter((id) => records.has(id));
+      commit(gone);
     },
     discard: () => {
       if (order.length === 0) return;
@@ -230,7 +238,7 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
     isEmpty: (draftId) => {
       const record = records.get(draftId);
       if (!record) return true;
-      const blank = makeEmpty() as Record<string, unknown>;
+      const blank = { ...makeEmpty(), ...record.start } as Record<string, unknown>;
       return Object.entries(record.row as Record<string, unknown>).every(
         ([key, value]) => isBlank(value) || Object.is(value, blank[key]),
       );

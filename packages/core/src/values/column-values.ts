@@ -131,12 +131,6 @@ export const createColumnValues = <TRow>(
 
   let columnsState: ColumnsState<TRow> =
     deps.initialState?.columns ?? defaultColumnsState(normalized);
-  const initialLayout = computeColumnLayout(normalized, columnsState, {
-    defaultWidth: DEFAULT_COLUMN_WIDTH,
-  });
-  if (visibleColumnCount(initialLayout) === 0) {
-    return err(gridError("validation", "At least one column must remain visible."));
-  }
 
   const formatters = createIntlFormatterCache();
   const formatContext: FormatContext = {
@@ -174,8 +168,23 @@ export const createColumnValues = <TRow>(
     return err(gridError("validation", "At least one column must remain visible."));
   };
 
+  const isVisible = validateVisible(columnsState);
+  if (!isVisible.ok) return isVisible;
+
   const rerenderColumnLayout = (): void => {
     store.update((s) => ({ ...s, columnLayout: layoutOf() }));
+  };
+
+  /**
+   * ADR-0012: silently updates the snapshot (newly-mounted cells and `getSnapshot()` readers see the
+   * new words) WITHOUT firing grid listeners, then re-formats the mounted cells via the imperative
+   * cell/row channel fan-out: no React re-render.
+   */
+  const reword = (words: Partial<GridSnapshot<TRow>>): AdapterResult<void> => {
+    store.mutate((s) => void Object.assign(s, words));
+    store.notifyAllCells();
+    store.notifyAllRows();
+    return ok(undefined);
   };
 
   const notDestroyed = (): AdapterResult<void> | undefined =>
@@ -287,15 +296,7 @@ export const createColumnValues = <TRow>(
         const guard = notDestroyed();
         if (guard) return guard;
         messages = next;
-        // ADR-0012: silently update the snapshot (so newly-mounted cells + getSnapshot() readers
-        // see the new messages) WITHOUT firing grid listeners, then re-format mounted cells via
-        // the imperative cell/row channel fan-out — no GridView/RowPool React re-render.
-        store.mutate((s) => {
-          s.messages = next;
-        });
-        store.notifyAllCells();
-        store.notifyAllRows();
-        return ok(undefined);
+        return reword({ messages: next });
       },
       setLocale(next) {
         const guard = notDestroyed();
@@ -306,15 +307,7 @@ export const createColumnValues = <TRow>(
         locale = next;
         // Per-grid cache (T-FD-12): another grid's formatters are untouched.
         formatters.clear();
-        // ADR-0012: silently update the snapshot (newly-mounted cells + getSnapshot() readers see
-        // the new locale) WITHOUT firing grid listeners; mounted cells re-format via the
-        // imperative cell/row channel fan-out — no GridView/RowPool React re-render.
-        store.mutate((s) => {
-          s.locale = next;
-        });
-        store.notifyAllCells();
-        store.notifyAllRows();
-        return ok(undefined);
+        return reword({ locale: next });
       },
     },
     columns: () => normalized,

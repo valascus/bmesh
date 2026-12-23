@@ -40,7 +40,7 @@ import {
   type QuerySurfaceApi,
 } from "../query/query-surface-model";
 import { extractStateRefs } from "../query/state-refs";
-import { createColumnValues, visibleColumnCount } from "../values/column-values";
+import { createColumnValues } from "../values/column-values";
 import { createLiveController } from "../live/live-controller";
 import { noLiveApi } from "../live/live-model";
 import { changedFields } from "./internal/equality";
@@ -203,9 +203,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ...options.initialViewport,
   };
   const initialColumnLayout = columns.layout();
-  if (visibleColumnCount(initialColumnLayout) === 0) {
-    throw new GridConfigError(gridError("validation", "At least one column must remain visible."));
-  }
 
   const viewport: ViewportController<TRow> = createViewportController<TRow>({
     store: {

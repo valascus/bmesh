@@ -39,7 +39,7 @@ export const computeColumnLayout = <TRow>(
 
   // Derive widths: state.widths takes priority, then overlay/schema default, then defaults.defaultWidth.
   for (const col of normalized) {
-    const fromState = state?.widths[col.id];
+    const fromState = state?.widths?.[col.id];
     widths[col.id] =
       (fromState === "auto" ? defaults.auto?.(col.id) : fromState) ??
       overlayWidth(col) ??
@@ -62,7 +62,7 @@ export const computeColumnLayout = <TRow>(
       hidden.push(col);
       continue;
     }
-    const pin = state?.pinned[id] ?? overlayPin(col);
+    const pin = state?.pinned?.[id] ?? overlayPin(col);
     if (pin === "start") visibleStart.push(col);
     else if (pin === "end") visibleEnd.push(col);
     else visibleMain.push(col);

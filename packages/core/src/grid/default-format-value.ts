@@ -39,45 +39,17 @@ export const clearIntlFormatterCaches = (): void => {
   sharedCache.clear();
 };
 
-const getNumberFormatter = (
-  cache: IntlFormatterCache,
-  locale: string,
-  opts: Intl.NumberFormatOptions,
-  currency?: string,
-): Intl.NumberFormat => {
-  let byKey = cache.numbers.get(opts);
-  if (!byKey) {
-    byKey = new Map();
-    cache.numbers.set(opts, byKey);
-  }
-  const key = currency === undefined ? locale : `${locale}|${currency}`;
-  let fmt = byKey.get(key);
-  if (!fmt) {
-    fmt = new Intl.NumberFormat(
-      locale,
-      currency === undefined ? opts : { style: "currency", currency, ...opts },
-    );
-    byKey.set(key, fmt);
-  }
-  return fmt;
-};
-
-const getDateFormatter = (
-  cache: IntlFormatterCache,
-  locale: string,
-  opts: Intl.DateTimeFormatOptions,
-): Intl.DateTimeFormat => {
-  let byLocale = cache.dates.get(opts);
-  if (!byLocale) {
-    byLocale = new Map();
-    cache.dates.set(opts, byLocale);
-  }
-  let fmt = byLocale.get(locale);
-  if (!fmt) {
-    fmt = new Intl.DateTimeFormat(locale, opts);
-    byLocale.set(locale, fmt);
-  }
-  return fmt;
+const cached = <T>(
+  formatters: WeakMap<object, Map<string, T>>,
+  opts: object,
+  key: string,
+  make: () => T,
+): T => {
+  let byKey = formatters.get(opts);
+  if (!byKey) formatters.set(opts, (byKey = new Map()));
+  let formatter = byKey.get(key);
+  if (!formatter) byKey.set(key, (formatter = make()));
+  return formatter;
 };
 
 export const defaultFormatValue = <TRow>(
@@ -95,26 +67,31 @@ export const defaultFormatValue = <TRow>(
   }
 
   const { column: schema, overlay } = column;
+  const { locale } = ctx;
   if (overlay?.formatValue) return overlay.formatValue(value, row, column, ctx);
 
   switch (schema.type) {
     case "number":
-      return getNumberFormatter(cache, ctx.locale, overlay?.numberFormat ?? EMPTY_OPTIONS).format(
-        Number(value),
-      );
     case "currency": {
-      const currency = (schema as { currency?: string }).currency;
-      return getNumberFormatter(
-        cache,
-        ctx.locale,
-        overlay?.numberFormat ?? EMPTY_OPTIONS,
-        currency || undefined,
+      const opts = overlay?.numberFormat ?? EMPTY_OPTIONS;
+      const currency = (schema as { currency?: string }).currency || undefined;
+      return cached(
+        cache.numbers,
+        opts,
+        currency === undefined ? locale : `${locale}|${currency}`,
+        () =>
+          new Intl.NumberFormat(
+            locale,
+            currency === undefined ? opts : { style: "currency", currency, ...opts },
+          ),
       ).format(Number(value));
     }
-    case "date":
-      return getDateFormatter(cache, ctx.locale, overlay?.dateFormat ?? EMPTY_OPTIONS).format(
+    case "date": {
+      const opts = overlay?.dateFormat ?? EMPTY_OPTIONS;
+      return cached(cache.dates, opts, locale, () => new Intl.DateTimeFormat(locale, opts)).format(
         value as Date,
       );
+    }
     case "boolean": {
       const labels = overlay?.booleanLabels ?? { true: "Yes", false: "No" };
       return value ? labels.true : labels.false;
