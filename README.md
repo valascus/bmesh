@@ -19,7 +19,7 @@ All `@bmesh/*` packages publish under the `@bmesh` npm scope and release togethe
 | ---------------- | ---------------------------------------------------------- |
 | `@bmesh/base-ui` | BaseUI-backed default controls (menus, dialogs, toolbars). |
 | `@bmesh/themes`  | Visual themes, density, and print CSS.                     |
-| `@bmesh/finance`   | Finance cells and column builders.                  |
+| `@bmesh/finance` | Finance cells and column builders.                         |
 
 ### Optional adapters
 
@@ -45,18 +45,42 @@ npm install @bmesh/core @bmesh/react react react-dom
 ```
 
 ```tsx
+import { InMemoryAdapter, type ColumnDef } from "@bmesh/core";
 import { BMesh, useGridApi } from "@bmesh/react";
-import { InMemoryAdapter } from "@bmesh/core";
 import "@bmesh/react/styles.css";
 
-const columns = [{ id: "amount", field: "amount", type: "number" as const }];
-const getRowId = (row: { id: string; amount: number }) => row.id;
+interface Row {
+  id: string;
+  account: string;
+  amount: number;
+}
 
-const adapter = new InMemoryAdapter({ rows: [{ id: "1", amount: 42 }], columns, getRowId });
-const api = useGridApi({ adapter, getRowId });
+// Outside of the component: one adapter, not a new one on each render.
+const columns: ColumnDef<Row>[] = [
+  { id: "account", field: "account", type: "string", header: "Account" },
+  { id: "amount", field: "amount", type: "number", header: "Amount" },
+];
+const getRowId = (row: Row) => row.id;
+const adapter = new InMemoryAdapter<Row>({
+  rows: [{ id: "1", account: "Cash", amount: 42 }],
+  columns,
+  getRowId,
+});
 
-<BMesh api={api} />;
+export const Accounts = () => {
+  const api = useGridApi<Row>({ adapter, getRowId });
+  return (
+    // The grid takes its height from its container.
+    <div style={{ display: "flex", flexDirection: "column", height: 400 }}>
+      <BMesh api={api} aria-label="Accounts" />
+    </div>
+  );
+};
 ```
+
+An adapter that needs a prop or a value of the component is made once, in a `useState` initialiser:
+`const [adapter] = useState(() => new InMemoryAdapter<Row>({ rows, columns, getRowId }))`. The grid
+takes a new adapter object as a new source and reads it again.
 
 Add optional batteries (`@bmesh/themes`, `@bmesh/base-ui`, adapters, integrations) as you need them. See the [documentation](https://valascus.github.io/bmesh/).
 
