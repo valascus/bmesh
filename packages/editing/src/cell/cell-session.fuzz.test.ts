@@ -1862,6 +1862,9 @@ const FOUND_PLACES = [
   21000551, 21000861,
   // The user scrolled on to a page that was on its way: the held row stayed.
   21700445,
+  // A row that was edited left when a save had the list read once more, and one whose save had ended stayed.
+  61020675,
+  61030443, 61010686, 61020480,
 ];
 
 // `saveTimeout`; promises, frames and `setImmediate` are real.
