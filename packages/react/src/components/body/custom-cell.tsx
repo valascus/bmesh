@@ -16,6 +16,7 @@ import { gridOptionsOf } from "../../hooks/grid-options";
 import { readMessage } from "../../i18n/read-message";
 import { handleCellContextMenu } from "../../interactions/context-menu-events";
 import type { GridInteractionHandlers } from "../../interactions/use-grid-interactions";
+import { shownDay, usesClock } from "../../rendering/day-change";
 import { formatContextOf } from "../../rendering/format-context";
 import { useCellFormatComposer } from "../../rendering/use-cell-format-composer";
 import { isTruncateColumn } from "../../interactions/truncation-tooltip";
@@ -55,33 +56,13 @@ export const overlayOf = <TRow,>(
   return column.overlay as ReactColumnOverlay<TRow>;
 };
 
-/** Format config per overlay, built once so the composer's effect deps stay stable. */
-const cellConfigCache = new WeakMap<object, CellFormatConfig<never> | null>();
-
+/** The overlay itself when it has a format rule: the same object for as long as the column is. */
 export const cellConfigOf = <TRow,>(
   overlay: ReactColumnOverlay<TRow> | undefined,
-): CellFormatConfig<TRow> | undefined => {
-  if (overlay === undefined) return undefined;
-  let config = cellConfigCache.get(overlay) as CellFormatConfig<TRow> | null | undefined;
-  if (config === undefined) {
-    config =
-      overlay.cellClassName !== undefined ||
-      overlay.cellClassRules !== undefined ||
-      overlay.cellStyle !== undefined
-        ? {
-            ...(overlay.cellClassName !== undefined
-              ? { cellClassName: overlay.cellClassName }
-              : {}),
-            ...(overlay.cellClassRules !== undefined
-              ? { cellClassRules: overlay.cellClassRules }
-              : {}),
-            ...(overlay.cellStyle !== undefined ? { cellStyle: overlay.cellStyle } : {}),
-          }
-        : null;
-    cellConfigCache.set(overlay, config as CellFormatConfig<never> | null);
-  }
-  return config ?? undefined;
-};
+): CellFormatConfig<TRow> | undefined =>
+  (overlay?.cellClassName ?? overlay?.cellClassRules ?? overlay?.cellStyle) === undefined
+    ? undefined
+    : (overlay as CellFormatConfig<TRow>);
 
 /**
  * True when a column needs a component cell: an app renderer (overlay `renderCell` or a registered
@@ -143,8 +124,12 @@ const portalInteractionAttrs = <TRow,>(
 
 const bump = (version: number): number => version + 1;
 
+/** What an app renderer draws, made anew with its key: nothing in it was kept from another day. */
+const DrawnToday = ({ draw }: { draw: () => ReactNode }): ReactNode => draw();
+
 /**
- * The cell's own slice of the row state as a primitive (focused, selected, in range), so a cell
+ * The cell's own slice of the row state as a primitive (focused, selected, in range; above them the
+ * day, for a column that shows something about today), so a cell
  * re-renders only when its renderer context changes — never on another row's or cell's change.
  */
 const useCellFlags = <TRow,>(
@@ -152,6 +137,7 @@ const useCellFlags = <TRow,>(
   rowId: string,
   columnId: string,
   visibleIndex: number,
+  showsToday: boolean,
 ): number => {
   const source = gridSourceOf(api);
   const subscribe = useCallback(
@@ -167,7 +153,7 @@ const useCellFlags = <TRow,>(
     )
       ? 4
       : 0;
-    return focused | selected | ranged;
+    return focused | selected | ranged | (showsToday ? shownDay(api) << 3 : 0);
   };
   return useSyncExternalStore(subscribe, get, get);
 };
@@ -240,7 +226,8 @@ const CustomCellImpl = <TRow,>({
     // An app renderer renders again on each patch of its row, and its cell flashes (Phase 13).
     tick: isLive ? tick : undefined,
   });
-  const flags = useCellFlags(api, rowId, column.id, ariaColIndex - 1);
+  const flags = useCellFlags(api, rowId, column.id, ariaColIndex - 1, usesClock(column));
+  const day = flags >> 3;
   const isFocused = (flags & 1) !== 0;
   const isRowSelected = (flags & 2) !== 0;
   const isInRangeSelection = (flags & 4) !== 0;
@@ -278,9 +265,9 @@ const CustomCellImpl = <TRow,>({
     };
     const value = api.getCellValue(rowId, column.id);
     const input = { value, row: row as TRow, rowId, column, ctx };
-    const content = overlay?.renderCell
-      ? overlay.renderCell(input)
-      : Registered && <Registered {...input} />;
+    const draw = (): ReactNode =>
+      overlay?.renderCell ? overlay.renderCell(input) : Registered && <Registered {...input} />;
+    const content = day === 0 ? draw() : <DrawnToday key={day} draw={draw} />;
     return (
       <div {...common}>
         {chevron}

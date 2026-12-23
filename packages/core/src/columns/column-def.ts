@@ -51,7 +51,10 @@ export interface ColumnValueModel<TRow> {
   editable?: boolean | ((row: TRow) => boolean);
   /** Create-item behaviour for draft rows (master plan §7.15, D-18). */
   creatable?: { readonly required?: boolean; readonly fixedBy?: string } | false;
-  /** Re-render mounted cells at the clock's midnight tick; 0 fetches (master plan §7.15, §8.18.3). */
+  /**
+   * What the cells show depends on today: they are written again when the day changes in the time zone of
+   * the `clock` option, without a request (master plan §7.15, §8.18.3).
+   */
   usesClock?: boolean;
 }
 
