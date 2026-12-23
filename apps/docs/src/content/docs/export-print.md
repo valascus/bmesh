@@ -52,7 +52,8 @@ else downloadBlob(result.value.content, "payments.csv", "text/csv;charset=utf-8"
   only a plain decimal string like `-12.50` is an amount.
 
 The result has `rowCount` (`-1` for a file of a server that does not say it), `columnIds`, and `missingRowIds`
-for ticked rows that the server does not have any more. `readAt` is the time, in ms since 1970, at which the
+for ticked rows that the server does not have any more. `unsavedCells` is the number of cells with an edit that is not
+saved, or not known to be: the file has the value of the grid's row there. `readAt` is the time, in ms since 1970, at which the
 last answer came.
 
 ### Who makes the file

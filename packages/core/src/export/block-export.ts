@@ -14,6 +14,7 @@
  * What nobody told is found when two blocks do not fit together, by the row on their edge and the count.
  */
 import { err, gridError, ok, type AdapterResult, type GridError } from "../adapter/errors";
+import { attachedEditSeamsOf } from "../editing/edit-seams";
 import type { ApiExtension, ExportDataOptions, GridApi, TextAmounts } from "../grid/grid-api";
 import { encodePathKey } from "../group-tree/path-key";
 import { defaultFormatValue } from "../grid/default-format-value";
@@ -277,12 +278,21 @@ const exportBlocks = async <TRow>(
   const values = columns.map(outputValue);
   const types = columns.map(outputTypeOf);
 
+  const edit = attachedEditSeamsOf(api);
+  let unsavedCells = 0;
+  const countUnsaved = (row: TRow): void => {
+    if (!edit?.hasController()) return;
+    const rowId = host.ctx.getRowId(row);
+    for (const { id } of columns) if (edit.getCellEditState(rowId, id)) unsavedCells += 1;
+  };
+
   let content: string | Blob | Uint8Array;
   if (buildContent) {
     const rawValues: (readonly unknown[])[] = [];
     const formattedValues: (readonly string[])[] = [];
     for (const row of rows) {
       rawValues.push(values.map((value) => value(row)));
+      countUnsaved(row);
       if (isFormatted) formattedValues.push(formatted(row));
       if (!breath.due()) continue;
       await breath.take();
@@ -306,6 +316,7 @@ const exportBlocks = async <TRow>(
     const parts: string[] = [`${bom ? "\uFEFF" : ""}${line(header.map(sanitizeFormula))}`];
     for (const row of rows) {
       const raw = values.map((value) => value(row));
+      countUnsaved(row);
       const shown = isFormatted ? formatted(row) : undefined;
       parts.push(
         line(
@@ -339,6 +350,7 @@ const exportBlocks = async <TRow>(
     columnIds: columns.map(({ id }) => id),
     ...(isNewer && { newerThanScreen: true as const }),
     ...(gone.length > 0 && { missingRowIds: gone }),
+    ...(unsavedCells > 0 && { unsavedCells }),
     ...(textAmounts && textAmounts.length > 0 && { textAmounts }),
   });
 };
@@ -347,7 +359,7 @@ const exportBlocks = async <TRow>(
  * Lets `exportData` read every row that matches, or that is selected, when the adapter cannot make the
  * file: `createGrid({ exporter: blockExport() })`. It works in pieces of a few milliseconds, tells its
  * progress, and `signal` stops its requests. A file has the values of the server: what a user typed and
- * did not save is not in it (`@bmesh/editing`: `session.getEditing()`).
+ * did not save is not in it, and `unsavedCells` says how many cells that are (`@bmesh/editing`).
  */
 export const blockExport = ({ blockSize = 1_000 }: BlockExportOptions = {}): ApiExtension => ({
   extend<TRow>(api: GridApi<TRow>): void {

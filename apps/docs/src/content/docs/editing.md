@@ -143,9 +143,10 @@ noticed either; let the server check `token` or `previous`.
 
 A copy gives what is on screen, also for a value that is not saved; with the `copier` option it gives the
 saved value and says how many cells have another one on screen (`unsavedCells`). An export has the grid's rows, so only
-saved values. So have `api.getRow`, the counts, the totals and the rows for a bulk action
-(`materialiseSelection`). Nothing says so by itself: ask `session.getEditing()` before an export or an action
-and tell your users, or do not start it while the list is not empty.
+saved values; that of the grid (`blockExport()`) counts such cells in `unsavedCells` too, also those that are marked
+because nobody knows whether they were saved. `api.getRow`, the counts, the totals, the rows for a bulk action
+(`materialiseSelection`) and a file that the server makes have the saved values as well, and nothing says so there:
+ask `session.getEditing()` before an export or an action, and tell your users, or do not start it while the list is not empty.
 
 A save is never cancelled by scrolling, sorting, unmounting or `api.destroy()`. Only
 `session.destroy()` aborts its `signal`.

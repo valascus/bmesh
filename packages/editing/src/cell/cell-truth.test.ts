@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  blockExport,
   createGrid,
   editSeamsOf,
   gridError,
@@ -1306,4 +1307,32 @@ describe("a number is text in one locale only", () => {
     h.session.setDraft("1.234,5"); // text of a locale is not a value
     expect(await h.session.commit("enter")).toBe(false);
   });
+});
+
+it("T-ED-13 an export says how many of its cells have another value on screen, or one that nobody knows", async () => {
+  const h = await mountCells({ rows: 3, grid: { exporter: blockExport() } });
+  const exported = async (columns?: readonly string[]) => {
+    const file = await h.api.exportData({
+      format: "csv",
+      scope: "loaded",
+      ...(columns && { columns }),
+    });
+    if (!file.ok || file.value.kind !== "download") throw new Error("no file");
+    return { text: String(file.value.content), unsavedCells: file.value.unsavedCells };
+  };
+  expect((await exported()).unsavedCells).toBeUndefined();
+  h.edit("r1", "amount", "7.50");
+  void h.session.commit("enter");
+  await flush();
+  const file = await exported();
+  expect(file.unsavedCells).toBe(1);
+  expect(file.text).toContain("2.00"); // the value of the grid's row
+  expect((await exported(["name"])).unsavedCells).toBeUndefined(); // it is not in this file
+  // Stored, and nobody told: the cell is marked "unknown".
+  h.failReads = true;
+  h.saves[0]!.handle();
+  h.saves[0]!.fail(new Error("lost"));
+  await h.settle();
+  expect(h.session.getView().marks).toHaveLength(1);
+  expect((await exported()).unsavedCells).toBe(1);
 });

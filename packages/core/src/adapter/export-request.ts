@@ -96,6 +96,11 @@ export type ExportDataResult =
       readonly textAmounts?: readonly { readonly rowId: string; readonly columnId: string }[];
       /** Ticked rows that the server does not have any more: they are not in the file. */
       readonly missingRowIds?: readonly string[];
+      /**
+       * Cells of the file that show something else on screen, or may: a value that is not saved, is being
+       * saved, or of which nobody knows whether it was. The file has the value of the grid's row.
+       */
+      readonly unsavedCells?: number;
     }
   | ({
       readonly kind: "job";
