@@ -92,7 +92,10 @@ export interface CreateEditSessionOptions<TRow> {
   readonly editors?: Readonly<Record<string, CellEditorSpec<TRow>>>;
   /** On top of the column's `editable`. */
   readonly isEditable?: (rowId: string, columnId: string) => boolean;
-  /** Rows that nobody can edit now. Pass the same function as `interaction.isRowLocked`. */
+  /**
+   * Rows whose cells nobody can edit now. `useCellEditing` also asks `interaction.isRowLocked` of the grid:
+   * a row is locked when one of them says so. A session made without the hook knows only this one.
+   */
   readonly isRowLocked?: (row: TRow) => boolean;
   /** Runs on commit, after the value was parsed. Returns the message to show, or undefined. */
   readonly validateCell?: (
