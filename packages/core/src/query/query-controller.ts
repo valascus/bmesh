@@ -63,7 +63,7 @@ import type {
 import { queryNames, type QueryNames } from "../live/names-field";
 import { EMPTY_SELECTION_STATE } from "../selection/sel";
 import type { ColumnValuesModule } from "../values/column-values";
-import { canonicalQueryKey, rowBlockKey } from "./canonical-key";
+import { queryKeyOf } from "./canonical-key";
 import type {
   QuerySurface,
   ResolvedQuery,
@@ -205,10 +205,10 @@ export const createQueryController = <TRow>(
   const events = ctx.events;
 
   const computeKey = (vq: ViewQueryState<TRow>): AdapterResult<string> =>
-    rowBlockKey(vq, !!vq.groupBy?.length);
+    queryKeyOf(vq, vq.groupBy?.length ? "groups" : "rows");
   // The full canonical key (aggregations included): equal means the change is a true no-op.
   const fullKey = (vq: ViewQueryState<TRow>): string => {
-    const k = canonicalQueryKey(vq, { for: "totals" });
+    const k = queryKeyOf(vq, "totals");
     return k.ok ? k.value : "";
   };
 

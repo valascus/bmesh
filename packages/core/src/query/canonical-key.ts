@@ -36,6 +36,11 @@ const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const sortedUnique = (values: readonly string[]): string[] => [...new Set(values)].sort(compare);
 
+const encodeFields = (fields: readonly string[]): string =>
+  sortedUnique(fields)
+    .map((f) => JSON.stringify(f))
+    .join(",");
+
 /**
  * Encodes a normalised filter with order-free `and` / `or` children: each child is encoded, then
  * the encodings are sorted and de-duplicated.
@@ -95,9 +100,7 @@ const encodeSearch = (search: SearchSpec): string => {
   if (text === "") {
     return "";
   }
-  return `${search.mode}:${JSON.stringify(text)}:${sortedUnique(search.fields)
-    .map((f) => JSON.stringify(f))
-    .join(",")}`;
+  return `${search.mode}:${JSON.stringify(text)}:${encodeFields(search.fields)}`;
 };
 
 const encodeComputedColumns = (columns: readonly ComputedColumnRequest[]): string =>
@@ -105,6 +108,44 @@ const encodeComputedColumns = (columns: readonly ComputedColumnRequest[]): strin
     .map((c) => `${JSON.stringify(c.id)}:${c.dataType}:${JSON.stringify(c.expression)}`)
     .sort(compare)
     .join(",");
+
+/** `canonicalQueryKey` for the grid, which sends no projection; `projection` is its encoded segment. */
+export const queryKeyOf = <TRow>(
+  q: Omit<Query<TRow>, "range">,
+  scope: CanonicalKeyScope,
+  projection = "",
+): AdapterResult<string> => {
+  const filterKey = canonicalFilterKey(q.filter);
+  if (!filterKey.ok) {
+    return filterKey;
+  }
+  const filterRepr = filterKey.value;
+
+  let paramsRepr = "";
+  if (q.params !== undefined) {
+    const valid = validateSerializableValue(q.params);
+    if (!valid.ok) {
+      return err(gridError("validation", `params: ${valid.error.message}`));
+    }
+    paramsRepr = Object.keys(q.params).length === 0 ? "" : canonicalRepr(q.params);
+  }
+
+  const segments = [
+    `v2`,
+    scope,
+    `f=${filterRepr}`,
+    `q=${q.search === undefined ? "" : encodeSearch(q.search)}`,
+    `s=${q.sort === undefined ? "" : encodeSort(q.sort)}`,
+    `g=${q.groupBy === undefined ? "" : encodeGroupBy(q.groupBy)}`,
+    `p=${paramsRepr}`,
+    `c=${q.computedColumns === undefined ? "" : encodeComputedColumns(q.computedColumns)}`,
+    `pr=${projection}`,
+  ];
+  if (scope !== "rows") {
+    segments.push(`a=${q.aggregations === undefined ? "" : encodeAggregations(q.aggregations)}`);
+  }
+  return ok(segments.join("|"));
+};
 
 /**
  * The canonical query key: a stable, structural, order-normalised string of a {@link Query}
@@ -131,46 +172,12 @@ const encodeComputedColumns = (columns: readonly ComputedColumnRequest[]): strin
 export const canonicalQueryKey = <TRow>(
   q: Omit<Query<TRow>, "range">,
   o?: CanonicalQueryKeyOptions,
-): AdapterResult<string> => {
-  const scope: CanonicalKeyScope = o?.for ?? "rows";
-
-  const filterKey = canonicalFilterKey(q.filter);
-  if (!filterKey.ok) {
-    return filterKey;
-  }
-  const filterRepr = filterKey.value;
-
-  let paramsRepr = "";
-  if (q.params !== undefined) {
-    const valid = validateSerializableValue(q.params);
-    if (!valid.ok) {
-      return err(gridError("validation", `params: ${valid.error.message}`));
-    }
-    paramsRepr = Object.keys(q.params).length === 0 ? "" : canonicalRepr(q.params);
-  }
-
-  const segments = [
-    `v2`,
-    scope,
-    `f=${filterRepr}`,
-    `q=${q.search === undefined ? "" : encodeSearch(q.search)}`,
-    `s=${q.sort === undefined ? "" : encodeSort(q.sort)}`,
-    `g=${q.groupBy === undefined ? "" : encodeGroupBy(q.groupBy)}`,
-    `p=${paramsRepr}`,
-    `c=${q.computedColumns === undefined ? "" : encodeComputedColumns(q.computedColumns)}`,
-    `pr=${
-      o?.projection === "visible" && q.projection !== undefined
-        ? sortedUnique(q.projection)
-            .map((f) => JSON.stringify(f))
-            .join(",")
-        : ""
-    }`,
-  ];
-  if (scope !== "rows") {
-    segments.push(`a=${q.aggregations === undefined ? "" : encodeAggregations(q.aggregations)}`);
-  }
-  return ok(segments.join("|"));
-};
+): AdapterResult<string> =>
+  queryKeyOf(
+    q,
+    o?.for ?? "rows",
+    o?.projection === "visible" ? encodeFields(q.projection ?? []) : "",
+  );
 
 /**
  * The key of a row block: the `"groups"` key when the grid is grouped and the `"rows"` key
