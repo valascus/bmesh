@@ -1850,6 +1850,11 @@ const FOUND = [
   // An old value without a mark: a dropped save that was stored, and an older answer of another column.
   9000258,
   21401005,
+  // The rows on screen were of before, for others had landed that waited: a save did not reach their data.
+  40200311,
+  80100290,
+  // A real delete, long after the save of the row had failed: the model took it for an exit.
+  61030679,
 ];
 
 /** The same for the places of the rows. */
@@ -1865,6 +1870,8 @@ const FOUND_PLACES = [
   // A row that was edited left when a save had the list read once more, and one whose save had ended stayed.
   61020675,
   61030443, 61010686, 61020480,
+  // The same while the grid had the list read for live changes that wait.
+  61001332, 61010291,
 ];
 
 // `saveTimeout`; promises, frames and `setImmediate` are real.
