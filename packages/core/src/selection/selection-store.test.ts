@@ -961,4 +961,21 @@ describe("getSelectionSummary", () => {
     const unknown = await getSelectionSummary(bare.grid, { aggregations: [] });
     expect(unknown.ok && unknown.value.hiddenCount).toBeUndefined();
   });
+
+  it("T-SL-89 hiddenCount is right while the new rows are on their way: the old ones are still there", async () => {
+    const t = setup();
+    await t.drain();
+    t.grid.selectRows(["r0", "r1", "r2"]);
+    await getSelectionSummary(t.grid, { aggregations: [] });
+    t.grid.setFilter(eq("ccy", "GBP"));
+    expect(t.grid.getRow("r1")).toBeDefined();
+    const early = getSelectionSummary(t.grid, { aggregations: [] });
+    await t.drain();
+    const out = await early;
+    expect(out.ok && out.value.hiddenCount).toBe(2);
+    // A ticked row that landed again may have another amount, but which rows match is known.
+    const again = await getSelectionSummary(t.grid, { aggregations: [] });
+    expect(again.ok && again.value.hiddenCount).toBe(2);
+    expect(t.aux).toEqual(["matches"]);
+  });
 });
