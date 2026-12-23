@@ -1,5 +1,5 @@
 /** Cell mode in a grid whose live changes wait until the user applies them (`deferredLive()`). */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { gridError, Operator, type LivePatch } from "@bmesh/core";
 import {
   flush,
@@ -471,4 +471,40 @@ it("T-ED-13 a refresh after a list that could not be read shows what waits, not 
   await h.settle();
   expect(h.api.getRow("r1")?.due).toBe("2027-01-01");
   expect(live(h)).toEqual({ stale: false, pendingCount: 0 });
+});
+
+describe("a column without a field, while live changes wait", () => {
+  it("T-ED-13 (seed 9000258) a late answer without a row, after a colleague wrote the same: no old value without a mark", async () => {
+    const alias = {
+      id: "alias",
+      type: "custom",
+      header: "Alias",
+      editable: true,
+      valueGetter: (row: Item) => row.name,
+    } as (typeof itemColumns)[number];
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const h = await mount({
+        columns: [...itemColumns, alias],
+        sources: { alias: "name" },
+        editors: { alias: { kind: "text" } },
+      });
+      h.server.stream = false;
+      save(h, "r2", "alias", "Mine");
+      const [late] = h.saves;
+      late!.handle();
+      vi.advanceTimersByTime(600_000); // no answer: given up, and the user drops the value
+      await h.settle();
+      h.session.discard("r2", "alias");
+      h.emit([write(h, "r2", { name: "Theirs" })]); // it waits until the user applies it
+      await h.settle();
+      late!.answer();
+      await h.settle();
+      // The value of before the save is neither what the user stored nor what the server has.
+      const isMarked = h.session.getView().marks.some(({ rowId }) => rowId === "r2");
+      expect(isMarked || h.shown("r2", "alias") !== "Item 2").toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
