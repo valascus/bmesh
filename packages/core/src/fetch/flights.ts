@@ -93,6 +93,14 @@ export const singleRequest = (abort: () => boolean): FlightCache => {
 /** Turns a row that was read before a live patch into the patched one. */
 export type RowPatch<TRow> = (row: TRow) => TRow;
 
+/** A row of the answer of `flight`, with the values that came while it was on its way. */
+export const withPatches =
+  <TRow>({ patched }: Pick<Flight, "patched">, getRowId: (row: TRow) => string) =>
+  (row: TRow): TRow => {
+    const patch = patched.get(getRowId(row)) as RowPatch<TRow> | undefined;
+    return patch ? patch(row) : row;
+  };
+
 export interface Flight {
   /** Issue number: an answer never takes back what a later request or patch has told. */
   readonly issued: number;

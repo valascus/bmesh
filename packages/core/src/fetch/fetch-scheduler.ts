@@ -58,6 +58,7 @@ import {
   isRequestable,
   isRestart,
   staleReason,
+  withPatches,
   type BlockRun,
   type Flight,
   type FlightsDeps,
@@ -717,10 +718,7 @@ export const createFetchScheduler = <TRow>(
       apply(flight, response) {
         if (response.kind !== "flat") return;
         notePinned(viewKey, response);
-        const rows = response.rows.map((row) => {
-          const patch = flight.patched.get(ctx.getRowId(row)) as RowPatch<TRow> | undefined;
-          return patch ? patch(row) : row;
-        });
+        const rows = response.rows.map(withPatches(flight, ctx.getRowId));
         const range = rangeOf(flight);
         const offset = flight.first * bs;
         const cutShort = isCutShort(response, range, exactCount(response));
@@ -854,8 +852,8 @@ export const createFetchScheduler = <TRow>(
 
   /**
    * A value patch. The loaded row changes in place. A request that reached the server may have read
-   * the row before the change, so its answer gets the patch as well (D-P3-23): no request is
-   * needed, however fast patches come.
+   * the row before the change, so its answer gets the patch as well (D-P3-23), also one for the rows of
+   * a group: no request is needed, however fast patches come.
    */
   const patchRow: FetchScheduler<TRow>["patchRow"] = (source, patch) => {
     const { rowId } = source;
@@ -863,8 +861,8 @@ export const createFetchScheduler = <TRow>(
     // The row may match another query now, or none. The current view keeps it until it is read again.
     outdateViews((viewKey) => viewKey === current || !namesField(source, viewKey));
     let awaited = false;
-    for (const { viewKey, scope, started, patched } of flights.all) {
-      if (!started || scope !== "root" || viewKey !== current) continue;
+    for (const { viewKey, started, patched } of flights.all) {
+      if (!started || viewKey !== current) continue;
       awaited = true;
       const earlier = patched.get(rowId) as RowPatch<TRow> | undefined;
       patched.set(rowId, earlier ? (row: TRow) => patch(earlier(row)) : patch);

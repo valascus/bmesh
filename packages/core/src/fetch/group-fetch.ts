@@ -15,7 +15,7 @@ import type { FetchReason } from "../diagnostics/fetch-reason";
 import { scopedGroupQuery } from "../grid/group-scope";
 import type { GridContext, QueryController } from "../grid/internal/seams";
 import type { GroupTreeWindowBlock } from "../group-tree/group-tree";
-import type { GroupTreeController } from "../group-tree/group-tree-controller";
+import { mapInlineRows, type GroupTreeController } from "../group-tree/group-tree-controller";
 import type { GroupRow } from "../grouping/group-rows";
 import { ROOT_PATH_KEY, pathKeyDepth, type PathKey } from "../group-tree/path-key";
 import type { VisibleRange } from "../grid/viewport";
@@ -34,12 +34,13 @@ import {
   blocksOf,
   isRequestable,
   staleReason,
+  withPatches,
   type BlockRun,
   type Flight,
   type Flights,
 } from "./flights";
 import type { FetchPriority } from "./request-scheduler";
-import { countOf, isCutShort, itemsOf } from "./short-page";
+import { countOf, isCutShort } from "./short-page";
 
 export interface GroupFetchDeps<TRow> {
   readonly ctx: Pick<
@@ -207,7 +208,11 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     const bs = tree.blockSize;
     const { first, epoch } = flight;
     const scope = pathOf(flight.scope);
-    const items = itemsOf(response);
+    const fresh = withPatches(flight, ctx.getRowId);
+    const items =
+      response.kind === "flat"
+        ? response.rows.map(fresh)
+        : response.groups.map((group) => mapInlineRows(group, fresh));
     deps.beforeLanding(response.kind === "flat" ? response.rows.map(ctx.getRowId) : []);
     const range = rangeOf(scope, flight);
     const cut = isCutShort(response, range, deps.exactCount(response, fromParent(scope)));

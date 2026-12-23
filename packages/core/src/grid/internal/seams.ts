@@ -246,7 +246,7 @@ export interface FetchScheduler<TRow> extends Resettable {
   /** The query that the adapter was asked for last. */
   askedFor(): Query<TRow> | undefined;
   /**
-   * A value patch of a flat view. Requests on their way may bring the row as it was before, so
+   * A value patch, of a grouped view too. Requests on their way may bring the row as it was before, so
    * their answers get the patch too (D-P3-23).
    */
   patchRow(

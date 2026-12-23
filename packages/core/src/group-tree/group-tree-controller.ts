@@ -90,6 +90,25 @@ const inlineSize = <TRow>(children: GroupChildren<TRow> | undefined): number =>
       ? children.rows.length
       : children.groups.reduce((n, group) => n + 1 + inlineSize(group.children), 0);
 
+const mapSame = <T>(items: readonly T[], change: (item: T) => T): readonly T[] => {
+  const next = items.map(change);
+  return sameItems(next, items) ? items : next;
+};
+/** The group with `change` made in the rows that came inline with it, at any level; itself when none did. */
+export const mapInlineRows = <TRow>(
+  group: GroupRow<TRow>,
+  change: (row: TRow) => TRow,
+): GroupRow<TRow> => {
+  const { children } = group;
+  if (children === undefined) return group;
+  if (children.kind === "rows") {
+    const rows = mapSame(children.rows, change);
+    return rows === children.rows ? group : { ...group, children: { kind: "rows", rows } };
+  }
+  const groups = mapSame(children.groups, (inner) => mapInlineRows(inner, change));
+  return groups === children.groups ? group : { ...group, children: { kind: "groups", groups } };
+};
+
 export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<TRow> {
   tree(): GroupTreeCore<TRow, NodeMeta>;
   /** The number of rows under a data row changed: resizes its slot. */
@@ -646,6 +665,14 @@ export const createGroupTreeController = <TRow>(
     loaded,
     row: rowOf,
     patchRow(rowId, patch) {
+      // What came inline is shown when its group is opened, without a request.
+      for (const pathKey of freshInline) {
+        const group = groups.get(pathKey)!;
+        const next = mapInlineRows(group, (row) =>
+          ctx.getRowId(row) === rowId ? patch(row) : row,
+        );
+        if (next !== group) groups.set(pathKey, next);
+      }
       const entry = tree.cache.row(rowId);
       if (entry?.kind !== "row") return undefined;
       const row = patch(entry.row);
