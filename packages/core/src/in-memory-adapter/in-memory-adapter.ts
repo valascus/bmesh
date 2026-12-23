@@ -8,7 +8,6 @@ import type {
 import {
   defaultInMemoryCapabilities,
   type AdapterCapabilities,
-  type ExportFormat,
   type PaginationMode,
 } from "../adapter/capabilities";
 import { err, gridError, ok, type AdapterResult } from "../adapter/errors";

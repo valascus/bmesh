@@ -22,8 +22,10 @@ const read = (text: string, delimiter = ","): string[][] => {
       i += 1;
       for (;;) {
         if (i >= text.length) throw new Error("open quote");
-        if (text[i] === '"' && text[i + 1] === '"') ((cell += '"'), (i += 2));
-        else if (text[i] === '"') {
+        if (text[i] === '"' && text[i + 1] === '"') {
+          cell += '"';
+          i += 2;
+        } else if (text[i] === '"') {
           i += 1;
           break;
         } else cell += text[i++];
