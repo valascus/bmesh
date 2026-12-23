@@ -1,6 +1,7 @@
 /** T-LV-91: which part of a query names a field: by whole names, worked out from the query itself. */
 import { describe, expect, it } from "vitest";
 import type { FilterExpr, Query, SortClause } from "../adapter/query";
+import type { ColumnDef } from "../columns/column-def";
 import type { LivePatch } from "./patch";
 import { namedBy, queryNames } from "./names-field";
 
@@ -13,6 +14,11 @@ interface Row {
 }
 type View = Omit<Query<Row>, "range">;
 
+const columns = [
+  { id: "side", field: "side", type: "string" },
+  { id: "note", field: "sideNote", serverKey: "Side.Note", type: "string" },
+  { id: "net", serverKey: "abs_net", type: "custom" },
+] as readonly ColumnDef<Row>[];
 const row: Row = { id: "r1", side: "buy", sideNote: "", price: 1, at: new Date(5) };
 const cell = (field: keyof Row): LivePatch<Row> => ({
   kind: "cell-update",
@@ -28,7 +34,7 @@ const update = (next: Partial<Row>, previousRow = row): LivePatch<Row> => ({
   previousRow,
 });
 const why = (view: View, patch: LivePatch<Row>, loaded?: Row, counts = false) =>
-  namedBy(patch, queryNames(view), () => loaded, counts);
+  namedBy(patch, queryNames(view, columns), () => loaded, counts);
 
 const bySide: View = { groupBy: [{ field: "side" }] };
 const only = (field: string, value: unknown): FilterExpr<Row> => ({
@@ -74,6 +80,33 @@ describe("T-LV-91 the fields that a query names", () => {
     expect(
       why({ aggregations: [{ function: "sum", field: "price", as: "p" }] }, cell("price")),
     ).toBeUndefined();
+  });
+
+  it("are the fields of a column that the query calls by its id or by the key of the server", () => {
+    for (const name of ["note", "Side.Note"]) {
+      const field = name as "side";
+      expect(why({ filter: only(name, "x") }, cell("sideNote")), name).toBe("sideNote (filter)");
+      const sort: readonly SortClause<Row>[] = [{ field, direction: "asc" }];
+      expect(why({ sort }, cell("sideNote")), name).toBe("sideNote (sort)");
+      expect(why({ groupBy: [{ field }] }, cell("sideNote")), name).toBe("sideNote (groupBy)");
+      const aggregations = [
+        { function: "sum" as const, field: "price" as const, as: "p", by: name },
+      ];
+      expect(why({ ...bySide, aggregations }, cell("sideNote")), name).toBe(
+        "sideNote (aggregations)",
+      );
+      expect(why({ sort }, cell("price")), name).toBeUndefined();
+    }
+  });
+
+  it("are all of them for a column without a field: nothing tells what it reads", () => {
+    const sort = [{ field: "abs_net" as "side", direction: "asc" as const }];
+    expect(why({ sort }, cell("price"))).toBe("price (sort)");
+    // An order changes no count, and a filter next to it does.
+    expect(why({ sort }, cell("price"), undefined, true)).toBeUndefined();
+    expect(why({ sort, filter: only("price", 1) }, cell("price"), undefined, true)).toBe(
+      "price (filter)",
+    );
   });
 
   it("are all of them with a search, params or computed columns", () => {

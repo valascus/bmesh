@@ -127,6 +127,8 @@ export interface GroupTreeController<TRow> extends GroupTree<TRow>, GroupedRows<
     epoch: number,
     groups: readonly GroupRow<TRow>[],
     childCount: number,
+    /** A `group-update` came after it was read: no count of the selection is exact by it. */
+    isOlder?: boolean,
   ): BlockSettleOutcome;
   landRows(
     scope: PathKey,
@@ -332,6 +334,7 @@ export const createGroupTreeController = <TRow>(
     epoch,
     items,
     childCount,
+    isOlder,
   ) => {
     const parent = groups.get(scope);
     const adopted = items.map((item) => adopt(parent, item));
@@ -388,7 +391,7 @@ export const createGroupTreeController = <TRow>(
       (key, i) =>
         typeof adopted[i]!.rowCount === "number" || childReported.get(key)?.epoch === epoch,
     );
-    deps.groupsLanded?.(scope, counted);
+    if (!isOlder) deps.groupsLanded?.(scope, counted);
     return outcome;
   };
 
@@ -601,6 +604,7 @@ export const createGroupTreeController = <TRow>(
       return false;
     },
     update(patch) {
+      controller.outdateInline(); // a group in it may be this one
       const group = groups.get(patch.pathKey);
       if (group === undefined) return false;
       const next = {

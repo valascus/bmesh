@@ -227,8 +227,6 @@ const createSelectionStore = <TRow>(
   let version = 0;
   /** The leaf count of a grouped view is older than this generation. */
   let rootStale = false;
-  /** A `group-update` came: an answer on its way may have counted before it. */
-  let regrown = false;
   /** The server's count of exactly this selection. */
   let recount: { readonly selection: Selection<TRow>; readonly value: number } | undefined;
   let requests = new AbortController();
@@ -617,7 +615,6 @@ const createSelectionStore = <TRow>(
     version += 1;
     recount = undefined;
     rootStale = true;
-    regrown = false;
   };
 
   // ─── Writing ─────────────────────────────────────────────────────────────────
@@ -855,7 +852,6 @@ const createSelectionStore = <TRow>(
     noteGroups(scope, groups) {
       if (fetch.isOutdated()) return;
       landedAt = clock;
-      if (regrown) return;
       if (scope === ROOT_PATH_KEY) rootStale = false;
       const nodes = groups.map((pathKey) => {
         const { rowCount } = groupTree.tree().countsOf(pathKey)!;
@@ -872,7 +868,6 @@ const createSelectionStore = <TRow>(
         if (rowCount === undefined) return;
         // The groups above and below it may have other counts too, and nobody told.
         self.countsStale();
-        regrown = true;
         amend(refreshCounts(selection, [{ pathKey, rowCount, dataVersion: version }]));
         return;
       }

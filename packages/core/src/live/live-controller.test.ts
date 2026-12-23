@@ -41,8 +41,10 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
     events,
     isLive: () => true,
     named: (patch) =>
-      namedBy(patch, queryNames<Row>(grouped ? { groupBy: [{ field: "amount" }] } : {}), (rowId) =>
-        rows.find((r) => r.id === rowId),
+      namedBy(
+        patch,
+        queryNames<Row>(grouped ? { groupBy: [{ field: "amount" }] } : {}, []),
+        (rowId) => rows.find((r) => r.id === rowId),
       ),
   } as GridContext<Row>;
 
@@ -67,6 +69,7 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
         updated.push(rowId);
         return { row: (rows[index] = patch(rows[index]!)), awaited: false };
       },
+      patchGroup: () => {},
       applyStructural: () => ({ invalidatedRangeKeys: [] }),
       outdateViews: () => {},
     },
@@ -167,7 +170,7 @@ describe("createLiveController", () => {
     h.live.attach();
     h.emitInvalidate("server says so");
     h.scheduler.tick();
-    expect(h.invalidate).toHaveBeenCalledWith("server says so", "adapter");
+    expect(h.invalidate).toHaveBeenCalledWith("server says so", "adapter", false);
   });
 
   it("flushNow drains the queue synchronously", () => {

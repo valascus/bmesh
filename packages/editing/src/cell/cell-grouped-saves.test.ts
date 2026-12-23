@@ -1,5 +1,5 @@
 /**
- * Review of the rule for live changes in grouped views (ADR-0003) where cells are edited: a save that costs no
+ * Live changes in grouped views (ADR-0003) where cells are edited: a save that costs no
  * request leaves nothing old on screen, whatever answer lands after it (DV-12-8, DV-12-24).
  */
 import { describe, expect, it } from "vitest";
@@ -34,7 +34,7 @@ const later = async (h: CellHarness): Promise<void> => {
   }
 };
 
-describe("T-RV-30 saves in a grouped view", () => {
+describe("T-ED-35 saves in a grouped view", () => {
   for (const live of [false, true]) {
     it(`a save of an unnamed field during a refresh stays (${live ? "live" : "polled"})`, async () => {
       const h = await start(live);

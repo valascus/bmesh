@@ -1,4 +1,5 @@
 import type { Query } from "../adapter/query";
+import type { ColumnDef, FieldColumnBase } from "../columns/column-def";
 import type { QueryFacet } from "../diagnostics/fetch-reason";
 import { changedFields } from "../grid/internal/equality";
 import { deepValueEquals } from "../grid/state-codec";
@@ -18,12 +19,24 @@ export const isValuePatch = <TRow>(patch: LivePatch<TRow>): patch is ValuePatch<
   patch.kind === "cell-update" || patch.kind === "row-update";
 
 /** Made once per query: a stream of patches asks it for each of them. */
-export const queryNames = <TRow>(query: Omit<Query<TRow>, "range">): QueryNames => {
+export const queryNames = <TRow>(
+  query: Omit<Query<TRow>, "range">,
+  columns: readonly ColumnDef<TRow>[],
+): QueryNames => {
   const refs = extractStateRefs<TRow>({ ...query, version: 3 } as never);
   const names = new Map<string, QueryFacet>();
   // The first part that names a field tells why.
   const add = (part: QueryFacet, fields: readonly string[]): void => {
-    for (const field of fields) if (!names.has(field)) names.set(field, part);
+    for (const name of fields) {
+      if (!names.has(name)) names.set(name, part);
+      // A query may use the id of a column or the key of the server; a patch has the field. Nothing
+      // tells which fields a column without one reads.
+      for (const { id, serverKey, field = ANY } of columns as readonly Partial<
+        FieldColumnBase<TRow>
+      >[]) {
+        if ((id === name || serverKey === name) && !names.has(field)) names.set(field, part);
+      }
+    }
   };
   for (const part of HIDDEN) if (query[part]) add(part, [ANY]);
   add("filter", refs.filterIds);
@@ -61,8 +74,9 @@ export const namedBy = <TRow>(
           changedFields(row, patch.row, deepValueEquals),
         );
   for (const field of changed) {
-    const part = names.get(ANY) ?? names.get(field);
-    if (part && !(counts && part === "sort")) return `${field} (${part})`;
+    for (const part of [names.get(field), names.get(ANY)]) {
+      if (part && !(counts && part === "sort")) return `${field} (${part})`;
+    }
   }
   return undefined;
 };

@@ -1,5 +1,5 @@
 /**
- * Review of the rule for live changes in grouped views (ADR-0003): which names of a query a changed field
+ * Live changes in grouped views (ADR-0003): which names of a query a changed field
  * meets. A query may name a column by its field, its id or its `serverKey`; a patch has the field.
  */
 import { describe, expect, it } from "vitest";
@@ -92,7 +92,7 @@ const done = (result: { ok: boolean }): void => expect(result.ok).toBe(true);
 const by = (field: string) => [{ field }] as never;
 const asc = (field: string) => [{ field, direction: "asc" }] as never;
 
-describe("T-RV-20 a new value of a field that the query names", () => {
+describe("T-LV-112 a new value of a field that the query names", () => {
   const acts: Record<string, readonly [keyof Row, (grid: GridApi<Row>) => { ok: boolean }]> = {
     "the filter of a column whose id is not its field": [
       "amount",

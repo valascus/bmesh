@@ -948,6 +948,8 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       if (refused) return refused;
       if (next === "defer") live.flushNow();
       mode = next;
+      // The groups that a change of before belongs to: they wait with the rest, for the apply.
+      if (next === "defer" && fetch.dropPaced()) readAgain("marked");
       publish();
       if (next === "apply") void applyPending();
       return ok(undefined);

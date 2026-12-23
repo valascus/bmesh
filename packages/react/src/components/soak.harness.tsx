@@ -115,6 +115,18 @@ export const mountView = async (config: ViewConfig, server: Server, log: Req[] =
     return result;
   };
   const view = render(<BMesh api={api} />);
+  // As a browser does, and happy-dom does not: a new `scrollTop` is followed by an event, in the next frame.
+  const scroller = view.container.querySelector<HTMLElement>(".bmesh-viewport")!;
+  let top = 0;
+  Object.defineProperty(scroller, "scrollTop", {
+    configurable: true,
+    get: () => top,
+    set(value: number) {
+      if (value === top) return;
+      top = value;
+      clock.scheduleFrame(() => void fireEvent.scroll(scroller));
+    },
+  });
   const run = async (ms: number): Promise<void> => {
     await act(async () => {
       await clock.run(ms);
@@ -427,6 +439,15 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
       fireEvent.scroll(scroller);
     },
   };
+  let isOwed = false;
+  /** Ctrl+A that waited has run once the grid is at rest. */
+  const settleOwed = async (): Promise<void> => {
+    isOwed = false;
+    await rest();
+    const { base, rules, exclude } = api.getSelection();
+    if (base === "all" && rules.size + exclude.size === 0) oracle.reset(true);
+    else failure = "Ctrl+A did nothing";
+  };
   const gestures: Record<string, () => void> = {
     click: () => clickRow(false),
     ctrlClick: () => clickRow(true),
@@ -436,9 +457,9 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
       fireEvent.keyDown(active, { key: "a", ctrlKey: true });
       const { base, rules, exclude } = api.getSelection();
       if (base === "all" && rules.size + exclude.size === 0) oracle.reset(true);
-      // The keyboard does nothing while the focused row is not on display any more.
-      else if (api._displayRows().indexOf(focusedRow() ?? "") !== undefined)
-        throw new Error("Ctrl+A did nothing");
+      // The keyboard does nothing while the focused row is not on display any more. While another key waits
+      // for its cell to be drawn, this one comes after it.
+      else if (api._displayRows().indexOf(focusedRow() ?? "") !== undefined) isOwed = true;
     },
     tickGroup() {
       const groups = api.getSnapshot().rows.filter((r) => r.kind === "group");
@@ -499,6 +520,7 @@ export const viewSoak = async (config: ViewConfig, seed: number, steps: number) 
     }
     if (name === "refresh" && !silent && api.getSnapshot().viewport.scrollTop === 0)
       loose ||= false;
+    if (isOwed) await settleOwed();
     await run(rand() < 0.4 ? 0 : int(300));
     trace.push(
       `${view.clock.t}[${focusedRow() ?? "-"}/${api.getSnapshot().focusedCell?.rowId ?? "-"}]`,

@@ -224,7 +224,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     ]);
     const names: QueryNames = new Map([
       ...summed.map((field) => [field, "aggregations"] as const),
-      ...queryNames(of),
+      ...queryNames(of, ctx.schema()),
     ]);
     return { key: key.value, query: of, names };
   };

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /**
- * Review: faults of the React soak that were there before council v2-budgets r9. T-RV-50 and 51 come from a key
- * that waits for its cell to be drawn (`use-grid-interactions.ts`, `pendingMove`, at most 1 s on the real clock).
+ * The focus while its row is not drawn, or is drawn outside the window. T-KB-29 and 30 are about a key that
+ * waits for its cell to be drawn (`use-grid-interactions.ts`, `pendingMove`, at most 1 s on the real clock).
  */
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
@@ -74,15 +74,15 @@ const leave = async (hasScrollEvents: boolean): Promise<number[]> => {
   return [...out, stops()];
 };
 
-it("T-RV-50 a grid whose key waited for a far row has one tab stop once the wait is over", async () => {
+it("T-KB-29 a grid whose key waited for a far row has one tab stop once the wait is over", async () => {
   expect((await leave(true)).at(-1)).toBe(1);
 });
 
-it("T-RV-50 without scroll events, as in the soak, the wait never ends: the fault is the test's", async () => {
-  expect(await leave(false)).toEqual([0, 0]);
+it("T-KB-29 also while it waits, and when no scroll event ever ends the wait", async () => {
+  expect(await leave(false)).toEqual([1, 1]);
 });
 
-it("T-RV-51 Ctrl+A while a key waits for its cell runs once the cell is there", async () => {
+it("T-KB-30 Ctrl+A while a key waits for its cell runs once the cell is there", async () => {
   const { api, press, run } = await start();
   press("End", { ctrlKey: true }); // the last row, which is not loaded
   press("a", { ctrlKey: true });
@@ -94,7 +94,7 @@ it("T-RV-51 Ctrl+A while a key waits for its cell runs once the cell is there", 
 });
 
 for (const groupBy of [[], ["region"]]) {
-  it(`T-RV-52 the focused row outside the window follows its place when a far block lands (${groupBy.length > 0 ? "grouped" : "flat"})`, async () => {
+  it(`T-KB-31 the focused row outside the window follows its place when a far block lands (${groupBy.length > 0 ? "grouped" : "flat"})`, async () => {
     const { api, container, server, run, rest } = await start(true, groupBy);
     act(() => void api.expandAllGroups());
     await rest();

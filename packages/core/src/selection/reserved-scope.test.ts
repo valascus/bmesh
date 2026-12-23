@@ -1,4 +1,4 @@
-/** Review of council v2-budgets r9, Y2: `search` and `params` of a selection's scope are refused, never widened. */
+/** Council v2-budgets r9, Y2: `search` and `params` of a selection's scope are refused, never widened. */
 import { describe, expect, it } from "vitest";
 import { open } from "../fetch/soak.harness";
 import { querySurface } from "../query/query-surface";
@@ -12,7 +12,7 @@ const search = { text: "x", fields: ["region"], mode: "contains" } as const;
 const all = (scope: QueryScope<Row>): Selection<Row> => Sel.selectAll(Sel.empty<Row>(scope, []));
 const rows = Array.from({ length: 12 }, (_, i) => ({ region: `R${i % 3}` }));
 
-describe("T-RV-40 a reserved scope", () => {
+describe("T-SL-98 a reserved scope", () => {
   for (const [name, scope] of Object.entries({
     search: { search },
     params: { params: { mode: 2 } },

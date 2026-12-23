@@ -43,7 +43,10 @@ export interface LiveControllerDeps<TRow> {
     /** The query is the one on screen; true for none. */
     shows?(of: Omit<Query<TRow>, "range"> | undefined): boolean;
   };
-  readonly fetch: Pick<FetchScheduler<TRow>, "patchRow" | "applyStructural" | "outdateViews"> &
+  readonly fetch: Pick<
+    FetchScheduler<TRow>,
+    "patchRow" | "patchGroup" | "applyStructural" | "outdateViews"
+  > &
     Partial<Pick<FetchScheduler<TRow>, "askedFor" | "cache">>;
   readonly projection: LiveProjection<TRow>;
   /** Rows kept outside the cache (selected ids, the open row): every patch reaches them. */
@@ -94,7 +97,7 @@ export const createLiveController = <TRow>(
   let positionsLost = false;
 
   /** A changed value, in every copy of the row: loaded, in a group, or held on screen by a reset. */
-  const applyValue = (patch: ValuePatch<TRow>): void => {
+  const applyValue = (patch: ValuePatch<TRow>): TRow | undefined => {
     const { rowId } = patch;
     const isCell = patch.kind === "cell-update";
     const before = (isCell ? { [patch.field]: patch.previousValue } : patch.previousRow) as Fields;
@@ -103,12 +106,12 @@ export const createLiveController = <TRow>(
     const held = projection.patchRow(rowId, change);
     const { row = held, awaited } = fetch.patchRow(patch, change);
     if (row === undefined) {
-      if (awaited || query.isGrouped()) return;
+      if (awaited || query.isGrouped()) return undefined;
       ctx.events.diagnostic.emit({
         kind: "patch-dropped-unknown-row",
         details: { rowId, patchKind: patch.kind },
       });
-      return;
+      return undefined;
     }
     const changes = lastChanges.get(rowId) ?? new Map<string, LastChange>();
     lastChanges.set(rowId, changes);
@@ -122,6 +125,7 @@ export const createLiveController = <TRow>(
     // The whole row for a row patch: what it says was there before may not be what is on screen.
     store.notifyRow(rowId, isCell ? patch.field : undefined);
     deps.rowPatched?.(rowId, row);
+    return row;
   };
 
   const applyPatchToCache = (patch: LivePatch<TRow>): void => {
@@ -137,6 +141,7 @@ export const createLiveController = <TRow>(
       return;
     }
     if (patch.kind === "group-update") {
+      fetch.patchGroup(patch);
       if (!deps.updateGroup(patch)) return;
       projection.republish();
       // A group that grew has slots to load; what is loaded is not asked again (D-3).
@@ -146,16 +151,22 @@ export const createLiveController = <TRow>(
     // The group tree and the aggregations are the adapter's (ADR-0003): a live patch that may change them
     // has the view read again. Until that answer, a changed value shows in the rows on screen.
     if (query.isGrouped()) {
-      const reason = ctx.named(patch); // before the row has the new value
-      if (isValue) applyValue(patch);
-      else fetch.outdateViews(); // the flat rows kept for an undone groupBy
+      let reason = ctx.named(patch); // before the row has the new value
+      if (isValue) {
+        const row = applyValue(patch);
+        // It is another row now, and has its place by the id that it had.
+        if (row !== undefined && ctx.getRowId(row) !== patch.rowId) reason ??= "row id";
+      } else fetch.outdateViews(); // the flat rows kept for an undone groupBy
       if (positionsLost) return;
       // The user's own save does not wait for the reads of a stream.
       if (reason) deps.invalidate(reason, "grouped-row-move", !isSaved(patch));
       else ctx.diagnostics.noteSkippedRead();
       return;
     }
-    if (isValue) return applyValue(patch);
+    if (isValue) {
+      applyValue(patch);
+      return;
+    }
 
     // Structural patches.
     const result = fetch.applyStructural(patch);
@@ -196,10 +207,10 @@ export const createLiveController = <TRow>(
         deps.countsStale();
         return;
       }
-      deps.invalidate(
-        reason,
-        reason === "patch-queue-overwhelmed" ? "patch-backpressure" : "adapter",
-      );
+      // Too many patches at once are still patches: a grouped view is read for them once a second.
+      const isFlood = reason === "patch-queue-overwhelmed";
+      const source = isFlood ? "patch-backpressure" : "adapter";
+      deps.invalidate(reason, source, isFlood && query.isGrouped());
     },
     onDiagnostic: (event) => {
       ctx.events.diagnostic.emit(event);

@@ -103,6 +103,7 @@ export interface DeferredLiveDeps<TRow> {
     | "blockCache"
     | "cache"
     | "demand"
+    | "dropPaced"
     | "hasData"
     | "outdateViews"
     | "refresh"

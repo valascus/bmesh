@@ -190,12 +190,13 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     items: readonly unknown[],
     first: number,
     count: number,
+    isOlder = false,
   ): void => {
     const bs = groups.tree().blockSize;
     const slice = items.slice((b - first) * bs, (b - first + 1) * bs);
     if (isLeafScope(scope)) groups.landRows(scope, b, epoch, slice as TRow[], count);
     else {
-      groups.landGroups(scope, b, epoch, slice as GroupRow<TRow>[], count);
+      groups.landGroups(scope, b, epoch, slice as GroupRow<TRow>[], count, isOlder);
       if (!(slice as GroupRow<TRow>[]).some((group) => group.children)) return;
       // Their children came inline, newer than what is on its way for the same groups.
       const landed = groupsIn([{ scope: scopeOf(scope), blockIndex: b }]);
@@ -238,7 +239,16 @@ export const createGroupFetch = <TRow>(deps: GroupFetchDeps<TRow>): GroupFetch =
     for (let i = 0; i < blocks; i += 1) {
       const b = first + i;
       if (i >= flight.count && !tree.request(scope, b, epoch)) continue;
-      landBlock(scope, b, epoch, items, first, count);
+      landBlock(scope, b, epoch, items, first, count, flight.regrouped.size > 0);
+    }
+    // What the server said of a group since is newer than this answer, about its rows and its group row.
+    const landed = blocksOf({ first, count: blocks }).map((blockIndex) => ({
+      scope: flight.scope,
+      blockIndex,
+    }));
+    for (const pathKey of [flight.scope, ...groupsIn(landed)]) {
+      const late = flight.regrouped.get(pathKey);
+      if (late) groups.update(late);
     }
     // A shrink: blocks past the new end hold rows that no longer exist. The first block of an
     // empty list stays: known to be empty, nothing to fetch.

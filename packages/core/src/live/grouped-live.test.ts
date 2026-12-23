@@ -314,11 +314,16 @@ describe("T-LV-94 what does not wait, while a read for live changes does", () =>
     expect(g.log).toEqual([]);
   });
 
-  it("deferred changes that show at once until the mode changes: the read still comes", async () => {
+  it("changes that wait from now on: what the read would have brought waits with them, for the apply", async () => {
     const g = await waiting({ live: deferredLive({ mode: "apply" }) });
     g.grid.setLiveMode("defer");
     await g.clock.run(5_000);
+    expect(g.log).toEqual([]);
+    expect(g.grid.getSnapshot().live).toMatchObject({ stale: true, reason: "marked" });
+    void g.grid.applyPending();
+    await g.clock.run(5_000);
     expect(readsIn(g.log)).toHaveLength(1);
+    expect(g.grid.getSnapshot().live?.stale).toBe(false);
     expect(g.problems()).toEqual([]);
   });
 });

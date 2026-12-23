@@ -261,6 +261,8 @@ export interface FetchScheduler<TRow> extends Resettable {
     source: Extract<LivePatch<TRow>, { kind: "cell-update" | "row-update" }>,
     patch: (row: TRow) => TRow,
   ): PatchedRow<TRow>;
+  /** A `group-update`: a list of groups that was read before it is not right about its group (ADR-0003). */
+  patchGroup(patch: Extract<LivePatch<TRow>, { kind: "group-update" }>): void;
   /** A live insert, delete or move on a flat view; the ranges it left out of date. */
   applyStructural(patch: StructuralPatch<TRow>): {
     readonly invalidatedRangeKeys: readonly string[];

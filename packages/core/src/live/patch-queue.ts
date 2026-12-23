@@ -172,10 +172,21 @@ export const createPatchQueue = <TRow>(opts: CreatePatchQueueOptions<TRow>): Pat
           rowSlots.set(patch.rowId, own.set(patch.field, pushPatch(coalesced)));
           break;
         }
-        case "row-update":
+        case "row-update": {
+          // Like a cell: the last row, with what was there before the first of the changes. A change that
+          // one of them made and the last does not name would be lost otherwise.
+          let { previousRow } = patch;
+          for (const slot of [...(rowSlots.get(patch.rowId)?.values() ?? [])].reverse()) {
+            const own = slots[slot];
+            if (own?.kind === "row-update") previousRow = own.previousRow;
+            else if (own?.kind === "cell-update") {
+              previousRow = { ...previousRow, [own.field]: own.previousValue };
+            }
+          }
           compactRow(patch.rowId);
-          rowSlots.set(patch.rowId, new Map([[undefined, pushPatch(patch)]]));
+          rowSlots.set(patch.rowId, new Map([[undefined, pushPatch({ ...patch, previousRow })]]));
           break;
+        }
         case "row-delete":
           compactRow(patch.rowId);
           pushStructural(patch);

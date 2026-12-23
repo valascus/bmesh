@@ -321,9 +321,13 @@ const predicate = <TRow>(field: string, op: "eq", value: unknown): FilterExpr<TR
   predicate: { field: field as Field<TRow>, op, value },
 });
 
+/** A search without a text and params without a key are none. */
+const hasReserved = <TRow>({ search, params }: QueryScope<TRow>): boolean =>
+  !!search?.text.trim() || Object.keys(params ?? {}).length > 0;
+
 /** Whole groups or a select-all under a search or params: which rows those are cannot be said yet. */
 export const isReserved = <TRow>(s: Selection<TRow>): boolean =>
-  needsMaterialisation(s) && !!(s.scope.search ?? s.scope.params);
+  needsMaterialisation(s) && hasReserved(s.scope);
 
 const facetMode = (policy: SelectionPolicy, facet: SelectionPolicyFacet): SelectionQueryMode =>
   typeof policy.onQueryChange === "string"
@@ -807,17 +811,15 @@ const byId = ([a]: readonly [string, unknown], [b]: readonly [string, unknown]):
  * The same query: under it, a select-all and whole groups are the same rows. Never with a search or params:
  * what they are is not settled.
  */
-export const sameScope = <TRow>(
-  { filter: a, search, params, ...restA }: QueryScope<TRow>,
-  { filter: b, ...restB }: QueryScope<TRow>,
-): boolean => {
-  const [left, right] = [canonicalFilterKey(a), canonicalFilterKey(b)];
+export const sameScope = <TRow>(a: QueryScope<TRow>, b: QueryScope<TRow>): boolean => {
+  const [left, right] = [canonicalFilterKey(a.filter), canonicalFilterKey(b.filter)];
   return (
-    !(search ?? params) &&
+    !hasReserved(a) &&
+    !hasReserved(b) &&
     left.ok &&
     right.ok &&
     left.value === right.value &&
-    canonicalRepr(restA) === canonicalRepr(restB)
+    canonicalRepr(a.computedColumns ?? []) === canonicalRepr(b.computedColumns ?? [])
   );
 };
 

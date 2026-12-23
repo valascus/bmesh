@@ -196,6 +196,8 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
    * `getCellValue`) until the new rows are published.
    */
   const held = new Map<string, RenderRow<TRow>>();
+  /** Where the focused row was at the last publication. */
+  let focusedAt: number | undefined;
   /** The view that the rows on screen belong to. */
   let shownKey: string | undefined;
   let expandedDetail = uniqueStrings(deps.initialExpandedDetail ?? []);
@@ -479,7 +481,12 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
     };
     if (logicalTotalCount !== undefined) next.totalCount = logicalTotalCount;
     else delete (next as { totalCount?: number }).totalCount;
-    return reuseProjection(current, next);
+    const reused = reuseProjection(current, next);
+    // The focused row stays drawn outside the window (INV-12). A far block that lands can move it, and
+    // nothing else on screen changes: whoever draws it has to hear.
+    const before = focusedAt;
+    focusedAt = next.focusedCell && indexOf(next.focusedCell.rowId);
+    return reused === current && before !== focusedAt ? { ...current } : reused;
   };
 
   const project = (current: GridSnapshot<TRow>): GridSnapshot<TRow> => {

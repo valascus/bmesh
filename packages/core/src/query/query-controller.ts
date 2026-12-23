@@ -259,7 +259,10 @@ export const createQueryController = <TRow>(
           surface: state,
           key: key.value,
           // As it was asked: a search that became a filter is still one.
-          names: queryNames({ ...resolved.value.viewQuery, ...resolved.value.own }),
+          names: queryNames(
+            { ...resolved.value.viewQuery, ...resolved.value.own },
+            (target.adapter ?? ctx.adapter()).columns,
+          ),
           ...resolved.value,
         })
       : key;
@@ -530,6 +533,16 @@ export const createQueryController = <TRow>(
     },
   };
 
+  // Sums change no row of a view, nor its place: `totals()` adds some to what it asks for.
+  const isShown = (of: ViewQuery<TRow> | undefined): boolean =>
+    !of ||
+    valueOrThrow(
+      computeKey({ ...of, aggregations: committedState.viewQuery.aggregations ?? [] }),
+    ) === committedState.key;
+  let asked: { readonly of?: unknown; readonly by?: unknown; readonly isShown: boolean } = {
+    isShown: true,
+  };
+
   return {
     api,
     names: () => committedState.names,
@@ -546,12 +559,13 @@ export const createQueryController = <TRow>(
     change,
     flush: () => void commit(),
     hasPending: () => desiredState !== committedState,
-    // Sums change no row of a view, nor its place: `totals()` adds some to what it asks for.
-    shows: (of) =>
-      !of ||
-      valueOrThrow(
-        computeKey({ ...of, aggregations: committedState.viewQuery.aggregations ?? [] }),
-      ) === committedState.key,
+    shows(of) {
+      // An adapter names the same query with each push: its key is made once.
+      if (of !== asked.of || asked.by !== committedState) {
+        asked = { of, by: committedState, isShown: isShown(of) };
+      }
+      return asked.isShown;
+    },
     assign,
     emitColumnFilterWarnings,
     emitInitialWarnings() {

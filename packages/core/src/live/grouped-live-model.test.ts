@@ -1,9 +1,9 @@
 /**
- * Review of the rule for live changes in grouped views (ADR-0003): an independent model of a server, whose
+ * Live changes in grouped views (ADR-0003): an independent model of a server, whose
  * answers come in any order and whose patches come late. Once everything has landed the rows with all their
  * values, the group rows, their counts and sums and the counts of the selection are those of the server.
  *
- * `REVIEW_SEEDS=1-3000` runs more, `REVIEW_TRACE=1` prints the steps of a seed that fails.
+ * `GROUPED_LIVE_SEEDS=1-3000` runs more, `GROUPED_LIVE_TRACE=1` prints the steps of a seed that fails.
  */
 import { describe, expect, it } from "vitest";
 import type { Adapter, GetRowsResponse, GetRowsResult } from "../adapter/adapter";
@@ -242,7 +242,7 @@ const truth = (host: Host, grid: GridApi<Row>): string[] => {
     }
     return groupsOf(rows, fields, path).flatMap((g) => {
       const isOpen = state.expandedGroups.includes(g.id);
-      const own = `${g.id} ${g.members.length} ${JSON.stringify({ ...(sums && { total: g.sum }), ...(process.env["REVIEW_TOTALS"] && { n: g.sum }) })}`;
+      const own = `${g.id} ${g.members.length} ${JSON.stringify({ ...(sums && { total: g.sum }), ...(process.env["GROUPED_LIVE_TOTALS"] && { n: g.sum }) })}`;
       return isOpen ? [`${own} open`, ...walk(g.at)] : [own];
     });
   };
@@ -275,8 +275,8 @@ const wrong = (host: Host, grid: GridApi<Row>): string[] => {
 
 const mount = (host: Host, clock: Clock, rand: () => number, groupBy: readonly string[]) =>
   createGrid<Row>({
-    ...(process.env["REVIEW_DEFER"] ? { live: deferredLive({ mode: "apply" }) } : {}),
-    ...(process.env["REVIEW_TOTALS"] ? { totals: totals({ columns: ["n"] }) } : {}),
+    ...(process.env["GROUPED_LIVE_DEFER"] ? { live: deferredLive({ mode: "apply" }) } : {}),
+    ...(process.env["GROUPED_LIVE_TOTALS"] ? { totals: totals({ columns: ["n"] }) } : {}),
     adapter: host.adapter(rand() < 0.6),
     getRowId: (r) => r.id,
     scheduler: clock,
@@ -297,7 +297,7 @@ const mount = (host: Host, clock: Clock, rand: () => number, groupBy: readonly s
     blockCache: { blockSize: 4, maxBlocks: rand() < 0.3 ? 8 : 100 },
   });
 
-/** Two changes of a row that is not loaded, in one frame: T-RV-1 has them; here they are left out. */
+/** Two changes of a row that is not loaded, in one frame: T-LV-98 has them; here they are left out. */
 const isKnown = (host: Host, id: string): boolean =>
   host.outbox.some((patches) => patches.some((p) => "rowId" in p && p.rowId === id));
 
@@ -382,7 +382,7 @@ const play = async (seed: number): Promise<string[]> => {
       does("scroll", () => grid.setViewport({ scrollTop: int(20) * ROW }));
     } else if (dice < 0.79) {
       does("select all", () => grid.selectAllMatching());
-    } else if (process.env["REVIEW_DEFER"] && dice >= 0.93) {
+    } else if (process.env["GROUPED_LIVE_DEFER"] && dice >= 0.93) {
       const mode = rand() < 0.5 ? "defer" : "apply";
       if (dice < 0.97) does(mode, () => grid.setLiveMode(mode));
       else does("apply pending", () => void grid.applyPending());
@@ -430,7 +430,7 @@ const play = async (seed: number): Promise<string[]> => {
     }
   };
   await settle();
-  if (process.env["REVIEW_DEFER"]) {
+  if (process.env["GROUPED_LIVE_DEFER"]) {
     for (const grid of grids) {
       grid.setLiveMode("apply");
       void grid.applyPending();
@@ -459,7 +459,7 @@ const play = async (seed: number): Promise<string[]> => {
     }
   }
   for (const grid of grids) grid.destroy();
-  if (out.length > 0 && process.env["REVIEW_TRACE"]) {
+  if (out.length > 0 && process.env["GROUPED_LIVE_TRACE"]) {
     const asked = host.log.map(
       (l) => `${l.at} ask ${l.isList ? "list" : "rows"} ${JSON.stringify(l.reason)}`,
     );
@@ -469,8 +469,8 @@ const play = async (seed: number): Promise<string[]> => {
   return out;
 };
 
-describe("T-RV-10 whatever comes in which order, the grid ends with what the server has", () => {
-  const [from, to] = (process.env["REVIEW_SEEDS"] ?? "1-150").split("-").map(Number) as [
+describe("T-LV-104 whatever comes in which order, the grid ends with what the server has", () => {
+  const [from, to] = (process.env["GROUPED_LIVE_SEEDS"] ?? "1-150").split("-").map(Number) as [
     number,
     number,
   ];

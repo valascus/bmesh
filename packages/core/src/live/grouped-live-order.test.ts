@@ -1,5 +1,5 @@
 /**
- * Review of the rule for live changes in grouped views (ADR-0003, council v2-budgets r9 Y1): what is on
+ * Live changes in grouped views (ADR-0003) in an order that nobody would choose: what is on
  * screen once everything has landed is what the server has, whatever came in which order.
  */
 import { describe, expect, it } from "vitest";
@@ -56,8 +56,7 @@ const counts = (g: Grid) =>
       r.kind === "group" ? [`${String(r.group.key)}:${r.group.rowCount}`] : [],
     );
 
-describe("T-RV-1 two changes of one row in one frame, for a row that is not loaded", () => {
-  // The queue keeps the last `row-update` of a row, with its own `previousRow`: the first change is gone.
+describe("T-LV-98 two changes of one row in one frame, for a row that is not loaded", () => {
   it("control: one change of the group is read", async () => {
     const g = await opened(0);
     g.server.emit([rowUpdate(g, "r0", { region: "R1" })]);
@@ -94,7 +93,7 @@ class EarlyClock extends Clock {
   };
 }
 
-describe("T-RV-2 the timer of the last read", () => {
+describe("T-LV-99 the timer of the last read", () => {
   it("a timer that fires 0.5 ms early does not lose the last read", async () => {
     const early = new EarlyClock();
     const g = await opened(2);
@@ -195,7 +194,7 @@ const emptyState = {
   selection: { kind: "explicit", rowIds: [] },
 };
 
-describe("T-RV-3 a `group-update` and an older answer for the groups", () => {
+describe("T-LV-100 a `group-update` and an older answer for the groups", () => {
   // The adapter does what ADR-0003 asks: a value that no field explains, and the group row with it.
   const pathKey = encodePathKey([{ field: "region", value: "R0" }]);
   for (const answer of ["before", "after"] as const) {
@@ -216,7 +215,7 @@ describe("T-RV-3 a `group-update` and an older answer for the groups", () => {
   }
 });
 
-describe("T-RV-3b a value and the `group-update` for it, while an older list is on its way", () => {
+describe("T-LV-101 a value and the `group-update` for it, while an older list is on its way", () => {
   it("the group row keeps what the server said", async () => {
     const g = await opened(1);
     g.net.ms = 200;
@@ -241,7 +240,7 @@ describe("T-RV-3b a value and the `group-update` for it, while an older list is 
   });
 });
 
-describe("T-RV-4 a flood that overflows the patch queue", () => {
+describe("T-LV-102 a flood that overflows the patch queue", () => {
   it("reads at most once a second as well", async () => {
     const g = await opened(1, { patchQueue: { maxQueueSize: 100 } });
     g.net.ms = 20;
@@ -259,7 +258,7 @@ describe("T-RV-4 a flood that overflows the patch queue", () => {
   });
 });
 
-describe("T-RV-5 a read that fails in the stream", () => {
+describe("T-LV-113 a read that fails in the stream", () => {
   it("the last read comes after the last change, also when the one before it failed", async () => {
     const g = await opened(1);
     g.server.emit([cellUpdate(g, "r0", "region", "R1")]);
@@ -276,7 +275,7 @@ describe("T-RV-5 a read that fails in the stream", () => {
   });
 });
 
-describe("T-RV-6 the edge of the second", () => {
+describe("T-LV-114 the edge of the second", () => {
   for (const at of [1_000, 1_003, 1_004, 1_005, 1_019, 1_020, 1_021, 1_036]) {
     it(`a change ${at} ms after the first one is on screen`, async () => {
       const g = await opened(1);
@@ -292,7 +291,7 @@ describe("T-RV-6 the edge of the second", () => {
   }
 });
 
-describe("T-RV-7 a row that is patched on every frame while an answer takes minutes", () => {
+describe("T-LV-103 a row that is patched on every frame while an answer takes minutes", () => {
   it("the answer lands", async () => {
     const g = await opened(1);
     g.net.ms = 200_000;
@@ -314,7 +313,7 @@ const insert = (g: Grid, id: string, region: string): LivePatch<Item> => {
   return { kind: "row-insert", rowId: id, row, index: g.server.rows.length - 1 };
 };
 
-describe("T-RV-11 the counts of a selection", () => {
+describe("T-SL-97 the counts of a selection", () => {
   it("are exact again once an insert and its `group-update` were read", async () => {
     const g = await opened(1, { selection: scopedSelection() });
     g.grid.selectAllMatching();
@@ -339,7 +338,7 @@ describe("T-RV-11 the counts of a selection", () => {
   });
 });
 
-describe("T-RV-12 a stream of ten minutes", () => {
+describe("T-LV-105 a stream of ten minutes", () => {
   it("a value that is named: one read a second, and the last one after it", async () => {
     const g = await opened(1);
     g.net.ms = 60;
@@ -373,7 +372,7 @@ describe("T-RV-12 a stream of ten minutes", () => {
   }, 60_000);
 });
 
-describe("T-RV-13 a save in the middle of a stream", () => {
+describe("T-LV-106 a save in the middle of a stream", () => {
   it("is read at once, and the stream keeps its second", async () => {
     const g = await opened(1);
     g.net.ms = 20;
@@ -396,7 +395,7 @@ describe("T-RV-13 a save in the middle of a stream", () => {
   });
 });
 
-describe("T-RV-14 what else reads the groups, during a stream", () => {
+describe("T-LV-107 what else reads the groups, during a stream", () => {
   it("the open row follows its row, and is said to be gone once it is", async () => {
     const g = await opened(1, { openRow: trackOpenRow() } as never);
     const row = interactionOf(g.grid);
@@ -512,7 +511,7 @@ const onTab = async () => {
   return { g, tab, grid, both, shown };
 };
 
-describe("T-RV-15 a tab that is hidden, and a clock that jumps", () => {
+describe("T-LV-108 a tab that is hidden, and a clock that jumps", () => {
   it("a minute of changes in a hidden tab: right after it shows, with a few reads", async () => {
     const { g, tab, both, shown } = await onTab();
     g.server.emit([cellUpdate(g, "r0", "region", "R1")]);
@@ -549,7 +548,7 @@ describe("T-RV-15 a tab that is hidden, and a clock that jumps", () => {
   }, 30_000);
 });
 
-describe("T-RV-16 a `previousRow` that is missing or wrong, for a row that is not loaded", () => {
+describe("T-LV-109 a `previousRow` that is missing or wrong, for a row that is not loaded", () => {
   it("missing: the groups are read", async () => {
     const g = await opened(0);
     const { row } = write(g, "r0", { region: "R1" });
@@ -559,7 +558,7 @@ describe("T-RV-16 a `previousRow` that is missing or wrong, for a row that is no
   });
 });
 
-describe("T-RV-17 destroy and start again", () => {
+describe("T-LV-110 destroy and start again", () => {
   it("nothing is asked, and nothing is thrown, after a destroy during the wait", async () => {
     const g = await opened(1);
     g.server.emit([cellUpdate(g, "r0", "region", "R1")]);
@@ -587,7 +586,7 @@ describe("T-RV-17 destroy and start again", () => {
   });
 });
 
-describe("T-RV-18 smaller ones", () => {
+describe("T-LV-111 smaller ones", () => {
   it("after another query the first change is read at once, as after a stop", async () => {
     const g = await opened(1);
     g.server.emit([cellUpdate(g, "r0", "region", "R1")]);
