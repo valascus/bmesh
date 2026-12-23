@@ -381,6 +381,7 @@ export type {
   Patch,
   PatchChangeDirection,
   PatchObserver,
+  PatchOrigin,
 } from "./live/patch";
 export type {
   CellRef,

@@ -184,8 +184,26 @@ has no live patches, and never while an editor is open.
 a row, whichever field it was, because it cannot tell which counts and totals change. One save therefore
 costs one request for the list of groups and one for each open group on screen, and with it the row goes to
 its place; the next editor stays open and goes along. A server that also sends the writer's own change as a
-live patch costs these requests a second time. For a field that the grouping, the sort,
+live patch costs nothing more: the session does not pass on an echo that says nothing new. For a field that the grouping, the sort,
 the filter and the totals do not use, nothing moves on screen.
+
+### While live changes wait
+
+With [`deferredLive()`](../live-updates/) the changes of others wait until the user applies them. What the
+user saves does not:
+
+- The saved value shows at once. An older change of that cell that waited is over; one that comes later
+  waits, and goes over the saved value with the apply. When the order is not known, the cell says "Checking
+  what the server has" and its row is read.
+- That row can then be newer than the list around it: a value that nothing had told yet shows at once, and
+  what waits goes on waiting.
+- An open editor starts from the value in the list. When a newer one waits, it says "Changed by someone else:
+  now …". A delete, a move or a lock of its row takes effect when the user applies: the editor goes along
+  with a move, and becomes an unsent draft when its row goes or is locked.
+- With `hold` the saved row stays until the apply, which puts it where the server has it. In a grouped view
+  it stays in its group until then.
+- Nothing that editing does applies what waits. When a doubt cannot be cleared, because the row is gone from
+  the server, the list is marked as out of date.
 
 ### Without React
 

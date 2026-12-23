@@ -86,6 +86,8 @@ fails, the list stays stale and the changes still wait. Rows that were deleted l
 - After an invalidate, such an answer, or a structural change in a grouped view, the grid cannot tell
   where rows belong. Loaded rows stay. Scrolling past them reads the rows on screen again as a newer
   list, and the list stays stale until you apply.
+- A cell that the user saves shows its new value at once, and its echo is not counted: see
+  [editing](../editing/#while-live-changes-wait). An adapter does not send `origin` (a `PatchOrigin`) itself.
 - More than `maxPending` changes (5,000) become one invalidate. The list still continues where it was.
 
 - The pages of one refresh land together. If one fails, the rows on screen stay, blank rows show the
