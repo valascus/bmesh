@@ -7,6 +7,7 @@ import {
   dialog,
   forget,
   header,
+  inDialog,
   items,
   open,
   openLayout,
@@ -216,7 +217,7 @@ test("T-PX-13 R-PRO-13: an act says why it cannot run, and runs on what is selec
 
   await cell(page, pair[0]!.id, SELECTION).click();
   await undo.click();
-  await expect(toast(page)).toHaveText("1 items unmatched");
+  await expect(toast(page)).toHaveText("1 item unmatched");
   await expect(cell(page, pair[0]!.id, "status")).toHaveText("Outstanding");
 });
 
@@ -327,8 +328,27 @@ test("T-PX-29 R-PRO-29: the bulk bar joins the selections of the lists on the sc
   expect((await asked(page)).filter((r) => r.startsWith("page/"))).toEqual(["page/match/ids"]);
   await expect(cell(page, bank.id, "status", "bank")).toHaveText("Matched");
   await expect(cell(page, ledger.id, "status", "ledger")).toHaveText("Matched");
+});
 
-  // Everything of one side and one item of the other: one act for both.
-  await search(page, "", "bank");
-  await expect.poll(() => rows(page, "bank").count()).toBeGreaterThan(5);
+test("T-PX-29 R-PRO-29: all of one side and one of the other are one act, by their ids", async ({
+  page,
+}) => {
+  await open(page);
+  await openLayout(page, "Split");
+  const cases = (await items(page)).filter((i) => i.status === "case");
+  const bank = cases.filter((i) => i.side === "Bank");
+  const [ledger, ...left] = cases.filter((i) => i.side === "Ledger");
+  await inDialog(page, /^Status/, (d) => d.getByLabel("Outstanding, case").check(), "bank");
+  await search(page, ledger!.reference, "ledger");
+  await expect(rows(page, "ledger")).toHaveCount(1);
+  await header(page, SELECTION, "bank").click();
+  await cell(page, ledger!.id, SELECTION, "ledger").click();
+  await expect(count(page)).toHaveText(`${bank.length + 1} items selected`);
+  await forget(page);
+  await bulkBar(page).getByRole("button", { name: "Match", exact: true }).click();
+  await expect(toast(page)).toHaveText(`${bank.length + 1} items matched`);
+  expect(await asked(page)).toContain("page/match/ids");
+  // Nobody else's items.
+  const still = (await items(page)).filter((i) => i.status === "case").map((i) => i.id);
+  expect(still.sort()).toEqual(left.map((i) => i.id).sort());
 });

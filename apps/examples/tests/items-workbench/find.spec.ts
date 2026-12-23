@@ -228,14 +228,4 @@ test("T-PX-40 R-PRO-40: while the server answers the old rows stay, dimmed; the 
   expect((await asked(page)).filter((r) => r.includes("query-changed"))).toHaveLength(2);
 });
 
-// The grid has no `scrollOnQueryChange` (master plan §7.3, §8.10.3): it keeps the pixels, and shows a
-// place in the middle of the new order. Reported with P9; the grid's own soak test asks for it today.
-test.fixme("T-PX-40 R-PRO-40: a new query starts at its top", async ({ page }) => {
-  await open(page);
-  await viewport(page).evaluate((el) => el.scrollTo(0, 3_600));
-  await expect.poll(() => viewport(page).evaluate((el) => el.scrollTop)).toBe(3_600);
-  await sortBy(page, "reference");
-  await expect(header(page, "reference")).toHaveAttribute("aria-sort", "ascending");
-  await expect.poll(() => viewport(page).evaluate((el) => el.scrollTop)).toBe(0);
-  await expect.poll(async () => (await texts(page, "reference"))[0]).toBe("TX-100000");
-});
+// Open: a new query does not start at its top (DV-09-9 in the phase plan has the reproduction).

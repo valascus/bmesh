@@ -110,7 +110,7 @@ test("T-PX-21 R-PRO-21: row heights, bands and lines hold for all lists, and ask
   });
   const colors = () =>
     rows(page).evaluateAll(
-      (all) => [...new Set(all.slice(0, 4).map((r) => getComputedStyle(r).backgroundColor))].length,
+      (all) => new Set(all.slice(0, 4).map((r) => getComputedStyle(r).backgroundColor)).size,
     );
   await expect.poll(colors).toBe(2);
   await expect(root).toHaveAttribute("data-look-lines", "all");

@@ -199,7 +199,8 @@ const Selected = ({
       // The user's own change waits for no banner.
       await Promise.all([...opened].map((pane) => apis[pane].applyPending()));
       clearSelection();
-      notify(`${result.value.toLocaleString("en-GB")} items ${kind}d`);
+      const items = result.value === 1 ? "item" : "items";
+      notify(`${result.value.toLocaleString("en-GB")} ${items} ${kind}d`);
     }
     setPending(undefined);
   };

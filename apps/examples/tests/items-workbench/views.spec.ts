@@ -105,7 +105,6 @@ test("T-PX-37 R-PRO-37: the page goes into a text and comes back from it", async
   await open(page);
   await openLayout(page, "Split");
   await page.getByRole("checkbox", { name: "Link tables" }).check();
-  await sortBy(page, "amount", { pane: "bank" }).catch(() => undefined);
   await sortBy(page, "status", { pane: "bank" });
   await choose(page, "Description", "Pin start", "bank");
   await inDialog(page, /^Status/, (d) => d.getByLabel("Exempted").check(), "ledger");

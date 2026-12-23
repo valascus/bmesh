@@ -14,7 +14,6 @@ import {
   toast,
   toolbar,
   viewport,
-  type TestItem,
 } from "./page";
 
 const STATUS: Record<string, string> = {
@@ -47,7 +46,6 @@ test("T-PX-43 R-PRO-43: every matching item, the visible columns, and the values
   await inDialog(page, /^Status/, (d) => d.getByLabel("Outstanding", { exact: true }).check());
   await sortBy(page, "reference");
   await settle(page);
-  // A split item is open: its lines are not in the file.
   const wanted = (await items(page))
     .filter((i) => i.status === "outstanding")
     .sort((a, b) => a.reference.localeCompare(b.reference) || (a.id < b.id ? -1 : 1));
@@ -110,5 +108,3 @@ test("T-PX-43 R-PRO-43: says so when the browser keeps the clipboard shut", asyn
   await exportView(page);
   await expect(toast(page)).toHaveText("Copy was blocked by the browser");
 });
-
-export type { TestItem };
