@@ -98,6 +98,32 @@ describe("the numbers of a quiet run", () => {
     expect(merged["scroll-trace.json"]).toMatchObject({ overFloor: { p50: 1.6 } });
   });
 
+  it("takes the largest round of a count that may not happen, and says that the limit is missed", () => {
+    const scroll = (forcedLayouts: number, longTasks: number, p50: number): RoundFiles => ({
+      "scroll-trace.json": { grid: { p50 }, floor: { p50: 1 }, forcedLayouts, cpuMs: 10 * p50 },
+      "browser-bmesh.json": { scroll: { "vertical 1 row/frame": { longTasks, p50 } } },
+    });
+    // One round of five is bad, and it is not the first.
+    const rounds = [1, 2, 3, 4, 5].map((n) => scroll(n === 4 ? 1 / 120 : 0, n === 2 ? 1 : 0, n));
+    const merged = mergeRounds(rounds);
+    expect(merged["scroll-trace.json"]).toMatchObject({
+      forcedLayouts: 1 / 120,
+      overFloor: { p50: 3 },
+      cpuMs: 30,
+    });
+    expect(merged["browser-bmesh.json"]).toMatchObject({
+      scroll: { "vertical 1 row/frame": { longTasks: 1, p50: 3 } },
+    });
+    const { failures } = judge({
+      "PF-SCROLL": {
+        status: "measured",
+        values: { forcedLayouts: merged["scroll-trace.json"]!.forcedLayouts as number },
+        source: "test",
+      },
+    });
+    expect(failures.filter((text) => /^PF-SCROLL.*forcedLayouts/.test(text))).toHaveLength(1);
+  });
+
   it("does not lose a number because the first round has none", () => {
     const failed = { "browser-bmesh.json": { mountMs: { "flat 100k": { error: "timeout" } } } };
     const good = { "browser-bmesh.json": { mountMs: { "flat 100k": 90 } } };
