@@ -32,7 +32,7 @@ import "../styles";
 import "@bmesh/themes/finance.css";
 import "./items-workbench.css";
 import { BulkBar } from "./bulk-bar";
-import { defaultViewOf, overlaysOf } from "./columns";
+import { DEFAULTS, overlaysOf } from "./columns";
 import { getItemId, PANES, type Item, type PaneKind } from "./data";
 import { createDrafts, useEditing, type Editing } from "./editing";
 import { DEFAULT_LOOK, DENSITIES, setLook, useLook } from "./look";
@@ -81,16 +81,6 @@ const interaction = {
   isRowLocked: (item: Item) => item.locked,
 };
 
-const DEFAULT_PAGE: PageView = {
-  shell: { layout: "standard", linked: false },
-  look: DEFAULT_LOOK,
-  views: {
-    standard: defaultViewOf("standard"),
-    bank: defaultViewOf("bank"),
-    ledger: defaultViewOf("ledger"),
-  },
-};
-
 /** One list of the page: every option of the grid that the page needs. */
 const useItemsGrid = ({
   pane,
@@ -123,7 +113,7 @@ const useItemsGrid = ({
   const [options] = useState(() => ({
     columns: overlaysOf(actions),
     querySurface: querySurface<Item>(),
-    viewState: viewState({ initial: initial ?? defaultViewOf(pane) }),
+    viewState: viewState({ initial, defaults: DEFAULTS }),
     live: deferredLive(),
     totals: totals({ columns: ["amount"], by: "currency" }),
     childRows: childRows(),
@@ -384,7 +374,16 @@ export const ItemsWorkbenchExample = ({
     setApplied(undefined);
   }, [applied, shell, look, standard, bank, ledger]);
 
-  const baseline = book.baseline ?? DEFAULT_PAGE;
+  const defaultPage: PageView = {
+    shell: { layout: "standard", linked: false },
+    look: DEFAULT_LOOK,
+    views: {
+      standard: standard.getDefaultViewState(),
+      bank: bank.getDefaultViewState(),
+      ledger: ledger.getDefaultViewState(),
+    },
+  };
+  const baseline = book.baseline ?? defaultPage;
   const isDirty =
     // The default view has no layout of its own: another one shows other lists, and changes none.
     (book.name !== DEFAULT_VIEW && baseline.shell.layout !== shell.layout) ||
@@ -493,7 +492,7 @@ export const ItemsWorkbenchExample = ({
             book={book}
             isDirty={isDirty}
             canSave={text !== undefined}
-            onDefault={() => applyView(DEFAULT_PAGE, DEFAULT_VIEW)}
+            onDefault={() => applyView(defaultPage, DEFAULT_VIEW)}
             onApply={(name) => {
               const saved = book.saved.find((candidate) => candidate.name === name);
               const read = saved && fromShareString(saved.text);

@@ -1,4 +1,4 @@
-import { formatMoney, type ColumnDef, type RowAction, type ViewState } from "@bmesh/core";
+import { formatMoney, type ColumnDef, type RowAction, type ViewDefaults } from "@bmesh/core";
 import { selectionColumn, type ReactColumnOverlay } from "@bmesh/react";
 import { StatusCell, type StatusValues } from "@bmesh/finance";
 import type { Item, ItemStatus, PaneKind } from "./data";
@@ -189,26 +189,10 @@ const SCHEMA: Record<PaneKind, readonly Column[]> = {
 export const schemaOf = (pane: PaneKind): readonly Column[] => SCHEMA[pane];
 /** Both sides have it, so linked tables share it. */
 export const isShared = (columnId: string): boolean => common.some(({ id }) => id === columnId);
-/** The columns that a new list hides: "Reset columns" goes back to them. */
-export const hiddenAtFirst = (pane: PaneKind): readonly string[] =>
-  SCHEMA[pane].filter(({ hidden }) => hidden).map(({ id }) => id);
-
-/**
- * The view that a new list has: the newest first. It is the page's, not the grid's: the default of the
- * grid (`getDefaultViewState`) shows every column and has no sort.
- */
-export const defaultViewOf = (pane: PaneKind): ViewState => ({
-  version: 1,
-  columns: {
-    order: SCHEMA[pane].map(({ id }) => id),
-    widths: {},
-    hidden: hiddenAtFirst(pane),
-    pinned: {},
-  },
+/** What a new list has besides its columns: the newest first. "Default view" and Reset go back to it. */
+export const DEFAULTS: ViewDefaults = {
   sort: [{ columnId: "transactionDate", direction: "desc" }],
-  groupBy: [],
-  filters: {},
-});
+};
 
 /** `formatValue` is not asked for a value that is missing; a cell renderer is. */
 const dash = ({ value }: { value: unknown }): string => (value == null ? "–" : String(value));

@@ -132,6 +132,12 @@ test("T-PX-36 R-PRO-36: a set, a range, days and a text, each with its chip", as
   await dialog(page).getByLabel("Outstanding, case").check();
   await page.keyboard.press("Escape");
   await expect(chips(page)).toHaveText([/^Status: Outstanding, Outstanding, case/]);
+  // The header says it too, and shows it without a pointer.
+  const menu = header(page, "status").getByRole("button", {
+    name: "Column menu: Status, filtered",
+  });
+  await expect(menu).toBeVisible();
+  await expect(menu.locator("..")).toHaveCSS("opacity", "1");
   let left = all.filter((i) => ["outstanding", "case"].includes(i.status));
   await expect(total(page)).toContainText(count(left.length));
 
@@ -154,10 +160,11 @@ test("T-PX-36 R-PRO-36: a set, a range, days and a text, each with its chip", as
 
   // A column that is hidden filters too, and shows its chip.
   await addFilter(page, "Counterparty");
-  await dialog(page).getByLabel("Counterparty contains").fill("a");
+  await dialog(page).getByLabel("Counterparty contains").fill("OSPREY");
   await page.keyboard.press("Escape");
-  left = left.filter((i) => i.counterparty?.includes("a"));
-  await expect(chips(page).nth(3)).toHaveText(/^Counterparty contains “a”/);
+  left = left.filter((i) => i.counterparty?.includes("Osprey"));
+  expect(left.length).toBeGreaterThan(0);
+  await expect(chips(page).nth(3)).toHaveText(/^Counterparty contains “OSPREY”/);
   await expect(total(page)).toContainText(count(left.length));
 
   await page.getByRole("button", { name: "Clear filter on Amount" }).click();

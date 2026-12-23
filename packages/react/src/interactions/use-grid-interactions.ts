@@ -240,17 +240,13 @@ export const createGridInteractions = <TRow>(
     rowIds: () => getNavigableRowIds(api.getSnapshot()),
     columnIds: () => getVisibleColumnIds(api.getSnapshot()),
     windowStart: () => api.getSnapshot().rowsStartIndex,
-    inView(rowId) {
+    firstInView() {
       const snapshot = api.getSnapshot();
       const { rows, rowsStartOffset = 0, renderRowMetrics: metrics, viewport } = snapshot;
       const ids = getNavigableRowIds(snapshot);
-      const seen = rows.flatMap((row, i) => {
-        const top = rowsStartOffset + (metrics?.offsets[i] ?? 0) - viewport.scrollTop;
-        const isSeen = top >= 0 && top + viewport.rowHeight <= viewport.containerHeight;
-        return isSeen && ids.includes(row.rowId) ? [row.rowId] : [];
-      });
-      if (seen.includes(rowId)) return rowId;
-      return seen.at(ids.indexOf(rowId) > ids.indexOf(seen[0]!) ? -1 : 0) ?? rowId;
+      const isSeen = (top = 0): boolean => rowsStartOffset + top >= viewport.scrollTop;
+      return rows.find(({ rowId }, i) => isSeen(metrics?.offsets[i]) && ids.includes(rowId!))
+        ?.rowId;
     },
     onCellFocus: recordFocus,
     collapsedInto(rowId) {

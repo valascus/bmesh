@@ -20,7 +20,7 @@ import {
   type GridEmptyRenderContext,
   type GridErrorRenderContext,
 } from "@bmesh/react";
-import { hiddenAtFirst, isShared, STATUS, STATUSES } from "./columns";
+import { isShared, STATUS, STATUSES } from "./columns";
 import { Customise } from "./customise";
 import type { Item, PaneKind } from "./data";
 import { EditingOverlay, NewItems, type Editing } from "./editing";
@@ -97,11 +97,7 @@ const PaneToolbar = ({
       <span className="iw-spacer" />
       <BMeshToolbarSearch api={api} model={model} />
       <Customise api={api} />
-      <BMeshColumnChooser
-        api={api}
-        defaults={{ hidden: hiddenAtFirst(pane) }}
-        {...(isLinked ? { isLinked: isShared } : {})}
-      />
+      <BMeshColumnChooser api={api} {...(isLinked ? { isLinked: isShared } : {})} />
       <button
         type="button"
         disabled={model.exporting.isPending}

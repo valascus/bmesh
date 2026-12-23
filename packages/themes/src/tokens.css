@@ -152,7 +152,7 @@
 
 :where(.bmesh-header-cell:hover) :where(.bmesh-header-cell-controls),
 :where(.bmesh-header-cell:focus-within) :where(.bmesh-header-cell-controls),
-:where(.bmesh-header-cell-controls):has([data-popup-open]) {
+:where(.bmesh-header-cell-controls):has([data-popup-open], [data-bmesh-filtered]) {
   position: static;
   opacity: 1;
 }
@@ -207,6 +207,11 @@
   transition:
     background-color 120ms ease,
     color 120ms ease;
+}
+
+/* A filter is on this column (R-PRO-36). */
+:where([data-bmesh-column-menu-trigger][data-bmesh-filtered]) {
+  color: var(--bmesh-color-accent);
 }
 
 :where([data-bmesh-column-menu-trigger])::after {

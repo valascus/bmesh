@@ -1,15 +1,18 @@
 import { useGridMessages, type SelectionBannerContext } from "@bmesh/react";
 import { countMessage } from "./count-message";
+import { useFocusToGrid } from "./focus-grid";
 
 export interface BMeshSelectAllBannerProps {
   context: SelectionBannerContext;
 }
 
+/** The offer to select every matching row. When it goes away with the focus in it, the grid gets the focus. */
 export const BMeshSelectAllBanner = ({ context }: BMeshSelectAllBannerProps) => {
   const format = useGridMessages();
+  const ref = useFocusToGrid(context.api);
   if (!context.visible) return null;
   return (
-    <div className="bmesh-select-all-banner" role="status" aria-live="polite">
+    <div ref={ref} className="bmesh-select-all-banner" role="status" aria-live="polite">
       <span className="bmesh-select-all-banner-summary">
         {context.isAllMatching
           ? format("bmesh.bulk.allMatching")

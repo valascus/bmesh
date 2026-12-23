@@ -327,7 +327,7 @@ for (const theme of ["Light", "Dark"] as const) {
   test(`T-PX-50 R-NFR-02: axe finds nothing in the ${theme.toLowerCase()} theme`, async ({
     page,
   }) => {
-    test.slow(); // five analyses
+    test.slow(); // seven analyses
     await open(page);
     await page.getByLabel("Theme").selectOption({ label: theme });
     const check = async (state: string): Promise<void> => {
@@ -343,6 +343,11 @@ for (const theme of ["Light", "Dark"] as const) {
     };
     await check("list");
     await cell(page, await idAt(page, 1), "description").click();
+    await page.keyboard.press("F2");
+    await expect(page.getByRole("textbox", { name: /^Description of / })).toBeFocused();
+    await check("an open editor");
+    await page.keyboard.press("Escape");
+    await cell(page, await idAt(page, 1), "description").click();
     await cell(page, await idAt(page, 2), SELECTION).click();
     await page.getByRole("button", { name: "Somebody matches items" }).click();
     await expect(page.locator(".iw-banner")).toBeVisible();
@@ -356,6 +361,14 @@ for (const theme of ["Light", "Dark"] as const) {
     );
     await openLayout(page, "Split");
     await check("two lists");
+    await toolbar(page, "bank").getByRole("button", { name: "New item" }).click();
+    await expect(page.getByRole("region", { name: "New bank items" })).toBeVisible();
+    await check("new items");
+    await page.keyboard.press("Tab");
+    await page
+      .getByRole("region", { name: "New bank items" })
+      .getByRole("button", { name: "Discard" })
+      .click();
     await page.getByRole("button", { name: "Share view" }).click();
     await expect(dialog(page)).toBeVisible();
     await check("share dialog");

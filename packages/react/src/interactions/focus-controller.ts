@@ -63,8 +63,8 @@ export interface FocusControllerDeps {
   readonly loading?: () => boolean;
   /** Which rows are drawn: the index of the first one. */
   readonly windowStart?: () => number;
-  /** The row, or the nearest one that can be seen. */
-  readonly inView?: (rowId: string) => string;
+  /** The first row that can be seen. */
+  readonly firstInView?: () => string | undefined;
   /** Moves to a cell that is not drawn yet. */
   readonly goTo?: (rowId: string, columnId: string) => void;
 }
@@ -267,10 +267,10 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     if (current?.kind === "cell" && deps.loading?.()) return undefined;
     const rowId = rowIds[Math.min(lastRowIndex, rowIds.length - 1)];
     if (rowId !== undefined && columnId !== undefined) {
-      // Other rows are drawn now, as after a new query, which starts at its top: the index says little,
-      // and the focus stays where the user can see it.
+      // Other rows are drawn now, as after a new query, which starts at its top: the index says nothing
+      // of them, and the focus stays where the user can see it.
       const isMoved = deps.windowStart?.() !== lastStart;
-      return { kind: "cell", rowId: (isMoved && deps.inView?.(rowId)) || rowId, columnId };
+      return { kind: "cell", rowId: (isMoved && deps.firstInView?.()) || rowId, columnId };
     }
     const header = firstHeader();
     const headerId = header?.getAttribute("data-bmesh-column-id");

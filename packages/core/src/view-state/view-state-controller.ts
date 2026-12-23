@@ -88,6 +88,7 @@ const isEmpty = (value: object): boolean => Object.keys(value).length === 0;
 const createViewStateController = <TRow>(
   deps: ViewStateControllerDeps<TRow>,
   options: AutoWidthOptions | undefined,
+  own: ViewDefaults | undefined,
 ): ViewStateApi<TRow> => {
   const { columns, ctx, groupTree, query, store, surface } = deps;
   const viewApplied = createChannel<AppliedView>();
@@ -249,6 +250,7 @@ const createViewStateController = <TRow>(
           sort: [],
           groupBy: [],
           filters: {},
+          ...own,
         },
         { ...(firstComputed && { computedColumns: firstComputed }), filterSlots: firstSlots },
       );
@@ -452,6 +454,9 @@ const createViewStateController = <TRow>(
   };
 };
 
+/** The facets of a default view that no column definition says. */
+export type ViewDefaults = Partial<Pick<ViewState, "sort" | "groupBy" | "filters">>;
+
 export interface ViewStateOptions {
   /**
    * The view to open with, as saved: a `ViewState`, what `encodeViewState` wrote, or a function that
@@ -459,6 +464,12 @@ export interface ViewStateOptions {
    * that arrives later goes through `applyViewState`.
    */
   readonly initial?: unknown;
+  /**
+   * What the default view has besides the columns as they are defined, for example the sort of a new
+   * list. The grid opens with it when there is no `initial`; `getDefaultViewState()`, `resetViewState()`
+   * and `isDirty` of `useViewState` know it.
+   */
+  readonly defaults?: ViewDefaults;
   /** How `"auto"` column widths are measured. */
   readonly autoWidth?: AutoWidthOptions;
 }
@@ -467,9 +478,13 @@ export interface ViewStateOptions {
  * Views of a grid: `createGrid({ viewState: viewState({ initial }) })`, and the same option of
  * `useGridApi`. A grid without it cannot read or apply views, and does not bundle them.
  */
-export const viewState = ({ initial, autoWidth }: ViewStateOptions = {}): ViewStateModel => ({
+export const viewState = ({
   initial,
-  create: (deps) => createViewStateController(deps, autoWidth),
+  defaults,
+  autoWidth,
+}: ViewStateOptions = {}): ViewStateModel => ({
+  initial,
+  create: (deps) => createViewStateController(deps, autoWidth, defaults),
   open(api) {
     // Nobody can listen to the grid yet, and a view that is left out shows other rows than the user
     // saved: said on the console, in production too.
@@ -482,7 +497,10 @@ export const viewState = ({ initial, autoWidth }: ViewStateOptions = {}): ViewSt
       say("could not be read:", cause);
       return;
     }
-    if (saved == null) return;
+    if (saved == null) {
+      if (defaults) api.resetViewState();
+      return;
+    }
     const result = api.applyViewState(saved);
     if (!result.ok) {
       say(`was rejected: ${result.error.message}`);
