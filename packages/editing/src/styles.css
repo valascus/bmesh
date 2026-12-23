@@ -21,6 +21,15 @@
   color: var(--bmesh-color-text, CanvasText);
 }
 
+/* Its row is still to be drawn: it takes the keys, and is not seen. */
+.bmesh-edit-host[data-bmesh-edit-parked] {
+  inset: 0 auto auto 0;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  opacity: 0;
+}
+
 .bmesh-edit-form {
   display: flex;
   block-size: 100%;

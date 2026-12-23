@@ -11,6 +11,7 @@ import { editSeamsOf, type GridApi } from "@bmesh/core";
 import type { CellMark, EditSession, OpenCellEditor } from "../cell/cell-session";
 
 const EDIT = "data-bmesh-edit";
+const PARKED = "data-bmesh-edit-parked";
 export const EDITOR_ATTR = "data-bmesh-editor";
 const FOCUSABLE = "input,select,textarea,button,[tabindex],[contenteditable='true']";
 
@@ -66,6 +67,8 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
   let editorCell: HTMLElement | undefined;
   /** The editor just opened and has not had the focus yet. */
   let isNew = false;
+  /** It has not been on its cell yet. */
+  let isPlaced = true;
   let tipFor: CellTarget | undefined;
   let observing = false;
 
@@ -194,18 +197,34 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
     const cell = cellOf(editor);
     if (cell === undefined) {
       leaveCell(); // scrolled away: the host keeps the text
+      // Or its row is still to be drawn. The keys that come before that are for this editor.
+      // Next to the grid: the grid moves a focus that it finds outside its cells.
+      const beside = grid.parentElement ?? grid;
+      if (isNew) {
+        host.setAttribute(PARKED, "");
+        if (host.parentElement !== beside) beside.append(host);
+        focusEditor();
+      }
       return;
     }
     if (cell !== editorCell) leaveCell();
     editorCell = cell;
     if (cell.getAttribute(EDIT) !== "editing") cell.setAttribute(EDIT, "editing");
     const moved = host.parentElement !== cell;
-    if (moved) insert(cell, host);
+    const typing = host.contains(doc.activeElement) ? doc.activeElement : null;
+    const { selectionStart: from, selectionEnd: to } = (typing ?? {}) as HTMLInputElement;
+    if (moved) {
+      host.removeAttribute(PARKED);
+      insert(cell, host);
+    }
     const active = doc.activeElement;
-    if (isNew) cell.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (!isPlaced) cell.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    isPlaced = true;
     // The focus fell to the page or to the cell while the editor was away.
     if (isNew || (moved && (active === null || active === doc.body || active === cell))) {
       focusEditor();
+      // The caret stays where it was when only the place of the editor changed.
+      if (typeof from === "number") (typing as HTMLInputElement).setSelectionRange(from, to);
     }
   };
 
@@ -288,7 +307,23 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
   const onPressed = (): void => {
     pressed = undefined;
   };
-  const leaving = (): "user" | "scrollbar" | "app" => pressed ?? "app";
+  /** The user sees the cell of the editor, or a part of it. */
+  const isInView = (): boolean => {
+    const cell = editor && cellOf(editor);
+    const area = (grid.querySelector(".bmesh-viewport") ?? grid).getBoundingClientRect();
+    if (cell === undefined || area.height === 0) return cell !== undefined; // a page without a layout
+    const head = grid.querySelector('[role="columnheader"]')?.getBoundingClientRect();
+    const box = cell.getBoundingClientRect();
+    return (
+      box.bottom > Math.max(area.top, head?.bottom ?? 0) &&
+      box.top < area.bottom &&
+      box.right > area.left &&
+      box.left < area.right
+    );
+  };
+  /** Nobody sends what they do not see: an editor that was scrolled away becomes a draft. */
+  const leaving = (): "user" | "scrollbar" | "app" =>
+    pressed === "user" && !isInView() ? "app" : (pressed ?? "app");
   const leave = (): void => {
     if (leaving() === "user") void session.commit("blur");
     else if (leaving() === "app") session.park();
@@ -429,6 +464,7 @@ export const createCellSurface = <TRow>(options: CellSurfaceOptions<TRow>): Cell
       marks = nextMarks;
       if (opened) {
         isNew = true;
+        isPlaced = false;
         if (rowOf(editor!.rowId) === undefined) api.scrollToRow(editor!.rowId);
         revealColumn(editor!.columnId);
       }

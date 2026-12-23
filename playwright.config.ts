@@ -28,11 +28,12 @@ export default defineConfig({
         ...devices["Desktop Chrome"],
       },
     },
-    // Scaled scroll (PF-MAXROWS, a browser limit) and the tab stops are checked in Firefox too (R-NFR-14).
+    // Scaled scroll (PF-MAXROWS, a browser limit), the tab stops (R-NFR-14) and editing are checked in
+    // Firefox too.
     {
       name: "firefox",
-      testMatch: /(render-gates\.perf|keyboard)\.spec\.ts/,
-      grep: /T-PF-08|in Firefox/,
+      testMatch: /(render-gates\.perf|keyboard|bmesh-editing.*)\.spec\.ts/,
+      grep: /T-PF-08|in Firefox|bmesh-editing/,
       use: {
         ...devices["Desktop Firefox"],
       },
