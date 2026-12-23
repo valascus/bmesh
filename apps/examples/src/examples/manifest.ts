@@ -4,6 +4,7 @@ import { BasicExample } from "./basic";
 import { BatteriesExample } from "./batteries";
 import { ChildRowsExample } from "./child-rows";
 import { ColumnUiExample } from "./column-ui";
+import { ColumnsExample } from "./columns";
 import { ConditionalExample } from "./conditional";
 import { DetailExample } from "./detail";
 import { CreateItemsExample } from "./create-items";
@@ -24,6 +25,7 @@ import { FinanceExample } from "./finance";
 import { SavedViewsExample } from "./saved-views";
 import { SearchExample } from "./search";
 import { SelectAllExample } from "./select-all";
+import { SelectionColumnExample } from "./selection-column";
 import { SharedSchedulerExample } from "./shared-scheduler";
 import { StickyPinnedExample } from "./sticky-pinned";
 import { ThemesExample } from "./themes";
@@ -123,6 +125,13 @@ export const examples: ExampleManifest = [
     component: SelectAllExample,
   },
   {
+    id: "selection-column",
+    title: "Checkbox column",
+    summary: "Checkboxes for rows, groups and every matching row, with ranges and the keyboard.",
+    usesBatteries: true,
+    component: SelectionColumnExample,
+  },
+  {
     id: "editing",
     title: "Cell editing",
     summary: "Edit a cell in place and save it to a slow server that sometimes refuses.",
@@ -170,6 +179,13 @@ export const examples: ExampleManifest = [
     summary: "Column resize, reorder, and visibility controls.",
     usesBatteries: true,
     component: ColumnUiExample,
+  },
+  {
+    id: "columns",
+    title: "Columns",
+    summary: "The column chooser, the column menu and the + that inserts a hidden column.",
+    usesBatteries: true,
+    component: ColumnsExample,
   },
   {
     id: "sticky-pinned",

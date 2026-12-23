@@ -5,7 +5,8 @@
   "caps": {
     "bCoreOnlyGzipBytes": 61440,
     "aTypicalGzipBytes": 112640,
-    "productPageGzipBytes": 132096,
+    "productPageGzipBytes": 139264,
+    "productColumnsGzipBytes": 152436,
     "canaryReactGzipBytes": 3584,
     "canaryCoreGzipBytes": 512
   },

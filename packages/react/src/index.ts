@@ -33,6 +33,43 @@ export {
   ungroupColumn,
   unpinColumn,
 } from "./column-ui/column-actions";
+export {
+  canMoveColumn,
+  columnWidthFacts,
+  focusColumnHeader,
+  insertColumnAfter,
+  isSystemColumn,
+  listColumns,
+  moveColumn,
+  moveColumnTo,
+  neighbourOf,
+  resetColumns,
+  resizeColumn,
+  showColumn,
+} from "./column-ui/column-model";
+export type {
+  ColumnDefaults,
+  ColumnEntry,
+  ColumnWidthFacts,
+  ColumnWidthOptions,
+  ColumnZone,
+} from "./column-ui/column-model";
+export { useColumnChooser } from "./column-ui/use-column-chooser";
+export type {
+  ColumnChooserItem,
+  ColumnChooserModel,
+  ColumnChooserOptions,
+} from "./column-ui/use-column-chooser";
+export { useToolbarModel } from "./toolbar/use-toolbar-model";
+export type {
+  ToolbarFilter,
+  ToolbarFilterItem,
+  ToolbarGroupColumn,
+  ToolbarModel,
+  ToolbarModelOptions,
+  ToolbarSortColumn,
+} from "./toolbar/use-toolbar-model";
+export { useGridAnnouncer } from "./components/parts";
 export { createActionRunner } from "./interactions/action-runner";
 export type { ActionRunner, ActionRunnerOptions } from "./interactions/action-runner";
 export { runRowActionWithConfirm } from "./interactions/run-row-action";
@@ -72,6 +109,8 @@ export type {
   ViewStorage,
 } from "./view-state/storage";
 export type { UseUrlStateOptions } from "./hooks/use-url-state";
+export { SELECTION_COLUMN_ID, selectionColumn } from "./selection/selection-column";
+export type { SelectionColumnOptions } from "./selection/selection-column";
 export { useSelectionBanner } from "./selection/use-selection-banner";
 export type { SelectionBannerContext, SelectionBannerCopy } from "./selection/use-selection-banner";
 export type { ActionsCellProps } from "./components/actions-cell";

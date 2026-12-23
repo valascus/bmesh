@@ -25,11 +25,12 @@
  *                  Without a server adapter
  *   p-without-*    the same page without one of its parts: the difference is what the part costs
  *                  (report only)
- *   r-product-totals the same page with totals and their footer row (the difference is under a limit of
- *                  PF-BUNDLE-PAGE). Totals join the page
- *                  together with the checkbox column: council r8 (Z3) gives one ceiling for both
  *   q-product-ui   p with the filter, chip, bulk and select-all parts of base-ui; `@base-ui/react` is
  *                  left out (report only)
+ *   s-product-columns p with everything of P8-d: column menu, "+", chooser and toolbar parts of base-ui
+ *                  with their models; `@base-ui/react` is left out (a gate of its own, council r8, Z3)
+ *   t-columns-model p with `useColumnChooser` and `useToolbarModel` alone, for an app with its own
+ *                  design system (report only)
  *   d-canary       `import { useGridApi } from "@bmesh/react"` alone, core bundled in (report only: it can
  *                  never be smaller than createGrid)
  *   e-canary-react the same import with `@bmesh/core` external (PF-BUNDLE-CANARY: React tree-shaking)
@@ -68,14 +69,15 @@ interface PagePart {
   readonly react?: string;
   /** What it passes to `useGridApi`. */
   readonly option: string;
+  /** What it passes to `<BMesh>`. */
+  readonly prop?: string;
   /** A statement after `useGridApi`. */
   readonly use?: string;
 }
 
 /**
- * The optional parts of the product page (council r5, V1). The checkbox column joins when it lands, and
- * totals with it (r8, Z3: one ceiling for both); until then `r-product-totals` measures them.
- * `unused-parts.test.ts` fails when a part has landed and is not here.
+ * The optional parts of the product page (council r5, V1; r8, Z3). `unused-parts.test.ts` fails when a
+ * part has landed and is not here.
  */
 const PAGE_PARTS = {
   "child-rows": { core: "childRows", option: "childRows: childRows()" },
@@ -87,6 +89,13 @@ const PAGE_PARTS = {
   },
   search: { core: "querySurface", option: "querySurface: querySurface()" },
   "live-updates": { core: "deferredLive", option: "live: deferredLive()" },
+  checkboxes: { react: "selectionColumn", option: "columns: [selectionColumn()]" },
+  totals: {
+    core: "totals",
+    react: "TotalsFooter",
+    option: `totals: totals({ columns: ["id"] })`,
+    prop: "footer: createElement(TotalsFooter)",
+  },
 } as const satisfies Readonly<Record<string, PagePart>>;
 
 /** The scenario of the page without each part. */
@@ -118,7 +127,7 @@ const adapter = new InMemoryAdapter({ rows: [{ id: 1, name: "a" }], columns, get
 const App = () => {
   const api = useGridApi({ adapter, getRowId, ${parts.map((part) => part.option).join(", ")}, ${more.options ?? ""} });
   ${parts.map((part) => part.use ?? "").join("")}
-  return createElement("main", null, ${elements}createElement(BMesh, { api, ${more.props ?? ""} }));
+  return createElement("main", null, ${elements}createElement(BMesh, { ${["api", ...parts.flatMap((part) => part.prop ?? []), more.props ?? ""].join(", ")} }));
 };
 createRoot(document.getElementById("app")).render(createElement(App));
 `;
@@ -157,21 +166,27 @@ const options = { childRows: childRows(), selection: scopedSelection(), viewStat
 globalThis.__grid = createGrid({ adapter, getRowId, ...options });
 `,
   "p-product-page": productPage(),
-  "r-product-totals": productPage(
-    `import { totals } from "@bmesh/core"; import { TotalsFooter } from "@bmesh/react";`,
-    "",
-    undefined,
-    {
-      options: `totals: totals({ columns: ["id"] })`,
-      props: `footer: createElement(TotalsFooter)`,
-    },
-  ),
   ...Object.fromEntries(
     Object.entries(WITHOUT_PART).map(([part, scenario]) => [scenario, productPage("", "", part)]),
   ),
   "q-product-ui": productPage(
     `import { BMeshBulkToolbar, BMeshColumnHeaderControls, BMeshSelectAllBanner, DefaultFilterChipBar } from "@bmesh/base-ui";`,
     `...[BMeshBulkToolbar, BMeshColumnHeaderControls, BMeshSelectAllBanner, DefaultFilterChipBar].map((part) => createElement(part, { key: part.name, api })), `,
+  ),
+  "s-product-columns": productPage(
+    `import { BMeshColumnChooser, BMeshColumnHeaderControls, BMeshToolbarCustomise, BMeshToolbarFilters, BMeshToolbarGroups, BMeshToolbarSearch, BMeshToolbarSort } from "@bmesh/base-ui"; import { useToolbarModel } from "@bmesh/react";
+const parts = [BMeshColumnChooser, BMeshToolbarCustomise, BMeshToolbarFilters, BMeshToolbarGroups, BMeshToolbarSearch, BMeshToolbarSort];
+const Toolbar = ({ api }) => { const model = useToolbarModel(api); return parts.map((part) => createElement(part, { key: part.name, api, model })); };`,
+    `createElement(Toolbar, { api }), `,
+    undefined,
+    {
+      props: `renderColumnHeaderControls: (context) => createElement(BMeshColumnHeaderControls, { context, insert: true })`,
+    },
+  ),
+  "t-columns-model": productPage(
+    `import { useColumnChooser, useToolbarModel } from "@bmesh/react";
+const Models = ({ api }) => { globalThis.__models = [useColumnChooser(api), useToolbarModel(api)]; return null; };`,
+    `createElement(Models, { api }), `,
   ),
   "d-canary": `
 import { useGridApi } from "@bmesh/react";
@@ -194,6 +209,7 @@ const EXTERNAL = ["react", "react-dom", "react/*", "react-dom/*"];
 const EXTRA_EXTERNAL: Readonly<Record<string, readonly string[]>> = {
   "e-canary-react": ["@bmesh/core"],
   "q-product-ui": ["@base-ui/react", "@base-ui/react/*"],
+  "s-product-columns": ["@base-ui/react", "@base-ui/react/*"],
 };
 
 const compress = (text: string, scenario: string, minBytes: number): ScenarioSize => ({
@@ -344,14 +360,12 @@ export const partSizes = (
 ): Readonly<Record<string, number>> => {
   const gzip = (scenario: string) => sizes.find((size) => size.scenario === scenario)?.gzipBytes;
   const page = gzip("p-product-page");
-  const withTotals = gzip("r-product-totals");
-  return Object.fromEntries([
-    ...Object.entries(WITHOUT_PART).flatMap(([part, scenario]) => {
+  return Object.fromEntries(
+    Object.entries(WITHOUT_PART).flatMap(([part, scenario]) => {
       const rest = gzip(scenario);
       return page === undefined || rest === undefined ? [] : [[part, page - rest]];
     }),
-    ...(page === undefined || withTotals === undefined ? [] : [["totals", withTotals - page]]),
-  ]);
+  );
 };
 
 const kb = (bytes: number): string => (bytes / 1024).toFixed(1);

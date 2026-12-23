@@ -401,6 +401,23 @@ describe("T-VS-08 what is not part of a view", () => {
     expect(h.grid.getState().columns.widths).toEqual({ marker: 30 });
   });
 
+  it("the checkbox column: a view neither has it nor moves it", async () => {
+    const h = await setup();
+    h.grid.setColumnOverlays([{ id: "boxes", type: "selection", pinned: "start" }]);
+    expect(JSON.stringify([h.grid.getViewState(), h.grid.getDefaultViewState()])).not.toContain(
+      "boxes",
+    );
+    const { dropped, applied: view } = applied(h, {
+      version: 1,
+      columns: { order: ["done", "boxes", "name"], hidden: ["boxes"], widths: { boxes: 300 } },
+    });
+    expect(dropped).toEqual([]);
+    expect(JSON.stringify(view)).not.toContain("boxes");
+    const { visibleStart, widths } = h.grid.getSnapshot().columnLayout;
+    expect(visibleStart.map(({ id }) => id)).toEqual(["boxes"]);
+    expect(widths.boxes).not.toBe(300);
+  });
+
   it("the scope slot, search, params, quick slots set with persist: false, selection, focus", async () => {
     const h = await setup();
     const start = h.grid.getViewState();

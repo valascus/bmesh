@@ -72,9 +72,11 @@ describe("budgets data", () => {
       [
         "PF-BUNDLE",
         "PF-BUNDLE-PAGE",
+        "PF-BUNDLE-COLUMNS",
         "PF-BUNDLE-CANARY",
         "PF-MOUNT",
         "PF-BURST",
+        "PF-SELECTALL-1M",
         "PF-FETCH-0",
         "PF-FETCH-DUP",
         "PF-FETCH-QUERY",
@@ -93,7 +95,9 @@ describe("budgets data", () => {
       // Gates turn on in their owning phase (§10.5(2)); later-phase metrics stay off.
       // The product page gates since P8-c landed (council r7, X3).
       if (budget.id === "PF-BUNDLE-PAGE") continue;
-      if (!["P0", "P1", "P2", "P3"].includes(budget.gatePhase)) {
+      // The columns page since P8-d landed (council r8, Z3).
+      if (budget.id === "PF-BUNDLE-COLUMNS") continue;
+      if (!["P0", "P1", "P2", "P3", "P5"].includes(budget.gatePhase)) {
         expect(budget.gating).toBe(false);
       }
     }
@@ -426,12 +430,14 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     "PF-BUNDLE-CANARY": measured({ canaryReactGzipBytes: 2_400, canaryCoreGzipBytes: 130 }),
   });
   const page = (bytes = 117_000) => measured({ productPageGzipBytes: bytes });
+  const columnsPage = (bytes = 130_000) => measured({ productColumnsGzipBytes: bytes });
   const run = (values: Record<string, number>, react = 2_400, core = 130, pageBytes?: number) =>
     comparePerf(
       bundleBaseline,
       {
         "PF-BUNDLE": measured(values),
         "PF-BUNDLE-PAGE": page(pageBytes),
+        "PF-BUNDLE-COLUMNS": columnsPage(),
         "PF-BUNDLE-CANARY": measured({
           canaryReactGzipBytes: react,
           canaryCoreGzipBytes: core,
@@ -445,12 +451,24 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     expect(run({ bCoreOnlyGzipBytes: 44_880, aTypicalGzipBytes: 83_640 }).failures).toEqual([]);
   });
 
-  it("fails a product page over its ceiling of 129 KB (council r8, Z3)", () => {
+  it("fails a product page over its ceiling of 136 KB (council r8, Z3)", () => {
     const ok = { bCoreOnlyGzipBytes: 44_000, aTypicalGzipBytes: 82_000 };
-    expect(run(ok, 2_400, 130, 129 * 1024).failures).toEqual([]);
-    const { failures } = run(ok, 2_400, 130, 129 * 1024 + 1);
+    expect(run(ok, 2_400, 130, 136 * 1024).failures).toEqual([]);
+    const { failures } = run(ok, 2_400, 130, 136 * 1024 + 1);
     expect(failures).toHaveLength(1);
     expect(failures[0]).toContain("productPageGzipBytes");
+  });
+
+  it("fails the page with the column parts over its own cap (council r8, Z3)", () => {
+    const budgets = PERF_BUDGETS.filter(({ id }) => id === "PF-BUNDLE-COLUMNS");
+    const check = (bytes: number) =>
+      comparePerf(
+        bundleBaseline,
+        { "PF-BUNDLE-COLUMNS": columnsPage(bytes) },
+        { maxRegression: 0.15, budgets },
+      ).failures;
+    expect(check(152_436)).toEqual([]);
+    expect(check(152_437)).toEqual([expect.stringContaining("productColumnsGzipBytes")]);
   });
 
   it("holds search, live updates and totals of the page to 3% over what the council measured (r8, Z3)", () => {
@@ -481,6 +499,7 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
       {
         "PF-BUNDLE": measured({ bCoreOnlyGzipBytes: 61_441, aTypicalGzipBytes: 112_641 }),
         "PF-BUNDLE-PAGE": page(),
+        "PF-BUNDLE-COLUMNS": columnsPage(),
         "PF-BUNDLE-CANARY": measured({ canaryReactGzipBytes: 2_400, canaryCoreGzipBytes: 130 }),
       },
       { maxRegression: 0.15, budgets: bundleBudgets },

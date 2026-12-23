@@ -36,36 +36,38 @@ export const computeColumnLayout = <TRow>(
   const widths: Record<string, number> = {};
   const hiddenIds = new Set(state?.hidden);
   for (const id of defaults.forced ?? []) hiddenIds.delete(id);
+  const stateWidths = state?.widths ?? {};
+  const statePinned = state?.pinned ?? {};
 
   // Derive widths: state.widths takes priority, then overlay/schema default, then defaults.defaultWidth.
   for (const col of normalized) {
-    const fromState = state?.widths?.[col.id];
+    const fromState = stateWidths[col.id];
     widths[col.id] =
       (fromState === "auto" ? defaults.auto?.(col.id) : fromState) ??
       overlayWidth(col) ??
       defaults.defaultWidth;
   }
 
-  // Order: respect state.order for ids present in it; append unknown normalized columns at the end.
   const byId = new Map(normalized.map((c) => [c.id, c] as const));
-  const orderedIds = new Set([...(state?.order ?? []), ...byId.keys()]);
 
   const visibleStart: NormalizedColumn<TRow>[] = [];
   const visibleMain: NormalizedColumn<TRow>[] = [];
   const visibleEnd: NormalizedColumn<TRow>[] = [];
   const hidden: NormalizedColumn<TRow>[] = [];
 
-  for (const id of orderedIds) {
+  // Order: respect state.order for ids present in it; append unknown normalized columns at the end.
+  for (const id of new Set([...(state?.order ?? []), ...byId.keys()])) {
     const col = byId.get(id);
     if (!col) continue;
     if (hiddenIds.has(id)) {
       hidden.push(col);
       continue;
     }
-    const pin = state?.pinned?.[id] ?? overlayPin(col);
-    if (pin === "start") visibleStart.push(col);
-    else if (pin === "end") visibleEnd.push(col);
-    else visibleMain.push(col);
+    const pin = statePinned[id] ?? overlayPin(col);
+    const pane = pin === "start" ? visibleStart : pin === "end" ? visibleEnd : visibleMain;
+    // The checkboxes come first, whatever the order says (R-PRO-20).
+    if (col.overlay?.type === "selection") pane.unshift(col);
+    else pane.push(col);
   }
 
   let totalWidth = 0;

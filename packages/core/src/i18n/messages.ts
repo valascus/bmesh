@@ -68,7 +68,6 @@ export const gridMessages = {
   "bmesh.group.label": "{header}: {value}",
   "bmesh.group.empty": "(empty)",
   "totals.unknown": "not known",
-  "bmesh.group.select": "Select the {count} items in {label}",
   "bmesh.group.itemCount": { one: "{count} item", other: "{count} items" },
 
   // Header cell and row actions (react: header-cell.tsx, actions-cell.tsx).
@@ -117,6 +116,20 @@ export const copyMessages = {
   "grid.copyFailed": "The rows could not be read. Nothing was copied.",
 } as const satisfies Record<string, BMeshMessageValue>;
 
+/** The messages of the checkbox column (react: selection-column.tsx), an import of its own. */
+export const selectionMessages = {
+  "bmesh.group.select": {
+    one: "Select the {count} item in {label}",
+    other: "Select the {count} items in {label}",
+  },
+  "bmesh.group.selectUncounted": "Select the items in {label}",
+  "bmesh.selection.column": "Selection",
+  "bmesh.selection.row": "Select {rowName}",
+  "bmesh.selection.loadedRows": "Select the loaded rows",
+  "bmesh.selection.updating": "Updating selection",
+  "bmesh.selection.noGroups": "Whole groups cannot be selected during this search",
+} as const satisfies Record<string, BMeshMessageValue>;
+
 /** The messages of the packages around the grid. */
 const uiMessages = {
   // Toolbar + filter UI (base-ui: filter-messages.ts).
@@ -157,6 +170,72 @@ const uiMessages = {
   "bmesh.columnMenu.unpin": "Unpin",
   "bmesh.columnMenu.hide": "Hide column",
   "bmesh.columnMenu.autosize": "Autosize column",
+  "bmesh.columnMenu.alwaysShown": "Hide column (always shown)",
+  "bmesh.columnMenu.unpinFixed": "Unpin (always pinned)",
+  "bmesh.columnMenu.moved": "{label} moved to position {position} of {count} visible columns",
+  "bmesh.columnMenu.narrower": "Narrower",
+  "bmesh.columnMenu.wider": "Wider",
+  "bmesh.columnMenu.width": "{width} px",
+  "bmesh.columnMenu.moveLeft": "Move left",
+  "bmesh.columnMenu.moveRight": "Move right",
+
+  // Column chooser and the "+" of a header (react: use-column-chooser.ts; base-ui: column-chooser.tsx,
+  // column-insert.tsx).
+  "bmesh.columns.title": "Columns",
+  "bmesh.columns.count": "{visible} of {total} shown",
+  "bmesh.columns.search": "Find a column",
+  "bmesh.columns.noMatch": "No column has this name.",
+  "bmesh.columns.zoneStart": "Pinned to the start",
+  "bmesh.columns.zoneMain": "Not pinned",
+  "bmesh.columns.zoneEnd": "Pinned to the end",
+  "bmesh.columns.alwaysShown": "(always shown)",
+  "bmesh.columns.otherZone":
+    "A column moves among those pinned as it is. Pin or unpin it to move it elsewhere.",
+  "bmesh.columns.notHidden": "{label} is not hidden",
+  "bmesh.columns.linked": "(linked)",
+  "bmesh.columns.move": "Move {label}, position {position} of {count}",
+  "bmesh.columns.moved": "{label} moved to position {position} of {count}",
+  "bmesh.columns.shown": "{label} is shown",
+  "bmesh.columns.hidden": "{label} is hidden",
+  "bmesh.columns.pinnedStart": "{label} is pinned to the start",
+  "bmesh.columns.pinnedEnd": "{label} is pinned to the end",
+  "bmesh.columns.unpinned": "{label} is not pinned any more",
+  "bmesh.columns.width": "{label} is {width} px wide",
+  "bmesh.columns.reset": "Reset columns",
+  "bmesh.columns.resetDone": "The columns are as they were at first",
+  "bmesh.columns.close": "Close",
+  "bmesh.columns.insert": "Add a column after {label}",
+  "bmesh.columns.allShown": "All columns are shown.",
+
+  // Toolbar parts (base-ui: toolbar-parts.tsx).
+  "toolbar.search": "Search",
+  "toolbar.filters": { one: "{count} filter", other: "{count} filters" },
+  "toolbar.noFilters": "No filters",
+  "toolbar.removeFilter": "Remove filter: {label}",
+  "toolbar.clear": "Clear filters",
+  "toolbar.pageFilter": "Filter of the page",
+  "toolbar.sort": "Sort",
+  "toolbar.sortAsc": "{label}, ascending",
+  "toolbar.sortDesc": "{label}, descending",
+  "toolbar.turnAsc": "Sort {label} ascending",
+  "toolbar.turnDesc": "Sort {label} descending",
+  "toolbar.removeSort": "Stop sorting by {label}",
+  "toolbar.noSort": "The rows are not sorted.",
+  "toolbar.cannotGroup": "The rows cannot be grouped by {label}",
+  "toolbar.exportRunning": "An export is running",
+  "toolbar.addGroup": "Group",
+  "toolbar.removeGroup": "Stop grouping by {label}",
+  "toolbar.noGroups": "No column to group by.",
+  "toolbar.customise": "Customise",
+  "toolbar.density": "Row height",
+  "toolbar.density.compact": "Compact",
+  "toolbar.density.normal": "Normal",
+  "toolbar.density.comfortable": "Comfortable",
+  "toolbar.banded": "Banded rows",
+  "toolbar.lines": "Lines",
+  "toolbar.lines.horizontal": "Between rows",
+  "toolbar.lines.all": "Between rows and columns",
+  "toolbar.lines.none": "None",
 
   // Bulk toolbar, selection banner, confirm dialog (base-ui).
   "bmesh.bulk.label": "Bulk actions",
@@ -282,16 +361,19 @@ const uiMessages = {
 export const defaultMessages: typeof gridMessages &
   typeof totalsMessages &
   typeof copyMessages &
+  typeof selectionMessages &
   typeof uiMessages = /* @__PURE__ */ Object.assign(
   {},
   gridMessages,
   totalsMessages,
   copyMessages,
+  selectionMessages,
   uiMessages,
 );
 
 export type GridMessageKey = keyof typeof gridMessages;
 export type TotalsMessageKey = keyof typeof totalsMessages;
+export type SelectionMessageKey = keyof typeof selectionMessages;
 export type BMeshMessageKey = keyof typeof defaultMessages;
 
 export const BMESH_MESSAGE_KEYS = /* @__PURE__ */ Object.keys(

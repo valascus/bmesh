@@ -191,6 +191,7 @@ export type {
 } from "./i18n/messages";
 export {
   formatGridMessage,
+  formatSelectionMessage,
   formatMessage,
   formatTotalsMessage,
   resolveGridMessage,
@@ -209,6 +210,7 @@ export { cellText } from "./export/cell-text";
 export type { OutputType } from "./export/cell-text";
 export { sanitizeFormula } from "./export/sanitize-formula";
 export { blockExport } from "./export/block-export";
+export { exportFormatsOf } from "./export/export-formats";
 export { readCells, rememberCorners } from "./export/read-cells";
 export type { ReadCellsOptions, ReadCellsResult } from "./export/read-cells";
 export { COPIED_TYPE, isCopiedCells, pastedCell, splitCopied } from "./export/copied-text";
@@ -404,9 +406,9 @@ export type {
   LegacyGridStateSelection,
   RangeSelection,
 } from "./selection/selection";
-export { Sel, unionSelections } from "./selection/sel";
+export { Sel, triState, unionSelections } from "./selection/sel";
 export { toggleGroupSelection } from "./selection/group-selection";
-export { canSelectAllMatching } from "./selection/selection-host";
+export { canSelectAllMatching, canSelectGroups } from "./selection/selection-host";
 export { materialiseSelection } from "./selection/materialise";
 export { cancelRange, rangeEndpoint, resolveRange, selectRange } from "./selection/range-resolver";
 export type {
@@ -556,7 +558,6 @@ export type {
   InteractionOptions,
   ResolvedInteractionOptions,
   RowClickPolicy,
-  SelectionColumnOptions,
 } from "./interaction/interaction-options";
 export { createInteractionHost, interactionOf } from "./interaction/open-row";
 export type {

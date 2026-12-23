@@ -175,18 +175,6 @@ export const createColumnValues = <TRow>(
     store.update((s) => ({ ...s, columnLayout: layoutOf() }));
   };
 
-  /**
-   * ADR-0012: silently updates the snapshot (newly-mounted cells and `getSnapshot()` readers see the
-   * new words) WITHOUT firing grid listeners, then re-formats the mounted cells via the imperative
-   * cell/row channel fan-out: no React re-render.
-   */
-  const reword = (words: Partial<GridSnapshot<TRow>>): AdapterResult<void> => {
-    store.mutate((s) => void Object.assign(s, words));
-    store.notifyAllCells();
-    store.notifyAllRows();
-    return ok(undefined);
-  };
-
   const notDestroyed = (): AdapterResult<void> | undefined =>
     deps.isDestroyed() ? err(gridError("lifecycle", "Grid has been destroyed.")) : undefined;
 
@@ -249,6 +237,23 @@ export const createColumnValues = <TRow>(
     return defaultFormatValue(readColumnValue(col, row), row, col, formatContext, formatters);
   };
 
+  /**
+   * ADR-0012: silently update the snapshot (so newly-mounted cells and `getSnapshot()` readers see the
+   * new words) WITHOUT firing grid listeners, then re-format mounted cells via the imperative
+   * cell/row channel fan-out: no GridView/RowPool React re-render.
+   */
+  const publishWords = (): AdapterResult<void> => {
+    const guard = notDestroyed();
+    if (guard) return guard;
+    store.mutate((s) => {
+      s.messages = messages;
+      s.locale = locale;
+    });
+    store.notifyAllCells();
+    store.notifyAllRows();
+    return ok(undefined);
+  };
+
   return ok({
     api: {
       getCellValue(rowId, columnId) {
@@ -275,6 +280,10 @@ export const createColumnValues = <TRow>(
       setColumnVisibility(columnId, visible) {
         if (!visible && forced.includes(columnId))
           return err(gridError("validation", "Needed by new items."));
+        const column = normalizedById.get(columnId);
+        if (!visible && column?.kind === "schema" && column.column.lockVisible) {
+          return err(gridError("validation", "This column must remain visible."));
+        }
         const set = new Set(columnsState.hidden);
         if (visible) set.delete(columnId);
         else set.add(columnId);
@@ -295,21 +304,17 @@ export const createColumnValues = <TRow>(
         store.update((s) => ({ ...s, drafts, columnLayout: layoutOf() }));
       },
       setMessages(next) {
-        const guard = notDestroyed();
-        if (guard) return guard;
         messages = next;
-        return reword({ messages: next });
+        return publishWords();
       },
       setLocale(next) {
-        const guard = notDestroyed();
-        if (guard) return guard;
         if (next.length === 0) {
           return err(gridError("validation", "Locale must be a non-empty BCP-47 string."));
         }
         locale = next;
         // Per-grid cache (T-FD-12): another grid's formatters are untouched.
         formatters.clear();
-        return reword({ locale: next });
+        return publishWords();
       },
     },
     columns: () => normalized,

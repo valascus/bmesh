@@ -84,11 +84,13 @@ expands it, Left collapses it and then goes to the parent group.
 
 `renderGroupRow` on `<BMesh>` or `<BMesh.Body>` replaces the content of the label cell. Its
 `GroupRowRenderContext` has the `path`, `label`, `rowCount`, `aggregates`, `meta`, `expanded` and
-`status` of the group, `toggleProps` for a custom toggle, and `columnCells` for subtotals:
+`status` of the group, `toggleProps` for a custom toggle, `checkboxProps` for the place of its checkbox,
+and `columnCells` for subtotals:
 
 ```tsx
 const renderGroupRow = (group: GroupRowRenderContext<Row>) => (
   <>
+    <span {...group.checkboxProps} />
     <button type="button" {...group.toggleProps}>
       {group.label} ({group.rowCount})
     </button>
@@ -100,8 +102,9 @@ const renderGroupRow = (group: GroupRowRenderContext<Row>) => (
 ```
 
 Pass a stable function: a new one repaints every group row. Call `columnCells` while the renderer
-runs, not from a component it returns. `selection`, `toggleSelection` and `checkboxProps` are inert
-until group selection lands.
+runs, not from a component it returns. The
+[checkbox column](../selection-v2/#checkbox-column) puts the checkbox into the empty `<span>` and keeps its
+state, which changes without a render of the group row; a grid without that column shows nothing there.
 
 An adapter that pushes patches (`LivePatch`) can send a `group-update` with new counts, aggregates or
 meta. Only that group row repaints, and nothing collapses. When `rowCount` grows, an open group loads

@@ -29,16 +29,13 @@ export const normalizeColumns = <TRow>(
   }
 
   // 2. Reject duplicate ids in overlays.
-  const overlayIds = new Set<string>();
+  const overlayById = new Map<string, ColumnOverlay<TRow>>();
   for (const ov of overlays) {
-    if (overlayIds.has(ov.id)) {
+    if (overlayById.has(ov.id)) {
       return err(gridError("validation", `Duplicate overlay column id: ${ov.id}`));
     }
-    overlayIds.add(ov.id);
+    overlayById.set(ov.id, ov);
   }
-
-  const overlayById = new Map<string, ColumnOverlay<TRow>>();
-  for (const ov of overlays) overlayById.set(ov.id, ov);
 
   const viewOnly: NormalizedColumn<TRow>[] = [];
   const schemaNormalized: NormalizedColumn<TRow>[] = [];
@@ -66,7 +63,7 @@ export const normalizeColumns = <TRow>(
       }
     } else {
       // View-only entry.
-      if (ov.type !== "actions" && ov.type !== "custom") {
+      if (ov.type !== "actions" && ov.type !== "custom" && ov.type !== "selection") {
         return err(
           gridError(
             "validation",
@@ -96,7 +93,7 @@ export const normalizeColumns = <TRow>(
         kind: "view-only",
         id: ov.id,
         overlay: ov,
-        copyable: ov.type === "custom" && ov.valueGetter !== undefined,
+        copyable: ov.type === "custom",
       });
       viewOnlyIds.add(ov.id);
     }
@@ -105,17 +102,13 @@ export const normalizeColumns = <TRow>(
   // 4. Build schema column list with optional overlays attached.
   for (const col of schema) {
     const ov = overlayById.get(col.id);
-    schemaNormalized.push(
-      ov
-        ? {
-            kind: "schema",
-            id: col.id,
-            column: col,
-            overlay: ov,
-            copyable: isFieldBackedColumn(col),
-          }
-        : { kind: "schema", id: col.id, column: col, copyable: isFieldBackedColumn(col) },
-    );
+    schemaNormalized.push({
+      kind: "schema",
+      id: col.id,
+      column: col,
+      ...(ov && { overlay: ov }),
+      copyable: isFieldBackedColumn(col),
+    });
   }
 
   // 5. State reference validation: view-only columns cannot be referenced by query semantics.

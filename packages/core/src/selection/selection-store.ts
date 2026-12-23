@@ -314,8 +314,7 @@ const createSelectionStore = <TRow>(
   };
   const setResolving = (on: boolean): void => setFlag("selectionResolving", on);
   /** Captures the rows of new ids and forgets what is known of dropped ones. */
-  const retain = (): void => {
-    const selection = get();
+  const retain = (selection = get()): void => {
     const grouped = query.isGrouped();
     for (const ids of [known, lost]) {
       for (const id of ids.keys()) if (!has(id, selection)) ids.delete(id);
@@ -336,15 +335,20 @@ const createSelectionStore = <TRow>(
         if (grouped && (path === null || !fresh)) lost.add(id);
       }
     }
-    if (lost.size === 0) setResolving(false);
+    // It publishes: not before the selection that this is about.
+    if (lost.size === 0 && selection === get()) setResolving(false);
   };
 
-  /** The same rows are selected, described anew: no event, and the next publication shows it. */
-  const amend = (next: Selection<TRow>): void => {
+  /**
+   * The same rows are selected, described anew: no event. It is published, because the groups of the
+   * rows can show it; `isQuiet` when a publication follows anyway.
+   */
+  const amend = (next: Selection<TRow>, isQuiet = false): void => {
     const current = get();
     if (next === current) return;
     if (recount?.selection === current) recount = { ...recount, selection: next };
-    store.mutate((s) => void (s.selection = next));
+    if (isQuiet) store.mutate((s) => void (s.selection = next));
+    else store.update((s) => ({ ...s, selection: next }));
   };
   /** Records where ids are now: a row may have moved to another group. */
   const place = (found: readonly (readonly [string, PathKey | null])[]): void => {
@@ -628,9 +632,11 @@ const createSelectionStore = <TRow>(
     if (!same && added !== undefined && recount?.selection === previous) {
       recount = { selection: next, value: recount.value + added };
     }
+    // This too: a count is only exact about ids that are known.
+    if (!same) retain(next);
     store.update((s) => ({ ...s, selection: same ? previous : next, selectionAnchorId }));
     if (same) return;
-    retain();
+    if (lost.size === 0) setResolving(false);
     events.selectionChange.emit({ selection: next, previousSelection: previous, source });
   };
   const forgetAnchor = (): void => store.mutate((s) => void (s.selectionAnchorId = undefined));
@@ -753,7 +759,7 @@ const createSelectionStore = <TRow>(
       ? !selectionsEqual(previous, selection)
       : narrowed || (scoped && needsMaterialisation(previous));
     if (changed) store.mutate((s) => void (s.selection = selection));
-    else amend(selection);
+    else amend(selection, true);
     if (scoped) {
       told.clear();
       doubts.clear();

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { AdapterResult, ColumnLayoutState, Field, NormalizedColumn } from "@bmesh/core";
+import type { AdapterResult, Field, NormalizedColumn } from "@bmesh/core";
 import { autosizeColumn } from "../column-ui/autosize";
 import {
   clearAllSorts,
@@ -16,13 +16,13 @@ import {
 } from "../column-ui/column-actions";
 import {
   commitColumnReorder,
-  crossZoneDropAnnouncement,
   getColumnReorderDrop,
   type ColumnReorderDrop,
   type ColumnReorderTarget,
   type ColumnReorderZone,
 } from "../column-ui/reorder";
-import { columnHeaderOf } from "../columns/column-facts";
+import { columnHeaderOf, columnOrderOf, visibleColumnsOf } from "../columns/column-facts";
+import { overlayOf } from "./body/custom-cell";
 import { handleHeaderContextMenu } from "../interactions/context-menu-events";
 import { cssEscape } from "../interactions/css-escape";
 import { readMessage } from "../i18n/read-message";
@@ -58,12 +58,6 @@ const fieldForSort = <TRow,>(column: NormalizedColumn<TRow>): string | undefined
 
 const isHeaderControlTarget = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest("[data-bmesh-header-control]") !== null;
-
-const layoutIds = <TRow,>(columnLayout: ColumnLayoutState<TRow>) => ({
-  visibleStart: columnLayout.visibleStart.map((column) => column.id),
-  visibleMain: columnLayout.visibleMain.map((column) => column.id),
-  visibleEnd: columnLayout.visibleEnd.map((column) => column.id),
-});
 
 export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: HeaderProps<TRow>) => {
   const api = useGridApiContext<TRow>();
@@ -112,8 +106,6 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
   >(undefined);
   const dragCleanupRef = useRef<(() => void) | undefined>(undefined);
   const sort = api.getState().sort;
-  const visibleColumnCount =
-    startCount + columnLayout.visibleMain.length + columnLayout.visibleEnd.length;
 
   const messages: MessageReader = (key, fallback) => readMessage(snapshot.messages, key, fallback);
   const announceResult = (result: AdapterResult<void>): AdapterResult<void> => {
@@ -230,13 +222,11 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     suppressNextSortClickRef.current = true;
     const result = commitColumnReorder({
       api,
-      layout: layoutIds(api.getSnapshot().columnLayout),
+      order: columnOrderOf(api),
       draggedColumnId: drag.columnId,
       drop: drag.drop,
     });
-    if (!result.committed && result.announcement === crossZoneDropAnnouncement) {
-      onAnnounce?.(result.announcement);
-    }
+    if (!result.committed) onAnnounce?.(result.announcement);
   };
 
   const renderCell = (
@@ -246,6 +236,11 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
     style?: React.CSSProperties,
   ) => {
     const width = columnLayout.widths[column.id] ?? 120;
+    const own = overlayOf(column)?.renderHeader?.({ api, announce: onAnnounce });
+    if (own) {
+      const place = { column, ariaColIndex, width, style };
+      return <HeaderCell<TRow> key={column.id} {...place} label={own} />;
+    }
     const label = columnHeaderOf(column);
     const actions = makeActions(column);
     const field = fieldForSort(column);
@@ -272,7 +267,8 @@ export const Header = <TRow,>({ prefetchColumns = 3, slots, onAnnounce }: Header
       canGroup,
       grouped,
       width,
-      canHide: visibleColumnCount > 1,
+      // A row of nothing but checkboxes is no grid.
+      canHide: visibleColumnsOf(columnLayout).filter((c) => !overlayOf(c)?.renderHeader).length > 1,
       messages,
       actions,
     };

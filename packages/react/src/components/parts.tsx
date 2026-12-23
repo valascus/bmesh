@@ -47,7 +47,7 @@ import {
 } from "../hooks/use-grid-selector";
 import { NOT_DEFERRED } from "../store/snapshot-source";
 import { readMessage } from "../i18n/read-message";
-import { createLiveRegion } from "../interactions/announcer";
+import { createLiveRegion, frameAnnouncerClock } from "../interactions/announcer";
 import {
   createDebouncedAnnouncer,
   formatLiveAnnouncement,
@@ -150,6 +150,15 @@ const useRootRuntime = (part: string): RootRuntime => {
   const runtime = useContext(RootRuntimeContext);
   if (runtime === null) throw new Error(`<BMesh.${part}> must be rendered inside <BMesh.Root>.`);
   return runtime;
+};
+
+/**
+ * Says a message through the grid's announcer (its live region, or the `announcer` option). Does
+ * nothing outside `<BMesh.Root>`.
+ */
+export const useGridAnnouncer = (): ((message: string) => void) => {
+  const announce = useContext(RootRuntimeContext)?.announce;
+  return useCallback((message) => announce?.(message), [announce]);
 };
 
 const useGridRuntime = (part: string): GridRuntime => {
@@ -398,7 +407,11 @@ const useAnnouncements = <TRow,>(
   ]);
 
   useEffect(() => {
-    const debounced = createDebouncedAnnouncer(250, (message) => announce(message, "selection"));
+    const debounced = createDebouncedAnnouncer(
+      250,
+      (message) => announce(message, "selection"),
+      frameAnnouncerClock,
+    );
     const { events } = api;
     const format = (announcement: LiveAnnouncement<TRow>): string =>
       formatLiveAnnouncement(announcement, api.getSnapshot());

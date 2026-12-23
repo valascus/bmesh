@@ -6,12 +6,6 @@ export interface ColumnOrderApi {
   setColumnOrder(order: readonly string[]): unknown;
 }
 
-export interface ColumnReorderLayout {
-  visibleStart: readonly string[];
-  visibleMain: readonly string[];
-  visibleEnd: readonly string[];
-}
-
 export interface ColumnReorderTarget {
   columnId: string;
   zone: ColumnReorderZone;
@@ -42,7 +36,8 @@ export type ColumnReorderDrop = ValidColumnReorderDrop | RejectedColumnReorderDr
 
 export interface CommitColumnReorderInput {
   api: ColumnOrderApi;
-  layout: ColumnReorderLayout;
+  /** Every column id, hidden ones too: they keep their places. */
+  order: readonly string[];
   draggedColumnId: string;
   drop: ColumnReorderDrop;
 }
@@ -79,30 +74,26 @@ export const getColumnReorderDrop = (input: GetColumnReorderDropInput): ColumnRe
   };
 };
 
+/** The order with one column moved next to another. */
+export const placeColumn = (
+  order: readonly string[],
+  columnId: string,
+  targetId: string,
+  placement: ColumnReorderPlacement,
+): string[] => {
+  if (columnId === targetId) return [...order];
+  const next = order.filter((id) => id !== columnId);
+  next.splice(next.indexOf(targetId) + (placement === "after" ? 1 : 0), 0, columnId);
+  return next;
+};
+
 export const commitColumnReorder = (input: CommitColumnReorderInput): ColumnReorderCommit => {
   if (input.drop.kind === "rejected") {
     return { committed: false, announcement: input.drop.announcement };
   }
 
-  const zoneIds = input.layout[input.drop.zone];
-  if (!zoneIds.includes(input.draggedColumnId) || !zoneIds.includes(input.drop.targetColumnId)) {
-    return { committed: false, announcement: crossZoneDropAnnouncement };
-  }
-
-  const reorderedZone = zoneIds.filter((columnId) => columnId !== input.draggedColumnId);
-  const targetIndex = reorderedZone.indexOf(input.drop.targetColumnId);
-  const insertIndex =
-    targetIndex === -1
-      ? reorderedZone.length
-      : targetIndex + (input.drop.placement === "after" ? 1 : 0);
-  reorderedZone.splice(insertIndex, 0, input.draggedColumnId);
-
-  const order = [
-    ...(input.drop.zone === "visibleStart" ? reorderedZone : input.layout.visibleStart),
-    ...(input.drop.zone === "visibleMain" ? reorderedZone : input.layout.visibleMain),
-    ...(input.drop.zone === "visibleEnd" ? reorderedZone : input.layout.visibleEnd),
-  ];
-
+  const { targetColumnId, placement } = input.drop;
+  const order = placeColumn(input.order, input.draggedColumnId, targetColumnId, placement);
   input.api.setColumnOrder(order);
   return { committed: true, order };
 };

@@ -643,7 +643,8 @@
   --bmesh-cell-range-selected: 1;
 }
 
-.bmesh-status {
+.bmesh-status,
+.bmesh-visually-hidden {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -759,4 +760,34 @@
 /* A Shift-range over rows that are not loaded is being read. */
 .bmesh[data-bmesh-ranging] {
   cursor: progress;
+}
+
+/* The checkbox column (selection/selection-column.tsx). The boxes take no pointer events: a press goes
+   to the cell, which keeps the DOM focus there. */
+.bmesh-checkbox {
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin: 0;
+  pointer-events: none;
+}
+
+:is(.bmesh-cell, .bmesh-header-cell)[data-bmesh-column-type="selection"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.bmesh-header-cell[data-bmesh-column-type="selection"] > .bmesh-header-cell-label {
+  flex: none;
+  text-overflow: clip;
+}
+
+[data-bmesh-group-checkbox]:not([hidden]) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  min-inline-size: 1.5rem;
 }
