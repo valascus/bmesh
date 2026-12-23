@@ -24,7 +24,7 @@
  *   pf-leak.json         T-LC-06 / T-PF-12 200 StrictMode cycles (`bunx playwright test --grep "@perf memory"`)
  */
 import { existsSync, readFileSync } from "node:fs";
-import { optInSizes, partSizes } from "./consumer-bundle.ts";
+import { editingSizes, optInSizes, partSizes } from "./consumer-bundle.ts";
 import { join } from "node:path";
 import {
   GROUP_OVER_FLOOR_TARGET,
@@ -562,6 +562,20 @@ export const extractMetrics = (dir: string): Record<string, MetricEntry> => {
       everythingGzipBytes: consumerGzip("u-everything"),
     },
     "consumer-bundle.json (scenarios o-*, less p-product-page; u-everything)",
+  );
+  const [editingGzip, editingMin] = (["gzipBytes", "minBytes"] as const).map((of) =>
+    editingSizes(consumer ?? [], of),
+  );
+  add(
+    "PF-BUNDLE-EDITING",
+    {
+      editingCellsGzipBytes: editingGzip?.["u-editing-cells"],
+      editingItemsGzipBytes: editingGzip?.["u-editing-items"],
+      editingBothGzipBytes: editingGzip?.["u-editing-both"],
+      editingCellsMinBytes: editingMin?.["u-editing-cells"],
+      editingItemsMinBytes: editingMin?.["u-editing-items"],
+    },
+    "consumer-bundle.json (scenarios u-editing-*, less a-typical)",
   );
   add(
     "PF-BUNDLE-CANARY",

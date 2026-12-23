@@ -3,6 +3,7 @@ import {
   gridMessages,
   totalsMessages,
   selectionMessages,
+  shellMessages,
   type BMeshMessageKey,
   type BMeshMessages,
   type BMeshMessageValue,
@@ -10,6 +11,7 @@ import {
   type GridMessageKey,
   type TotalsMessageKey,
   type SelectionMessageKey,
+  type ShellMessageKey,
 } from "./messages";
 
 const pluralRulesCache = /* @__PURE__ */ new Map<string, Intl.PluralRules>();
@@ -39,7 +41,8 @@ const selectVariant = (
   return record[category] ?? record.other;
 };
 
-const resolverOf =
+/** @internal Resolves the messages of one part: a page bundles only the texts of the parts it uses. */
+export const resolverOf =
   <K extends string>(defaults: Readonly<Record<K, BMeshMessageValue>>) =>
   (messages: BMeshMessages, key: K, locale: string, count?: number): string => {
     const value = messages[key] ?? defaults[key];
@@ -90,6 +93,10 @@ const formatterOf =
 export const formatMessage = /* @__PURE__ */ formatterOf(resolveMessage);
 /** @internal {@link formatMessage} for the messages of the grid itself: bundles only those. */
 export const formatGridMessage = /* @__PURE__ */ formatterOf(resolveGridMessage);
+/** @internal {@link formatMessage} for the grid with its menus, filters and toolbars: not the editors. */
+export const formatShellMessage = /* @__PURE__ */ formatterOf(
+  /* @__PURE__ */ resolverOf<ShellMessageKey>(shellMessages),
+);
 /** @internal {@link formatMessage} for the messages of the totals row: bundles only those. */
 export const formatTotalsMessage = /* @__PURE__ */ formatterOf(
   /* @__PURE__ */ resolverOf<TotalsMessageKey>(totalsMessages),

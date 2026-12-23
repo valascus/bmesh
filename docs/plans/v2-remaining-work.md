@@ -156,7 +156,7 @@ The council asked for it before row mode. Go through the sessions branch by bran
 
 ### 5.3 Row mode of `@bmesh/editing`
 
-The design is in [`row-mode.md`](./row-mode.md), the price and the council's decision in [`row-mode-council.md`](./row-mode-council.md): 16,400 B gzip, provisional. Before it is built: the owner answers the questions of the design, the split of the texts (on the branch of 5.1) lands, and two small trials are done: late checks, and a scroll with 200 open rows.
+The design is in [`row-mode.md`](./row-mode.md), the price and the council's decision in [`row-mode-council.md`](./row-mode-council.md): 16,400 B gzip, provisional. The split of the texts has landed, and the two trials are done: [`row-mode-trials.md`](./row-mode-trials.md) says what they change in the design. Before it is built: the owner answers the questions of the design, and the place of the focused row is fixed in `@bmesh/react` (5.5).
 
 **What it is for:** a form that shows its lines in a grid. The form library (for example react-hook-form) owns the values and the validation; the grid shows them and edits a row as a whole.
 
@@ -223,7 +223,9 @@ The owner wants these fixed before the rest of 5.4 (2026-12-23).
 
 Found on 2026-12-23, also open:
 
-- The menu behind the "⋮" button of an actions column is cut off by its own cell (`contain: content`). The menu by right click is not.
+- The menu behind the "⋮" button of an actions column is cut off by its own cell. Fixed on `landing/row-menu`, in review.
+- A composition (IME) in a cell breaks when its row is scrolled out of sight ("に日本" instead of "日本"), and an open native select closes. `body-rows.tsx` puts the focused row outside the window last in the list, so its element moves. The fix costs every grid 24 B gzip.
+- The row menu of the default action buttons: the keyboard opens it but does not reach its items, Escape leaves it open, and a click elsewhere does not close it.
 - A plain element that has the focus in a detail row loses Enter, Space, Home and the arrows to the grid. `data-bmesh-interactive` on it avoids that. No test yet.
 
 The tests that failed now and then on a busy computer wait for their result now; each time the test was at fault, not the grid.
@@ -308,7 +310,7 @@ Other labels in comments (`D-`, `E-`, `R-`, `OD-`, `DV-` with a number) come fro
 1. The result of a bulk action (`patches`, `failures`, `clearSelection`): build it, or take it out?
 2. The new looks of the themes: accept them when the pictures are made again?
 3. A cell range when live data moves the row of a corner somewhere else: end the range (proposed), or stretch it over all rows between, as today?
-4. The questions of [`row-mode.md`](./row-mode.md): may the row of an open editor leave the page while its fields are kept, and may each key go to the form?
+4. The questions of [`row-mode.md`](./row-mode.md): may an open row leave the page while it is scrolled out of view (what was typed is kept, but a field without the focus loses its undo history), and may each key go to the form?
 
 ## 12. What demanding users and servers ask of it
 

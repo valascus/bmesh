@@ -1,11 +1,10 @@
 import type { GridApi } from "@bmesh/core";
 import {
   useColumnChooser,
-  useGridMessages,
+  useShellMessages,
   type ColumnChooserItem,
   type ColumnChooserModel,
   type ColumnChooserOptions,
-  type FormatGridMessage,
 } from "@bmesh/react";
 import {
   useId,
@@ -47,7 +46,7 @@ const ColumnRow = ({
   item: ColumnChooserItem;
   drop: Drop | undefined;
   model: ColumnChooserModel;
-  format: FormatGridMessage;
+  format: ReturnType<typeof useShellMessages>;
   startDrag: (event: PointerEvent<HTMLButtonElement>, item: ColumnChooserItem) => void;
   keepFocus: (id: string) => void;
 }) => {
@@ -101,7 +100,7 @@ const ColumnChooserPanel = <TRow,>({
   options: ColumnChooserOptions;
 }) => {
   const model = useColumnChooser(api, options);
-  const format = useGridMessages(api);
+  const format = useShellMessages(api);
   const listRef = useRef<HTMLDivElement | null>(null);
   const [drop, setDrop] = useState<Drop | undefined>(undefined);
   /** The grip that was moved: the browser drops the focus of an element that changes its place. */
@@ -250,7 +249,7 @@ export const BMeshColumnChooser = <TRow,>({
   children,
   ...options
 }: BMeshColumnChooserProps<TRow>) => {
-  const title = useGridMessages(api)("bmesh.columns.title");
+  const title = useShellMessages(api)("bmesh.columns.title");
   return (
     <BMeshToolbarPopover api={api} label={children ?? title} title={title}>
       <ColumnChooserPanel api={api} options={options} />

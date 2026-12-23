@@ -1,5 +1,5 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
-import { useGridMessages, type ConfirmDialogState } from "@bmesh/react";
+import { useShellMessages, type ConfirmDialogState } from "@bmesh/react";
 
 export interface BMeshConfirmDialogProps {
   state: ConfirmDialogState;
@@ -14,7 +14,7 @@ export const BMeshConfirmDialog = ({
   confirmLabel,
   cancelLabel,
 }: BMeshConfirmDialogProps) => {
-  const format = useGridMessages();
+  const format = useShellMessages();
   const open = state.pending !== undefined;
   return (
     <AlertDialog.Root

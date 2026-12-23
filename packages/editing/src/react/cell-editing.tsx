@@ -14,7 +14,7 @@ import {
 import { createPortal } from "react-dom";
 import type { CellEditView, EditSession, OpenCellEditor } from "../cell/cell-session";
 import { PickedOption, sameValue } from "../cell/cell-values";
-import { editingMessage } from "../messages";
+import { cellMessage } from "../messages";
 import { createCellSurface, EDITOR_ATTR, type CellSurface } from "./cell-surface";
 
 export interface CellEditingProps<TRow> {
@@ -113,8 +113,8 @@ const EditNotice = <TRow,>({
   const { locale = "en-US", messages = {} } = api.getSnapshot();
   const text = { locale, messages };
   const count = hidden.length;
-  const discard = editingMessage("editing.discard", {}, text);
-  const title = editingMessage("editing.hidden", { count }, text, count);
+  const discard = cellMessage("editing.discard", {}, text);
+  const title = cellMessage("editing.hidden", { count }, text, count);
   const dismiss = (id: string, button: HTMLElement): void => {
     // The button goes, and must not take the focus with it.
     if (button === button.ownerDocument.activeElement) {

@@ -1,5 +1,5 @@
 import { err, gridError, ok, type AdapterResult } from "@bmesh/core";
-import { editingMessage, type EditingMessageOptions } from "./messages";
+import { draftMessage, type EditingMessageOptions } from "./messages";
 import { positiveInt } from "./paste";
 import type { DraftSource, PasteGridResult } from "./types";
 
@@ -180,7 +180,7 @@ export function createDraftStore<TRow extends object = Record<string, unknown>>(
         return err(
           gridError(
             "validation",
-            editingMessage("editing.maxDrafts", { max: maxDrafts }, options, maxDrafts),
+            draftMessage("editing.maxDrafts", { max: maxDrafts }, options, maxDrafts),
           ),
         );
       }

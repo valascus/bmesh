@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { AdapterResult, GridApi } from "@bmesh/core";
 import { useSnapshotSelector } from "../hooks/use-grid-selector";
-import { useGridMessages } from "../i18n/use-grid-messages";
+import { useShellMessages } from "../i18n/use-grid-messages";
 import {
   areColumnsChanged,
   columnFacts,
@@ -63,7 +63,7 @@ export const useColumnChooser = <TRow>(
   { defaults, isLinked }: ColumnChooserOptions = {},
 ): ColumnChooserModel => {
   const layout = useSnapshotSelector(api, (snapshot) => snapshot.columnLayout);
-  const format = useGridMessages(api);
+  const format = useShellMessages(api);
   const [search, setSearch] = useState("");
   const [announcement, setAnnouncement] = useState("");
   const facts = columnFacts(api, layout);

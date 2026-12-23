@@ -1,5 +1,5 @@
 import { pastedCell, splitCopied, type BMeshMessages } from "@bmesh/core";
-import { editingMessage } from "./messages";
+import { draftMessage } from "./messages";
 import { DEFAULT_MAX_CELL_CHARS, normaliseCell } from "./normalise";
 import type { PasteColumn, PasteError, PasteErrorCode, PasteGridResult } from "./types";
 
@@ -69,7 +69,7 @@ export const parsePasteGrid = (text: string, context: ParsePasteGridContext): Pa
       code: "invalid-input",
       row: null,
       columnId: null,
-      message: editingMessage("editing.paste.invalidInput", {}, msg),
+      message: draftMessage("editing.paste.invalidInput", {}, msg),
     });
   }
 };
@@ -83,8 +83,8 @@ const parse = (
   const maxRows = positiveInt(context.maxRows, DEFAULT_MAX_PASTE_ROWS);
   const maxCellChars = positiveInt(context.maxCellChars, DEFAULT_MAX_CELL_CHARS);
   const maxBytes = positiveInt(context.maxBytes, DEFAULT_MAX_PASTE_BYTES);
-  const wholePaste = (code: PasteErrorCode, key: Parameters<typeof editingMessage>[0], vars = {}) =>
-    refused({ code, row: null, columnId: null, message: editingMessage(key, vars, msg) });
+  const wholePaste = (code: PasteErrorCode, key: Parameters<typeof draftMessage>[0], vars = {}) =>
+    refused({ code, row: null, columnId: null, message: draftMessage(key, vars, msg) });
 
   if (typeof text !== "string") throw new TypeError(); // `parsePasteGrid` says so
   if (exceedsBytes(text, maxBytes)) {
@@ -132,7 +132,7 @@ const parse = (
         row: rowIndex,
         columnId: column.id,
         value: raw.trim().slice(0, maxCellChars),
-        message: editingMessage(
+        message: draftMessage(
           result.code === "unknown-option"
             ? "editing.paste.unknownOption"
             : result.code === "invalid-date"
