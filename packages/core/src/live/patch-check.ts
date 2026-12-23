@@ -45,13 +45,17 @@ export const reportContradictions = <TRow>(
   }: {
     readonly ctx: Pick<GridContext<TRow>, "diagnostics">;
     readonly fetch: Partial<Pick<FetchScheduler<TRow>, "cache">>;
-    readonly query: { isGrouped(): boolean };
+    readonly query: { isGrouped(): boolean; rowKey(): string };
   },
   patches: readonly LivePatch<TRow>[],
   placeNow = (_rowId: string, place: number, _block: Block<TRow>): number => place,
 ): void => {
   const placeOf = (rowId: string) => {
-    const at = fetch.cache?.locate(rowId).at(-1);
+    // Rows of a sort that was taken back can be there still: they have the places of the other order.
+    const at = fetch.cache
+      ?.locate(rowId)
+      .filter(({ block }) => block.key.queryKey === query.rowKey())
+      .at(-1);
     if (!at) return undefined;
     const place = placeNow(rowId, at.block.start + at.index, at.block);
     return place < 0 ? undefined : { place, block: at.block };
