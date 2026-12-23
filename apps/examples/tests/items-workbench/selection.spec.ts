@@ -99,8 +99,14 @@ test("T-PX-11 R-PRO-11: the header takes every item, and the selection follows t
     true,
   );
   // A row that was never on the screen is ticked too.
+  // Not the one that was unticked: it has the focus, so it stays in the document, after the others.
+  const last = rows(page)
+    .and(page.locator(`:not([data-bmesh-row-id="${second}"])`))
+    .last();
+  const seen = await last.getAttribute("data-bmesh-row-id");
   await viewport(page).evaluate((el) => el.scrollTo(0, el.scrollHeight));
-  await expect(rows(page).last().getByRole("checkbox")).toBeChecked();
+  await expect(last).not.toHaveAttribute("data-bmesh-row-id", seen!);
+  await expect(last.getByRole("checkbox")).toBeChecked();
 
   const open_ = all.filter((i) => i.status === "outstanding" && i.id !== second);
   await forget(page);
