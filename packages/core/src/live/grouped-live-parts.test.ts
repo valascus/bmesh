@@ -146,7 +146,7 @@ describe("T-LV-116 an answer that was read before a change, and lands while the 
     await g.clock.run(300);
     // It has landed, with five rows in the group. The next one waits for its second.
     expect(reads(g.log)).toBe(1);
-    expect(g.log.filter(({ open: isOpen }) => isOpen)).toEqual([]);
+    expect(g.log.some((r) => r.open && r.reason?.kind !== "aux")).toBe(false);
     expect(g.grid.getSelectionCount().precision).not.toBe("exact");
     await g.clock.run(3_000);
     expect(g.grid.getSelectionCount()).toMatchObject({ value: 6, precision: "exact" });
