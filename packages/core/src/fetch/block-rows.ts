@@ -107,8 +107,8 @@ export const patchedRange = <TRow>(
 /**
  * Clears `[start, end)` for the block `own`, about to land with the row ids `landing`. Other blocks
  * give up the rows they have there. Rows `own` held outside the range (it had grown or shifted)
- * move to the block they touch. A row that is landing is dropped from the edge of a neighbour that
- * is not up to date: the same row never shows twice.
+ * move to the block they touch. A block that is not up to date and has a row that is landing keeps the
+ * rows on the far side of it alone, and loads the others again: the same row never shows twice.
  */
 export const makeRoom = <TRow>(
   cache: Cache<TRow>,
@@ -127,8 +127,9 @@ export const makeRoom = <TRow>(
     let lo = first < start ? 0 : Math.max(0, end - first);
     let hi = first < start ? Math.min(rows.length, start - first) : rows.length;
     if (block.state !== "ready") {
-      if (first + hi === start) while (hi > lo && landing.has(ids[hi - 1]!)) hi -= 1;
-      if (first + lo === end) while (lo < hi && landing.has(ids[lo]!)) lo += 1;
+      if (first < start) {
+        for (let i = lo; i < hi; i += 1) if (landing.has(ids[i]!)) hi = i;
+      } else for (let i = hi - 1; i >= lo; i -= 1) if (landing.has(ids[i]!)) lo = i + 1;
     }
     if (lo > 0 || hi < rows.length) cache.setRows(block.key, first + lo, rows.slice(lo, hi));
   }
