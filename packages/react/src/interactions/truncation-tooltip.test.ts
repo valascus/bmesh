@@ -119,6 +119,22 @@ describe("truncation tooltip (R-PRO-02)", () => {
     detach();
   });
 
+  it("Escape closes it when the focus is not in the grid (WCAG 1.4.13)", () => {
+    const { grid, cut } = build();
+    const detach = attachTruncationTooltip(api, grid);
+    const escape = (): boolean =>
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    over(cut);
+    vi.advanceTimersByTime(500);
+    expect(tooltip()).not.toBeNull();
+    expect(escape(), "taken").toBe(false);
+    expect(tooltip()).toBeNull();
+    expect(escape(), "left to the page").toBe(true);
+    detach();
+  });
+
   it("leaving the tooltip closes it after the grace period, not before", () => {
     const { grid, cut } = build();
     const detach = attachTruncationTooltip(api, grid);
