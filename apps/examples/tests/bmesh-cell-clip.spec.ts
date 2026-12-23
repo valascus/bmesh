@@ -12,7 +12,18 @@ import type { ClipPage } from "./fixtures/cell-clip";
 declare global {
   interface Window {
     clip: ClipPage;
+    firstRows?: FirstRows;
   }
+}
+
+/** The first rows, as `watchFirstRows` saw them. */
+interface FirstRows {
+  /** Styles read from a cell of a row by the commit that brought the rows. */
+  readonly reads: number;
+  /** Cells whose answer changed after they were in the document. */
+  readonly rewritten: number;
+  /** Columns with a cell without a clip, just before the first paint. */
+  readonly fitting: readonly string[];
 }
 
 const SHORT = "short";
@@ -309,6 +320,78 @@ test("T-CF-04 a rule for odd rows that is there from the start", async ({ page }
   });
   await open(page, { red: "start", text: "medium text" });
   expect(await escapingAfter(page, "() => {}")).toEqual([]);
+});
+
+/** Before the page loads: adds `css`, and fills `window.firstRows` before the first rows are painted. */
+const watchFirstRows = (page: Page, css: string) =>
+  page.addInitScript((source) => {
+    const inRow = (element: Element) => element.closest(".bmesh-viewport [data-bmesh-row-id]");
+    let reads = 0;
+    let rewritten = 0;
+    const original = window.getComputedStyle;
+    window.getComputedStyle = (element, pseudo) => {
+      if (inRow(element)) reads += 1;
+      return original.call(window, element, pseudo);
+    };
+    document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = source;
+      document.head.append(style);
+      const writes = new MutationObserver((records) => {
+        rewritten += records.filter((record) => inRow(record.target as Element)).length;
+      });
+      writes.observe(document, { subtree: true, attributeFilter: ["data-bmesh-fits"] });
+      const rows = new MutationObserver(() => {
+        const cell = document.querySelector(".bmesh-viewport [data-bmesh-row-id] .bmesh-cell");
+        if (cell === null) return;
+        rows.disconnect();
+        const readsInCommit = reads;
+        // Younger than the observer of the grid, so it is called after it: after the layout of the
+        // frame that brings the rows, and before its paint.
+        new ResizeObserver((_, observer) => {
+          observer.disconnect();
+          const fitting = document.querySelectorAll<HTMLElement>(
+            ".bmesh-viewport [data-bmesh-row-id] .bmesh-cell[data-bmesh-fits]",
+          );
+          window.firstRows = {
+            reads: readsInCommit,
+            rewritten,
+            fitting: [...new Set([...fitting].map((each) => each.dataset.bmeshColumnId!))].sort(),
+          };
+        }).observe(cell);
+      });
+      rows.observe(document, { subtree: true, childList: true });
+    });
+  }, css);
+const firstRowsOf = async (page: Page): Promise<FirstRows> =>
+  (await page.waitForFunction(() => window.firstRows)).jsonValue() as Promise<FirstRows>;
+const ALL_COLUMNS = ["center", "end", "gap1", "gap2", "gap3", "pinned", "start"];
+
+/** Rules that are there from the start and match the cells of real rows only, not the probe cells. */
+const REAL_ROW_RULES: Readonly<Record<string, string>> = {
+  "font size": `.bmesh-row-positioner ${START} { font-size: 24px }`,
+  padding: `[data-bmesh-row-id] ${START} { padding-inline: 30px }`,
+  "generated content": `.bmesh-row-positioner ${START}::before { content: "and more text " }`,
+};
+for (const [name, css] of Object.entries(REAL_ROW_RULES)) {
+  test(`T-CF-10 a rule for real rows only is seen before the first paint: ${name}`, async ({
+    page,
+  }) => {
+    await watchFirstRows(page, css);
+    await open(page, { red: "start", text: "medium text" });
+    const others = ALL_COLUMNS.filter((id) => id !== "start");
+    expect((await firstRowsOf(page)).fitting).toEqual(others);
+    expect(await escapingAfter(page, "() => {}")).toEqual([]);
+    await expect(fitting(page, "start")).toHaveCount(0);
+  });
+}
+
+test("T-CF-11 the first rows come in with the answer: nothing is read from them or written again", async ({
+  page,
+}) => {
+  await watchFirstRows(page, "");
+  await open(page, { red: "start", text: "medium text" });
+  expect(await firstRowsOf(page)).toEqual({ reads: 0, rewritten: 0, fitting: ALL_COLUMNS });
 });
 
 test("T-CF-05 a column that is pinned later is measured in its pane", async ({ page }) => {

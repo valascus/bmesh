@@ -45,6 +45,64 @@ const fitWith = (style: Record<string, string> = {}) => {
     fit.fits("a", text, width, height);
 };
 
+describe("columns prepared before the first rows (T-CF-12)", () => {
+  /** A fit with the columns `keys` prepared, and a row that shows only the first of them. */
+  const prepared = (...keys: string[]) => {
+    let deliver: ((entries: unknown[]) => void) | undefined;
+    const observed = new Set<Element>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: (entries: unknown[]) => void) {
+          deliver = callback;
+        }
+        observe = (element: Element) => observed.add(element);
+        unobserve = (element: Element) => observed.delete(element);
+        disconnect = () => observed.clear();
+      },
+    );
+    stubStyle();
+    const fit = createCellFit(() => fake);
+    const container = document.createElement("div");
+    const cell = document.createElement("div");
+    document.body.replaceChildren(container, cell);
+    fit.observe(container);
+    fit.prepare(new Map(keys.map((key) => [key, document.createElement("div")])));
+    const host = { sample: vi.fn(() => fit.sample(keys[0]!, cell)), refit: vi.fn() };
+    const resize = () =>
+      deliver!([{ target: cell, contentRect: { width: 1, bottom: 1 }, borderBoxSize: [] }]);
+    return { fit, cell, host, observed, resize };
+  };
+
+  it("know their answer without a row, and read one real cell after its layout", () => {
+    const { fit, cell, host, observed, resize } = prepared("main a");
+    expect(fit.fits("main a", "abc", 46, 32)).toBe(true);
+    fit.register(host);
+    expect(fit.settle()).toBe(false);
+    expect(observed.has(cell)).toBe(true);
+    host.refit.mockClear();
+    // An app rule that matches real rows only.
+    stubStyle({ letterSpacing: "5px" });
+    resize();
+    expect(host.refit).toHaveBeenCalledTimes(1);
+    expect(fit.fits("main a", "abc", 46, 32)).toBe(false);
+    expect(observed.has(cell)).toBe(false);
+  });
+
+  it("are forgotten when the first rows do not show them: no later commit looks for their cells", () => {
+    const { fit, host, resize } = prepared("main a", "main gone");
+    fit.register(host);
+    fit.settle();
+    resize();
+    host.sample.mockClear();
+    fit.settle();
+    expect(host.sample).not.toHaveBeenCalled();
+    // Read like any other column when it comes after all.
+    expect(fit.fits("main gone", "a", 200, 32)).toBe(false);
+    expect(fit.settle()).toBe(true);
+  });
+});
+
 describe("createCellFit", () => {
   it("adds padding, border and the safety margin to the character advances", () => {
     const fits = fitWith();

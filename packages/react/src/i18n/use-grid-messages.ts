@@ -30,14 +30,9 @@ const useFormatter = <TRow, K extends string>(
 ) => {
   const contextApi = useContext(BMeshContext)?.api as GridApi<TRow> | undefined;
   const api = apiOverride ?? contextApi;
-  const subscribe = useCallback(
-    (onChange: () => void) =>
-      // Not a mere focus move: every header cell listens.
-      typeof api?.subscribe === "function"
-        ? gridSourceOf(api).subscribeSnapshot(onChange)
-        : noopSubscribe(),
-    [api],
-  );
+  // Not a mere focus move: every header cell listens.
+  const subscribe =
+    typeof api?.subscribe === "function" ? gridSourceOf(api).subscribeSnapshot : noopSubscribe;
   const messages = useSyncExternalStore<BMeshMessages | undefined>(
     subscribe,
     () => api?.getSnapshot?.().messages,

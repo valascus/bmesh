@@ -210,6 +210,29 @@ export const stripTemplateOf = <TRow,>(
   return template;
 };
 
+/**
+ * A text cell per column of the panes by its `fitKeyOf`, for `CellFit.prepare`. The templates it makes do
+ * not know the fit yet: the caller drops them.
+ */
+export const fitCellsOf = <TRow,>(
+  ctx: BodyContextValue<TRow>,
+  [first, last]: readonly [number, number],
+  height: number,
+): Map<string, HTMLElement> => {
+  const { start, main, end, mainFirstIndex } = ctx.layoutColumns;
+  const cells = new Map<string, HTMLElement>();
+  for (const [pane, columns] of [
+    ["start", start],
+    ["main", main.slice(first - mainFirstIndex, last - mainFirstIndex + 1)],
+    ["end", end],
+  ] as const) {
+    for (const cell of stripTemplateOf(ctx, pane, columns, first, height).cells.children) {
+      cells.set(fitKeyOf(cell.getAttribute(COLUMN_ID)!, pane), cell as HTMLElement);
+    }
+  }
+  return cells;
+};
+
 /** A pane of a row: with a template the writer owns its text cells, without one React does. */
 export interface RowPane {
   readonly side?: Pane;
