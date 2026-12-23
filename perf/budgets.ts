@@ -435,16 +435,16 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
     id: "PF-BUNDLE-PAGE",
     metric: "Gzip size of a product page: core and react with all parts a product uses",
     budget:
-      "<= 129 KB until the checkbox column and totals are in it, then 136 (council r8, Z3: provisional, stops growth and approves nothing); the size of each part is reported, and search and live updates grow by at most 3%, totals too as soon as they are back under it",
+      "<= 129 KB until the checkbox column and totals are in it, then 136 (council r8, Z3: provisional, stops growth and approves nothing); the size of each part is reported, and search, live updates and totals grow by at most 3%",
     unit: "bytes",
     limits: {
       productPageGzipBytes: BUNDLE_CAPS.productPageGzipBytes,
       search: partLimit(3.6),
       "live-updates": partLimit(7.0),
+      // 4,640 B. Totals are not in the page yet: they are measured as the page with them less the page.
+      totals: partLimit(4.4),
     },
-    // Totals are over what r8 allows (4,698 B on 2026-12-23, limit partLimit(4.4) = 4,640): their limit
-    // binds from the landing that saves the difference.
-    reported: ["saved-views", "child-rows", "totals"],
+    reported: ["saved-views", "child-rows"],
     regressionKey: null,
     measuredBy: ["T-BN-07"],
     gatePhase: "P8",

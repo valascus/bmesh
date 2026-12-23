@@ -453,17 +453,17 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     expect(failures[0]).toContain("productPageGzipBytes");
   });
 
-  it("holds search and live updates of the page to 3% over what the council measured (r8, Z3)", () => {
+  it("holds search, live updates and totals of the page to 3% over what the council measured (r8, Z3)", () => {
     const part = (values: Record<string, number>) =>
       comparePerf(
         bundleBaseline,
         { "PF-BUNDLE-PAGE": measured({ productPageGzipBytes: 130_000, ...values }) },
         { maxRegression: 0.15, budgets: [budgetById("PF-BUNDLE-PAGE")!] },
       );
-    expect(part({ search: 3_796, "live-updates": 7_383, "saved-views": 9_999 }).failures).toEqual(
-      [],
-    );
-    expect(part({ search: 3_797, "live-updates": 7_384 }).failures).toHaveLength(2);
+    expect(
+      part({ search: 3_796, "live-updates": 7_383, totals: 4_640, "saved-views": 9_999 }).failures,
+    ).toEqual([]);
+    expect(part({ search: 3_797, "live-updates": 7_384, totals: 4_641 }).failures).toHaveLength(3);
   });
 
   it("fails a PR that adds more than 2% over the baseline", () => {

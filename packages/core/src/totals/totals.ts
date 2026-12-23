@@ -17,6 +17,7 @@
  * Without pushes nobody tells that the data moved between two answers. The exact counts of the rows and
  * of the totals are compared then; a change that leaves the count alone is not noticed until a refresh.
  */
+import type { GetRowsResponse } from "../adapter/adapter";
 import type { AdapterResult } from "../adapter/errors";
 import { err, gridError, ok } from "../adapter/errors";
 import type { AggregationClause, ComputedColumnRequest, Query, Range } from "../adapter/query";
@@ -241,8 +242,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
       } else if (Object.keys(own.values).length > 0) {
         doubted = undefined;
         // Asked for on a snapshot that did not have the new count of the rows yet.
-        cancelAsk?.();
-        cancelAsk = undefined;
+        cancel();
         publish({ status: "ready", ...shownOf(own) }, isOwed);
         return;
       }
@@ -268,6 +268,11 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
     queryKey,
     countPrecision: count === undefined ? "none" : ctx.capabilities().totalCount,
   });
+  /** The request that is planned is not needed any more. */
+  const cancel = (): void => {
+    cancelAsk?.();
+    cancelAsk = undefined;
+  };
   let isSoon = false;
   /** After what is happening now: a refresh marks its rows next. */
   const judgeSoon = (): void => {
@@ -283,8 +288,7 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
   const drop = (): void => {
     flight?.abort();
     flight = undefined;
-    cancelAsk?.();
-    cancelAsk = undefined;
+    cancel();
   };
   /** Within a frame, once for everything that happens in it; later when it was asked just now. */
   const ask = (): void => {
@@ -326,7 +330,9 @@ const createTotals = <TRow>(deps: TotalsDeps<TRow>, initial: TotalsSpec | undefi
       .then((answer) => {
         if (flight !== own) return; // another query, a stop or another adapter
         flight = undefined;
-        const { aggregates = {}, totalCount = undefined } = answer.ok ? answer.value : {};
+        const { aggregates = {}, totalCount }: Partial<GetRowsResponse<TRow>> = answer.ok
+          ? answer.value
+          : {};
         const values: Record<string, AggregateValue> = {};
         for (const { as } of clauses) {
           const value = aggregates[as];

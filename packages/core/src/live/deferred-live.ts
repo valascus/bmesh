@@ -540,7 +540,7 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       const growth = growthOf(log);
       const fits = (n: number): boolean => count === size + growth + growthOf(late.slice(0, n));
       const touches = late.some((change) => firstPlaceOf(change) < place.to);
-      const sure = !touches || (!reread && counted && fits(0) && !late.some((_, i) => fits(i + 1)));
+      const sure = !touches || (counted && fits(0) && !late.some((_, i) => fits(i + 1)));
       if (readAt < clearedAt || (late.length > 0 && (reread || !sure))) {
         if (tries < MAX_TRIES) return again();
         if (!reread) return refuse();
@@ -793,18 +793,15 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       bandsHeld ||
       (grouped ? all.some(({ patch }) => patch.kind !== "group-update") : !certain);
     movers = moved;
-    const now = take();
+    const { since, reread: wanted } = take();
     // Pages on their way, or waiting for each other, are of the list of before.
     fetch.askAgain();
     if (inPlace || !again) {
       live.reset("query"); // what `getLastChange` tells is about these changes
       for (const { patch } of all) live.apply(patch);
       confirming = true;
-      now.values.clear();
-      now.log = [];
-      now.gone.clear();
       // It is still stale until the rest has landed.
-      if (again) now.reread ??= "marked";
+      taken = again ? { ...nothing(), since, reread: wanted ?? "marked" } : undefined;
     }
     complete = () => {
       complete = undefined;
@@ -816,7 +813,6 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
       return ok({ changedRowIds });
     };
     if (!again) {
-      taken = undefined;
       publish();
       return Promise.resolve(complete());
     }
@@ -991,12 +987,11 @@ const create = <TRow>(options: LiveOptions, deps: DeferredLiveDeps<TRow>): Defer
         if (old.kind === "group-update" || old.rowId !== rowId) continue;
         if (old.kind === "cell-update") {
           if (old.field in (fields as object)) of.values.delete(key);
-          continue;
+        } else if (old.kind === "row-update") {
+          const [row, previousRow] = [withSaved(old.row), withSaved(old.previousRow)];
+          if (sameRow(row, previousRow)) of.values.delete(key);
+          else entry.patch = { ...old, row, previousRow };
         }
-        if (old.kind !== "row-update") continue;
-        const [row, previousRow] = [withSaved(old.row), withSaved(old.previousRow)];
-        if (sameRow(row, previousRow)) of.values.delete(key);
-        else entry.patch = { ...old, row, previousRow };
       }
       of.log = of.log.map((change) => {
         const { patch: old, row } = change;
