@@ -336,7 +336,7 @@ const edit = (grid: GridApi<Item>, rowId: string) => {
   } as never);
   if (!attached.ok) throw new Error("not attached");
   const set = (state: unknown) => seams.setCellEditState(rowId, "v", state as never);
-  set({ status: "editing" });
+  set({ phase: "editing", token: 1 });
   return { close: () => set(undefined), detach: attached.value };
 };
 

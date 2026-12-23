@@ -100,7 +100,7 @@ export interface EditSeamsRuntime<TRow> extends EditSeams<TRow> {
    */
   activate(rowId: string, columnId: string, trigger: EditTrigger, seed?: string): boolean;
   hasController(): boolean;
-  /** Runs it now, or when the editor of the row closes. */
+  /** Runs it once no editor is open on the row: a mark, or a save that is running, holds nothing up. */
   whenClosed(rowId: string, run: () => void): void;
   getDraftSource(): DraftSource<TRow> | undefined;
 }
@@ -173,6 +173,16 @@ export const createEditSeams = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow
     return consumed;
   };
 
+  const runClosed = (): void => {
+    for (const [rowId, run] of waiting) {
+      const isOpen = (state: CellEditState): boolean =>
+        state.rowId === rowId && state.phase === "editing";
+      if ([...states.values()].some(isOpen)) continue;
+      waiting.delete(rowId);
+      run();
+    }
+  };
+
   return {
     getCellEditState: (rowId, columnId) => states.get(cellKey(rowId, columnId)),
     subscribeCellEdit(rowId, columnId, cb) {
@@ -206,13 +216,9 @@ export const createEditSeams = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow
         if (count > 0) retained.set(rowId, count);
         else retained.delete(rowId);
         retainedView = new Set(retained.keys());
-        if (count === 0) {
-          const run = waiting.get(rowId);
-          waiting.delete(rowId);
-          run?.();
-        }
       }
       notifyCell(key);
+      runClosed();
     },
     attachEditController(next) {
       if (controller !== undefined) {
@@ -227,6 +233,7 @@ export const createEditSeams = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow
         retained.clear();
         retainedView = new Set();
         for (const key of keys) notifyCell(key);
+        runClosed();
       });
     },
     canEdit: (rowId, columnId) => rejectReason(rowId, columnId) === undefined,
@@ -241,7 +248,10 @@ export const createEditSeams = <TRow>(api: GridApi<TRow>): EditSeamsRuntime<TRow
         : err(gridError("validation", `Cannot edit ${columnId} of ${rowId}: controller-declined.`));
     },
     getRetainedRowIds: () => retainedView,
-    whenClosed: (rowId, run) => void (retained.has(rowId) ? waiting.set(rowId, run) : run()),
+    whenClosed(rowId, run) {
+      waiting.set(rowId, run);
+      runClosed();
+    },
     attachDraftSource(source) {
       draftSource = source;
     },

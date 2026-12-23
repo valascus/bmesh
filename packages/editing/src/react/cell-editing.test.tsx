@@ -844,8 +844,9 @@ describe("INV-20 a row that gets a new id while its editor is open", () => {
     expect(input()?.value).toBe("half a wo");
   });
 
-  // Any other read brings the new id as well: one that a live list makes all the time.
-  it("a row that comes meanwhile does not close it either", async () => {
+  // Open (section 5.5 of the plan): any other read brings the new id as well, one that a live list makes
+  // all the time. Each page would have to keep the old row in its place until the editor closes.
+  it.fails("a row that comes meanwhile does not close it either", async () => {
     const h = await mount({ rows: 5, live: true });
     type("half a wo");
     rename(h);

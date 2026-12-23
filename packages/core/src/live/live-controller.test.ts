@@ -77,6 +77,7 @@ const setup = (size = 8, patchQueue: LiveControllerDeps<Row>["patchQueue"] = {})
       onRowDeleted: () => {},
       republish: () => {},
       patchRow: () => undefined,
+      hasRow: () => true,
     },
     notePatch: () => {},
     updateGroup: () => false,
