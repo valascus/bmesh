@@ -23,6 +23,10 @@ import type { BMeshSlots, GroupRowRenderContext } from "../types/bmesh-props";
 /** Indent of the label per group level (px). */
 const LEVEL_INDENT = 20;
 
+/** `selection-column.tsx` puts the checkbox of the group `name` in here, when the app has that column. */
+const checkboxSlot = (name: string) =>
+  ({ "data-bmesh-group-checkbox": name, hidden: true }) as const;
+
 /** Where the cells of one column sit in a group row. Shared by every row of a layout. */
 interface ColumnPlace {
   readonly id: string;
@@ -235,7 +239,7 @@ const GroupRowImpl = <TRow,>({
     if (cells.length > 1) cells.sort((a, b) => a.place.index - b.place.index);
     content = (
       <>
-        <span data-bmesh-group-checkbox="" hidden />
+        <span {...checkboxSlot(name)} />
         <button
           type="button"
           tabIndex={-1}
@@ -274,11 +278,7 @@ const GroupRowImpl = <TRow,>({
       meta: (group as { readonly meta?: unknown }).meta,
       expanded,
       status,
-      // Group selection lands in P5; until then the checkbox is inert.
-      selection: "none",
-      selectable: false,
       toggleExpanded: toggle,
-      toggleSelection: () => {},
       retry: () => void api.retry(),
       toggleProps: {
         "aria-expanded": expanded,
@@ -286,15 +286,7 @@ const GroupRowImpl = <TRow,>({
         onClick: toggle,
         tabIndex: -1,
       },
-      checkboxProps: {
-        "aria-checked": false,
-        "aria-label": format("bmesh.group.select", {
-          count: rowCount === null ? "" : env.count(rowCount),
-          label: name,
-        }),
-        onClick: () => {},
-        tabIndex: -1,
-      },
+      checkboxProps: checkboxSlot(name),
       columnCells(render) {
         // Siblings of the label cell, not its children: they line up with the columns while the
         // label stays in view.

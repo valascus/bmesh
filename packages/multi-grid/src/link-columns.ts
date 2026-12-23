@@ -52,7 +52,9 @@ const changesOf = (before: Columns, after: Columns, keys: readonly LinkColumnsKe
 };
 
 const isSystem = (column: NormalizedColumn<unknown>): boolean =>
-  column.kind === "schema" ? column.column.system === true : column.overlay.type === "actions";
+  column.kind === "schema"
+    ? column.column.system === true
+    : column.overlay.type === "actions" || column.overlay.type === "selection";
 
 const isLockedVisible = (column: NormalizedColumn<unknown>): boolean =>
   column.kind === "schema" && column.column.lockVisible === true;

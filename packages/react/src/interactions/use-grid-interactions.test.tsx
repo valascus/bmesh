@@ -97,6 +97,10 @@ const makeApi = (initialSnapshot: GridSnapshot<Row> = baseSnapshot()) => {
       if (columnId !== undefined) snapshot = { ...snapshot, focusedCell: { rowId, columnId } };
       return { ok: true, value: undefined };
     }),
+    getLoadedRowIds: () =>
+      snapshot.rows.length === 0
+        ? snapshot.rowIdByIndex
+        : snapshot.rows.flatMap((row) => (row.kind === "data" ? [row.rowId] : [])),
     getRenderRow: vi.fn((rowId: string) => snapshot.rows.find((row) => row.rowId === rowId)),
     _parentGroupId: () => undefined,
     _displayRows: () => ({

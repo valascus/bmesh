@@ -7,13 +7,6 @@ export type RowClickPolicy = "open" | "replace" | "toggle" | "none";
 export type ContextMenuSelectionPolicy = "preserve" | "select-if-unselected";
 export type EscapePolicy = "clear-range" | "clear-range-then-selection" | "none";
 
-export interface SelectionColumnOptions {
-  readonly enabled: boolean;
-  readonly header: "checkbox" | "none";
-  readonly width?: number;
-  readonly pin?: "start" | "end";
-}
-
 export interface InteractionOptions<TRow> {
   /** "open": click opens the row (onOpenRow); checkbox/Space select. Default "replace". */
   readonly rowClick?: RowClickPolicy;
@@ -21,9 +14,9 @@ export interface InteractionOptions<TRow> {
   readonly contextMenuSelection?: ContextMenuSelectionPolicy;
   /** Default "clear-range". Escape always exits an editor/menu first. */
   readonly escape?: EscapePolicy;
-  readonly selectionColumn?: SelectionColumnOptions;
   /** Default 1000. */
   readonly rangeLimit?: number;
+  /** `false`: no click, key or checkbox changes this row. A select-all, a group or a range over it does. */
   readonly isRowSelectable?: (row: TRow) => boolean;
   /** Shared by editing, row actions and bulk gates. */
   readonly isRowLocked?: (row: TRow) => boolean;
@@ -41,12 +34,6 @@ export interface ResolvedInteractionOptions<TRow> {
   readonly rowClick: RowClickPolicy;
   readonly contextMenuSelection: ContextMenuSelectionPolicy;
   readonly escape: EscapePolicy;
-  readonly selectionColumn: {
-    readonly enabled: boolean;
-    readonly header: "checkbox" | "none";
-    readonly width: number | undefined;
-    readonly pin: "start" | "end";
-  };
   readonly rangeLimit: number;
   readonly isRowSelectable: ((row: TRow) => boolean) | undefined;
   readonly isRowLocked: ((row: TRow) => boolean) | undefined;
@@ -60,12 +47,6 @@ export const DEFAULT_INTERACTION_OPTIONS: ResolvedInteractionOptions<never> =
     rowClick: "replace",
     contextMenuSelection: "preserve",
     escape: "clear-range",
-    selectionColumn: /* @__PURE__ */ Object.freeze({
-      enabled: false,
-      header: "checkbox",
-      width: undefined,
-      pin: "start",
-    }),
     rangeLimit: 1000,
     isRowSelectable: undefined,
     isRowLocked: undefined,
@@ -84,12 +65,6 @@ export const resolveInteractionOptions = <TRow>(
     rowClick: options.rowClick ?? defaults.rowClick,
     contextMenuSelection: options.contextMenuSelection ?? defaults.contextMenuSelection,
     escape: options.escape ?? defaults.escape,
-    selectionColumn: {
-      enabled: options.selectionColumn?.enabled ?? defaults.selectionColumn.enabled,
-      header: options.selectionColumn?.header ?? defaults.selectionColumn.header,
-      width: options.selectionColumn?.width,
-      pin: options.selectionColumn?.pin ?? defaults.selectionColumn.pin,
-    },
     rangeLimit:
       rangeLimit !== undefined && Number.isFinite(rangeLimit) && rangeLimit > 0
         ? Math.floor(rangeLimit)

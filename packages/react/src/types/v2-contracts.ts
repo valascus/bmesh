@@ -91,13 +91,8 @@ export interface InteractionOptions<TRow> {
   readonly contextMenuSelection?: "preserve" | "select-if-unselected";
   /** Default "clear-range". Escape always exits an editor/menu first. */
   readonly escape?: "clear-range" | "clear-range-then-selection" | "none";
-  readonly selectionColumn?: {
-    readonly enabled: boolean;
-    readonly header: "checkbox" | "none";
-    readonly width?: number;
-    readonly pin?: "start" | "end";
-  };
   readonly rangeLimit?: number; // default 1000
+  /** `false`: no click, key or checkbox changes this row. A select-all, a group or a range over it does. */
   readonly isRowSelectable?: (row: TRow) => boolean;
   readonly isRowLocked?: (row: TRow) => boolean; // shared by editing, row actions, bulk gates
   readonly rowName?: (row: TRow) => string; // a11y labels; default "item without a reference"
