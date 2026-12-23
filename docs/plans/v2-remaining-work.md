@@ -139,12 +139,12 @@ No request for a re-render, a resize, a column move or a selection; no duplicate
 
 **Open before it can land:**
 
-0. Merge the work branch into it. Two files conflict: `packages/editing/src/cell/cell-session.ts` (both sides are needed: grouped views read less often now) and `perf/compare-perf.test.ts`.
-1. Without live patches, after held rows have gone, a jump back to a block that was read before can show a saved row missing until that block is read again. T-ED-35, seeds 1500122, 1500139 and 800010. Letting the places after the row load instead was tried: the row that takes over the focus is then not loaded, and two tests of T-ED-31 and T-ED-36 fail.
-2. The view can shift by one row: when the first place on screen is still loading (seed 800053), and with live patches when the answer of a save has the list read again (seed 1500124).
-3. Sizes: cells 24,508 B against 23,330; core 1 B and the typical grid 16 B over the ceilings that were valid when the branch was made (check again after the merge). The hunt of 5.2 comes first; what is left goes to the council, and so does the baseline of the 3% growth limit.
-4. Not checked: the offset correction during a continuous wheel scroll. The tests set the position directly.
-5. Then an independent review, all checks and new seeds of T-ED-13, T-ED-29 and T-ED-35.
+1. Sizes: cells 25,314 B against 23,330, and 68,779 B minified against 68,534; the column parts 14,782 B against 14,626. Core and the typical grid are under their ceilings. The hunt of 5.2 comes first; what is left goes to the council, and so does the baseline of the 3% growth limit.
+2. In the kind "live, no count" T-ED-35 still fails in about 1 run of 700, for two reasons that are no fault of a held row. A colleague's move of a row that was not loaded shows with the next read, and shifts the rows by one when nothing is held (3800062, 3900087, 3900157, 8000056). And without read-ahead a list that nobody counted does not grow, so held rows have no cause to go (5000137, 6300188, 7100136, 7200256). To decide: does the first row on screen keep its place there too, and what should the test expect?
+3. Without live patches, a saved row whose real place is in a block that was read before is missing there until that block is read again: nobody says where it is. Leaving it in its old place until then is the other choice.
+4. Failing seeds outside of held rows, all older than this part: T-ED-13 9000258 (deferred: an old value without a mark) and 9100204 (the scroll position jumps); soak 70003 (flat cursor) and 70092 (deferred).
+5. T-ED-37 in Firefox: it was run in Chromium only.
+6. Then an independent review, all checks and new seeds of T-ED-13, T-ED-29 and T-ED-35.
 
 **Limits that stay and are documented:** the scrollbar moves by one row height when a held row above leaves; with cursor pages a row that is being edited goes when rows load; with deferred live data it goes with the apply; a Shift range or a copy across a row that is being edited can leave it out.
 
