@@ -52,10 +52,7 @@ import type { ViewStateApi, ViewStateModel } from "./view-state-model";
 export interface ViewStateControllerDeps<TRow> {
   readonly ctx: GridContext<TRow>;
   readonly columns: ColumnValuesModule<TRow>;
-  readonly query: Pick<
-    GridQueryController<TRow>,
-    "desired" | "columnFilters" | "flush" | "state" | "hasPending"
-  >;
+  readonly query: Pick<GridQueryController<TRow>, "desired" | "columnFilters" | "flush" | "state">;
   readonly store: Pick<GridStore<TRow>, "batch" | "getSnapshot" | "subscribe" | "update">;
   readonly surface: QuerySurface<TRow> | undefined;
   readonly groupTree: Pick<GroupTreeController<TRow>, "expansion">;
