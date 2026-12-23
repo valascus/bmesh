@@ -62,7 +62,15 @@ export const createAutoWidths = <TRow>(
       wait();
       return undefined;
     }
-    const texts = new Set(rows.map((row) => deps.format(row, columnId)));
+    const texts = new Set(
+      rows.map((row) => {
+        try {
+          return deps.format(row, columnId);
+        } catch {
+          return ""; // the cell says so when it is drawn; a view is applied all the same
+        }
+      }),
+    );
     const widest = Math.max(
       measure(deps.header(columnId)) + HEADER_EXTRA,
       ...[...texts].map((text) => measure(text) + CELL_EXTRA),

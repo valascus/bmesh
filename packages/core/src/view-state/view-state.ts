@@ -371,7 +371,7 @@ const decode = (raw: unknown): { state: ViewState; droppedKeys: readonly string[
     listAt(list, path).map((clause) => {
       const { columnId, direction } = isRecord(clause) ? clause : {};
       if (!isText(columnId) || !(isDirection(direction) || (isOptional && !direction))) {
-        refuse(`${path} must have { columnId, direction: "asc" | "desc" }.`);
+        refuse(`${path} must have a columnId and a direction.`);
       }
       return definedProps({ columnId, direction }) as T;
     });
@@ -379,9 +379,9 @@ const decode = (raw: unknown): { state: ViewState; droppedKeys: readonly string[
     version: VERSION,
     columns: {
       order: idsAt(layout.order ?? [], "columns.order"),
-      widths: entriesAt(layout.widths ?? {}, "columns.widths", 'must be > 0 or "auto".', isWidth),
+      widths: entriesAt(layout.widths ?? {}, "columns.widths", "must be > 0 or auto.", isWidth),
       hidden: idsAt(layout.hidden ?? [], "columns.hidden"),
-      pinned: entriesAt(layout.pinned ?? {}, "columns.pinned", 'must be "start" or "end".', isSide),
+      pinned: entriesAt(layout.pinned ?? {}, "columns.pinned", "must be start or end.", isSide),
       ...(layout.labels !== undefined && {
         labels: entriesAt(layout.labels, "columns.labels", "must be a string.", isText),
       }),
@@ -390,7 +390,7 @@ const decode = (raw: unknown): { state: ViewState; droppedKeys: readonly string[
       computedColumns: listAt(computedColumns, "computedColumns").map((column) => {
         const { id, expression, dataType, header } = isRecord(column) ? column : {};
         if (![id, expression, dataType, header ?? ""].every(isText)) {
-          refuse("computedColumns must have { id, expression, dataType }.");
+          refuse("computedColumns must have an id, expression and dataType.");
         }
         return definedProps({ id, expression, dataType, header }) as unknown as ComputedColumnDef;
       }),
@@ -401,7 +401,7 @@ const decode = (raw: unknown): { state: ViewState; droppedKeys: readonly string[
       expansionDefaults: listAt(expansionDefaults, "expansionDefaults").map((level) =>
         level === "collapsed" || level === "expanded"
           ? level
-          : refuse('expansionDefaults must be "collapsed" or "expanded".'),
+          : refuse("expansionDefaults must be collapsed or expanded."),
       ),
     }),
     filters: Object.fromEntries(

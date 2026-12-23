@@ -591,6 +591,16 @@ describe('T-VS-09 "auto" widths (R-APP-41)', () => {
     expect(diffViewState(baseline, h.grid.getViewState())).toEqual([]);
   });
 
+  it("a formatter of the app that throws does not stop a view", async () => {
+    const formatValue = () => {
+      throw new Error("no");
+    };
+    const h = await setup({ columns: [{ id: "name", formatValue }], view: { autoWidth: view } });
+    applied(h, changed(h, { columns: { widths: { name: "auto" }, hidden: ["due"] } }));
+    expect(widthOf(h, "name")).toBe(90);
+    expect(h.grid.getViewState().columns.hidden).toEqual(["due"]);
+  });
+
   it("of the view that the grid opens with wait for its first rows", async () => {
     const saved = { version: 1, columns: { widths: { name: "auto" } } };
     const h = await setup({ view: { initial: saved, autoWidth: view }, enabled: false });
@@ -771,5 +781,98 @@ describe("a view meets what waits", () => {
     );
     expect(byView).toEqual(bySetter);
     expect(byView[1]).toEqual(rows.map((r) => r.id));
+  });
+});
+
+/** A small seeded generator (mulberry32). */
+const random = (seed: number) => {
+  let a = seed;
+  const next = (): number => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const one = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)]!;
+  const some = <T>(list: readonly T[]): T[] =>
+    list.filter(() => next() < 0.4).sort(() => next() - 0.5);
+  return { next, one, some };
+};
+
+describe("T-VS-17 whatever the view", () => {
+  it.each([1, 2, 3, 4, 5, 6])("seed %i: one step, and never dirty after it", async (seed) => {
+    const { next, one, some } = random(seed);
+    const h = await setup({ columnDefs: [marker, ...schema] });
+    const ids = ["name", "state", "amount", "due", "done", "twice", "marker", "gone"];
+    const record = <V>(value: () => V) => Object.fromEntries(some(ids).map((id) => [id, value()]));
+    const clause = (columnId: string) => ({ columnId, direction: one(["asc", "desc"] as const) });
+    const model = () =>
+      one<unknown>([
+        { op: "in", values: some(["10", 20, "open", "done", true]) },
+        { op: "eq", value: one(["10", 10, "true", "open", ""]) },
+        { op: "between", value: [one([0, "10"]), 60] },
+        { op: "isNotNull" },
+        { op: "contains", value: "1" },
+      ]);
+    const maybe = <K extends string, V>(key: K, value: () => V) =>
+      (next() < 0.5 ? { [key]: value() } : {}) as Partial<Record<K, V>>;
+    const randomView = () => ({
+      version: 1,
+      columns: {
+        order: some(ids),
+        widths: record(() => one([50, 180, "auto" as const])),
+        hidden: some(ids).slice(0, 3),
+        pinned: record(() => one(["start", "end"] as const)),
+        ...maybe("labels", () => record(() => "Label")),
+      },
+      ...maybe("computedColumns", () => [twice]),
+      sort: some(ids).map(clause),
+      groupBy: some(ids).slice(0, 2).map(clause),
+      ...maybe("expansionDefaults", () => [one(["collapsed", "expanded"] as const)]),
+      filters: record(model),
+      ...maybe("filterSlots", () => ({
+        [one(["user", "quick:a", "scope"])]: eq(one(["status", "done", "twice", "gone"]), "open"),
+      })),
+      ...maybe("density", () => ({ rowHeight: one([24, 32, 44]) })),
+    });
+    const byUser: readonly (() => unknown)[] = [
+      () => h.grid.setSort([{ field: "status", direction: "asc" }]),
+      () => h.grid.setColumnWidth("name", 77),
+      () => h.grid.expandAllGroups(),
+      () => h.grid.setSearch(one(["1", ""])),
+      () => h.grid.setFilterSlot("scope", eq("done", true) as never),
+      () => h.source.setData(rows.slice(0, 5 + Math.floor(next() * 7))),
+      () => (one([true, false]) ? h.grid.stop() : h.grid.start()),
+    ];
+    for (let step = 0; step < 40; step += 1) {
+      one(byUser)();
+      if (next() < 0.5) await h.settle();
+      h.reset();
+      const before = h.grid.getViewState();
+      const result = h.grid.applyViewState(randomView());
+      expect(h.seen.publications).toBeLessThanOrEqual(1);
+      expect(h.seen.changes.length).toBeLessThanOrEqual(1);
+      expect(h.seen.applied).toHaveLength(result.ok ? 1 : 0);
+      if (!result.ok) {
+        expect(h.grid.getViewState()).toBe(before);
+        expect(h.seen.publications).toBe(0);
+        continue;
+      }
+      const { applied: baseline, dropped } = result.value;
+      for (const { facet, widensResult } of dropped) {
+        expect(widensResult).toBe(facet === "filters" || facet === "filterSlots");
+      }
+      expect(JSON.stringify(baseline)).not.toMatch(/"(marker|gone|scope)"/);
+      await h.settle();
+      expect(h.reasons().filter((r) => r.startsWith("query-changed")).length).toBeLessThan(2);
+      expect(diffViewState(baseline, h.grid.getViewState())).toEqual([]);
+      h.reset();
+      for (const again of [JSON.parse(JSON.stringify(baseline)), encodeViewState(baseline)]) {
+        const repeated = h.grid.applyViewState(again);
+        expect(repeated).toMatchObject({ ok: true, value: { dropped: [], ignored: [] } });
+      }
+      await h.settle();
+      expect([h.seen.publications, h.adapter.calls.length]).toEqual([0, 0]);
+    }
   });
 });
