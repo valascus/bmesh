@@ -32,6 +32,10 @@ interface Said {
   readonly isPatch?: boolean;
 }
 
+interface Queued extends Said {
+  readonly wasShown: boolean;
+}
+
 interface RowRecord {
   /** The last thing said about each field. */
   readonly said: Map<string, Said>;
@@ -42,7 +46,7 @@ interface RowRecord {
    */
   readonly told: Map<string, Said>;
   /** On its way through the grid's queue of patches, which is flushed on the next frame. */
-  readonly queued: Map<string, Said>;
+  readonly queued: Map<string, Queued>;
   readonly off: () => void;
 }
 
@@ -111,14 +115,27 @@ export const createRowLedger = <TRow>(
     return found;
   };
 
-  /** What the grid does not show yet. A row that is not loaded can still be on screen, as it was. */
-  const waiting = (rowId: string): Map<string, Said> | undefined => {
+  /**
+   * What the grid does not show yet. A row that is not loaded can still be on screen, as it was. When it
+   * showed the same before (`wasShown`), only a write (`isWritten`) tells: until then an older answer
+   * can land, or an older patch of the queue.
+   */
+  const waiting = (rowId: string, isWritten = false): Map<string, Queued> | undefined => {
     const row = api.getRow(rowId) as Fields | undefined;
     const queued = records.get(rowId)?.queued;
-    for (const [field, { value }] of queued ?? []) {
-      if (row !== undefined && sameValue(row[field], value)) queued!.delete(field);
+    for (const [field, { value, wasShown }] of queued ?? []) {
+      const isSeen = row !== undefined && sameValue(row[field], value);
+      if (isSeen && (isWritten || !wasShown)) queued!.delete(field);
     }
     return queued;
+  };
+  const enqueue = (rowId: string, fields: Fields, at: number, isInsert = false): void => {
+    const row = api.getRow(rowId) as Fields | undefined;
+    for (const [field, value] of Object.entries(fields)) {
+      // Core does not tell of a row that was inserted.
+      const wasShown = !isInsert && row !== undefined && sameValue(row[field], value);
+      records.get(rowId)?.queued.set(field, { at, value, wasShown });
+    }
   };
   const latest = (rowId: string): TRow | undefined => {
     const row = api.getRow(rowId);
@@ -136,29 +153,25 @@ export const createRowLedger = <TRow>(
       const queued = waiting(rowId);
       return queued !== undefined && (field === undefined ? queued.size > 0 : queued.has(field));
     },
-    queue(rowId, fields, at) {
-      for (const [field, value] of Object.entries(fields)) {
-        records.get(rowId)?.queued.set(field, { at, value });
-      }
-    },
+    queue: (rowId, fields, at) => enqueue(rowId, fields as Fields, at),
     follow(rowId) {
       if (records.has(rowId)) return;
-      const off = api.subscribeRow(rowId, () => void waiting(rowId));
+      const off = api.subscribeRow(rowId, () => void waiting(rowId, true));
       records.set(rowId, { said: new Map(), told: new Map(), queued: new Map(), off });
     },
     patch(patch) {
       if (patch.kind === "group-update" || patch.kind === "row-move") return NONE;
       const record = records.get(patch.rowId);
       if (record === undefined) return NONE;
-      const { said, told, queued } = record;
+      const { said, told } = record;
       if (patch.kind === "row-delete") return NONE;
       const at = tick();
       const doubts = new Map<string, unknown>();
       const values: Fields =
         patch.kind === "cell-update" ? { [patch.field]: patch.value } : (patch.row as Fields);
+      enqueue(patch.rowId, values, at, patch.kind === "row-insert");
       for (const [field, value] of Object.entries(values)) {
         said.set(field, { at, value, isPatch: true });
-        queued.set(field, { at, value });
         const known = told.get(field);
         if (known && !isSame(field, known.value, value)) doubts.set(field, known.value);
       }

@@ -198,11 +198,16 @@ describe("an editor that is not on screen", () => {
 
   it("T-ED-07 opening one scrolls to its row and its column, and it has the focus", async () => {
     const h = await mount({ rows: 50 });
-    const scroll = vi.spyOn(h.api, "scrollToRow");
+    const scrolled: (Element | null)[] = [];
+    const { scrollIntoView } = Element.prototype;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
     const viewport = document.querySelector<HTMLElement>(".bmesh-viewport")!;
     expect(cell("r45", "status")).toBeNull();
     act(() => void h.session.beginEdit("r45", { columnId: "due" }));
-    expect(scroll).toHaveBeenCalledWith("r45");
+    Element.prototype.scrollIntoView = scrollIntoView;
+    expect(scrolled).toEqual([cell("r45", "due")]);
     const { visibleMain, widths } = h.api.getSnapshot().columnLayout;
     const before = visibleMain.slice(
       0,
