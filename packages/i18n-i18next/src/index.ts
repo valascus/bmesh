@@ -143,12 +143,24 @@ const buildVariantRecord = (
  * What the app gave a grid, and what was made of it: a second bind or another language must not take its
  * own translations for texts of the app.
  */
-const pushedTo = new WeakMap<object, { readonly own: BMeshMessages; readonly made: unknown }>();
+const pushedTo = new WeakMap<
+  object,
+  { readonly own: BMeshMessages; readonly made: BMeshMessages }
+>();
 
+const isSameText = (a: BMeshMessageValue | undefined, b: BMeshMessageValue): boolean =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/** The texts of the app. One that equals what the bridge pushed is not: an app adds a text to all others. */
 const ownMessages = <TRow>(api: GridApi<TRow>): BMeshMessages => {
-  const now = api.getSnapshot().messages;
-  const pushed = pushedTo.get(api);
-  return (pushed !== undefined && pushed.made === now ? pushed.own : now) ?? {};
+  const now = api.getSnapshot().messages ?? {};
+  const { own = {}, made = {} } = pushedTo.get(api) ?? {};
+  return Object.fromEntries(
+    Object.entries(now).flatMap(([key, text]) => {
+      const mine = isSameText(made[key], text) ? own[key] : text;
+      return mine === undefined ? [] : [[key, mine]];
+    }),
+  );
 };
 
 /**
@@ -189,7 +201,7 @@ const sync = <TRow>(
   }
   const setResult = api.setMessages(messages);
   if (!setResult.ok) throw setResult.error;
-  pushedTo.set(api, { own, made: api.getSnapshot().messages });
+  pushedTo.set(api, { own, made: messages });
   if (opts.syncLocale !== false) {
     const localeResult = api.setLocale(locale);
     if (!localeResult.ok) throw localeResult.error;
