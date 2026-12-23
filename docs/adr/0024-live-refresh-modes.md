@@ -54,7 +54,7 @@ Requests and patches share one numbering (phase plan D-P3-23). A request is numb
 11. An answer is judged by the list that was on screen when the page was asked for. When an apply made another list since, or the user scrolled the page away, it tells nothing: not what is on screen, not that the list is stale.
 12. A read of an apply or a refresh is answered when a page of it has landed. If a scroll drops all of them it goes on for the rows that are on screen then.
 13. A patch that cannot be a step from the list on screen (another row is at that place, the row is there already, or the place is past the end) makes the next apply read the rows again.
-14. A value that gives a row another id is a change of the list, and the log cannot place it. The loaded rows stay, and the next apply reads them again. Without this option the list is read once, with the detail `row id`, as a grouped view does.
+14. A value that gives a row another id is a change of the list, and the log cannot place it. The loaded rows stay, and the next apply reads them again. Without this option the list is read once, with the detail `row id`, as a grouped view does. That read waits while an editor is open on the row, and is not made when another one has brought the row by then. For the selection it is a new row: the mark goes with the old id.
 
 ## The user's own saves
 
