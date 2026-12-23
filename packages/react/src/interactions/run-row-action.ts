@@ -50,6 +50,8 @@ export const runRowActionWithConfirm = <TRow>({
   if (action.requiresConfirm && requestConfirm) {
     if (runner.isPending(action.id) || confirming?.has(action.id)) return;
     confirming?.add(action.id);
+    // An open row menu is in the top layer, above the dialog that asks.
+    closeMenu();
     void requestConfirm({
       actionId: action.id,
       label: action.label,
