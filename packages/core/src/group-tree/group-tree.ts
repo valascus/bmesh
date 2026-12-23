@@ -91,7 +91,6 @@ export interface GroupTreeAriaBands {
 export type GroupTreeDisplayRow<TRow> =
   | {
       readonly kind: "group";
-      readonly displayIndex: number;
       readonly pathKey: PathKey;
       readonly level: number;
       readonly expanded: boolean;
@@ -101,7 +100,6 @@ export type GroupTreeDisplayRow<TRow> =
     }
   | {
       readonly kind: "row";
-      readonly displayIndex: number;
       readonly scope: BlockScope;
       readonly offset: number;
       readonly rowId: string;
@@ -113,7 +111,6 @@ export type GroupTreeDisplayRow<TRow> =
   | {
       /** An unloaded slot (skeleton). Keyed `${scope}#${offset}` (E-45). */
       readonly kind: "placeholder";
-      readonly displayIndex: number;
       readonly scope: BlockScope;
       readonly offset: number;
       readonly key: string;
@@ -124,7 +121,6 @@ export type GroupTreeDisplayRow<TRow> =
   | {
       /** The loading row of an expanded node whose children are unknown, or expand-all filler (NB-5). */
       readonly kind: "loading";
-      readonly displayIndex: number;
       /** The scope whose blocks will replace this row. */
       readonly scope: BlockScope;
       /** Set when the row belongs to an unloaded child group at `(scope, offset)`. */
@@ -692,16 +688,12 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
 
   const placeholderKey = (scope: BlockScope, offset: number): string => `${scope}#${offset}`;
 
-  const locateIn = (
-    rec: NodeRec,
-    r: number,
-    displayIndex: number,
-  ): GroupTreeDisplayRow<TRow> | undefined => {
+  const locateIn = (rec: NodeRec, r: number): GroupTreeDisplayRow<TRow> | undefined => {
     const scope = scopeOf(rec.pathKey);
     const level = rec.level + 1;
     if (!isLeafLevel(rec) && rec.childCount === null) {
       const key = r === 0 ? `${scope}#loading` : `${scope}#fill:${r}`;
-      return { kind: "loading", displayIndex, scope, key, level };
+      return { kind: "loading", scope, key, level };
     }
     const l = layoutOf(rec);
     if (l.kind === "leaf") {
@@ -727,7 +719,6 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
       if (!entry) {
         return {
           kind: "placeholder",
-          displayIndex,
           scope,
           offset,
           key: placeholderKey(scope, offset),
@@ -737,7 +728,6 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
       }
       return {
         kind: "row",
-        displayIndex,
         scope,
         offset,
         rowId: entry.id,
@@ -753,7 +743,6 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
       if (rem === 0) {
         return {
           kind: "group",
-          displayIndex,
           pathKey: child.pathKey,
           level: child.level,
           expanded: expandedRec(child),
@@ -761,12 +750,11 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
           offset: i,
         };
       }
-      return locateIn(child, rem - 1, displayIndex);
+      return locateIn(child, rem - 1);
     }
     if (rem === 0) {
       return {
         kind: "placeholder",
-        displayIndex,
         scope,
         offset: i,
         key: placeholderKey(scope, i),
@@ -776,7 +764,6 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
     }
     return {
       kind: "loading",
-      displayIndex,
       scope,
       offset: i,
       key: `${placeholderKey(scope, i)}#loading${rem === 1 ? "" : `:${rem}`}`,
@@ -788,7 +775,7 @@ export const createGroupTree = <TRow>(options: CreateGroupTreeOptions<TRow>): Gr
     if (!Number.isInteger(displayIndex) || displayIndex < 0) return undefined;
     const rec = root();
     if (displayIndex >= region(rec).size) return undefined;
-    return locateIn(rec, displayIndex, displayIndex);
+    return locateIn(rec, displayIndex);
   };
 
   const blockState = (scope: PathKey, blockIndex: number): BlockState =>

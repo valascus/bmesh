@@ -33,7 +33,6 @@ export interface FocusControllerRuntime extends FocusController {
   hasFocus(): boolean;
   enterWidget(): boolean;
   exitWidget(): void;
-  inWidget(): boolean;
   /** Forces nested controls of newly mounted rows to `tabIndex=-1` (keeps one stop). */
   sweepNested(roots?: Iterable<Node>): void;
   /** Runs `task` now, or right after the `focus()` call of a running move. */
@@ -388,7 +387,6 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
       widget = false;
       stop?.focus({ preventScroll: true });
     },
-    inWidget: () => widget,
     sweepNested(roots) {
       if (gridElement === null) return;
       if (roots === undefined) {

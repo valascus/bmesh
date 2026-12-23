@@ -206,7 +206,6 @@ const makeProjection = (ctx: ReturnType<typeof setup>, snapRef: { current: GridS
     },
     detailRowsEnabled: true,
     prefetchRows: 50,
-    overscanRows: 10,
     initialExpandedDetail: ctx.expandedDetail,
     isDestroyed: () => false,
   });

@@ -116,7 +116,6 @@ const getNavigableRowIds = <TRow>(snapshot: GridSnapshot<TRow>): readonly string
  * the window reach every row (§8.20: an off-window target scrolls in and fetches one window).
  */
 interface BodyModel<TRow> {
-  readonly rows: ReturnType<GridApi<TRow>["_displayRows"]>;
   readonly count: number;
   /** -1 when the row is not on display. */
   indexOf(rowId: string): number;
@@ -129,7 +128,6 @@ interface BodyModel<TRow> {
 const bodyModelOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): BodyModel<TRow> => {
   const rows = api._displayRows();
   return {
-    rows,
     get count() {
       return rows.size();
     },

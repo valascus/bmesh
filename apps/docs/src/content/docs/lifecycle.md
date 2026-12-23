@@ -57,8 +57,7 @@ const error = lifecycleError("stopped", "getRows"); // "getRows: Grid is not run
 
 `useGridApi({ gridKey })` is the only option whose change destroys and recreates the grid; it is
 carried by the `created` `LifecycleDiagnostic`. Without it there is one grid per mount. `enabled`
-maps to `start()`/`stop()` and an `adapter` identity change maps to `setAdapter`. A grid rebuilt
-within one second of creation raises the `rapid-rebuild` dev warning.
+maps to `start()`/`stop()` and an `adapter` identity change maps to `setAdapter`.
 
 ```tsx
 const api = useGridApi({ gridKey: `orders:${tenantId}`, adapter, columns, getRowId });

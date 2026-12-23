@@ -236,7 +236,6 @@ export {
   createAdapterChurnDetector,
   createDiagnostics,
   createNoOpQueryChangeDetector,
-  detectRapidRebuild,
 } from "./diagnostics/diagnostics";
 export type { DiagnosticsController, TrackedRequest } from "./diagnostics/diagnostics";
 export { computeChangeDirection, mergeLastChange } from "./grid/last-change";

@@ -105,7 +105,6 @@ export type DevWarning =
   | { readonly kind: "contradicting-patches"; readonly message: string }
   | { readonly kind: "option-ignored"; readonly option: string } // read-once option changed after creation (§7.6)
   | { readonly kind: "adapter-churn"; readonly swapsPerSecond: number }
-  | { readonly kind: "rapid-rebuild"; readonly msSinceCreate: number }
   | { readonly kind: "no-op-query-change"; readonly queryKey: string }
   | { readonly kind: "getRowId-changed" }
   | { readonly kind: "missing-accessible-name" };

@@ -72,8 +72,6 @@ export interface DiagnosticsController {
   noteEvicted(dedupeKey: string): void;
   /** Drops every listener; later subscriptions are no-ops (INV-13). Called by grid destroy(). */
   dispose(): void;
-  /** Rebuild hook for the lifecycle layer: warns when a grid is rebuilt within 1 s of creation. */
-  noteRebuild(createdAt: number, now?: number): void;
 }
 
 const isAux = (reason: FetchReason): boolean => reason.kind === "aux";
@@ -97,16 +95,6 @@ export const createAdapterChurnDetector = (windowMs = 1000) => {
     if (swaps.length <= 1) return undefined;
     return { kind: "adapter-churn", swapsPerSecond: (swaps.length * 1000) / windowMs };
   };
-};
-
-/** Warns when a grid is rebuilt within `windowMs` of its creation. */
-export const detectRapidRebuild = (
-  createdAt: number,
-  at: number,
-  windowMs = 1000,
-): DevWarning | undefined => {
-  const msSinceCreate = at - createdAt;
-  return msSinceCreate < windowMs ? { kind: "rapid-rebuild", msSinceCreate } : undefined;
 };
 
 /** Warns when a `query-changed` fetch has the same canonical key as the previous row fetch. */
@@ -146,7 +134,6 @@ const createDevWarnings = () => {
       if (r.scope === "root") warn(noOpQueryChange(r.reason, r.queryKey));
     },
     adapterSwap: (at: number): void => warn(adapterChurn(at)),
-    rebuild: (createdAt: number, at: number): void => warn(detectRapidRebuild(createdAt, at)),
   };
 };
 
@@ -279,9 +266,6 @@ export const createDiagnostics = (opts: { gridId?: string } = {}): DiagnosticsCo
     noteAdapterSwap(at = now()) {
       if (listeners.size > 0) emit({ kind: "adapter-swapped", gridId });
       dev?.adapterSwap(at);
-    },
-    noteRebuild(createdAt, at = now()) {
-      dev?.rebuild(createdAt, at);
     },
   };
 };

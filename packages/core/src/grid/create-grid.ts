@@ -338,7 +338,6 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     store: lateStore,
     detailRowsEnabled: options.detailRows === true,
     prefetchRows,
-    overscanRows,
     pinnedTop: options.pinnedTop,
     pinnedBottom: options.pinnedBottom,
     initialExpandedDetail: initialState?.expandedDetail,
@@ -372,7 +371,7 @@ export const createGrid = <TRow>(options: CreateGridOptions<TRow>): GridApi<TRow
     ...definedProps({ rowFormat }),
     selection: nothingSelected(),
   };
-  const store = createGridStore<TRow>({ initial: initialSnapshot, scheduler });
+  const store = createGridStore<TRow>({ initial: initialSnapshot });
 
   const selection = (options.selection ?? noSelection).create<TRow>({
     ctx,

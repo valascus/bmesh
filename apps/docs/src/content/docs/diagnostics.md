@@ -55,7 +55,7 @@ expect(byReason.initial).toBe(1);
 ## Dev warnings
 
 In development builds `subscribeWarnings` delivers a `DevWarning`: `duplicate-fetch`,
-`option-ignored`, `adapter-churn`, `rapid-rebuild`, `no-op-query-change`, `getRowId-changed` and
+`option-ignored`, `adapter-churn`, `no-op-query-change`, `getRowId-changed` and
 `missing-accessible-name`. In production it is a no-op.
 
 Some checks of the React layer write to the console instead, also in development only; `portal-container-late`
@@ -72,13 +72,11 @@ api.diagnostics.subscribeWarnings((w) => {
 `createDiagnostics()` builds a `DiagnosticsController`, the grid-internal object behind
 `api.diagnostics`. The controller wraps each adapter call in a `TrackedRequest`, bumps the epoch on
 a refresh and emits lifecycle events. Use it directly only in tests and custom hosts. The detectors
-behind the warnings are exported as `createAdapterChurnDetector`, `detectRapidRebuild` and
-`createNoOpQueryChangeDetector`.
+behind the warnings are exported as `createAdapterChurnDetector` and `createNoOpQueryChangeDetector`.
 
 ```ts
-import { createDiagnostics, detectRapidRebuild } from "@bmesh/core";
+import { createDiagnostics } from "@bmesh/core";
 
 const diagnostics = createDiagnostics({ gridId: "orders" });
 diagnostics.api.getCounters();
-detectRapidRebuild(createdAt, performance.now()); // { kind: "rapid-rebuild", ... } or undefined
 ```

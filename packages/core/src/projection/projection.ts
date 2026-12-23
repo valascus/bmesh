@@ -83,7 +83,6 @@ export interface ProjectionDeps<TRow> {
   };
   readonly detailRowsEnabled: boolean;
   readonly prefetchRows: number;
-  readonly overscanRows: number;
   readonly pinnedTop?: readonly TRow[] | undefined;
   readonly pinnedBottom?: readonly TRow[] | undefined;
   readonly initialExpandedDetail?: readonly string[] | undefined;
@@ -669,7 +668,6 @@ export const createProjection = <TRow>(deps: ProjectionDeps<TRow>): LegacyProjec
         }
       }
     },
-    dispose() {},
     api,
   };
   return projection;
