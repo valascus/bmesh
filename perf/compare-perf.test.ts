@@ -479,8 +479,8 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
         { "PF-BUNDLE-COLUMNS": columnsPage(bytes) },
         { maxRegression: 0.15, budgets },
       ).failures;
-    expect(check(152_436)).toEqual([]);
-    expect(check(152_437)).toEqual([expect.stringContaining("productColumnsGzipBytes")]);
+    expect(check(152_368)).toEqual([]);
+    expect(check(152_369)).toEqual([expect.stringContaining("productColumnsGzipBytes")]);
   });
 
   it("holds search, live updates and totals of the page to 3% over what the council measured (r8, Z3)", () => {

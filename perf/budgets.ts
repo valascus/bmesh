@@ -70,15 +70,15 @@ export const BUNDLE_CAPS = {
   /** (a) typical: core + `<BMesh>` / `useGridApi`. */
   aTypicalGzipBytes: 110 * 1024,
   /**
-   * A product page with every part that the council named (`p-product-page`; r5 V1, r8 Z3).
-   * Provisional.
+   * A product page with every part that the council named (`p-product-page`; r5 V1, r8 Z3;
+   * final since r9, Y3).
    */
   productPageGzipBytes: 136 * 1024,
   /**
-   * The product page plus every part of P8-d (`s-product-columns`; council r8, Z3): 14,901 B over the page
-   * (137,535 with the checkbox column and totals). Provisional: for the council.
+   * The product page plus every part of P8-d (`s-product-columns`): 14,626 B over the page (council r9, Y3),
+   * on a tree where the page has 137,742.
    */
-  productColumnsGzipBytes: 152_436,
+  productColumnsGzipBytes: 152_368,
   /** Canary: a `useGridApi`-only import with `@bmesh/core` external. */
   canaryReactGzipBytes: 3.5 * 1024,
   /** Canary: a `GridConfigError`-only import from `@bmesh/core`. */
@@ -459,10 +459,9 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
       "live-updates": partLimit(7.0),
       // 4,640 B. Totals are not in the page yet: they are measured as the page with them less the page.
       totals: partLimit(4.4),
+      checkboxes: 2_953, // council r9, Y3
     },
-    // The checkbox column is 2,867 B; r8 measured 2.4 KB before its second review, and allows 3% more: for
-    // the council.
-    reported: ["saved-views", "child-rows", "checkboxes"],
+    reported: ["saved-views", "child-rows"],
     regressionKey: null,
     measuredBy: ["T-BN-07"],
     gatePhase: "P8",
