@@ -140,8 +140,13 @@ added to the load options. Without `encodeSearch` the grid sends a search as a f
 `capabilities.search` is declared. Without `encodeParams` a query with `params` gives a `validation` error.
 
 ```ts
+import {
+  createDataSourceLoaderAdapter,
+  createHttpDataSourceLoaderStore,
+} from "@bmesh/adapter-devextreme-datasource-loader";
+
 const adapter = createDataSourceLoaderAdapter<Row>({
-  store,
+  store: createHttpDataSourceLoaderStore({ url: "/api/items/load" }),
   columns,
   capabilities: { search: { fields: "any" } },
   encodeSearch: ({ text, fields }) => ({ searchValue: text, searchExpr: fields }),
