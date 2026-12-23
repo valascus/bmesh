@@ -348,6 +348,21 @@ describe("a late answer with fewer rows than items", () => {
     expect(t.session.getRow(id).message).toBeUndefined();
     expect(t.session.getRow(other).message).toBeDefined();
   });
+
+  it("T-CR-13 a draft that a listener of the app removes during the check is not sent", async () => {
+    const t = await mountDrafts();
+    const [id, other] = [t.add({ name: "One" }), t.add({ name: "Two" })];
+    const off = t.source.subscribe(() => {
+      off();
+      t.source.remove(id);
+    });
+    void t.session.create();
+    await flush();
+    expect(t.source.getRowIds()).toEqual([other]);
+    expect(t.creates.map(({ request }) => request.drafts.map(({ row }) => row.title))).toEqual([
+      ["Two"],
+    ]);
+  });
 });
 
 describe("paste", () => {

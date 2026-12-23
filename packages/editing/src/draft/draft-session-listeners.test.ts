@@ -107,3 +107,14 @@ it("T-CR-01 a sort, a scroll and other rows tell the drafts nothing; a column th
   t.api.setLocale("de-DE");
   expect(view).toHaveBeenCalled();
 });
+
+it("T-CR-01 a sort tells nothing either when nobody has read the view yet", async () => {
+  const t = await mountDrafts();
+  const view = vi.fn();
+  t.session.subscribe(view);
+  t.api.setSort([{ field: "title", direction: "desc" }]);
+  await t.settle();
+  expect(view).toHaveBeenCalledTimes(0);
+  t.api.setColumnVisibility("note", false);
+  expect(view).toHaveBeenCalled();
+});
