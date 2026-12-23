@@ -12,6 +12,7 @@ import {
   type GridApi,
   type GridSnapshot,
   type RangeSelection,
+  type RenderRow,
   type ResolvedInteractionOptions,
 } from "@bmesh/core";
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, PointerEvent } from "react";
@@ -112,9 +113,9 @@ const MENU = '[role="menu"],[role="dialog"],[role="listbox"]';
 
 const getNavigableRowIds = <TRow>(snapshot: GridSnapshot<TRow>): readonly string[] => {
   if (snapshot.rows.length === 0) return snapshot.rowIdByIndex;
-  return snapshot.rows
-    .filter((row) => row.kind !== "detail" && row.kind !== "placeholder")
-    .map((row) => row.rowId);
+  return snapshot.rows.flatMap((row) =>
+    row.kind === "detail" || row.kind === "placeholder" ? [] : [row.rowId],
+  );
 };
 
 /**
@@ -134,11 +135,10 @@ interface BodyModel<TRow> {
 
 const bodyModelOf = <TRow>(api: GridApi<TRow>, snapshot: GridSnapshot<TRow>): BodyModel<TRow> => {
   const rows = api._displayRows();
-  let count: number | undefined;
   return {
     rows,
     get count() {
-      return (count ??= rows.size());
+      return rows.size();
     },
     indexOf: (rowId) => rows.indexOf(rowId) ?? -1,
     idAt(index) {
@@ -296,9 +296,7 @@ export const createGridInteractions = <TRow>(
             formatCopiedCellsAnnouncement(result.cellCount, {
               messages: snapshot.messages,
               locale: snapshot.locale,
-              ...(result.skippedRowCount !== undefined
-                ? { skippedRowCount: result.skippedRowCount }
-                : {}),
+              skippedRowCount: result.skippedRowCount,
             }),
           );
         },
@@ -351,10 +349,8 @@ export const createGridInteractions = <TRow>(
     return active;
   };
 
-  const rowKindOf = (
-    target: FocusTarget,
-    row = target.kind === "cell" ? api.getRenderRow(target.rowId) : undefined,
-  ): FocusRowKind => {
+  /** `row`: the row of a body cell. */
+  const rowKindOf = (target: FocusTarget, row: RenderRow<TRow> | undefined): FocusRowKind => {
     if (target.kind === "header") return "header";
     if (target.kind === "control-row") return "control";
     if (row?.kind === "group") return "group";
@@ -635,7 +631,7 @@ export const createGridInteractions = <TRow>(
         }
         if (target.kind === "cell") {
           api._notifyContextMenu(
-            rowKindOf(target) === "group"
+            api.getRenderRow(rowId)?.kind === "group"
               ? { target: "group", rowId, anchor }
               : { target: "cell", rowId, columnId, anchor },
           );
@@ -718,12 +714,9 @@ export const createGridInteractions = <TRow>(
         editorOpen: editState?.phase === "editing",
         menuOpen: false,
         widgetMode,
-        get selectionColumn() {
-          return (
-            cellElement?.getAttribute("data-bmesh-column-type") === "selection" ||
-            (rowKind === "header" && cellElement?.querySelector('input[type="checkbox"]') != null)
-          );
-        },
+        selectionColumn:
+          cellElement?.getAttribute("data-bmesh-column-type") === "selection" ||
+          (rowKind === "header" && cellElement?.querySelector('input[type="checkbox"]') != null),
         get sortable() {
           const column = api.getNormalizedColumns?.().find(({ id }) => id === columnId);
           return (
@@ -732,14 +725,11 @@ export const createGridInteractions = <TRow>(
               (column.column as { sortable?: boolean }).sortable !== false)
           );
         },
-        get editable() {
-          return (
-            target.kind === "cell" &&
-            rowKind === "data" &&
-            edit?.hasController() === true &&
-            edit.canEdit(target.rowId, target.columnId)
-          );
-        },
+        editable:
+          target.kind === "cell" &&
+          rowKind === "data" &&
+          edit?.hasController() === true &&
+          edit.canEdit(target.rowId, target.columnId),
         get innerControls() {
           return cellElement?.querySelectorAll(WIDGET_CONTROL).length ?? 0;
         },
@@ -752,17 +742,12 @@ export const createGridInteractions = <TRow>(
               : target.kind === "cell" && isDetailExpanded(api, target.rowId);
         },
         hasDetail: optionsRef.current.hasDetailRows === true,
-        get hasParentGroup() {
-          return (
-            (rowKind === "child" && cellElement?.closest(".bmesh-tree-cell") != null) ||
-            (rowKind === "group" &&
-              target.kind === "cell" &&
-              api._parentGroupId(target.rowId) !== undefined)
-          );
-        },
-        get escape() {
-          return policy().escape;
-        },
+        hasParentGroup:
+          (rowKind === "child" && cellElement?.closest(".bmesh-tree-cell") != null) ||
+          (rowKind === "group" &&
+            target.kind === "cell" &&
+            api._parentGroupId(target.rowId) !== undefined),
+        escape: policy().escape,
         composing: event.isComposing === true,
       },
       chordOf(event),

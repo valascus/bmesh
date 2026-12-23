@@ -177,6 +177,26 @@ describe("gridSourceOf (snapshot adapter)", () => {
     for (const off of offs) off();
   });
 
+  it("a focus move after a change of language tells everyone, as any publication does", async () => {
+    const { api, scheduler } = await startedGrid();
+    const source = gridSourceOf(api);
+    const call = vi.fn();
+    const off = source.subscribeSnapshot(call);
+    api.focusCell("1", "amount", true);
+    api.focusCell("2", "amount", true);
+    await drain(scheduler);
+    call.mockClear();
+    api.focusCell("1", "amount", true);
+    expect(call).not.toHaveBeenCalled();
+    api.setLocale("pt-PT"); // written into the snapshot, not published
+    expect(call).not.toHaveBeenCalled();
+    api.focusCell("2", "amount", true);
+    expect(call).toHaveBeenCalledTimes(1);
+    api.focusCell("1", "amount", true);
+    expect(call).toHaveBeenCalledTimes(1);
+    off();
+  });
+
   it("a focus move shows the row that was opened meanwhile", async () => {
     const { api, scheduler } = await startedGrid();
     const source = gridSourceOf(api);

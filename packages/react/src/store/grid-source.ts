@@ -34,8 +34,6 @@ export type { RowState } from "@bmesh/core";
  * are unchanged, so a same-window scroll or a selection change never re-renders the Body.
  */
 export interface StructureView<TRow> {
-  /** Bumped whenever a new StructureView is published. */
-  readonly version: number;
   readonly windowRowIds: readonly string[];
   readonly rows: readonly RenderRow<TRow>[];
   /** Index of `rows[0]` in the row model. */

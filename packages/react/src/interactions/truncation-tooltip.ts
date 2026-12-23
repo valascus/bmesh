@@ -16,6 +16,7 @@
 import { useEffect, type RefObject } from "react";
 import type { GridApi, NormalizedColumn } from "@bmesh/core";
 import { gridOptionsOf } from "../hooks/grid-options";
+import { targetOfElement } from "./focus-controller";
 import { CAPTURE_PASSIVE, listen } from "./listen";
 
 export const TOOLTIP_REST_MS = 500;
@@ -32,7 +33,6 @@ export const isTruncateColumn = <TRow>(column: NormalizedColumn<TRow>): boolean 
   column.kind === "schema" && column.column.truncate === true;
 
 const CELL = "[data-bmesh-column-id]";
-const ROW = "[data-bmesh-row-id]";
 
 const cellOf = (target: EventTarget | null, grid: HTMLElement): HTMLElement | undefined => {
   if (!(target instanceof Element)) return undefined;
@@ -80,10 +80,8 @@ export const attachTruncationTooltip = <TRow>(
   };
 
   const textOf = (cell: HTMLElement): string => {
-    const columnId = cell.getAttribute("data-bmesh-column-id");
-    const rowId = cell.closest<HTMLElement>(ROW)?.getAttribute("data-bmesh-row-id");
-    if (columnId === null || rowId === null || rowId === undefined) return "";
-    return api.getFormattedCellValue(rowId, columnId);
+    const target = targetOfElement(cell)?.target;
+    return target?.kind === "cell" ? api.getFormattedCellValue(target.rowId, target.columnId) : "";
   };
 
   const open = (cell: HTMLElement): void => {

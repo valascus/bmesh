@@ -1,4 +1,4 @@
-import { useCallback, useContext, useRef, useSyncExternalStore } from "react";
+import { useContext, useRef, useSyncExternalStore } from "react";
 import type { GridApi, GridSnapshot } from "@bmesh/core";
 import { gridSourceOf, type GridSelectorState } from "../store/grid-source";
 import { shallowEqual } from "../store/shallow-equal";
@@ -40,24 +40,14 @@ const useSelected = <S, T>(
 
 /**
  * Internal: a slice of the raw `GridSnapshot`. Kept for the pre-v2 chrome (GridView, Header,
- * pending intents) until stream (b) moves it onto {@link useGridSelector}. Not public. Only a
- * selector that `readsFocus` hears of a mere move of the focused cell: one for each arrow key.
+ * pending intents) until stream (b) moves it onto {@link useGridSelector}. Not public. It
+ * does not hear of a mere move of the focused cell (one for each arrow key).
  */
 export const useSnapshotSelector = <TRow, T>(
   api: GridApi<TRow>,
   selector: (snapshot: GridSnapshot<TRow>) => T,
   isEqual: EqualityFn<T> = Object.is,
-  readsFocus = false,
-): T => {
-  const subscribe = useCallback(
-    (listener: () => void) =>
-      readsFocus
-        ? api.subscribe(listener, { render: true })
-        : gridSourceOf(api).subscribeSnapshot(listener),
-    [api, readsFocus],
-  );
-  return useSelected(subscribe, api.getSnapshot, selector, isEqual);
-};
+): T => useSelected(gridSourceOf(api).subscribeSnapshot, api.getSnapshot, selector, isEqual);
 
 /** Resolves the api of the api-first overload, else the enclosing `<BMesh>` context. */
 export const useResolvedApi = <TRow>(api: GridApi<TRow> | undefined): GridApi<TRow> => {
