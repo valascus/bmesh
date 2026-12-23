@@ -239,6 +239,19 @@ export const createGridInteractions = <TRow>(
   const focus = createFocusController({
     rowIds: () => getNavigableRowIds(api.getSnapshot()),
     columnIds: () => getVisibleColumnIds(api.getSnapshot()),
+    windowStart: () => api.getSnapshot().rowsStartIndex,
+    inView(rowId) {
+      const snapshot = api.getSnapshot();
+      const { rows, rowsStartOffset = 0, renderRowMetrics: metrics, viewport } = snapshot;
+      const ids = getNavigableRowIds(snapshot);
+      const seen = rows.flatMap((row, i) => {
+        const top = rowsStartOffset + (metrics?.offsets[i] ?? 0) - viewport.scrollTop;
+        const isSeen = top >= 0 && top + viewport.rowHeight <= viewport.containerHeight;
+        return isSeen && ids.includes(row.rowId) ? [row.rowId] : [];
+      });
+      if (seen.includes(rowId)) return rowId;
+      return seen.at(ids.indexOf(rowId) > ids.indexOf(seen[0]!) ? -1 : 0) ?? rowId;
+    },
     onCellFocus: recordFocus,
     collapsedInto(rowId) {
       let id = api._parentGroupId(rowId);

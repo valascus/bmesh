@@ -228,4 +228,75 @@ test("T-PX-40 R-PRO-40: while the server answers the old rows stay, dimmed; the 
   expect((await asked(page)).filter((r) => r.includes("query-changed"))).toHaveLength(2);
 });
 
-// Open: a new query does not start at its top (DV-09-9 in the phase plan has the reproduction).
+/** The rows that a reader sees: the ones inside the edges of the list. */
+const inView = (page: Page) =>
+  viewport(page).evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return [...el.querySelectorAll<HTMLElement>("[data-bmesh-row-id]")]
+      .map((r) => ({ id: r.dataset.bmeshRowId, top: r.getBoundingClientRect().top - box.top }))
+      .filter((r) => r.top >= 0 && r.top < box.height - 36)
+      .sort((x, y) => x.top - y.top);
+  });
+const scrollTop = (page: Page) => viewport(page).evaluate((el) => el.scrollTop);
+
+test("T-PX-40 R-PRO-40: another query starts at its top with one request; the old rows stay in place until then", async ({
+  page,
+}) => {
+  await open(page, { latency: 500 });
+  await viewport(page).evaluate((el) => el.scrollTo(0, 3600));
+  await settle(page);
+  await expect(paneOf(page).getByRole("treegrid")).not.toHaveAttribute("aria-busy", "true");
+  await settle(page);
+  const before = await inView(page);
+  await forget(page);
+  await sortBy(page, "reference");
+  await expect.poll(() => scrollTop(page)).toBe(0);
+  expect(await inView(page), "nothing jumps while the server is asked").toEqual(before);
+  await expect.poll(async () => (await texts(page, "reference"))[0]).toBe("TX-100000");
+  await settle(page);
+  expect(await scrollTop(page)).toBe(0);
+  const rowsAsked = (await asked(page)).filter((r) => r.includes("/rows/"));
+  expect(rowsAsked, "the place of before is not read").toEqual(["standard/rows/query-changed"]);
+
+  // A filter does the same; a refresh of the list keeps the place.
+  await viewport(page).evaluate((el) => el.scrollTo(0, 3600));
+  await settle(page);
+  await toolbar(page).getByRole("searchbox").fill("fee");
+  await expect.poll(() => scrollTop(page)).toBe(0);
+});
+
+test("T-PX-40 R-PRO-40: a focused cell stays in the list when the query changes, in Firefox too", async ({
+  page,
+}) => {
+  await open(page);
+  await viewport(page).evaluate((el) => el.scrollTo(0, 3600));
+  await settle(page);
+  const [, , third] = await inView(page);
+  await viewport(page)
+    .locator(`[data-bmesh-row-id="${third!.id}"] [data-bmesh-column-id="reference"]`)
+    .click();
+  await page.keyboard.press("Escape");
+  const focused = () =>
+    page.evaluate(() => {
+      const cell = document.activeElement?.closest('[role="gridcell"]');
+      const list = cell?.closest(".bmesh-viewport")?.getBoundingClientRect();
+      const box = cell?.getBoundingClientRect();
+      return {
+        column: cell?.getAttribute("data-bmesh-column-id"),
+        isInView: !!box && !!list && box.top >= list.top - 1 && box.bottom <= list.bottom + 1,
+      };
+    });
+  await page.evaluate(() => {
+    const { apis } = (
+      window as unknown as {
+        itemsWorkbench: { apis: { standard: { setSort(sort: unknown): void } } };
+      }
+    ).itemsWorkbench;
+    apis.standard.setSort([{ field: "reference", direction: "asc" }]);
+  });
+  await expect.poll(async () => (await texts(page, "reference"))[0]).toBe("TX-100000");
+  await expect.poll(focused).toEqual({ column: "reference", isInView: true });
+  expect(await scrollTop(page)).toBe(0);
+  await page.keyboard.press("ArrowDown");
+  expect(await focused()).toEqual({ column: "reference", isInView: true });
+});

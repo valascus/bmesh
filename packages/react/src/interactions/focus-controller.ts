@@ -61,6 +61,10 @@ export interface FocusControllerDeps {
   readonly collapsedInto?: (rowId: string) => string | undefined;
   /** Rows of the window are still loading: a missing row may be among them. */
   readonly loading?: () => boolean;
+  /** Which rows are drawn: the index of the first one. */
+  readonly windowStart?: () => number;
+  /** The row, or the nearest one that can be seen. */
+  readonly inView?: (rowId: string) => string;
   /** Moves to a cell that is not drawn yet. */
   readonly goTo?: (rowId: string, columnId: string) => void;
 }
@@ -136,7 +140,9 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
   let gridElement: HTMLElement | null = null;
   let current: FocusTarget | undefined;
   let stop: HTMLElement | null = null;
+  /** Among the rows that were drawn then, from `lastStart` on. */
   let lastRowIndex = 0;
+  let lastStart: number | undefined;
   let lastColumnId: string | undefined;
   let widget = false;
   /** The cell of a running move: `current` and `stop` already say so when its focusin comes. */
@@ -197,7 +203,10 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     if (target.kind === "cell") {
       lastColumnId = target.columnId;
       const index = deps.rowIds().indexOf(target.rowId);
-      if (index >= 0) lastRowIndex = index;
+      if (index >= 0) {
+        lastRowIndex = index;
+        lastStart = deps.windowStart?.();
+      }
     } else if (target.kind === "header") {
       lastColumnId = target.columnId;
     }
@@ -257,7 +266,12 @@ export const createFocusController = (deps: FocusControllerDeps): FocusControlle
     }
     if (current?.kind === "cell" && deps.loading?.()) return undefined;
     const rowId = rowIds[Math.min(lastRowIndex, rowIds.length - 1)];
-    if (rowId !== undefined && columnId !== undefined) return { kind: "cell", rowId, columnId };
+    if (rowId !== undefined && columnId !== undefined) {
+      // Other rows are drawn now, as after a new query, which starts at its top: the index says little,
+      // and the focus stays where the user can see it.
+      const isMoved = deps.windowStart?.() !== lastStart;
+      return { kind: "cell", rowId: (isMoved && deps.inView?.(rowId)) || rowId, columnId };
+    }
     const header = firstHeader();
     const headerId = header?.getAttribute("data-bmesh-column-id");
     return headerId ? { kind: "header", columnId: headerId } : undefined;

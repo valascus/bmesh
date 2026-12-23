@@ -23,6 +23,7 @@ import { pageRange } from "../fetch/cursor-walk";
 import type { GridFetchScheduler } from "../fetch/fetch-scheduler";
 import type { SelectionChangeEvent, SelectionNarrowedEvent } from "../grid/events";
 import type { GridSnapshot } from "../grid/grid-snapshot";
+import { deepValueEquals } from "../grid/state-codec";
 import { selectionsEqual } from "../grid/internal/equality";
 import type {
   QueryCommit,
@@ -838,7 +839,9 @@ const createSelectionStore = <TRow>(
         const id = ctx.getRowId(row);
         const own = known.get(id);
         if (own === undefined) continue;
-        const at = (heldAt = clock);
+        const at = clock;
+        // The same row again, as after a filter, changes no figure.
+        if (!deepValueEquals(own.row, row)) heldAt = clock;
         Object.assign(own, { row, rowAt: at, wholeAt: at, pathAt: at, seenAt: at });
         found.push([id, scope ?? pathOfRow(row)]);
       }
