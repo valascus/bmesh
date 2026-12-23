@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
 /** The editor host on a real `<BMesh>`; what needs a layout is in `bmesh-editing.spec.ts`. */
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import { Component, Profiler, StrictMode, type ReactElement, type ReactNode } from "react";
+import {
+  Component,
+  Profiler,
+  StrictMode,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
 import {
   childRows,
   createGrid,
@@ -289,6 +296,36 @@ describe("a callback belongs to one editor", () => {
     fireEvent.keyDown(input(), { key: "Enter" });
     await act(() => h.settle());
     expect(h.saves).toEqual([]);
+  });
+
+  it("T-ED-08 an editor that is a plain element has its keys for itself, and so has an app's own one in a cell", async () => {
+    const h = await mount();
+    act(() => {
+      h.api.setColumnOverlays([
+        {
+          id: "name",
+          renderCell: () => <div tabIndex={-1} className="app" />,
+          renderEditor: ({ ref, fieldProps }: Context) => (
+            <div {...fieldProps} ref={ref as Ref<HTMLDivElement>} tabIndex={0} className="own" />
+          ),
+        },
+      ] as never);
+    });
+    await h.settled();
+    const keepsItsKeys = (selector: string, keys: readonly string[]): void => {
+      const element = cell("r1", "name").querySelector<HTMLElement>(selector)!;
+      act(() => element.focus());
+      for (const key of keys) {
+        expect(fireEvent.keyDown(element, { key }), `${selector} ${key}`).toBe(true);
+        expect(document.activeElement, `${selector} ${key}`).toBe(element);
+      }
+    };
+    const keys = [" ", "Home", "End", "PageDown", "ArrowDown", "ArrowLeft"];
+    act(() => cell("r1", "name").focus());
+    keepsItsKeys(".app", ["Enter", ...keys]);
+    open("r1", "name");
+    keepsItsKeys(".own", keys); // Enter saves
+    expect(h.api.isRowSelected("r1")).toBe(false);
   });
 
   it("T-ED-07 a press inside the editor is not a press elsewhere, also when its release is never heard", async () => {

@@ -121,6 +121,70 @@ describe("the keyboard in the draft rows", () => {
   });
 });
 
+describe("a custom editor that is a plain element", () => {
+  const KEYS = [
+    "Enter",
+    " ",
+    "Home",
+    "End",
+    "PageDown",
+    "ArrowDown",
+    "ArrowUp",
+    "ArrowLeft",
+    "ArrowRight",
+    "F2",
+    "ContextMenu",
+  ].map((key) => ({ key }));
+  const CHORDS = [
+    ...["a", "c", "Home"].map((key) => ({ key, ctrlKey: true })),
+    ...["ArrowDown", "Enter", " ", "F10"].map((key) => ({ key, shiftKey: true })),
+  ];
+
+  it.each([
+    ["that takes `ref`", true],
+    ["that does not take `ref`", false],
+  ])("T-CR-24 has its keys for itself: one %s", async (_, hasRef) => {
+    const t = await mount();
+    const heard: string[] = [];
+    act(() => {
+      t.api.setColumnOverlays([
+        {
+          id: "name",
+          renderEditor: ({ ref, fieldProps }: { ref: Ref<HTMLDivElement>; fieldProps: object }) => (
+            <div
+              {...fieldProps}
+              {...(hasRef ? { ref } : {})}
+              tabIndex={0}
+              className="own"
+              onKeyDown={({ key }) => void heard.push(key)}
+            />
+          ),
+        },
+      ] as never);
+    });
+    act(() => void t.api.focusCell("t4", "name"));
+    await t.settled();
+    add(t);
+    await t.settled();
+    const own = document.querySelector<HTMLElement>(".own")!;
+    act(() => own.focus());
+    const before = t.api.getSnapshot();
+    for (const chord of [...KEYS, ...CHORDS]) {
+      // True: nobody has prevented what the browser does.
+      expect(fireEvent.keyDown(own, chord), JSON.stringify(chord)).toBe(true);
+      expect(document.activeElement, JSON.stringify(chord)).toBe(own);
+    }
+    await t.settled();
+    const after = t.api.getSnapshot();
+    expect(heard).toEqual([...KEYS, ...CHORDS].map(({ key }) => key));
+    expect([after.focusedCell, after.cellRanges]).toEqual([before.focusedCell, before.cellRanges]);
+    expect(t.api.isRowSelected("t4")).toBe(false);
+    // Escape stays the way out.
+    expect(fireEvent.keyDown(own, { key: "Escape" })).toBe(false);
+    expect(focusedAt()).toBe("grid t4");
+  });
+});
+
 describe("a field that waits for the focus", () => {
   /** Rows come near when the test says so. */
   const watched = new Set<() => void>();

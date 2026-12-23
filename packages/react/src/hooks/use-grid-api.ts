@@ -211,8 +211,8 @@ const readOnceValues = <TRow>(options: UseGridApiOptions<TRow>): ReadonlyMap<str
   ]);
 
 /**
- * Applies the controlled §7.6 options (structurally compared: inline objects recreated every
- * render cost 0 setter calls, T-FD-13) and stores the latest-ref ones.
+ * Applies the controlled §7.6 options and stores the latest-ref ones. An equal value changes and
+ * publishes nothing, so inline objects recreated on every render cost next to nothing (T-FD-13).
  */
 const syncChannelOptions = <TRow>(
   holder: GridHolder<TRow>,

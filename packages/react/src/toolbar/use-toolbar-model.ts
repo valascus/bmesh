@@ -28,7 +28,7 @@ import { columnHeaderOf, columnTypeOf, fieldOf, visibleColumnsOf } from "../colu
 import { formatChipLabel } from "../filtering/format-chip-label";
 import { shallowEqual, useGridSelector, useSnapshotSelector } from "../hooks/use-grid-selector";
 import { readMessage } from "../i18n/read-message";
-import { useGridMessages } from "../i18n/use-grid-messages";
+import { useShellMessages } from "../i18n/use-grid-messages";
 import { formatContextOf } from "../rendering/format-context";
 
 export interface ToolbarFilter {
@@ -145,7 +145,7 @@ export const useToolbarModel = <TRow>(
   api: GridApi<TRow>,
   { slotLabel = slotName }: ToolbarModelOptions = {},
 ): ToolbarModel<TRow> => {
-  const format = useGridMessages(api);
+  const format = useShellMessages(api);
   const shown = useSnapshotSelector(
     api,
     ({ columnFilters, columnLayout, messages, locale }) => ({

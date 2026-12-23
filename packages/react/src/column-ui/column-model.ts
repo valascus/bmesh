@@ -8,11 +8,11 @@
  */
 import {
   err,
-  formatMessage,
+  formatShellMessage,
   gridError,
   ok,
   type AdapterResult,
-  type BMeshMessageKey,
+  type ShellMessageKey,
   type ColumnLayoutState,
   type GridApi,
   type GridState,
@@ -66,15 +66,15 @@ interface ColumnFacts {
 
 const ZONES: readonly ColumnZone[] = ["start", "main", "end"];
 
-const wordsOf = <TRow>(api: GridApi<TRow>, key: BMeshMessageKey, label = ""): string => {
+const wordsOf = <TRow>(api: GridApi<TRow>, key: ShellMessageKey, label = ""): string => {
   const { messages, locale = "en-US" } = api.getSnapshot();
-  return formatMessage(messages, key, locale, { label });
+  return formatShellMessage(messages, key, locale, { label });
 };
 
 /** A refusal in the words of the grid's messages: the chooser and the menu say it. */
 export const refusal = <TRow>(
   api: GridApi<TRow>,
-  key: BMeshMessageKey,
+  key: ShellMessageKey,
   label?: string,
 ): AdapterResult<never> => err(gridError("validation", wordsOf(api, key, label)));
 

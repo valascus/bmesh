@@ -17,7 +17,7 @@ import {
 import { createPortal } from "react-dom";
 import { isCopiedCells } from "@bmesh/core";
 import type { DraftColumn, DraftSession } from "../draft/draft-session";
-import { editingMessage } from "../messages";
+import { draftMessage } from "../messages";
 import { isGridPaste } from "../paste";
 import { DRAFT, DraftField, FIELD } from "./draft-field";
 import { createBandHost, type BandHost } from "./draft-host";
@@ -128,6 +128,7 @@ const DraftRowImpl = <TRow,>({
         role="gridcell"
         aria-colindex={index + 1}
         className="bmesh-draft-cell"
+        data-bmesh-interactive="" // what has the focus in it, whatever its tag, has its own keys
         style={{ width: widths[column.id] ?? 120 }}
       >
         {content}
@@ -222,11 +223,11 @@ const DraftRows = <TRow,>({
   const words = useMemo<Words>(() => {
     const text = { locale, messages: messages ?? {} };
     return {
-      label: (header, number) => editingMessage("editing.draftLabel", { header, number }, text),
-      remove: (number) => editingMessage("editing.draftRemove", { number }, text),
-      duplicate: (number) => editingMessage("editing.draftDuplicate", { number }, text),
-      status: editingMessage("editing.draftStatus", {}, text),
-      item: (number) => editingMessage("editing.draftAdded", { number }, text),
+      label: (header, number) => draftMessage("editing.draftLabel", { header, number }, text),
+      remove: (number) => draftMessage("editing.draftRemove", { number }, text),
+      duplicate: (number) => draftMessage("editing.draftDuplicate", { number }, text),
+      status: draftMessage("editing.draftStatus", {}, text),
+      item: (number) => draftMessage("editing.draftAdded", { number }, text),
     };
   }, [locale, messages]);
 
@@ -367,7 +368,7 @@ export const DraftBand = <TRow,>({
     const own = createBandHost(
       grid,
       api,
-      editingMessage("editing.draftBand", {}, { locale, messages }),
+      draftMessage("editing.draftBand", {}, { locale, messages }),
       tip.current!,
     );
     const offEvents = session.onEvent((event) => {

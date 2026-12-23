@@ -1,6 +1,6 @@
 import { Popover } from "@base-ui/react/popover";
 import type { GridApi } from "@bmesh/core";
-import { useGridMessages, usePortalContainer } from "@bmesh/react";
+import { useShellMessages, usePortalContainer } from "@bmesh/react";
 import { useRef, useState, type ReactNode } from "react";
 import { keepFocus } from "./keep-focus";
 import { LateTrigger } from "./late-trigger";
@@ -26,7 +26,7 @@ export const BMeshToolbarPopover = <TRow,>({
   title,
   children,
 }: BMeshToolbarPopoverProps<TRow>) => {
-  const format = useGridMessages(api);
+  const format = useShellMessages(api);
   const portalContainer = usePortalContainer(api);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const actionsRef = useRef<Popover.Root.Actions | null>(null);

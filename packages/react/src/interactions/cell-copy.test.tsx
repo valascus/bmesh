@@ -48,6 +48,9 @@ afterEach(() => {
   } else Reflect.deleteProperty(Navigator.prototype, "clipboard");
 });
 
+const rowIn = (root: Element, rowId: string): Element | null =>
+  root.querySelector(`[data-bmesh-row-id="${rowId}"]`);
+
 interface Options {
   readonly rows?: Row[];
   readonly copy?: CellCopyOptions;
@@ -75,7 +78,13 @@ const mount = async ({
     getRowId: (row) => row.id,
   });
   const results: CopyCellsResult[] = [];
+  /**
+   * What the grid says, without the number of rows and of selected cells: it says those when a load, or
+   * the selection, has rested for a while, which on a busy computer is after the copy.
+   */
   const said: string[] = [];
+  const isCount = (message: string): boolean =>
+    /^\d+ (rows? loaded|cells? selected)$/.test(message);
   const api: GridApi<Row> = createGrid<Row>({
     adapter: tweak(inner),
     getRowId: (row) => row.id,
@@ -89,7 +98,7 @@ const mount = async ({
     ],
     ...grid,
   });
-  initGridOptions(api, { announcer: (message) => void said.push(message) });
+  initGridOptions(api, { announcer: (message) => void (isCount(message) || said.push(message)) });
   const view = render(
     <BMeshParts.Root api={api}>
       <BMeshParts.Grid aria-label="Items">
@@ -102,6 +111,12 @@ const mount = async ({
     api.start();
     await settleReal();
   });
+  /** Waits until a row is drawn: a busy computer draws late. */
+  const drawn = (rowId: string): Promise<void> =>
+    vi.waitFor(() => act(async () => expect(rowIn(view.container, rowId), rowId).not.toBeNull()), {
+      timeout: 4_000,
+    });
+  await drawn(api.getSnapshot().rowIdByIndex[0] ?? "r0");
   const select = (from: [string, string], to = from) =>
     act(() => {
       api.focusCell(...to);
@@ -114,8 +129,22 @@ const mount = async ({
     });
   const element = view.container.querySelector<HTMLElement>('[role="grid"],[role="treegrid"]')!;
   const target = (): HTMLElement => element.querySelector<HTMLElement>('[tabindex="0"]') ?? element;
+  /** The focus is on the cell that was selected: the keys are for that one. */
+  const arrived = (): Promise<void> =>
+    vi.waitFor(
+      () =>
+        act(async () => {
+          const { focusedCell } = api.getSnapshot();
+          const at = target().closest("[data-bmesh-row-id]")?.getAttribute("data-bmesh-row-id");
+          expect(at).toBe(focusedCell?.rowId);
+          const column = target().getAttribute("data-bmesh-column-id");
+          expect(column).toBe(focusedCell?.columnId);
+        }),
+      { timeout: 4_000 },
+    );
   /** Ctrl+C, and what came of it. */
   const press = async (): Promise<boolean> => {
+    await arrived();
     const before = results.length;
     let wasLeft = false;
     await act(async () => {
@@ -124,7 +153,7 @@ const mount = async ({
     });
     return wasLeft;
   };
-  return { api, inner, written, results, said, select, press, element, view };
+  return { api, inner, written, results, said, select, press, arrived, drawn, element, view };
 };
 
 describe("T-EX-01 copying cells", () => {
@@ -148,12 +177,13 @@ describe("T-EX-01 copying cells", () => {
 
   it("T-EX-23 leaves the checkboxes out, with the copier and without it", async () => {
     for (const grid of [{}, { copier: undefined }]) {
-      const { api, select, press, written } = await mount({
+      const { api, select, press, written, arrived } = await mount({
         grid: { columns: [selectionColumn<Row>()], ...grid } as Partial<CreateGridOptions<Row>>,
       });
       const first = api.getSnapshot().columnLayout.visibleStart[0]!.id;
       select(["r1", first], ["r2", "payee"]);
       if ("copier" in grid) {
+        await arrived();
         await act(async () => {
           fireEvent.keyDown(document.activeElement!, { key: "c", ctrlKey: true });
           await settleReal();
@@ -197,12 +227,13 @@ describe("T-EX-01 copying cells", () => {
   });
 
   it("leaves groups out and says so", async () => {
-    const { api, select, press, written, results, said } = await mount();
+    const { api, select, press, written, results, said, drawn } = await mount();
     await act(async () => {
       api.setGroupBy([{ field: "status" }]);
       api.expandAllGroups();
       await settleReal();
     });
+    await drawn("r2");
     select(["r2", "id"], ["r1", "id"]);
     await press();
     expect(written).toEqual(["r2\r\nr1"]);
@@ -297,10 +328,11 @@ describe("T-EX-05 what comes of a copy", () => {
   });
 
   it("says nothing after the grid is gone (INV-13)", async () => {
-    const { select, said, view, results, element } = await mount();
+    const { select, said, view, results, element, arrived } = await mount();
     let write = (): void => {};
     setClipboard({ writeText: () => new Promise<void>((done) => (write = done)) });
     select(["r1", "id"]);
+    await arrived();
     const before = said.length;
     fireEvent.keyDown(element.querySelector('[tabindex="0"]')!, { key: "c", ctrlKey: true });
     view.unmount();

@@ -1,4 +1,4 @@
-import { defaultMessages, type BMeshMessageKey } from "@bmesh/core";
+import { shellMessages, type ShellMessageKey } from "@bmesh/core";
 
 /** The `(key, fallback)` reader the react package hands to slot contexts. */
 export type CatalogReader = (key: string, fallback: string) => string;
@@ -10,10 +10,10 @@ export type CatalogReader = (key: string, fallback: string) => string;
  */
 export const catalogText = (
   reader: CatalogReader,
-  key: BMeshMessageKey,
+  key: ShellMessageKey,
   params: Readonly<Record<string, string | number>> = {},
 ): string => {
-  const fallback = defaultMessages[key];
+  const fallback = shellMessages[key];
   const text = reader(key, typeof fallback === "string" ? fallback : fallback.other);
   return text.replace(/\{(\w+)\}/g, (whole, name: string) => {
     const value = params[name];
