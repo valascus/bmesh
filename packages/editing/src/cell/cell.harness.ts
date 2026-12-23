@@ -92,6 +92,7 @@ export interface PendingRead {
   /** Reads the rows now; `answer` sends them. */
   read(): void;
   answer(): void;
+  fail(): void;
 }
 
 export interface CellHarness {
@@ -239,7 +240,7 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
       return Promise.resolve(result!);
     }
     return new Promise((resolve) => {
-      const pending: PendingRead = {
+      const pending = {
         query,
         get isRead() {
           return result !== undefined;
@@ -247,7 +248,11 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
         read,
         answer() {
           if (result === undefined) read();
-          resolve(result!);
+          pending.end(result!);
+        },
+        fail: () => void failure().then(pending.end),
+        end(answer: AdapterResult<never> | GetRowsResult<Item>) {
+          resolve(answer);
           const at = reads.indexOf(pending);
           if (at >= 0) reads.splice(at, 1);
         },

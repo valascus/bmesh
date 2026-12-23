@@ -34,6 +34,8 @@ interface Kind {
   readonly live: boolean;
   /** A colleague changes the list, and without live patches nobody says so: there can be gaps then. */
   readonly isShared?: boolean;
+  /** Now and then the server is down, or a page fails. */
+  readonly fails?: boolean;
   readonly options?: Parameters<typeof mountHeld>[0];
 }
 /** A grid without any read-ahead is not what an app has: here it is one row (T-BC-51 is the other case). */
@@ -61,8 +63,16 @@ const KINDS: readonly Kind[] = [
   },
 ];
 
+/** Each kind, and each once more with requests that fail. */
+const RANDOM: readonly Kind[] = KINDS.flatMap((kind) => [
+  kind,
+  { ...kind, name: `${kind.name}, reads fail`, fails: true },
+]);
+
 const run = async (seed: number, kind: Kind): Promise<string[]> => {
   const next = random(seed);
+  /** What fails has numbers of its own: a seed without it stays what it was. */
+  const luck = random(seed + 0x2f6e2b1);
   const pick = <T>(items: readonly T[]): T => items[next(items.length)]!;
   const { live } = kind;
   const SHOWN = 6;
@@ -165,6 +175,9 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
   /** Between two rows on screen that nobody saved nothing is missing. */
   const contiguous = (when = ""): void => {
     if (!quiet()) return;
+    // The page that has a colleague's row failed: the grid says so, and shows the rows of before (INV-15).
+    const { queryState } = api.getSnapshot();
+    if (live && kind.fails && "blockError" in queryState && queryState.blockError) return;
     const { sort, filter } = api.getState();
     const query = { sort, filter, range: { kind: "offset", offset: 0, limit: 1 } } as never;
     const rest = server
@@ -193,8 +206,27 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
       typed.id = "";
     }
   };
+  const up = async (): Promise<void> => {
+    log.push("the server is up");
+    server.state.isDown = false;
+    api.retry();
+    await h.settle();
+  };
+  /** At rest the grid asks for nothing, whatever failed before (INV-1). A row in doubt has pauses of its own. */
+  const rested = async (): Promise<void> => {
+    const count = (): number =>
+      server.log.filter(({ reason }) => reason !== "aux resolve-row").length;
+    const before = count();
+    for (let i = 0; i < 3; i += 1) await h.settle();
+    if (count() > before) say(`${count() - before} requests at rest`);
+  };
   const step = async (): Promise<void> => {
     const before = server.log.length;
+    if (kind.fails && luck(6) === 0) {
+      if (server.state.isDown) await up();
+      else log.push("the server is down");
+      server.state.isDown = log.at(-1)!.endsWith("down");
+    }
     const kindOf = next(12);
     const rows = h.screen().filter((id) => id !== "-");
     if (kindOf <= 2 && rows.length > 0) {
@@ -250,8 +282,13 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
       log.push(server.state.isSlow ? "slow" : "fast");
     } else if (kindOf === 8 && !quiet()) {
       log.push("a page");
+      const { isDown } = server.state;
+      server.state.isDown ||= kind.fails === true && luck(4) === 0;
+      if (server.state.isDown) log.push("which fails");
       pick(server.asks).answer();
+      server.state.isDown = isDown;
     } else if (kindOf === 9 && next(5) === 0) {
+      if (server.state.isDown) await up();
       const isOn = api.getState().filter === undefined;
       log.push(`filter ${isOn}`);
       isAsking = isOthers = true;
@@ -272,6 +309,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
     await h.settle();
     if (!kind.isShared) contiguous();
     editorKept();
+    await rested();
     const asked = server.log.length - before;
     if (asked > 40) say(`${asked} requests in one step`);
   };
@@ -284,6 +322,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
   if (problems.length === 0) {
     log.push("the end");
     server.state.isSlow = false;
+    if (kind.fails) await up();
     session.cancel();
     await land();
     for (const id of Array.from(h.saves.keys())) answer(id);
@@ -299,6 +338,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
       for (let row = to; row >= 0 && row <= last; row += to === 0 ? 5 : -5) {
         was.ids.clear();
         await h.scroll(Math.min(row, lastTop()));
+        if (kind.fails) api.retry(); // what failed waits for the user
         await land();
       }
     }
@@ -306,6 +346,7 @@ const run = async (seed: number, kind: Kind): Promise<string[]> => {
       for (let row = 0; row <= last; row += 4) {
         was.ids.clear();
         await h.scroll(Math.min(row, lastTop()));
+        if (kind.fails) api.retry();
         await land();
         const [screen, wanted] = [h.screen().join(), h.wanted().join()];
         if (screen !== wanted) say(`at ${row}: ${screen}, not ${wanted}`);
@@ -375,7 +416,7 @@ describe("T-ED-35 a saved row and the rows around it, against a server of its ow
       expect(await run(seed, { ...kind, options: { ...kind.options, ...grid } })).toEqual([]);
     });
   }
-  for (const kind of KINDS.filter(({ name }) => KIND === undefined || name === KIND)) {
+  for (const kind of RANDOM.filter(({ name }) => KIND === undefined || name === KIND)) {
     it(`no gap, no double, no lost editor (${kind.name})`, async () => {
       const failed: string[][] = [];
       const seeds = ONE ? [Number(ONE)] : Array.from({ length: RUNS }, (_, i) => FROM + i);
