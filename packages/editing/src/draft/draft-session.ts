@@ -664,15 +664,18 @@ export const createDraftSession = <TRow>(
   // ── Creating ──
 
   const failureOf = (error: unknown): GridError => {
-    const { kind } = (error ?? {}) as Partial<GridError>;
-    const isGridError = typeof kind === "string" && typeof messageOf(error) === "string";
-    return isGridError
+    const message = messageOf(error);
+    return message !== undefined && typeof (error as Partial<GridError>).kind === "string"
       ? (error as GridError)
-      : gridError("unknown", messageOf(error) ?? text("editing.saveFailedUnknown"));
+      : gridError("unknown", message ?? text("editing.saveFailedUnknown"));
   };
   /** Nobody changed the draft since it was sent. */
   const isAsSent = (draftId: string, flight: CreateFlight<TRow>): boolean =>
     source.get(draftId) === flight.rows.get(draftId);
+  /** An answer still says something of this draft: it is there, and nothing newer was typed or sent. */
+  const isConcerned = (draftId: string, flight: CreateFlight<TRow>, isCurrent: boolean): boolean =>
+    source.get(draftId) !== undefined &&
+    (isCurrent || (!isLocked(draftId) && isAsSent(draftId, flight)));
   const say = (draftIds: Iterable<string>, message: string | undefined): void => {
     for (const id of draftIds) {
       if (message === undefined) desk.messages.delete(id);
@@ -712,17 +715,10 @@ export const createDraftSession = <TRow>(
 
   const flightFailed = (flight: CreateFlight<TRow>, error: GridError): CreateOutcome => {
     const isCurrent = endFlight(flight);
-    const isRefusal = REFUSALS.has(error.kind);
-    const ids = [...flight.rows.keys()].filter(
-      (id) =>
-        source.get(id) !== undefined && (isCurrent || (!isLocked(id) && isAsSent(id, flight))),
-    );
-    say(
-      ids,
-      isRefusal
-        ? text("editing.createFailed", { message: error.message })
-        : text("editing.createUnsure", { message: error.message }),
-    );
+    const ids = [...flight.rows.keys()].filter((id) => isConcerned(id, flight, isCurrent));
+    const { kind, message } = error;
+    const failed = text("editing.createFailed", { message });
+    say(ids, REFUSALS.has(kind) ? failed : text("editing.createUnsure", { message }));
     const gone = isCurrent ? settleCreated(flight) : new Map<string, string>();
     leave([...gone.keys()]);
     desk.changed(flight.rows.keys());
@@ -730,9 +726,7 @@ export const createDraftSession = <TRow>(
       // An earlier request had created them all, and has said so.
       return { status: "created", createdIds: [...gone.values()], hiddenByQuery: undefined };
     }
-    if (ids.length > 0) {
-      hostOf(flight)?.announce(text("editing.createFailed", { message: error.message }));
-    }
+    if (ids.length > 0) hostOf(flight)?.announce(failed);
     return { status: "error", error };
   };
 
@@ -765,7 +759,7 @@ export const createDraftSession = <TRow>(
     for (const [at, id] of accepted.entries()) {
       if (source.get(id) === undefined) continue;
       if (isShort) {
-        if (isCurrent || (!isLocked(id) && isAsSent(id, flight)))
+        if (isConcerned(id, flight, isCurrent))
           say([id], text("editing.createUnsure", { message: text("editing.createUnclear") }));
       } else if (isLocked(id)) {
         const own = { sent: flight.rows.get(id)!, rowId: createdIds[at]! };
@@ -774,8 +768,7 @@ export const createDraftSession = <TRow>(
       else say([id], text("editing.createdBefore"));
     }
     for (const [id, { fields, messages }] of refused) {
-      if (source.get(id) === undefined) continue;
-      if (!isCurrent && (isLocked(id) || !isAsSent(id, flight))) continue; // old news
+      if (!isConcerned(id, flight, isCurrent)) continue;
       desk.refused.set(id, fields);
       say([id], messages.length > 0 ? messages.join(". ") : undefined);
     }
