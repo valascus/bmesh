@@ -23,26 +23,21 @@ const FLASH_ATTR = "data-bmesh-cell-flash";
 
 /**
  * The flashes that one task starts end together, on one timer: a stream of patches would otherwise set
- * and clear one per cell. Without flashes left the timer goes too.
+ * and clear one per cell. The timer goes with the last of them.
  */
 interface FlashBatch {
-  readonly durationMs: number;
+  readonly ms: number;
   readonly ends: Set<() => void>;
   readonly timer: ReturnType<typeof setTimeout>;
 }
-let openBatch: FlashBatch | undefined;
-const batchFor = (durationMs: number): FlashBatch => {
-  if (openBatch?.durationMs === durationMs) return openBatch;
-  const ends = new Set<() => void>();
-  const timer = setTimeout(() => {
-    for (const end of ends) end();
-  }, durationMs);
-  const batch = { durationMs, ends, timer };
-  openBatch = batch;
-  queueMicrotask(() => {
-    if (openBatch === batch) openBatch = undefined;
-  });
-  return batch;
+let open: FlashBatch | undefined;
+const batchFor = (ms: number): FlashBatch => {
+  if (open?.ms !== ms) {
+    const ends = new Set<() => void>();
+    open = { ms, ends, timer: setTimeout(() => ends.forEach((end) => end()), ms) };
+    queueMicrotask(() => (open = undefined));
+  }
+  return open;
 };
 
 export const createStyleComposer = (element: HTMLElement): StyleComposer => {
@@ -51,11 +46,10 @@ export const createStyleComposer = (element: HTMLElement): StyleComposer => {
   let batch: FlashBatch | undefined;
 
   const leaveBatch = (): void => {
-    if (batch === undefined) return;
-    batch.ends.delete(clearFlash);
-    if (batch.ends.size === 0) {
+    batch?.ends.delete(clearFlash);
+    if (batch?.ends.size === 0) {
       clearTimeout(batch.timer);
-      if (openBatch === batch) openBatch = undefined;
+      if (open === batch) open = undefined;
     }
     batch = undefined;
   };

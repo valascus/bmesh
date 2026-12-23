@@ -345,21 +345,6 @@ const showsField = <TRow,>(column: NormalizedColumn<TRow>, field: string): boole
   column.column.field === field ||
   column.overlay?.formatValue !== undefined;
 
-type ColumnsOfField = Map<string, readonly string[]>;
-/** Per column set, because a stream of patches asks for the same few fields all the time. */
-const columnsByField = new WeakMap<object, ColumnsOfField>();
-const columnsShowing = <TRow,>(api: GridApi<TRow>, field: string): readonly string[] => {
-  const columns = api.getNormalizedColumns();
-  let known = columnsByField.get(columns);
-  if (known === undefined) columnsByField.set(columns, (known = new Map()));
-  let ids = known.get(field);
-  if (ids === undefined) {
-    ids = columns.filter((column) => showsField(column, field)).map(({ id }) => id);
-    known.set(field, ids);
-  }
-  return ids;
-};
-
 export const createHostCellWriter = <TRow,>(
   api: GridApi<TRow>,
   rowId: string,
@@ -461,9 +446,12 @@ export const createHostCellWriter = <TRow,>(
       cells = next;
     },
     update(field) {
-      for (const columnId of field === undefined ? cells.keys() : columnsShowing(api, field)) {
-        const cell = cells.get(columnId);
-        if (cell !== undefined) write(columnId, cell, true);
+      if (field === undefined) for (const [columnId, cell] of cells) write(columnId, cell, true);
+      else {
+        for (const column of api.getNormalizedColumns()) {
+          const cell = showsField(column, field) && cells.get(column.id);
+          if (cell) write(column.id, cell, true);
+        }
       }
     },
     dispose() {
