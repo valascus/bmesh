@@ -137,6 +137,23 @@ Whether a grid has the option is decided when it is created.
 
 With the `live` option, `api.highlight(ids, "my-class", { ttlMs: 3000 })` takes the class off again.
 
+## Listen to one row
+
+`api.subscribeRow(rowId, listener)` calls the listener after every change of a row and returns the function that ends
+it. After a cell patch the listener gets the field that changed. Without an argument anything of the row may be
+different: a row patch, a new answer of the server, an insert, a delete or a move, or new words after `setLocale`.
+
+```ts
+const off = api.subscribeRow("row-42", (field) => {
+  if (field !== undefined && field !== "price") return;
+  showPrice(api.getRow("row-42")?.price);
+});
+```
+
+The text cells of the grid use the same: after a cell patch only the columns of that field are written again, and
+those with a `formatValue` or a value that a `valueGetter` computes. Format rules and your own renderers run on every
+change of their row.
+
 ## Types
 
 `deferredLive(options)` takes a partial `LiveOptions` (`mode`, `changedHighlight`, `maxPending`) and
