@@ -5,6 +5,7 @@ import {
   mapHttpError,
   mapRequestError,
   paramsOf,
+  releaseSignal,
   resolveCapabilities,
   UnsupportedQueryError,
   type CallbackCapabilitiesInput,
@@ -126,6 +127,8 @@ export const createDataSourceLoaderAdapter = <TRow>(
           return err(mapHttpError({ status: cause.status }, cause.body));
         }
         return err(mapRequestError(cause, { caller: ctx.signal, signal }));
+      } finally {
+        releaseSignal(signal);
       }
     },
   });

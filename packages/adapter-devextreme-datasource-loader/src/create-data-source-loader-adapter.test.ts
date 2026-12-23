@@ -309,4 +309,25 @@ describe("createDataSourceLoaderAdapter", () => {
       await adapter.getRows({ range: { kind: "offset", offset: 0, limit: 10 } }),
     ).toMatchObject({ ok: false, error: { kind, status } });
   });
+
+  it.each([
+    ["an answer", () => new Response(JSON.stringify({ data: [] }))],
+    ["a refusal", () => new Response("{}", { status: 403 })],
+    ["an answer that is no JSON", () => new Response("no")],
+    ["a failure", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("INV-13 leaves no timer behind after %s", async (_name, answer) => {
+    vi.useFakeTimers();
+    try {
+      const store = createHttpDataSourceLoaderStore({
+        url: "http://api/load",
+        timeoutMs: 60_000,
+        fetch: async () => answer(),
+      });
+      const adapter = createDataSourceLoaderAdapter<Row>({ store, columns, timeoutMs: 60_000 });
+      await adapter.getRows({ range: { kind: "offset", offset: 0, limit: 10 } });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -1,4 +1,4 @@
-export { composeSignals } from "./abort";
+export { composeSignals, releaseSignal } from "./abort";
 export { rekeyAggregations } from "./aggregations";
 export type { AggregationKeyClause } from "./aggregations";
 export { resolveCapabilities } from "./capabilities";

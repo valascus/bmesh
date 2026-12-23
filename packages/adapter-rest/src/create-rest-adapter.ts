@@ -6,6 +6,7 @@ import {
   mapHttpError,
   mapRequestError,
   paramsOf,
+  releaseSignal,
   resolveCapabilities,
   UnsupportedQueryError,
   type CallbackCapabilitiesInput,
@@ -127,35 +128,42 @@ export const createRestAdapter = <TRow>(config: RestAdapterConfig<TRow>): Adapte
       const signal = composeSignals([ctx.signal], config.timeoutMs);
 
       const signals = { caller: ctx.signal, signal };
-      let httpResponse: Response;
-      try {
-        const init: RequestInit = { method: requestPlan.method, headers };
-        if (requestPlan.body !== undefined) init.body = requestPlan.body;
-        if (signal) init.signal = signal;
-        httpResponse = await fetchImpl(new Request(requestPlan.url, init));
-      } catch (cause) {
-        return err(mapRequestError(cause, signals));
-      }
-
-      if (!httpResponse.ok) {
-        let body: unknown;
-        try {
-          body = await httpResponse.json();
-        } catch (cause) {
-          if (signal?.aborted) return err(mapRequestError(cause, signals));
-          body = undefined;
-        }
-        return err(
-          mapHttpError({ status: httpResponse.status, statusText: httpResponse.statusText }, body),
-        );
-      }
-
       let raw: unknown;
       try {
-        raw = (await httpResponse.json()) as unknown;
-      } catch (cause) {
-        if (signal?.aborted) return err(mapRequestError(cause, signals));
-        return err(gridError("adapter", "REST response body was not valid JSON.", cause));
+        let httpResponse: Response;
+        try {
+          const init: RequestInit = { method: requestPlan.method, headers };
+          if (requestPlan.body !== undefined) init.body = requestPlan.body;
+          if (signal) init.signal = signal;
+          httpResponse = await fetchImpl(new Request(requestPlan.url, init));
+        } catch (cause) {
+          return err(mapRequestError(cause, signals));
+        }
+
+        if (!httpResponse.ok) {
+          let body: unknown;
+          try {
+            body = await httpResponse.json();
+          } catch (cause) {
+            if (signal?.aborted) return err(mapRequestError(cause, signals));
+            body = undefined;
+          }
+          return err(
+            mapHttpError(
+              { status: httpResponse.status, statusText: httpResponse.statusText },
+              body,
+            ),
+          );
+        }
+
+        try {
+          raw = (await httpResponse.json()) as unknown;
+        } catch (cause) {
+          if (signal?.aborted) return err(mapRequestError(cause, signals));
+          return err(gridError("adapter", "REST response body was not valid JSON.", cause));
+        }
+      } finally {
+        releaseSignal(signal);
       }
       const mapped = mapResponse(raw, query);
       if (!mapped.ok) {

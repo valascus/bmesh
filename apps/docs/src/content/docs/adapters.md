@@ -238,6 +238,7 @@ either the `rowIds`, or "all that match" without the `excludedRowIds`.
 | `mapRequestError(cause, { caller, signal })` | A request without an answer (`RequestErrorContext`): `aborted` when the caller ended it, `timeout` or `network`.            |
 | `paramsOf(query)`                            | The `params` of a query, `undefined` for an empty object.                                                                   |
 | `composeSignals(signals, timeoutMs)`         | One `AbortSignal` of several, with an optional timeout.                                                                     |
+| `releaseSignal(signal)`                      | Stops the timer of that timeout: call it when the request is over, in a `finally`.                                          |
 
 ## Paging groups
 

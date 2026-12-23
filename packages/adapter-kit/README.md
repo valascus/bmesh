@@ -45,6 +45,7 @@ the factory:
 - `resolveCapabilities(input?)` — conservative capability defaulting.
 - `composeSignals(signals, timeoutMs?)` — merge caller signals plus an optional
   per-request timeout via `AbortSignal.any` / `AbortSignal.timeout`.
+- `releaseSignal(signal)` — the request is over: stops the timer of that timeout.
 - `mapHttpError(response, body?)` — HTTP status → typed `GridError`
   (401 `auth`, 403 `forbidden`, 404 `not-found`, 400 and 422 `validation`, 408, 429 and
   5xx `network`, other 4xx `adapter`, otherwise `unknown`), with the `status`.
