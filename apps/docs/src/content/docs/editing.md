@@ -283,7 +283,8 @@ for one that the server makes, and `creatable: { fixedBy: "…" }` for one that 
 `empty`). Without `creatable` a column can be filled in when it has a `field` and its type has an editor. Those
 that cannot be filled in show the value that the draft began with, or what `renderReadOnly` of `DraftBandProps`
 returns. The editors are those of the cells: `editors` takes the same `CellEditorSpec`, and `renderEditor` of the
-column overlay works here too (`setField` writes a sibling field; `commit` and `cancel` do nothing).
+column overlay works here too (`setField` writes a sibling field; `commit` and `cancel` do nothing). Whatever has
+the focus in it, also a plain focusable element, gets its keys first; the grid takes none of them.
 
 A required column that the view hides shows while there are items. The view does not change: no
 `columnsChange`, nothing in `getViewState()`. Hiding it meanwhile returns a `validation` error; the column chooser and the column

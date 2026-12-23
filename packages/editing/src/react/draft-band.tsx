@@ -128,6 +128,7 @@ const DraftRowImpl = <TRow,>({
         role="gridcell"
         aria-colindex={index + 1}
         className="bmesh-draft-cell"
+        data-bmesh-interactive="" // what has the focus in it, whatever its tag, has its own keys
         style={{ width: widths[column.id] ?? 120 }}
       >
         {content}
