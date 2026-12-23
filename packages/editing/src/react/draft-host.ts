@@ -152,11 +152,21 @@ export const createBandHost = <TRow>(
   };
   /** How many there are, as `count` heard last. */
   let drafts = 0;
+  /** The grid was told of a room that was not there yet. */
+  let isTold = false;
   const tellRoom = (): void => {
     const list = viewport();
     if (list === null) return;
     const { clientHeight: containerHeight, clientWidth: containerWidth } = list;
     api.setViewport({ containerHeight, containerWidth });
+  };
+  /**
+   * What was told is made true: when drafts came and went meanwhile, the list may be as high as it was, and
+   * then its own observer has nothing to say.
+   */
+  const checkRoom = (): void => {
+    if (isTold) tellRoom();
+    isTold = false;
   };
   /** The rows that the grid has go over all of its list. They do not while a far scroll loads. */
   const isFilled = (): boolean => {
@@ -177,6 +187,7 @@ export const createBandHost = <TRow>(
     const row = drawn.at(-1)!.offsetHeight;
     element.style.height = `${offsetHeight - clientHeight + scrollHeight + more * row}px`;
     tellRoom();
+    isTold = true;
     const { drafts: same } = api.getSnapshot();
     if (same !== undefined && isFilled()) api._setDrafts(same);
   };
@@ -282,6 +293,7 @@ export const createBandHost = <TRow>(
       }
       resize?.disconnect();
       element.remove();
+      checkRoom();
       bandAt = 0; // out of the page it has no offset, and its next rows settle before it is back
       rescue();
     },
@@ -300,6 +312,7 @@ export const createBandHost = <TRow>(
     settle() {
       nearby = undefined;
       fit();
+      checkRoom();
       if (!tryFocus()) rescue();
     },
     drawn: tryFocus,
