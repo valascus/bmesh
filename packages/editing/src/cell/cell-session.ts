@@ -931,11 +931,16 @@ export const createEditSession = <TRow>(
   const mayHaveMoved = (save: Saved): void => {
     if (isHolding() && !channel.isLive()) list()!.mayHaveMoved(save);
   };
-  /** The row with the focus is about to go, and these come after and before it. */
+  /** The row with the focus is about to go, and these come after and before it; or it gets the id `next`. */
   let leaves:
-    | { readonly rowId: string; readonly beside: readonly string[]; readonly name: string }
+    | {
+        readonly rowId: string;
+        readonly next: string | undefined;
+        readonly beside: readonly string[];
+        readonly name: string;
+      }
     | undefined;
-  const watchFocus = (): void => {
+  const watchFocus = (renamed: ReadonlyMap<string, string>): void => {
     const rowId = api.getSnapshot().focusedCell?.rowId;
     const rows = api._displayRows();
     const at = rowId === undefined ? undefined : rows.indexOf(rowId);
@@ -944,7 +949,7 @@ export const createEditSession = <TRow>(
       const row = rows.rowAt(at + by);
       return row?.kind === "data" ? row.rowId : [];
     });
-    leaves = { rowId, beside, name: nameOf(api.getRow(rowId)) };
+    leaves = { rowId, next: renamed.get(rowId), beside, name: nameOf(api.getRow(rowId)) };
   };
   /** INV-12: the focus goes with the row, or else to the row that is in its place now. No scroll. */
   const keepFocus = (): void => {
@@ -953,10 +958,11 @@ export const createEditSession = <TRow>(
     if (focusedCell.rowId !== leaves.rowId) leaves = undefined;
     else if (!isShown(leaves.rowId)) {
       const { columnId } = focusedCell;
-      const { beside, name } = leaves;
-      const next = beside.find((rowId) => isShown(rowId));
+      const { next: own, beside, name } = leaves;
+      const isHere = own !== undefined && isShown(own);
+      const next = isHere ? own : beside.find((rowId) => isShown(rowId));
       leaves = undefined;
-      announce(say("editing.rowWent", { row: name }));
+      if (!isHere) announce(say("editing.rowWent", { row: name }));
       if (next === undefined) return;
       api.focusCell(next, columnId, true); // `CellEditing` moves the DOM focus: the grid would scroll to it
       emit({ kind: "focus-moved", rowId: next, columnId });

@@ -79,8 +79,8 @@ export interface HeldRowsOwner {
   loads(isNeeded: boolean): void;
   /** The time now, as `sentAt` has it. */
   now(): number;
-  /** The held rows are about to go; they went. */
-  leaving(): void;
+  /** The held rows are about to go; they went. `renamed`: the new ids of rows, by the old one. */
+  leaving(renamed: ReadonlyMap<string, string>): void;
   left(): void;
 }
 
@@ -297,6 +297,7 @@ const create = <TRow>(
       if (!apart.has(rowId) && !locate(rowId)) renamed.delete(rowId);
       const row = cache.row(next);
       if (!apart.has(rowId) || owner.isBusy(rowId) || !row) continue;
+      owner.leaving(renamed);
       const all = [...apart];
       apart.clear();
       for (const [id, own] of all) {
@@ -546,7 +547,7 @@ const create = <TRow>(
 
   /** The rows that are not busy go. True when the list is read again for it. */
   const release = (): boolean => {
-    owner.leaving();
+    owner.leaving(renamed);
     const rows = pending();
     const over = new Set([...apart.keys()].filter((rowId) => !owner.isBusy(rowId)));
     for (const rowId of over) apart.delete(rowId);
