@@ -41,6 +41,153 @@ export interface TotalsFooterProps {
 
 const widthOf = (widths: Readonly<Record<string, number>>, id: string): number => widths[id] ?? 120;
 
+const TotalsRow = <TRow,>({ renderTotal }: TotalsFooterProps): ReactElement | null => {
+  const api = useGridApiContext<TRow>() as GridApi<TRow>;
+  const select = useCallback(
+    (snapshot: GridSnapshot<TRow>) => ({
+      totals: snapshot.totals,
+      layout: effectiveLayout(api, snapshot),
+      // The list has gone past an estimate that was too low.
+      seen: snapshot.totalCount,
+      isEmpty: snapshot.rows.length === 0 || snapshot.queryState.kind === "error",
+    }),
+    [api],
+  );
+  const view = useSnapshotSelector(api, select, shallowEqual);
+  const scrollXPane = useScrollXPane();
+  const ariaRows = useAriaRows(api);
+  const testId = useTestId(api, "footer");
+  const { totals, layout } = view;
+  // Another locale or other messages reach what is on screen by the row channel only (ADR-0012).
+  const hearRows = useCallback((listener: () => void) => api.subscribeRow("", listener), [api]);
+  const messages = useSyncExternalStore(hearRows, () => api.getSnapshot().messages);
+  const locale = useSyncExternalStore(hearRows, () => api.getSnapshot().locale) ?? "en-US";
+  if (view.isEmpty) return null;
+
+  const columns = visibleColumnsOf(layout);
+  const isSummed = ({ id }: NormalizedColumn<TRow>): boolean =>
+    totals!.columns.includes(id) && totals!.values[id] !== undefined;
+  const first = totals ? columns.findIndex(isSummed) : -1;
+  const isFailed =
+    totals?.status === "error" && columns.some(({ id }) => totals.columns.includes(id));
+  if (!isFailed && first < 0) return <BMeshParts.Footer<TRow> />;
+
+  const row = {
+    role: "row",
+    "aria-rowindex": ariaRows < 0 ? undefined : ariaRows + 1,
+    className: "bmesh-footer bmesh-totals",
+    "data-bmesh-part": "footer",
+    "data-testid": testId,
+  } as const;
+  if (isFailed) {
+    return (
+      <div {...row}>
+        <div role="gridcell" className="bmesh-footer-cell" aria-colspan={columns.length}>
+          <span role="alert">{formatTotalsMessage(messages, "totals.failed", locale)}</span>{" "}
+          <button type="button" className="bmesh-state-action" onClick={() => void api.retry()}>
+            {formatGridMessage(messages, "bmesh.state.retry", locale)}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const { count, countPrecision, status, values } = totals!;
+  const isLoading = status === "loading";
+  const isExact = countPrecision === "exact";
+  const items = isExact || isLoading ? count : count && Math.max(count, view.seen ?? 0);
+  const label = formatTotalsMessage(
+    messages,
+    items === undefined
+      ? "totals.labelUncounted"
+      : isExact
+        ? "totals.label"
+        : "totals.labelApproximate",
+    locale,
+    { count: items?.toLocaleString(locale) ?? "" },
+    items,
+  );
+  const prefix = mainPrefixOf(layout);
+  const cell = (column: NormalizedColumn<TRow>, style: CSSProperties): ReactNode => {
+    const { id } = column;
+    if (!isSummed(column)) return null;
+    const value = values[id]!;
+    const lines = formatTotal(value, {
+      locale,
+      emptyLabel: formatGridMessage(messages, "bmesh.group.empty", locale),
+    });
+    return (
+      <div
+        key={id}
+        role="gridcell"
+        aria-colindex={columns.indexOf(column) + 1}
+        className="bmesh-cell bmesh-total"
+        data-bmesh-total={id}
+        data-bmesh-column-type={columnTypeOf(column)}
+        style={{ ...style, inlineSize: widthOf(layout.widths, id) }}
+      >
+        {renderTotal?.({ columnId: id, value, lines }) ??
+          lines.map((line) => <div key={line}>{line}</div>)}
+      </div>
+    );
+  };
+  /** Cells at their place in a pane as wide as its columns. */
+  const pane = (of: readonly NormalizedColumn<TRow>[]): ReactNode => {
+    let offset = 0;
+    const cells = of.map((column) => {
+      const start = offset;
+      offset += widthOf(layout.widths, column.id);
+      return cell(column, { marginInlineStart: start });
+    });
+    return of.length === 0 ? null : (
+      <div className="bmesh-totals-strip" style={{ inlineSize: offset }}>
+        {cells}
+      </div>
+    );
+  };
+  // The label may be as wide as the columns before the first sum; it covers what scrolls under it.
+  const { visibleStart, visibleMain, visibleEnd } = layout;
+  const space =
+    first < visibleStart.length + visibleMain.length
+      ? columns.slice(0, first).reduce((sum, { id }) => sum + widthOf(layout.widths, id), 0)
+      : undefined;
+  return (
+    <div
+      {...row}
+      ref={scrollXPane}
+      aria-label={first === 0 ? label : undefined}
+      aria-busy={isLoading || undefined}
+      data-bmesh-stale={isLoading ? "" : undefined}
+    >
+      {first === 0 ? null : (
+        <div
+          role="gridcell"
+          aria-colindex={1}
+          aria-colspan={first}
+          className="bmesh-cell bmesh-totals-label"
+          style={{ maxInlineSize: space }}
+        >
+          <span>{label}</span>
+        </div>
+      )}
+      <div className="bmesh-totals-panes">
+        <PinnedColumnPane side="start">{pane(visibleStart)}</PinnedColumnPane>
+        <div className="bmesh-row-main">
+          <div
+            className="bmesh-totals-strip bmesh-row-strip"
+            style={{ inlineSize: prefix.totalWidth }}
+          >
+            {visibleMain.map((column) =>
+              cell(column, { marginInlineStart: prefix.offsets[column.id] ?? 0 }),
+            )}
+          </div>
+        </div>
+        <PinnedColumnPane side="end">{pane(visibleEnd)}</PinnedColumnPane>
+      </div>
+    </div>
+  );
+};
+
 /**
  * The last row of the grid: "Total, 1,204 items" and, under each summed column, one line per currency.
  * It follows the columns and the horizontal scroll. While the sums of a new query load, the old ones are
@@ -49,152 +196,7 @@ const widthOf = (widths: Readonly<Record<string, number>>, id: string): number =
  *
  * Put it where `<BMesh.Footer>` goes: in `<BMesh.Grid>`, or `<BMesh footer={<TotalsFooter />} />`.
  */
-export const TotalsFooter = /* @__PURE__ */ Object.assign(
-  <TRow,>({ renderTotal }: TotalsFooterProps): ReactElement | null => {
-    const api = useGridApiContext<TRow>() as GridApi<TRow>;
-    const select = useCallback(
-      (snapshot: GridSnapshot<TRow>) => ({
-        totals: snapshot.totals,
-        layout: effectiveLayout(api, snapshot),
-        // The list has gone past an estimate that was too low.
-        seen: snapshot.totalCount,
-        isEmpty: snapshot.rows.length === 0 || snapshot.queryState.kind === "error",
-      }),
-      [api],
-    );
-    const view = useSnapshotSelector(api, select, shallowEqual);
-    const scrollXPane = useScrollXPane();
-    const ariaRows = useAriaRows(api);
-    const testId = useTestId(api, "footer");
-    const { totals, layout } = view;
-    // Another locale or other messages reach what is on screen by the row channel only (ADR-0012).
-    const hearRows = useCallback((listener: () => void) => api.subscribeRow("", listener), [api]);
-    const messages = useSyncExternalStore(hearRows, () => api.getSnapshot().messages);
-    const locale = useSyncExternalStore(hearRows, () => api.getSnapshot().locale) ?? "en-US";
-    if (view.isEmpty) return null;
-
-    const columns = visibleColumnsOf(layout);
-    const isSummed = ({ id }: NormalizedColumn<TRow>): boolean =>
-      totals!.columns.includes(id) && totals!.values[id] !== undefined;
-    const first = totals ? columns.findIndex(isSummed) : -1;
-    const isFailed =
-      totals?.status === "error" && columns.some(({ id }) => totals.columns.includes(id));
-    if (!isFailed && first < 0) return <BMeshParts.Footer<TRow> />;
-
-    const row = {
-      role: "row",
-      "aria-rowindex": ariaRows < 0 ? undefined : ariaRows + 1,
-      className: "bmesh-footer bmesh-totals",
-      "data-bmesh-part": "footer",
-      "data-testid": testId,
-    } as const;
-    if (isFailed) {
-      return (
-        <div {...row}>
-          <div role="gridcell" className="bmesh-footer-cell" aria-colspan={columns.length}>
-            <span role="alert">{formatTotalsMessage(messages, "totals.failed", locale)}</span>{" "}
-            <button type="button" className="bmesh-state-action" onClick={() => void api.retry()}>
-              {formatGridMessage(messages, "bmesh.state.retry", locale)}
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    const { count, countPrecision, status, values } = totals!;
-    const isLoading = status === "loading";
-    const isExact = countPrecision === "exact";
-    const items = isExact || isLoading ? count : count && Math.max(count, view.seen ?? 0);
-    const label = formatTotalsMessage(
-      messages,
-      items === undefined
-        ? "totals.labelUncounted"
-        : isExact
-          ? "totals.label"
-          : "totals.labelApproximate",
-      locale,
-      { count: items?.toLocaleString(locale) ?? "" },
-      items,
-    );
-    const prefix = mainPrefixOf(layout);
-    const cell = (column: NormalizedColumn<TRow>, style: CSSProperties): ReactNode => {
-      const { id } = column;
-      if (!isSummed(column)) return null;
-      const value = values[id]!;
-      const lines = formatTotal(value, {
-        locale,
-        emptyLabel: formatGridMessage(messages, "bmesh.group.empty", locale),
-      });
-      return (
-        <div
-          key={id}
-          role="gridcell"
-          aria-colindex={columns.indexOf(column) + 1}
-          className="bmesh-cell bmesh-total"
-          data-bmesh-total={id}
-          data-bmesh-column-type={columnTypeOf(column)}
-          style={{ ...style, inlineSize: widthOf(layout.widths, id) }}
-        >
-          {renderTotal?.({ columnId: id, value, lines }) ??
-            lines.map((line) => <div key={line}>{line}</div>)}
-        </div>
-      );
-    };
-    /** Cells at their place in a pane as wide as its columns. */
-    const pane = (of: readonly NormalizedColumn<TRow>[]): ReactNode => {
-      let offset = 0;
-      const cells = of.map((column) => {
-        const start = offset;
-        offset += widthOf(layout.widths, column.id);
-        return cell(column, { marginInlineStart: start });
-      });
-      return of.length === 0 ? null : (
-        <div className="bmesh-totals-strip" style={{ inlineSize: offset }}>
-          {cells}
-        </div>
-      );
-    };
-    // The label may be as wide as the columns before the first sum; it covers what scrolls under it.
-    const { visibleStart, visibleMain, visibleEnd } = layout;
-    const space =
-      first < visibleStart.length + visibleMain.length
-        ? columns.slice(0, first).reduce((sum, { id }) => sum + widthOf(layout.widths, id), 0)
-        : undefined;
-    return (
-      <div
-        {...row}
-        ref={scrollXPane}
-        aria-label={first === 0 ? label : undefined}
-        aria-busy={isLoading || undefined}
-        data-bmesh-stale={isLoading ? "" : undefined}
-      >
-        {first === 0 ? null : (
-          <div
-            role="gridcell"
-            aria-colindex={1}
-            aria-colspan={first}
-            className="bmesh-cell bmesh-totals-label"
-            style={{ maxInlineSize: space }}
-          >
-            <span>{label}</span>
-          </div>
-        )}
-        <div className="bmesh-totals-panes">
-          <PinnedColumnPane side="start">{pane(visibleStart)}</PinnedColumnPane>
-          <div className="bmesh-row-main">
-            <div
-              className="bmesh-totals-strip bmesh-row-strip"
-              style={{ inlineSize: prefix.totalWidth }}
-            >
-              {visibleMain.map((column) =>
-                cell(column, { marginInlineStart: prefix.offsets[column.id] ?? 0 }),
-              )}
-            </div>
-          </div>
-          <PinnedColumnPane side="end">{pane(visibleEnd)}</PinnedColumnPane>
-        </div>
-      </div>
-    );
-  },
-  { displayName: "TotalsFooter", isFooter: true as const },
-);
+export const TotalsFooter = /* @__PURE__ */ Object.assign(TotalsRow, {
+  displayName: "TotalsFooter",
+  isFooter: true as const,
+});

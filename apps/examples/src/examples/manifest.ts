@@ -24,6 +24,7 @@ import { SelectAllExample } from "./select-all";
 import { SharedSchedulerExample } from "./shared-scheduler";
 import { StickyPinnedExample } from "./sticky-pinned";
 import { ThemesExample } from "./themes";
+import { TotalsExample } from "./totals";
 import type { ExampleDefinition, ExampleManifest } from "./types";
 import { UrlStateExample } from "./url-state";
 import { VirtualizationExample } from "./virtualization";
@@ -68,6 +69,13 @@ export const examples: ExampleManifest = [
     summary: "Quick search, a filter slot and a server-computed column, with a request count.",
     usesBatteries: true,
     component: SearchExample,
+  },
+  {
+    id: "totals",
+    title: "Totals",
+    summary: "Exact sums per currency over all matching rows, with one request per question.",
+    usesBatteries: true,
+    component: TotalsExample,
   },
   {
     id: "child-rows",

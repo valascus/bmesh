@@ -703,6 +703,8 @@ const Body = <TRow,>(props: BMeshBodyProps<TRow>): ReactElement => {
 // ─── Footer ───────────────────────────────────────────────────────────────────
 
 const Footer = <TRow,>({ renderFooter, mode }: BMeshFooterProps<TRow>): ReactElement | null => {
+  // Reads the capabilities in render: compiled, it would keep those of the first adapter for ever.
+  "use no memo";
   const api = useGridApiContext<TRow>();
   const { colCount } = useGridRuntime("Footer");
   const { totalCount, rowCount, messages, locale } = useChrome(api);

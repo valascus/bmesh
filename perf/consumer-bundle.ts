@@ -23,6 +23,7 @@
  *   g-core-features b-core-only with the opt-in features turned on (report only)
  *   p-product-page  what a real page uses of core and react (council r5, V1: report only until P5,
  *                  P7-a and P8-c have landed, then a gate). Without a server adapter
+ *   r-product-totals p with the totals option and its footer row (report only)
  *   q-product-ui   p with the filter, chip, bulk and select-all parts of base-ui; `@base-ui/react` is
  *                  left out (report only)
  *   d-canary       `import { useGridApi } from "@bmesh/react"` alone, core bundled in (report only: it can
@@ -61,7 +62,7 @@ export interface ScenarioSize {
  * What a real page uses of core and react (council r5, V1). Search, deferred live updates, the
  * checkbox column and totals join when they land.
  */
-const productPage = (imports: string, parts: string): string => `
+const productPage = (imports: string, parts: string, options = "", props = ""): string => `
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { childRows, InMemoryAdapter, viewState } from "@bmesh/core";
@@ -71,9 +72,9 @@ const columns = [{ id: "id", field: "id", header: "Id" }, { id: "name", field: "
 const getRowId = (row) => String(row.id);
 const adapter = new InMemoryAdapter({ rows: [{ id: 1, name: "a" }], columns, getRowId });
 const App = () => {
-  const api = useGridApi({ adapter, getRowId, childRows: childRows(), viewState: viewState() });
+  const api = useGridApi({ adapter, getRowId, childRows: childRows(), viewState: viewState(), ${options}});
   globalThis.__view = useViewState(api);
-  return createElement("main", null, ${parts}createElement(BMesh, { api }));
+  return createElement("main", null, ${parts}createElement(BMesh, { api, ${props}}));
 };
 createRoot(document.getElementById("app")).render(createElement(App));
 `;
@@ -111,6 +112,12 @@ const options = { childRows: childRows(), selection: scopedSelection(), viewStat
 globalThis.__grid = createGrid({ adapter, getRowId, ...options });
 `,
   "p-product-page": productPage("", ""),
+  "r-product-totals": productPage(
+    `import { totals } from "@bmesh/core"; import { TotalsFooter } from "@bmesh/react";`,
+    "",
+    `totals: totals({ columns: ["id"] })`,
+    `footer: createElement(TotalsFooter)`,
+  ),
   "q-product-ui": productPage(
     `import { BMeshBulkToolbar, BMeshColumnHeaderControls, BMeshSelectAllBanner, DefaultFilterChipBar } from "@bmesh/base-ui";`,
     `...[BMeshBulkToolbar, BMeshColumnHeaderControls, BMeshSelectAllBanner, DefaultFilterChipBar].map((part) => createElement(part, { key: part.name, api })), `,
