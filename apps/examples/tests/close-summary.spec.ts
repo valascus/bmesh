@@ -27,7 +27,7 @@ const rows = (page: Page) =>
   page.getByRole("grid", { name: "Accounts" }).locator("[data-bmesh-row-id]");
 const bulk = (page: Page) => page.locator(".close-bulk");
 const closeButton = (page: Page) => bulk(page).getByRole("button", { name: "Close", exact: true });
-const chip = (page: Page) => page.getByRole("button", { name: /^Status(: \d+)?$/ });
+const chip = (page: Page) => page.getByRole("button", { name: /^Status(: .+)?$/ });
 const summary = (page: Page) => page.getByRole("region", { name: "Active filters" });
 const log = (page: Page) => page.evaluate(() => (window as unknown as Harness).closeLog);
 const lastQuery = async (page: Page) => (await log(page)).queries.at(-1)!;
@@ -78,6 +78,11 @@ test("T-SUM-01: nine columns, Currency hidden, the name pinned and always shown"
   await expect(chooser.getByRole("checkbox", { name: "Currency" })).not.toBeChecked();
   await expect(chooser.getByRole("checkbox", { name: "Account" })).toBeDisabled();
   await expect(chooser.getByRole("checkbox", { name: "GL codes" })).toBeEnabled();
+  // Hidden by its definition, so that is what "Reset columns" goes back to.
+  await chooser.getByRole("checkbox", { name: "Currency" }).check();
+  await expect(header(page, "currency")).toBeVisible();
+  await chooser.getByRole("button", { name: "Reset columns" }).click();
+  await expect(header(page, "currency")).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   await header(page, "name").getByRole("button").last().click();
@@ -178,8 +183,8 @@ test("T-PX-44 R-PRO-44: density, bands and lines", async ({ page }) => {
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: "Compact" }).check();
   await expect.poll(height).toBe(28);
-  await dialog.getByRole("radio", { name: "Comfortable" }).check();
-  await expect.poll(height).toBe(40);
+  await dialog.getByRole("radio", { name: "Spacious" }).check();
+  await expect.poll(height).toBe(44);
   const style = () =>
     row(page, "rec-1")
       .locator('[data-bmesh-column-id="gl"]')
@@ -192,12 +197,31 @@ test("T-PX-44 R-PRO-44: density, bands and lines", async ({ page }) => {
   // As the prototype starts: no bands, a line between the rows and none between the columns.
   await expect(dialog.getByRole("checkbox", { name: /Banded/ })).not.toBeChecked();
   expect(before.borderInlineEndColor).toBe("rgba(0, 0, 0, 0)");
-  await dialog.getByRole("radio", { name: "Between rows and columns" }).check();
+  await dialog.getByRole("radio", { name: "All" }).check();
   await expect
     .poll(async () => (await style()).borderInlineEndColor)
     .not.toBe(before.borderInlineEndColor);
   await dialog.getByRole("checkbox", { name: /Banded/ }).check();
   await expect.poll(async () => (await style()).backgroundColor).not.toBe(before.backgroundColor);
+});
+
+test("T-PX-49 R-PRO-49: the look goes along to the Items page and back", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Customise" }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: "Compact" }).check();
+  await page.keyboard.press("Escape");
+  const pages = page.getByRole("navigation", { name: "Reference pages" });
+  await expect(pages.getByRole("link", { name: "Close summary" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await pages.getByRole("link", { name: "Items" }).click();
+  const first = page.locator('.bmesh-viewport [data-bmesh-row-id]:has([role="gridcell"])').first();
+  await expect(first).toBeVisible();
+  expect((await first.boundingBox())!.height).toBe(28);
+  await pages.getByRole("link", { name: "Close summary" }).click();
+  await expect(row(page, "rec-0")).toBeVisible();
+  expect((await row(page, "rec-0").boundingBox())!.height).toBe(28);
 });
 
 test("T-PX-44 in Firefox too: the Status chip with the keyboard gives the focus back", async ({
@@ -207,9 +231,11 @@ test("T-PX-44 in Firefox too: the Status chip with the keyboard gives the focus 
   await chip(page).focus();
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Status" });
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(dialog.getByRole("checkbox", { name: "Open" })).toBeFocused();
   await page.keyboard.press("Space");
-  await expect(chip(page)).toHaveText("Status: 1");
+  await expect(chip(page)).toHaveText("Status: Open");
   await expect(row(page, "case-approved")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
@@ -225,6 +251,9 @@ test("T-PX-44: Close takes approved accounts only", async ({ page }) => {
   await tick("case-returned");
   await expect(bulk(page)).toContainText("Only approved accounts can be closed");
   await expect(closeButton(page)).toBeDisabled();
+  await expect(closeButton(page)).toHaveAccessibleDescription(
+    "Only approved accounts can be closed",
+  );
   await tick("case-returned");
   await tick("case-approved");
   await expect(closeButton(page)).toBeEnabled();

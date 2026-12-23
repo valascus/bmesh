@@ -28,19 +28,30 @@
   margin: 0;
   font-size: 18px;
 }
+.reference-pages {
+  display: flex;
+  gap: 12px;
+}
+.reference-pages a {
+  color: inherit;
+}
+.reference-pages a[aria-current] {
+  font-weight: 600;
+  text-decoration: none;
+}
 .iw-page button,
 .iw-page select,
 .iw-page input:not([type="checkbox"], [type="radio"]),
-.iw-popup button,
-.iw-popup select,
-.iw-popup input:not([type="checkbox"], [type="radio"]) {
+.iw-popups button,
+.iw-popups select,
+.iw-popups input:not([type="checkbox"], [type="radio"]) {
   color: inherit;
   font: inherit;
 }
 .iw-page
   :is(.iw-header, .iw-toolbar, .iw-demo, .iw-bulk, .iw-panel, .iw-chips, .iw-banner, .iw-state)
   :is(button, select),
-.iw-popup :is(button, select, input:not([type="checkbox"], [type="radio"])) {
+.iw-popups :is(button, select, input:not([type="checkbox"], [type="radio"])) {
   min-block-size: 28px;
   padding-inline: 8px;
   background: var(--bmesh-color-surface);
@@ -186,18 +197,18 @@
   margin: 0;
 }
 
-.iw-popup {
+.iw-popups :has(> [data-bmesh-toolbar-popover]) {
   z-index: 20;
 }
-.iw-popup form,
-.iw-popup fieldset,
+.iw-popups form,
+.iw-popups fieldset,
 .iw-range {
   display: grid;
   gap: 4px;
 }
-.iw-popup code {
+.iw-popups code {
   overflow-wrap: anywhere;
 }
-.iw-popup small[role="alert"] {
+.iw-popups small[role="alert"] {
   color: var(--bmesh-tone-danger-fg);
 }

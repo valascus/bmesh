@@ -224,7 +224,11 @@ test("T-PX-49 R-PRO-49: another page closes the panel, and the look goes along",
   expect(await page.evaluate(() => localStorage.getItem("bmesh-reference-look"))).toBe(
     '{"density":"compact","banded":true,"lines":"horizontal"}',
   );
-  await page.getByRole("link", { name: "Items", exact: true }).click();
+  await page
+    .locator(".examples-nav, nav")
+    .getByRole("link", { name: "Items", exact: true })
+    .first()
+    .click();
   await expect(rows(page, "bank").first()).toBeVisible();
   await expect(panel(page)).toHaveCount(0);
   await expect.poll(async () => (await rows(page, "bank").first().boundingBox())!.height).toBe(28);

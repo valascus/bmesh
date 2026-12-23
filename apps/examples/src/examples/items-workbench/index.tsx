@@ -46,6 +46,7 @@ import {
   type Shell,
   type ViewBook,
 } from "./page-view";
+import { PageSwitch } from "./page-switch";
 import { Pane } from "./pane";
 import { PopupContainer } from "./popup";
 import { combine, useSelectionSummary } from "./selection-summary";
@@ -449,6 +450,7 @@ export const ItemsWorkbenchExample = ({
       <div className="iw-page" data-bmesh-theme={theme}>
         <header ref={headerRef} className="iw-header">
           <h1>Items</h1>
+          <PageSwitch current="items-workbench" />
           <ViewsMenu
             book={book}
             isDirty={isDirty}

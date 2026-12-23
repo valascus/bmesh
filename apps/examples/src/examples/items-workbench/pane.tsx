@@ -19,10 +19,9 @@ import {
   type GridErrorRenderContext,
 } from "@bmesh/react";
 import { hiddenAtFirst, isShared } from "./columns";
+import { Customise } from "./customise";
 import type { Item, PaneKind } from "./data";
 import { ColumnFilters, FilterChips, StatusFilter } from "./filters";
-import { DENSITIES, setLook, useLook, type Look } from "./look";
-import { Popup } from "./popup";
 
 const headerControls = (context: ColumnHeaderSlotContext<Item>) => (
   <BMeshColumnHeaderControls context={context} insert />
@@ -51,62 +50,6 @@ const renderError = ({ retry }: GridErrorRenderContext) => (
     </button>
   </div>
 );
-
-const LINE_NAMES = { horizontal: "Horizontal", all: "All", none: "None" } as const;
-const DENSITY_NAMES = {
-  compact: "Compact",
-  standard: "Standard",
-  comfortable: "Spacious",
-} as const;
-
-/** Row height, bands and lines of all lists. */
-const Customise = () => {
-  const look = useLook();
-  return (
-    <Popup label="Customise" title="Customise">
-      {() => (
-        <>
-          <fieldset>
-            <legend>Row height</legend>
-            {(Object.keys(DENSITIES) as Look["density"][]).map((density) => (
-              <label key={density}>
-                <input
-                  type="radio"
-                  name="iw-density"
-                  checked={look.density === density}
-                  onChange={() => setLook({ density })}
-                />{" "}
-                {DENSITY_NAMES[density]}
-              </label>
-            ))}
-          </fieldset>
-          <fieldset>
-            <legend>Lines</legend>
-            {(Object.keys(LINE_NAMES) as Look["lines"][]).map((lines) => (
-              <label key={lines}>
-                <input
-                  type="radio"
-                  name="iw-lines"
-                  checked={look.lines === lines}
-                  onChange={() => setLook({ lines })}
-                />{" "}
-                {LINE_NAMES[lines]}
-              </label>
-            ))}
-          </fieldset>
-          <label>
-            <input
-              type="checkbox"
-              checked={look.banded}
-              onChange={(event) => setLook({ banded: event.currentTarget.checked })}
-            />{" "}
-            Banded rows
-          </label>
-        </>
-      )}
-    </Popup>
-  );
-};
 
 const PaneToolbar = ({
   api,
@@ -150,7 +93,7 @@ const PaneToolbar = ({
       <BMeshToolbarGroups api={api} model={model} />
       <span className="iw-spacer" />
       <BMeshToolbarSearch api={api} model={model} />
-      <Customise />
+      <Customise api={api} />
       <BMeshColumnChooser
         api={api}
         defaults={{ hidden: hiddenAtFirst(pane) }}

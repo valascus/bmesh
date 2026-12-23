@@ -22,6 +22,20 @@
   gap: 8px 12px;
 }
 
+.close-page .reference-pages {
+  display: flex;
+  gap: 12px;
+}
+
+.close-page .reference-pages a {
+  color: inherit;
+}
+
+.close-page .reference-pages a[aria-current] {
+  font-weight: 600;
+  text-decoration: none;
+}
+
 .close-toolbar {
   flex: 1 1 100%;
   padding-block: 4px;
