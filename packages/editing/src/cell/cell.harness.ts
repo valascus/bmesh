@@ -115,7 +115,7 @@ export interface CellHarness {
   deliver(): void;
   /** The groups as the server has them now. */
   groupsNow(): Promise<GetRowsResult<Item>>;
-  emit(patches: readonly LivePatch<Item>[]): void;
+  emit: (patches: readonly LivePatch<Item>[]) => void;
   /** Another adapter of the same server, connected to the channel. */
   nextAdapter(): Adapter<Item>;
   /** Runs frames and promises until nothing is left to do. */
@@ -133,6 +133,8 @@ export interface HarnessOptions extends Partial<
   readonly columns?: readonly ColumnDef<Item>[];
   readonly attach?: boolean;
   readonly frozen?: boolean;
+  /** The field that a column writes, when it is not the one with its name. */
+  readonly sources?: Readonly<Record<string, keyof Item>>;
 }
 
 export const itemAdapter = (
@@ -147,7 +149,15 @@ export const itemAdapter = (
 });
 
 export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarness> => {
-  const { rows = 20, live = false, columns, attach = true, frozen = false, ...rest } = options;
+  const {
+    rows = 20,
+    live = false,
+    columns,
+    attach = true,
+    frozen = false,
+    sources = {},
+    ...rest
+  } = options;
   const scheduler = createManualScheduler();
   const channel = createEditChannel<Item>();
   const server = { rows: makeItems(rows), stream: live };
@@ -281,14 +291,15 @@ export const mountCells = async (options: HarnessOptions = {}): Promise<CellHarn
           request,
           handle() {
             const at = server.rows.findIndex(({ id }) => id === request.rowId);
-            const row = { ...server.rows[at]!, [request.columnId]: request.value } as Item;
+            const field = sources[request.columnId] ?? (request.columnId as keyof Item);
+            const row = { ...server.rows[at]!, [field]: request.value } as Item;
             server.rows[at] = row;
             if (server.stream) {
               emit([
                 {
                   kind: "cell-update",
                   rowId: row.id,
-                  field: request.columnId as "name",
+                  field: field as "name",
                   value: request.value,
                   previousValue: request.previous,
                 },

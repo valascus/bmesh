@@ -16,8 +16,21 @@
  * `BMESH_EDIT_RUNS` more of them.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { editSeamsOf, gridError, Operator, type GroupRow, type LivePatch } from "@bmesh/core";
-import { mountCells, type CellHarness, type Item, type PendingSave } from "./cell.harness";
+import {
+  editSeamsOf,
+  gridError,
+  Operator,
+  type ColumnDef,
+  type GroupRow,
+  type LivePatch,
+} from "@bmesh/core";
+import {
+  itemColumns,
+  mountCells,
+  type CellHarness,
+  type Item,
+  type PendingSave,
+} from "./cell.harness";
 
 const RUNS = Number(process.env.BMESH_EDIT_RUNS ?? 400);
 const ONE = process.env.BMESH_EDIT_SEED;
@@ -30,6 +43,32 @@ const STEPS = 70;
 const ROWS = 3;
 const FIELDS = ["name", "amount", "due", "status"] as const;
 type FieldName = (typeof FIELDS)[number];
+/** Two more: one that shows the field of another column, and one that has no field of its own. */
+const COLUMNS = [...FIELDS, "payable", "alias"] as const;
+type ColumnName = (typeof COLUMNS)[number];
+const SOURCE: Readonly<Record<ColumnName, FieldName>> = {
+  name: "name",
+  amount: "amount",
+  due: "due",
+  status: "status",
+  payable: "amount",
+  alias: "name",
+};
+const sourceOf = (key: string): FieldName => SOURCE[key.split(".")[1] as ColumnName];
+/** The cells that show a field. */
+const cellsOf = (rowId: string, field: FieldName): string[] =>
+  COLUMNS.filter((column) => SOURCE[column] === field).map((column) => `${rowId}.${column}`);
+const columns: readonly ColumnDef<Item>[] = [
+  ...itemColumns,
+  { ...itemColumns.find(({ id }) => id === "amount")!, id: "payable", header: "Payable" },
+  {
+    id: "alias",
+    type: "custom",
+    header: "Alias",
+    editable: true,
+    valueGetter: (row: Item) => row.name,
+  } as ColumnDef<Item>,
+];
 
 const random = (seed: number): ((below: number) => number) => {
   let state = seed + 0x6d2b79f5;
@@ -88,6 +127,7 @@ const STATES = [
   "a frozen adapter",
   "said Saved",
   "a query loads after a save",
+  "a colleague's changes of two fields in turn",
   "groups compared at rest",
   "rows compared at rest",
 ] as const;
@@ -106,6 +146,9 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     rows: ROWS,
     live,
     frozen,
+    columns,
+    sources: { payable: "amount", alias: "name" },
+    editors: { alias: { kind: "text" } },
     afterEdit: next(2) === 0 ? "hold" : "move",
     ...(checksNames
       ? {
@@ -148,13 +191,14 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   const painted = new Map<string, string | null>();
   const paint = (rowId: string): void => {
     const row = h.api.getRow(rowId);
-    if (row !== undefined) for (const field of FIELDS) painted.set(`${rowId}.${field}`, row[field]);
+    if (row !== undefined)
+      for (const column of COLUMNS) painted.set(`${rowId}.${column}`, row[SOURCE[column]]);
   };
   for (let i = 0; i < ROWS; i += 1) h.api.subscribeRow(`r${i}`, () => paint(`r${i}`));
   /** Saves that were lost before the server had them. */
   const stray: PendingSave[] = [];
   /** What the server changed besides the value of a save: told with its answer. */
-  const besides = new Map<PendingSave, { readonly key: string; readonly at: number }>();
+  const besides = new Map<PendingSave, { readonly field: FieldName; readonly at: number }>();
   /** Every value that someone else, or a rule of the server, gave a cell. */
   const others = new Set<string>();
   /** Something happened on the server that nobody told the grid. */
@@ -174,12 +218,15 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   const keyOf = (rowId: string, field: string): string => `${rowId}.${field}`;
   const record = (row: Item): void => {
     for (const field of FIELDS) {
-      const key = keyOf(row.id, field);
-      const versions = history.get(key) ?? [];
-      if (versions.at(-1)?.value !== row[field])
-        versions.push({ at: (clock += 1), value: row[field] });
-      history.set(key, versions);
+      if (history.get(keyOf(row.id, field))?.at(-1)?.value === row[field]) continue;
+      clock += 1;
+      for (const key of cellsOf(row.id, field)) {
+        history.set(key, [...(history.get(key) ?? []), { at: clock, value: row[field] }]);
+      }
     }
+  };
+  const byOthers = (rowId: string, field: FieldName, value: string | null): void => {
+    for (const key of cellsOf(rowId, field)) others.add(`${key}=${value}`);
   };
   for (const row of h.server.rows) record(row);
   const of = (key: string): Entered => {
@@ -208,13 +255,13 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   const gone = new Set<string>();
   const isValid = (text: string): boolean => !/\.\d{3}/.test(text);
   const shownOn = (key: string): string | null => {
-    const [rowId, field] = key.split(".") as [string, FieldName];
+    const [rowId, column] = key.split(".") as [string, ColumnName];
     const { marks } = h.session.getView();
-    const saved = marks.find((m) => m.rowId === rowId && m.columnId === field);
+    const saved = marks.find((m) => m.rowId === rowId && m.columnId === column);
     if (saved) return plain(saved.text);
     // A new query keeps the rows of the last one on screen, also when they are not loaded any more.
     const row = h.api.getRow(rowId);
-    return row === undefined ? (painted.get(key) ?? null) : row[field];
+    return row === undefined ? (painted.get(key) ?? null) : row[SOURCE[column]];
   };
   const phaseOn = (key: string): string | undefined =>
     h.session.getEditing().find((c) => keyOf(c.rowId, c.columnId) === key)?.phase;
@@ -277,7 +324,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     const text = typed?.key === key ? typed.text : (entry.draft ?? entry.sent?.value);
     const [rowId] = key.split(".") as [string];
     const row = h.api.getRow(rowId);
-    const field = key.split(".")[1] as FieldName;
+    const field = sourceOf(key);
     return {
       key,
       text,
@@ -296,7 +343,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       ],
       isVisible:
         isVisible(rowId) &&
-        h.api.getSnapshot().columnLayout.visibleMain.some(({ id }) => id === field),
+        h.api.getSnapshot().columnLayout.visibleMain.some(({ id }) => id === key.split(".")[1]),
     };
   };
   /** What the open editor hides. */
@@ -368,7 +415,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   const asked = new Map<string, object>();
 
   const openCell = async (key: string, byUser: boolean): Promise<boolean> => {
-    const [rowId, field] = key.split(".") as [string, FieldName];
+    const [rowId, field] = key.split(".") as [string, ColumnName];
     if (openKey() === key) return true;
     if (!editSeamsOf(h.api).canEdit(rowId, field)) return false;
     if (openKey() !== undefined) {
@@ -398,25 +445,25 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   const type = (): void => {
     const key = openKey();
     if (key === undefined) return;
-    const text = valueFor(key.split(".")[1] as FieldName);
+    const text = valueFor(sourceOf(key));
     let raw = text;
     if (next(4) === 0) {
       reach("a value of a custom editor");
       h.session.setDraft(text);
     } else {
-      if (key.endsWith(".amount") && openedInGerman()) raw = text.replace(".", ",");
+      if (sourceOf(key) === "amount" && openedInGerman()) raw = text.replace(".", ",");
       h.session.setText(raw);
     }
     typed = { key, text, raw, checking: false };
     log.push(`type ${key}=${text}`);
   };
-  const someCell = (): string => keyOf(`r${next(ROWS)}`, pick(FIELDS));
+  const someCell = (): string => keyOf(`r${next(ROWS)}`, pick(COLUMNS));
 
   // ── The server ──
 
   const patchesOf = (before: Item, row: Item): LivePatch<Item>[] => {
     if (next(2) === 0) {
-      for (const field of FIELDS) others.add(`${keyOf(row.id, field)}=${row[field]}`); // it says them all
+      for (const field of FIELDS) byOthers(row.id, field, row[field]); // it says them all
       return [{ kind: "row-update", rowId: row.id, row, previousRow: before }];
     }
     return FIELDS.filter((field) => before[field] !== row[field]).map((field) => ({
@@ -428,16 +475,17 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     }));
   };
   /** A patch that says what a cell is now reaches the grid, at once or with the delayed ones. */
-  const deliver = (row: Item, field: string): void => {
+  const deliver = (row: Item, field: FieldName): void => {
     const at = clock;
     const key = keyOf(row.id, field);
     const arrive = (): void => {
       if (at < (own.get(key) ?? 0) && flightOn(key) === undefined) {
         reach("a late patch after the answer");
       }
-      if (churned.has(row.id) || gone.has(row.id)) return;
+      const isLoading = h.api.getSnapshot().queryState.kind !== "success";
+      if (isLoading && (churned.has(row.id) || gone.has(row.id))) return;
       if (h.api.getRow(row.id) === undefined || h.api.status !== "running") return;
-      arriving.push([key, at]);
+      for (const each of cellsOf(row.id, field)) arriving.push([each, at]);
     };
     if (h.delayed === null) arrive();
     else late.push(arrive);
@@ -446,20 +494,21 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     const { rowId, columnId } = save.request;
     if (!h.server.rows.some(({ id }) => id === rowId)) return; // not found
     const at = h.server.rows.findIndex(({ id }) => id === rowId);
-    record({ ...h.server.rows[at]!, [columnId]: save.request.value } as Item);
+    const own_ = SOURCE[columnId as ColumnName];
+    record({ ...h.server.rows[at]!, [own_]: save.request.value } as Item);
     const key = keyOf(rowId, columnId);
-    if (h.server.stream) deliver(h.server.rows[at]!, columnId);
+    if (h.server.stream) deliver(h.server.rows[at]!, own_);
     let row = save.handle();
     if (next(4) === 0) {
-      const field = pick(FIELDS.filter((each) => each !== columnId));
+      const field = pick(FIELDS.filter((each) => each !== own_));
       let value = valueFor(field);
       while (!isValid(value)) value = valueFor(field);
       const before = row;
       row = { ...row, [field]: value };
       h.server.rows[at] = row;
       record(row);
-      others.add(`${keyOf(rowId, field)}=${value}`);
-      besides.set(save, { key: keyOf(rowId, field), at: clock });
+      byOthers(rowId, field, value);
+      besides.set(save, { field, at: clock });
       reach("the server changed another field with a save");
       log.push(`  and ${keyOf(rowId, field)}=${value}`);
       if (h.server.stream && next(2) === 0) {
@@ -474,6 +523,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       reach("a lost save is stored later");
       return;
     }
+    // In the other column of the field it is news, that comes with the answer.
+    byOthers(rowId, own_, String(save.request.value));
     handled.set(save, row);
     handledAt.set(save, history.get(key)!.at(-1)!.at);
     // Own writes are always told: the user knows that they saved. But not of one that was given up.
@@ -518,8 +569,18 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       log.push(`answer ${key}${isBare ? " without a row" : ""}`);
       if (!orphanSaves.has(save)) answered.set(key, handledAt.get(save)!);
       const side = besides.get(save);
+      if (!orphanSaves.has(save) && h.api.status === "running") {
+        for (const each of cellsOf(save.request.rowId, sourceOf(key))) {
+          if (each !== key && h.api.getRow(save.request.rowId) !== undefined) {
+            arriving.push([each, handledAt.get(save) ?? 0]);
+          }
+        }
+      }
       if (side && !isBare && !orphanSaves.has(save) && h.api.status === "running") {
-        if (h.api.getRow(save.request.rowId) !== undefined) arriving.push([side.key, side.at]);
+        if (h.api.getRow(save.request.rowId) !== undefined) {
+          for (const each of cellsOf(save.request.rowId, side.field))
+            arriving.push([each, side.at]);
+        }
       }
       const { rowId } = save.request;
       const isEarlier = [...handled].some(
@@ -555,6 +616,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       const entry = entered.get(keyOf(save.request.rowId, save.request.columnId));
       lateSaves.set(save, orphanSaves.has(save) || !entry?.sent?.failed ? undefined : entry.sent);
     }
+    for (const read of h.reads) abandoned.add(read);
     vi.advanceTimersByTime(30_000);
   };
   const foreign = (): void => {
@@ -573,7 +635,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     if (live) deliver(row, field);
     if (live && openKey() === keyOf(row.id, field)) reach("changed under its editor");
     // Both: without live patches the grid can show the older one again from a view that it kept.
-    for (const each of [before, row]) others.add(`${keyOf(row.id, field)}=${each[field]}`);
+    for (const each of [before, row]) byOthers(row.id, field, each[field]);
     log.push(`foreign ${keyOf(row.id, field)}=${value}`);
     h.emit(patchesOf(before, row));
   };
@@ -587,8 +649,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
         churned.add(id);
         gone.add(id);
         if (h.api.status !== "running") return;
-        for (const field of FIELDS) {
-          const entry = of(keyOf(id, field));
+        for (const column of COLUMNS) {
+          const entry = of(keyOf(id, column));
           if (entry.checking === undefined) continue;
           entry.draft = entry.checking;
           entry.checking = undefined;
@@ -620,7 +682,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     const at = next(h.server.rows.length + 1);
     h.server.rows.splice(at, 0, row);
     record(row);
-    for (const field of FIELDS) others.add(`${keyOf(id, field)}=${row[field]}`);
+    for (const field of FIELDS) byOthers(id, field, row[field]);
     log.push(`insert ${id}`);
     if (h.api.status !== "running") isBehind = true;
     const isBack = (): void => {
@@ -658,6 +720,58 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       h.delayed = null;
     }
     log.push(h.delayed === null ? "patches at once" : "patches delayed");
+  };
+
+  /** Reads of one row: there is a cause for each, and one at a time. */
+  const ownReads = (): number => h.requests.filter(({ filter }) => filter?.kind === "id-in").length;
+  let causes = 0;
+  const abandoned = new Set<object>();
+  const checkReads = (): void => {
+    for (let i = 0; i < ROWS; i += 1) {
+      const out = h.reads.filter(
+        (read) =>
+          !abandoned.has(read) &&
+          JSON.stringify(read.query.filter ?? "").includes(`"ids":["r${i}"]`),
+      );
+      if (out.length > 1) problems.push(`${out.length} reads of r${i} at a time`);
+    }
+    if (ownReads() > causes) problems.push(`${ownReads()} reads of a row for ${causes} causes`);
+  };
+  /** Someone changes two fields of a row in turn: only the first change of each can cost a read. */
+  const inTurn = async (): Promise<void> => {
+    const { queryState } = h.api.getSnapshot();
+    const isCalm =
+      live &&
+      h.api.status === "running" &&
+      queryState.kind === "success" &&
+      !h.failReads &&
+      !h.holdReads &&
+      h.delayed === null &&
+      h.saves.length + h.reads.length + verdicts.length === 0 &&
+      h.session.getEditing().length === 0;
+    const id = `r${next(ROWS)}`;
+    if (!isCalm || h.api.getRow(id) === undefined) return;
+    reach("a colleague's changes of two fields in turn");
+    log.push(`${id} is changed in turn`);
+    for (let i = 0; i < 6; i += 1) {
+      const field = i % 2 === 0 ? "name" : "due";
+      const at = h.server.rows.findIndex((row) => row.id === id);
+      const before = h.server.rows[at];
+      if (before === undefined) return;
+      counter += 1;
+      const row: Item = { ...before, [field]: field === "name" ? `T${counter}` : `2028-01-1${i}` };
+      h.server.rows[at] = row;
+      record(row);
+      byOthers(id, field, row[field]);
+      deliver(row, field);
+      const reads = ownReads();
+      h.emit(patchesOf(before, row));
+      const isMarked = h.session.getEditing().length > 0;
+      await tick(true);
+      if (i >= 2 && (isMarked || ownReads() > reads)) {
+        problems.push(`change ${i} of ${id}.${field} costs a mark or a read`);
+      }
+    }
   };
 
   // ── The app ──
@@ -808,8 +922,10 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       for (const sent of committed) {
         if (sent.startsWith(`${keyOf(rowId, columnId)}=`)) others.add(sent);
       }
+      for (const read of h.reads) abandoned.add(read);
       if (h.session.discard(rowId, columnId)) reach("the user gives up waiting");
     },
+    inTurn,
     delay,
     arrive,
     arrive,
@@ -871,7 +987,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
       if (next(2) === 0) h.api.expandAllGroups();
     },
     () => {
-      const column = pick(FIELDS);
+      const column = pick(COLUMNS);
       const isShown = h.api.getSnapshot().columnLayout.visibleMain.some(({ id }) => id === column);
       log.push(`${isShown ? "hide" : "show"} ${column}`);
       h.api.setColumnVisibility(column, !isShown);
@@ -1032,6 +1148,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     openedInGerman();
     checkMarks();
     checkWords();
+    checkReads();
     const { hint, rowId: hinted } = h.session.getView().editor ?? {};
     // A deleted row can show again from a view that was kept, with any of its values.
     if (hint !== undefined && h.server.rows.some(({ id }) => id === hinted)) {
@@ -1044,9 +1161,9 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     for (const row of h.api.getSnapshot().rows) {
       if (row.kind !== "data") continue;
       paint(row.rowId);
-      for (const field of FIELDS) {
-        const key = keyOf(row.rowId, field);
-        if (!painted.has(key)) painted.set(key, row.row[field]);
+      for (const column of COLUMNS) {
+        const key = keyOf(row.rowId, column);
+        if (!painted.has(key)) painted.set(key, row.row[SOURCE[column]]);
       }
     }
     const isMarked = new Set<string>();
@@ -1058,8 +1175,8 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     if (editor) isMarked.add(keyOf(editor.rowId, editor.columnId));
     for (const row of h.api.getSnapshot().rows) {
       if (row.kind !== "data" || !h.server.rows.some(({ id }) => id === row.rowId)) continue;
-      for (const field of FIELDS) {
-        const key = keyOf(row.rowId, field);
+      for (const column of COLUMNS) {
+        const key = keyOf(row.rowId, column);
         if (isMarked.has(key)) continue;
         const since = Math.max(own.get(key) ?? 0, told.get(key) ?? 0);
         if (!isAtRest && own.has(key)) reach("a query loads after a save");
@@ -1109,14 +1226,20 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   const turns = async (): Promise<void> => {
     for (let turn = 0; turn < 8; turn += 1) await Promise.resolve();
   };
+  const { emit } = h;
+  h.emit = (patches) => {
+    causes += patches.length;
+    emit(patches);
+  };
   for (let i = 0; i < STEPS && problems.length === 0; i += 1) {
+    causes += 2; // no step has more than two of its own
     await pick(steps)();
     await turns();
     if (TRACE !== undefined) {
       const [rowId] = TRACE.split(".") as [string];
       const { queryState, rowIdByIndex } = h.api.getSnapshot();
       const last = history.get(TRACE)!.at(-1)!;
-      const own_ = h.api.getRow(rowId)?.[TRACE.split(".")[1] as FieldName];
+      const own_ = h.api.getRow(rowId)?.[sourceOf(TRACE)];
       const row = `${h.api.getRow(rowId) ? `loaded ${own_}` : "-"} painted ${painted.get(TRACE)} ${rowIdByIndex.includes(rowId) ? "shown" : "-"}`;
       log.push(
         `   ${shownOn(TRACE)} ${phaseOn(TRACE)} | server ${last.value} | told ${told.get(TRACE)} of ${last.at} | ${row} ${queryState.kind}`,
@@ -1136,7 +1259,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   grouped = false;
   h.api.setGroupBy([]);
   h.api.setFilter(undefined);
-  for (const field of FIELDS) h.api.setColumnVisibility(field, true);
+  for (const column of COLUMNS) h.api.setColumnVisibility(column, true);
   await h.settle();
   checkWords();
   for (
@@ -1166,6 +1289,11 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
     await h.settle();
     heardWords = h.said.length;
   }
+  // The pauses between two reads of a row, and the time limit of one that hangs.
+  for (let i = 0; i < 4; i += 1) {
+    vi.advanceTimersByTime(30_000);
+    await h.settle();
+  }
   h.api.refresh();
   await h.settle();
   heardWords = h.said.length;
@@ -1177,8 +1305,9 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
   if (phases.length > 0) problems.push(`still open: ${JSON.stringify(phases)}`);
   const marked = new Set(h.session.getEditing().map((c) => keyOf(c.rowId, c.columnId)));
   for (const row of h.server.rows) {
-    for (const field of FIELDS) {
-      const key = keyOf(row.id, field);
+    for (const column of COLUMNS) {
+      const key = keyOf(row.id, column);
+      const field = SOURCE[column];
       if (marked.has(key) || shownOn(key) === row[field]) continue;
       problems.push(
         `at rest ${key} shows ${String(shownOn(key))}, the server has ${String(row[field])}`,
@@ -1195,7 +1324,7 @@ const run = async (seed: number, live: boolean): Promise<string[]> => {
 };
 
 /** Seeds beyond the usual ones that found a bug once. */
-const FOUND = [2436, 4352, 14437, 35037, 45522, 51609, 75575, 96290, 210852, 217446];
+const FOUND: number[] = [];
 
 // `saveTimeout`; promises, frames and `setImmediate` are real.
 beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));

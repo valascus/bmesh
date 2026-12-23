@@ -284,7 +284,11 @@ export const cellEditorOf = <TRow>(
       const field = fieldOf(column);
       const next = field === undefined ? row : ({ ...row, [field]: value } as TRow);
       try {
-        return defaultFormatValue(value, next, column, { ...ctx, now: () => Date.now() });
+        // A custom column without `formatValue` has no text of its own: the user still has to see it.
+        return (
+          defaultFormatValue(value, next, column, { ...ctx, now: () => Date.now() }) ||
+          String(value)
+        );
       } catch {
         return String(value); // a formatter that only knows the values it was given so far
       }
