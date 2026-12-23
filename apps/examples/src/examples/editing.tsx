@@ -201,7 +201,6 @@ export const EditingExample = () => {
     channel,
     afterEdit,
     onCellEdit: server.save,
-    isRowLocked: interaction.isRowLocked,
     rowName: interaction.rowName,
     editors: {
       payee: { maxLength: 40, multiline: true, required: true },

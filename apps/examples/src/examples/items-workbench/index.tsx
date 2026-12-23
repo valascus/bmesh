@@ -23,6 +23,7 @@ import { createEditChannel } from "@bmesh/editing";
 import { linkColumns, linkScrollX } from "@bmesh/multi-grid";
 import {
   cellCopy,
+  unlessRowLocked,
   useGridApi,
   useGridSelector,
   usePersistedViewState,
@@ -272,18 +273,22 @@ export const ItemsWorkbenchExample = ({
         interactionOf(gridApi).setOpenRow(gridApi.getRowId(item), "menu");
       },
     },
-    {
-      id: "split",
-      label: "Split",
-      scope: "row",
-      disabled: (item) => item.status !== "outstanding" || item.childCount > 0,
-      onClick: async (item, { gridApi, closeMenu }) => {
-        closeMenu();
-        await server.split(item.id);
-        gridApi.refresh();
-        notify(`${item.reference || "The item"} split into 2 lines`);
+    unlessRowLocked<Item>(
+      {
+        id: "split",
+        label: "Split",
+        scope: "row",
+        disabled: (item) => item.status !== "outstanding" || item.childCount > 0,
+        disabledReason: (item) => (item.childCount > 0 ? "This item is split already" : undefined),
+        onClick: async (item, { gridApi, closeMenu }) => {
+          closeMenu();
+          await server.split(item.id);
+          gridApi.refresh();
+          notify(`${item.reference || "The item"} split into 2 lines`);
+        },
       },
-    },
+      "A matched item cannot be split",
+    ),
   ]);
 
   /**

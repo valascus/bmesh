@@ -94,7 +94,7 @@ export interface InteractionOptions<TRow> {
   readonly rangeLimit?: number; // default 1000
   /** `false`: no click, key or checkbox changes this row. A select-all, a group or a range over it does. */
   readonly isRowSelectable?: (row: TRow) => boolean;
-  readonly isRowLocked?: (row: TRow) => boolean; // shared by editing, row actions, bulk gates
+  readonly isRowLocked?: (row: TRow) => boolean; // read by cell editing and `unlessRowLocked`
   readonly rowName?: (row: TRow) => string; // a11y labels; default "item without a reference"
   /** Selector for targets that never trigger row click/open. Default: "button,input,a,label,select,textarea,[data-bmesh-interactive]". */
   readonly interactiveSelector?: string;

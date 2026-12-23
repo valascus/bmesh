@@ -1,0 +1,110 @@
+import {
+  formatGridMessage,
+  resolveRowActionState,
+  type GridMessageKey,
+  type MessageParams,
+  type RowAction,
+} from "@bmesh/core";
+import { useContext, useState, type ReactNode } from "react";
+import { gridOptionsOf } from "../hooks/grid-options";
+import { readMessage } from "../i18n/read-message";
+import type { CellRendererProps } from "../types/react-column-overlay";
+import { RowActions } from "./actions-cell";
+import { actionsOf } from "./body/custom-cell";
+import { BodyContext, type BodyContextValue } from "./body/virtual-row";
+
+const ActionsWithReasons = <TRow,>({ row, rowId, column, ctx }: CellRendererProps<TRow>) => {
+  const { gridApi, messages, locale } = ctx;
+  const body = useContext(BodyContext) as BodyContextValue<TRow> | null;
+  const [open, setOpen] = useState(false);
+  const closeMenu = () => setOpen(false);
+  const requestConfirm = body?.requestConfirm;
+  const format = (key: GridMessageKey, params?: MessageParams) =>
+    formatGridMessage(messages, key, locale, params);
+  const rowName =
+    gridOptionsOf(gridApi).get("interaction")?.rowName?.(row) ??
+    readMessage(messages, "grid.rowNameFallback", "item without a reference");
+
+  const renderActions = ({
+    actions,
+    run,
+    isPending,
+  }: {
+    readonly actions: readonly RowAction<TRow>[];
+    readonly run: (action: RowAction<TRow>) => void;
+    readonly isPending: (actionId: string) => boolean;
+  }): ReactNode => {
+    const isMenu = actions.length > (body?.actionsDisplayMax ?? 2);
+    const asked = { gridApi, refresh: () => void gridApi.refresh(), closeMenu };
+    const buttons = actions.map((action) => {
+      const { disabled } = resolveRowActionState(action, row, asked);
+      const reason = disabled ? action.disabledReason?.(row, asked) : undefined;
+      const isBusy = isPending(action.id);
+      const tone = action.tone ? ` bmesh-cell-tone-${action.tone}` : "";
+      return (
+        <button
+          key={action.id}
+          type="button"
+          role={isMenu ? "menuitem" : undefined}
+          className={isMenu ? undefined : `bmesh-action-button${tone}`}
+          data-bmesh-action-id={action.id}
+          // With a reason it can still be focused: `title` is its tooltip and its description.
+          disabled={isBusy || (disabled && !reason)}
+          aria-disabled={reason ? true : undefined}
+          aria-busy={isBusy || undefined}
+          aria-label={isMenu ? undefined : `${action.label}: ${rowName}`}
+          title={reason}
+          onClick={() => {
+            if (disabled) return;
+            closeMenu();
+            run(action);
+          }}
+        >
+          {action.label}
+        </button>
+      );
+    });
+    if (!isMenu) return buttons;
+    return (
+      <>
+        <button
+          type="button"
+          className="bmesh-actions-kebab"
+          aria-label={format("bmesh.actions.moreFor", { rowName })}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          &#8942;
+        </button>
+        {open ? (
+          <div role="menu" className="bmesh-actions-kebab-menu">
+            {buttons}
+          </div>
+        ) : null}
+      </>
+    );
+  };
+
+  return (
+    <RowActions
+      api={gridApi}
+      row={row}
+      rowId={rowId}
+      actions={actionsOf(column) ?? []}
+      displayMax={-1} // so that it always asks `renderKebab`
+      renderKebab={renderActions}
+      rowName={rowName}
+      format={format}
+      {...(requestConfirm ? { requestConfirm } : {})}
+    />
+  );
+};
+
+/**
+ * `renderCell` of an actions column: the same buttons and row menu, and one that is not available says
+ * why (`RowAction.disabledReason`). It can be focused, and does nothing.
+ */
+export const renderRowActions = <TRow,>(props: CellRendererProps<TRow>): ReactNode => (
+  <ActionsWithReasons {...props} />
+);

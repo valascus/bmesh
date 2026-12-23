@@ -690,6 +690,12 @@
   justify-content: center;
 }
 
+/* An action that says why it is not available keeps the focus, so it is not `:disabled`. */
+.bmesh-actions-cell [aria-disabled="true"] {
+  color: GrayText;
+  cursor: default;
+}
+
 .bmesh-actions-kebab-menu {
   position: absolute;
   z-index: 1;
