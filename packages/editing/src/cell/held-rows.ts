@@ -508,48 +508,48 @@ const create = <TRow>(
     } else show(() => deps.projection().republish());
     return false;
   };
-  /** The indices of the rows on screen. */
-  const seen = () => {
+  /** The first and the last index on screen. */
+  const seen = (): readonly [number, number] => {
     const { scrollTop = 0, containerHeight = 0, rowHeight = 1 } = owner.viewport?.() ?? {};
-    const firstIndex = Math.floor(scrollTop / rowHeight);
-    const lastIndex = Math.max(
+    const first = Math.floor(scrollTop / rowHeight);
+    return [first, Math.max(first, Math.ceil((scrollTop + containerHeight) / rowHeight) - 1)];
+  };
+  const isInView = (rowId: string): boolean => {
+    const at = deps.projection().indexOf(rowId) ?? -1;
+    const [first, last] = seen();
+    return first <= at && at <= last;
+  };
+  /** The places on screen that a page has: the first one, and the one behind the last. */
+  const placesOf = ({ offset, limit }: OffsetRange): readonly [number, number] => {
+    const [firstIndex, lastIndex] = seen();
+    const { firstVisibleIndex: first, lastVisibleIndex: last } = deps.projection().serverRange({
       firstIndex,
-      Math.ceil((scrollTop + containerHeight) / rowHeight) - 1,
-    );
-    return { firstIndex, lastIndex, firstVisibleIndex: firstIndex, lastVisibleIndex: lastIndex };
+      lastIndex,
+      firstVisibleIndex: firstIndex,
+      lastVisibleIndex: lastIndex,
+    });
+    const { known = Infinity } = fetch.totals();
+    return [Math.max(offset, first), Math.min(offset + limit, last + 1, known)];
   };
   /** A place on screen has no row, and this page has it. Else the grid reads ahead, or once more. */
   const isNeeded = (range: Query<TRow>["range"]): boolean => {
     if (range.kind !== "offset" || owner.viewport === undefined) return true;
-    const { firstVisibleIndex, lastVisibleIndex } = deps.projection().serverRange(seen());
-    const end = Math.min(
-      range.offset + range.limit,
-      lastVisibleIndex + 1,
-      fetch.totals().known ?? Infinity,
-    );
-    const all = blocks();
-    for (let at = Math.max(range.offset, firstVisibleIndex); at < end; at += 1) {
-      if (!all.some(({ start, rows: own }) => start <= at && at < start + own.length)) return true;
+    let [at, end] = placesOf(range);
+    for (const { start, rows: own } of blocks()) {
+      if (start <= at) at = Math.max(at, start + own.length);
     }
-    return false;
+    return at < end;
   };
-  const isInView = (rowId: string): boolean => {
-    const at = deps.projection().indexOf(rowId) ?? -1;
-    const { firstIndex, lastIndex } = seen();
-    return firstIndex <= at && at <= lastIndex;
-  };
-
   /** Rows on screen are out of date, for a reason that is not the held rows, and this page has them. */
   const isInDoubt = (range: Query<TRow>["range"]): boolean => {
     if (range.kind !== "offset") return false;
-    const { firstVisibleIndex, lastVisibleIndex } = deps.projection().serverRange(seen());
+    const [first, end] = placesOf(range);
     return blocks().some(
-      ({ state, start, rows: { length } }) =>
-        state !== "ready" &&
-        start <= Math.min(lastVisibleIndex, range.offset + range.limit - 1) &&
-        start + length > Math.max(firstVisibleIndex, range.offset),
+      ({ state, start, rows: own }) =>
+        state !== "ready" && start < end && start + own.length > first,
     );
   };
+
   /** The steps that were kept, for the blocks; their rows stay where they are drawn. */
   const takeKept = (): typeof kept => {
     const steps = kept;
