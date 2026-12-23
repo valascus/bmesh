@@ -8,7 +8,8 @@
  *  - interaction latency to next paint: arrow focus move, row selection, select all, group toggle,
  *    column resize drag, sort and filter change (median of 5);
  *  - JS heap after scrolling 5,000 rows and listener/node counts after unmount;
- *  - live cell patch throughput; requests during a 1,000-row scroll at 100 ms latency.
+ *  - live cell patches (PF-PATCH, T-PF-06): script per frame while 1,000 a second arrive, and one burst
+ *    of 1,000 in a frame, to the paint; requests during a 1,000-row scroll at 100 ms latency.
  * Results: perf/results/browser-<host>.json. The report generator turns them into a table.
  *
  * Timing runs on the PRODUCTION React build (phase v2-02 §4). Mount is a `performance.measure` from
@@ -18,16 +19,16 @@
  * perf/results/browser-<host>-commits.json.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { test, type CDPSession, type Page } from "@playwright/test";
-import { frameStats, median, percentile, startTrace } from "./cdp";
+import { frameStats, median, percentile, scriptPerFrame, startTrace, type TraceEvent } from "./cdp";
 
 const THROTTLE = Number(process.env.PERF_CPU_THROTTLE ?? 4);
 const HOSTS = (process.env.PERF_HOSTS ?? "bmesh,othergrid").split(",");
 const RESULTS_DIR = resolve(process.cwd(), process.env.PERF_RESULTS_DIR ?? "perf/results");
 const ROW_PX = 28;
-/** `PERF_ONLY=mount` stops after the mount section and writes browser-<host>-mount.json instead. */
-const ONLY_MOUNT = process.env.PERF_ONLY === "mount";
+/** `PERF_ONLY=mount` or `patches`: that section alone, written to browser-<host>-<section>.json instead. */
+const ONLY = process.env.PERF_ONLY;
 /** PF-MOUNT is the median of 5 (master plan §10.2, council v2-budgets r2). */
 const MOUNT_RUNS = 5;
 
@@ -45,6 +46,12 @@ type PerfApi = {
     prepare?: boolean,
   ): Promise<{ medianMs: number; commitsPerAction: number } | null>;
   patchThroughput(perBatch: number, batches: number): Promise<number | null>;
+  /** Missing in pages of builds before PF-PATCH was measured as a stream. */
+  patchStream?(
+    perSecond: number,
+    ms: number,
+  ): Promise<{ patches: number; frames: number; perSecond: number } | null>;
+  openFirstGroup(): Promise<void>;
   resetCommits(): void;
   commits(): number;
   requests(): number;
@@ -106,6 +113,30 @@ const INTERACTIONS = [
   "filterChange",
 ] as const;
 
+/** PF-PATCH: cell patches a second on visible rows, and for how long after the warm-up. */
+const PATCHES_PER_SECOND = 1_000;
+const PATCH_STREAM_MS = 4_000;
+/** The first is judged; the other two are reported. */
+const PATCH_VIEWS = [
+  ["flat", { rows: 100_000 }],
+  ["deferredApply", { rows: 100_000, live: "apply" }],
+  ["grouped", { rows: 0, grouped: { groups: 10_000, rowsPerGroup: 500 }, keepsPatches: true }],
+] as const;
+/** Mounts a view and sends the stream; null when the page or the grid cannot. */
+const streamPatches = async (page: Page, options: (typeof PATCH_VIEWS)[number][1]) => {
+  if (!(await perf(page, (api) => api.patchStream !== undefined))) return null;
+  await perf(page, (api, o) => api.mount(o), options);
+  if ("grouped" in options) await perf(page, (api) => api.openFirstGroup());
+  return perf(
+    page,
+    (api, a) => {
+      const [perSecond, ms] = a as [number, number];
+      return api.patchStream!(perSecond, ms);
+    },
+    [PATCHES_PER_SECOND, PATCH_STREAM_MS],
+  );
+};
+
 // React commit counts need <Profiler>, which only reports in the profiling build: a second, untimed
 // pass over the same page built with `react-dom/profiling`.
 test("perf commit counts: bmesh (profiling React)", async ({ page }) => {
@@ -143,6 +174,13 @@ test("perf commit counts: bmesh (profiling React)", async ({ page }) => {
     interactions[name] = { commitsPerAction: result?.commitsPerAction ?? null };
   }
   out.interactions = interactions;
+  const patchStream: Record<string, unknown> = {};
+  for (const [label, options] of PATCH_VIEWS) {
+    // Every render of the grid is part of a commit that <Profiler> reports: 0 commits are 0 renders.
+    const run = await streamPatches(page, options);
+    if (run) patchStream[label] = { ...run, commits: await perf(page, (api) => api.commits()) };
+  }
+  out.patchStream = patchStream;
   await perf(page, (api) => api.unmount());
   mkdirSync(RESULTS_DIR, { recursive: true });
   writeFileSync(
@@ -167,6 +205,13 @@ for (const host of HOSTS) {
       reactBuild: await perf(page, (api) => api.reactBuild ?? "profiling"),
     };
 
+    const write = (suffix: string, result: unknown): void => {
+      mkdirSync(RESULTS_DIR, { recursive: true });
+      const text = JSON.stringify(result, null, 2);
+      writeFileSync(resolve(RESULTS_DIR, `browser-${host}${suffix}.json`), `${text}\n`);
+      console.log(text);
+    };
+
     // Each section remounts, so one broken scenario cannot poison the next; failures are recorded.
     const attempt = async <T>(
       label: string,
@@ -181,6 +226,28 @@ for (const host of HOSTS) {
       }
     };
     const mount = (options: unknown) => perf(page, (api, o) => api.mount(o), options);
+
+    // --- PF-PATCH: a stream of cell patches, one view after the other ---
+    const patchStreams = async (): Promise<Record<string, unknown>> => {
+      const views: Record<string, unknown> = {};
+      for (const [label, options] of PATCH_VIEWS) {
+        views[label] = await attempt(`patch stream ${label}`, async () => {
+          const stop = await startTrace(cdp, ["blink.user_timing"]);
+          const run = await streamPatches(page, options).finally(async () => {
+            traced = await stop();
+          });
+          const script = scriptPerFrame(traced, "bmesh:patches:start", "bmesh:patches:end");
+          return run && { ...run, script };
+        });
+      }
+      return views;
+    };
+    let traced: TraceEvent[] = [];
+    if (ONLY === "patches") {
+      out.patchStream = await patchStreams();
+      write("-patches", out);
+      return;
+    }
 
     // --- Load ---
     const mounts: Record<string, unknown> = {};
@@ -206,13 +273,8 @@ for (const host of HOSTS) {
     out.mountMs = mounts;
     out.mountDetail = mountDetail;
     out.viewport = page.viewportSize();
-    if (ONLY_MOUNT) {
-      mkdirSync(RESULTS_DIR, { recursive: true });
-      writeFileSync(
-        resolve(RESULTS_DIR, `browser-${host}-mount.json`),
-        `${JSON.stringify(out, null, 2)}\n`,
-      );
-      console.log(JSON.stringify(out, null, 2));
+    if (ONLY === "mount") {
+      write("-mount", out);
       return;
     }
     await perf(page, (api) => api.unmount());
@@ -289,6 +351,7 @@ for (const host of HOSTS) {
       await mount({ rows: 100_000 });
       return perf(page, (api) => api.patchThroughput(1_000, 30));
     });
+    out.patchStream = await patchStreams();
 
     // --- Memory: heap after scrolling ~5,000 rows (unthrottled), leaks after unmount ---
     out.memory = await attempt("memory", async () => {
@@ -334,10 +397,6 @@ for (const host of HOSTS) {
     });
     await perf(page, (api) => api.unmount());
 
-    mkdirSync(RESULTS_DIR, { recursive: true });
-    const file = resolve(RESULTS_DIR, `browser-${host}.json`);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, `${JSON.stringify(out, null, 2)}\n`);
-    console.log(JSON.stringify(out, null, 2));
+    write("", out);
   });
 }
