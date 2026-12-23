@@ -409,6 +409,8 @@ const create = <TRow>(
     }
     const failed = all.find(({ answer }) => !answer!.ok)?.answer;
     isLanding = failed === undefined;
+    // An editor may have been opened in one since they were asked for.
+    if (isLanding && keepsBusy) stay();
     if (isLanding && goneFrom.size === 0)
       noteGoing([...going].filter((rowId) => !apart.has(rowId)));
     for (const page of all) page.done!(failed ?? page.answer!);
