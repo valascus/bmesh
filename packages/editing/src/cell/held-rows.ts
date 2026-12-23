@@ -54,6 +54,10 @@ interface Page {
   done?: (answer: AdapterResult<unknown>) => void;
 }
 
+export type Step<TRow> = Extract<
+  LivePatch<TRow>,
+  { kind: "row-insert" | "row-delete" | "row-move" }
+>;
 /** A save, and the fields that it changes; undefined when nobody knows which. */
 export interface Saved {
   readonly rowId: string;
@@ -72,7 +76,8 @@ export interface HeldRowsOwner<TRow> {
   };
   /** A page is about to be read; `isNeeded`: for the rows on screen. */
   loads(isNeeded: boolean): void;
-  loaded(): void;
+  /** The time now, as `sentAt` has it. */
+  now(): number;
   /** The held rows are about to go; they went. */
   leaving(): void;
   left(): void;
@@ -81,17 +86,18 @@ export interface HeldRowsOwner<TRow> {
 export interface HeldRows<TRow> {
   /** Until the returned function is called; the rows go then. */
   own(owner: HeldRowsOwner<TRow>): () => void;
-  /** It is drawn apart from the blocks: a step about it can be applied. */
-  isApart(rowId: string): boolean;
-  /** Keeps a step of the server about a held row. */
-  keep(step: LivePatch<TRow> & { readonly rowId: string }): void;
-  isKept(rowId: string): boolean;
-  /** Another row changes its place: the steps that were kept come first, and their rows are drawn apart. */
-  takeKept(): readonly LivePatch<TRow>[];
+  /**
+   * The server says that a row comes, goes or changes its place; returns what the grid gets now. `sentAt`: when
+   * the saves of the user were sent that may be the cause; undefined for the change of a colleague. `isExit`: it
+   * left the filter, and was not deleted.
+   */
+  step(
+    patch: Step<TRow>,
+    sentAt: readonly number[] | undefined,
+    isExit: boolean,
+  ): readonly LivePatch<TRow>[];
   /** The row is gone: nothing is drawn of it. */
   drop(rowId: string): void;
-  /** Draws these loaded rows where they are, wherever the server has them. */
-  setApart(rowIds: Iterable<string>): void;
   /** Without live patches: this save may have moved its row. */
   mayHaveMoved(save: Saved): void;
   /** Reads a page of the list for the grid. */
@@ -115,7 +121,7 @@ const NOBODY = {
   isBusy: () => false,
   saving: () => [],
   loads: ignore,
-  loaded: ignore,
+  now: () => 0,
   leaving: ignore,
   left: ignore,
 };
@@ -135,7 +141,7 @@ const create = <TRow>(
   /** In display order. */
   const apart = new Map<string, Overlay<TRow>>();
   /** With live patches: what the server said about the held rows, in its order. */
-  let kept: (LivePatch<TRow> & { readonly rowId: string })[] = [];
+  let kept: Step<TRow>[] = [];
   /**
    * The views that were read, by key: one of before can still be on screen, or come back. `names`: the fields
    * that its query names. `moved`, without live patches: rows that may be elsewhere, and when that was found.
@@ -153,6 +159,8 @@ const create = <TRow>(
   /** Blocks from before a read, and how many rows may have crossed their edges since. */
   const older = new WeakMap<object, { readonly landed: number; readonly by: number }>();
   let clock = 0;
+  /** When the last page of the list was answered, by the time of the owner. */
+  let loadedAt = 0;
   let version = 0;
   /** What is on screen is being read as one state. */
   let reading:
@@ -241,7 +249,8 @@ const create = <TRow>(
     }
     return undefined;
   };
-  const setApart: HeldRows<TRow>["setApart"] = (rowIds) => {
+  /** Draws these loaded rows where they are, wherever the server has them. */
+  const setApart = (rowIds: Iterable<string>): void => {
     const own = new Set(rowIds);
     // Also for one that is not loaded: it changes its place, and the first row on screen keeps its own.
     if (own.size > 0) hasGone = true;
@@ -534,7 +543,8 @@ const create = <TRow>(
   /** A place on screen has no row, and this page has it. Else the grid reads ahead, or once more. */
   const isNeeded = (range: Query<TRow>["range"]): boolean => {
     if (range.kind !== "offset" || owner.viewport === undefined) return true;
-    let [at, end] = placesOf(range);
+    const [first, end] = placesOf(range);
+    let at = first;
     for (const { start, rows: own } of blocks()) {
       if (start <= at) at = Math.max(at, start + own.length);
     }
@@ -569,14 +579,25 @@ const create = <TRow>(
         if (isHolding && ctx.isLive()) release();
       };
     },
-    isApart: (rowId) => apart.has(rowId),
-    keep: (step) => void kept.push(step),
-    isKept: (rowId) => kept.some((step) => step.rowId === rowId),
-    takeKept,
+    step(patch, sentAt, isExit) {
+      const { kind, rowId } = patch;
+      if (apart.has(rowId)) return [patch]; // the blocks do not hold it
+      const isBack = kind === "row-insert" && !kept.some((step) => step.rowId === rowId);
+      // Another row changes its place: the steps that were kept come first, and their rows are drawn apart.
+      if (sentAt === undefined || isBack || (kind === "row-delete" && !isExit)) {
+        return [...takeKept(), patch];
+      }
+      // Rows that were loaded since the save was sent may be from after this step: the blocks get it now.
+      if (sentAt.some((at) => at < loadedAt)) {
+        setApart([rowId]);
+        return [...takeKept(), patch];
+      }
+      kept.push(patch);
+      return [];
+    },
     drop(rowId) {
       if (apart.delete(rowId)) version += 1;
     },
-    setApart,
     mayHaveMoved(save) {
       if (query.isGrouped()) return;
       for (const { names, moved } of views.values()) {
@@ -610,7 +631,7 @@ const create = <TRow>(
       }
       if (!reading) {
         const answer = await read();
-        owner.loaded();
+        loadedAt = owner.now();
         // A save went out meanwhile: the page is from before it or after it.
         const isPast = blocks().length > 0 && [...pending()].some((rowId) => !known.has(rowId));
         const isMore = blocks().length > 0;
@@ -636,7 +657,7 @@ const create = <TRow>(
         (error: unknown): AdapterResult<never> =>
           err(gridError("network", "The adapter request rejected.", error)),
       );
-      owner.loaded();
+      loadedAt = owner.now();
       if (signal?.aborted) return cancelled();
       const landed = new Promise<AdapterResult<unknown>>((resolve) => (page.done = resolve));
       page.answer = answer;

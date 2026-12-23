@@ -51,7 +51,7 @@ import {
   type TextContext,
 } from "./cell-values";
 import type { EditChannel } from "./edit-channel";
-import type { HeldRows, Saved } from "./held-rows";
+import type { HeldRows, Saved, Step } from "./held-rows";
 import { createRowLedger, type Disputed } from "./row-ledger";
 
 export interface CellCommitRequest<TRow> {
@@ -355,10 +355,6 @@ interface Cell<TRow> {
 }
 
 type Column<TRow> = NormalizedColumn<TRow>;
-type Structural<TRow> = Extract<
-  LivePatch<TRow>,
-  { kind: "row-insert" | "row-delete" | "row-move" }
->;
 type Lost = { -readonly [K in keyof HiddenEdit]: HiddenEdit[K] } & {
   readonly value: unknown;
   /** Its text now: a number is written in the locale of today. */
@@ -411,8 +407,6 @@ export const createEditSession = <TRow>(
   const eventListeners = new Set<(event: EditSessionEvent) => void>();
   /** "hold": rows that were saved since rows had to be loaded last, and when. They keep their place. */
   const held = new Map<string, number>();
-  /** When the last page of the list was answered. */
-  let loadedAt = 0;
   /** "hold": saved rows that do not match the filter any more, and the cell that says so. */
   const outside = new Map<string, string>();
   /** "move": a saved row has to go to its new place, which only a refresh can tell. */
@@ -1587,39 +1581,27 @@ export const createEditSession = <TRow>(
     if (isLoss) announce(cellMessage("editing.discarded", {}, context()));
   };
 
-  /**
-   * "hold" (OD-6): the server moves a saved row, or takes it out of the filter, and it stays where it is.
-   * Such steps are kept until rows are needed, or another row changes its place: they come before that.
-   */
-  const stepOf = (patch: Structural<TRow>, isExit: boolean): readonly LivePatch<TRow>[] => {
+  /** When the saves were sent that may have moved this row, or taken it out of the filter. */
+  const sentOf = (rowId: string): readonly number[] =>
+    [held.get(rowId), ...cellsOf(rowId).map(({ flying }) => flying?.sentAt)].filter(
+      (at) => at !== undefined,
+    );
+  /** "hold" (OD-6): the server moves a saved row, or takes it out of the filter, and it stays where it is. */
+  const stepOf = (patch: Step<TRow>, isExit: boolean): readonly LivePatch<TRow>[] => {
     const { rowId } = patch;
     const rows = isHolding() && !isDeferred() ? list() : undefined;
-    if (rows === undefined || rows.isApart(rowId)) return [patch];
-    const sentAt = [held.get(rowId), ...cellsOf(rowId).map(({ flying }) => flying?.sentAt)];
-    const isOwn = sentAt.some((at) => at !== undefined) || isSaving(rowId);
-    const isBack = patch.kind === "row-insert" && !rows.isKept(rowId);
-    if (!isOwn || isBack || (patch.kind === "row-delete" && !isExit)) {
-      return [...rows.takeKept(), patch];
-    }
-    // Rows that were loaded since the save was sent may be from after this step: the blocks get it now.
-    if (sentAt.some((at) => at !== undefined && at < loadedAt)) {
-      rows.setApart([rowId]);
-      return [...rows.takeKept(), patch];
-    }
-    rows.keep(patch);
-    return [];
+    const sentAt = sentOf(rowId);
+    const isOwn = sentAt.length > 0 || isSaving(rowId);
+    return rows?.step(patch, isOwn ? sentAt : undefined, isExit) ?? [patch];
   };
   /** The server's row does not match the filter, with what the user saved: it is not deleted. */
   const isExitOf = ({ rowId, row }: { readonly rowId: string; readonly row: TRow }): boolean => {
     const saved = { ...row, ...ledger.latest(rowId) } as Record<string, unknown>;
-    let isOwn = held.has(rowId);
     for (const { flying, column } of cellsOf(rowId)) {
       const field = fieldOf(column);
-      if (flying === undefined) continue;
-      isOwn = true;
-      if (field !== undefined) saved[field] = flying.value;
+      if (flying && field !== undefined) saved[field] = flying.value;
     }
-    return isOwn && isHolding() && !isDeferred() && leavesFilter(saved as TRow);
+    return sentOf(rowId).length > 0 && isHolding() && !isDeferred() && leavesFilter(saved as TRow);
   };
   /** Listens to the patches. They all go on to the grid, but for the steps above. */
   const hear = (patches: readonly LivePatch<TRow>[]): readonly LivePatch<TRow>[] => {
@@ -1863,7 +1845,7 @@ export const createEditSession = <TRow>(
         loads(isNeeded) {
           for (const rowId of held.keys()) if (isNeeded && !isBusy(rowId)) held.delete(rowId);
         },
-        loaded: () => void (loadedAt = ledger.tick()),
+        now: ledger.tick,
         leaving: watchFocus,
         left: () => published(),
       });
