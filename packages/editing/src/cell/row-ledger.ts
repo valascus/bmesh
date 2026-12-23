@@ -214,9 +214,10 @@ export const createRowLedger = <TRow>(
           told.set(field, { at: startedAt, value });
         }
         if (last === undefined || last.at < startedAt) said.set(field, { at: startedAt, value });
-        // News, which the grid gets by itself.
+        // News, which the grid gets by itself; or what it shows, asked for after the write.
         const next = queued.get(field);
-        if (next && next.at < startedAt && !isSame(field, next.value, value)) queued.delete(field);
+        const isOlder = next !== undefined && next.at < startedAt;
+        if (isOlder && (next.wasShown || !isSame(field, next.value, value))) queued.delete(field);
       }
       return {
         row: { ...read, ...Object.fromEntries(ignored) },
