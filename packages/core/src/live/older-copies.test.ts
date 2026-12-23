@@ -372,3 +372,117 @@ describe("rows that a refresh did not read", () => {
     g.grid.destroy();
   });
 });
+
+describe("acts of the user over pages that are given up", () => {
+  for (const pagination of ["cursor", "offset"] as const) {
+    for (const isGrouped of [false, true]) {
+      const view = `${pagination}, ${isGrouped ? "grouped" : "flat"}`;
+      it(`${view}: at random: no gap is left, and nothing is asked for at rest`, async () => {
+        const failures: string[] = [];
+        for (let seed = 1; seed <= 30; seed += 1) {
+          let x = seed * 7919;
+          const int = (n: number): number => {
+            x = (x * 1103515245 + 12345) & 0x7fffffff;
+            return Math.floor((x / 0x80000000) * n);
+          };
+          const options = { live: deferredLive(), prefetchRows: int(2) * 20 };
+          const g = await openGrid(200, options, pagination, (i) => `g${i % 5}`);
+          if (isGrouped) g.grid.setGroupBy([{ field: "g" }]);
+          await g.clock.run(1_000);
+          let come = 0;
+          const acts: Record<string, () => unknown> = {
+            invalidate: () => g.invalidate(),
+            giveUp: () => g.giveUpNext(),
+            scroll: () => g.grid.setViewport({ scrollTop: int(180) * ROW }),
+            size: () => g.grid.setViewport({ containerHeight: ROW * (5 + int(40)) }),
+            scrollToRow: () => g.grid.scrollToRow(`r${int(200)}`),
+            insert: () => {
+              const row = { id: `new${(come += 1)}`, n: 0, g: "g1" };
+              g.change((rows) => [...rows.slice(0, 3), row, ...rows.slice(3)]);
+            },
+            remove: () => g.change((rows) => rows.filter((_, i) => i !== 5)),
+            toggle: () => {
+              const groups = g.grid.getSnapshot().rows.filter(({ kind }) => kind === "group");
+              if (groups.length > 0) g.grid.toggleGroup(groups[int(groups.length)]!.rowId);
+            },
+            all: () => (int(2) ? g.grid.expandAllGroups() : g.grid.collapseAllGroups()),
+            apply: () => void g.grid.applyPending(),
+          };
+          const names = Object.keys(acts);
+          const trace: string[] = [];
+          for (let i = 0; i < 25; i += 1) {
+            const name = names[int(names.length)]!;
+            trace.push(name);
+            acts[name]!();
+            await g.clock.run([0, 16, 40, 120, 700][int(5)]!);
+          }
+          await g.clock.run(3_000);
+          g.grid.setViewport({ containerHeight: ROW * VISIBLE });
+          // One page may be given up still: the next act makes up for it.
+          for (const at of [0, 1, 0, 1]) {
+            g.grid.setViewport({ scrollTop: at * ROW });
+            await g.clock.run(3_000);
+          }
+          const sent = g.reasons.length;
+          await g.clock.run(5_000);
+          const screen = g.screen();
+          if (screen.length === 0 || screen.includes("placeholder") || g.reasons.length !== sent) {
+            failures.push(
+              `${seed}: ${screen.join()} (${g.reasons.length - sent}): ${trace.join()}`,
+            );
+          }
+          g.grid.destroy();
+        }
+        expect(failures).toEqual([]);
+      });
+
+      for (const times of [1, 99]) {
+        it(`${view}: an apply ends when ${times === 1 ? "one page is" : "all are"} given up, and a later one shows the list`, async () => {
+          const g = await openGrid(300, { live: deferredLive() }, pagination, (i) => `g${i % 5}`);
+          if (isGrouped) {
+            g.grid.setGroupBy([{ field: "g" }]);
+            g.grid.expandAllGroups();
+          }
+          await g.clock.run(1_000);
+          await g.scroll(120);
+          g.change((rows) => rows.slice(2));
+          g.invalidate();
+          await g.clock.run(100);
+          const press = async (): Promise<boolean | undefined> => {
+            let isOk: boolean | undefined;
+            void g.grid.applyPending().then(({ ok }) => (isOk = ok));
+            await g.clock.run(5_000);
+            return isOk;
+          };
+          if (times === 1) g.giveUpNext();
+          else g.giveUpFrom(0);
+          expect(await press()).toBeDefined();
+          g.giveUpFrom(Infinity);
+          expect(await press()).toBe(true);
+          expect(g.grid.getSnapshot().live!.stale).toBe(false);
+          expect(g.screen()).not.toContain("placeholder");
+          g.grid.destroy();
+        });
+      }
+    }
+
+    it(`${pagination}: a panel that is dragged, and an app that opens all groups at every change`, async () => {
+      const g = await openGrid(300, { live: deferredLive() }, pagination, (i) => `g${i % 5}`);
+      g.grid.setGroupBy([{ field: "g" }]);
+      g.grid.expandAllGroups();
+      await g.clock.run(1_000);
+      g.giveUpFrom(100);
+      await g.scroll(150);
+      g.grid.subscribe(() => void g.grid.expandAllGroups());
+      for (let i = 0; i < 120; i += 1) {
+        g.grid.setViewport({ containerHeight: ROW * VISIBLE + i });
+        await g.clock.run(16);
+      }
+      await g.clock.run(1_000);
+      const sent = g.reasons.length;
+      await g.clock.run(10_000);
+      expect(g.reasons).toHaveLength(sent);
+      g.grid.destroy();
+    });
+  }
+});

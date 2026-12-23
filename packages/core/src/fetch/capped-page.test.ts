@@ -201,3 +201,34 @@ describe("T-BC-49 a page has a row more than twice", () => {
     g.grid.destroy();
   });
 });
+
+it("a server that has the row at the seam in both parts every time is not asked without end", async () => {
+  const g = await open(
+    Array.from({ length: 60 }, () => ({})),
+    { cap: 13, pagination: "cursor" },
+  );
+  const adapter = g.connect(g.server);
+  let calls = 0;
+  let last: Item | undefined;
+  g.grid.setAdapter({
+    ...adapter,
+    async getRows(query, ctx) {
+      calls += 1;
+      const answer = await adapter.getRows(query, ctx);
+      if (!answer.ok || answer.value.kind !== "flat") return answer;
+      const { rows } = answer.value;
+      if (query.range.limit < 13) {
+        return { ok: true, value: { ...answer.value, rows: [last!, ...rows.slice(1)] } };
+      }
+      last = rows.at(-1);
+      return answer;
+    },
+  });
+  await g.clock.run(5_000);
+  expect(calls).toBeGreaterThan(3);
+  expect(calls).toBeLessThanOrEqual(16);
+  const sent = calls;
+  await g.clock.run(20_000);
+  expect(calls).toBe(sent);
+  g.grid.destroy();
+});

@@ -551,3 +551,97 @@ describe("the read for a new id", () => {
     g.grid.destroy();
   });
 });
+
+describe("a new id, and what is on its way", () => {
+  const taken = async (g: Opened): Promise<Item[]> => {
+    const pending = materialiseSelection(g.grid, { limit: 100 });
+    await g.clock.run(1_000);
+    const result = await pending;
+    return result.status === "ready" ? [...result.rows] : [];
+  };
+
+  // ADR-0024: a count is approximate while a change waits that can matter for it.
+  for (const isTicked of [true, false]) {
+    it(`deferred: ${isTicked ? "the count of ticked rows" : "the count of all but one"} is not exact while the new id of that row waits (INV-7)`, async () => {
+      const g = await start({ live: deferredLive() });
+      if (isTicked) g.grid.selectRows(["r2", "r3"]);
+      else {
+        g.grid.selectAllMatching();
+        g.grid.deselectRows(["r2"]);
+      }
+      await g.clock.run(1_000);
+      g.server.emit([change(g, "r2", { id: "real" })]);
+      await g.clock.run(1_000);
+      const { value, precision } = g.grid.getSelectionCount();
+      // The action gets one row less, or one more.
+      expect(value).not.toBe((await taken(g)).length);
+      expect(precision).toBe("approximate");
+      g.grid.destroy();
+    });
+  }
+
+  // The answer has the rows with their new ids, and the old mark waits for the next apply.
+  it("deferred, grouped: an id that is used again in the frame of an apply does not bring its tick (INV-6)", async () => {
+    const g = await open(
+      Array.from({ length: 12 }, () => ({})),
+      { groupBy: ["region"], maxPage: 500 },
+      { selection: scopedSelection(), live: deferredLive() },
+    );
+    g.grid.expandAllGroups();
+    await g.clock.run(1_000);
+    g.grid.selectRows(["r3"]);
+    for (const observer of g.server.observers) observer.onInvalidate?.();
+    await g.clock.run(100);
+    void g.grid.applyPending();
+    g.server.emit([remove(g, "r3"), change(g, "r4", { id: "r3" })]);
+    await g.clock.run(3_000);
+    expect(g.grid.getCellValue("r3", "n")).toBe(4); // the row that nobody ticked is on screen
+    expect(g.grid.isRowSelected("r3")).toBe(false);
+    expect((await taken(g)).map(({ n }) => n)).toEqual([]);
+    g.grid.destroy();
+  });
+
+  it("a row that is not loaded and ticked, and a cell patch with its new id: the next row with the old one has no tick (INV-6)", async () => {
+    const g = await start({}, 10);
+    expect(g.grid.getRow("r50")).toBeUndefined();
+    g.grid.selectRows(["r50"]); // as from a saved view
+    await g.clock.run(1_000);
+    change(g, "r50", { id: "real" });
+    const cell = { field: "id", value: "real", previousValue: "r50" } as const;
+    g.server.emit([{ kind: "cell-update", rowId: "r50", ...cell }]);
+    await g.clock.run(1_000);
+    g.server.emit([change(g, "r3", { id: "r50" })]);
+    await g.clock.run(3_000);
+    expect(g.shown()[3]).toBe("r50");
+    expect(g.grid.isRowSelected("r50")).toBe(false);
+    g.grid.destroy();
+  });
+
+  it("a row that is ticked while its new id waits for its editor leaves no tick behind (INV-7)", async () => {
+    const g = await start();
+    const editor = edit(g.grid, "r2");
+    g.server.emit([change(g, "r2", { id: "real" })]);
+    await g.clock.run(1_000);
+    g.grid.selectRows(["r2"]);
+    editor.close();
+    await g.clock.run(5_000);
+    expect(g.shown().filter((id) => g.grid.isRowSelected(id))).toEqual([]);
+    expect(g.grid.getSelectionCount()).toEqual({ value: 0, precision: "exact" });
+    g.grid.destroy();
+  });
+
+  // Each message was a read, for as long as the server went on: 100 here. A grouped view reads once a second.
+  it("ten times a second the same news, from a server that still has the old id: it is not asked each time", async () => {
+    const g = await start();
+    g.net.ms = 30;
+    const previousRow = g.server.rows[2]!;
+    const row = { ...previousRow, id: "real" };
+    const sent = g.log.length;
+    for (let i = 0; i < 100; i += 1) {
+      g.server.emit([{ kind: "row-update", rowId: "r2", previousRow, row }]);
+      await g.clock.run(100);
+    }
+    expect(g.log.length - sent).toBeLessThanOrEqual(12);
+    g.grid.destroy();
+  });
+});
