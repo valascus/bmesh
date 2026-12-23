@@ -165,6 +165,8 @@ const create = <TRow>(
   /** When the last page of the list was answered, by the time of the owner. */
   let loadedAt = 0;
   let version = 0;
+  /** The blocks that the held rows are drawn in. */
+  let places = "";
   /** What is on screen is being read as one state. */
   let reading:
     | {
@@ -755,7 +757,13 @@ const create = <TRow>(
 
   const model: ChildRows<TRow> = {
     ...under,
-    version: () => version + under.version(),
+    version() {
+      // The rows of a block are kept until this changes: where a held row stands goes with the blocks around it.
+      const now = [...apart.keys()].map((rowId) => slotOf(rowId)?.start).join();
+      if (now !== places) version += 1;
+      places = now;
+      return version + under.version();
+    },
     active: () => hasGone || apart.size > 0 || under.active(),
     place(all, start) {
       if (apart.size === 0) return under.place(all, start);
