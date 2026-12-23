@@ -2,8 +2,11 @@ export interface SubscriptionsStore<TSnapshot> {
   getSnapshot(): TSnapshot;
   subscribe(listener: () => void): () => void;
   subscribeCell(rowId: string, columnId: string, listener: () => void): () => void;
-  /** Fires on any patch affecting `rowId` — `cell-update`, `row-update`, or structural patch. */
-  subscribeRow(rowId: string, listener: () => void): () => void;
+  /**
+   * Fires on any patch affecting `rowId` — `cell-update`, `row-update`, or structural patch. With a
+   * `field` nothing else of the row is new.
+   */
+  subscribeRow(rowId: string, listener: (field?: string) => void): () => void;
   subscribeViewport(listener: () => void): () => void;
   update(updater: (prev: TSnapshot) => TSnapshot): void;
   /**
@@ -15,7 +18,7 @@ export interface SubscriptionsStore<TSnapshot> {
    */
   mutate(mutator: (snapshot: TSnapshot) => void): void;
   notifyCell(rowId: string, columnId: string): void;
-  notifyRow(rowId: string): void;
+  notifyRow(rowId: string, field?: string): void;
   notifyViewport(): void;
   /** Fires every subscribed cell listener once. Used by the i18n format-epoch fan-out. */
   notifyAllCells(): void;
@@ -26,17 +29,17 @@ export interface SubscriptionsStore<TSnapshot> {
 
 /** A set of listeners; `add` returns the removal. */
 export const createListeners = () => {
-  const set = new Set<() => void>();
+  const set = new Set<(field?: string) => void>();
   return {
-    add(listener: () => void): () => void {
+    add(listener: (field?: string) => void): () => void {
       set.add(listener);
       return () => {
         set.delete(listener);
       };
     },
     // A copy, so callbacks can safely add and remove.
-    notify(): void {
-      for (const listener of Array.from(set)) listener();
+    notify(field?: string): void {
+      for (const listener of Array.from(set)) listener(field);
     },
     isEmpty: () => set.size === 0,
     clear: () => set.clear(),
@@ -47,7 +50,7 @@ export const createListeners = () => {
 const createKeyedListeners = () => {
   const sets = new Map<string, ReturnType<typeof createListeners>>();
   return {
-    add(key: string, listener: () => void): () => void {
+    add(key: string, listener: (field?: string) => void): () => void {
       let set = sets.get(key);
       if (!set) sets.set(key, (set = createListeners()));
       const remove = set.add(listener);
@@ -56,8 +59,8 @@ const createKeyedListeners = () => {
         if (set.isEmpty() && sets.get(key) === set) sets.delete(key);
       };
     },
-    notify(key: string): void {
-      sets.get(key)?.notify();
+    notify(key: string, field?: string): void {
+      sets.get(key)?.notify(field);
     },
     notifyAll(): void {
       for (const set of sets.values()) set.notify();
@@ -114,9 +117,9 @@ export const createSubscriptionsStore = <TSnapshot>(
       if (destroyed) return;
       cellListeners.notify(cellKey(rowId, columnId));
     },
-    notifyRow(rowId) {
+    notifyRow(rowId, field) {
       if (destroyed) return;
-      rowListeners.notify(rowId);
+      rowListeners.notify(rowId, field);
     },
     notifyViewport() {
       if (destroyed) return;

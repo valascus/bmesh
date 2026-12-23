@@ -327,10 +327,36 @@ export interface HostCellGeometry {
 export interface HostCellWriter {
   /** Places the cells of the panes it owns, re-scans the others (after a render), fills new cells. */
   sync(geometry?: HostCellGeometry, panes?: readonly RowPane[]): void;
-  /** Re-formats every host cell (a row patch or a locale change) and flashes changed ones. */
-  update(): void;
+  /**
+   * Re-formats every host cell (a row patch or a locale change), or after a cell patch those that a
+   * new value of `field` can change, and flashes changed ones.
+   */
+  update(field?: string): void;
   dispose(): void;
 }
+
+/** May a new value of `field` change the text of this column? A function of the app reads any field. */
+const showsField = <TRow,>(column: NormalizedColumn<TRow>, field: string): boolean =>
+  column.id === field ||
+  column.kind === "view-only" ||
+  !("field" in column.column) ||
+  column.column.field === field ||
+  column.overlay?.formatValue !== undefined;
+
+type ColumnsOfField = Map<string, readonly string[]>;
+/** Per column set, because a stream of patches asks for the same few fields all the time. */
+const columnsByField = new WeakMap<object, ColumnsOfField>();
+const columnsShowing = <TRow,>(api: GridApi<TRow>, field: string): readonly string[] => {
+  const columns = api.getNormalizedColumns();
+  let known = columnsByField.get(columns);
+  if (known === undefined) columnsByField.set(columns, (known = new Map()));
+  let ids = known.get(field);
+  if (ids === undefined) {
+    ids = columns.filter((column) => showsField(column, field)).map(({ id }) => id);
+    known.set(field, ids);
+  }
+  return ids;
+};
 
 export const createHostCellWriter = <TRow,>(
   api: GridApi<TRow>,
@@ -435,8 +461,11 @@ export const createHostCellWriter = <TRow,>(
       }
       cells = next;
     },
-    update() {
-      for (const [columnId, cell] of cells) write(columnId, cell, true);
+    update(field) {
+      for (const columnId of field === undefined ? cells.keys() : columnsShowing(api, field)) {
+        const cell = cells.get(columnId);
+        if (cell !== undefined) write(columnId, cell, true);
+      }
     },
     dispose() {
       unregister?.();

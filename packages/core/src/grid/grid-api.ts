@@ -275,7 +275,8 @@ export interface GridApi<TRow>
   getCapabilities(): AdapterCapabilities;
 
   subscribeCell(rowId: string, columnId: string, listener: () => void): () => void;
-  subscribeRow(rowId: string, listener: () => void): () => void;
+  /** With a `field` that value alone is new (a cell patch); without one anything of the row may be. */
+  subscribeRow(rowId: string, listener: (field?: string) => void): () => void;
   subscribeViewport(listener: () => void): () => void;
   /**
    * Scroll channel (phase v2-01 stream c): the live scroll offsets in physical px — what the
