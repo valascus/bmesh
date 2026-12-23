@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { startTransition, Suspense, use, useState } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { Sel } from "@bmesh/core";
+import { interactionOf, Sel } from "@bmesh/core";
 import type {
   GridApi,
   GridSnapshot,
@@ -11,6 +11,7 @@ import type {
   SelectRowsOptions,
 } from "@bmesh/core";
 import { useGridInteractions } from "./use-grid-interactions";
+import { getVisibleColumnIds } from "./visible-cell-navigation";
 import { prng, ROW, Server, type Item } from "../../../core/src/fetch/soak.harness";
 import {
   domProblems,
@@ -740,6 +741,140 @@ describe("focus of a row that is scrolled away (second review)", () => {
     );
     await view.rest();
     expect(document.activeElement).not.toBe(document.body);
+    expect(focusedRow()).toBe(view.api.getSnapshot().focusedCell?.rowId);
+    expect(domProblems(view)).toEqual([]);
+  });
+
+  // T-KB-28: every key goes on from where the last key went, also when that cell is not drawn yet.
+  const press = (...keys: string[]): void =>
+    act(() => {
+      for (const name of keys) {
+        const key = name.replace(/^[+^]/, "");
+        const mods = { shiftKey: name.startsWith("+"), ctrlKey: name.startsWith("^") };
+        fireEvent.keyDown(document.activeElement!, { key, ...mods });
+      }
+    });
+  /** happy-dom does not fire `scroll` when a script sets `scrollTop`. */
+  const draw = async (view: View): Promise<void> => {
+    act(() => void fireEvent.scroll(view.container.querySelector(".bmesh-viewport")!));
+    await view.rest();
+  };
+  const focusedColumn = (): string | null | undefined =>
+    document.activeElement?.getAttribute("data-bmesh-column-id");
+  const selected = (view: View): string[] => [...view.api.getSnapshot().selection.include.keys()];
+
+  it("T-KB-28 rows and columns add up while the row is not drawn", async () => {
+    const view = await open(200);
+    const columns = getVisibleColumnIds(view.api.getSnapshot());
+    focusOn(view, "r5");
+    press("PageDown", "PageDown", "PageDown", "ArrowLeft", "ArrowUp", "End", "ArrowDown");
+    expect(focusedRow()).toBe("r15"); // drawn already; the DOM focus waits there
+    await draw(view);
+    expect(focusedRow()).toBe("r35");
+    expect(focusedColumn()).toBe(columns.at(-1));
+    expect(view.api.getSnapshot().focusedCell).toEqual({ rowId: "r35", columnId: columns.at(-1) });
+    expect(domProblems(view)).toEqual([]);
+  });
+
+  it("T-KB-28 a move back to a drawn row ends the wait: nothing pulls the focus away later", async () => {
+    const view = await open(200);
+    focusOn(view, "r5");
+    press("^End", "^Home", "ArrowDown");
+    expect(focusedRow()).toBe("r1");
+    await draw(view);
+    expect(focusedRow()).toBe("r1");
+  });
+
+  it("T-KB-28 at the end of the list a key does nothing, and the next one still counts", async () => {
+    const view = await open(200);
+    focusOn(view, "r5");
+    press("^End", "ArrowDown", "ArrowDown", "PageDown", "ArrowUp");
+    await draw(view);
+    expect(focusedRow()).toBe("r198");
+  });
+
+  it("T-KB-28 Space waits for its row, and the keys after it wait too", async () => {
+    const view = await open(200, { select: {} });
+    focusOn(view, "r5");
+    press("PageDown", "PageDown", " ", "ArrowDown", " ");
+    expect(selected(view)).toEqual([]);
+    await draw(view);
+    expect(selected(view)).toEqual(["r25", "r26"]);
+    expect(focusedRow()).toBe("r26");
+  });
+
+  it("T-KB-28 Enter opens the row that the keys led to", async () => {
+    const view = await open(200);
+    focusOn(view, "r5");
+    press("^End", "ArrowUp", "Enter");
+    expect(interactionOf(view.api).getOpenRow()).toBeUndefined();
+    await draw(view);
+    expect(interactionOf(view.api).getOpenRow()).toBe("r198");
+  });
+
+  it("T-KB-28 Ctrl+A keeps its turn between the keys around it", async () => {
+    const view = await open(200, { select: {} });
+    focusOn(view, "r5");
+    press("^End", "^a", " ");
+    await draw(view);
+    const { selection } = view.api.getSnapshot();
+    expect(Sel.isSelected(selection, "r5", null)).toBe(true);
+    expect(Sel.isSelected(selection, "r199", null)).toBe(false);
+  });
+
+  it("T-KB-28 Shift grows the range from the cell where it started", async () => {
+    const view = await open(200);
+    focusOn(view, "r5");
+    press("+PageDown", "+PageDown", "+ArrowDown", "ArrowDown");
+    await draw(view);
+    expect(view.api.getSnapshot().cellRanges).toEqual([
+      { anchor: { rowId: "r5", columnId: "n" }, focus: { rowId: "r26", columnId: "n" } },
+    ]);
+    expect(focusedRow()).toBe("r27");
+  });
+
+  it("T-KB-28 a click ends the wait: the keys that waited act on no other row", async () => {
+    const view = await open(200, { select: {} });
+    focusOn(view, "r5");
+    press("^End", " ", "Enter");
+    const cell = view.container.querySelector(
+      '[data-bmesh-row-id="r7"] [data-bmesh-column-id="n"]',
+    )!;
+    act(() => void fireEvent.pointerDown(cell));
+    act(() => (cell as HTMLElement).focus());
+    await draw(view);
+    expect(focusedRow()).toBe("r7");
+    expect(selected(view)).toEqual([]);
+    expect(interactionOf(view.api).getOpenRow()).toBeUndefined();
+  });
+
+  it("T-KB-28 a key that is not the grid's stays the browser's while a move waits", async () => {
+    const view = await open(200);
+    focusOn(view, "r5");
+    press("^End");
+    const isLeftAlone = (key: string): boolean =>
+      fireEvent.keyDown(document.activeElement!, { key });
+    act(() => {
+      expect(isLeftAlone("Tab")).toBe(true);
+      expect(isLeftAlone("F5")).toBe(true);
+      expect(isLeftAlone(" ")).toBe(false);
+    });
+    await draw(view);
+    expect(focusedRow()).toBe("r199");
+  });
+
+  it("T-KB-28 focus stays in the grid when the focused row goes while a move waits", async () => {
+    const view = await open(200);
+    focusOn(view, "r5");
+    press("^End");
+    view.server.rows = view.server.rows.filter((r) => r.id !== "r5");
+    act(() => void view.api.refresh({ mode: "reset" }));
+    for (let i = 0; i < 20; i += 1) {
+      await view.run(20);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(view.container.contains(document.activeElement)).toBe(true);
+    }
+    await draw(view);
     expect(focusedRow()).toBe(view.api.getSnapshot().focusedCell?.rowId);
     expect(domProblems(view)).toEqual([]);
   });
