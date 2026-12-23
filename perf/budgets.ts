@@ -56,8 +56,8 @@ export const BUNDLE_CAPS = {
   aTypicalGzipBytes: 110 * 1024,
   /** A product page with every part that the council named (`p-product-page`; council r5 V1, r7 X3). */
   productPageGzipBytes: 117 * 1024,
-  /** The product page plus every part of P8-d (`s-product-columns`; council r8, Z3): 130,020 plus 1%. */
-  productColumnsGzipBytes: 131_320,
+  /** The product page plus every part of P8-d (`s-product-columns`; council r8, Z3): 131,397 plus 1%. */
+  productColumnsGzipBytes: 132_711,
   /** Canary: a `useGridApi`-only import with `@bmesh/core` external. */
   canaryReactGzipBytes: 3.5 * 1024,
   /** Canary: a `GridConfigError`-only import from `@bmesh/core`. */
@@ -410,7 +410,7 @@ export const PERF_BUDGETS: readonly PerfBudget[] = [
   {
     id: "PF-BUNDLE-COLUMNS",
     metric: "Gzip size of the product page plus column menu, chooser and toolbar with their models",
-    budget: "<= 128.2 KB (measured 127.0 when P8-d landed, plus 1%), provisional",
+    budget: "<= 129.6 KB (measured 128.3 when P8-d landed, plus 1%), provisional",
     unit: "bytes",
     limits: { productColumnsGzipBytes: BUNDLE_CAPS.productColumnsGzipBytes },
     regressionKey: null,

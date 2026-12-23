@@ -2,7 +2,7 @@
  * A toolbar without its looks (master plan R-PRO-50, D-14): what there is to show, as data, and the
  * acts. The parts of base-ui and an app's own design system share it. An import of its own.
  */
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   densityOf,
   err,
@@ -97,8 +97,6 @@ const fieldOf = <TRow>(column: NormalizedColumn<TRow>): string | undefined =>
 
 /** Renders again when a filter, the search, the groups, the columns or the look change, never with the rows. */
 export const useToolbarModel = <TRow>(api: GridApi<TRow>): ToolbarModel<TRow> => {
-  // Reads capabilities in render: compiled, those of the first adapter would stay for ever.
-  "use no memo";
   const shown = useSnapshotSelector(
     api,
     ({ columnFilters, columnLayout, messages, locale }) => ({
@@ -122,63 +120,63 @@ export const useToolbarModel = <TRow>(api: GridApi<TRow>): ToolbarModel<TRow> =>
   /** The search is trimmed; the input must not lose the space that the user just typed. */
   const [draft, setDraft] = useState<{ text: string; searched: string } | undefined>(undefined);
 
+  // Read through subscriptions, not from the api in render: what the compiler keeps would get old.
+  const { grouping, exportFormats } = useSyncExternalStore(
+    api.subscribe,
+    api.getCapabilities,
+    api.getCapabilities,
+  );
   const host = densityOf(api);
-  const look = useSyncExternalStore(
-    useCallback((listener: () => void) => host.subscribeLook(listener), [host]),
-    host.getLook,
-    host.getLook,
+  const isDensityControlled = (): boolean => host.isControlled("density");
+  const isLookControlled = (): boolean => host.isControlled("look");
+  const { subscribeLook, subscribeDensity, getLook, getDensity } = host;
+  const look = useSyncExternalStore(subscribeLook, getLook, getLook);
+  const density = useSyncExternalStore(subscribeDensity, getDensity, getDensity);
+  const densityControlled = useSyncExternalStore(
+    subscribeDensity,
+    isDensityControlled,
+    isDensityControlled,
   );
-  const density = useSyncExternalStore(
-    useCallback((listener: () => void) => host.subscribeDensity(listener), [host]),
-    host.getDensity,
-    host.getDensity,
-  );
+  const lookControlled = useSyncExternalStore(subscribeLook, isLookControlled, isLookControlled);
   const [isPending, setPending] = useState(false);
 
-  const acts = useMemo(() => {
-    const onField = (
-      columnId: string,
-      run: (field: Field<TRow>) => AdapterResult<void>,
-    ): AdapterResult<void> => {
-      const column = api.getNormalizedColumns().find(({ id }) => id === columnId);
-      const field = column && fieldOf(column);
-      return field === undefined
-        ? err(gridError("validation", `Column "${columnId}" has no field to group by.`))
-        : run(field as Field<TRow>);
-    };
-    return {
-      clearAll: () => {
-        setDraft(undefined);
-        api.clearAllColumnFilters();
-        api.setFilter();
-        for (const name of Object.keys(api.getFilterSlots())) {
-          if (name !== "scope") api.setFilterSlot(name as FilterSlotName, undefined);
-        }
-        api.setSearch("");
-        api.flushQuery();
-      },
-      add: (columnId: string) => onField(columnId, (field) => groupColumn(api, field)),
-      remove: (columnId: string) => onField(columnId, (field) => ungroupColumn(api, field)),
-      clear: () => api.setGroupBy(undefined),
-      search: (text: string) => {
-        const result = api.setSearch(text);
-        if (result.ok) setDraft({ text, searched: api.getSearch()?.text ?? "" });
-        return result;
-      },
-      commit: () => api.flushQuery(),
-      setRowHeight: (rowHeight: number) => host.setDensity({ rowHeight }),
-      setLook: (patch: Partial<LookValue>) => host.setLook(patch),
-    };
-  }, [api, host]);
-
-  const run = async (options: ExportDataOptions<TRow>): Promise<AdapterResult<ExportResult>> => {
-    if (isPending) return err(gridError("validation", "An export is running."));
-    setPending(true);
-    try {
-      return await api.exportData(options);
-    } finally {
-      setPending(false);
-    }
+  const onField = (
+    columnId: string,
+    act: (field: Field<TRow>) => AdapterResult<void>,
+  ): AdapterResult<void> => {
+    const column = api.getNormalizedColumns().find(({ id }) => id === columnId);
+    const field = column && fieldOf(column);
+    return field === undefined
+      ? err(gridError("validation", `Column "${columnId}" has no field to group by.`))
+      : act(field as Field<TRow>);
+  };
+  const acts = {
+    clearAll: () => {
+      setDraft(undefined);
+      api.clearAllColumnFilters();
+      api.setFilter();
+      for (const name of Object.keys(api.getFilterSlots())) {
+        if (name !== "scope") api.setFilterSlot(name as FilterSlotName, undefined);
+      }
+      api.setSearch("");
+      api.flushQuery();
+    },
+    add: (columnId: string) => onField(columnId, (field) => groupColumn(api, field)),
+    remove: (columnId: string) => onField(columnId, (field) => ungroupColumn(api, field)),
+    clear: () => api.setGroupBy(undefined),
+    search: (text: string) => {
+      const result = api.setSearch(text);
+      if (result.ok) setDraft({ text, searched: api.getSearch()?.text ?? "" });
+      return result;
+    },
+    commit: () => api.flushQuery(),
+    setRowHeight: (rowHeight: number) => host.setDensity({ rowHeight }),
+    setLook: (patch: Partial<LookValue>) => host.setLook(patch),
+    run: async (options: ExportDataOptions<TRow>): Promise<AdapterResult<ExportResult>> => {
+      if (isPending) return err(gridError("validation", "An export is running."));
+      setPending(true);
+      return api.exportData(options).finally(() => setPending(false));
+    },
   };
 
   const columns = [...visibleColumnsOf(shown.columnLayout), ...shown.columnLayout.hidden];
@@ -208,7 +206,6 @@ export const useToolbarModel = <TRow>(api: GridApi<TRow>): ToolbarModel<TRow> =>
     const column = columns.find((candidate) => fieldOf(candidate) === field);
     return column ? named(column) : { columnId: field, label: field };
   });
-  const { grouping, exportFormats } = api.getCapabilities();
   const hasRoom = grouping.enabled && levels.length < (grouping.maxDepth ?? Infinity);
   const available = hasRoom
     ? columns
@@ -235,11 +232,11 @@ export const useToolbarModel = <TRow>(api: GridApi<TRow>): ToolbarModel<TRow> =>
     look: {
       ...look,
       rowHeight: density.rowHeight,
-      isDensityControlled: host.isControlled("density"),
-      isLookControlled: host.isControlled("look"),
+      isDensityControlled: densityControlled,
+      isLookControlled: lookControlled,
       setRowHeight: acts.setRowHeight,
       set: acts.setLook,
     },
-    exporting: { formats: exportFormats, isPending, run },
+    exporting: { formats: exportFormats, isPending, run: acts.run },
   };
 };

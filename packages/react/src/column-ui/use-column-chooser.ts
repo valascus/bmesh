@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { AdapterResult, GridApi } from "@bmesh/core";
 import { useSnapshotSelector } from "../hooks/use-grid-selector";
 import { useGridMessages } from "../i18n/use-grid-messages";
@@ -69,35 +69,34 @@ export const useColumnChooser = <TRow>(
   const facts = columnFacts(api, layout);
   const { entries } = facts;
 
-  const acts = useMemo(() => {
-    const entryOf = (id: string) => listColumns(api).find((entry) => entry.id === id);
-    const say = (result: AdapterResult<void>, words: () => string): AdapterResult<void> => {
-      setAnnouncement(result.ok ? words() : result.error.message);
-      return result;
-    };
-    const moved = (columnId: string, result: AdapterResult<void>) =>
-      say(result, () => {
-        const now = listColumns(api);
-        return format("bmesh.columns.moved", {
-          label: entryOf(columnId)?.label ?? columnId,
-          position: now.findIndex((entry) => entry.id === columnId) + 1,
-          count: now.length,
-        });
+  const labelOf = (id: string): string =>
+    listColumns(api).find((entry) => entry.id === id)?.label ?? id;
+  const say = (result: AdapterResult<void>, words: () => string): AdapterResult<void> => {
+    setAnnouncement(result.ok ? words() : result.error.message);
+    return result;
+  };
+  const moved = (columnId: string, result: AdapterResult<void>): AdapterResult<void> =>
+    say(result, () => {
+      const now = listColumns(api);
+      return format("bmesh.columns.moved", {
+        label: labelOf(columnId),
+        position: now.findIndex((entry) => entry.id === columnId) + 1,
+        count: now.length,
       });
-    return {
-      setVisible: (columnId: string, visible: boolean) =>
-        say(showColumn(api, columnId, visible), () =>
-          format(visible ? "bmesh.columns.shown" : "bmesh.columns.hidden", {
-            label: entryOf(columnId)?.label ?? columnId,
-          }),
-        ),
-      move: (columnId: string, step: -1 | 1) =>
-        moved(columnId, moveColumn(api, columnId, step, "all")),
-      moveTo: (columnId: string, targetId: string, placement: "before" | "after") =>
-        moved(columnId, moveColumnTo(api, columnId, targetId, placement)),
-      reset: () => say(resetColumns(api, defaults), () => format("bmesh.columns.resetDone")),
-    };
-  }, [api, defaults, format]);
+    });
+  const acts = {
+    setVisible: (columnId: string, visible: boolean) =>
+      say(showColumn(api, columnId, visible), () =>
+        format(visible ? "bmesh.columns.shown" : "bmesh.columns.hidden", {
+          label: labelOf(columnId),
+        }),
+      ),
+    move: (columnId: string, step: -1 | 1) =>
+      moved(columnId, moveColumn(api, columnId, step, "all")),
+    moveTo: (columnId: string, targetId: string, placement: "before" | "after") =>
+      moved(columnId, moveColumnTo(api, columnId, targetId, placement)),
+    reset: () => say(resetColumns(api, defaults), () => format("bmesh.columns.resetDone")),
+  };
 
   const wanted = search.trim().toLocaleLowerCase();
   const items = entries

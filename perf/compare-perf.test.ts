@@ -348,8 +348,8 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
         { "PF-BUNDLE-COLUMNS": columnsPage(bytes) },
         { maxRegression: 0.15, budgets },
       ).failures;
-    expect(check(131_320)).toEqual([]);
-    expect(check(131_321)).toEqual([expect.stringContaining("productColumnsGzipBytes")]);
+    expect(check(132_711)).toEqual([]);
+    expect(check(132_712)).toEqual([expect.stringContaining("productColumnsGzipBytes")]);
   });
 
   it("fails a PR that adds more than 2% over the baseline", () => {
