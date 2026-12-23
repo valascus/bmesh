@@ -400,6 +400,8 @@ export const createEditSession = <TRow>(
   const reading = new Map<string, object>();
   /** How often in a row a read did not count. */
   const tries = new Map<string, number>();
+  /** The ledger follows no more rows than those that are edited. */
+  let isTrimmed = true;
   /** Rows whose delete waits until the user applies it. */
   const leaving = new Set<string>();
   /** Rows that a read did not find on the server. */
@@ -762,6 +764,8 @@ export const createEditSession = <TRow>(
       }
       changed(rowId, cell.columnId);
     }
+    for (const cell of ending) settleCell(cell); // the grid has it already
+    if (open?.rowId === rowId) rowChanged();
     return ending.length > 0;
   };
 
@@ -1489,6 +1493,11 @@ export const createEditSession = <TRow>(
   const hear = (patches: readonly LivePatch<TRow>[]): readonly LivePatch<TRow>[] => {
     const removed = new Set<string>();
     const passed = patches.filter((patch) => {
+      // What waits has to be known when the user edits the row later.
+      if (isDeferred() && patch.kind !== "group-update") {
+        ledger.follow(patch.rowId);
+        isTrimmed = false;
+      }
       const isLate = patch.kind === "row-insert" && !isAtRest();
       const before = isLate ? ledger.latest(patch.rowId) : undefined;
       // It costs nothing in a flat list that shows changes at once. In a grouped one it reads the groups
@@ -1586,6 +1595,10 @@ export const createEditSession = <TRow>(
 
   /** After every publication. */
   const published = (): void => {
+    if (!isTrimmed && api.getSnapshot().live?.stale !== true) {
+      isTrimmed = true;
+      ledger.trim((rowId) => open?.rowId === rowId || cellsOf(rowId).length > 0);
+    }
     if (cells.size === 0 && open === undefined && lost.size === 0) return;
     for (const cell of cells.values()) settleCell(cell);
     if (!isAtRest()) return;

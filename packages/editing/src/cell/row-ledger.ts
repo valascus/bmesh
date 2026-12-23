@@ -93,6 +93,8 @@ export interface RowLedger<TRow> {
     startedAt: number,
     doubts: ReadonlySet<string> | undefined,
   ): { readonly row: TRow; readonly disputed: Disputed; readonly isOpen: boolean };
+  /** Forgets the rows that no save told anything of, but for these. */
+  trim(isUsed: (rowId: string) => boolean): void;
   clear(): void;
 }
 
@@ -253,6 +255,13 @@ export const createRowLedger = <TRow>(
         disputed: ignored,
         isOpen: [...ignored.keys()].some((field) => told.has(field)),
       };
+    },
+    trim(isUsed) {
+      for (const [rowId, { told, off }] of records) {
+        if (told.size > 0 || isUsed(rowId)) continue;
+        off();
+        records.delete(rowId);
+      }
     },
     clear() {
       for (const { off } of records.values()) off();

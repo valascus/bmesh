@@ -226,6 +226,12 @@ export const createLiveController = <TRow>(
         onPatches: (patches) => {
           for (const p of patches) {
             deps.announced(p);
+            // The user's own save does not wait for the frame: an invalidate would drop it there.
+            if (isSaved(p)) {
+              patchQueue.flushNow();
+              applyPatchToCache(p);
+              continue;
+            }
             // At once, and again from the queue (an older answer may land before): an invalidate or a
             // stop drops the queue, and the rows kept outside the view may not be read again.
             if (isValuePatch(p)) deps.notePatch(p);
