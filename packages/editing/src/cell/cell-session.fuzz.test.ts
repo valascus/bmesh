@@ -1853,6 +1853,8 @@ const FOUND = [
 const FOUND_PLACES = [
   1076, 1124, 1154, 3174, 3208, 5013, 5015, 5058, 5078, 7110, 7222, 20526, 30415, 40105, 40278,
   40332,
+  // The view goes from row 40 to the top of the list: it follows the saved row, which was in two places.
+  21500444,
 ];
 
 // `saveTimeout`; promises, frames and `setImmediate` are real.
