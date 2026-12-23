@@ -637,7 +637,8 @@ const create = <TRow>(
         return [...takeKept(), patch];
       }
       // Rows that were loaded since the save was sent may be from after this step: the blocks get it now.
-      if (sentAt.some((at) => at < loadedAt)) {
+      // So do they while pages are read as one: some can be from before it, and the grid asks for those again.
+      if (reading || sentAt.some((at) => at < loadedAt)) {
         setApart([rowId]);
         return [...takeKept(), patch];
       }

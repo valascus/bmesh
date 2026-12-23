@@ -436,6 +436,8 @@ const FIXED: readonly (readonly [seed: number, kind: string, readsAhead?: false]
   [53, "polled, a colleague, no count, reads fail"],
   // A row with a new id was in an old page and in the new one beside it.
   [120_100_994, "live, new ids"],
+  // The step of a held row came while pages were read as one: one of them was from before it.
+  [120_100_690, "live, new ids"],
 ];
 
 describe("T-ED-35 a saved row and the rows around it, against a server of its own", () => {
