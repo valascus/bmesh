@@ -1,5 +1,7 @@
 # Paper for the council: the price of row mode
 
+**Decided on 2026-12-23; the outcome is at the end.** The text up to there is what the council read.
+
 2026-12-23. Asked: a size ceiling for row mode of `@bmesh/editing`, before it is built. The design is in [`row-mode.md`](./row-mode.md); this page stands on its own.
 
 ## What it is
@@ -73,3 +75,28 @@ The editor for a whole row costs about 0.3 KB; making it optional is not worth a
 1. Option A or B?
 2. Is 16,400 B right as a provisional ceiling, and is the later rule (real size plus 3%) right?
 3. Should the price beside the other modes have a ceiling too, or is a report enough?
+
+## Outcome
+
+Three models from two vendors, each asked alone with this paper.
+
+| Question               | Decided                                                                                                 | Votes                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| Paste                  | **Option A**, built in: a forgotten import would put a whole sheet into one field without a word        | 3 of 3                                   |
+| Provisional ceiling    | **16,400 B gzip** over the plain grid                                                                   | 2 of 3; one asked for 17,500             |
+| Later                  | The real size plus 3%, if that is lower, taken after the review, the browser tests and the random tests | 3 of 3                                   |
+| Beside the other modes | Reported; **above 8,400 B it has to be explained to the council**                                       | 2 for a report, 1 for a ceiling of 8,400 |
+
+Two conditions: building starts only after the split of the texts has landed, and the spike is measured again then, on a branch that builds.
+
+**What the paper had wrong, or left out**
+
+- The spike is a fair basis for the size, not for correctness. It counts an answer of a check as valid when the row is still open, also when the user typed in the meantime: an old "valid" closes the row over a value that nobody checked. `validateAll` does the same for all rows. All three named late checks as a risk, two as the largest.
+- The growth table left out `cell-editing.tsx` (1.53x), and 1.6x is nearer to the middle than to the top.
+- The CSV reader (about 300 B) is not in the range.
+- Renders were counted for keys only. In the spike a scroll with open rows can cause a second commit in a frame, and elements of open rows are never dropped: no count of nodes or memory was given.
+
+**To learn before the mode is built**
+
+1. The session alone, without any UI, under a random test: a source that answers late, and typing, cancelling, removing, reopening, adding and submitting during a check.
+2. The spike in a real browser: 200 open rows of 10 columns, wheel down and back with the focus in a field. Commits per frame, nodes, memory, and whether focus, caret and composition survive.

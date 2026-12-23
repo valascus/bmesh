@@ -99,6 +99,17 @@ The type is written twice, in core and in editing; one should go. `attachDraftSo
 | Cells and rows in one grid    | Not both: a grid has one edit controller              | A form that wants both needs two grids                           |
 | Height of a whole-row editor  | That of the row; more goes into a popup               | Tall editors need a popup                                        |
 
+## Changes that the council asked for
+
+They hold over the text above.
+
+- **Revisions.** The answer of a check counts only for the state of the row that it checked, and `validateAll` only for the state of the form. A check that throws has a defined result: the row stays open and says so.
+- **The checks of the columns** can be called from the rules of the form. Otherwise a form that is sent by its own submit button skips them, and text such as "12x" goes out.
+- **Cancel with dependent fields.** `restoreRow` puts one line back. The contract says who calculates the other lines again; T-ED-26 tests it.
+- **Paste.** Lines that a paste adds are new lines, so Escape removes them. Which cells can be edited is asked per row, and what was refused is said (INV-4).
+- **Batches.** The session needs one of its own for its messages, besides `batch` of the source.
+- **Contract of `DraftSource`.** `getRowIds` returns the same array until the order changes. `subscribeRow` is needed for the speed of typing; whether it becomes required is decided with the first trial. A contract test for sources is shipped, because each app writes its own.
+
 ## For the owner
 
 1. **INV-20** says that a _row_ is never unmounted. Here the _editor_ never is, as in cell mode. Keeping whole rows would need a change in every grid, and 200 open rows would be about 4,000 nodes (estimated) against a limit of 2,500. Is that right?
