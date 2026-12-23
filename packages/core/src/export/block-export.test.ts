@@ -477,6 +477,21 @@ describe("T-EX-10 reading in blocks", () => {
     expect(turns).toBeGreaterThan(4);
   });
 
+  it("lets others work while an adapter answers from memory", async () => {
+    const rows = itemsOf(30_000);
+    const { grid } = await gridOn(exportServer(rows));
+    grid.selectRows(rows.slice(0, 10_000).map(({ id }) => id));
+    let turns = 0;
+    let isReading = true;
+    const timer = setInterval(() => (turns += isReading ? 1 : 0), 0);
+    await fileOf(grid, {
+      scope: "selection",
+      onProgress: ({ exported }) => (isReading = exported < 10_000),
+    });
+    clearInterval(timer);
+    expect(turns).toBeGreaterThan(2);
+  });
+
   it("gives `buildContent` the rows, and says when a callback throws", async () => {
     const { grid } = await setup(150);
     const buildContent = vi.fn(

@@ -39,8 +39,11 @@ export interface RowReaderOptions<TRow> {
   readonly pageSize?: number;
   /** Default: the sort of the view. */
   readonly sort?: readonly SortClause<TRow>[] | undefined;
-  /** After each page; `total` when the server counts exactly. */
-  readonly onPage?: (read: number, total: number | undefined) => void;
+  /**
+   * After each page; `total` when the server counts exactly. The next page waits for it: an adapter that
+   * answers from memory would never let the browser work.
+   */
+  readonly onPage?: (read: number, total: number | undefined) => Promise<void>;
 }
 
 export interface RowReader<TRow> {
@@ -117,7 +120,7 @@ export const rowReader = <TRow>(
         const id = ctx.getRowId(row);
         if (left.delete(id)) rows.set(id, row);
       }
-      onPage?.(rows.size, undefined);
+      if (onPage) await onPage(rows.size, undefined);
       if (rows.size > limit) return ok(undefined);
       if (left.size < before) continue;
       for (const id of asked) left.delete(id);
@@ -166,7 +169,7 @@ export const rowReader = <TRow>(
           if (done) fits &&= rows.size === count;
           if (pagination !== "cursor") done ||= rows.size >= count;
         }
-        onPage?.(rows.size, total);
+        if (onPage) await onPage(rows.size, total);
       }
       return ok({ rows: rows.size > limit ? undefined : rows, pages, fits });
     },

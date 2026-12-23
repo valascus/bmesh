@@ -112,9 +112,10 @@ const readScope = async <TRow>(
       priority: "aux",
       pageSize: blockSize,
       sort: sort.length > 0 ? sort : undefined,
-      onPage(read, total = expected) {
+      async onPage(read, total = expected) {
         hasPage = true;
         onProgress?.({ exported: before + read, ...(total !== undefined && { total }) });
+        if (breath.due()) await breath.take();
       },
     });
     /** Undefined: read it all again. */

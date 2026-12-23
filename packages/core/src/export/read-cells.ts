@@ -194,12 +194,16 @@ export const readCells = <TRow>(
       const missing = () =>
         all.filter(({ id, isLine }) => !isLine && !api.getRow(id) && !rows.has(id));
       const total = missing().length;
+      const breath = createBreath();
       const reader = rowReader(host, {
         limit: Infinity,
         signal: run.signal,
         op: "export",
         priority: "interactive",
-        onPage: (count) => onProgress?.({ read: Math.min(total, rows.size + count), total }),
+        async onPage(count) {
+          onProgress?.({ read: Math.min(total, rows.size + count), total });
+          if (breath.due()) await breath.take();
+        },
       });
       for (let left = missing(); left.length > 0; left = missing()) {
         const gone: string[] = [];

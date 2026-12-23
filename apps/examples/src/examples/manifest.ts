@@ -186,7 +186,7 @@ export const examples: ExampleManifest = [
   },
   {
     id: "output",
-    title: "Export and copy real values",
+    title: "Output",
     summary:
       "A file read from the server in blocks, with progress and a stop, and Ctrl+C for a sheet.",
     usesBatteries: true,
