@@ -37,7 +37,7 @@ const ROUNDS = Number(opt("rounds", 5));
 const THROTTLE = Number(opt("throttle", 4));
 /** At 1920 px all columns of the page fit, and nothing scrolls sideways. */
 const WIDTH = Number(opt("width", 1440));
-const FRAMES = { down: 60, sideways: 56, tick: 8, all: 8, mount: 3 };
+const FRAMES = { down: 60, sideways: 56, tick: 8, all: 8, mount: 10 };
 const hasFloor = !argv.includes("--no-floor");
 /** For what a rule of CSS costs the browser, with `?css=` pages. */
 const onlyFloor = argv.includes("--only-floor");
