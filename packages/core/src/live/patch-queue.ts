@@ -24,8 +24,7 @@ export interface PatchQueue<TRow> {
 /**
  * Per-row coalescing state for the patches queued since the row's last structural patch. Slot
  * numbers index into the queue's slot array; they stay stable because removals leave tombstones.
- */
-/**
+ *
  * Of one row, what was queued after its last structural patch: the slot of each field's cell-update
  * and, without a field, that of the row-update.
  */

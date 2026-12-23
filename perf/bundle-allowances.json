@@ -39,9 +39,10 @@
       "status": "spent"
     },
     "P8": {
-      "aTypicalGzipBytes": 614,
-      "bCoreOnlyGzipBytes": 614,
-      "scope": "deferred live updates (hooks in fetching); the rest are opt-in imports, a flat grid does not grow"
+      "aTypicalGzipBytes": 0,
+      "bCoreOnlyGzipBytes": 0,
+      "scope": "deferred live updates (hooks in fetching); the rest are opt-in imports, a flat grid does not grow",
+      "status": "spent"
     },
     "P9": {
       "aTypicalGzipBytes": 0,
