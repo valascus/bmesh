@@ -403,25 +403,36 @@ const openWithConfirm = async (page: Page): Promise<void> => {
 };
 const dialog = (page: Page): Locator => page.locator("[data-bmesh-confirm-dialog]");
 
-test("a confirm that is cancelled gives the focus back to the cell of the menu, in Firefox too", async ({
-  page,
-}) => {
-  await openWithConfirm(page);
-  await kebabs(page).nth(1).click();
-  const item = menu(page).getByRole("menuitem", { name: "Escalate" });
-  await item.focus();
-  await page.keyboard.press("Enter");
-  await expect(dialog(page)).toBeVisible();
-  await dialog(page)
-    .getByRole("button", { name: /cancel/i })
-    .click();
-  await expect(dialog(page)).toBeHidden();
-  const cell = page.locator('.bmesh-row [data-bmesh-column-id="actions"]').nth(1);
-  // The cell itself or its button: either way the next arrow key starts there.
-  await expect
-    .poll(() => cell.evaluate((element) => element.contains(document.activeElement)))
-    .toBe(true);
-});
+for (const [how, answer] of Object.entries({
+  cancel: (page: Page) =>
+    dialog(page)
+      .getByRole("button", { name: /cancel/i })
+      .click(),
+  Escape: (page: Page) => page.keyboard.press("Escape"),
+  confirm: (page: Page) =>
+    dialog(page)
+      .getByRole("button", { name: /confirm/i })
+      .click(),
+})) {
+  test(`after a confirm by the keys, ${how} gives the focus back to the cell of the menu, in Firefox too`, async ({
+    page,
+  }) => {
+    await openWithConfirm(page);
+    await kebabs(page).nth(1).click();
+    const item = menu(page).getByRole("menuitem", { name: "Escalate" });
+    await item.focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog(page)).toBeVisible();
+    await expect(menu(page)).toHaveCount(0);
+    await answer(page);
+    await expect(dialog(page)).toBeHidden();
+    const cell = page.locator('.bmesh-row [data-bmesh-column-id="actions"]').nth(1);
+    // The cell itself or its button: either way the next arrow key starts there.
+    await expect
+      .poll(() => cell.evaluate((element) => element.contains(document.activeElement)))
+      .toBe(true);
+  });
+}
 
 test("an open menu does not stand on top of the confirm dialog of another row, in Firefox too", async ({
   page,
