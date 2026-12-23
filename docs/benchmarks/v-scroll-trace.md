@@ -96,11 +96,57 @@ Estimates, not measurements: the quiet runs of `f38cbfb` (p50 13, p95 21 to 23, 
 
 p95 of 12 ms is about what the browser needs for these cells without any grid. This design does not reach it.
 
+## The second round, 2026-12-23
+
+Base `90f00ae`, final `36ceebc`. Production builds in turns in one browser, 4x throttle, on a computer that other work kept busy.
+Each step is a commit of its own.
+
+| Step | Commit | Per frame |
+| --- | --- | --- |
+| 1. No plan while the blocks of the last one are all ready (X5) | `d526071` | 0.5 to 0.3 ms outside the publication (profile) |
+| 2. A scroll derives the window alone: no row states, no selector state, no chrome listeners | `0271c76` | the publication, with 3 and 4: 1.2 to 0.6 ms (profile) |
+| 3. The aria of a row that stays is one object; the fill keeps one timer that a frame puts off | `32f0ea1` | not told apart from 2 by the clock |
+| 4. Row metrics come with the structure (two selectors less); the format hook has no highlights | `b6997db`, `10f87b0` | not measured alone |
+
+CPU time over the run's own render median, difference to the base in the same round; negative is better.
+
+| Session | Rounds | Script | p50 | p95 | Over the floor, p50 | p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Step 1, first version | 6 | -0.04 | -0.02 | +0.10 | 1.73 to 1.70 | 1.66 to 1.59 |
+| Steps 1 and 2 | 5 | -0.09 | -0.09 | -0.43 | 1.66 to 1.59 | 1.69 to 1.47 |
+| Steps 1 to 3 | 5 | -0.10 | -0.11 | -0.04 | 1.66 to 1.56 | 1.69 to 1.64 |
+| Final | 6 | -0.14 | -0.15 | -0.36 | 1.71 to 1.67 | 2.01 to 1.69 |
+
+At p50 all 10 rounds of the middle two sessions got better, and 5 of 6 of the last. p95 moves by more than the steps save, so
+only its direction counts. The base is 1.66 to 1.73 here and 1.87 in the quiet run: the quiet run decides about the gate.
+
+**What makes a skipped plan safe.** Only a scroll may skip. The window has to want the same blocks, in the same direction and at the
+same read-ahead, with nothing on its way. The blocks are asked for their state each time, so one that went stale is read again.
+Any other cause for a plan forgets the last one. Soak: seeds 160001 to 160060, 100 steps, plain and deferred views.
+A frame that moves the window still publishes once: that publication brings the new row. Grouped views still plan every frame.
+
+## The opening of a group with rows
+
+One opening on `perf-finance-split-grouped` is one commit with the 23 rows on screen. All 15 columns are visible. The overscan follows
+in 4 idle commits, after the measured work. So nothing is made for rows outside the window, and no second commit counts.
+
+Done for each cell where once per row is enough, and fixed: the state of the row (`85bf28f`) and the place of the row in the
+group tree (`4d7cad7`). The lookup went from 3.7 % to 1.3 % of the commit in the profile.
+
+**No saving in time is shown.** With 9 pages per build, each over its own floor: 2.80 to 2.66 at the median, but a paired mean of
++0.04, and single pages from 1.95 to 4.06. A build against a copy of itself differs by 4 to 7 ms of about 60. The limit is 2.
+
+The rest is mostly React making the component cells (7 of 15 columns: app renderers, checkbox and actions). Setting the properties
+of new elements is 23 % of the commit, those of the app's own elements included.
+
 ## What is left
 
 | Step                                              | Could bring             | Cost                                                              |
 | ------------------------------------------------- | ----------------------- | ----------------------------------------------------------------- |
-| No plan and publication when the window is loaded | up to 1/4 of the script | edits in core `fetch` and `projection`, where other branches work |
+| A tab stop check per publication and per new row    | about 0.25 ms a frame   | `interactions/`: `scheduleRestore` and the mutation observer      |
+| Elements of rows that stay, kept between renders   | about 0.1 ms a frame    | bytes in a typical grid                                           |
+| No plan for a scroll in a grouped view             | not measured            | a second memory of blocks, per group, in core                     |
+| Fewer attributes and styles on component cells     | group opening, scroll   | cells that React does not write alone                             |
 | Rows drawn by the row writer, not by React        | up to 1/2 of the script | a rewrite of the row path: app renderers, focus, tree cells       |
 | Rows placed with `top`, no clip on the main strip | about 5 % of the floor  | CSS only; needs the theme screenshots, pinned columns and RTL     |
 
