@@ -73,6 +73,8 @@ export const Viewport = <TRow,>({
   const containerRef = useRef<HTMLDivElement>(null);
   /** The last scroll offsets this element reported (or was set to). */
   const domScroll = useRef({ top: 0, left: 0 });
+  /** The browser cut the last correction off at the end of the list. */
+  const isCut = useRef(false);
   const scrollX = useScrollXController();
   const anchorRef = useRef<
     | {
@@ -140,6 +142,8 @@ export const Viewport = <TRow,>({
         domScroll.current = { ...domScroll.current, top };
         // By how much, not where to: Firefox drops a turn of the wheel that is on its way otherwise.
         element.scrollBy({ top: top - element.scrollTop, behavior: "instant" });
+        // Rows came in above, and the list is not drawn at its new height yet.
+        isCut.current = element.scrollTop < top - 1;
       }
     };
     sync();
@@ -198,6 +202,12 @@ export const Viewport = <TRow,>({
 
   const hasChevron = rows.some((row) => row.kind === "data" && row.tree !== undefined);
   const innerHeight = Math.max(structure.scrollHeight, rowsStartOffset + rowMetrics.totalHeight);
+  useLayoutEffect(() => {
+    const element = containerRef.current;
+    if (!isCut.current || !element) return;
+    isCut.current = false;
+    element.scrollBy({ top: source.getScroll().top - element.scrollTop, behavior: "instant" });
+  }, [source, innerHeight]);
 
   return (
     <div

@@ -1,5 +1,6 @@
 /** T-ED-37: what the user sees around a saved row that stays until rows load (DV-12-23). */
 import { expect, test, type Page } from "@playwright/test";
+import type { HeldPage } from "./fixtures/held-live";
 
 const open = async (page: Page, delay = 0): Promise<void> => {
   // Pages of 100 rows, as from a server; the example reads all 500 at once.
@@ -211,3 +212,34 @@ test("T-ED-37 the wheel goes on from a cell that was clicked right after a sort,
     30 * 48,
   );
 });
+
+for (const count of [1, 40]) {
+  test(`T-ED-37 at the end of the list, after a held row went, ${count} rows of a colleague come in above: it does not go blank`, async ({
+    page,
+  }) => {
+    await page.goto("/tests/fixtures/held-live.html");
+    await expect(page.locator('[data-bmesh-row-id="r0"]').first()).toBeVisible();
+    await page.evaluate(() => (window as unknown as { held: HeldPage }).held.save("r2", 150));
+    const viewport = page.locator(".bmesh-viewport");
+    // Rows load on the way, and the saved row goes; from then on the first row on screen keeps its place.
+    for (let i = 0; i < 3; i += 1) {
+      await viewport.evaluate((element) => (element.scrollTop = element.scrollHeight));
+      await page.waitForTimeout(300);
+    }
+    const look = () =>
+      page.evaluate(() => {
+        const { held } = window as unknown as { held: HeldPage };
+        const element = document.querySelector(".bmesh-viewport")!;
+        return {
+          place: Math.round(held.placeOf("r299") ?? -1),
+          apart: Math.round(held.api.getScroll().top - element.scrollTop),
+        };
+      });
+    const before = await look();
+    expect(before.place).toBeGreaterThan(0);
+    await page.evaluate((n) => (window as unknown as { held: HeldPage }).held.insert(n), count);
+    await page.waitForTimeout(500);
+    // The scroll position is written before the list has its new height, and once more when it has it.
+    expect(await look()).toEqual({ ...before, apart: 0 });
+  });
+}
