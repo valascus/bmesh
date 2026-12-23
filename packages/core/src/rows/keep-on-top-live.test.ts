@@ -165,14 +165,14 @@ describe("rows on top: live changes and other queries", () => {
     const done = t.grid._awaitRows!();
     const row = t.create("new1");
     const spent = async (count: number): Promise<number> => {
-      // What this thread worked, and not how long it took: other programs may have had the processor.
-      const from = process.threadCpuUsage();
+      // What this process worked, and not how long it took: other programs may have had the processor.
+      const from = process.cpuUsage();
       for (let v = 1; v <= count; v += 1) {
         for (const rowId of ["new1", "old1"])
           t.server.emit([{ kind: "cell-update", rowId, field: "v", value: v, previousValue: 0 }]);
       }
       await t.settle();
-      const { user, system } = process.threadCpuUsage(from);
+      const { user, system } = process.cpuUsage(from);
       return (user + system) / 1000;
     };
     await spent(2_000);
