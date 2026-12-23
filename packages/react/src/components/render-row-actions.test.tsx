@@ -8,6 +8,7 @@ import {
   type GridApi,
   type RowAction,
 } from "@bmesh/core";
+import { StrictMode, useLayoutEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useGridApi } from "../hooks/use-grid-api";
 import { isRowLocked, unlessRowLocked } from "../interactions/row-lock";
@@ -215,6 +216,63 @@ describe("a locked row", () => {
     fireEvent.click(button("Split: Item b"));
     expect(h.onSplit).toHaveBeenCalledTimes(1);
   });
+});
+
+it("a function that throws locks the row, and the grid still stands", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const h = await mount();
+  h.again(() => {
+    throw new Error("of the app");
+  });
+  await act(async () => void fireEvent.click(button("Split: Item a")));
+  await settle();
+  expect(h.onSplit).not.toHaveBeenCalled();
+  expect(button("Split: Item a").title).toBe(REASON);
+  fireEvent.click(button("Open: Item a"));
+  expect(h.onOpen).toHaveBeenCalledTimes(1);
+  expect(error).toHaveBeenCalledTimes(1);
+  error.mockRestore();
+});
+
+it("two grids with the same actions ask their own option", async () => {
+  const onSplit = vi.fn();
+  const split = unlessRowLocked<Row>(
+    { id: "split", label: "Split", scope: "row", onClick: onSplit },
+    REASON,
+  );
+  const overlays = [
+    { id: "actions", type: "actions" as const, actions: [split], renderCell: renderRowActions },
+  ];
+  const getRowId = (row: Row) => row.id;
+  const Grid = ({ name, locked }: { name: string; locked: boolean }) => {
+    const [adapter] = useState(
+      () => new InMemoryAdapter<Row>({ rows: [{ id: "a", locked }], columns, getRowId }),
+    );
+    const api = useGridApi<Row>({
+      adapter,
+      getRowId,
+      columns: overlays,
+      deferUntilSized: false,
+      interaction: { isRowLocked: () => locked, rowName: () => name },
+    });
+    useLayoutEffect(
+      () => void api.setViewport({ containerHeight: 400, containerWidth: 900 }),
+      [api],
+    );
+    return <BMesh api={api} aria-label={name} />;
+  };
+  render(
+    <StrictMode>
+      <Grid name="one" locked />
+      <Grid name="two" locked={false} />
+    </StrictMode>,
+  );
+  await settle();
+  expect(button("Split: one").title).toBe(REASON);
+  expect(button("Split: two").title).toBe("");
+  fireEvent.click(button("Split: one"));
+  await act(async () => void fireEvent.click(button("Split: two")));
+  expect(onSplit).toHaveBeenCalledTimes(1);
 });
 
 describe("the arrow keys on an action", () => {

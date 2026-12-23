@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { interactionOf, ok, type GridApi, type LivePatch, type PatchObserver } from "@bmesh/core";
 import { BMesh, useGridApi } from "@bmesh/react";
-import { useState } from "react";
+import { StrictMode, useState, type ReactElement } from "react";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { EditSession } from "../cell/cell-session";
 import { itemAdapter, makeItems, type Item } from "../cell/cell.harness";
@@ -36,7 +36,7 @@ const press = (rowId: string, key: string): void => {
   fireEvent.keyDown(cell(rowId), { key });
 };
 
-const mount = async (grid: Lock | undefined, own?: Lock) => {
+const mount = async (grid: Lock | undefined, own?: Lock, wrap = (app: ReactElement) => app) => {
   const items = makeItems(6);
   const seen = {
     requests: 0,
@@ -73,13 +73,14 @@ const mount = async (grid: Lock | undefined, own?: Lock) => {
       api,
       channel,
       onCellEdit: save,
+      editTriggers: ["type", "delete"],
       ...(own ? { isRowLocked: own } : {}),
     });
     seen.apis.add(api);
     seen.sessions.add(session);
     return <BMesh api={api} aria-label="Items" overlay={<CellEditing<Item> session={session} />} />;
   };
-  const { rerender } = render(<App grid={grid} own={own} />);
+  const { rerender } = render(wrap(<App grid={grid} own={own} />));
   const [api] = seen.apis;
   act(() => void api!.setViewport({ containerHeight: 400, containerWidth: 900 }));
   await settle();
@@ -89,7 +90,7 @@ const mount = async (grid: Lock | undefined, own?: Lock) => {
     save,
     api: api!,
     session: [...seen.sessions][0]!,
-    again: (next: Lock | undefined, nextOwn = own) => rerender(<App grid={next} own={nextOwn} />),
+    again: (next: Lock | undefined, nextOwn = own) => rerender(wrap(<App grid={next} own={nextOwn} />)),
     lock: async (rowId: string) => {
       const previousRow = items.find(({ id }) => id === rowId)!;
       const row = { ...previousRow, locked: true };
@@ -166,4 +167,46 @@ it("T-FD-13 a new function on each render: no request, no new grid or session, n
   // The newest one is asked.
   press("r1", "F2");
   expect(h.seen.reasons).toEqual(["row-locked"]);
+});
+
+it("T-ED-03 paste, cut, Delete, typing and undo change nothing in a locked cell, and do in a free one", async () => {
+  const h = await mount(({ id }) => id === "r1");
+  const text = cell("r1").textContent;
+  act(() => cell("r1").focus());
+  for (const type of ["paste", "cut"]) fireEvent(cell("r1"), new Event(type, { bubbles: true }));
+  for (const key of ["Delete", "Backspace", "7"]) fireEvent.keyDown(cell("r1"), { key });
+  for (const key of ["v", "x", "z"]) {
+    fireEvent.keyDown(cell("r1"), { key, ctrlKey: true });
+    fireEvent.keyDown(cell("r1"), { key, metaKey: true });
+  }
+  await settle();
+  expect(editor()).toBeNull();
+  expect(h.save).not.toHaveBeenCalled();
+  expect(h.session.isDirty("r1")).toBe(false);
+  expect(cell("r1").textContent).toBe(text);
+  press("r2", "7");
+  expect(editor()!.value).toBe("7");
+});
+
+it("T-ED-03 a function that throws locks the row, and F2 says so", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const h = await mount(() => {
+    throw new Error("of the app");
+  });
+  press("r1", "F2");
+  expect(h.seen.reasons).toEqual(["row-locked"]);
+  expect(editor()).toBeNull();
+  expect(error).toHaveBeenCalledTimes(1);
+  error.mockRestore();
+});
+
+it("T-ED-03 the lock holds under StrictMode, with the newest function", async () => {
+  const strict = (app: ReactElement) => <StrictMode>{app}</StrictMode>;
+  const h = await mount(({ id }) => id === "r1", undefined, strict);
+  press("r1", "F2");
+  expect(editor()).toBeNull();
+  expect(cell("r1").getAttribute("aria-readonly")).toBe("true");
+  h.again(({ id }) => id === "r2");
+  press("r1", "F2");
+  expect(editor()).not.toBeNull();
 });

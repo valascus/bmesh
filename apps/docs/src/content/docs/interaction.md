@@ -65,6 +65,7 @@ The function is asked when it is needed, with the row as it is now, and the newe
 each render reads nothing and draws nothing again. So let it depend on the row. When its answer changes for another
 reason, a button that is on the screen shows that with its next render, and an act or a save asks again before it
 runs. `isRowLocked(api, row)` of `@bmesh/react` gives the same answer to your own controls.
+When the function throws, the row counts as locked, and the error is written to the console once.
 
 ## Keyboard map
 

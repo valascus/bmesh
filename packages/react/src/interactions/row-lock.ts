@@ -2,9 +2,21 @@ import type { GridApi, RowAction } from "@bmesh/core";
 import { gridOptionsOf } from "../hooks/grid-options";
 import { sayRefusal } from "./say-refusal";
 
-/** What `interaction.isRowLocked` of this grid says now. False without the option. */
-export const isRowLocked = <TRow>(api: GridApi<TRow>, row: TRow): boolean =>
-  gridOptionsOf(api).get("interaction")?.isRowLocked?.(row) === true;
+const reported = /* @__PURE__ */ new WeakSet<object>();
+
+/**
+ * What `interaction.isRowLocked` of this grid says now. False without the option. A function that throws
+ * did not say that the row is free: then it is locked, and the error is on the console, once for a grid.
+ */
+export const isRowLocked = <TRow>(api: GridApi<TRow>, row: TRow): boolean => {
+  try {
+    return gridOptionsOf(api).get("interaction")?.isRowLocked?.(row) === true;
+  } catch (error) {
+    if (!reported.has(api)) console.error("[bmesh] interaction.isRowLocked:", error);
+    reported.add(api);
+    return true;
+  }
+};
 
 /**
  * A row action that a locked row does not allow: there it is disabled, and `reason` says why. An action
