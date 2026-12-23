@@ -96,3 +96,30 @@ for (const theme of ["Light", "Dark"]) {
     });
   });
 }
+
+test("the default colours of muted text and of an edit that waits pass WCAG AA; forced colors keep GrayText", async ({
+  page,
+}) => {
+  await open(page);
+  // Outside of a theme, on the surface of the page.
+  await page.evaluate(() => {
+    for (const token of ["color-muted", "editing-pending-color"]) {
+      const text = document.body.appendChild(document.createElement("p"));
+      text.id = token;
+      text.textContent = "12.50";
+      text.style.cssText = `background: Canvas; color: var(--bmesh-${token}); color-scheme: light`;
+    }
+  });
+  for (const token of ["color-muted", "editing-pending-color"]) {
+    const { ratio, color } = await contrast(page, `#${token}`);
+    test.info().annotations.push({ type: token, description: `${color} ${ratio.toFixed(2)}` });
+    expect(ratio, `${token} ${color}`).toBeGreaterThanOrEqual(4.5);
+  }
+  await page.emulateMedia({ forcedColors: "active" });
+  const forced = await page.evaluate(() =>
+    ["color-muted", "editing-pending-color"].map((token) =>
+      getComputedStyle(document.documentElement).getPropertyValue(`--bmesh-${token}`).trim(),
+    ),
+  );
+  expect(forced).toEqual(["GrayText", "GrayText"]);
+});

@@ -1,5 +1,5 @@
 /** Creating items (§8.12): several grids on one store, and answers that are odd, late or slow. */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { gridError } from "@bmesh/core";
 import { createDraftStore } from "../draft-store";
 import { flush } from "../cell/cell.harness";
@@ -299,6 +299,92 @@ describe("columns", () => {
     t.session.removeDraft(id);
     const { visibleStart, visibleMain, visibleEnd } = t.api.getSnapshot().columnLayout;
     expect(visibleStart.length + visibleMain.length + visibleEnd.length).toBeGreaterThan(0);
+  });
+});
+
+describe("a late answer with fewer rows than items", () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+  afterEach(() => void vi.useRealTimers());
+  const unsure = /may have been created/;
+  const late = async (
+    between: (t: Awaited<ReturnType<typeof mountDrafts>>, id: string) => void,
+  ) => {
+    const t = await mountDrafts();
+    const [id, other] = [t.add({ name: "One" }), t.add({ name: "Two" })];
+    void t.session.create();
+    vi.advanceTimersByTime(30_000);
+    await flush();
+    expect(t.session.getRow(id).message).toMatch(unsure);
+    between(t, id);
+    const before = t.session.getRow(id).message;
+    await t.creates[0]!.answer({ created: [], errors: [] });
+    return { t, other, before, after: t.session.getRow(id).message };
+  };
+
+  it("T-CR-22 says so of an item that nobody touched", async () => {
+    const { t, before, after, other } = await late(() => {});
+    expect(after).not.toBe(before);
+    expect(t.session.getRow(other).message).toBe(after);
+    expect(t.session.getView().draftIds).toHaveLength(2);
+  });
+
+  it("T-CR-22 says nothing of one that was changed, sent again or removed since", async () => {
+    const changed = await late((t, id) => void t.session.setText(id, "name", "Other"));
+    expect(changed.after).toBe(changed.before);
+    const sent = await late((t) => void t.session.create());
+    expect([sent.before, sent.after]).toEqual([undefined, undefined]);
+    const removed = await late((t, id) => void t.session.removeDraft(id));
+    expect(removed.after).toBeUndefined();
+    expect(removed.t.session.getRow(removed.other).message).toBeDefined();
+  });
+
+  it("T-CR-13 a removal by the app in the middle of a create: its failure is of the other one", async () => {
+    const t = await mountDrafts();
+    const [id, other] = [t.add({ name: "One" }), t.add({ name: "Two" })];
+    const outcome = t.session.create();
+    t.source.remove(id);
+    await t.creates[0]!.fail(gridError("network", "Down."));
+    expect((await outcome).status).toBe("error");
+    expect(t.session.getRow(id).message).toBeUndefined();
+    expect(t.session.getRow(other).message).toBeDefined();
+  });
+
+  it("T-CR-13 a draft that a listener of the app removes during the check is not sent", async () => {
+    const t = await mountDrafts();
+    const [id, other] = [t.add({ name: "One" }), t.add({ name: "Two" })];
+    const off = t.source.subscribe(() => {
+      off();
+      t.source.remove(id);
+    });
+    void t.session.create();
+    await flush();
+    expect(t.source.getRowIds()).toEqual([other]);
+    expect(t.creates.map(({ request }) => request.drafts.map(({ row }) => row.title))).toEqual([
+      ["Two"],
+    ]);
+  });
+
+  it("T-CR-13 nor is it an error, when it was wrong; without another one there is nothing to create", async () => {
+    const removeAtCheck = async (values: readonly Record<string, string>[], at: number) => {
+      const t = await mountDrafts();
+      const ids = values.map((each) => t.add(each));
+      const off = t.source.subscribeRow(ids[at]!, () => {
+        off();
+        t.source.remove(ids[at]!);
+      });
+      const outcome = t.session.create();
+      await flush();
+      return { t, ids, outcome };
+    };
+    // The one without a name goes; the other one is fine.
+    const wrong = await removeAtCheck([{ amount: "5" }, { name: "Two" }], 0);
+    expect(wrong.t.creates.map(({ request }) => request.drafts.map(({ id }) => id))).toEqual([
+      [wrong.ids[1]],
+    ]);
+    const only = await removeAtCheck([{ name: "One" }], 0);
+    expect(await only.outcome).toEqual({ status: "empty" });
+    expect(only.t.creates).toEqual([]);
+    expect(only.t.session.getView().isCreating).toBe(false);
   });
 });
 

@@ -263,6 +263,43 @@ test("T-CR-01 the fields stand under their headers, also after a horizontal scro
   await expect.poll(() => lined("region", "Region")).toBeLessThan(2);
 });
 
+for (const order of ["band first", "list first"] as const) {
+  test(`T-CR-01 a field with the focus stays in sight when the scroll is told late, ${order}`, async ({
+    page,
+  }) => {
+    await button(page, "New item").click();
+    await page.setViewportSize({ width: 700, height: 600 });
+    await expect(field(page, 0, "region")).toBeAttached();
+    // On a busy computer the events of a scroll come after the next frame: they are held back here.
+    await page.evaluate(async (isBandFirst) => {
+      const list = document.querySelector<HTMLElement>(".bmesh-viewport")!;
+      const band = document.querySelector<HTMLElement>(".bmesh-drafts")!;
+      const frames = async (count: number): Promise<void> => {
+        for (let i = 0; i < count; i += 1) await new Promise(requestAnimationFrame);
+      };
+      await frames(3);
+      const hold = (event: Event): void => {
+        if (event.target === list || event.target === band) event.stopImmediatePropagation();
+      };
+      window.addEventListener("scroll", hold, true);
+      list.scrollLeft = 260;
+      band.querySelector<HTMLElement>('[data-bmesh-draft-field="region"]')!.focus();
+      await frames(3);
+      window.removeEventListener("scroll", hold, true);
+      for (const each of isBandFirst ? [band, list] : [list, band]) {
+        each.dispatchEvent(new Event("scroll"));
+      }
+      await frames(3);
+    }, order === "band first");
+    await expect(field(page, 0, "region")).toBeFocused();
+    const [box, band] = await Promise.all([
+      field(page, 0, "region").boundingBox(),
+      page.locator(".bmesh-drafts").boundingBox(),
+    ]);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(band!.x + band!.width + 1);
+  });
+}
+
 test("T-CR-02 accessible, with items, errors and a message", async ({ page }) => {
   await button(page, "New item").click();
   await paste(page, "Acme\tmany\nBolt\t2");
