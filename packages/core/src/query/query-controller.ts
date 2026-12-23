@@ -573,7 +573,6 @@ export const createQueryController = <TRow>(
       pendingInitialWarnings = [];
     },
     lostFilters: () => pendingInitialWarnings.length > 0,
-    reset() {},
     dispose() {
       cancelPending();
     },

@@ -131,11 +131,9 @@ type Edge = (typeof EDGES)[number];
 type Reserve = Readonly<Record<Edge, number>>;
 
 interface RootRuntime {
-  readonly rootRef: { readonly current: HTMLDivElement | null };
   readonly rowMap: RowElementMap;
   readonly announce: (message: string, kind?: AnnouncementKind) => void;
   readonly setReserve: (id: symbol, reserve: Reserve | undefined) => void;
-  readonly applyReserve: () => void;
 }
 
 interface GridRuntime {
@@ -274,8 +272,8 @@ const Root = <TRow,>({ api, className, children }: BMeshRootProps<TRow>): ReactE
     [api],
   );
   const runtime = useMemo<RootRuntime>(
-    () => ({ rootRef, rowMap, announce, setReserve, applyReserve }),
-    [rowMap, announce, setReserve, applyReserve],
+    () => ({ rowMap, announce, setReserve }),
+    [rowMap, announce, setReserve],
   );
 
   return (
