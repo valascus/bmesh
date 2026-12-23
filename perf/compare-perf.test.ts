@@ -67,6 +67,7 @@ describe("budgets data", () => {
     expect([...gated].sort()).toEqual(
       [
         "PF-BUNDLE",
+        "PF-BUNDLE-PAGE",
         "PF-BUNDLE-CANARY",
         "PF-MOUNT",
         "PF-BURST",
@@ -86,6 +87,8 @@ describe("budgets data", () => {
     );
     for (const budget of PERF_BUDGETS) {
       // Gates turn on in their owning phase (§10.5(2)); later-phase metrics stay off.
+      // The product page gates since P8-c landed (council r7, X3).
+      if (budget.id === "PF-BUNDLE-PAGE") continue;
       if (!["P0", "P1", "P2", "P3"].includes(budget.gatePhase)) {
         expect(budget.gating).toBe(false);
       }
@@ -304,11 +307,13 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
     "PF-BUNDLE": measured({ bCoreOnlyGzipBytes: 44_000, aTypicalGzipBytes: 82_000 }),
     "PF-BUNDLE-CANARY": measured({ canaryReactGzipBytes: 2_400, canaryCoreGzipBytes: 130 }),
   });
-  const run = (values: Record<string, number>, react = 2_400, core = 130) =>
+  const page = (bytes = 117_000) => measured({ productPageGzipBytes: bytes });
+  const run = (values: Record<string, number>, react = 2_400, core = 130, pageBytes?: number) =>
     comparePerf(
       bundleBaseline,
       {
         "PF-BUNDLE": measured(values),
+        "PF-BUNDLE-PAGE": page(pageBytes),
         "PF-BUNDLE-CANARY": measured({
           canaryReactGzipBytes: react,
           canaryCoreGzipBytes: core,
@@ -320,6 +325,14 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
   it("passes at the baseline and within +2%", () => {
     expect(run({ bCoreOnlyGzipBytes: 44_000, aTypicalGzipBytes: 82_000 }).failures).toEqual([]);
     expect(run({ bCoreOnlyGzipBytes: 44_880, aTypicalGzipBytes: 83_640 }).failures).toEqual([]);
+  });
+
+  it("fails a product page over its cap of 117 KB (council r7, X3)", () => {
+    const ok = { bCoreOnlyGzipBytes: 44_000, aTypicalGzipBytes: 82_000 };
+    expect(run(ok, 2_400, 130, 117 * 1024).failures).toEqual([]);
+    const { failures } = run(ok, 2_400, 130, 117 * 1024 + 1);
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toContain("productPageGzipBytes");
   });
 
   it("fails a PR that adds more than 2% over the baseline", () => {
@@ -336,6 +349,7 @@ describe("PF-BUNDLE v2 (consumer bundle) through comparePerf", () => {
       high,
       {
         "PF-BUNDLE": measured({ bCoreOnlyGzipBytes: 61_441, aTypicalGzipBytes: 112_641 }),
+        "PF-BUNDLE-PAGE": page(),
         "PF-BUNDLE-CANARY": measured({ canaryReactGzipBytes: 2_400, canaryCoreGzipBytes: 130 }),
       },
       { maxRegression: 0.15, budgets: bundleBudgets },
